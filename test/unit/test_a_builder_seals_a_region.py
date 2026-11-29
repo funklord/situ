@@ -424,6 +424,7 @@ static void show(int e, const uint8_t *out, uint32_t n)
 
 def _python_says(directory: Path, stem: str,
 		args: list[int | bytes]) -> str:
+	before = set(sys.modules)
 	sys.path[:0] = [str(directory), str(RUNTIME / "python")]
 	try:
 		import importlib
@@ -431,6 +432,11 @@ def _python_says(directory: Path, stem: str,
 		runtime = importlib.import_module("situ_runtime")
 	finally:
 		del sys.path[:2]
+		# Out of the import cache, held here by reference: another test
+		# imports a module of the same name from its own directory, and
+		# would be handed this one with another runtime's exceptions.
+		for name in set(sys.modules) - before:
+			del sys.modules[name]
 
 	def toy(s: Any) -> None:
 		text = bytes(s.text)
@@ -673,12 +679,18 @@ KEYSTORE_PLAIN = bytes(range(0x80, 0xA0)) + b"data"
 def _keystore_message(directory: Path) -> bytes:
 	"""A keystore, as Python's builder seals it with the toy: a variant
 	struct, built one arm at a time, opened by one unseal (26.1194)."""
+	before = set(sys.modules)
 	sys.path[:0] = [str(directory), str(RUNTIME / "python")]
 	try:
 		import importlib
 		built = importlib.import_module("keystore_build")
 	finally:
 		del sys.path[:2]
+		# Out of the import cache, held here by reference: another test
+		# imports a module of the same name from its own directory, and
+		# would be handed this one with another runtime's exceptions.
+		for name in set(sys.modules) - before:
+			del sys.modules[name]
 
 	def toy(s: Any) -> None:
 		sealed, tag = _toy(s.key_id or 0, s.nonce or b"", s.aad,
@@ -774,6 +786,7 @@ static void dump(int e, const uint8_t *b, uint32_t n)
 
 
 def _python_unseals(directory: Path, stem: str, message: bytes) -> str:
+	before = set(sys.modules)
 	sys.path[:0] = [str(directory), str(RUNTIME / "python")]
 	try:
 		import importlib
@@ -782,6 +795,11 @@ def _python_unseals(directory: Path, stem: str, message: bytes) -> str:
 		runtime = importlib.import_module("situ_runtime")
 	finally:
 		del sys.path[:2]
+		# Out of the import cache, held here by reference: another test
+		# imports a module of the same name from its own directory, and
+		# would be handed this one with another runtime's exceptions.
+		for name in set(sys.modules) - before:
+			del sys.modules[name]
 	name = VIEWED[stem]
 
 	def toy_open(s: Any) -> None:
