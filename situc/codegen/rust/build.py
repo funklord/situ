@@ -22,7 +22,7 @@ import re
 
 from situc import __version__, ast, traverse
 from situc.codegen import plain_build
-from situc.codegen.c.build import (ARG, BETWEEN, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
+from situc.codegen.c.build import (ARG, BETWEEN, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
                                    TAG, VARINT, WIDE, ZERO, ArmOf, Part, Shape)
 from situc.codegen.plain_build import plain
@@ -626,6 +626,8 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		        f"\tlet _ = situ_little_{part.placement.name};"]
 	if part.role == INSIDE:
 		return []		# read by the closing validation (26.1191)
+	if part.role == INDEXED:
+		return _indexed(part)
 	if part.role == SEALED:
 		# C's: the plaintext, sealed once the tag's slot is down (26.1192).
 		local = _ident(part.local)
@@ -778,6 +780,8 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		        *_store(part, _bcd_value(part, local))]
 	if part.role == SIZE:
 		measured = next(one for one in parts if one.placement is part.sizes)
+		if measured.role == INDEXED:
+			return _size(part, f"{_ident(measured.local)}_offsets.len()")
 		if part.inner:
 			return [*_walk(measured, parts), *_size(part, "situ_count")]
 		return _size(part, f"{_ident(measured.local)}.len()")
@@ -824,6 +828,9 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 			             f"{_elided(struct, part)}")
 		elif part.role in (LOCATED, SEALED):
 			found.append(f"{name}: &[u8]")
+		elif part.role == INDEXED:
+			found.append(f"{name}_offsets: &[u64]")
+			found.append(f"{name}: &[u8]")
 		elif part.role == ARG:
 			found.append(f"{_ident(traverse.argument_name(part.placement))}"
 			             f": {_scalar(part.placement)}")
@@ -844,6 +851,69 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		found.append("situ_seal: &mut dyn FnMut(&mut situ_rt::Sealing<'_>) "
 		             "-> bool")
 	return found
+
+
+def _indexed(part: Part) -> list[str]:
+	"""C's offset table as the caller states it, each element where its
+	entry puts it, zeros between, and each read back as handed (26.1195)."""
+	held = part.placement
+	assert held.index_table is not None
+	local = _ident(part.local)
+	width = part.bytes
+	order = "le" if held.endian is ast.Endian.LITTLE else "be"
+	base = (str(part.reaches.offset_bits // 8)
+	        if part.reaches is not None and part.reaches.offset_bits is not None
+	        else "situ_table")
+	element = _pascal(held.index_table.element or "")
+	return [
+		"\tlet situ_table = situ_at;",
+		f"\tif situ_out.len() - situ_at < {local}_offsets.len() * {width} {{",
+		"\t\treturn Err(Error::Bounds);", "\t}",
+		f"\tfor situ_one in {local}_offsets {{",
+		f"\t\tlet situ_entry = u{width * 8}::try_from(*situ_one)"
+		".map_err(|_| Error::Constraint)?;",
+		f"\t\tsitu_out[situ_at..situ_at + {width}]"
+		f".copy_from_slice(&situ_entry.to_{order}_bytes());",
+		f"\t\tsitu_at += {width};",
+		"\t}",
+		"\tlet mut situ_end = situ_at;",
+		"\tlet mut situ_taken = 0usize;",
+		f"\tfor situ_one in {local}_offsets {{",
+		f"\t\tlet situ_need = match {element}::required(&{local}[situ_taken..]) {{",
+		"\t\t\tsitu_rt::Framing::Complete(n) if n > 0 => n,",
+		"\t\t\t_ => return Err(Error::Constraint),",
+		"\t\t};",
+		f"\t\tlet situ_to = usize::try_from(*situ_one).map_err(|_| Error::Bounds)? + {base};",
+		"\t\tif situ_to < situ_at {",
+		"\t\t\treturn Err(Error::Constraint);", "\t\t}",
+		"\t\tif situ_to > situ_out.len() || situ_out.len() - situ_to < situ_need {",
+		"\t\t\treturn Err(Error::Bounds);", "\t\t}",
+		"\t\tsitu_taken += situ_need;",
+		"\t\tsitu_end = situ_end.max(situ_to + situ_need);",
+		"\t}",
+		f"\tif situ_taken != {local}.len() {{",
+		"\t\treturn Err(Error::Constraint);", "\t}",
+		"\tsitu_out[situ_at..situ_end].fill(0);",
+		"\tfor situ_pass in 0..2 {",
+		"\t\tlet mut situ_from = 0usize;",
+		f"\t\tfor situ_one in {local}_offsets {{",
+		f"\t\t\tlet situ_need = match {element}::required(&{local}[situ_from..]) {{",
+		"\t\t\t\tsitu_rt::Framing::Complete(n) => n,",
+		"\t\t\t\t_ => return Err(Error::Constraint),",
+		"\t\t\t};",
+		f"\t\t\tlet situ_to = *situ_one as usize + {base};",
+		f"\t\t\tlet situ_cell = &{local}[situ_from..situ_from + situ_need];",
+		"\t\t\tif situ_pass == 0 {",
+		"\t\t\t\tsitu_out[situ_to..situ_to + situ_need].copy_from_slice(situ_cell);",
+		"\t\t\t} else if &situ_out[situ_to..situ_to + situ_need] != situ_cell {",
+		"\t\t\t\treturn Err(Error::Constraint);",
+		"\t\t\t}",
+		"\t\t\tsitu_from += situ_need;",
+		"\t\t}",
+		"\t}",
+		"\tsitu_at = situ_end;",
+		"\tlet _ = situ_table;",
+	]
 
 
 def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:

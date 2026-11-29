@@ -12,7 +12,7 @@ from situc import traverse
 from dataclasses import dataclass
 
 from situc import ast
-from situc.codegen.c.build import (ARG, BETWEEN, FRAMED, INSIDE, LOCATED, SEALED, SEALTAG, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
+from situc.codegen.c.build import (ARG, BETWEEN, FRAMED, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
                                    TAG, VARINT, WIDE, ZERO, ArmOf, Choice, Part,
                                    Shape, _supplies_a_value, arm_name, arms,
@@ -26,7 +26,7 @@ __all__ = ["SERVED", "MEASURED", "Unit", "parts", "shape", "units", "plain",
 
 #: The roles in C's plan these builders write. A part outside them is a
 #: struct this class declines, by name.
-SERVED = frozenset({ARG, ARMTAG, BETWEEN, INSIDE, LOCATED, SEALED, SEALTAG, BITS, CHOSEN, ENDED, FRAMED, LITERAL, MARKER, NESTED, PAD,
+SERVED = frozenset({ARG, ARMTAG, BETWEEN, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, BITS, CHOSEN, ENDED, FRAMED, LITERAL, MARKER, NESTED, PAD,
                     PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN, TAG, VARINT, WIDE,
                     ZERO})
 
@@ -95,8 +95,10 @@ def _serves(part: Part, parts: list[Part]) -> bool:
 	if part.role == SIZE or (part.role in (BITS, VARINT)
 	                         and part.sizes is not None):
 		measured = next((one for one in parts
-		                 if (one.role in MEASURED or one.role == WIDE)
+		                 if (one.role in MEASURED or one.role in (WIDE, INDEXED))
 		                 and one.placement is part.sizes), None)
+		if measured is not None and measured.role == INDEXED:
+			return part.solved is None	# the offsets' count (26.1195)
 		if measured is None or measured.delimiter:
 			return False		# the delimiter is not the caller's to count
 		if measured.role == WIDE and (measured.bytes or part.solved):

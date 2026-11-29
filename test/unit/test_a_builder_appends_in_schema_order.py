@@ -177,8 +177,9 @@ def test_the_writer_s_own_locals_are_out_of_the_schema_s_namespace() -> None:
 	# backwards, so the header builds -- checksum, computed `ihl` and
 	# all. What is left here are the two refusals that are about a
 	# POSITION, which no later knowledge repairs.
-	# An index table holds the offsets of elements that come after it.
-	("sqlite/sqlite.situ", "btree_leaf_page", "index table"),
+	# An index table held the offsets of elements after it, SQLite's leaf
+	# page the example, until 26.1195 took the offsets from the caller
+	# where the table ends the struct.
 	# A located member lands where an expression says, not where the
 	# writer had reached. BMP's pixels were the example until 26.1015
 	# wrote a trailing located byte run, and TIFF's first directory until

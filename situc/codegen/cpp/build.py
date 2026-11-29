@@ -21,7 +21,7 @@ from collections.abc import Mapping
 
 from situc import __version__, ast, traverse
 from situc.codegen import plain_build
-from situc.codegen.c.build import (ARG, BETWEEN, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
+from situc.codegen.c.build import (ARG, BETWEEN, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
                                    TAG, VARINT, WIDE, ZERO, ArmOf, Part, Shape)
 from situc.codegen.c.names import KEYWORDS, bare_name, c_name
@@ -695,6 +695,8 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        f"\tstatic_cast<void>(situ_little_{part.placement.name});"]
 	if part.role == INSIDE:
 		return []		# read by the closing validation (26.1191)
+	if part.role == INDEXED:
+		return _indexed(structs, part)
 	if part.role == SEALED:
 		# C's: the plaintext, sealed once the tag's slot is down (26.1192).
 		local = part.local
@@ -877,6 +879,8 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        *_store(part, _bcd_value(part))]
 	if part.role == SIZE:
 		measured = next(one for one in parts if one.placement is part.sizes)
+		if measured.role == INDEXED:
+			return _size(part, f"{measured.local}_count")
 		if part.inner:
 			return [*_walk(structs, measured, parts),
 			        *_size(part, "situ_count")]
@@ -923,6 +927,11 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 			found.append(f"{_arm_type(struct, part)} {part.local}")
 		elif part.role in (LOCATED, SEALED):
 			found.extend([f"const std::uint8_t *{part.local}",
+			              f"std::uint32_t {part.local}_len"])
+		elif part.role == INDEXED:
+			found.extend([f"const std::uint64_t *{part.local}_offsets",
+			              f"std::uint32_t {part.local}_count",
+			              f"const std::uint8_t *{part.local}",
 			              f"std::uint32_t {part.local}_len"])
 		elif part.role == ARG:
 			found.append(f"{_scalar(part.placement)} "
@@ -1035,6 +1044,80 @@ def _unseal(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		"\t}",
 		f"\treturn situ_view.with_{name}(true, static_cast<F &&>(fn));",
 		"}",
+	]
+
+
+def _indexed(structs: Mapping[str, ResolvedStruct], part: Part) -> list[str]:
+	"""C's offset table as the caller states it, each element where its
+	entry puts it, zeros between, and each read back as handed (26.1195)."""
+	held = part.placement
+	assert held.index_table is not None
+	local = part.local
+	width = part.bytes
+	bits = width * 8
+	order = "le" if held.endian is ast.Endian.LITTLE else "be"
+	base = (f"{part.reaches.offset_bits // 8}u"
+	        if part.reaches is not None and part.reaches.offset_bits is not None
+	        else "situ_table")
+	element = f"::situ::{class_name(structs[held.index_table.element or ''])}"
+	store = (f"\t\t\tsitu_out[situ_at] = static_cast<std::uint8_t>({local}_offsets[situ_i]);"
+	         if width == 1 else
+	         f"\t\t\tsitu_put_{order}{bits}(situ_out + situ_at, "
+	         f"static_cast<std::uint{bits}_t>({local}_offsets[situ_i]));")
+	return [
+		"\t{",
+		"\t\tconst std::uint32_t situ_table = situ_at;",
+		"\t\tstd::uint64_t situ_end;",
+		"\t\tstd::uint32_t situ_taken = 0;",
+		f"\t\tif (({local}_count != 0u && {local}_offsets == nullptr)",
+		f"\t\t    || ({local}_len != 0u && {local} == nullptr)",
+		f"\t\t    || static_cast<std::uint64_t>({local}_count) * {width}u",
+		"\t\t       > static_cast<std::uint64_t>(situ_cap - situ_at)) {",
+		"\t\t\treturn ::situ::rt::err::bounds;", "\t\t}",
+		f"\t\tfor (std::uint32_t situ_i = 0; situ_i < {local}_count; situ_i++) {{",
+		f"\t\t\tif ({local}_offsets[situ_i] > {(1 << bits) - 1:#x}u) {{",
+		"\t\t\t\treturn ::situ::rt::err::constraint;", "\t\t\t}",
+		store,
+		f"\t\t\tsitu_at += {width}u;",
+		"\t\t}",
+		"\t\tsitu_end = situ_at;",
+		f"\t\tfor (std::uint32_t situ_i = 0; situ_i < {local}_count; situ_i++) {{",
+		"\t\t\tstd::uint32_t situ_need = 0;",
+		f"\t\t\tconst std::uint64_t situ_to = static_cast<std::uint64_t>({base})"
+		f" + {local}_offsets[situ_i];",
+		f"\t\t\tif ({element}::required({local} + situ_taken, "
+		f"{local}_len - situ_taken, situ_need)",
+		"\t\t\t        != ::situ::rt::err::ok || situ_need == 0u",
+		"\t\t\t    || situ_to < situ_at) {",
+		"\t\t\t\treturn ::situ::rt::err::constraint;", "\t\t\t}",
+		"\t\t\tif (situ_to > situ_cap || situ_cap - situ_to < situ_need) {",
+		"\t\t\t\treturn ::situ::rt::err::bounds;", "\t\t\t}",
+		"\t\t\tsitu_taken += situ_need;",
+		"\t\t\tif (situ_to + situ_need > situ_end) {",
+		"\t\t\t\tsitu_end = situ_to + situ_need;", "\t\t\t}",
+		"\t\t}",
+		f"\t\tif (situ_taken != {local}_len) {{",
+		"\t\t\treturn ::situ::rt::err::constraint;", "\t\t}",
+		"\t\tstd::memset(situ_out + situ_at, 0, "
+		"static_cast<std::size_t>(situ_end - situ_at));",
+		"\t\tfor (int situ_pass = 0; situ_pass < 2; situ_pass++) {",
+		"\t\t\tsitu_taken = 0;",
+		f"\t\t\tfor (std::uint32_t situ_i = 0; situ_i < {local}_count; situ_i++) {{",
+		"\t\t\t\tstd::uint32_t situ_need = 0;",
+		f"\t\t\t\tstatic_cast<void>({element}::required({local} + situ_taken,",
+		f"\t\t\t\t\t{local}_len - situ_taken, situ_need));",
+		f"\t\t\t\tstd::uint8_t *situ_at_one = situ_out + ({base}) + {local}_offsets[situ_i];",
+		"\t\t\t\tif (situ_pass == 0) {",
+		f"\t\t\t\t\tstd::memcpy(situ_at_one, {local} + situ_taken, situ_need);",
+		f"\t\t\t\t}} else if (std::memcmp(situ_at_one, {local} + situ_taken, situ_need) != 0) {{",
+		"\t\t\t\t\treturn ::situ::rt::err::constraint;",
+		"\t\t\t\t}",
+		"\t\t\t\tsitu_taken += situ_need;",
+		"\t\t\t}",
+		"\t\t}",
+		"\t\tsitu_at = static_cast<std::uint32_t>(situ_end);",
+		"\t\tstatic_cast<void>(situ_table);",
+		"\t}",
 	]
 
 

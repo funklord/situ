@@ -34,7 +34,7 @@ from collections.abc import Mapping
 
 from situc import ast, traverse
 from situc.codegen import plain_build
-from situc.codegen.c.build import (ARG, BETWEEN, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
+from situc.codegen.c.build import (ARG, BETWEEN, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
                                    TAG, VARINT, WIDE, ZERO, ArmOf, Part, Shape,
                                    every_part)
@@ -595,6 +595,8 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        f"{local} in {part.little!r}"]
 	if part.role == INSIDE:
 		return []		# read by the closing validation (26.1191)
+	if part.role == INDEXED:
+		return _indexed(part)
 	if part.role == SEALED:
 		# C's: the plaintext, sealed once the tag's slot is down (26.1192).
 		local = py_name(part.local)
@@ -748,6 +750,8 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        *_store(part, _bcd_value(part, local))]
 	if part.role == SIZE:
 		measured = next(one for one in parts if one.placement is part.sizes)
+		if measured.role == INDEXED:
+			return _size(part, f"len({py_name(measured.local)}_offsets)")
 		if part.inner:
 			return [*_walk(structs, measured, parts), *_size(part, "situ_count")]
 		return _size(part, f"len({py_name(measured.local)})")
@@ -789,6 +793,9 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 			found.append(f"{py_name(part.local)}: int")
 		elif part.role in (LOCATED, SEALED):
 			found.append(f"{py_name(part.local)}: bytes")
+		elif part.role == INDEXED:
+			found.append(f"{py_name(part.local)}_offsets: list[int]")
+			found.append(f"{py_name(part.local)}: bytes")
 		elif part.role == ARG:
 			# The reader's keyword, so one value has one spelling.
 			found.append(f"{traverse.argument_name(part.placement)}: int")
@@ -802,6 +809,60 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 	if any(part.role == SEALTAG for part in parts):
 		found.append("situ_seal: Callable[[Sealing], object]")
 	return found
+
+
+def _indexed(part: Part) -> list[str]:
+	"""C's offset table as the caller states it, each element where its
+	entry puts it, zeros between, and each read back as handed (26.1195)."""
+	held = part.placement
+	assert held.index_table is not None
+	local = py_name(part.local)
+	path = held.path
+	width = part.bytes
+	order = "little" if held.endian is ast.Endian.LITTLE else "big"
+	base = (str(part.reaches.offset_bits // 8)
+	        if part.reaches is not None and part.reaches.offset_bits is not None
+	        else "situ_table")
+	element = f"situ_schema.{py_name(held.index_table.element or '')}"
+	refuse = f'raise ConstraintError("{path}: not as its table says")'
+	return [
+		"\tsitu_table = situ_at",
+		*_room(f"len({local}_offsets) * {width}", path),
+		f"\tfor situ_one in {local}_offsets:",
+		f"\t\tif not 0 <= situ_one < {1 << (width * 8)}:",
+		f"\t\t\t{refuse}",
+		f"\t\tsitu_out[situ_at:situ_at + {width}] = "
+		f"situ_one.to_bytes({width}, \"{order}\")",
+		f"\t\tsitu_at += {width}",
+		"\tsitu_end = situ_at",
+		"\tsitu_taken = 0",
+		"\tsitu_placed = []",
+		f"\tfor situ_one in {local}_offsets:",
+		"\t\ttry:",
+		f"\t\t\tsitu_need = {element}.required({local}[situ_taken:])",
+		"\t\texcept SituError:",
+		"\t\t\tsitu_need = 0",
+		f"\t\tsitu_to = {base} + situ_one",
+		"\t\tif situ_need <= 0 or situ_to < situ_at:",
+		f"\t\t\t{refuse}",
+		"\t\tif situ_to + situ_need > len(situ_out):",
+		f'\t\t\traise BoundsError("{path}: past the buffer")',
+		"\t\tsitu_placed.append((situ_to, situ_taken, situ_need))",
+		"\t\tsitu_taken += situ_need",
+		"\t\tsitu_end = max(situ_end, situ_to + situ_need)",
+		f"\tif situ_taken != len({local}):",
+		f"\t\t{refuse}",
+		"\tsitu_out[situ_at:situ_end] = bytes(situ_end - situ_at)",
+		"\tfor situ_to, situ_from, situ_need in situ_placed:",
+		"\t\tsitu_out[situ_to:situ_to + situ_need] = "
+		f"{local}[situ_from:situ_from + situ_need]",
+		"\tfor situ_to, situ_from, situ_need in situ_placed:",
+		"\t\tif situ_out[situ_to:situ_to + situ_need] != "
+		f"{local}[situ_from:situ_from + situ_need]:",
+		f"\t\t\t{refuse}",
+		"\tsitu_at = situ_end",
+		"\tdel situ_table",
+	]
 
 
 def _seal(struct: ResolvedStruct, part: Part) -> list[str]:

@@ -1822,6 +1822,11 @@ def late_position_refusals(struct: "ResolvedStruct") -> list[str]:
 		if held.located and all(one.located
 		                        for one in members[members.index(held):]):
 			continue
+		# And an index table ending the struct, its entries the caller's
+		# to state: SQLite fills a page from its end, so the offsets are
+		# the sender's choice and are READ back, not predicted (26.1195).
+		if held.index_table is not None and held is members[-1]:
+			continue
 		if held.located:
 			bad.append(f"`{local_name(struct, held)}` is located by an "
 			           f"expression, so where it lands is not where the "

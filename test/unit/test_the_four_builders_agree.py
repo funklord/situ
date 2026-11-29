@@ -32,7 +32,7 @@ from every_schema import ROOT as CORPUS_ROOT, load_schema	# noqa: E402
 
 from situc.codegen import plain_build			# noqa: E402
 from situc.codegen.plain_build import Unit			# noqa: E402
-from situc.codegen.c.build import (ARG, LOCATED, SEALED, SEALTAG, ArmOf, BITS, CHOSEN, ENDED, MARKER, NESTED, REPEAT,	# noqa: E402
+from situc.codegen.c.build import (ARG, INDEXED, LOCATED, SEALED, SEALTAG, ArmOf, BITS, CHOSEN, ENDED, MARKER, NESTED, REPEAT,	# noqa: E402
                                    RUN, SCALAR, SIZE, SPAN, TAG, VARINT, WIDE,
                                    Part, arm_name, arms)
 from situc.codegen.c.names import bare_name, c_name, ident	# noqa: E402
@@ -110,7 +110,8 @@ def _run_bytes(length: int, index: int) -> bytes:
 	return bytes((0x41 + index + at) & 0xFF for at in range(length))
 
 
-Given = list[tuple["Part", "int | bytes | list[int]"]]
+Given = list[tuple["Part",
+                   "int | bytes | list[int] | tuple[list[int], bytes]"]]
 
 
 @dataclass(frozen=True)
@@ -268,6 +269,15 @@ def _given(parts: list[Part], inner: dict[str, list[bytes]]) -> Given:
 			found.append((part, _run_bytes(part.bytes, at)))
 		elif part.role == SPAN:
 			found.append((part, _run_bytes(_span_length(part, parts), at)))
+		elif part.role == INDEXED:
+			# An offset table's offsets and its elements: two of an inner
+			# message, placed past the table, which no frame here reaches
+			# 64 bytes into (26.1195).
+			element = inner.get(part.placement.index_table.element or ""
+			                    if part.placement.index_table else "",
+			                    [b"\x00"])[0]
+			found.append((part, ([64 + i * len(element) for i in range(2)],
+			                     element * 2)))
 		elif part.role == SEALED:
 			# The plaintext; the seal each driver hands is a no-op, the
 			# sealing itself being `test_a_builder_seals_a_region`'s.
@@ -361,6 +371,14 @@ def _c_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 			if isinstance(value, int):
 				spelt.append((part, [f"{value & MASK:#x}ull"]))
 				continue
+			if isinstance(value, tuple):
+				name = f"run_{index}_{at}"
+				lines.append(f"static const uint64_t {name}_o[] = "
+				             f"{{{', '.join(f'{one}u' for one in value[0])}}};")
+				lines.append(_array(name, value[1], "uint8_t"))
+				spelt.append((part, [f"{name}_o", f"{len(value[0])}u", name,
+				                     f"{len(value[1])}u"]))
+				continue
 			if isinstance(value, list):
 				name = f"run_{index}_{at}"
 				lines.append(_array(name, bytes(value),
@@ -413,6 +431,14 @@ def _cpp_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 				spelt.append((part, [f"static_cast<{kind}>"
 				                     f"({value & MASK:#x}ull)"]))
 				continue
+			if isinstance(value, tuple):
+				name = f"run_{index}_{at}"
+				lines.append(f"static const std::uint64_t {name}_o[] = "
+				             f"{{{', '.join(f'{one}u' for one in value[0])}}};")
+				lines.append(_array(name, value[1], "std::uint8_t"))
+				spelt.append((part, [f"{name}_o", f"{len(value[0])}u", name,
+				                     f"{len(value[1])}u"]))
+				continue
 			if isinstance(value, list):
 				name = f"run_{index}_{at}"
 				lines.append(_array(name, bytes(value),
@@ -464,6 +490,11 @@ def _rust_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 				        else rust_scalar(part.placement))
 				spelt.append((part, [f"{value & MASK:#x}u64 as {kind}"]))
 				continue
+			if isinstance(value, tuple):
+				offsets = ", ".join(f"{one}u64" for one in value[0])
+				items = ", ".join(f"{one:#x}u8" for one in value[1])
+				spelt.append((part, [f"&[{offsets}]", f"&[{items}]"]))
+				continue
 			if isinstance(value, list):
 				kind  = rust_scalar(part.placement)
 				items = ", ".join(f"{one:#x}{kind}" for one in value)
@@ -501,7 +532,10 @@ def _build_one(module: object, base: object, unit: Unit,
 	for part in unit.parts:
 		if part.role != CHOSEN:
 			if id(part) in held:
-				values.append(held[id(part)])
+				got = held[id(part)]
+				# An offset table's two arguments (26.1195).
+				values.extend(list(got) if isinstance(got, tuple)
+				              else [got])
 			continue
 		arm  = picked[id(part)]
 		made = getattr(getattr(module, py_arm_type(unit.struct, part)),

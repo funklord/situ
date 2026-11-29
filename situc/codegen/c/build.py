@@ -97,6 +97,8 @@ FRAMED  = "framed"	# a trailing pad whose length the struct's own framing
 INSIDE  = "inside"	# a located struct the message already holds, a run
 			# before it having taken the frame: no value, read by the
 			# closing validation (26.1191)
+INDEXED = "indexed"	# an offset table the caller states, then each element
+			# where its entry puts it (26.1195)
 SEALED  = "sealed"	# a sealed region's plaintext, from the caller (26.1192)
 SEALTAG = "sealtag"	# its tag: the caller's seal writes it, and encrypts
 			# the region in place, once the slot is down
@@ -107,7 +109,8 @@ SEALTAG = "sealtag"	# its tag: the caller's seal writes it, and encrypts
 #: reported as entirely literal.
 CALLER_SUPPLIED = frozenset({SCALAR, RUN, SPAN, ENDED, NESTED, REPEAT,
                              BITS, WIDE, OPAQUE, HIDDEN, VARINT, VARRUN,
-                             ARG, CHOSEN, MARKER, LOCATED, SEALED})
+                             ARG, CHOSEN, MARKER, LOCATED, SEALED,
+                             INDEXED})
 
 #: And of those, the ones the caller measures, which emit a `_len` beside
 #: the pointer. A fixed run does not: the schema counted it. A length-hiding
@@ -1439,6 +1442,51 @@ def _held_to_its_version(struct: ResolvedStruct, parts: list[Part]
 	return parts, None
 
 
+def _indexed_refusal(struct: ResolvedStruct, table: Placement,
+		members: list[Placement], parts: list["Part"], header: str,
+		prefix: str) -> str | None:
+	"""Why an offset table cannot be written from offsets the caller
+	states, by name (26.1195).
+
+	The entries are the offsets of elements after them, so no forward
+	writer can compute them; but the caller can state them -- SQLite fills
+	a page from its end, in an order the key does not follow -- and the
+	writer places each element there and asks the reader afterwards.
+	"""
+	index = table.index_table
+	assert index is not None
+	if members.index(table) + 1 != len(members):
+		return "is an index table with members after its elements, which " \
+		       "land wherever its entries put them"
+	if index.element is None or f" {ident(prefix, index.element, 'required')}" \
+			"(const uint8_t *data" not in header:
+		return "is an index table whose elements have no `_required` to " \
+		       "tell one from the next"
+	if f" {ident(prefix, index.element, 'required')}(const uint8_t *data, " \
+			"uint32_t have, uint32_t *need)" not in header:
+		return "is an index table whose elements take arguments, which " \
+		       "the table does not hand them"
+	if index.count_path is not None and not any(
+			one.placement.name == index.count_path and one.role == SIZE
+			for one in parts):
+		return "is an index table counted by something other than a " \
+		       "field before it the writer computes"
+	if index.base == "member":
+		base = next((one for one in members
+		             if one.name == index.base_member), None)
+		if base is None or base.offset_bits is None:
+			return "is an index table measured from a member at no fixed " \
+			       "offset"
+	elif index.base != "region":
+		return f"is an index table measured from the {index.base}, which " \
+		       "a builder of this struct does not hold"
+	if table.marker is not None or index.entry_bits not in (8, 16, 32, 64) \
+			or (index.entry_bits > 8 and table.endian is ast.Endian.NATIVE):
+		return "is an index table whose entries are not words in a stated " \
+		       "order"
+	return None
+
+
 def _sealed_refusal(struct: ResolvedStruct, region: Placement,
 		members: list[Placement], parts: list["Part"], header: str,
 		prefix: str) -> str | None:
@@ -1830,6 +1878,20 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 				parts[-1].solved = solved.get(held.name)
 			continue
 
+		if held.index_table is not None:
+			why = _indexed_refusal(struct, held, members, parts, header,
+			                       prefix)
+			if why:
+				return [], f"`{traverse.local_name(struct, held)}` {why}"
+			table = held.index_table
+			part = Part(INDEXED, held, local, table.entry_bits // BITS_PER_BYTE)
+			part.equals = (f"{local}_count" if table.count_path is not None
+			               else str(table.count_fixed or 0))
+			part.inner = ident(prefix, table.element or "", "required")
+			part.reaches = next((one for one in members
+			                     if one.name == table.base_member), None)
+			parts.append(part)
+			continue
 		if held.kind == "sealed":
 			why = _sealed_refusal(struct, held, members, parts, header,
 			                      prefix)
@@ -2736,6 +2798,15 @@ def _arguments(struct: ResolvedStruct, parts: list[Part], prefix: str,
 			# sums before the message, which no member holds.
 			args.append(f"const uint8_t *{part.local}_prefix")
 			args.append(f"uint32_t {part.local}_prefix_len")
+		elif part.role == INDEXED:
+			# One offset per entry, as many as the count says, and the
+			# elements in the table's order, back to back (26.1195).
+			args.append(f"const uint64_t *{part.local}_offsets")
+			if part.placement.index_table is not None \
+					and part.placement.index_table.count_path is not None:
+				args.append(f"uint32_t {part.local}_count")
+			args.append(f"const uint8_t *{part.local}")
+			args.append(f"uint32_t {part.local}_len")
 	return args
 
 
@@ -3507,7 +3578,10 @@ def _one(struct: ResolvedStruct, shape: Shape,
 		              or part.inner in [other.inner for other in parts
 		                                if other.role == SIZE])
 		         for part in parts)
-		  or any(part.role == SIZE and part.inner for part in parts)
+		  or any(part.role == SIZE and part.inner
+		         and not (part.sizes is not None
+		                  and part.sizes.index_table is not None)
+		         for part in parts)
 		  else []),
 		"",
 		f"\tif ({OUT} == NULL || {WROTE} == NULL) {{",
@@ -3529,6 +3603,8 @@ def _one(struct: ResolvedStruct, shape: Shape,
 		"\t\treturn SITU_ERR_BOUNDS;",
 		"\t}",
 		*_tags(parts, structs, prefix),
+		*[line for part in parts if part.role == INDEXED
+		  for line in _indexed_back(struct, part, prefix)],
 		# An arm whose peeked discriminant is wider than a byte, held to
 		# the case it was built for by the reader's getter (26.1028).
 		*[line for part in every_part(parts) if wide_peek(part)
@@ -3733,6 +3809,16 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 			lines += [
 				f"\t/* {local}: how many `{part.sizes.type_name}` elements "
 				f"`{run}` holds. */",
+				*_value(part, f"{run}_count", local),
+				"",
+			]
+		elif part.role == SIZE and part.sizes is not None \
+				and part.sizes.index_table is not None:
+			# How many entries an offset table holds: the count the caller
+			# handed with the offsets, one number for one fact (26.1195).
+			run = _settled(parts, part.sizes, struct)
+			lines += [
+				f"\t/* {local}: how many entries `{run}` holds. */",
 				*_value(part, f"{run}_count", local),
 				"",
 			]
@@ -4356,6 +4442,8 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				f"\t(void)situ_little_{held.name};",
 				"",
 			]
+		elif part.role == INDEXED:
+			lines += _indexed(struct, part, prefix)
 		elif part.role == SEALED:
 			lines += [
 				f"\t/* {local}: the plaintext, sealed in place by the",
@@ -4591,6 +4679,120 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 			]
 
 	return lines
+
+
+def _indexed(struct: ResolvedStruct, part: Part, prefix: str) -> list[str]:
+	"""The offset table as the caller states it, then each element where
+	its entry puts it, zeros between; read back once whole (26.1195)."""
+	held = part.placement
+	local = part.local
+	width = part.bytes
+	bits = width * BITS_PER_BYTE
+	most = (1 << bits) - 1
+	order = order_suffix(held.endian)
+	base = (f"{part.reaches.offset_bits // BITS_PER_BYTE}u"
+	        if part.reaches is not None and part.reaches.offset_bits is not None
+	        else "situ_table")
+	store = (f"\t\t\t{OUT}[{AT} + situ_i] = (uint8_t){local}_offsets[situ_i];"
+	         if width == 1 else
+	         f"\t\t\tsitu_put_{order}{bits}({OUT} + {AT} + situ_i * {width}u, "
+	         f"(uint{bits}_t){local}_offsets[situ_i]);")
+	return [
+		f"\t/* {local}: the offset table as the caller states it -- the",
+		"\t * entries are the offsets of elements after them, so no forward",
+		"\t * writer computes them -- then each element where its entry",
+		"\t * puts it, zeros between (26.1195). */",
+		"\t{",
+		f"\t\tconst uint32_t situ_n = (uint32_t)({part.equals});",
+		f"\t\tconst uint32_t situ_table = {AT};",
+		"\t\tuint32_t situ_i;",
+		"\t\tuint32_t situ_taken = 0u;",
+		f"\t\tuint64_t situ_end;",
+		"",
+		f"\t\tif (situ_n != 0u && {local}_offsets == NULL) {{",
+		"\t\t\treturn SITU_ERR_BOUNDS;",
+		"\t\t}",
+		f"\t\tif ({local}_len != 0u && {local} == NULL) {{",
+		"\t\t\treturn SITU_ERR_BOUNDS;",
+		"\t\t}",
+		f"\t\tif ((uint64_t)situ_n * {width}u > (uint64_t)({CAP} - {AT})) {{",
+		"\t\t\treturn SITU_ERR_BOUNDS;",
+		"\t\t}",
+		"\t\tfor (situ_i = 0u; situ_i < situ_n; situ_i++) {",
+		f"\t\t\tif ({local}_offsets[situ_i] > {most:#x}u) {{",
+		"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+		"\t\t\t}",
+		store,
+		"\t\t}",
+		f"\t\t{AT} += situ_n * {width}u;",
+		f"\t\tsitu_end = {AT};",
+		"\t\tfor (situ_i = 0u; situ_i < situ_n; situ_i++) {",
+		"\t\t\tuint32_t situ_need = 0u;",
+		f"\t\t\tconst uint64_t situ_to = (uint64_t)({base}) + {local}_offsets[situ_i];",
+		"",
+		f"\t\t\tif ({part.inner}({local} + situ_taken, {local}_len - situ_taken,",
+		"\t\t\t                &situ_need) != SITU_OK || situ_need == 0u) {",
+		"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+		"\t\t\t}",
+		f"\t\t\tif (situ_to < {AT}) {{",
+		"\t\t\t\treturn SITU_ERR_CONSTRAINT;	/* on the table */",
+		"\t\t\t}",
+		f"\t\t\tif (situ_to > {CAP} || {CAP} - situ_to < situ_need) {{",
+		"\t\t\t\treturn SITU_ERR_BOUNDS;",
+		"\t\t\t}",
+		"\t\t\tsitu_taken += situ_need;",
+		"\t\t\tif (situ_to + situ_need > situ_end) {",
+		"\t\t\t\tsitu_end = situ_to + situ_need;",
+		"\t\t\t}",
+		"\t\t}",
+		f"\t\tif (situ_taken != {local}_len) {{",
+		"\t\t\treturn SITU_ERR_CONSTRAINT;	/* more than the count */",
+		"\t\t}",
+		f"\t\tmemset({OUT} + {AT}, 0, (uint32_t)situ_end - {AT});",
+		"\t\tsitu_taken = 0u;",
+		"\t\tfor (situ_i = 0u; situ_i < situ_n; situ_i++) {",
+		"\t\t\tuint32_t situ_need = 0u;",
+		"",
+		f"\t\t\t(void){part.inner}({local} + situ_taken, {local}_len - situ_taken,",
+		"\t\t\t                &situ_need);",
+		f"\t\t\tsitu_put({OUT} + ({base}) + (uint32_t){local}_offsets[situ_i],",
+		f"\t\t\t         {local} + situ_taken, situ_need);",
+		"\t\t\tsitu_taken += situ_need;",
+		"\t\t}",
+		f"\t\t{AT} = (uint32_t)situ_end;",
+		"\t\t(void)situ_table;",
+		"\t}",
+		"",
+	]
+
+
+def _indexed_back(struct: ResolvedStruct, part: Part,
+		prefix: str) -> list[str]:
+	"""Each element, as the reader finds it, against what was handed: two
+	elements the caller placed over each other read back as neither."""
+	local = part.local
+	at = ident(prefix, struct.name, local, "at")
+	return [
+		f"\t/* {local}: each element where the reader finds it, as handed. */",
+		"\t{",
+		"\t\tuint32_t situ_i;",
+		"\t\tuint32_t situ_taken = 0u;",
+		f"\t\tfor (situ_i = 0u; situ_i < (uint32_t)({part.equals}); situ_i++) {{",
+		"\t\t\tsitu_view_t situ_one;",
+		"\t\t\tuint32_t situ_need = 0u;",
+		"",
+		f"\t\t\t(void){part.inner}({local} + situ_taken, {local}_len - situ_taken,",
+		"\t\t\t                &situ_need);",
+		f"\t\t\tif ({at}({VIEW}, situ_i, &situ_one) != SITU_OK",
+		"\t\t\t    || situ_one.limit != situ_need",
+		f"\t\t\t    || memcmp(situ_base(situ_one), {local} + situ_taken,",
+		"\t\t\t              situ_need) != 0) {",
+		"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+		"\t\t\t}",
+		"\t\t\tsitu_taken += situ_need;",
+		"\t\t}",
+		"\t}",
+	]
 
 
 def _seal(struct: ResolvedStruct, part: Part, prefix: str) -> list[str]:

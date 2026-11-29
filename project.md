@@ -10100,6 +10100,32 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1195 A builder writes an offset table from the caller's offsets
+
+`indexed` is one of section 1's three paradigms, and the only one no
+builder wrote: an index table's entries are the offsets of elements after
+it, which no forward writer can compute, so `late_position_refusals`
+declined every struct holding one -- SQLite's leaf page the example.
+SQLite fills a page from its end, in an order the key does not follow,
+so the offsets are the sender's choice anyway: the caller states them,
+as a located table's offset is stated (26.1190), and the writer puts the
+table down, places each element where its entry says, zeros between,
+and reads each back once the message is whole -- two elements placed
+over each other read back as neither. The count is computed from the
+offsets handed, one number for one fact.
+
+Refused by name: a table with members after it, elements with no
+`_required` or that take arguments, a count that is not a field before
+it, a base other than the region or a member at a fixed offset, and
+entries whose order a marker or the host decides. All four builders. The
+test is sqlite3's own: a page it wrote is rebuilt byte for byte from its
+offsets and the cells a varint reader in the test splits out, and the
+same cells packed from the end in the other order pass `PRAGMA
+integrity_check` and read back as the same rows; dropping the read-back,
+or Rust's comparison, fails it. The agreement harness hands a table two
+inner elements past the table, though the page itself is compared there
+only refused alike, its `page_type` being 13.
+
 ### 26.1194 A reader opens a sealed region through the caller's open
 
 The receiving half of 26.1192, left open in 26.1193. `_open` takes the
