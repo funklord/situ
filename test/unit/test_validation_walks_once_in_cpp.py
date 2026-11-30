@@ -41,12 +41,7 @@ def _generate(stem: str, fast: bool,
 		monkeypatch: pytest.MonkeyPatch) -> tuple[str, list[str]]:
 	parsed   = parse(read_source(ROOT / "example" / stem / f"{stem}.situ"))
 	resolved = resolve(parsed, solve(parsed))
-	if not fast:
-		def none(self: emit.Emitter, lines: list[str]) -> list[str]:
-			return []
-		monkeypatch.setattr(emit.Emitter, "_one_pass", none)
-	header = emit.generate(parsed, resolved, stem).header
-	monkeypatch.undo()
+	header = emit.generate(parsed, resolved, stem, one_pass=fast).header
 	cycle = sorted(name for name in resolved.structs
 	               if traverse.is_recursive(resolved.structs, name))
 	return header, cycle

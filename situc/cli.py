@@ -208,6 +208,14 @@ def build_parser() -> argparse.ArgumentParser:
 	                            "emitted and costs a small integer; the text "
 	                            "needs a locale and a flash budget situ "
 	                            "cannot choose (decision 0051)")
+	build_cmd.add_argument("--no-one-pass", dest="one_pass",
+	                       action="store_false",
+	                       help="leave out the one-pass check each recursive "
+	                            "struct is given. Without it, checking a "
+	                            "recursive message costs time in proportion "
+	                            "to its size times its depth rather than to "
+	                            "its size, and the generated code is smaller; "
+	                            "verdicts are the same (26.1201)")
 	build_cmd.add_argument("--layer", choices=LAYERS, default="view",
 	                       help="how much of the schema becomes code. Each rung "
 	                            "emits everything below it: `view` is accessors "
@@ -1134,7 +1142,8 @@ def _cmd_build(args: argparse.Namespace) -> int:
 		emitted_rs = generate_rs(parse(source), resolved, args.schema.stem,
 		                         args.prefix,
 							 materialize=args.materialize,
-							 messages=args.messages)
+							 messages=args.messages,
+							 one_pass=args.one_pass)
 		files    = emitted_rs.files()
 		warnings = emitted_rs.warnings
 	elif args.target == "python":
@@ -1143,7 +1152,8 @@ def _cmd_build(args: argparse.Namespace) -> int:
 		emitted_py = generate_py(parse(source), resolved, args.schema.stem,
 		                         args.prefix,
 							 materialize=args.materialize,
-							 messages=args.messages)
+							 messages=args.messages,
+							 one_pass=args.one_pass)
 		files    = emitted_py.files()
 		warnings = emitted_py.warnings
 
@@ -1156,14 +1166,15 @@ def _cmd_build(args: argparse.Namespace) -> int:
 		cpp      = generate_cpp(parse(source), resolved, args.schema.stem,
 		                        args.prefix,
 							 materialize=args.materialize,
-							 messages=args.messages)
+							 messages=args.messages,
+							 one_pass=args.one_pass)
 		files    = cpp.files()
 		warnings = cpp.warnings
 	else:
 		parsed   = parse(source)
 		emitted  = generate(parsed, resolved, args.schema.stem,
 		                    args.prefix, materialize=args.materialize,
-		                    messages=args.messages)
+		                    messages=args.messages, one_pass=args.one_pass)
 		files    = emitted.files()
 		warnings = emitted.warnings
 

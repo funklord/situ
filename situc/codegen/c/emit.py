@@ -249,7 +249,7 @@ class Generated:
 
 def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		prefix: str = "situ", materialize: bool = False,
-		messages: bool = False) -> Generated:
+		messages: bool = False, one_pass: bool = True) -> Generated:
 	# Before anything is emitted: two constructs that flatten to one C
 	# identifier would otherwise surface as a redefinition error in generated
 	# code, naming a function nobody wrote.
@@ -260,7 +260,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	], deferred)
 
 	emitter = Emitter(schema, resolved, basename, prefix, materialize,
-	                  messages)
+	                  messages, one_pass)
 	header = emitter.header()
 	source = emitter.source()
 	# An enum and a member path that share a stem, refused only where the
@@ -294,8 +294,12 @@ def _already_have(ready: str, floor: int) -> bool:
 class Emitter:
 	def __init__(self, schema: ast.Schema, resolved: ResolvedSchema,
 			basename: str, prefix: str, materialize: bool = False,
-			messages: bool = False) -> None:
+			messages: bool = False, one_pass: bool = True) -> None:
 		self._refuses_memo: dict[str, bool] = {}
+		#: Leave the one-pass checks out (`--no-one-pass`, 26.1201): they make
+		#: a recursive struct's check O(n) and cost code, and which of the two
+		#: matters is the deployment's choice, not the schema's.
+		self.one_pass = one_pass
 		self.schema   = schema
 		self.resolved = resolved
 		self.basename = basename
@@ -14027,6 +14031,8 @@ class Emitter:
 		"""
 		from situc.codegen.c.one_pass import OnePass
 		self._one_pass_bodies: list[str] = []
+		if not self.one_pass:
+			return []
 		prototypes: list[str] = []
 		done: set[str] = set()
 		for name in bodies:

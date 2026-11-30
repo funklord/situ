@@ -661,7 +661,8 @@ both walkers and the dissector. What a user cannot yet do is listed under
   nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
   (26.1199, 0.56 to 24.3) and Python (26.1200, 2.0 to 50 KB/s). What
   it costs is code: the generated checks grow by the fast ones (json's C
-  object at `-Os` 16.8 to 22.7 KB), which no consumer has weighed yet.
+  object at `-Os` 16.8 to 22.7 KB). `situc build --no-one-pass` leaves
+  them out (26.1201), so the trade is each deployment's.
 
 - From claude-guidelines' inbox messages of 2026-11-24 (20261124T2059Z,
   T2111Z, T2112Z, T2114Z), the GUI and packaging conventions the holder
@@ -10093,6 +10094,23 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1201 The one-pass checks can be left out
+
+`situc build --no-one-pass`, in all four targets, emits no fast check and
+leaves `check` (`check_which`, `validate`) going straight to the probe and
+`check_below`: the code before 26.1196. The fast checks buy O(n) over
+O(n*depth) on a recursive message and cost code -- json's C object at
+`-Os` 16.8 to 22.7 KB -- and which matters is the deployment's choice,
+not the schema's, the same reasoning as `--materialize` and
+`--messages`. On by default, because a check whose time grows with
+nesting is the surprise and a few kilobytes are not; verdicts and
+`which` are the same either way.
+
+The four `test_validation_walks_once*` files build their slow side
+through the same setting now rather than by replacing a method, so the
+flag is what they compare against; `test_one_pass_can_be_left_out.py`
+asks `situc build` for each target.
 
 ### 26.1200 A recursive struct is validated in one pass, in Python
 

@@ -293,7 +293,7 @@ class Generated:
 
 def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		namespace: str = "situ", materialize: bool = False,
-		messages: bool = False) -> Generated:
+		messages: bool = False, one_pass: bool = True) -> Generated:
 	# A `parameter` is an argument the caller supplies (0050), and this
 	# backend used to refuse the whole schema rather than emit one. The view
 	# carries it as a data member now, `at` takes it, and the two places that
@@ -310,7 +310,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 
 	return Generated(
 		header   = Emitter(schema, resolved, basename, namespace,
-		                   materialize, messages).header(),
+		                   materialize, messages, one_pass).header(),
 		basename = basename,
 	)
 
@@ -318,8 +318,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 class Emitter:
 	def __init__(self, schema: ast.Schema, resolved: ResolvedSchema,
 			basename: str, namespace: str, materialize: bool = False,
-			messages: bool = False) -> None:
+			messages: bool = False, one_pass: bool = True) -> None:
 		self._refuses_memo: dict[str, bool] = {}
+		#: Leave the one-pass checks out (`--no-one-pass`, 26.1201): they make
+		#: a recursive struct's check O(n) and cost code, and which of the two
+		#: matters is the deployment's choice, not the schema's.
+		self.one_pass = one_pass
 		#: Which helpers of each struct have a copy taking the marks, and how
 		#: each struct measures itself, asked for every field (26.909).
 		self._marked: dict[str, list[str]] = {}
@@ -11731,6 +11735,8 @@ class Emitter:
 		"""
 		from situc.codegen.cpp.one_pass import OnePass
 		definitions: list[str] = []
+		if not self.one_pass:
+			return definitions
 		done: set[str] = set()
 		for name in sorted(self.structs):
 			struct = self.resolved.structs[name]

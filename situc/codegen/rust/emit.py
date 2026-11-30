@@ -223,7 +223,7 @@ class Generated:
 
 def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		prefix: str = "situ", materialize: bool = False,
-		messages: bool = False) -> Generated:
+		messages: bool = False, one_pass: bool = True) -> Generated:
 	# A `parameter` is an argument the caller supplies (0050). The view
 	# carries it as a field, `new` and `required` take it, and every
 	# expression that reads it renders `self.<name>` rather than a read
@@ -238,7 +238,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# not a spelling a caller can disambiguate by reading.
 
 	return Generated(module=Emitter(schema, resolved, basename,
-	                                materialize, messages).module(),
+	                                materialize, messages,
+	                                one_pass).module(),
 	                 basename=basename)
 
 
@@ -458,8 +459,12 @@ class _SignedTerms:
 class Emitter:
 	def __init__(self, schema: ast.Schema, resolved: ResolvedSchema,
 			basename: str, materialize: bool = False,
-			messages: bool = False) -> None:
+			messages: bool = False, one_pass: bool = True) -> None:
 		self._refuses_memo: dict[str, bool] = {}
+		#: Leave the one-pass checks out (`--no-one-pass`, 26.1201): they make
+		#: a recursive struct's check O(n) and cost code, and which of the two
+		#: matters is the deployment's choice, not the schema's.
+		self.one_pass = one_pass
 		#: Which helpers of each struct have a copy taking the marks, and how
 		#: each struct measures itself, asked for every field (26.909).
 		self._marked: dict[str, list[str]] = {}
@@ -12347,6 +12352,8 @@ class Emitter:
 		come back as an `impl` block per view, for the end of the module."""
 		from situc.codegen.rust.one_pass import OnePass
 		blocks: list[str] = []
+		if not self.one_pass:
+			return blocks
 		done: set[str] = set()
 		pascal = {name: _pascal(name) for name in self.resolved.structs}
 		for name in sorted(self.structs):
