@@ -657,10 +657,11 @@ both walkers and the dissector. What a user cannot yet do is listed under
 **Open, and what each waits for**:
 
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
-  the holder asked for it 2026-11-30, C first). Done in C (26.1196):
-  nested JSON 0.71 to 24.9 MB/s. C++, Rust and Python still measure each
-  level's children by walking their subtrees, O(n * depth); generated
-  Python is the same shape at a larger constant (2 KB/s).
+  the holder asked for it 2026-11-30, C first). Done in C (26.1196,
+  nested JSON 0.71 to 24.9 MB/s) and C++ (26.1198, 0.47 to 20.4). Rust
+  and Python still measure each level's children by walking their
+  subtrees, O(n * depth); generated Python is the same shape at a larger
+  constant (2 KB/s).
 
 - From claude-guidelines' inbox messages of 2026-11-24 (20261124T2059Z,
   T2111Z, T2112Z, T2114Z), the GUI and packaging conventions the holder
@@ -10092,6 +10093,40 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1198 A recursive struct is validated in one pass, in C++
+
+26.1196 in this backend's spelling (`situc/codegen/cpp/one_pass.py`):
+each class of a cycle gains `check_fast`, which walks its members as the
+cursor extent does, measures each recursing member by that member's own
+`check_fast`, and hands what it measured to `check_fast_rest` --
+`check_below`'s own lines -- on a copy of the class over the narrowed
+view. `check` tries it before the probe; any refusal falls back to the
+probe and `check_below`, whose verdict and `*which_` stand.
+
+Two things differ from C. Offsets here are expressions over the members'
+extents rather than named accessors, so phase two needs only each
+recursing member's extent (`held_extent()` becomes `e_held`) and every
+offset after it follows. And a method cannot narrow `this`, which is why
+the checks are a second method on a second object. The definitions sit
+after every class, as the cycle's deferred bodies do. The same refusals
+as C's keep a cycle in today's form: a fast method still calling
+something that measures a subtree, a recursing member the walk does not
+reach, an arm placed elsewhere.
+
+About 250 KB nested six deep, `-O2`, `validate`:
+
+    validate      before        after
+    json          0.47 MB/s     20.4 MB/s
+    sexpr         1.10 MB/s     16.5 MB/s
+    cbor          0.72 MB/s     15.6 MB/s
+    json, flat    2.5 MB/s      13.6 MB/s
+
+Held in `test_validation_walks_once_in_cpp.py`, on the inputs the C test
+makes: the structure, and agreement with and without the fast methods on
+verdict and `which` at every class of the three cycles, the fast span
+equal to `extent()`, every acceptance taken fast. Turning off a run's
+"ended by its own rule" fails it.
 
 ### 26.1197 A struct holding the recursion is not taken for an empty one
 

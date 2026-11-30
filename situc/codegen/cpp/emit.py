@@ -400,6 +400,7 @@ class Emitter:
 			deferred.extend(out_of_line)
 
 		lines.extend(deferred)
+		lines.extend(self._one_pass(lines))
 		# Registries last: each reads the struct classes above (0070).
 		from situc.codegen.cpp.registry import (policy_constants,
 		                                        registry_class)
@@ -11722,6 +11723,76 @@ class Emitter:
 				"\t}",
 			])
 		return self._probed_once(struct, lines)
+
+	def _one_pass(self, lines: list[str]) -> list[str]:
+		"""Each cycle's one-pass check (26.1198), where it can be derived:
+		its declarations go into `lines`' classes and each `check` tries it
+		before the probe; the definitions come back, for after every class.
+		"""
+		from situc.codegen.cpp.one_pass import OnePass
+		definitions: list[str] = []
+		done: set[str] = set()
+		for name in sorted(self.structs):
+			struct = self.resolved.structs[name]
+			if name in done or not self._probes_once(struct):
+				continue
+			cycle = recursion_cycle(self.resolved.structs, name)
+			done.update(cycle)
+			if not all(self._probes_once(self.resolved.structs[peer])
+			           for peer in cycle):
+				continue
+			derived = OnePass(self, lines).derive(list(cycle))
+			if derived is None:
+				continue
+			if not all(self._tries_fast(lines, self.resolved.structs[peer],
+			                            built.declarations, apply=False)
+			           for peer, built in derived.items()):
+				continue
+			for peer, built in derived.items():
+				self._tries_fast(lines, self.resolved.structs[peer],
+				                 built.declarations)
+				definitions.extend(built.definitions)
+		return ["", "/* One pass over each cycle (26.1198). */", *definitions] \
+			if definitions else []
+
+	def _tries_fast(self, lines: list[str], struct: ResolvedStruct,
+			declarations: list[str], apply: bool = True) -> bool:
+		"""Declare the fast check in its class and have `check` try it before
+		the probe. False, touching nothing, where the class is not shaped as
+		this expects."""
+		owner = c_name(struct.name)
+		start = next((at for at, line in enumerate(lines)
+		              if line.startswith(f"class {owner} : ")), None)
+		if start is None:
+			return False
+		end = lines.index("};", start)
+		depth = self._depth_checks(struct)
+		check = next((at for at in range(start, end)
+		              if lines[at].startswith("\t[[nodiscard]] ::situ::rt::err"
+		                                      " check(std::uint32_t *which_)")),
+		             None)
+		if check is None:
+			return False
+		probe = next((at for at in range(check, end)
+		              if lines[at:at + len(depth)] == depth), None)
+		if probe is None:
+			return False
+		if not apply:
+			return True
+		marks = len(self._reads(struct))
+		lines[probe:probe] = [
+			"\t\t{",
+			"\t\t\tstd::uint32_t span = 0u;",
+			*([f"\t\t\tstd::uint32_t marks[{marks}];"] if marks else []),
+			"",
+			"\t\t\tif (check_fast(nullptr, false, &span"
+			f"{', marks' if marks else ''}, 0u) == ::situ::rt::err::ok) {{",
+			"\t\t\t\treturn ::situ::rt::err::ok;",
+			"\t\t\t}",
+			"\t\t}",
+		]
+		lines[check:check] = [*declarations, ""]
+		return True
 
 	def _probes_once(self, struct: ResolvedStruct) -> bool:
 		"""C's `_probes_once` (26.1175): a recursive struct whose cycle
