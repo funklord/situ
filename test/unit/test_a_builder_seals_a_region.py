@@ -100,13 +100,13 @@ int main(void)
 	e = situ_packet_build(out, sizeof out, 7, hdr, sizeof hdr, nonce, plain,
 	                      sizeof plain - 1, seal, NULL, &n);
 	show(e, 0);
-	for (uint32_t i = 0; i < sizeof out; i++) {
+	for (uint32_t i = 0; i + 6 <= sizeof out; i++) {
 		if (memcmp(out + i, "attack", 6) == 0) puts("plaintext left");
 	}
 	refuse = 1;
 	show(situ_packet_build(out, sizeof out, 7, hdr, sizeof hdr, nonce,
 	                       plain, sizeof plain, seal, NULL, &n), 0);
-	for (uint32_t i = 0; i < sizeof out; i++) {
+	for (uint32_t i = 0; i + 6 <= sizeof out; i++) {
 		if (memcmp(out + i, "attack", 6) == 0) puts("plaintext left");
 	}
 	show(situ_packet_build(out, sizeof out, 7, hdr, sizeof hdr, nonce,
@@ -622,7 +622,7 @@ int main(void)
 	e = situ_packet_view(&msg, 0, n, &view);
 	e = e ? e : situ_packet_sealed_unseal(view, open_gcm, NULL, &gate);
 	printf("%%d", (int)e);
-	for (uint32_t i = 0; i < n; i++) {
+	for (uint32_t i = 0; i + 6 <= n; i++) {
 		if (memcmp(again + i, "attack", 6) == 0) printf(" plaintext");
 	}
 	puts("");
