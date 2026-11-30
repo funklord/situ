@@ -1,0 +1,117 @@
+"""A recursive struct is validated in one pass, in Python too (26.1200).
+
+The Python spelling of 26.1196, on the inputs `test_validation_walks_once.py`
+makes: every class of the three corpus cycles has `_check_fast`,
+`validate` tries it before the probe, and no fast method asks a child's
+extent, probe or `validate_below`; generated with and without them, the
+two raise alike -- type and `which` -- at every class of the cycle; where
+the fast check accepts, its span is `_extent` and the slow check accepts
+too, and it accepts everything the slow check does.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import re
+import sys
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "runtime" / "python"))
+
+from situc import traverse				# noqa: E402
+from situc.cli import read_source			# noqa: E402
+from situc.codegen.python import emit			# noqa: E402
+from situc.layout import solve				# noqa: E402
+from situc.parser import parse				# noqa: E402
+from situc.resolve import resolve			# noqa: E402
+from test_validation_walks_once import _inputs		# noqa: E402
+
+DERIVED = ["json", "sexpr", "cbor"]
+
+
+def _generate(stem: str, fast: bool,
+		monkeypatch: pytest.MonkeyPatch) -> tuple[str, list[str]]:
+	parsed   = parse(read_source(ROOT / "example" / stem / f"{stem}.situ"))
+	resolved = resolve(parsed, solve(parsed))
+	if not fast:
+		def none(self: emit.Emitter, body: list[str]) -> list[str]:
+			return body
+		monkeypatch.setattr(emit.Emitter, "_one_pass", none)
+	module = emit.generate(parsed, resolved, stem).module
+	monkeypatch.undo()
+	cycle = sorted(name for name in resolved.structs
+	               if traverse.is_recursive(resolved.structs, name))
+	return module, cycle
+
+
+def _load(tmp: Path, name: str, text: str) -> ModuleType:
+	path = tmp / f"{name}.py"
+	path.write_text(text, encoding="utf-8")
+	spec = importlib.util.spec_from_file_location(name, path)
+	assert spec is not None and spec.loader is not None
+	module = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(module)
+	return module
+
+
+@pytest.mark.parametrize("stem", DERIVED)
+def test_every_class_walks_once(stem: str,
+		monkeypatch: pytest.MonkeyPatch) -> None:
+	module, cycle = _generate(stem, True, monkeypatch)
+	for name in cycle:
+		start = module.index(f"class {name}(View):")
+		check = module[module.index("\tdef validate(self) -> None:", start):]
+		assert check.index("self._check_fast(False,") \
+			< check.index("self.nesting >"), f"{name} probes before the pass"
+	for body in re.findall(r"\tdef _\w+_fast(?:_rest)?\(.*?(?=\n\t(?:def|@)|\nclass|\Z)",
+	                       module, re.S):
+		assert not re.search(r"\.(?:_extent_at|_extent_marked_at|_nesting_at"
+		                     r"|validate_below)\(|\._extent\b|\.nesting\b",
+		                     body), "a fast method still measures a child"
+
+
+
+def _ask(module: ModuleType, name: str, data: bytes) -> tuple[str, object]:
+	refused = module.SituError
+	message = module.Message(bytearray(data))
+	try:
+		view = getattr(module, name)(message, 0, len(data))
+	except refused as why:
+		return ("noview", type(why).__name__)
+	try:
+		view.validate()
+	except refused as why:
+		return (type(why).__name__, getattr(why, "which", None))
+	return ("ok", None)
+
+
+@pytest.mark.parametrize("stem", DERIVED)
+def test_the_fast_check_agrees(stem: str, tmp_path: Path,
+		monkeypatch: pytest.MonkeyPatch) -> None:
+	slow_text, cycle = _generate(stem, False, monkeypatch)
+	fast_text, _     = _generate(stem, True, monkeypatch)
+	slow = _load(tmp_path, f"{stem}_slow", slow_text)
+	fast = _load(tmp_path, f"{stem}_fast", fast_text)
+	accepted = taken = 0
+	for data in _inputs(stem, 150):
+		for name in cycle:
+			old, new = _ask(slow, name, data), _ask(fast, name, data)
+			assert old == new, f"{name} {data!r}: {old} became {new}"
+			if old[0] == "noview":
+				continue
+			accepted += old[0] == "ok"
+			view = getattr(fast, name)(fast.Message(bytearray(data)), 0,
+			                           len(data))
+			span = view._check_fast(False, [0] * 8, 0)
+			if span >= 0:
+				taken += 1
+				assert span == view._extent, f"{name} {data!r}: a span"
+				assert old[0] == "ok", \
+					f"{name} {data!r}: the fast check accepts a refusal"
+	assert accepted > len(cycle) * 50, f"{stem}: too little is accepted"
+	assert taken == accepted, f"{stem}: {taken} of {accepted} taken fast"

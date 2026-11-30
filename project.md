@@ -658,9 +658,10 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
-  nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4) and Rust
-  (26.1199, 0.56 to 24.3). Python still measures each level's children
-  by walking their subtrees, O(n * depth), at a larger constant (2 KB/s).
+  nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
+  (26.1199, 0.56 to 24.3) and Python (26.1200, 2.0 to 50 KB/s). What
+  it costs is code: the generated checks grow by the fast ones (json's C
+  object at `-Os` 16.8 to 22.7 KB), which no consumer has weighed yet.
 
 - From claude-guidelines' inbox messages of 2026-11-24 (20261124T2059Z,
   T2111Z, T2112Z, T2114Z), the GUI and packaging conventions the holder
@@ -10092,6 +10093,36 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1200 A recursive struct is validated in one pass, in Python
+
+The fourth spelling of 26.1196 (`situc/codegen/python/one_pass.py`):
+each class of a cycle gains `_check_fast`, which answers the span it
+measured or -1 for "not accepted", and runs `validate_below`'s own lines
+as `_check_fast_rest` over the view cut to that span, each recursing
+member's extent handed in. `validate` tries it before the probe; any
+refusal goes to the probe and `validate_below`, whose exception and
+`which` stand.
+
+Python has no out-parameter, so an element of a run that is not
+accepted fails the run at once -- in every run this derives, an element
+that does not fit already means the run did not end by its own rule. A
+`while` run ends at its condition's break, the answer `_ended` reads off
+the walk's last element; a terminated run's ending is read off `_ended`'s
+exits as in the other three. Blocks are indentation, so a child's check
+is dropped as a statement with what it holds.
+
+A counted run walks by its `_span_from_at`, whose `count_only` answer is
+dropped and whose count is checked when the walk ends. 20 KB nested six
+deep:
+
+    validate      before        after
+    json          2.0 KB/s      about 45 KB/s
+    sexpr         4.3 KB/s      53.9 KB/s
+    cbor          2.4 KB/s      29.5 KB/s
+
+Held in `test_validation_walks_once_in_python.py`, in process, as the
+other three are; turning off a run's ending fails it.
 
 ### 26.1199 A recursive struct is validated in one pass, in Rust
 
