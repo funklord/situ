@@ -10093,6 +10093,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1197 A struct holding the recursion is not taken for an empty one
+
+Found by 26.1196's agreement test: CBOR's `map`, validated by itself,
+accepted `a2 19` -- two pairs declared, the first key cut short -- in all
+six readers. A walk that measures an element at zero asks whether the
+element can really be empty (`never_empty`, 26.735's sibling), and asked
+the layout's minimum; the layout gives a struct holding the recursion a
+minimum of zero, so `pair` read as possibly empty though each of its two
+`item`s is at least a byte. The cut key measured zero, the run stopped
+there, and `_fits` answered yes.
+
+`traverse.may_be_empty` asks the members instead: a fixed byte, a nested
+struct that cannot be empty, or a variant none of whose arms can makes a
+struct never empty; a struct reached again or a run that may hold nothing
+says "may", the old answer. The four backends ask it through
+`never_empty`; the walkers read it from the image, as bit 8 of a struct's
+flags -- "never empty, although its minimum is zero" -- so an image packed
+before it reads as it always did, and the minimum, which is also
+`SIZE_MIN`, does not move. Held in
+`test_a_cut_element_is_not_the_end_of_a_run.py` by a recursive pair cut
+short (`r6`), refused by all six; without the change it fails in both
+tests. And `map`'s acceptances now all take 26.1196's fast path.
+
 ### 26.1196 A recursive struct is validated in one pass, in C
 
 The rest of 26.1175, on the holder's word ("do the one-pass validate,
@@ -10147,10 +10170,9 @@ a counted run's count, or the checks after the walk each fails the
 agreement.
 
 The agreement found one fault of the old check's, not this one's: `map`
-checked by itself accepts CBOR `a2 19` -- two pairs declared, a key cut
-short -- because `_fits` takes an element measured at zero bytes as
-fitting; generated Python accepts it too, and `item` refuses the same
-bytes. The fast check gives up there and the old verdict stands.
+checked by itself accepted CBOR `a2 19` -- two pairs declared, a key cut
+short -- where the fast check gave up and the old verdict stood. Fixed in
+26.1197.
 
 C++, Rust and Python are still O(n * depth).
 

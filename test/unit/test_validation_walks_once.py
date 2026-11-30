@@ -329,10 +329,8 @@ def test_the_fast_check_agrees(stem: str, tmp_path: Path,
 		taken += words.count("fast")
 	assert accepted > len(cycle) * 100, f"{stem}: too little is accepted"
 	# Every acceptance through the fast path, or it is a slow path with a
-	# second walk in front of it. Short of that only in CBOR: `map` checked
-	# by itself accepts `a2 19`, two pairs declared and a key cut short,
-	# because `_fits` takes an element measured at zero bytes as fitting.
-	# The fast check holds a counted run to its count and gives up there,
-	# so the slow check's acceptance stands -- a fault of its own.
-	floor = accepted if stem != "cbor" else accepted * 0.98
+	# second walk in front of it. CBOR's `map` once accepted `a2 19` alone,
+	# taking a pair cut short for an empty one, and the fast check, which
+	# holds a counted run to its count, gave up there (26.1197).
+	floor = accepted
 	assert taken >= floor, f"{stem}: {taken} of {accepted} taken fast"

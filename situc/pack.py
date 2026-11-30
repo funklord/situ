@@ -3326,6 +3326,14 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			flags |= 2
 		if traverse.ends_in_the_frame(resolved.structs, rstruct, always=True):
 			flags |= 4
+		# A minimum of zero that no message reaches: a struct holding the
+		# recursion is given one, CBOR's `pair` among them, and a walk that
+		# measures a pair at zero met a key the frame cut short (26.1196).
+		# A bit of its own rather than a changed minimum, which is also
+		# `SIZE_MIN`; an image without it reads as it always did.
+		if rstruct.layout.size_bits == 0 \
+				and not traverse.may_be_empty(resolved.structs, name):
+			flags |= 8
 		# AND THE MINIMUM, which this computed and threw away (26.577).
 		# `layout.size_bits` is the static minimum for a variable struct,
 		# which is what the generated headers carry as `SIZE_MIN` -- and

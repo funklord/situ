@@ -325,6 +325,12 @@ class Struct:
 		return bool(self.struct_flags & 1)
 
 	@property
+	def may_be_empty(self) -> bool:
+		"""Whether a message can hold it in no bytes: a minimum of zero that
+		`pack` did not mark as reached by no message (26.1196)."""
+		return self.size_min_bits == 0 and not self.struct_flags & 8
+
+	@property
 	def to_the_end(self) -> bool:
 		"""Whether it runs to the end of whatever frame it is handed."""
 		return bool(self.struct_flags & 4)

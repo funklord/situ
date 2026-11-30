@@ -1,7 +1,9 @@
 """A varint the frame cuts short measures zero, and zero is not the run's end.
 
 Each verdict here is by hand, because all six readers agreed on the wrong one:
-`01 ff` under `r4` declares an element, cuts it, and has no `last`.
+`01 ff` under `r4` declares an element, cuts it, and has no `last`. And
+again under `r6`, whose element holds the recursion and so has a layout
+minimum of zero, though no message holds one in no bytes.
 """
 
 from __future__ import annotations
@@ -26,6 +28,9 @@ struct r3 { w es[remaining]; }
 struct r4 { u8 n; e es[n]; u8 last; }
 struct r5 { u8 n; nothing es[n]; u8 last; }
 struct arm { u8 c; variant b switch (c) { case 1: r1 one; default: nothing other; } }
+struct k [depth = 8] { peek u8 t; variant b switch (t) { case 0x81: e one; case 0x02: p two; default: error; } }
+struct p [depth = 8] { k a; k b; }
+struct r6 { u8 n; p es[n]; }
 """
 
 #: struct, message, whether it is whole.
@@ -35,6 +40,10 @@ VERDICTS = [
 	("r4", "01ff", False), ("r4", "0280", False), ("r4", "02010207", True),
 	("r5", "0507", True),		# an element that is really no bytes
 	("arm", "01ff", False), ("arm", "0101", True),
+	# `p` holds the recursion, and the layout gives it a minimum of zero
+	# although each `k` is at least a byte: a pair cut short was "really
+	# empty", and CBOR's `map` took `a2 19` as whole that way (26.1196).
+	("r6", "0181", False), ("r6", "0181018101", True),
 ]
 
 

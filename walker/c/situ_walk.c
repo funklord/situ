@@ -2435,6 +2435,9 @@ situ_walk_err situ_walk_arm_at(const situ_walk_image *image, uint32_t index,
 /* Runs to the end of whatever frame it is handed, so the frame and not a
  * walked sum is its span (26.907). */
 #define STRUCT_TO_THE_END  0x04u
+/* A minimum of zero no message reaches, which a struct holding the recursion
+ * is given: CBOR's `pair` (26.1196). */
+#define STRUCT_NEVER_EMPTY 0x08u
 
 /* How many bytes the selected arm occupies.
  *
@@ -6618,7 +6621,9 @@ static int size_code_is_bytes(const situ_walk_image *image, uint32_t code_at);
 static int struct_may_be_empty(const situ_walk_image *image, uint32_t shape)
 {
 	return shape >= image->struct_count
-	       || u32_at(image->structs + shape * image->struct_stride + 16u) == 0u;
+	       || (u32_at(image->structs + shape * image->struct_stride + 16u) == 0u
+	           && (u32_at(image->structs + shape * image->struct_stride + 12u)
+	               & STRUCT_NEVER_EMPTY) == 0u);
 }
 
 static situ_walk_err remaining_run_fits(const situ_walk_image *image,

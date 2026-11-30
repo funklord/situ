@@ -1469,7 +1469,48 @@ def never_empty(structs: dict[str, "ResolvedStruct"],
 	a zero means the frame fell short unless the element can really be empty.
 	"""
 	element = structs.get(placement.type_name or "")
-	return element is not None and element.layout.size_bits > 0
+	return element is not None and not may_be_empty(structs, element.name)
+
+
+def may_be_empty(structs: dict[str, "ResolvedStruct"], name: str,
+		seen: frozenset[str] = frozenset()) -> bool:
+	"""Whether a message can hold this struct in no bytes at all.
+
+	Not `layout.size_bits == 0`: a struct holding the recursion is given a
+	minimum of zero, so CBOR's `pair` has one although each of its two
+	`item`s is at least a byte. A map declaring two pairs over a key the
+	frame cut short measured its first pair at zero and took it for an
+	empty one -- `a2 19` validated in all six readers (26.1196). So the
+	members are asked: a fixed byte, a nested struct that cannot be empty,
+	or a variant none of whose arms can (`default: error` selecting no
+	message, and so no size) makes the struct never empty. Where this cannot
+	tell -- the struct reached again, a run that may hold nothing -- it says
+	yes, the answer that leaves the walk as it was.
+	"""
+	struct = structs.get(name)
+	if struct is None or name in seen:
+		return True
+	if struct.layout.size_bits > 0:
+		return False
+	seen = seen | {name}
+	paths = {entry.placement.path: entry.placement for entry in struct.entries}
+	for member in own_members(struct):
+		if fixed_span_bits(member) > 0:
+			return False
+		if member.arm_cases:
+			arms = [arm for arm in member.arm_cases
+			        if arm.member is not None or arm.opaque]
+			if arms and not any(
+					arm.opaque or arm.member not in paths
+					or may_be_empty(structs, paths[arm.member].type_name or "",
+					                seen)
+					for arm in arms):
+				return False
+			continue
+		if classify(struct, member, structs) is Member.NESTED \
+				and not may_be_empty(structs, member.type_name or "", seen):
+			return False
+	return True
 
 
 def fixed_span_bits(placement: Placement) -> int:
