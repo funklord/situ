@@ -1092,8 +1092,11 @@ def test_c_and_rust_validate_the_same_arms(path: Path) -> None:
 	                flags=re.M | re.S)
 	in_c  = len(re.findall(r"_validate\(arm[,)]|_check_below\(arm, NULL[,)]",
 	                       built.header + checks))
-	in_rs = len(re.findall(r"arm\.validate(?:_below)?\(\)\?",
-	                       generate_rs(schema, resolved, name).module))
+	# Rust's one-pass methods are an `impl` of their own (26.1199).
+	module = re.sub(r"^/// One pass over .*?^}\n", "",
+	                generate_rs(schema, resolved, name).module,
+	                flags=re.M | re.S)
+	in_rs = len(re.findall(r"arm\.validate(?:_below)?\(\)\?", module))
 
 	assert in_c == in_rs, (
 		f"{path.name}: C validates {in_c} variant arms and Rust {in_rs}; "

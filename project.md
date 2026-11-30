@@ -658,10 +658,9 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
-  nested JSON 0.71 to 24.9 MB/s) and C++ (26.1198, 0.47 to 20.4). Rust
-  and Python still measure each level's children by walking their
-  subtrees, O(n * depth); generated Python is the same shape at a larger
-  constant (2 KB/s).
+  nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4) and Rust
+  (26.1199, 0.56 to 24.3). Python still measures each level's children
+  by walking their subtrees, O(n * depth), at a larger constant (2 KB/s).
 
 - From claude-guidelines' inbox messages of 2026-11-24 (20261124T2059Z,
   T2111Z, T2112Z, T2114Z), the GUI and packaging conventions the holder
@@ -10093,6 +10092,37 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1199 A recursive struct is validated in one pass, in Rust
+
+26.1196 and 26.1198 in this backend's spelling
+(`situc/codegen/rust/one_pass.py`): each view of a cycle gains
+`check_fast`, which walks as the cursor extent does, measures each
+recursing member by that member's own `check_fast`, and hands what it
+measured to `check_fast_rest` -- `check_which_below`'s own lines -- over
+the view cut to `&self.bytes[..at]`. `check_which` tries it before the
+probe; any refusal falls back to the probe and `check_which_below`.
+
+As in C++, offsets are expressions over extents, so the checks need only
+each recursing member's extent handed in. Unlike it, the methods go in a
+second `impl` block per view at the end of the module, which Rust
+allows; a child's check is a statement (`self.held()?.validate_below()?`)
+or a `match` as often as a block, and all three are dropped; and the
+module's `-D warnings` is answered by an `allow` on each method. One
+thing the module's own list does that the derivation had to learn: an
+element of it may hold several lines.
+
+About 250 KB nested six deep, `-O`, `validate`:
+
+    validate      before        after
+    json          0.56 MB/s     24.3 MB/s
+    sexpr         1.30 MB/s     21.5 MB/s
+    cbor          0.92 MB/s     22.5 MB/s
+    json, flat    1.6 MB/s      12.1 MB/s
+
+Held in `test_validation_walks_once_in_rust.py`, as C++'s is; a read past
+a view panics here, so the overread C needs a sanitizer for is an exit
+code. Turning off a run's "ended by its own rule" fails it.
 
 ### 26.1198 A recursive struct is validated in one pass, in C++
 

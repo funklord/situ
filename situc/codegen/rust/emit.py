@@ -501,6 +501,7 @@ class Emitter:
 
 		for name in sorted(self.structs):
 			body.extend(self._struct(self.resolved.structs[name]))
+		body.extend(self._one_pass(body))
 
 		# Registries last: each reads the struct views above (0070).
 		from situc.codegen.rust.registry import (policy_constants,
@@ -12339,6 +12340,69 @@ class Emitter:
 				and descends(self.resolved.structs, struct, held.name):
 			return "validate_below()"
 		return "validate()"
+
+	def _one_pass(self, lines: list[str]) -> list[str]:
+		"""Each cycle's one-pass check (26.1199), where it can be derived:
+		`check_which` in `lines` tries it before the probe, and the methods
+		come back as an `impl` block per view, for the end of the module."""
+		from situc.codegen.rust.one_pass import OnePass
+		blocks: list[str] = []
+		done: set[str] = set()
+		pascal = {name: _pascal(name) for name in self.resolved.structs}
+		for name in sorted(self.structs):
+			struct = self.resolved.structs[name]
+			if name in done or not self._probes_once(struct):
+				continue
+			cycle = recursion_cycle(self.resolved.structs, name)
+			done.update(cycle)
+			if not all(self._probes_once(self.resolved.structs[peer])
+			           for peer in cycle):
+				continue
+			derived = OnePass(self, lines, pascal).derive(list(cycle))
+			if derived is None:
+				continue
+			if not all(self._tries_fast(lines, self.resolved.structs[peer],
+			                            apply=False) for peer in derived):
+				continue
+			for peer, built in derived.items():
+				self._tries_fast(lines, self.resolved.structs[peer])
+				blocks.extend(["", f"/// One pass over `{peer}`'s cycle"
+				               " (26.1199).",
+				               f"impl<'a> {built.name}<'a> {{", *built.methods,
+				               "}"])
+		return blocks
+
+	def _tries_fast(self, lines: list[str], struct: ResolvedStruct,
+			apply: bool = True) -> bool:
+		"""`check_which` trying the one pass before the probe; False,
+		touching nothing, where it is not shaped as this expects."""
+		owner = f"impl<'a> {_pascal(struct.name)}<'a> {{"
+		if owner not in lines:
+			return False
+		start = lines.index(owner)
+		end = lines.index("}", start)
+		depth = self._depth_checks(struct)
+		check = next((at for at in range(start, end)
+		              if lines[at] == "\tpub fn check_which(&self, which:"
+		                              " &mut u32) -> Result<()> {"), None)
+		if check is None or not depth:
+			return False
+		probe = next((at for at in range(check, end)
+		              if lines[at:at + len(depth)] == depth), None)
+		if probe is None:
+			return False
+		if apply:
+			marks = len(self._reads(struct))
+			lines[probe:probe] = [
+				"\t\t{",
+				"\t\t\tlet mut span = 0usize;",
+				f"\t\t\tlet mut marks = [0usize; {marks}];",
+				"\t\t\tif self.check_fast(false, &mut span, &mut marks, 0) {",
+				"\t\t\t\treturn Ok(());",
+				"\t\t\t}",
+				"\t\t}",
+			]
+		return True
 
 	def _depth_checks(self, struct: ResolvedStruct) -> list[str]:
 		"""The two depth verdicts, which are different verdicts (0054)."""
