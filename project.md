@@ -656,18 +656,11 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 **Open, and what each waits for**:
 
-- **Validation as one pass, for deep recursion -- the holder's call**
-  (run 28, 2026-11-26). After 26.1175, generated C validates binary
-  formats at 0.36-38 GB/s (bitcoin, pcap, ZIP, x509, ELF vectors) and
-  JSON nested six deep at 1.2 MB/s. What is left there is measuring:
-  each level measures its children's extents by walking their subtrees,
-  65% of a nested JSON validate, and the one probe at the top another
-  25%, so the cost is O(n * depth). The fix is a `check` that walks once
-  and returns where it ended, the parent using that rather than an
-  extent -- a rewrite of `validate` in four backends and the walkers'
-  agreement with it, not a hoisting. Worth it for CBOR- and JSON-like
-  data at depth; not for the flat formats every consumer reads today.
-  Generated Python is the same shape at a larger constant (2 KB/s).
+- **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
+  the holder asked for it 2026-11-30, C first). Done in C (26.1196):
+  nested JSON 0.71 to 24.9 MB/s. C++, Rust and Python still measure each
+  level's children by walking their subtrees, O(n * depth); generated
+  Python is the same shape at a larger constant (2 KB/s).
 
 - From claude-guidelines' inbox messages of 2026-11-24 (20261124T2059Z,
   T2111Z, T2112Z, T2114Z), the GUI and packaging conventions the holder
@@ -10099,6 +10092,67 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1196 A recursive struct is validated in one pass, in C
+
+The rest of 26.1175, on the holder's word ("do the one-pass validate,
+start with C"). Each level of a cycle measured its children by walking
+their subtrees -- `member` asked `held`'s extent to place `sep`, `members`
+asked each `member`'s to step its run and `_ended` asked again, `value`
+asked its arm's to see that it fit -- and the probe at the top measured
+runs the same way, so a document `d` levels deep was walked about `d`
+times.
+
+Each struct of a cycle now has `situ_<s>_check_fast`, static in the `.c`
+(`situc/codegen/c/one_pass.py`). It measures its members front to back,
+as the cursor extent does (26.909), measures a recursing member by that
+member's own fast check -- which checks it on the way and hands back where
+it ended -- and then runs `check_below`'s own lines with every accessor
+behind the recursion given what the walk found. A run's walk is its
+`_span_from_at` with each element checked as it is measured, and asks the
+exit it took of `_ended`, the same walk answering yes or no; a counted
+run must take its whole count. It counts levels as `nesting` does and
+gives up past the same bound, so `check` tries it before the probe.
+
+It only accepts. Anything it is not sure of answers "not OK", and `check`
+then probes and runs `check_below` as before, so every verdict and every
+`*which` is the old one, and a refused message costs what it did plus
+the walk that gave up. The derivation reads its own output: a fast check
+still calling an accessor that would measure a subtree is refused, and
+the cycle keeps today's form. So does one with a recursing member the
+walk does not reach: a variant whose arm is placed `at` an offset of its
+own takes no bytes and is no step, and dropping its child's
+`check_below` accepted located chains too deep or looping to themselves
+(`test_a_located_chain.py`; openmlx4's `gph_chain` is that shape, and
+keeps its form). json, sexpr and cbor all derive.
+
+About 250 KB nested six deep, `-O2`, `validate` from the top:
+
+    validate      before        after
+    json          0.71 MB/s     24.9 MB/s
+    sexpr         1.11 MB/s     18.1 MB/s
+    cbor          0.62 MB/s     13.4 MB/s
+    json, flat    3.3 MB/s      14.8 MB/s   (160000 numbers in one array)
+
+What it costs is code: json's object at `-Os` grows from 16.8 to 22.7 KB
+of text, the old checks staying as the refusal path.
+
+Held in `test_validation_walks_once.py`: every struct of the three cycles
+has one and calls no cycle struct's extent, probe or `check_below`; with
+and without them the two `check`s agree on every input, verdict and
+`which`, at every struct of the cycle; where the fast check accepts, its
+span is `extent` and the slow check accepts too; and it accepts every
+JSON and S-expression the slow check does. Turning off the run's ending,
+a counted run's count, or the checks after the walk each fails the
+agreement.
+
+The agreement found one fault of the old check's, not this one's: `map`
+checked by itself accepts CBOR `a2 19` -- two pairs declared, a key cut
+short -- because `_fits` takes an element measured at zero bytes as
+fitting; generated Python accepts it too, and `item` refuses the same
+bytes. The fast check gives up there and the old verdict stands.
+
+C++, Rust and Python are still O(n * depth).
 
 ### 26.1195 A builder writes an offset table from the caller's offsets
 

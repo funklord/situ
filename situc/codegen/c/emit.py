@@ -426,7 +426,10 @@ class Emitter:
 			"",
 			f"#endif /* {guard} */",
 		])
-		return "\n".join(extractable(lines)) + "\n"
+		# Kept for `source`, which derives a cycle's one-pass check from the
+		# walks this header defines (26.1196).
+		self._header_text = "\n".join(extractable(lines)) + "\n"
+		return self._header_text
 
 	def _banner(self) -> list[str]:
 		return [
@@ -13989,9 +13992,7 @@ class Emitter:
 		         f"{self._argument_tail(struct)});"
 		         for struct in self.resolved.structs.values()
 		         if struct.layout.is_byte_sized and self._probes_once(struct)]
-		if below:
-			lines.extend([*below, ""])
-
+		bodies: dict[str, list[str]] = {}
 		for struct in self.resolved.structs.values():
 			# An imported struct's pair is `static inline` in the header, for
 			# the reason `_imported` gives: another compilation importing the
@@ -13999,14 +14000,91 @@ class Emitter:
 			if struct.layout.is_byte_sized \
 					and not self._imported(struct.name) \
 					and not is_linked(struct.name):
-				lines.extend(self._validate_body(struct))
-				lines.extend(self._messages_body(struct))
+				bodies[struct.name] = self._validate_body(struct)
+		fast = self._one_pass(bodies)
+		below.extend(fast)
+		if below:
+			lines.extend([*below, ""])
+
+		for name, body in bodies.items():
+			lines.extend(body)
+			lines.extend(self._messages_body(self.resolved.structs[name]))
+		lines.extend(self._one_pass_bodies)
 
 		from situc.codegen.c.registry import Registry
 		for registry in self.schema.registries():
 			lines.extend(Registry(self, registry).source())
 
 		return "\n".join(lines) + "\n"
+
+	def _one_pass(self, bodies: dict[str, list[str]]) -> list[str]:
+		"""Each cycle's one-pass check (26.1196), where it can be derived.
+
+		`bodies` is every struct's `check`, `check_below` and `validate`; a
+		cycle whose fast checks derive has its `check` changed to try them
+		first, and the fast checks themselves wait in `_one_pass_bodies` for
+		the end of the file. Returns their prototypes.
+		"""
+		from situc.codegen.c.one_pass import OnePass
+		self._one_pass_bodies: list[str] = []
+		prototypes: list[str] = []
+		done: set[str] = set()
+		for name in bodies:
+			struct = self.resolved.structs[name]
+			if name in done or not self._probes_once(struct):
+				continue
+			cycle = recursion_cycle(self.resolved.structs, name)
+			done.update(cycle)
+			if not all(peer in bodies and self._probes_once(
+					self.resolved.structs[peer]) for peer in cycle):
+				continue
+			below: dict[str, list[str]] = {}
+			for peer in cycle:
+				named = ident(self.prefix, peer, "check_below")
+				signed = f"static situ_err_t {named}(situ_view_t view," \
+				         " uint32_t *which)"
+				if bodies[peer].count(signed) != 1:
+					break
+				start = bodies[peer].index(signed)
+				below[peer] = bodies[peer][start:bodies[peer].index("}", start) + 1]
+			derived = OnePass(self, self._header_text).derive(list(cycle), below)
+			if derived is None:
+				continue
+			for peer, built in derived.items():
+				prototypes.extend(built.prototypes)
+				self._one_pass_bodies.extend(["", *built.helpers, *built.body])
+				bodies[peer] = self._tries_fast(peer, bodies[peer])
+		return prototypes
+
+	def _tries_fast(self, name: str, body: list[str]) -> list[str]:
+		"""`check` asking the one-pass check first, and `check_below` only
+		for a refusal: what it refuses over and which member is the fast
+		check's to give up on, not to answer (26.1196)."""
+		struct = self.resolved.structs[name]
+		below  = ident(self.prefix, name, "check_below")
+		called = f"\treturn {below}(view, which);"
+		depth  = self._depth_checks(struct)
+		if body.count(called) != 1 or not depth:
+			return body
+		marks = len(self._reads(struct))
+		# Before the probe, which walks the subtree measuring as it goes: the
+		# fast check counts the same levels and gives up past the same bound,
+		# so a message it accepts is one the probe passes.
+		at = next((at for at in range(body.index(called), -1, -1)
+		           if body[at:at + len(depth)] == depth), None)
+		if at is None:
+			return body
+		return [*body[:at],
+		        "\t{",
+		        "\t\tuint32_t span;",
+		        *([f"\t\tuint32_t marks[{marks}];"] if marks else []),
+		        "",
+		        f"\t\tif ({ident(self.prefix, name, 'check_fast')}(view, NULL,"
+		        f" 0, &span{', marks' if marks else ''}, 0u) == SITU_OK) {{",
+		        "\t\t\treturn SITU_OK;",
+		        "\t\t}",
+		        "\t}",
+		        *body[at:]]
 
 	def _check_groups(self, struct: ResolvedStruct) -> list[tuple[str, list[str]]]:
 		"""One group per member that `validate` says anything about.

@@ -1086,8 +1086,12 @@ def test_c_and_rust_validate_the_same_arms(path: Path) -> None:
 	# And a level of a cycle is validated without the nesting probe its top
 	# already ran -- `_check_below(arm, NULL` and `arm.validate_below()?`
 	# (26.1175) -- which validates the arm all the same.
+	# Not inside a one-pass check (26.1196), which runs `check_below`'s
+	# lines a second time and would count each arm twice.
+	checks = re.sub(r"^static \w+ \w+_fast\(.*?^}\n", "", built.source,
+	                flags=re.M | re.S)
 	in_c  = len(re.findall(r"_validate\(arm[,)]|_check_below\(arm, NULL[,)]",
-	                       built.header + built.source))
+	                       built.header + checks))
 	in_rs = len(re.findall(r"arm\.validate(?:_below)?\(\)\?",
 	                       generate_rs(schema, resolved, name).module))
 
