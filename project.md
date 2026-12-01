@@ -10095,6 +10095,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1203 An integer closed to an enum is a narrowing, not a break
+
+`situc wire --check` called a member retyped from `u8` to an enum over
+`u8` BREAKING, "the same bytes now mean something else" -- `example/json`
+closing its separators (26.1202) got two of them, and no byte moved. A
+closed enum (`unknown=error`) is the integer with its undeclared values
+refused, so it is `backward`, as a gained `must_eq` is; an open one reads
+every value the integer did, so it is `api`; the reverse of each is
+`forward` and `api`. An enum over another width still breaks.
+`_retyped_enum` in `situc/wire.py`, beside 26.1129's `_retyped_struct`,
+held in `test_the_wire_check_judges_what_moves.py`.
+
 ### 26.1201 The one-pass checks can be left out
 
 `situc build --no-one-pass`, in all four targets, emits no fast check and

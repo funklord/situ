@@ -105,6 +105,39 @@ def test_an_enum_renamed_with_other_values_still_breaks(
 	           for detail in _breaking(found)), found
 
 
+#: A byte that may be anything, and the same byte held to two values.
+#: `example/json`'s separators made this change and were told BREAKING,
+#: "the same bytes now mean something else", which no byte did (26.1203).
+LOOSE = "endian big;\nstruct m { u8 key; u8 sep; }\n"
+CLOSED = ("endian big;\nenum after : u8 { more = 44, last = 125, "
+          "default = error }\nstruct m { u8 key; after sep; }\n")
+
+
+def test_a_byte_closed_to_an_enum_narrows() -> None:
+	found = _kinds(LOOSE, CLOSED)
+	assert not _breaking(found), found
+	said = {subject: (kind, detail) for kind, subject, detail in found}
+	assert said["m[1]"][0] == "backward", found
+	assert "reads its bytes as after" in said["m[1]"][1]
+
+
+def test_an_enum_opened_to_a_byte_widens() -> None:
+	found = _kinds(CLOSED, LOOSE)
+	said = {subject: kind for kind, subject, _ in found}
+	assert said["m[1]"] == "forward", found
+
+
+def test_a_byte_named_by_an_open_enum_moves_nothing() -> None:
+	found = _kinds(LOOSE, CLOSED.replace("default = error", "default = pass"))
+	assert not _breaking(found), found
+	said = {subject: kind for kind, subject, _ in found}
+	assert said["m[1]"] == "api", found
+
+
+def test_a_byte_retyped_to_a_wider_enum_still_breaks() -> None:
+	wider = CLOSED.replace("enum after : u8", "enum after : u16")
+	assert _breaking(_kinds(LOOSE, wider))
+
 BUNDLE = """endian big;
 struct roster { u8 version [must_eq = 1]; u16 n; u8 body[n]; }
 struct roster_hop { u8 bytes[96]; }

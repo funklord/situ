@@ -1333,6 +1333,35 @@ def _renamed_enum(old: str, new: str) -> bool:
 	return was is not None and was == _ENUM_LINES[1].get(new)
 
 
+def _retyped_enum(old: str, new: str) -> str | None:
+	"""How a member changed between an integer and an enum over that same
+	integer, where its bytes stay (26.1203).
+
+	A closed enum (`unknown=error`) is the integer with every undeclared
+	value refused: `refined`, a tightening, as a gained `must_eq` is --
+	`example/json` narrowing a separator from any byte to `,` or `}` was
+	called BREAKING, "the same bytes now mean something else", which no
+	byte did. An open one (`unknown=pass`) reads every value the integer
+	did: `same`. The reverse of each is `coarsened` and `same`. None where
+	neither side is the other's integer.
+	"""
+	def base(lines: tuple[str, ...] | None) -> tuple[str, str] | None:
+		if not lines:
+			return None
+		words = lines[0].split()
+		if len(words) != 3 or words[0] != ":":
+			return None
+		return words[1], words[2].partition("=")[2]
+
+	gained = base(_ENUM_LINES[1].get(new))
+	if gained is not None and gained[0] == old:
+		return "refined" if gained[1] == "error" else "same"
+	lost = base(_ENUM_LINES[0].get(old))
+	if lost is not None and lost[0] == new:
+		return "coarsened" if lost[1] == "error" else "same"
+	return None
+
+
 def _compare(before: str, after: str) -> Verdict:
 	"""Classify what changed between two committed signatures.
 
@@ -2077,7 +2106,8 @@ def _compare_member(struct: str, index: int, was: str | None,
 	# a different value. Reported alongside the facts rather than instead of
 	# them, because unlike a move or a widening it shifts nothing after it, so
 	# the rest of the line is still worth reading.
-	retyped = (_retyped_struct(old_bits[2], new_bits[2])
+	retyped = ((_retyped_struct(old_bits[2], new_bits[2])
+	            or _retyped_enum(old_bits[2], new_bits[2]))
 	           if old_bits[2] != new_bits[2] else None)
 	if old_bits[2] != new_bits[2] and (retyped == "same" or _renamed_enum(
 			old_bits[2], new_bits[2])):
