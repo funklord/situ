@@ -770,6 +770,24 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 	       and entry.placement.size_expr is not None
 	       for entry in struct.entries):
 		return True
+	# A member scanned to a delimiter zeros never spell: the scan runs off
+	# the zeroed buffer, or past its `max`, and `validate` refuses the
+	# fixture before a check has broken anything. `example/smtp`'s
+	# `reply_line.text` ends at CRLF, and closing its separator (26.1204)
+	# gave it its first constraint check, which asserted OK about a buffer
+	# all four backends refused. A NUL terminator zeros do spell, and a
+	# frame's end standing for the delimiter is reached.
+	for entry in struct.entries:
+		placement = entry.placement
+		if not placement.delimiters or placement.delimiter_or_end \
+				or "[]" in placement.path:
+			continue
+		chosen = traverse.enclosing_arm(struct, placement)
+		if chosen is not None and chosen[1].member not in carried:
+			continue
+		if not any(delimiter and not any(delimiter)
+		           for delimiter in placement.delimiters):
+			return True
 	for entry in struct.entries:
 		placement = entry.placement
 		if placement.offset_bits is not None or not placement.size_bits \
