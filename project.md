@@ -171,6 +171,8 @@ with its rule for when it gains measured.
 Python's then walked a run of leaves three times and a run of the
 set's structs twice; once each now (26.1212), the DNS message 2.9
 times faster again.
+A leaf holds the offsets its walk found (26.1213): radiotap 6 to 10.6
+times faster in Python, QUIC's initial packet 6.7, TLS's records 2.5.
 
 **Run 35 (2026-12-01):** `example/json` accepted `{"a";1}` -- its colon and
 separators were bare bytes, and six readers agreed. Held to `json.loads`
@@ -10122,6 +10124,42 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1213 A Python leaf holds the offsets its walk found
+
+26.1212's last line. A struct holding no struct of no one size stayed
+out of Python's flat set (26.1208), and so did its own `validate`: each
+check placing a member behind one of no one size derived that offset
+again. Radiotap's checks spelled every field's offset out -- a chain of
+each presence bit and alignment before it -- and read 1,633 to 1,948
+bits for a header of 18 to 114 bytes, 1.4 ms for 36.
+
+Such a leaf is in the set now for its own `validate` only; a parent
+still measures it the slow way, which is what made a leaf lose as a
+callee (0.72, 26.1208). The walk holds each member's start as
+`o_<name>`, as C's does, and the checks read it in place of
+`self.<name>_offset` and of the chain the emitter spells inline, the
+latest member's chain first since it holds the earlier ones. A property
+the checks read is lifted over `o_` as over `e_`.
+
+When `validate` tries it was measured, not reasoned. Trying it wherever
+a member is placed behind one the walk measured gained radiotap 6 to 11
+times and lost ogg's page 0.53, DTLS's record and x509's certificate
+0.80: their checks were cheap already, and the walk is a second pass.
+What separates them is how much measuring the walk spares the checks --
+calls to an extent, span, offset, length, walk or scan, `advance` and
+`align_up`, counted in `validate` and in the rest: radiotap 924 and 28,
+ogg 7 and 5. Every loser spared 8 or fewer, every gain past the noise
+13 or more, so a measured member counts from 10. FLAC's frame header,
+1.2 to 1.4 times faster sparing one, is the gain given up.
+
+Over every corpus vector, old against new interleaved: radiotap 6 to
+10.6 times faster, QUIC's initial packet 6.7, TLS's records 2.3 to 2.8,
+gzip's members 1.3 to 2.9, bitcoin's transaction 1.9, PES 1.6 to 1.8,
+the git pack index 1.6, RTP 1.4 to 1.6, cpio 1.2 to 1.4; nothing below
+0.90, the run-to-run noise. `test_a_leaf_places_its_members_once` holds
+radiotap under 200 bit reads a header (136 to 189 now) and fails against
+the emitter before this.
 
 ### 26.1212 Python validates a run of leaves where it walks it
 

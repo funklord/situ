@@ -8579,12 +8579,30 @@ class Emitter:
 					return True
 			return False
 
-		below = [name for name in sorted(structs)
-		         if not is_recursive(structs, name)
-		         and not self._arguments(structs[name])
-		         and not structs[name].layout.is_fixed_size
-		         and holds_a_struct(name)
-		         and _class(lines, name) is not None]
+		from situc.traverse import occupies_fixed_bytes
+
+		def placed_by_a_measure(name: str) -> bool:
+			# A leaf placing a member behind one of no one size: each check
+			# of `validate` re-derives that offset -- radiotap read 1,633
+			# presence bits for 36 bytes. Taken in for its own `validate`
+			# only, never as a parent's callee (26.1213).
+			behind = False
+			for member in own_members(structs[name]):
+				if behind and member.offset_bits is None:
+					return True
+				behind = behind or member.offset_bits is None \
+					or not occupies_fixed_bytes(member)
+			return False
+
+		candidates = [name for name in sorted(structs)
+		              if not is_recursive(structs, name)
+		              and not self._arguments(structs[name])
+		              and not structs[name].layout.is_fixed_size
+		              and _class(lines, name) is not None]
+		below = [name for name in candidates if holds_a_struct(name)]
+		leaves = {name for name in candidates
+		          if name not in below and placed_by_a_measure(name)}
+		below.extend(sorted(leaves))
 		order: list[str] = []
 		seen: set[str] = set()
 
@@ -8609,7 +8627,8 @@ class Emitter:
 		self.flat_refused: dict[str, str] = {}
 		derived: dict[str, _Fast] = {}
 		for name in order:
-			one_pass.cycle = {*derived, name}
+			one_pass.cycle = {*(one for one in derived if one not in leaves),
+			                  name}
 			try:
 				derived[name] = one_pass._struct(structs[name])
 			except Refused as why:

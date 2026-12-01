@@ -44,7 +44,8 @@ STEMS = sorted(path.parent.name
                for path in ROOT.glob("example/*/*.vectors"))
 
 #: Where the measurement was taken: `validate` tries the fast check there.
-EXPECTED = {"dnsname": {"message", "question"}}
+EXPECTED = {"dnsname": {"message", "question"}, "radiotap": {"radiotap"},
+            "quic": {"initial"}, "gzip": {"member"}, "tls": {"client_hello"}}
 
 
 def _module(tmp: Path, stem: str, fast: bool) -> tuple[str, ModuleType]:
@@ -131,6 +132,36 @@ def test_a_run_is_walked_once(tmp_path: Path) -> None:
 	                                     "name._labels_check_fast"}
 	assert set(asked.values()) == {1}, \
 		[key for key, times in asked.items() if times > 1]
+
+
+def test_a_leaf_places_its_members_once(tmp_path: Path) -> None:
+	"""A leaf whose members are placed behind one of no one size holds
+	each offset the walk found (26.1213). Radiotap's checks spelled each
+	field's offset out, a chain of every presence bit before it, and read
+	1,633 to 1,948 bits per header; under 200 now."""
+	_, module = _module(tmp_path, "radiotap", True)
+	runtime = sys.modules[module.View.__module__]
+	before = runtime.View._bits
+	read = [0]
+
+	def counted(self: object, *args: object, **named: object) -> object:
+		read[0] += 1
+		return before(self, *args, **named)
+	runtime.View._bits = counted
+	try:
+		asked = 0
+		for case in parse_vectors(read_source(
+				ROOT / "example" / "radiotap" / "radiotap.vectors")):
+			if case.struct != "radiotap" or not case.data:
+				continue
+			read[0] = 0
+			module.radiotap(module.Message(bytearray(case.data)), 0,
+			                len(case.data)).validate()
+			assert read[0] < 200, f"{case.data.hex()}: {read[0]} bits read"
+			asked += 1
+	finally:
+		runtime.View._bits = before
+	assert asked >= 8
 
 
 @pytest.mark.parametrize("stem", STEMS)

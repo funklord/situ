@@ -127,6 +127,11 @@ class OnePass:
 		#: child's fast check where its parent's walk descends into it.
 		self.flat = False
 		self.descended: set[str] = set()
+		#: The members whose offset the flat walk holds, as `o_<name>`.
+		self.offsets: list[str] = []
+		#: Each held offset as the checks spell it inline, latest first:
+		#: a later member's chain holds an earlier one's.
+		self.spelled: list[tuple[str, str]] = []
 
 	def _ident(self, struct: ResolvedStruct, member: Placement) -> str:
 		from situc.codegen.python.emit import py_name
@@ -238,6 +243,8 @@ class OnePass:
 		measured: list[Placement] = []
 		walked: list[str] = []
 		advanced = 0
+		self.offsets = []
+		self.spelled = []
 		bound = ["\t\tif term < 0 or term > self._len - at:",
 		         "\t\t\treturn -1", "\t\tat += term"]
 		for step in steps:
@@ -264,6 +271,15 @@ class OnePass:
 				continue
 			if step.kind != "term":
 				raise Refused(f"a {step.kind} step")
+			if self.flat and member in behind:
+				# Where it starts, which every check placing it asks again:
+				# radiotap's chained every presence bit before it (26.1213).
+				walked.append(f"\t\to_{name} = at")
+				self.offsets.append(name)
+				chain = emitter._offset_expression(struct, member)
+				if chain is not None and "(" in chain \
+						and not chain.startswith("self._walked()"):
+					self.spelled.insert(0, (chain, name))
 			if member in recursing:
 				descended.add(member.path)
 				walked.extend(self._recursing(struct, member, name, built,
@@ -291,7 +307,7 @@ class OnePass:
 		extents = [f"e_{local[member.path]}"
 		           for member in [*recursing, *measured]]
 		chosen_by = [f"sel_{variant}" for variant in chosen]
-		known = [*extents, *chosen_by]
+		known = [*extents, *chosen_by, *(f"o_{one}" for one in self.offsets)]
 		# What the walk checked: a member it descended into, or for a
 		# variant only the arms of the set -- CBOR's `any_bytes` lost its
 		# counted arm's check when the variant's name stood for both.
@@ -318,13 +334,24 @@ class OnePass:
 		# it, ran at 0.66, and pcapng's block, its trailer behind a packet
 		# the set does not hold, at 0.79. What gains is a member placed
 		# behind one the walk descended into (26.1208).
+		measures = re.compile(
+			r"\bself\.\w*(?:_extent|_span|_offset|_len|_walked|_terminated"
+			r"|_ended|_fits)\w*|\badvance\(|\balign_up\(|\bscan\w*\(")
+		spared = len(measures.findall("\n".join(below))) \
+			- len(measures.findall("\n".join(rest)))
 		behind_one = False
 		built.worth = False
 		for member in own:
 			if behind_one and member.offset_bits is None:
 				built.worth = True
 				break
-			behind_one = behind_one or member.path in descended
+			# Or measured, where that spares the checks enough measuring:
+			# radiotap's spelled 924 and its walk's 28, and it ran 6 to 11
+			# times faster; ogg's page 7 and 5, and the walk cost it 0.53.
+			# Over the corpus every loser spared 8 or fewer and every gain
+			# past the noise 13 or more (26.1213).
+			behind_one = behind_one or member.path in descended \
+				or member in measured and spared >= 10
 		# And a run of structs outside the set it validated on the way,
 		# which `validate` walks twice more (26.1212).
 		if any(member.path in descended and self._leaf_run(struct, member)
@@ -343,6 +370,7 @@ class OnePass:
 			"\t\tat = 0",
 			"\t\tterm = 0",
 			*(f"\t\t{one} = 0" for one in extents),
+			*(f"\t\to_{one} = 0" for one in self.offsets),
 			*(f"\t\t{one} = -1" for one in chosen_by),
 			*([f"\t\tif depth > {min(bounds)}:", "\t\t\treturn -1"]
 			  if bounds else []),
@@ -678,6 +706,13 @@ class OnePass:
 				line = re.sub(rf"\bself\.{name}_(?:extent|span)\b(?![(_])",
 				              f"e_{name}", line)
 			line = re.sub(r"\bself\._walked\(\)", "marks", line)
+			for name in self.offsets:
+				line = re.sub(rf"\bself\.{name}_offset\b(?![(_])",
+				              f"o_{name}", line)
+			# radiotap's checks spell each field's offset out, a chain of
+			# every presence bit before it (26.1213).
+			for chain, name in self.spelled:
+				line = line.replace(chain, f"o_{name}")
 		return line
 
 	def _lift(self, struct: ResolvedStruct, line: str,
@@ -699,7 +734,7 @@ class OnePass:
 				lines = [self._lift(struct, one, recursing, local, chosen,
 				                    measured, built, deep + 1)
 				         for one in lines]
-			read = sorted(set(re.findall(r"\b(marks|e_\w+)\b",
+			read = sorted(set(re.findall(r"\b(marks|e_\w+|o_\w+)\b",
 			                             "\n".join(lines))))
 			if not read:
 				continue
