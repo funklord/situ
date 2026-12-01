@@ -149,7 +149,22 @@ class OnePass:
 		if member.kind == "variant":
 			return any(arm is not None and arm.type_name in self.cycle
 			           for _, arm in traverse.arm_members(struct, member))
-		return member.type_name in self.cycle
+		return member.type_name in self.cycle \
+			or self._leaf_run(struct, member)
+
+	def _leaf_run(self, struct: ResolvedStruct, member: Placement) -> bool:
+		"""A run of a struct outside the set, which the walk measures and
+		validates element by element (26.1212): measured by its span, it
+		was walked twice more by `_ended` and `validate`'s own loop -- a
+		DNS name's labels three times."""
+		element = self.structs.get(member.type_name or "")
+		if element is None or element.name in self.cycle \
+				or member.kind == "variant" or member.skip \
+				or self.emitter._arguments(element):
+			return False
+		name = self._ident(struct, member)
+		return _method(self.lines, struct.name, f"_{name}_walk_from") is not None \
+			and _method(self.lines, element.name, "validate") is not None
 
 	def _placed_after_a_struct(self, own: list[Placement],
 			struct: ResolvedStruct) -> bool:
@@ -310,6 +325,11 @@ class OnePass:
 				built.worth = True
 				break
 			behind_one = behind_one or member.path in descended
+		# And a run of structs outside the set it validated on the way,
+		# which `validate` walks twice more (26.1212).
+		if any(member.path in descended and self._leaf_run(struct, member)
+		       for member in own):
+			built.worth = True
 		if self.flat:
 			known = ["marks", *known]
 		handed = ", ".join(known)
@@ -466,8 +486,10 @@ class OnePass:
 	def _run(self, struct: ResolvedStruct, member: Placement, name: str,
 			built: _Fast) -> list[str]:
 		element = self.structs.get(member.type_name or "")
-		if element is None or element.name not in self.cycle:
+		if element is None:
 			raise Refused(f"{member.path} is a run of something else")
+		if element.name not in self.cycle:
+			return self._leaves(struct, member, name, element, built)
 		walk = _method(self.lines, struct.name, f"_{name}_walk_from_at")
 		if walk is None:
 			walk = _method(self.lines, struct.name, f"_{name}_walk_from")
@@ -533,6 +555,57 @@ class OnePass:
 		       if line.strip() == "return starts"]
 		if len(ret) != 1:
 			raise Refused(f"_{name}_walk_from_at does not end as a walk")
+		walk[ret[0]:ret[0] + 1] = ["\treturn starts[-1] - start"]
+		return self._helper(struct, name, walk, built, ended=True)
+
+	def _leaves(self, struct: ResolvedStruct, member: Placement, name: str,
+			element: ResolvedStruct, built: _Fast) -> list[str]:
+		"""A run of structs outside the set: its walk, each element
+		validated where it is measured, ended where `_ended` says."""
+		walk = _method(self.lines, struct.name, f"_{name}_walk_from")
+		if walk is None:
+			raise Refused(f"no _{name}_walk_from")
+		walk = _without_docstring(walk)
+		measured = [at for at, line in enumerate(walk)
+		            if re.fullmatch(r"\t\tsize\s+= _element\._extent", line)]
+		if len(measured) != 1 or walk[measured[0] + 1].strip() != \
+				"if size == 0 or size > self._len - at:" \
+				or walk[measured[0] + 2].strip() != "break":
+			raise Refused(f"_{name}_walk_from does not measure once")
+		at = measured[0] + 3
+		walk[at:at] = [
+			"\t\ttry:",
+			f"\t\t\t{element.name}(self._msg, self._at + at, size).validate()",
+			"\t\texcept SituError:",
+			"\t\t\treturn -1"]
+		loop = next(at for at, line in enumerate(walk)
+		            if line.startswith("\twhile "))
+		end = _blocks(walk, loop)
+		exits = [at for at in range(loop, end) if walk[at].strip() == "break"]
+		framed: list[str] = []
+		if member.repeat_while is not None:
+			# A `while` run ends at its condition's break, as a cycle's does.
+			success = [at for at in exits
+			           if walk[at - 1].lstrip("\t").startswith("if not (")]
+			if len(success) != 1:
+				raise Refused(f"_{name}_walk_from has no condition break")
+			# `while (...) | end`: a run the frame ends has ended too --
+			# netlink's attributes, refused here and judged twice (0.60).
+			asked = _method(self.lines, struct.name, f"_{name}_ended") or []
+			if "\tif starts[-1] >= self._len:" in asked:
+				framed = ["\tif at >= self._len:", "\t\tended = True"]
+		else:
+			success = self._ended(struct.name, name, walk[loop:end], exits,
+			                      loop)
+		for at in reversed(success):
+			indent = walk[at][:len(walk[at]) - len(walk[at].lstrip("\t"))]
+			walk[at:at + 1] = [f"{indent}ended = True", walk[at]]
+		end = _blocks(walk, loop)
+		walk[end:end] = [*framed, "\tif not ended:", "\t\treturn -1"]
+		ret = [at for at, line in enumerate(walk)
+		       if line.strip() == "return starts"]
+		if len(ret) != 1:
+			raise Refused(f"_{name}_walk_from does not end as a walk")
 		walk[ret[0]:ret[0] + 1] = ["\treturn starts[-1] - start"]
 		return self._helper(struct, name, walk, built, ended=True)
 
@@ -649,6 +722,13 @@ class OnePass:
 		if not any(".validate()" in one or "_check_fast(" in one
 		           for one in block):
 			return False
+		# A run's loop is named by its element, not by its first `self.`,
+		# which is `self._len` or a count's read: message's questions and
+		# resources were validated twice, once in the walk (26.1212).
+		element = re.search(r"\b_([a-z]\w*)_element\.validate\(\)",
+		                    "\n".join(block))
+		if element is not None:
+			return element.group(1) in self.descended
 		named = re.search(r"\bself\._?([a-z]\w*?)"
 		                  r"(?:_offset|_walk\w*|_count\w*|_fast|_lifted)?\b",
 		                  "\n".join(block))
@@ -686,7 +766,11 @@ class OnePass:
 				code = one.strip()
 				if code.startswith("raise") and code != "raise":
 					raise Refused(f"a child's block refuses otherwise: {code}")
-			while out and comment(out[-1]):
+			# A run's loop starts its cursor and count on the lines above.
+			loop = re.search(r"\b(_[a-z]\w*)_element\.validate\(\)",
+			                 "\n".join(block))
+			while out and (comment(out[-1]) or loop is not None and re.match(
+					rf"\t\t{loop.group(1)}_(?:at|n) = ", out[-1])):
 				out.pop()
 			at = end
 		return out

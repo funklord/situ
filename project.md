@@ -168,6 +168,9 @@ bitcoin's transaction 3.3, HTTP's heads 1.7, a radiotap header 9 to 12
 (26.1207); no corpus vector costs more.
 Python (26.1208), C++ (26.1209) and Rust (26.1210) followed, each
 with its rule for when it gains measured.
+Python's then walked a run of leaves three times and a run of the
+set's structs twice; once each now (26.1212), the DNS message 2.9
+times faster again.
 
 **Run 35 (2026-12-01):** `example/json` accepted `{"a";1}` -- its colon and
 separators were bare bytes, and six readers agreed. Held to `json.loads`
@@ -10119,6 +10122,49 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1212 Python validates a run of leaves where it walks it
+
+The flat one-pass check (26.1208) left Python a DNS message of 134 bytes
+at 1.2 ms. A profile named two causes, neither the language's.
+
+A run of structs outside the set was measured by its span and then
+walked twice more by `validate`'s own lines: `_labels_ended` asked
+whether the run ended, and a loop validated each label. Each label's
+two-bit form was read 16 times. The walk now validates each element where
+it measures it and records where the run ended -- a `while` run at its
+condition's break or, under `| end`, at the frame's end (netlink's
+attributes ran at 0.60 until that second case); an `until` run where
+`_ended` says -- so `_labels_ended` reads `True` and the loop goes.
+A struct whose walk does that tries its fast check from `validate`, as
+one with a member behind a descended one does.
+
+And a run of the set's structs was checked twice: its walk called each
+element's fast check, and `_check_fast_rest` still held the loop
+validating each element, because the block was named by its first
+`self.` -- `self._len`, or a count's read -- rather than by its element.
+Every resource of a DNS message was validated twice. A block is now
+named by `_<member>_element.validate()` where it has one, and its cursor
+and count lines go with it.
+
+The runtime reads a byte by index where a field lies within one: `_bits`
+and `_read` sliced and called `int.from_bytes` for a DNS label's form.
+That alone took the message from 1.19 to 0.90 ms. A `Message` over a
+memoryview of wider items now counts bytes, which the index needs and
+`len` already assumed.
+
+Over every corpus vector, old against new in one process, five rounds
+interleaved: the DNS message 2.9 times faster, its question 1.7, a name
+1.3 to 1.4, HTTP's heads 1.4, netlink's message 1.26; nothing slower than
+the run-to-run noise. `test_a_run_is_walked_once` counts, over one DNS
+message, each label validated once and each name walked once, and fails
+against the emitter before this.
+
+Left: a leaf whose members are delimited, or placed by presence bits,
+re-derives each member's offset in every check of `validate` --
+`status_line` scans its version 38 times, radiotap reads 1,600 bits for
+36 bytes (1.4 ms). Leaves stay out of the set as parents' callees
+(26.1208); taking one in for its own `validate` is the next step.
 
 ### 26.1211 An accessor asks its offset once
 

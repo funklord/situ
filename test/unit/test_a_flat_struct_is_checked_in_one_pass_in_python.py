@@ -100,6 +100,39 @@ def test_the_measured_schemas_try_it(tmp_path: Path) -> None:
 		assert names <= tried, f"{stem}: {sorted(names - tried)} do not"
 
 
+def test_a_run_is_walked_once(tmp_path: Path) -> None:
+	"""A run of structs outside the set is validated where the walk
+	measures it (26.1212). A DNS name's labels were walked three times --
+	measured, asked whether they ended, then validated -- and a message's
+	resources were validated in the walk and again by `validate`'s loop:
+	1.2 ms for 134 bytes, 0.37 after."""
+	_, module = _module(tmp_path, "dnsname", True)
+	data = next(case.data for case in parse_vectors(read_source(
+		ROOT / "example" / "dnsname" / "dnsname.vectors"))
+		if case.struct == "message" and len(case.data) == 134)
+	asked: dict[tuple[str, int], int] = {}
+
+	def counted(cls: type, method: str) -> None:
+		before = getattr(cls, method)
+
+		def counting(self: object, *args: object) -> object:
+			key = (f"{cls.__name__}.{method}", self._at)  # type: ignore[attr-defined]
+			asked[key] = asked.get(key, 0) + 1
+			return before(self, *args)
+		setattr(cls, method, counting)
+
+	counted(module.label, "validate")
+	counted(module.resource, "_check_fast")
+	counted(module.name, "_labels_check_fast")
+	module.message(module.Message(bytearray(data)), 0, len(data)).validate()
+	labels = [key for key in asked if key[0] == "label.validate"]
+	assert len(labels) == 13, sorted(asked)
+	assert {key[0] for key in asked} >= {"resource._check_fast",
+	                                     "name._labels_check_fast"}
+	assert set(asked.values()) == {1}, \
+		[key for key, times in asked.items() if times > 1]
+
+
 @pytest.mark.parametrize("stem", STEMS)
 def test_the_fast_check_agrees(stem: str, tmp_path: Path) -> None:
 	text, fast = _module(tmp_path, stem, True)
