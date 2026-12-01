@@ -14,6 +14,7 @@ tests below are what stops that from quietly becoming four answers again.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -1644,7 +1645,12 @@ def test_a_covered_nested_setter_finds_its_own_frame(target: str) -> None:
 		"rust":   "situ_rt::write_be(self.bytes, situ_rt::advance(1,",
 	}[target]
 
-	assert composed in source
+	# The offset may be held in a local first (26.1211): the composition is
+	# the same, spelled through the name it was given.
+	held = re.search(r"const uint32_t (at_once_\d+) = situ_s_head_offset\(view\);",
+	                 source)
+	assert composed in source or (target == "c" and held is not None and
+	                              f"situ_base(view) + {held.group(1)}" in source)
 
 
 def test_a_tag_covering_a_dynamic_region_names_no_missing_function() -> None:
@@ -1659,7 +1665,10 @@ def test_a_tag_covering_a_dynamic_region_names_no_missing_function() -> None:
 	source = sources(COVERED_DYNAMIC)["c"]
 
 	assert "situ_s_body_offset" not in source
-	assert "uint32_t start = situ_s_head_offset(view);" in source
+	held = re.search(r"const uint32_t (at_once_\d+) = situ_s_head_offset\(view\);",
+	                 source)
+	assert "uint32_t start = situ_s_head_offset(view);" in source or (
+		held is not None and f"uint32_t start = {held.group(1)};" in source)
 
 
 #: A sealed region whose interior the data sizes: a run of wide values, then a
