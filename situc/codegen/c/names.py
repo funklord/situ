@@ -70,7 +70,7 @@ RUNTIME_SYMBOLS = frozenset({
 	"situ_bytes_eq", "situ_checksum_internet", "situ_clamp_i64",
 	"situ_from_end_u32",
 	"situ_delimiter_absent",
-	"situ_digits_canonical", "situ_digits_minimal", "situ_digits_spelled",
+	"situ_digits_canonical", "situ_digit_of", "situ_digits_minimal", "situ_digits_spelled",
 	"situ_err_str", "situ_parse_uint_plus", "situ_parse_int_signs",
 	"SITU_SPELL_NO_ZERO", "SITU_SPELL_LOWER", "SITU_SPELL_UPPER",
 	"SITU_SIGN_PLUS", "SITU_SIGN_NEG_ZERO",
