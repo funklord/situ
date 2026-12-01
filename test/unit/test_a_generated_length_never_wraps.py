@@ -101,7 +101,9 @@ RUST_CENSUS = {
 	# Read, 2026-11-12: the first directory's located accessor, `msg.len()
 	# - n`, behind `n > msg.len()` (26.968).
 	"tiff.situ": 1,
-	"dnsname.situ": 4,
+	# Read 2026-12-01 (26.1210): the flat one-pass walk lifts an arm's view
+	# into a helper, a copy of its body, `len() - at` behind `len() < at`.
+	"dnsname.situ": 6,
 	"hpack.situ": 7,
 	# Read rather than added too: each is a nested or an arm member's own
 	# bound, behind `len() < at`, in all four (26.925).
@@ -134,10 +136,10 @@ RUST_CENSUS = {
 	# `situ_rt::remaining`, which took two sites here, coap's one and one
 	# of x509's -- after the bare tlv form `typed_tlv` added two more of
 	# the same shape and this census caught them.
-	"edges.situ": 28,
+	"edges.situ": 29,		# +1, the same copy (26.1210)
 	"ethernet.situ": 2,
 	"header.situ": 1,
-	"http.situ": 2,
+	"http.situ": 4,		# +2, the same copies (26.1210)
 	"icmp.situ": 3,
 	"id3.situ": 1,
 	"image.situ": 1,
@@ -161,13 +163,13 @@ RUST_CENSUS = {
 	"http2.situ": 2,
 	# Read 2026-11-27 (26.1183): the four `nothing` arms' bounds, each
 	# `len() - at` behind `len() < at`.
-	"gzip.situ": 4,
+	"gzip.situ": 7,		# +3, the same copies (26.1210)
 	# Read 2026-11-27 (26.1186): `adaptation`'s bound behind `len() < at`.
 	"mpegts.situ": 1,
 	"keystore.situ": 2,
 	"message.situ": 2,
 	"modbus.situ": 22,
-	"mqtt.situ": 10,
+	"mqtt.situ": 16,		# +6, the same copies (26.1210)
 	"netlink.situ": 4,
 	# Read, 2026-11-21: `ntp_datagram`'s packet and its three authenticator
 	# arms (26.1125), each its own bound behind `len() < at`.

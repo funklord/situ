@@ -10143,6 +10143,8 @@ DNS message 10x fewer, gzip's members 1.45 to 8.6, BLE 1.8, bitcoin 1.6,
 HTTP's heads 1.46, FLAC's stream head and wasm 1.28, the DNS name and
 question 1.2; none costs more beyond a single instruction (CoAP's 33 to
 34). Held by `test_a_flat_struct_is_checked_in_one_pass_in_rust.py`.
+The census of Rust's `len() - at` sites (26.675) grew in five schemas by
+the lifted copies, each read and each behind `len() < at`.
 
 ### 26.1209 The flat one-pass check in C++
 
