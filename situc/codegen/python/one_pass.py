@@ -372,6 +372,13 @@ class OnePass:
 				                        f"self.{found}")
 		if re.search(r"\bdepth\b", length):
 			raise Refused(f"{member.path} carries the depth")
+		# A measure the class declined to emit -- a run of elements no one
+		# can measure has no `_span` -- is no length: the suite's
+		# unmeasurable `name` raised AttributeError here (26.1208).
+		for called in set(re.findall(r"\bself\.([a-z]\w*)", length)):
+			if _method(self.lines, struct.name, called) is None:
+				raise Refused(f"{member.path} is measured by {called},"
+				              " which is not emitted")
 		return length
 
 	def _arms(self, struct: ResolvedStruct,

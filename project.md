@@ -10178,7 +10178,10 @@ a property the checks still read the slow way -- `rtype`, which asks
 into a helper method whose body is the property's with the same
 replacements, applied again inside it. A run's walk with no depth, a
 struct member that is not a variant, and an arm measured with no depth
-are recognised; a measure with no `_from` form finds its base itself.
+are recognised; a measure with no `_from` form finds its base itself,
+and one the class declined to emit refuses the struct -- the suite's
+unmeasurable `name` raised `AttributeError` reaching for `labels_span`,
+and C++ shares the guard.
 
 Python differs in two places, both measured. Leaves stay out of the set:
 a child's fast check here makes a view, calls a method and catches an

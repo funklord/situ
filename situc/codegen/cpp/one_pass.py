@@ -400,6 +400,13 @@ class OnePass:
 				emitter._offset_expression(struct, member) or "\0", "at")
 		if re.search(r"\bdepth\b", length):
 			raise Refused(f"{member.path} carries the depth")
+		# A measure the class declined to emit is no length (Python's
+		# 26.1208 finding, the same shape here).
+		for called in set(re.findall(r"(?<![\w.>:])(?:this->)?(\w+_(?:extent|span)"
+		                             r"(?:_from)?)\(", length)):
+			if _method(self.lines, c_name(struct.name), called) is None:
+				raise Refused(f"{member.path} is measured by {called},"
+				              " which is not emitted")
 		return length
 
 	def _arms(self, struct: ResolvedStruct,
