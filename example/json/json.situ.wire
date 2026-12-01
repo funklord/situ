@@ -18,6 +18,12 @@
 endian big
 target buffer
 
+enum after_member : u8 unknown=error
+  more=44 last=125
+
+enum after_element : u8 unknown=error
+  more=44 last=93
+
 struct array size=2..
   @0x0000   1         u8         open
   ~         1         u8         next  peek skip=20090d0a
@@ -31,17 +37,17 @@ struct closed size=1
 
 struct element size=1..
   @0x0000   0..       value      held
-  ~         1         u8         sep  skip=20090d0a
+  ~         1         after_element sep  skip=20090d0a
 
 struct elements size=1..
   @0x0000   1..       element    entries  while=sep==44
 
 struct member size=4..
-  ~         1         u8         open  skip=20090d0a
+  ~         1         u8         open  skip=20090d0a must_eq=34
   ~         until:22  u8         key
-  ~         1         u8         colon  skip=20090d0a
+  ~         1         u8         colon  skip=20090d0a must_eq=58
   ~         0..       value      held
-  ~         1         u8         sep  skip=20090d0a
+  ~         1         after_member sep  skip=20090d0a
 
 struct members size=4..
   @0x0000   4..       member     entries  big while=sep==44

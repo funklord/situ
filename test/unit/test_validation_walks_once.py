@@ -321,7 +321,10 @@ def test_the_fast_check_agrees(stem: str, tmp_path: Path,
 			f"{data[at]!r}: {old} became {new}"
 		accepted += old.split().count("0/4294967295")
 		taken += words.count("fast")
-	assert accepted > len(cycle) * 100, f"{stem}: too little is accepted"
+	# 80 rather than 100 since `example/json` closed its separators
+	# (26.1202): the mutations it accepted dropped to 653 for seven
+	# structs, every generated document still among them.
+	assert accepted > len(cycle) * 80, f"{stem}: too little is accepted"
 	# Every acceptance through the fast path, or it is a slow path with a
 	# second walk in front of it. CBOR's `map` once accepted `a2 19` alone,
 	# taking a pair cut short for an empty one, and the fast check, which

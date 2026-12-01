@@ -108,5 +108,8 @@ def test_the_fast_check_agrees(stem: str, tmp_path: Path,
 				assert span == view._extent, f"{name} {data!r}: a span"
 				assert old[0] == "ok", \
 					f"{name} {data!r}: the fast check accepts a refusal"
-	assert accepted > len(cycle) * 50, f"{stem}: too little is accepted"
+	# 40 rather than 50 since `example/json` closed its separators
+	# (26.1202): 326 for seven structs, every generated document still
+	# among them.
+	assert accepted > len(cycle) * 40, f"{stem}: too little is accepted"
 	assert taken == accepted, f"{stem}: {taken} of {accepted} taken fast"

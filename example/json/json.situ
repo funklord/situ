@@ -108,6 +108,15 @@ struct object [depth = 64] {
 	}
 }
 
+// What may follow a member or an element: a comma and another, or the
+// close of the container. Closed, so that any other byte is refused rather
+// than ending the run: these were bare `u8`s until 2026-12-01, and
+// `{"a":1;` and `[1;2]` validated in every backend while `json.loads`
+// refused them. `test_json_situ_accepts_only_json.py` holds the schema to
+// CPython's decoder on every one-byte change outside a string.
+enum after_member : u8 { more = ',', last = '}', default = error }
+enum after_element : u8 { more = ',', last = ']', default = error }
+
 struct members [depth = 64] {
 	member  entries[] while (sep == ',');
 }
@@ -119,11 +128,11 @@ struct members [depth = 64] {
 // between where it starts and where the next one does, or the run walks into
 // the middle of itself.
 struct member [depth = 64] {
-	u8     open   skip;
+	u8     open   skip [must_eq = '"'];
 	u8     key[]  until "\"";
-	u8     colon  skip;
+	u8     colon  skip [must_eq = ':'];
 	value  held;
-	u8     sep    skip;
+	after_member  sep  skip;
 }
 
 // Three of the five leads are here, and the two that are not are as
@@ -163,7 +172,7 @@ struct closed { u8  close; }
 
 struct element [depth = 64] {
 	value  held;
-	u8     sep  skip;
+	after_element  sep  skip;
 }
 
 // A string: its opening quote, its content, and its closing one.
@@ -373,8 +382,16 @@ struct nothing { u8  word[4]  [must_eq = "null"]; }
 // `-Os` on x86-64, one level costs at most 2800 bytes, which is why the
 // default is small and why it is overridable.
 //
-// None of this is a gap in the schema. It is what this format asks of situ,
-// which is what an example is for.
+// A LEADING ZERO IS READ, and JSON forbids it: `[01]` validates here and
+// `json.loads` refuses it. `scaled` reads digits, and 0056 keeps it
+// permissive on purpose -- `007` is a fine HTTP length -- while JSON's rule
+// (a zero that opens the integer part is the whole of it) is a grammar no
+// attribute states yet. It is the one spelling this schema accepts that
+// JSON does not, and `test_json_situ_accepts_only_json.py` names it as
+// the exception rather than leaving it out quietly (26.1202).
+//
+// None of the rest is a gap in the schema. It is what this format asks of
+// situ, which is what an example is for.
 
 // What framing in text costs, recorded the way `http.situ` records it: each
 // of these fails, and the failure is the measurement.

@@ -664,6 +664,14 @@ both walkers and the dissector. What a user cannot yet do is listed under
   object at `-Os` 16.8 to 22.7 KB). `situc build --no-one-pass` leaves
   them out (26.1201), so the trade is each deployment's.
 
+- **A JSON number with a leading zero** (`[01]`) is read by `scaled`,
+  which 0056 keeps permissive, and JSON forbids it (26.1202). An attribute
+  stating JSON's rule -- a zero opening the integer part is all of it --
+  would close the last spelling `example/json` accepts and `json.loads`
+  refuses. A language addition, so it waits for a second format that
+  needs it or the holder's word; nothing reads JSON numbers with
+  `scaled` but `example/json` and fuzznet's copy of it.
+
 - From claude-guidelines' inbox messages of 2026-11-24 (20261124T2059Z,
   T2111Z, T2112Z, T2114Z), the GUI and packaging conventions the holder
   set that day. Done: (a) PNGs at 16, 22, 32, 48, 64, 128 beside the
@@ -10106,6 +10114,29 @@ every value the integer did, so it is `api`; the reverse of each is
 `forward` and `api`. An enum over another width still breaks.
 `_retyped_enum` in `situc/wire.py`, beside 26.1129's `_retyped_struct`,
 held in `test_the_wire_check_judges_what_moves.py`.
+
+### 26.1202 `example/json` accepted bytes JSON does not
+
+A member's `colon` and `sep`, an element's `sep` and a key's opening
+quote were bare `u8`s, so `{"a";1}`, `[1;2]` and `{'a":1}` validated in
+all four backends and both walkers, extent and all, while `json.loads`
+refused them. Six readers agreeing is what four-way differentials cannot
+see; CPython's decoder, which nothing here wrote, could.
+`test_json_situ_accepts_only_json.py` changes every byte outside a string
+of six documents to each of fifteen bytes and asks both: against the old
+schema 440 of 1783 changed documents were accepted and not JSON.
+
+`colon` and the key's quote take `[must_eq]`; each separator is a closed
+enum, `after_member` (`,` or `}`) and `after_element` (`,` or `]`), so a
+byte that is neither is refused rather than taken for the end of the run.
+C's check of 250 KB nested six deep goes from 22.5 to 15.9 MB/s, the
+price of looking at the bytes.
+
+One spelling stays accepted, named in the schema and the test: a leading
+zero (`[01]`). `scaled` reads digits and 0056 keeps it permissive on
+purpose (`007` is a fine HTTP length); JSON's rule against the zero is a
+grammar no attribute states. Whether one should is in the open register.
+fuzznet's own copy, `media/json.situ`, has the same members and is told.
 
 ### 26.1201 The one-pass checks can be left out
 
