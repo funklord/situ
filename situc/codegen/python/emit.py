@@ -8551,7 +8551,99 @@ class Emitter:
 				while end > found[0] and not lines[end - 1].strip():
 					end -= 1
 				lines[end:end] = built.methods
+		return self._flat_pass(lines)
+
+	def _flat_pass(self, lines: list[str]) -> list[str]:
+		"""C's one-pass check for a struct nothing recurses through
+		(26.1206), in Python (26.1208): derived children first, each
+		struct's walk calling its children's fast checks, and `validate`
+		trying it first where it gains -- a run of the set's structs, or a
+		member behind a struct."""
+		from situc.codegen.python.one_pass import OnePass, Refused, _Fast, _class
+		structs = self.resolved.structs
+		def holds_a_struct(name: str) -> bool:
+			# Not a leaf: in Python a leaf's fast check -- a view made, a
+			# method called, an exception caught -- costs more than
+			# measuring it again, and a DNS name walking its labels' fast
+			# checks ran at 0.72 of its old speed.
+			struct = structs[name]
+			for member in own_members(struct):
+				held = [member.type_name,
+				        *(arm.type_name for _, arm in
+				          arm_members(struct, member) if arm is not None)]
+				if any(one in structs and not structs[one].layout.is_fixed_size
+				       for one in held):
+					return True
+			return False
+
+		below = [name for name in sorted(structs)
+		         if not is_recursive(structs, name)
+		         and not self._arguments(structs[name])
+		         and not structs[name].layout.is_fixed_size
+		         and holds_a_struct(name)
+		         and _class(lines, name) is not None]
+		order: list[str] = []
+		seen: set[str] = set()
+
+		def visit(name: str) -> None:
+			if name in seen:
+				return
+			seen.add(name)
+			for member in own_members(structs[name]):
+				for held in (member.type_name,
+				             *(arm.type_name for _, arm in
+				               arm_members(structs[name], member)
+				               if arm is not None)):
+					if held in below:
+						visit(held)
+			order.append(name)
+
+		for name in below:
+			visit(name)
+		one_pass = OnePass(self, lines)
+		one_pass.flat = True
+		#: Why each struct is not in the set, for a test or a reader asking.
+		self.flat_refused: dict[str, str] = {}
+		derived: dict[str, _Fast] = {}
+		for name in order:
+			one_pass.cycle = {*derived, name}
+			try:
+				derived[name] = one_pass._struct(structs[name])
+			except Refused as why:
+				self.flat_refused[name] = str(why)
+		for name in order:
+			if name not in derived:
+				continue
+			found = _class(lines, name)
+			assert found is not None
+			if derived[name].worth and not self._tries_flat(lines, name):
+				continue
+			found = _class(lines, name)
+			assert found is not None
+			end = found[1]
+			while end > found[0] and not lines[end - 1].strip():
+				end -= 1
+			lines[end:end] = derived[name].methods
 		return lines
+
+	def _tries_flat(self, lines: list[str], name: str) -> bool:
+		"""A flat struct's `validate` asking its fast check first."""
+		from situc.codegen.python.one_pass import _class
+		found = _class(lines, name)
+		assert found is not None
+		check = next((at for at in range(*found)
+		              if lines[at] == "\tdef validate(self) -> None:"), None)
+		if check is None or not lines[check + 1].lstrip().startswith('"""'):
+			return False
+		end = next(at for at in range(check + 1, found[1])
+		           if lines[at].rstrip().endswith('"""')
+		           and (at > check + 1 or lines[at].count('"""') == 2))
+		marks = len(self._reads(self.resolved.structs[name]))
+		lines[end + 1:end + 1] = [
+			f"\t\tif self._check_fast(False, [0] * {marks}, 0) >= 0:",
+			"\t\t\treturn",
+		]
+		return True
 
 	def _tries_fast(self, lines: list[str], struct: ResolvedStruct,
 			apply: bool = True) -> bool:

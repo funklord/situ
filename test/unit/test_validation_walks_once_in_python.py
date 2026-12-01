@@ -63,8 +63,13 @@ def test_every_class_walks_once(stem: str,
 		check = module[module.index("\tdef validate(self) -> None:", start):]
 		assert check.index("self._check_fast(False,") \
 			< check.index("self.nesting >"), f"{name} probes before the pass"
+	# The cycle's classes only: a flat struct's walk (26.1208) may measure
+	# a struct outside its set, and is held by its own test.
+	inside = "".join(
+		block for block in re.split(r"\n(?=class \w+\(View\):)", module)
+		if re.match(rf"class (?:{'|'.join(cycle)})\(View\):", block))
 	for body in re.findall(r"\tdef _\w+_fast(?:_rest)?\(.*?(?=\n\t(?:def|@)|\nclass|\Z)",
-	                       module, re.S):
+	                       inside, re.S):
 		assert not re.search(r"\.(?:_extent_at|_extent_marked_at|_nesting_at"
 		                     r"|validate_below)\(|\._extent\b|\.nesting\b",
 		                     body), "a fast method still measures a child"

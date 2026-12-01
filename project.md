@@ -166,7 +166,8 @@ member behind one, measures each member once. A DNS message checked in
 21 times fewer instructions, a gzip member in up to 21 times fewer,
 bitcoin's transaction 3.3, HTTP's heads 1.7, a radiotap header 9 to 12
 (26.1207); no corpus vector costs more.
-C only so far; C++, Rust and Python are the same work in their emitters.
+Python followed (26.1208), with its own rule for when it gains; C++ and
+Rust are the same work in their emitters.
 
 **Run 35 (2026-12-01):** `example/json` accepted `{"a";1}` -- its colon and
 separators were bare bytes, and six readers agreed. Held to `json.loads`
@@ -10118,6 +10119,55 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1208 The flat one-pass check in Python
+
+26.1206 in this backend. The same sweep over the generated Python: a DNS
+message of 134 bytes validated in 4.4 ms, 552 calls to `owner_extent_from`
+and 380 to `_walked` for ten resources -- the measurement C repeated,
+in a language where each repeat is a call.
+
+Rejected first, measured: memoizing every measure (`_walked`, `*_extent`,
+`*_span`, `*_fits`, `*_ended`) for the duration of the outermost
+`validate`, keyed on the message object and held only on its thread. No
+generated code changed, and the DNS message ran 4.2 times faster, but over
+the corpus the median vector ran at 0.94 and the slowest at 0.42: a
+wrapper on every measure and every `validate` costs more than the reuse
+it buys where measures are cheap or asked once. It was reverted.
+
+The walk, then, as C's: the cycle's derivation for a flat set, children
+first, with Python's forms. `self._walked()` in the checks becomes the
+walk's `marks`; a plain member's `self.X_extent` the span it measured;
+a property the checks still read the slow way -- `rtype`, which asks
+`_walked()`, or an arm's view, which asks the discriminant -- is lifted
+into a helper method whose body is the property's with the same
+replacements, applied again inside it. A run's walk with no depth, a
+struct member that is not a variant, and an arm measured with no depth
+are recognised; a measure with no `_from` form finds its base itself.
+
+Python differs in two places, both measured. Leaves stay out of the set:
+a child's fast check here makes a view, calls a method and catches an
+exception, which costs more than measuring the child again -- a DNS name
+walking its labels' fast checks ran at 0.72. And `validate` tries the
+fast check only where a member is placed behind one the walk descended
+into: C's rule, a run of the set's structs or a member behind any
+struct, let FLAC's stream head run at 0.66 and pcapng's block at 0.79.
+
+A block is dropped from the checks only where it validates what the walk
+checked, and for a variant that is the arms of the set, not the variant:
+CBOR's `any_bytes`, a chunked arm in the set and a counted one not,
+accepted `00` -- a counted string missing its major type -- until then;
+the agreement test found it.
+
+Over every corpus vector, old against new in one process, five rounds
+interleaved: the DNS message 3.5 times faster, its question 1.6, HPACK's
+blocks 1.3, MQTT's connect 1.2; nothing slower than the run-to-run noise,
+the lowest ratios (0.91) all in schemas where nothing tries the fast
+check. Held by `test_a_flat_struct_is_checked_in_one_pass_in_python.py`:
+every corpus schema with vectors, its vectors and 300 mutations, validated
+with and without the fast checks at every struct holding one, exception
+and `which` alike; where a fast check accepts, its span is the extent and
+the slow check accepts.
 
 ### 26.1207 Radiotap's aligned fields in the one-pass walk
 
