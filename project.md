@@ -10120,6 +10120,38 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1211 An accessor asks its offset once
+
+The builders-and-setters lens the holder asked for (2026-12-01). A
+builder writes each member once and validates the result, linear since
+26.1206; a message's builder frames each element, validates it, and then
+validates the whole, three passes and no worse. What was not linear in
+its constant was the accessor: a getter or setter of a member placed
+behind one of no one size asked its offset twice, once to see the member
+fits the view and once to read or write it, and each ask measured
+everything in front --
+
+    return situ_in_bounds(view, situ_resource_rtype_offset(view), 2u)
+        ? (uint16_t)(situ_get_be16((situ_base(view)
+                                   + situ_resource_rtype_offset(view)) + 0u))
+        : (uint16_t)0;
+
+12 of DNS's 35 C getters and setters, 16 of radiotap's 129, in every
+backend (C++ and Rust repeat `walked_(0u)` or `owner_extent()`, Python
+`self.owner_extent`). GCC does not merge the two at `-Os`.
+
+Rather than teach each template that writes an accessor, the finished
+output is rewritten, one small module per backend (`offset_once.py`): in
+a function asking the same measure more than once, the answer is held in
+a local declared before the first use. Exact, because a measure is a
+function of the view and its bytes, so it applies only where nothing in
+the function writes before a later use, nothing both writes and loops,
+and the first use is a statement of the function's own. It runs after the
+one-pass checks are derived, which read the functions as written.
+
+`rtype` read, `ttl` read and `ttl` written on a DNS resource: C 966 to
+470 instructions, C++ 886 to 436, Rust 929 to 552, Python 37 to 26 us.
+
 ### 26.1210 The flat one-pass check in Rust
 
 The last backend. Rust validated the 134-byte DNS message in 166,914

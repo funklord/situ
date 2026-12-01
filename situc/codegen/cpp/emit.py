@@ -308,9 +308,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# is a diagnostic rather than a header no compiler accepts.
 	check_collisions(schema, resolved)
 
+	# An accessor asks a repeated measure once (26.1211), after the one-pass
+	# checks, which read the methods as written.
+	from situc.codegen.cpp.offset_once import rewrite
 	return Generated(
-		header   = Emitter(schema, resolved, basename, namespace,
-		                   materialize, messages, one_pass).header(),
+		header   = rewrite(Emitter(schema, resolved, basename, namespace,
+		                           materialize, messages, one_pass).header()),
 		basename = basename,
 	)
 

@@ -432,9 +432,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# Whole-schema rather than per-member: a note beside the parameter
 	# leaves every expression that reads it still emitting that read.
 
-	return Generated(module=Emitter(schema, resolved, basename,
+	# An accessor asks a repeated measure once (26.1211), after the one-pass
+	# checks, which read the methods as written.
+	from situc.codegen.python.offset_once import rewrite
+	return Generated(module=rewrite(Emitter(schema, resolved, basename,
 	                                materialize, messages,
-	                                one_pass).module(),
+	                                one_pass).module()),
 	                 basename=basename)
 
 

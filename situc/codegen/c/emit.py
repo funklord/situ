@@ -263,6 +263,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	                  messages, one_pass)
 	header = emitter.header()
 	source = emitter.source()
+	# After the source, whose one-pass checks read the header's functions
+	# as written: an accessor asks a repeated offset once (26.1211).
+	from situc.codegen.c.offset_once import rewrite
+	header = rewrite(header)
 	# An enum and a member path that share a stem, refused only where the
 	# header really defines a name twice (26.1093).
 	check_deferred_collisions(header, deferred)

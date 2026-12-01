@@ -237,9 +237,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# leaving the argument alone. A field and a method of one name is
 	# not a spelling a caller can disambiguate by reading.
 
-	return Generated(module=Emitter(schema, resolved, basename,
+	# An accessor asks a repeated measure once (26.1211), after the one-pass
+	# checks, which read the methods as written.
+	from situc.codegen.rust.offset_once import rewrite
+	return Generated(module=rewrite(Emitter(schema, resolved, basename,
 	                                materialize, messages,
-	                                one_pass).module(),
+	                                one_pass).module()),
 	                 basename=basename)
 
 
