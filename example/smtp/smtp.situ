@@ -70,9 +70,19 @@ struct command {
 // `while` (8.6.6) does it now; the note at the end is left standing as the
 // record of a construct being asked for and declined, which is the half of
 // this example worth more than the schema.
+//
+// The separator is one of those two bytes and nothing else, so it is a
+// closed enum. It was a bare `u8` until 2026-12-01, and `250Xbad` was a
+// reply line; worse, `250\r\n251 ok\r\n` was ONE line whose separator was
+// the carriage return and whose text was `\n251 ok` -- two lines framed as
+// one, with no complaint. RFC 5321 section 4.2 lets the last line be the
+// code alone, `250\r\n`, and this schema does not describe that spelling:
+// it is refused now, where it used to be misread (26.1204).
+enum reply_separator : u8 { more = '-', last = ' ', default = error }
+
 struct reply_line {
 	decimal  u16  code[3];
-	u8            separator;
+	reply_separator  separator;
 	u8            text[]  until "\r\n"  max 512;
 }
 

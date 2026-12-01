@@ -10103,6 +10103,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1204 An SMTP reply separator is `-` or a space
+
+The lens 26.1202 left, over the other text schemas: a structural byte no
+constraint pins. http delimits every member with a scan and sexpr's
+opening bytes are chosen by a `switch`; smtp's `reply_line.separator`
+was a bare `u8`. So `250Xbad` was a reply line, and `250\r\n251 ok\r\n`
+was ONE line whose separator was the carriage return and whose text was
+`\n251 ok` -- two lines framed as one. It is a closed enum of the two
+bytes RFC 5321 section 4.2 gives now. The code-alone last line the RFC
+also allows (`250\r\n`) is not described by this schema, and is refused
+rather than misread; `test_an_smtp_reply_separator_is_one_of_two.py`.
+
 ### 26.1203 An integer closed to an enum is a narrowing, not a break
 
 `situc wire --check` called a member retyped from `u8` to an enum over
@@ -10137,6 +10149,15 @@ zero (`[01]`). `scaled` reads digits and 0056 keeps it permissive on
 purpose (`007` is a fine HTTP length); JSON's rule against the zero is a
 grammar no attribute states. Whether one should is in the open register.
 fuzznet's own copy, `media/json.situ`, has the same members and is told.
+
+Closing them was the first character literal an enum in the corpus had,
+and it found three faults on the way, each fixed in its own commit: the
+packer and Rust's vector generator read the literal rather than its
+value and crashed on `int(',')`; C++'s and Python's membership check
+read the separator through its getter, which measures `held` again, so
+neither derived its one-pass check; and C++'s run condition read an enum
+behind a mark unbounded, one byte past an element cut off before its
+separator.
 
 ### 26.1201 The one-pass checks can be left out
 
