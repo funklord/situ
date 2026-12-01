@@ -4048,11 +4048,11 @@ def _metadata(order: list[tuple[str, ResolvedStruct]],
 			continue
 		admits = held.effective_default is ast.EnumDefault.PASS
 		for member in held.members:
-			value = _member_value(resolved, held, member)
-			if not isinstance(value, int) or not fits_q(value):
+			worth = _member_value(resolved, held, member)
+			if worth is None or not fits_q(worth):
 				continue
 			choices += _struct.pack("<IIqB7x", index,
-			                        pool.intern(member.name), value,
+			                        pool.intern(member.name), worth,
 			                        int(admits))
 
 	return [

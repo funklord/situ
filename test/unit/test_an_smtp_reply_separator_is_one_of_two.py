@@ -14,6 +14,7 @@ import importlib.util
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -42,7 +43,7 @@ def smtp(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
 	return module
 
 
-def _line(smtp: ModuleType, data: bytes) -> object | None:
+def _line(smtp: ModuleType, data: bytes) -> Any:
 	try:
 		view = smtp.reply_line.at(smtp.Message(bytearray(data)), 0, len(data))
 		view.validate()
@@ -57,7 +58,7 @@ def test_both_separators_are_read(smtp: ModuleType, data: bytes,
 		text: bytes) -> None:
 	view = _line(smtp, data)
 	assert view is not None
-	assert bytes(view.text) == text          # type: ignore[attr-defined]
+	assert bytes(view.text) == text
 
 
 @pytest.mark.parametrize("data", [b"250Xbad\r\n", b"250;bad\r\n",
