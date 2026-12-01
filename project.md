@@ -160,6 +160,13 @@ Rust. Validation was still O(n * depth) in what it measured, until runs
 nested JSON 0.71 to 24.9 MB/s in C, and `--no-one-pass` for a build that
 would rather have the code size (26.1201).
 
+**Run 37 (2026-12-01):** the C check is one pass for a struct nothing
+recurses through too (26.1206): a struct holding runs of structs, or a
+member behind one, measures each member once. A DNS message checked in
+21 times fewer instructions, a gzip member in up to 21 times fewer,
+bitcoin's transaction 3.3, HTTP's heads 1.7; no corpus vector costs more.
+C only so far; C++, Rust and Python are the same work in their emitters.
+
 **Run 35 (2026-12-01):** `example/json` accepted `{"a";1}` -- its colon and
 separators were bare bytes, and six readers agreed. Held to `json.loads`
 now (26.1202), and smtp's reply separator closed the same way (26.1204);
@@ -10110,6 +10117,77 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1206 A flat struct is checked in one pass too, in C
+
+A sweep of every corpus vector through its generated C `check`, with no
+consumer asking: the holder's standing word (2026-11-26) is that the
+generated code's performance is live work once a construct has settled.
+Most checks ran at a few nanoseconds a byte. Two did not: a DNS message
+of 134 bytes cost 132,757 instructions, 27 us, and a radiotap header of
+24 bytes 5.5 us. Neither recurses, so 26.1196's one-pass check was not
+theirs.
+
+The DNS cost was measurement repeated at every level. A resource's
+`rtype` sits behind its owner name, so every read of it measured the
+name, and the check read it six times per arm cascade; the run of
+answers was measured again for its fit, its span and the offset of each
+run after it; each measure of a resource re-measured its name. 1,064
+calls to `situ_resource_walked` for ten resources.
+
+The cycle's machinery now derives for a *flat* set: the structs of no one
+size that take no arguments, children before parents, each measured by
+its own fast check where its parent's walk descends into it. What it
+needed beyond the cycle's form, each found by the derivation refusing:
+
+- a run's walk with no depth (`_span_from`), and a run's `_ended` that
+  also answers yes at its `max` (`return n >= 128u`);
+- an arm measured with no depth, for a variant whose arm is in the set;
+- a plain member's span kept (`e_`), so its view and each arm's offset
+  read what the walk found;
+- an accessor still called the slow way -- an arm's view, which asks
+  the discriminant and the arm's offset -- lifted into a helper whose
+  body is the header's, with the same replacements, and the offsets it
+  reads passed in;
+- a member read by a longer name than its own: id3's `extended_header`
+  is a flag of its own, not an accessor of the variant `extended`.
+
+Two checks keep it sound, since a fast check only ever accepts and
+`check` falls back to the slow one for any refusal. A child's block is
+dropped from the checks only where the comment above it names a member
+the walk descended into -- a `[holds]` block over a byte run is not
+one, and TLS, whose record holds a handshake, stays out of the set. And
+a run is recognised by its span walk in the flat form too: missed, HTTP's
+header fields, a run to an empty line, were taken for one field and the
+rest accepted unread. The agreement test found that one.
+
+Which struct's `check` tries it first was measured, not reasoned. Every
+flat struct first: SMTP's command, two delimited runs, ran at 0.39 -- the
+walk was a second scan in front of the first. Every struct with a child
+of the set: HPACK's `field`, a variant, at 0.84, since one struct
+descended saves one walk at most. What gains is a run of the set's
+structs, which the slow check walks for its fit, its span, its end and
+its elements, or a member behind a struct, found by measuring it; only
+those try it, and a leaf -- a DNS label, an HTTP header field -- is kept
+where a parent's walk calls it. Instructions per check over every corpus
+vector, user space, against the compiler at 67235e3b: none costs more;
+DNS message 20.4x fewer, gzip members 3.9 to 20.9, bitcoin 3.3, DNS
+question 2.6, BLE 1.9, HTTP heads 1.6 and 1.75, flac and git 1.1 to 1.5,
+wasm 1.14. What it costs is code: the nine schemas it reaches grow by 30
+to 50% in `.text` at `-Os`, the corpus by 9.7%, and `--no-one-pass`
+leaves it out (26.1201).
+
+Not yet reached: radiotap, whose aligned arms give no cursor walk
+(`arm_alignments`), and a struct taking arguments, such as DNS's rdata
+arms. C++, Rust and Python keep the cycle-only form; the port is the
+same derivation in each emitter.
+
+Held by `test_a_flat_struct_is_checked_in_one_pass.py`: every corpus
+schema with vectors, its vectors and 1,200 mutations, checked with and
+without the fast checks, verdict and `which` alike at every struct that
+tries one; where the fast check accepts, its span is the extent and the
+slow check accepts; every acceptance taken fast. With the run recognised
+the cycle's way only, it goes red on HTTP.
 
 ### 26.1205 A scaled number may refuse a leading zero
 

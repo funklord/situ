@@ -14060,7 +14060,117 @@ class Emitter:
 				prototypes.extend(built.prototypes)
 				self._one_pass_bodies.extend(["", *built.helpers, *built.body])
 				bodies[peer] = self._tries_fast(peer, bodies[peer])
+		prototypes.extend(self._flat_pass(bodies))
 		return prototypes
+
+	def _flat_pass(self, bodies: dict[str, list[str]]) -> list[str]:
+		"""The one-pass check of a struct nothing recurses through (26.1206).
+
+		A struct holding a member of no one size placed every member after
+		it by measuring it again, and a check asks each of those offsets
+		several times: a DNS message of 134 bytes took 27 us in C, every
+		resource re-walking its owner name for each field read after it and
+		every run of resources re-walked for each run after it. The same
+		walk as a cycle's (26.1196), over the structs of no one size and no
+		arguments: each member measured once, front to back, and each child
+		of the set checked by its own fast check on the way.
+
+		Children are derived before their parents, so a struct whose fast
+		check cannot be had is measured plainly by the struct holding it.
+		Only a struct that gains tries its fast check from `check`; a leaf
+		is kept where a parent's walk calls it.
+		"""
+		from situc.codegen.c.one_pass import OnePass, Refused, _Fast
+		structs = self.resolved.structs
+		candidates = [name for name in bodies
+		              if not self._recursive(name)
+		              and not self._argument_tail(structs[name])
+		              and not structs[name].layout.is_fixed_size]
+		below: dict[str, list[str]] = {}
+		for name in candidates:
+			signed = f"situ_err_t {ident(self.prefix, name, 'check')}" \
+			         "(situ_view_t view, uint32_t *which)"
+			if bodies[name].count(signed) == 1:
+				start = bodies[name].index(signed)
+				below[name] = bodies[name][start:bodies[name].index("}", start) + 1]
+		# Children before parents: nothing here recurses, so the structs
+		# held are a DAG, and each is derived against the set its children
+		# already made -- a child that could not be had is measured plainly.
+		order: list[str] = []
+		seen: set[str] = set()
+
+		def visit(name: str) -> None:
+			if name in seen:
+				return
+			seen.add(name)
+			for member in traverse.own_members(self.resolved.structs[name]):
+				for held in (member.type_name,
+				             *(arm.type_name for _, arm in
+				               traverse.arm_members(self.resolved.structs[name],
+				                                    member)
+				               if arm is not None)):
+					if held in below:
+						visit(held)
+			order.append(name)
+
+		for name in sorted(below):
+			visit(name)
+		derived: dict[str, _Fast] = {}
+		#: Why each struct is not in the set, for a test or a reader asking.
+		self.flat_refused: dict[str, str] = {}
+		one_pass = OnePass(self, self._header_text)
+		one_pass.flat = True
+		for name in order:
+			one_pass.cycle = {*derived, name}
+			try:
+				derived[name] = one_pass._struct(self.resolved.structs[name],
+				                                 below[name])
+			except Refused as why:
+				self.flat_refused[name] = str(why)
+		# Kept: each struct whose own check gains, and every struct its
+		# walk calls -- a leaf such as a DNS label or an HTTP header field
+		# gains nothing alone, and lets the run holding it be walked once.
+		kept: set[str] = set()
+		pending = [name for name in order
+		           if name in derived and derived[name].worth]
+		while pending:
+			name = pending.pop()
+			if name in kept:
+				continue
+			kept.add(name)
+			built = derived[name]
+			text = "\n".join([*built.helpers, *built.body])
+			pending.extend(called for called in re.findall(
+				rf"\b{re.escape(self.prefix)}_(\w+)_check_fast\(", text)
+				if called in derived and called != name)
+		prototypes: list[str] = []
+		for name in order:
+			if name not in kept:
+				continue
+			built = derived[name]
+			prototypes.extend(built.prototypes)
+			self._one_pass_bodies.extend(["", *built.helpers, *built.body])
+			if built.worth:
+				bodies[name] = self._tries_flat(name, bodies[name])
+		return prototypes
+
+	def _tries_flat(self, name: str, body: list[str]) -> list[str]:
+		"""A flat struct's `check` asking its fast check first."""
+		signed = f"situ_err_t {ident(self.prefix, name, 'check')}" \
+		         "(situ_view_t view, uint32_t *which)"
+		at = body.index(f"\t*which = {_NO_CHECK};", body.index(signed)) + 1
+		marks = len(self._reads(self.resolved.structs[name]))
+		return [*body[:at],
+		        "\t{",
+		        "\t\tuint32_t span;",
+		        *([f"\t\tuint32_t marks[{marks}];"] if marks else []),
+		        "",
+		        f"\t\tif ({ident(self.prefix, name, 'check_fast')}(view, NULL,"
+		        f" 0, &span{', marks' if marks else ''}, 0u) == SITU_OK) {{",
+		        "\t\t\treturn SITU_OK;",
+		        "\t\t}",
+		        "\t}",
+		        *body[at:]]
 
 	def _tries_fast(self, name: str, body: list[str]) -> list[str]:
 		"""`check` asking the one-pass check first, and `check_below` only
