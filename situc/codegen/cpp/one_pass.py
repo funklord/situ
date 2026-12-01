@@ -661,7 +661,7 @@ class OnePass:
 		for found in set(re.findall(
 				r"(?<![\w.>:])(?:this->)?([a-z]\w*)\((\w*)\)", line)):
 			called, argument = found
-			if called.endswith("_fast"):
+			if called.endswith(("_fast", "_lifted")):
 				continue
 			text = self._declared(owner, called)
 			if text is None:
@@ -679,7 +679,8 @@ class OnePass:
 			                             "\n".join(lines))))
 			if not read:
 				continue
-			helper = f"{called}_fast"
+			# Not `_fast`: an arm's measure is `<arm>_fast` already.
+			helper = f"{called}_lifted"
 			taken = ", ".join(["const std::uint32_t *marks" if one == "marks"
 			                   else f"std::uint32_t {one}" for one in read]
 			                  + ([parameters] if parameters else []))
@@ -735,7 +736,8 @@ class OnePass:
 		if said.lstrip("\t ").startswith(("*", "/*")):
 			return False
 		named = re.search(r"(?<![\w.>:])(?:this->)?([a-z]\w*?)"
-		                  r"(?:_offset|_count|_fast)?\(", "\n".join(block[1:]))
+		                  r"(?:_offset|_count|_fast|_lifted)?\(",
+		                  "\n".join(block[1:]))
 		if named is None:
 			return False
 		attr = named.group(1)
@@ -822,7 +824,7 @@ class OnePass:
 			if owner is None or owner not in names:
 				continue
 			suffix = called[len(owner):]
-			if suffix.endswith(("_from", "_lead", "_fast", "_from_at")) \
+			if suffix.endswith(("_from", "_lead", "_fast", "_lifted", "_from_at")) \
 					and not suffix.endswith(("_extent_from_at",
 					                         "_span_from_at")):
 				continue

@@ -630,7 +630,9 @@ class OnePass:
 			                             "\n".join(lines))))
 			if not read:
 				continue
-			helper = f"_{found}_fast"
+			# Not `_fast`: an arm's measure is `_<arm>_fast` already, and the
+			# later `def` of a name silently replaces the earlier.
+			helper = f"_{found}_lifted"
 			taken = "".join(f", {one}: _situ_list[int]" if one == "marks"
 			                else f", {one}: int" for one in read)
 			if not any(f"\tdef {helper}(" in one for one in built.methods):
@@ -648,7 +650,7 @@ class OnePass:
 		           for one in block):
 			return False
 		named = re.search(r"\bself\._?([a-z]\w*?)"
-		                  r"(?:_offset|_walk\w*|_count\w*|_fast)?\b",
+		                  r"(?:_offset|_walk\w*|_count\w*|_fast|_lifted)?\b",
 		                  "\n".join(block))
 		if named is None:
 			return False
@@ -709,7 +711,7 @@ class OnePass:
 			if owner is None or owner not in names:
 				continue
 			suffix = called[len(owner):]
-			if suffix.endswith(("_from", "_lead", "_fast")):
+			if suffix.endswith(("_from", "_lead", "_fast", "_lifted")):
 				continue
 			if owner == local[first.path] and any(
 					called == arm or called.startswith(arm + "_")
