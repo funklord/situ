@@ -20,6 +20,13 @@ _WRITES = re.compile(r"\bsitu_rt::write\w*\(|\bcopy_from_slice\(|"
 
 def rewrite(module: str) -> str:
 	lines = module.split("\n")
+	# A getter answering a number is a measure too (C++'s 26.1211 note).
+	# Only a getter guarding its own read: one at a constant offset trusts
+	# a guard beside it, and moved ahead of that guard reads past the end.
+	getters = set(re.findall(r"^\tpub fn ([a-z]\w*)\(&self\) -> "
+	                         r"(?:u\d+|i\d+|usize|bool) \{\n"
+	                         r"(?=(?:(?!\n\t\}).)*(?:saturating_sub|remaining\())",
+	                         module, re.M | re.S))
 	out: list[str] = []
 	at = 0
 	while at < len(lines):
@@ -29,18 +36,22 @@ def rewrite(module: str) -> str:
 			at += 1
 			continue
 		end = lines.index("\t}", at + 1)
-		out.extend([line, *_once(lines[at + 1:end]), "\t}"])
+		out.extend([line, *_once(lines[at + 1:end], getters), "\t}"])
 		at = end + 1
 	return "\n".join(out)
 
 
-def _once(body: list[str]) -> list[str]:
+def _once(body: list[str], getters: set[str]) -> list[str]:
 	text = "\n".join(body)
 	if "at_once_" in text:
 		return body
 	counts: dict[str, int] = {}
 	for found in _MEASURE.finditer(text):
 		counts[found.group(1)] = counts.get(found.group(1), 0) + 1
+	for found in re.finditer(r"\bself\.(?:as_ref\(\)\.)?([a-z]\w*)\(\)", text):
+		if found.group(1) in getters:
+			called = f"{found.group(1)}()"
+			counts[called] = counts.get(called, 0) + 1
 	held = 0
 	for called, count in sorted(counts.items()):
 		if count < 2:

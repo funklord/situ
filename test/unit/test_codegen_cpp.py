@@ -81,6 +81,14 @@ WARNINGS = ["-std=c++17", "-pedantic-errors",
 	"-Wsign-conversion", "-Werror", "-fno-exceptions", "-fno-rtti"]
 
 
+
+def _held(text: str, call: str) -> str:
+	"""How `text` spells `call`: as itself, or through the local an
+	accessor holds a repeated measure in (26.1211)."""
+	found = re.search(rf"const auto (at_once_\d+) = this->{re.escape(call)};",
+	                  text)
+	return call if found is None else found.group(1)
+
 def _view_surface() -> list[str]:
 	"""Every name `::situ::rt::view` declares, read from the header.
 
@@ -2388,7 +2396,8 @@ def test_a_member_after_a_varint_is_placed_past_it() -> None:
 	varint's own bytes."""
 	header = emit(VARINT + "struct S { u8 kind; v n; u16 after; }")
 
-	assert "situ_advance_u32(1, n_len(), raw_.limit)" in header
+	assert f"situ_advance_u32(1, {_held(header, 'n_len()')}, raw_.limit)" \
+		in header
 	assert "s.after: its offset cannot be resolved" not in header
 
 
@@ -4640,8 +4649,10 @@ def test_a_text_number_past_a_variable_member_checks_it_is_there(
 	         "\tu16           tail;\n}\n")
 	header = emit(moved, PREAMBLE)
 
-	guard = ("situ_in_bounds(::situ::rt::view::raw(),"
-	         " situ_advance_u32(0, lead_len(), raw_.limit), 4u)")
+	def guard(text: str) -> str:
+		return ("situ_in_bounds(::situ::rt::view::raw(),"
+		        f" situ_advance_u32(0, {_held(text, 'lead_len()')},"
+		        " raw_.limit), 4u)")
 
 	def body(signature: str) -> str:
 		"""One method, so the assertions are about it rather than about the
@@ -4654,7 +4665,7 @@ def test_a_text_number_past_a_variable_member_checks_it_is_there(
 	for signature in ("err n(std::uint32_t &out) const noexcept",
 	                  "n_value() const noexcept"):
 		one = body(signature)
-		assert guard in one, f"{signature} reads four bytes unguarded"
+		assert guard(one) in one, f"{signature} reads four bytes unguarded"
 		assert one.index("situ_in_bounds") < one.index("situ_parse_uint"), (
 			"the check must come before the read it guards")
 

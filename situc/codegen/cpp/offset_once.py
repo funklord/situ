@@ -23,6 +23,15 @@ _WRITES = re.compile(r"\bsitu_(?:put\w*|set_bits\w*|msg_touch|move\w*)\(|"
 
 def rewrite(header: str) -> str:
 	lines = header.split("\n")
+	# A getter answering a number is a measure too: a variant's length reads
+	# its discriminant once per arm. Keyed by name, with its type.
+	getters = {found.group(2): found.group(1) for found in re.finditer(
+		r"^\t\[\[nodiscard\]\] (std::u?int\d+_t|bool) ([a-z]\w*)\(\)"
+		r" const noexcept\n\t\{\n(?=(?:(?!\n\t\}).)*situ_in_bounds\()",
+		header, re.M | re.S)}
+	# Only a getter guarding its own read (C's 26.1211 note): one at a
+	# constant offset trusts a guard beside it, and moved ahead of that
+	# guard read past a missing value under ASan.
 	out: list[str] = []
 	at = 0
 	while at < len(lines):
@@ -33,18 +42,23 @@ def rewrite(header: str) -> str:
 			at += 1
 			continue
 		end = lines.index("\t}", at + 2)
-		out.extend([line, "\t{", *_once(lines[at + 2:end]), "\t}"])
+		out.extend([line, "\t{", *_once(lines[at + 2:end], getters), "\t}"])
 		at = end + 1
 	return "\n".join(out)
 
 
-def _once(body: list[str]) -> list[str]:
+def _once(body: list[str], getters: dict[str, str]) -> list[str]:
 	text = "\n".join(body)
 	if "at_once_" in text:
 		return body
 	counts: dict[str, int] = {}
 	for found in _MEASURE.finditer(text):
 		counts[found.group(1)] = counts.get(found.group(1), 0) + 1
+	for found in re.finditer(r"(?<![\w.>:])(?:this->)?([a-z]\w*)\(\)", text):
+		if found.group(1) in getters and f"{found.group(1)}()" not in counts:
+			called = f"{found.group(1)}()"
+			counts[called] = len(re.findall(
+				rf"(?<![\w.>:])(?:this->)?{re.escape(found.group(1))}\(\)", text))
 	held = 0
 	for called, count in sorted(counts.items()):
 		if count < 2:
@@ -66,5 +80,9 @@ def _once(body: list[str]) -> list[str]:
 		name = f"at_once_{held}"
 		held += 1
 		body = [pattern.sub(name, one) for one in body]
-		body.insert(first, f"\t\tconst std::uint32_t {name} = {called};")
+		# `auto`: the same name answers a number in one class and an enum
+		# in another (TLS's `kind`), so a type read by name was wrong.
+		# Through `this`: a local of the method may share the getter's name
+		# (`check`'s `sink`, a member called `sink`).
+		body.insert(first, f"\t\tconst auto {name} = this->{called};")
 	return body

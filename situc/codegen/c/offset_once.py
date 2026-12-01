@@ -28,13 +28,28 @@ from __future__ import annotations
 import re
 
 _DEFINITION = re.compile(r"^static inline [\w ]+?\**\b(\w+)\(")
-_OFFSET = re.compile(r"\b(\w+_offset)\(view\)")
+#: A getter and an extent are measures too: a variant's length reads its
+#: discriminant once per arm, `rtype` six times in a DNS resource's extent.
+_OFFSET = re.compile(r"\b(situ_\w+_(?:offset|get|extent))\(view\)")
 _WRITES = re.compile(r"\bsitu_(?:put\w*|set_bits\w*|msg_touch|move\w*)\(|"
                      r"\bmemmove\(|\bmemcpy\(")
 
 
 def rewrite(header: str) -> str:
 	lines = header.split("\n")
+	# What each function hands back, for the local holding its answer.
+	returns = {found.group(2): found.group(1) for found in re.finditer(
+		r"^static inline ([\w ]+?) (\w+)\(situ_view_t view\)$", header, re.M)}
+	# A getter moves ahead of its first use only where it guards its own
+	# read. One at a constant offset reads unguarded, trusting the guard
+	# beside it in the same expression -- `fits && x_get(view) == 1` -- and
+	# held in a local ahead of that guard it read past a missing value.
+	# An offset and an extent answer safely on any view.
+	for name in [one for one in returns if one.endswith("_get")]:
+		body = re.search(rf"^static inline [\w ]+? {re.escape(name)}\(situ_view_t"
+		                 rf" view\)\n\{{\n(.*?)\n\}}", header, re.M | re.S)
+		if body is None or "situ_in_bounds(" not in body.group(1):
+			del returns[name]
 	out: list[str] = []
 	at = 0
 	while at < len(lines):
@@ -50,12 +65,12 @@ def rewrite(header: str) -> str:
 		if end >= len(lines):
 			out.extend(lines[at:])
 			break
-		out.extend([line, "{", *_once(lines[at + 2:end]), "}"])
+		out.extend([line, "{", *_once(lines[at + 2:end], returns), "}"])
 		at = end + 1
 	return "\n".join(out)
 
 
-def _once(body: list[str]) -> list[str]:
+def _once(body: list[str], returns: dict[str, str]) -> list[str]:
 	"""A function body with each repeated offset asked once, where exact."""
 	text = "\n".join(body)
 	if "at_once_" in text:
@@ -65,7 +80,7 @@ def _once(body: list[str]) -> list[str]:
 		counts[found.group(1)] = counts.get(found.group(1), 0) + 1
 	held = 0
 	for called, count in sorted(counts.items()):
-		if count < 2:
+		if count < 2 or called not in returns:
 			continue
 		uses = [index for index, line in enumerate(body)
 		        if f"{called}(view)" in line]
@@ -84,5 +99,6 @@ def _once(body: list[str]) -> list[str]:
 		name = f"at_once_{held}"
 		held += 1
 		body = [one.replace(f"{called}(view)", name) for one in body]
-		body.insert(first, f"\tconst uint32_t {name} = {called}(view);")
+		body.insert(first, f"\tconst {returns[called]} {name}"
+		                   f" = {called}(view);")
 	return body

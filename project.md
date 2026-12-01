@@ -10152,6 +10152,24 @@ one-pass checks are derived, which read the functions as written.
 `rtype` read, `ttl` read and `ttl` written on a DNS resource: C 966 to
 470 instructions, C++ 886 to 436, Rust 929 to 552, Python 37 to 26 us.
 
+A getter answering a number and an extent are measures too, and a
+variant's length read its discriminant once per arm: a DNS resource's
+extent asked `rtype` six times, each a walk of the owner name. C, C++ and
+Rust hold those the same way, the local typed as the function returns
+(C reads it off the definition; `__typeof__` is not C11). The resource's
+C extent went from 955 to 633 instructions; checks barely moved, the
+one-pass walk (26.1206) having already stopped asking. Python's cascade
+binds its discriminant once already.
+
+Only a getter that guards its own read moves: one at a constant offset
+reads unguarded, trusting a guard beside it in the same expression
+(`fits && x() == 1`), and held ahead of that guard it read past a missing
+value -- ASan in `test_the_cpp_reader_reads_nothing_past_a_missing_value`,
+gate g55. Offsets and extents answer safely on any view. And C++ asks
+through `this->`, a method's own local (`check`'s `sink`) sharing a
+getter's name; with `auto`, since `kind()` answers a number in one class
+and an enum in TLS's `record`.
+
 ### 26.1210 The flat one-pass check in Rust
 
 The last backend. Rust validated the 134-byte DNS message in 166,914
