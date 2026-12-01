@@ -166,8 +166,8 @@ member behind one, measures each member once. A DNS message checked in
 21 times fewer instructions, a gzip member in up to 21 times fewer,
 bitcoin's transaction 3.3, HTTP's heads 1.7, a radiotap header 9 to 12
 (26.1207); no corpus vector costs more.
-Python (26.1208) and C++ (26.1209) followed, each with its own rule for
-when it gains; Rust is the same work in its emitter.
+Python (26.1208), C++ (26.1209) and Rust (26.1210) followed, each
+with its rule for when it gains measured.
 
 **Run 35 (2026-12-01):** `example/json` accepted `{"a";1}` -- its colon and
 separators were bare bytes, and six readers agreed. Held to `json.loads`
@@ -10119,6 +10119,30 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1210 The flat one-pass check in Rust
+
+The last backend. Rust validated the 134-byte DNS message in 166,914
+instructions. The derivation is C++'s in Rust's forms: `self._walked(n)`
+becomes the walk's marks, a plain member's `X_extent()` the span it
+measured, a method still called the slow way is lifted into a method of
+the view's one-pass `impl` block, and a child's check is dropped where it
+is a statement validating a member the walk descended into
+(`self.owner()?.validate()?;`), a `match` on an arm of the set, or a block
+whose comment names one. `check_which` tries it after `*which` says no
+member refused, by C++'s measured rule (26.1209).
+
+A lifted helper is `<accessor>_lifted`: Rust names an arm's view after the
+arm, so `<accessor>_fast` was the arm's measure's name too, and gzip and
+MQTT did not compile. Python had the same collision, where the later
+`def` replaces the earlier without a word; it is renamed there and in C++
+as well.
+
+Instructions per validate over every corpus vector, against 67235e3b: the
+DNS message 10x fewer, gzip's members 1.45 to 8.6, BLE 1.8, bitcoin 1.6,
+HTTP's heads 1.46, FLAC's stream head and wasm 1.28, the DNS name and
+question 1.2; none costs more beyond a single instruction (CoAP's 33 to
+34). Held by `test_a_flat_struct_is_checked_in_one_pass_in_rust.py`.
 
 ### 26.1209 The flat one-pass check in C++
 

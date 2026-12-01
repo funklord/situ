@@ -41,6 +41,9 @@ class Refused(Exception):
 class _Fast:
 	name: str
 	methods: list[str] = field(default_factory=list)
+	#: A flat struct's `check_which` tries it first (26.1210); one that is
+	#: only a parent's callee does not.
+	worth: bool = True
 
 
 def _impl(lines: list[str], owner: str) -> tuple[int, int] | None:
@@ -79,6 +82,10 @@ class OnePass:
 		self.lines   = lines
 		self.pascal  = pascal
 		self.refused = ""
+		#: A flat set (26.1210): C's 26.1206 in this backend.
+		self.flat = False
+		self.descended: set[str] = set()
+		self.ended_tail: str | None = None
 		self.cycle: set[str] = set()
 
 	def _ident(self, struct: ResolvedStruct, member: Placement) -> str:
@@ -111,36 +118,81 @@ class OnePass:
 			return None
 		return built
 
+	def _recurses(self, struct: ResolvedStruct, member: Placement) -> bool:
+		"""Whether a member is measured by a fast check of the set."""
+		if not self.flat:
+			return traverse.member_recurses(self.structs, struct, member)
+		if member.kind == "variant":
+			return any(arm is not None and arm.type_name in self.cycle
+			           for _, arm in traverse.arm_members(struct, member))
+		return member.type_name in self.cycle
+
+	def _is_run(self, struct: ResolvedStruct, name: str) -> bool:
+		forms = [f"{name}_span_from_at"]
+		if self.flat:
+			forms.append(f"{name}_span_from")
+		return any(_method(self.lines, self.pascal[struct.name], form)
+		           is not None for form in forms)
+
+	def _costly(self, struct: ResolvedStruct, member: Placement,
+			local: dict[str, str]) -> bool:
+		"""A run, or a member holding a struct that holds a struct of no
+		one size (C++'s 26.1209)."""
+		if self._is_run(struct, local[member.path]) \
+				or member.array_count is not None \
+				or member.repeat_while is not None:
+			return True
+		held = [member.type_name,
+		        *(arm.type_name for _, arm in
+		          traverse.arm_members(struct, member) if arm is not None)]
+		return any(one in self.structs and any(
+			inner.type_name in self.structs
+			and not self.structs[inner.type_name].layout.is_fixed_size
+			for inner in traverse.own_members(self.structs[one]))
+			for one in held)
+
 	def _struct(self, struct: ResolvedStruct) -> _Fast:
 		emitter = self.emitter
 		owner = self.pascal[struct.name]
-		below = _method(self.lines, owner, "check_which_below")
+		below = _method(self.lines, owner,
+		                "check_which" if self.flat else "check_which_below")
 		if below is None:
 			raise Refused(f"{struct.name} has no check_which_below")
 		if emitter._arguments(struct):
 			raise Refused("a struct that takes arguments")
 		own = traverse.own_members(struct)
 		first = next((at for at, member in enumerate(own)
-		              if traverse.member_recurses(self.structs, struct, member)),
-		             None)
+		              if self._recurses(struct, member)), None)
+		if self.flat:
+			placed = next((at for at, member in enumerate(own)
+			               if member.offset_bits is None
+			               or not traverse.occupies_fixed_bytes(member)),
+			              None)
+			first = min((at for at in (first, placed) if at is not None),
+			            default=None)
 		if first is None:
 			raise Refused("nothing recurses")
 		behind = own[first:]
 		reads = emitter._reads(struct)
 		steps = traverse._steps_over(struct, own,
-		                             {member.path for member in reads})
+		                             {member.path for member in reads},
+		                             aligns=self.flat)
 		if steps is None or traverse.versioned_tail(self.structs, struct) \
-				or traverse.ends_in_the_frame(self.structs, struct, always=True):
+				or (traverse.ends_in_the_frame(self.structs, struct,
+				                               always=True)
+				    and not self.flat):
 			raise Refused("no cursor walk")
 		if any(member.located is not None for member in own):
 			raise Refused("a member placed elsewhere")
 
 		built = _Fast(owner)
 		recursing = [member for member in behind
-		             if traverse.member_recurses(self.structs, struct, member)]
+		             if self._recurses(struct, member)]
 		local = {member.path: self._ident(struct, member) for member in own}
 		chosen: dict[str, dict[str, int]] = {}
 		descended: set[str] = set()
+		#: A flat struct's plain members the walk measured.
+		measured: list[Placement] = []
 		walked: list[str] = []
 		advanced = 0
 		bound = ["\t\tif term > situ_rt::remaining(self.bytes.len(), at) {",
@@ -156,6 +208,14 @@ class OnePass:
 			member = step.member
 			assert member is not None
 			name = local[member.path]
+			if step.kind == "align":
+				unit = emitter._alignment(struct, member) \
+					if hasattr(emitter, "_alignment") else None
+				if unit is None:
+					raise Refused(f"{member.path} aligns by nothing here")
+				walked.append(f"\t\tat = situ_rt::align_up(at, {unit},"
+				              " self.bytes.len());")
+				continue
 			if step.kind == "read":
 				where = "at"
 				if member.skip:
@@ -171,6 +231,9 @@ class OnePass:
 				                              chosen))
 			else:
 				walked.append(f"\t\tterm = {self._plain(struct, member)};")
+				if self.flat and member in behind:
+					measured.append(member)
+					walked.append(f"\t\te_{name} = term;")
 			walked.extend(bound)
 		skipped = [member.path for member in recursing
 		           if member.path not in descended]
@@ -187,15 +250,41 @@ class OnePass:
 				f"\t\tif {tail} > situ_rt::remaining(self.bytes.len(), at) {{",
 				"\t\t\treturn false;", "\t\t}", f"\t\tat += {tail};"])
 
-		extents = [f"e_{local[member.path]}" for member in recursing]
+		extents = [f"e_{local[member.path]}"
+		           for member in [*recursing, *measured]]
 		chosen_by = [f"sel_{variant}" for variant in chosen]
 		known = [*extents, *chosen_by]
-		rest = self._checks(struct, below, recursing, local, chosen)
+		self.descended = set()
+		for member in own:
+			if member.path not in descended:
+				continue
+			if member.kind != "variant":
+				self.descended.add(local[member.path])
+				continue
+			self.descended.update(
+				self._ident(struct, arm) for arm in self._arms(struct, member)
+				if arm.type_name in self.cycle)
+		rest = self._checks(struct, below, recursing, local, chosen,
+		                    measured, built)
 		bounds = [int(found) for line in emitter._depth_checks(struct)
 		          for found in re.findall(r"nesting\(\) > (\d+)", line)]
-		if not bounds:
+		if not bounds and not self.flat:
 			raise Refused("no bound to keep")
-		handed = ", ".join(["&mut sink", *known])
+		# C++'s rule (26.1209): a run of the set's structs descended, or a
+		# member placed behind two descended members or one costly one.
+		built.worth = any(member.path in descended
+		                  and self._is_run(struct, local[member.path])
+		                  for member in own)
+		seen = 0
+		costly = False
+		for member in own:
+			if member.offset_bits is None and (seen >= 2 or costly):
+				built.worth = True
+			if member.path in descended:
+				seen += 1
+				costly = costly or self._costly(struct, member, local)
+		handed = ", ".join(["&mut sink", *(["&*marks"] if self.flat and reads
+		                                   else []), *known])
 		body = [
 			ALLOW,
 			"\tpub fn check_fast(&self, narrow: bool, span: &mut usize,"
@@ -207,8 +296,8 @@ class OnePass:
 			*(f"\t\tlet mut {one} = usize::MAX;" for one in chosen_by),
 			"\t\tlet mut sink = Self::NO_CHECK;",
 			"\t\t*span = 0;",
-			f"\t\tif depth > {min(bounds)} {{",
-			"\t\t\treturn false;", "\t\t}",
+			*([f"\t\tif depth > {min(bounds)} {{",
+			   "\t\t\treturn false;", "\t\t}"] if bounds else []),
 		]
 		if struct.layout.size_bytes and struct.layout.register is None:
 			body.extend([f"\t\tif self.bytes.len() < {struct.layout.size_bytes} {{",
@@ -224,7 +313,9 @@ class OnePass:
 			"\t\t}",
 			f"\t\tself.check_fast_rest({handed}).is_ok()",
 			"\t}", ""])
-		parameters = "".join(f", {one}: usize" for one in known)
+		parameters = "".join([*([", marks: &[usize]"] if self.flat and reads
+		                        else []),
+		                      *(f", {one}: usize" for one in known)])
 		body.extend([
 			ALLOW,
 			f"\tpub fn check_fast_rest(&self, which: &mut u32{parameters})"
@@ -250,6 +341,18 @@ class OnePass:
 				emitter._offset_expression(struct, member) or "\0", "at")
 		if re.search(r"\bdepth\b", length):
 			raise Refused(f"{member.path} carries the depth")
+		# Measured from a base it is handed where the view has that form;
+		# where not, the member finds its base itself (C's `_plain`).
+		for found in set(re.findall(r"\bself\.(\w+)_from\(at\)", length)):
+			if _method(self.lines, self.pascal[struct.name],
+			           f"{found}_from") is None:
+				length = length.replace(f"self.{found}_from(at)",
+				                        f"self.{found}()")
+		# A measure the view declined to emit is no length (26.1208).
+		for called in set(re.findall(r"\bself\.([a-z]\w*)\(", length)):
+			if _method(self.lines, self.pascal[struct.name], called) is None:
+				raise Refused(f"{member.path} is measured by {called},"
+				              " which is not emitted")
 		return emitter._unparen(length)
 
 	def _arms(self, struct: ResolvedStruct,
@@ -268,10 +371,11 @@ class OnePass:
 		owner = self.pascal[struct.name]
 		if member.array_count is not None or member.sized_by is not None \
 				or member.repeat_while is not None \
-				or _method(self.lines, owner, f"{name}_span_from_at") is not None:
+				or self._is_run(struct, name):
 			return self._run(struct, member, name, built)
 		if held is not None and held.name in self.cycle \
-				and not self._arms(struct, member):
+				and (member.kind != "variant" if self.flat
+				     else not self._arms(struct, member)):
 			view = f"{self.pascal[held.name]} {{ bytes: &self.bytes[at..] }}"
 			return [f"\t\tif !{self._call(held.name, view, '&mut term', self._deeper(struct, held.name))} {{",
 			        "\t\t\treturn false;", "\t\t}",
@@ -295,9 +399,12 @@ class OnePass:
 			armed = self._ident(struct, arm)
 			chosen[name][armed] = index
 			helper = f"{armed}_fast"
+			form = rf"\bself\.{armed}_extent(?:_from\(at\)|\(\))" \
+				if self.flat else \
+				rf"\bself\.{armed}_extent(?:_from)?_at\((?:at, )?depth\)"
 			length, found = re.subn(
-				rf"\bself\.{armed}_extent(?:_from)?_at\((?:at, )?depth\)",
-				f"self.{helper}(at, &mut ok, &mut sel_{name}, depth)", length)
+				form, f"self.{helper}(at, &mut ok, &mut sel_{name}, depth)",
+				length)
 			if found != 1:
 				raise Refused(f"arm {arm.path} is not measured once in {length}")
 			view = f"{self.pascal[held.name]} {{ bytes: &self.bytes[at..] }}"
@@ -326,19 +433,25 @@ class OnePass:
 		if element is None or element.name not in self.cycle:
 			raise Refused(f"{member.path} is a run of something else")
 		walk = _method(self.lines, owner, f"{name}_span_from_at")
+		if walk is None and self.flat:
+			walk = _method(self.lines, owner, f"{name}_span_from")
 		if walk is None:
 			raise Refused(f"no {name}_span_from_at")
 		shape = re.compile(r"\t\tlet size\s+= (element|\(?"
 		                   + re.escape(self.pascal[element.name])
 		                   + r" \{ bytes: &self\.bytes\[at\.\.\] \}\)?)\."
-		                   r"extent(?:_marked)?_at\(depth \+ 1(, &mut read)?\);")
+		                   r"extent(?:_marked)?(?:_at)?\((?:depth \+ 1)?"
+		                   r"(, &mut read|&mut read)?\);")
 		measured = [at for at, line in enumerate(walk) if shape.fullmatch(line)]
 		if len(measured) != 1:
 			raise Refused(f"{name}_span_from_at does not measure once")
 		matched = shape.fullmatch(walk[measured[0]])
 		assert matched is not None
 		marks = "&mut read" if matched.group(2) else "&mut []"
-		if bool(matched.group(2)) != bool(self._marks(element.name)):
+		if self.flat and not matched.group(2) and self._marks(element.name):
+			# A plain run's walk reads none of the element's marks.
+			marks = f"&mut [0usize; {self._marks(element.name)}]"
+		elif bool(matched.group(2)) != bool(self._marks(element.name)):
 			raise Refused(f"{name}_span_from_at reads what is not marked")
 		walk[measured[0]:measured[0] + 1] = [
 			"\t\tlet mut size = 0usize;",
@@ -367,7 +480,10 @@ class OnePass:
 					walk[loop + at].replace("break;", "ended = true;"),
 					walk[loop + at]]
 			end = walk.index("\t}", loop)
-			walk[end + 1:end + 1] = ["\tif !ended {", "\t\treturn false;", "\t}"]
+			walk[end + 1:end + 1] = [
+				*([f"\tif {self.ended_tail} {{", "\t\tended = true;", "\t}"]
+				  if self.ended_tail else []),
+				"\tif !ended {", "\t\treturn false;", "\t}"]
 		if walk[-1] != "\tat - start":
 			raise Refused(f"{name}_span_from_at does not end as a span")
 		walk[-1:] = ["\t*span = at - start;", "\ttrue"]
@@ -395,10 +511,17 @@ class OnePass:
 		answers = [line.strip() for line in ended[start:finish + 1]
 		           if line.strip() in ("return false;", "return true;")]
 		exits = [at for at, line in enumerate(loop) if line.strip() == "break;"]
-		if len(answers) != len(exits) \
-				or [line.strip() for line in ended[finish + 1:]
-				    if line.strip()] not in (["let _ = n;", "false"],
-				                             ["false"]):
+		tail = [line.strip() for line in ended[finish + 1:] if line.strip()]
+		self.ended_tail = None
+		capped = re.fullmatch(r"(n >= \d+)", tail[-1]) \
+			if self.flat and tail else None
+		if capped is not None and tail[:-1] in ([], ["let _ = n;"]):
+			# A `while` run with a `max`: reaching it ends the run (C's
+			# 26.1206), and the walk's loop stops there too.
+			self.ended_tail = capped.group(1)
+		elif tail not in (["let _ = n;", "false"], ["false"]):
+			raise Refused(f"{name}_ended and its span disagree")
+		if len(answers) != len(exits):
 			raise Refused(f"{name}_ended and its span disagree")
 		return [at for at, answer in zip(exits, answers)
 		        if answer == "return true;"]
@@ -407,19 +530,113 @@ class OnePass:
 
 	def _checks(self, struct: ResolvedStruct, below: list[str],
 			recursing: list[Placement], local: dict[str, str],
-			chosen: dict[str, dict[str, int]]) -> list[str]:
+			chosen: dict[str, dict[str, int]],
+			measured: list[Placement] | None = None,
+			built: _Fast | None = None) -> list[str]:
+		measured = measured or []
 		out: list[str] = []
 		for line in below:
-			for member in recursing:
+			line = self._substitute(line, recursing, local, chosen, measured)
+			if self.flat and built is not None:
+				line = self._lift(struct, line, recursing, local, chosen,
+				                  measured, built)
+			out.append(line)
+		return self._drop(out)
+
+	def _substitute(self, line: str, recursing: list[Placement],
+			local: dict[str, str], chosen: dict[str, dict[str, int]],
+			measured: list[Placement]) -> str:
+		for member in recursing:
+			name = local[member.path]
+			line = re.sub(rf"\bself\.{name}_(?:extent|span)\(\)",
+			              f"e_{name}", line)
+			line = re.sub(rf"\bself\.{name}_(?:ended|fits)\(\)", "true", line)
+			for armed in chosen.get(name, {}):
+				line = re.sub(rf"\bself\.{armed}_extent\(\)", f"e_{name}",
+				              line)
+		if self.flat:
+			# A plain member's span, and where the members the lengths read
+			# are: the walk has both (26.1210).
+			for member in measured:
 				name = local[member.path]
 				line = re.sub(rf"\bself\.{name}_(?:extent|span)\(\)",
 				              f"e_{name}", line)
-				line = re.sub(rf"\bself\.{name}_(?:ended|fits)\(\)", "true", line)
-				for armed in chosen.get(name, {}):
-					line = re.sub(rf"\bself\.{armed}_extent\(\)", f"e_{name}",
-					              line)
-			out.append(line)
-		return self._drop(out)
+			line = re.sub(r"\bself\._walked\((\d+)\)", r"marks[\1]", line)
+		return line
+
+	def _lift(self, struct: ResolvedStruct, line: str,
+			recursing: list[Placement], local: dict[str, str],
+			chosen: dict[str, dict[str, int]], measured: list[Placement],
+			built: _Fast, deep: int = 0) -> str:
+		"""A method the checks still call the slow way, rewritten as C's
+		`_lift` (26.1206) does, what it reads passed in."""
+		owner = self.pascal[struct.name]
+		for called in set(re.findall(r"\bself\.([a-z]\w*)\(\)", line)):
+			if called.endswith(("_fast", "_lifted")):
+				continue
+			text = self._declared(owner, called)
+			if text is None:
+				continue
+			returns, body = text
+			lines = [self._substitute(one, recursing, local, chosen, measured)
+			         for one in body]
+			if deep < 3:
+				lines = [self._lift(struct, one, recursing, local, chosen,
+				                    measured, built, deep + 1)
+				         for one in lines]
+			read = sorted(set(re.findall(r"\b(marks|e_\w+)\b",
+			                             "\n".join(lines))))
+			if not read:
+				continue
+			# Not `_fast`: an arm's measure is `<arm>_fast` already, and a
+			# Rust arm's view is the arm's own name.
+			helper = f"{called}_lifted"
+			taken = "".join(", marks: &[usize]" if one == "marks"
+			                else f", {one}: usize" for one in read)
+			head = f"\tfn {helper}(&self{taken}) -> {returns} {{"
+			if head not in built.methods:
+				built.methods.extend([ALLOW, head, *lines, "\t}", ""])
+			line = re.sub(rf"\bself\.{called}\(\)",
+			              f"self.{helper}({', '.join(read)})", line)
+		return line
+
+	def _declared(self, owner: str, name: str
+			) -> tuple[str, list[str]] | None:
+		"""A method's return type and body, from the view's own `impl`."""
+		lines = "\n".join(self.lines).split("\n")
+		found = _impl(lines, owner)
+		if found is None:
+			return None
+		for at in range(*found):
+			head = re.fullmatch(rf"\tpub fn {name}\(&self\) -> (.+) \{{",
+			                    lines[at])
+			if head is None:
+				continue
+			end = lines.index("\t}", at + 1)
+			return head.group(1), lines[at + 1:end]
+		return None
+
+	def _walked_into(self, block: list[str], before: list[str]) -> bool:
+		"""Whether a block checks a member the flat walk descended into:
+		a `match` on the arm's view by the arm's name, else the comment
+		just above the block."""
+		if not any(".validate()" in one for one in block):
+			return False
+		matched = re.fullmatch(r"\tmatch self\.(\w+)\(\) \{", block[0])
+		if matched is not None:
+			return matched.group(1) in self.descended
+		at = len(before)
+		while at > 0 and before[at - 1].lstrip("\t").startswith("//"):
+			at -= 1
+		if at == len(before):
+			return False
+		said = before[at]
+		named = re.match(r"\t// `?(\w+)\.(\w+)(?:\.(\w+))?", said)
+		if named is None or " holds a `" in "".join(before[at:]):
+			return False
+		attr = named.group(2) if named.group(3) is None \
+			else f"{named.group(2)}_{named.group(3)}"
+		return attr in self.descended
 
 	def _drop(self, lines: list[str]) -> list[str]:
 		"""Without the statements and blocks that check a child of the
@@ -437,6 +654,11 @@ class OnePass:
 					out.pop()
 				at = lines.index("\t}", at) + 1
 				continue
+			walked = self.flat and re.fullmatch(
+				r"\tself\.(\w+)\(\)\?\.validate\(\)\?;", line)
+			if walked and walked.group(1) in self.descended:
+				at += 1
+				continue
 			if ".validate_below()" in line and line.endswith(";") \
 					and line.startswith("\t") and not line.startswith("\t\t"):
 				if not re.fullmatch(r"\tself\.\w+\(\)\?\.validate_below\(\)\?;",
@@ -451,7 +673,8 @@ class OnePass:
 				continue
 			end = lines.index("\t}", at)
 			block = lines[at:end + 1]
-			if not any(".validate_below()" in one for one in block):
+			if not any(".validate_below()" in one for one in block) \
+					and not (self.flat and self._walked_into(block, out)):
 				out.extend(block)
 				at = end + 1
 				continue
@@ -468,22 +691,24 @@ class OnePass:
 	def _unread(self, struct: ResolvedStruct, body: list[str],
 			behind: list[Placement], local: dict[str, str]) -> None:
 		text = "\n".join(body)
-		names = sorted((local[member.path] for member in behind),
+		names = sorted((local[member.path] for member in behind
+		                if not self.flat or self._recurses(struct, member)),
 		               key=len, reverse=True)
+		every = sorted(local.values(), key=len, reverse=True)
 		first = behind[0]
 		leaf_arms = [self._ident(struct, arm)
 		             for arm in self._arms(struct, first)
 		             if arm.type_name not in self.cycle] \
-			if traverse.member_recurses(self.structs, struct, first) else []
+			if self._recurses(struct, first) else []
 		for found in re.finditer(r"\bself\.(\w+)\(", text):
 			called = found.group(1)
-			owner = next((name for name in names
+			owner = next((name for name in every
 			              if called == name or called.startswith(name + "_")),
 			             None)
-			if owner is None:
+			if owner is None or owner not in names:
 				continue
 			suffix = called[len(owner):]
-			if suffix.endswith(("_from", "_lead", "_fast")) \
+			if suffix.endswith(("_from", "_lead", "_fast", "_lifted")) \
 					or suffix.endswith("_check_fast"):
 				continue
 			if suffix == "_count" and self._cheap(struct, called, names):
@@ -493,8 +718,11 @@ class OnePass:
 					for arm in leaf_arms):
 				continue
 			raise Refused(f"{struct.name}'s fast check still calls {called}")
-		if re.search(r"\.(?:extent|extent_at|extent_marked_at|nesting"
-		             r"|nesting_at|check_which_below|validate_below)\(", text):
+		slow = r"\.(?:nesting|nesting_at|check_which_below|validate_below)\(" \
+			if self.flat else \
+			(r"\.(?:extent|extent_at|extent_marked_at|nesting"
+			 r"|nesting_at|check_which_below|validate_below)\(")
+		if re.search(slow, text):
 			raise Refused(f"{struct.name}'s fast check still measures a child")
 
 	def _cheap(self, struct: ResolvedStruct, called: str,

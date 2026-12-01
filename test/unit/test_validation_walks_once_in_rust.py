@@ -62,7 +62,11 @@ def test_every_view_walks_once(stem: str,
 			< check.index("nesting() >"), f"{name} probes before the pass"
 		assert module.count(f"impl<'a> {_pascal(name)}<'a> {{") == 2, \
 			f"{name} has no one-pass impl"
-	for body in re.findall(r"fn \w+_fast(?:_rest)?\(.*?\n\t\}", module, re.S):
+	# The cycle's impl blocks only: a flat struct's walk (26.1210) may
+	# measure a struct outside its set, and is held by its own test.
+	cycles = "".join(re.findall(r"cycle \(26\.1199\)\.\nimpl.*?\n\}\n", module,
+	                            re.S))
+	for body in re.findall(r"fn \w+_fast(?:_rest)?\(.*?\n\t\}", cycles, re.S):
 		assert not re.search(r"\.(?:extent|extent_at|extent_marked_at|nesting"
 		                     r"|check_which_below|validate_below)\(", body), \
 			"a fast method still measures a child"

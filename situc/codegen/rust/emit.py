@@ -12377,7 +12377,86 @@ class Emitter:
 				               " (26.1199).",
 				               f"impl<'a> {built.name}<'a> {{", *built.methods,
 				               "}"])
+		blocks.extend(self._flat_pass(lines, pascal))
 		return blocks
+
+	def _flat_pass(self, lines: list[str],
+			pascal: dict[str, str]) -> list[str]:
+		"""C's one-pass check for a struct nothing recurses through
+		(26.1206), in Rust (26.1210): children first, each walk calling its
+		children's fast checks, and `check_which` trying it first where it
+		gains, by C++'s measured rule (26.1209)."""
+		from situc.codegen.rust.one_pass import OnePass, Refused, _Fast
+		structs = self.resolved.structs
+		below = [name for name in sorted(structs)
+		         if not is_recursive(structs, name)
+		         and not self._arguments(structs[name])
+		         and not structs[name].layout.is_fixed_size
+		         and f"impl<'a> {pascal[name]}<'a> {{" in lines]
+		order: list[str] = []
+		seen: set[str] = set()
+
+		def visit(name: str) -> None:
+			if name in seen:
+				return
+			seen.add(name)
+			for member in own_members(structs[name]):
+				for held in (member.type_name,
+				             *(arm.type_name for _, arm in
+				               arm_members(structs[name], member)
+				               if arm is not None)):
+					if held in below:
+						visit(held)
+			order.append(name)
+
+		for name in below:
+			visit(name)
+		one_pass = OnePass(self, lines, pascal)
+		one_pass.flat = True
+		#: Why each struct is not in the set, for a test or a reader asking.
+		self.flat_refused: dict[str, str] = {}
+		derived: dict[str, _Fast] = {}
+		for name in order:
+			one_pass.cycle = {*derived, name}
+			try:
+				derived[name] = one_pass._struct(structs[name])
+			except Refused as why:
+				self.flat_refused[name] = str(why)
+		blocks: list[str] = []
+		for name in order:
+			if name not in derived:
+				continue
+			built = derived[name]
+			if built.worth and not self._tries_flat(lines, name, pascal):
+				continue
+			blocks.extend(["", f"/// One pass over `{name}` (26.1210).",
+			               f"impl<'a> {built.name}<'a> {{", *built.methods,
+			               "}"])
+		return blocks
+
+	def _tries_flat(self, lines: list[str], name: str,
+			pascal: dict[str, str]) -> bool:
+		"""A flat struct's `check_which` asking its fast check first, after
+		it says no member refused, which an acceptance leaves standing."""
+		owner = f"impl<'a> {pascal[name]}<'a> {{"
+		start = lines.index(owner)
+		end = lines.index("}", start)
+		check = next((at for at in range(start, end)
+		              if lines[at] == "\tpub fn check_which(&self, which:"
+		                              " &mut u32) -> Result<()> {"), None)
+		if check is None or lines[check + 1] != "\t\t*which = Self::NO_CHECK;":
+			return False
+		marks = len(self._reads(self.resolved.structs[name]))
+		lines[check + 2:check + 2] = [
+			"\t\t{",
+			"\t\t\tlet mut span = 0usize;",
+			f"\t\t\tlet mut marks = [0usize; {marks}];",
+			"\t\t\tif self.check_fast(false, &mut span, &mut marks, 0) {",
+			"\t\t\t\treturn Ok(());",
+			"\t\t\t}",
+			"\t\t}",
+		]
+		return True
 
 	def _tries_fast(self, lines: list[str], struct: ResolvedStruct,
 			apply: bool = True) -> bool:
