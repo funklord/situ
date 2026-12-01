@@ -2488,7 +2488,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					if held_enum.name not in enum_ids:
 						enum_ids[held_enum.name] = len(enum_ids)
 						for member in held_enum.members:
-							named_value = getattr(member.value, "value", None)
+							named_value = _member_value(resolved, held_enum, member)
 							if named_value is None:
 								whole = False
 								continue
@@ -2513,7 +2513,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					if run_enum.name not in enum_ids:
 						enum_ids[run_enum.name] = len(enum_ids)
 						for member in run_enum.members:
-							named_value = getattr(member.value, "value", None)
+							named_value = _member_value(resolved, run_enum, member)
 							if named_value is None \
 									or not fits_q(int(named_value)):
 								whole = False
@@ -3231,7 +3231,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				if held_enum.name not in enum_ids:
 					enum_ids[held_enum.name] = len(enum_ids)
 					for member in held_enum.members:
-						named_value = getattr(member.value, "value", None)
+						named_value = _member_value(resolved, held_enum, member)
 						if named_value is None:
 							whole = False
 							continue
@@ -3966,6 +3966,20 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	return bytes(out), coverage
 
 
+def _member_value(resolved: ResolvedSchema, enum: ast.EnumDecl,
+		member: ast.EnumMember) -> int | None:
+	"""What an enum member is worth, as the layout evaluated it.
+
+	Not `member.value.value`: for `more = ','` that is the character, and
+	the number is the encoding's (`CharLiteral.code`). The packer read the
+	raw node and crashed on `int(',')` the first time a schema closed a
+	separator with a character -- `example/json`, 26.1202 -- where every
+	backend, reading the evaluated table, compiled.
+	"""
+	held = resolved.layout.env.enums.get(enum.name, {}).get(member.name)
+	return held if isinstance(held, int) else None
+
+
 def _metadata(order: list[tuple[str, ResolvedStruct]],
               rows: list[tuple[str, Placement]],
               resolved: ResolvedSchema,
@@ -4034,7 +4048,7 @@ def _metadata(order: list[tuple[str, ResolvedStruct]],
 			continue
 		admits = held.effective_default is ast.EnumDefault.PASS
 		for member in held.members:
-			value = getattr(member.value, "value", None)
+			value = _member_value(resolved, held, member)
 			if not isinstance(value, int) or not fits_q(value):
 				continue
 			choices += _struct.pack("<IIqB7x", index,

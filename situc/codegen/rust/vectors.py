@@ -79,7 +79,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],
 	# of these needs to be told which (26.828's shape, met in a reason
 	# string rather than a claim).
 	enums     = {decl.name for decl in schema.enums()}
-	variants  = _variants(schema)
+	variants  = _variants(schema, resolved)
 	constants = enum_constants(schema, prefix)
 	# `nested=True`: Rust reaches a nested field by chaining through the
 	# accessor's `Result` -- `view.head().expect(..).magic()` -- which is
@@ -206,7 +206,8 @@ def _enum_typed(resolved: ResolvedSchema, enums: set[str],
 	return found is not None and found.placement.type_name in enums
 
 
-def _variants(schema: ast.Schema) -> dict[str, dict[int, str]]:
+def _variants(schema: ast.Schema,
+		resolved: ResolvedSchema) -> dict[str, dict[int, str]]:
 	"""Each enum's members by value, for the variant a number names.
 
 	Keyed on the value rather than the name because that is the question an
@@ -217,8 +218,11 @@ def _variants(schema: ast.Schema) -> dict[str, dict[int, str]]:
 	found: dict[str, dict[int, str]] = {}
 	for decl in schema.enums():
 		by_value: dict[int, str] = {}
+		# The evaluated value, which a character literal has as a number
+		# (`more = ','`) and `member.value.value` has as a character.
+		values = resolved.layout.env.enums.get(decl.name, {})
 		for member in decl.members:
-			value = getattr(member.value, "value", None)
+			value = values.get(member.name)
 			if isinstance(value, int) and value not in by_value:
 				by_value[value] = member.name
 		found[decl.name] = by_value
