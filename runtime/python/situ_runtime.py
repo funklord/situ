@@ -216,7 +216,12 @@ class Message:
 	__slots__ = ("buffer", "generation", "dirty")
 
 	def __init__(self, buffer: bytearray | memoryview) -> None:
-		self.buffer: Final = memoryview(buffer)
+		# In bytes: a view of wider items counted them, so `len` and an
+		# index were not a byte count and a byte (26.1212).
+		view = memoryview(buffer)
+		if view.format != "B" and view.c_contiguous:
+			view = view.cast("B")
+		self.buffer: Final = view
 		self.generation = 0
 		self.dirty      = 0
 
@@ -315,6 +320,10 @@ class View:
 			big: bool) -> int:
 		self._check()
 		start = self._at + offset
+		if width == 1 and not signed:
+			# A byte is an index, not a slice and a conversion (26.1212).
+			buffer = self._msg.buffer
+			return buffer[start] if 0 <= start < len(buffer) else 0
 		return int.from_bytes(self._msg.buffer[start:start + width],
 		                      "big" if big else "little", signed=signed)
 
@@ -344,16 +353,24 @@ class View:
 		(26.223, 26.375).
 		"""
 		self._check()
-		first = offset_bits // 8
-		last  = (offset_bits + width - 1) // 8
-		span  = (last - first + 1) * 8
-		raw   = int.from_bytes(
-			self._msg.buffer[self._at + first:self._at + last + 1],
-			"big" if msb else "little")
-
-		skip  = offset_bits - first * 8
-		shift = span - skip - width if msb else skip
-		value = (raw >> shift) & ((1 << width) - 1)
+		skip = offset_bits & 7
+		if skip + width <= 8:
+			# Within one byte, as most bit fields are: the two assemblies
+			# below are that byte, so it is read by index (26.1212).
+			at     = self._at + (offset_bits >> 3)
+			buffer = self._msg.buffer
+			raw    = buffer[at] if 0 <= at < len(buffer) else 0
+			value  = (raw >> (8 - skip - width if msb else skip)) \
+				& ((1 << width) - 1)
+		else:
+			first = offset_bits // 8
+			last  = (offset_bits + width - 1) // 8
+			span  = (last - first + 1) * 8
+			raw   = int.from_bytes(
+				self._msg.buffer[self._at + first:self._at + last + 1],
+				"big" if msb else "little")
+			shift = span - skip - width if msb else skip
+			value = (raw >> shift) & ((1 << width) - 1)
 
 		if signed and value >> (width - 1):
 			value -= 1 << width
