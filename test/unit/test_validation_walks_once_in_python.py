@@ -118,3 +118,27 @@ def test_the_fast_check_agrees(stem: str, tmp_path: Path,
 	# among them.
 	assert accepted > len(cycle) * 40, f"{stem}: too little is accepted"
 	assert taken == accepted, f"{stem}: {taken} of {accepted} taken fast"
+
+
+def test_an_absent_arm_is_not_asked_for(tmp_path: Path,
+		monkeypatch: pytest.MonkeyPatch) -> None:
+	"""`validate` asks which arm is present rather than calling each arm's
+	accessor and catching the refusal of every other (26.1214): a JSON
+	value raised four `VersionError`s, each after a whitespace scan, and
+	a document raised them at every value in it. A valid document now
+	raises none."""
+	text, _ = _generate("json", True, monkeypatch)
+	module = _load(tmp_path, "json_arms", text)
+	raised = [0]
+
+	class Counted(module.VersionError):  # type: ignore[name-defined,misc]
+		def __init__(self, *args: object, **named: object) -> None:
+			raised[0] += 1
+			super().__init__(*args, **named)
+
+	monkeypatch.setattr(module, "VersionError", Counted)
+	for data in (b'{"a":"b"}', b'[1, true, null, {"k": [false, "x"]}]'):
+		view = module.value(module.Message(bytearray(data)), 0, len(data))
+		view.validate()
+		view.validate_below()
+	assert raised[0] == 0, f"{raised[0]} absent arms asked for"

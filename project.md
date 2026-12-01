@@ -173,6 +173,8 @@ set's structs twice; once each now (26.1212), the DNS message 2.9
 times faster again.
 A leaf holds the offsets its walk found (26.1213): radiotap 6 to 10.6
 times faster in Python, QUIC's initial packet 6.7, TLS's records 2.5.
+And `validate` asks for the arm that is present rather than catching
+four refusals (26.1214): the corpus's median vector 1.37 times faster.
 
 **Run 35 (2026-12-01):** `example/json` accepted `{"a";1}` -- its colon and
 separators were bare bytes, and six readers agreed. Held to `json.loads`
@@ -10124,6 +10126,33 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1214 Python asks for the arm that is present, and its discriminant once
+
+What was left of a small JSON value's cost in Python, 370 us for nine
+bytes, was not measuring: it was `validate` finding its arm. Each
+struct arm of a variant was validated through its accessor under
+`try/except VersionError`, and the accessor of every arm not present
+read the discriminant and raised. A JSON value has five such arms, so
+each value raised and caught four exceptions, each after a whitespace
+scan to find `kind`.
+
+`validate` now asks the arm's present test first, the same test the
+accessor raises on the negation of (`_arm_guard` answers both), so
+skipping an absent arm is what the `except` did; the `try` stays for the
+accessor's other refusals. The one-pass derivation names such a block by
+its `_arm_<name>` and drops it where the walk descended, as before.
+
+And a getter is a measure for 26.1211's rewrite where it cannot raise --
+a number read by `_read` or `_bits`, answering 0 where the frame does not
+reach it -- as is a lead asked at a constant: the arms' tests asked `kind`
+once each, and `kind` asked its lead twice. Held, as C, C++ and Rust hold
+a self-guarded getter.
+
+Over every corpus vector, old against new interleaved: median 1.37 times
+faster, the middle half 1.01 to 1.61; small JSON values 2.1 to 3.3, an
+MPEG-TS packet 3.9, CBOR items up to 2.4; nothing below 0.90, the
+run-to-run noise.
 
 ### 26.1213 A Python leaf holds the offsets its walk found
 

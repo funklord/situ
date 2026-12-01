@@ -764,6 +764,10 @@ class OnePass:
 		                    "\n".join(block))
 		if element is not None:
 			return element.group(1) in self.descended
+		# An arm's, behind the test that it is present (26.1214).
+		arm = re.search(r"\b_arm_([a-z]\w*) = self\.", "\n".join(block))
+		if arm is not None:
+			return arm.group(1) in self.descended
 		named = re.search(r"\bself\._?([a-z]\w*?)"
 		                  r"(?:_offset|_walk\w*|_count\w*|_fast|_lifted)?\b",
 		                  "\n".join(block))
@@ -786,7 +790,9 @@ class OnePass:
 					out.pop()
 				at = _blocks(lines, at)
 				continue
-			if not line.startswith(("\t\ttry:", "\t\twhile ")):
+			if not line.startswith(("\t\ttry:", "\t\twhile ")) and not (
+					line.startswith("\t\tif ") and at + 1 < len(lines)
+					and lines[at + 1] == "\t\t\ttry:"):
 				out.append(line)
 				at += 1
 				continue

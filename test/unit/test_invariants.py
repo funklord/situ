@@ -1154,7 +1154,13 @@ def test_no_backend_reads_a_sized_opaque_region_as_nothing(target: str) -> None:
 
 	source = "\n".join(emit(schema, resolved, "unit").files().values())
 
-	assert SIZED_OPAQUE_LENGTH[target] in source
+	# Python may hold `n` in a local first (26.1214): the length is the
+	# same, spelled through the name it was given.
+	held = re.search(r"\t\t(at_once_\d+) = self\.n\n", source)
+	assert SIZED_OPAQUE_LENGTH[target] in source or (
+		target == "python" and held is not None
+		and SIZED_OPAQUE_LENGTH[target].replace("self.n", held.group(1))
+		in source)
 
 
 #: `u32 d[n + 1]`: an arithmetic count over elements wider than a byte, which

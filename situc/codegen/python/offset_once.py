@@ -5,6 +5,11 @@ where each repeat is also a call: a method or property reading the same
 measure -- `self._walked()`, a `self.X_extent` property -- more than once
 holds the answer in a local before the first use, where nothing writes
 before a later use and the first use is a statement of the method's own.
+
+A getter is a measure too where it cannot raise -- one placed by a scan
+answers 0 where the frame does not reach it -- and so is a lead asked at
+a constant: a JSON value's checks read `kind`, a whitespace scan, once
+per arm (26.1214).
 """
 
 from __future__ import annotations
@@ -17,12 +22,44 @@ _WRITES = re.compile(r"\bself\._write\w*\(|\.buffer\[[^]]*\]\s*=|"
                      r"\bself\.\w+\s*=(?!=)|\.touch\(")
 
 
+_CLASS = re.compile(r"^class (\w+)\(View\):$")
+_GETTER = re.compile(r"^\tdef (\w+)\(self\) -> int:$")
+
+
+def _pure(lines: list[str]) -> dict[str, set[str]]:
+	"""Each class's getters that read a number and cannot raise."""
+	found: dict[str, set[str]] = {}
+	owner = ""
+	for at, line in enumerate(lines):
+		named = _CLASS.match(line)
+		if named is not None:
+			owner = named.group(1)
+			continue
+		getter = _GETTER.match(line)
+		if getter is None or not owner or lines[at - 1] != "\t@property":
+			continue
+		end = at + 1
+		while end < len(lines) and (not lines[end].strip()
+		                            or lines[end].startswith("\t\t")):
+			end += 1
+		body = "\n".join(lines[at + 1:end])
+		if "raise" not in body and re.search(
+				r"\breturn self\._(?:read|bits)\(", body):
+			found.setdefault(owner, set()).add(getter.group(1))
+	return found
+
+
 def rewrite(module: str) -> str:
 	lines = module.split("\n")
+	pure = _pure(lines)
 	out: list[str] = []
+	owner = ""
 	at = 0
 	while at < len(lines):
 		line = lines[at]
+		named = _CLASS.match(line)
+		if named is not None:
+			owner = named.group(1)
 		if _HEAD.match(line) is None:
 			out.append(line)
 			at += 1
@@ -33,18 +70,24 @@ def rewrite(module: str) -> str:
 			end += 1
 		while end > at + 1 and not lines[end - 1].strip():
 			end -= 1
-		out.extend([line, *_once(lines[at + 1:end])])
+		out.extend([line, *_once(lines[at + 1:end], pure.get(owner, set()))])
 		at = end
 	return "\n".join(out)
 
 
-def _once(body: list[str]) -> list[str]:
+def _once(body: list[str], pure: set[str] | None = None) -> list[str]:
 	text = "\n".join(body)
 	if "at_once_" in text:
 		return body
 	counts: dict[str, int] = {}
 	for found in _MEASURE.finditer(text):
 		counts[found.group(1)] = counts.get(found.group(1), 0) + 1
+	for found in re.finditer(r"\bself\.(\w+_lead\(\d+\))", text):
+		counts[found.group(1)] = counts.get(found.group(1), 0) + 1
+	for getter in pure or ():
+		asked = len(re.findall(rf"\bself\.{getter}\b(?![(_\w])", text))
+		if asked:
+			counts[getter] = counts.get(getter, 0) + asked
 	held = 0
 	for called, count in sorted(counts.items()):
 		if count < 2:

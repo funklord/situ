@@ -11025,14 +11025,16 @@ class Emitter:
 		for arm, member in arm_members(struct, placement):
 			if member is not None:
 				found.extend(self._arm_fits_check(struct, member))
-				found.extend(self._arm_validation(struct, member))
+				found.extend(self._arm_validation(struct, member,
+				                                  placement, arm))
 				found.extend(self._arm_member_checks(struct, placement,
 				                                     arm, member))
 				found.extend(self._chars_check(struct, member))
 		return found
 
 	def _arm_validation(self, struct: ResolvedStruct,
-			placement: Placement) -> list[str]:
+			placement: Placement, variant: Placement | None = None,
+			arm: Arm | None = None) -> list[str]:
 		"""Validate the arm the discriminant selects, through its own type.
 
 		Nothing did, in any backend: a variant's check was the discriminant
@@ -11056,10 +11058,7 @@ class Emitter:
 		# types, and mypy --strict reads a second assignment to the same
 		# local as a type error rather than as a new variable.
 		name = py_name(local_name(struct, placement)).replace(".", "_")
-		return [
-			f"\t\t# {placement.path}: the arm the discriminant selects",
-			"\t\t# carries its own constraints, and its own validator knows",
-			"\t\t# them.",
+		lines = [
 			# Only the accessor under the `try`. A refusal from INSIDE the arm
 			# is a verdict, `default: error` in the struct it holds among them,
 			# and caught here it read as another arm and the message as whole,
@@ -11071,6 +11070,22 @@ class Emitter:
 			"\t\telse:",
 			f"\t\t\t_arm_{name}."
 			f"{self._child_validate(struct, placement.type_name)}",
+		]
+		# Asked first, as the accessor asks it: an arm not present raised
+		# and was caught, and a JSON value raised four for each value
+		# (26.1214). Where the accessor raises on exactly this test's
+		# negation, skipping is what the `except` did.
+		guard = self._arm_guard(struct, variant, arm, placement) \
+			if variant is not None and arm is not None \
+			and placement.located is None else None
+		if guard is not None and guard[1] not in ("True", "False"):
+			lines = [f"\t\tif {guard[1]}:",
+			         *("\t" + line for line in lines)]
+		return [
+			f"\t\t# {placement.path}: the arm the discriminant selects",
+			"\t\t# carries its own constraints, and its own validator knows",
+			"\t\t# them.",
+			*lines,
 		]
 
 	def _arm_member_checks(self, struct: ResolvedStruct, variant: Placement,
