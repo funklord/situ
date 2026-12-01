@@ -3020,7 +3020,12 @@ class Emitter:
 					and held.scalar is not None:
 				# Behind a variable member there is no offset to load at, and
 				# the accessor is what finds it: the same bytes, as the enum.
-				if held.offset_bits is None and where(held) is None:
+				# Where a mark holds the offset, still the accessor, which
+				# `_reading_marks` turns into its bounded `_from`: a raw load
+				# at the mark read one byte past an element cut off before
+				# its separator -- ASan, `example/json`'s `after_element`
+				# (26.1202), where a plain `u8` had always gone this way.
+				if held.offset_bits is None:
 					return (f"static_cast<{self._ctype(held.scalar)}>"
 					        f"(element.{bare_name(name)}())")
 				return f"({self._load(held.scalar, held, where(held), on='element')})"
@@ -13713,11 +13718,29 @@ class Emitter:
 			        else f"this->{name}()")
 
 		enum = self.enums.get(placement.type_name or "")
+		# Behind a member of the message's choosing, the enum is read at the
+		# offset the bounds check above wrote out rather than through its
+		# getter, which measures every member before it again: behind a
+		# recursion that walks the subtree a second time, and the one-pass
+		# check (26.1198) refuses to derive over it. `example/json` closing
+		# its separators (26.1202) lost the fast check that way; Rust reads
+		# the bytes so already.
+		start = (self._offset_expression(struct, placement)
+		         if enum is not None and not versioned
+		         and check is not Check.TEXT_NUMBER
+		         and placement.located is None
+		         and placement.offset_bits is None and scalar is not None
+		         and not scalar.is_bit_packed else None)
+		enum_read = read
+		if start is not None:
+			assert scalar is not None and enum is not None
+			enum_read = (f"static_cast<::{self.namespace}::{c_name(enum.name)}>("
+			        f"{self._raw_load(scalar, placement, f'situ_base(raw_) + ({start})')})")
 		if enum is not None and enum.effective_default is ast.EnumDefault.ERROR:
 			lines.extend([
 				f"\t\t/* {placement.path}: `{enum.name}` rejects unknown values"
 				f" (section 8.7) */",
-				f"\t\tif (!is_known({read})) {{",
+				f"\t\tif (!is_known({enum_read})) {{",
 				"\t\t\treturn ::situ::rt::err::constraint;",
 				"\t\t}",
 			])

@@ -11470,7 +11470,22 @@ class Emitter:
 			                                 f"self.{name}_digits"))
 			lines.append(f"\t\t_ = self.{name}")
 
-		lines.extend(self._enum_check(placement, read))
+		# An enum behind a member of the message's choosing is read at the
+		# offset the bounds check above wrote out, rather than through its
+		# property: the property measures every member before it again, so
+		# behind a recursion it walks the subtree a second time, and the
+		# one-pass check (26.1200) refuses to derive over a call it cannot
+		# replace. `example/json` closing its separators (26.1202) lost the
+		# fast check that way. Rust reads the bytes so already.
+		enum_read = read
+		start = (self._offset_expression(struct, placement)
+		         if not versioned and placement.located is None
+		         and placement.offset_bits is None and scalar is not None
+		         and not scalar.is_bit_packed
+		         and placement.type_name in self.enums else None)
+		if start is not None:
+			enum_read = self._raw_load(placement, scalar, start)
+		lines.extend(self._enum_check(placement, enum_read))
 
 		# A BCD field can hold a bit pattern that is not a number: a nibble
 		# above nine. The getter cannot report that -- it decodes either way
