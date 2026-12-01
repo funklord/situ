@@ -211,16 +211,16 @@ def build_parser() -> argparse.ArgumentParser:
 	build_cmd.add_argument("--no-one-pass", dest="one_pass",
 	                       action="store_false",
 	                       help="leave out the one-pass check each recursive "
-	                            "struct is given, and in C and Python each "
-	                            "struct holding a run of structs or a member "
-	                            "behind one. "
+	                            "struct is given, and in C, C++ and Python "
+	                            "each struct holding a run of structs or a "
+	                            "member behind one. "
 	                            "Without it, checking a recursive message "
 	                            "costs time in proportion to its size times "
 	                            "its depth rather than to its size, a member "
 	                            "behind a struct is found by measuring the "
 	                            "struct again, and the generated code is "
 	                            "smaller; verdicts are the same (26.1201, "
-	                            "26.1206, 26.1208)")
+	                            "26.1206, 26.1208, 26.1209)")
 	build_cmd.add_argument("--layer", choices=LAYERS, default="view",
 	                       help="how much of the schema becomes code. Each rung "
 	                            "emits everything below it: `view` is accessors "

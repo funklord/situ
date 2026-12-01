@@ -166,8 +166,8 @@ member behind one, measures each member once. A DNS message checked in
 21 times fewer instructions, a gzip member in up to 21 times fewer,
 bitcoin's transaction 3.3, HTTP's heads 1.7, a radiotap header 9 to 12
 (26.1207); no corpus vector costs more.
-Python followed (26.1208), with its own rule for when it gains; C++ and
-Rust are the same work in their emitters.
+Python (26.1208) and C++ (26.1209) followed, each with its own rule for
+when it gains; Rust is the same work in its emitter.
 
 **Run 35 (2026-12-01):** `example/json` accepted `{"a";1}` -- its colon and
 separators were bare bytes, and six readers agreed. Held to `json.loads`
@@ -10119,6 +10119,41 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1209 The flat one-pass check in C++
+
+26.1206 in this backend. The generated C++ paid more than C had: 187,294
+instructions to check the 134-byte DNS message (C's was 132,757). The
+derivation is C's and Python's, in C++'s forms: `walked_(n)` becomes the
+walk's marks, a plain member's `X_extent()` the span it measured, and a
+method still called the slow way -- `rtype()`, an arm's view taking an
+out-parameter -- is lifted into a `_fast` method declared in the class and
+defined after it, its body the method's with the same replacements and
+what it reads passed in. A run's walk with no depth, a struct member that
+is not a variant, an arm measured with no depth, a run ended at its `max`
+and an aligned field are recognised as in C. A child's block is dropped
+where the comment above it names a member the walk checked -- an arm by
+its own name, Python's lesson -- or, with no comment, where the first
+member it calls is one.
+
+`check` sets `*which_` to "no member" before the fast check is asked, so
+an acceptance leaves the answer `check` would; inserted first, the
+agreement test saw `0/0` where the slow check said `0/4294967295`.
+
+When `check` tries it was measured three times. C's rule cost pcapng's
+block 0.77 (its trailer behind a packet the set does not hold); a member
+behind any descended child cost FLAC's frame header 0.84 (its CRC behind
+one leaf); a member behind a costly child only lost gzip's 8x. What holds:
+a run of the set's structs descended, or a member placed behind two
+descended members -- gzip's optional fields in a row -- or behind one
+that is a run or holds a struct of no one size. Instructions per check
+over every corpus vector against the compiler at 67235e3b: the DNS
+message 19.2x fewer, gzip's members 2.0 to 8.2, bitcoin 4.0, the DNS
+question 2.0, BLE 1.9, MQTT 1.7, HTTP's heads 1.5 and 1.7, wasm 1.24,
+FLAC's stream head 1.15; none costs more.
+
+Held by `test_a_flat_struct_is_checked_in_one_pass_in_cpp.py`, C's test in
+this backend; letting every child's block go turns it red.
 
 ### 26.1208 The flat one-pass check in Python
 

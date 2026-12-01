@@ -61,7 +61,11 @@ def test_every_class_walks_once(stem: str,
 		check = body[body.index("::situ::rt::err check(std::uint32_t *which_)"):]
 		assert check.index("check_fast(nullptr, false") \
 			< check.index("nesting() >"), f"{name} probes before the pass"
-	fast = re.findall(r"^inline .*? (\w+)::(\w+_fast(?:_rest)?)\(", header, re.M)
+	# The cycle's classes only: a flat struct's walk (26.1209) may measure
+	# a struct outside its set, and is held by its own test.
+	fast = [(owner, method) for owner, method in
+	        re.findall(r"^inline .*? (\w+)::(\w+_fast(?:_rest)?)\(", header,
+	                   re.M) if owner in cycle]
 	assert {owner for owner, method in fast if method == "check_fast"} \
 		== set(cycle)
 	for owner, method in fast:

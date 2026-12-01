@@ -11763,8 +11763,100 @@ class Emitter:
 				self._tries_fast(lines, self.resolved.structs[peer],
 				                 built.declarations)
 				definitions.extend(built.definitions)
+		definitions.extend(self._flat_pass(lines))
 		return ["", "/* One pass over each cycle (26.1198). */", *definitions] \
 			if definitions else []
+
+	def _flat_pass(self, lines: list[str]) -> list[str]:
+		"""C's one-pass check for a struct nothing recurses through
+		(26.1206), in C++ (26.1209): children first, each walk calling its
+		children's fast checks, and `check` trying it first where it gains."""
+		from situc.codegen.cpp.one_pass import OnePass, Refused, _Fast
+		structs = self.resolved.structs
+		below = [name for name in sorted(structs)
+		         if not is_recursive(structs, name)
+		         and not self._arguments(structs[name])
+		         and not structs[name].layout.is_fixed_size]
+		order: list[str] = []
+		seen: set[str] = set()
+
+		def visit(name: str) -> None:
+			if name in seen:
+				return
+			seen.add(name)
+			for member in own_members(structs[name]):
+				for held in (member.type_name,
+				             *(arm.type_name for _, arm in
+				               arm_members(structs[name], member)
+				               if arm is not None)):
+					if held in below:
+						visit(held)
+			order.append(name)
+
+		for name in below:
+			visit(name)
+		one_pass = OnePass(self, lines)
+		one_pass.flat = True
+		#: Why each struct is not in the set, for a test or a reader asking.
+		self.flat_refused: dict[str, str] = {}
+		derived: dict[str, _Fast] = {}
+		for name in order:
+			one_pass.cycle = {*derived, name}
+			try:
+				derived[name] = one_pass._struct(structs[name])
+			except Refused as why:
+				self.flat_refused[name] = str(why)
+		# Every one kept: an inline method nothing calls emits no code, and
+		# a leaf is what lets the run holding it be walked once.
+		kept = set(derived)
+		definitions: list[str] = []
+		for name in order:
+			if name not in kept:
+				continue
+			built = derived[name]
+			if not self._tries_flat(lines, name, built.declarations,
+			                        built.worth):
+				continue
+			definitions.extend(built.definitions)
+		return definitions
+
+	def _tries_flat(self, lines: list[str], name: str,
+			declarations: list[str], worth: bool) -> bool:
+		"""Declare a flat struct's fast check in its class, and where it
+		gains have `check` try it first."""
+		owner = c_name(name)
+		start = next((at for at, line in enumerate(lines)
+		              if line.startswith(f"class {owner} : ")), None)
+		if start is None:
+			return False
+		end = lines.index("};", start)
+		check = next((at for at in range(start, end)
+		              if lines[at].startswith("\t[[nodiscard]] ::situ::rt::err"
+		                                      " check(std::uint32_t *which_)")),
+		             None)
+		if check is None or lines[check + 1] != "\t{":
+			return False
+		if worth:
+			# After `*which_` says no member refused, which an acceptance
+			# leaves as its answer, as `check` itself would.
+			first = next((at for at in range(check, end)
+			              if lines[at] == "\t\t*which_ = no_check;"), None)
+			if first is None:
+				return False
+			marks = len(self._reads(self.resolved.structs[name]))
+			lines[first + 1:first + 1] = [
+				"\t\t{",
+				"\t\t\tstd::uint32_t span = 0u;",
+				*([f"\t\t\tstd::uint32_t marks[{marks}];"] if marks else []),
+				"",
+				"\t\t\tif (check_fast(nullptr, false, &span"
+				f"{', marks' if marks else ''}, 0u) == ::situ::rt::err::ok) {{",
+				"\t\t\t\treturn ::situ::rt::err::ok;",
+				"\t\t\t}",
+				"\t\t}",
+			]
+		lines[check:check] = [*declarations, ""]
+		return True
 
 	def _tries_fast(self, lines: list[str], struct: ResolvedStruct,
 			declarations: list[str], apply: bool = True) -> bool:
