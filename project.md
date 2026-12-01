@@ -10137,8 +10137,8 @@ see no change. And a flat struct may end in its frame -- radiotap's
 parent's.
 
 Radiotap's nine vectors now cost 8.5 to 11.6 times fewer instructions;
-the frame-ending rule let HPACK's representations (1.06 to 1.16) and
-MQTT's connect (1.87) in too. The agreement test holds radiotap, and
+the frame-ending rule let HPACK's representations in too, 1.06 to 1.16
+times fewer, and MQTT's connect, 1.87 times fewer. The agreement test holds radiotap, and
 aligning by one instead of the chain's expression turns it red.
 
 ### 26.1206 A flat struct is checked in one pass too, in C
@@ -10177,7 +10177,10 @@ needed beyond the cycle's form, each found by the derivation refusing:
 - a member with no closed length -- a variant one of whose arms is a
   coded stream -- refuses rather than asks its length: openmlx4's `mfa`
   crashed `situc build --layer edit` on the assertion, a shape the
-  corpus does not hold and `schema_check.py` did.
+  corpus does not hold and `schema_check.py` did, and the suite's
+  `test/schema/edges.situ` crashed it through a variant's arm. Every
+  tracked `.situ`, built in C and Python at `view` and `edit`, now
+  builds.
 
 Two checks keep it sound, since a fast check only ever accepts and
 `check` falls back to the slow one for any refusal. A child's block is
