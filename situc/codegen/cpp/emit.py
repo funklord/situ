@@ -11806,9 +11806,22 @@ class Emitter:
 				derived[name] = one_pass._struct(structs[name])
 			except Refused as why:
 				self.flat_refused[name] = str(why)
-		# Every one kept: an inline method nothing calls emits no code, and
-		# a leaf is what lets the run holding it be walked once.
-		kept = set(derived)
+		# Kept: each whose `check` tries it, and every class a kept walk
+		# names -- a leaf is what lets the run holding it be walked once.
+		# The rest is text nothing calls.
+		kept: set[str] = set()
+		pending = [name for name in order
+		           if name in derived and derived[name].worth]
+		while pending:
+			name = pending.pop()
+			if name in kept:
+				continue
+			kept.add(name)
+			text = "\n".join(derived[name].definitions)
+			pending.extend(called for called in derived
+			               if called != name and re.search(
+			                   rf"{re.escape(one_pass.space)}"
+			                   rf"{c_name(called)}\b", text))
 		definitions: list[str] = []
 		for name in order:
 			if name not in kept:

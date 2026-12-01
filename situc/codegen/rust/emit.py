@@ -12422,9 +12422,23 @@ class Emitter:
 				derived[name] = one_pass._struct(structs[name])
 			except Refused as why:
 				self.flat_refused[name] = str(why)
+		# Kept: each whose `check_which` tries it, and every view a kept
+		# walk names; the rest is code nothing calls.
+		kept: set[str] = set()
+		pending = [name for name in order
+		           if name in derived and derived[name].worth]
+		while pending:
+			name = pending.pop()
+			if name in kept:
+				continue
+			kept.add(name)
+			text = "\n".join(derived[name].methods)
+			pending.extend(called for called in derived
+			               if called != name and re.search(
+			                   rf"\b{re.escape(pascal[called])} \{{", text))
 		blocks: list[str] = []
 		for name in order:
-			if name not in derived:
+			if name not in kept:
 				continue
 			built = derived[name]
 			if built.worth and not self._tries_flat(lines, name, pascal):
