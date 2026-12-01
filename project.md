@@ -155,7 +155,17 @@ Performance, on the holder's word that it is
 live work where a structure has settled. A recursive struct's nesting is
 probed once at the top of its cycle (26.1175): nested JSON validated 3x
 faster in C, 5.5x in C++ (which also probed twice per level), 2.9x in
-Rust. Validation is still O(n * depth) in what it measures.
+Rust. Validation was still O(n * depth) in what it measured, until runs
+33-34 (2026-11-30): one pass in all four backends (26.1196-26.1200),
+nested JSON 0.71 to 24.9 MB/s in C, and `--no-one-pass` for a build that
+would rather have the code size (26.1201).
+
+**Run 35 (2026-12-01):** `example/json` accepted `{"a";1}` -- its colon and
+separators were bare bytes, and six readers agreed. Held to `json.loads`
+now (26.1202), and smtp's reply separator closed the same way (26.1204);
+the change found a packer crash, a C++ overread and a lost one-pass check
+on the way, and `wire --check` stopped calling a closed enum BREAKING
+(26.1203).
 
 Also run 26: `required` refuses a message nested past its bound (26.1174),
 fuzznet's 100000 `[` having overflowed the stack framing it; CONSTRAINT
