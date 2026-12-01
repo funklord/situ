@@ -4443,7 +4443,18 @@ static int spelled(const uint8_t *digits, uint32_t count, int64_t against)
 	if (count == 0u) {
 		return 0;
 	}
-	if ((rules & 1u) != 0u && count > 1u && digits[0] == (uint8_t)'0') {
+	/* A `0` is a leading zero only before another digit: a scaled `0.5`
+	 * opens with the whole of its integer part (26.1205). */
+	uint32_t next = 36u;
+
+	if (count > 1u && digits[1] >= (uint8_t)'0' && digits[1] <= (uint8_t)'9') {
+		next = (uint32_t)(digits[1] - (uint8_t)'0');
+	} else if (count > 1u && (digits[1] | 0x20u) >= (uint8_t)'a'
+	           && (digits[1] | 0x20u) <= (uint8_t)'z') {
+		next = (uint32_t)((digits[1] | 0x20u) - (uint8_t)'a') + 10u;
+	}
+	if ((rules & 1u) != 0u && count > 1u && digits[0] == (uint8_t)'0'
+	                && next < radix) {
 		return 0;
 	}
 	for (uint32_t d = 0u; radix > 10u && d < count; d++) {

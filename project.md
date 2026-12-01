@@ -165,7 +165,8 @@ separators were bare bytes, and six readers agreed. Held to `json.loads`
 now (26.1202), and smtp's reply separator closed the same way (26.1204);
 the change found a packer crash, a C++ overread and a lost one-pass check
 on the way, and `wire --check` stopped calling a closed enum BREAKING
-(26.1203).
+(26.1203). Its one exception, a leading zero, closed on the
+holder's word: `[leading_zeros = refused]` on a scaled number (26.1205).
 
 Also run 26: `required` refuses a message nested past its bound (26.1174),
 fuzznet's 100000 `[` having overflowed the stack framing it; CONSTRAINT
@@ -673,14 +674,6 @@ both walkers and the dissector. What a user cannot yet do is listed under
   it costs is code: the generated checks grow by the fast ones (json's C
   object at `-Os` 16.8 to 22.7 KB). `situc build --no-one-pass` leaves
   them out (26.1201), so the trade is each deployment's.
-
-- **A JSON number with a leading zero** (`[01]`) is read by `scaled`,
-  which 0056 keeps permissive, and JSON forbids it (26.1202). An attribute
-  stating JSON's rule -- a zero opening the integer part is all of it --
-  would close the last spelling `example/json` accepts and `json.loads`
-  refuses. A language addition, so it waits for a second format that
-  needs it or the holder's word; nothing reads JSON numbers with
-  `scaled` but `example/json` and fuzznet's copy of it.
 
 - From claude-guidelines' inbox messages of 2026-11-24 (20261124T2059Z,
   T2111Z, T2112Z, T2114Z), the GUI and packaging conventions the holder
@@ -2081,6 +2074,11 @@ EXACT decimal and reports a significand and a power of ten. See 26.332.
 ```situ
 scaled i64  price  until ",";    // "12.5e3" is 125 and 2
 ```
+
+A scaled number reads `007.5` unless it says `[leading_zeros = refused]`,
+the one spelling rule it takes: a zero opening the integer part is then
+all of it, which is JSON's grammar (26.1205). It stays `NonCanonical`,
+since `10` and `1e1` survive the rule.
 
 ### 8.6.3 Runs of records
 
@@ -10112,6 +10110,34 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1205 A scaled number may refuse a leading zero
+
+The holder's word on the register item 26.1202 left open ("do the json
+leading zero attribute", 2026-12-01). `example/json` read `[01]`, the
+last spelling it accepted and `json.loads` refused. No new attribute:
+26.1166's `[leading_zeros = refused]` now sits on a `scaled` number too,
+and the other three rules still do not -- there is no hex case, and a `+`
+or a `-0` in a scaled number are 0056's grammar rather than a spelling
+bit.
+
+What made it more than a placement: every reader's test was "a `0` and
+anything after it", which over an integer's digits is a leading zero and
+over `0.5` or `0e3` is not -- 0056 refused `[minimal]` on a scaled
+number for exactly this. The test is now "a `0` before another digit of
+the radix", the same verdict on every integer, in the C runtime
+(`situ_digit_of`, which C++ shares), Rust's and Python's, and both
+walkers. Before it, `0.5` was refused by all six readers alike.
+
+The map keeps a scaled number `NonCanonical` whatever it refuses:
+`10` and `1e1` survive the rule (0056, 0063). The wire check reads the
+rule gained as `backward`. Verdicts by hand in all four backends and
+both walkers, `0`, `-0`, `0.5`, `0e3` and `100e-2` accepted and `01`,
+`-01`, `00`, `00.5` and `007e1` refused, with the C runtime's old test
+put back as the control: red
+(`test_a_text_number_spelling_is_the_schemas.py`).
+`test_json_situ_accepts_only_json.py` holds the schema to CPython's
+decoder with no exception now.
 
 ### 26.1204 An SMTP reply separator is `-` or a space
 

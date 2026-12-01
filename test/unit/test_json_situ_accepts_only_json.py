@@ -15,19 +15,17 @@ of its length, or is a document `json.loads` reads. String content is
 left alone: the schema frames a string and does not decode it, and says
 so, so `"\\q"` is the reader's to refuse.
 
-One spelling is excepted by name, and the schema's bill says why: a
-number with a leading zero (`01`, `-01`). `scaled` reads digits, which
-0056 keeps permissive on purpose, and JSON's rule against the zero is a
-grammar no attribute here states yet (26.1202). Run against the schema
-before the fix, this test counts 440 of 1783 changed documents accepted
-and not JSON.
+No spelling is excepted. A number with a leading zero (`01`, `-01`)
+was, until the schema's `number` said `[leading_zeros = refused]`
+(26.1205); `scaled` is permissive unless told. Run against the schema
+before the separators closed, this test counts 440 of 1783 changed
+documents accepted and not JSON.
 """
 
 from __future__ import annotations
 
 import importlib.util
 import json
-import re
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -49,6 +47,7 @@ DOCUMENTS = [
 	b'[{"k":7},{"k":8,"m":[9,[10]]}]',
 	b'{"deep":{"er":{"est":[1,2,3]}},"n":null,"f":false}',
 	b'[[],{},[{}],{"e":[]}]',
+	b'[0,-0,0.5,-0.25,0e3,10,100]',
 ]
 
 #: What a structural byte is changed to: JSON's punctuation and
@@ -98,10 +97,6 @@ def _outside_strings(data: bytes) -> list[int]:
 	return found
 
 
-#: A number whose integer part opens with a zero and goes on with a digit.
-LEADING_ZERO = re.compile(rb"(?<![0-9.eE+-])-?0[0-9]")
-
-
 def _json_reads(data: bytes) -> bool:
 	try:
 		json.loads(data)
@@ -127,8 +122,6 @@ def test_a_spoiled_document_is_not_accepted(tmp_path: Path) -> None:
 				if byte == data[at]:
 					continue
 				spoiled = data[:at] + bytes([byte]) + data[at + 1:]
-				if LEADING_ZERO.search(spoiled):
-					continue
 				asked += 1
 				if _whole(module, spoiled) and not _json_reads(spoiled):
 					wrong += 1
@@ -136,3 +129,15 @@ def test_a_spoiled_document_is_not_accepted(tmp_path: Path) -> None:
 						found.append(spoiled)
 	assert asked > 1000, asked
 	assert not wrong, f"{wrong} of {asked} accepted and not JSON: {found}"
+
+
+def test_a_leading_zero_is_refused(tmp_path: Path) -> None:
+	"""JSON's integer part, worked by hand: a zero opening it is all of
+	it (26.1205)."""
+	module = _module(tmp_path)
+	for data in (b"[01]", b"[-01]", b"[00.5]", b"[00]", b'{"a":007}'):
+		assert not _json_reads(data), data
+		assert not _whole(module, data), data
+	for data in (b"[0]", b"[-0]", b"[0.5]", b"[0e3]", b"[10]"):
+		assert _json_reads(data), data
+		assert _whole(module, data), data

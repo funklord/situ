@@ -1659,6 +1659,21 @@ static inline int situ_ascii_ci_eq(const uint8_t *a, uint32_t alen,
  * it identically, which is what keeps them naming the same check when a
  * frame is refused.
  */
+/* Whether a byte is a digit in `radix` -- what makes a `0` before it a
+ * leading zero. A scaled number's `0.5` and `0e3` open with the whole of
+ * their integer part, and JSON's rule is exactly this one: a zero that
+ * opens the integer part is all of it (26.1205). Over an integer's digits
+ * it is the old test, every byte after the first being a digit. */
+static inline int situ_digit_of(uint8_t byte, uint32_t radix)
+{
+	if (byte >= (uint8_t)'0' && byte <= (uint8_t)'9') {
+		return (uint32_t)(byte - (uint8_t)'0') < radix;
+	}
+	byte = (uint8_t)(byte | 0x20u);
+	return byte >= (uint8_t)'a' && byte <= (uint8_t)'z'
+	       && (uint32_t)(byte - (uint8_t)'a') + 10u < radix;
+}
+
 static inline int situ_digits_minimal(const uint8_t *data, uint32_t len,
         uint32_t radix)
 {
@@ -1669,7 +1684,8 @@ static inline int situ_digits_minimal(const uint8_t *data, uint32_t len,
 	if (len == 0u) {
 		return 0;
 	}
-	if (len > 1u && data[0] == (uint8_t)'0') {
+	if (len > 1u && data[0] == (uint8_t)'0'
+	                && situ_digit_of(data[1], radix)) {
 		return 0;		/* a leading zero, and the value is not zero */
 	}
 	if (radix > 10u) {
@@ -1709,7 +1725,8 @@ static inline int situ_digits_spelled(const uint8_t *data, uint32_t len,
 		return 0;
 	}
 	if ((rules & SITU_SPELL_NO_ZERO) != 0u && len > 1u
-	                && data[0] == (uint8_t)'0') {
+	                && data[0] == (uint8_t)'0'
+	                && situ_digit_of(data[1], radix)) {
 		return 0;
 	}
 	if (radix > 10u) {

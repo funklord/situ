@@ -299,3 +299,123 @@ def test_wire_check_reads_a_rule_s_direction(before: str, after: str,
 	kinds = {finding.kind for finding in verdict.findings
 	         if finding.kind != "format"}
 	assert kinds == {kind}, verdict.findings
+
+
+# -- 26.1205: a scaled number's leading zero --------------------------------
+
+SCALED = """target buffer;
+endian big;
+struct s {
+	scaled i64 a until "," [leading_zeros = refused];
+	scaled i64 b until ",";
+	u8         r[remaining];
+}
+"""
+
+#: (field, spelling, accepted), worked by hand from JSON's grammar: a zero
+#: that opens the integer part is all of it, and what follows a lone zero
+#: is a point, an exponent or the end. `b`, which says nothing, is the
+#: control: 0056's permissive reading, as before.
+SCALED_CASES = [
+	("a", b"0", True), ("a", b"-0", True), ("a", b"0.5", True),
+	("a", b"-0.5", True), ("a", b"0e3", True), ("a", b"0E3", True),
+	("a", b"10", True), ("a", b"1.05", True), ("a", b"100e-2", True),
+	("a", b"01", False), ("a", b"-01", False), ("a", b"00.5", False),
+	("a", b"00", False), ("a", b"007e1", False),
+	("b", b"01", True), ("b", b"00.5", True), ("b", b"0.5", True),
+]
+
+
+def _scaled(field: str, spelling: bytes) -> bytes:
+	parts = dict({"a": b"1", "b": b"1"}, **{field: spelling})
+	return parts["a"] + b"," + parts["b"] + b","
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_a_scaled_number_refuses_a_leading_zero(tmp_path: Path) -> None:
+	"""JSON's number rule, which `example/json` needed and `scaled` could
+	not state (26.1202): `0.5` keeps its zero and `01` is refused, in all
+	four backends."""
+	source = tmp_path / "unit.situ"
+	source.write_text(SCALED, encoding="ascii")
+	command = fourway.build(tmp_path, source)
+	assert len(command) == 4
+	for field, spelling, accepted in SCALED_CASES:
+		packet = _scaled(field, spelling)
+		given  = {name: fourway.answers(argv, packet, tmp_path)
+		          for name, argv in command.items()}
+		assert len(set(given.values())) == 1, (field, spelling, given)
+		assert ("validate 0" in given["c"]) == accepted, (field, spelling)
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs a C compiler")
+def test_both_walkers_keep_a_scaled_zero(tmp_path: Path) -> None:
+	"""The walkers ask the rule over the same digits: before 26.1205 their
+	test was `0` and anything after it, which refuses `0.5`."""
+	from test_walker_c import (c_verdict, packed_text, python_verdict,
+	                           shape_named_text)
+	blob  = packed_text(SCALED)
+	shape = shape_named_text(SCALED, "s")
+	for field, spelling, accepted in SCALED_CASES:
+		packet = _scaled(field, spelling)
+		said   = python_verdict(blob, packet, shape)
+		assert said != "cannot-say", (field, spelling)
+		assert (said == "0") == accepted, (field, spelling, said)
+		assert c_verdict(tmp_path, blob, packet, shape) == said, \
+			(field, spelling)
+
+
+@pytest.mark.parametrize(("member", "said"), [
+	('scaled i64 n until "," [hex_case = lower];', "means nothing here"),
+	('scaled i64 n until "," [plus_sign];', "means nothing here"),
+	('scaled i64 n until "," [negative_zero];', "means nothing here"),
+	('scaled i64 n until "," [minimal];', "refused on one"),
+])
+def test_a_scaled_number_takes_only_the_zero_rule(member: str,
+                                                   said: str) -> None:
+	from situc.diagnostics import SituError
+	from situc.parser import parse_text
+	from situc.wellformed import check
+	text = ("target buffer;\nendian big;\nstruct s {\n\t" + member
+	        + "\n\tu8 r[remaining];\n}\n")
+	with pytest.raises(SituError) as caught:
+		check(parse_text(text, path="s.situ"))
+	assert said in str(caught.value)
+
+
+def test_a_scaled_number_stays_non_canonical() -> None:
+	"""`10` and `1e1` are one value whatever the zeros (0056, 0063)."""
+	from situc.capability import Axis
+	from situc.layout import solve
+	from situc.parser import parse_text
+	from situc.resolve import resolve
+	text = ("target buffer;\nendian big;\nstruct s {\n"
+	        '\tscaled i64 n until "," [leading_zeros = refused];\n'
+	        "\tu8 r[remaining];\n}\n")
+	schema   = parse_text(text, path="s.situ")
+	resolved = resolve(schema, solve(schema))
+	entry    = next(one for one in resolved.structs["s"].entries
+	                if one.placement.path == "s.n")
+	assert entry.vector.get(Axis.CANONICAL).base == "NonCanonical"
+
+
+def test_wire_check_sees_a_scaled_zero_refused() -> None:
+	"""Refusing `01` narrows what a receiver accepts: a peer still
+	writing it is refused, so gaining the rule is backward."""
+	from situc import wire
+	from situc.layout import solve
+	from situc.parser import parse_text
+	from situc.resolve import resolve
+
+	def signature(member: str) -> str:
+		text = ("target buffer;\nendian big;\nstruct s {\n\t" + member
+		        + ";\n\tu8 r[remaining];\n}\n")
+		schema = parse_text(text, path="s.situ")
+		return wire.render(schema, resolve(schema, solve(schema)), "s.situ")
+
+	verdict = wire.compare(
+		signature('scaled i64 n until ","'),
+		signature('scaled i64 n until "," [leading_zeros = refused]'))
+	kinds = {finding.kind for finding in verdict.findings
+	         if finding.kind != "format"}
+	assert kinds == {"backward"}, verdict.findings

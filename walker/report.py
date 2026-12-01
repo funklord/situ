@@ -954,7 +954,11 @@ def spelled(digits: bytes, against: int) -> bool:
 		digits = digits[1:]
 	if not digits:
 		return False
-	if rules & 1 and len(digits) > 1 and digits[0:1] == b"0":
+	# A `0` is a leading zero only before another digit: a scaled `0.5`
+	# opens with the whole of its integer part (26.1205).
+	if rules & 1 and len(digits) > 1 and digits[0:1] == b"0" \
+			and chr(digits[1]).isalnum() and chr(digits[1]).isascii() \
+			and int(chr(digits[1]), 36) < radix:
 		return False
 	if radix > 10 and rules & 2 and any(0x41 <= one <= 0x46 for one in digits):
 		return False

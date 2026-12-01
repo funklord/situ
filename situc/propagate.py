@@ -346,6 +346,11 @@ def _is_loose_text_number(context: Context) -> bool:
 	# a fixed case above radix ten, and no `+` or `-0` -- which is what
 	# `[minimal]` is.
 	rules = placement.radix_rules
+	# Never for a scaled number, whatever it refuses: `10`, `1e1` and
+	# `1.0e1` are one value, and no rule on its leading zeros reaches
+	# that (0056, 0063; 26.1205).
+	if placement.scaled:
+		return True
 	if rules & 1 and ((placement.radix or 10) <= 10 or rules & 6) \
 			and not placement.radix_signs:
 		return False

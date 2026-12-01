@@ -903,13 +903,21 @@ pub fn ascii_ci_eq(a: &[u8], b: &[u8]) -> bool {
 /// unsigned one refusing the byte at the parse. All six implementations skip
 /// it identically, which is what keeps them naming the same check when a
 /// frame is refused.
+/// Whether a byte is a digit in `radix`: what makes a `0` before it a
+/// leading zero, so a scaled `0.5` keeps its zero (26.1205). C's
+/// `situ_digit_of` carries the reasoning.
+#[inline]
+pub fn digit_of(byte: u8, radix: u32) -> bool {
+	(byte as char).to_digit(36).map_or(false, |digit| digit < radix)
+}
+
 #[inline]
 pub fn digits_minimal(bytes: &[u8], radix: u32) -> bool {
 	let bytes = if bytes.first() == Some(&b'-') { &bytes[1..] } else { bytes };
 	if bytes.is_empty() {
 		return false;
 	}
-	if bytes.len() > 1 && bytes[0] == b'0' {
+	if bytes.len() > 1 && bytes[0] == b'0' && digit_of(bytes[1], radix) {
 		return false;
 	}
 	radix <= 10 || !bytes.iter().any(|&b| (b'A'..=b'F').contains(&b))
@@ -935,7 +943,9 @@ pub fn digits_spelled(bytes: &[u8], radix: u32, rules: u32) -> bool {
 	if bytes.is_empty() {
 		return false;
 	}
-	if rules & SPELL_NO_ZERO != 0 && bytes.len() > 1 && bytes[0] == b'0' {
+	if rules & SPELL_NO_ZERO != 0 && bytes.len() > 1 && bytes[0] == b'0'
+		&& digit_of(bytes[1], radix)
+	{
 		return false;
 	}
 	if radix <= 10 {

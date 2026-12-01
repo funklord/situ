@@ -974,6 +974,13 @@ def ascii_ci_eq(a: memoryview | bytes, b: memoryview | bytes) -> bool:
 	return bytes(a).translate(fold) == bytes(b).translate(fold)
 
 
+def digit_of(byte: int, radix: int) -> bool:
+	"""Whether a byte is a digit in `radix`: what makes a `0` before it a
+	leading zero, so a scaled `0.5` keeps its zero (26.1205)."""
+	char = chr(byte)
+	return char.isascii() and char.isalnum() and int(char, 36) < radix
+
+
 def digits_minimal(data: memoryview | bytes, radix: int) -> bool:
 	"""Whether digits are the one spelling of their value (section 8.6.2).
 
@@ -994,7 +1001,7 @@ def digits_minimal(data: memoryview | bytes, radix: int) -> bool:
 		raw = raw[1:]
 	if not raw:
 		return False
-	if len(raw) > 1 and raw[0:1] == b"0":
+	if len(raw) > 1 and raw[0:1] == b"0" and digit_of(raw[1], radix):
 		return False
 	return radix <= 10 or not any(b"A"[0] <= byte <= b"F"[0] for byte in raw)
 
@@ -1014,7 +1021,8 @@ def digits_spelled(data: memoryview | bytes, radix: int, rules: int) -> bool:
 		raw = raw[1:]
 	if not raw:
 		return False
-	if rules & SPELL_NO_ZERO and len(raw) > 1 and raw[0:1] == b"0":
+	if rules & SPELL_NO_ZERO and len(raw) > 1 and raw[0:1] == b"0" \
+			and digit_of(raw[1], radix):
 		return False
 	if radix <= 10:
 		return True

@@ -284,8 +284,13 @@ struct text {
 // cent of this `i64` significand's range has no canonical JSON NUMBER
 // form at all. `Canonical` here would be a claim wrong for most of what
 // the member can read.
+//
+// `[leading_zeros = refused]` is JSON's integer part: a zero that opens it
+// is all of it, so `0`, `0.5` and `-0e3` are numbers and `01` and `00.5`
+// are not (26.1205). It is the one rule of the canonical form above this
+// member can state, and it buys no `Canonical` -- `10` and `1e1` survive it.
 struct number {
-	scaled i64  value  before ',' | ']' | '}' [trim];
+	scaled i64  value  before ',' | ']' | '}' [trim, leading_zeros = refused];
 }
 
 struct yes     { u8  word[4]  [must_eq = "true"]; }
@@ -382,13 +387,12 @@ struct nothing { u8  word[4]  [must_eq = "null"]; }
 // `-Os` on x86-64, one level costs at most 2800 bytes, which is why the
 // default is small and why it is overridable.
 //
-// A LEADING ZERO IS READ, and JSON forbids it: `[01]` validates here and
-// `json.loads` refuses it. `scaled` reads digits, and 0056 keeps it
-// permissive on purpose -- `007` is a fine HTTP length -- while JSON's rule
-// (a zero that opens the integer part is the whole of it) is a grammar no
-// attribute states yet. It is the one spelling this schema accepts that
-// JSON does not, and `test_json_situ_accepts_only_json.py` names it as
-// the exception rather than leaving it out quietly (26.1202).
+// A LEADING ZERO IS REFUSED, and was the last spelling this schema accepted
+// that `json.loads` does not. `scaled` reads digits and 0056 keeps it
+// permissive by default -- `007` is a fine HTTP length -- so the member says
+// `[leading_zeros = refused]`, which a scaled number takes since 26.1205.
+// `test_json_situ_accepts_only_json.py` holds the schema to CPython's
+// decoder with no exception left (26.1202, 26.1205).
 //
 // None of the rest is a gap in the schema. It is what this format asks of
 // situ, which is what an example is for.

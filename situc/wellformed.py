@@ -3265,6 +3265,12 @@ def _attribute_place(struct: ast.StructDecl, member: ast.Member,
 			"a radix-encoded number, whose leading zeros it forbids")
 
 	# 26.1166: a text number's spelling, one rule at a time.
+	# A scaled number takes `[leading_zeros]` alone (26.1205): JSON's
+	# integer part, `0` or digits opening with another, is the rule on its
+	# first digits. `hex_case` has no hex to rule on, and a `+` or a `-0`
+	# in a scaled number are 0056's to settle, not a spelling bit's.
+	if attr.name == "leading_zeros" and getattr(member, "scaled", False):
+		return None
 	if attr.name in SPELLING_ATTRS:
 		return None if getattr(member, "radix", None) is not None \
 			and not getattr(member, "scaled", False) else (
