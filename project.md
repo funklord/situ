@@ -164,7 +164,8 @@ would rather have the code size (26.1201).
 recurses through too (26.1206): a struct holding runs of structs, or a
 member behind one, measures each member once. A DNS message checked in
 21 times fewer instructions, a gzip member in up to 21 times fewer,
-bitcoin's transaction 3.3, HTTP's heads 1.7; no corpus vector costs more.
+bitcoin's transaction 3.3, HTTP's heads 1.7, a radiotap header 9 to 12
+(26.1207); no corpus vector costs more.
 C only so far; C++, Rust and Python are the same work in their emitters.
 
 **Run 35 (2026-12-01):** `example/json` accepted `{"a";1}` -- its colon and
@@ -10118,6 +10119,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1207 Radiotap's aligned fields in the one-pass walk
+
+26.1206 left radiotap out: a variant of pads at a run-time offset -- each
+field aligned to its own size, chosen by its `present` bit -- gave no
+cursor walk, `_steps_over` answering None. Its check cost 13,000 to
+26,000 instructions for a header of 18 to 114 bytes, two dozen offsets
+each summed from the start, three times a field.
+
+`_steps_over` now takes `aligns`, asked by C's flat walk only, and
+answers such a variant as an `align` step; the walk aligns the cursor
+with the expression the offset chain uses (`_alignment`), so the two
+cannot place a field apart. The other backends' walks ask nothing and
+see no change. And a flat struct may end in its frame -- radiotap's
+`unparsed[remaining]` -- since its walk measures the rest of the view as
+`check` reads it; a cycle's child still may not, its frame being its
+parent's.
+
+Radiotap's nine vectors now cost 8.5 to 11.6 times fewer instructions;
+the frame-ending rule let HPACK's representations (1.06 to 1.16) and
+MQTT's connect (1.87) in too. The agreement test holds radiotap, and
+aligning by one instead of the chain's expression turns it red.
+
 ### 26.1206 A flat struct is checked in one pass too, in C
 
 A sweep of every corpus vector through its generated C `check`, with no
@@ -10181,9 +10204,8 @@ wasm 1.14. What it costs is code: the nine schemas it reaches grow by 30
 to 50% in `.text` at `-Os`, the corpus by 9.7%, and `--no-one-pass`
 leaves it out (26.1201).
 
-Not yet reached: radiotap, whose aligned arms give no cursor walk
-(`arm_alignments`), and a struct taking arguments, such as DNS's rdata
-arms. C++, Rust and Python keep the cycle-only form; the port is the
+Not yet reached: a struct taking arguments, such as DNS's rdata arms;
+radiotap, whose aligned arms gave no cursor walk, followed in 26.1207. C++, Rust and Python keep the cycle-only form; the port is the
 same derivation in each emitter.
 
 Held by `test_a_flat_struct_is_checked_in_one_pass.py`: every corpus

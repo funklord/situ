@@ -4465,7 +4465,8 @@ class CursorStep:
 	`member` is, and `term` measures `member` and moves past it. `pad` is that
 	with the cursor aligned to `size` rather than moved by the length, as the
 	offset chain moves it. `loose` measures a member that stands somewhere
-	else, so it counts and the cursor stays.
+	else, so it counts and the cursor stays. `align`, asked for only, aligns
+	the cursor by what a variant of pads chooses.
 	"""
 	kind:   str
 	member: Placement | None = None
@@ -4557,8 +4558,13 @@ def offset_walk(structs: dict[str, "ResolvedStruct"],
 
 
 def _steps_over(struct: "ResolvedStruct", own: list[Placement],
-		marked: set[str]) -> list[CursorStep] | None:
-	"""A struct's members as cursor steps, stopping to note each in `marked`."""
+		marked: set[str], aligns: bool = False) -> list[CursorStep] | None:
+	"""A struct's members as cursor steps, stopping to note each in `marked`.
+
+	`aligns` asks for a variant of pads at a run-time offset as an `align`
+	step, the cursor aligned by what the discriminant chooses, rather than
+	no walk at all: C's one-pass check reaches radiotap that way (26.1207).
+	"""
 	steps: list[CursorStep] = []
 	bits = 0
 
@@ -4573,7 +4579,12 @@ def _steps_over(struct: "ResolvedStruct", own: list[Placement],
 
 	for member in own:
 		if arm_alignments(struct, member) is not None:
-			return None
+			if not aligns or member.located is not None or not flush():
+				return None
+			if member.path in marked:
+				steps.append(CursorStep("read", member))
+			steps.append(CursorStep("align", member))
+			continue
 		if member.path in marked:
 			if not flush():
 				return None

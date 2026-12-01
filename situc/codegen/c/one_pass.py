@@ -204,12 +204,16 @@ class OnePass:
 		reads = emitter._reads(struct)
 		marked = {member.path for member in behind} \
 			| {member.path for member in reads}
-		steps = traverse._steps_over(struct, own, marked)
+		steps = traverse._steps_over(struct, own, marked, aligns=self.flat)
 		if steps is None:
 			raise Refused("no cursor walk")
+		# A flat struct may end in its frame: its walk measures the rest of
+		# the view, as `check` reads it. A cycle's child may not, its frame
+		# being its parent's.
 		if traverse.versioned_tail(self.structs, struct) is not None \
-				or traverse.ends_in_the_frame(self.structs, struct,
-				                              always=True):
+				or (traverse.ends_in_the_frame(self.structs, struct,
+				                               always=True)
+				    and not self.flat):
 			raise Refused("a length that is the frame's or the version's")
 
 		built = _Fast(struct.name)
@@ -235,6 +239,13 @@ class OnePass:
 			member = step.member
 			assert member is not None
 			name = local[member.path]
+			if step.kind == "align":
+				# As the offset chain aligns it, to the same expression.
+				unit = self.emitter._alignment(struct, member)
+				if unit is None:
+					raise Refused(f"{member.path} aligns by nothing")
+				walked.append(f"\tat = situ_align_up_u32(at, {unit}, view.limit);")
+				continue
 			if step.kind == "read":
 				where = "at"
 				if member.skip:

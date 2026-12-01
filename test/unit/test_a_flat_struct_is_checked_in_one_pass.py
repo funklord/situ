@@ -48,7 +48,7 @@ STEMS = sorted(path.parent.name
 #: drops one of them from the set fails here rather than goes unnoticed.
 EXPECTED = {"dnsname": {"message", "resource", "question"},
             "http": {"request_head", "response_head"},
-            "gzip": {"member"}}
+            "gzip": {"member"}, "radiotap": {"radiotap"}}
 
 
 def _built(stem: str, fast: bool) -> emit.Generated:
