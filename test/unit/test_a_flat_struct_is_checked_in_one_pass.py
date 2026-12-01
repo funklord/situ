@@ -23,6 +23,7 @@ from __future__ import annotations
 import random
 import re
 import struct as packing
+import subprocess
 import sys
 from pathlib import Path
 
@@ -134,3 +135,38 @@ def test_the_fast_check_agrees(stem: str, tmp_path: Path) -> None:
 	assert accepted or stem not in EXPECTED, \
 		f"{stem}: nothing accepted at a struct of the set"
 	assert taken == accepted, f"{stem}: {taken} of {accepted} taken fast"
+
+
+CODED = """target buffer;
+endian little;
+codec xz {
+	expansion = unbounded;
+	granularity = stream;
+	not seekable;
+	invertible;
+}
+impl xz extern "lzma";
+struct payload { coded stream(xz) { u8 data[remaining]; } }
+struct head { u32 size; u8 compressed; }
+struct section {
+	head hdr;
+	variant body[hdr.size] switch (hdr.compressed) {
+		case 0: u8 raw[remaining];
+		case 1: payload packed;
+		default: error;
+	}
+}
+"""
+
+
+def test_a_member_with_no_closed_length_stays_out(tmp_path: Path) -> None:
+	"""openmlx4's `mfa` shape: a section whose arm is a coded stream. The
+	flat set reached a member whose length only the codec knows, which no
+	cycle had held, and `situc build` died on an assertion."""
+	schema = tmp_path / "coded.situ"
+	schema.write_text(CODED, encoding="utf-8")
+	built = subprocess.run([sys.executable, str(ROOT / "bin" / "situc"),
+	                        "build", "--target", "c", "--layer", "edit",
+	                        "--out", str(tmp_path), str(schema)],
+	                       capture_output=True, text=True, timeout=120)
+	assert built.returncode == 0, built.stderr[-2000:]

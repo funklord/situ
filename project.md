@@ -10150,7 +10150,11 @@ needed beyond the cycle's form, each found by the derivation refusing:
   body is the header's, with the same replacements, and the offsets it
   reads passed in;
 - a member read by a longer name than its own: id3's `extended_header`
-  is a flag of its own, not an accessor of the variant `extended`.
+  is a flag of its own, not an accessor of the variant `extended`;
+- a member with no closed length -- a variant one of whose arms is a
+  coded stream -- refuses rather than asks its length: openmlx4's `mfa`
+  crashed `situc build --layer edit` on the assertion, a shape the
+  corpus does not hold and `schema_check.py` did.
 
 Two checks keep it sound, since a fast check only ever accepts and
 `check` falls back to the slow one for any refusal. A child's block is

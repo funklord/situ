@@ -374,6 +374,10 @@ class OnePass:
 	def _plain(self, struct: ResolvedStruct, member: Placement) -> list[str]:
 		"""A member that does not recurse, measured as the cursor does."""
 		emitter = self.emitter
+		if not emitter._has_length(struct, member):
+			# A coded or opaque member a flat set reaches and a cycle never
+			# did: openmlx4's `mfa` crashed `situc build` here (26.1206).
+			raise Refused(f"{member.path} has no closed length")
 		length = emitter._reading_marks(struct, emitter._length_expression(
 			struct, member, running="at", depth="depth"))
 		for one in emitter._measures.get(member.path, ()):
