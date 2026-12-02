@@ -10151,6 +10151,16 @@ refused it. `walker/report.py` gains `listing_of`, one struct's part of
 `listing`. Design and options rejected:
 `doc/decision/0071-two-dialects-of-one-format.md`.
 
+A clean run is a claim only about structs some input opened. A struct
+taking an argument is never read (the command has no way to supply one),
+and one whose seeds are all shorter than it opens on nothing, yet each was
+listed as compared under *no disagreement*; every struct of fuzznet's
+`media/json.situ` is opened by a JSON seed, so the gap is in schemas with
+arguments or fixed heads longer than the seeds. The report now names each as
+`not read, no input opened` or `not read, needs arguments`, and the
+command exits 2 when no struct was read, so that a gate fed seeds that
+open nothing fails instead of passing.
+
 ### 26.1224 Every cursor keeps a counted run's count
 
 The holder's word, 2026-12-02, on 26.1221's open question: add the field.

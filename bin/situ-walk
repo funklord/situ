@@ -113,7 +113,14 @@ def dialect(argv: list[str]) -> int:
 	report = parting.compare(left, right, inputs, structs)
 	report.left_path, report.right_path = str(args.left), str(args.right)
 	sys.stdout.write(parting.render(report))
-	return 1 if report.found else 0
+	if report.found:
+		return 1
+	if not any(report.opened.values()):
+		# A gate that read nothing must not pass as one that agreed.
+		print("situ-walk: no input opened any struct compared, so nothing "
+		      "was compared", file=sys.stderr)
+		return 2
+	return 0
 
 
 def main(argv: list[str]) -> int:

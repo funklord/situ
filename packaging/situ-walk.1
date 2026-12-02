@@ -43,7 +43,10 @@ refuses, or both accept and read different values. Seeds come from
 and
 .BR \-\-bytes ,
 and mutations of them; each disagreement is shrunk to the fewest bytes
-that still show it, and the command exits 1 when one is found. See
+that still show it, and the command exits 1 when one is found. A struct
+no input opened, or one that needs arguments, is named as not read; when
+no struct was read at all the command exits 2, since nothing was
+compared. See
 .B situ
 decision 0071.
 .SH OPTIONS

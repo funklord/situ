@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from walker.image import Image
 from walker.report import listing_of
@@ -196,6 +196,14 @@ class Report:
 	structs:    list[str]
 	tried:      int
 	found:      list[Disagreement]
+	# Inputs either side opened, per struct: a struct neither ever read
+	# was compared on nothing, and its silence is no agreement.
+	opened:     dict[str, int] = field(default_factory=dict)
+	needs:      list[str]      = field(default_factory=list)
+
+	def unread(self) -> list[str]:
+		return [name for name in self.structs
+		        if not self.opened.get(name) and name not in self.needs]
 
 
 def compare(left: Dialect, right: Dialect, inputs: Iterable[bytes],
@@ -203,11 +211,19 @@ def compare(left: Dialect, right: Dialect, inputs: Iterable[bytes],
 	"""Every struct asked every input once; the first disagreement of each
 	(struct, kind) pair is kept and shrunk."""
 	found: dict[tuple[str, str], Disagreement] = {}
+	opened = dict.fromkeys(structs, 0)
+	needs: set[str] = set()
 	tried = 0
 	for data in inputs:
 		tried += 1
 		for struct in structs:
-			said = classify(left.read(data, struct), right.read(data, struct))
+			left_read  = left.read(data, struct)
+			right_read = right.read(data, struct)
+			if "needs-arguments" in (left_read.verdict, right_read.verdict):
+				needs.add(struct)
+			elif _opened(left_read) or _opened(right_read):
+				opened[struct] += 1
+			said = classify(left_read, right_read)
 			if said is None or (struct, said[0]) in found:
 				continue
 			kind = said[0]
@@ -226,13 +242,22 @@ def compare(left: Dialect, right: Dialect, inputs: Iterable[bytes],
 			                                     again[1], again[2])
 	order = sorted(found.values(),
 	               key=lambda one: (one.kind != MEANING, one.struct))
-	return Report("", "", list(structs), tried, order)
+	return Report("", "", list(structs), tried, order, opened,
+	              [name for name in structs if name in needs])
+
+
+def _opened(reading: Reading) -> bool:
+	return reading.verdict not in ("no-view", "needs-arguments")
 
 
 def render(report: Report) -> str:
 	lines = [f"dialects: {report.left_path} | {report.right_path}",
 	         f"structs compared: {', '.join(report.structs)}",
 	         f"inputs tried: {report.tried}"]
+	if report.needs:
+		lines.append(f"not read, needs arguments: {', '.join(report.needs)}")
+	if report.unread():
+		lines.append(f"not read, no input opened: {', '.join(report.unread())}")
 	if not report.found:
 		lines.append("no disagreement in what was tried")
 		return "\n".join(lines) + "\n"

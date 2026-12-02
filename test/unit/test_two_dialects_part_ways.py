@@ -131,3 +131,42 @@ def test_the_command_fails_on_a_disagreement(tmp_path: Path) -> None:
 	assert agreed.returncode == 0, agreed.stderr
 	assert "no disagreement in what was tried" in agreed.stdout
 	assert "inputs tried: 21" in agreed.stdout
+
+
+NEGOTIATED = """target buffer;
+endian big;
+struct msg { u16 n; u8 tail; }
+struct negotiated {
+	parameter u16 block [stream];
+	u8        payload[block];
+	u16       checksum;
+}
+"""
+
+
+def test_a_struct_nothing_read_is_named_not_cleared() -> None:
+	"""No disagreement over a struct neither side ever opened is a
+	verdict over nothing: a message too short for `msg`, and a struct
+	that needs an argument the command cannot supply, are each named."""
+	left = right = _of(parse_text(NEGOTIATED))
+	report = dialect.compare(left, right, [b"\x01"], ["msg", "negotiated"])
+	assert report.found == []
+	assert report.needs == ["negotiated"]
+	assert report.unread() == ["msg"]
+	text = dialect.render(report)
+	assert "not read, needs arguments: negotiated" in text
+	assert "not read, no input opened: msg" in text
+	read = dialect.compare(left, right, [b"\x01\x02\x03"], ["msg"])
+	assert read.opened == {"msg": 1} and read.unread() == []
+
+
+def test_the_command_refuses_to_pass_having_read_nothing(
+		tmp_path: Path) -> None:
+	(tmp_path / "big.image").write_bytes(_packed(parse_text(BIG)))
+	run = subprocess.run(
+		[sys.executable, str(ROOT / "bin" / "situ-walk"), "dialect",
+		 "--bytes", "01", "--mutations", "0", "big.image", "big.image"],
+		cwd=tmp_path, capture_output=True, text=True, timeout=120)
+	assert run.returncode == 2, run.stdout
+	assert "not read, no input opened: msg" in run.stdout
+	assert "nothing was compared" in run.stderr
