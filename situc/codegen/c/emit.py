@@ -49,12 +49,6 @@ from situc.layout import (
 from situc.names import (UnknownName, c_spelling, expand_calls, with_sums,
                          over_fields, render_delimiter)
 from situc.propagate import Resolved
-
-if TYPE_CHECKING:
-	from situc.codegen.c.one_pass import OnePass, _Fast
-
-	#: `_flat_derive`'s: the order, each struct derived, the deriving pass.
-	_FlatSet = tuple[list[str], dict[str, _Fast], OnePass]
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
 from situc import traverse
@@ -164,6 +158,12 @@ from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.unparse import expr_to_source as unparse_expr
 from situc.types import ScalarKind, ScalarType, lookup, pinned_shown
 from situc import __version__
+
+if TYPE_CHECKING:
+	from situc.codegen.c.one_pass import OnePass, _Fast
+
+	#: `_flat_derive`'s: the order, each struct derived, the deriving pass.
+	_FlatSet = tuple[list[str], dict[str, _Fast], OnePass]
 
 WORD_WIDTHS = (8, 16, 32, 64)
 

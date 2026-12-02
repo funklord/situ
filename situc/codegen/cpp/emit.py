@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
 from situc import ast
@@ -162,6 +163,12 @@ from situc.traverse import (arm_remaining_strides,
 from situc.types import ScalarKind, ScalarType, lookup, pinned_shown
 from situc.unparse import expr_to_source as unparse_expr
 from situc import __version__
+
+if TYPE_CHECKING:
+	from situc.codegen.cpp.one_pass import OnePass, _Fast
+
+	#: `_flat_derive`'s: the order, each struct derived, the deriving pass.
+	_FlatSet = tuple[list[str], dict[str, _Fast], OnePass]
 
 #: A refusal that names no member -- a member noted rather than walked, or a
 #: struct that validates. Distinguished from any real id, because "nothing
@@ -11788,6 +11795,20 @@ class Emitter:
 		definitions: list[str] = []
 		if not self.one_pass:
 			return definitions
+		# The flat set first, so a cycle's leaf arm can be checked by its
+		# leaf's fast check (C's 26.1228); emitted after, with those kept.
+		flat = self._flat_derive(lines)
+		order, flat_derived, flat_pass = flat
+		leaves: set[str] = set()
+		for leaf, made in flat_derived.items():
+			text = "\n".join(made.definitions)
+			if made.worth or any(
+					called != leaf and re.search(
+						rf"{re.escape(flat_pass.space)}{c_name(called)}\b",
+						text)
+					for called in flat_derived):
+				leaves.add(leaf)
+		used: set[str] = set()
 		done: set[str] = set()
 		for name in sorted(self.structs):
 			struct = self.resolved.structs[name]
@@ -11798,25 +11819,29 @@ class Emitter:
 			if not all(self._probes_once(self.resolved.structs[peer])
 			           for peer in cycle):
 				continue
-			derived = OnePass(self, lines).derive(list(cycle))
+			deriving = OnePass(self, lines)
+			deriving.leaves = leaves
+			derived = deriving.derive(list(cycle))
 			if derived is None:
 				continue
 			if not all(self._tries_fast(lines, self.resolved.structs[peer],
 			                            built.declarations, apply=False)
 			           for peer, built in derived.items()):
 				continue
+			used |= deriving.leaves_used
 			for peer, built in derived.items():
 				self._tries_fast(lines, self.resolved.structs[peer],
 				                 built.declarations)
 				definitions.extend(built.definitions)
-		definitions.extend(self._flat_pass(lines))
+		definitions.extend(self._flat_pass(lines, flat, used))
 		return ["", "/* One pass over each cycle (26.1198). */", *definitions] \
 			if definitions else []
 
-	def _flat_pass(self, lines: list[str]) -> list[str]:
+	def _flat_derive(self, lines: list[str]) -> _FlatSet:
 		"""C's one-pass check for a struct nothing recurses through
 		(26.1206), in C++ (26.1209): children first, each walk calling its
-		children's fast checks, and `check` trying it first where it gains."""
+		children's fast checks, and `check` trying it first where it gains.
+		Derived here, before any cycle, and emitted by `_flat_pass`."""
 		from situc.codegen.cpp.one_pass import OnePass, Refused, _Fast
 		structs = self.resolved.structs
 		below = [name for name in sorted(structs)
@@ -11852,12 +11877,20 @@ class Emitter:
 				derived[name] = one_pass._struct(structs[name])
 			except Refused as why:
 				self.flat_refused[name] = str(why)
+		return order, derived, one_pass
+
+	def _flat_pass(self, lines: list[str], flat: _FlatSet,
+			used: set[str]) -> list[str]:
+		"""The flat set `_flat_derive` derived, emitted, with each struct a
+		cycle's leaf arm calls (`used`) kept."""
+		order, derived, one_pass = flat
 		# Kept: each whose `check` tries it, and every class a kept walk
 		# names -- a leaf is what lets the run holding it be walked once.
-		# The rest is text nothing calls.
+		# And a cycle's leaf arm. The rest is text nothing calls.
 		kept: set[str] = set()
 		pending = [name for name in order
-		           if name in derived and derived[name].worth]
+		           if name in derived and (derived[name].worth
+		                                   or name in used)]
 		while pending:
 			name = pending.pop()
 			if name in kept:

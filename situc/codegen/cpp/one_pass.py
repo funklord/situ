@@ -102,6 +102,10 @@ class OnePass:
 		self.flat = False
 		self.descended: set[str] = set()
 		self.ended_tail: str | None = None
+		#: Structs of the flat set a cycle's leaf arm may be checked by,
+		#: and the ones it was: C's 26.1228.
+		self.leaves: set[str] = set()
+		self.leaves_used: set[str] = set()
 
 	def _marks(self, name: str) -> int:
 		return len(self.emitter._reads(self.structs[name]))
@@ -522,6 +526,32 @@ class OnePass:
 			f"\t[[nodiscard]] std::uint32_t {helper}(std::uint32_t at,"
 			" ::situ::rt::err *ok, std::uint32_t *selected,"
 			" std::uint32_t depth) const noexcept;")
+		if not self.flat and held.name in self.leaves:
+			# The leaf's own one-pass check, narrowed, as a run's element
+			# is: C's 26.1228.
+			built.definitions.extend([
+				f"inline std::uint32_t {owner}::{helper}(std::uint32_t at,"
+				" ::situ::rt::err *ok, std::uint32_t *selected,"
+				" std::uint32_t depth) const noexcept",
+				"{",
+				"\tsitu_view_t rest;",
+				"\tstd::uint32_t span = 0u;",
+				"\t::situ::rt::err ok_ = ::situ::rt::err::ok;",
+				"",
+				"\t(void)depth;",
+				f"\t*selected = {index}u;",
+				"\t(void)situ_view_sub(raw_, at,"
+				" situ_remaining_u32(raw_.limit, at), &rest);",
+				*("\t" + line for line in
+				  self._call(held.name, "rest", "&span", "0u", "ok_")),
+				"\t*ok = ok_;",
+				"\treturn span;",
+				"}", ""])
+			chosen[name][armed] = index
+			self.leaf_checked.append(armed)
+			self.leaf_classes.add(held.name)
+			self.leaves_used.add(held.name)
+			return replaced
 		built.definitions.extend([
 			f"inline std::uint32_t {owner}::{helper}(std::uint32_t at,"
 			" ::situ::rt::err *ok, std::uint32_t *selected,"

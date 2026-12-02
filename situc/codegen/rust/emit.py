@@ -23,8 +23,8 @@ a `&mut` they do not need.
 from __future__ import annotations
 
 import re
-
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
 from situc import ast
@@ -156,6 +156,12 @@ from situc.traverse import (arm_remaining_strides,
 from situc.types import ScalarType, lookup, pinned_shown
 from situc.unparse import expr_to_source as unparse_expr
 from situc import __version__
+
+if TYPE_CHECKING:
+	from situc.codegen.rust.one_pass import OnePass, _Fast
+
+	#: `_flat_derive`'s: the order, each struct derived, the deriving pass.
+	_FlatSet = tuple[list[str], dict[str, _Fast], OnePass]
 
 #: The id `check` reports when nothing refused. Distinguished from any real
 #: id, because "nothing refused" and "something refused with no name" are two
@@ -12388,6 +12394,18 @@ class Emitter:
 			return blocks
 		done: set[str] = set()
 		pascal = {name: _pascal(name) for name in self.resolved.structs}
+		# The flat set first, so a cycle's leaf arm can be checked by its
+		# leaf's fast check (C's 26.1228); emitted after, with those kept.
+		flat = self._flat_derive(lines, pascal)
+		leaves: set[str] = set()
+		for leaf, made in flat[1].items():
+			text = "\n".join(made.methods)
+			if made.worth or any(
+					called != leaf and re.search(
+						rf"\b{re.escape(pascal[called])} \{{", text)
+					for called in flat[1]):
+				leaves.add(leaf)
+		used: set[str] = set()
 		for name in sorted(self.structs):
 			struct = self.resolved.structs[name]
 			if name in done or not self._probes_once(struct):
@@ -12397,27 +12415,31 @@ class Emitter:
 			if not all(self._probes_once(self.resolved.structs[peer])
 			           for peer in cycle):
 				continue
-			derived = OnePass(self, lines, pascal).derive(list(cycle))
+			deriving = OnePass(self, lines, pascal)
+			deriving.leaves = leaves
+			derived = deriving.derive(list(cycle))
 			if derived is None:
 				continue
 			if not all(self._tries_fast(lines, self.resolved.structs[peer],
 			                            apply=False) for peer in derived):
 				continue
+			used |= deriving.leaves_used
 			for peer, built in derived.items():
 				self._tries_fast(lines, self.resolved.structs[peer])
 				blocks.extend(["", f"/// One pass over `{peer}`'s cycle"
 				               " (26.1199).",
 				               f"impl<'a> {built.name}<'a> {{", *built.methods,
 				               "}"])
-		blocks.extend(self._flat_pass(lines, pascal))
+		blocks.extend(self._flat_pass(lines, pascal, flat, used))
 		return blocks
 
-	def _flat_pass(self, lines: list[str],
-			pascal: dict[str, str]) -> list[str]:
+	def _flat_derive(self, lines: list[str],
+			pascal: dict[str, str]) -> _FlatSet:
 		"""C's one-pass check for a struct nothing recurses through
 		(26.1206), in Rust (26.1210): children first, each walk calling its
 		children's fast checks, and `check_which` trying it first where it
-		gains, by C++'s measured rule (26.1209)."""
+		gains, by C++'s measured rule (26.1209). Derived here, before any
+		cycle, and emitted by `_flat_pass`."""
 		from situc.codegen.rust.one_pass import OnePass, Refused, _Fast
 		structs = self.resolved.structs
 		below = [name for name in sorted(structs)
@@ -12454,11 +12476,19 @@ class Emitter:
 				derived[name] = one_pass._struct(structs[name])
 			except Refused as why:
 				self.flat_refused[name] = str(why)
-		# Kept: each whose `check_which` tries it, and every view a kept
-		# walk names; the rest is code nothing calls.
+		return order, derived, one_pass
+
+	def _flat_pass(self, lines: list[str], pascal: dict[str, str],
+			flat: _FlatSet, used: set[str]) -> list[str]:
+		"""The flat set `_flat_derive` derived, emitted, with each struct a
+		cycle's leaf arm calls (`used`) kept."""
+		order, derived, one_pass = flat
+		# Kept: each whose `check_which` tries it, every view a kept walk
+		# names, and a cycle's leaf arm; the rest is code nothing calls.
 		kept: set[str] = set()
 		pending = [name for name in order
-		           if name in derived and derived[name].worth]
+		           if name in derived and (derived[name].worth
+		                                   or name in used)]
 		while pending:
 			name = pending.pop()
 			if name in kept:

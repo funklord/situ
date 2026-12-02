@@ -10167,6 +10167,12 @@ Tried and kept out: `situ_view_sub` inline in `situ.h` (28% of a CBOR
 array's cost is its calls) moved the count by under 1% either way and the
 object by 0.3%.
 
+C++ and Rust followed, each with the same rule over its own flat set:
+CBOR's strings 1.59 times fewer instructions in C++ and 1.37 in Rust, an
+indefinite one 2.17 and 1.70, arrays and maps holding strings 1.12 to 1.35;
+every other vector of the three schemas the same. Python's flat set keeps
+its own rule for what a leaf is worth (26.1213), and is not changed here.
+
 ### 26.1227 The C walker, packaged to embed
 
 The holder, 2026-12-02: "package the C walker for embedding", for

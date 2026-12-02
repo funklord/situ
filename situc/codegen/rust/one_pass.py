@@ -87,6 +87,10 @@ class OnePass:
 		self.descended: set[str] = set()
 		self.ended_tail: str | None = None
 		self.cycle: set[str] = set()
+		#: Structs of the flat set a cycle's leaf arm may be checked by,
+		#: and the ones it was: C's 26.1228.
+		self.leaves: set[str] = set()
+		self.leaves_used: set[str] = set()
 
 	def _ident(self, struct: ResolvedStruct, member: Placement) -> str:
 		from situc.codegen.rust.emit import _ident
@@ -449,6 +453,25 @@ class OnePass:
 		if found != 1:
 			return length
 		kind = self.pascal[held.name]
+		if not self.flat and held.name in self.leaves:
+			# The leaf's own one-pass check, narrowed, as a run's element
+			# is: C's 26.1228.
+			view = f"{kind} {{ bytes: &self.bytes[at..] }}"
+			built.methods.extend([
+				ALLOW,
+				f"\tfn {helper}(&self, at: usize, ok: &mut bool,"
+				" selected: &mut usize, depth: usize) -> usize {",
+				"\t\tlet _ = depth;",
+				f"\t\t*selected = {index};",
+				"\t\tlet mut span = 0usize;",
+				f"\t\t*ok = {self._call(held.name, view, '&mut span', '0')};",
+				"\t\tspan",
+				"\t}", ""])
+			chosen[name][armed] = index
+			self.leaf_checked.append(armed)
+			self.leaf_classes.add(kind)
+			self.leaves_used.add(held.name)
+			return replaced
 		built.methods.extend([
 			ALLOW,
 			f"\tfn {helper}(&self, at: usize, ok: &mut bool,"
