@@ -66,7 +66,15 @@ def test_every_view_walks_once(stem: str,
 	# measure a struct outside its set, and is held by its own test.
 	cycles = "".join(re.findall(r"cycle \(26\.1199\)\.\nimpl.*?\n\}\n", module,
 	                            re.S))
+	# A struct outside the cycle may be measured and validated where the
+	# walk reaches it -- an arm's helper does exactly that (26.1223);
+	# nothing of the cycle may be.
+	inside = {_pascal(name) for name in cycle}
+	outside = re.compile(r"\b(\w+) \{ bytes: &self\.bytes\[at\.\.(?: ?at \+ span)?\] \}"
+	                     r"\.(?:extent|validate)\(\)")
 	for body in re.findall(r"fn \w+_fast(?:_rest)?\(.*?\n\t\}", cycles, re.S):
+		body = outside.sub(lambda found: "" if found.group(1) not in inside
+		                   else found.group(0), body)
 		assert not re.search(r"\.(?:extent|extent_at|extent_marked_at|nesting"
 		                     r"|check_which_below|validate_below)\(", body), \
 			"a fast method still measures a child"

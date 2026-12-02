@@ -188,6 +188,9 @@ class OnePass:
 		return built
 
 	def _struct(self, struct: ResolvedStruct) -> _Fast:
+		#: Arms outside the set the walk checked on the way (26.1223).
+		self.leaf_checked: list[str] = []
+		self.leaf_classes: set[str] = set()
 		emitter = self.emitter
 		owner = c_name(struct.name)
 		below = _method(self.lines, owner,
@@ -453,7 +456,11 @@ class OnePass:
 		chosen[name] = {}
 		for index, arm in enumerate(arms):
 			held = self.structs.get(arm.type_name or "")
-			if held is None or held.name not in self.cycle:
+			if held is not None and held.name not in self.cycle:
+				length = self._leaf_arm(struct, name, arm, held, index,
+				                        length, built, chosen)
+				continue
+			if held is None:
 				continue
 			armed = bare_name(traverse.local_name(struct, arm))
 			chosen[name][armed] = index
@@ -494,6 +501,51 @@ class OnePass:
 		return ["\tok = ::situ::rt::err::ok;", f"\tterm = {length};",
 		        "\tif (ok != ::situ::rt::err::ok) {", "\t\treturn ok;", "\t}",
 		        f"\te_{name} = term;"]
+
+	def _leaf_arm(self, struct: ResolvedStruct, name: str, arm: Placement,
+			held: ResolvedStruct, index: int, length: str, built: _Fast,
+			chosen: dict[str, dict[str, int]]) -> str:
+		"""An arm outside the set, measured and validated where the walk
+		measures it: C's 26.1223."""
+		if self.emitter._child_args(struct, arm):
+			return length
+		armed = bare_name(traverse.local_name(struct, arm))
+		form = rf"(?<![\w.>]){armed}_extent(?:_from\(at\)|\(\))"
+		helper = f"{armed}_fast"
+		replaced, found = re.subn(
+			form, f"{helper}(at, &ok, &sel_{name}, depth)", length)
+		if found != 1:
+			return length
+		owner = c_name(struct.name)
+		kind = f"{self.space}{c_name(held.name)}"
+		built.declarations.append(
+			f"\t[[nodiscard]] std::uint32_t {helper}(std::uint32_t at,"
+			" ::situ::rt::err *ok, std::uint32_t *selected,"
+			" std::uint32_t depth) const noexcept;")
+		built.definitions.extend([
+			f"inline std::uint32_t {owner}::{helper}(std::uint32_t at,"
+			" ::situ::rt::err *ok, std::uint32_t *selected,"
+			" std::uint32_t depth) const noexcept",
+			"{",
+			"\tsitu_view_t rest;",
+			"\tsitu_view_t one;",
+			"",
+			"\t(void)depth;",
+			f"\t*selected = {index}u;",
+			"\t(void)situ_view_sub(raw_, at,"
+			" situ_remaining_u32(raw_.limit, at), &rest);",
+			f"\tconst std::uint32_t span = {kind}(rest).extent();",
+			"\tif (situ_view_sub(raw_, at, span, &one) != SITU_OK) {",
+			"\t\t*ok = ::situ::rt::err::bounds;",
+			"\t\treturn span;",
+			"\t}",
+			f"\t*ok = {kind}(one).validate();",
+			"\treturn span;",
+			"}", ""])
+		chosen[name][armed] = index
+		self.leaf_checked.append(armed)
+		self.leaf_classes.add(held.name)
+		return replaced
 
 	def _run(self, struct: ResolvedStruct, member: Placement, name: str,
 			built: _Fast) -> list[str]:
@@ -782,6 +834,15 @@ class OnePass:
 				continue
 			end = lines.index("\t}", at)
 			block = lines[at:end + 1]
+			text = "\n".join(block)
+			if any(re.search(rf"\? {armed}\(arm\) :|= {armed}\(arm\);", text)
+			       and "arm.validate()" in text
+			       for armed in self.leaf_checked):
+				# An arm the walk validated where it measured it (26.1223).
+				while out and out[-1].lstrip("\t").startswith(("/*", "*")):
+					out.pop()
+				at = end + 1
+				continue
 			if not any(".check_below(nullptr)" in one
 			           or ".validate_below()" in one for one in block) \
 					and not (self.flat and self._walked_into(
@@ -845,6 +906,11 @@ class OnePass:
 					for arm in leaf_arms):
 				continue
 			raise Refused(f"{struct.name}'s fast check still calls {called}")
+		# A leaf arm's helper measures and validates a class outside the
+		# cycle, which is the point of it (26.1223).
+		text = "\n".join(line for line in text.split("\n")
+		                 if not any(f"{self.space}{c_name(one)}(" in line
+		                            for one in self.leaf_classes))
 		for name in self.cycle:
 			cls = re.escape(f"{self.space}{c_name(name)}")
 			slow = r"\.(?:nesting|nesting_at|check_below|validate_below)\(" \

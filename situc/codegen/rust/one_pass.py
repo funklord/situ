@@ -152,6 +152,9 @@ class OnePass:
 			for one in held)
 
 	def _struct(self, struct: ResolvedStruct) -> _Fast:
+		#: Arms outside the set the walk checked on the way (26.1223).
+		self.leaf_checked: list[str] = []
+		self.leaf_classes: set[str] = set()
 		emitter = self.emitter
 		owner = self.pascal[struct.name]
 		below = _method(self.lines, owner,
@@ -394,7 +397,11 @@ class OnePass:
 		chosen[name] = {}
 		for index, arm in enumerate(arms):
 			held = self.structs.get(arm.type_name or "")
-			if held is None or held.name not in self.cycle:
+			if held is not None and held.name not in self.cycle:
+				length = self._leaf_arm(struct, name, arm, held, index,
+				                        length, built, chosen)
+				continue
+			if held is None:
 				continue
 			armed = self._ident(struct, arm)
 			chosen[name][armed] = index
@@ -425,6 +432,42 @@ class OnePass:
 		        f"\t\tterm = {self.emitter._unparen(length)};",
 		        "\t\tif !ok {", "\t\t\treturn false;", "\t\t}",
 		        f"\t\te_{name} = term;"]
+
+	def _leaf_arm(self, struct: ResolvedStruct, name: str, arm: Placement,
+			held: ResolvedStruct, index: int, length: str, built: _Fast,
+			chosen: dict[str, dict[str, int]]) -> str:
+		"""An arm outside the set, measured and validated where the walk
+		measures it: C's 26.1223."""
+		if self.emitter._child_args(struct, arm):
+			return length
+		armed = self._ident(struct, arm)
+		form = rf"\bself\.{armed}_extent(?:_from\(at\)|\(\))"
+		helper = f"{armed}_fast"
+		replaced, found = re.subn(
+			form, f"self.{helper}(at, &mut ok, &mut sel_{name}, depth)",
+			length)
+		if found != 1:
+			return length
+		kind = self.pascal[held.name]
+		built.methods.extend([
+			ALLOW,
+			f"\tfn {helper}(&self, at: usize, ok: &mut bool,"
+			" selected: &mut usize, depth: usize) -> usize {",
+			"\t\tlet _ = depth;",
+			f"\t\t*selected = {index};",
+			f"\t\tlet span = {kind} {{ bytes: &self.bytes[at..] }}.extent();",
+			"\t\tif span > situ_rt::remaining(self.bytes.len(), at) {",
+			"\t\t\t*ok = false;",
+			"\t\t\treturn span;",
+			"\t\t}",
+			f"\t\t*ok = {kind} {{ bytes: &self.bytes[at..at + span] }}"
+			".validate().is_ok();",
+			"\t\tspan",
+			"\t}", ""])
+		chosen[name][armed] = index
+		self.leaf_checked.append(armed)
+		self.leaf_classes.add(kind)
+		return replaced
 
 	def _run(self, struct: ResolvedStruct, member: Placement, name: str,
 			built: _Fast) -> list[str]:
@@ -685,6 +728,15 @@ class OnePass:
 				continue
 			end = lines.index("\t}", at)
 			block = lines[at:end + 1]
+			opened = re.fullmatch(r"\tmatch (?:if .+ \{ )?self\.(\w+)\(\)"
+			                      r"(?: \} else \{ Err\(Error::Version\) \})?"
+			                      r" \{", block[0])
+			if opened is not None and opened.group(1) in self.leaf_checked:
+				# An arm the walk validated where it measured it (26.1223).
+				while out and comment(out[-1]):
+					out.pop()
+				at = end + 1
+				continue
 			if not any(".validate_below()" in one for one in block) \
 					and not (self.flat and self._walked_into(block, out)):
 				out.extend(block)
@@ -734,6 +786,11 @@ class OnePass:
 			if self.flat else \
 			(r"\.(?:extent|extent_at|extent_marked_at|nesting"
 			 r"|nesting_at|check_which_below|validate_below)\(")
+		# A leaf arm's helper measures and validates a struct outside the
+		# cycle, which is the point of it (26.1223).
+		text = "\n".join(line for line in text.split("\n")
+		                 if not any(f"{one} {{ bytes:" in line
+		                            for one in self.leaf_classes))
 		if re.search(slow, text):
 			raise Refused(f"{struct.name}'s fast check still measures a child")
 

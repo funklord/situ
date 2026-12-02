@@ -68,9 +68,15 @@ def test_every_class_walks_once(stem: str,
 	                   re.M) if owner in cycle]
 	assert {owner for owner, method in fast if method == "check_fast"} \
 		== set(cycle)
+	# A class outside the cycle may be measured and validated where the walk
+	# reaches it -- an arm's helper does exactly that (26.1223); nothing of
+	# the cycle may be.
+	outside = re.compile(r"::situ::(\w+)\((?:rest|one)\)\.(?:extent|validate)\(\)")
 	for owner, method in fast:
 		start = header.index(f" {owner}::{method}(")
 		body = header[start:header.index("\n}\n", start)]
+		body = outside.sub(lambda found: "" if found.group(1) not in cycle
+		                   else found.group(0), body)
 		assert not re.search(r"\.(?:extent|extent_at|extent_marked_at|nesting"
 		                     r"|check_below|validate_below)\(", body), \
 			f"{owner}::{method} still measures a child"

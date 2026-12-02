@@ -10161,7 +10161,12 @@ selects that arm by its index, so a variant whose name stands for set
 and plain arms alike keeps the plain arm's check (26.1208's lesson).
 
 CBOR items 1.07 to 1.90 times fewer instructions, the median 1.49; nothing
-else in the corpus moves.
+else in the corpus moves. C++ and Rust took the same helper, each dropping
+the `match` or block that opens the arm by its accessor's name: CBOR items
+1.24 to 2.06 times fewer in C++ (median 1.65), 1.28 to 2.16 in Rust
+(1.59); nothing else moves in either. Their walks-once tests let a fast
+method measure and validate a struct outside the cycle in exactly the
+helper's spelling, and nothing of the cycle.
 `test_an_arm_outside_the_cycle_is_validated_where_it_is_measured` holds
 the shape.
 
