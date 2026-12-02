@@ -646,7 +646,7 @@ def skip_run(data: "memoryview | bytes", limit: int,
 	failing: whitespace to the end of a message is a message with no member
 	after it, which the member's own bounds check reports.
 	"""
-	raw = bytes(data)[:limit]
+	raw = memoryview(data)[:limit]
 	for i, byte in enumerate(raw):
 		if byte not in lead:
 			return i
@@ -663,7 +663,7 @@ def scan_any_relaxed(data: "memoryview | bytes", limit: int,
 	Earliest first, longest second, and `(limit, 0)` where none matched --
 	the loop of `situ_scan_any_relaxed` in the C runtime, byte for byte.
 	"""
-	raw    = bytes(data)[:limit]
+	raw    = memoryview(data)[:limit]
 	quoted = False
 	i      = 0
 	while i < limit:
@@ -705,18 +705,46 @@ def scan_any(data: memoryview | bytes, limit: int,
 	taking the shorter would leave the newline as the next member's first
 	byte.
 	"""
-	raw   = bytes(data)[:limit]
-	found = limit
-	took  = 0
-	for one in delims:
-		if not one or len(one) > limit:
-			continue
-		at = raw.find(one)
-		if at < 0 or at > found:
-			continue
-		if at < found or len(one) > took:
-			found, took = at, len(one)
-	return (found, took) if took else (limit, 0)
+	return _first_of(data, limit, delims)
+
+
+#: The first window `_first_of` reads; it grows fourfold until it decides.
+_WINDOW: Final = 64
+
+
+def _first_of(data: memoryview | bytes, limit: int,
+		delims: tuple[bytes, ...]) -> tuple[int, int]:
+	"""`scan_any`'s answer, reading no further than it has to (26.1231).
+
+	A member's view runs to the end of the message, so `limit` is the rest
+	of it: copying all of it to find a comma two bytes on made a JSON array
+	of numbers quadratic, 28 s for 373 kB. So the search reads a window and
+	widens it only while the answer could still change -- no match yet, or
+	one a longer alternative, or an earlier one running past the window's
+	edge, could still displace: a match at `found` is final once every
+	alternative starting at or before it fits inside the window.
+	"""
+	whole   = memoryview(data)
+	longest = max((len(one) for one in delims), default=0)
+	size    = _WINDOW
+	while True:
+		size  = min(size, limit)
+		raw   = bytes(whole[:size])
+		found = size
+		took  = 0
+		for one in delims:
+			if not one or len(one) > size:
+				continue
+			at = raw.find(one)
+			if at < 0 or at > found:
+				continue
+			if at < found or len(one) > took:
+				found, took = at, len(one)
+		if took and (found + longest <= size or size == limit):
+			return found, took
+		if size == limit:
+			return limit, 0
+		size *= 4
 
 
 def scan(data: memoryview | bytes, limit: int, delim: bytes,
@@ -734,17 +762,17 @@ def scan(data: memoryview | bytes, limit: int, delim: bytes,
 	same answer as one that is not there and the right one, since the content
 	has not been terminated.
 	"""
-	raw = bytes(data)[:limit]
-
 	if not delim or len(delim) > limit:
 		return limit
 
 	# `bytes.find` is C and this loop is not, so the common case takes the
 	# fast path. The relaxed one cannot: whether a match counts depends on
-	# state built up by walking every byte before it.
+	# state built up by walking every byte before it. Neither copies the
+	# rest of the message to look two bytes on (26.1231).
 	if quote == NO_BYTE and escape == NO_BYTE:
-		found = raw.find(delim)
-		return limit if found < 0 else found
+		return _first_of(data, limit, (delim,))[0]
+
+	raw = memoryview(data)[:limit]
 
 	quoted = False
 	i      = 0

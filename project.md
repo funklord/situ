@@ -10138,6 +10138,30 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1231 Python's scans read no further than the delimiter
+
+Found measuring 26.1230's Python side at two sizes, as
+`a-loop-that-asks-a-walk` says to: a JSON array of numbers validated in 18
+us a byte at 19 kB, 27 at 85 kB and 76 at 373 kB -- 28 seconds for one
+document. Every scan in the Python runtime began `bytes(data)[:limit]`,
+and a member's view runs to the end of the message, so finding the comma
+two bytes on copied the rest of the message, once per scan and three scans
+per number. `scan`, `scan_any`, `scan_any_relaxed` and `skip` all did.
+
+`scan` and `scan_any` find through `_first_of`, which searches a window of
+64 bytes and widens it fourfold only while the answer could still change:
+no match yet, or one that a longer alternative, or an earlier one running
+past the window's edge, could displace -- final once every alternative
+starting at or before it fits in the window. The quoted and escaped scans
+and `skip` walk a byte at a time already, and index a `memoryview` now
+instead of a copy. The same array is linear: 8.8, 7.8 and 7.7 us a byte,
+373 kB in 2.9 s; an array of strings 5 to 6 us a byte at every size.
+
+The other runtime functions that copy are handed a member's own bytes.
+The C, C++ and Rust scans stop at the match. The Python walker's scan
+slices the rest of the message too, but its cost per byte (about 300 us
+through `listing_of`) hides it at 19 kB; left as it is.
+
 ### 26.1230 A scan for the first of several bytes
 
 After 26.1228 JSON led /go run 42's census, 200 to 500 instructions a byte,
