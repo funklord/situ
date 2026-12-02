@@ -108,7 +108,10 @@ RUST_CENSUS = {
 	# Read rather than added too: each is a nested or an arm member's own
 	# bound, behind `len() < at`, in all four (26.925).
 	"wasm.situ": 6,
-	"matroska.situ": 1,
+	# 1 -> 2 on 2026-12-02, when the document joined the flat walk
+	# (26.1219): `header_lifted`, a copy of `header`'s body, `len() - at`
+	# behind `len() < at`.
+	"matroska.situ": 2,
 	"flac.situ": 10,
 	"git.situ": 5,
 	# 30 -> 33 on 2026-11-03, when 26.833 added `marked_tag`,
