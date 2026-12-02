@@ -12502,10 +12502,16 @@ class Emitter:
 				f"\tuint32_t at = {base};",
 				"\tuint32_t n  = 0u;",
 				"",
-				f"\tif (index >= {count}) {{",
-				"\t\treturn SITU_ERR_BOUNDS;",
-				"\t}",
-				"",
+				# A run the frame ends is counted by this walk: the loop
+				# below stops where `_count` would, and asking it first
+				# walked the whole run on every call -- `_next`, the
+				# cursor that is meant to make a pass linear, made it
+				# quadratic (26.1217).
+				*([] if walked else [
+					f"\tif (index >= {count}) {{",
+					"\t\treturn SITU_ERR_BOUNDS;",
+					"\t}",
+					""]),
 				"\twhile (at < view.limit) {",
 				"\t\tsitu_view_t element;",
 				"\t\tuint32_t    size;",
@@ -12595,7 +12601,12 @@ class Emitter:
 				"\tuint32_t at = start;",
 				"\tuint32_t n  = 0u;",
 				"",
-				f"\twhile (n < {count} && at < view.limit) {{",
+				# A run the frame ends is counted by this same walk, so asking
+				# its `_count` in the loop's condition walked the run again
+				# for every element: a Matroska document's 547 bytes cost
+				# 92,971 instructions (26.1217). The walk ends it alone.
+				("\twhile (at < view.limit) {" if walked else
+				 f"\twhile (n < {count} && at < view.limit) {{"),
 				"\t\tsitu_view_t element;",
 				"\t\tuint32_t    size;",
 				"",

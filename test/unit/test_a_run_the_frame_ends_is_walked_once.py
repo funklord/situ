@@ -1,0 +1,97 @@
+"""A run the frame ends is walked once per pass, not once per element
+(26.1217).
+
+`x[remaining]` over elements of no single size has no count in the
+message: its `_count` is a walk of the run. C's `_span_from` asked that
+count in its loop's condition, and C's and Python's `_at` -- and so the
+`_next` derived from it (0060), the cursor that exists to make a pass
+linear -- asked it before walking. Each call walked the whole run again:
+a pass of 200 elements with the cursor cost 2,121,574 instructions in C
+and 46 ms in Python, and the span alone 2,062,228 instructions. The walk
+stops where the count would, so neither asks it now.
+
+Held here by what a pass costs in Python, counted rather than timed --
+each element measured a bounded number of times however long the run --
+and by C's loops naming no `_count`. That `_next` and `_at` still answer
+alike is `test_a_cursor_walks_a_run_as_its_index_does`'s.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import re
+import sys
+from pathlib import Path
+from types import ModuleType
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "runtime" / "python"))
+
+from situc.codegen.c import emit as c_emit		# noqa: E402
+from situc.codegen.python import emit as python_emit	# noqa: E402
+from situc.layout import solve				# noqa: E402
+from situc.parser import parse_text			# noqa: E402
+from situc.resolve import resolve			# noqa: E402
+
+SCHEMA = """target buffer;
+endian little;
+struct item { u8 len; u8 data[len]; }
+struct list { item all[remaining]; }
+"""
+
+
+def _python(tmp: Path) -> ModuleType:
+	parsed = parse_text(SCHEMA)
+	text   = python_emit.generate(parsed, resolve(parsed, solve(parsed)),
+	                              "frame_ended").module
+	path   = tmp / "frame_ended.py"
+	path.write_text(text, encoding="utf-8")
+	spec = importlib.util.spec_from_file_location("frame_ended", path)
+	assert spec is not None and spec.loader is not None
+	module = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(module)
+	return module
+
+
+def _measured(module: ModuleType, count: int) -> int:
+	"""How many times a cursor pass over `count` elements measures one."""
+	runtime = sys.modules[module.View.__module__]
+	data = bytearray(b"\x01\x07" * count)
+	view = module.list(module.Message(data), 0, len(data))
+	asked = [0]
+	before = module.item._extent
+
+	def counted(self: object) -> int:
+		asked[0] += 1
+		return int(before.fget(self))
+	module.item._extent = property(counted)
+	try:
+		cursor, seen = runtime.Cursor(), 0
+		while True:
+			try:
+				view.all_next(cursor)
+			except IndexError:
+				break
+			seen += 1
+	finally:
+		module.item._extent = before
+	assert seen == count
+	return asked[0]
+
+
+def test_a_python_pass_measures_each_element_a_few_times(tmp_path: Path) -> None:
+	module = _python(tmp_path)
+	for count in (10, 100, 200):
+		asked = _measured(module, count)
+		assert asked <= 3 * count + 3, f"{count} elements measured {asked} times"
+
+
+def test_c_walks_the_run_without_asking_its_count() -> None:
+	parsed = parse_text(SCHEMA)
+	header = c_emit.generate(parsed, resolve(parsed, solve(parsed)),
+	                         "frame_ended").header
+	for suffix in ("at", "next", "span_from"):
+		start = header.index(f"situ_list_all_{suffix}(situ_view_t view")
+		body = header[header.index("{", start):header.index("\n}\n", start)]
+		assert not re.search(r"\bsitu_list_all_count\(", body), suffix

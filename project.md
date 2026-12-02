@@ -10129,6 +10129,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1217 A run the frame ends is walked once per pass
+
+Found measuring 26.1216 in C. `x[remaining]` over elements of no single
+size has no count in the message, so its `_count` is a walk of the run --
+and three accessors asked it inside their own walk. C's `_span_from`
+looped `while (n < <run>_count(view) && at < view.limit)`, re-walking the
+run on every element: 200 elements' span cost 2,062,228 instructions, 50
+elements' 133,078. C's and Python's `_at` asked the count before walking,
+and `_next`, derived from `_at` (0060) to make a pass linear, inherited
+it: a pass of 200 elements with the cursor cost 2,121,574 instructions in
+C and 46 ms in Python. C++ and Rust never asked.
+
+The walk stops exactly where the count would -- an element of no extent,
+or one past the frame, ends both -- so a walked run's loops ask nothing
+else, and Python's `_at` refuses only a negative index before walking. A
+counted run keeps its count, which is the run's own bound. The span of
+200 elements is 9,817 instructions, the cursor pass 29,419 in C and 0.61
+ms in Python. In the corpus that is Matroska's elements and document
+children, ISO-BMFF's boxes and TLS's extension list, each a public
+`_span`, `_at` and `_next`. `test_a_run_the_frame_ends_is_walked_once`
+counts a Python pass and holds C's loops to no `_count`; that the cursor
+still answers as `_at` does is `test_a_cursor_walks_a_run_as_its_index_does`.
+
 ### 26.1216 Python's flat walk takes a `[remaining]` run
 
 A run of the set's structs that fills its frame had no `_ended` -- it ends

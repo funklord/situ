@@ -5981,7 +5981,11 @@ class Emitter:
 				f"\t\tO(n^2); walk the run with `{name}_next` instead"
 				' (0060)."""',
 			  ]),
-			f"\t\tif not 0 <= index < self.{name}_count:",
+			# A run the frame ends is counted by the walk below, which
+			# stops where the count would: asking it first walked the run
+			# on every call, and `_next` made a pass quadratic (26.1217).
+			(f"\t\tif index < 0:" if walked else
+			 f"\t\tif not 0 <= index < self.{name}_count:"),
 			f"\t\t\traise IndexError(f\"{placement.path}[{{index}}]\")",
 			*([f"\t\treturn {self._made(struct, placement, inner)}(self._msg,",
 			   f"\t\t\tself._at + self.{name}_offset"
