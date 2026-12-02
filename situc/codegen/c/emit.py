@@ -14115,9 +14115,11 @@ class Emitter:
 					break
 				start = bodies[peer].index(signed)
 				below[peer] = bodies[peer][start:bodies[peer].index("}", start) + 1]
-			derived = OnePass(self, self._header_text).derive(list(cycle), below)
+			deriving = OnePass(self, self._header_text)
+			derived  = deriving.derive(list(cycle), below)
 			if derived is None:
 				continue
+			prototypes.extend(deriving.made)
 			for peer, built in derived.items():
 				prototypes.extend(built.prototypes)
 				self._one_pass_bodies.extend(["", *built.helpers, *built.body])
@@ -14205,7 +14207,8 @@ class Emitter:
 			pending.extend(called for called in re.findall(
 				rf"\b{re.escape(self.prefix)}_(\w+)_check_fast\(", text)
 				if called in derived and called != name)
-		prototypes: list[str] = []
+		# Getters the derivation made, ahead of the checks calling them.
+		prototypes: list[str] = list(one_pass.made)
 		for name in order:
 			if name not in kept:
 				continue

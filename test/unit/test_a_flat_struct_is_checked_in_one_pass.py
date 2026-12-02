@@ -138,6 +138,55 @@ def test_the_fast_check_agrees(stem: str, tmp_path: Path) -> None:
 	assert taken == accepted, f"{stem}: {taken} of {accepted} taken fast"
 
 
+def _measured_once(source: str) -> set[str]:
+	"""Every struct with a fast check of its own, worth trying or not."""
+	return set(re.findall(r"^static situ_err_t situ_(\w+)_check_fast\("
+	                      r"situ_view_t view, uint32_t \*which", source, re.M))
+
+
+def test_a_streamed_cluster_is_in_the_set() -> None:
+	"""A Matroska cluster of unknown size (26.1226): its `peek u8 width`
+	behind the element ID had no `_get_from`, and its children, a run
+	`before` the next top-level ID `| end`, no `_ended`, so the cluster
+	chain stayed out and each cluster's children were walked five times
+	per check -- 102 instructions a byte on GStreamer's streamed file."""
+	built = _built("matroska", True)
+	assert {"cluster", "wide_cluster", "open_cluster"} \
+		<= _measured_once(built.source)
+	assert "situ_cluster_width_get_from(situ_view_t view, uint32_t known)" \
+		in built.source
+
+
+@pytest.mark.skipif(HOST_CC is None, reason="no host C compiler")
+def test_a_streamed_cluster_cut_short_is_refused_alike(tmp_path: Path) -> None:
+	"""Every exit of a `before ... | end` walk ends the run, so a child the
+	fast check refuses -- it reports no span -- read as the end and the
+	document was accepted cut one byte into its last cluster's child,
+	which `check` refuses. Every cut through the last two clusters."""
+	stream = [case.data for case in parse_vectors(read_source(
+		ROOT / "example" / "matroska" / "matroska.vectors"))
+		if case.struct == "document"][1]
+	data = [stream[:cut] for cut in range(len(stream) - 140, len(stream) + 1)]
+	blob = tmp_path / "inputs"
+	blob.write_bytes(b"".join(packing.pack("<I", len(one)) + one
+	                          for one in data))
+	names = ["document", "open_cluster"]
+	slow = _built("matroska", False)
+	fast = _built("matroska", True)
+	before = _run(tmp_path / "slow", "matroska", slow,
+	              _checks(names, None, slow.header), blob)
+	after  = _run(tmp_path / "fast", "matroska", fast,
+	              _checks(names, fast.source, fast.header), blob)
+	refused = 0
+	for at, (old, new) in enumerate(zip(before, after)):
+		words = new.split()
+		assert "SLOWER" not in words, f"cut at {len(data[at])}: {new}"
+		assert old.split() == [word for word in words if word != "fast"], \
+			f"cut at {len(data[at])}: {old} became {new}"
+		refused += not old.startswith("0/")
+	assert len(before) == len(data) and 0 < refused < len(data)
+
+
 CODED = """target buffer;
 endian little;
 codec xz {

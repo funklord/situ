@@ -69,6 +69,13 @@ def functions(text: str) -> dict[str, list[str]]:
 	return found
 
 
+#: Marks the one slow measure a fast check may make: of an element its fast
+#: check has already refused, to learn whether the run ends there or the
+#: element is malformed (26.1226). Runs on a refusal only, so nothing is
+#: measured twice, and `_unread` reads past it.
+ON_REFUSAL = " /* only once refused: does it end the run? */"
+
+
 class Refused(Exception):
 	"""This struct's fast check cannot be derived; the cycle keeps its form."""
 
@@ -97,6 +104,9 @@ class OnePass:
 		self.flat    = False
 		self.ended_tail: str | None = None
 		self.descended: set[str] = set()
+		#: Getters made here rather than by the emitter, defined once
+		#: ahead of every fast check (26.1226).
+		self.made: list[str] = []
 
 	# -- names -----------------------------------------------------------
 
@@ -597,6 +607,7 @@ class OnePass:
 			read = ", inner"
 		elif bool(read) != bool(self._marks(element.name)):
 			raise Refused(f"{span} reads what the element does not mark")
+		slow_measure = walk[measured[0]]
 		walk[measured[0]] = (f"\t\tok = {self.fast(element.name)}(element,"
 		                     f" NULL, 1, &size{read},"
 		                     f" {self.deeper(struct, element.name)});")
@@ -620,10 +631,25 @@ class OnePass:
 			and walk[loop] == "\twhile (at < view.limit) {" \
 			and ident(self.prefix, struct.name, name, "ended") not in self.header \
 			and ident(self.prefix, struct.name, name, "fits") in self.header
+		# `before X | end`: a run that stops at a terminator, at the
+		# frame's end, or at an element that does not fit, and whose check
+		# asks nothing of which -- the walk's every exit is the run's end,
+		# and there is no `_ended` to ask (26.1226).
+		open_ended = counted is None and member.delimiter_or_end \
+			and bool(member.delimiters) and not member.delimiter_consumed \
+			and walk[loop] == "\twhile (at < view.limit) {"
 		if counted is not None:
 			total = counted.group(1)
 			walk[end + 1:end + 1] = [f"\tif (n != {total}) {{",
 			                         "\t\treturn SITU_ERR_CONSTRAINT;", "\t}"]
+		elif open_ended:
+			# Every exit is the run's end, so a break must be one the slow
+			# walk takes too: a fast check that refuses says no span, and an
+			# element whose extent fits is then refused, not where the run
+			# stops -- a streamed Matroska document cut one byte into its
+			# last cluster's child was accepted.
+			walk[fits:fits] = ["\t\tif (ok != SITU_OK && size == 0u) {",
+			                   "\t" + slow_measure + ON_REFUSAL, "\t\t}"]
 		elif framed:
 			# A `[remaining]` run ends where the frame does, which is what
 			# `_fits` asks: a Matroska document's children were fitted, then
@@ -657,7 +683,7 @@ class OnePass:
 		declared = ["\tsitu_err_t ok = SITU_OK;"]
 		if unread:
 			declared.append(f"\tuint32_t inner[{unread}];")
-		if counted is None and not framed:
+		if counted is None and not framed and not open_ended:
 			declared.append("\tint ended = 0;")
 		built.helpers.extend([signature, "{", *declared, *walk, "}", ""])
 		return [f"\tok = {helper}(view, at, &term, depth);",
@@ -729,7 +755,7 @@ class OnePass:
 			getter = f"{stem}_get_from"
 			if re.search(rf"\b{stem}_get\(view\)", line):
 				if getter not in self.header:
-					raise Refused(f"no {getter}")
+					self._get_from(stem)
 				line = re.sub(rf"\b{stem}_get\(view\)",
 				              f"{getter}(view, o_{name})", line)
 			if member.path in measured:
@@ -755,6 +781,34 @@ class OnePass:
 					rf"(sel_{name} == {index}u ? situ_view_sub(view,"
 					rf" o_{name}, e_{name}, \1) : SITU_ERR_VERSION)", line)
 		return line
+
+	def _get_from(self, stem: str) -> None:
+		"""A getter over again, for a caller that knows where its member
+		starts, made from the getter itself where the emitter made none.
+
+		A `peek u8` behind a member of no one size -- Matroska's
+		`cluster.width`, behind its element ID -- is read by a getter that
+		measures the ID to find it, and kept the cluster out of the set
+		(26.1226). Made only where the getter's only question about the
+		view is that offset, however often it asks it; anything else it
+		asks stays refused.
+		"""
+		getter = f"{stem}_get_from"
+		text = self.header.get(f"{stem}_get")
+		offset = f"{stem}_offset(view)"
+		if text is None or text[1] != "{" or not text[0].endswith(
+				f" {stem}_get(situ_view_t view)"):
+			raise Refused(f"no {getter}")
+		joined = "\n".join(text[2:])
+		rest = joined.replace(offset, "known")
+		if offset not in joined or re.search(
+				r"\b(?!situ_in_bounds\b|situ_base\b)\w+\(view\b", rest):
+			raise Refused(f"no {getter}")
+		made = [text[0].replace(f" {stem}_get(situ_view_t view)",
+		                        f" {getter}(situ_view_t view, uint32_t known)"),
+		        text[1], *rest.split("\n")]
+		self.header[getter] = made
+		self.made.extend(["", *made])
 
 	def _lift(self, struct: ResolvedStruct, line: str,
 			behind: list[Placement], local: dict[str, str],
@@ -904,7 +958,8 @@ class OnePass:
 		"""Refuse a fast check that would still measure a subtree: a call to
 		an accessor of a member behind the recursion that nothing above
 		replaced, or to a child's extent or `check_below`."""
-		text = "\n".join(body)
+		text = "\n".join(line for line in body
+		                 if not line.endswith(ON_REFUSAL))
 		first = behind[0]
 		leaf_arms = []
 		if self._recurses(struct, first):

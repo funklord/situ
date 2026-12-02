@@ -10134,6 +10134,36 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1226 A streamed Matroska cluster is walked once
+
+A Matroska file written by a muxer that cannot seek back has clusters
+of unknown size: their children run `before` the next top-level ID `|
+end`. C's flat one-pass check (26.1206) refused the chain: `cluster`'s
+`peek u8 width`, behind an element ID of no one size, had no
+`_get_from`, and the children run no `_ended`. So each cluster's children
+were walked five times per check -- once for the cluster's extent, then
+twice at each of two variant levels, to see that the arm fits (26.777)
+and again in its `_view`. GStreamer's streamed file cost 102
+instructions a byte, against 27 for the sized one, linear in clusters
+(gdb: 335 walks for 67).
+
+Now the one-pass derivation makes a getter's `_get_from` from the getter
+itself where the emitter made none, if the getter asks the view nothing
+but its offset, and a `before ... | end` run asks no `_ended`: every exit
+of its walk ends the run, and its check asks nothing of which. That
+second point needed care. A fast element check that refuses reports no
+span, which the walk read as the run's end, and a document cut one byte
+into its last cluster's child was accepted where `check` refuses it --
+found by the flat-set test's mutations. On a refusal the walk now
+measures the element the slow way, once, to learn whether it ends the
+run or is malformed; `_unread` reads past that one marked line.
+
+Instructions per check, against 6de8ed46 at -Os: streamed Matroska 2.41x
+fewer (56,094 to 23,265; 3.5x at 64 clusters), the sized file 1.06x,
+pcapng's file 1.68x (its block's getter now made), wasm's module 1.12x;
+no corpus vector costs more. keystore's output changes the same way and
+has no vectors. C only: C++, Rust and Python keep their own flat sets.
+
 ### 26.1225 Two dialects of one format, and where they part ways
 
 Decided by the holder 2026-12-02, from inbox 20261202T1154Z (each side
