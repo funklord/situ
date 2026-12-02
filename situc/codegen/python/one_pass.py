@@ -565,6 +565,16 @@ class OnePass:
 			walk[end:end] = [f"\tif n != {counted.group(1)}:", "\t\treturn -1"]
 			walk[-1] = "\treturn at - start"
 			return self._helper(struct, name, walk, built, ended=False)
+		if walk[loop] == "\twhile at < self._len:" \
+				and walk[-1].strip() == "return n if count_only else at - start" \
+				and _method(self.lines, struct.name, f"_{name}_ended") is None \
+				and _method(self.lines, struct.name, f"{name}_fits") is not None:
+			# A `[remaining]` run ends where the frame does, which is what
+			# `_fits` asks: a Matroska document's children were measured,
+			# then fitted, then validated, three walks (26.1216).
+			walk[end:end] = ["\tif at < self._len:", "\t\treturn -1"]
+			walk[-1] = "\treturn at - start"
+			return self._helper(struct, name, walk, built, ended=False)
 		condition = [at for at in exits
 		             if walk[at - 1].lstrip("\t").startswith("if not (")]
 		if member.repeat_while is not None:

@@ -10129,6 +10129,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1216 Python's flat walk takes a `[remaining]` run
+
+A run of the set's structs that fills its frame had no `_ended` -- it ends
+where the frame does -- and Python's walk derivation asked for one, so a
+Matroska document, whose segment children fill it, stayed out of the flat
+set (26.1208): its children were measured for the offset chain, walked
+again by `children_fits`, and a third time by `validate`'s loop, at 4.7 us
+a byte.
+
+The walk now takes the form: `while at < self._len:`, where an element of
+no extent or past the frame breaks it, is accepted only where it lands on
+the frame's end. That is `_fits` exactly -- every element whole, the last
+ending at the frame -- so `children_fits()` reads True in the checks and
+the loop, which the walk descended through, goes. Matroska's documents
+validate 1.2 times faster; nine schemas' Python changes, none slower past
+the noise (0.96 at the lowest, rerun).
+
 ### 26.1215 C, C++ and Rust ask for the arm that is present too
 
 26.1214's shape was not Python's alone. Ranked by instructions per byte,

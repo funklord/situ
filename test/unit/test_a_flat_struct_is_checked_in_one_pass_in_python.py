@@ -45,7 +45,8 @@ STEMS = sorted(path.parent.name
 
 #: Where the measurement was taken: `validate` tries the fast check there.
 EXPECTED = {"dnsname": {"message", "question"}, "radiotap": {"radiotap"},
-            "quic": {"initial"}, "gzip": {"member"}, "tls": {"client_hello"}}
+            "quic": {"initial"}, "gzip": {"member"}, "tls": {"client_hello"},
+            "matroska": {"document"}}
 
 
 def _module(tmp: Path, stem: str, fast: bool) -> tuple[str, ModuleType]:
