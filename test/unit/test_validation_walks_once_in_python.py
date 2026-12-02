@@ -68,8 +68,15 @@ def test_every_class_walks_once(stem: str,
 	inside = "".join(
 		block for block in re.split(r"\n(?=class \w+\(View\):)", module)
 		if re.match(rf"class (?:{'|'.join(cycle)})\(View\):", block))
+	# A class outside the cycle may be measured and validated where the walk
+	# reaches it -- an arm's helper does exactly that (26.1223); nothing of
+	# the cycle may be.
+	outside = re.compile(r"\b(\w+)\(self\._msg, self\._at \+ at, "
+	                     r"(?:self\._len - at|span)\)\.(?:_extent\b|validate\(\))")
 	for body in re.findall(r"\tdef _\w+_fast(?:_rest)?\(.*?(?=\n\t(?:def|@)|\nclass|\Z)",
 	                       inside, re.S):
+		body = outside.sub(lambda found: "" if found.group(1) not in cycle
+		                   else found.group(0), body)
 		assert not re.search(r"\.(?:_extent_at|_extent_marked_at|_nesting_at"
 		                     r"|validate_below)\(|\._extent\b|\.nesting\b",
 		                     body), "a fast method still measures a child"

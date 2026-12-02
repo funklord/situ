@@ -129,6 +129,8 @@ class OnePass:
 		self.descended: set[str] = set()
 		#: The members whose offset the flat walk holds, as `o_<name>`.
 		self.offsets: list[str] = []
+		#: Arms outside the set the walk validated where it measured them.
+		self.leaf_checked: set[str] = set()
 		#: Each held offset as the checks spell it inline, latest first:
 		#: a later member's chain holds an earlier one's.
 		self.spelled: list[tuple[str, str]] = []
@@ -245,6 +247,7 @@ class OnePass:
 		advanced = 0
 		self.offsets = []
 		self.spelled = []
+		self.leaf_checked = set()
 		bound = ["\t\tif term < 0 or term > self._len - at:",
 		         "\t\t\treturn -1", "\t\tat += term"]
 		for step in steps:
@@ -320,7 +323,8 @@ class OnePass:
 				continue
 			self.descended.update(
 				self._ident(struct, arm) for arm in self._arms(struct, member)
-				if arm.type_name in self.cycle)
+				if arm.type_name in self.cycle
+				or self._ident(struct, arm) in self.leaf_checked)
 		rest = self._checks(struct, below, recursing, local, chosen,
 		                    measured, built)
 		bounds = [int(found) for line in emitter._depth_checks(struct)
@@ -475,7 +479,11 @@ class OnePass:
 		chosen[name] = {}
 		for index, arm in enumerate(arms):
 			held = self.structs.get(arm.type_name or "")
-			if held is None or held.name not in self.cycle:
+			if held is not None and held.name not in self.cycle:
+				length = self._leaf_arm(struct, name, arm, held, index,
+				                        length, built, chosen)
+				continue
+			if held is None:
 				continue
 			armed = self._ident(struct, arm)
 			chosen[name][armed] = index
@@ -510,6 +518,40 @@ class OnePass:
 			raise Refused(f"{member.path} still carries the depth")
 		return ["\t\tchose = [-1]", f"\t\tterm = {length}",
 		        f"\t\tsel_{name} = chose[0]", f"\t\te_{name} = term"]
+
+	def _leaf_arm(self, struct: ResolvedStruct, name: str, arm: Placement,
+			held: ResolvedStruct, index: int, length: str, built: _Fast,
+			chosen: dict[str, dict[str, int]]) -> str:
+		"""An arm outside the set, measured and validated where the walk
+		measures it: C's 26.1223."""
+		if self.emitter._arguments(held) or arm.located is not None \
+				or _method(self.lines, held.name, "validate") is None:
+			return length
+		armed = self._ident(struct, arm)
+		form = rf"\bself\.{armed}_extent(?:_from\(at\)|\b(?![(_]))"
+		helper = f"_{armed}_fast"
+		replaced, found = re.subn(form, f"self.{helper}(at, chose, depth)",
+		                          length)
+		if found != 1:
+			return length
+		built.methods.extend([
+			"",
+			f"\tdef {helper}(self, at: int, chose: _situ_list[int],"
+			" depth: int) -> int:",
+			f"\t\tchose[0] = {index}",
+			f"\t\tspan = {held.name}(self._msg, self._at + at,"
+			" self._len - at)._extent",
+			"\t\tif span > self._len - at:",
+			"\t\t\treturn -1",
+			"\t\ttry:",
+			f"\t\t\t{held.name}(self._msg, self._at + at, span).validate()",
+			"\t\texcept SituError:",
+			"\t\t\treturn -1",
+			"\t\treturn span",
+		])
+		chosen[name][armed] = index
+		self.leaf_checked.add(armed)
+		return replaced
 
 	def _run(self, struct: ResolvedStruct, member: Placement, name: str,
 			built: _Fast) -> list[str]:
@@ -808,7 +850,9 @@ class OnePass:
 				continue
 			end = _blocks(lines, at)
 			block = lines[at:end]
-			if not any(".validate_below()" in one for one in block) \
+			armed = re.search(r"\b_arm_([a-z]\w*) = self\.", "\n".join(block))
+			leaf = armed is not None and armed.group(1) in self.leaf_checked
+			if not leaf and not any(".validate_below()" in one for one in block) \
 					and not (self.flat and self._walked_into(block)):
 				out.extend(block)
 				at = end
@@ -859,5 +903,11 @@ class OnePass:
 		slow = r"\.(?:nesting|_nesting_at|validate_below)\b" if self.flat \
 			else (r"\.(?:_extent|_extent_at|_extent_marked_at|nesting"
 			      r"|_nesting_at|validate_below)\b")
+		# A leaf arm's helper measures and validates a struct outside the
+		# set, which is the point of it (26.1223).
+		text = re.sub(r"\b(\w+)\(self\._msg, self\._at \+ at, (?:self\._len - at|span)\)"
+		              r"\.(?:_extent|validate\(\))",
+		              lambda found: "" if found.group(1) not in self.cycle
+		              else found.group(0), text)
 		if re.search(slow, text):
 			raise Refused(f"{struct.name}'s fast check still measures a child")
