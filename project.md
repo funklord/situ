@@ -10143,6 +10143,27 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1222 A C leaf placing many members by measure tries its walk
+
+Python's 26.1213 in C. C derived its leaves already, as callees of a
+parent's walk, but a leaf's own `check` tried its fast check only by the
+rules for structs holding structs (26.1206), so a QUIC initial packet,
+seven members placed behind lengths, found each offset again for every
+check of it.
+
+Measured rather than carried over. Every flat struct trying its walk
+gained QUIC's initial packet 2.18, PES 1.35 to 1.82, TLS's records 1.42
+to 1.70 -- and lost CoAP 0.40 to 0.49, ogg's page 0.51, SMTP's command
+0.52, DTLS's record 0.55. Python's measure of what the walk spares the
+checks does not separate them in C, whose measures sit in header
+functions the check text calls once; the count of members placed by a
+measure does: every gain past the noise had five or more, every loss
+three or fewer. A leaf with five or more tries it now.
+
+Over every corpus vector, in instructions: QUIC's initial packet 2.18
+times fewer, TLS's records 1.62 to 1.91, PES 1.35 to 1.82, the git pack
+index 1.15; nothing more.
+
 ### 26.1221 A Python cursor reads a counted run's count once
 
 26.1218's shape in the cursor. A counted run's `_next`, derived from

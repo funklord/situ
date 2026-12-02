@@ -293,6 +293,15 @@ class OnePass:
 		runs = [member for member in own if member.path in descended
 		        and self._is_run(struct, local[member.path])]
 		built.worth = bool(runs) or self._placed_after_a_struct(struct, own)
+		# Or a leaf placing many members by measure, whose check finds each
+		# one's offset again: QUIC's initial packet, seven, checked 2.18
+		# times faster, PES 1.8, the git pack index 1.15. Tried everywhere,
+		# a leaf with three or fewer lost up to 0.40 -- CoAP, ogg's page,
+		# SMTP's command -- its walk a second pass over cheap checks
+		# (26.1222, Python's 26.1213 measured its own way).
+		if self.flat and sum(1 for member in own
+		                     if member.offset_bits is None) >= 5:
+			built.worth = True
 		skipped = [member.path for member in own
 		           if self._recurses(struct, member)
 		           and member.path not in descended]

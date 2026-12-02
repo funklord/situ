@@ -49,7 +49,7 @@ STEMS = sorted(path.parent.name
 EXPECTED = {"dnsname": {"message", "resource", "question"},
             "http": {"request_head", "response_head"},
             "gzip": {"member"}, "radiotap": {"radiotap"},
-            "matroska": {"document"}}
+            "matroska": {"document"}, "quic": {"initial"}, "pes": {"pes"}}
 
 
 def _built(stem: str, fast: bool) -> emit.Generated:
