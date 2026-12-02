@@ -10154,6 +10154,22 @@ guard from one byte to two. `test_an_extent_reads_no_byte_past_a_short_tail`
 holds C's with an exactly sized buffer and fails on the guard before; the
 C++ agreement test holds C++'s.
 
+### 26.1219 C, C++ and Rust take a `[remaining]` run into the flat walk
+
+Python's 26.1216 in the other three. Once 26.1217 took the count out of
+the span walk, C's refusal of a Matroska document said what Python's had:
+no `_ended`, since a run the frame ends has none. Each backend's walk
+derivation now takes `while (at < limit)` with no `_ended` where `_fits`
+exists, and accepts the walk only where it lands on the frame's end; the
+checks read `_fits` as true and drop the loop the walk descended through.
+Matroska's documents and elements, TLS's extension list, wasm's module and
+WebSocket's stream join the sets.
+
+In instructions, old against new: Matroska's documents 1.32 to 2.11 times
+fewer in C, 1.94 to 2.17 in C++, 1.42 to 1.98 in Rust; wasm's module 1.39,
+1.24, 1.04; TLS's records 1.2 to 1.27, 1.10 to 1.17, 1.09 to 1.13; nothing
+more in any backend.
+
 ### 26.1218 A run's count is read once per walk
 
 26.1217's shape, one step out: a loop whose condition asks something that

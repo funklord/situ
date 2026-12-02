@@ -44,7 +44,7 @@ STEMS = sorted(path.parent.name
 
 #: Where the measurement was taken: `check_which` tries it there.
 EXPECTED = {"dnsname": {"message", "resource", "question"},
-            "gzip": {"member"}}
+            "gzip": {"member"}, "matroska": {"document"}}
 
 
 def _module(stem: str, fast: bool) -> str:

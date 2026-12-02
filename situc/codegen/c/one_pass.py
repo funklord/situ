@@ -563,9 +563,20 @@ class OnePass:
 		end = walk.index("\t}", loop)
 		counted = re.fullmatch(r"\twhile \(n < (.+) && at < view\.limit\) \{",
 		                       walk[loop])
+		framed = counted is None \
+			and walk[loop] == "\twhile (at < view.limit) {" \
+			and ident(self.prefix, struct.name, name, "ended") not in self.header \
+			and ident(self.prefix, struct.name, name, "fits") in self.header
 		if counted is not None:
 			total = counted.group(1)
 			walk[end + 1:end + 1] = [f"\tif (n != {total}) {{",
+			                         "\t\treturn SITU_ERR_CONSTRAINT;", "\t}"]
+		elif framed:
+			# A `[remaining]` run ends where the frame does, which is what
+			# `_fits` asks: a Matroska document's children were fitted, then
+			# checked, two walks, and the document stayed out of the set
+			# for want of an `_ended` (26.1219, Python's 26.1216).
+			walk[end + 1:end + 1] = ["\tif (at < view.limit) {",
 			                         "\t\treturn SITU_ERR_CONSTRAINT;", "\t}"]
 		else:
 			ended = self._ended(struct, name, walk[loop:end + 1])
@@ -593,7 +604,7 @@ class OnePass:
 		declared = ["\tsitu_err_t ok = SITU_OK;"]
 		if unread:
 			declared.append(f"\tuint32_t inner[{unread}];")
-		if counted is None:
+		if counted is None and not framed:
 			declared.append("\tint ended = 0;")
 		built.helpers.extend([signature, "{", *declared, *walk, "}", ""])
 		return [f"\tok = {helper}(view, at, &term, depth);",

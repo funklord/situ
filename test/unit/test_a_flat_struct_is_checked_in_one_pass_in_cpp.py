@@ -46,7 +46,7 @@ STEMS = sorted(path.parent.name
 #: Where the measurement was taken: `check` tries the fast check there.
 EXPECTED = {"dnsname": {"message", "resource", "question"},
             "http": {"request_head", "response_head"},
-            "gzip": {"member"}}
+            "gzip": {"member"}, "matroska": {"document"}}
 
 
 def _header(stem: str, fast: bool) -> str:

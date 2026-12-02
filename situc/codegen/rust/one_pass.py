@@ -471,8 +471,17 @@ class OnePass:
 		end = walk.index("\t}", loop)
 		counted = re.fullmatch(
 			r"\twhile n < (.+) && at < self\.bytes\.len\(\) \{", walk[loop])
+		framed = counted is None \
+			and walk[loop] == "\twhile at < self.bytes.len() {" \
+			and _method(self.lines, owner, f"{name}_ended") is None \
+			and _method(self.lines, owner, f"{name}_fits") is not None
 		if counted is not None:
 			walk[end + 1:end + 1] = [f"\tif n != {counted.group(1)} {{",
+			                         "\t\treturn false;", "\t}"]
+		elif framed:
+			# A `[remaining]` run ends where the frame does, which is what
+			# `_fits` asks (26.1219, Python's 26.1216).
+			walk[end + 1:end + 1] = ["\tif at < self.bytes.len() {",
 			                         "\t\treturn false;", "\t}"]
 		else:
 			for at in reversed(self._ended(owner, name, walk[loop:end + 1])):
@@ -495,7 +504,7 @@ class OnePass:
 			ALLOW,
 			f"\tfn {helper}(&self, start: usize, span: &mut usize,"
 			" depth: usize) -> bool {",
-			*([] if counted else ["\t\tlet mut ended = false;"]),
+			*([] if counted or framed else ["\t\tlet mut ended = false;"]),
 			*("\t" + line if line else line for line in walk),
 			"\t}", ""])
 		return [f"\t\tif !self.{helper}(at, &mut term, depth) {{",
