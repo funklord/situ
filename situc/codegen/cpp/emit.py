@@ -33,7 +33,7 @@ from situc import ast
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
-	arm_offset, record_open, record_simple,
+	arm_offset, byte_set, record_open, record_simple,
 	arm_label, reserved_policy as reserved_stated, reserved_want, sized_shown)
 from situc.codegen.c.names import (
 	KEYWORDS, RUNTIME_GUARD, bare_name, c_name)
@@ -2301,6 +2301,12 @@ class Emitter:
 			        f"{array}[] = {{"
 			        + ", ".join(f"0x{byte:02X}"
 			                    for byte in placement.delimiter) + "};")
+		if byte_set(placement):
+			# One byte each: the set `situ_scan_bytes` reads (26.1230).
+			return (f"{indent}static constexpr std::uint8_t "
+			        f"{array}[] = {{"
+			        + ", ".join(f"0x{one[0]:02X}"
+			                    for one in placement.delimiters) + "};")
 
 		lines = [
 			f"{indent}static constexpr std::uint8_t {array}_{i}[] = {{"
@@ -2411,6 +2417,9 @@ class Emitter:
 
 		if len(placement.delimiters) > 1:
 			assert took is not None, "the caller has to name a `took`"
+			if byte_set(placement):
+				return (f"situ_scan_bytes({data}, {limit}, {array}, "
+				        f"{len(placement.delimiters)}u, &{took})")
 			# Several alternatives and an escaping form: C's fifth scan
 			# (26.955).
 			if relaxed:

@@ -10138,6 +10138,33 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1230 A scan for the first of several bytes
+
+After 26.1228 JSON led /go run 42's census, 200 to 500 instructions a byte,
+and a third of an array of numbers was one function: a number is `before
+',' | ']' | '}'`, scanned by `situ_scan_any`, which for each byte tries each
+alternative with a length check and a match loop -- about 170 instructions
+to find a comma one or two bytes on, three times per number (its span, its
+check, its length).
+
+Where every alternative is one byte and nothing quotes or escapes them
+(`byte_set` in `situc/codegen`), C and C++ call `situ_scan_bytes` and Rust
+`scan_bytes`: the first byte of the message in the set, `took` one where
+there is one -- `scan_any`'s answer for such a list, without the loop
+around it. The member's table is the set itself, and nothing else is
+emitted for it. JSON and sexpr are the corpus's two schemas with such a
+member; JSON's vectors check 1.11 to 2.16 times fewer instructions in C,
+1.05 to 1.76 in C++, 1.05 to 3.58 in Rust, none more.
+
+Python keeps `scan_any`, which finds each alternative with `bytes.find` in
+C already; a byte loop written in Python would cost more. Its JSON is
+linear in the document -- 10 us a byte from 2 kB to 19 kB -- so the copy
+`bytes(data)[:limit]` makes is of the view, not the message.
+
+`test_a_byte_set_scan_is_scan_any` asks both functions of 2004 buffers in
+the C and Rust runtimes and holds every answer equal; a scan skipping the
+first byte fails it.
+
 ### 26.1229 Generated code no longer depends on the process's hash seed
 
 Found by 26.1228's old-against-new diff, where `dnsname` and `wasm` moved

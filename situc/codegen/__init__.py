@@ -687,6 +687,16 @@ def record_simple(delims: tuple[bytes, ...], open_end: bool) -> bool:
 	return len(delims) == 1 and (not open_end or len(delims[0]) == 1)
 
 
+def byte_set(placement: Placement) -> bool:
+	"""Whether a delimited member's alternatives are single bytes and
+	nothing quotes or escapes them, so that finding the end is finding the
+	first byte of a set (`situ_scan_bytes`, 26.1230)."""
+	return len(placement.delimiters) > 1 \
+		and all(len(one) == 1 for one in placement.delimiters) \
+		and placement.delimiter_quote is None \
+		and placement.delimiter_escape is None
+
+
 def zero_ends_run(placement: Placement) -> bool:
 	"""Whether a run ends at an element that is all zeros.
 

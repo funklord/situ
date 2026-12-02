@@ -31,7 +31,7 @@ from situc.timespec import timed_members
 from situc import ast
 from situc.kernels import zero_means_none
 from situc.capability import Axis, Value
-from situc.codegen import arm_offset, record_open, record_simple
+from situc.codegen import arm_offset, byte_set, record_open, record_simple
 from situc.codegen import reserved_policy as reserved_stated
 from situc.codegen import reserved_want
 from situc.codegen.doc import extractable
@@ -9209,6 +9209,12 @@ class Emitter:
 		] + (
 			[f"static const uint8_t {sym}[{len(delim)}] = {{{bytes_}}};"]
 			if not many else
+			# One byte each: the set itself, which `situ_scan_bytes` reads
+			# (26.1230), and nothing for a table nobody would.
+			[f"static const uint8_t {sym}[{len(placement.delimiters)}] = {{"
+			 + ", ".join(f"0x{one[0]:02X}u" for one in placement.delimiters)
+			 + "};"]
+			if byte_set(placement) else
 			[f"static const uint8_t {sym}_{i}[{len(one)}] = {{"
 			 + ", ".join(f"0x{byte:02X}u" for byte in one) + "};"
 			 for i, one in enumerate(placement.delimiters)]
@@ -10081,6 +10087,9 @@ class Emitter:
 			# (26.955), which is what a CSV field ending at a comma or a
 			# line end needs.
 			assert took is not None, "the caller has to name a `took`"
+			if byte_set(placement):
+				return (f"situ_scan_bytes({data}, {limit}, {sym}, "
+				        f"{len(placement.delimiters)}u, &{took})")
 			if relaxed:
 				return (f"situ_scan_any_relaxed({data}, {limit}, {sym}, "
 				        f"{sym}_len, {len(placement.delimiters)}u, {quote}, "

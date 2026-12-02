@@ -31,7 +31,7 @@ from situc import ast
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
-	arm_offset, record_open, record_simple,
+	arm_offset, byte_set, record_open, record_simple,
 	arm_label, reserved_policy as reserved_stated, reserved_want, sized_shown)
 from situc.codegen.c.names import c_name
 from situc.codegen.varint import varint_limits, varint_measure, varint_stem
@@ -5470,6 +5470,11 @@ class Emitter:
 			table = ", ".join(
 				"b\"" + "".join(f"\\x{byte:02x}" for byte in one) + "\""
 				for one in placement.delimiters)
+			if byte_set(placement):
+				# One byte each: the first of a set (26.1230).
+				return (f"situ_rt::scan_bytes({slice_expr}, b\""
+				        + "".join(f"\\x{one[0]:02x}"
+				                  for one in placement.delimiters) + "\")")
 			# With an escaping form, the fifth scan (26.955).
 			if placement.delimiter_quote is not None \
 					or placement.delimiter_escape is not None:

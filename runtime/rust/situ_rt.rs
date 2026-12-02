@@ -521,6 +521,17 @@ pub fn scan_any(bytes: &[u8], delims: &[&[u8]]) -> (usize, usize) {
 	(limit, 0)
 }
 
+/// `scan_any` where every alternative is one byte: the first byte in `set`,
+/// and `took` one where there is one -- the answer `scan_any` gives for such
+/// a list, without comparing a slice per alternative (26.1230).
+#[inline]
+pub fn scan_bytes(bytes: &[u8], set: &[u8]) -> (usize, usize) {
+	match bytes.iter().position(|byte| set.contains(byte)) {
+		Some(at) => (at, 1),
+		None => (bytes.len(), 0),
+	}
+}
+
 /// Several delimiters AND an escaping form: `scan_any` with `scan_relaxed`'s
 /// quote and escape state (26.955). One quote flag over the whole scan, so
 /// each alternative is tried only outside a quoted run and never at a byte

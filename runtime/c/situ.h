@@ -1014,6 +1014,31 @@ static inline uint32_t situ_scan_any(const uint8_t *data, uint32_t limit,
 	return limit;
 }
 
+/* `situ_scan_any` where every alternative is one byte: the first byte of
+ * the message that is in the set, `*took` one where there is one and zero
+ * where there is none -- the answer `situ_scan_any` gives for such a list,
+ * without its per-alternative length and match loop. `before ',' | ']' |
+ * '}'` asked that of every JSON number at about twelve instructions per
+ * byte per alternative (26.1230).
+ */
+static inline uint32_t situ_scan_bytes(const uint8_t *data, uint32_t limit,
+        const uint8_t *set, uint32_t count, uint32_t *took)
+{
+	uint32_t i;
+	uint32_t d;
+
+	for (i = 0u; i < limit; i++) {
+		for (d = 0u; d < count; d++) {
+			if (data[i] == set[d]) {
+				*took = 1u;
+				return i;
+			}
+		}
+	}
+	*took = 0u;
+	return limit;
+}
+
 /* How many leading bytes are in a set: the lead a `skip` member owns.
  *
  * The inverse question to `situ_scan`, and it needs its own function rather
