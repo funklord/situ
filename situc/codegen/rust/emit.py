@@ -5596,12 +5596,12 @@ class Emitter:
 			f"\tpub fn {_ident(f'{base}_span_from')}(&self, at: usize)"
 			" -> usize {",
 			# `before` adds nothing; see the C backend.
+			# One scan for both halves: C's 26.1232.
 			(f"\t\tself.{scan}_from(at)" if not consumed else
-			 f"\t\tself.{scan}_from(at) + "
-			 f"self.{_ident(f'{base}_took_from')}(at)" if many else
-			 f"\t\tself.{scan}_from(at) + "
-			 f"if self.{_ident(f'{base}_terminated_from')}(at)"
-			 f" {{ {len(delim)} }} else {{ 0 }}"),
+			 f"\t\tlet (end, took) = {self._scan_call(placement, sliced_at)};\n"
+			 "\t\tend + took" if many else
+			 f"\t\tlet end = self.{scan}_from(at);\n"
+			 f"\t\tend + if end < {limit_at} {{ {len(delim)} }} else {{ 0 }}"),
 			"\t}",
 			"",
 			# The claim is about what THIS predicate answers, not about what

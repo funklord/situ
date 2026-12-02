@@ -988,16 +988,18 @@ static inline uint32_t situ_scan_any(const uint8_t *data, uint32_t limit,
 
 	*took = 0u;
 	for (i = 0u; i < limit; i++) {
-		uint32_t best = 0u;
+		const uint8_t byte = data[i];
+		uint32_t      best = 0u;
 
 		for (d = 0u; d < count; d++) {
 			const uint32_t n = lens[d];
 			uint32_t       j;
 
-			if (n == 0u || n <= best || i + n > limit) {
+			if (n == 0u || delims[d][0] != byte || n <= best
+			    || i + n > limit) {
 				continue;
 			}
-			for (j = 0u; j < n; j++) {
+			for (j = 1u; j < n; j++) {
 				if (data[i + j] != delims[d][j]) {
 					break;
 				}

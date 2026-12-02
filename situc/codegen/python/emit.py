@@ -6304,11 +6304,12 @@ class Emitter:
 			f"\tdef {name}_span_from(self, at: int) -> int:",
 			f'\t\t"""Content plus delimiter, from a known base."""',
 			# `before` adds nothing; see the C backend.
+			# One scan for both halves: C's 26.1232.
 			(f"\t\treturn self.{scan}_from(at)" if not consumed else
-			 f"\t\treturn self.{scan}_from(at) + self.{name}_took_from(at)"
-			 if many else
-			 f"\t\treturn self.{scan}_from(at) + ({len(delim)}"
-			 f" if self.{name}_terminated_from(at) else 0)"),
+			 f"\t\tend, took = {self._scan_call(placement, data_at, limit_at)}\n"
+			 "\t\treturn end + took" if many else
+			 f"\t\tend = self.{scan}_from(at)\n"
+			 f"\t\treturn end + ({len(delim)} if end < ({limit_at}) else 0)"),
 			"",
 			"\t@property",
 			f"\tdef {name}_terminated(self) -> bool:",

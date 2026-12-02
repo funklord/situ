@@ -10138,6 +10138,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1232 A delimited member's span is one scan
+
+HTTP followed JSON in /go run 42's census, and half of a request head's
+instructions were `situ_scan_any` over a header value ending at `"\r\n" |
+'\n'`. Each value was scanned three times: its span was its content's scan
+plus `took_from`, a second scan asking which alternative matched -- "two
+scans for one span, which is what the alternation costs", the comment said
+-- and its check asked `terminated` for a third. A single delimiter paid
+the same: the span added the delimiter's length where `terminated`, a
+second scan, said it was there. But one call answers both halves: the
+offset and the length that matched, or for one delimiter the offset and
+whether it fell short of the limit.
+
+So every backend's `span_from` scans once now and adds `took`, or the
+delimiter's length where the scan stopped short of the limit. And C's
+`situ_scan_any` and Rust's `scan_any` reject an alternative on its first
+byte before its length and room checks, which every position paid for
+every alternative. Request and response heads check 1.73 and 1.56 times
+fewer instructions in C (the span alone 1.44 and 1.38), 1.63 and 1.62 in
+C++, 1.87 and 1.74 in Rust. JSON, whose numbers end before a separator
+rather than consuming it, and SMTP are unchanged. A span dropping `took`
+splits the four readers over HTTP.
+
 ### 26.1231 Python's scans read no further than the delimiter
 
 Found measuring 26.1230's Python side at two sizes, as

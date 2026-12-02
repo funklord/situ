@@ -505,9 +505,10 @@ pub fn scan_any(bytes: &[u8], delims: &[&[u8]]) -> (usize, usize) {
 
 	for i in 0..limit {
 		let mut best = 0usize;
+		let byte = bytes[i];
 		for one in delims {
 			let n = one.len();
-			if n == 0 || n <= best || i + n > limit {
+			if n == 0 || one[0] != byte || n <= best || i + n > limit {
 				continue;
 			}
 			if &bytes[i..i + n] == *one {

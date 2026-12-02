@@ -2506,8 +2506,7 @@ class Emitter:
 			"\t/* How long the alternative that matched is. With several the",
 			"\t * span's delimiter is a property of the message rather than",
 			"\t * of the schema, so it is read rather than written as a",
-			"\t * constant -- two scans for one span, which is what the",
-			"\t * alternation costs. */",
+			"\t * constant. The span takes both from one scan (26.1232). */",
 			f"\t[[nodiscard]] std::uint32_t {name}_took_from"
 			"(std::uint32_t at) const noexcept",
 			"\t{",
@@ -2535,10 +2534,16 @@ class Emitter:
 			" const noexcept",
 			"\t{",
 			# `before` adds nothing; see the C backend.
+			# One scan for both halves: C's 26.1232.
 			(f"\t\treturn {scan}_from(at);" if not consumed else
-			 f"\t\treturn {scan}_from(at) + {name}_took_from(at);" if many else
-			 f"\t\treturn {scan}_from(at) + "
-			 f"({name}_terminated_from(at) ? {len(delim)}u : 0u);"),
+			 self._delimiter_decl(placement, "\t\t")
+			 + "\n\t\tstd::uint32_t took = 0;\n\t\tconst std::uint32_t end = "
+			 + self._scan_expression(placement, 'situ_base(raw_) + at',
+			                         limit_at, 'took')
+			 + ";\n\t\treturn end + took;"
+			 if many else
+			 f"\t\tconst std::uint32_t end = {scan}_from(at);\n"
+			 f"\t\treturn end + (end < ({limit_at}) ? {len(delim)}u : 0u);"),
 			"\t}",
 			f"\t[[nodiscard]] std::uint32_t {name}_span() const noexcept",
 			"\t{",

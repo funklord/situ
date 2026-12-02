@@ -9257,11 +9257,8 @@ class Emitter:
 			" property of",
 			" * the message rather than of the schema -- so it is read"
 			" rather than",
-			" * written as a constant. Two scans for one span, which is what"
-			" the",
-			" * alternation costs and is why a single delimiter still"
-			" compiles to",
-			" * the one-scan form above. */",
+			" * written as a constant. The span takes both from one scan"
+			" (26.1232). */",
 			f"static inline uint32_t {took}_from(situ_view_t view,"
 			" uint32_t at)",
 			"{",
@@ -9299,11 +9296,20 @@ class Emitter:
 			# `before` adds nothing: the delimiter is a SEPARATOR and
 			# belongs to neither side, so the member ends where the scan
 			# stopped and the next one starts at the delimiter itself.
+			# One scan for both halves (26.1232): the offset and how long
+			# the delimiter there is come out of the same call, and asking
+			# them apart scanned the member twice, three times with its
+			# check -- half of an HTTP head's cost.
 			(f"\treturn {scan_len}_from(view, at);" if not consumed else
-			 f"\treturn {scan_len}_from(view, at) + {took}_from(view, at);"
+			 "\tuint32_t took = 0u;\n"
+			 "\tconst uint32_t end = "
+			 + self._scan_call(placement, 'situ_base(view) + at',
+			                   self._scan_limit(placement, 'at'), sym, 'took')
+			 + ";\n\n\treturn end + took;"
 			 if many else
-			 f"\treturn {scan_len}_from(view, at) + "
-			 f"({terminated}_from(view, at) ? {len(delim)}u : 0u);"),
+			 f"\tconst uint32_t end = {scan_len}_from(view, at);\n\n"
+			 f"\treturn end + (end < ({self._scan_limit(placement, 'at')})"
+			 f" ? {len(delim)}u : 0u);"),
 			"}",
 			"",
 			f"static inline uint32_t {span}(situ_view_t view{tail})",
