@@ -28,6 +28,8 @@ calls it, not a value anybody read off one run.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from situc.codegen.c import generate as generate_c
@@ -126,7 +128,7 @@ def test_required_asks_the_minimum_span(backend: str) -> None:
 	not yet seen, which is a true lower bound and cannot report a complete
 	message short.
 	"""
-	emitted = generated(RUN, backend)
+	emitted = _without_fast_copies(generated(RUN, backend))
 	least   = SPELLINGS[backend][2]
 	# The definition, plus exactly two calls -- `required`'s, and
 	# `check`'s, which holds the frame against it because `_span` is how
@@ -163,7 +165,15 @@ def test_the_three_internal_accessors_are_called_and_at_is_not(
 		f"caller walks a run element by element"
 	# `_span_min`'s two callers are asserted above, in
 	# `test_required_asks_the_minimum_span`.
-	assert emitted.count(least) == 3
+	assert _without_fast_copies(emitted).count(least) == 3
+
+
+def _without_fast_copies(emitted: str) -> str:
+	"""The text less Python's `_check_fast_rest`, which is `validate`'s
+	own lines over what the flat walk found (26.1213): a copy of `check`'s
+	caller, not a third one."""
+	return re.sub(r"\n\tdef _check_fast_rest\(.*?(?=\n\tdef |\nclass |\Z)",
+	              "", emitted, flags=re.S)
 
 
 def test_a_zigzag_run_decodes_through_the_transform() -> None:
