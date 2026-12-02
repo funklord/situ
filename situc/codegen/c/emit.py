@@ -266,7 +266,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# After the source, whose one-pass checks read the header's functions
 	# as written: an accessor asks a repeated offset once (26.1211).
 	from situc.codegen.c.offset_once import rewrite
-	header = rewrite(header)
+	header, source = rewrite(header, source)
 	# An enum and a member path that share a stem, refused only where the
 	# header really defines a name twice (26.1093).
 	check_deferred_collisions(header, deferred)
@@ -14811,6 +14811,22 @@ class Emitter:
 			return []
 
 		local = c_name(self._local(struct, placement))
+		# `_member_args` against the accessor's `_member_tail`: one
+		# question, so the call and the definition cannot disagree.
+		# A located arm is reached from the message, through the view's
+		# owner, as a located member is (26.1044).
+		call = (f"{ident(self.prefix, struct.name, local, 'view')}"
+		        f"(view.owner, view, &arm{self._member_args(struct, placement)})"
+		        if placement.located is not None else
+		        f"{ident(self.prefix, struct.name, local, 'view')}"
+		        f"(view, &arm{self._member_args(struct, placement)})")
+		# The arm's absent test first, the one its accessor answers
+		# SITU_ERR_VERSION on: a JSON value opened all five arms' views,
+		# and each absent one found `kind` behind its whitespace (26.1215).
+		guard = self._arm_guard(struct, placement) \
+			if placement.located is None else None
+		if guard is not None and guard[0] != "0":
+			call = f"!({guard[0]}) ? {call} : SITU_ERR_VERSION"
 		return [
 			f"\t/* {placement.path}: the arm the discriminant selects carries",
 			"\t * its own constraints, and its own validator is what knows",
@@ -14818,15 +14834,7 @@ class Emitter:
 			"\t * fitting the frame is a malformed message. */",
 			"\t{",
 			"\t\tsitu_view_t arm;",
-			# `_member_args` against the accessor's `_member_tail`: one
-			# question, so the call and the definition cannot disagree.
-			# A located arm is reached from the message, through the view's
-			# owner, as a located member is (26.1044).
-			(f"\t\tconst situ_err_t got = {ident(self.prefix, struct.name, local, 'view')}"
-			 f"(view.owner, view, &arm{self._member_args(struct, placement)});"
-			 if placement.located is not None else
-			 f"\t\tconst situ_err_t got = {ident(self.prefix, struct.name, local, 'view')}"
-			 f"(view, &arm{self._member_args(struct, placement)});"),
+			f"\t\tconst situ_err_t got = {call};",
 			"",
 			"\t\tif (got == SITU_OK) {",
 			f"\t\t\tconst situ_err_t err = "

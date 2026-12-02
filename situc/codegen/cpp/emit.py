@@ -8013,6 +8013,30 @@ class Emitter:
 			kept.append(line)
 		return kept
 
+	def _arm_absent(self, struct: ResolvedStruct, variant: Placement,
+			arm: Arm, placement: Placement) -> str:
+		"""The test that this arm is not the one present: the accessor
+		answers `version` on it, and `validate` asks it before the accessor
+		(26.1215), so the two cannot disagree about a `default`."""
+		held = self._disc(struct, variant,
+		                         extra=self._region_reads(struct, variant))
+		if arm.value is None:
+			# A default with no `case` beside it is ALWAYS present -- how one
+			# struct is framed by a length the message carries -- so it is
+			# never absent, and `_arm_member` drops the refusal (openmlx4,
+			# 2026-11-19: this returned nothing, so no accessor).
+			matched = matched_values(variant)
+			test = ("(" + " || ".join(f"{held} == {one.value}u"
+			                          for one in matched) + ")"
+			        if matched else "false")
+		else:
+			test = f"{held} != {arm.value}u"
+
+		older = self._arm_since(struct, placement, selected=False)
+		if older:
+			test = f"({test}{older})"
+		return test
+
 	def _arm_member_lines(self, struct: ResolvedStruct, variant: Placement,
 			arm: Arm, placement: Placement) -> list[str]:
 		"""One arm member, behind the test that its arm is the one present.
@@ -8034,23 +8058,7 @@ class Emitter:
 			        " and a pad is a run", "\t * the message sizes, so"
 			        " there is no value to hand back. */"]
 
-		held = self._disc(struct, variant,
-		                         extra=self._region_reads(struct, variant))
-		if arm.value is None:
-			# A default with no `case` beside it is ALWAYS present -- how one
-			# struct is framed by a length the message carries -- so it is
-			# never absent, and `_arm_member` drops the refusal (openmlx4,
-			# 2026-11-19: this returned nothing, so no accessor).
-			matched = matched_values(variant)
-			test = ("(" + " || ".join(f"{held} == {one.value}u"
-			                          for one in matched) + ")"
-			        if matched else "false")
-		else:
-			test = f"{held} != {arm.value}u"
-
-		older = self._arm_since(struct, placement, selected=False)
-		if older:
-			test = f"({test}{older})"
+		test = self._arm_absent(struct, variant, arm, placement)
 
 		# AN ARM PLACED BY `at`: the located member, behind the arm's test.
 		# See the C backend (26.1044).
@@ -12757,10 +12765,11 @@ class Emitter:
 		if placement.kind != "variant":
 			return []
 		found: list[str] = []
-		for _, member in arm_members(struct, placement):
+		for arm, member in arm_members(struct, placement):
 			if member is not None:
 				found.extend(self._arm_fits_check(struct, member))
-				found.extend(self._arm_validation(struct, member))
+				found.extend(self._arm_validation(struct, member,
+				                                  placement, arm))
 				found.extend(self._arm_member_checks(struct, member))
 				found.extend(self._arm_pinned_check(struct, member))
 				found.extend(self._chars_check(struct, member))
@@ -13243,7 +13252,8 @@ class Emitter:
 		]
 
 	def _arm_validation(self, struct: ResolvedStruct,
-			placement: Placement) -> list[str]:
+			placement: Placement, variant: Placement | None = None,
+			arm: Arm | None = None) -> list[str]:
 		"""Validate the arm the discriminant selects, through its own type.
 
 		Nothing did, in any backend: a variant's check was the discriminant
@@ -13272,6 +13282,19 @@ class Emitter:
 			return []
 
 		name = bare_name(local_name(struct, placement))
+		# A located arm is reached from the message, through the view's
+		# owner (26.1044).
+		call = f"{name}_view(raw_.owner, arm)" \
+			if placement.located is not None else f"{name}(arm)"
+		# Its absent test first, the one the accessor answers `version` on:
+		# a JSON value opened all five arms, and each absent one found
+		# `kind` behind its whitespace (26.1215).
+		if variant is not None and arm is not None \
+				and placement.located is None \
+				and traverse.discriminant_is_placed(struct, variant):
+			absent = self._arm_absent(struct, variant, arm, placement)
+			if absent != "false":
+				call = f"!({absent}) ? {call} : ::situ::rt::err::version"
 		return [
 			f"\t\t/* {placement.path}: the arm the discriminant selects",
 			"\t\t * carries its own constraints, and its own validator is",
@@ -13279,11 +13302,7 @@ class Emitter:
 			"\t\t * this arm not fitting the frame is malformed. */",
 			"\t\t{",
 			f"\t\t\t::{self.namespace}::{class_name(inner)} arm;",
-			# A located arm is reached from the message, through the
-			# view's owner (26.1044).
-			(f"\t\t\tconst ::situ::rt::err got = {name}_view(raw_.owner, arm);"
-			 if placement.located is not None else
-			 f"\t\t\tconst ::situ::rt::err got = {name}(arm);"),
+			f"\t\t\tconst ::situ::rt::err got = {call};",
 			"",
 			"\t\t\tif (got == ::situ::rt::err::ok) {",
 			"\t\t\t\tconst ::situ::rt::err inner = arm.validate();",

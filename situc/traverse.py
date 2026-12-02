@@ -1146,6 +1146,21 @@ def sized_arm_readable(struct: ResolvedStruct, member: Placement,
 	return readable == 0 or (chosen is not None and readable <= chosen)
 
 
+def discriminant_is_placed(struct: ResolvedStruct,
+		variant: Placement) -> bool:
+	"""Whether a variant's discriminant reads a member of no static offset.
+
+	Such a getter measures what is in front of it and guards its own read,
+	so a check holds it once (26.1211) and asking it before each arm's
+	accessor costs nothing; at a static offset it is one more read for the
+	arm that is present, which C++'s and Rust's HPACK blocks paid (26.1215).
+	"""
+	names = set(re.findall(r"[A-Za-z_]\w*", variant.discriminant or ""))
+	return any(one.path == f"{struct.name}.{one.name}"
+	           and one.name in names and one.offset_bits is None
+	           for one in struct.layout.placements)
+
+
 def discriminant_readable_from(struct: ResolvedStruct, placement: Placement,
 		constants: Container[str] = ()) -> int | None:
 	"""How many bytes `required` needs before it can choose a variant's arm.

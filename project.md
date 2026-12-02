@@ -175,6 +175,8 @@ A leaf holds the offsets its walk found (26.1213): radiotap 6 to 10.6
 times faster in Python, QUIC's initial packet 6.7, TLS's records 2.5.
 And `validate` asks for the arm that is present rather than catching
 four refusals (26.1214): the corpus's median vector 1.37 times faster.
+C, C++ and Rust ask the same way (26.1215), and C's checks hold what
+they measure: JSON values up to 1.8 times fewer instructions in C and Rust.
 
 **Run 35 (2026-12-01):** `example/json` accepted `{"a";1}` -- its colon and
 separators were bare bytes, and six readers agreed. Held to `json.loads`
@@ -10126,6 +10128,43 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1215 C, C++ and Rust ask for the arm that is present too
+
+26.1214's shape was not Python's alone. Ranked by instructions per byte,
+C's costliest checks were small JSON values and CBOR items -- 600 to 1,100
+a byte -- and a JSON value's check opened all five arms' views, each
+absent one finding `kind` behind its whitespace: eleven scans of the lead
+per value. C++ and Rust did the same through their own arm accessors.
+
+Each now asks the arm's present test first, as the negation of the test
+its accessor refuses on (C's `_arm_guard`, C++'s new `_arm_absent`, Rust's
+`_arm_guard`), inside the line that called the accessor, so the one-pass
+derivations see the same block; Rust's recognises the `match` behind its
+test.
+
+C's offset rewrite (26.1211) reached only the header's accessors, so the
+checks in the source asked `kind` once per arm and once per arm's length.
+It runs over the source too, with the header's answer types, holding a
+measure only where its first use is asked whatever happens: held ahead of
+the cascade on the discriminant, a CBOR item measured all five arms' lengths
+and cost twice what it did (0.51). A function that frames a view of its own,
+as `required` does, is left alone.
+
+In C++ and Rust the guard pays only where the discriminant's getter guards
+itself and is held, which is where it has no static offset
+(`traverse.discriminant_is_placed`); at a static offset it is one more
+read for the arm that is present, and HPACK's blocks cost 10 to 14 per
+cent more in Rust, mpegts' packets 3 in C++. So there they guard only a
+placed discriminant -- JSON, S-expressions, DNS names and Matroska in the
+corpus. C guards every arm; its absent-arm views are calls.
+
+Over every corpus vector, old against new, in instructions: C nothing
+more, JSON values up to 1.84 times fewer, the median 1.02; Rust JSON
+values up to 1.83, S-expressions and DNS names to 1.2; C++ 1.00 to 1.07.
+The one exception: Rust's two Matroska documents cost 0.75 and 1.1 per
+cent more, whose element ids are placed and whose getter Rust does not
+hold. `test_a_check_asks_for_the_present_arm` holds the shapes.
 
 ### 26.1214 Python asks for the arm that is present, and its discriminant once
 

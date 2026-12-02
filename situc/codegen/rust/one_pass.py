@@ -622,7 +622,10 @@ class OnePass:
 		just above the block."""
 		if not any(".validate()" in one for one in block):
 			return False
-		matched = re.fullmatch(r"\tmatch self\.(\w+)\(\) \{", block[0])
+		# Behind its present test, where it has one (26.1215).
+		matched = re.fullmatch(r"\tmatch (?:if .+ \{ )?self\.(\w+)\(\)"
+		                       r"(?: \} else \{ Err\(Error::Version\) \})? \{",
+		                       block[0])
 		if matched is not None:
 			return matched.group(1) in self.descended
 		at = len(before)

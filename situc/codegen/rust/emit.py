@@ -8549,7 +8549,8 @@ class Emitter:
 		]
 
 	def _arm_validation(self, struct: ResolvedStruct,
-			placement: Placement) -> list[str]:
+			placement: Placement, variant: Placement | None = None,
+			arm: Arm | None = None) -> list[str]:
 		"""Validate the arm the discriminant selects, through its own type.
 
 		Nothing did, in any backend: a variant's check was the discriminant
@@ -8580,6 +8581,17 @@ class Emitter:
 			return []
 
 		name = _ident(c_name(local_name(struct, placement)))
+		# Its present test first, the negation of the one the accessor
+		# answers `Version` on: a JSON value opened all five arms, and
+		# each absent one found `kind` behind its whitespace (26.1215).
+		scrutinee = f"self.{name}()"
+		if variant is not None and arm is not None \
+				and traverse.discriminant_is_placed(struct, variant):
+			present = self._arm_guard(struct, variant, arm, selected=True,
+			                          placement=placement)
+			if present is not None and present not in ("true", "false"):
+				scrutinee = (f"if {present} {{ self.{name}() }}"
+				             " else { Err(Error::Version) }")
 		return [
 			f"\t\t// {placement.path}: the arm the discriminant selects",
 			"\t\t// carries its own constraints, and its own validator is",
@@ -8590,7 +8602,7 @@ class Emitter:
 			*([f"\t\tmatch self.{name}_view(msg) {{",
 			   "\t\t\tOk(arm) => arm.validate_in(msg)?,"]
 			  if placement.located is not None else
-			  [f"\t\tmatch self.{name}() {{",
+			  [f"\t\tmatch {scrutinee} {{",
 			   f"\t\t\tOk(arm) => arm."
 			   f"{self._child_validate(struct, placement.type_name)}?,"]),
 			"\t\t\tErr(Error::Version) => {}",
@@ -12921,7 +12933,8 @@ class Emitter:
 			for arm, member in arm_members(struct, placement):
 				if member is not None:
 					out.extend(self._arm_fits_check(struct, member))
-					out.extend(self._arm_validation(struct, member))
+					out.extend(self._arm_validation(struct, member,
+					                                placement, arm))
 					out.extend(self._arm_member_checks(
 						struct, placement, arm, member))
 					out.extend(self._chars_check(struct, member))
@@ -12949,7 +12962,8 @@ class Emitter:
 			for arm, member in arm_members(struct, placement):
 				if member is not None:
 					out.extend(self._arm_fits_check(struct, member))
-					out.extend(self._arm_validation(struct, member))
+					out.extend(self._arm_validation(struct, member,
+					                                placement, arm))
 					out.extend(self._arm_member_checks(
 						struct, placement, arm, member))
 			return out

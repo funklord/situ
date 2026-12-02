@@ -35,8 +35,22 @@ _WRITES = re.compile(r"\bsitu_(?:put\w*|set_bits\w*|msg_touch|move\w*)\(|"
                      r"\bmemmove\(|\bmemcpy\(")
 
 
-def rewrite(header: str) -> str:
-	lines = header.split("\n")
+def rewrite(header: str, source: str | None = None) -> tuple[str, str]:
+	"""The header and the source with each repeated measure asked once.
+
+	The source's checks too (26.1215): a JSON value's check asked `kind`
+	-- a whitespace scan -- once per arm and once per arm's length, with
+	the header's own answer types for the locals."""
+	returns = _returns(header)
+	return _functions(header, returns, _DEFINITION), \
+		_functions(source or "", returns, _SOURCE_DEFINITION, eager=False)
+
+
+#: A function the source defines: a check, a fast check, a builder.
+_SOURCE_DEFINITION = re.compile(r"^(?:static )?[\w ]+?\**\b(\w+)\(.*\)$")
+
+
+def _returns(header: str) -> dict[str, str]:
 	# What each function hands back, for the local holding its answer.
 	returns = {found.group(2): found.group(1) for found in re.finditer(
 		r"^static inline ([\w ]+?) (\w+)\(situ_view_t view\)$", header, re.M)}
@@ -50,11 +64,17 @@ def rewrite(header: str) -> str:
 		                 rf" view\)\n\{{\n(.*?)\n\}}", header, re.M | re.S)
 		if body is None or "situ_in_bounds(" not in body.group(1):
 			del returns[name]
+	return returns
+
+
+def _functions(text: str, returns: dict[str, str],
+		definition: re.Pattern[str], eager: bool = True) -> str:
+	lines = text.split("\n")
 	out: list[str] = []
 	at = 0
 	while at < len(lines):
 		line = lines[at]
-		if _DEFINITION.match(line) is None or line.rstrip().endswith(";") \
+		if definition.match(line) is None or line.rstrip().endswith(";") \
 				or at + 1 >= len(lines) or lines[at + 1] != "{":
 			out.append(line)
 			at += 1
@@ -65,15 +85,24 @@ def rewrite(header: str) -> str:
 		if end >= len(lines):
 			out.extend(lines[at:])
 			break
-		out.extend([line, "{", *_once(lines[at + 2:end], returns), "}"])
+		out.extend([line, "{", *_once(lines[at + 2:end], returns, eager),
+		            "}"])
 		at = end + 1
 	return "\n".join(out)
 
 
-def _once(body: list[str], returns: dict[str, str]) -> list[str]:
-	"""A function body with each repeated offset asked once, where exact."""
+def _once(body: list[str], returns: dict[str, str],
+		eager: bool = True) -> list[str]:
+	"""A function body with each repeated offset asked once, where exact.
+
+	Not `eager`, only where the first use is asked whatever happens: a
+	check's arm lengths stand in a cascade on the discriminant, and held
+	ahead of it CBOR's item measured all five arms (0.51, 26.1215)."""
 	text = "\n".join(body)
-	if "at_once_" in text:
+	# A function that sets up a view of its own -- `required` frames the
+	# bytes it is handed -- measures a different view after that line.
+	if "at_once_" in text or re.search(r"^\s+view(?:\.\w+)?\s*=[^=]", text,
+	                                   re.M):
 		return body
 	counts: dict[str, int] = {}
 	for found in _OFFSET.finditer(text):
@@ -86,6 +115,9 @@ def _once(body: list[str], returns: dict[str, str]) -> list[str]:
 		        if f"{called}(view)" in line]
 		first = uses[0]
 		if not body[first].startswith("\t") or body[first].startswith("\t\t"):
+			continue
+		if not eager and re.search(r"\?|&&|\|\|",
+		                           body[first].split(f"{called}(view)")[0]):
 			continue
 		writes = [index for index, line in enumerate(body)
 		          if _WRITES.search(line)]
