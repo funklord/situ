@@ -4625,6 +4625,31 @@ class Emitter:
 			        arm.source or str(arm.value))
 		return f"{held} != {arm.value}u", arm.source or str(arm.value)
 
+	def _prefix_reach(self, struct: ResolvedStruct, text: str,
+			constant: int) -> int:
+		"""How many bytes the guard on an extent's lengths has to see: the
+		fixed prefix, and every getter the lengths call at a static offset.
+
+		WebSocket's `frame` has one whole fixed byte and reads `masked`, a
+		bit of the next, to size its key: a walk handing the extent a
+		one-byte tail read a byte past the buffer -- ASan, once a stream
+		of frames joined the flat set and its slow check was asked
+		(26.1220). The answer stays the constant, as Rust and Python read
+		the absent bit as zero and come to it too."""
+		reach = constant
+		for one in struct.layout.placements:
+			if one.offset_bits is None or one.scalar is None \
+					or "." in one.path[len(struct.name) + 1:]:
+				continue
+			getter = ident(self.prefix, struct.name,
+			               c_name(self._local(struct, one)), "get")
+			if re.search(rf"\b{getter}\(view\b", text):
+				# The scalar's own width: `masked` shares its byte with the
+				# length after it and adds nothing to the offset chain.
+				width = max(one.scalar.bits, traverse.fixed_span_bits(one))
+				reach = max(reach, (one.offset_bits + width + 7) // 8)
+		return reach
+
 	def _varint_run(self, struct: ResolvedStruct, placement: Placement,
 			declared: "ast.VarintDecl", held: str, base: str, width: int,
 			read: str, taken: str, ctype: str,
@@ -6256,8 +6281,10 @@ class Emitter:
 			# where Rust and Python answered the length (26.1182).
 			body: list[str] = []
 			if constant and any(re.search(r"\bview\b", str(term)) for term in terms):
+				reach = self._prefix_reach(struct, "\n".join(map(str, terms)),
+				                           constant)
 				body.extend([
-					f"\tif (!situ_in_bounds(view, 0u, {constant}u)) {{",
+					f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{",
 					f"\t\treturn {constant}u;\t/* the lengths below are not"
 					" here to read */",
 					"\t}",
@@ -6346,8 +6373,9 @@ class Emitter:
 		# the lengths are read out of the fixed prefix. `validate` reached
 		# past a one-byte message through `all_fits` here (26.901).
 		if constant and any(re.search(r"\bview\b", term) for term in deep):
+			reach = self._prefix_reach(struct, "\n".join(deep), constant)
 			lines.extend([
-				f"\tif (!situ_in_bounds(view, 0u, {constant}u)) {{",
+				f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{",
 				f"\t\treturn {constant}u;\t/* the lengths below are not"
 				" here to read */",
 				"\t}"])

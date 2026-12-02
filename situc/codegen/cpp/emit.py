@@ -4303,7 +4303,23 @@ class Emitter:
 			# Only where a term reads the bytes, as in C: a length that is
 			# the caller's argument alone is readable with none of them here
 			# (26.1182).
-			floor = ([f"\t\tif (!situ_in_bounds(raw_, 0u, {terms[0]}u)) {{",
+			# And every getter the lengths call at a static offset, by the
+			# scalar's own width: WebSocket's `masked` sits in the byte
+			# after the fixed one, and a one-byte tail read past the buffer
+			# (26.1220, C's same guard).
+			reach = int(terms[0]) if terms[0].isdigit() else 0
+			said = " + ".join(terms[1:])
+			for one in struct.layout.placements:
+				if one.offset_bits is None or one.scalar is None \
+						or "." in one.path[len(struct.name) + 1:]:
+					continue
+				if re.search(rf"(?:\bthis->|(?<![\w.>]))"
+				             rf"{bare_name(local_name(struct, one))}\(\)", said):
+					width = max(one.scalar.bits, fixed_span_bits(one))
+					reach = max(reach, (one.offset_bits + width + 7) // 8)
+			floor = ([f"\t\tif (!situ_in_bounds(raw_, 0u, {max(reach, 1)}u)) {{"
+			          if terms[0].isdigit() else
+			          f"\t\tif (!situ_in_bounds(raw_, 0u, {terms[0]}u)) {{",
 			          f"\t\t\treturn {terms[0]}u;",
 			          "\t\t}",
 			          ""]

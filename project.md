@@ -10132,6 +10132,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1220 An extent guards every byte its lengths read
+
+A walk hands an element's extent whatever is left of the frame, and the
+extent guards the fixed prefix before reading lengths out of it (26.322).
+The prefix was counted in whole fixed bytes, and a getter the lengths call
+can sit in the byte after them: WebSocket's `frame` has one fixed byte --
+`fin`, the reserved bits, `opcode` -- and its key's length reads `masked`,
+a bit that shares the next byte with the payload length and so adds
+nothing to the offset chain. C's `check` over a stream whose last frame
+was one byte read a byte past the buffer. ASan found it once the stream
+joined C's flat set (26.1219) and the one-pass agreement test asked its
+slow check, which had never been asked of a stream.
+
+The guard now covers every getter the lengths call at a static offset, by
+the scalar's own width, in C and in C++, which had the same guard and the
+same overread (`stream::frames_fits`, found by the same test); its answer
+stays the fixed size, as Rust and Python read the absent bit as zero and
+come to the same one. Only WebSocket's frame changes in the corpus, its
+guard from one byte to two. `test_an_extent_reads_no_byte_past_a_short_tail`
+holds C's with an exactly sized buffer and fails on the guard before; the
+C++ agreement test holds C++'s.
+
 ### 26.1218 A run's count is read once per walk
 
 26.1217's shape, one step out: a loop whose condition asks something that
