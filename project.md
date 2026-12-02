@@ -949,6 +949,10 @@ protocol *less dynamic* is a supported workflow with tooling behind it.
   (26.33), decided in `doc/decision/0026-runtime-image-and-interpreter.md`
   and kept out of this compiler for the reason recorded there -- these
   invariants keep exactly one master.
+- **Not a reader of inexact content.** A payload whose meaning the bytes and
+  a stated rule do not decide -- natural language, a heuristic, a guess -- is
+  described as an exact envelope around an opaque region, and read by
+  someone else's code (`doc/decision/0072-an-exact-envelope-around-an-inexact-payload.md`).
 - **No behaviour the schema did not state.** A `.situ` file describes the
   protocol, and that includes its conversation: which message answers which
   (0030), and at the upper rungs of the layer ladder the retransmission and
