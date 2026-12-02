@@ -6236,6 +6236,8 @@ situ/
     vm.py                     the section 10 bytecode, evaluated
     walk.py                   offsets, sizes and reads over a buffer
     report.py                 the differ's listing, for the fifth column
+    dialect.py                where two images of one format part ways:
+                              `situ-walk dialect` (0071)
   tool/
     style_gate.py             the formatting enforcer; `make style`, and
                               `make lint` as an alias. Copied verbatim from
@@ -10131,6 +10133,23 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1225 Two dialects of one format, and where they part ways
+
+Decided by the holder 2026-12-02, from inbox 20261202T1154Z (each side
+reads a field by its own definition): `situ-walk dialect left.image
+right.image` asks two descriptions of one format, each packed with
+`situc pack --metadata`, the same bytes and reports where they part --
+*acceptance* (one refuses what the other takes) and *meaning* (both take
+the bytes and read different values, the smuggling shape). Seeds from
+`--vectors` and `--bytes`, seeded mutations of them, each disagreement
+shrunk. RFC JSON against a copy with `[leading_zeros = allowed]` gives
+`03` from the corpus in 5,000 mutations, 9.6 s. It lives in the walker
+because `situc` never walks an image (0026, as amended); the first cut
+was `situc dialect` and `test_the_compiler_does_not_import_the_walker`
+refused it. `walker/report.py` gains `listing_of`, one struct's part of
+`listing`. Design and options rejected:
+`doc/decision/0071-two-dialects-of-one-format.md`.
 
 ### 26.1224 Every cursor keeps a counted run's count
 

@@ -895,26 +895,32 @@ def listing(image: Image, buffer: bytes, args: Sequence[int] = (),
 	for struct_index, _ in enumerate(image.structs):
 		name = image.struct_name(struct_index)
 		lines.append(f"-- {name}")
-		try:
-			view = acquire(image, buffer, struct_index,
-			               (argued or {}).get(name, args))
-		except Unsupplied:
-			# Its own line and not `no-view`, because the two send a reader
-			# somewhere different: `no-view` is a frame too short for the
-			# struct, and this is a caller who has not said which layout the
-			# bytes are in. Reporting the second as the first is a verdict
-			# on bytes nobody read, which is the shape 26.394 moved `situ
-			# verify`'s own refusal for.
-			lines.append("needs-arguments")
-			continue
-		except Refused:
-			lines.append("no-view")
-			continue
-		lines.extend(_members(image, view, struct_index, prefix))
-		verdict = _validate(image, view, struct_index)
-		if verdict is not None:
-			lines.append(f"validate {verdict}")
+		lines.extend(listing_of(image, buffer, struct_index,
+		                        (argued or {}).get(name, args), prefix))
 	return "\n".join(lines) + "\n"
+
+
+def listing_of(image: Image, buffer: bytes, struct_index: int,
+		args: Sequence[int] = (), prefix: bytes | None = None) -> list[str]:
+	"""One struct's part of `listing`, without its `--` heading: what
+	`situc dialect` compares, struct by struct (0071)."""
+	try:
+		view = acquire(image, buffer, struct_index, args)
+	except Unsupplied:
+		# Its own line and not `no-view`, because the two send a reader
+		# somewhere different: `no-view` is a frame too short for the
+		# struct, and this is a caller who has not said which layout the
+		# bytes are in. Reporting the second as the first is a verdict
+		# on bytes nobody read, which is the shape 26.394 moved `situ
+		# verify`'s own refusal for.
+		return ["needs-arguments"]
+	except Refused:
+		return ["no-view"]
+	lines = _members(image, view, struct_index, prefix)
+	verdict = _validate(image, view, struct_index)
+	if verdict is not None:
+		lines.append(f"validate {verdict}")
+	return lines
 
 
 #: `situ_err_t`, which the driver prints as an integer.

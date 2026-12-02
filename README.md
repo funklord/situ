@@ -313,6 +313,8 @@ situ-edit      schemas/ unknown.bin      # recognised by the schemas' `identify`
 
 situc pack     proto.situ -o proto.image # the description a walker reads
 situ-walk      proto.image <hex>         # every struct, every member it can read
+situ-walk dialect strict.image lax.image --vectors corpus.vectors
+                                         # where two readers of the format part ways
 make walk-c                              # situ-walk-c: the same walk, in C
 ```
 

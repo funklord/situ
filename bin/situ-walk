@@ -5,6 +5,9 @@
     situ-walk <image> <hex> --prefix <hex>
                                    and a `prefix(...)` checksum summed over
                                    this pseudo-header first (26.1066)
+    situ-walk dialect <image> <image> [--vectors F] [--bytes HEX]
+                                   where two readers' descriptions of one
+                                   format part ways (0071)
 
 The entry point is deliberately small. What this program is for is being a
 fifth column: the same questions the four backends answer, from a table
@@ -56,7 +59,66 @@ except ImportError as _why:			# pragma: no cover - a layout fault
 	raise SystemExit(1)
 
 
+def dialect(argv: list[str]) -> int:
+	"""`situ-walk dialect left.image right.image`: the bytes on which two
+	descriptions of one format disagree (0071)."""
+	import argparse
+
+	from walker import dialect as parting
+
+	parser = argparse.ArgumentParser(
+		prog="situ-walk dialect",
+		description="where two readers of one format part ways: bytes one "
+		            "accepts and the other refuses, or both accept and read "
+		            "differently. Each image is `situc pack --metadata` of "
+		            "one reader's description (decision 0071).")
+	parser.add_argument("left", type=Path)
+	parser.add_argument("right", type=Path)
+	parser.add_argument("--struct", action="append", metavar="NAME",
+	                    help="compare this struct; repeatable. Default: "
+	                         "every struct both describe")
+	parser.add_argument("--vectors", action="append", type=Path,
+	                    metavar="FILE",
+	                    help="a vectors file whose messages seed the search")
+	parser.add_argument("--bytes", action="append", metavar="HEX",
+	                    help="one message, in hex, to seed the search")
+	parser.add_argument("--mutations", type=int, default=2000, metavar="N",
+	                    help="nearly right inputs grown from the seeds "
+	                         "(default 2000)")
+	parser.add_argument("--seed", type=int, default=71,
+	                    help="the mutation seed (default 71)")
+	args = parser.parse_args(argv)
+	try:
+		left  = parting.Dialect(load(args.left.read_bytes()))
+		right = parting.Dialect(load(args.right.read_bytes()))
+		seeds = [bytes.fromhex(text) for text in args.bytes or ()]
+		for path in args.vectors or ():
+			seeds.extend(parting.vector_bytes(
+				path.read_text(encoding="utf-8")))
+	except (ImageError, OSError, ValueError) as why:
+		print(f"situ-walk: {why}", file=sys.stderr)
+		return 2
+	if not left.names() or not right.names():
+		print("situ-walk: an image without names: pack it with "
+		      "`situc pack --metadata`", file=sys.stderr)
+		return 2
+	shared  = [name for name in left.names() if name in right.names()]
+	structs = args.struct or shared
+	unknown = [name for name in structs if name not in shared]
+	if unknown or not structs:
+		print(f"situ-walk: no struct {', '.join(unknown) or 'at all'} is "
+		      "described by both dialects", file=sys.stderr)
+		return 2
+	inputs = [*seeds, *parting.mutants(seeds, args.mutations, args.seed)]
+	report = parting.compare(left, right, inputs, structs)
+	report.left_path, report.right_path = str(args.left), str(args.right)
+	sys.stdout.write(parting.render(report))
+	return 1 if report.found else 0
+
+
 def main(argv: list[str]) -> int:
+	if len(argv) > 1 and argv[1] == "dialect":
+		return dialect(argv[2:])
 	prefix = None
 	if len(argv) == 5 and argv[3] == "--prefix":
 		try:
