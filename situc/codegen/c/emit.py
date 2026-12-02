@@ -25,6 +25,7 @@ import re
 from math import lcm
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
 from situc import ast
@@ -48,6 +49,12 @@ from situc.layout import (
 from situc.names import (UnknownName, c_spelling, expand_calls, with_sums,
                          over_fields, render_delimiter)
 from situc.propagate import Resolved
+
+if TYPE_CHECKING:
+	from situc.codegen.c.one_pass import OnePass, _Fast
+
+	#: `_flat_derive`'s: the order, each struct derived, the deriving pass.
+	_FlatSet = tuple[list[str], dict[str, _Fast], OnePass]
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
 from situc import traverse
@@ -14096,6 +14103,23 @@ class Emitter:
 		if not self.one_pass:
 			return []
 		prototypes: list[str] = []
+		# The flat set first, so a cycle's leaf arm can be checked by its
+		# leaf's fast check (26.1228); emitted after, with those kept.
+		flat = self._flat_derive(bodies)
+		used: set[str] = set()
+		# Only a leaf whose walk gains: one worth its fast check, or one
+		# descending into another of the set, as a CBOR string's chunks
+		# are. A plain JSON number's fast check asks its value's offsets
+		# again and cost 1.5 times its extent and validator.
+		leaves: set[str] = set()
+		for leaf, built in flat[1].items():
+			text = "\n".join([*built.helpers, *built.body])
+			if built.worth or any(
+					called != leaf and called in flat[1]
+					for called in re.findall(
+						rf"\b{re.escape(self.prefix)}_(\w+)_check_fast\(",
+						text)):
+				leaves.add(leaf)
 		done: set[str] = set()
 		for name in bodies:
 			struct = self.resolved.structs[name]
@@ -14116,18 +14140,20 @@ class Emitter:
 				start = bodies[peer].index(signed)
 				below[peer] = bodies[peer][start:bodies[peer].index("}", start) + 1]
 			deriving = OnePass(self, self._header_text)
+			deriving.leaves = leaves
 			derived  = deriving.derive(list(cycle), below)
 			if derived is None:
 				continue
+			used |= deriving.leaves_used
 			prototypes.extend(deriving.made)
 			for peer, built in derived.items():
 				prototypes.extend(built.prototypes)
 				self._one_pass_bodies.extend(["", *built.helpers, *built.body])
 				bodies[peer] = self._tries_fast(peer, bodies[peer])
-		prototypes.extend(self._flat_pass(bodies))
+		prototypes.extend(self._flat_pass(bodies, flat, used))
 		return prototypes
 
-	def _flat_pass(self, bodies: dict[str, list[str]]) -> list[str]:
+	def _flat_derive(self, bodies: dict[str, list[str]]) -> _FlatSet:
 		"""The one-pass check of a struct nothing recurses through (26.1206).
 
 		A struct holding a member of no one size placed every member after
@@ -14142,7 +14168,9 @@ class Emitter:
 		Children are derived before their parents, so a struct whose fast
 		check cannot be had is measured plainly by the struct holding it.
 		Only a struct that gains tries its fast check from `check`; a leaf
-		is kept where a parent's walk calls it.
+		is kept where a parent's walk calls it. Derived here, before any
+		cycle, and emitted by `_flat_pass`: the structs in the order they
+		were derived, each one derived, and the pass that derived them.
 		"""
 		from situc.codegen.c.one_pass import OnePass, Refused, _Fast
 		structs = self.resolved.structs
@@ -14191,12 +14219,23 @@ class Emitter:
 				                                 below[name])
 			except Refused as why:
 				self.flat_refused[name] = str(why)
+		return order, derived, one_pass
+
+	def _flat_pass(self, bodies: dict[str, list[str]],
+			flat: _FlatSet,
+			used: set[str]) -> list[str]:
+		"""The one-pass check of a struct nothing recurses through (26.1206),
+		emitted: `flat` is `_flat_derive`'s, and `used` the structs a
+		cycle's leaf arm calls the fast check of (26.1228)."""
+		order, derived, one_pass = flat
 		# Kept: each struct whose own check gains, and every struct its
 		# walk calls -- a leaf such as a DNS label or an HTTP header field
 		# gains nothing alone, and lets the run holding it be walked once.
+		# And a cycle's leaf arm, which a CBOR item checks by its own.
 		kept: set[str] = set()
 		pending = [name for name in order
-		           if name in derived and derived[name].worth]
+		           if name in derived and (derived[name].worth
+		                                   or name in used)]
 		while pending:
 			name = pending.pop()
 			if name in kept:

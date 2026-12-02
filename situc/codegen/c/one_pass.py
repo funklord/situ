@@ -107,6 +107,10 @@ class OnePass:
 		#: Getters made here rather than by the emitter, defined once
 		#: ahead of every fast check (26.1226).
 		self.made: list[str] = []
+		#: Structs of the flat set (26.1206) a cycle's leaf arm may be
+		#: checked by, and the ones it was (26.1228).
+		self.leaves: set[str] = set()
+		self.leaves_used: set[str] = set()
 
 	# -- names -----------------------------------------------------------
 
@@ -556,11 +560,28 @@ class OnePass:
 			form, f"{helper}(view, at, &ok, &sel_{name}, depth)", length)
 		extent = ident(self.prefix, held.name, "extent")
 		validate = ident(self.prefix, held.name, "validate")
-		if found != 1 or extent not in self.header:
-			return length
 		signature = (f"static uint32_t {helper}(situ_view_t view,"
 		             " uint32_t at, situ_err_t *ok, uint32_t *selected,"
 		             " uint32_t depth)")
+		if found == 1 and not self.flat and held.name in self.leaves:
+			# The leaf's own one-pass check measures it and checks it in
+			# the one walk, as a run's element is (26.1228): measuring and
+			# then validating read a CBOR head three times.
+			built.prototypes.append(signature + ";")
+			built.helpers.extend([
+				signature, "{", "\tsitu_view_t rest;", "\tuint32_t span = 0u;",
+				"\tsitu_err_t ok_;", "", "\t(void)depth;",
+				f"\t*selected = {index}u;",
+				"\t(void)situ_view_sub(view, at,"
+				" situ_remaining_u32(view.limit, at), &rest);",
+				*self.call(held.name, "rest", "&span", "0u", "\t", "ok_"),
+				"\t*ok = ok_;", "\treturn span;", "}", ""])
+			chosen[name][armed] = index
+			self.leaf_checked.append((name, index, validate))
+			self.leaves_used.add(held.name)
+			return replaced
+		if found != 1 or extent not in self.header:
+			return length
 		built.prototypes.append(signature + ";")
 		built.helpers.extend([
 			signature, "{", "\tsitu_view_t rest;", "\tsitu_view_t one;",

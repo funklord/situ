@@ -10138,6 +10138,35 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1228 A CBOR string arm is checked in the walk that measures it
+
+/go run 42 counted C's instructions per byte over every corpus vector:
+CBOR was the costliest by far, 220 instructions for the one byte `00` and
+674 for an empty byte string `40`. Its item is a cycle (26.1196) whose
+string arms, `any_bytes` and `any_text`, are not of the cycle, so the walk
+measured each and then validated it (26.1223): the validator measured the
+byte string again inside, and an empty string read its head six times.
+
+Both are structs of the flat set (26.1206) -- derived, then dropped, since
+neither gains alone and nothing called them. The flat set is derived before
+the cycles now, and a cycle's leaf arm whose struct is in it is checked by
+that struct's own fast check, narrowed to what it measured, as a run's
+element is; the set keeps what a cycle calls.
+
+Only where the leaf's walk gains: a struct worth its fast check, or one
+whose walk descends into another of the set, as a CBOR string's chunks do.
+Taken for every leaf, it made a JSON number 1.5 times dearer, its value's
+offsets asked again by checks written for the slow path, and gained CBOR's
+integers 1.07. Measured, old tree against new, every vector of the three
+schemas with such a cycle: CBOR's strings 1.73 to 1.75 times fewer
+instructions, an indefinite one 2.3, arrays and maps holding strings 1.2 to
+1.4; every other vector of CBOR, JSON and sexpr the same. Generated C
+changes for CBOR alone, across the corpus.
+
+Tried and kept out: `situ_view_sub` inline in `situ.h` (28% of a CBOR
+array's cost is its calls) moved the count by under 1% either way and the
+object by 0.3%.
+
 ### 26.1227 The C walker, packaged to embed
 
 The holder, 2026-12-02: "package the C walker for embedding", for

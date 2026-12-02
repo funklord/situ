@@ -339,11 +339,14 @@ def test_an_arm_outside_the_cycle_is_validated_where_it_is_measured(
 	measured it, and the checks then opened its view and validated it,
 	the byte string measuring itself five times for one item (26.1223).
 	The walk's helper validates it now, and the item's fast check asks
-	no `any_bytes` validator of its own."""
+	no `any_bytes` validator of its own. Measured and checked in one walk
+	since 26.1228: the arm's own one-pass check, narrowed, as a run's
+	element is, rather than its extent and then its validator."""
 	built, _ = _generate("cbor", True, monkeypatch)
 	helper = _function(built.source, "situ_item_body_as_bytes_fast")
-	assert "situ_any_bytes_extent(rest)" in helper
-	assert "situ_any_bytes_validate(one)" in helper
+	assert "situ_any_bytes_check_fast(rest, NULL, 1, &span, 0u)" in helper
+	assert "situ_any_bytes_extent(" not in helper
+	assert "situ_any_bytes_validate(" not in helper
 	fast = _function(built.source, "situ_item_check_fast")
 	assert "situ_any_bytes_validate(" not in fast
 	assert "situ_item_body_as_bytes_fast(view, at, &ok, &sel_body, depth)" \
