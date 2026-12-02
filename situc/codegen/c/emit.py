@@ -6465,6 +6465,13 @@ class Emitter:
 				continue
 			body.extend([f"\tterm = {length};", "\textent = extent + term;",
 			             "\tat = situ_advance_u32(at, term, view.limit);"])
+		# The prefix guard by what the lengths below it read, as the plain
+		# extent's (26.1220).
+		guard = f"\tif (!situ_in_bounds(view, 0u, {constant}u)) {{"
+		if guard in body:
+			reach = self._prefix_reach(struct, "\n".join(body), constant)
+			body[body.index(guard)] = \
+				f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{"
 		inner = "_marked_at" if reads else "_at"
 		carry = ", uint32_t *marks" if reads else ""
 		lines = [*head,
