@@ -3986,7 +3986,11 @@ class Emitter:
 		]
 		cap     = placement.repeat_cap if placement.repeat_while else None
 		counted = is_counted_run(self.resolved.structs, placement)
-		count   = bare_name(local_name(struct, placement)) + "_count()"
+		# The count once, at the head of the walk: read in the loop, a count
+		# placed behind another run -- bitcoin's outputs, behind the inputs
+		# -- walked that run for every element (26.1218).
+		asked   = bare_name(local_name(struct, placement)) + "_count()"
+		count   = "total"
 		# THE STRUCTURAL MINIMUM, not `SIZE_MIN` (26.724). `SIZE_MIN` is
 		# `layout.size_bytes` and is derived from the declared constraints,
 		# so quoting it for the elements this walk has not reached made the
@@ -4129,6 +4133,8 @@ class Emitter:
 		        *([f"\t\t\tstd::uint32_t pos = {base};"] if own else []),
 		        *(["\t\t\tstd::uint32_t n = 0;"]
 		          if cap is not None or counted else []),
+		        *([f"\t\t\tconst std::uint32_t total = {asked};"]
+		          if counted else []),
 		        *[f"\t{line}" if line else line for line in loop],
 		        "\t\t}"]
 
@@ -6319,8 +6325,13 @@ class Emitter:
 			"\t{",
 			"\t\tstd::uint32_t at = start;",
 			"\t\tstd::uint32_t n  = 0;",
+			# The count once: asked in the loop's condition it was read for
+			# every element, and bitcoin's outputs' count, behind the
+			# inputs, walked them each time (26.1218).
+			*([f"\t\tconst std::uint32_t total = {name}_count();"]
+			  if bound else []),
 			"",
-			f"\t\twhile ({bound}at < raw_.limit) {{",
+			f"\t\twhile ({'n < total && ' if bound else ''}at < raw_.limit) {{",
 			"\t\t\tsitu_view_t raw;",
 			"",
 			"\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at, situ_remaining_u32(raw_.limit, at), &raw)",

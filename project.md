@@ -177,6 +177,9 @@ And `validate` asks for the arm that is present rather than catching
 four refusals (26.1214): the corpus's median vector 1.37 times faster.
 C, C++ and Rust ask the same way (26.1215), and C's checks hold what
 they measure: JSON values up to 1.8 times fewer instructions in C and Rust.
+Two quadratic walks went the same day (26.1217, 26.1218): a run the frame
+ends asked its own count, a walk, per element, and a run counted from behind
+another re-walked that one per element -- up to 210 times the instructions.
 
 **Run 35 (2026-12-01):** `example/json` accepted `{"a";1}` -- its colon and
 separators were bare bytes, and six readers agreed. Held to `json.loads`
@@ -10128,6 +10131,30 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1218 A run's count is read once per walk
+
+26.1217's shape, one step out: a loop whose condition asks something that
+walks. A counted run's walks asked its count in the loop's condition or
+body -- C, C++, Rust and Python's `_span_from`, Python's `validate` loop,
+and the `required` loop in C++, Rust and Python -- and a count is a field,
+but a field placed behind another run is found by walking that run.
+Bitcoin's outputs are counted by `output_count`, which stands behind the
+inputs, so every output walked every input: a transaction of 100 inputs
+and 100 outputs cost 581,537 instructions to read the field after the
+outputs in C and 1,364,967 to check, and in Python 81 ms to read it,
+126 ms to validate and 39 ms to frame with `required`.
+
+Each walk reads the count once, ahead of the loop -- a local named for
+the run in Python, `total` in the others, each where the loop's own
+`pos` and `n` are declared -- after the count is framed, so the value is
+the one the first pass of the loop read. The one-pass derivations parse
+the same loop with `total` in its condition, and Python's drops the
+count's line with the cursor's where the walk descended.
+
+Now 16,231 instructions to read the trailing field in C and 106,595 to
+check; in Python 1.1 ms, 3.3 ms and 0.67 ms. `_at`'s bound and `_next`'s
+are asked once per call and stay.
 
 ### 26.1217 A run the frame ends is walked once per pass
 

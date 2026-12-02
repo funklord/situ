@@ -821,7 +821,7 @@ class OnePass:
 			loop = re.search(r"\b(_[a-z]\w*)_element\.validate\(\)",
 			                 "\n".join(block))
 			while out and (comment(out[-1]) or loop is not None and re.match(
-					rf"\t\t{loop.group(1)}_(?:at|n) = ", out[-1])):
+					rf"\t\t{loop.group(1)}_(?:at|n|total) = ", out[-1])):
 				out.pop()
 			at = end
 		return out

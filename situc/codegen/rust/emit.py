@@ -7755,7 +7755,11 @@ class Emitter:
 		cap     = placement.repeat_cap if placement.repeat_while else None
 		counted = is_counted_run(self.resolved.structs, placement)
 		base    = c_name(local_name(struct, placement))
-		count   = f"probe.{_ident(base + '_count')}()"
+		# The count once, at the head of the walk: read in the loop, a count
+		# placed behind another run -- bitcoin's outputs, behind the inputs
+		# -- walked that run for every element (26.1218).
+		asked   = f"probe.{_ident(base + '_count')}()"
+		count   = "total"
 		body: list[str] = []
 
 		if placement.repeat_while is not None:
@@ -7899,6 +7903,7 @@ class Emitter:
 		        *([f"\t\t\tlet mut pos = {start};"] if own else []),
 		        *(["\t\t\tlet mut seen = 0usize;"]
 		          if cap is not None or counted else []),
+		        *([f"\t\t\tlet total = {asked};"] if counted else []),
 		        *[f"\t{line}" if line else line for line in loop],
 		        "\t\t}"]
 
@@ -10747,9 +10752,13 @@ class Emitter:
 				# frame does not, and incrementing a number nothing looks at is
 				# a warning -- which `-D warnings` makes an error, and which
 				# invariant 23 says not to teach a reader to ignore.
-				*([] if not bound else ["\t\tlet mut n  = 0usize;"]),
+				*([] if not bound else ["\t\tlet mut n  = 0usize;",
+				  # The count once: asked in the loop's condition it was read
+				  # for every element, and bitcoin's outputs' count, behind
+				  # the inputs, walked them each time (26.1218).
+				  f"\t\tlet total = self.{_ident(base + '_count')}();"]),
 				"",
-				f"\t\twhile {bound}at < self.bytes.len() {{",
+				f"\t\twhile {'n < total && ' if bound else ''}at < self.bytes.len() {{",
 				f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement)} }};",
 				("\t\t\tlet size    = element.extent();"
 				 if not descends(self.resolved.structs, struct, placement.type_name or "") else

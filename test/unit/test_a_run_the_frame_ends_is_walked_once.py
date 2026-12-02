@@ -95,3 +95,56 @@ def test_c_walks_the_run_without_asking_its_count() -> None:
 		start = header.index(f"situ_list_all_{suffix}(situ_view_t view")
 		body = header[header.index("{", start):header.index("\n}\n", start)]
 		assert not re.search(r"\bsitu_list_all_count\(", body), suffix
+
+
+BEHIND = """target buffer;
+endian little;
+struct item { u8 len; u8 data[len]; }
+struct tx { u8 ni; item ins[ni]; u8 no; item outs[no]; u8 tail; }
+"""
+
+
+def test_a_count_behind_a_run_is_read_once_per_walk(tmp_path: Path) -> None:
+	"""Bitcoin's shape (26.1218): `no` stands behind the inputs, so each
+	read of it walks them, and the outputs' walks read it per element --
+	100 inputs and 100 outputs cost 81 ms to read `tail` in Python."""
+	parsed = parse_text(BEHIND)
+	text   = python_emit.generate(parsed, resolve(parsed, solve(parsed)),
+	                              "behind").module
+	path   = tmp_path / "behind.py"
+	path.write_text(text, encoding="utf-8")
+	spec = importlib.util.spec_from_file_location("behind", path)
+	assert spec is not None and spec.loader is not None
+	module = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(module)
+	before = module.item._extent
+	asked = [0]
+
+	def counted(self: object) -> int:
+		asked[0] += 1
+		return int(before.fget(self))
+	module.item._extent = property(counted)
+	cost: dict[int, list[int]] = {}
+	try:
+		for each in (20, 100):
+			data = bytearray([each, *b"\x01\x09" * each, each,
+			                  *b"\x01\x09" * each, 7])
+			view = module.tx(module.Message(data), 0, len(data))
+			cost[each] = []
+			for ask in (lambda: view.tail, view.validate,
+			            lambda: module.tx.required(data)):
+				asked[0] = 0
+				ask()
+				cost[each].append(asked[0])
+	finally:
+		module.item._extent = before
+	# Five times the elements, five times the measuring: linear. Read
+	# per element, the count made it twenty-five.
+	for small, large in zip(cost[20], cost[100]):
+		assert large <= 6 * small, f"{small} measures became {large}"
+	header = c_emit.generate(parsed, resolve(parsed, solve(parsed)),
+	                         "behind").header
+	start = header.index("situ_tx_outs_span_from(situ_view_t view")
+	body = header[start:header.index("\n}\n", start)]
+	assert "const uint32_t total = situ_tx_outs_count(view);" in body
+	assert "while (n < total && at < view.limit) {" in body

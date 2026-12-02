@@ -6073,7 +6073,11 @@ class Emitter:
 		# the frame is the bound, and the walk is what *produces* the count.
 		# `count_only` is that second caller -- one walk with two questions,
 		# rather than two walks that would have to agree.
-		stop = "" if count is None else f"n < {count} and "
+		# The count once, before the loop: asked in its condition it was
+		# read again for every element, and a count placed behind another
+		# run -- bitcoin's outputs, behind the inputs -- walked that run
+		# each time (26.1218).
+		stop = "" if count is None else "n < total and "
 
 		walked = [
 			"",
@@ -6087,6 +6091,7 @@ class Emitter:
 			"		self._check()",
 			"		at = start",
 			"		n  = 0",
+			*([] if count is None else [f"		total = {count}"]),
 			"",
 			f"		while {stop}at < self._len:",
 			f"			_element = {self._made(struct, placement, inner)}(self._msg, self._at + at,"
@@ -7804,7 +7809,11 @@ class Emitter:
 		]
 		cap     = placement.repeat_cap if placement.repeat_while else None
 		counted = is_counted_run(self.resolved.structs, placement)
-		count   = f"probe.{py_name(local_name(struct, placement))}_count"
+		# The count once, ahead of the walk: read in the loop, a count placed
+		# behind another run -- bitcoin's outputs, behind the inputs --
+		# walked that run for every element (26.1218).
+		asked   = f"probe.{py_name(local_name(struct, placement))}_count"
+		count   = f"{py_name(local_name(struct, placement))}_total"
 		body: list[str] = []
 
 		if placement.repeat_while is not None:
@@ -7926,6 +7935,7 @@ class Emitter:
 		loop = ["\t\twhile True:", *body]
 		loop = [*([f"\t\tpos = {start}"] if own else []),
 		        *(["\t\tseen = 0"] if cap is not None or counted else []),
+		        *([f"\t\t{count} = {asked}"] if counted else []),
 		        *loop]
 
 		return [
@@ -9180,7 +9190,11 @@ class Emitter:
 			count = self._count_expression(struct, placement)
 			if count is None:
 				return []
-			head = [f"\t\twhile {n} < ({count}) and {at} < {end}:"]
+			# The count once: read in the condition, a count placed behind
+			# another run -- bitcoin's outputs, behind the inputs -- walked
+			# that run for every element (26.1218).
+			head = [f"\t\t_{local}_total = {count}",
+			        f"\t\twhile {n} < _{local}_total and {at} < {end}:"]
 		return [
 			f"\t\t# {placement.path}: each `{element.name}` the run holds,",
 			"\t\t# through its own validator. A refusal names the run",

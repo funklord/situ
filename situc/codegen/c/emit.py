@@ -12600,13 +12600,17 @@ class Emitter:
 				"{",
 				"\tuint32_t at = start;",
 				"\tuint32_t n  = 0u;",
+				# The count once: asked in the loop's condition it was read
+				# for every element, and bitcoin's outputs' count, behind the
+				# inputs, walked them each time (26.1218).
+				*([] if walked else [f"\tconst uint32_t total = {count};"]),
 				"",
 				# A run the frame ends is counted by this same walk, so asking
 				# its `_count` in the loop's condition walked the run again
 				# for every element: a Matroska document's 547 bytes cost
 				# 92,971 instructions (26.1217). The walk ends it alone.
 				("\twhile (at < view.limit) {" if walked else
-				 f"\twhile (n < {count} && at < view.limit) {{"),
+				 "\twhile (n < total && at < view.limit) {"),
 				"\t\tsitu_view_t element;",
 				"\t\tuint32_t    size;",
 				"",
