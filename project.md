@@ -10143,6 +10143,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1223 C validates an arm outside the set where its walk measures it
+
+The CBOR chain: an item's byte-string arm is `any_bytes`, no struct of
+the item's cycle, so the walk measured it plainly and the checks then
+opened the arm's view -- measuring it again -- and validated it, whose own
+check measured its counted arm twice more. A one-byte item, `40`, read
+its length varint 13 times and cost 1,132 instructions; CBOR items were
+the costliest checks per byte in C's corpus.
+
+The walk's helper for such an arm now measures it, cuts its view and
+validates it there, as it calls a set arm's fast check: the variant's
+selected arm and length are what the walk found, the checks read the
+arm's view off them, and their block validating it goes. Only an arm
+with no arguments, placed where the variant is, and only the block that
+selects that arm by its index, so a variant whose name stands for set
+and plain arms alike keeps the plain arm's check (26.1208's lesson).
+
+CBOR items 1.07 to 1.90 times fewer instructions, the median 1.49; nothing
+else in the corpus moves.
+`test_an_arm_outside_the_cycle_is_validated_where_it_is_measured` holds
+the shape.
+
 ### 26.1222 A C leaf placing many members by measure tries its walk
 
 Python's 26.1213 in C. C derived its leaves already, as callees of a

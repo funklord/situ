@@ -331,3 +331,20 @@ def test_the_fast_check_agrees(stem: str, tmp_path: Path,
 	# holds a counted run to its count, gave up there (26.1197).
 	floor = accepted
 	assert taken >= floor, f"{stem}: {taken} of {accepted} taken fast"
+
+
+def test_an_arm_outside_the_cycle_is_validated_where_it_is_measured(
+		monkeypatch: pytest.MonkeyPatch) -> None:
+	"""A CBOR item's byte-string arm is no struct of the cycle: the walk
+	measured it, and the checks then opened its view and validated it,
+	the byte string measuring itself five times for one item (26.1223).
+	The walk's helper validates it now, and the item's fast check asks
+	no `any_bytes` validator of its own."""
+	built, _ = _generate("cbor", True, monkeypatch)
+	helper = _function(built.source, "situ_item_body_as_bytes_fast")
+	assert "situ_any_bytes_extent(rest)" in helper
+	assert "situ_any_bytes_validate(one)" in helper
+	fast = _function(built.source, "situ_item_check_fast")
+	assert "situ_any_bytes_validate(" not in fast
+	assert "situ_item_body_as_bytes_fast(view, at, &ok, &sel_body, depth)" \
+		in fast

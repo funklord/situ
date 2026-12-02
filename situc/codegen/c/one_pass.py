@@ -182,6 +182,8 @@ class OnePass:
 
 	def _struct(self, struct: ResolvedStruct, below: list[str]) -> _Fast:
 		emitter = self.emitter
+		#: Arms outside the set the walk checked on the way (26.1223).
+		self.leaf_checked: list[tuple[str, int, str]] = []
 		if emitter._argument_tail(struct):
 			raise Refused("a struct that takes arguments")
 		own = traverse.own_members(struct)
@@ -475,7 +477,11 @@ class OnePass:
 			raise Refused(f"{member.path} has an arm placed elsewhere")
 		for index, arm in enumerate(self._arms(struct, member)):
 			held = self.structs.get(arm.type_name or "")
-			if held is None or held.name not in self.cycle:
+			if held is not None and held.name not in self.cycle:
+				length = self._leaf_arm(struct, member, name, arm, held, index,
+				                        length, built, chosen)
+				continue
+			if held is None:
 				continue
 			armed = c_name(emitter._local(struct, arm))
 			chosen[name][armed] = index
@@ -521,6 +527,44 @@ class OnePass:
 		return ["\tok = SITU_OK;", f"\tterm = {length};",
 		        "\tif (ok != SITU_OK) {", "\t\treturn ok;", "\t}",
 		        f"\te_{name} = term;"]
+
+	def _leaf_arm(self, struct: ResolvedStruct, member: Placement, name: str,
+			arm: Placement, held: ResolvedStruct, index: int, length: str,
+			built: _Fast, chosen: dict[str, dict[str, int]]) -> str:
+		"""An arm that is a struct outside the set, measured and validated
+		where the walk measures it (26.1223), so the checks need not open its
+		view and validate it again: a CBOR byte string under an item's
+		`any_bytes` measured itself five times."""
+		emitter = self.emitter
+		if emitter._child_args(struct, arm) or arm.located is not None:
+			return length
+		armed = c_name(emitter._local(struct, arm))
+		measured = ident(self.prefix, struct.name, armed, "extent")
+		form = rf"\b{measured}(?:_from\(view, at\)|\(view\))"
+		helper = ident(self.prefix, struct.name, armed, "fast")
+		replaced, found = re.subn(
+			form, f"{helper}(view, at, &ok, &sel_{name}, depth)", length)
+		extent = ident(self.prefix, held.name, "extent")
+		validate = ident(self.prefix, held.name, "validate")
+		if found != 1 or extent not in self.header:
+			return length
+		signature = (f"static uint32_t {helper}(situ_view_t view,"
+		             " uint32_t at, situ_err_t *ok, uint32_t *selected,"
+		             " uint32_t depth)")
+		built.prototypes.append(signature + ";")
+		built.helpers.extend([
+			signature, "{", "\tsitu_view_t rest;", "\tsitu_view_t one;",
+			"\tuint32_t span;", "", "\t(void)depth;",
+			f"\t*selected = {index}u;",
+			"\t(void)situ_view_sub(view, at,"
+			" situ_remaining_u32(view.limit, at), &rest);",
+			f"\tspan = {extent}(rest);",
+			"\tif (situ_view_sub(view, at, span, &one) != SITU_OK) {",
+			"\t\t*ok = SITU_ERR_BOUNDS;", "\t\treturn span;", "\t}",
+			f"\t*ok = {validate}(one);", "\treturn span;", "}", ""])
+		chosen[name][armed] = index
+		self.leaf_checked.append((name, index, validate))
+		return replaced
 
 	def _run(self, struct: ResolvedStruct, member: Placement, name: str,
 			built: _Fast) -> list[str]:
@@ -811,6 +855,15 @@ class OnePass:
 				continue
 			end = lines.index("\t}", at)
 			block = lines[at:end + 1]
+			text = "\n".join(block)
+			if any(f"sel_{name} == {index}u ?" in text
+			       and re.search(rf"\b{validate}\(arm\)", text)
+			       for name, index, validate in self.leaf_checked):
+				# An arm the walk validated where it measured it (26.1223).
+				while out and out[-1].lstrip("\t").startswith(("/*", "*")):
+					out.pop()
+				at = end + 1
+				continue
 			if not any(re.search(rf"\b(?:{children})\(", one) for one in block):
 				out.extend(block)
 				at = end + 1
