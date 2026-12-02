@@ -41,6 +41,7 @@
 #define TAG_LETS          31u
 #define TAG_REGISTRY       32u
 #define TAG_REGISTRY_WORDS 33u
+#define TAG_NAMES          12u
 /* Bit 0 of a directory entry's flags: a tag a walker may skip (26.991). */
 #define SECTION_ANCILLARY  1u
 #define TAG_RELATIONS  18u
@@ -406,6 +407,14 @@ static situ_walk_err read_sections(situ_walk_image *out,
 			 * a string is still declined where it is reached. */
 			out->strings     = image + offset;
 			out->strings_len = items * stride;
+		} else if (kind == TAG_NAMES) {
+			/* A string offset a row, structs first (26.1227). */
+			if (stride < 4u) {
+				return SITU_WALK_MALFORMED;
+			}
+			out->names       = image + offset;
+			out->name_count  = items;
+			out->name_stride = stride;
 		} else if (kind == TAG_WHITESPACE) {
 			/* What `[trim]` removes, read where a trimmed text number is
 			 * parsed (26.1137). */
@@ -10446,3 +10455,69 @@ int situ_walk_registry_safer(const situ_walk_image *image, uint32_t row,
 	return at[13] == 1u ? second < first : second > first;
 }
 
+/* The name in row `row` of the names table matches `len` bytes of `want`:
+ * 1, 0, or -1 where its offset leaves the image's own string pool. The
+ * image's pool, not rows attached beside it, which carry no names. */
+static int name_is(const situ_walk_image *image, uint32_t row,
+                   const char *want, uint32_t len)
+{
+	const uint32_t id = u32_at(image->names + row * image->name_stride);
+	if (image->strings == NULL || id >= image->strings_len) {
+		return -1;
+	}
+	uint32_t n = 0u;
+	while (id + n < image->strings_len && image->strings[id + n] != 0u) {
+		n++;
+	}
+	if (id + n == image->strings_len) {
+		return -1;	/* no terminator inside the pool */
+	}
+	return n == len && same_bytes(image->strings + id, (const uint8_t *)want,
+	                              len);
+}
+
+/* Rows `first` to `first + count` of the names table, for `want`. */
+static situ_walk_err name_find(const situ_walk_image *image, uint32_t first,
+                               uint32_t count, const char *want, uint32_t len,
+                               uint32_t *found)
+{
+	if (image == NULL || want == NULL || found == NULL) {
+		return SITU_WALK_MALFORMED;
+	}
+	if (image->names == NULL) {
+		return SITU_WALK_UNSUPPORTED;
+	}
+	if (first > image->name_count || count > image->name_count - first) {
+		return SITU_WALK_MALFORMED;	/* fewer names than the tables */
+	}
+	for (uint32_t i = 0u; i < count; i++) {
+		const int same = name_is(image, first + i, want, len);
+		if (same < 0) {
+			return SITU_WALK_MALFORMED;
+		}
+		if (same) {
+			*found = i;
+			return SITU_WALK_OK;
+		}
+	}
+	return SITU_WALK_CONSTRAINT;
+}
+
+situ_walk_err situ_walk_struct_find(const situ_walk_image *image,
+                                    const char *name, uint32_t len,
+                                    uint32_t *shape)
+{
+	return name_find(image, 0u, image != NULL ? image->struct_count : 0u,
+	                 name, len, shape);
+}
+
+situ_walk_err situ_walk_placement_find(const situ_walk_image *image,
+                                       const char *path, uint32_t len,
+                                       uint32_t *index)
+{
+	if (image == NULL) {
+		return SITU_WALK_MALFORMED;
+	}
+	return name_find(image, image->struct_count, image->placement_count,
+	                 path, len, index);
+}

@@ -359,6 +359,14 @@ reading a description out of a fixed arena. `make walk-c` builds it, and a
 differential test holds it to the Python walker: every probe the fifth column
 makes, this answers. What it declines it declines *by name*.
 
+The same walker is a library for a program to embed: `situ_walk.h` and
+`libsitu-walk.a` beside the runtime, and its two source files under
+`share/situc/walker/c` for a tree that vendors. A program reading a format it
+learns at run time -- a store created with its record layout -- opens the
+store's image, finds a struct or a member by the name the schema gives it, and
+validates and reads the bytes without code generated for that format. It
+allocates nothing and needs nothing from libc.
+
 **`situ-edit` and `situ-edit-tui`** open a capture and a schema and show the
 fields, which sounds like every template-driven hex editor and is not one.
 010 Editor, Kaitai's IDE and Wireshark all do "open bytes, open a

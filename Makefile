@@ -42,6 +42,8 @@ VERSION		:= $(shell cat VERSION)
 RUNTIME_DIR	:= $(CURDIR)/runtime/c
 RUNTIME_INC	:= $(RUNTIME_DIR)
 RUNTIME_LIB	:= $(BUILD_DIR)/runtime/libsitu.a
+# The embedded walker as a library a program links (26.1227).
+WALK_LIB	:= $(BUILD_DIR)/walker/libsitu-walk.a
 
 # GNU make supplies built-in defaults for CC, AR and LD, so `?=` never fires
 # for them and an unconditional export would clobber each sub-project's own
@@ -64,7 +66,7 @@ export RUNTIME_INC RUNTIME_LIB
 	fuzz fuzz-generated fuzz-cpp fuzz-walker fuzz-walker-differ \
 	fuzz-walker-c-differ fuzz-python \
 	fuzz-rust test-codec-san \
-	veryclean distclean style style-source style-tool style-docs hooks walk-c gui gui-example install-gui screenshots FORCE \
+	veryclean distclean style style-source style-tool style-docs hooks walk-c walk-lib gui gui-example install-gui screenshots FORCE \
 	cross cross-test install uninstall clean deb-clean help deb deb-check
 
 all: runtime
@@ -82,6 +84,7 @@ help:
 	@echo '  hooks      install the commit-message hook from tool/hooks/'
 	@echo '  walk       the walker over an image: bin/situ-walk'
 	@echo '  walk-c     build the embedded walker: situ-walk-c (0035)'
+	@echo '  walk-lib   the embedded walker as libsitu-walk.a, for a program to link'
 	@echo '  edit       read a message: bin/situ-edit, -tui (0034)'
 	@echo '  gui        build the Qt window: situ-edit-gui, --tui with qtty (0034)'
 	@echo '  gui-example  open the window on an NTP reply (GUI_FLAGS=--tui on a terminal)'
@@ -428,6 +431,20 @@ $(BUILD_DIR)/situ-walk-c: walker/c/situ_walk.c walker/c/main.c walker/c/situ_wal
 		walker/c/situ_walk.c walker/c/main.c \
 		$(REQUIRED_LDFLAGS) $(LDFLAGS) -o $@
 
+# The same walker as a library, for a program that reads a format it learns
+# at run time -- a store created with its record layout -- through a packed
+# image rather than generated code (26.1227). Installed beside libsitu.a, and
+# its two source files under share/situc/walker/c for a tree that vendors
+# rather than links, as the embedded builds do.
+walk-lib: $(WALK_LIB)
+
+$(WALK_LIB): walker/c/situ_walk.c walker/c/situ_walk.h
+	@mkdir -p '$(@D)'
+	$(CC) $(REQUIRED_CFLAGS) $(CPPFLAGS) $(CFLAGS) -Iwalker/c \
+		-c walker/c/situ_walk.c -o '$(@D)/situ_walk.o'
+	rm -f '$@'
+	$(CROSS_COMPILE)ar rcs '$@' '$(@D)/situ_walk.o'
+
 test-c: runtime
 	@$(MAKE) --no-print-directory -C test/generated BUILD_DIR='$(BUILD_DIR)/tests' test
 
@@ -499,7 +516,7 @@ cross-test:
 # made `make install` work only where a previous build had already left one
 # there. From a clean tree it stopped with "No rule to make target", which is
 # the first command a packager runs.
-install: runtime
+install: runtime walk-lib
 	install -d '$(DESTDIR)$(PREFIX)/lib/situc'
 	find situc -name '*.py' -exec install -Dm644 '{}' '$(DESTDIR)$(PREFIX)/lib/{}' \;
 	@# The schemas, laid out exactly as they are here. `import std "..."`
@@ -552,6 +569,10 @@ install: runtime
 	install -Dm755 bin/situ-edit-tui '$(DESTDIR)$(PREFIX)/bin/situ-edit-tui'
 	install -Dm644 runtime/c/situ.h '$(DESTDIR)$(PREFIX)/include/situ.h'
 	install -Dm644 '$(RUNTIME_LIB)' '$(DESTDIR)$(PREFIX)/lib/libsitu.a'
+	install -Dm644 walker/c/situ_walk.h '$(DESTDIR)$(PREFIX)/include/situ_walk.h'
+	install -Dm644 '$(WALK_LIB)' '$(DESTDIR)$(PREFIX)/lib/libsitu-walk.a'
+	install -Dm644 walker/c/situ_walk.c '$(DESTDIR)$(PREFIX)/share/situc/walker/c/situ_walk.c'
+	install -Dm644 walker/c/situ_walk.h '$(DESTDIR)$(PREFIX)/share/situc/walker/c/situ_walk.h'
 	@# The manual page ships from here rather than from debhelper, so that a
 	@# source install gets `man situc` too. It was previously installed only
 	@# by the deb, which left the one complete command reference reachable
@@ -585,6 +606,8 @@ uninstall:
 	rm -f '$(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/situ-edit-gui.svg'
 	rm -f '$(DESTDIR)$(PREFIX)/include/situ.h'
 	rm -f '$(DESTDIR)$(PREFIX)/lib/libsitu.a'
+	rm -f '$(DESTDIR)$(PREFIX)/include/situ_walk.h'
+	rm -f '$(DESTDIR)$(PREFIX)/lib/libsitu-walk.a'
 	rm -f '$(DESTDIR)$(PREFIX)/share/man/man1/situc.1'
 	rm -f '$(DESTDIR)$(PREFIX)/share/man/man1/situ-edit.1'
 	rm -f '$(DESTDIR)$(PREFIX)/share/man/man1/situ-edit-tui.1'

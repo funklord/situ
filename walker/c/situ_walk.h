@@ -271,6 +271,12 @@ typedef struct {
 	 * none. */
 	const uint8_t *strings;
 	uint32_t       strings_len;
+	/* The `--metadata` tail's names (section tag 12): one string offset
+	 * per struct, then one per placement, its dotted path. NULL where the
+	 * image was packed without them, as a device's usually is. */
+	const uint8_t *names;
+	uint32_t       name_count;
+	uint32_t       name_stride;
 	const uint8_t *registry;
 	uint32_t       registry_count;
 	uint32_t       registry_stride;
@@ -882,6 +888,25 @@ typedef situ_walk_err (*situ_walk_load)(void *ctx, situ_walk_ask what,
 situ_walk_err situ_walk_eval(const situ_walk_image *image, uint32_t at,
                                  situ_walk_load load, void *ctx,
                                  int64_t remaining, int64_t *out);
+
+/* A struct, and a member, by name (26.1227): what a program embedding the
+ * walker asks first, holding a schema it learned at run time -- a store
+ * created with its record layout -- rather than the generated C's names.
+ *
+ * `name` is a struct's name; `path` a placement's dotted path as the schema
+ * spells it, `struct.member` or an arm's `struct.variant.arm`. Neither is
+ * NUL-terminated: `len` bytes are compared, exactly.
+ *
+ * SITU_WALK_UNSUPPORTED where the image carries no names -- packed without
+ * `--metadata`, which a device that walks by index omits to save the bytes
+ * -- and SITU_WALK_CONSTRAINT where it does and none matches. MALFORMED
+ * where a name's offset leaves the string pool. */
+situ_walk_err situ_walk_struct_find(const situ_walk_image *image,
+                                    const char *name, uint32_t len,
+                                    uint32_t *shape);
+situ_walk_err situ_walk_placement_find(const situ_walk_image *image,
+                                       const char *path, uint32_t len,
+                                       uint32_t *index);
 
 #ifdef __cplusplus
 }

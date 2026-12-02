@@ -1,2 +1,4 @@
 usr/include/situ.h
 usr/lib/libsitu.a
+usr/include/situ_walk.h
+usr/lib/libsitu-walk.a

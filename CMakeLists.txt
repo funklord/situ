@@ -43,6 +43,19 @@ install(DIRECTORY situc DESTINATION lib FILES_MATCHING PATTERN "*.py")
 install(PROGRAMS bin/situ-walk DESTINATION bin)
 install(DIRECTORY walker DESTINATION lib FILES_MATCHING PATTERN "*.py")
 
+# The C walker, for a program that learns a schema at run time (26.1227): a
+# header and a static library, and the two sources for a consumer that
+# vendors them instead, as `make walk-lib install` puts them.
+add_library(situ-walk STATIC walker/c/situ_walk.c)
+set_target_properties(situ-walk PROPERTIES
+	C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_compile_options(situ-walk PRIVATE
+	-Wall -Wextra -Werror -Wconversion -Wsign-conversion)
+install(TARGETS situ-walk ARCHIVE DESTINATION lib)
+install(FILES walker/c/situ_walk.h DESTINATION include)
+install(FILES walker/c/situ_walk.c walker/c/situ_walk.h
+	DESTINATION share/situc/walker/c)
+
 # The editor and its frontends (decision 0034). Python and stdlib only; the
 # Qt one is not here, and when it is it takes its own package because it is
 # the one thing with a third-party dependency.

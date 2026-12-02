@@ -176,6 +176,12 @@ def test_every_installed_path_belongs_to_exactly_one_package() -> None:
 		"/share/situc/std", "/bin/situc",
 		"/share/situc/example", "/share/situc/example/designed.txt",
 		"/include/situ.h", "/lib/libsitu.a",
+		# The embedded walker (26.1227): a header and library beside the
+		# runtime's, in libsitu-dev, and its sources under share/situc for
+		# a tree that vendors, which situc's `usr/share/situc` claims.
+		"/include/situ_walk.h", "/lib/libsitu-walk.a",
+		"/share/situc/walker/c/situ_walk.c",
+		"/share/situc/walker/c/situ_walk.h",
 		"/share/man/man1", "/share/man/man1/situc.1",
 		"/bin/situ-walk",
 		"/bin/situ-edit", "/bin/situ-edit-tui",

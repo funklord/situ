@@ -10138,6 +10138,36 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1227 The C walker, packaged to embed
+
+The holder, 2026-12-02: "package the C walker for embedding", for
+fuzznet's stores, whose blobs a schema describes when the store is created
+at run time -- a format no generated code was built for, which is 0026's
+case. The C walker (0035) read and validated by index only; a program
+holding a schema it learned at run time has names.
+
+So the walker reads the image's `--metadata` names (section tag 12) and
+answers `situ_walk_struct_find` and `situ_walk_placement_find` by exact
+name -- a struct's, or a placement's dotted path. An image without names
+answers UNSUPPORTED, a device's usually being packed without them; an
+unknown name, a prefix included, CONSTRAINT. `make walk-lib` builds
+`libsitu-walk.a`, and `make install` puts it and `situ_walk.h` beside
+`libsitu.a` and `situ.h` (in `libsitu-dev`), with the two sources under
+`share/situc/walker/c` for a tree that vendors, as fuzznet's embedded builds
+do. Still no allocation and nothing from libc.
+
+Held by `test_an_embedded_walker_finds_by_name`: every struct and placement
+name of every corpus schema found at the index the Python walker reads it
+at (73 schemas; two declare no struct), the two refusals told apart, and a
+program built outside the tree against what `make install` staged -- linked
+to the library and again from the vendored sources -- validating Matroska's
+vectors and a cut stream by struct name as the Python walker does. An
+off-by-one in the found index fails all three.
+
+What a store would ask next and this does not give: reading a member by name
+in one call (find, then `situ_walk_read` by index, is two), and writing --
+the walker reads.
+
 ### 26.1226 A streamed Matroska cluster is walked once
 
 A Matroska file written by a muxer that cannot seek back has clusters
