@@ -25,6 +25,7 @@ import ast as pyast
 import re
 import textwrap
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
 from situc import ast
@@ -157,6 +158,12 @@ from situc.traverse import (arm_remaining_strides,
 from situc.types import ScalarType, lookup, pinned_shown
 from situc.unparse import expr_to_source as unparse_expr
 from situc import __version__
+
+if TYPE_CHECKING:
+	from situc.codegen.python.one_pass import _Fast
+
+	#: `_flat_derive`'s: the order and each struct derived.
+	_FlatSet = tuple[list[str], dict[str, _Fast]]
 
 
 
@@ -8556,6 +8563,17 @@ class Emitter:
 			return body
 		from situc.codegen.python.one_pass import OnePass, _class
 		lines = "\n".join(body).split("\n")
+		# The flat set first, so a cycle's leaf arm can be checked by its
+		# leaf's fast check (C's 26.1228); inserted after the cycles'.
+		flat = self._flat_derive(lines)
+		leaves: set[str] = set()
+		for leaf, made in flat[1].items():
+			text = "\n".join(made.methods)
+			if made.worth or any(
+					called != leaf and re.search(
+						rf"\b{called}\([^\n]*\)\._check_fast\(", text)
+					for called in flat[1]):
+				leaves.add(leaf)
 		done: set[str] = set()
 		for name in sorted(self.resolved.structs):
 			struct = self.resolved.structs[name]
@@ -8566,7 +8584,9 @@ class Emitter:
 			if not all(self._probes_once(self.resolved.structs[peer])
 			           for peer in cycle):
 				continue
-			derived = OnePass(self, lines).derive(list(cycle))
+			deriving = OnePass(self, lines)
+			deriving.leaves = leaves
+			derived = deriving.derive(list(cycle))
 			if derived is None or not all(
 					self._tries_fast(lines, self.resolved.structs[peer],
 					                 apply=False) for peer in derived):
@@ -8579,9 +8599,9 @@ class Emitter:
 				while end > found[0] and not lines[end - 1].strip():
 					end -= 1
 				lines[end:end] = built.methods
-		return self._flat_pass(lines)
+		return self._flat_pass(lines, flat)
 
-	def _flat_pass(self, lines: list[str]) -> list[str]:
+	def _flat_derive(self, lines: list[str]) -> _FlatSet:
 		"""C's one-pass check for a struct nothing recurses through
 		(26.1206), in Python (26.1208): derived children first, each
 		struct's walk calling its children's fast checks, and `validate`
@@ -8658,6 +8678,12 @@ class Emitter:
 				derived[name] = one_pass._struct(structs[name])
 			except Refused as why:
 				self.flat_refused[name] = str(why)
+		return order, derived
+
+	def _flat_pass(self, lines: list[str], flat: _FlatSet) -> list[str]:
+		"""The flat set `_flat_derive` derived, put into its classes."""
+		from situc.codegen.python.one_pass import _class
+		order, derived = flat
 		for name in order:
 			if name not in derived:
 				continue

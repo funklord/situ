@@ -10170,8 +10170,11 @@ object by 0.3%.
 C++ and Rust followed, each with the same rule over its own flat set:
 CBOR's strings 1.59 times fewer instructions in C++ and 1.37 in Rust, an
 indefinite one 2.17 and 1.70, arrays and maps holding strings 1.12 to 1.35;
-every other vector of the three schemas the same. Python's flat set keeps
-its own rule for what a leaf is worth (26.1213), and is not changed here.
+every other vector of the three schemas the same. Python too, where its
+flat set has the leaf at all (26.1213 keeps out a leaf whose fast check
+costs more than measuring it): CBOR's strings 1.28 to 2.18 times faster by
+the clock, the rest within the clock's noise and the code of JSON and sexpr
+unchanged.
 
 ### 26.1227 The C walker, packaged to embed
 

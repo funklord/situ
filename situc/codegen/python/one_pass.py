@@ -131,6 +131,9 @@ class OnePass:
 		self.offsets: list[str] = []
 		#: Arms outside the set the walk validated where it measured them.
 		self.leaf_checked: set[str] = set()
+		#: Structs of the flat set a cycle's leaf arm may be checked by:
+		#: C's 26.1228.
+		self.leaves: set[str] = set()
 		#: Each held offset as the checks spell it inline, latest first:
 		#: a later member's chain holds an earlier one's.
 		self.spelled: list[tuple[str, str]] = []
@@ -534,6 +537,20 @@ class OnePass:
 		                          length)
 		if found != 1:
 			return length
+		if not self.flat and held.name in self.leaves:
+			# The leaf's own one-pass check, narrowed, as a run's element
+			# is: C's 26.1228. Its span, or -1 where it refuses.
+			view = f"{held.name}(self._msg, self._at + at, self._len - at)"
+			built.methods.extend([
+				"",
+				f"\tdef {helper}(self, at: int, chose: _situ_list[int],"
+				" depth: int) -> int:",
+				f"\t\tchose[0] = {index}",
+				f"\t\treturn {self._call(held.name, view, '0')}",
+			])
+			chosen[name][armed] = index
+			self.leaf_checked.add(armed)
+			return replaced
 		built.methods.extend([
 			"",
 			f"\tdef {helper}(self, at: int, chose: _situ_list[int],"
