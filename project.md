@@ -10138,6 +10138,27 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1229 Generated code no longer depends on the process's hash seed
+
+Found by 26.1228's old-against-new diff, where `dnsname` and `wasm` moved
+under a change that could not reach them: `situc build` wrote `dnsname` in
+C++ and Python, and `wasm` in Python, differently from one run to the next.
+The one-pass walks (26.1196 on) lift the methods their checks still call by
+iterating a `set` of the names a regular expression found, and a set of
+strings iterates in the order of Python's string hashing, which is salted
+per process. Nothing was wrong in any one output -- the same methods, in
+another order -- but a consumer committing or vendoring generated code saw a
+diff with nothing changed, and a build keyed on its bytes rebuilt for
+nothing.
+
+Every loop over a set in the four one-pass modules and the one in C's
+emitter is sorted now; the rest only rewrote text, where the order cannot
+show, and are sorted so that none needs that argument. The map, the wire
+signature and a packed image were already the same under every seed.
+`test_generated_code_is_the_same_every_run` generates the corpus in all
+four targets under two seeds and compares the trees; with C++'s lift
+unsorted it names `cpp/dnsname/dnsname.hpp`.
+
 ### 26.1228 A CBOR string arm is checked in the walk that measures it
 
 /go run 42 counted C's instructions per byte over every corpus vector:

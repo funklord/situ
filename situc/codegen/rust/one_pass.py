@@ -350,13 +350,13 @@ class OnePass:
 			raise Refused(f"{member.path} carries the depth")
 		# Measured from a base it is handed where the view has that form;
 		# where not, the member finds its base itself (C's `_plain`).
-		for found in set(re.findall(r"\bself\.(\w+)_from\(at\)", length)):
+		for found in sorted(set(re.findall(r"\bself\.(\w+)_from\(at\)", length))):
 			if _method(self.lines, self.pascal[struct.name],
 			           f"{found}_from") is None:
 				length = length.replace(f"self.{found}_from(at)",
 				                        f"self.{found}()")
 		# A measure the view declined to emit is no length (26.1208).
-		for called in set(re.findall(r"\bself\.([a-z]\w*)\(", length)):
+		for called in sorted(set(re.findall(r"\bself\.([a-z]\w*)\(", length))):
 			if _method(self.lines, self.pascal[struct.name], called) is None:
 				raise Refused(f"{member.path} is measured by {called},"
 				              " which is not emitted")
@@ -646,7 +646,7 @@ class OnePass:
 		"""A method the checks still call the slow way, rewritten as C's
 		`_lift` (26.1206) does, what it reads passed in."""
 		owner = self.pascal[struct.name]
-		for called in set(re.findall(r"\bself\.([a-z]\w*)\(\)", line)):
+		for called in sorted(set(re.findall(r"\bself\.([a-z]\w*)\(\)", line))):
 			if called.endswith(("_fast", "_lifted")):
 				continue
 			text = self._declared(owner, called)

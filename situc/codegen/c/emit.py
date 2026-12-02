@@ -6659,7 +6659,7 @@ class Emitter:
 			# it asks about.
 			value = ident(self.prefix, struct.name,
 			              c_name(self._local(struct, member)), "value")
-			for one in {*self._measures.get(member.path, ()), value}:
+			for one in sorted({*self._measures.get(member.path, ()), value}):
 				text = re.sub(rf"\b{one}\({held}\b",
 				              f"{one}_from({held}, {marks}[{index}]", text)
 			# A count reads its field where it sits rather than through the

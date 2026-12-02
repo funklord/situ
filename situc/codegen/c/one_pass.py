@@ -425,8 +425,8 @@ class OnePass:
 		# Measured from a base it is handed where the header has such a
 		# form; where it has none the member finds its base itself, which
 		# costs a walk of this struct's bytes and nothing below them.
-		for found in set(re.findall(r"\b(\w+_extent)_from\(view, at\)",
-		                            length)):
+		for found in sorted(set(re.findall(r"\b(\w+_extent)_from\(view, at\)",
+		                                   length))):
 			if f"{found}_from" not in self.header:
 				length = length.replace(f"{found}_from(view, at)",
 				                        f"{found}(view)")
@@ -531,8 +531,8 @@ class OnePass:
 		# such form: the arm finds the base itself, which costs nothing while
 		# nothing in front of the variant recurses -- and `_unread` refuses
 		# the call where something does.
-		for found in set(re.findall(r"\b(\w+_extent)_from\(view, at\)",
-		                            length)):
+		for found in sorted(set(re.findall(r"\b(\w+_extent)_from\(view, at\)",
+		                                   length))):
 			if f"{found}_from" not in self.header:
 				length = length.replace(f"{found}_from(view, at)",
 				                        f"{found}(view)")

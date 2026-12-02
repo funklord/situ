@@ -421,7 +421,7 @@ class OnePass:
 		# Measured from a base it is handed where the class has that form;
 		# where not, the member finds its base itself, a walk of this
 		# struct's bytes (C's `_plain`).
-		for found in set(re.findall(r"\bself\.(\w+)_from\(at\)", length)):
+		for found in sorted(set(re.findall(r"\bself\.(\w+)_from\(at\)", length))):
 			if _method(self.lines, struct.name, f"{found}_from") is None:
 				length = length.replace(f"self.{found}_from(at)",
 				                        f"self.{found}")
@@ -430,7 +430,7 @@ class OnePass:
 		# A measure the class declined to emit -- a run of elements no one
 		# can measure has no `_span` -- is no length: the suite's
 		# unmeasurable `name` raised AttributeError here (26.1208).
-		for called in set(re.findall(r"\bself\.([a-z]\w*)", length)):
+		for called in sorted(set(re.findall(r"\bself\.([a-z]\w*)", length))):
 			if _method(self.lines, struct.name, called) is None:
 				raise Refused(f"{member.path} is measured by {called},"
 				              " which is not emitted")
@@ -512,8 +512,8 @@ class OnePass:
 		# An arm measured from a base it is handed, where the class has no
 		# such form: it finds the base itself, at no cost while nothing in
 		# front of the variant recurses -- `_unread` refuses it otherwise.
-		for found in set(re.findall(r"\bself\.(\w+_extent)_from\(at\)",
-		                            length)):
+		for found in sorted(set(re.findall(r"\bself\.(\w+_extent)_from\(at\)",
+		                                   length))):
 			if _method(self.lines, struct.name, f"{found}_from") is None:
 				length = length.replace(f"self.{found}_from(at)",
 				                        f"self.{found}")
@@ -791,7 +791,7 @@ class OnePass:
 		"""A property the checks still read the slow way, rewritten to read
 		what the walk found: C's `_lift` (26.1206). A resource's `rtype`
 		asks `_walked()`, a walk of its owner name, every time."""
-		for found in set(re.findall(r"\bself\.([a-z]\w*)\b(?![\w(])", line)):
+		for found in sorted(set(re.findall(r"\bself\.([a-z]\w*)\b(?![\w(])", line))):
 			body = _property(self.lines, struct.name, found)
 			if body is None:
 				continue

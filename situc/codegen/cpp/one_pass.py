@@ -409,8 +409,8 @@ class OnePass:
 			raise Refused(f"{member.path} carries the depth")
 		# A measure the class declined to emit is no length (Python's
 		# 26.1208 finding, the same shape here).
-		for called in set(re.findall(r"(?<![\w.>:])(?:this->)?(\w+_(?:extent|span)"
-		                             r"(?:_from)?)\(", length)):
+		for called in sorted(set(re.findall(r"(?<![\w.>:])(?:this->)?(\w+_(?:extent|span)"
+		                                    r"(?:_from)?)\(", length))):
 			if _method(self.lines, c_name(struct.name), called) is None:
 				raise Refused(f"{member.path} is measured by {called},"
 				              " which is not emitted")
@@ -750,8 +750,8 @@ class OnePass:
 		name, an arm's view -- rewritten as C's `_lift` (26.1206) does:
 		its body with the same replacements, and what it reads passed in."""
 		owner = c_name(struct.name)
-		for found in set(re.findall(
-				r"(?<![\w.>:])(?:this->)?([a-z]\w*)\((\w*)\)", line)):
+		for found in sorted(set(re.findall(
+				r"(?<![\w.>:])(?:this->)?([a-z]\w*)\((\w*)\)", line))):
 			called, argument = found
 			if called.endswith(("_fast", "_lifted")):
 				continue
