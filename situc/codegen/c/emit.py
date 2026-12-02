@@ -8043,6 +8043,14 @@ class Emitter:
 					"\t\t\tcursor->n  = index + 1u;",
 					yields,
 				])
+			elif re.fullmatch(r"\tif \(index >= .+\) \{", line) \
+					and not any("cursor->total" in one for one in lines):
+				# The count once per pass, on the cursor (26.1224).
+				counted = line.removeprefix("\tif (index >= ") \
+					.removesuffix(") {")
+				lines.extend(["\tif (index == 0u) {",
+				              f"\t\tcursor->total = {counted};", "\t}",
+				              "\tif (index >= cursor->total) {"])
 			else:
 				lines.append(line)
 		return [

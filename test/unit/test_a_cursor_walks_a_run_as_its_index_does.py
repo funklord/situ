@@ -266,7 +266,7 @@ def _tally(stdout: str, path: str, tested: int) -> None:
 	assert multi > 0, f"{path}: no walk reached a second element"
 
 
-C_CALL = """	{ situ_cursor_t c = {0u, 0u}; situ_view_t a, b; uint32_t got = 0u;
+C_CALL = """	{ situ_cursor_t c = {0}; situ_view_t a, b; uint32_t got = 0u;
 	  walks++;
 	  for (uint32_t i = 0u; i < len + 2u; i++) {
 		situ_err_t ea = %(f)s_at(view, i, &a);
@@ -282,7 +282,7 @@ C_CALL = """	{ situ_cursor_t c = {0u, 0u}; situ_view_t a, b; uint32_t got = 0u;
 """
 
 #: The same for a run of varints, whose element is a value.
-C_VALUE_CALL = """	{ situ_cursor_t c = {0u, 0u}; %(t)s a = 0, b = 0; uint32_t got = 0u;
+C_VALUE_CALL = """	{ situ_cursor_t c = {0}; %(t)s a = 0, b = 0; uint32_t got = 0u;
 	  walks++;
 	  for (uint32_t i = 0u; i < len + 2u; i++) {
 		situ_err_t ea = %(f)s_at(view, i, &a);

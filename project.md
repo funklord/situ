@@ -688,17 +688,6 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 **Open, and what each waits for**:
 
-- **A cursor field for a counted run's count, in C, C++ and Rust**
-  (26.1221, 2026-12-02; the holder's -- a runtime type consumers build).
-  A counted run's `_next` asks the count on every call, and a count
-  behind another run walks it: a pass over bitcoin's outputs is
-  outputs times inputs (C: 100 outputs 550,561 instructions, 25 outputs
-  40,186). Python's `Cursor` caches it now. The fix elsewhere is a third
-  field, `total`, read on the first call -- source-compatible for a
-  zero-initialised `situ_cursor_t c = {0}` and for `Cursor::default()`,
-  not for a C struct filled field by field or a Rust struct literal.
-  Best guess: add it, with consumers told to zero-initialise.
-
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
   nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
@@ -10143,6 +10132,27 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1224 Every cursor keeps a counted run's count
+
+The holder's word, 2026-12-02, on 26.1221's open question: add the field.
+C's `situ_cursor_t` (and C++'s, an alias of it) and Rust's `Cursor` gain
+`total`, which a counted run's `_next` fills on a pass's first call and
+compares against after, as Python's `Cursor` already did. A count placed
+behind another run is found by walking that run, so asked on every call a
+pass over bitcoin's 100 outputs walked its 100 inputs a hundred times:
+550,561 instructions in C, where 25 outputs cost 40,186. Now 25,662 and
+6,461 -- linear.
+
+A zeroed cursor (`situ_cursor_t c = {0};`, `Cursor::default()`) is what
+every consumer starts from and keeps working; a C cursor filled field by
+field must zero `total` too, and a Rust struct literal must name it. The
+runtime's comment says so. fuzznet's `wire/json_walk.c` writes
+`situ_cursor_t cursor = { 0u, 0u };`, which still zeroes `total` but now
+draws `-Wmissing-field-initializers` from `-Wextra` in GCC and Clang;
+told, with `{0}` as the fix, since the file is theirs. `test_every_cursor_keeps_a_count_behind_a_run`
+holds the three backends' shape; `test_a_cursor_walks_a_run_as_its_index_does`
+that each `_next` still answers as `_at` does.
+
 ### 26.1223 C validates an arm outside the set where its walk measures it
 
 The CBOR chain: an item's byte-string arm is `any_bytes`, no struct of
@@ -10209,8 +10219,8 @@ The pass over 100 outputs takes 0.64 ms.
 
 C's `situ_cursor_t`, C++'s cursor and Rust's `Cursor` have two fields each,
 and consumers build them -- `= {0}`, a struct literal -- so a third is a
-change to an interface fuzznet and raidcfgd hold. Open, the holder's: see
-the register.
+change to an interface fuzznet and raidcfgd hold. Settled by the holder
+the same day: added (26.1224).
 
 ### 26.1220 An extent guards every byte its lengths read
 

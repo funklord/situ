@@ -190,3 +190,26 @@ def test_a_python_cursor_reads_a_count_behind_a_run_once(tmp_path: Path) -> None
 	finally:
 		module.item._extent = before
 	assert cost[100] <= 6 * cost[20], f"{cost[20]} measures became {cost[100]}"
+
+
+def test_every_cursor_keeps_a_count_behind_a_run() -> None:
+	"""C, C++ and Rust read the count on a pass's first call and keep it on
+	the cursor, as Python does (26.1224): asked per call, it walked the
+	inputs once per output."""
+	from situc.codegen.cpp import emit as cpp_emit
+	from situc.codegen.rust import emit as rust_emit
+	parsed   = parse_text(BEHIND)
+	resolved = resolve(parsed, solve(parsed))
+	header = c_emit.generate(parsed, resolved, "behind").header
+	start = header.index("situ_tx_outs_next(situ_view_t view")
+	body = header[start:header.index("\n}\n", start)]
+	assert "\t\tcursor->total = situ_tx_outs_count(view);" in body
+	assert "if (index >= cursor->total) {" in body
+	assert "situ_tx_outs_count(view)" not in body.replace(
+		"cursor->total = situ_tx_outs_count(view);", "")
+	cpp = "\n".join(cpp_emit.generate(parsed, resolved, "behind")
+	                .files().values())
+	assert "cursor.total = outs_count();" in cpp
+	rust = "\n".join(rust_emit.generate(parsed, resolved, "behind")
+	                 .files().values())
+	assert "cursor.total = self.outs_count();" in rust

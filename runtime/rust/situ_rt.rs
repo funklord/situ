@@ -128,11 +128,14 @@ pub enum Framing {
 ///
 /// `at` is where the element `_next` last handed out begins, and `n` how
 /// many it has handed out; the next call reads that element again to ask
-/// whether it ended the run, so the walk is the run's own.
+/// whether it ended the run, so the walk is the run's own. `total` is a
+/// counted run's count, read on the first call and kept, since a count
+/// behind another run is found by walking that run (26.1224).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Cursor {
 	pub at: usize,
 	pub n: usize,
+	pub total: usize,
 }
 
 /// The obligations outstanding over a buffer: tags that no longer match the

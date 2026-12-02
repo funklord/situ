@@ -185,10 +185,17 @@ typedef struct situ_view {
  * many it has handed out. The next call reads that element again to ask
  * whether it ended the run -- a `while` run's condition is a question
  * about the element just read -- so the cursor need not remember the
- * answer, and the walk is the run's own, the one `_at` takes. */
+ * answer, and the walk is the run's own, the one `_at` takes.
+ *
+ * `total` is a counted run's count, read on the first call and kept: the
+ * count is a field, and one placed behind another run is found by walking
+ * that run, so asked on every call a pass over bitcoin's outputs walked
+ * its inputs once per output (26.1224). Zeroing the cursor is still all a
+ * caller does; one filled field by field must zero `total` too. */
 typedef struct situ_cursor {
 	uint32_t at;
 	uint32_t n;
+	uint32_t total;
 } situ_cursor_t;
 
 /* One run of bytes a scattered transform runs over (13.2b).
