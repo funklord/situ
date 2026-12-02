@@ -148,3 +148,45 @@ def test_a_count_behind_a_run_is_read_once_per_walk(tmp_path: Path) -> None:
 	body = header[start:header.index("\n}\n", start)]
 	assert "const uint32_t total = situ_tx_outs_count(view);" in body
 	assert "while (n < total && at < view.limit) {" in body
+
+
+def test_a_python_cursor_reads_a_count_behind_a_run_once(tmp_path: Path) -> None:
+	"""A counted run's `_next` asked its count on every call, and
+	bitcoin's outputs' count stands behind the inputs: a pass over 100
+	outputs walked the inputs 100 times (26.1221). The cursor keeps it."""
+	parsed = parse_text(BEHIND)
+	text   = python_emit.generate(parsed, resolve(parsed, solve(parsed)),
+	                              "behind_cursor").module
+	path   = tmp_path / "behind_cursor.py"
+	path.write_text(text, encoding="utf-8")
+	spec = importlib.util.spec_from_file_location("behind_cursor", path)
+	assert spec is not None and spec.loader is not None
+	module = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(module)
+	runtime = sys.modules[module.View.__module__]
+	before = module.item._extent
+	asked = [0]
+
+	def counted(self: object) -> int:
+		asked[0] += 1
+		return int(before.fget(self))
+	module.item._extent = property(counted)
+	cost: dict[int, int] = {}
+	try:
+		for each in (20, 100):
+			data = bytearray([each, *b"\x01\x09" * each, each,
+			                  *b"\x01\x09" * each, 7])
+			view = module.tx(module.Message(data), 0, len(data))
+			cursor, seen = runtime.Cursor(), 0
+			asked[0] = 0
+			while True:
+				try:
+					view.outs_next(cursor)
+				except IndexError:
+					break
+				seen += 1
+			assert seen == each
+			cost[each] = asked[0]
+	finally:
+		module.item._extent = before
+	assert cost[100] <= 6 * cost[20], f"{cost[20]} measures became {cost[100]}"

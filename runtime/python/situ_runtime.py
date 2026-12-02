@@ -259,15 +259,18 @@ class Cursor:
 
 	`at` is where the element `_next` last handed out begins and `n` how
 	many it has handed out. `starts` is the run's own walk, taken once on
-	the first call, where the run is one this backend walks in a pass.
+	the first call, where the run is one this backend walks in a pass;
+	`total` is a counted run's count, read once on the first call, since
+	reading it may walk another run (26.1221).
 	"""
 
-	__slots__ = ("at", "n", "starts")
+	__slots__ = ("at", "n", "starts", "total")
 
 	def __init__(self) -> None:
 		self.at = 0
 		self.n  = 0
 		self.starts: list[int] | None = None
+		self.total: int | None = None
 
 
 class View:

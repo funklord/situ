@@ -688,6 +688,17 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 **Open, and what each waits for**:
 
+- **A cursor field for a counted run's count, in C, C++ and Rust**
+  (26.1221, 2026-12-02; the holder's -- a runtime type consumers build).
+  A counted run's `_next` asks the count on every call, and a count
+  behind another run walks it: a pass over bitcoin's outputs is
+  outputs times inputs (C: 100 outputs 550,561 instructions, 25 outputs
+  40,186). Python's `Cursor` caches it now. The fix elsewhere is a third
+  field, `total`, read on the first call -- source-compatible for a
+  zero-initialised `situ_cursor_t c = {0}` and for `Cursor::default()`,
+  not for a C struct filled field by field or a Rust struct literal.
+  Best guess: add it, with consumers told to zero-initialise.
+
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
   nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
@@ -10132,6 +10143,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1221 A Python cursor reads a counted run's count once
+
+26.1218's shape in the cursor. A counted run's `_next`, derived from
+`_at` (0060), refuses an index past the count, and asked the count on
+every call -- in all four backends. A count placed behind another run is
+found by walking that run: a pass over bitcoin's 100 outputs walked its
+100 inputs a hundred times, 39 ms in Python and, in C, 550,561
+instructions where a quarter of the outputs cost 40,186.
+
+Python's `Cursor` already keeps what a pass learns once -- the run's walk
+of starts -- so it keeps the count too: `total`, read on the first call.
+The pass over 100 outputs takes 0.64 ms.
+
+C's `situ_cursor_t`, C++'s cursor and Rust's `Cursor` have two fields each,
+and consumers build them -- `= {0}`, a struct literal -- so a third is a
+change to an interface fuzznet and raidcfgd hold. Open, the holder's: see
+the register.
+
 ### 26.1220 An extent guards every byte its lengths read
 
 A walk hands an element's extent whatever is left of the frame, and the
@@ -10167,8 +10196,17 @@ WebSocket's stream join the sets.
 
 In instructions, old against new: Matroska's documents 1.32 to 2.11 times
 fewer in C, 1.94 to 2.17 in C++, 1.42 to 1.98 in Rust; wasm's module 1.39,
-1.24, 1.04; TLS's records 1.2 to 1.27, 1.10 to 1.17, 1.09 to 1.13; nothing
-more in any backend.
+1.24, 1.04; TLS's records 1.2 to 1.27, 1.10 to 1.17, 1.09 to 1.13; in C
+an MPEG-TS stream 2.05 and an HTTP/2 connection 1.25.
+
+The exception, measured over the whole corpus in C: an HTTP/2 frame or a
+TS packet checked on its own costs 24 to 36 instructions more (0.88 to
+0.97), though its check is unchanged. The stream's walk compiles each
+child's fast check, so the helpers those share gain callers and GCC at
+`-Os` emits them out of line -- the frame's payload views, `nonneg`. A
+check of the stream is what gains, and `-Os` is the size the project
+builds for; `--no-one-pass` leaves the fast checks out where a deployment
+checks single frames and would rather not pay.
 
 ### 26.1218 A run's count is read once per walk
 

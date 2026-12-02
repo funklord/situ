@@ -6892,6 +6892,17 @@ class Emitter:
 						"\t\t\t\tcursor.at = at",
 						"\t\t\t\tcursor.n  = index + 1",
 					])
+				elif re.fullmatch(r"\t\tif not 0 <= index < self\.\w+_count:",
+				                  line):
+					# The count once per pass, on the cursor: asked per call,
+					# bitcoin's outputs' count, behind the inputs, walked
+					# them for every output (26.1221).
+					counted = line.removeprefix(
+						"\t\tif not 0 <= index < ").removesuffix(":")
+					lines.extend([
+						"\t\tif index == 0 or cursor.total is None:",
+						f"\t\t\tcursor.total = {counted}",
+						"\t\tif not 0 <= index < cursor.total:"])
 				else:
 					lines.append(line)
 		else:
