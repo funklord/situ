@@ -10138,6 +10138,39 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1233 The C walker holds a frame's sizes while it validates it
+
+/go run 43 measured the two walkers at scale, the leftover of run 42's
+census. Both are linear -- the Python walker's scan copies a slice of the
+message, not the rest of it, and an array of 16,000 numbers took four times
+what 4,000 did -- but the C walker, which fuzznet embeds to validate blobs
+whose schema arrives at run time (26.1227), validated a 375 kB JSON array
+in 2.1 seconds. Each check asks its member's offset; an offset is the sum
+of the sizes in front of it; and `chain_bits_deep` held those sizes only
+for the length of one sum. So the next member's offset measured them all
+again, nested structs and their delimiter scans included: 35 struct
+measurements per array element.
+
+`validate_deep` now gives its frame a `walk_sizes` for the whole of the
+frame's validation -- the memo `struct_extent` and `chain_sum_held` already
+used, keyed by message, length and shape, so a nested frame's measurement
+misses it rather than reading it. 22 measurements per element, the array in
+1.5 seconds, and gzip 2.57, dnsname 2.47, pes 1.84 and rtp 1.77 times fewer
+instructions over their vectors; fixed-size structs skip it and are
+unchanged. Verdict and failed check agree with the old walker on all 246
+corpus vectors and 7,380 mutations of them.
+
+Tried and dropped: holding a variant's arm choice the same way, and giving
+every measured child a memo rather than only a self-recursive one -- no
+measurable gain either. Each element is still measured separately by the
+run's walk, its `while` test, its own validation and its value's, but a
+one-pass validation, as 26.1196 did for generated code, would not buy
+much: a throwaway build answering every repeated `struct_extent` from a
+cache was only 1.2 times faster again. The rest is the table walk itself
+-- decoding a placement row and binary-searching a side table at every
+question -- which is the price of reading the layout from an image rather
+than from compiled code.
+
 ### 26.1232 A delimited member's span is one scan
 
 HTTP followed JSON in /go run 42's census, and half of a request head's

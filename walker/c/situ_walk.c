@@ -7500,11 +7500,55 @@ static situ_walk_err indexed_elements_validate(const situ_walk_image *image,
 	return SITU_WALK_OK;
 }
 
+static situ_walk_err validate_frame(const situ_walk_image *image,
+                                    const uint8_t *message, uint32_t len,
+                                    uint32_t shape, uint32_t depth,
+                                    situ_walk_err *verdict,
+                                    situ_walk_why *why);
+
+/* A struct validated with its members' sizes held for the whole of it
+ * (26.1233). Each check asks its member's offset, an offset sums the sizes
+ * in front of it, and the sum held them only while it ran -- so every
+ * member measured all those before it again, nested structs and delimiter
+ * scans included: 35 struct measurements per element of a JSON array of
+ * numbers, 22 now. A fixed-size struct places every member by number and
+ * has nothing to hold. */
 static situ_walk_err validate_deep(const situ_walk_image *image,
                                    const uint8_t *message, uint32_t len,
                                    uint32_t shape, uint32_t depth,
                                    situ_walk_err *verdict,
                                    situ_walk_why *why)
+{
+	situ_walk_image bound;
+	walk_sizes      sizes;
+	uint32_t        count = 0u;
+
+	if (shape >= image->struct_count) {
+		return SITU_WALK_BOUNDS;
+	}
+	if (u32_at(image->structs + shape * image->struct_stride + 8)
+	                != SITU_WALK_NONE) {
+		return validate_frame(image, message, len, shape, depth, verdict,
+		                      why);
+	}
+	bound = *image;
+	sizes.message = message;
+	sizes.len     = len;
+	sizes.shape   = shape;
+	sizes.first   = 0u;
+	sizes.known   = 0u;
+	if (situ_walk_members(image, shape, &sizes.first, &count) != SITU_WALK_OK) {
+		sizes.message = NULL;
+	}
+	bound.sizes = &sizes;
+	return validate_frame(&bound, message, len, shape, depth, verdict, why);
+}
+
+static situ_walk_err validate_frame(const situ_walk_image *image,
+                                    const uint8_t *message, uint32_t len,
+                                    uint32_t shape, uint32_t depth,
+                                    situ_walk_err *verdict,
+                                    situ_walk_why *why)
 {
 	if (shape >= image->struct_count) {
 		return SITU_WALK_BOUNDS;
