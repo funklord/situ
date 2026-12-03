@@ -1218,6 +1218,34 @@ def test_the_tail_after_a_variant_is_asked_before_its_arm(
 		assert c_verdict(tmp_path, blob, data, shape, drive) == want, message
 
 
+@pytest.mark.skipif(COMPILER is None, reason="no C compiler")
+def test_the_tail_after_a_measured_variant_comes_after_its_arm(
+		tmp_path: Path) -> None:
+	"""26.1163's order is an unmeasurable variant's only. pcapng's `block`
+	selects an `enhanced_packet` every backend measures, so the four
+	validate the packet before asking `trailing_length` to fit: cut a byte
+	short with a nonzero pad in the packet, the message is CONSTRAINT
+	there, and both walkers, asking the tail first of every variant, said
+	BOUNDS (26.1236, found by `make fuzz-walker-c-differ`). With the pad
+	zeroed all six say BOUNDS, for the tail."""
+	from situc.cli import analyse
+	from situc.parser import parse
+
+	source, resolved, _ = analyse(ROOT / "example" / "pcapng" / "pcapng.situ")
+	blob  = pack(parse(source), resolved)[0]
+	named = load(pack(parse(source), resolved, metadata=True)[0])
+	shape = next(index for index in range(len(named.structs))
+	             if named.struct_name(index) == "block")
+	drive = _build_driver(tmp_path, blob, VERDICT)
+	head  = "060000002d000000" + "00" * 12 + "2d" + "00" * 10 + "b7" * 24 \
+	        + "00" * 10 + "02" + "00" * 7
+	for pad, want in (("080000", "2"), ("000000", "1")):
+		data = bytes.fromhex(head + pad + "000010")
+		assert len(data) == 79
+		assert python_verdict(blob, data, shape) == want, pad
+		assert c_verdict(tmp_path, blob, data, shape, drive) == want, pad
+
+
 _BITS_SCHEMA = """target buffer;
 endian big;
 bit_order BITORDER;

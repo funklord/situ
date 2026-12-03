@@ -6072,6 +6072,48 @@ static situ_walk_err run_elements_validate(const situ_walk_image *image,
  * Measured through the variant MEMBER rather than the arm, because an arm is
  * not in the struct's member chain -- asking for an arm's offset refuses.
  */
+/* Whether no backend measures this variant as one length: an arm holding a
+ * run of records with no closed-form length, or a struct with no extent of
+ * its own. Only for such a variant do the four hold what follows it to the
+ * frame before the arm's own checks (26.779, `_arm_tails`); asked of every
+ * variant here, pcapng's `block` cut a byte short with a nonzero pad in its
+ * packet was BOUNDS where the four say CONSTRAINT (26.1236).
+ * `report._variant_unmeasured`. */
+static int variant_unmeasured(const situ_walk_image *image, uint32_t index)
+{
+	uint32_t arms = 0u;
+
+	if (situ_walk_arms(image, index, &arms) != SITU_WALK_OK) {
+		return 0;
+	}
+	for (uint32_t which = 0u; which < arms; which++) {
+		situ_walk_arm       arm;
+		situ_walk_placement held;
+		const uint8_t      *element;
+
+		if (situ_walk_arm_at(image, index, which, &arm) != SITU_WALK_OK
+		    || arm.chosen == SITU_WALK_NONE
+		    || situ_walk_placement_at(image, arm.chosen, &held) != SITU_WALK_OK
+		    || (held.flags & SITU_WALK_SIZE_FIXED) != 0u
+		    || held.type_struct == SITU_WALK_NONE
+		    || held.type_struct >= image->struct_count) {
+			continue;
+		}
+		element = image->structs + held.type_struct * image->struct_stride;
+		if (held.array_count != SITU_WALK_NONE
+		    || held.size_code != SITU_WALK_NONE
+		    || held.repeat_code != SITU_WALK_NONE
+		    || delimiter_rules(image, arm.chosen) != NULL) {
+			if (u32_at(element + 8) == SITU_WALK_NONE) {
+				return 1;
+			}
+		} else if ((u32_at(element + 12) & STRUCT_MEASURABLE) == 0u) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
 /* How many bits the struct's own members after `index` take, where every
  * one is fixed-size: `traverse.fixed_tail_bytes`, which is what the four
  * hold to the frame after a variant (26.779). 0 where one is not. */
@@ -6260,11 +6302,13 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 	 * members after it held to the frame arm by arm (26.779) before that
 	 * arm is validated, so `edges.hands_on_arms` with `after` past the
 	 * frame is BOUNDS there, and was VERSION here from an error arm inside
-	 * the arm (26.1163). Runs keep their own order: elements first. */
+	 * the arm (26.1163). Runs keep their own order: elements first. Only
+	 * a variant they cannot measure (26.1236). */
 	if (arm_type != SITU_WALK_NONE && arm.size_code == SITU_WALK_NONE
 	    && arm.array_count == SITU_WALK_NONE
 	    && arm.repeat_code == SITU_WALK_NONE
-	    && delimiter_rules(image, chosen) == NULL) {
+	    && delimiter_rules(image, chosen) == NULL
+	    && variant_unmeasured(image, index)) {
 		uint64_t trailing = 0u;
 
 		if (fixed_tail_bits(image, shape, index, &trailing)

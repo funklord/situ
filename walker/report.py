@@ -1783,8 +1783,11 @@ def _validate_here(image: Image, view: View, struct_index: int,
 					# frame arm by arm (26.779) before a nested arm is
 					# validated, so `edges.hands_on_arms` with `after`
 					# past the frame is BOUNDS there, and was VERSION here
-					# from an error arm inside the arm (26.1163).
-					trailing = _fixed_tail_bits(image, view.struct, index)
+					# from an error arm inside the arm (26.1163). Only
+					# such a variant: one they measure has its arm
+					# validated first (26.1236).
+					trailing = _fixed_tail_bits(image, view.struct, index) \
+						if _variant_unmeasured(image, index) else None
 					if trailing is not None and \
 							(at + wide) * BITS_PER_BYTE + trailing \
 							> view.limit * BITS_PER_BYTE:
@@ -2472,6 +2475,35 @@ def _arm_constraints(image: Image, view: View, chosen: int) -> int:
 				and value not in image.enum_values.get(against, set()):
 			return ERR_CONSTRAINT
 	return OK
+
+
+def _variant_unmeasured(image: Image, index: int) -> bool:
+	"""Whether no backend measures this variant as one length.
+
+	The four hold what follows a variant to the frame arm by arm, before
+	the arm's own checks, only where they cannot measure the variant: where
+	an arm holds a run of records with no closed-form length, or a struct
+	with no extent of its own (26.779, `_arm_tails`). Where they can -- every
+	other variant in the corpus -- the arm is validated first and what
+	follows is reached after it, like any member. Asked of every variant
+	here, the tail came first in both walkers, and pcapng's `block` cut a
+	byte short with a nonzero pad in its packet was BOUNDS here and
+	CONSTRAINT in the four (26.1236)."""
+	_selects, arms = image.arms.get(index, (NONE, []))
+	for _value, selected, _flags in arms:
+		if selected == NONE:
+			continue
+		arm = image.placements[selected]
+		if arm.fixed or arm.type_struct == NONE:
+			continue
+		element = image.structs[arm.type_struct]
+		if arm.array_count != NONE or arm.size_code != NONE \
+				or arm.repeat_code != NONE or selected in image.delimiters:
+			if element.size_bits == NONE:
+				return True
+		elif not element.measurable:
+			return True
+	return False
 
 
 def _fixed_tail_bits(image: Image, struct: int, index: int) -> int | None:

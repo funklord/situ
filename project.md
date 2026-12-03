@@ -10138,6 +10138,30 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1236 The walkers ask what follows a variant first only where the four do
+
+`make fuzz-walker-c-differ`, pcapng: a `block` of type 6 cut a byte
+short, with a nonzero pad in its `enhanced_packet`, was BOUNDS in both
+walkers and CONSTRAINT (`must_be_zero`) in the readers. 26.1163 had the
+walkers hold the fixed members after a variant to the frame before
+validating its arm, because the four do that -- but they do it only where
+they cannot measure the variant (`_arm_tails`: `_variant_length` is
+None), and the walkers asked it of every variant. A variant the four
+measure has its arm validated first and what follows reached after it,
+like any member. Both walkers now ask `_variant_unmeasured` /
+`variant_unmeasured` first: an arm holding a run of records with no
+fixed size, or a struct with no extent of its own. Checked against the C
+emitter's `_variant_length` on all 112 variable variants in the corpus
+(two unmeasurable, both in `edges`) and on ten constructed arm shapes:
+none differ. The pre-26.1233 walker gave the same BOUNDS. Held in
+`test_walker_c.py` (`test_the_tail_after_a_measured_variant_comes_after_its_arm`),
+failing without the change.
+
+Still open, found beside it: a refusal inside a nested struct or an arm
+records no identity in the Python walker, so `failed_check` answers
+CANNOT_SAY where the C walker names the inner check and the generated
+`which` names the member holding it.
+
 ### 26.1235 Generated C and C++ compile without a clang warning
 
 Every-schema compiles held the generated code to `-Werror` through gcc
