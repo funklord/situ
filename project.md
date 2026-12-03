@@ -10138,6 +10138,27 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1237 The Python walker names a refusal made inside a nested struct
+
+`report.failed_check` names the check that refused from what the walk
+records on its way out, and `_validate` handed nothing down to a nested
+struct, an arm, or a run's elements: a refusal made in one recorded no
+identity and the answer was CANNOT_SAY, where the C walker named the
+inner check. Over the corpus's vectors, each cut by a byte and with each
+of its first 24 bytes flipped, 315 of 1325 refusals were CANNOT_SAY.
+The identity comparison in `test_walker_c` skips CANNOT_SAY, so none of
+them had ever been compared.
+
+The record is handed down now, and a variant whose arm answers a bare
+BOUNDS or VERSION -- no arm selected, an arm past the frame -- records
+itself, as the C walker does. Every one of those refusals is named: 260
+by the inner check, 31 as the variant's, and 24 turn out to be a nested
+`when` (BY_MESSAGE, which the C walker answers the same way). All 1300
+the C walker can be asked about agree with it. Held in
+`test_a_walker_names_a_nested_refusal.py`: every refusal over that
+population named, and the pcapng message of 26.1236 pinned in both
+walkers; both fail on the old walk.
+
 ### 26.1236 The walkers ask what follows a variant first only where the four do
 
 `make fuzz-walker-c-differ`, pcapng: a `block` of type 6 cut a byte
@@ -10157,10 +10178,9 @@ none differ. The pre-26.1233 walker gave the same BOUNDS. Held in
 `test_walker_c.py` (`test_the_tail_after_a_measured_variant_comes_after_its_arm`),
 failing without the change.
 
-Still open, found beside it: a refusal inside a nested struct or an arm
-records no identity in the Python walker, so `failed_check` answers
-CANNOT_SAY where the C walker names the inner check and the generated
-`which` names the member holding it.
+Found beside it, and closed by 26.1237: a refusal inside a nested struct
+or an arm recorded no identity in the Python walker, so `failed_check`
+answered CANNOT_SAY where the C walker named the inner check.
 
 ### 26.1235 Generated C and C++ compile without a clang warning
 

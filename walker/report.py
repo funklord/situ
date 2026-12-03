@@ -1534,7 +1534,8 @@ def _validate_here(image: Image, view: View, struct_index: int,
 
 		# And every element of a run of structs, through its own validator,
 		# as the four backends now ask -- a refusal names the run (26.789).
-		verdict = _elements_validate(view, index, _run_elements(view, index))
+		verdict = _elements_validate(view, index, _run_elements(view, index),
+		                             found)
 		if verdict is None:
 			return None
 		if verdict:
@@ -1590,7 +1591,7 @@ def _validate_here(image: Image, view: View, struct_index: int,
 				return fail(ERR_BOUNDS, index)
 			verdict = _validate(image, View(image, view.buffer, framed,
 			                                inner_at, inner_at + reach),
-			                    framed)
+			                    framed, found)
 			if verdict is None or verdict:
 				return verdict
 
@@ -1703,7 +1704,7 @@ def _validate_here(image: Image, view: View, struct_index: int,
 			# makes the whole answer one it cannot give: read as a pass, a
 			# chain looping back on itself was OK here where the four
 			# backends refuse it and the C walker cannot say (26.1043).
-			verdict = _validate(image, inner, placement.type_struct)
+			verdict = _validate(image, inner, placement.type_struct, found)
 			if verdict is None or verdict:
 				return verdict
 
@@ -1800,7 +1801,7 @@ def _validate_here(image: Image, view: View, struct_index: int,
 					verdict = _validate(
 						image, View(image, view.buffer, inner_struct,
 						            at, ends, child_args(view, arm)),
-						inner_struct)
+						inner_struct, found)
 					if verdict:
 						return verdict
 
@@ -1834,10 +1835,19 @@ def _validate_here(image: Image, view: View, struct_index: int,
 		for check, against in held:
 			if check != ARM_SELECTED:
 				continue
-			verdict = _arm_selects(image, view, index, bool(against))
+			before  = len(found) if found is not None else 0
+			verdict = _arm_selects(image, view, index, bool(against), found)
 			# None is an element this image cannot validate (26.790), which
 			# is no answer at all rather than a clean one.
-			if verdict is None or verdict:
+			if verdict is None:
+				return None
+			# A refusal the arm's own walk named stands; one it answered
+			# with a bare code -- no arm selected, an arm past the frame --
+			# is this variant's, as the C walker records it (26.1237).
+			if verdict:
+				if found is not None and len(found) == before:
+					return fail(verdict, index, ARM_SELECTED
+					            if verdict == ERR_VERSION else NONE)
 				return verdict
 
 		# A text number, in the runtime's own order: the spelling before
@@ -2186,7 +2196,8 @@ ALL_CHECKS = frozenset({
 
 
 def _arm_selects(image: Image, view: View, index: int,
-		permissive: bool = False) -> int | None:
+		permissive: bool = False,
+		found: list[tuple[int, int]] | None = None) -> int | None:
 	"""Whether the discriminant names an arm, and whether that arm validates.
 
 	`default: error` is the refusal the first half asks about: a value naming
@@ -2249,7 +2260,7 @@ def _arm_selects(image: Image, view: View, index: int,
 		# copy of that, shared with the default arm below: this path kept
 		# its own, and a run in an arm was fixed in one of the two first
 		# (26.689).
-		return _arm_validates(image, view, index, chosen)
+		return _arm_validates(image, view, index, chosen, found)
 
 	# No `case` matched. Where the schema wrote `default: <member>` that is
 	# not a refusal, and the member it selects is the one that has to
@@ -2266,7 +2277,7 @@ def _arm_selects(image: Image, view: View, index: int,
 				return ERR_BOUNDS
 			if end > (view.limit - view.at) * BITS_PER_BYTE:
 				return ERR_BOUNDS
-		return _arm_validates(image, view, index, fallback)
+		return _arm_validates(image, view, index, fallback, found)
 
 	return ERR_VERSION
 
@@ -2524,7 +2535,8 @@ def _fixed_tail_bits(image: Image, struct: int, index: int) -> int | None:
 
 
 def _arm_validates(image: Image, view: View, index: int,
-		chosen: int) -> int | None:
+		chosen: int,
+		found: list[tuple[int, int]] | None = None) -> int | None:
 	"""The selected arm's own `validate`, through its own type.
 
 	Split out because the matched and the default paths reach it the same
@@ -2591,7 +2603,7 @@ def _arm_validates(image: Image, view: View, index: int,
 				or (floor != NONE and reach * BITS_PER_BYTE < floor):
 			return ERR_BOUNDS
 		return _validate(image, View(image, view.buffer, arm_type, start,
-		                             start + reach, handed), arm_type)
+		                             start + reach, handed), arm_type, found)
 
 	# Measured through the variant *member*, not the arm: an arm is not in
 	# the struct's member chain, so asking `offset_bits` for one refuses.
@@ -2628,7 +2640,7 @@ def _arm_validates(image: Image, view: View, index: int,
 				and not counted_run_fits(view, chosen, start_bits=at):
 			return ERR_BOUNDS
 		return _elements_validate(view, chosen,
-		                          _run_elements(view, chosen, at))
+		                          _run_elements(view, chosen, at), found)
 	# And a run that a condition or a terminator ends, which carries
 	# neither a count nor a size program: it was validated as its first
 	# record, so `kv kvs[] until "\n"` refused a cut `kv` as a missing
@@ -2644,7 +2656,7 @@ def _arm_validates(image: Image, view: View, index: int,
 				and not (ends == 1 and while_run_reaches_end(view, chosen)):
 			return ERR_CONSTRAINT
 		return _elements_validate(view, chosen,
-		                          _run_elements(view, chosen, at))
+		                          _run_elements(view, chosen, at), found)
 	# A variant stating its size is the arm's window (26.1040): `remaining`
 	# inside it ends where the variant does, as in the four backends.
 	# And one that states none is its struct's own extent, measured above
@@ -2659,11 +2671,12 @@ def _arm_validates(image: Image, view: View, index: int,
 	# Its verdict as it is: None is "cannot say", and `or OK` read it as a
 	# pass -- an arm past this walker's ceiling (26.1043's rule, which this
 	# path predated) validated clean, unjudged (26.1136).
-	return _validate(image, inner, arm_type)
+	return _validate(image, inner, arm_type, found)
 
 
 def _elements_validate(view: View, index: int,
-		elements: list[tuple[int, int]] | None) -> int | None:
+		elements: list[tuple[int, int]] | None,
+		found: list[tuple[int, int]] | None = None) -> int | None:
 	"""Each element `_run_elements` found, through its own validator.
 
 	The element's own MINIMUM against the extent the walk gave it first,
@@ -2684,7 +2697,8 @@ def _elements_validate(view: View, index: int,
 			return ERR_BOUNDS
 		verdict = _validate(image, View(image, view.buffer, element,
 		                                at, at + size,
-		                                child_args(view, index)), element)
+		                                child_args(view, index)), element,
+		                    found)
 		if verdict is None or verdict:
 			return verdict
 	return OK
