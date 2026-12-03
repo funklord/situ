@@ -10138,6 +10138,39 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1238 Generated C compiles under the warnings a careful consumer adds
+
+After 26.1235, the next common flags over every schema's generated C, with
+gcc: `-Wpedantic -Wshadow -Wcast-qual -Wstrict-prototypes
+-Wmissing-prototypes -Wundef -Wcast-align -Wredundant-decls` and a few
+more. Four findings, two of them API rather than noise:
+
+- **`check` undeclared for 121 structs in 33 schemas.** The source defines
+  `<struct>_check(view, &which)` for every struct; the header declared it
+  only where a member carries a check id, so a caller asking which check
+  refused a fixed header -- whose minimum is still refused -- had no
+  prototype to call. Declared for every struct now.
+- **A register's buffer pair.** The five register structs of
+  `example/register` had `check` and `validate` over a `situ_view_t`
+  defined in the source, external, while their header is the bus API of
+  section 15 and declares neither. No longer emitted.
+- **`volatile` cast away for a moment.** A register's pointer was
+  `(volatile uint32_t *)(void *)(block + addr)`; the middle cast is
+  `volatile void *` now (`-Wcast-qual`).
+- **Shadowing and repeats.** The one-pass check's cursor `at` was shadowed
+  by blocks it copies in from `check_below` (13, `-Wshadow`); those
+  blocks name theirs `check_at` and `run_at`. A recursive cycle's
+  prototypes were declared once per struct of the cycle, 683 repeats in
+  six schemas; the header keeps the first. Ten repeats remain, a codec's
+  decoder declared per coded member and one prototype after its
+  definition, and `-Wredundant-decls` is left out of the test for them.
+
+`test_generated_c_takes_stricter_warnings.py` compiles every schema with
+the first six of those flags; it fails on the old emitter. Apart from the
+renames, the cast and the declarations, the generated text is unchanged:
+the old and new output over the corpus, normalised for those, differ in
+nothing but the added `check` prototypes and the register source's bodies.
+
 ### 26.1237 The Python walker names a refusal made inside a nested struct
 
 `report.failed_check` names the check that refused from what the walk

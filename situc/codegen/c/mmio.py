@@ -101,7 +101,11 @@ class RegisterEmitter:
 			" */",
 			f"static inline volatile {word} *{at}(volatile uint8_t *block)",
 			"{",
-			f"\treturn (volatile {word} *)(void *)(block + {off});",
+			# Through `volatile void *`, not `void *`: the intermediate
+			# cast dropped the qualifier for a moment, which -Wcast-qual
+			# reports in a consumer's build (26.1238). `void` at all is
+			# for -Wcast-align, a byte pointer widened to a word's.
+			f"\treturn (volatile {word} *)(volatile void *)(block + {off});",
 			"}",
 			f"static inline {word} {ident(self.prefix, name, 'read')}"
 			"(volatile uint8_t *block)",

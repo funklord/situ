@@ -443,7 +443,7 @@ class Emitter:
 		])
 		# Kept for `source`, which derives a cycle's one-pass check from the
 		# walks this header defines (26.1196).
-		self._header_text = "\n".join(extractable(lines)) + "\n"
+		self._header_text = "\n".join(_declared_once(extractable(lines))) + "\n"
 		return self._header_text
 
 	def _banner(self) -> list[str]:
@@ -13922,9 +13922,12 @@ class Emitter:
 			f"situ_err_t {ident(self.prefix, struct.name, 'validate')}"
 			f"(situ_view_t view{self._argument_tail(struct)});",
 		]
-		if not ids:
-			return lines
-
+		# `check` whether or not a member has an id: the source defines it
+		# for every struct, and a struct with no member checks still has
+		# its minimum to refuse. Declared only beside ids, 121 of them in
+		# 33 schemas were external definitions no header declared -- a
+		# caller asking which check refused a fixed header could not
+		# (-Wmissing-prototypes, 26.1238).
 		lines.extend([
 			"",
 			"/* The same walk, naming the member that refused. `*which` is one",
@@ -14105,7 +14108,11 @@ class Emitter:
 			# An imported struct's pair is `static inline` in the header, for
 			# the reason `_imported` gives: another compilation importing the
 			# same file would define the same external names (26.559).
+			# Nor a register's: its header is the bus API of section 15,
+			# which declares no buffer `check`, so the pair here was an
+			# external definition nothing could call (26.1238).
 			if struct.layout.is_byte_sized \
+					and struct.layout.register is None \
 					and not self._imported(struct.name) \
 					and not is_linked(struct.name):
 				bodies[struct.name] = self._validate_body(struct)
@@ -16421,14 +16428,17 @@ class Emitter:
 			f"\t\tstatic const uint8_t want[][{width}] = {{",
 			rows + ",",
 			"\t\t};",
-			f"\t\tconst uint32_t at = {base};",
+			# `check_at`, not `at`: the one-pass check copies this block
+			# into a walk whose cursor is `at`, and -Wshadow said so in a
+			# consumer's build (26.1238).
+			f"\t\tconst uint32_t check_at = {base};",
 			"\t\tuint32_t a, i;",
 			"\t\tint matched = 0;",
 			"",
 			f"\t\tfor (a = 0; a < {len(expected)}u && !matched; a++) {{",
 			"\t\t\tmatched = 1;",
 			f"\t\t\tfor (i = 0; i < {width}u; i++) {{",
-			"\t\t\t\tif ((situ_base(view))[at + i] != want[a][i]) {",
+			"\t\t\t\tif ((situ_base(view))[check_at + i] != want[a][i]) {",
 			"\t\t\t\t\tmatched = 0;",
 			"\t\t\t\t\tbreak;",
 			"\t\t\t\t}",
@@ -17098,7 +17108,7 @@ class Emitter:
 			# the offset function advances the running sum (0043), for a
 			# static pad as for a dynamic one: the static one fell to the
 			# scalar path and checked one byte of three (26.1139).
-			count = f"situ_align_up_u32(at, {pad}u, view.limit) - at"
+			count = f"situ_align_up_u32(check_at, {pad}u, view.limit) - check_at"
 			shown = f" (pad_to {pad})"
 		elif placement.array_count is not None:
 			count = f"{placement.array_count * width}u"
@@ -17113,12 +17123,12 @@ class Emitter:
 		return [
 			f"\t/* reserved {placement.type_name}{shown} [{policy}] */",
 			"\t{",
-			f"\t\tconst uint32_t at = {base};",
+			f"\t\tconst uint32_t check_at = {base};",
 			f"\t\tconst uint32_t n  = {count};",
 			"\t\tuint32_t i;",
 			"",
 			"\t\tfor (i = 0; i < n; i++) {",
-			f"\t\t\tif ((situ_base(view))[at + i] != {expect}) {{",
+			f"\t\t\tif ((situ_base(view))[check_at + i] != {expect}) {{",
 			"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
 			"\t\t\t}",
 			"\t\t}",
@@ -17286,11 +17296,11 @@ class Emitter:
 		base     = self._base_expression(struct, placement)
 		return [
 			"\t{",
-			f"\t\tconst uint32_t at = {base};",
+			f"\t\tconst uint32_t check_at = {base};",
 			"\t\tsitu_view_t whole;",
 			"",
-			"\t\tif (at < view.limit && situ_view_sub(view, at,"
-			" situ_remaining_u32(view.limit, at), &whole) == SITU_OK",
+			"\t\tif (check_at < view.limit && situ_view_sub(view, check_at,"
+			" situ_remaining_u32(view.limit, check_at), &whole) == SITU_OK",
 			f"\t\t\t\t&& {ident(self.prefix, nested, 'nesting')}(whole"
 			f"{self._child_args(struct, placement)}) > {bound}u) {{",
 			f"\t\t\treturn {refused};",
@@ -17534,6 +17544,12 @@ class Emitter:
 			"\t}",
 			"\t(void)n;",
 		]
+		# Its cursor is `run_at`: the one-pass check copies this block into
+		# a walk whose own cursor is `at`, and -Wshadow said so in a
+		# consumer's build (26.1238). Code lines only; the shared prologues
+		# above spell it `at` for their other callers.
+		body = [line if line.lstrip().startswith(("/*", "*"))
+		        else re.sub(r"\bat\b", "run_at", line) for line in body]
 		return [
 			f"\t/* {placement.path}: each `{nested}` the run holds, through its",
 			"\t * own validator. A refusal names the run, or the variant it",
@@ -17568,6 +17584,25 @@ class Emitter:
 
 		width = _storage_width(scalar.bits)
 		return f"int{width}_t" if scalar.signed else f"uint{width}_t"
+
+
+def _declared_once(lines: list[str]) -> list[str]:
+	"""The header without a file-scope prototype it already holds.
+
+	Each struct of a recursive cycle declares what the cycle's walks call
+	ahead of their definitions, and the peers' declarations came once per
+	struct: 683 repeats in six schemas, each a -Wredundant-decls warning
+	in a consumer's build (26.1238). A second identical prototype says
+	nothing the first did not, so it is the one dropped."""
+	seen: set[str] = set()
+	kept: list[str] = []
+	for line in lines:
+		if re.fullmatch(r"static inline [^{};]+\);", line):
+			if line in seen:
+				continue
+			seen.add(line)
+		kept.append(line)
+	return kept
 
 
 def _storage_width(bits: int) -> int:
