@@ -4626,6 +4626,11 @@ class Emitter:
 				return (f"(0{older})" if older else "0",
 				        arm.source or "default")
 			test = " || ".join(f"{held} == {one.value}u" for one in matched)
+			# One comparison is bare, as a `case` arm's is: wrapped, it
+			# became `if ((arg_kind == 0u))`, which clang warns on by
+			# default (-Wparentheses-equality) in every consumer's build.
+			if len(matched) == 1 and not older:
+				return test, arm.source or "default"
 			return f"({test}{older})", arm.source or "default"
 		if older:
 			return (f"({held} != {arm.value}u{older})",
@@ -8779,7 +8784,14 @@ class Emitter:
 				# `remaining` means nothing in a size expression, and a
 				# name that resolves everywhere is a name that resolves
 				# where it should not.
-				return leaf(extra[local], False)
+				#
+				# `sum()` and `offset(s)` arrive as `int64_t`, and the
+				# unsigned leaf takes `uint64_t`: converted implicitly, as
+				# it was, clang called it a sign change (26.1235). The cast
+				# says the same conversion out loud.
+				if bounded:
+					return leaf(f"(uint64_t){extra[local]}", False)
+				return extra[local]
 			if local in consts:
 				# A compile-time constant is bounded here rather than at
 				# run time: it cannot be what overflows, and wrapping it
@@ -13565,11 +13577,19 @@ class Emitter:
 
 	def _marker_test(self, marker: ast.EndianMarkerDecl, held: str,
 			order: str, width: int) -> str:
-		"""Whether `held` is one of the literals that say `order` (26.975)."""
-		return "(" + " || ".join(
-			f"{held} == 0x{one:0{width // 4}X}u"
-			for one in traverse.marker_literals(marker, order,
-			                                    self.resolved.layout.env)) + ")"
+		"""Whether `held` is one of the literals that say `order` (26.975).
+
+		One literal is a bare comparison, as an `is_little` call is bare:
+		wrapped, `if ({predicate})` became `if ((arg_order == 0x4949u))`,
+		which clang warns on by default (-Wparentheses-equality). Several
+		are parenthesised, `||` binding looser than what callers put
+		around it."""
+		tests = [f"{held} == 0x{one:0{width // 4}X}u"
+		         for one in traverse.marker_literals(marker, order,
+		                                             self.resolved.layout.env)]
+		if len(tests) == 1:
+			return tests[0]
+		return "(" + " || ".join(tests) + ")"
 
 	def _store_statement(self, scalar: ScalarType, placement: Placement,
 			base: str, value: str, offset: int | None = None) -> str:
@@ -14160,7 +14180,9 @@ class Emitter:
 			if derived is None:
 				continue
 			used |= deriving.leaves_used
-			prototypes.extend(deriving.made)
+			prototypes.extend(deriving.made_for("\n".join(
+				line for built in derived.values()
+				for line in (*built.helpers, *built.body))))
 			for peer, built in derived.items():
 				prototypes.extend(built.prototypes)
 				self._one_pass_bodies.extend(["", *built.helpers, *built.body])
@@ -14262,7 +14284,9 @@ class Emitter:
 				rf"\b{re.escape(self.prefix)}_(\w+)_check_fast\(", text)
 				if called in derived and called != name)
 		# Getters the derivation made, ahead of the checks calling them.
-		prototypes: list[str] = list(one_pass.made)
+		prototypes: list[str] = one_pass.made_for("\n".join(
+			line for name in order if name in kept
+			for line in (*derived[name].helpers, *derived[name].body)))
 		for name in order:
 			if name not in kept:
 				continue
@@ -15099,8 +15123,8 @@ class Emitter:
 			bits   = placement.size_bits
 			return [
 				f"\t/* {placement.path}: one of its literals */",
-				f"\tif (!{self._marker_test(marker, held, 'little', bits)}"
-				f" && !{self._marker_test(marker, held, 'big', bits)}) {{",
+				f"\tif (!({self._marker_test(marker, held, 'little', bits)})"
+				f" && !({self._marker_test(marker, held, 'big', bits)})) {{",
 				"\t\treturn SITU_ERR_CONSTRAINT;",
 				"\t}",
 			]

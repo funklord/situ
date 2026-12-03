@@ -10138,6 +10138,25 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1235 Generated C and C++ compile without a clang warning
+
+Every-schema compiles held the generated code to `-Werror` through gcc
+and g++ only. Through clang, with the same flags, 21 schemas produced 188
+warnings, all of four kinds, each on by default or in the tests' own set:
+a lone comparison wrapped twice, `if ((arg_order == 0x4949u))`
+(tiff, edges; `-Wparentheses-equality`); `sum()` and `offset(s)`, typed
+`int64_t`, handed to the unsigned leaf bound implicitly (ogg, edges;
+`-Wsign-conversion`); a C++ span walk keeping a counter only a counted
+run reads (fifteen schemas; `-Wunused-but-set-variable`); and a getter
+the one-pass derivation made for a struct the set then refused or did not
+keep (keystore; `-Wunused-function`). A single marker literal or `default`
+guard is now bare, as a `case` arm's always was; the leaf takes an
+explicit `(uint64_t)`, the same conversion said out loud; the counter is
+emitted beside the count; and `made_for` emits only the made getters a
+kept check calls. `test_clang_compiles_every_schema.py` compiles every
+schema's C and C++ under clang with each backend test's own flags, and
+fails on the old emitters.
+
 ### 26.1234 The C walker names no check for a message that validates
 
 Found while timing 26.1233 over CBOR: `situ_walk_failed_check` on

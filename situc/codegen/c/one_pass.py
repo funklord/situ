@@ -104,9 +104,9 @@ class OnePass:
 		self.flat    = False
 		self.ended_tail: str | None = None
 		self.descended: set[str] = set()
-		#: Getters made here rather than by the emitter, defined once
-		#: ahead of every fast check (26.1226).
-		self.made: list[str] = []
+		#: Getters made here rather than by the emitter, each by name,
+		#: defined once ahead of the fast checks that call it (26.1226).
+		self.made: dict[str, list[str]] = {}
 		#: Structs of the flat set (26.1206) a cycle's leaf arm may be
 		#: checked by, and the ones it was (26.1228).
 		self.leaves: set[str] = set()
@@ -829,7 +829,17 @@ class OnePass:
 		                        f" {getter}(situ_view_t view, uint32_t known)"),
 		        text[1], *rest.split("\n")]
 		self.header[getter] = made
-		self.made.extend(["", *made])
+		self.made[getter] = made
+
+	def made_for(self, text: str) -> list[str]:
+		"""The made getters `text` calls. One made for a struct the set
+		then refused, or did not keep, is called by nothing, and clang
+		warned of it as an unused function (26.1235)."""
+		lines: list[str] = []
+		for getter, made in self.made.items():
+			if re.search(rf"\b{re.escape(getter)}\(", text):
+				lines.extend(["", *made])
+		return lines
 
 	def _lift(self, struct: ResolvedStruct, line: str,
 			behind: list[Placement], local: dict[str, str],

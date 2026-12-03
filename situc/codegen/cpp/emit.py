@@ -4897,7 +4897,12 @@ class Emitter:
 
 		def read(name: str) -> str:
 			if extra is not None and name in extra:
-				return leaf(extra[name])
+				# `sum()` and `offset(s)` arrive signed; `leaf_u` takes
+				# them unsigned, and clang called the implicit conversion
+				# a sign change (26.1235). The cast says it out loud.
+				if bounded:
+					return leaf(f"static_cast<std::uint64_t>({extra[name]})")
+				return extra[name]
 			if name in consts:
 				return str(consts[name])
 			held = by_name[name]
@@ -6369,11 +6374,12 @@ class Emitter:
 			        " const noexcept"),
 			"\t{",
 			"\t\tstd::uint32_t at = start;",
-			"\t\tstd::uint32_t n  = 0;",
 			# The count once: asked in the loop's condition it was read for
 			# every element, and bitcoin's outputs' count, behind the
-			# inputs, walked them each time (26.1218).
-			*([f"\t\tconst std::uint32_t total = {name}_count();"]
+			# inputs, walked them each time (26.1218). `n` only beside
+			# it: unread, clang called it set but not used (26.1235).
+			*([ "\t\tstd::uint32_t n  = 0;",
+			   f"\t\tconst std::uint32_t total = {name}_count();"]
 			  if bound else []),
 			"",
 			f"\t\twhile ({'n < total && ' if bound else ''}at < raw_.limit) {{",
@@ -6394,7 +6400,7 @@ class Emitter:
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
 			"\t\t\tat += size;",
-			"\t\t\tn  += 1;",
+			*(["\t\t\tn  += 1;"] if bound else []),
 			"\t\t}",
 			"\t\treturn at - start;",
 			"\t}",
@@ -10070,10 +10076,14 @@ class Emitter:
 			marker = self.markers[given.type_name]
 			width  = given.scalar.bits if given.scalar is not None else 32
 			member = self._argument_member(held, given)
-			return "(" + " || ".join(
-				f"{member} == 0x{one:0{width // 4}X}u" for one in
-				traverse.marker_literals(marker, "little",
-				                         self.resolved.layout.env)) + ")"
+			# One literal bare, as the C emitter's (26.1235): wrapped, it
+			# was `if ((arg_order == 0x4949u))`, a clang warning.
+			tests  = [f"{member} == 0x{one:0{width // 4}X}u" for one in
+			          traverse.marker_literals(marker, "little",
+			                                   self.resolved.layout.env)]
+			if len(tests) == 1:
+				return tests[0]
+			return "(" + " || ".join(tests) + ")"
 		return f"{c_name(placement.marker or '')}_is_little()"
 
 	def _fixed_text_number(self, struct: ResolvedStruct,
