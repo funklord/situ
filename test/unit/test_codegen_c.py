@@ -2516,8 +2516,11 @@ def test_the_delimiter_is_part_of_the_span_and_not_the_content() -> None:
 	`nul_terminated` counts its capacity."""
 	header, _ = emit(FRAMED)
 
-	assert ("situ_s_line_len_from(view, at) + "
-		"(situ_s_line_terminated_from(view, at) ? 2u : 0u)") in header
+	# One scan, its end and the delimiter after it where it is there
+	# (26.1232): the span asked `terminated`, a second scan, for that.
+	assert "const uint32_t end = situ_s_line_len_from(view, at);" in header
+	assert ("return end + (end < (situ_remaining_u32(view.limit, at))"
+		" ? 2u : 0u);") in header
 
 
 def test_a_missing_delimiter_adds_nothing_to_the_span() -> None:
@@ -2529,7 +2532,9 @@ def test_a_missing_delimiter_adds_nothing_to_the_span() -> None:
 	# `_from(view, at)` now: everything that accumulates offsets has the
 	# base in hand, and re-resolving it there is what made a loop over M
 	# members cost M^2 scans while reading as one pass.
-	assert "situ_s_line_terminated_from(view, at) ? 2u : 0u" in header
+	# Short of the limit is where the scan found it; at the limit it did
+	# not, and nothing is added (26.1232).
+	assert "end < (situ_remaining_u32(view.limit, at)) ? 2u : 0u" in header
 
 
 def test_a_later_members_offset_sums_the_scan() -> None:
