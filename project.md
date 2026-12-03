@@ -10138,6 +10138,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1234 The C walker names no check for a message that validates
+
+Found while timing 26.1233 over CBOR: `situ_walk_failed_check` on
+`9F 01 FF` -- an open array, accepted -- answered placement 19, check 7:
+`items`, `terminated`.
+Its header promises `SITU_WALK_NONE` and the no-check sentinel where the
+struct validates, and it poisoned `why` before the walk to keep that
+promise, but a check that refused on the way and was then not the answer
+-- `items` recording its `terminated` check before the break byte
+ended the run -- left its identity behind. 38 of the
+corpus's 234 accepted vectors came back naming a check, in cbor, json,
+http, smtp, gzip, dnsname, flac and radiotap; the old walker did the
+same, so 26.1233 did not cause it. `report.failed_check` answers CLEAN from
+the verdict, so the two walkers disagreed on every one.
+
+The identity comparison in `test_walker_c` could not see it twice over:
+its driver prints `clean` from the verdict without reading `why`, and it
+skips every message the Python walker calls CLEAN -- an intersection
+hiding what one side reports. `failed_check` now clears `why` after the
+walk where the verdict is OK, the Python walker's rule in the C walker's
+words, and `test_a_clean_message_names_no_check` asks `why` itself on
+every accepted corpus vector and every vector shortened by a byte.
+
 ### 26.1233 The C walker holds a frame's sizes while it validates it
 
 /go run 43 measured the two walkers at scale, the leftover of run 42's

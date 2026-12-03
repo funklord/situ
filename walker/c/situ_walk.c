@@ -6600,10 +6600,23 @@ situ_walk_err situ_walk_failed_check(const situ_walk_image *image,
 	}
 	{
 		situ_walk_image rooted = *image;
+		situ_walk_err   err;
 
 		rooted.root     = message;
 		rooted.root_len = len;
-		return validate_deep(&rooted, message, len, shape, 0u, verdict, why);
+		err = validate_deep(&rooted, message, len, shape, 0u, verdict, why);
+		/* And again after it, where the struct validates: a check that
+		 * refused on the way and was then not the answer -- an open
+		 * CBOR array's run recording `terminated` before its break
+		 * byte ended it -- leaves its identity behind, and 38 of the
+		 * corpus's 234 accepted vectors came back naming one
+		 * (26.1234). `report.failed_check` answers CLEAN from the
+		 * verdict whatever was recorded, and so does this. */
+		if (err == SITU_WALK_OK && *verdict == SITU_WALK_OK && why != NULL) {
+			why->placement = SITU_WALK_NONE;
+			why->check     = SITU_WALK_NO_CHECK;
+		}
+		return err;
 	}
 }
 
