@@ -385,6 +385,20 @@ def _typed_check(typed: TypedTag, keyed: str) -> list[str]:
 	return lines + ["\t\t\t\t\t}"]
 
 
+def _balanced(text: str) -> bool:
+	"""Whether `text` is one parenthesised term, its first parenthesis
+	closing at its last character, so an operator after it applies to the
+	whole of it: `(a | b) & 7` is masked, `(a) | (b) & 7` is not."""
+	if not text.startswith("(") or not text.endswith(")"):
+		return False
+	depth = 0
+	for at, char in enumerate(text):
+		depth += {"(": 1, ")": -1}.get(char, 0)
+		if depth == 0 and at != len(text) - 1:
+			return False
+	return depth == 0
+
+
 def _pascal(name: str) -> str:
 	"""Rust type names are PascalCase, and a schema's are the author's.
 
@@ -564,6 +578,14 @@ class Emitter:
 			"//! vectors support. Where one is missing, a comment says why.",
 			"",
 			"#![allow(dead_code)]",
+			# How generated code reads is the generator's to answer for, and
+			# clippy's `style` and `complexity` groups ask exactly that:
+			# about 6500 warnings in 67 of the corpus's 72 schemas -- an
+			# `else { if }` kept the shape of the schema, a cast spelt out a
+			# width that happens to match -- each failing a consumer's
+			# `cargo clippy -D warnings`. `correctness`, `suspicious` and
+			# `perf` stay on and are clean (26.1240).
+			"#![allow(clippy::style, clippy::complexity)]",
 			"",
 		]
 		if used:
@@ -784,9 +806,13 @@ class Emitter:
 			 if not fixed else "\t///"),
 			f"\tpub fn new(bytes: &'a [u8]{self._argument_signature(struct)})"
 			f" -> Result<Self> {{",
-			f"\t\tif bytes.len() < Self::{'SIZE' if fixed else 'SIZE_MIN'} {{",
-			"\t\t\treturn Err(Error::Bounds);",
-			"\t\t}",
+			# Nothing to ask of a struct whose minimum is zero bytes: a
+			# `usize` below zero is clippy's deny-by-default
+			# `absurd_extreme_comparisons` (26.1240).
+			*([] if layout.size_bytes == 0 else [
+				f"\t\tif bytes.len() < Self::{'SIZE' if fixed else 'SIZE_MIN'} {{",
+				"\t\t\treturn Err(Error::Bounds);",
+				"\t\t}"]),
 			f"\t\tOk(Self {{ bytes{self._argument_fields(struct)} }})",
 			"\t}",
 		]
@@ -831,9 +857,13 @@ class Emitter:
 			"",
 			f"\tpub fn new(bytes: &'a mut [u8]"
 			f"{self._argument_signature(struct)}) -> Result<Self> {{",
-			f"\t\tif bytes.len() < Self::{'SIZE' if fixed else 'SIZE_MIN'} {{",
-			"\t\t\treturn Err(Error::Bounds);",
-			"\t\t}",
+			# Nothing to ask of a struct whose minimum is zero bytes: a
+			# `usize` below zero is clippy's deny-by-default
+			# `absurd_extreme_comparisons` (26.1240).
+			*([] if layout.size_bytes == 0 else [
+				f"\t\tif bytes.len() < Self::{'SIZE' if fixed else 'SIZE_MIN'} {{",
+				"\t\t\treturn Err(Error::Bounds);",
+				"\t\t}"]),
 			f"\t\tOk(Self {{ bytes{self._argument_fields(struct)} }})",
 			"\t}",
 			"",
@@ -1891,6 +1921,13 @@ class Emitter:
 				held = re.fullmatch(r"(\d+)u64", right)
 				if held is not None and int(held.group(1)) < 64:
 					return f"({left} {op} {held.group(1)})"
+				# An amount masked below 64 needs no guard: clippy's
+				# deny-by-default `bad_bit_mask` refused `x & 7 >= 64`
+				# (26.1240).
+				masked = re.fullmatch(r"\((.+) & (\d+)u64\)", right)
+				if masked is not None and int(masked.group(2)) < 64 \
+						and _balanced(masked.group(1)):
+					return f"({left} {op} {right})"
 				return (f"(if {right} >= 64 {{ 0u64 }} else"
 				        f" {{ {left} {op} {right} }})")
 			return f"({left} {op} {right})"
@@ -2121,17 +2158,18 @@ class Emitter:
 				lines.extend(self._message_span_tag(struct, placement, name))
 			elif covered_run(struct, placement) is None and bitspan is None:
 				if placement.tag_codec is not None:
+					# `//`: there is no item for it to document (26.1240).
 					lines.extend([
-						f"\t/// No {placement.tag_codec} helpers for"
+						f"\t// No {placement.tag_codec} helpers for"
 						f" `{placement.name}`: they run over the",
-						"\t/// covered span, and this one has no single"
+						"\t// covered span, and this one has no single"
 						" range.",
 					])
 			elif placement.tag_codec in self._unimplemented_codecs():
 				lines.extend([
-					f"\t/// No {placement.tag_codec} helpers for"
+					f"\t// No {placement.tag_codec} helpers for"
 					f" `{placement.name}`: this backend does not",
-					"\t/// write that kernel, and there is no linker here to"
+					"\t// write that kernel, and there is no linker here to"
 					" supply it.",
 				])
 			elif (placement.size_bits or 0) % BITS_PER_BYTE \
@@ -3162,6 +3200,10 @@ class Emitter:
 		"""
 		name    = _ident(c_name(local_name(struct, placement)))
 		decoded = self._decode_accessor(struct, placement, f"self.{name}_len()")
+		# The note above documents the decoder, so no blank line between
+		# them: clippy's `empty_line_after_doc_comments` (26.1240).
+		if decoded[:1] == [""]:
+			decoded = decoded[1:]
 
 		about = ([("\t/// The decoded bytes are below: the transform is derived"
 		           " from the"),
@@ -3395,13 +3437,14 @@ class Emitter:
 		# an in-place transform is a write, and this view cannot write.
 		if placement.coded_covers:
 			name = _ident(c_name(local_name(struct, placement)))
+			# `//`: it documents no item here (26.1240).
 			return [
 				"",
-				f"\t/// `{placement.path}` covers spans outside itself"
+				f"\t// `{placement.path}` covers spans outside itself"
 				" (14.1a), so",
-				f"\t/// its transform is in place: see"
+				f"\t// its transform is in place: see"
 				f" `{name}_encode_spans` and",
-				f"\t/// `{name}_decode_spans` on the `Mut` view.",
+				f"\t// `{name}_decode_spans` on the `Mut` view.",
 			]
 
 		return [
@@ -3652,8 +3695,11 @@ class Emitter:
 		# probed it in all four, so the differential compared it and the
 		# four agreed on one byte of three.
 		if placement.pad_to is not None:
-			return ["", f"\t/// `{placement.path}` is reserved: no"
-			        " accessor, and a pad", "\t/// is a run the message"
+			# `//`, not `///`: nothing follows for it to document, and a
+			# doc comment over a blank line is clippy's
+			# `empty_line_after_doc_comments` (26.1240).
+			return ["", f"\t// `{placement.path}` is reserved: no"
+			        " accessor, and a pad", "\t// is a run the message"
 			        " sizes, so there is no value to hand back."]
 
 		# AN ARM PLACED BY `at`: the located member, behind the arm's test.
@@ -3976,8 +4022,7 @@ class Emitter:
 				f"\t\tlet at   = {self._unparen(start)};",
 				f"\t\tlet size = self.{_ident(base + '_extent')}();",
 				"\t\tif self.bytes.len() < at || self.bytes.len().saturating_sub(at) < size"
-				f" || size < {inner}::"
-				f"{'SIZE' if nested.layout.is_fixed_size else 'SIZE_MIN'} {{",
+				f"{self._below(inner, 'SIZE' if nested.layout.is_fixed_size else 'SIZE_MIN', 'size')} {{",
 				"\t\t\treturn Err(Error::Bounds);",
 				"\t\t}",
 				f"\t\tOk({inner} {{ bytes: &self.bytes[at..at + size]{self._child_fields(struct, placement)} }})",
@@ -4065,7 +4110,8 @@ class Emitter:
 				# around: an `r` arm of one byte was walked where C, C++ and
 				# Python refused it as BOUNDS, and a run cut inside answered
 				# CONSTRAINT here alone.
-				f"\t\tif whole.bytes.len() < size || size < {inner}::SIZE_MIN {{",
+				f"\t\tif whole.bytes.len() < size"
+				f"{self._below(inner, 'SIZE_MIN', 'size')} {{",
 				"\t\t\treturn Err(Error::Bounds);",
 				"\t\t}",
 				f"\t\tOk({inner} {{ bytes: &self.bytes[at..at + size]{self._child_fields(struct, placement)} }})",
@@ -4084,7 +4130,7 @@ class Emitter:
 				# slicing to `at + SIZE` on a frame that stops earlier is a
 				# panic rather than an `Err`.
 				f"\t\tif self.bytes.len() < at"
-				f" || self.bytes.len() - at < {inner}::SIZE {{",
+				f"{self._below(inner, 'SIZE', 'self.bytes.len() - at')} {{",
 				"\t\t\treturn Err(Error::Bounds);",
 				"\t\t}",
 				f"\t\t{inner}::new(&self.bytes[at..at + {inner}::SIZE]{self._child_args(struct, placement)})",
@@ -4580,7 +4626,7 @@ class Emitter:
 				f"\tpub fn {name}(&self) -> Result<{nested}<'_>> {{",
 				f"\t\tlet at = {self._unparen(at)};",
 				f"\t\tif self.bytes.len() < at"
-				f" || self.bytes.len() - at < {nested}::SIZE {{",
+				f"{self._below(nested, 'SIZE', 'self.bytes.len() - at')} {{",
 				"\t\t\treturn Err(Error::Bounds);",
 				"\t\t}",
 				# Cut to its own extent, as the other three cut it: a
@@ -4907,8 +4953,13 @@ class Emitter:
 			lines.extend([
 				f"\tpub const fn {_ident('with_' + base)}(self, value: {word})"
 				f" -> Self {{",
-				f"\t\tSelf((self.0 & !({mask:#x} << {shift}))"
-				f" | ((value & {mask:#x}) << {shift}))",
+				# A field that is the whole word is the value: clearing it
+				# first is `self.0 & 0`, which clippy's deny-by-default
+				# `erasing_op` refused (26.1240).
+				(f"\t\tSelf(value)"
+				 if shift == 0 and f"u{scalar.bits}" == word else
+				 f"\t\tSelf((self.0 & !({mask:#x} << {shift}))"
+				 f" | ((value & {mask:#x}) << {shift}))"),
 				"\t}",
 			])
 		elif mode.writable:
@@ -4916,6 +4967,10 @@ class Emitter:
 			             f" assignment; see the register's own method.")
 		else:
 			lines.append(f"\t// No with_{base}(): the mode is {mode.value}.")
+		# A field with neither method has nothing for its `///` to document,
+		# which clippy's `empty_line_after_doc_comments` says (26.1240).
+		if not mode.readable and not mode.writable:
+			lines[1] = lines[1].replace("\t///", "\t//", 1)
 		return lines
 
 	def _register_action(self, entry: Resolved, owner: str,
@@ -7124,9 +7179,10 @@ class Emitter:
 			return [*head,
 			        *(f"\t\tlet _ = {self._argument_ident(one)};"
 			          for one in self._arguments(struct)),
-			        "\t\tif have < Self::SIZE {",
-			        "\t\t\treturn situ_rt::Framing::Need(Self::SIZE);",
-			        "\t\t}",
+			        *(["\t\tlet _ = have;"] if struct.layout.size_bytes == 0 else [
+			            "\t\tif have < Self::SIZE {",
+			            "\t\t\treturn situ_rt::Framing::Need(Self::SIZE);",
+			            "\t\t}"]),
 			        "\t\tsitu_rt::Framing::Complete(Self::SIZE)",
 			        "\t}"]
 
@@ -8443,6 +8499,19 @@ class Emitter:
 		        "\tpub fn extent(&self) -> usize {",
 		        "\t\tself.extent_at(0)",
 		        "\t}"]
+
+	def _below(self, rust_name: str, constant: str, held: str) -> str:
+		"""` || held < Name::SIZE`, or nothing where the constant is zero.
+
+		A `usize` is never below zero, and clippy's
+		`absurd_extreme_comparisons` is deny-by-default: 234 such
+		comparisons in 31 schemas stopped `cargo clippy` in a consumer's
+		crate outright (26.1240)."""
+		held_struct = next((one for one in self.resolved.structs.values()
+		                    if _pascal(one.name) == rust_name), None)
+		if held_struct is not None and held_struct.layout.size_bytes == 0:
+			return ""
+		return f" || {held} < {rust_name}::{constant}"
 
 	def _offset_expression(self, struct: ResolvedStruct,
 			placement: Placement) -> str | None:
@@ -11037,7 +11106,7 @@ class Emitter:
 			body = [
 				f"\t\tlet at = {start} + index * {outer}::SIZE;",
 				f"\t\tif self.bytes.len() < at"
-				f" || self.bytes.len() - at < {outer}::SIZE {{",
+				f"{self._below(outer, 'SIZE', 'self.bytes.len() - at')} {{",
 				"\t\t\treturn Err(Error::Bounds);",
 				"\t\t}",
 				f"\t\t{outer}::new(&self.bytes[at..]{handed})",

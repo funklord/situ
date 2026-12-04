@@ -10138,6 +10138,32 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1240 Generated Rust passes clippy
+
+A consumer's `cargo clippy` over every schema's generated module stopped
+outright in 32 of them: three lints clippy denies by default.
+`absurd_extreme_comparisons`, 234 sites in 31 schemas -- a length compared
+below a struct's `SIZE` or `SIZE_MIN` of zero, which a `usize` never is;
+`erasing_op` in `example/register` -- a field that is the whole word,
+cleared with `self.0 & !(0xffffffff << 0)` before it was set; and
+`bad_bit_mask` in `edges` -- a shift amount masked with `& 7` and then
+guarded against 64. Each is gone where it was emitted: the comparison is
+left out where the constant is zero (`_below`), the whole-word field is
+`Self(value)`, and a masked amount below 64 takes no guard.
+
+Behind them, about 6500 warnings in 67 of the 72 schemas, each failing
+`cargo clippy -D warnings`. They are almost all `style` and `complexity`
+-- an `else { if }` kept the schema's shape, a cast spelt out a width
+that happens to match -- and how generated code reads is the generator's
+to answer for, so the module allows those two groups beside the
+`dead_code` it already allowed (relate.rs already allowed one lint by
+name). The rest were fixed rather than allowed: `suspicious`'s doc
+comment over a blank line (five notes that document nothing are `//`
+now, and the decoder's note sits on its function), and the runtime's
+`map_or` and indexed loop. `correctness`, `suspicious` and `perf` are on
+and clean in every schema. `test_generated_rust_passes_clippy.py` holds
+the module to `clippy -D warnings`; it fails on the old emitter.
+
 ### 26.1239 Generated C++ compiles under the warnings a careful consumer adds
 
 26.1238's census for C++, over every schema with g++ and clang++ and

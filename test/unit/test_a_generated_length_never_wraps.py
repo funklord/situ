@@ -88,6 +88,10 @@ SUBTRACTION = re.compile(r"\blimit\s*-\s*(?!=)|\.len\(\)\s*-\s*(?!=)")
 #: news that has to be written down, as the floor already required, or the
 #: gate stops measuring what it claims to.
 RUST_CENSUS = {
+	# Down on 2026-12-04 in fourteen schemas, gzip, id3, rtp and tcp to
+	# none: a bound against a struct whose SIZE or SIZE_MIN is zero, which
+	# no `usize` is below, is no longer emitted -- clippy denies it as
+	# `absurd_extreme_comparisons` (26.1240).
 	"bmp.situ": 3,
 	# Read, 2026-11-20, when `png_file` described the file whole (26.1124):
 	# the nested signature's own bound, `len() - at`, behind `len() < at`.
@@ -104,16 +108,16 @@ RUST_CENSUS = {
 	# Read 2026-12-01 (26.1210): the flat one-pass walk lifts an arm's view
 	# into a helper, a copy of its body, `len() - at` behind `len() < at`.
 	"dnsname.situ": 6,
-	"hpack.situ": 7,
+	"hpack.situ": 4,
 	# Read rather than added too: each is a nested or an arm member's own
 	# bound, behind `len() < at`, in all four (26.925).
-	"wasm.situ": 6,
+	"wasm.situ": 1,
 	# 1 -> 2 on 2026-12-02, when the document joined the flat walk
 	# (26.1219): `header_lifted`, a copy of `header`'s body, `len() - at`
 	# behind `len() < at`.
 	"matroska.situ": 2,
-	"flac.situ": 10,
-	"git.situ": 5,
+	"flac.situ": 8,
+	"git.situ": 1,
 	# 30 -> 33 on 2026-11-03, when 26.833 added `marked_tag`,
 	# `marked_index` and `marked_prefix`: a tlv and an offset table inside
 	# an `endian_marker` struct, which is the arrangement where four
@@ -144,10 +148,9 @@ RUST_CENSUS = {
 	"header.situ": 1,
 	"http.situ": 4,		# +2, the same copies (26.1210)
 	"icmp.situ": 3,
-	"id3.situ": 1,
 	"image.situ": 1,
 	"importer.situ": 2,
-	"ipv4.situ": 4,
+	"ipv4.situ": 2,
 	# 5 -> 7 on 2026-11-26, when `object` and `array` gained an empty arm
 	# (`closed`): read rather than bumped. The two new sites are the two
 	# `body_as_empty` accessors, behind `len() < at` exactly as the three
@@ -160,26 +163,23 @@ RUST_CENSUS = {
 	"zip.situ": 2,
 	# Read 2026-11-27 (26.1181): the masking key's `len() - at` behind
 	# `len() < at`, and the payload's the same.
-	"websocket.situ": 2,
+	"websocket.situ": 1,
 	# Read 2026-11-27 (26.1182): `headers`' and `fields`' bounds, each
 	# `len() - at` behind `len() < at`.
 	"http2.situ": 2,
-	# Read 2026-11-27 (26.1183): the four `nothing` arms' bounds, each
-	# `len() - at` behind `len() < at`.
-	"gzip.situ": 7,		# +3, the same copies (26.1210)
 	# Read 2026-11-27 (26.1186): `adaptation`'s bound behind `len() < at`.
 	"mpegts.situ": 1,
 	"keystore.situ": 2,
 	"message.situ": 2,
 	"modbus.situ": 22,
-	"mqtt.situ": 16,		# +6, the same copies (26.1210)
+	"mqtt.situ": 9,		# +6, the same copies (26.1210)
 	"netlink.situ": 4,
 	# Read, 2026-11-21: `ntp_datagram`'s packet and its three authenticator
 	# arms (26.1125), each its own bound behind `len() < at`.
-	"ntp.situ": 8,
+	"ntp.situ": 7,
 	"packet.situ": 1,
-	"pes.situ": 14,
-	"radiotap.situ": 33,
+	"pes.situ": 8,
+	"radiotap.situ": 8,
 	"protobuf.situ": 1,
 	# Read rather than added, on 2026-11-07: both rows are tlv reads and
 	# certificate.outer. A varint read answers only where the bytes it
@@ -187,8 +187,6 @@ RUST_CENSUS = {
 	# subtraction, and `outer` tests `len() < at` first.
 	"quic.situ": 2,
 	"rtc.situ": 2,
-	"rtp.situ": 1,
-	"tcp.situ": 2,
 	"telemetry.situ": 1,
 	"x509.situ": 2,
 }

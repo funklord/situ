@@ -923,7 +923,7 @@ pub fn ascii_ci_eq(a: &[u8], b: &[u8]) -> bool {
 /// `situ_digit_of` carries the reasoning.
 #[inline]
 pub fn digit_of(byte: u8, radix: u32) -> bool {
-	(byte as char).to_digit(36).map_or(false, |digit| digit < radix)
+	matches!((byte as char).to_digit(36), Some(digit) if digit < radix)
 }
 
 #[inline]
@@ -1683,10 +1683,10 @@ fn prefixed_put(out: &mut [u8], value: u64, prefix: u32, big: bool) -> usize {
 	out[0] |= mask as u8;
 
 	let rest = if big { value } else { value - mask };
-	for i in 1..total {
+	for (i, slot) in out.iter_mut().enumerate().take(total).skip(1) {
 		let group = if big { total - 1 - i } else { i - 1 };
 		let more  = if i + 1 < total { 0x80 } else { 0 };
-		out[i] = ((rest >> (7 * group as u32)) & 0x7F) as u8 | more;
+		*slot = ((rest >> (7 * group as u32)) & 0x7F) as u8 | more;
 	}
 	total
 }

@@ -1,0 +1,54 @@
+"""Every schema's generated Rust passes clippy with `-D warnings` (26.1240).
+
+`test_codegen_rust` holds the generated module to rustc's `-D warnings`. A
+consumer running `cargo clippy` met more: three lints clippy denies by
+default -- `absurd_extreme_comparisons` (a length compared below a size of
+zero, 234 sites in 31 schemas), `erasing_op` (a register field that is the
+whole word, cleared before it was set) and `bad_bit_mask` (a shift amount
+masked below 64 and guarded against 64) -- stopped the build outright, and
+about 6500 warnings in 67 schemas failed it under `-D warnings`.
+
+The three are fixed where they were emitted. Of the warnings, the `style`
+and `complexity` groups are allowed in the generated module, as `dead_code`
+already was: how generated code reads is the generator's to answer for.
+What else fired -- a doc comment over a blank line, `suspicious` -- is
+fixed, and so are the runtime's two, so `correctness`, `suspicious` and
+`perf` are on and clean.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from every_schema import ROOT, SCHEMAS, ids, load_schema
+from situc.codegen.rust import generate
+from situc.layout import solve
+from situc.resolve import resolve
+
+CLIPPY = shutil.which("clippy-driver")
+
+
+@pytest.mark.skipif(CLIPPY is None, reason="no clippy-driver")
+@pytest.mark.parametrize("path", SCHEMAS, ids=ids(SCHEMAS))
+def test_the_rust_passes_clippy(path: Path, tmp_path: Path) -> None:
+	if "STATUS: needs phase" in path.read_text(encoding="ascii"):
+		pytest.skip("declares itself unbuildable")
+	schema   = load_schema(path)
+	resolved = resolve(schema, solve(schema))
+	(tmp_path / "unit.rs").write_text(
+		generate(schema, resolved, path.stem).module, encoding="ascii")
+	(tmp_path / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(tmp_path / "lib.rs").write_text("pub mod situ_rt;\npub mod unit;\n",
+	                                 encoding="ascii")
+	assert CLIPPY is not None
+	result = subprocess.run(
+		[CLIPPY, "--edition", "2021", "--crate-type", "lib", "-D", "warnings",
+		 "lib.rs", "-o", "out"],
+		capture_output=True, text=True, timeout=600, cwd=tmp_path)
+	assert result.returncode == 0, f"{path.stem}:\n{result.stderr[-3000:]}"
