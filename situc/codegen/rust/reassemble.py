@@ -16,7 +16,7 @@ from situc.codegen.c.reassemble import (WHY, _attr, _number, _path,
                                         _relation, per_cap,
                                         refusals)
 from situc.codegen.rust.converse import _key, _key_bytes
-from situc.codegen.rust.emit import _ident, _pascal
+from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal
 from situc.relation import KeyLayout, key_layout
 from situc.resolve import ResolvedSchema
 
@@ -423,4 +423,4 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	]
 	for held in ready:
 		lines += _table(schema, held, resolved)
-	return {f"{basename}_reassemble.rs": "\n".join(lines)}
+	return {f"{basename}_reassemble.rs": clippy_allowed("\n".join(lines))}

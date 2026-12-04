@@ -10138,6 +10138,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1242 Every Rust rung passes clippy
+
+26.1240 held the accessor module to clippy; the rung modules beside it --
+`_build.rs`, `_edit.rs`, `_frame.rs`, `_relate.rs`, `_converse.rs`,
+`_drive.rs`, `_reassemble.rs` -- carried no allow. Compiled together at
+each schema's highest rung, radiotap's stopped on a lint clippy denies,
+`modulo_one`: its builder padded to a one-byte boundary as
+`(1 - at % 1) % 1`. A pad to one byte pads nothing and is not emitted
+now. About 330 `complexity` warnings, nearly all in `_build.rs`, failed
+`-D warnings` behind it. `clippy_allowed` puts the accessor module's
+allow, one constant now, after each rung module's opening comment. Every
+schema's Rust at its highest rung is clean under `clippy -D warnings`,
+held by `test_every_rung_passes_clippy`; it fails on the old emitters.
+
 ### 26.1241 Rung 2 compiles for every schema, in every target
 
 Walking section 1's ladder against the corpus: `situc build --layer edit`

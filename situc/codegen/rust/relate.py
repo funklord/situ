@@ -13,7 +13,7 @@ decision, made in `situc.relation`, arriving for a different reason.
 from __future__ import annotations
 
 from situc import ast
-from situc.codegen.rust.emit import _ident, _pascal, numeric_accessor
+from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, numeric_accessor
 from situc.relation import (Constraint, Read, ReadBytes, SubView, plans,
                             refusals, render)
 from situc.resolve import ResolvedSchema
@@ -140,4 +140,4 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"",
 		]
 
-	return {f"{basename}_relate.rs": "\n".join(lines).rstrip("\n") + "\n"}
+	return {f"{basename}_relate.rs": clippy_allowed("\n".join(lines).rstrip("\n") + "\n")}

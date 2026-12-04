@@ -18,7 +18,7 @@ from __future__ import annotations
 from situc import ast
 from situc.codegen import arguments
 from situc.codegen.c.frame import framed_structs
-from situc.codegen.rust.emit import Emitter, _ident, _pascal
+from situc.codegen.rust.emit import clippy_allowed, Emitter, _ident, _pascal
 from situc.resolve import ResolvedSchema
 from situc import __version__
 
@@ -147,4 +147,4 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	# `-D warnings`, which is what the suite builds with.
 	lines.insert(7, "#[allow(unused_imports)]")
 
-	return {f"{basename}_frame.rs": "\n".join(lines).rstrip("\n") + "\n"}
+	return {f"{basename}_frame.rs": clippy_allowed("\n".join(lines).rstrip("\n") + "\n")}

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,46 @@ def test_the_rust_passes_clippy(path: Path, tmp_path: Path) -> None:
 		.replace("#![no_std]\n", ""), encoding="ascii")
 	(tmp_path / "lib.rs").write_text("pub mod situ_rt;\npub mod unit;\n",
 	                                 encoding="ascii")
+	assert CLIPPY is not None
+	result = subprocess.run(
+		[CLIPPY, "--edition", "2021", "--crate-type", "lib", "-D", "warnings",
+		 "lib.rs", "-o", "out"],
+		capture_output=True, text=True, timeout=600, cwd=tmp_path)
+	assert result.returncode == 0, f"{path.stem}:\n{result.stderr[-3000:]}"
+
+
+LAYERS = ("drive", "converse", "frame", "relate", "edit")
+
+
+@pytest.mark.skipif(CLIPPY is None, reason="no clippy-driver")
+@pytest.mark.parametrize("path", SCHEMAS, ids=ids(SCHEMAS))
+def test_every_rung_passes_clippy(path: Path, tmp_path: Path) -> None:
+	"""The rung modules too, at the highest rung the schema builds (26.1242).
+
+	`_build.rs`, `_edit.rs` and the rest carried no allow, and about 330
+	`complexity` warnings among them -- and in radiotap's builder a pad to a
+	one-byte boundary, `x % 1`, which `modulo_one` denies -- failed a
+	consumer's clippy as the module's own once had."""
+	if "STATUS: needs phase" in path.read_text(encoding="ascii"):
+		pytest.skip("declares itself unbuildable")
+	for layer in LAYERS:
+		built = subprocess.run(
+			[sys.executable, "-m", "situc.cli", "build", str(path), "--target",
+			 "rust", "--layer", layer, "--out", str(tmp_path)],
+			capture_output=True, text=True, timeout=300, cwd=ROOT)
+		if built.returncode == 0:
+			break
+		for stale in tmp_path.glob("*.rs"):
+			stale.unlink()
+	else:
+		pytest.skip("builds at no rung above view")
+	modules = sorted(one.stem for one in tmp_path.glob("*.rs"))
+	(tmp_path / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(tmp_path / "lib.rs").write_text(
+		"pub mod situ_rt;\n" + "".join(f"pub mod {one};\n" for one in modules),
+		encoding="ascii")
 	assert CLIPPY is not None
 	result = subprocess.run(
 		[CLIPPY, "--edition", "2021", "--crate-type", "lib", "-D", "warnings",

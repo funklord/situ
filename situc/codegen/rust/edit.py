@@ -16,7 +16,7 @@ from __future__ import annotations
 from situc import ast, traverse
 from situc.codegen import arguments
 from situc.codegen.c.edit import _holds_value, editable
-from situc.codegen.rust.emit import Emitter, _ident, _pascal
+from situc.codegen.rust.emit import clippy_allowed, Emitter, _ident, _pascal
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import is_own_member, local_name
@@ -179,4 +179,4 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				lines.append(f"\t\t\t{local}: view.{read}(),")
 		lines += ["\t\t})", "\t}", "}", ""]
 
-	return {f"{basename}_edit.rs": "\n".join(lines).rstrip("\n") + "\n"}
+	return {f"{basename}_edit.rs": clippy_allowed("\n".join(lines).rstrip("\n") + "\n")}

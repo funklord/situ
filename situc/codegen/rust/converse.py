@@ -17,7 +17,7 @@ into it, and the design would have had to change rather than be translated.
 from __future__ import annotations
 
 from situc import ast
-from situc.codegen.rust.emit import _ident, _pascal, numeric_accessor
+from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, numeric_accessor
 from situc.relation import (Read, KeyLayout, KeyStep, ReadBytes, Refused,
                             Side, SubView, after_region, key_layout)
 from situc.resolve import ResolvedSchema
@@ -329,4 +329,4 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"",
 		]
 
-	return {f"{basename}_converse.rs": "\n".join(lines).rstrip("\n") + "\n"}
+	return {f"{basename}_converse.rs": clippy_allowed("\n".join(lines).rstrip("\n") + "\n")}

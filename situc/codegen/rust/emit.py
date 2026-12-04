@@ -385,6 +385,25 @@ def _typed_check(typed: TypedTag, keyed: str) -> list[str]:
 	return lines + ["\t\t\t\t\t}"]
 
 
+#: What every generated Rust module allows of clippy: the `style` and
+#: `complexity` groups, which ask how generated code reads (26.1240, and
+#: the rung modules beside it in 26.1242).
+CLIPPY_ALLOWED = "#![allow(clippy::style, clippy::complexity)]"
+
+
+def clippy_allowed(text: str) -> str:
+	"""A generated module with `CLIPPY_ALLOWED` after its opening comment,
+	before any item, where an inner attribute has to stand."""
+	lines = text.split("\n")
+	at = next((index for index, line in enumerate(lines)
+	           if not line.startswith("//")), len(lines))
+	if at < len(lines) and lines[at] == "":
+		lines[at + 1:at + 1] = [CLIPPY_ALLOWED, ""]
+	else:
+		lines[at:at] = ["", CLIPPY_ALLOWED, ""]
+	return "\n".join(lines)
+
+
 def _balanced(text: str) -> bool:
 	"""Whether `text` is one parenthesised term, its first parenthesis
 	closing at its last character, so an operator after it applies to the
@@ -585,7 +604,7 @@ class Emitter:
 			# width that happens to match -- each failing a consumer's
 			# `cargo clippy -D warnings`. `correctness`, `suspicious` and
 			# `perf` stay on and are clean (26.1240).
-			"#![allow(clippy::style, clippy::complexity)]",
+			CLIPPY_ALLOWED,
 			"",
 		]
 		if used:

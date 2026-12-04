@@ -29,7 +29,7 @@ from situc.codegen.plain_build import plain
 from situc.codegen.c.build import peeked_byte, wide_peek, every_part as _every
 from situc.codegen.varint import varint_put_tail, varint_stem
 from situc.codegen.rust.edit import _scalar
-from situc.codegen.rust.emit import _ident, _pascal, _writer
+from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, _writer
 from situc.codegen.c.names import c_name
 from situc.layout import BITS_PER_BYTE
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -748,6 +748,10 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		# To the next boundary, from this struct's own base, which is where
 		# the cursor counts from.
 		align = traverse.pad_alignment(part.placement)
+		# An alignment of one pads nothing, and `x % 1` is clippy's
+		# deny-by-default `modulo_one` (radiotap, 26.1242).
+		if align == 1:
+			return []
 		return ["\t{",
 		        *(f"\t{line}" for line in [f"\tlet situ_pad = ({align} - situ_at % {align}) % {align};",
 		                                     *_room("situ_pad"),
@@ -1243,4 +1247,4 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	if "situ_rt::" not in text.replace("use crate::situ_rt::", ""):
 		text = text.replace("use crate::situ_rt::{self, Error, Result};",
 		                    "use crate::situ_rt::{Error, Result};", 1)
-	return {f"{basename}_build.rs": text}
+	return {f"{basename}_build.rs": clippy_allowed(text)}
