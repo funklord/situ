@@ -70,6 +70,11 @@ def generate(schema: ast.Schema, basename: str, prefix: str = "situ") -> str:
 		"",
 		f'#include "{basename}.h"',
 		"",
+	]
+	# Emitted only where a kernel below reads through it: in a schema that
+	# binds no such kernel -- 54 of the corpus's 62 -- it was a static
+	# function nothing called, which clang's -Wall refuses (26.1247).
+	span_byte = [
 		"/* A checksum that covers its own field runs the algorithm with",
 		" * those bytes taken as a constant (14.2, `[self_as]`). The bytes",
 		" * are still there and generated code never allocates a copy, so",
@@ -114,6 +119,10 @@ def generate(schema: ast.Schema, basename: str, prefix: str = "situ") -> str:
 
 		lines.extend(body)
 		emitted += 1
+
+	if any("situ_span_byte(" in line for line in lines):
+		at = lines.index(f'#include "{basename}.h"') + 2
+		lines[at:at] = span_byte
 
 	if not emitted:
 		lines.extend([

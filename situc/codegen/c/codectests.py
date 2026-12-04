@@ -913,6 +913,8 @@ def _main(cases: list[str], claimed: list[str]) -> list[str]:
 			"{",
 			"\t/* No codec in this schema declares a property with a falsifying",
 			"\t * test. That is not a pass: it means the signatures claim nothing. */",
+			# The runner goes unused, which clang's -Wall refuses (26.1247).
+			"\t(void)situ_check_run;",
 			"\treturn 0;",
 			"}",
 		]

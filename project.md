@@ -10138,6 +10138,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1247 Every generated C suite compiles under clang's -Wall
+
+The same lens over the C files beside the accessors: the harness, the
+check, vector, tamper and codec-test suites and the derived codecs.
+`make test-c` builds them with gcc, which does not report an unused
+`static inline` function; clang's -Wall does, in the file that defines
+it, and three generators wrote one. The derived codecs defined
+`situ_span_byte` in every schema whose kernels never read through it
+(54 of 62); a check or vector suite that compared only integers or only
+bytes left the other comparison unused (37); and a codec-test file with
+no property to test left the runner unused (57). The span reader is
+emitted only where a kernel calls it, and the runner names both
+comparisons, and the empty main names the runner. An old/new diff of
+every schema's derived, check and codec-test files shows those lines
+and nothing else. `test_every_generated_c_suite_takes_stricter_warnings.py`
+compiles every such file with gcc and clang under the stricter flags of
+26.1238; it failed on the old emitters.
+
 ### 26.1246 Every C++ fuzz harness builds under the consumer's warnings
 
 26.1245's lens, one language over, where that entry left C++ to `make

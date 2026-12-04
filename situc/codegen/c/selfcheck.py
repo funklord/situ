@@ -106,6 +106,11 @@ static inline int situ_check_run(const struct situ_check_case *cases,
 	volatile size_t failed = 0;
 	volatile size_t i;
 
+	/* A suite that compares no bytes, or only bytes, leaves one of the
+	 * two unused, and clang's -Wall reports an unused static function in
+	 * the file that defines it (26.1247). */
+	(void)situ_check_eq_at;
+	(void)situ_check_bytes_at;
 	printf("[==========] %s: Running %zu test(s).\n", group, count);
 	for (i = 0; i < count; i++) {
 		printf("[ RUN      ] %s\n", cases[i].name);
