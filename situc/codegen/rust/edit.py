@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from situc import ast, traverse
 from situc.codegen import arguments
-from situc.codegen.c.edit import editable
+from situc.codegen.c.edit import _holds_value, editable
 from situc.codegen.rust.emit import Emitter, _ident, _pascal
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -72,8 +72,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		note  = (["\t///",
 		          "\t/// Both take the argument(s) this struct's layout follows."]
 		         if args else [])
+		# Not a pad or a reserved member, which hold nothing and have no
+		# accessor to read (26.1241).
 		members = [entry.placement for entry in struct.entries
-		           if is_own_member(struct, entry.placement)]
+		           if is_own_member(struct, entry.placement)
+		           and _holds_value(entry.placement)]
+		enums = {decl.name for decl in schema.enums()}
 
 		fields = []
 		for placement in members:
@@ -165,7 +169,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				# decoded under an assumption should say so.
 				lines.append(f"\t\t\t{local}: view.{local},")
 			elif placement.scalar is not None and placement.array_count is None:
-				lines.append(f"\t\t\t{local}: view.{local}(),")
+				# The number the field holds, by the read that cannot fail:
+				# an enum's getter is `Option<Enum>` and its `_bits` the
+				# integer; a varint's and a text number's getter is a
+				# `Result` and `_value` the number (26.1241).
+				read = (f"{local}_bits" if placement.type_name in enums
+				        else f"{local}_value" if placement.varint is not None
+				        or placement.radix is not None else local)
+				lines.append(f"\t\t\t{local}: view.{read}(),")
 		lines += ["\t\t})", "\t}", "}", ""]
 
 	return {f"{basename}_edit.rs": "\n".join(lines).rstrip("\n") + "\n"}

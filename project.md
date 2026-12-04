@@ -10138,6 +10138,44 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1241 Rung 2 compiles for every schema, in every target
+
+Walking section 1's ladder against the corpus: `situc build --layer edit`
+-- the owned form beside the builder, and carried by every rung above it
+-- had an every-schema compile in no backend, where the frame rung has one
+in all four. Built and compiled over the corpus, it did not compile for
+14 schemas in C, 27 in C++ and 20 in Rust; Python imported all of them.
+A consumer at `--layer frame` and up received the same broken files.
+
+The faults were classes, shared by the three owned forms because C++ and
+Rust take C's list of members:
+
+- an unnamed member, `<pad>` or `<reserved0>`, copied under that name into
+  a struct that is not C (seven schemas) and read through an accessor
+  nobody emits; it holds nothing a caller reads and is left out;
+- a byte run sized by an expression, `u8 data[length - 1 - pad]`, read
+  as a scalar's `_get` (http2, mpegts, ogg, quic); it is a run with a
+  `_ptr` and `_len` like one a field sizes;
+- a fixed struct's view acquired with a length its signature does not
+  take (bmp, telemetry, edges' `pinned`);
+- a varint, a text number or an enum read by its fallible or typed getter
+  where the copy holds the integer: `_value` and `_bits` are the reads
+  that cannot fail, and C++ casts the enum class;
+- a field named for a C keyword (`int`, `class`), which takes
+  `bare_name`'s underscore as the C++ accessors already do; and in C++ a
+  field sharing a parameter's name (dnsname's `data`), assigned the
+  parameter until it went through `this->`;
+- two shapes the copy cannot hold, emitted anyway: a member placed by `at`
+  (bmp's `pixels`, reached through the message rather than the view) and
+  a run of elements wider than a byte (edges' `marked.samples`). Those
+  structs are refused by name now, on stderr, as a variant already was.
+
+`test_every_schema_edit_layer_compiles.py` builds every schema at
+`--layer edit` in the four targets and compiles each file (imports, for
+Python); its held-out list started with the 61 pairs above as strict
+expected failures and is empty. An ARP reply decoded through the C, C++
+and Rust owned forms gives the same nine fields.
+
 ### 26.1240 Generated Rust passes clippy
 
 A consumer's `cargo clippy` over every schema's generated module stopped

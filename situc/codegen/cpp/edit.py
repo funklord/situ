@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from situc import ast, traverse
 from situc.codegen import arguments
-from situc.codegen.c.edit import editable
-from situc.codegen.c.names import c_name
+from situc.codegen.c.edit import _holds_value, editable
+from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.emit import Emitter
 from situc.codegen.cpp.names import class_name
 from situc.layout import Placement
@@ -94,12 +94,20 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		          "\t *",
 		          "\t * Both take the argument(s) this struct's layout follows.",
 		          "\t */"])
+		# Not a pad or a reserved member, which hold nothing and have no
+		# accessor to read (26.1241).
+		# A fixed struct's `at` knows its own extent and takes no length;
+		# handed one, edges' `pinned` did not compile (26.1241).
+		length = "" if struct.layout.is_fixed_size else ", len"
 		members = [entry.placement for entry in struct.entries
-		           if is_own_member(struct, entry.placement)]
+		           if is_own_member(struct, entry.placement)
+		           and _holds_value(entry.placement)]
 
 		fields = []
 		for placement in members:
-			local = c_name(local_name(struct, placement))
+			# `bare_name`, as the accessors are spelt: a field called `int`
+			# is `int_` there and here (26.1241).
+			local = bare_name(local_name(struct, placement))
 			if placement.parameter:
 				# The argument's spelling, not the member's (0050): the value
 				# reaches the copy from the caller, and the four backends'
@@ -128,8 +136,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t{",
 			f"\t\t::situ::rt::message owner(const_cast<std::uint8_t *>(data), len);",
 			f"\t\t::situ::{held} view;",
-			f"\t\tconst ::situ::rt::err err = ::situ::{held}::at(owner, 0u, "
-			f"len{given},",
+			f"\t\tconst ::situ::rt::err err = ::situ::{held}::at(owner, 0u"
+			f"{length}{given},",
 			"\t\t                                                 view);",
 			"\t\tif (err != ::situ::rt::err::ok) {",
 			"\t\t\treturn err;",
@@ -138,7 +146,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t\tneed = 0u;",
 		]
 		for placement in runs:
-			local = c_name(local_name(struct, placement))
+			local = bare_name(local_name(struct, placement))
 			lines.append(f"\t\tneed += static_cast<std::uint32_t>("
 			             f"view.{local}().size());")
 		lines += [
@@ -161,7 +169,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"",
 			f"\t\t::situ::rt::message owner(const_cast<std::uint8_t *>(data), len);",
 			f"\t\t::situ::{held} view;",
-			f"\t\terr = ::situ::{held}::at(owner, 0u, len{given}, view);",
+			f"\t\terr = ::situ::{held}::at(owner, 0u{length}{given}, view);",
 			"\t\tif (err != ::situ::rt::err::ok) {",
 			"\t\t\treturn err;",
 			"\t\t}",
@@ -169,7 +177,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t\tstd::uint32_t at = 0u;",
 		]
 		for placement in members:
-			local = c_name(local_name(struct, placement))
+			local = bare_name(local_name(struct, placement))
 			if placement.parameter:
 				# The argument's spelling on both sides (0050): the field above
 				# carries it and `view.<name>` is where `new` put it.
@@ -178,11 +186,16 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			if placement in runs:
 				lines += [
 					f"\t\t{{",
-					f"\t\t\tconst ::situ::rt::bytes src = view.{local}();",
+					# `auto`: a view over a const message hands back
+					# `const_bytes`, and naming `bytes` here did not compile
+					# in http and json. `this->`: a field may share a
+					# parameter's name -- dnsname's `data` -- and the bare
+					# name assigned the parameter (26.1241).
+					f"\t\t\tconst auto src = view.{local}();",
 					"\t\t\tfor (std::size_t i = 0u; i < src.size(); i++) {",
 					"\t\t\t\tstore[at + i] = src.data()[i];",
 					"\t\t\t}",
-					f"\t\t\t{local} = ::situ::rt::const_bytes(store + at,",
+					f"\t\t\tthis->{local} = ::situ::rt::const_bytes(store + at,",
 					"\t\t\t                                  src.size());",
 					"\t\t\tat += static_cast<std::uint32_t>(src.size());",
 					"\t\t}",
@@ -195,9 +208,16 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				# the member it sizes. Carried rather than dropped, for the
 				# map's reason (26.390): a copy decoded under an assumption
 				# should say so.
-				lines.append(f"\t\t{local} = view.{local};")
+				lines.append(f"\t\tthis->{local} = view.{local};")
 			elif placement.scalar is not None and placement.array_count is None:
-				lines.append(f"\t\t{local} = view.{local}();")
+				# A varint's and a text number's plain getter is fallible
+				# and takes an out-parameter; `_value` cannot fail. And the
+				# cast: an enum field's getter is the enum class, which
+				# converts to the owned integer only when asked (26.1241).
+				read = (f"{local}_value" if placement.varint is not None
+				        or placement.radix is not None else local)
+				lines.append(f"\t\tthis->{local} = static_cast<{_scalar(placement)}>"
+				             f"(view.{read}());")
 
 		lines += ["\t\t(void)at;", "\t\treturn ::situ::rt::err::ok;", "\t}",
 		          "};", ""]

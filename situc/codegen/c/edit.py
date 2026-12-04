@@ -29,7 +29,7 @@ import re
 from situc import ast
 from situc.codegen import arguments
 from situc.codegen.c.emit import Emitter
-from situc.codegen.c.names import header_guard, ident, is_linked, macro
+from situc.codegen.c.names import bare_name, header_guard, ident, is_linked, macro
 from situc.codegen.c.owned import owned_structs
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -63,14 +63,44 @@ def _runs(struct: ResolvedStruct) -> list[Placement]:
 	found = []
 	for entry in struct.entries:
 		placement = entry.placement
-		if not is_own_member(struct, placement):
+		if not is_own_member(struct, placement) or not _holds_value(placement):
 			continue
 		if placement.scalar is None or placement.scalar.bits != 8:
 			continue
-		if placement.sized_by is None and not placement.delimiters:
+		# A length an expression gives -- `u8 data[length - 1 - pad]` --
+		# is a run as much as one a field gives, with the same `_ptr` and
+		# `_len`; read as a scalar it called a `_get` nobody emits, and
+		# http2, mpegts, ogg and quic did not compile (26.1241).
+		if placement.sized_by is None and placement.size_expr is None \
+				and not placement.delimiters:
+			continue
+		# A count the schema fixes, `u8 id[DEVICE_ID_BYTES]`, is no run:
+		# it carries no `_len`, and the owned copy holds no array.
+		if placement.array_count is not None:
 			continue
 		found.append(placement)
 	return found
+
+
+def _wide_run(placement: Placement) -> bool:
+	"""A run the data sizes whose elements are wider than a byte. The copy
+	holds byte runs alone -- they have a `_ptr` to copy from -- and read
+	as a scalar, edges' `marked.samples` called an indexed `_get` with no
+	index (26.1241)."""
+	return (placement.scalar is not None and placement.scalar.bits != 8
+	        and placement.array_count is None
+	        and (placement.sized_by is not None
+	             or placement.size_expr is not None
+	             or bool(placement.delimiters)
+	             or placement.repeat_while is not None))
+
+
+def _holds_value(placement: Placement) -> bool:
+	"""Whether a member is one the owned copy holds. A pad or a reserved
+	member is unnamed -- `<pad>`, `<reserved0>` -- and holds nothing a
+	caller reads: copied under that name it was not C, and seven schemas'
+	edit headers did not compile (26.1241)."""
+	return not placement.name.startswith("<")
 
 
 def editable(resolved: ResolvedSchema) -> list[ResolvedStruct]:
@@ -90,6 +120,8 @@ def editable(resolved: ResolvedSchema) -> list[ResolvedStruct]:
 			continue
 		if any(entry.placement.kind in ("variant", "region", "tlv", "opaque",
 		                                "coded", "sealed", "authenticated")
+		       or entry.placement.located is not None
+		       or _wide_run(entry.placement)
 		       for entry in struct.entries
 		       if is_own_member(struct, entry.placement)):
 			continue
@@ -116,6 +148,25 @@ def refusals(resolved: ResolvedSchema) -> list[tuple[str, str]]:
 			                    f"which is a shape the data decides rather "
 			                    f"than a length; backing does not make an "
 			                    f"honest owned form of it"))
+			continue
+		# A member placed by `at` is reached through the message, not this
+		# view, and the copy here reads only the view: decoding bmp's
+		# `bitmap_file` called a `pixels_len` nobody emits (26.1241).
+		located = [entry.placement for entry in struct.entries
+		           if is_own_member(struct, entry.placement)
+		           and entry.placement.located is not None]
+		if located and _runs(struct):
+			found.append((name, f"`{located[0].name}` is placed by `at`, "
+			                    f"from the message rather than this view, "
+			                    f"and the owned copy reads only the view"))
+			continue
+		wide = [entry.placement for entry in struct.entries
+		        if is_own_member(struct, entry.placement)
+		        and _wide_run(entry.placement)]
+		if wide and _runs(struct):
+			found.append((name, f"`{wide[0].name}` is a run of elements wider "
+			                    f"than a byte, and the owned copy holds byte "
+			                    f"runs only"))
 	return found
 
 
@@ -143,7 +194,7 @@ def _fields(struct: ResolvedStruct, runs: list[Placement],
 	lines = []
 	for entry in struct.entries:
 		placement = entry.placement
-		if not is_own_member(struct, placement):
+		if not is_own_member(struct, placement) or not _holds_value(placement):
 			continue
 		local = local_name(struct, placement)
 		if placement.parameter:
@@ -153,9 +204,13 @@ def _fields(struct: ResolvedStruct, runs: list[Placement],
 			# the four backends' owned copies then agree, which is why the
 			# prefix is `traverse`'s rather than each backend's.
 			local = argument_name(placement)
+		# The field by itself, so a keyword takes `bare_name`'s underscore:
+		# `uint32_t int;` is not C, and edges' `keywords` did not compile
+		# (26.1241). The accessors keep the path, which is never one.
+		field = bare_name(local)
 		if placement in runs:
 			lines += [
-				f"\tconst uint8_t *{local};\t/* into your backing */",
+				f"\tconst uint8_t *{field};\t/* into your backing */",
 				f"\tuint32_t {_length_member(struct, local)};",
 			]
 		elif placement.scalar is not None and placement.array_count is None:
@@ -163,7 +218,7 @@ def _fields(struct: ResolvedStruct, runs: list[Placement],
 			width = 8 if width <= 8 else 16 if width <= 16 else \
 				32 if width <= 32 else 64
 			sign  = "int" if placement.scalar.signed else "uint"
-			lines.append(f"\t{sign}{width}_t {local};")
+			lines.append(f"\t{sign}{width}_t {field};")
 	return lines
 
 
@@ -185,6 +240,13 @@ def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
 	          " * the order and spelling the accessors take them."]
 	         if args else [])
 
+	# A fixed struct's view knows its own extent and takes no length, so
+	# `len` is the caller's to give and the view's to ignore: passed as
+	# the third argument it was a length where a pointer goes, and bmp and
+	# telemetry did not compile (26.1241).
+	fixed    = struct.layout.is_fixed_size
+	acquire  = "" if fixed else "len, "
+	fixed_len = ["\t(void)len;"] if fixed else []
 	lines = [
 		f"/* `{struct.name}`, decoded into storage you own.",
 		" *",
@@ -205,10 +267,11 @@ def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
 		f"{taken})",
 		"{",
 		"\tsitu_view_t view;",
-		f"\tconst situ_err_t err = {view}(msg, 0u, len, &view);",
+		f"\tconst situ_err_t err = {view}(msg, 0u, {acquire}&view);",
 		"\tif (err != SITU_OK) {",
 		"\t\treturn err;",
 		"\t}",
+		*fixed_len,
 		"",
 		"\t*need = 0u;",
 	]
@@ -238,7 +301,7 @@ def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
 		f"                                       {name}_t *out{taken})",
 		"{",
 		"\tsitu_view_t view;",
-		f"\tsitu_err_t err = {view}(msg, 0u, len, &view);",
+		f"\tsitu_err_t err = {view}(msg, 0u, {acquire}&view);",
 		"\tif (err != SITU_OK) {",
 		"\t\treturn err;",
 		"\t}",
@@ -257,7 +320,7 @@ def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
 
 	for entry in struct.entries:
 		placement = entry.placement
-		if not is_own_member(struct, placement):
+		if not is_own_member(struct, placement) or not _holds_value(placement):
 			continue
 		local = local_name(struct, placement)
 		if placement.parameter:
@@ -269,7 +332,7 @@ def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
 			held = _length_member(struct, local)
 			lines += [
 				f"\tout->{held} = {length};",
-				f"\tout->{local}     = backing + at;",
+				f"\tout->{bare_name(local)}     = backing + at;",
 				f"\tfor (uint32_t i = 0u; i < out->{held}; i++) {{",
 				f"\t\tbacking[at + i] = {source}[i];",
 				"\t}",
@@ -284,11 +347,16 @@ def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
 			# the accessor it would call is one the header deliberately does
 			# not emit. Carried rather than dropped, for the map's reason
 			# (26.390): a copy decoded under an assumption should say so.
-			lines.append(f"\tout->{local} = "
+			lines.append(f"\tout->{bare_name(local)} = "
 			             f"{emitter._argument_name(placement)};")
 		elif placement.scalar is not None and placement.array_count is None:
-			lines.append(f"\tout->{local} = "
-			             f"{ident(prefix, struct.name, local, 'get')}"
+			# A varint's and a text number's `_get` are fallible and take
+			# an out-parameter; `_value` is the read that cannot fail,
+			# which is what the emitter's own arithmetic reads (26.1241).
+			which = ("value" if placement.varint is not None
+			         or placement.radix is not None else "get")
+			lines.append(f"\tout->{bare_name(local)} = "
+			             f"{ident(prefix, struct.name, local, which)}"
 			             f"(view{emitter._member_args(struct, placement)});")
 
 	# No `(void)` sweep here, and that is a statement rather than an
