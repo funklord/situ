@@ -27,6 +27,7 @@ def test_the_rust_checks_build_and_pass(path: Path, target: str,
 		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
 		.replace("#![no_std]\n", ""), encoding="ascii")
 	assert RUSTC is not None
-	run([RUSTC, "--edition", "2021", "--test", f"{path.stem}_checks.rs",
+	run([RUSTC, "--edition", "2021", "-D", "warnings", "--test",
+	     f"{path.stem}_checks.rs",
 	     "-o", "run"], tmp_path, timeout=900)
 	run([str(tmp_path / "run")], tmp_path, timeout=120)

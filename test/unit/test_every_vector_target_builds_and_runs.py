@@ -95,7 +95,7 @@ def test_the_rust_vector_suite_builds_and_runs(
 
 	assert RUSTC is not None
 	built = subprocess.run(
-		[RUSTC, "--edition", "2021", "-O", "-A", "warnings", "--test",
+		[RUSTC, "--edition", "2021", "-O", "-D", "warnings", "--test",
 		 f"{schema.stem}_vectors.rs", "-o", "vectors"],
 		capture_output=True, text=True, cwd=tmp_path)
 	assert built.returncode == 0, built.stderr[-2000:]
@@ -203,7 +203,7 @@ def test_the_rust_fuzz_harness_builds_and_runs(
 
 	assert RUSTC is not None
 	compiled = subprocess.run(
-		[RUSTC, "--edition", "2021", "-A", "warnings", "-O",
+		[RUSTC, "--edition", "2021", "-D", "warnings", "-O",
 		 f"{schema.stem}_fuzz.rs", "-o", "fuzz"],
 		capture_output=True, text=True, cwd=out)
 	assert compiled.returncode == 0, compiled.stderr[-2000:]
@@ -347,7 +347,7 @@ def test_the_rust_checks_suite_builds_and_runs(
 
 	assert RUSTC is not None
 	compiled = subprocess.run(
-		[RUSTC, "--edition", "2021", "-A", "warnings", "--test",
+		[RUSTC, "--edition", "2021", "-D", "warnings", "--test",
 		 f"{schema.stem}_checks.rs", "-o", "checks"],
 		capture_output=True, text=True, cwd=out)
 	assert compiled.returncode == 0, compiled.stderr[-2000:]
