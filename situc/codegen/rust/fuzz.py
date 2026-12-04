@@ -23,7 +23,7 @@ from __future__ import annotations
 from situc import __version__, ast
 from situc.codegen import refuse_only_arguments, takes_arguments
 from situc.codegen.c.names import c_name
-from situc.codegen.rust.emit import _ident, _pascal
+from situc.codegen.rust.emit import _ident, _pascal, clippy_allowed
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
 from situc.traverse import data_sized, own_entries
@@ -186,6 +186,17 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\tlet _ = data;",
 			"}",
 		])
+	elif len(names) == 1:
+		# The selector byte is still taken, so an input means the same
+		# here as in the other backends; `x % 1` is clippy's
+		# `modulo_one`, denied by default (26.1251).
+		lines.extend([
+			"\tif data.is_empty() {",
+			"\t\treturn;",
+			"\t}",
+			f"\tfuzz_{names[0]}(&data[1..]);",
+			"}",
+		])
 	else:
 		lines.extend([
 			"\tif data.is_empty() {",
@@ -221,4 +232,4 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"\tone_input(&data);",
 		"}",
 	])
-	return "\n".join(lines) + "\n"
+	return clippy_allowed("\n".join(lines) + "\n")

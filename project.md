@@ -10138,6 +10138,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1251 The Rust check, vector and fuzz suites pass clippy
+
+26.1240 and 26.1242 held the Rust modules to clippy; the suites beside
+them are crates of their own, carried no allow, and are what `cargo
+clippy --tests` reads. Two lints denied by default stopped the build: a
+check writing a whole byte as `(raw[i] & 0x00) | v` (`erasing_op`, 35
+schemas), and a harness of one struct dispatching on `data[0] as usize
+% 1` (`modulo_one`, 10); about 1100 `style` and `complexity` warnings
+came with them, in 64 of 69. A whole byte is written outright, as the
+arm selector beside it already did; a one-struct harness calls its one
+function, still taking the selector byte so that an input means the
+same in every backend; and the suites carry the modules' allow. The
+clippy test builds every schema's suites with `-D warnings` and failed
+on the old emitters.
+
 ### 26.1250 The C++ owned form's names stay out of the fields' way
 
 26.1241 compiled rung 2 in C++ for every schema with the common flags;

@@ -36,7 +36,7 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            tally)
 from situc.codegen.c.names import c_name
 from situc.codegen.c.vectors import Case, _check, _symbol, an_arm, vector_steps
-from situc.codegen.rust.emit import _ident, _pascal
+from situc.codegen.rust.emit import _ident, _pascal, clippy_allowed
 from situc.resolve import ResolvedSchema
 
 
@@ -114,7 +114,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],
 		                        constants, case))
 
 	lines.append("}")
-	return "\n".join(lines) + "\n"
+	return clippy_allowed("\n".join(lines) + "\n")
 
 
 def _preamble(basename: str, compared: int,

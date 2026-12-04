@@ -93,3 +93,47 @@ def test_every_rung_passes_clippy(path: Path, tmp_path: Path) -> None:
 		 "lib.rs", "-o", "out"],
 		capture_output=True, text=True, timeout=600, cwd=tmp_path)
 	assert result.returncode == 0, f"{path.stem}:\n{result.stderr[-3000:]}"
+
+
+@pytest.mark.skipif(CLIPPY is None, reason="no clippy-driver")
+@pytest.mark.parametrize("path", SCHEMAS, ids=ids(SCHEMAS))
+def test_every_suite_passes_clippy(path: Path, tmp_path: Path) -> None:
+	"""The check, vector and fuzz suites too, as `cargo clippy --tests`
+	reads them (26.1251).
+
+	Each is a crate of its own and carried no allow. Two lints denied by
+	default stopped the build outright: a check writing a whole byte as
+	`(raw[i] & 0x00) | v`, `erasing_op`, in 35 schemas, and a harness of
+	one struct dispatching on `data[0] as usize % 1`, `modulo_one`, in 10;
+	about 1100 style and complexity warnings came with them, in 64 of the
+	69 schemas."""
+	if "STATUS: needs phase" in path.read_text(encoding="ascii"):
+		pytest.skip("declares itself unbuildable")
+	if subprocess.run(
+			[sys.executable, "-m", "situc.cli", "build", str(path), "--target",
+			 "rust", "--layer", "frame", "--out", str(tmp_path)],
+			capture_output=True, text=True, timeout=300, cwd=ROOT).returncode:
+		pytest.skip("builds no frame layer")
+	commands = [["gen-checks", str(path)], ["gen-fuzz", str(path)]]
+	vectors = path.with_suffix(".vectors")
+	if vectors.exists():
+		commands.append(["gen-tests", str(path), str(vectors)])
+	for command in commands:
+		done = subprocess.run(
+			[sys.executable, "-m", "situc.cli", *command, "--target", "rust",
+			 "--out", str(tmp_path)],
+			capture_output=True, text=True, timeout=300, cwd=ROOT)
+		assert done.returncode == 0, done.stderr[-2000:]
+	(tmp_path / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	suites = sorted(one for one in tmp_path.glob(f"{path.stem}_*.rs")
+	                if one.stem.rsplit("_", 1)[-1] in ("checks", "fuzz", "vectors"))
+	assert suites, "no suite generated"
+	assert CLIPPY is not None
+	for suite in suites:
+		result = subprocess.run(
+			[CLIPPY, "--edition", "2021", "--test", "-D", "warnings",
+			 suite.name, "-o", "out"],
+			capture_output=True, text=True, timeout=900, cwd=tmp_path)
+		assert result.returncode == 0, f"{suite.name}:\n{result.stderr[-3000:]}"

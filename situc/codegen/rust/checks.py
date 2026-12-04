@@ -28,7 +28,7 @@ from situc.codegen import (class_run, CHECK_KINDS, PROBE_BYTES,
                            no_baseline_stands, required_pattern,
                            required_run, reserved_policy, selected_arms)
 from situc.codegen.c.names import c_name
-from situc.codegen.rust.emit import _ident, _pascal
+from situc.codegen.rust.emit import _ident, _pascal, clippy_allowed
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -393,8 +393,11 @@ def _break_to(placement: Placement, wrong: int) -> list[str] | None:
 	if placed is None or mask is None:
 		return None
 
-	return [f"\t\traw[{at}] = (raw[{at}] & {0xFF ^ mask[at]:#04x})"
-	        f" | {placed[at]:#04x};"
+	# A whole byte is written, not masked: `x & 0x00` is clippy's
+	# `erasing_op`, which is denied by default (26.1251).
+	return [f"\t\traw[{at}] = {placed[at]:#04x};" if mask[at] == 0xFF
+	        else f"\t\traw[{at}] = (raw[{at}] & {0xFF ^ mask[at]:#04x})"
+	             f" | {placed[at]:#04x};"
 	        for at in sorted(mask)]
 
 
@@ -793,4 +796,4 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		]),
 		"}",
 	]
-	return "\n".join(lines) + "\n"
+	return clippy_allowed("\n".join(lines) + "\n")
