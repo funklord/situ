@@ -27,7 +27,22 @@
 #include <cstddef>
 #include <cstdint>
 
+/* `situ.h` is C, and its casts are C casts. A C++ consumer building with
+ * -Wold-style-cast read 14904 warnings from clang about a header it cannot
+ * change, one schema at a time, and g++'s -Wuseless-cast 72 more about
+ * widths that differ on other C targets (26.1239). Quieted for the C header
+ * alone: the generated C++ is held to -Wold-style-cast itself. */
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wold-style-cast"
+#if !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wuseless-cast"
+#endif
+#endif
 #include "situ.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 /* The runtime lives in `situ::rt`, not `situ`, because generated code lives in
  * `situ` by default and a schema is free to declare `struct message` or

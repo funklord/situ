@@ -10138,6 +10138,27 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1239 Generated C++ compiles under the warnings a careful consumer adds
+
+26.1238's census for C++, over every schema with g++ and clang++ and
+`-Wold-style-cast -Wcast-qual -Wmissing-declarations -Wextra-semi
+-Wzero-as-null-pointer-constant -Wshadow` and more. clang reported 14904
+old-style casts in every schema, all inside `situ.h`, the C runtime
+`situ.hpp` includes: C casts in a C header a consumer cannot edit. g++
+did not, and reported 72 `-Wuseless-cast` there instead. `situ.hpp` now
+quiets those two for the C header alone, with a diagnostic push and pop
+around its include. The emitter itself wrote one C cast, in a
+`[remaining]` run's room less what follows it (rtp, three sites); it is a
+`static_cast` now.
+
+Left, and said in the test: g++'s `-Wuseless-cast` over generated code
+(945 casts naming a width the operand already has -- explicit on purpose,
+and the flag is GCC's alone), and g++'s `-Wshadow` where a parameter or
+local is named like its class (json's `value` and `element`, the schema's
+naming). `test_generated_cpp_takes_stricter_warnings.py` holds every
+schema to the rest with both compilers, `-Wshadow` with clang++; it fails
+on the old header and emitter.
+
 ### 26.1238 Generated C compiles under the warnings a careful consumer adds
 
 After 26.1235, the next common flags over every schema's generated C, with

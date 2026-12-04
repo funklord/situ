@@ -2082,7 +2082,7 @@ class Emitter:
 		"""A `[remaining]` run's room, less what it leaves after it."""
 		if placement.tail_source is not None:
 			left = self._over_fields(struct, placement.tail_source)
-			room = f"situ_remaining_u32({room}, (uint32_t)({left}))"
+			room = f"situ_remaining_u32({room}, static_cast<std::uint32_t>({left}))"
 		if placement.tail_bytes:
 			room = f"situ_remaining_u32({room}, {placement.tail_bytes}u)"
 		return room
