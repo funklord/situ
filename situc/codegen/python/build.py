@@ -172,7 +172,7 @@ def _nested(part: Part) -> list[str]:
 		# Unless it takes arguments only the message supplies, which the
 		# closing validation then checks it with (26.1022).
 		*([] if part.deferred else ["\ttry:",
-		   f"\t\t{inner}.at(situ_schema.Message(bytearray({local})), 0,"
+		   f"\t\t{inner}.at(Message(bytearray({local})), 0,"
 		   f" len({local})).validate()",
 		   "\texcept SituError:",
 		   f"\t{refuse}"] if part.tail else [
@@ -227,12 +227,15 @@ def _walk(structs: Mapping[str, ResolvedStruct], part: Part,
 		"\t\tif situ_need == 0:",
 		f"\t\t\t{refuse}",
 		"\t\ttry:",
-		f"\t\t\tsitu_element = {inner}.at(situ_elements, situ_scan"
+		# Named for the run: two runs of different elements in one
+		# builder gave one name two types, which `mypy --strict` refuses
+		# (26.1249).
+		f"\t\t\tsitu_{local}_element = {inner}.at(situ_elements, situ_scan"
 		+ (f", len({local}) - situ_scan" if framed else "") + f"{given})",
 		"\t\texcept SituError as situ_refused:",
 		f"\t\t\t{refuse} from situ_refused",
 		"\t\ttry:",
-		"\t\t\tsitu_element.validate()",
+		f"\t\t\tsitu_{local}_element.validate()",
 		"\t\texcept SituError:",
 		"\t\t\tif situ_tail:",
 		f"\t\t\t\t{refuse} from None",
@@ -570,8 +573,17 @@ def _chosen(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		if arm.lead is not None:
 			body += _write(struct, structs, arm.lead, parts)
 		if arm.part is not None:
-			body += [f"\t({py_name(arm.part.local)},) = {local}.situ_values",
-			         *_write(struct, structs, arm.part, parts)]
+			# The class carries `object`s, one maker per arm, so the value
+			# is cast to what that arm's maker took: unchecked, as the
+			# maker's annotation is, and what lets a type checker follow
+			# the write (26.1249).
+			given = _parameters(struct, [arm.part])
+			if len(given) == 1:
+				name, kind = given[0].split(": ", 1)
+				body += [f'\t{name} = situ_cast("{kind}", {local}.situ_values[0])']
+			else:
+				body += [f"\t({py_name(arm.part.local)},) = {local}.situ_values"]
+			body += _write(struct, structs, arm.part, parts)
 		lines.extend(f"\t{line}" for line in body or ["\tpass"])
 	return lines
 
@@ -1154,15 +1166,16 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		# it -- netlink's header is `native` and the generated module raised
 		# `NameError` on its first line until this said so.
 		#
-		# ...and only WHERE one is native, because the base module defines
-		# it only then: importing it unconditionally turned one NameError
-		# into fifteen ImportErrors, which is the correction being wider
-		# than the fault it corrected.
-		f"from {basename} import Message"
-		+ (", NATIVE_BIG" if any(
+		# ...and only WHERE one is native, as the base module imports it
+		# only then. Both names from the runtime that defines them: the
+		# base module only imports them, and `mypy --strict` refuses a name
+		# a module does not re-export (26.1249).
+		"from typing import cast as situ_cast",
+		"from situ_runtime import Message",
+		*(["from situ_runtime import NATIVE_BIG"] if any(
 			one.placement.endian is ast.Endian.NATIVE
 			for unit in built for one in every_part(list(unit.parts))
-			if one.role in (ARMTAG, SCALAR, SIZE)) else ""),
+			if one.role in (ARMTAG, SCALAR, SIZE)) else []),
 		*(["from collections.abc import Callable", ""] if any(
 			one.role == SEALTAG for unit in built for one in unit.parts)
 		  else []),

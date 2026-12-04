@@ -46,6 +46,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"",
 		"from __future__ import annotations",
 		"",
+		"import builtins",
 		"from dataclasses import dataclass",
 		"",
 		f"from {basename} import *  # noqa: F403",
@@ -64,6 +65,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		           and _holds_value(entry.placement)]
 
 		fields, build = [], []
+		# A member named `int` or `bytes` is a class attribute by then,
+		# and the annotations after it name the attribute: `mypy --strict`
+		# refuses it as a type (edges' `keywords`, 26.1249). The builtins
+		# by their module, there.
+		names = {py_name(local_name(struct, one)) for one in members}
+		spell = "builtins." if names & {"int", "bytes"} else ""
 		for placement in members:
 			local = py_name(local_name(struct, placement))
 			if placement.parameter:
@@ -74,10 +81,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				local = traverse.argument_spelling(
 					local_name(struct, placement), py_name)
 			if placement in runs:
-				fields.append(f"\t{local}: bytes")
+				fields.append(f"\t{local}: {spell}bytes")
 				build.append(f"\t\t\t{local}=bytes(view.{local}),")
 			elif placement.scalar is not None and placement.array_count is None:
-				fields.append(f"\t{local}: int")
+				fields.append(f"\t{local}: {spell}int")
 				build.append(f"\t\t\t{local}=view.{local},")
 
 		lines += [

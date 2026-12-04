@@ -10138,6 +10138,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1249 Every generated Python module passes `mypy --strict`
+
+`test_every_generated_module_type_checks` held the base module to
+`mypy --strict` and nothing held the rest. Over every schema's highest
+rung, check suite, harness and vector suite, the builder failed in 60 of
+62: it imported `Message` (and netlink's `NATIVE_BIG`) from the schema
+module, which only imports them from the runtime, and `--strict` refuses
+a name a module does not re-export; a variant arm's value left the arm
+class as `object` and was measured, sliced and `to_bytes`'d as though
+typed (174 errors); two runs of different elements in one builder gave
+one local two types; and a stuffing codec's `out` was annotated
+`bytearray` where the builder hands it a `memoryview`. edges' owned form
+had a field named `int`, after which `int` in an annotation names the
+field. The names come from the runtime now, an arm's value is cast to
+what that arm's maker takes (unchecked, as the maker's annotation is),
+each run's element is named for the run, a codec's `out` is `bytearray
+| memoryview`, and an owned form that shadows `int` or `bytes` spells
+the builtins by module. `test_every_generated_python_type_checks.py`
+checks each schema's files together and failed on the old emitters. It
+runs mypy from outside the directory: from inside, json's `json.py`
+shadows the standard library mypy imports itself, and mypy segfaults.
+
 ### 26.1248 The C++ check suites compile under -Werror
 
 26.1244 built every schema's C++ `gen-checks` suite with `-Wall -Wextra`
