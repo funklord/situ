@@ -19,6 +19,8 @@ from pathlib import Path
 import pytest
 
 from every_schema import ROOT, SCHEMAS, ids
+from test_codegen_cpp import WARNINGS
+from test_generated_cpp_takes_stricter_warnings import STRICTER
 
 CXX = shutil.which("g++") or shutil.which("clang++")
 CC  = shutil.which("gcc") or shutil.which("cc")
@@ -56,7 +58,10 @@ def test_the_checks_build_and_pass(path: Path, target: str,
 			pytest.skip("no C and C++ compiler")
 		run([CC, "-std=c11", "-c", f"-I{runtime / 'c'}",
 		     str(runtime / "c" / "situ.c"), "-o", "situ.o"], tmp_path)
-		run([CXX, "-std=c++17", "-Wall", "-Wextra", f"-I{runtime / 'c'}",
+		# The flags the header is held to (26.1239), and -Werror: under
+		# -Wextra alone 50 suites warned `i >= 0u` is always true, which a
+		# consumer's -Werror refuses (26.1248).
+		run([CXX, *WARNINGS, *STRICTER, f"-I{runtime / 'c'}",
 		     f"-I{runtime / 'cpp'}", f"-I{tmp_path}",
 		     f"{path.stem}_checks.cpp", "situ.o", "-o", "run"], tmp_path)
 		run([str(tmp_path / "run")], tmp_path, timeout=120)

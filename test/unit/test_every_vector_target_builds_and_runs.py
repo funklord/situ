@@ -130,6 +130,17 @@ def test_the_cpp_vector_suite_builds_and_runs(
 		 "-o", "vectors"],
 		capture_output=True, text=True, cwd=tmp_path)
 	assert built.returncode == 0, built.stderr[-2000:]
+	# And under the flags the header is held to (26.1239), with -Werror,
+	# as a consumer's build compiles the suite (26.1248). Apart from the
+	# build above, which hands g++ the C runtime as C++.
+	from test_codegen_cpp import WARNINGS
+	from test_generated_cpp_takes_stricter_warnings import STRICTER
+	strict = subprocess.run(
+		[CXX, *WARNINGS, *STRICTER, "-fsyntax-only", "-I.",
+		 f"-I{ROOT / 'runtime' / 'c'}", f"-I{ROOT / 'runtime' / 'cpp'}",
+		 f"{schema.stem}_vectors.cpp"],
+		capture_output=True, text=True, cwd=tmp_path)
+	assert strict.returncode == 0, strict.stderr[-2000:]
 
 	done = subprocess.run([str(tmp_path / "vectors")],
 	                      capture_output=True, text=True, cwd=tmp_path)

@@ -27,6 +27,7 @@ from situc.codegen import (class_run, CHECK_KINDS, PROBE_BYTES, arguments,
                            takes_arguments,
                            no_baseline_stands, required_pattern,
                            required_run, reserved_policy, selected_arms)
+from situc.codegen.c.checks import _outside as inside_claim
 from situc.codegen.c.frame import framed_structs
 from situc.capability import Axis
 from situc.codegen.c.names import bare_name, c_name
@@ -597,7 +598,7 @@ def _occupies(struct: ResolvedStruct, placement: Placement) -> list[str]:
 		"\t\tconst bool moved ="
 		f" static_cast<std::int64_t>(view.{getter}()) != base;",
 		"",
-		f"\t\tif (i >= {first}u && i <= {last}u) {{",
+		f"\t\tif ({inside_claim(first, last)}) {{",
 		"\t\t\tif (!moved) {",
 		f'\t\t\t\tstd::printf("FAIL {label}: byte %u is claimed and does'
 		' not reach it\\n", i);',
@@ -773,7 +774,7 @@ def _round_trip(resolved: ResolvedSchema, enums: set[str],
 		"	}",
 		"",
 		f"	for (std::uint32_t i = 0u; i < {extent}u; i++) {{",
-		f"		if (i >= {first}u && i <= {last}u) {{",
+		f"		if ({inside_claim(first, last)}) {{",
 		"			continue;",
 		"		}",
 		"		if (raw[i] != 0u) {",

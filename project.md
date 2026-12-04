@@ -10138,6 +10138,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1248 The C++ check suites compile under -Werror
+
+26.1244 built every schema's C++ `gen-checks` suite with `-Wall -Wextra`
+and no `-Werror`, so a warning passed. g++'s -Wextra warned in 50 of 62:
+a byte-reach check tested `i >= 0u && i <= N`, and `-Wtype-limits` says
+the first half is always true. The C emitter met this long ago and
+writes the range through `_outside`, which drops a vacuous bound; C++
+now asks the same function rather than a copy of the old expression.
+The test compiles the suites under the header's flags (26.1239) with
+`-Werror`, and failed on the old emitter.
+
 ### 26.1247 Every generated C suite compiles under clang's -Wall
 
 The same lens over the C files beside the accessors: the harness, the
