@@ -15,7 +15,7 @@ the limit exists for the language's sake or the protocol's.
 from __future__ import annotations
 
 from situc import ast, traverse
-from situc.codegen.c.edit import editable
+from situc.codegen.c.edit import _holds_value, editable
 from situc.codegen.python.emit import py_name
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -55,8 +55,13 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	for struct in structs:
 		held  = py_name(struct.name)
 		runs  = _runs(struct)
+		# Not a pad or a reserved member: it holds nothing, has no
+		# property to read, and decoding cpio, id3 and ustar raised
+		# AttributeError on `reserved0` (26.1241's class, here at run
+		# time, which is where Python finds it -- 26.1243).
 		members = [entry.placement for entry in struct.entries
-		           if is_own_member(struct, entry.placement)]
+		           if is_own_member(struct, entry.placement)
+		           and _holds_value(entry.placement)]
 
 		fields, build = [], []
 		for placement in members:

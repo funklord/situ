@@ -10138,6 +10138,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1243 Python's owned forms decode the corpus
+
+26.1241's census imported every Python owned form and called that a
+pass, which for Python it is not: a fault is found at the call. Each
+`<struct>_owned.decode` run on every corpus vector of its struct raised
+AttributeError in cpio, id3 and ustar, on `reserved0` -- the unnamed
+member the compiled backends had failed to build over, here at run time.
+It is left out as theirs is. A test now decodes every such vector (19 at
+present, held above 15); it fails on the old emitter.
+
 ### 26.1242 Every Rust rung passes clippy
 
 26.1240 held the accessor module to clippy; the rung modules beside it --

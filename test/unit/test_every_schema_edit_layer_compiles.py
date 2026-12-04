@@ -106,3 +106,52 @@ def test_the_edit_layer_compiles(path: Path, target: str,
 		for module in sorted(tmp_path.glob("*.py")):
 			_run([tool, "-I", "-c", "import sys; sys.path[:0] = ['.', "
 			      f"{str(runtime / 'python')!r}]; import {module.stem}"], tmp_path)
+
+
+def test_the_python_owned_forms_decode_the_corpus(tmp_path: Path) -> None:
+	"""Imported is not run, which is where Python finds a fault (26.1243).
+
+	Every Python owned form imported, and decoding cpio's, id3's and ustar's
+	raised AttributeError on `reserved0` -- the unnamed member the compiled
+	backends failed to build over. So each `<struct>_owned.decode` is run on
+	every corpus vector of its struct."""
+	sys.path.insert(0, str(ROOT / "runtime" / "python"))
+	import situ_runtime  # type: ignore[import-not-found]
+	from situc.cli import read_source
+	from situc.codegen.c.vectors import parse_vectors
+
+	decoded = 0
+	for vectors in sorted(ROOT.glob("example/*/*.vectors")):
+		schema = vectors.with_suffix(".situ")
+		if not schema.exists():
+			continue
+		out = tmp_path / schema.stem
+		_run([sys.executable, "-m", "situc.cli", "build", str(schema),
+		      "--target", "python", "--layer", "edit", "--out", str(out)], ROOT)
+		if not (out / f"{schema.stem}_edit.py").exists():
+			continue
+		sys.path.insert(0, str(out))
+		for name in (schema.stem, f"{schema.stem}_edit", f"{schema.stem}_build"):
+			sys.modules.pop(name, None)
+		try:
+			generated = __import__(schema.stem)
+			edit = __import__(f"{schema.stem}_edit")
+			for case in parse_vectors(read_source(vectors)):
+				owned = getattr(edit, f"{case.struct}_owned", None)
+				if owned is None or not case.data:
+					continue
+				data = bytes(case.data)
+				try:
+					view = getattr(generated, case.struct).at(
+						situ_runtime.Message(bytearray(data)), 0, len(data))
+				except situ_runtime.SituError:
+					continue
+				owned.decode(view)
+				decoded += 1
+		finally:
+			sys.path.remove(str(out))
+			for name in (schema.stem, f"{schema.stem}_edit", f"{schema.stem}_build"):
+				sys.modules.pop(name, None)
+	# The population: a corpus where no vector reached an owned form would
+	# pass this without running anything.
+	assert decoded >= 15, f"only {decoded} vectors decoded"
