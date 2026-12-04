@@ -78,10 +78,14 @@ def _one(basename: str, enums: set[str],
 	return [
 		f"/// `{struct.name}` over arbitrary bytes.",
 		f"pub fn fuzz_{name}(data: &[u8]) {{",
-		f"\tif data.len() < {extent} {{",
-		"\t\treturn;",
-		"\t}",
-		"",
+		# No length is below zero: `data.len() < 0` is rustc's
+		# `unused_comparisons`, an error under `-D warnings` in 17 schemas'
+		# harnesses -- 26.1240's comparison in another file (26.1245).
+		*([] if extent == 0 else [
+			f"\tif data.len() < {extent} {{",
+			"\t\treturn;",
+			"\t}",
+			""]),
 		f"\tlet view = match crate::{basename}::{kind}::new(data) {{",
 		"\t\tOk(view) => view,",
 		"\t\tErr(_) => return,",

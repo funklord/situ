@@ -10138,6 +10138,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1245 Every Rust fuzz harness builds under `-D warnings`
+
+The same lens as 26.1244 over `gen-fuzz`. Rust's harness keeps libFuzzer
+behind `cfg(fuzzing)` and has a `main` that reads one input from stdin so
+that it does not rot between runs; nothing in the gate built it, since
+`make fuzz-rust` needs cargo-fuzz. Built with rustc's `-D warnings`, 17
+of 69 did not compile: a struct whose minimum is zero was guarded by
+`data.len() < 0` (`unused_comparisons`), 26.1240's comparison in another
+file. The guard is left out where the minimum is zero, and every harness
+builds and runs on a fixed input (`test_every_rust_fuzz_harness_runs.py`,
+failing on the old emitter). C++'s harnesses are `make fuzz-cpp`'s.
+
 ### 26.1244 Every schema runs its checks in C++, Rust and Python
 
 Section 1's test scaffolding is golden vectors and a fuzz harness per
