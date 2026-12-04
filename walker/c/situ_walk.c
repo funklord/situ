@@ -7952,12 +7952,12 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 				 * refuses it, as `report` names it with integers that do
 				 * not overflow: riff's `data[size]` under a drawn `size`
 				 * (26.928). */
-				uint32_t       rows   = 0u;
-				const uint8_t *checks = check_rows(image, index, &rows);
+				uint32_t       check_total   = 0u;
+				const uint8_t *check_table = check_rows(image, index, &check_total);
 				uint8_t        named  = SITU_WALK_NO_CHECK;
 
-				for (uint32_t c = 0u; checks != NULL && c < rows; c++) {
-					if (checks[c * image->constraint_stride + 12]
+				for (uint32_t c = 0u; check_table != NULL && c < check_total; c++) {
+					if (check_table[c * image->constraint_stride + 12]
 					                == CHECK_FITS_FRAME) {
 						named = CHECK_FITS_FRAME;
 					}
@@ -8144,15 +8144,15 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			const uint32_t width  = u32_at(row + 12);
 			const uint8_t  order  = row[16];
 			const int      little = row[17] != 0u;
-			const uint32_t first  = at / 8u;
-			const uint32_t count  = step == 0u ? 0u : (wide / 8u) / step;
+			const uint32_t first_byte  = at / 8u;
+			const uint32_t element_count  = step == 0u ? 0u : (wide / 8u) / step;
 
-			if (first > len || count > (len - first) / (step ? step : 1u)
+			if (first_byte > len || element_count > (len - first_byte) / (step ? step : 1u)
 			    || key_at + width > step || (width > 8u && order != 0u)) {
 				break;
 			}
-			for (uint32_t i = 1u; i < count; i++) {
-				const uint8_t *prev = message + first + (i - 1u) * step + key_at;
+			for (uint32_t element = 1u; element < element_count; element++) {
+				const uint8_t *prev = message + first_byte + (element - 1u) * step + key_at;
 				const uint8_t *next = prev + step;
 				int            rank = 0;
 
@@ -8194,18 +8194,18 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 		for (uint32_t c = 0u; c < rows; c++) {
 			const uint8_t *row  = checks + c * image->constraint_stride;
 			const uint32_t step = held.element_bits / 8u;
-			const uint32_t first = at / 8u;
+			const uint32_t first_byte = at / 8u;
 
 			if (row[12] != CHECK_ENUM_EACH || step == 0u || step > 8u) {
 				continue;
 			}
-			const uint32_t count = (wide / 8u) / step;
+			const uint32_t element_count = (wide / 8u) / step;
 
-			if (first > len || count > (len - first) / step) {
+			if (first_byte > len || element_count > (len - first_byte) / step) {
 				continue;
 			}
-			for (uint32_t i = 0u; i < count; i++) {
-				const uint8_t *one   = message + first + i * step;
+			for (uint32_t element = 0u; element < element_count; element++) {
+				const uint8_t *one   = message + first_byte + element * step;
 				uint64_t       value = 0u;
 
 				for (uint32_t k = 0u; k < step; k++) {
@@ -8269,7 +8269,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 				const uint8_t *row = image->structs
 				                     + held.type_struct
 				                       * image->struct_stride;
-				const uint32_t floor = u32_at(row + 16);
+				const uint32_t row_floor = u32_at(row + 16);
 
 				/* **Not an indexed region.** `type_struct` there is the
 				 * ELEMENT's type and `wide` is the whole region's extent,
@@ -8278,7 +8278,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 				 * and says nothing about validity. A 16-byte frame
 				 * declaring 0 cells was refused as BOUNDS where every
 				 * other reader passes it. */
-				if (floor != SITU_WALK_NONE && wide < floor) {
+				if (row_floor != SITU_WALK_NONE && wide < row_floor) {
 					record(why, index, SITU_WALK_NO_CHECK);
 					*verdict = SITU_WALK_BOUNDS;
 					return SITU_WALK_OK;
@@ -8330,9 +8330,9 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			int      terminated = 0;
 			if (held.repeat_code != SITU_WALK_NONE) {
 				/* A `while` run: the last element read says (26.927). */
-				uint32_t count = 0u;
+				uint32_t run_count = 0u;
 				err = while_walk(image, message, len, shape, index, depth,
-				                 &count, &content, &terminated);
+				                 &run_count, &content, &terminated);
 				/* A row of 1 is `| end`: reaching the frame's end ended
 				 * the run as well; stopping short of it at an element the
 				 * walk cannot read did not. */
@@ -8345,9 +8345,9 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			} else if (held.type_struct != SITU_WALK_NONE) {
 				/* A run: the walk says, and not the last bytes, as an
 				 * element may end in the terminator's byte (26.926). */
-				uint32_t count = 0u;
+				uint32_t run_count = 0u;
 				err = record_run_walk(image, message, len, shape, index,
-				                      depth, &count, &content, &took);
+				                      depth, &run_count, &content, &took);
 				terminated = took != 0u;
 			} else {
 				err = situ_walk_scan(image, message, len, index, at / 8u,
@@ -8902,11 +8902,11 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 
 		walk_ctx      ctx  = {image, message, len, shape, depth};
 		int64_t       held = 0;
-		situ_walk_err err  = situ_walk_eval(image, u32_at(row + 12),
+		situ_walk_err eval_err  = situ_walk_eval(image, u32_at(row + 12),
 		                                    ctx_load, &ctx, (int64_t)len,
 		                                    &held);
-		if (err != SITU_WALK_OK) {
-			return err;
+		if (eval_err != SITU_WALK_OK) {
+			return eval_err;
 		}
 		if (held) {
 			*verdict = SITU_WALK_CONSTRAINT;
@@ -9524,15 +9524,15 @@ static situ_walk_err eval_lazy(const situ_walk_image *image, uint32_t at,
 			if (load == NULL) {
 				return SITU_WALK_UNSUPPORTED;
 			}
-			int64_t at = 0;
+			int64_t value_at = 0;
 			int64_t value = 0;
 			const uint8_t *arg = image->code + pc;
 			situ_walk_err err = load(ctx, SITU_WALK_ASK_OFFSET,
-			                         u32_at(arg), 0, &at);
+			                         u32_at(arg), 0, &value_at);
 			if (err != SITU_WALK_OK) {
 				return err;
 			}
-			const int64_t base = at + (int32_t)u32_at(arg + 8u);
+			const int64_t base = value_at + (int32_t)u32_at(arg + 8u);
 			if (base < INT32_MIN || base > INT32_MAX) {
 				return SITU_WALK_BOUNDS;
 			}

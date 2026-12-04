@@ -50,3 +50,24 @@ def test_the_c_takes_stricter_warnings(path: Path, tmp_path: Path) -> None:
 		 str(tmp_path / f"{path.stem}.c")],
 		capture_output=True, text=True, timeout=300)
 	assert result.returncode == 0, f"{path.stem}:\n{result.stderr[-3000:]}"
+
+
+@pytest.mark.parametrize("compiler", [one for one in ("gcc", "clang")
+                                      if shutil.which(one)])
+@pytest.mark.parametrize("source", ["situ_walk.c", "main.c"])
+def test_the_c_walker_and_runtime_take_stricter_warnings(compiler: str,
+		source: str) -> None:
+	"""The C walker is embeddable (26.1227): a consumer compiles
+	`situ_walk.c` in its own build, with its own flags, as it compiles
+	`situ.c`. Under these, -Wshadow found 13 inner declarations in the
+	walker and one in its driver reusing a name the enclosing block held
+	-- a `count` inside a run's loop over the function's `count`, an `i`
+	inside an `i`. Renamed in their blocks; the -O2 object code is the
+	same instruction for instruction (26.1253)."""
+	walker = ROOT / "walker" / "c"
+	result = subprocess.run(
+		[compiler, *WARNINGS, *STRICTER, "-fsyntax-only", f"-I{walker}",
+		 f"-I{ROOT / 'runtime' / 'c'}", str(walker / source),
+		 str(ROOT / "runtime" / "c" / "situ.c")],
+		capture_output=True, text=True, timeout=300)
+	assert result.returncode == 0, result.stderr[-3000:]

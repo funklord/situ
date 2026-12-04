@@ -246,17 +246,17 @@ int main(int argc, char **argv)
 	uint32_t lets = 0u;
 	if (situ_walk_let_count(&image, shape, &lets) == SITU_WALK_OK) {
 		for (uint32_t k = 0u; k < lets; k++) {
-			int64_t held = 0;
+			int64_t let_value = 0;
 			int     sign = 0;
-			err = situ_walk_let(&image, message_bytes, len, shape, k, &held,
+			err = situ_walk_let(&image, message_bytes, len, shape, k, &let_value,
 			                    &sign);
 			if (err != SITU_WALK_OK) {
 				printf("  let %u -- %s\n", k, why(err));
 			} else if (sign) {
-				printf("  let %u = %lld\n", k, (long long)held);
+				printf("  let %u = %lld\n", k, (long long)let_value);
 			} else {
 				printf("  let %u = %llu\n", k,
-				       (unsigned long long)(uint64_t)held);
+				       (unsigned long long)(uint64_t)let_value);
 			}
 		}
 	}

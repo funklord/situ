@@ -10138,6 +10138,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1253 The embeddable C walker compiles under the stricter flags
+
+26.1227 made the C walker a pair of files a consumer compiles in its own
+build, as it compiles `situ.c`, and nothing compiled them under the flags
+26.1238 holds generated C to. -Wshadow found 13 inner declarations in
+`situ_walk.c` and one in its driver reusing a name the enclosing block
+already held -- a run's `count` inside the function's, an `i` inside an
+`i`, `err` inside `err`. Each is renamed within its block; the -O2 object
+code of both files is identical, instruction for instruction, before and
+after. `test_generated_c_takes_stricter_warnings` compiles both files with
+gcc and clang under those flags, and failed on the old walker.
+
 ### 26.1252 The C rungs compile under the stricter flags with clang
 
 26.1238 held the C accessors to the stricter flags, and 26.1247 the
