@@ -10138,6 +10138,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1246 Every C++ fuzz harness builds under the consumer's warnings
+
+26.1245's lens, one language over, where that entry left C++ to `make
+fuzz-cpp`: that target needs clang's libFuzzer, and the four-way harness
+compiles the same driver with no warnings asked, so nothing held the
+harness to the flags `test_generated_cpp_takes_stricter_warnings` asks
+of the header it includes. Under clang++'s -Wshadow 54 of 62 harnesses
+did not compile: the driver named its message buffer `held` and its
+length `n`, and every probe's block declared a `held` of its own, three
+of them an `n`. The buffer is `whole` and the probes' counts are `count`
+now; the printed text is unchanged, so the differential's comparison is
+too. `test_every_cpp_fuzz_harness_runs.py` builds each harness with g++
+under every flag that test asks, links and runs it on a fixed message,
+and checks clang++ with -Wshadow besides; it failed on the old emitter.
+
 ### 26.1245 Every Rust fuzz harness builds under `-D warnings`
 
 The same lens as 26.1244 over `gen-fuzz`. Rust's harness keeps libFuzzer

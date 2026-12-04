@@ -2261,8 +2261,8 @@ def _cpp(resolved: ResolvedSchema, prefix: str) -> str:
 		"\t * is a valid read of a valid object. This backend is the one",
 		"\t * where that matters most -- Rust panics and Python raises,",
 		"\t * and C++ reads on quietly (26.317). */",
-		"\tstd::vector<std::uint8_t> held(std::strlen(argv[1]) / 2u);",
-		"\tstd::uint8_t *raw = held.empty() ? nullptr : held.data();",
+		"\tstd::vector<std::uint8_t> whole(std::strlen(argv[1]) / 2u);",
+		"\tstd::uint8_t *raw = whole.empty() ? nullptr : whole.data();",
 		"\tstatic std::uint8_t empty[1];",
 		"",
 		"\tif (raw == nullptr) { raw = empty; }",
@@ -2570,10 +2570,10 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        f" static_cast<long long>(view.{call}(0)));"]
 	if ask.probe is Probe.RUN_ELEMENT:
 		return ["\t\t\t{",
-		        f"\t\t\t\tconst std::uint32_t n = view.{call}_count();",
+		        f"\t\t\t\tconst std::uint32_t count = view.{call}_count();",
 		        "",
-		        f'\t\t\t\tstd::printf("{ask.local} count=%u [0]=%lld\\n", n,',
-		        "\t\t\t\t\tn == 0 ? 0LL : static_cast<long long>"
+		        f'\t\t\t\tstd::printf("{ask.local} count=%u [0]=%lld\\n", count,',
+		        "\t\t\t\t\tcount == 0 ? 0LL : static_cast<long long>"
 		        f"(view.{call}(0)));",
 		        "\t\t\t}"]
 	if ask.probe is Probe.NESTED:
@@ -2665,7 +2665,7 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        f" static_cast<{cast}>(view.{call}_value()));"]
 	if ask.probe is Probe.VARINT_RUN:
 		return ["\t\t\t{",
-		        f"\t\t\t\tconst std::uint32_t n = view.{call}_count();",
+		        f"\t\t\t\tconst std::uint32_t count = view.{call}_count();",
 		        # Signed where the run is: its `_at` takes `std::int64_t &`,
 		        # and a `std::uint64_t` did not compile (26.954).
 		        f"\t\t\t\tstd::{'int64_t' if ask.signed else 'uint64_t'} first = 0;",
@@ -2673,9 +2673,9 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        f"\t\t\t\t(void)view.{call}_at(0u, first);",
 		        f'\t\t\t\tstd::printf("{ask.local} count=%u span=%u'
 		        f' [0]={"%lld" if ask.signed else "%llu"}\\n",',
-		        f"\t\t\t\t\tn, view.{call}_span(),",
+		        f"\t\t\t\t\tcount, view.{call}_span(),",
 		        f"\t\t\t\t\tstatic_cast<{'long long' if ask.signed else 'unsigned long long'}>"
-		        "(n ? first : 0));",
+		        "(count ? first : 0));",
 		        "\t\t\t}"]
 	if ask.probe is Probe.ARM_BYTES:
 		return ["\t\t\t{",
@@ -2691,16 +2691,16 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		return ["\t\t\t{",
 		        f"\t\t\t\tstd::{'int' if ask.signed else 'uint'}"
 		        f"{ask.bits}_t held = 0;",
-		        "\t\t\t\tstd::uint32_t n = 0;",
-		        f"\t\t\t\tconst auto e = view.{call}_count(n);",
+		        "\t\t\t\tstd::uint32_t count = 0;",
+		        f"\t\t\t\tconst auto e = view.{call}_count(count);",
 		        "",
-		        "\t\t\t\tif (e == ::situ::rt::err::ok && n > 0) {",
+		        "\t\t\t\tif (e == ::situ::rt::err::ok && count > 0) {",
 		        f"\t\t\t\t\t(void)view.{call}(0, held);",
 		        "\t\t\t\t}",
 		        f'\t\t\t\tstd::printf("{ask.local} ok=%d count=%u'
 		        ' [0]=%lld\\n",',
 		        "\t\t\t\t\te == ::situ::rt::err::ok ? 1 : 0,",
-		        "\t\t\t\t\te == ::situ::rt::err::ok ? n : 0,",
+		        "\t\t\t\t\te == ::situ::rt::err::ok ? count : 0,",
 		        "\t\t\t\t\tstatic_cast<long long>(held));",
 		        "\t\t\t}"]
 
