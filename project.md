@@ -10138,6 +10138,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1250 The C++ owned form's names stay out of the fields' way
+
+26.1241 compiled rung 2 in C++ for every schema with the common flags;
+the header's own stricter set (26.1239) and clang++'s -Wshadow, asked of
+every rung header, found the owned form alone at fault, in 19 schemas:
+`backing` and `decode` took `data` and `len`, and a struct with a field
+of either name has that field in scope there. 26.1241 had already met
+the run-time half of this -- the bare name assigned the parameter, and
+`this->` fixed it -- without the warning that names the shape. Every
+parameter and local of the two functions takes the `situ_` prefix now,
+not only the two that collided in this corpus, since a field may be
+named `store`, `view` or `at` as easily. The edit-layer test compiles
+each header under the stricter flags with clang++ and -Wshadow, and
+failed on the old emitter.
+
 ### 26.1249 Every generated Python module passes `mypy --strict`
 
 `test_every_generated_module_type_checks` held the base module to

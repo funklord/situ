@@ -32,10 +32,13 @@ from pathlib import Path
 import pytest
 
 from every_schema import ROOT, SCHEMAS, ids
+from test_codegen_cpp import WARNINGS
+from test_generated_cpp_takes_stricter_warnings import STRICTER
 
 CC    = shutil.which("gcc") or shutil.which("cc")
 CXX   = shutil.which("g++") or shutil.which("clang++")
 RUSTC = shutil.which("rustc")
+CLANGXX = shutil.which("clang++")
 
 C_FLAGS   = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
              "-Wsign-conversion"]
@@ -92,6 +95,14 @@ def test_the_edit_layer_compiles(path: Path, target: str,
 			                 encoding="ascii")
 			_run([tool, *CPP_FLAGS, "-fsyntax-only", f"-I{runtime / 'c'}",
 			      f"-I{runtime / 'cpp'}", f"-I{tmp_path}", str(probe)], tmp_path)
+			# The header's own stricter flags (26.1239), and clang++'s
+			# -Wshadow: the owned form's `backing` and `decode` named their
+			# parameters `data` and `len`, which shadowed a field of that
+			# name in 19 schemas (26.1250).
+			if CLANGXX is not None:
+				_run([CLANGXX, *WARNINGS, *STRICTER, "-Wshadow", "-fsyntax-only",
+				      f"-I{runtime / 'c'}", f"-I{runtime / 'cpp'}",
+				      f"-I{tmp_path}", str(probe)], tmp_path)
 	elif target == "rust":
 		modules = sorted(one.stem for one in tmp_path.glob("*.rs"))
 		(tmp_path / "situ_rt.rs").write_text(

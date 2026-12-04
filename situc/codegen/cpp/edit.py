@@ -98,7 +98,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		# accessor to read (26.1241).
 		# A fixed struct's `at` knows its own extent and takes no length;
 		# handed one, edges' `pinned` did not compile (26.1241).
-		length = "" if struct.layout.is_fixed_size else ", len"
+		length = "" if struct.layout.is_fixed_size else ", situ_len"
 		members = [entry.placement for entry in struct.entries
 		           if is_own_member(struct, entry.placement)
 		           and _holds_value(entry.placement)]
@@ -131,50 +131,50 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"",
 			*doc,
 			"\t[[nodiscard]] static ::situ::rt::err backing(",
-			"\t\t\tconst std::uint8_t *data, std::uint32_t len,",
-			f"\t\t\tstd::uint32_t &need{taken}) noexcept",
+			"\t\t\tconst std::uint8_t *situ_data, std::uint32_t situ_len,",
+			f"\t\t\tstd::uint32_t &situ_need{taken}) noexcept",
 			"\t{",
-			f"\t\t::situ::rt::message owner(const_cast<std::uint8_t *>(data), len);",
-			f"\t\t::situ::{held} view;",
-			f"\t\tconst ::situ::rt::err err = ::situ::{held}::at(owner, 0u"
+			f"\t\t::situ::rt::message situ_owner(const_cast<std::uint8_t *>(situ_data), situ_len);",
+			f"\t\t::situ::{held} situ_view;",
+			f"\t\tconst ::situ::rt::err situ_err = ::situ::{held}::at(situ_owner, 0u"
 			f"{length}{given},",
-			"\t\t                                                 view);",
-			"\t\tif (err != ::situ::rt::err::ok) {",
-			"\t\t\treturn err;",
+			"\t\t                                                 situ_view);",
+			"\t\tif (situ_err != ::situ::rt::err::ok) {",
+			"\t\t\treturn situ_err;",
 			"\t\t}",
 			"",
-			"\t\tneed = 0u;",
+			"\t\tsitu_need = 0u;",
 		]
 		for placement in runs:
 			local = bare_name(local_name(struct, placement))
-			lines.append(f"\t\tneed += static_cast<std::uint32_t>("
-			             f"view.{local}().size());")
+			lines.append(f"\t\tsitu_need += static_cast<std::uint32_t>("
+			             f"situ_view.{local}().size());")
 		lines += [
 			"\t\treturn ::situ::rt::err::ok;",
 			"\t}",
 			"",
 			"\t/** Copy into your backing. `err::bounds` where it does not fit. */",
 			"\t[[nodiscard]] ::situ::rt::err decode(",
-			"\t\t\tconst std::uint8_t *data, std::uint32_t len,",
-			f"\t\t\tstd::uint8_t *store, std::uint32_t cap{taken}) noexcept",
+			"\t\t\tconst std::uint8_t *situ_data, std::uint32_t situ_len,",
+			f"\t\t\tstd::uint8_t *situ_store, std::uint32_t situ_cap{taken}) noexcept",
 			"\t{",
-			"\t\tstd::uint32_t need = 0u;",
-			f"\t\t::situ::rt::err err = backing(data, len, need{given});",
-			"\t\tif (err != ::situ::rt::err::ok) {",
-			"\t\t\treturn err;",
+			"\t\tstd::uint32_t situ_need = 0u;",
+			f"\t\t::situ::rt::err situ_err = backing(situ_data, situ_len, situ_need{given});",
+			"\t\tif (situ_err != ::situ::rt::err::ok) {",
+			"\t\t\treturn situ_err;",
 			"\t\t}",
-			"\t\tif (need > cap) {",
+			"\t\tif (situ_need > situ_cap) {",
 			"\t\t\treturn ::situ::rt::err::bounds;",
 			"\t\t}",
 			"",
-			f"\t\t::situ::rt::message owner(const_cast<std::uint8_t *>(data), len);",
-			f"\t\t::situ::{held} view;",
-			f"\t\terr = ::situ::{held}::at(owner, 0u{length}{given}, view);",
-			"\t\tif (err != ::situ::rt::err::ok) {",
-			"\t\t\treturn err;",
+			f"\t\t::situ::rt::message situ_owner(const_cast<std::uint8_t *>(situ_data), situ_len);",
+			f"\t\t::situ::{held} situ_view;",
+			f"\t\tsitu_err = ::situ::{held}::at(situ_owner, 0u{length}{given}, situ_view);",
+			"\t\tif (situ_err != ::situ::rt::err::ok) {",
+			"\t\t\treturn situ_err;",
 			"\t\t}",
 			"",
-			"\t\tstd::uint32_t at = 0u;",
+			"\t\tstd::uint32_t situ_at = 0u;",
 		]
 		for placement in members:
 			local = bare_name(local_name(struct, placement))
@@ -191,13 +191,13 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 					# in http and json. `this->`: a field may share a
 					# parameter's name -- dnsname's `data` -- and the bare
 					# name assigned the parameter (26.1241).
-					f"\t\t\tconst auto src = view.{local}();",
-					"\t\t\tfor (std::size_t i = 0u; i < src.size(); i++) {",
-					"\t\t\t\tstore[at + i] = src.data()[i];",
+					f"\t\t\tconst auto situ_src = situ_view.{local}();",
+					"\t\t\tfor (std::size_t situ_i = 0u; situ_i < situ_src.size(); situ_i++) {",
+					"\t\t\t\tsitu_store[situ_at + situ_i] = situ_src.data()[situ_i];",
 					"\t\t\t}",
-					f"\t\t\tthis->{local} = ::situ::rt::const_bytes(store + at,",
-					"\t\t\t                                  src.size());",
-					"\t\t\tat += static_cast<std::uint32_t>(src.size());",
+					f"\t\t\tthis->{local} = ::situ::rt::const_bytes(situ_store + situ_at,",
+					"\t\t\t                                  situ_src.size());",
+					"\t\t\tsitu_at += static_cast<std::uint32_t>(situ_src.size());",
 					"\t\t}",
 				]
 			elif placement.parameter:
@@ -208,7 +208,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				# the member it sizes. Carried rather than dropped, for the
 				# map's reason (26.390): a copy decoded under an assumption
 				# should say so.
-				lines.append(f"\t\tthis->{local} = view.{local};")
+				lines.append(f"\t\tthis->{local} = situ_view.{local};")
 			elif placement.scalar is not None and placement.array_count is None:
 				# A varint's and a text number's plain getter is fallible
 				# and takes an out-parameter; `_value` cannot fail. And the
@@ -217,9 +217,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				read = (f"{local}_value" if placement.varint is not None
 				        or placement.radix is not None else local)
 				lines.append(f"\t\tthis->{local} = static_cast<{_scalar(placement)}>"
-				             f"(view.{read}());")
+				             f"(situ_view.{read}());")
 
-		lines += ["\t\t(void)at;", "\t\treturn ::situ::rt::err::ok;", "\t}",
+		lines += ["\t\t(void)situ_at;", "\t\treturn ::situ::rt::err::ok;", "\t}",
 		          "};", ""]
 
 	lines += ["}  /* namespace situ */", "", f"#endif /* {guard} */"]
