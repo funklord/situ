@@ -10138,6 +10138,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1244 Every schema runs its checks in C++, Rust and Python
+
+Section 1's test scaffolding is golden vectors and a fuzz harness per
+schema in each language; `gen-checks` is the capability-conformance
+suite beside them. C's suites are built and run over the corpus by
+`make test-c` and `gen-tests` has `test_every_vector_target_builds_and_runs`,
+but the other three targets of `gen-checks` were exercised only by a
+fixture here and there -- the gap 26.1241 found in rung 2, one level out.
+Run over the corpus, all 69 schemas' suites built and passed in C++,
+Rust and Python, so nothing needed fixing; `test_every_schema_runs_its_checks.py`
+and its Rust file hold them there. A positive control: dns's Python
+suite with `id` read little-endian fails three checks and exits 1.
+
 ### 26.1243 Python's owned forms decode the corpus
 
 26.1241's census imported every Python owned form and called that a
