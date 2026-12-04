@@ -214,12 +214,19 @@ def _fields(struct: ResolvedStruct, runs: list[Placement],
 				f"\tuint32_t {_length_member(struct, local)};",
 			]
 		elif placement.scalar is not None and placement.array_count is None:
-			width = max(8, placement.scalar.bits)
-			width = 8 if width <= 8 else 16 if width <= 16 else \
-				32 if width <= 32 else 64
-			sign  = "int" if placement.scalar.signed else "uint"
-			lines.append(f"\t{sign}{width}_t {field};")
+			lines.append(f"\t{_owned_type(placement)} {field};")
 	return lines
+
+
+def _owned_type(placement: Placement) -> str:
+	"""The owned copy's integer for a scalar member: the narrowest of C's
+	fixed widths that holds it, signed as the member is."""
+	assert placement.scalar is not None
+	width = max(8, placement.scalar.bits)
+	width = 8 if width <= 8 else 16 if width <= 16 else \
+		32 if width <= 32 else 64
+	sign  = "int" if placement.scalar.signed else "uint"
+	return f"{sign}{width}_t"
 
 
 def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
@@ -355,7 +362,12 @@ def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
 			# which is what the emitter's own arithmetic reads (26.1241).
 			which = ("value" if placement.varint is not None
 			         or placement.radix is not None else "get")
+			# Cast to the field's own type: an enum field's getter returns
+			# the enum, which clang's -Wconversion will not narrow into a
+			# `uint16_t` unasked (26.1252) -- C++ casts here for the same
+			# reason (26.1241).
 			lines.append(f"\tout->{bare_name(local)} = "
+			             f"({_owned_type(placement)})"
 			             f"{ident(prefix, struct.name, local, which)}"
 			             f"(view{emitter._member_args(struct, placement)});")
 

@@ -10138,6 +10138,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1252 The C rungs compile under the stricter flags with clang
+
+26.1238 held the C accessors to the stricter flags, and 26.1247 the
+suites beside them; the rungs' own sources and headers, edit to drive,
+were compiled only at the common flags with gcc. With clang, the owned
+form assigned an enum field's getter to its integer field, which
+-Wconversion will not narrow unasked (10 schemas); with both compilers,
+a builder validating a closing member took a message over the caller's
+`const` bytes through a cast that discards the qualifier, -Wcast-qual
+(matroska and mqtt). The owned copy casts to its field's type, as the
+C++ one does, and the builder casts through `uintptr_t`, the message
+type having no const form and the validation only reading. The C suite
+test compiles every rung source and header too, and failed on the old
+emitters.
+
 ### 26.1251 The Rust check, vector and fuzz suites pass clippy
 
 26.1240 and 26.1242 held the Rust modules to clippy; the suites beside

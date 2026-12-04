@@ -1350,7 +1350,11 @@ def _tail_check(part: Part, local: str, held: Placement) -> list[str]:
 		f"\t\tsitu_msg_t  {NEED}_msg;",
 		f"\t\tsitu_view_t {NEED}_view;",
 		"",
-		f"\t\tsitu_msg_init(&{NEED}_msg, (uint8_t *){part.local},"
+		# Through `uintptr_t`: the message type has no const form, the
+		# validation below only reads, and a cast straight to `uint8_t *`
+		# discards the qualifier, which -Wcast-qual reports in a
+		# consumer's build (26.1252).
+		f"\t\tsitu_msg_init(&{NEED}_msg, (uint8_t *)(uintptr_t){part.local},"
 		f" {part.local}_len);",
 		f"\t\tif ({part.inner}_view(&{NEED}_msg, 0u, {part.local}_len,"
 		f" &{NEED}_view) != SITU_OK",

@@ -57,6 +57,17 @@ def test_the_generated_c_takes_stricter_warnings(path: Path,
 			stale.unlink()
 	else:
 		pytest.fail("builds at no rung")
+	# The rungs' own sources and headers too, the base module's being
+	# `test_generated_c_takes_stricter_warnings`'s: clang refused an enum
+	# getter narrowed into an owned copy's integer in 10 schemas' edit
+	# headers, and both compilers a `const` cast away in two builders
+	# (26.1252).
+	rungs = sorted(one for one in tmp_path.glob("*.c")
+	               if one.name != f"{path.stem}.c")
+	for header in sorted(tmp_path.glob("*.h")):
+		probe = tmp_path / f"probe_{header.stem}.c"
+		probe.write_text(f'#include "{header.name}"\n', encoding="ascii")
+		rungs.append(probe)
 	accessors = set(tmp_path.glob("*.c"))
 	for generator in GENERATORS:
 		done = _situc([generator, str(path), "--out", str(tmp_path)])
@@ -70,6 +81,7 @@ def test_the_generated_c_takes_stricter_warnings(path: Path,
 	# The population: every schema gets at least a harness, a check suite,
 	# its derived codecs and its codec tests.
 	assert len(sources) >= 4, [one.name for one in sources]
+	sources += rungs
 	for compiler in COMPILERS:
 		for source in sources:
 			result = subprocess.run(
