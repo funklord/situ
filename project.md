@@ -733,6 +733,22 @@ both walkers and the dissector. What a user cannot yet do is listed under
   (26.1142).
 - Schema-driven storage for fuzznet (derived rows, 0070's storage notes)
   is fuzznet's to ask for; told via its inbox.
+- **CoAP as RFC 7252 sends it: two reading gaps, for the holder to rank**
+  (found 2026-12-05 while answering 26.1255's encode question).
+  `example/coap` refuses (a) the payload marker, `0xFF` where an option
+  would start, after which the rest of the message is the payload -- so
+  no CoAP message with a payload reads, which is most responses -- and
+  (b) the extended option header, a nibble of 13 or 14 saying one or two
+  bytes after the tag byte carry the delta or length, biased by 13 and
+  269 -- so no option of 13 bytes or more, nor one whose number jumps by
+  13 or more (a long Uri-Host or Uri-Path, Proxy-Uri). Proposed: (a) an
+  `end = 0xFF` argument on a `tlv` region, a tag byte that ends the
+  region and is not an item, the member after it reading the rest; (b)
+  `tag_type` naming a struct, whose fields -- conditional extension
+  bytes included -- are the parts, so the tag's own grammar is a layout
+  the four backends and both walkers already read. Both are new reading
+  grammar in every backend, both walkers and the dissector; the writer
+  of 26.1255 follows from them.
 - **Writing one TLV item from its parts: settled and built** (holder,
   2026-12-05; 26.1255). The tag's encoder is derived from `tag_decode`,
   not stated, and every walked region gets an item writer in all four
