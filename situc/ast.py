@@ -843,6 +843,16 @@ class Tlv(Member):
 	#: it cannot be.
 	identity: str | None		= None
 
+	def end_tag(self) -> int | None:
+		"""`end = 0xFF`: the raw tag that ends the region, or None.
+
+		CoAP's payload marker: where an item would start, a byte of `0xFF`
+		is not an item but the end of the options, and the payload follows
+		it. The tag is the region's own last bytes, and a region that says
+		where it ends is one a member may follow (26.1261)."""
+		value = self.argument("end")
+		return value.value if isinstance(value, IntLiteral) else None
+
 	def identity_part(self) -> str | None:
 		"""The part a `known` key matches, or None for the raw tag.
 

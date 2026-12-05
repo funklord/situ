@@ -138,6 +138,10 @@ class TlvGrammar:
 	#: Which decoded part a `known` key matches, or None for the raw tag
 	#: (decision 0023).
 	identity: str | None			= None
+	#: `end = 0xFF`: the raw tag that ends the region where an item would
+	#: start, and is the region's own last bytes (26.1261). None where the
+	#: region reaches the end of its frame.
+	end: int | None				= None
 
 	def rule_for(self, wire: int) -> ValueRule | None:
 		"""The arm an item with this wire type takes, `default` last."""
@@ -4362,6 +4366,7 @@ def _tlv_grammar(member: ast.Tlv) -> TlvGrammar:
 		                    for tag in member.known),
 		length_type = length.name if isinstance(length, ast.NameRef) else None,
 		identity    = member.identity_part(),
+		end         = member.end_tag(),
 	)
 
 

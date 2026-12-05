@@ -112,6 +112,9 @@ SUFFIXES = frozenset({
 	# A TLV region's item writer, and `write_` the start of one named for
 	# a `known` item, `fields_write_username` (26.1255).
 	"write", "write_",
+	# Whether the bytes at an offset are the tag that ends a region
+	# (26.1261).
+	"end_len",
 	"span_from", "spans", "t",
 	# A run of varints reaches as far as its elements' own lengths sum to,
 	# and `required` needs the MINIMUM of that -- one byte per element not

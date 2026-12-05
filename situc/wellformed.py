@@ -24,7 +24,7 @@ from situc.expr import build_env, evaluate
 from situc.invariant import BUILTINS, paths_in
 from situc.traverse import ARGUMENT_PREFIX
 from situc.types import (MAX_WIDTH, NUMERIC_BOUNDS, TEXT_ENCODINGS, ScalarKind,
-                         is_scalar_name, literal_bytes)
+                         is_scalar_name, literal_bytes, lookup)
 
 Structs = dict[str, ast.StructDecl]
 
@@ -690,6 +690,7 @@ def check_tlv_grammar(schema: ast.Schema) -> None:
 			if isinstance(member, ast.Tlv):
 				_check_one_tlv(member, varints)
 				_check_no_shared_number(member, shared)
+				_check_end_tag(member)
 		_check_nothing_after_a_region(struct)
 
 
@@ -716,7 +717,7 @@ def _check_nothing_after_a_region(struct: ast.StructDecl) -> None:
 	"""
 	members = _in_order(struct.members)
 	for index, member in enumerate(members):
-		if not isinstance(member, ast.Tlv):
+		if not isinstance(member, ast.Tlv) or member.end_tag() is not None:
 			continue
 		after = next((one for one in members[index + 1:]
 		              if not getattr(one, "parameter", False)), None)
@@ -729,8 +730,32 @@ def _check_nothing_after_a_region(struct: ast.StructDecl) -> None:
 			label = "has no offset a reader can compute",
 			notes = ["nothing states how many items the region holds, so "
 			         "nothing says where it ends",
-			         "make the region the struct's last member, or put it in "
-			         "a struct of its own and size that"],
+			         "make the region the struct's last member, or say which "
+			         "tag ends it with `end = <tag>` (26.1261)"],
+		)
+
+
+def _check_end_tag(region: ast.Tlv) -> None:
+	"""`end` is one tag value, and one the tag can hold."""
+	value = region.argument("end")
+	if value is None:
+		return
+	if not isinstance(value, ast.IntLiteral):
+		raise error(
+			"`end` is a tag value, written as a number",
+			value.span if hasattr(value, "span") else region.span,
+			label = "not a number",
+			notes = ["the raw tag that ends the region where an item would "
+			         "start: CoAP's payload marker is `end = 0xFF`"],
+		)
+	tag_type = region.argument("tag_type")
+	scalar = lookup(tag_type.name) if isinstance(tag_type, ast.NameRef) \
+		else None
+	if scalar is not None and value.value >= 1 << scalar.bits:
+		raise error(
+			f"`end = {value.text}` does not fit the {scalar.bits}-bit tag",
+			value.span,
+			label = "no tag reads as this",
 		)
 
 
@@ -3799,11 +3824,11 @@ REGION_ARGUMENTS: dict[type, tuple[tuple[str, ...], str]] = {
 	              "(0024), `offset_type = <scalar>` and `count = <expr>`"),
 	ast.Tlv:     (("tag_type", "tag_decode", "tag_running", "tag_identity",
 	               "value_size", "known", "unknown", "duplicate_tags",
-	               "ordering", "length_type"),
+	               "ordering", "length_type", "end"),
 	              "a tlv region takes `tag_type`, `tag_decode`, "
 	              "`tag_running`, `tag_identity`, `value_size`, `known`, "
-	              "`unknown`, `duplicate_tags`, `ordering` and "
-	              "`length_type` (9.5)"),
+	              "`unknown`, `duplicate_tags`, `ordering`, "
+	              "`length_type` and `end` (9.5)"),
 }
 
 

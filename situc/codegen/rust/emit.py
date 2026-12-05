@@ -1606,6 +1606,10 @@ class Emitter:
 			"\t\t}",
 			"",
 			*self._tlv_tag_read(placement, tag_varint),
+			# The tag `end` names closes the region (26.1261).
+			*([f"\t\tif tag == {grammar.end} {{",
+			   "\t\t\treturn Err(Error::Bounds);",
+			   "\t\t}"] if grammar.end is not None else []),
 			"\t\tlet start = at;",
 			f"\t\t{binding} = at + used;",
 			"\t\tlet size;",
@@ -1630,6 +1634,20 @@ class Emitter:
 			"\t\t})",
 			"\t}",
 		])
+		if grammar.end is not None:
+			reading = [line.replace("return Err(Error::Bounds);", "return 0;")
+			                .replace(".ok_or(Error::Bounds)?;",
+			                         ".unwrap_or((0, 0));")
+			           for line in self._tlv_tag_read(placement, tag_varint)]
+			lines += [
+				"",
+				f"\t/// The length of `{placement.name}`'s end tag at `at`, or 0",
+				"\t/// where the bytes there are not it.",
+				f"\tpub fn {name}_end_len(&self, at: usize) -> usize {{",
+				*reading,
+				f"\t\tif tag == {grammar.end} {{ used }} else {{ 0 }}",
+				"\t}",
+			]
 		return lines
 
 	def _tlv_value_extent(self, struct: ResolvedStruct, grammar: TlvGrammar,
@@ -1826,10 +1844,34 @@ class Emitter:
 			f"\t\t\t\t\theld = self.{name}_next(&item);",
 			"\t\t\t\t}",
 			"\t\t\t\tErr(_) if end >= self.bytes.len() => return Ok(()),",
+			*([f"\t\t\t\tErr(_) if self.{name}_end_len(end) != 0 =>"
+			   " return Ok(()),"] if grammar.end is not None else []),
 			"\t\t\t\tErr(e) => return Err(e),",
 			"\t\t\t}",
 			"\t\t}",
 			"\t}",
+			*([
+			"",
+			f"\t/// How many bytes `{name}` occupies, its end tag included:",
+			"\t/// what places a member after it (26.1261).",
+			f"\tpub fn {name}_len(&self) -> usize {{",
+			f"\t\tlet begin = {start};",
+			"\t\tlet mut end = begin;",
+			f"\t\tlet mut held = self.{name}_first();",
+			"\t\twhile let Ok(item) = held {",
+			"\t\t\tend  = item.next;",
+			f"\t\t\theld = self.{name}_next(&item);",
+			"\t\t}",
+			"\t\tif begin > self.bytes.len() {",
+			"\t\t\treturn 0;",
+			"\t\t}",
+			f"\t\tlet marker = self.{name}_end_len(end);",
+			"\t\tif end < self.bytes.len() && marker != 0 {",
+			"\t\t\treturn end + marker - begin;",
+			"\t\t}",
+			"\t\tself.bytes.len() - begin",
+			"\t}",
+			] if grammar.end is not None else []),
 		]
 
 	def _tlv_by_name(self, grammar: TlvGrammar, item: str,
@@ -10519,6 +10561,10 @@ class Emitter:
 			placement: Placement, running: str | None = None,
 			depth: str | None = None,
 			leaf_bounded: bool = True) -> str | None:
+		# A `tlv` region that names its `end` is walked to it (26.1261).
+		if placement.kind == "tlv" and placement.tlv_grammar is not None \
+				and placement.tlv_grammar.end is not None:
+			return f"self.{c_name(local_name(struct, placement))}_len()"
 		# A pad at an offset the data decides, as C's says (26.928).
 		if placement.pad_to is not None and placement.offset_bits is None:
 			start = running if running is not None else \

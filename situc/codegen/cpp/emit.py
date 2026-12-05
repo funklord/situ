@@ -5925,6 +5925,10 @@ class Emitter:
 			depth: str | None = None,
 			leaf_bounded: bool = True) -> str | None:
 		"""How many bytes a variable-length member occupies, at run time."""
+		# A `tlv` region that names its `end` is walked to it (26.1261).
+		if placement.kind == "tlv" and placement.tlv_grammar is not None \
+				and placement.tlv_grammar.end is not None:
+			return f"{bare_name(local_name(struct, placement))}_len()"
 		# A pad at an offset the data decides, as C's says (26.928).
 		if placement.pad_to is not None and placement.offset_bits is None:
 			start = running if running is not None else \
@@ -7395,6 +7399,10 @@ class Emitter:
 			"",
 			*self._tlv_tag_read(placement, tag_varint),
 			"",
+			# The tag `end` names closes the region (26.1261).
+			*([f"\t\tif (tag == {grammar.end}u) {{",
+			   "\t\t\treturn ::situ::rt::err::bounds;",
+			   "\t\t}"] if grammar.end is not None else []),
 			*stored,
 			"\t\tat += used;",
 			"",
@@ -7414,6 +7422,24 @@ class Emitter:
 			"\t\treturn ::situ::rt::err::ok;",
 			"\t}",
 		])
+		if grammar.end is not None:
+			reading = [line.replace("return ::situ::rt::err::bounds;",
+			                        "return 0u;")
+			           for line in self._tlv_tag_read(placement, tag_varint)]
+			lines += [
+				"",
+				f"\t/* The length of `{placement.name}`'s end tag at `at`, or 0",
+				"\t * where the bytes there are not it. */",
+				f"\t[[nodiscard]] std::uint32_t {name}_end_len(std::uint32_t at)"
+				" const noexcept",
+				"\t{",
+				"\t\tstd::uint64_t tag  = 0;",
+				"\t\tstd::uint32_t used = 0;",
+				"",
+				*reading,
+				f"\t\treturn tag == {grammar.end}u ? used : 0u;",
+				"\t}",
+			]
 		return lines
 
 	def _tlv_value_extent(self, struct: ResolvedStruct, grammar: TlvGrammar,
@@ -7644,8 +7670,35 @@ class Emitter:
 			"\t\t\tend = item.next;",
 			f"\t\t\te   = {name}_next(item);",
 			"\t\t}",
+			*([f"\t\tif (end < raw_.limit && {name}_end_len(end) != 0u) {{",
+			   "\t\t\treturn ::situ::rt::err::ok;",
+			   "\t\t}"] if grammar.end is not None else []),
 			"\t\treturn end >= raw_.limit ? ::situ::rt::err::ok : e;",
 			"\t}",
+			*([
+			"",
+			f"\t/* How many bytes `{name}` occupies, its end tag included:",
+			"\t * what places a member after it (26.1261). */",
+			f"\t[[nodiscard]] std::uint32_t {name}_len() const noexcept",
+			"\t{",
+			f"\t\t{item} item{{}};",
+			f"\t\tconst std::uint32_t begin = {start};",
+			"\t\tstd::uint32_t end = begin;",
+			f"\t\t::situ::rt::err e = {name}_first(item);",
+			"",
+			"\t\twhile (e == ::situ::rt::err::ok) {",
+			"\t\t\tend = item.next;",
+			f"\t\t\te   = {name}_next(item);",
+			"\t\t}",
+			"\t\tif (begin > raw_.limit) {",
+			"\t\t\treturn 0u;",
+			"\t\t}",
+			f"\t\tif (end < raw_.limit && {name}_end_len(end) != 0u) {{",
+			f"\t\t\treturn end + {name}_end_len(end) - begin;",
+			"\t\t}",
+			"\t\treturn raw_.limit - begin;",
+			"\t}",
+			] if grammar.end is not None else []),
 		]
 
 	def _typed_check(self, typed: TypedTag, keyed: str) -> list[str]:

@@ -2412,6 +2412,10 @@ class Emitter:
 			f' {{len(data)}}")',
 			"",
 			*self._tlv_tag_read(placement, tag_varint),
+			# The tag `end` names closes the region (26.1261).
+			*([f"\t\tif tag == {grammar.end}:",
+			   '\t\t\traise BoundsError(f"the region ends at {at}")']
+			  if grammar.end is not None else []),
 			"\t\tstart = at",
 			"\t\tat = at + used",
 			"",
@@ -2434,6 +2438,35 @@ class Emitter:
 			"\t\t\tvalue_len = size,",
 			"\t\t)",
 		])
+		if grammar.end is not None:
+			reading = ["\t\t\treturn 0" if "raise BoundsError(" in line
+			           else line
+			           for line in self._tlv_tag_read(placement, tag_varint)
+			           if not line.lstrip().startswith("f\"")]
+			lines += [
+				"",
+				f"\tdef _{name}_end_len(self, at: int) -> int:",
+				f'\t\t"""The length of the end tag at `at`, or 0 where the'
+				' bytes',
+				'\t\tthere are not it."""',
+				"\t\tdata = self._span",
+				*reading,
+				f"\t\treturn used if tag == {grammar.end} else 0",
+				"",
+				f"\tdef _{name}_len(self) -> int:",
+				f'\t\t"""How many bytes `{name}` occupies, its end tag included:',
+				'\t\twhat places a member after it (26.1261)."""',
+				f"\t\tbegin = {self._offset_expression(struct, placement)}",
+				"\t\tend = begin",
+				f"\t\tfor item in self.{name}():",
+				"\t\t\tend = item.next",
+				"\t\tif begin > len(self._span):",
+				"\t\t\treturn 0",
+				f"\t\tmarker = self._{name}_end_len(end)",
+				"\t\tif end < len(self._span) and marker:",
+				"\t\t\treturn end + marker - begin",
+				"\t\treturn len(self._span) - begin",
+			]
 		return lines
 
 	def _tlv_value_extent(self, struct: ResolvedStruct, grammar: TlvGrammar,
@@ -2660,6 +2693,8 @@ class Emitter:
 			"\t\texcept (BoundsError, ConstraintError):",
 			"\t\t\tif end >= len(self._span):",
 			"\t\t\t\treturn",
+			*([f"\t\t\tif self._{name}_end_len(end):",
+			   "\t\t\t\treturn"] if grammar.end is not None else []),
 			"\t\t\traise",
 		]
 
@@ -10155,6 +10190,10 @@ class Emitter:
 			placement: Placement, running: str | None = None,
 			depth: str | None = None,
 			leaf_bounded: bool = True) -> str | None:
+		# A `tlv` region that names its `end` is walked to it (26.1261).
+		if placement.kind == "tlv" and placement.tlv_grammar is not None \
+				and placement.tlv_grammar.end is not None:
+			return f"self._{py_name(local_name(struct, placement))}_len()"
 		# A pad at an offset the data decides, as C's says (26.928).
 		if placement.pad_to is not None and placement.offset_bits is None:
 			start = running if running is not None else \

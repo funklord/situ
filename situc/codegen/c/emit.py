@@ -3496,10 +3496,33 @@ class Emitter:
 			"",
 			*self._tlv_tag_read(placement, tag_varint),
 			"",
+			# Not an item: the tag `end` names closes the region, and the
+			# walk stops there as at the region's end (26.1261).
+			*([f"\tif (tag == {grammar.end}u) {{",
+			   "\t\treturn SITU_ERR_BOUNDS;",
+			   "\t}"] if grammar.end is not None else []),
 			*stored,
 			"\tat = at + used;",
 			"",
 		]
+		if grammar.end is not None:
+			reading = [line.replace("return SITU_ERR_BOUNDS;", "return 0u;")
+			           for line in self._tlv_tag_read(placement, tag_varint)]
+			lines = [
+				f"/* The length of `{placement.name}`'s end tag at `at`, or 0 where",
+				" * the bytes there are not it. */",
+				f"static inline uint32_t "
+				f"{ident(self.prefix, struct.name, local, 'end_len')}"
+				"(situ_view_t view, uint32_t at)",
+				"{",
+				"\tuint64_t tag  = 0;",
+				"\tuint32_t used = 0u;",
+				"",
+				*reading,
+				f"\treturn tag == {grammar.end}u ? used : 0u;",
+				"}",
+				"",
+			] + lines
 
 		lines.extend(self._tlv_value_extent(struct, grammar, tag_varint,
 		                                    placement))
@@ -3706,6 +3729,7 @@ class Emitter:
 		nxt   = ident(self.prefix, struct.name, local, "next")
 		count = ident(self.prefix, struct.name, local, "count")
 		whole = ident(self.prefix, struct.name, local, "whole")
+		ends  = ident(self.prefix, struct.name, local, "end_len")
 		base  = self._base_expression(struct, placement, gated=False)
 		# The tag `find` matches on, decision 0023's part or the raw tag,
 		# held against every tag `known` names (26.738).
@@ -3820,7 +3844,48 @@ class Emitter:
 			"\t\tend = item.next;",
 			f"\t\terr = {nxt}(&item);",
 			"\t}",
+			*([f"\tif (end < view.limit && {ends}(view, end) != 0u) {{",
+			   "\t\treturn SITU_OK;",
+			   "\t}"] if grammar.end is not None else []),
 			"\treturn end >= view.limit ? SITU_OK : err;",
+			"}",
+			"",
+			*(self._tlv_len(struct, placement, item, base, first, nxt)
+			  if grammar.end is not None else []),
+		]
+
+	def _tlv_len(self, struct: ResolvedStruct, placement: Placement,
+			item: str, base: str, first: str, nxt: str) -> list[str]:
+		"""How far a region that names its `end` reaches, marker included.
+
+		What places a member after it (26.1261): the items walked to the
+		end tag, whose bytes are the region's own last. A walk stopping
+		anywhere else -- a cut item, an error arm -- reaches the frame's end,
+		which leaves the member after it empty, and `_whole` reports the
+		region as malformed."""
+		local = c_name(self._local(struct, placement))
+		ends  = ident(self.prefix, struct.name, local, "end_len")
+		return [
+			f"/* How many bytes `{placement.name}` occupies, its end tag included. */",
+			f"static inline uint32_t {ident(self.prefix, struct.name, local, 'len')}"
+			"(situ_view_t view)",
+			"{",
+			f"\t{item} item;",
+			f"\tconst uint32_t start = {base};",
+			"\tuint32_t end = start;",
+			f"\tsitu_err_t err = {first}(view, &item);",
+			"",
+			"\twhile (err == SITU_OK) {",
+			"\t\tend = item.next;",
+			f"\t\terr = {nxt}(&item);",
+			"\t}",
+			"\tif (start > view.limit) {",
+			"\t\treturn 0u;",
+			"\t}",
+			f"\tif (end < view.limit && {ends}(view, end) != 0u) {{",
+			f"\t\treturn end + {ends}(view, end) - start;",
+			"\t}",
+			"\treturn view.limit - start;",
 			"}",
 			"",
 		]
@@ -11845,6 +11910,13 @@ class Emitter:
 		adds that, and the one caller that wants the content alone is the
 		stride helper, which is where the two are put back together.
 		"""
+		# A `tlv` region that names its `end` is walked to it; one that does
+		# not reaches the frame's end, and nothing may follow it (26.1260,
+		# 26.1261).
+		if placement.kind == "tlv" and placement.tlv_grammar is not None \
+				and placement.tlv_grammar.end is not None:
+			local = c_name(self._local(struct, placement))
+			return f"{ident(self.prefix, struct.name, local, 'len')}({held})"
 		gated = held != "view"
 
 		# A pad at an offset the data decides is whatever reaches the next
