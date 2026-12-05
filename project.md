@@ -5895,10 +5895,11 @@ schema or hand it to a tool that is not situc. It exits non-zero with a
 diagnostic where the directory cannot be found, rather than printing nothing
 and exiting 0 -- which a shell would read as an empty path and use. `--out`,
 `--target` and `--prefix=NAME` belong to the subcommands that take them,
-which is not the same thing and was written here as though it were. The three
-that take `--target` do not accept the same set: `build` takes
-`c|cpp|python|rust`, `gen-derived` takes `c|rust|python`, and `gen-dissector`
-takes none, emitting Lua.
+which is not the same thing and was written here as though it were. Those
+that take `--target` do not accept the same set: `build`, `gen-tests`,
+`gen-checks`, `gen-fuzz` and `gen-tamper` take `c|cpp|python|rust`
+(`gen-tamper` defaulting to `c`, 26.1256), `gen-derived` takes
+`c|rust|python`, and `gen-dissector` takes none, emitting Lua.
 There is no `--strict`; it was listed for a while and never existed.
 
 `build --linked FILE=PREFIX` (C, repeatable; fuzznet, inbox
@@ -6187,6 +6188,8 @@ situ/
                               buffer, in all four languages, so the answers can
                               be diffed. Four emitters in one file because what
                               has to agree is their output
+      tamper.py               the tamper harness in C++, Rust and Python,
+                              for a verifier written in that language (26.1256)
       c/                      emit, checks, vectors, fuzz harnesses, codec
                               tests, derived codec implementations, MMIO
       cpp/                    the second backend: emit, and the naming rule C++
@@ -10144,6 +10147,41 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1256 The tamper harness in every language
+
+Holder, 2026-12-05: a test generator that is useful to somebody using
+situ in one language only is generated in that language, and C's stays
+the one anyone can run. `gen-tamper` was C's alone (26.131), and its
+whole job is to call the caller's verifier -- their primitive, their
+key, their comparison, written in their language -- so a Rust or Python
+user could reach it only through an FFI layer around their own crypto.
+`gen-tamper --target cpp|rust|python` now writes `<name>_tamper.hpp`,
+`.rs` or `.py` (`situc/codegen/tamper.py`): the same flips, the same two
+halves, for the same structs C's covers (those declaring a tag, less one
+taking an argument).
+
+One shape differs, in all three: the verifier is handed the message's
+bytes rather than a view. A Rust view borrows the buffer the harness is
+flipping, so the two cannot coexist, and the verifier builds its own view
+as it would over a message off the wire. The geometry -- each tag's
+`_covered` span and the tag's own bytes -- is read through a view once,
+before the first flip. Python finds the tag's offset in the buffer with
+`ctypes`, the generated property returning a slice and nothing else.
+
+`gen-codec-tests` stays C's: a codec a schema names is implemented once,
+in C, for every backend (0017) -- C++ links it, Rust calls it over FFI and
+Python through ctypes -- so its property tests already test what every
+language runs. `gen-derived` has no C++ target,
+and needs none: C++ includes the C it derives.
+
+`test_tamper_in_every_language` runs `test_tamper`'s honest verifier and
+its two liars in each language, in that language: the liar ignoring the
+last covered byte is caught at offset 3, the greedy one at offset 0 by
+the fixed layout's "and only those" half -- disabling that half failed
+all three. Each tagged corpus schema's harness covers the structs C's
+does and compiles under `rustc -D warnings` and the strict C++ flags;
+the Python one joins the `mypy --strict` sweep.
 
 ### 26.1255 One TLV item is written from its parts, the tag's encoder derived
 

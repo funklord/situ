@@ -56,7 +56,7 @@ def test_the_generated_python_type_checks(path: Path, tmp_path: Path) -> None:
 			stale.unlink()
 	else:
 		pytest.fail("builds at no rung")
-	for generator in ("gen-checks", "gen-fuzz"):
+	for generator in ("gen-checks", "gen-fuzz", "gen-tamper"):
 		done = _situc([generator, str(path), "--target", "python",
 		               "--out", str(out)])
 		assert done.returncode == 0, f"{generator}:\n{done.stderr[-2000:]}"

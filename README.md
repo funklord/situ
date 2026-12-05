@@ -1392,7 +1392,9 @@ them, and a conversation key wider than a word is the exact bytes of a field.
 `situc gen-tamper` is the harness that watches the gate refuse: it takes the
 caller's verifier as a callback and drives it across the schema's own coverage
 geometry, flipping every covered byte and every tag byte one at a time with
-refusal required. A gate nobody has watched fail is not evidence.
+refusal required. A gate nobody has watched fail is not evidence. It is
+written in C by default, and with `--target cpp`, `rust` or `python` in the
+language the verifier is written in.
 
 ### Text
 

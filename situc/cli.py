@@ -275,6 +275,9 @@ def build_parser() -> argparse.ArgumentParser:
 		     "(decision 0050)")
 	tamper_cmd.add_argument("--out", type=Path, default=Path("."))
 	tamper_cmd.add_argument("--prefix", default="situ")
+	tamper_cmd.add_argument(
+		"--target", choices=["c", "cpp", "python", "rust"], default="c",
+		help="the language of the harness, to call a verifier written in it")
 
 	proto_cmd = sub.add_parser(
 		"import-proto", help="import a .proto as a description of its wire format")
@@ -1444,7 +1447,31 @@ def cmd_gen_tamper(args: argparse.Namespace) -> int:
 	schema   = parse(source)
 	resolved = resolve(schema, solve(schema))
 	name     = args.schema.stem
-	files    = tamper.generate(schema, resolved, name, args.prefix)
+	target   = getattr(args, "target", "c")
+	if target == "c":
+		files = tamper.generate(schema, resolved, name, args.prefix)
+	else:
+		# The other three read the geometry through their own accessors,
+		# so the module is generated to ask which tags reach a `_covered`.
+		from situc.codegen import tamper as other
+		if target == "python":
+			from situc.codegen.python import generate as generate_py
+			text = other.generate_python(
+				schema, resolved, name,
+				generate_py(schema, resolved, name).module)
+			files = {f"{name}_tamper.py": text} if text else {}
+		elif target == "rust":
+			from situc.codegen.rust import generate as generate_rs
+			text = other.generate_rust(
+				schema, resolved, name,
+				generate_rs(schema, resolved, name).module)
+			files = {f"{name}_tamper.rs": text} if text else {}
+		else:
+			from situc.codegen.cpp import generate as generate_cpp
+			text = other.generate_cpp(
+				schema, resolved, name,
+				generate_cpp(schema, resolved, name).header)
+			files = {f"{name}_tamper.hpp": text} if text else {}
 
 	if not files:
 		print(f"situc: {args.schema} carries no tag; nothing to tamper with",
