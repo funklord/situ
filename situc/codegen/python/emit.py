@@ -34,7 +34,9 @@ from situc.capability import Axis
 from situc.codegen import (
 	arm_offset, record_open, record_simple,
 	arm_label, reserved_policy as reserved_stated, reserved_want, sized_shown)
-from situc.codegen.varint import varint_limits, varint_measure, varint_stem
+from situc.codegen.varint import (varint_limits, varint_measure,
+                                  varint_put_tail, varint_stem)
+from situc import tlv_write
 from situc.codegen.c.names import c_name
 from situc.diagnostics import Diagnostic, error
 from situc.expr import evaluate
@@ -1905,10 +1907,32 @@ class Emitter:
 		           "varint_ebml", "varint_ebml_id", "varint_hpack",
 		           "varint_lebprefix", "varint_lenenc", "varint_quic",
 		           "varint_sleb", "varint_utf8", "varint_websocket")
+		# What an item writer puts: its tag by its own encoding where it is
+		# a varint, and each varint length prefix (`_tlv_write`).
+		puts: list[ast.VarintDecl | None] = []
+		for _, placement in self._tlv_items():
+			grammar = placement.tlv_grammar
+			assert grammar is not None
+			tag = self._tlv_tag_varint(placement)
+			if tlv_write.writer_refusal(placement, grammar, tag) is not None:
+				continue
+			if placement.tlv_tag_bits is None:
+				puts.append(tag)
+			lengths_named = [rule.length_type for rule in grammar.rules
+			                 if rule.kind == "prefixed"]
+			if grammar.selector is None and grammar.length_type:
+				lengths_named.append(grammar.length_type)
+			puts.extend(declared[one] for one in lengths_named
+			            if one in declared)
+			if any(rule.kind == "self_delimiting" for rule in grammar.rules):
+				read.append(tag)
+
 		reads   = {varint_stem(decl) for decl in read}
 		lengths = {varint_stem(decl) for decl in members if decl.minimal}
+		written = {varint_stem(decl) for decl in puts}
 		needed  = [f"{stem}_get" for stem in order if stem in reads]
 		needed += [f"{stem}_len" for stem in order if stem in lengths]
+		needed += [f"{stem}_put" for stem in order if stem in written]
 		if any(decl.transform is not None for decl in members):
 			needed.append("zigzag_decode")
 		return [f"\t{', '.join(needed)}," ] if needed else []
@@ -2094,7 +2118,164 @@ class Emitter:
 		                              tlv_typed_tags(placement,
 		                                             self.resolved.structs)))
 		lines.extend(self._tlv_by_name(grammar, name, item))
+		lines.extend(self._tlv_write(struct, placement, grammar, name))
 		return lines
+
+	def _tlv_write(self, struct: ResolvedStruct, placement: Placement,
+			grammar: TlvGrammar, name: str) -> list[str]:
+		"""One item, written from its parts: C's `_write`, returning bytes.
+
+		The tag's encoder is derived from `tag_decode` (`situc.tlv_write`)
+		and held to the reader's own expressions, as in C, whose copy
+		carries the reasoning. A part is held to 32 bits as the item's
+		parts are in the other three, and to zero or more, which C's
+		unsigned arguments are by type.
+		"""
+		tag_varint = self._tlv_tag_varint(placement)
+		refused = tlv_write.writer_refusal(placement, grammar, tag_varint)
+		if refused is not None:
+			return ["", f"\t# No {name}_write: {refused}."]
+
+		width = tlv_write.tag_bits(placement, tag_varint)
+		found, _ = tlv_write.components(grammar, width)
+		simple = not grammar.tag_decode
+		handed = {one.name for one in found}
+		order  = self._order_argument(placement)
+		params = ", ".join(f"{one.name}: int" for one in found)
+		lines = [
+			"",
+			"\t@staticmethod",
+			f"\tdef {name}_write({params}, value: bytes) -> bytes:",
+			f'\t\t"""One item of {placement.path}: the tag composed from its',
+			"\t\tparts, the value's extent where its rule writes one, and the",
+			"\t\tvalue. Raises ConstraintError where a part does not fit its",
+			"\t\tbits or the value is not one its rule accepts. Parts carried",
+			"\t\tfrom item to item are the caller's to compute.\"\"\"",
+		]
+		names = [one.name for one in found]
+		lines += [f"\t\tif not all(0 <= one <= 0xFFFFFFFF for one in"
+		          f" ({', '.join(names)},)):",
+		          "\t\t\traise ConstraintError(\"a tag part is outside 32 bits\")"]
+		if not simple:
+			composed = " | ".join(f"({one.name} << {one.shift})" if one.shift
+			                      else one.name for one in found)
+			lines.append(f"\t\ttag = {composed}")
+		if width < 64:
+			lines += [f"\t\tif tag > {(1 << width) - 1}:",
+			          "\t\t\traise ConstraintError(f\"tag {tag} is wider than"
+			          f" {width} bits\")"]
+		back = [f"({_pythonic(part.source)}) & 0xFFFFFFFF != {part.name}"
+		        for part in grammar.tag_decode if part.name in handed]
+		if back:
+			lines += [f"\t\tif {' or '.join(back)}:",
+			          "\t\t\traise ConstraintError(\"a part does not fit"
+			          " its bits in the tag\")"]
+		wanted = set()
+		if grammar.selector is not None:
+			wanted.add(grammar.selector)
+		for rule in grammar.rules:
+			if rule.kind == "computed" and rule.source is not None:
+				wanted |= {part.name for part in grammar.tag_decode
+				           if re.search(rf"\b{re.escape(part.name)}\b",
+				                        rule.source)}
+		lines += [f"\t\t{part.name} = ({_pythonic(part.source)}) & 0xFFFFFFFF"
+		          for part in grammar.tag_decode
+		          if part.name in wanted and part.name not in handed]
+		lines.append("\t\thead = bytearray(32)")
+		if placement.tlv_tag_bits is not None:
+			wide = (width + 7) // BITS_PER_BYTE
+			lines += [f"\t\thead[0:{wide}] = tag.to_bytes({wide}, {order})",
+			          f"\t\tat = {wide}"]
+		else:
+			tail = varint_put_tail(tag_varint) if tag_varint else ""
+			lines += [f"\t\tat = {varint_stem(tag_varint)}_put(head, 0, tag{tail})",
+			          "\t\tif at == 0:",
+			          "\t\t\traise ConstraintError(f\"tag {tag} has no encoding\")"]
+		if grammar.selector is None:
+			lines += self._tlv_put_length(grammar.length_type or "u8", "\t\t",
+			                              placement)
+		else:
+			first = True
+			for rule in grammar.rules:
+				if rule.label is None:
+					continue
+				lines.append(f"\t\t{'if' if first else 'elif'}"
+				             f" {grammar.selector} == {rule.label}:")
+				lines += self._tlv_put_rule(struct, grammar, rule, tag_varint,
+				                            placement)
+				first = False
+			default = next((rule for rule in grammar.rules
+			                if rule.label is None), None)
+			lines.append("\t\telse:" if not first else "\t\tif True:")
+			if default is None:
+				lines += ["\t\t\traise ConstraintError(",
+				          f'\t\t\t\tf"wire type {{{grammar.selector}}} is not one'
+				          ' this schema sizes")']
+			else:
+				lines += self._tlv_put_rule(struct, grammar, default,
+				                            tag_varint, placement)
+		lines.append("\t\treturn bytes(head[:at]) + bytes(value)")
+		return lines
+
+	def _tlv_put_length(self, length_type: str, indent: str,
+			placement: Placement) -> list[str]:
+		"""`prefixed(T)`: the value's length in T, ahead of it."""
+		declared = next((decl for decl in self.schema.varints()
+		                 if decl.name == length_type), None)
+		if declared is not None:
+			bound = [
+				f"{indent}if len(value) > {(1 << declared.max_bits) - 1}:",
+				f'{indent}\traise ConstraintError("the value is longer than'
+				' its length can say")'] if declared.max_bits < 32 else []
+			return [
+				*bound,
+				f"{indent}used = {varint_stem(declared)}_put(head, at,"
+				f" len(value){varint_put_tail(declared)})",
+				f"{indent}if used == 0:",
+				f'{indent}\traise ConstraintError("the value\'s length has no'
+				' encoding")',
+				f"{indent}at = at + used",
+			]
+		scalar = lookup(length_type)
+		width  = (scalar.bits + 7) // 8 if scalar is not None else 1
+		order  = self._order_argument(placement)
+		return [
+			f"{indent}if len(value) > {(1 << (8 * width)) - 1}:",
+			f'{indent}\traise ConstraintError("the value is longer than its'
+			' length can say")',
+			f"{indent}head[at:at + {width}] = len(value).to_bytes({width},"
+			f" {order})",
+			f"{indent}at = at + {width}",
+		]
+
+	def _tlv_put_rule(self, struct: ResolvedStruct, grammar: TlvGrammar,
+			rule: ValueRule, tag_varint: ast.VarintDecl | None,
+			placement: Placement) -> list[str]:
+		"""One arm of the writer's dispatch: the value held to its rule."""
+		refuse = ('\t\t\t\traise ConstraintError("the value is not one'
+		          ' this rule accepts")')
+		if rule.kind == "fixed":
+			return [f"\t\t\tif len(value) != {rule.size}:", refuse]
+		if rule.kind == "computed":
+			assert rule.source is not None
+			rendered = self._over_fields(
+				struct, rule.source, "self", bounded=True,
+				extra = {part.name: part.name for part in grammar.tag_decode})
+			return [f"\t\t\tif nonneg({rendered}) != len(value):", refuse]
+		if rule.kind == "self_delimiting":
+			return [
+				f"\t\t\tcarried = {varint_stem(tag_varint)}_get(bytes(value),"
+				f" 0, {varint_limits(tag_varint)})",
+				"\t\t\tif carried is None or carried[1] != len(value)"
+				" or not value:",
+				refuse,
+			]
+		if rule.kind == "error":
+			return ["\t\t\traise ConstraintError(",
+			        f'\t\t\t\tf"wire type {{{grammar.selector}}} is not one'
+			        ' this schema sizes")']
+		return self._tlv_put_length(rule.length_type or "u8", "\t\t\t",
+		                            placement)
 
 	def _tlv_item_class(self, struct: ResolvedStruct, placement: Placement,
 			grammar: TlvGrammar) -> list[str]:

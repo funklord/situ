@@ -34,7 +34,9 @@ from situc.codegen import (
 	arm_offset, byte_set, record_open, record_simple,
 	arm_label, reserved_policy as reserved_stated, reserved_want, sized_shown)
 from situc.codegen.c.names import c_name
-from situc.codegen.varint import varint_limits, varint_measure, varint_stem
+from situc.codegen.varint import (varint_limits, varint_measure,
+                                  varint_put_tail, varint_stem)
+from situc import tlv_write
 from situc.diagnostics import Diagnostic, error
 from situc.expr import evaluate
 from situc.layout import (
@@ -1298,7 +1300,181 @@ class Emitter:
 		                              tlv_typed_tags(placement,
 		                                             self.resolved.structs)))
 		lines.extend(self._tlv_by_name(grammar, item, name))
+		lines.extend(self._tlv_write(struct, placement, grammar, name))
 		return lines
+
+	def _tlv_write(self, struct: ResolvedStruct, placement: Placement,
+			grammar: TlvGrammar, name: str) -> list[str]:
+		"""One item, written from its parts into the caller's buffer.
+
+		C's `_write`, whose copy carries the reasoning: the tag's encoder is
+		derived from `tag_decode` and held to the reader's own expressions.
+		Into a slice and returning the length, because this backend does not
+		allocate (invariant 4).
+		"""
+		tag_varint = self._tlv_tag_varint(placement)
+		refused = tlv_write.writer_refusal(placement, grammar, tag_varint)
+		if refused is not None:
+			return ["", f"\t// No `{name}_write`: {refused}."]
+
+		width = tlv_write.tag_bits(placement, tag_varint)
+		found, _ = tlv_write.components(grammar, width)
+		simple = not grammar.tag_decode
+		handed = {one.name for one in found}
+		params = ("tag: u64" if simple else
+		          ", ".join(f"{_ident(one.name)}: u32" for one in found))
+		lines = [
+			"",
+			f"\t/// Write one item of `{placement.path}` at the start of",
+			"\t/// `out`: the tag composed from its parts, the value's extent",
+			"\t/// where its rule writes one, and the value; the item's length.",
+			"\t/// `Error::Bounds` where `out` cannot hold it,",
+			"\t/// `Error::Constraint` where a part does not fit its bits or the",
+			"\t/// value is not one its rule accepts. Parts carried from item to",
+			"\t/// item are the caller's to compute.",
+			f"\tpub fn {name}_write(out: &mut [u8], {params}, value: &[u8])"
+			" -> Result<usize> {",
+		]
+		if not simple:
+			composed = " | ".join(
+				f"(({_ident(one.name)} as u64) << {one.shift})" if one.shift
+				else f"({_ident(one.name)} as u64)" for one in found)
+			if len(found) == 1 and not found[0].shift:
+				# One part, the tag whole: parentheses around the whole
+				# assigned value are `unused_parens` under `-D warnings`.
+				composed = f"{_ident(found[0].name)} as u64"
+			lines.append(f"\t\tlet tag: u64 = {composed};")
+		if width < 64:
+			lines += [f"\t\tif tag > {(1 << width) - 1} {{",
+			          "\t\t\treturn Err(Error::Constraint);", "\t\t}"]
+		back = [f"({part.source}) as u32 != {_ident(part.name)}"
+		        for part in grammar.tag_decode if part.name in handed]
+		if back:
+			lines += [f"\t\tif {' || '.join(back)} {{",
+			          "\t\t\treturn Err(Error::Constraint);", "\t\t}"]
+		wanted = set()
+		if grammar.selector is not None:
+			wanted.add(grammar.selector)
+		for rule in grammar.rules:
+			if rule.kind == "computed" and rule.source is not None:
+				wanted |= {part.name for part in grammar.tag_decode
+				           if re.search(rf"\b{re.escape(part.name)}\b",
+				                        rule.source)}
+		lines += [f"\t\tlet {_ident(part.name)} = ({part.source}) as u32;"
+		          for part in grammar.tag_decode
+		          if part.name in wanted and part.name not in handed]
+
+		# `at` moves past the tag only where a length follows it; `mut`
+		# regardless is an unused-mut warning under `-D warnings`.
+		moves = (grammar.selector is None
+		         or any(rule.kind == "prefixed" for rule in grammar.rules))
+		binding = "let mut at" if moves else "let at"
+		if placement.tlv_tag_bits is not None:
+			wide = (width + 7) // BITS_PER_BYTE
+			short = "out.is_empty()" if wide == 1 else f"out.len() < {wide}"
+			lines += [f"\t\tif {short} {{",
+			          "\t\t\treturn Err(Error::Bounds);", "\t\t}",
+			          f"\t\tsitu_rt::{_writer(placement.endian)}(out, 0,"
+			          f" {wide}, tag);",
+			          f"\t\t{binding} = {wide};"]
+		else:
+			tail = varint_put_tail(tag_varint) if tag_varint else ""
+			lines += [f"\t\t{binding} = situ_rt::{varint_stem(tag_varint)}_put("
+			          f"&mut out[..], tag{tail});",
+			          "\t\tif at == 0 {",
+			          "\t\t\treturn Err(Error::Bounds);", "\t\t}"]
+		if grammar.selector is None:
+			lines += self._tlv_put_length(grammar.length_type or "u8", "\t\t",
+			                              placement)
+		else:
+			lines.append(f"\t\tmatch {_ident(grammar.selector)} {{")
+			for rule in grammar.rules:
+				if rule.label is None:
+					continue
+				lines.append(f"\t\t\t{rule.label} => {{")
+				lines += self._tlv_put_rule(struct, grammar, rule, tag_varint,
+				                            placement)
+				lines.append("\t\t\t}")
+			default = next((rule for rule in grammar.rules
+			                if rule.label is None), None)
+			lines.append("\t\t\t_ => {")
+			if default is None:
+				lines.append("\t\t\t\treturn Err(Error::Constraint);")
+			else:
+				lines += self._tlv_put_rule(struct, grammar, default,
+				                            tag_varint, placement)
+			lines += ["\t\t\t}", "\t\t}"]
+		lines += [
+			"\t\tif value.len() > situ_rt::remaining(out.len(), at) {",
+			"\t\t\treturn Err(Error::Bounds);",
+			"\t\t}",
+			"\t\tout[at..at + value.len()].copy_from_slice(value);",
+			"\t\tOk(at + value.len())",
+			"\t}",
+		]
+		return lines
+
+	def _tlv_put_length(self, length_type: str, indent: str,
+			placement: Placement) -> list[str]:
+		"""`prefixed(T)`: the value's length in T, ahead of it."""
+		declared = next((decl for decl in self.schema.varints()
+		                 if decl.name == length_type), None)
+		if declared is not None:
+			bound = ([f"{indent}if value.len() as u64 >"
+			          f" {(1 << declared.max_bits) - 1} {{",
+			          f"{indent}\treturn Err(Error::Constraint);",
+			          f"{indent}}}"] if declared.max_bits < 32 else [])
+			return [
+				*bound,
+				f"{indent}let used = situ_rt::{varint_stem(declared)}_put("
+				f"&mut out[at..], value.len() as u64"
+				f"{varint_put_tail(declared)});",
+				f"{indent}if used == 0 {{",
+				f"{indent}\treturn Err(Error::Bounds);",
+				f"{indent}}}",
+				f"{indent}at += used;",
+			]
+		scalar = lookup(length_type)
+		width  = (scalar.bits + 7) // 8 if scalar is not None else 1
+		bound  = ([f"{indent}if value.len() > {(1 << (8 * width)) - 1} {{",
+		           f"{indent}\treturn Err(Error::Constraint);",
+		           f"{indent}}}"] if width < 4 else [])
+		return [
+			*bound,
+			f"{indent}if situ_rt::remaining(out.len(), at) < {width} {{",
+			f"{indent}\treturn Err(Error::Bounds);",
+			f"{indent}}}",
+			f"{indent}situ_rt::{_writer(placement.endian)}(out, at, {width},"
+			" value.len() as u64);",
+			f"{indent}at += {width};",
+		]
+
+	def _tlv_put_rule(self, struct: ResolvedStruct, grammar: TlvGrammar,
+			rule: ValueRule, tag_varint: ast.VarintDecl | None,
+			placement: Placement) -> list[str]:
+		"""One arm of the writer's dispatch: the value held to its rule."""
+		refuse = ["\t\t\t\t\treturn Err(Error::Constraint);", "\t\t\t\t}"]
+		if rule.kind == "fixed":
+			return [f"\t\t\t\tif value.len() != {rule.size} {{", *refuse]
+		if rule.kind == "computed":
+			assert rule.source is not None
+			rendered = self._over_fields(
+				struct, rule.source, "self", cast="i64", bounded=True,
+				extra = {part.name: _ident(part.name)
+				         for part in grammar.tag_decode})
+			return [f"\t\t\t\tif situ_rt::nonneg({rendered}) as usize"
+			        " != value.len() {", *refuse]
+		if rule.kind == "self_delimiting":
+			return [
+				f"\t\t\t\tif situ_rt::{varint_stem(tag_varint)}_get(value, 0,"
+				f" {varint_limits(tag_varint)}).map(|(_, used)| used)"
+				" != Some(value.len()) || value.is_empty() {",
+				*refuse,
+			]
+		if rule.kind == "error":
+			return ["\t\t\t\treturn Err(Error::Constraint);"]
+		return self._tlv_put_length(rule.length_type or "u8", "\t\t\t\t",
+		                            placement)
 
 	def _tlv_item_type(self, struct: ResolvedStruct, placement: Placement,
 			grammar: TlvGrammar) -> list[str]:

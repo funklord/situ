@@ -1,0 +1,136 @@
+"""Writing one TLV item: the tag's encoder, derived from `tag_decode`.
+
+A schema states how a tag is READ -- `field = tag >> 3, wire = tag & 0x7`
+-- and never how one is written. Writing an item from its parts needs the
+inverse, and the holder settled on 2026-12-05 that it is derived rather
+than stated: a second statement of the same bits is a second thing that
+can disagree with the first, and every `tag_decode` in the corpus inverts.
+
+A part is a COMPONENT when its expression takes a contiguous run of the
+tag's bits: the tag whole, `tag >> k`, `tag & m`, or `(tag >> k) & m`,
+with `m` one less than a power of two. The writer is handed each
+component and places it back; a part that is not a component -- CoAP's
+`escape`, a sum over both nibbles -- is DERIVED, never handed over, and
+recomputed from the written tag as the reader computes it. Bits no
+component reads are written zero.
+
+Two components claiming one bit cannot both be honoured, and a region with
+no component has nothing to write a tag from, so both refuse the writer
+with a reason rather than guessing. A component handed a value wider than
+its bits is refused when the item is written: each backend decodes the tag
+it composed with the reader's own expressions and compares, so the reader
+stays the one authority on what a tag means.
+
+The parts are written, not the identity a region may carry from item to
+item: CoAP's option NUMBER is the running sum of the deltas, and an item's
+delta is the caller's -- it knows which item went before.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from situc import ast
+from situc.layout import Placement, TlvGrammar
+
+
+@dataclass(frozen=True)
+class Component:
+	"""One decoded part the writer places back: `bits` wide at `shift`.
+
+	`bits` is None for a part that takes everything above `shift`, whose
+	width is the tag's own."""
+
+	name: str
+	shift: int
+	bits: int | None
+
+
+def _literal(expr: ast.Expr) -> int | None:
+	return expr.value if isinstance(expr, ast.IntLiteral) else None
+
+
+def _is_tag(expr: ast.Expr) -> bool:
+	return isinstance(expr, ast.NameRef) and expr.name == "tag"
+
+
+def _mask_bits(mask: int | None) -> int | None:
+	"""The width of a low mask, or None where `mask` is not one."""
+	if mask is None or mask <= 0 or mask & (mask + 1):
+		return None
+	return mask.bit_length()
+
+
+def _component(name: str, expr: ast.Expr | None) -> Component | None:
+	"""The run of bits a part takes, or None where it is derived."""
+	if expr is None:
+		return None
+	if _is_tag(expr):
+		return Component(name, 0, None)
+	if not isinstance(expr, ast.Binary):
+		return None
+	if expr.op == ">>" and _is_tag(expr.left):
+		shift = _literal(expr.right)
+		return Component(name, shift, None) if shift is not None else None
+	if expr.op != "&":
+		return None
+	bits = _mask_bits(_literal(expr.right))
+	if bits is None:
+		return None
+	if _is_tag(expr.left):
+		return Component(name, 0, bits)
+	inner = expr.left
+	if isinstance(inner, ast.Binary) and inner.op == ">>" \
+			and _is_tag(inner.left):
+		shift = _literal(inner.right)
+		return Component(name, shift, bits) if shift is not None else None
+	return None
+
+
+def tag_bits(placement: Placement, declared: ast.VarintDecl | None) -> int:
+	"""How wide the tag is: its scalar's width, or the varint's bound."""
+	if placement.tlv_tag_bits is not None:
+		return placement.tlv_tag_bits
+	if declared is not None and declared.max_bits is not None:
+		return declared.max_bits
+	return 64
+
+
+def components(grammar: TlvGrammar,
+		width: int) -> tuple[tuple[Component, ...], str | None]:
+	"""The parts a writer is handed, or a reason none can be written.
+
+	The simple form (`length_type`, no `tag_decode`) writes the tag whole,
+	which is the one component it has."""
+	if not grammar.tag_decode:
+		return (Component("tag", 0, None),), None
+	found = [one for one in (_component(part.name, part.value)
+	                         for part in grammar.tag_decode)
+	         if one is not None]
+	if not found:
+		return (), ("no part of `tag_decode` takes a run of the tag's bits, "
+		            "so there is nothing to write a tag from")
+	taken = 0
+	for one in found:
+		if one.shift >= width:
+			return (), (f"`{one.name}` starts at bit {one.shift}, past the "
+			            f"tag's {width}")
+		reach = width - one.shift if one.bits is None \
+			else min(one.bits, width - one.shift)
+		run = ((1 << reach) - 1) << one.shift
+		if taken & run:
+			return (), (f"`{one.name}` reads bits another part reads, so "
+			            "no single tag gives both their values")
+		taken |= run
+	return tuple(found), None
+
+
+def writer_refusal(placement: Placement, grammar: TlvGrammar | None,
+		declared: ast.VarintDecl | None) -> str | None:
+	"""Why this region gets no item writer, or None where it gets one."""
+	if grammar is None or not grammar.walkable:
+		return "the region does not say how long its values are"
+	if placement.marker is not None:
+		return ("the tag's byte order is read from the message, and a "
+		        "writer handed no message cannot know it")
+	return components(grammar, tag_bits(placement, declared))[1]

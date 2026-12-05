@@ -39,7 +39,9 @@ from situc.codegen.c.names import (
 	Entity, check_deferred_collisions,
 	RUNTIME_GUARD, c_name, check_collisions, check_runtime_collisions,
 	PROVIDED, UNITS, entities, header_guard, ident, is_linked, macro)
-from situc.codegen.varint import varint_limits, varint_measure, varint_stem
+from situc.codegen.varint import (varint_limits, varint_measure,
+                                  varint_put_tail, varint_stem)
+from situc import tlv_write
 from situc.diagnostics import Diagnostic, SituError
 from situc.expr import Env
 from situc.layout import (
@@ -3103,7 +3105,229 @@ class Emitter:
 		lines.extend(self._tlv_cursor(struct, placement, grammar, item,
 		                              local))
 		lines.extend(self._tlv_by_name(struct, placement, grammar, item, local))
+		lines.extend(self._tlv_write(struct, placement, grammar, local))
 		return lines
+
+	def _tlv_write(self, struct: ResolvedStruct, placement: Placement,
+			grammar: TlvGrammar, local: str) -> list[str]:
+		"""Write one item from its parts: the tag, the value's extent, the value.
+
+		The tag's encoder is derived from `tag_decode` (`situc.tlv_write`),
+		and what the caller handed is held to the reader's own expressions:
+		the tag composed is decoded as `_read` decodes it, and a part that
+		does not come back -- a `wire` of 9 in three bits -- is refused
+		rather than spilling into its neighbour. The value is held to the
+		rule its selector chooses, so the item written is one `_read` reads
+		back to the same parts, extent and bytes.
+		"""
+		tag_varint = self._tlv_tag_varint(placement)
+		refused = tlv_write.writer_refusal(placement, grammar, tag_varint)
+		write = ident(self.prefix, struct.name, local, "write")
+		if refused is not None:
+			return [f"/* No `{write}`: {refused}. */", ""]
+
+		width = tlv_write.tag_bits(placement, tag_varint)
+		found, _ = tlv_write.components(grammar, width)
+		simple = not grammar.tag_decode
+		handed = {one.name for one in found}
+		params = ("uint64_t tag" if simple else
+		          ", ".join(f"uint32_t {c_name(one.name)}" for one in found))
+
+		composed = "tag" if simple else " | ".join(
+			f"((uint64_t){c_name(one.name)} << {one.shift})" if one.shift
+			else f"(uint64_t){c_name(one.name)}" for one in found)
+		lines = [
+			f"/* Write one item of `{placement.name}` at `out`: the tag composed",
+			" * from its parts, the value's extent where its rule writes one, and",
+			" * the value. `*written` is the item's length.",
+			" *",
+			" * SITU_ERR_BOUNDS where `cap` cannot hold it; SITU_ERR_CONSTRAINT",
+			" * where a part does not fit its bits, or the value is not one its",
+			" * rule accepts. Parts the tag carries from item to item are the",
+			" * caller's to compute: this writes the parts, not a running sum. */",
+			f"static inline situ_err_t {write}(uint8_t *out, uint32_t cap,",
+			f"\t\t{params},",
+			"\t\tconst uint8_t *value, uint32_t value_len, uint32_t *written)",
+			"{",
+		]
+		if not simple:
+			lines.append(f"\tconst uint64_t tag = {composed};")
+		lines += ["\tuint32_t at = 0u;", "", "\t*written = 0u;"]
+		if width < 64:
+			lines += [f"\tif (tag > {(1 << width) - 1}u) {{",
+			          "\t\treturn SITU_ERR_CONSTRAINT;", "\t}"]
+		# Held to the reader's expressions, so the reader stays the one
+		# authority on what a tag means.
+		back = [f"(uint32_t)({part.source}) != {c_name(part.name)}"
+		        for part in grammar.tag_decode if part.name in handed]
+		if back:
+			lines += [f"\tif ({' || '.join(back)}) {{",
+			          "\t\treturn SITU_ERR_CONSTRAINT;", "\t}"]
+		lines.append("")
+
+		# What a rule asks of the tag that the caller did not hand over --
+		# CoAP's `escape` -- is computed as `_read` computes it.
+		wanted = set()
+		if grammar.selector is not None:
+			wanted.add(grammar.selector)
+		for rule in grammar.rules:
+			if rule.kind == "computed" and rule.source is not None:
+				wanted |= {part.name for part in grammar.tag_decode
+				           if re.search(rf"\b{re.escape(part.name)}\b",
+				                        rule.source)}
+		derived = {part.name: f"situ_{c_name(part.name)}"
+		           for part in grammar.tag_decode
+		           if part.name in wanted and part.name not in handed}
+		lines += [f"\tconst uint32_t {name} = (uint32_t)({part.source});"
+		          for part in grammar.tag_decode
+		          for name in [derived.get(part.name)] if name is not None]
+		leaves = {one: c_name(one) for one in handed} | derived
+
+		lines += self._tlv_put_tag(placement, tag_varint, width)
+		lines.append("")
+		if grammar.selector is None:
+			lines += self._tlv_put_length(grammar.length_type or "u8", "\t",
+			                              placement)
+		else:
+			lines.append(f"\tswitch ({leaves[grammar.selector]}) {{")
+			for rule in grammar.rules:
+				if rule.label is None:
+					continue
+				lines.append(f"\tcase {rule.label}u:")
+				lines += self._tlv_put_rule(struct, rule, tag_varint,
+				                            placement, leaves)
+			default = next((rule for rule in grammar.rules
+			                if rule.label is None), None)
+			lines.append("\tdefault:")
+			if default is None:
+				lines.append("\t\treturn SITU_ERR_CONSTRAINT;")
+			else:
+				lines += self._tlv_put_rule(struct, default, tag_varint,
+				                            placement, leaves)
+			lines.append("\t}")
+		lines += [
+			"",
+			"\tif (value_len > cap - at) {",
+			"\t\treturn SITU_ERR_BOUNDS;",
+			"\t}",
+			"\tfor (uint32_t situ_i = 0u; situ_i < value_len; situ_i++) {",
+			"\t\tout[at + situ_i] = value[situ_i];",
+			"\t}",
+			"\t*written = at + value_len;",
+			"\treturn SITU_OK;",
+			"}",
+			"",
+		]
+		return lines
+
+	def _tlv_put_fixed(self, width: int, value: str, indent: str,
+			placement: Placement) -> list[str]:
+		"""`value` in `width` bytes at `out + at`, in the region's order."""
+		little = _order_suffix(placement.endian) != "be"
+		suffix = {2: "16", 4: "32", 8: "64"}.get(width)
+		if width == 1:
+			put = [f"{indent}out[at] = (uint8_t){value};"]
+		elif suffix is not None:
+			order = _order_suffix(placement.endian)
+			put = [f"{indent}situ_put_{order}{suffix}(out + at,"
+			       f" (uint{suffix}_t){value});"]
+		else:
+			put = [f"{indent}out[at + {i}u] = (uint8_t)({value} >> "
+			       f"{8 * i if little else 8 * (width - 1 - i)});"
+			       for i in range(width)]
+		return [f"{indent}if (cap - at < {width}u) {{",
+		        f"{indent}\treturn SITU_ERR_BOUNDS;",
+		        f"{indent}}}",
+		        *put,
+		        f"{indent}at = at + {width}u;"]
+
+	def _tlv_put_tag(self, placement: Placement,
+			tag_varint: ast.VarintDecl | None, width: int) -> list[str]:
+		"""The tag, written as the type the schema named."""
+		if placement.tlv_tag_bits is not None:
+			return self._tlv_put_fixed((width + 7) // BITS_PER_BYTE, "tag",
+			                           "\t", placement)
+		tail = varint_put_tail(tag_varint, "u") if tag_varint else ""
+		return [
+			"\t{",
+			f"\t\tconst uint32_t used = situ_{varint_stem(tag_varint)}_put("
+			f"out + at, cap - at, tag{tail});",
+			"",
+			"\t\tif (used == 0u) {",
+			"\t\t\treturn SITU_ERR_BOUNDS;",
+			"\t\t}",
+			"\t\tat = at + used;",
+			"\t}",
+		]
+
+	def _tlv_put_length(self, length_type: str, indent: str,
+			placement: Placement) -> list[str]:
+		"""`prefixed(T)`: the value's length in T, ahead of it."""
+		declared = next((decl for decl in self.schema.varints()
+		                 if decl.name == length_type), None)
+		if declared is not None:
+			bound = ([f"{indent}if ((uint64_t)value_len >"
+			          f" {(1 << declared.max_bits) - 1}u) {{",
+			          f"{indent}\treturn SITU_ERR_CONSTRAINT;",
+			          f"{indent}}}"] if declared.max_bits < 32 else [])
+			return [
+				*bound,
+				f"{indent}{{",
+				f"{indent}\tconst uint32_t used = situ_{varint_stem(declared)}"
+				f"_put(out + at, cap - at, value_len"
+				f"{varint_put_tail(declared, 'u')});",
+				"",
+				f"{indent}\tif (used == 0u) {{",
+				f"{indent}\t\treturn SITU_ERR_BOUNDS;",
+				f"{indent}\t}}",
+				f"{indent}\tat = at + used;",
+				f"{indent}}}",
+			]
+		scalar = lookup(length_type)
+		width  = (scalar.bits + 7) // 8 if scalar is not None else 1
+		bound  = ([f"{indent}if (value_len > {(1 << (8 * width)) - 1}u) {{",
+		           f"{indent}\treturn SITU_ERR_CONSTRAINT;",
+		           f"{indent}}}"] if width < 4 else [])
+		return [*bound, *self._tlv_put_fixed(width, "value_len", indent,
+		                                     placement)]
+
+	def _tlv_put_rule(self, struct: ResolvedStruct, rule: ValueRule,
+			tag_varint: ast.VarintDecl | None, placement: Placement,
+			leaves: dict[str, str]) -> list[str]:
+		"""One arm of the writer's dispatch: the value held to its rule."""
+		if rule.kind == "fixed":
+			return [f"\t\tif (value_len != {rule.size}u) {{",
+			        "\t\t\treturn SITU_ERR_CONSTRAINT;",
+			        "\t\t}",
+			        "\t\tbreak;"]
+		if rule.kind == "computed":
+			assert rule.source is not None
+			rendered = self._over_fields(struct, rule.source, "out",
+			                             bounded=True, extra=leaves)
+			return [f"\t\tif ((uint32_t)situ_nonneg_u32({rendered})"
+			        " != value_len) {",
+			        "\t\t\treturn SITU_ERR_CONSTRAINT;",
+			        "\t\t}",
+			        "\t\tbreak;"]
+		if rule.kind == "self_delimiting":
+			# The value measures itself, so it has to be exactly one: the
+			# bytes it occupies are what `_read` would take it to be.
+			return [
+				"\t\t{",
+				"\t\t\tuint64_t carried = 0;",
+				f"\t\t\tif (situ_{varint_stem(tag_varint)}_get(value,"
+				f" value_len, {varint_limits(tag_varint, 'u')}, &carried)"
+				" != value_len || value_len == 0u) {",
+				"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+				"\t\t\t}",
+				"\t\t}",
+				"\t\tbreak;",
+			]
+		if rule.kind == "error":
+			return ["\t\treturn SITU_ERR_CONSTRAINT;"]
+		return [*self._tlv_put_length(rule.length_type or "u8", "\t\t",
+		                              placement),
+		        "\t\tbreak;"]
 
 	def _unwalkable_tlv(self, placement: Placement) -> list[str]:
 		"""A region that does not describe how to find its own items."""

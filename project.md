@@ -733,24 +733,12 @@ both walkers and the dissector. What a user cannot yet do is listed under
   (26.1142).
 - Schema-driven storage for fuzznet (derived rows, 0070's storage notes)
   is fuzznet's to ask for; told via its inbox.
-- **Writing one TLV item from its parts -- the holder's question, lowest
-  priority (section 2, 2026-10-29).** Keeping an unknown item
-  byte-identically needs no new machinery: every reader's item already
-  carries its raw extent (`at`, `next` in C) and its raw tag, and a
-  builder takes a region to the message's end as encoded bytes (26.1189),
-  so a caller copies the unknown items and the closing validation walks
-  them. What is missing is writing a NEW item from its identity and value
-  (protobuf field 5 as bytes), which means encoding the tag, and the
-  schema states only `tag_decode`. Either derive the encoder as its
-  inverse or add grammar (`tag_encode`) that states it. Recommended:
-  derive. Every form in the corpus inverts -- the tag
-  whole (quic, x509), disjoint shifts and masks (protobuf
-  `field << 3 | wire`), CoAP's running number by subtraction with its
-  `escape` recomputed and checked -- and a second statement of the same
-  bits is a second thing that can disagree with the first. Bits no part
-  reads (`edges.marked_tag`'s middle nibble) are written zero, and a
-  decode that does not invert is refused at build time, not guessed at.
-  Grammar stays available for a format that needs it.
+- **Writing one TLV item from its parts: settled and built** (holder,
+  2026-12-05; 26.1255). The tag's encoder is derived from `tag_decode`,
+  not stated, and every walked region gets an item writer in all four
+  backends except where the decode does not invert or the byte order is
+  in the message. Keeping an unknown item byte-identically needs nothing
+  new: copy it by its extent.
 - From openmlx4 (inbox 20261119T1237Z and T1253Z, against 75d34362).
   Fixed: a run in a sized arm and a default-only arm (26.1109);
   `[remaining]` in a sized arm with a member after the variant (26.1110);
@@ -845,9 +833,11 @@ protocol *less dynamic* is a supported workflow with tooling behind it.
   copyright holder's decision 2026-10-29, which replaced "never". A format
   that carries fields its reader does not understand has a smell, so this is
   opt-in and discouraged rather than refused outright. `unknown = preserve`
-  already parses and carries an unknown TLV item. What is missing is
-  re-serialising it byte-identically in its original position, which needs
-  an ordering rule as well (9.7).
+  already parses and carries an unknown TLV item, and a region can be
+  rebuilt item by item with the unknown ones copied through unchanged in
+  their positions: one item is written from its parts (26.1255) and an
+  unknown one by its extent. What is still missing is the canonical side,
+  which needs an ordering rule as well (9.7).
 - **No dynamic allocation in the freestanding backends.** C, C++ and Rust
   generated code does not allocate: no `malloc`, no hidden arena, no growable
   buffers, callers supply memory. This is invariant 4, and it is what makes an
@@ -2545,7 +2535,9 @@ tlv options (
 
 Capabilities: sequential iteration, append if slack exists, lookup by tag is
 O(n), no stable addressing of contained items across any mutation, item
-mutation in place only if same size.
+mutation in place only if same size, and one item written from its parts
+into a caller's buffer, the tag's encoder derived from `tag_decode`
+(26.1255).
 
 `unknown = preserve` sets `canonical = NonCanonical`. Default is `error`.
 
@@ -6135,6 +6127,10 @@ situ/
     timespec.py               what time a member holds (26.1165): its unit as
                               a reduced fraction of a second or a month, its
                               epoch and the scale it counts in
+    tlv_write.py              a TLV tag's encoder, derived from `tag_decode`:
+                              which parts a writer is handed, which it
+                              recomputes, and which `known` items it can be
+                              named for (26.1255)
     traverse.py               the struct walk every backend and artifact shares:
                               which entries are a struct's own members, which
                               bytes a placement occupies, and -- the part that
@@ -10148,6 +10144,60 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1255 One TLV item is written from its parts, the tag's encoder derived
+
+Holder, 2026-12-05: derive the encoder, and build the writer. Every
+region whose item grammar the backends walk now has, in all four, a
+function writing ONE item at the start of a caller's buffer -- the tag
+composed from the parts `tag_decode` names, the value's extent where its
+rule writes one, then the value -- and returning its length:
+`situ_proto_message_fields_write(out, cap, field, wire, value, len,
+&written)` in C, a static member in C++, an associated function over
+`&mut [u8]` in Rust (no allocation, invariant 4), and a static method
+returning `bytes` in Python. Items written one after another are a region
+the builder already takes as encoded bytes (26.1189), and an unknown item
+is copied through by the extent every reader gives it, so a caller can
+now rebuild a region with one item changed and the rest byte-identical.
+
+**The encoder is derived, not stated** (`situc/tlv_write.py`). A part
+whose expression takes a contiguous run of the tag's bits -- the tag
+whole, `tag >> k`, `tag & m`, `(tag >> k) & m` with `m` a low mask -- is
+handed to the writer and placed back; any other part (CoAP's `escape`) is
+derived: never handed, recomputed from the written tag as the reader
+computes it. Bits no part reads are written zero. Two parts reading one
+bit, or no part reading a run, get no writer and a comment saying why,
+and so does a region whose byte order the message states (an
+`endian_marker`): a writer is handed no message to read it from. In the
+corpus that is `edges.marked_tag` and `edges.marked_prefix`; every other
+walked region -- protobuf, CoAP, QUIC's two, X.509, and two in `edges` --
+gets one.
+
+**The reader stays the authority.** Each writer decodes the tag it
+composed with the reader's own expressions and refuses (CONSTRAINT) where
+a part does not come back: a `wire` of 9 in three bits would otherwise
+spill into `field`. The value is held to the rule its selector chooses:
+exactly its size for a fixed one, equal to the computed size for CoAP's
+`length`, exactly one value for a self-delimiting one, a length its
+prefix can state for a prefixed one; an `error` rule refuses. A part
+carried from item to item -- CoAP's option number, a running sum -- is
+not written: the writer takes the delta, which only the caller, knowing
+the item before, can compute.
+
+Rejected: grammar stating the encoder (`tag_encode`), a second statement
+of the same bits that can disagree with the first; it stays available
+for a format whose decode does not invert. And a writer taking the
+identity rather than the parts, which would need the encoder to choose
+the other parts -- protobuf's wire type is the caller's choice.
+
+`test_a_tlv_item_writes_back` writes, for every corpus region and every
+rule of its dispatch, an item in C and reads it back with the region's
+own `_read`: the parts handed, the value's length and bytes, the item's
+length, and `bounds` for a buffer one byte short. Python, Rust and C++
+must write the same bytes or the same refusal, case by case; protobuf's
+field 1 = 150 is `08 96 01`, the textbook encoding, as a fixed point a
+writer and reader wrong the same way could not give. Shifting a part one
+bit too far failed three C tests and two Python ones.
 
 ### 26.1254 A linked list that loops is malformed, not too deep
 

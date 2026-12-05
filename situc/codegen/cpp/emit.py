@@ -39,7 +39,9 @@ from situc.codegen.c.names import (
 	KEYWORDS, RUNTIME_GUARD, bare_name, c_name)
 from situc.codegen.cpp.names import check_collisions, class_name, renamed
 from situc.codegen.doc import extractable
-from situc.codegen.varint import varint_limits, varint_measure, varint_stem
+from situc.codegen.varint import (varint_limits, varint_measure,
+                                  varint_put_tail, varint_stem)
+from situc import tlv_write
 from situc.diagnostics import Diagnostic, error
 from situc.expr import evaluate
 from situc.layout import (
@@ -7036,7 +7038,201 @@ class Emitter:
 		                              tlv_typed_tags(placement,
 		                                             self.resolved.structs)))
 		lines.extend(self._tlv_by_name(grammar, item, name))
+		lines.extend(self._tlv_write(struct, placement, grammar, name))
 		return lines
+
+	def _tlv_write(self, struct: ResolvedStruct, placement: Placement,
+			grammar: TlvGrammar, name: str) -> list[str]:
+		"""One item, written from its parts into the caller's buffer.
+
+		C's `_write`, whose copy carries the reasoning, as a static member:
+		it reads no view, and the tag's encoder is derived from
+		`tag_decode` and held to the reader's own expressions.
+		"""
+		tag_varint = self._tlv_tag_varint(placement)
+		refused = tlv_write.writer_refusal(placement, grammar, tag_varint)
+		if refused is not None:
+			return ["", f"\t/* No `{name}_write`: {refused}. */"]
+
+		u32 = "std::uint32_t"
+		u64 = "std::uint64_t"
+		constraint = "::situ::rt::err::constraint"
+		bounds = "::situ::rt::err::bounds"
+		width = tlv_write.tag_bits(placement, tag_varint)
+		found, _ = tlv_write.components(grammar, width)
+		simple = not grammar.tag_decode
+		handed = {one.name for one in found}
+		params = (f"{u64} tag" if simple else
+		          ", ".join(f"{u32} {c_name(one.name)}" for one in found))
+		lines = [
+			"",
+			f"\t/* Write one item of `{placement.path}` at `out`: the tag",
+			"\t * composed from its parts, the value's extent where its rule",
+			"\t * writes one, and the value; `written` is the item's length.",
+			"\t * `bounds` where `cap` cannot hold it, `constraint` where a",
+			"\t * part does not fit its bits or the value is not one its rule",
+			"\t * accepts. Parts carried from item to item are the caller's. */",
+			f"\t[[nodiscard]] static ::situ::rt::err {name}_write("
+			f"std::uint8_t *out, {u32} cap,",
+			f"\t\t{params},",
+			f"\t\tconst std::uint8_t *value, {u32} value_len,"
+			f" {u32} &written) noexcept",
+			"\t{",
+		]
+		if not simple:
+			composed = " | ".join(
+				f"(static_cast<{u64}>({c_name(one.name)}) << {one.shift})"
+				if one.shift else f"static_cast<{u64}>({c_name(one.name)})"
+				for one in found)
+			lines.append(f"\t\tconst {u64} tag = {composed};")
+		lines += [f"\t\t{u32} at = 0u;", "", "\t\twritten = 0u;"]
+		if width < 64:
+			lines += [f"\t\tif (tag > {(1 << width) - 1}u) {{",
+			          f"\t\t\treturn {constraint};", "\t\t}"]
+		back = [f"static_cast<{u32}>({part.source}) != {c_name(part.name)}"
+		        for part in grammar.tag_decode if part.name in handed]
+		if back:
+			lines += [f"\t\tif ({' || '.join(back)}) {{",
+			          f"\t\t\treturn {constraint};", "\t\t}"]
+		wanted = set()
+		if grammar.selector is not None:
+			wanted.add(grammar.selector)
+		for rule in grammar.rules:
+			if rule.kind == "computed" and rule.source is not None:
+				wanted |= {part.name for part in grammar.tag_decode
+				           if re.search(rf"\b{re.escape(part.name)}\b",
+				                        rule.source)}
+		derived = {part.name: f"situ_{c_name(part.name)}"
+		           for part in grammar.tag_decode
+		           if part.name in wanted and part.name not in handed}
+		lines += [f"\t\tconst {u32} {derived[part.name]} ="
+		          f" static_cast<{u32}>({part.source});"
+		          for part in grammar.tag_decode if part.name in derived]
+		leaves = {one: c_name(one) for one in handed} | derived
+		lines.append("")
+		lines += self._tlv_put_fixed_or_varint(placement, tag_varint, width,
+		                                       "tag", "\t\t", tag=True)
+		lines.append("")
+		if grammar.selector is None:
+			lines += self._tlv_put_length(grammar.length_type or "u8", "\t\t",
+			                              placement)
+		else:
+			lines.append(f"\t\tswitch ({leaves[grammar.selector]}) {{")
+			for rule in grammar.rules:
+				if rule.label is None:
+					continue
+				lines.append(f"\t\tcase {rule.label}u:")
+				lines += self._tlv_put_rule(struct, rule, tag_varint,
+				                            placement, leaves)
+			default = next((rule for rule in grammar.rules
+			                if rule.label is None), None)
+			lines.append("\t\tdefault:")
+			if default is None:
+				lines.append(f"\t\t\treturn {constraint};")
+			else:
+				lines += self._tlv_put_rule(struct, default, tag_varint,
+				                            placement, leaves)
+			lines.append("\t\t}")
+		lines += [
+			"",
+			"\t\tif (value_len > cap - at) {",
+			f"\t\t\treturn {bounds};",
+			"\t\t}",
+			f"\t\tfor ({u32} situ_i = 0u; situ_i < value_len; situ_i++) {{",
+			"\t\t\tout[at + situ_i] = value[situ_i];",
+			"\t\t}",
+			"\t\twritten = at + value_len;",
+			"\t\treturn ::situ::rt::err::ok;",
+			"\t}",
+		]
+		return lines
+
+	def _tlv_put_fixed_or_varint(self, placement: Placement,
+			declared: ast.VarintDecl | None, width: int, value: str,
+			indent: str, tag: bool = False) -> list[str]:
+		"""`value` at `out + at`: a varint by its encoding, or `width` bits
+		in the region's order."""
+		bounds = "::situ::rt::err::bounds"
+		if tag and placement.tlv_tag_bits is None or not tag \
+				and declared is not None:
+			tail = varint_put_tail(declared, "u") if declared else ""
+			return [
+				f"{indent}{{",
+				f"{indent}\tconst std::uint32_t used = situ_{varint_stem(declared)}"
+				f"_put(out + at, cap - at, {value}{tail});",
+				"",
+				f"{indent}\tif (used == 0u) {{",
+				f"{indent}\t\treturn {bounds};",
+				f"{indent}\t}}",
+				f"{indent}\tat = at + used;",
+				f"{indent}}}",
+			]
+		wide = (width + 7) // BITS_PER_BYTE
+		little = _order_suffix(placement.endian) != "be"
+		suffix = {2: "16", 4: "32", 8: "64"}.get(wide)
+		if wide == 1:
+			put = [f"{indent}out[at] = static_cast<std::uint8_t>({value});"]
+		elif suffix is not None:
+			put = [f"{indent}situ_put_{_order_suffix(placement.endian)}{suffix}"
+			       f"(out + at, static_cast<std::uint{suffix}_t>({value}));"]
+		else:
+			put = [f"{indent}out[at + {i}u] = static_cast<std::uint8_t>("
+			       f"{value} >> {8 * i if little else 8 * (wide - 1 - i)});"
+			       for i in range(wide)]
+		return [f"{indent}if (cap - at < {wide}u) {{",
+		        f"{indent}\treturn {bounds};",
+		        f"{indent}}}",
+		        *put,
+		        f"{indent}at = at + {wide}u;"]
+
+	def _tlv_put_length(self, length_type: str, indent: str,
+			placement: Placement) -> list[str]:
+		"""`prefixed(T)`: the value's length in T, ahead of it."""
+		declared = next((decl for decl in self.schema.varints()
+		                 if decl.name == length_type), None)
+		if declared is not None:
+			bits = declared.max_bits
+		else:
+			scalar = lookup(length_type)
+			bits = 8 * ((scalar.bits + 7) // 8 if scalar is not None else 1)
+		bound = ([f"{indent}if (value_len > {(1 << bits) - 1}u) {{",
+		          f"{indent}\treturn ::situ::rt::err::constraint;",
+		          f"{indent}}}"] if bits < 32 else [])
+		return [*bound, *self._tlv_put_fixed_or_varint(
+			placement, declared, bits, "value_len", indent)]
+
+	def _tlv_put_rule(self, struct: ResolvedStruct, rule: ValueRule,
+			tag_varint: ast.VarintDecl | None, placement: Placement,
+			leaves: dict[str, str]) -> list[str]:
+		"""One arm of the writer's dispatch: the value held to its rule."""
+		refuse = ["\t\t\t\treturn ::situ::rt::err::constraint;", "\t\t\t}"]
+		if rule.kind == "fixed":
+			return [f"\t\t\tif (value_len != {rule.size}u) {{", *refuse,
+			        "\t\t\tbreak;"]
+		if rule.kind == "computed":
+			assert rule.source is not None
+			rendered = self._over_fields(struct, rule.source, bounded=True,
+			                             extra=leaves)
+			return [f"\t\t\tif (static_cast<std::uint32_t>"
+			        f"(::situ::rt::nonneg({rendered})) != value_len) {{",
+			        *refuse, "\t\t\tbreak;"]
+		if rule.kind == "self_delimiting":
+			return [
+				"\t\t\t{",
+				"\t\t\t\tstd::uint64_t carried = 0;",
+				f"\t\t\t\tif (situ_{varint_stem(tag_varint)}_get(value,"
+				f" value_len, {varint_limits(tag_varint, 'u')}, &carried)"
+				" != value_len || value_len == 0u) {",
+				"\t\t\t\t\treturn ::situ::rt::err::constraint;",
+				"\t\t\t\t}",
+				"\t\t\t}",
+				"\t\t\tbreak;",
+			]
+		if rule.kind == "error":
+			return ["\t\t\treturn ::situ::rt::err::constraint;"]
+		return [*self._tlv_put_length(rule.length_type or "u8", "\t\t\t",
+		                              placement),
+		        "\t\t\tbreak;"]
 
 	def _tlv_tag_varint(self, placement: Placement) -> ast.VarintDecl | None:
 		return next((decl for decl in self.schema.varints()
