@@ -429,3 +429,25 @@ def test_volatile_reads_are_not_cached(tmp_path: Path) -> None:
 	body  = dumped.partition("<poll_twice>:")[2].partition("ret")[0]
 	loads = [line for line in body.splitlines() if "mov" in line and "(%r" in line]
 	assert len(loads) == 2, f"a volatile read was elided:\n{body}"
+
+
+def test_a_register_is_drawn_as_its_datasheet_draws_it() -> None:
+	"""Bit 31 at the left and bit 0 at the right, and the table in bit
+	numbers (26.1259). An `lsb_first` register was drawn on the message
+	ruler, its bit 0 under the column a message's MSB sits under, so BUSY
+	at bit 30 read as bit 1 to anybody reading the message diagrams beside
+	it (openmlx4, inbox 20261205T1938Z)."""
+	from situc.doc import render
+	source = PREAMBLE + ("register r @ 0 { width = 32; access_width = 32; "
+	                     "u4 low [rw]; reserved u26; bit busy [ro]; "
+	                     "bit top [rw]; }")
+	schema = parse_text(source)
+	text = render(schema, resolve(schema, solve(schema)), "r")
+	lines = text.splitlines()
+	ones = next(index for index, line in enumerate(lines)
+	            if line.startswith(" 1 0 9 8"))
+	assert lines[ones - 1].startswith(" 3   2")
+	cells = lines[ones + 2]
+	assert cells.startswith("|t|b|"), cells
+	assert cells.rstrip().endswith("|  low  |"), cells
+	assert "bit 30" in text and "bits 3..0" in text

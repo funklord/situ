@@ -733,6 +733,24 @@ both walkers and the dissector. What a user cannot yet do is listed under
   (26.1142).
 - Schema-driven storage for fuzznet (derived rows, 0070's storage notes)
   is fuzznet's to ask for; told via its inbox.
+- **The order of register accesses: openmlx4's proposal, the holder's
+  to decide** (inbox 20261205T1938Z, 2026-12-05). Every byte format
+  openmlx4 reads is described; what no schema states is the order of
+  the register accesses its tool makes to the card, which is what keeps
+  a card from being bricked: take SEMAP63, write the gateway address and
+  command with BUSY, poll BUSY clear within 5000 tries, read the data,
+  release; WREN before every SPI program or erase; the tools HCR's GO
+  written last; the failsafe burn's five steps in order. Proposed, in
+  openmlx4's order of preference: (1) `verify` over an access trace --
+  its simulator already sees every read4/write4 and would emit (address,
+  read or write, value) to be checked against a declared sequence, so
+  no situ code enters openmlx4; (2) a declared register transaction --
+  lock, write, wait for a field within a bound, read, unlock -- which
+  the sans-I/O step function with `now_ms` (0032, 0033) already has the
+  shape of, pumped by register accesses rather than a socket; (1)
+  checks against (2). Section 15 describes registers and not the
+  accesses between them, and `relation`'s `timeout_ms`/`retries` time
+  messages on a byte transport, not a bit polled. Not started.
 - **CoAP as RFC 7252 sends it: two reading gaps, for the holder to rank**
   (found 2026-12-05 while answering 26.1255's encode question).
   `example/coap` refuses (a) the payload marker, `0xFF` where an option
@@ -10164,6 +10182,19 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1259 A register is drawn as its datasheet draws it
+
+`situc doc` drew a register on the RFC 791 ruler a message is drawn on,
+column 0 at the left, and placed a `bit_order lsb_first` field by its
+offset from bit 0 -- so bit 0 sat under the column a message's MSB sits
+under, and openmlx4's BUSY at bit 30 appeared where a reader of the NV
+diagrams in the same document expected bit 1 (inbox 20261205T1938Z).
+openmlx4 kept its CR-space schema out of its generated layouts for that
+reason. A register is now drawn as every register map draws one: the
+top bit at the left, its ruler numbered downwards, and its table giving
+`bit 30` and `bits 4..2` where it gave byte-and-bit offsets counted in
+whichever order `bit_order` set. Messages are drawn as before.
 
 ### 26.1258 A test-and-set semaphore can be spelled
 

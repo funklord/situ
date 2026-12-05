@@ -149,7 +149,8 @@ def _struct(struct: ResolvedStruct, fmt: str) -> list[str]:
 		lines.extend(_register_note(struct))
 		lines.append("")
 
-	diagram = _diagram(struct)
+	diagram = (_register_diagram(struct) if struct.layout.register is not None
+	           else _diagram(struct))
 	if diagram:
 		lines.extend(["```"] if fmt == "markdown" else [])
 		lines.extend(diagram)
@@ -546,6 +547,81 @@ def _diagram(struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _register_bits(struct: ResolvedStruct,
+		placement: Placement) -> tuple[int, int] | None:
+	"""A register field's lowest and highest bit, as its datasheet numbers
+	them: bit 0 the word's least significant, whatever `bit_order` says
+	about where a field's offset counts from."""
+	register = struct.layout.register
+	if register is None or placement.offset_bits is None \
+			or placement.size_bits is None:
+		return None
+	low = placement.offset_bits
+	if placement.bit_order is ast.BitOrder.MSB_FIRST:
+		low = register.width - placement.offset_bits - placement.size_bits
+	return low, low + placement.size_bits - 1
+
+
+def _register_diagram(struct: ResolvedStruct) -> list[str]:
+	"""A register as its datasheet draws it: the highest bit at the left.
+
+	The RFC 791 ruler puts the first bit on the wire at column 0, which is
+	right for a message and wrong for a word: a `bit_order lsb_first`
+	register drew bit 0 under column 0 of the same ruler a message draws
+	its MSB under, so BUSY at bit 30 appeared where a reader of the
+	message diagrams beside it expected bit 1 (openmlx4, inbox
+	20261205T1938Z; 26.1259). Numbered from the top bit down, as every
+	register map is, the two cannot be read for each other.
+	"""
+	register = struct.layout.register
+	assert register is not None
+	width = min(register.width, 32)
+	cells: list[tuple[int, int, str]] = []		# (from the left, bits, name)
+	for placement in own_members(struct):
+		bits = _register_bits(struct, placement)
+		if bits is None:
+			continue
+		low, high = bits
+		cells.append((register.width - 1 - high, high - low + 1,
+		              _label(struct, placement)))
+	if not cells:
+		return []
+	cells.sort()
+
+	lines: list[str] = []
+	row: list[tuple[int, str]] = []
+	drawn = [0]		# rows emitted, each with its own ruler
+
+	def flush() -> None:
+		if not row:
+			return
+		top = register.width - 1 - drawn[0] * width
+		numbers = [top - column for column in range(width)]
+		# The tens digit where it changes, read left to right as the
+		# numbers fall: over bit 31, 29, 19 and 9 of a 32-bit word.
+		tens = " ".join(str(n // 10) if column == 0 or n % 10 == 9 else " "
+		                for column, n in enumerate(numbers))
+		lines.extend([" " + tens.rstrip(),
+		              " " + " ".join(str(n % 10) for n in numbers),
+		              _rule(width),
+		              "|" + "|".join(_cell(text, bits) for bits, text in row)
+		              + "|",
+		              _rule(width)])
+		drawn[0] += 1
+		row.clear()
+
+	at = 0
+	for left, wide, name in cells:
+		if left > at:
+			_place(row, flush, width, at, left - at, "unused")
+		_place(row, flush, width, left, wide, name)
+		at = left + wide
+	if at < register.width:
+		_place(row, flush, width, at, register.width - at, "unused")
+	flush()
+	return lines
+
+
 def _place(row: list[tuple[int, str]], flush: Callable[[], None], width: int,
 		start: int, bits: int, name: str) -> None:
 	"""Add a member to the row being built, splitting it at row boundaries."""
@@ -720,9 +796,16 @@ def _row(struct: ResolvedStruct, placement: Placement) -> tuple[str, ...]:
 		return (_label(struct, placement), "-", "argument",
 		        placement.type_name or "-",
 		        "; ".join(_notes(placement)) or "")
+	# A register field by its bit numbers, as the diagram above it draws
+	# them: `0.6` was byte 0 bit 6 counted in whichever order `bit_order`
+	# set, which a register map never says (26.1259).
+	bits = _register_bits(struct, placement)
+	offset = (_offset(placement) if bits is None
+	          else f"bit {bits[0]}" if bits[0] == bits[1]
+	          else f"bits {bits[1]}..{bits[0]}")
 	return (
 		_label(struct, placement),
-		_offset(placement),
+		offset,
 		_size(placement),
 		placement.type_name or "-",
 		"; ".join(_notes(placement)) or "",
