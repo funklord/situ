@@ -1818,6 +1818,10 @@ class SideEffect(Enum):
 	CLEAR   = "clear"
 	POP     = "pop"
 	TRIGGER = "trigger"
+	#: A read that sets the field and returns what it held: a test-and-set
+	#: semaphore, `[rw, on_read = set]` -- read 0 and the lock is yours,
+	#: write 0 to release it. SystemRDL's `onread = rset` (26.1258).
+	SET     = "set"
 
 
 @dataclass(frozen=True)

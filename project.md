@@ -4851,7 +4851,8 @@ register CtrlReg @ 0x00 {
 Access modes to support (SystemRDL vocabulary): `ro`, `wo`, `rw`, `w1c`, `w0c`,
 `w1s`, `w0s`, `rc` (read-to-clear), `rs`, `wo_once`, `rsvd`.
 
-Side-effect declarations: `on_read = { none | clear | pop | trigger }`,
+Side-effect declarations: `on_read = { none | clear | pop | trigger | set }`
+(`set`: a test-and-set read, 26.1258),
 `on_write = { none | trigger | clear }`.
 
 Reserved behavior: `must_be_zero`, `must_be_one`, `preserve`, `unknown`.
@@ -10163,6 +10164,24 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1258 A test-and-set semaphore can be spelled
+
+openmlx4 (inbox 20261205T1938Z) could not describe CX3's SEMAP63: a read
+returns the old value and takes the lock (0 read means acquired), and a
+write of 0 releases it. `[rs]` has no write side, so the release could
+not be written; `[rs, w0c]` was refused as "access mode `w0c` is declared
+more than once", which it was not -- two different modes reached the
+redeclaration check -- and `on_read` offered `clear`, `pop` and `trigger`
+but not `set`, although the mode list has both `rc` and `rs`.
+
+SystemRDL keeps the two halves apart (`sw = rw; onread = rset;`), and so
+does situ now: `[rw, on_read = set]` is readable and writable, its effect
+`EffectOnRead`, and the C API has both `_read` and `_write`. `rs` lowers
+to `on_read = set`, where it lowered to `trigger`. Two different modes on
+one field are refused as two modes, the note naming the test-and-set
+spelling; `on_write = set` is refused for the access mode it would be
+(`w1s`, `w0s`).
 
 ### 26.1257 A register reads in the byte order its block declares
 

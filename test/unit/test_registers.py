@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from situc import requirements
+from situc import ast, requirements
 from situc.capability import Axis, Value
 from situc.codegen.c import generate
 from situc.diagnostics import SituError
@@ -158,7 +158,51 @@ def test_a_schema_may_not_mix_the_two_targets() -> None:
 def test_two_access_modes_on_one_field_are_refused() -> None:
 	rendered = refusal("register r @ 0 { width = 32; access_width = 32; "
 		"bit a [rw, ro]; reserved u31; }")
-	assert "access mode `ro` is declared more than once" in rendered
+	assert "`a` declares two access modes, `rw` and `ro`" in rendered
+
+
+def test_one_mode_written_twice_is_a_redeclaration() -> None:
+	rendered = refusal("register r @ 0 { width = 32; access_width = 32; "
+		"bit a [ro, ro]; reserved u31; }")
+	assert "attribute `ro` is declared more than once" in rendered
+
+
+def test_two_modes_point_at_the_test_and_set_spelling() -> None:
+	"""`[rs, w0c]` was refused as `w0c` "declared more than once", which it
+	was not; the register openmlx4 wrote it for is a semaphore whose read
+	takes the lock and whose write of 0 releases it (26.1258)."""
+	rendered = refusal("register r @ 0 { width = 32; access_width = 32; "
+		"bit a [rs, w0c]; reserved u31; }")
+	assert "declares two access modes, `rs` and `w0c`" in rendered
+	assert "`[rw, on_read = set]`" in rendered
+
+
+def test_a_test_and_set_semaphore_reads_and_writes() -> None:
+	"""`on_read = set`: the read is an event, and the write is still
+	offered -- the release."""
+	body = ("register sem @ 0 { width = 32; access_width = 32; "
+	        "u32 lock [rw, on_read = set]; }")
+	placement = entries(body)["sem.lock"]
+	assert placement.placement.on_read is ast.SideEffect.SET
+	assert placement.vector.get(Axis.EFFECT).base == "EffectOnRead"
+	text = header(body)
+	assert "situ_sem_read(volatile uint8_t *block)" in text
+	assert "situ_sem_write(volatile uint8_t *block, uint32_t word)" in text
+
+
+def test_rs_is_read_to_set() -> None:
+	"""`rs` is `on_read = set` in SystemRDL's other spelling, and was
+	lowered to `trigger`."""
+	body = ("register r @ 0 { width = 32; access_width = 32; "
+	        "bit a [rs]; reserved u31; }")
+	assert entries(body)["r.a"].placement.on_read is ast.SideEffect.SET
+
+
+def test_a_write_cannot_set() -> None:
+	rendered = refusal("register r @ 0 { width = 32; access_width = 32; "
+		"bit a [rw, on_write = set]; reserved u31; }")
+	assert "declares `on_write = set`" in rendered
+	assert "`w1s` or `w0s`" in rendered
 
 
 def test_a_side_effect_on_an_impossible_access_is_refused() -> None:

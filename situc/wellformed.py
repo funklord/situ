@@ -6884,9 +6884,23 @@ def _check_register_field(decl: ast.StructDecl, member: ast.Field) -> None:
 	modes = [attr for attr in member.attrs if attr.name in _ACCESS_MODE_NAMES]
 
 	if len(modes) > 1:
-		raise _redeclaration("access mode", modes[1].name, modes[0], modes[1], [
-			"a field is reached one way; two modes have no combined meaning",
-		])
+		# Two DIFFERENT modes were refused as one declared twice -- `[rs,
+		# w0c]` was "access mode `w0c` is declared more than once" -- and
+		# the register openmlx4 wrote it for has a meaning: a read that
+		# takes a lock, a write that releases it (26.1258). One mode says
+		# what the bus allows, and the side effect says what a read does.
+		raise error(
+			f"`{member.name}` declares two access modes, "
+			f"`{modes[0].name}` and `{modes[1].name}`",
+			modes[1].span,
+			label = "a second access mode",
+			notes = ["one mode says which accesses the bus allows; what a "
+			         "read or a write does besides is `on_read` or "
+			         "`on_write`",
+			         "a read that sets the field and a write that releases "
+			         "it -- a test-and-set semaphore -- is "
+			         "`[rw, on_read = set]`"],
+		)
 
 	if member.array is not None:
 		raise error(
@@ -6910,6 +6924,15 @@ def _check_register_field(decl: ast.StructDecl, member: ast.Field) -> None:
 		)
 
 	on_write = _side_effect_attr(member, "on_write")
+	if on_write is not None and getattr(on_write.value, "name", None) == "set":
+		raise error(
+			f"`{member.name}` declares `on_write = set`",
+			on_write.span,
+			label = "`set` is what a read does",
+			notes = ["a write that sets a field whatever is written is an "
+			         "access mode, `w1s` or `w0s`; `on_read = set` is the "
+			         "test-and-set read (26.1258)"],
+		)
 	if on_write is not None and not mode.writable:
 		raise error(
 			f"`{member.name}` is `{mode.value}` but declares `on_write`",

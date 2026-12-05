@@ -4475,7 +4475,7 @@ def _read_effect(member: ast.Field | ast.Reserved,
 	mode = _access_mode(member, decl)
 	if mode is not None and mode.reading_has_an_effect:
 		return (ast.SideEffect.CLEAR if mode is ast.AccessMode.RC
-		        else ast.SideEffect.TRIGGER)
+		        else ast.SideEffect.SET)
 	return ast.SideEffect.NONE
 
 

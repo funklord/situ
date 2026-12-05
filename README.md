@@ -1005,7 +1005,7 @@ The ones whose placement rule is the interesting part:
 | `[ascending = key]` / `[ascending = (a, b)]` / `[ascending]` | on a counted run: each element's key -- one member, or several in turn -- or each element, above the one before -- a sorted index, held by `validate` |
 | `[must_be_zero]` / `[must_be_one]` | on a `reserved` run: which way it is reserved, and it is checked |
 | `[preserve]` / `[unknown]` | on a `reserved` run: carry the bits through, or accept them, rather than demanding a value |
-| `[on_read = clear]` / `[on_write = ...]` | on an `mmio` register field: the side effect access has, which is why `effect` is an axis |
+| `[on_read = clear]` / `[on_write = ...]` | on an `mmio` register field: the side effect access has, which is why `effect` is an axis; `[rw, on_read = set]` is a test-and-set semaphore |
 | `[rsvd]` | on a register field: SystemRDL's reserved, which is not `reserved u2 [preserve]` |
 | `[timeout_ms = N]` / `[retries = N]` | on a `relation`: the retransmission and timing contract of an exchange, which both endpoints must agree on |
 | `[resend_ms = N]` | on a `relation` with `retries`: resend every N milliseconds within the total `timeout_ms`, rather than spending the whole wait on one attempt |
