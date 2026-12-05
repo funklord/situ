@@ -7145,6 +7145,21 @@ class Emitter:
 			"\t\treturn ::situ::rt::err::ok;",
 			"\t}",
 		]
+		for item, values in tlv_write.named(grammar, found):
+			args = ", ".join(f"{value}u" for value in values)
+			lines += [
+				"",
+				f"\t/* Write one `{item}` item: `{name}_write` with the parts",
+				"\t * the schema's `known` entry states. */",
+				f"\t[[nodiscard]] static ::situ::rt::err {name}_write_"
+				f"{c_name(item)}(std::uint8_t *out, {u32} cap,",
+				f"\t\tconst std::uint8_t *value, {u32} value_len,"
+				f" {u32} &written) noexcept",
+				"\t{",
+				f"\t\treturn {name}_write(out, cap, {args}, value, value_len,"
+				" written);",
+				"\t}",
+			]
 		return lines
 
 	def _tlv_put_fixed_or_varint(self, placement: Placement,

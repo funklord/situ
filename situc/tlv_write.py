@@ -134,3 +134,36 @@ def writer_refusal(placement: Placement, grammar: TlvGrammar | None,
 		return ("the tag's byte order is read from the message, and a "
 		        "writer handed no message cannot know it")
 	return components(grammar, tag_bits(placement, declared))[1]
+
+
+def named(grammar: TlvGrammar,
+		found: tuple[Component, ...]) -> list[tuple[str, tuple[int, ...]]]:
+	"""The `known` items a writer can be named for, each with its parts.
+
+	`known` keys an item by its identity, and where it also states the
+	`wire` its value takes, that is the selector's value: protobuf's
+	`username` is field 2, wire type 2. So an item gets a writer by name
+	where every part the general writer is handed is one of those two --
+	the identity, or a selector the entry states. CoAP's identity is a
+	running sum, which only the caller can turn into a delta, and its
+	`length` is neither: no name there. Returned in the order of `found`,
+	the general writer's arguments."""
+	if grammar.tag_running:
+		return []
+	identity = grammar.identity
+	if grammar.tag_decode and identity is None:
+		return []
+	result = []
+	for tag in grammar.known:
+		values: list[int] = []
+		for one in found:
+			if one.name == "tag" and not grammar.tag_decode \
+					or one.name == identity:
+				values.append(tag.tag)
+			elif one.name == grammar.selector and tag.wire is not None:
+				values.append(tag.wire)
+			else:
+				break
+		else:
+			result.append((tag.name, tuple(values)))
+	return result

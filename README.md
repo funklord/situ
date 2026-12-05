@@ -893,6 +893,26 @@ tag_identity = number,
 situ keeps in a layout rather than inside a codec, and the generated `read`
 takes it as a parameter: an item reached by offset alone cannot have one.
 
+**Writing an item** needs the tag's encoder, which the schema does not
+state: it is derived from `tag_decode`. A part that takes a run of the
+tag's bits -- the tag whole, `tag >> 3`, `tag & 0x7` -- is handed to the
+writer and placed back; any other part is recomputed as the reader
+computes it, and the writer refuses a part that does not fit its bits.
+Every walked region gets one, writing one item into a caller's buffer:
+
+```c
+/* field 1, wire type 0, the varint 150: writes 08 96 01 */
+situ_proto_message_fields_write(out, cap, 1u, 0u, value, 2u, &written);
+/* a `known` item whose entry states its parts, by name */
+situ_proto_message_fields_write_username(out, cap, name, len, &written);
+```
+
+Items written one after another are a region the builder takes as bytes,
+and an unknown item is copied through by the extent every reader gives it,
+so a message can be rebuilt with one item changed and the rest
+byte-identical. A carried part is the caller's: CoAP's writer takes the
+delta, not the option number.
+
 `example/coap/coap.situ` is the protocol both of those were built for. It
 describes the header, the token and the options, and **refuses** the extended
 delta and length escapes rather than guessing: a nibble of 13 or 14 means the

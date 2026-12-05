@@ -2215,6 +2215,16 @@ class Emitter:
 				lines += self._tlv_put_rule(struct, grammar, default,
 				                            tag_varint, placement)
 		lines.append("\t\treturn bytes(head[:at]) + bytes(value)")
+		for item, values in tlv_write.named(grammar, found):
+			args = ", ".join(str(value) for value in values)
+			lines += [
+				"",
+				"\t@staticmethod",
+				f"\tdef {name}_write_{py_name(item)}(value: bytes) -> bytes:",
+				f'\t\t"""One `{item}` item: `{name}_write` with the parts the',
+				'\t\tschema\'s `known` entry states."""',
+				f"\t\treturn {py_name(struct.name)}.{name}_write({args}, value)",
+			]
 		return lines
 
 	def _tlv_put_length(self, length_type: str, indent: str,

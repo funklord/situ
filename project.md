@@ -10237,6 +10237,19 @@ field 1 = 150 is `08 96 01`, the textbook encoding, as a fixed point a
 writer and reader wrong the same way could not give. Shifting a part one
 bit too far failed three C tests and two Python ones.
 
+**And by name, where the schema states every part.** A `known` entry keys
+an item by its identity and may state the `wire` its value takes, which
+is the selector's value: protobuf's `username` is field 2, wire 2. Where
+every part the writer is handed is one of those two, the item gets a
+writer of its own -- `situ_proto_message_fields_write_username(out, cap,
+value, len, &written)`, and the same in the other three -- so a caller
+names the item rather than its numbers. CoAP's identity is a running sum
+and its `length` is neither, so its options get none; the three `known`
+items of protobuf and the four of `edges.typed_tlv` do. The test reads
+each item's parts off the `known` entry itself: taking them from what the
+backends were handed, it passed with every value off by one, and the
+simple form's raw tag was not compared on read-back at all.
+
 ### 26.1254 A linked list that loops is malformed, not too deep
 
 openmlx4's item (c) (inbox 20261119T1253Z): FS2 refuses a section whose

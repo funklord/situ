@@ -1412,6 +1412,17 @@ class Emitter:
 			"\t\tOk(at + value.len())",
 			"\t}",
 		]
+		for item, values in tlv_write.named(grammar, found):
+			args = ", ".join(str(value) for value in values)
+			lines += [
+				"",
+				f"\t/// Write one `{item}` item: `{name}_write` with the parts",
+				"\t/// the schema's `known` entry states.",
+				f"\tpub fn {name}_write_{c_name(item)}(out: &mut [u8],"
+				" value: &[u8]) -> Result<usize> {",
+				f"\t\tSelf::{name}_write(out, {args}, value)",
+				"\t}",
+			]
 		return lines
 
 	def _tlv_put_length(self, length_type: str, indent: str,

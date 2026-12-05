@@ -3218,6 +3218,22 @@ class Emitter:
 			"}",
 			"",
 		]
+		# One per `known` item whose parts the entry states (protobuf's
+		# `username`: field 2, wire 2), so a caller names the item rather
+		# than its numbers.
+		for item, values in tlv_write.named(grammar, found):
+			args = ", ".join(f"{value}u" for value in values)
+			lines += [
+				f"/* Write one `{item}` item: `{write}` with the parts the",
+				" * schema's `known` entry states. */",
+				f"static inline situ_err_t {write}_{c_name(item)}(uint8_t *out,"
+				" uint32_t cap,",
+				"\t\tconst uint8_t *value, uint32_t value_len, uint32_t *written)",
+				"{",
+				f"\treturn {write}(out, cap, {args}, value, value_len, written);",
+				"}",
+				"",
+			]
 		return lines
 
 	def _tlv_put_fixed(self, width: int, value: str, indent: str,

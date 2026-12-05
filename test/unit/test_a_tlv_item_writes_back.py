@@ -34,7 +34,7 @@ from situc.layout import Placement, TlvGrammar, ValueRule, solve
 from situc.parser import parse
 from situc.resolve import resolve
 from situc.traverse import local_name
-from situc.tlv_write import components, tag_bits, writer_refusal
+from situc.tlv_write import components, named, tag_bits, writer_refusal
 
 COMPILER = shutil.which("gcc") or shutil.which("cc")
 RUNTIME  = ROOT / "runtime" / "c"
@@ -57,6 +57,8 @@ class Case:
 	parts: tuple[tuple[str, int], ...]
 	value: bytes
 	refused: bool		# SITU_ERR_CONSTRAINT expected rather than an item
+	#: A `known` item's own writer, `_write_<named>`, handed no parts.
+	named: str | None	= None
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,16 @@ def _regions(path: Path) -> tuple[list[Region], set[tuple[str, str]]]:
 	return found, refused
 
 
+def _value(rule: ValueRule | None) -> bytes:
+	"""A value the rule accepts: its size, one varint, or three bytes."""
+	if rule is not None and rule.kind == "fixed":
+		assert rule.size is not None
+		return bytes(range(1, rule.size + 1))
+	if rule is not None and rule.kind == "self_delimiting":
+		return b"\x05"
+	return b"\x01\x02\x03"
+
+
 def _cases(placement: Placement, grammar: TlvGrammar,
 		declared: ast.VarintDecl | None, stem: str) -> list[Case]:
 	width = tag_bits(placement, declared)
@@ -113,18 +125,32 @@ def _cases(placement: Placement, grammar: TlvGrammar,
 				label = rule.label
 			parts[grammar.selector] = label
 		kind = "prefixed" if rule is None else rule.kind
-		value = b"\x01\x02\x03"
-		if kind == "fixed":
-			assert rule is not None and rule.size is not None
-			value = bytes(range(1, rule.size + 1))
-		elif kind == "self_delimiting":
-			value = b"\x05"
-		elif kind == "computed":
+		value = _value(rule)
+		if kind == "computed":
 			assert rule is not None and rule.source is not None
 			if rule.source not in handed:
 				continue
 			parts[rule.source] = len(value)
 		cases.append(Case(stem, tuple(parts.items()), value, kind == "error"))
+	# Each `known` item a writer is named for, through that writer.
+	# The parts are read off the `known` entry here, not taken from what
+	# `named` hands the backends -- a test agreeing with the function it
+	# tests passed with every value off by one.
+	entries = {tag.name: tag for tag in grammar.known}
+	for item, _ in named(grammar, found):
+		entry = entries[item]
+		parts = {}
+		for one in found:
+			if one.name == grammar.selector and one.name != grammar.identity:
+				assert entry.wire is not None
+				parts[one.name] = entry.wire
+			else:
+				parts[one.name] = entry.tag
+		rule = (grammar.rule_for(parts[grammar.selector])
+		        if grammar.selector in parts else None)
+		kind = "prefixed" if rule is None else rule.kind
+		cases.append(Case(stem, tuple(parts.items()), _value(rule),
+		                  kind == "error", item))
 	# A part handed one bit more than it has comes back different from
 	# the tag, so it is refused rather than spilt into its neighbour.
 	for one in found:
@@ -147,16 +173,17 @@ def _driver(name: str, regions: list[Region]) -> str:
 			value = ", ".join(str(b) for b in case.value) or "0"
 			args = ", ".join(f"{v}u" for _, v in case.parts)
 			carried = "0u, " * region.running
+			suffix = f"_{c_name(case.named)}" if case.named else ""
+			handed = "" if case.named else f"{args}, "
 			checks = " || ".join(f"item.{c_name(k)} != {v}u"
-			                     for k, v in case.parts
-			                     if k != "tag")
+			                     for k, v in case.parts)
 			body += [
 				"\t{",
 				f"\t\tstatic const uint8_t value[] = {{{value}}};",
 				"\t\tuint8_t out[64];",
 				"\t\tuint32_t written = 0u;",
-				f"\t\tconst situ_err_t got = {region.stem}_write(out,"
-				f" (uint32_t)sizeof out, {args}, value,"
+				f"\t\tconst situ_err_t got = {region.stem}_write{suffix}(out,"
+				f" (uint32_t)sizeof out, {handed}value,"
 				f" {len(case.value)}u, &written);",
 			]
 			if case.refused:
@@ -185,8 +212,9 @@ def _driver(name: str, regions: list[Region]) -> str:
 				f"\t\t\t    || item.next != written"
 				f" || item.value_len != {len(case.value)}u"
 				+ (f" || {checks}" if checks else ""),
-				f"\t\t\t    || {region.stem}_write(out, written - 1u, {args},"
-				f" value, {len(case.value)}u, &written) != SITU_ERR_BOUNDS) {{",
+				f"\t\t\t    || {region.stem}_write{suffix}(out, written - 1u,"
+				f" {handed}value, {len(case.value)}u, &written)"
+				" != SITU_ERR_BOUNDS) {",
 				f'\t\t\t\tprintf("{label}: does not read back\\n");',
 				"\t\t\t\tfailed = 1;",
 				"\t\t\t} else {",
@@ -302,7 +330,12 @@ def test_python_writes_the_item_c_writes(path: Path, tmp_path: Path) -> None:
 		for number, case in enumerate(region.cases):
 			label = f"{region.stem} {number}"
 			try:
-				said = write(*(v for _, v in case.parts), case.value).hex()
+				if case.named:
+					said = getattr(holder, f"{py_name(region.local)}_write_"
+					               f"{py_name(case.named)}")(case.value).hex()
+				else:
+					said = write(*(v for _, v in case.parts),
+					             case.value).hex()
 			except module.ConstraintError:
 				said = "refused"
 			assert said == answers[label], (label, said, answers[label])
@@ -332,14 +365,17 @@ def test_rust_writes_the_item_c_writes(path: Path, tmp_path: Path) -> None:
 		holder = f"{module}::{_pascal(region.struct)}"
 		for number, case in enumerate(region.cases):
 			label = f"{region.stem} {number}"
-			args = ", ".join(f"{v}" for _, v in case.parts)
+			args = "".join(f"{v}, " for _, v in case.parts)
+			suffix = ""
+			if case.named:
+				args, suffix = "", f"_{c_name(case.named)}"
 			value = ", ".join(str(b) for b in case.value)
 			body += [
 				"\t{",
 				f"\t\tlet value: [u8; {len(case.value)}] = [{value}];",
 				"\t\tlet mut out = [0u8; 64];",
-				f"\t\tmatch {holder}::{c_name(region.local)}_write(&mut out,"
-				f" {args}, &value) {{",
+				f"\t\tmatch {holder}::{c_name(region.local)}_write{suffix}("
+				f"&mut out, {args}&value) {{",
 				f'\t\t\tOk(n) => println!("= {label} {{}}", hex(&out[..n])),',
 				f'\t\t\tErr(_) => println!("= {label} refused"),',
 				"\t\t}",
@@ -384,14 +420,17 @@ def test_cpp_writes_the_item_c_writes(path: Path, tmp_path: Path) -> None:
 		for number, case in enumerate(region.cases):
 			label = f"{region.stem} {number}"
 			args = ", ".join(f"{v}u" for _, v in case.parts)
+			suffix = f"_{c_name(case.named)}" if case.named else ""
+			handed = "" if case.named else f"{args}, "
 			value = ", ".join(str(b) for b in case.value) or "0"
 			body += [
 				"\t{",
 				f"\t\tstatic const std::uint8_t value[] = {{{value}}};",
 				"\t\tstd::uint8_t out[64] = {};",
 				"\t\tstd::uint32_t written = 0u;",
-				f"\t\tif (situ::{region.struct}::{c_name(region.local)}_write("
-				f"out, 64u, {args}, value, {len(case.value)}u, written)"
+				f"\t\tif (situ::{region.struct}::{c_name(region.local)}_write"
+				f"{suffix}(out, 64u, {handed}value, {len(case.value)}u,"
+				" written)"
 				" == ::situ::rt::err::ok) {",
 				f'\t\t\tstd::printf("= {label} ");',
 				"\t\t\tfor (std::uint32_t i = 0u; i < written; i++) {",

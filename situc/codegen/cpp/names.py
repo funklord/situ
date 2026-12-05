@@ -109,8 +109,9 @@ SUFFIXES = frozenset({
 	# the message (26.967). A local as `parsed` is, listed for its reason.
 	"located",
 	"raw_len", "read", "self_span", "span",
-	# A TLV region's item writer (26.1255).
-	"write",
+	# A TLV region's item writer, and `write_` the start of one named for
+	# a `known` item, `fields_write_username` (26.1255).
+	"write", "write_",
 	"span_from", "spans", "t",
 	# A run of varints reaches as far as its elements' own lengths sum to,
 	# and `required` needs the MINIMUM of that -- one byte per element not
