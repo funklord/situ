@@ -54,7 +54,7 @@ from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
 from situc import traverse
 from situc.unparse import expr_to_source
-from situc.traverse import (arm_remaining_strides,
+from situc.traverse import (arm_remaining_strides, chain_link,
 	LetSpelling,
 	let_source,
 	let_split,
@@ -1273,7 +1273,13 @@ class Emitter:
 			f"{self._struct_class(nested)}(whole"
 			f"{self._child_args(struct, placement)}).nesting()"
 			f" > {min(declared, limit)}u) {{",
-			f"\t\t\t\treturn ::situ::rt::err::{refused};",
+			*([f"\t\t\t\treturn ::situ::rt::err::{refused};"]
+			  if not self._loops(self.resolved.structs[nested]) else
+			  ["\t\t\t\t/* Unless it loops (26.1254). */",
+			   f"\t\t\t\treturn ::{self.namespace}::"
+			   f"{self._struct_class(nested)}(whole).loops()",
+			   "\t\t\t\t\t? ::situ::rt::err::constraint"
+			   " : ::situ::rt::err::depth;"]),
 			"\t\t\t}",
 			"\t\t}",
 		]
@@ -11523,7 +11529,69 @@ class Emitter:
 		              "",
 		              "\t[[nodiscard]] std::uint32_t nesting() const noexcept",
 		              "\t{", "\t\treturn nesting_at(0);", "\t}"])
-		return lines
+		return lines + self._loop_probe(struct, cap)
+
+	def _loops(self, struct: ResolvedStruct) -> bool:
+		"""Whether the over-limit branch asks `loops()`. See the C backend."""
+		return chain_link(self.resolved.structs, self.schema, struct.name) \
+			is not None and depth_limit(self.schema, struct.name) \
+			< declared_depth(self.schema, struct.name)
+
+	def _loop_probe(self, struct: ResolvedStruct, cap: int) -> list[str]:
+		"""Whether a linked list links back to an element it has passed
+		(26.1254). See the C backend's `_loop_probe`."""
+		if not self._loops(struct):
+			return []
+		link  = chain_link(self.resolved.structs, self.schema, struct.name)
+		assert link is not None
+		guard = next((held for placement, held
+		              in self._recursive_members(struct, {struct.name})
+		              if placement.path == link.path), None)
+		name  = bare_name(local_name(struct, link))
+		own   = f"::{self.namespace}::{self._struct_class(struct.name)}"
+		return [
+			"",
+			f"\t/* The `{struct.name}` the chain goes on to, where it goes on. */",
+			f"\t[[nodiscard]] bool link({own} &next) const noexcept",
+			"\t{",
+			"\t\treturn raw_.owner != nullptr",
+			f"\t\t\t&& this->{name}_view(raw_.owner, next)"
+			" == ::situ::rt::err::ok",
+			*([] if guard is None else [f"\t\t\t&& ({guard})"]),
+			"\t\t\t;",
+			"\t}",
+			"",
+			f"\t/* Whether the chain links back to a `{struct.name}` it has passed:",
+			"\t * endless, so malformed, where one merely past `[limit]` is",
+			"\t * well formed and refused as DEPTH. Two cursors, one twice",
+			"\t * as fast, meet if it loops. */",
+			"\t[[nodiscard]] bool loops() const noexcept",
+			"\t{",
+			f"\t\t{own} slow = *this;",
+			f"\t\t{own} fast = *this;",
+			f"\t\t{own} next;",
+			"",
+			f"\t\tfor (std::uint32_t step = 0; step <= {cap}u; step++) {{",
+			"\t\t\tif (!fast.link(next)) {",
+			"\t\t\t\treturn false;",
+			"\t\t\t}",
+			"\t\t\tfast = next;",
+			"\t\t\tif (!fast.link(next)) {",
+			"\t\t\t\treturn false;",
+			"\t\t\t}",
+			"\t\t\tfast = next;",
+			"\t\t\tif (!slow.link(next)) {",
+			"\t\t\t\treturn false;",
+			"\t\t\t}",
+			"\t\t\tslow = next;",
+			"\t\t\tif (fast.raw_.base == slow.raw_.base"
+			" && fast.raw_.limit == slow.raw_.limit) {",
+			"\t\t\t\treturn true;",
+			"\t\t\t}",
+			"\t\t}",
+			"\t\treturn false;",
+			"\t}",
+		]
 
 	def _depth_checks(self, struct: ResolvedStruct) -> list[str]:
 		"""The two depth verdicts, which are different verdicts (0054)."""
@@ -11543,7 +11611,11 @@ class Emitter:
 				" the frames",
 				"\t\t * the limit exists to save. */",
 				f"\t\tif (nesting() > {limit}u) {{",
-				"\t\t\treturn ::situ::rt::err::depth;",
+				*(["\t\t\treturn ::situ::rt::err::depth;"]
+				  if not self._loops(struct) else
+				  ["\t\t\t/* Unless it loops: then no limit would take it. */",
+				   "\t\t\treturn loops() ? ::situ::rt::err::constraint"
+				   " : ::situ::rt::err::depth;"]),
 				"\t\t}",
 			]
 		return [

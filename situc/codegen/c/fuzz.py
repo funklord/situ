@@ -704,7 +704,11 @@ def _arm_reads(struct: ResolvedStruct, placement: Placement, prefix: str,
 				"\t\tsitu_view_t arm;",
 				"",
 				f"\t\tif ({ident(prefix, struct.name, local, 'view')}"
-				"(view, &arm) == SITU_OK) {",
+				# An arm `at` places is reached from the message, as a
+				# located member is (`_located_read`); this called it
+				# without one and did not compile (26.1254).
+				+ ("(&msg, view, &arm)" if member.located is not None
+				   else "(view, &arm)") + " == SITU_OK) {",
 				"\t\t\tsitu_fuzz_sink((uint64_t)arm.limit);",
 				"\t\t}",
 				"\t}",

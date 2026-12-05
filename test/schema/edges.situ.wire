@@ -563,9 +563,19 @@ struct link size=4..1024
   @0x0001   1         u8         units
   @0x0002   2..1022   u8         body  big sized-by=(units+1)*4-2
 
+struct link_end size=0
+
 struct linked size=4..
   @0x0000   4..6144   link       chain  big while=kind==17||kind==34 while-max=6
   ~         0..       u8         tail  sized-by=remaining
+
+struct linked_list size=2
+  @0x0000   1         u8         next
+  @0x0001   1         u8         value
+  @0x0002   0         variant    rest
+  rest switch: next
+  rest case 0: none link_end
+  rest case default: following linked_list
 
 struct located_tail size=3..258
   @0x0000   1         u8         n

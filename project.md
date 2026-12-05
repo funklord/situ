@@ -737,17 +737,10 @@ both walkers and the dissector. What a user cannot yet do is listed under
   Fixed: a run in a sized arm and a default-only arm (26.1109);
   `[remaining]` in a sized arm with a member after the variant (26.1110);
   `verify` checks a tag behind an arm, one struct down and along a chain
-  of links placed by `at` (26.1111). Open: (c) a looping chain reads as
-  DEPTH at `[limit]` before its `when ... refuse backwards` rule is
-  asked, where fs2.c refuses the first backwards link -- every reader
-  validates a struct's arms before its own `refuse` rules, so moving the
-  rules ahead of a descent through `at` is a change of verdict order in
-  six readers, not yet made. Weighed 2026-11-21 and left: 0051 puts a
-  struct's `refuse` rules after its member checks on purpose (a wrong
-  member is the more specific answer), the gain is the refusal's reason
-  alone -- the loop is refused either way, and openmlx4 pins it as
-  DepthError -- and a narrower order (rules before an `at` descent only)
-  would be a second ordering rule in six readers; (d) a checksum whose tag sits in a nested
+  of links placed by `at` (26.1111). Settled: (c) a looping chain read
+  as DEPTH at `[limit]` before its `refuse backwards` rule was asked; it
+  is CONSTRAINT now, the rule order unchanged (26.1254, which has why
+  the order stays). Open: (d) a checksum whose tag sits in a nested
   header and covers the header, BOOT2 and each section the chain reaches
   -- in scope (holder, 2026-11-20), gated part by part in 26.1117: its own
   bytes as 0xFFFF already exist (`[self_as]`); a tag covering bytes outside
@@ -10137,6 +10130,74 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1254 A linked list that loops is malformed, not too deep
+
+openmlx4's item (c) (inbox 20261119T1253Z): FS2 refuses a section whose
+`next` points at or before itself, and its schema says so in a `when`,
+but a chain that loops back -- `image_info_points_back`, 0xac to 0x68 and
+back -- was refused by every reader as DEPTH at `[limit]` before the rule
+was asked. The ask was to ask the rule first. Weighed again and declined,
+for more than the verdict order it would change in every reader:
+
+- **It would not have been enough.** DEPTH is not decided where the arms
+  are: `check` asks the nesting probe first, before any member or rule,
+  and the probe follows every link to the cap. Rules ahead of an `at`
+  descent leave the loop at DEPTH; the rules would have to steer the
+  probe as well.
+- **And steering the probe moves the recursion bound onto the rules.**
+  `check_below` recurses with no depth count of its own, safely only
+  because the probe measured first along exactly the links it will
+  follow. A probe that stops at a link a rule refuses, beside a descent
+  that follows it, recurses without end on the bytes in question -- a
+  stack overflow on hostile input where today there is a wrong reason.
+- **It is 0051's rejected alternative.** "Evaluate a `when` wherever its
+  members are read" was refused for adding a schedule; rules before a
+  descent is one, and which rules may go first (those reading only what
+  precedes the link) would make a refusal's reason depend on where a
+  field sits.
+- **It is more than six places**: the probe and `check` in four
+  backends, their one-pass forms, the dissector and both walkers.
+
+What was wrong is narrower and is fixed. DEPTH says the message is well
+formed and refused by this build (0054); a chain that comes back to an
+element it has passed is endless, no limit would accept it, and calling
+it DEPTH reports an attack as configuration -- 0054's mistake the other
+way round. So past `[limit]`, a struct whose only way back to itself is
+one member placed by `at`, taking no parameter (`traverse.chain_link`),
+asks whether the chain loops, and says CONSTRAINT when it does: two
+cursors, one stepping twice as the other, meet if it loops, in as many
+steps as the probe took levels, with no memory and nothing asked of a
+message under the limit. The two equal views are the same element
+because a list element is known by where it starts; a tree of links, or
+one whose reading depends on what it is handed, keeps DEPTH. The rule's own name is still not the reason: openmlx4's
+`image_info_points_back` becomes ConstraintError ("links back to one it
+has passed") rather than DepthError or `backwards`.
+
+The same question is asked where a struct holding the chain meets the
+depth first -- FS2's image asks the probe of what remains of its frame
+before handing `sections` down (26.904), and said DEPTH there after the
+chain's own check said CONSTRAINT; and Rust's form of that probe read the
+chain over the member's bytes, so its links, offsets in the message, were
+taken from the member's start. It follows them through the message now,
+as the chain's own check does.
+
+`test_a_located_chain` pins it in all four backends -- a loop to itself,
+one entered after a section outside it, one entered after six, and the
+chain one byte into an image -- and failed in eight cases without the
+change, three more for the image; a chain merely past the limit stays
+DEPTH. The walkers still cannot say, as for every message past
+their ceiling. No schema in the corpus had the shape, so `edges.situ`
+gains one, and the stricter-warning, clippy and mypy sweeps compile it.
+They found two faults older than this, in any arm placed by `at`: the C
+fuzz harness called its view without the message and did not compile,
+and Rust wrote the arm's doc comment and the located accessor's as two
+comments with a blank line between, which clippy denies. And the two
+walkers named different members for an arm placed by `at` that points
+past the message: the C walk named the arm, the Python walk the variant.
+26.1237 settled an arm past the frame as the variant's refusal, so the C
+walk names the variant now; `edges.linked_list` was the first message
+in the corpus to reach the case.
 
 ### 26.1253 The embeddable C walker compiles under the stricter flags
 

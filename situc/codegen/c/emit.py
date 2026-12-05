@@ -53,7 +53,7 @@ from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
 from situc import traverse
 from situc.unparse import expr_to_source
-from situc.traverse import (arm_remaining_strides,
+from situc.traverse import (arm_remaining_strides, chain_link,
 	LetSpelling,
 	let_source,
 	let_split,
@@ -5776,7 +5776,70 @@ class Emitter:
 		              f"\treturn {name}_at(view, 0u"
 		              f"{self._argument_args(struct)});",
 		              "}"])
-		return lines
+		return lines + self._loop_probe(struct, cap)
+
+	def _loops(self, struct: ResolvedStruct) -> str | None:
+		"""The loop probe's name where the over-limit branch asks one."""
+		if chain_link(self.resolved.structs, self.schema, struct.name) is None:
+			return None
+		return ident(self.prefix, struct.name, "loops")
+
+	def _loop_probe(self, struct: ResolvedStruct, cap: int) -> list[str]:
+		"""Whether a linked list comes back to an element it has passed.
+
+		Asked only past `[limit]`, where the answer decides between DEPTH
+		and CONSTRAINT and costs nothing on any message under the limit
+		(`traverse.chain_link`, 26.1254). Two cursors, one stepping twice
+		as the other steps once, meet if the chain loops: no memory and
+		no second walk of the whole chain, and `cap` steps find every loop
+		that the probe above could reach before its cap.
+		"""
+		loops = self._loops(struct)
+		if loops is None or depth_limit(self.schema, struct.name) \
+				>= declared_depth(self.schema, struct.name):
+			return []
+		link  = chain_link(self.resolved.structs, self.schema, struct.name)
+		assert link is not None
+		guard = next((held for placement, held
+		              in self._recursive_members(struct, {struct.name})
+		              if placement.path == link.path), None)
+		step  = ident(self.prefix, struct.name, "link")
+		local = c_name(self._local(struct, link))
+		return [
+			"",
+			f"/* The `{struct.name}` the chain goes on to from `view`, where it",
+			" * goes on. */",
+			f"static inline int {step}(situ_view_t view, situ_view_t *next)",
+			"{",
+			"\treturn view.owner != NULL",
+			f"\t\t&& {ident(self.prefix, struct.name, local, 'view')}"
+			"(view.owner, view, next) == SITU_OK",
+			*([] if guard is None else [f"\t\t&& ({guard})"]),
+			"\t\t;",
+			"}",
+			"",
+			f"/* Whether the chain from `view` links back to a `{struct.name}`"
+			" it has",
+			" * passed: endless, so malformed, where one merely longer than",
+			" * `[limit]` is well formed and refused as DEPTH (26.1254). */",
+			f"static inline int {loops}(situ_view_t view)",
+			"{",
+			"\tsitu_view_t slow = view;",
+			"\tsitu_view_t fast = view;",
+			"\tuint32_t    step;",
+			"",
+			f"\tfor (step = 0u; step <= {cap}u; step++) {{",
+			f"\t\tif (!{step}(fast, &fast) || !{step}(fast, &fast)",
+			f"\t\t\t\t|| !{step}(slow, &slow)) {{",
+			"\t\t\treturn 0;",
+			"\t\t}",
+			"\t\tif (fast.base == slow.base && fast.limit == slow.limit) {",
+			"\t\t\treturn 1;",
+			"\t\t}",
+			"\t}",
+			"\treturn 0;",
+			"}",
+		]
 
 	def _recursive_members(self, struct: ResolvedStruct,
 			cycle: set[str]) -> list[tuple[Placement, str | None]]:
@@ -5837,6 +5900,7 @@ class Emitter:
 		limit    = depth_limit(self.schema, struct.name)
 		name     = ident(self.prefix, struct.name, "nesting")
 		handed   = self._argument_args(struct)
+		loops    = self._loops(struct)
 		if limit < declared:
 			return [
 				f"\t/* This build follows `{struct.name}` only {limit} deep"
@@ -5863,7 +5927,10 @@ class Emitter:
 				"\t\t * and the first recursive schema in the corpus is",
 				"\t\t * what asked. */",
 				"\t\t*which = 0xFFFFFFFFu;",
-				"\t\treturn SITU_ERR_DEPTH;",
+				*(["\t\treturn SITU_ERR_DEPTH;"] if loops is None else
+				  ["\t\t/* Unless it loops: then no limit would take it. */",
+				   f"\t\treturn {loops}(view) ? SITU_ERR_CONSTRAINT"
+				   " : SITU_ERR_DEPTH;"]),
 				"\t}",
 			]
 		return [
@@ -17293,6 +17360,8 @@ class Emitter:
 		bound    = min(declared, limit)
 		refused  = ("SITU_ERR_DEPTH" if limit < declared
 		            else "SITU_ERR_CONSTRAINT")
+		loops    = (self._loops(self.resolved.structs[nested])
+		            if limit < declared else None)
 		base     = self._base_expression(struct, placement)
 		return [
 			"\t{",
@@ -17303,7 +17372,11 @@ class Emitter:
 			" situ_remaining_u32(view.limit, check_at), &whole) == SITU_OK",
 			f"\t\t\t\t&& {ident(self.prefix, nested, 'nesting')}(whole"
 			f"{self._child_args(struct, placement)}) > {bound}u) {{",
-			f"\t\t\treturn {refused};",
+			*([f"\t\t\treturn {refused};"] if loops is None else
+			  ["\t\t\t/* Unless it loops: then no limit would take it"
+			   " (26.1254). */",
+			   f"\t\t\treturn {loops}(whole) ? SITU_ERR_CONSTRAINT"
+			   " : SITU_ERR_DEPTH;"]),
 			"\t\t}",
 			"\t}",
 		]

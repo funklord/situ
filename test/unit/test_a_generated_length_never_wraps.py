@@ -143,7 +143,10 @@ RUST_CENSUS = {
 	# `situ_rt::remaining`, which took two sites here, coap's one and one
 	# of x509's -- after the bare tlv form `typed_tlv` added two more of
 	# the same shape and this census caught them.
-	"edges.situ": 29,		# +1, the same copy (26.1210)
+	# 29 -> 30 on 2026-12-05, read: `linked_list.rest_following` (26.1254)
+	# places its arm from the message, `msg.len() - n` behind `n >
+	# msg.len()`, as ELF's and ZIP's located tables are.
+	"edges.situ": 30,		# +1, the same copy (26.1210)
 	"ethernet.situ": 2,
 	"header.situ": 1,
 	"http.situ": 4,		# +2, the same copies (26.1210)

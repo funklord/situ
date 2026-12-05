@@ -4676,6 +4676,41 @@ def recursion_cycle(structs: dict[str, "ResolvedStruct"],
 	            and name in _reaches(structs, other))]
 
 
+def chain_link(structs: dict[str, "ResolvedStruct"], schema: Schema,
+		name: str) -> Placement | None:
+	"""The one member a linked list follows to its next element, or None.
+
+	A struct whose only way back to itself is one member placed by `at`:
+	FS2's sections, a TIFF directory's next offset, a FAT cluster chain.
+	Its elements sit wherever the links say, so a link can point back at
+	one already passed, and the chain is then not deep but endless. Past
+	`[limit]` the readers refused that as DEPTH -- "well formed, and more
+	than this build follows" (0054) -- which no message that loops is: no
+	limit would accept it (26.1254).
+
+	Only the list: one struct, one link, no parameter. The element is then
+	known by where it starts, so two equal views are the same element and
+	everything after them is the same chain; a tree of links, or an
+	element whose reading depends on what it is handed, would need more
+	than a position to be known again, and keeps DEPTH.
+	"""
+	if recursion_cycle(structs, name) != [name] \
+			or any(owner == name for owner, _ in parameters(schema)):
+		return None
+	struct = structs[name]
+	found: list[Placement] = []
+	for placement in own_members(struct):
+		if placement.type_name == name or holds_of(placement) == name:
+			found.append(placement)
+		if placement.kind == "variant":
+			found.extend(member for _, member in arm_members(struct, placement)
+			             if member is not None and member.type_name == name)
+	if len(found) != 1 or found[0].located is None \
+			or "[" in local_name(struct, found[0]):
+		return None
+	return found[0]
+
+
 def _reaches(structs: dict[str, "ResolvedStruct"],
 		name: str) -> frozenset[str]:
 	"""Every struct reachable from `name`, once per resolved schema."""

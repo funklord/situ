@@ -234,9 +234,11 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: Packet Block, and every other block's bytes.
 #: And 97 -> 98, 134 -> 135, 101 -> 102 with MPEG-TS's packet (26.1186):
 #: a payload run, a fixed adaptation-only arm and one sized by its field.
+#: And 135 -> 137 with `edges.linked_list` (26.1254): a `link_end` sentinel
+#: and the next element placed `at` its offset, both fixed struct arms.
 ARM_SHAPES = {
 	("scalar", "not-struct", ""):                98,
-	("no-scalar", "struct", "fixed"):            135,
+	("no-scalar", "struct", "fixed"):            137,
 	("no-scalar", "struct", "unmeasurable"):     102,
 	("no-scalar", "not-struct", ""):              1,
 }

@@ -50,7 +50,7 @@ from situc.invariant import expression as invariant_expression
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc import traverse
 from situc.unparse import expr_to_source
-from situc.traverse import (arm_remaining_strides,
+from situc.traverse import (arm_remaining_strides, chain_link,
 	LetSpelling,
 	let_source,
 	let_split,
@@ -3728,6 +3728,11 @@ class Emitter:
 			opened  = next(at for at, line in enumerate(located)
 			               if line.startswith("\tpub fn ") and "<'m>(&self, msg"
 			               in line and "_view" not in line)
+			# One doc comment, not two: the located accessor's opens with
+			# a blank line, which between them is clippy's
+			# `empty_line_after_doc_comments` (26.1254).
+			if located and located[0] == "":
+				located = ["\t///", *located[1:]]
 			return [
 				"",
 				f"\t/// `{placement.path}`, present when the discriminant selects",
@@ -11789,13 +11794,28 @@ class Emitter:
 		declared = declared_depth(self.schema, nested)
 		limit    = depth_limit(self.schema, nested)
 		refused  = "Depth" if limit < declared else "Constraint"
+		# A chain `at` places is followed through the MESSAGE, as the
+		# member's own check follows it: over the member's bytes alone its
+		# links, which are offsets in the message, were read from the
+		# member's start (26.1254).
+		probe    = ("nesting_in(msg)"
+		            if self._reaches_located(self.resolved.structs[nested])
+		            else "nesting()")
 		return [
 			"\t\t{",
 			f"\t\t\tlet at = {self._unparen(start)};",
 			f"\t\t\tif at < self.bytes.len() && ({_pascal(nested)} {{"
 			f" bytes: &self.bytes[at..]{self._child_fields(struct, placement)}"
-			f" }}).nesting() > {min(declared, limit)} {{",
-			f"\t\t\t\treturn Err(Error::{refused});",
+			f" }}).{probe} > {min(declared, limit)} {{",
+			*([f"\t\t\t\treturn Err(Error::{refused});"]
+			  if not self._loops(self.resolved.structs[nested]) else
+			  ["\t\t\t\t// Unless it loops (26.1254).",
+			   f"\t\t\t\treturn Err(if ({_pascal(nested)} {{"
+			   " bytes: &self.bytes[at..] }).loops_in(msg) {",
+			   "\t\t\t\t\tError::Constraint",
+			   "\t\t\t\t} else {",
+			   "\t\t\t\t\tError::Depth",
+			   "\t\t\t\t});"]),
 			"\t\t\t}",
 			"\t\t}",
 		]
@@ -12422,7 +12442,58 @@ class Emitter:
 		lines.extend(["",
 		              "\tpub fn nesting(&self) -> usize {",
 		              "\t\tself.nesting_at(0)", "\t}"])
-		return lines
+		return lines + self._loop_probe(struct, cap)
+
+	def _loops(self, struct: ResolvedStruct) -> bool:
+		"""Whether the over-limit branch asks `loops_in`. See the C backend."""
+		return chain_link(self.resolved.structs, self.schema, struct.name) \
+			is not None and depth_limit(self.schema, struct.name) \
+			< declared_depth(self.schema, struct.name)
+
+	def _loop_probe(self, struct: ResolvedStruct, cap: int) -> list[str]:
+		"""Whether a linked list links back to an element it has passed
+		(26.1254). See the C backend's `_loop_probe`.
+
+		From the element after this one, so that both cursors borrow the
+		message rather than one of them this view: the chain loops from
+		here exactly when it loops from there. No guard beside the step:
+		the arm's own test refuses another arm, as in the probe above."""
+		if not self._loops(struct):
+			return []
+		link = chain_link(self.resolved.structs, self.schema, struct.name)
+		assert link is not None
+		step = _ident(c_name(local_name(struct, link)) + "_view")
+		own  = _pascal(struct.name)
+		return [
+			"",
+			f"\t/// Whether the chain links back to a `{struct.name}` it has"
+			" passed:",
+			"\t/// endless, so malformed, where one merely past `[limit]` is",
+			"\t/// well formed and refused as `Depth`. Two cursors, one twice",
+			"\t/// as fast, meet if it loops.",
+			"\tpub fn loops_in(&self, msg: &[u8]) -> bool {",
+			f"\t\tlet mut slow = match self.{step}(msg) {{",
+			"\t\t\tOk(one) => one,",
+			"\t\t\tErr(_) => return false,",
+			"\t\t};",
+			f"\t\tlet mut fast = {own} {{ bytes: slow.bytes }};",
+			f"\t\tfor _ in 0..={cap} {{",
+			f"\t\t\tfast = match fast.{step}(msg).and_then(|one| one.{step}(msg)) {{",
+			"\t\t\t\tOk(one) => one,",
+			"\t\t\t\tErr(_) => return false,",
+			"\t\t\t};",
+			f"\t\t\tslow = match slow.{step}(msg) {{",
+			"\t\t\t\tOk(one) => one,",
+			"\t\t\t\tErr(_) => return false,",
+			"\t\t\t};",
+			"\t\t\tif fast.bytes.as_ptr() == slow.bytes.as_ptr()"
+			" && fast.bytes.len() == slow.bytes.len() {",
+			"\t\t\t\treturn true;",
+			"\t\t\t}",
+			"\t\t}",
+			"\t\tfalse",
+			"\t}",
+		]
 
 	def _recursive_members(self, struct: ResolvedStruct,
 			cycle: set[str]) -> list[tuple[Placement, str | None]]:
@@ -12680,7 +12751,11 @@ class Emitter:
 				"\t\t// depth: finding that out costs the frames the limit"
 				" saves.",
 				f"\t\tif {nesting} > {limit} {{",
-				"\t\t\treturn Err(Error::Depth);",
+				*(["\t\t\treturn Err(Error::Depth);"]
+				  if not self._loops(struct) else
+				  ["\t\t\t// Unless it loops: then no limit would take it.",
+				   "\t\t\treturn Err(if self.loops_in(msg) { Error::Constraint }"
+				   " else { Error::Depth });"]),
 				"\t\t}",
 			]
 		return [

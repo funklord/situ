@@ -147,12 +147,25 @@ SAME: dict[str, tuple[bytes, str, int]] = {
 #: FS2 as it is: a format that sets no maximum section count, so the schema
 #: states only how far this build follows it (26.1047). The verdicts are the
 #: sentinel chain's but for depth: past `[limit]` the image is refused as
-#: more than this reader spends, never as malformed.
+#: more than this reader spends, never as malformed -- unless the chain
+#: links back to a section it has passed. Then it is endless, no limit
+#: would take it, and the readers say CONSTRAINT as past `[depth]`: they
+#: said DEPTH until 26.1254, which called a loop well formed (0054).
 LIMITED = SENTINEL.replace("[depth = 8]", "[limit = 8]")
 
 UNBOUNDED: dict[str, tuple[bytes, str, int]] = {
-	name: (data, "depth" if verdict == "constraint" else verdict, nesting)
+	name: (data, "depth" if verdict == "constraint"
+	       and not name.startswith("loops") else verdict, nesting)
 	for name, (data, verdict, nesting) in ENDED.items()}
+# Into the loop after a section that is not in it, and back to the second:
+# the first cursor laps the second inside the loop, not at the start.
+UNBOUNDED["loops_after_one"] = (_sections((0, 0, 8), (8, 0, 16), (16, 0, 8)),
+                                "constraint", 10)
+# As long as the limit and then a loop: still found, since the cursors
+# take as many steps as the probe takes levels.
+UNBOUNDED["loops_after_six"] = (
+	_sections(*((8 * i, 0, 8 * (i + 1)) for i in range(7)), (56, 0, 48)),
+	"constraint", 10)
 
 #: FS2's link sits inside the section's `authenticated body`: plaintext,
 #: so an `at` reads it as a discriminant would (26.1046), and the CRC is the
@@ -196,7 +209,7 @@ LINKED: dict[str, tuple[bytes, str, int]] = {
 	                   "bounds", 2),
 	"second_corrupt": (_links((0, 3, True), (3, 6, False), (6, 200, True)),
 	                   "bounds", 2),
-	"loops":          (_links((0, 0, True)), "depth", 10),
+	"loops":          (_links((0, 0, True)), "constraint", 10),
 }
 
 SHAPES = [(SCHEMA, CASES), (SENTINEL, ENDED), (FORWARD, GONE), (FIXED, SAME),
@@ -460,7 +473,8 @@ WALKED = {
 	          "loops_to_itself": "cannot-say", "nine": "cannot-say",
 	          "ten": "cannot-say"},
 }
-WALKED["limited"] = WALKED["sentinel"]
+WALKED["limited"] = {**WALKED["sentinel"], "loops_after_one": "cannot-say",
+                     "loops_after_six": "cannot-say"}
 #: A link the walkers follow as the backends do; a chain looping back is
 #: past the walkers' depth, which they cannot say about (26.1043).
 WALKED["authenticated"] = {"three_then_out": "1", "first_corrupt": "1",
@@ -617,3 +631,159 @@ print(one.tail, chain.s.required(bytes(buf)))
 	                     capture_output=True, text=True, cwd=out)
 	assert ran.returncode == 0, ran.stderr
 	assert ran.stdout.split()[0] == "126", ran.stdout
+
+
+#: The chain as FS2 has it: a member of the image, not the image itself, so
+#: the image's own check meets the depth first -- it asks the probe of what
+#: remains of its frame before handing the member down (26.904) -- and
+#: refused a loop there as DEPTH after the chain's own check said
+#: CONSTRAINT (26.1254). The links are offsets in the image, and the
+#: chain starts one byte in.
+INSIDE = LIMITED + "struct image {\n\tu8    magic;\n\tchain sections;\n}\n"
+
+HELD: dict[str, str] = {
+	"three": _sections((1, 0, 9), (9, 0, 17), (17, 0, END)).hex(),
+	"loops": _sections((1, 0, 9), (9, 0, 1)).hex(),
+	"loops_later": _sections((1, 0, 9), (9, 0, 17), (17, 0, 9)).hex(),
+	"ten": _sections(*((1 + 8 * i, 0, 9 + 8 * i) for i in range(9)),
+	                 (73, 0, END)).hex(),
+}
+HELD_WANT = {"three": "ok", "loops": "constraint",
+             "loops_later": "constraint", "ten": "depth"}
+
+DRIVERS: dict[str, tuple[str, str]] = {
+	"c": ("main.c", '''#include <stdio.h>
+#include <string.h>
+#include "chain.h"
+static const char *word(situ_err_t e)
+{
+	return e == SITU_OK ? "ok" : e == SITU_ERR_CONSTRAINT ? "constraint"
+	     : e == SITU_ERR_DEPTH ? "depth" : "other";
+}
+int main(int argc, char **argv)
+{
+	int i;
+	for (i = 1; i + 1 < argc; i += 2) {
+		uint8_t     buf[128];
+		uint32_t    n = 0;
+		situ_msg_t  msg;
+		situ_view_t view;
+		const char *hex = argv[i + 1];
+
+		while (hex[2 * n] != '\\0') {
+			unsigned byte;
+			sscanf(hex + 2 * n, "%2x", &byte);
+			buf[n++] = (uint8_t)byte;
+		}
+		situ_msg_init(&msg, buf, n);
+		if (situ_image_view(&msg, 0u, n, &view) != SITU_OK) {
+			return 1;
+		}
+		printf("%s %s\\n", argv[i], word(situ_image_validate(view)));
+	}
+	return 0;
+}
+'''),
+	"cpp": ("main.cpp", '''#include <cstdio>
+#include <cstring>
+#include "chain.hpp"
+static const char *word(::situ::rt::err e)
+{
+	return e == ::situ::rt::err::ok ? "ok"
+	     : e == ::situ::rt::err::constraint ? "constraint"
+	     : e == ::situ::rt::err::depth ? "depth" : "other";
+}
+int main(int argc, char **argv)
+{
+	for (int i = 1; i + 1 < argc; i += 2) {
+		std::uint8_t buf[128];
+		std::uint32_t n = 0;
+		const char *hex = argv[i + 1];
+		while (hex[2 * n] != '\\0') {
+			unsigned byte;
+			std::sscanf(hex + 2 * n, "%2x", &byte);
+			buf[n++] = static_cast<std::uint8_t>(byte);
+		}
+		situ_msg_t msg;
+		situ_msg_init(&msg, buf, n);
+		situ_view_t view;
+		situ_view_at(&msg, 0u, n, &view);
+		const ::situ::image top(view);
+		std::printf("%s %s\\n", argv[i], word(top.validate()));
+	}
+	return 0;
+}
+'''),
+	"rust": ("main.rs", '''mod situ_rt;
+mod chain;
+fn main() {
+	let args: Vec<String> = std::env::args().skip(1).collect();
+	for pair in args.chunks(2) {
+		let d: Vec<u8> = (0..pair[1].len() / 2)
+			.map(|i| u8::from_str_radix(&pair[1][2 * i..2 * i + 2], 16).unwrap())
+			.collect();
+		let top = chain::Image::new(&d).unwrap();
+		let word = match top.validate() {
+			Ok(()) => "ok",
+			Err(situ_rt::Error::Constraint) => "constraint",
+			Err(situ_rt::Error::Depth) => "depth",
+			Err(_) => "other",
+		};
+		println!("{} {}", pair[0], word);
+	}
+}
+'''),
+	"python": ("main.py", '''import sys
+import situ_runtime as rt
+import chain
+for name, hexed in zip(sys.argv[1::2], sys.argv[2::2]):
+	data = bytes.fromhex(hexed)
+	top = chain.image.at(rt.Message(bytearray(data)), 0, len(data))
+	try:
+		top.validate()
+		word = "ok"
+	except rt.ConstraintError:
+		word = "constraint"
+	except rt.DepthError:
+		word = "depth"
+	print(name, word)
+'''),
+}
+
+COMPILE: dict[str, list[str]] = {
+	"c": ["gcc", "-std=c99", "-Os", "-Wall", "-Wextra", "-Werror",
+	      f"-I{RUNTIME / 'c'}", "-I.", "main.c", "chain.c",
+	      str(RUNTIME / "c" / "situ.c"), "-o", "r"],
+	"cpp": ["g++", "-std=c++17", "-Os", "-Wall", "-Wextra", "-Werror",
+	        f"-I{RUNTIME / 'c'}", f"-I{RUNTIME / 'cpp'}", "-I.", "main.cpp",
+	        str(RUNTIME / "c" / "situ.c"), "-o", "r"],
+	"rust": ["rustc", "--edition", "2021", "-O", "-o", "r", "main.rs"],
+}
+
+
+@pytest.mark.parametrize("target", list(DRIVERS))
+def test_a_loop_inside_an_image(tmp_path: Path, target: str) -> None:
+	"""The image's verdict on a chain inside it, in each backend."""
+	tool = {"c": "gcc", "cpp": "g++", "rust": "rustc"}.get(target)
+	if tool is not None and shutil.which(tool) is None:
+		pytest.skip(f"no {tool}")
+	out = _build(tmp_path, target, INSIDE)
+	name, source = DRIVERS[target]
+	(out / name).write_text(source, encoding="ascii")
+	if target == "rust":
+		shutil.copy(RUNTIME / "rust" / "situ_rt.rs", out / "situ_rt.rs")
+	if target == "python":
+		shutil.copy(RUNTIME / "python" / "situ_runtime.py",
+		            out / "situ_runtime.py")
+		command = [sys.executable, name]
+	else:
+		built = subprocess.run(COMPILE[target], capture_output=True,
+		                       text=True, cwd=out)
+		assert built.returncode == 0, built.stderr
+		command = [str(out / "r")]
+	ran = subprocess.run([*command, *(one for pair in HELD.items()
+	                                  for one in pair)],
+	                     capture_output=True, text=True, cwd=out)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	said = dict(line.split() for line in ran.stdout.splitlines())
+	assert said == HELD_WANT

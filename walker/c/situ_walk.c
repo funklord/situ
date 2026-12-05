@@ -6228,7 +6228,12 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 	 * where the variant sits: the variant measures it as nothing, and the
 	 * struct is validated over its own extent from that offset, from the
 	 * root and bounded by the message -- as a located nested member is
-	 * (26.1043). This is how a chain ends on a sentinel. */
+	 * (26.1043). This is how a chain ends on a sentinel.
+	 *
+	 * One that does not fit is the VARIANT's refusal, as an arm past the
+	 * frame is below and in the Python walk (26.1237). These named the arm,
+	 * and the first `at` chain in the corpus to point past the message --
+	 * `edges.linked_list` -- had the two walks name different members. */
 	if (arm.located_code != SITU_WALK_NONE && arm_type != SITU_WALK_NONE
 	    && image->root != NULL) {
 		int64_t         values[SITU_WALK_ARGUMENTS_MAX];
@@ -6244,7 +6249,7 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 		}
 		if (err != SITU_WALK_OK || where < 0
 		    || (uint64_t)where > image->root_len) {
-			record(why, chosen, SITU_WALK_NO_CHECK);
+			record(why, index, SITU_WALK_NO_CHECK);
 			*verdict = SITU_WALK_BOUNDS;
 			return SITU_WALK_OK;
 		}
@@ -6261,7 +6266,7 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 		}
 		if (err != SITU_WALK_OK
 		    || reach > image->root_len - (uint32_t)where) {
-			record(why, chosen, SITU_WALK_NO_CHECK);
+			record(why, index, SITU_WALK_NO_CHECK);
 			*verdict = SITU_WALK_BOUNDS;
 			return SITU_WALK_OK;
 		}

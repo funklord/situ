@@ -3029,3 +3029,18 @@ struct typed_tlv {
 		unknown = skip
 	);
 }
+
+// A chain linked by `at` that states only this build's `[limit]`, as FS2's
+// sections do (26.1047): the one shape whose over-limit branch asks whether
+// the chain links back to an element it has passed, and says CONSTRAINT
+// rather than DEPTH when it does (26.1254). Here so that what that emits is
+// compiled under every consumer's flags, which test only this corpus.
+struct link_end { }
+struct linked_list [limit = 4] {
+	u8 next;
+	u8 value;
+	variant rest switch (next) {
+		case 0:  link_end none;
+		default: linked_list following at next;
+	}
+}

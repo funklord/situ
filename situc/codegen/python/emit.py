@@ -51,7 +51,7 @@ from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
 from situc import traverse
 from situc.unparse import expr_to_source
-from situc.traverse import (arm_remaining_strides,
+from situc.traverse import (arm_remaining_strides, chain_link,
 	LetSpelling,
 	let_source,
 	let_split,
@@ -1795,6 +1795,12 @@ class Emitter:
 			"\t\tif at < self._len and "
 			f"{made}(self._msg, self._at + at, self._len - at{handed})"
 			f".nesting > {min(declared, limit)}:",
+			*([f"\t\t\tif {made}(self._msg, self._at + at,"
+			   f" self._len - at{handed}).loops():",
+			   f'\t\t\t\traise ConstraintError("{placement.path} links back'
+			   ' to one it has passed")']
+			  if limit < declared
+			  and self._loops(self.resolved.structs[nested]) else []),
 			f'\t\t\traise {refused}("{placement.path} nests too deep")',
 		]
 
@@ -8526,7 +8532,56 @@ class Emitter:
 		              "\t@property",
 		              "\tdef nesting(self) -> int:",
 		              "\t\treturn self.nesting_at(0)"])
-		return lines
+		return lines + self._loop_probe(struct, cap)
+
+	def _loops(self, struct: ResolvedStruct) -> bool:
+		"""Whether the over-limit branch asks `loops`. See the C backend."""
+		return chain_link(self.resolved.structs, self.schema, struct.name) \
+			is not None and depth_limit(self.schema, struct.name) \
+			< declared_depth(self.schema, struct.name)
+
+	def _loop_probe(self, struct: ResolvedStruct, cap: int) -> list[str]:
+		"""Whether a linked list links back to an element it has passed
+		(26.1254). See the C backend's `_loop_probe`."""
+		if not self._loops(struct):
+			return []
+		link  = chain_link(self.resolved.structs, self.schema, struct.name)
+		assert link is not None
+		guard = next((held for placement, held
+		              in self._recursive_members(struct, {struct.name})
+		              if placement.path == link.path), None)
+		name  = py_name(local_name(struct, link))
+		own   = py_name(struct.name)
+		return [
+			"",
+			f'\tdef _link(self) -> "{own} | None":',
+			f'\t\t"""The `{struct.name}` the chain goes on to, where it goes on."""',
+			*([f"\t\tif not ({guard}):", "\t\t\treturn None"]
+			  if guard is not None else []),
+			"\t\ttry:",
+			f"\t\t\treturn self.{name}_view",
+			"\t\texcept BoundsError:",
+			"\t\t\treturn None",
+			"",
+			"\tdef loops(self) -> bool:",
+			f'\t\t"""Whether the chain links back to a `{struct.name}` it has'
+			" passed:",
+			"",
+			"\t\tendless, so malformed, where one merely past `[limit]` is",
+			"\t\twell formed and refused as DEPTH. Two cursors, one twice as",
+			'\t\tfast, meet if it loops."""',
+			f'\t\tslow: "{own} | None" = self',
+			f'\t\tfast: "{own} | None" = self',
+			f"\t\tfor _ in range({cap + 1}):",
+			"\t\t\tfast = None if fast is None else fast._link()",
+			"\t\t\tfast = None if fast is None else fast._link()",
+			"\t\t\tslow = None if slow is None else slow._link()",
+			"\t\t\tif fast is None or slow is None:",
+			"\t\t\t\treturn False",
+			"\t\t\tif fast._at == slow._at and fast._len == slow._len:",
+			"\t\t\t\treturn True",
+			"\t\treturn False",
+		]
 
 	def _recursive_members(self, struct: ResolvedStruct,
 			cycle: set[str]) -> list[tuple[Placement, str | None]]:
@@ -8760,6 +8815,10 @@ class Emitter:
 				" since finding",
 				"\t\t# that out costs the frames the limit saves.",
 				f"\t\tif self.nesting > {limit}:",
+				*([f'\t\t\tif self.loops():',
+				   f'\t\t\t\traise ConstraintError("{struct.name} links'
+				   f' back to one it has passed")']
+				  if self._loops(struct) else []),
 				f'\t\t\traise DepthError("{struct.name} nests deeper than'
 				f' this build follows")',
 			]

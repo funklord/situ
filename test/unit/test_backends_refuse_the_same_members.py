@@ -1096,7 +1096,10 @@ def test_c_and_rust_validate_the_same_arms(path: Path) -> None:
 	module = re.sub(r"^/// One pass over .*?^}\n", "",
 	                generate_rs(schema, resolved, name).module,
 	                flags=re.M | re.S)
-	in_rs = len(re.findall(r"arm\.validate(?:_below)?\(\)\?", module))
+	# An arm placed by `at` is validated in the message it was placed from,
+	# `arm.validate_in(msg)?` (26.1254), and C counts it as any other arm.
+	in_rs = len(re.findall(r"arm\.validate(?:_below)?(?:_in)?\((?:msg)?\)\?",
+	                       module))
 
 	assert in_c == in_rs, (
 		f"{path.name}: C validates {in_c} variant arms and Rust {in_rs}; "
