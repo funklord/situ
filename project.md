@@ -733,6 +733,24 @@ both walkers and the dissector. What a user cannot yet do is listed under
   (26.1142).
 - Schema-driven storage for fuzznet (derived rows, 0070's storage notes)
   is fuzznet's to ask for; told via its inbox.
+- **Writing one TLV item from its parts -- the holder's question, lowest
+  priority (section 2, 2026-10-29).** Keeping an unknown item
+  byte-identically needs no new machinery: every reader's item already
+  carries its raw extent (`at`, `next` in C) and its raw tag, and a
+  builder takes a region to the message's end as encoded bytes (26.1189),
+  so a caller copies the unknown items and the closing validation walks
+  them. What is missing is writing a NEW item from its identity and value
+  (protobuf field 5 as bytes), which means encoding the tag, and the
+  schema states only `tag_decode`. Either derive the encoder as its
+  inverse or add grammar (`tag_encode`) that states it. Recommended:
+  derive. Every form in the corpus inverts -- the tag
+  whole (quic, x509), disjoint shifts and masks (protobuf
+  `field << 3 | wire`), CoAP's running number by subtraction with its
+  `escape` recomputed and checked -- and a second statement of the same
+  bits is a second thing that can disagree with the first. Bits no part
+  reads (`edges.marked_tag`'s middle nibble) are written zero, and a
+  decode that does not invert is refused at build time, not guessed at.
+  Grammar stays available for a format that needs it.
 - From openmlx4 (inbox 20261119T1237Z and T1253Z, against 75d34362).
   Fixed: a run in a sized arm and a default-only arm (26.1109);
   `[remaining]` in a sized arm with a member after the variant (26.1110);
