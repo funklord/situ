@@ -30,12 +30,14 @@ struct coap size=4..
   @0x0002   2         u16        message_id  big
   @0x0004   0..8      u8         token  sized-by=token_length
   ~         0..       tlv        options
+  ~         0..       u8         payload  sized-by=remaining
   options tlv decode delta: tag >> 4
   options tlv decode escape: (tag >> 4) / 13 + (tag & 0x0F) / 13
   options tlv decode length: tag & 0x0F
   options tlv running number: previous + delta
   options tlv identity: number
   options tlv select: escape
+  options tlv end: 0xff
   options tlv size 0: computed length
   options tlv size default: error
   options tlv known 3: uri_host type=u8

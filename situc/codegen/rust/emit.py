@@ -1869,7 +1869,7 @@ class Emitter:
 			"\t\tif end < self.bytes.len() && marker != 0 {",
 			"\t\t\treturn end + marker - begin;",
 			"\t\t}",
-			"\t\tself.bytes.len() - begin",
+			"\t\tsitu_rt::remaining(self.bytes.len(), begin)",
 			"\t}",
 			] if grammar.end is not None else []),
 		]

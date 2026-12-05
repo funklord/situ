@@ -19,3 +19,4 @@ struct coap size=4.. access=Sequential mutate=Shifting address=Unstable repr=Val
   coap.message_id                        offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   coap.token                             offset=AbsoluteStatic(0x04) size=Bounded(0, 8) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
   coap.options                           offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=InPlaceSlack address=Unstable canonical=NonCanonical
+  coap.payload                           offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable

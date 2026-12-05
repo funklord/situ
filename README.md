@@ -915,13 +915,18 @@ so a message can be rebuilt with one item changed and the rest
 byte-identical. A carried part is the caller's: CoAP's writer takes the
 delta, not the option number.
 
-`example/coap/coap.situ` is the protocol both of those were built for. It
-describes the header, the token and the options, and **refuses** the extended
-delta and length escapes rather than guessing: a nibble of 13 or 14 means the
-size is in bytes after the tag, which is not one of the five value rules, and
-`0xFF` is the payload marker rather than an item. One decoded part catches all
-three, which is what `switch (escape) { case 0: length, default: error }` is
-doing.
+**A region may name the tag that ends it**, which is CoAP's payload marker:
+`end = 0xFF` says that where an option would start, `0xFF` ends the options,
+and the member after the region -- `u8 payload[remaining]` -- reads the rest.
+A region with no `end` reaches the end of its frame, and nothing may follow
+it.
+
+`example/coap/coap.situ` is the protocol all of those were built for. It
+describes the header, the token, the options and the payload, and **refuses**
+the extended delta and length escapes rather than guessing: a nibble of 13 or
+14 means the size is in bytes after the tag, which is not one of the five
+value rules. One decoded part catches both, which is what
+`switch (escape) { case 0: length, default: error }` is doing.
 
 `indexed (base = region)` is the other shape a struct cannot describe:
 members reached through an offset table rather than laid out in order, which

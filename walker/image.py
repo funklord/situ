@@ -553,7 +553,8 @@ class Image:
 	#: (section 9.5). The section existed and nothing loaded it, and it
 	#: carried no selector to load: an image said how to read an item's TAG
 	#: and nothing about how far its VALUE reaches.
-	tlvs: dict[int, tuple[int, int, int, bool, bool]] = field(default_factory=dict)
+	tlvs: dict[int, tuple[int, int, int, bool, bool, int | None]] = field(
+		default_factory=dict)
 	#: The regions whose policy the image cannot carry: those declaring
 	#: `ordering = ascending` (bit 0 of the row's flags, 26.741), naming
 	#: `known` tags and refusing every other (bit 1, 26.738), or admitting
@@ -911,9 +912,14 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 				image.tlv_unenforceable.add(where)
 			elif flags & 15:
 				image.tlv_policies[where] = (flags & 15, identity, {})
+			# The tag that ends the region (26.1261), by stride and by
+			# bit 4: an image written before it reads none.
+			end_tag = (_struct.unpack_from("<Q", blob, at + i * stride
+			                               + 20)[0]
+			           if stride >= 28 and flags & 16 else None)
 			image.tlvs[where] = (selector, tag_bytes, tag_terminal,
 			                     _number_is_big(tag_flags),
-			                     bool(tag_flags & 1))
+			                     bool(tag_flags & 1), end_tag)
 
 	if RUN_RULES in found:
 		at, records, stride = found[RUN_RULES]

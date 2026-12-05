@@ -79,6 +79,10 @@
 /* And to the identity program, which a region's policies need; a row
  * shorter than this has none, and those policies are declined. */
 #define TLV_IDENTITY_READS 20u
+/* And to the tag that ends the region, bit 4 of the flags saying there is
+ * one (26.1261); a shorter row walks such a region to the frame's end. */
+#define TLV_END_READS 28u
+#define TLV_HAS_END   16u
 #define TLV_KNOWN_READS 13u	/* placement, tag and its flags */
 #define TLV_RULE_READS  23u	/* to the length's, likewise */
 #define TLV_RULE_COMPUTED_READS 28u	/* to a computed size's program */
@@ -3419,6 +3423,12 @@ static situ_walk_err size_bits_deep(const situ_walk_image *image,
 	return err;
 }
 
+static situ_walk_err tlv_walk(const situ_walk_image *image,
+                              const uint8_t *message, uint32_t len,
+                              uint32_t shape, uint32_t index, int policed,
+                              uint32_t depth, uint32_t *out,
+                              situ_walk_err *stop, uint32_t *ended);
+
 static situ_walk_err content_bits_deep(const situ_walk_image *image,
                                        const uint8_t *message, uint32_t len,
                                        uint32_t shape, uint32_t index,
@@ -3428,6 +3438,38 @@ static situ_walk_err content_bits_deep(const situ_walk_image *image,
 	situ_walk_err err = situ_walk_placement_at(image, index, &held);
 	if (err != SITU_WALK_OK) {
 		return err;
+	}
+
+	/* A `tlv` region that names its `end` reaches through its end tag, as
+	 * the four backends' `_len` measures it; a walk stopping anywhere else
+	 * reaches the frame's end (26.1261). */
+	{
+		const uint8_t *row = table_row(image->tlvs, image->tlv_count_,
+		                               image->tlv_stride, index);
+		if (row != NULL && image->tlv_stride >= TLV_END_READS
+		                && (row[4] & TLV_HAS_END) != 0u) {
+			uint32_t       from  = 0u;
+			uint32_t       items = 0u;
+			uint32_t       ended = 0u;
+			situ_walk_err  stop  = SITU_WALK_OK;
+
+			err = situ_walk_offset_bits(image, message, len, shape, index,
+			                            &from);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			err = tlv_walk(image, message, len, shape, index, 0, depth,
+			               &items, &stop, &ended);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			if (from / 8u > len) {
+				*out = 0u;
+			} else {
+				*out = ((ended != 0u ? ended : len) - from / 8u) * 8u;
+			}
+			return SITU_WALK_OK;
+		}
 	}
 
 	/* `pad_to(n)`: align_up(offset, n) - offset, in bits (decision 0043).
@@ -4751,7 +4793,7 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
                               const uint8_t *message, uint32_t len,
                               uint32_t shape, uint32_t index, int policed,
                               uint32_t depth, uint32_t *out,
-                              situ_walk_err *stop)
+                              situ_walk_err *stop, uint32_t *ended)
 {
 	const uint8_t *row = table_row(image->tlvs, image->tlv_count_,
 	                               image->tlv_stride, index);
@@ -4766,6 +4808,11 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 	const uint32_t tag_terminal = row[13];
 	const int      tag_big      = (row[14] & 2u) != 0;
 	const int      tag_fixed    = (row[14] & TLV_FIXED_WIDTH) != 0;
+	const int      has_end      = image->tlv_stride >= TLV_END_READS
+	                              && (row[4] & TLV_HAS_END) != 0u;
+	const uint64_t end_tag      = has_end
+	        ? (uint64_t)u32_at(row + 20) | ((uint64_t)u32_at(row + 24) << 32)
+	        : 0u;
 	if (selector == SITU_WALK_NONE
 	                || ((row[14] & TLV_UNORDERED) != 0u && tag_bytes > 1u)) {
 		return SITU_WALK_UNSUPPORTED;
@@ -4851,6 +4898,14 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 		                  tag_big, tag_fixed, &used, &tag) != SITU_WALK_OK
 		                || used == 0u) {
 			*stop = SITU_WALK_BOUNDS;
+			break;
+		}
+		/* The tag `end` names closes the region: not an item, and where
+		 * the walk stops having read everything (26.1261). */
+		if (has_end && tag == end_tag) {
+			if (ended != NULL) {
+				*ended = at + used;
+			}
 			break;
 		}
 		at += used;
@@ -5059,7 +5114,8 @@ situ_walk_err situ_walk_tlv_count(const situ_walk_image *image,
 {
 	situ_walk_err stop = SITU_WALK_OK;
 
-	return tlv_walk(image, message, len, shape, index, 0, 0u, out, &stop);
+	return tlv_walk(image, message, len, shape, index, 0, 0u, out, &stop,
+	                NULL);
 }
 
 
@@ -8546,7 +8602,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			 * region's identity program and its `tlv_known` rows, and
 			 * declines -- UNSUPPORTED -- where the image has neither. */
 			err = tlv_walk(image, message, len, shape, index, 1, depth,
-			               &items, &stop);
+			               &items, &stop, NULL);
 			if (err != SITU_WALK_OK
 			                && (err != SITU_WALK_UNSUPPORTED || row != NULL)) {
 				/* A region this cannot walk is a verdict it cannot give.

@@ -936,6 +936,10 @@ def _tlv(placement: Placement, struct: ResolvedStruct) -> list[str]:
 			lines.append(f"  {name} tlv length: {grammar.length_type}")
 		if grammar.selector is not None:
 			lines.append(f"  {name} tlv select: {grammar.selector}")
+		# The tag that ends the region (26.1261): a different one ends it
+		# somewhere else, and what follows it is read from another byte.
+		if grammar.end is not None:
+			lines.append(f"  {name} tlv end: {grammar.end:#x}")
 		for rule in sorted(grammar.rules, key=_rule_order):
 			label = "default" if rule.label is None else str(rule.label)
 			lines.append(f"  {name} tlv size {label}: {_value_rule(rule)}")

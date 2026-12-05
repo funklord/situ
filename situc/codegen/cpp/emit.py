@@ -7696,7 +7696,7 @@ class Emitter:
 			f"\t\tif (end < raw_.limit && {name}_end_len(end) != 0u) {{",
 			f"\t\t\treturn end + {name}_end_len(end) - begin;",
 			"\t\t}",
-			"\t\treturn raw_.limit - begin;",
+			"\t\treturn situ_remaining_u32(raw_.limit, begin);",
 			"\t}",
 			] if grammar.end is not None else []),
 		]

@@ -40,6 +40,16 @@ coap content 62 45 7D 34 12 34 C1 00
 	code         = 0x45
 	message_id   = 0x7D34
 
+# The same response with a payload, which is what most responses carry:
+# the payload marker ends the options and the rest is the body (26.1261).
+#   FF        the payload marker -- not an option
+#   32 32 2E 35   "22.5"
+coap content_payload 62 45 7D 34 12 34 C1 00 FF 32 32 2E 35
+	version      = 1
+	kind         = SITU_MESSAGE_KIND_ACKNOWLEDGEMENT
+	code         = 0x45
+	message_id   = 0x7D34
+
 # Two options, which is the vector the running total exists for: delta 11
 # then delta 4, so the numbers are 11 and 15 and only the first is a byte
 # anybody can point at.

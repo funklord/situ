@@ -54,9 +54,10 @@ struct coap {
 			// Zero while BOTH nibbles are below 13, which is the range
 			// this description can read. 13 means one extension byte
 			// follows and 14 means two, biased by 13 and 269 (RFC 7252
-			// 3.1), and 15 in both nibbles is the payload marker 0xFF --
-			// none of which is expressible here, so each is refused
-			// rather than guessed at. Integer division because the
+			// 3.1) -- not yet expressible, so each is refused rather
+			// than guessed at. 15 in both nibbles is the payload marker
+			// 0xFF, which is `end` below rather than an item, so it
+			// never reaches this. Integer division because the
 			// expression language has comparisons in constraints only
 			// (section 10): `n / 13` is 0 below 13 and 1 above it for
 			// every value a nibble can hold.
@@ -76,8 +77,13 @@ struct coap {
 			17 : { name = accept,         type = u16 },
 		},
 		duplicate_tags = allowed,
-		unknown = preserve
+		unknown = preserve,
+		// The payload marker (RFC 7252 3): where an option would start,
+		// 0xFF ends the options and the rest of the message is the
+		// payload. Absent, there is no payload (26.1261).
+		end = 0xFF
 	);
+	u8 payload[remaining];
 }
 
 // What a CoAP message is, in capability terms. Each of these is a true

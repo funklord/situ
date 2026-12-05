@@ -568,3 +568,28 @@ def test_nothing_follows_a_region_that_reaches_the_frame_end(
 		analyse(path)
 	assert "`payload` follows the `tlv` region `opts`" \
 		in refused.value.diagnostic.message
+
+
+def test_an_end_tag_must_fit_the_tag(tmp_path: Path) -> None:
+	"""`end = 0x100` on a `u8` tag ends nothing (26.1261)."""
+	from situc.cli import analyse
+	from situc.diagnostics import SituError
+	path = tmp_path / "wide.situ"
+	path.write_text("endian big;\nstruct m {\n\ttlv opts ( tag_type = u8,"
+	                " length_type = u8, unknown = skip, end = 0x100 );\n}\n",
+	                encoding="ascii")
+	with pytest.raises(SituError) as refused:
+		analyse(path)
+	assert "does not fit the 8-bit tag" in refused.value.diagnostic.message
+
+
+def test_the_image_carries_the_end_tag() -> None:
+	"""Both walkers read it from the region's row (26.1261)."""
+	from situc.pack import pack
+	from walker.image import load
+	path = ROOT / "example" / "coap" / "coap.situ"
+	schema   = load_schema(path)
+	resolved = resolve(schema, solve(schema))
+	image = load(pack(schema, resolved, metadata=True)[0])
+	ends = [grammar[5] for grammar in image.tlvs.values()]
+	assert ends == [0xFF]

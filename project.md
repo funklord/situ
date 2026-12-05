@@ -1373,6 +1373,8 @@ tlv_arg       = "tag_decode" "=" tag_decode
               | "tag_identity" "=" ident    (* decision 0023 *)
               | "value_size" "=" value_size
               | "known"      "=" known_tags
+              | "end"        "=" digits   (* the raw tag that ends the
+                                       * region, 26.1261 *)
               | attr ;
 tag_decode    = "{" tag_part { "," tag_part } [ "," ] "}" ;
 tag_part      = ident "=" expr ;      (* over `tag`, the raw tag, alone *)
@@ -10184,6 +10186,39 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1261 A `tlv` region may say which tag ends it
+
+CoAP closes its options with `0xFF`, the payload marker, after which the
+rest of the message is the payload (RFC 7252 section 3). situ could not
+say so: a region reached the end of its frame, `example/coap` refused
+the marker, and no CoAP message carrying a payload -- most responses --
+could be read. `end = 0xFF` on a `tlv` region names the raw tag that
+ends it where an item would start; the tag's bytes are the region's own
+last, and a member may follow it (26.1260 refuses one otherwise).
+`example/coap` now ends its options so and reads `u8 payload[remaining]`
+after them; `content_payload` is the vector.
+
+The six readers agree on it. The four backends' item read stops at the
+end tag as at the region's end, `_whole` accepts a walk stopping there,
+`end_len` says whether the bytes at an offset are the tag, and `_len`
+measures the region through it -- which is what the offset chain asks
+for the member after it. A walk stopping anywhere else reaches the
+frame's end, leaving that member empty, and `_whole` reports the region.
+The packed image carries the tag in the region's row (bit 4 of its
+flags, eight bytes after the identity program; the row is 28 bytes),
+and both walkers stop at it and measure the region the same way; an
+image written before reads no end tag. `situc wire` states it
+(`options tlv end: 0xff`), and `--check` calls adding one compatible.
+The dissector stops after the tag and, like every reader, shows nothing
+after a region a malformed item cut short; tshark's own CoAP dissector
+reads the new vector's option as it does. The builders take such a
+region as encoded bytes wherever it sits: the caller's bytes end with
+the tag where something follows, and options followed by a payload with
+no marker are refused, the payload being read as options.
+
+Not yet: the extended option header (nibbles 13 and 14), the other half
+of CoAP's gap, which is next.
 
 ### 26.1260 Nothing may follow a `tlv` region that reaches the frame's end
 

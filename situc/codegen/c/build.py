@@ -2331,13 +2331,18 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			parts.append(part)
 			continue
 
-		if held.kind == "tlv" and held is members[-1] \
+		ends = held.tlv_grammar is not None and held.tlv_grammar.end is not None
+		if held.kind == "tlv" and (held is members[-1] or ends) \
 				and not held.sized_by and not held.size_expr:
-			# A TLV region to the end of the message -- CoAP's options, a
-			# protobuf message's fields: which items are present is the
-			# caller's, so the caller hands the region encoded, and the
-			# closing validation walks every item as the reader does. The
-			# argument of a tail arm (26.973), for a region (26.1189).
+			# A TLV region to the end of the message -- a protobuf message's
+			# fields: which items are present is the caller's, so the caller
+			# hands the region encoded, and the closing validation walks
+			# every item as the reader does. The argument of a tail arm
+			# (26.973), for a region (26.1189). And one that names its `end`
+			# wherever it sits -- CoAP's options before the payload: the
+			# caller's bytes include the end tag where something follows,
+			# and the reader's `_len` is what the validation holds them to
+			# (26.1261).
 			parts.append(Part(SPAN, held, local))
 			continue
 		why = _member_refusal(held, accounted.get(held.path),

@@ -84,4 +84,4 @@ def test_coap_options_are_wiresharks_options(tmp_path: Path) -> None:
 	          if line else [] for line in ours.stdout.split("\n")[:-1]]
 	lengths = [[int(one) for one in line.split(",")] if line else []
 	           for line in theirs.stdout.split("\n")[:-1]]
-	assert shown == lengths == [[4], [1], [4, 3], [], []]
+	assert shown == lengths == [[4], [1], [1], [4, 3], [], []]

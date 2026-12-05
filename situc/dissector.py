@@ -1309,10 +1309,17 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 		f"\t-- {placement.path}: tag-length-value items, to the end of the"
 		" frame", *seek,
 		*tables,
+		*([f"\tlocal {local}_ended = false"] if grammar.end is not None
+		  else []),
 		"\twhile at < tvb:len() do",
 		"\t\tlocal start = at",
 		f"\t\tlocal tag_w, _, tag = {tag}",
 		"\t\tif tag_w == 0 then break end",
+		# The tag `end` names closes the region and is its own last bytes;
+		# what follows is read after it (26.1261).
+		*([f"\t\tif tag == {grammar.end} then at = at + tag_w;"
+		   f" {local}_ended = true; break end"]
+		  if grammar.end is not None else []),
 		"\t\tat = at + tag_w",
 		*parts,
 		"\t\tlocal size = 0",
@@ -1321,6 +1328,10 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 		"\t\tat = at + size",
 		*shown,
 		"\tend",
+		# A walk stopping anywhere but the end tag reaches the frame's end,
+		# as every reader's `_len` has it, so nothing after it is shown.
+		*([f"\tif not {local}_ended then at = tvb:len() end"]
+		  if grammar.end is not None else []),
 	]
 
 

@@ -381,6 +381,9 @@ def content_bits(view: View, index: int, depth: int = 0) -> int:
 	than merely short.
 	"""
 	placement = view.image.placements[index]
+	held_tlv = view.image.tlvs.get(index)
+	if held_tlv is not None and held_tlv[5] is not None:
+		return tlv_reach_bits(view, index)
 	if placement.pad_to:
 		# `align_up(offset, n) - offset` (0043), in bits. The offset is the
 		# sum of what precedes this pad, which `offset_bits` already knows.
@@ -2420,9 +2423,23 @@ def tlv_whole_validating(view: View, index: int,
 	return _tlv_walk(view, index, policed=True, validate=validate)[1]
 
 
+def tlv_reach_bits(view: View, index: int) -> int:
+	"""How far a `tlv` region that names its `end` reaches, end tag
+	included, in bits: what places the member after it (26.1261). A walk
+	stopping anywhere but the end tag reaches the frame's end, as the four
+	backends' `_len` does."""
+	start = view.at + offset_bits(view, index) // BITS_PER_BYTE
+	ended: list[int] = []
+	_tlv_walk(view, index, ended=ended)
+	if start > view.limit:
+		return 0
+	reach = ended[0] if ended else view.limit
+	return (reach - start) * BITS_PER_BYTE
+
+
 def _tlv_walk(view: View, index: int, policed: bool = False,
-		validate: "Callable[[int, int, int], int | None] | None" = None
-		) -> tuple[int, str | int | None]:
+		validate: "Callable[[int, int, int], int | None] | None" = None,
+		ended: list[int] | None = None) -> tuple[int, str | int | None]:
 	"""The walk both of those read: how many items, and why it stopped
 	short of the region's end, or None where it did not.
 
@@ -2442,7 +2459,8 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 	rules   = view.image.tlv_rules.get(index)
 	if grammar is None or not rules:
 		raise Refused(f"placement {index} has no tlv grammar in this image")
-	selector_code, tag_bytes, tag_terminal, tag_big, tag_fixed = grammar
+	selector_code, tag_bytes, tag_terminal, tag_big, tag_fixed, end_tag = \
+		grammar
 	if selector_code == NONE:
 		raise Refused(f"placement {index} has no tlv selector in this image")
 
@@ -2472,6 +2490,12 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 			return count, "bounds"
 		if used == 0:
 			return count, "bounds"
+		# The tag `end` names closes the region: not an item, and where
+		# the walk stops having read everything (26.1261).
+		if end_tag is not None and tag == end_tag:
+			if ended is not None:
+				ended.append(at + used)
+			return count, None
 		at += used
 
 		which = vm.run(

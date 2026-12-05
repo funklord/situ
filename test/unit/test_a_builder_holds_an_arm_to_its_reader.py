@@ -224,9 +224,17 @@ def test_a_coap_message_is_built_around_its_options(tmp_path: Path) -> None:
 	coap = _units(schema)["coap."]
 	observe = bytes.fromhex("6100")		# option 6, one byte, zero
 	cases = [_case(coap, version=1, code=1, message_id=0x1234, token=b"\xab",
-	               options=observe),
+	               options=observe, payload=b""),
 	         _case(coap, version=1, code=1, message_id=0x1234,
 	               token=b"\xab",
-	               options=bytes.fromhex("d00500"))]
-	assert _said(schema, tmp_path, cases) == ["41011234ab" + observe.hex(),
-	                                          "refused"]
+	               options=bytes.fromhex("d00500"), payload=b""),
+	         # A payload after the marker the caller's options end with,
+	         # and the same payload with no marker -- read as options, and
+	         # refused (26.1261).
+	         _case(coap, version=1, code=1, message_id=0x1234, token=b"\xab",
+	               options=observe + b"\xff", payload=b"hi"),
+	         _case(coap, version=1, code=1, message_id=0x1234, token=b"\xab",
+	               options=observe, payload=b"hi")]
+	assert _said(schema, tmp_path, cases) == [
+		"41011234ab" + observe.hex(), "refused",
+		"41011234ab" + observe.hex() + "ff6869", "refused"]

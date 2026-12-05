@@ -85,8 +85,10 @@ KERNEL_TABLE_BYTES	= 1024
 VARINT_BYTES	= 12
 #: `image_tlv`. 20 since a region's identity program joined it, which a
 #: walker needs to hold `known` tags to their policies (26.738, 26.740,
-#: 26.741); a reader taking sixteen declines those as before.
-TLV_BYTES	= 20
+#: 26.741); a reader taking sixteen declines those as before. 28 since the
+#: tag that ends a region did (26.1261), bit 4 of the flags saying there
+#: is one; a reader taking twenty walks such a region to the frame's end.
+TLV_BYTES	= 28
 #: `image_run_rule`, one row per rule over a run's elements (26.1170).
 RUN_RULE_BYTES	= 20
 #: `image_tlv_known`, one row per tag a region's `known` names, with what
@@ -3642,14 +3644,19 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				varint_decls.get(placement.tlv_tag_varint or ""),
 				_tlv_tag_name(placement), placement.endian,
 				placement.marker is not None)
+			# Bit 4 and the eight bytes after the identity: the raw tag that
+			# ends the region (`end = 0xFF`, 26.1261). Not a policy, so not
+			# in the low nibble a walker declines on.
+			end_tag = placement.tlv_grammar.end
 			tlvs_blob += _struct.pack(
-				"<IBBBxIBBBxI", at,
-				regions,
+				"<IBBBxIBBBxIQ", at,
+				regions | (16 if end_tag is not None else 0),
 				_policy(placement.tlv_unknown),
 				_policy(placement.tlv_duplicates),
 				_u32(tlv_selector_at.get(placement.path)),
 				tag_bytes, tag_terminal, tag_flags,
-				_u32(tlv_identity_at.get(placement.path)))
+				_u32(tlv_identity_at.get(placement.path)),
+				end_tag or 0)
 			# Each tag `known` names, with what the region's policies say
 			# of it: bit 0 admitted where `unknown = error` refuses the
 			# rest, bit 1 admitted once (26.738, 26.740).

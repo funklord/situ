@@ -3885,7 +3885,7 @@ class Emitter:
 			f"\tif (end < view.limit && {ends}(view, end) != 0u) {{",
 			f"\t\treturn end + {ends}(view, end) - start;",
 			"\t}",
-			"\treturn view.limit - start;",
+			"\treturn situ_remaining_u32(view.limit, start);",
 			"}",
 			"",
 		]
