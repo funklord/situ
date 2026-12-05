@@ -94,6 +94,7 @@ class RegisterEmitter:
 		off   = (macro(self.prefix, name, "ADDR") if info.address is not None
 		         else "0u")
 
+		order = byte_order(struct, info)
 		lines = [
 			"/* The register itself. `volatile` is not decoration here: it is",
 			" * what stops the compiler caching a status word or reordering a",
@@ -110,7 +111,10 @@ class RegisterEmitter:
 			f"static inline {word} {ident(self.prefix, name, 'read')}"
 			"(volatile uint8_t *block)",
 			"{",
-			f"\treturn *{at}(block);",
+			*([f"\treturn *{at}(block);"] if order is None else [
+			   f"\tconst {word} raw = *{at}(block);",
+			   "",
+			   f"\treturn {order.format('raw')};"]),
 			"}",
 		]
 
@@ -119,7 +123,8 @@ class RegisterEmitter:
 				f"static inline void {ident(self.prefix, name, 'write')}"
 				f"(volatile uint8_t *block, {word} word)",
 				"{",
-				f"\t*{at}(block) = word;",
+				f"\t*{at}(block) = "
+				f"{'word' if order is None else order.format('word')};",
 				"}",
 			])
 		else:
@@ -309,7 +314,7 @@ class RegisterEmitter:
 			f"static inline void {ident(self.prefix, struct.name, local, verb)}"
 			"(volatile uint8_t *block)",
 			"{",
-			f"\t*{ident(self.prefix, struct.name, 'at')}(block) = {bits};",
+			f"\t{ident(self.prefix, struct.name, 'write')}(block, {bits});",
 			"}",
 		]
 
@@ -331,10 +336,32 @@ class RegisterEmitter:
 			f"static inline void {ident(self.prefix, struct.name, local, 'trigger')}"
 			"(volatile uint8_t *block)",
 			"{",
-			f"\t*{ident(self.prefix, struct.name, 'at')}(block) = "
-			f"({word})(0x{mask:X}u << {shift}u);",
+			f"\t{ident(self.prefix, struct.name, 'write')}(block, "
+			f"({word})(0x{mask:X}u << {shift}u));",
 			"}",
 		]
+
+
+def byte_order(struct: ResolvedStruct,
+		info: ast.RegisterInfo) -> str | None:
+	"""How the word the bus moved becomes the register's value, as a
+	format over the word's name, or None where it already is.
+
+	`endian` on a register block is the order of the register's bytes
+	in the block (15.2), and this ignored it: a big-endian CR space
+	read natively on x86 put BUSY at bit 6 of the low byte, so a poll
+	read "done" at once and a composed command landed it in the wrong
+	byte (openmlx4, inbox 20261205T1938Z; 26.1257). One volatile load
+	stays one, and the swap happens on the value."""
+	if info.access_width <= 8:
+		return None
+	endian = next((entry.placement.endian for entry in struct.entries
+	               if entry.placement.endian is not None), None)
+	if endian not in (ast.Endian.BIG, ast.Endian.LITTLE):
+		return None
+	swap = f"situ_swap{info.access_width}({{}})"
+	host = "SITU_HOST_BIG" if endian is ast.Endian.BIG else "!SITU_HOST_BIG"
+	return f"({host} ? {{}} : {swap})".replace("{}", "{0}")
 
 
 def is_mmio(schema: ast.Schema) -> bool:

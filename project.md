@@ -10164,6 +10164,34 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1257 A register reads in the byte order its block declares
+
+openmlx4 (inbox 20261205T1938Z, against 428fcc69) described CX3 CR space,
+which is big-endian and which its tool reads through `be32toh`, as
+`endian big` in a `target mmio` schema -- and the generated header was
+byte-identical to `endian little` but for its guard. Every backend
+loaded the word natively: BUSY, bit 30 of a register the card presents
+as `40 00 00 00`, read 0 on x86, so a poll would have read "done" on its
+first try, and a command composed with BUSY landed as `01 00 00 40`. 15.2
+lets a block declare `endian`; nothing read it.
+
+The bus still moves ONE volatile word -- that is the transaction, and
+four byte loads would be four -- and the value is put in order after it:
+`situ_swap16/32/64` in the C runtime, chosen against `SITU_HOST_BIG` so
+the compiler folds the branch, in C and C++; `u32::from_be` and `to_be`
+in Rust. `c/mmio.py`'s `byte_order` is the one rule. The field getters
+and composers were right all along, being arithmetic on the value. C's
+clear and trigger operations wrote through the pointer rather than
+`_write`, and C++'s still write through it, each now in order. Python
+composes words and moves none, so it has nothing to convert. A `native`
+block, and a register a byte wide, are unchanged.
+
+`test_a_register_keeps_its_byte_order` runs openmlx4's bytes through C,
+C++ and Rust: BUSY reads 1 and the composed command writes
+`40 00 00 01` for `endian big`, and the same bytes read as they always
+did for `endian little`. Making the rule answer "native" for every block
+failed the three big-endian cases.
+
 ### 26.1256 The tamper harness in every language
 
 Holder, 2026-12-05: a test generator that is useful to somebody using

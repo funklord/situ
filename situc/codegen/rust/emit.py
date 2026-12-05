@@ -5082,6 +5082,13 @@ class Emitter:
 
 		lines.extend(["}", ""])
 
+		# The bus moves one volatile word; the block's `endian` says how its
+		# bytes become the register's value (C's `byte_order`, 26.1257).
+		from situc.codegen.c.mmio import byte_order
+		order = None
+		if byte_order(struct, info) is not None:
+			order = "be" if any(entry.placement.endian is ast.Endian.BIG
+			                    for entry in struct.entries) else "le"
 		lines.extend([
 			f"/// The register itself: a place on a bus, not a value.",
 			f"pub struct {name} {{",
@@ -5107,11 +5114,15 @@ class Emitter:
 			f"	pub fn read(&self) -> {name}Word {{",
 			"		// SAFETY: the pointer came from `new`, whose contract is that",
 			"		// it addresses this block.",
+			f"		{name}Word({word}::from_{order}(unsafe {{ self.word().read_volatile() }}))"
+			if order else
 			f"		{name}Word(unsafe {{ self.word().read_volatile() }})",
 			"	}",
 			"",
 			f"	pub fn write(&self, value: {name}Word) {{",
 			"		// SAFETY: as above.",
+			f"		unsafe {{ self.word().write_volatile(value.raw().to_{order}()) }}"
+			if order else
 			"		unsafe { self.word().write_volatile(value.raw()) }",
 			"	}",
 		])

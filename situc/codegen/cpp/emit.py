@@ -959,15 +959,24 @@ class Emitter:
 	def _register_access(self, struct: ResolvedStruct, info: object,
 			word: str) -> list[str]:
 		"""Read, write, and the operations that are neither."""
+		# The bus moves one volatile word; the block's `endian` says how its
+		# bytes become the register's value (C's `_byte_order`, 26.1257).
+		from situc.codegen.c.mmio import byte_order
+		order = byte_order(struct, info)  # type: ignore[arg-type]
+		def ordered(value: str) -> str:
+			return value if order is None else order.format(value)
 		lines = [
 			"\t[[nodiscard]] word read() const noexcept",
 			"\t{",
-			"\t\treturn word(*at());",
+			*(["\t\treturn word(*at());"] if order is None else [
+			   f"\t\tconst {word} raw = *at();",
+			   "",
+			   f"\t\treturn word({ordered('raw')});"]),
 			"\t}",
 			"",
 			"\tvoid write(word value) const noexcept",
 			"\t{",
-			"\t\t*at() = value.raw();",
+			f"\t\t*at() = {ordered('value.raw()')};",
 			"\t}",
 		]
 
@@ -989,7 +998,7 @@ class Emitter:
 					"\t * the value written is not a value the field then holds. */",
 					f"\tvoid trigger_{name}() const noexcept",
 					"\t{",
-					f"\t\t*at() = static_cast<{word}>({mask:#x}u << {shift}u);",
+					f"\t\t*at() = {ordered(f'static_cast<{word}>({mask:#x}u << {shift}u)')};",
 					"\t}",
 				])
 			elif mode is ast.AccessMode.W1C:
@@ -1001,7 +1010,7 @@ class Emitter:
 					"\t * alone. */",
 					f"\tvoid clear_{name}() const noexcept",
 					"\t{",
-					f"\t\t*at() = static_cast<{word}>({mask:#x}u << {shift}u);",
+					f"\t\t*at() = {ordered(f'static_cast<{word}>({mask:#x}u << {shift}u)')};",
 					"\t}",
 				])
 		return lines
