@@ -898,7 +898,9 @@ state: it is derived from `tag_decode`. A part that takes a run of the
 tag's bits -- the tag whole, `tag >> 3`, `tag & 0x7` -- is handed to the
 writer and placed back; any other part is recomputed as the reader
 computes it, and the writer refuses a part that does not fit its bits.
-Every walked region gets one, writing one item into a caller's buffer:
+Every walked region whose tag bits are each read by exactly one part
+gets one -- a bit nobody reads would be the writer's to choose, which the
+schema does not state -- writing one item into a caller's buffer:
 
 ```c
 /* field 1, wire type 0, the varint 150: writes 08 96 01 */

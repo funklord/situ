@@ -533,10 +533,20 @@ def test_a_decode_that_does_not_invert_gets_no_writer(decode: str,
 	assert "No `situ_s_items_write`: " in header
 
 
-def test_bits_no_part_reads_are_written_zero() -> None:
-	"""`a = tag >> 4, b = tag & 0x3` leaves bits 2 and 3 to nobody."""
+def test_bits_no_part_reads_get_no_writer() -> None:
+	"""`a = tag >> 4, b = tag & 0x3` leaves bits 2 and 3 to nobody.
+
+	A reader ignores them, so every value there reads back the same, and
+	a writer would have to choose one -- the one place writing needs more
+	than `tag_decode` states. Zero was chosen until 2026-12-05; nothing in
+	the schema said so, so the writer is refused instead. Covering them
+	with a part makes it whole again."""
 	placement, grammar = _grammar("a = tag >> 4, b = tag & 0x3")
+	refused = writer_refusal(placement, grammar, None)
+	assert refused is not None and "bit 2 of the tag is read by no part" \
+		in refused
+	placement, grammar = _grammar("a = tag >> 4, b = tag & 0xF")
 	assert writer_refusal(placement, grammar, None) is None
 	found, _ = components(grammar, 8)
 	assert [(one.name, one.shift, one.bits) for one in found] \
-		== [("a", 4, None), ("b", 0, 2)]
+		== [("a", 4, None), ("b", 0, 4)]

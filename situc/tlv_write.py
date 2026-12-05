@@ -11,8 +11,10 @@ tag's bits: the tag whole, `tag >> k`, `tag & m`, or `(tag >> k) & m`,
 with `m` one less than a power of two. The writer is handed each
 component and places it back; a part that is not a component -- CoAP's
 `escape`, a sum over both nibbles -- is DERIVED, never handed over, and
-recomputed from the written tag as the reader computes it. Bits no
-component reads are written zero.
+recomputed from the written tag as the reader computes it. Every bit of
+the tag must be read by exactly one component: a bit no part reads is one
+a reader ignores and a writer would have to choose, which the schema does
+not state, so it refuses the writer too.
 
 Two components claiming one bit cannot both be honoured, and a region with
 no component has nothing to write a tag from, so both refuse the writer
@@ -122,6 +124,17 @@ def components(grammar: TlvGrammar,
 			return (), (f"`{one.name}` reads bits another part reads, so "
 			            "no single tag gives both their values")
 		taken |= run
+	# Writing needs more than reading here, and the schema does not say it:
+	# a reader ignores bits no part takes, so every value there reads back
+	# the same, and a writer would have to choose one. Zero was chosen
+	# until the holder asked whether reading is not a subset of writing
+	# (2026-12-05) -- it is, by exactly this choice, so it is refused
+	# rather than made by the compiler.
+	free = ((1 << width) - 1) & ~taken
+	if free:
+		low = (free & -free).bit_length() - 1
+		return (), (f"bit {low} of the tag is read by no part, so which "
+		            "value a writer puts there is not stated")
 	return tuple(found), None
 
 

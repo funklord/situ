@@ -10203,8 +10203,8 @@ whose expression takes a contiguous run of the tag's bits -- the tag
 whole, `tag >> k`, `tag & m`, `(tag >> k) & m` with `m` a low mask -- is
 handed to the writer and placed back; any other part (CoAP's `escape`) is
 derived: never handed, recomputed from the written tag as the reader
-computes it. Bits no part reads are written zero. Two parts reading one
-bit, or no part reading a run, get no writer and a comment saying why,
+computes it. Two parts reading one bit, no part reading a run, or a bit
+no part reads at all get no writer and a comment saying why,
 and so does a region whose byte order the message states (an
 `endian_marker`): a writer is handed no message to read it from. In the
 corpus that is `edges.marked_tag` and `edges.marked_prefix`; every other
@@ -10227,6 +10227,36 @@ of the same bits that can disagree with the first; it stays available
 for a format whose decode does not invert. And a writer taking the
 identity rather than the parts, which would need the encoder to choose
 the other parts -- protobuf's wire type is the caller's choice.
+
+**Is reading not a subset of writing?** (holder, 2026-12-05: why is
+`tag_decode` not derived from a `tag_encode`, when writing usually needs
+more directives than reading?) In general yes, and the difference is
+exactly the choices a reader never has to make: which of several
+encodings that read the same to write. For a tag those are three, and
+situ answers each from the schema or refuses, never by inventing:
+
+- **Bits no part reads.** A reader ignores them, so every value there
+  reads back the same and a writer would have to pick one. The first
+  version wrote zero; nothing in the schema said zero, so such a region
+  now gets no writer (`bit N of the tag is read by no part`). Only
+  `edges.marked_tag` has any, and it had none for its byte order already.
+  A format that needs them states them, with a part covering them.
+- **A tag varint's length.** protobuf reads a non-minimal tag; every
+  writer writes the minimal one, as the builders write every varint, and
+  `tlv-non-minimal-tag` already reports that the reading side accepts
+  more than one encoding.
+- **CoAP's extended lengths.** `escape` is derived, and the schema sizes
+  only `escape = 0`: the reader refuses 13 and 14, so the writer cannot
+  produce them either. Describing them is a reading feature first.
+
+Encode-first would not carry less. `tag = field << 3 | wire` does not say
+that `wire` is three bits, which the reader needs and the mask states, so
+it would need the widths declared beside it -- at which point both
+directions follow from the declared fields, not from either expression.
+Where every bit is read by exactly one part, `tag_decode` is that
+declaration: a bijection between the tag and its parts, so nothing about
+writing is left unstated. Where it is not, the writer is refused and the
+gap is named.
 
 `test_a_tlv_item_writes_back` writes, for every corpus region and every
 rule of its dispatch, an item in C and reads it back with the region's
