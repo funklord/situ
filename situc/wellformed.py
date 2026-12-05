@@ -690,6 +690,48 @@ def check_tlv_grammar(schema: ast.Schema) -> None:
 			if isinstance(member, ast.Tlv):
 				_check_one_tlv(member, varints)
 				_check_no_shared_number(member, shared)
+		_check_nothing_after_a_region(struct)
+
+
+def _in_order(members: tuple[ast.Member, ...]) -> list[ast.Member]:
+	"""The struct's members in byte order: nested blocks opened, a
+	variant's arms not -- an arm is one of several things at one place."""
+	found: list[ast.Member] = []
+	for member in members:
+		found.append(member)
+		if not isinstance(member, ast.Variant):
+			found.extend(_in_order(nested(member)))
+	return found
+
+
+def _check_nothing_after_a_region(struct: ast.StructDecl) -> None:
+	"""A `tlv` region reaches the end of its frame, so nothing follows it.
+
+	Its items are whatever the message holds and nothing states how many,
+	so every backend's offset chain counted it as no bytes at all: a
+	`payload` after `opts` was placed one byte in, on top of the items,
+	and accepted (found 2026-12-05 measuring CoAP's payload marker). A
+	region that is the struct's last member, or the whole of an arm a
+	sized variant bounds, is the shape every reader measures.
+	"""
+	members = _in_order(struct.members)
+	for index, member in enumerate(members):
+		if not isinstance(member, ast.Tlv):
+			continue
+		after = next((one for one in members[index + 1:]
+		              if not getattr(one, "parameter", False)), None)
+		if after is None:
+			continue
+		raise error(
+			f"`{getattr(after, 'name', 'a member')}` follows the `tlv` region "
+			f"`{member.name}`, which reaches the end of the frame",
+			after.span,
+			label = "has no offset a reader can compute",
+			notes = ["nothing states how many items the region holds, so "
+			         "nothing says where it ends",
+			         "make the region the struct's last member, or put it in "
+			         "a struct of its own and size that"],
+		)
 
 
 def _check_no_shared_number(region: ast.Tlv, shared: set[str]) -> None:

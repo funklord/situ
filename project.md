@@ -733,8 +733,8 @@ both walkers and the dissector. What a user cannot yet do is listed under
   (26.1142).
 - Schema-driven storage for fuzznet (derived rows, 0070's storage notes)
   is fuzznet's to ask for; told via its inbox.
-- **The order of register accesses: openmlx4's proposal, the holder's
-  to decide** (inbox 20261205T1938Z, 2026-12-05). Every byte format
+- **The order of register accesses: decided, to build after CoAP**
+  (openmlx4, inbox 20261205T1938Z; decided 2026-12-06). Every byte format
   openmlx4 reads is described; what no schema states is the order of
   the register accesses its tool makes to the card, which is what keeps
   a card from being bricked: take SEMAP63, write the gateway address and
@@ -750,9 +750,11 @@ both walkers and the dissector. What a user cannot yet do is listed under
   shape of, pumped by register accesses rather than a socket; (1)
   checks against (2). Section 15 describes registers and not the
   accesses between them, and `relation`'s `timeout_ms`/`retries` time
-  messages on a byte transport, not a bit polled. Not started.
-- **CoAP as RFC 7252 sends it: two reading gaps, for the holder to rank**
-  (found 2026-12-05 while answering 26.1255's encode question).
+  messages on a byte transport, not a bit polled. Not a holder's
+  question -- it serves the aims and a consumer asked; (2) then (1).
+- **CoAP as RFC 7252 sends it: two reading gaps, decided and in
+  progress** (found 2026-12-05; decided 2026-12-06, being large is not a
+  reason to park: (a) first, 26.1260 its first step).
   `example/coap` refuses (a) the payload marker, `0xFF` where an option
   would start, after which the rest of the message is the payload -- so
   no CoAP message with a payload reads, which is most responses -- and
@@ -10182,6 +10184,18 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1260 Nothing may follow a `tlv` region that reaches the frame's end
+
+A `tlv` region's items are whatever the message holds, so its extent is
+unbounded -- and every backend's offset chain counted it as no bytes.
+`u8 payload[remaining]` after `opts` was placed one byte in, on top of
+the items, and the schema was accepted. No schema in the corpus,
+openmlx4 or fuzznet has the shape; it was found measuring what CoAP's
+payload marker would need. Such a member is refused now, naming the
+region; a region that is its struct's last member, or the whole of an
+arm a sized variant bounds, is what every reader measures. A region that
+states where it ends (`end`, next) is the way to put something after it.
 
 ### 26.1259 A register is drawn as its datasheet draws it
 

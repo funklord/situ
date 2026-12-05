@@ -550,3 +550,21 @@ def test_bits_no_part_reads_get_no_writer() -> None:
 	found, _ = components(grammar, 8)
 	assert [(one.name, one.shift, one.bits) for one in found] \
 		== [("a", 4, None), ("b", 0, 4)]
+
+
+def test_nothing_follows_a_region_that_reaches_the_frame_end(
+		tmp_path: Path) -> None:
+	"""`payload` after `opts` was placed one byte in, on top of the items:
+	the region counted as no bytes in every backend's offset chain, and the
+	schema was accepted (26.1260)."""
+	from situc.cli import analyse
+	from situc.diagnostics import SituError
+	path = tmp_path / "after.situ"
+	path.write_text("endian big;\nstruct m {\n\tu8 kind;\n"
+	                "\ttlv opts ( tag_type = u8, length_type = u8,"
+	                " unknown = skip );\n\tu8 payload[remaining];\n}\n",
+	                encoding="ascii")
+	with pytest.raises(SituError) as refused:
+		analyse(path)
+	assert "`payload` follows the `tlv` region `opts`" \
+		in refused.value.diagnostic.message
