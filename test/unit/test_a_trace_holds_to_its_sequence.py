@@ -8,6 +8,7 @@ driver could produce, and the answer `situc verify --trace` must give.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -115,14 +116,24 @@ def test_a_forgotten_release_is_reported() -> None:
 	                    "unlock semap"]
 
 
-def test_a_sequence_names_registers_and_their_fields() -> None:
-	for wrong, said in (
-			("write  gw_cmd [busy = 1, read_op = 1];",
-			 "write  gw_cmd [bussy = 1];"),
-			("poll   gw_cmd [busy = 0] max 3;", "poll   gw_cmd [busy = 0];"),
-			("read   gw_data;", "read   nothing;")):
-		with pytest.raises(SituError):
-			wellformed.check(parse_text(SCHEMA.replace(wrong, said)))
+@pytest.mark.parametrize("wrong, said, why", [
+	("write  gw_cmd [busy = 1, read_op = 1];", "write  gw_cmd [bussy = 1];",
+	 "has no field `bussy`"),
+	("poll   gw_cmd [busy = 0] max 3;", "poll   gw_cmd [busy = 0];",
+	 "how many reads it allows"),
+	("read   gw_data;", "read   nothing;", "`nothing` is not a register"),
+	# A value the one-bit field cannot hold: the poll never ends.
+	("poll   gw_cmd [busy = 0] max 3;", "poll   gw_cmd [busy = 2] max 3;",
+	 "cannot hold 2"),
+	# `data` is read-only: a write does not reach it.
+	("write  gw_addr;", "write  gw_data [data = 1];", "a write does not reach"),
+	# `status` has no test-and-set field: reading 0 takes nothing.
+	("lock   semap max 5;", "lock   status max 5;", "is not a semaphore"),
+])
+def test_a_step_the_hardware_cannot_take_is_refused(wrong: str, said: str,
+		why: str) -> None:
+	with pytest.raises(SituError, match=re.escape(why)):
+		wellformed.check(parse_text(SCHEMA.replace(wrong, said)))
 
 
 def test_the_command_line(tmp_path: Path) -> None:

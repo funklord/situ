@@ -10230,6 +10230,15 @@ with its register's address and what the access does; a sequence in a
 `namespace` names that namespace's registers. Found by asking every
 command rather than the one the change was for.
 
+And a step the hardware cannot take is refused when the schema is
+read, not left for a trace to never match: a value its field cannot
+hold (`busy = 2` on one bit: the poll never ends), a write to a field a
+write does not reach (`ro`, `rc`, `rs`), a poll of one a read does not
+return (`wo`), a register offering no access of the step's kind, and a
+`lock` on a register with no test-and-set field -- reading 0 from a
+plain register takes nothing, so the "lock" would protect nothing.
+Removing the two checks failed the three cases that ask them.
+
 Not done: time. A bound is in accesses; whether a trace carries
 timestamps, for the semaphore's ~5 s and RDSR's 1.5 s, is openmlx4's
 answer to give (asked, 20261206T0039Z). Nor does situ generate the

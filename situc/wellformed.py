@@ -1125,12 +1125,15 @@ def check_sequences(schema: ast.Schema) -> None:
 					label = "a sequence accesses registers",
 					notes = ["a `sequence` orders accesses to the `register`s "
 					         "of a `target mmio` schema"])
-			names = {getattr(member, "name", None) for member in held.members}
-			for field, _ in step.fields:
-				if field not in names:
+			fields = {member.name: member for member in held.members
+			          if isinstance(member, ast.Field)}
+			for field, value in step.fields:
+				if field not in fields:
 					raise error(
 						f"`{step.register}` has no field `{field}`", step.span,
 						label = "not a field of this register")
+				_check_step_field(step, fields[field], value)
+			_check_step_access(step, list(fields.values()))
 			if step.action == "poll" and (not step.fields
 			                              or step.bound is None):
 				raise error(
@@ -1152,6 +1155,64 @@ def check_sequences(schema: ast.Schema) -> None:
 				raise error(
 					f"`{step.action}` is one access and takes no bound",
 					step.span, label = "`max` is for `poll` and `lock`")
+
+
+def _field_mode(member: ast.Field) -> ast.AccessMode:
+	return next((ACCESS_MODES[attr.name] for attr in member.attrs
+	             if attr.name in ACCESS_MODES), ast.AccessMode.RW)
+
+
+def _check_step_field(step: ast.SequenceStep, member: ast.Field,
+		value: int) -> None:
+	"""A step's `[field = value]` is one the hardware can do: a value the
+	field can hold, written to a field a write reaches, waited for in a
+	field a read returns. Each of the others is a step no trace can take."""
+	mode = _field_mode(member)
+	scalar = member.type_ref.scalar
+	if scalar is not None and not 0 <= value < (1 << scalar.bits):
+		raise error(
+			f"`{member.name}` is {scalar.bits} bit(s) and cannot hold {value}",
+			step.span, label = "a value the field cannot hold")
+	if step.action == "write" and not mode.writable:
+		raise error(
+			f"`{step.register}.{member.name}` is `{mode.value}`: a write "
+			"does not reach it", step.span,
+			label = "a step no trace can take")
+	if step.action == "poll" and not mode.readable:
+		raise error(
+			f"`{step.register}.{member.name}` is `{mode.value}`: a read "
+			"does not return it", step.span,
+			label = "a poll that can never end")
+
+
+def _sets_on_read(member: ast.Field) -> bool:
+	"""`[rs]`, or `[rw, on_read = set]`: a read that takes a semaphore."""
+	if _field_mode(member) is ast.AccessMode.RS:
+		return True
+	clause = _side_effect_attr(member, "on_read")
+	return (clause is not None and isinstance(clause.value, ast.NameRef)
+	        and clause.value.name == "set")
+
+
+def _check_step_access(step: ast.SequenceStep,
+		fields: list[ast.Field]) -> None:
+	"""The register offers the access the step makes."""
+	reads  = step.action in ("lock", "read", "poll")
+	offers = any(_field_mode(member).readable if reads
+	             else _field_mode(member).writable for member in fields)
+	if not offers:
+		raise error(
+			f"`{step.register}` has no field a "
+			f"{'read' if reads else 'write'} reaches", step.span,
+			label = f"`{step.action}` {'reads' if reads else 'writes'} it")
+	if step.action == "lock" and not any(_sets_on_read(member)
+	                                     for member in fields):
+		raise error(
+			f"`{step.register}` is not a semaphore", step.span,
+			label = "`lock` reads until 0",
+			notes = ["a read takes the lock only where it sets the field: "
+			         "`[rw, on_read = set]` (26.1258); on a plain register "
+			         "reading 0 takes nothing"])
 
 
 def check_known_names(schema: ast.Schema) -> None:
