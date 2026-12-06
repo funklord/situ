@@ -23,11 +23,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from situc import ast
-from situc.layout import Placement
+from situc.layout import Placement, reserved_policy
 from situc.resolve import ResolvedStruct
 
 __all__ = ["Action", "RegisterCheck", "action", "note", "reads_freely",
-           "register_checks", "update"]
+           "register_checks", "reserved_masks", "update"]
 
 #: Modes whose write acts on a 1, and on a 0: the value that leaves each
 #: alone is the other one.
@@ -84,11 +84,10 @@ def action(struct: ResolvedStruct, target: str, acts_on_one: bool,
 			continue
 		mode = placement.access_mode
 		if placement.kind == "reserved":
-			policies = {attr.name for attr in placement.attrs}
-			if "preserve" in policies:
+			if any(attr.name == "preserve" for attr in placement.attrs):
 				keep |= bits
 				wanted.append(placement.path)
-			elif "must_be_one" in policies:
+			elif reserved_policy(placement) == "must_be_one":
 				ones |= bits			# written as the datasheet says (26.1278)
 			continue
 		if mode is None:
@@ -140,6 +139,23 @@ def unchanged(struct: ResolvedStruct) -> tuple[int, int]:
 	return held.keep, held.ones
 
 
+def reserved_masks(struct: ResolvedStruct) -> tuple[int, int]:
+	"""(held, ones): the bits a register's reserved runs hold at a policy,
+	and which of them must be ones. A word is valid where `word & held`
+	is `ones` (26.1280); (0, 0) where no run has a policy to hold."""
+	held = ones = 0
+	for entry in struct.entries:
+		placement = entry.placement
+		policy = reserved_policy(placement)
+		if policy is None or placement.offset_bits is None:
+			continue
+		bits = _bits(placement)
+		held |= bits
+		if policy == "must_be_one":
+			ones |= bits
+	return held, ones
+
+
 def _mode_of(struct: ResolvedStruct, path: str) -> ast.AccessMode | None:
 	for entry in struct.entries:
 		if entry.placement.path == path:
@@ -177,7 +193,9 @@ class RegisterCheck:
 	set or trigger leaves `expected` on the bus, and `supplied` in a word
 	the caller hands it (Python's). `update`: from a register reading all
 	ones, assigning the field 0 leaves `expected` on the bus, and
-	`unchanged()` then the assignment leaves `supplied` in a word."""
+	`unchanged()` then the assignment leaves `supplied` in a word.
+	`validate`, once per register: the word `expected` passes and each
+	of `refused` is refused."""
 
 	kind: str
 	field: str
@@ -191,6 +209,9 @@ class RegisterCheck:
 	supplied: int
 	readable: bool
 	enum: bool
+	#: `validate`'s: words it must refuse, one per reserved run with a
+	#: policy, that run's lowest bit flipped.
+	refused: tuple[int, ...] = ()
 
 
 #: Register widths a word type exists for, in every backend.
@@ -205,6 +226,18 @@ def register_checks(struct: ResolvedStruct,
 		return []
 	full  = (1 << info.access_width) - 1
 	found = []
+	held, ones = reserved_masks(struct)
+	if held:
+		# `validate` (26.1280): a word at the policy passes, and each run
+		# with its lowest bit flipped -- a must-be-zero set, a must-be-one
+		# clear -- is refused, so a validate that skips a run fails.
+		refused = tuple(ones ^ (1 << entry.placement.offset_bits)
+		                for entry in struct.entries
+		                if reserved_policy(entry.placement) is not None
+		                and entry.placement.offset_bits is not None)
+		found.append(RegisterCheck(
+			"validate", "", struct.name, "validate", held, 0, full, 0,
+			ones, 0, True, False, refused))
 	for entry in struct.entries:
 		placement = entry.placement
 		mode = placement.access_mode

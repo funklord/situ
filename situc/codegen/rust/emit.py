@@ -5234,6 +5234,24 @@ class Emitter:
 			"		Self { base }",
 			"	}",
 			"",
+		])
+		held, ones = register_action.reserved_masks(struct)
+		if held:
+			# On the register, not the word, where a field could be named
+			# `validate` (26.1280).
+			lines.extend([
+				"	/// Whether `word` holds the reserved bits at their policy:",
+				f"	/// {held & ~ones:#x} zero, {ones:#x} one.",
+				f"	pub const fn validate(word: {name}Word) -> Result<()> {{",
+				f"		if word.0 & {held:#x} == {ones:#x} {{",
+				"			Ok(())",
+				"		} else {",
+				"			Err(Error::Constraint)",
+				"		}",
+				"	}",
+				"",
+			])
+		lines.extend([
 			f"	pub fn read(&self) -> {name}Word {{",
 			"		// SAFETY: the pointer came from `new`, whose contract is that",
 			"		// it addresses this block.",

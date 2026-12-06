@@ -38,7 +38,9 @@ RUSTC = shutil.which("rustc")
 #: with an enable, a write-one-to-clear flag and preserved bits. `near`'s
 #: actions keep 0xfffffff9 -- the enable and the reserved bits -- which is
 #: what the broken runs set to nothing. `near.en`'s update keeps
-#: 0xfffffff8, which the broken update widens to every bit.
+#: 0xfffffff8, which the broken update widens to every bit. `mid`'s
+#: reserved runs hold 0xfffffffe at 0x6; the broken validate holds only
+#: the must-be-one bits, and lets a must-be-zero bit through (26.1280).
 SCHEMA = """target mmio;
 endian little;
 bit_order lsb_first;
@@ -49,6 +51,13 @@ register near @ 0x10 {
 	bit err  [w1c];
 	bit arm  [w0c];
 	reserved u29 [preserve];
+}
+
+register mid @ 0x20 {
+	width = 32; access_width = 32;
+	bit en   [rw];
+	reserved u2  [must_be_one];
+	reserved u29 [must_be_zero];
 }
 
 register far @ 0x40001004 {
@@ -66,28 +75,33 @@ def _built() -> tuple[ast.Schema, ResolvedSchema]:
 
 
 def _break(text: str, broken: str, action: tuple[str, str],
-		update: tuple[str, str]) -> str:
-	"""`text` with its first clear made to drop what it keeps, or its
-	update made the read-modify-write that writes pending flags back."""
+		update: tuple[str, str], validate: tuple[str, str]) -> str:
+	"""`text` with its first clear made to drop what it keeps, its
+	update made the read-modify-write that writes pending flags back, or
+	its validate made to hold no bit."""
 	if not broken:
 		return text
-	old, new = action if broken == "action" else update
+	old, new = {"action": action, "update": update,
+	            "validate": validate}[broken]
 	assert old in text, old
 	return text.replace(old, new, 1)
 
 
-def _failed(broken: str, action: str, update: str) -> str:
+def _failed(broken: str, action: str, update: str, validate: str) -> str:
 	"""The check the broken run must name."""
+	if broken == "validate":
+		return f"{validate}_validate_holds_the_reserved_bits"
 	return f"{action if broken == 'action' else update}_leaves_the_others"
 
 
 @pytest.mark.skipif(CXX is None, reason="no C++ compiler")
-@pytest.mark.parametrize("broken", ["", "action", "update"])
+@pytest.mark.parametrize("broken", ["", "action", "update", "validate"])
 def test_cpp(broken: str, tmp_path: Path) -> None:
 	schema, resolved = _built()
 	header = generate_cpp(schema, resolved, "reg").header
 	header = _break(header, broken, ("& 0xfffffff9u)", "& 0x0u)"),
-	                ("& 0xfffffff8u) | 0x4u)", "& 0xffffffffu) | 0x4u)"))
+	                ("& 0xfffffff8u) | 0x4u)", "& 0xffffffffu) | 0x4u)"),
+	                ("(w.raw() & 0xfffffffeu)", "(w.raw() & 0x6u)"))
 	(tmp_path / "reg.hpp").write_text(header, encoding="ascii")
 	(tmp_path / "reg_checks.cpp").write_text(
 		cpp_checks.generate(schema, resolved, "reg"), encoding="ascii")
@@ -100,20 +114,22 @@ def test_cpp(broken: str, tmp_path: Path) -> None:
 	ran = subprocess.run([str(tmp_path / "run")], capture_output=True,
 	                     text=True, timeout=60)
 	if broken:
-		failed = "near.err" if broken == "action" else "near.en"
+		failed = {"action": "near.err", "update": "near.en",
+		          "validate": "mid"}[broken]
 		assert ran.returncode != 0 and failed in ran.stdout, ran.stdout
 	else:
 		assert ran.returncode == 0, ran.stdout
-		assert "0 of 7 check(s) failed" in ran.stdout
+		assert "0 of 10 check(s) failed" in ran.stdout
 
 
 @pytest.mark.skipif(RUSTC is None, reason="no rustc")
-@pytest.mark.parametrize("broken", ["", "action", "update"])
+@pytest.mark.parametrize("broken", ["", "action", "update", "validate"])
 def test_rust(broken: str, tmp_path: Path) -> None:
 	schema, resolved = _built()
 	module = generate_rs(schema, resolved, "reg").module
 	module = _break(module, broken, ("& 0xfffffff9)", "& 0x0)"),
-	                ("& 0xfffffff8) | 0x4)", "& 0xffffffff) | 0x4)"))
+	                ("& 0xfffffff8) | 0x4)", "& 0xffffffff) | 0x4)"),
+	                ("word.0 & 0xfffffffe", "word.0 & 0x6"))
 	(tmp_path / "reg.rs").write_text(module, encoding="ascii")
 	(tmp_path / "situ_rt.rs").write_text(
 		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
@@ -129,21 +145,22 @@ def test_rust(broken: str, tmp_path: Path) -> None:
 	                     text=True, timeout=60)
 	if broken:
 		assert ran.returncode != 0
-		assert _failed(broken, "near_err_clear", "near_en_update") \
+		assert _failed(broken, "near_err_clear", "near_en_update", "mid") \
 			in ran.stdout, ran.stdout
 	else:
 		assert ran.returncode == 0, ran.stdout
-		assert "7 passed" in ran.stdout
+		assert "10 passed" in ran.stdout
 
 
-@pytest.mark.parametrize("broken", ["", "action", "update"])
+@pytest.mark.parametrize("broken", ["", "action", "update", "validate"])
 def test_python(broken: str, tmp_path: Path) -> None:
 	schema, resolved = _built()
 	emitted = generate_py(schema, resolved, "reg")
 	module = str(getattr(emitted, "module", emitted))
 	module = _break(module, broken, ("& 0xfffffff9)", "& 0x0)"),
 	                ("(self.raw & 0xfffffff9) | 0x4)",
-	                 "(self.raw & 0xffffffff) | 0x4)"))
+	                 "(self.raw & 0xffffffff) | 0x4)"),
+	                ("word.raw & 0xfffffffe", "word.raw & 0x6"))
 	(tmp_path / "reg.py").write_text(module, encoding="ascii")
 	(tmp_path / "reg_checks.py").write_text(
 		py_checks.generate(schema, resolved, "reg"), encoding="ascii")
@@ -155,8 +172,8 @@ def test_python(broken: str, tmp_path: Path) -> None:
 		cwd=tmp_path, capture_output=True, text=True, timeout=120)
 	if broken:
 		assert ran.returncode != 0
-		assert _failed(broken, "near_err_clear", "near_en_update") \
-			in ran.stderr, ran.stderr
+		assert _failed(broken, "near_err_clear", "near_en_update",
+		               "test_mid") in ran.stderr, ran.stderr
 	else:
 		assert ran.returncode == 0, ran.stderr
-		assert "Ran 7 tests" in ran.stderr
+		assert "Ran 10 tests" in ran.stderr

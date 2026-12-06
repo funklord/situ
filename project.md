@@ -10215,6 +10215,33 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1280 A register word is validated against its reserved bits
+
+Section 8.8 says a `[must_be_zero]` or `[must_be_one]` run is validated,
+open question 5 says a register's reserved run "is checked by the
+generated validator", and README said the same. For a message it is;
+for a register no backend generated anything -- a reserved run got a
+comment saying it had no accessor. A driver reading a register from a
+bus with no device on it, all ones, had nothing to refuse the word
+with. Found asking what 26.1278 and 26.1279 asked: what else reads or
+writes a reserved run.
+
+Each register with a run that has a policy gets `validate`: C's
+`PREFIX_REG_validate(word)` and C++'s static `validate(word)` return the
+constraint error where the masked word is not the policy's ones, Rust's
+associated `validate(word) -> Result<()>` gives `Error::Constraint`,
+and Python's static `validate(word)` raises `ConstraintError`. It sits
+on the register rather than the word, where a field named `validate`
+would collide; a register whose runs all `[preserve]` -- every SVD
+import -- or that has none gets nothing. `layout.reserved_policy` is
+the one predicate the reset check, the actions and this ask.
+
+`gen-checks` checks it in all four languages: the word at the policy
+passes, and a word per run, that run's lowest bit flipped, is refused
+-- one flipped bit alone passed a validate that skipped the must-be-zero
+run, which the first version of the check did. Each language's suite
+fails when validate holds only the must-be-one bits.
+
 ### 26.1279 A reset value holds the reserved bits to their policy
 
 `reset = N` (26.1268) and a reserved run's policy are two statements

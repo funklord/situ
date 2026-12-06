@@ -1519,6 +1519,20 @@ class Emitter:
 		if info.reset is not None:
 			# What the register holds after reset (26.1268).
 			lines.append(f"\tRESET = {info.reset:#x}")
+		held, ones = register_action.reserved_masks(struct)
+		if held:
+			# On the register, not the word, where a field could be named
+			# `validate` (26.1280).
+			lines.extend([
+				"",
+				"\t@staticmethod",
+				f"\tdef validate(word: \"{py_name(struct.name)}.word\") -> None:",
+				'\t\t"""Raise ConstraintError unless `word` holds the reserved',
+				f"\t\tbits at their policy: {held & ~ones:#x} zero, {ones:#x} one.\"\"\"",
+				f"\t\tif word.raw & {held:#x} != {ones:#x}:",
+				f"\t\t\traise ConstraintError(\"{struct.name}: a reserved bit "
+				"is not at its policy\")",
+			])
 
 		lines.extend([
 			"",

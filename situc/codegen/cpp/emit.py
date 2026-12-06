@@ -945,6 +945,21 @@ class Emitter:
 			"\t\t: block_(block) {}",
 			"",
 		])
+		held, ones = register_action.reserved_masks(struct)
+		if held:
+			# On the register, not the word, where a field could be named
+			# `validate` (26.1280).
+			lines.extend([
+				"\t/* Whether `w` holds the reserved bits at their policy:",
+				f"\t * {held & ~ones:#x} zero, {ones:#x} one. */",
+				"\t[[nodiscard]] static constexpr ::situ::rt::err "
+				"validate(word w) noexcept",
+				"\t{",
+				f"\t\treturn (w.raw() & {held:#x}u) == {ones:#x}u",
+				"\t\t       ? ::situ::rt::err::ok : ::situ::rt::err::constraint;",
+				"\t}",
+				"",
+			])
 		lines.extend(self._register_access(struct, info, word))
 		lines.extend([
 			"",

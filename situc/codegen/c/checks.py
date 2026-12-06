@@ -3191,6 +3191,17 @@ def _register_bit_operations(suite: Suite, struct: ResolvedStruct, prefix: str,
 
 	# `update_x` (26.1271), held to the same derivation (26.1277).
 	for check in register_action.register_checks(struct):
+		if check.kind == "validate":
+			check_validate = ident(prefix, name, "validate")
+			suite.add(
+				f"check_{c_name(name)}_validate_holds_the_reserved_bits",
+				[f"\tsitu_check_eq({check_validate}(({word})0x{check.expected:X}u), "
+				 "SITU_OK);",
+				 *(f"\tsitu_check_eq({check_validate}(({word})0x{one:X}u), "
+				   "SITU_ERR_CONSTRAINT);" for one in check.refused)],
+				[f"/* {name}: a word with the reserved bits at their policy",
+				 " * validates, and one with a reserved bit flipped does not. */"])
+			continue
 		if check.kind != "update":
 			continue
 		local = c_name(check.path[len(name) + 1:])

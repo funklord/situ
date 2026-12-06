@@ -1468,6 +1468,20 @@ def _register_checks(basename: str, struct: ResolvedStruct,
 	for check in register_action.register_checks(struct, frozenset(enums)):
 		field = py_name(check.field)
 		test  = f"test_{py_name(struct.name)}_{field}"
+		if check.kind == "validate":
+			lines += [
+				f"\tdef test_{py_name(struct.name)}_validate_holds_the_reserved_bits"
+				"(self) -> None:",
+				f'\t\t"""`{struct.name}`: a word with the reserved bits at their',
+				"\t\tpolicy validates, and one with a reserved bit flipped",
+				'\t\tdoes not."""',
+				f"\t\t{cls}.validate({cls}.word({check.expected:#x}))",
+				*(line for one in check.refused for line in (
+					"\t\twith self.assertRaises(situ_runtime.ConstraintError):",
+					f"\t\t\t{cls}.validate({cls}.word({one:#x}))")),
+				"",
+			]
+			continue
 		if check.kind == "compose":
 			placed = check.mask << check.shift
 			lines += [

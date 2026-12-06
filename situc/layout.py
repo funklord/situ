@@ -211,6 +211,19 @@ class Arm:
 	opaque: bool		= False
 
 
+def reserved_policy(held: Placement) -> str | None:
+	"""What a reserved run must hold: "must_be_zero" -- section 8.8's
+	default where nothing is said -- or "must_be_one"; None for a run that
+	holds anything (`[preserve]`, `[unknown]`) and for a placement that
+	is not a reserved run."""
+	if held.kind != "reserved":
+		return None
+	policies = {attr.name for attr in held.attrs}
+	if policies & {"preserve", "unknown"}:
+		return None
+	return "must_be_one" if "must_be_one" in policies else "must_be_zero"
+
+
 def _reset_meets_reserved(decl: ast.StructDecl, reset: int,
 		layout: StructLayout) -> None:
 	"""A register's `reset = N` holds its reserved runs at what they must
@@ -220,18 +233,15 @@ def _reset_meets_reserved(decl: ast.StructDecl, reset: int,
 	or a driver checking the register after reset, believes the wrong one.
 	`import-svd` writes its gaps `[preserve]`, which hold anything."""
 	for held in layout.placements:
-		if held.kind != "reserved" or held.offset_bits is None:
+		policy = reserved_policy(held)
+		if policy is None or held.offset_bits is None:
 			continue
-		policies = {attr.name for attr in held.attrs}
-		if policies & {"preserve", "unknown"}:
-			continue
-		ones = "must_be_one" in policies
+		ones = policy == "must_be_one"
 		mask = ((1 << held.size_bits) - 1) << held.offset_bits
 		if (reset & mask) == (mask if ones else 0):
 			continue
 		low, high = held.offset_bits, held.offset_bits + held.size_bits - 1
 		bits = f"bit {low}" if low == high else f"bits {low}..{high}"
-		policy = "must_be_one" if ones else "must_be_zero"
 		raise error(
 			f"register `{decl.name}` resets to {reset:#x}, which does not "
 			f"hold its reserved {bits} at `{policy}`", held.span,

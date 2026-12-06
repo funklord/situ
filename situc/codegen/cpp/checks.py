@@ -88,6 +88,24 @@ def _register_checks(struct: ResolvedStruct) -> list[str]:
 	for check in register_action.register_checks(struct):
 		name = bare_name(check.field)
 		test = f"check_{c_name(struct.name)}_{c_name(check.field)}"
+		if check.kind == "validate":
+			lines += [
+				f"/* `{struct.name}`: a word with the reserved bits at their",
+				" * policy validates, and one with a reserved bit flipped does not. */",
+				f"static void check_{c_name(struct.name)}_validate_holds_the_reserved_bits"
+				"(void)",
+				"{",
+				f"\tif ({owner}::validate({owner}::word({check.expected:#x}u))"
+				" != ::situ::rt::err::ok",
+				*(f"\t    || {owner}::validate({owner}::word({one:#x}u))"
+				  " != ::situ::rt::err::constraint" for one in check.refused),
+				"\t) {",
+				*_fail(struct.name, "validate misjudged a reserved bit"),
+				"\t}",
+				"}",
+				"",
+			]
+			continue
 		if check.kind == "compose":
 			placed = check.mask << check.shift
 			value  = (f"static_cast<decltype({owner}::word(0u).{name}())>"

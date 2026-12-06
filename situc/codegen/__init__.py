@@ -454,8 +454,9 @@ CHECK_KINDS = (
 	"an enum rejects a value no member names",
 	"a framing reader reassembles across every boundary",
 	# A register's: C's since phase 10, the other three since 26.1276;
-	# the update's since 26.1277.
-	"a register field composes, and an action or update leaves the others",
+	# the update's since 26.1277, the validate's since 26.1280.
+	"a register field composes, an action or update leaves the others, "
+	"and a word is held to its reserved bits",
 )
 
 

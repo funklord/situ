@@ -83,6 +83,22 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 		# One underscore: an escaped field (`end_`) beside the next word
 		# is not snake case, which rustc's lint says.
 		test = re.sub("_+", "_", f"{c_name(struct.name)}_{base}_")
+		if check.kind == "validate":
+			lines += [
+				"\t#[test]",
+				f"\tfn {re.sub('_+', '_', c_name(struct.name) + '_')}"
+				"validate_holds_the_reserved_bits() {",
+				f"\t\t// `{struct.name}`: a word with the reserved bits at their",
+				"\t\t// policy validates, and one with a reserved bit flipped",
+				"\t\t// does not.",
+				f"\t\tassert!({owner}::validate({owner}Word::new("
+				f"{check.expected:#x})).is_ok());",
+				*(f"\t\tassert!({owner}::validate({owner}Word::new("
+				  f"{one:#x})).is_err());" for one in check.refused),
+				"\t}",
+				"",
+			]
+			continue
 		if check.kind == "compose":
 			placed = check.mask << check.shift
 			lines += [

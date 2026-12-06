@@ -58,6 +58,7 @@ class RegisterEmitter:
 
 		lines.extend(self._constants(struct, info))
 		lines.extend(self._word_access(struct, info))
+		lines.extend(self._validate(struct, info))
 
 		for entry in struct.entries:
 			lines.extend(self._field(struct, info, entry))
@@ -85,6 +86,28 @@ class RegisterEmitter:
 			"",
 		])
 		return lines
+
+	def _validate(self, struct: ResolvedStruct,
+			info: ast.RegisterInfo) -> list[str]:
+		"""A word held to its reserved runs' policies (26.1280), as a
+		message's `validate` holds its reserved bytes: a read that came
+		back from no device -- all ones, often -- or a composed word with
+		a must-be-zero bit set is refused before anything believes it."""
+		held, ones = register_action.reserved_masks(struct)
+		if not held:
+			return []
+		word = word_type(info.access_width)
+		return [
+			"/* Whether `word` holds the reserved bits at their policy:",
+			f" * 0x{held & ~ones:X} zero, 0x{ones:X} one. SITU_ERR_CONSTRAINT"
+			" where not. */",
+			f"static inline situ_err_t {ident(self.prefix, struct.name, 'validate')}"
+			f"({word} word)",
+			"{",
+			f"	return (word & ({word})0x{held:X}u) == ({word})0x{ones:X}u",
+			"	       ? SITU_OK : SITU_ERR_CONSTRAINT;",
+			"}",
+		]
 
 	def _word_access(self, struct: ResolvedStruct,
 			info: ast.RegisterInfo) -> list[str]:

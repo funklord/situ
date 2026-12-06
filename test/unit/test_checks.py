@@ -923,3 +923,26 @@ def test_an_update_is_checked_to_leave_a_pending_flag(tmp_path: Path) -> None:
 	                        "(word & (uint32_t)0xFFFFFFFFu)"))
 	assert broken.returncode != 0
 	assert "check_st_en_update_leaves_the_others" in broken.stdout + broken.stderr
+
+
+def test_a_register_validate_holds_each_reserved_run(tmp_path: Path) -> None:
+	"""`validate` holds a register word's reserved runs at their policy
+	(26.1280); its check refuses a word per run, so a validate that
+	skips the must-be-zero run fails it."""
+	body = """register st @ 0x10 {
+		width = 32; access_width = 32;
+		bit en  [rw];
+		reserved u2  [must_be_one];
+		reserved u29 [must_be_zero];
+	}
+	"""
+	preamble = "target mmio;\nendian little;\nbit_order lsb_first;\n"
+	ran = build(tmp_path, body, preamble=preamble)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	assert "check_st_validate_holds_the_reserved_bits" in ran.stdout + ran.stderr
+	broken = build(tmp_path, body, preamble=preamble,
+	               corrupt=("(word & (uint32_t)0xFFFFFFFEu)",
+	                        "(word & (uint32_t)0x6u)"))
+	assert broken.returncode != 0
+	assert "check_st_validate_holds_the_reserved_bits" \
+		in broken.stdout + broken.stderr
