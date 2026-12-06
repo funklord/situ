@@ -394,3 +394,38 @@ def test_a_slice_round_trips() -> None:
 	assert "read gw_data [data[24] = 1];" in again
 	assert "read gw_data [data[31:24] = 0];" in again
 	assert unparse(parse_text(again)) == again
+
+
+# -- the trace against the registers' access modes (26.1274) ----------------
+
+
+def test_a_trace_is_held_to_access_modes_without_a_sequence(
+		tmp_path: Path) -> None:
+	"""openmlx4's driver writes two HCR registers its schema calls `ro`,
+	142 times in one `config query`. The trace says so with no sequence
+	declared, once per register and direction, at the first line."""
+	plain = SCHEMA.split("sequence gateway_read")[0] + """
+register doorbell @ 0x50 {
+	width = 32; access_width = 32;
+	u32 ring [wo];
+}
+"""
+	schema   = parse_text(plain)
+	resolved = resolve(schema, solve(schema))
+	trace    = sequence.parse_trace(
+		"W 40 1\nR 40 0\nW 40 2\nR 50 0\nW 50 1\nR 999 0\n")
+	problems, elsewhere = sequence.modes(schema, resolved, trace)
+	assert problems == [
+		"line 1: write of `status`, though none of its fields takes a "
+		"write (1 more like it)",
+		"line 4: read of `doorbell`, though none of its fields returns a "
+		"read"]
+	assert elsewhere == 1
+	(tmp_path / "p.situ").write_text(plain, encoding="ascii")
+	(tmp_path / "t.trace").write_text("W 40 1\n", encoding="ascii")
+	ran = subprocess.run(
+		[sys.executable, "-m", "situc.cli", "verify",
+		 str(tmp_path / "p.situ"), "--trace", str(tmp_path / "t.trace")],
+		cwd=ROOT, capture_output=True, text=True, timeout=120)
+	assert ran.returncode == 1, ran.stderr
+	assert "none of its fields takes a write" in ran.stdout

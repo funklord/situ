@@ -37,7 +37,7 @@ from situc import ast
 from situc.resolve import ResolvedSchema
 from situc.unparse import step_to_source
 
-__all__ = ["Access", "check", "parse_trace"]
+__all__ = ["Access", "check", "modes", "parse_trace"]
 
 
 @dataclass(frozen=True)
@@ -361,3 +361,52 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 			ended = expected(live)
 			problems.append(f"the trace ends inside {ended}")
 	return problems, completed
+
+
+def modes(schema: ast.Schema, resolved: ResolvedSchema,
+		accesses: list[Access]) -> tuple[list[str], int]:
+	"""Where the trace disagrees with the registers' access modes (26.1274),
+	and how many accesses touched no register the schema places.
+
+	Independent of any `sequence`: a write to a register no field of
+	which a write reaches, or a read of one no field of which a read
+	returns. openmlx4's driver writes `hcr_out_param_h` before every HCR
+	command and its schema calls the register `ro` -- one of the two is
+	wrong, and a trace says so at the first such line. Each register and
+	direction is reported once, at its first line, with how many more."""
+	by_address: dict[int, tuple[str, bool, bool]] = {}
+	for name, struct in resolved.structs.items():
+		info = struct.layout.register
+		if info is None or info.address is None:
+			continue
+		placed = [entry.placement for entry in struct.entries
+		          if entry.placement.kind != "reserved"
+		          and entry.placement.access_mode is not None]
+		writable = any(held.access_mode.writable for held in placed
+		               if held.access_mode is not None)
+		readable = any(held.access_mode.readable for held in placed
+		               if held.access_mode is not None)
+		by_address[info.address] = (name, writable, readable)
+	first: dict[tuple[str, bool], tuple[int, int]] = {}
+	elsewhere = 0
+	for access in accesses:
+		held = by_address.get(access.address)
+		if held is None:
+			elsewhere += 1
+			continue
+		name, writable, readable = held
+		if (access.write and not writable) or (not access.write
+		                                       and not readable):
+			key = (name, access.write)
+			line, count = first.get(key, (access.line, 0))
+			first[key] = (line, count + 1)
+	problems = []
+	for (name, write), (line, count) in sorted(first.items(),
+	                                           key=lambda one: one[1][0]):
+		what = ("write of `{0}`, though none of its fields takes a write"
+		        if write else
+		        "read of `{0}`, though none of its fields returns a read"
+		        ).format(name)
+		more = f" ({count - 1} more like it)" if count > 1 else ""
+		problems.append(f"line {line}: {what}{more}")
+	return problems, elsewhere

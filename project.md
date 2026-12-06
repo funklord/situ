@@ -741,8 +741,11 @@ both walkers and the dissector. What a user cannot yet do is listed under
   holds (inbox 20261206T1541Z: no timestamps). (c), the SPI order over
   transactions told apart by the command's value, holds both real
   traces since a `read` takes field values and a field a bit slice
-  (26.1273). Open, from the same message: (d) HCR's mailbox, not tried;
-  and the failsafe burn's
+  (26.1273). (d), HCR's mailbox, holds `config query`'s trace with what
+  exists, once openmlx4 settles whether `hcr_out_param_h`/`_l` are `ro`
+  (its schema) or written (its driver) -- asked, its inbox
+  20261206T1737Z; `verify --trace` now reports that disagreement itself
+  (26.1274). Open: the failsafe burn's
   order over values (erase the new slot, magic last, boot pointer,
   invalidate the old), which openmlx4's power-cut sweep holds and needs
   a sequence to bind a written value. openmlx4 adds no sequence to
@@ -5920,7 +5923,8 @@ situc wire    <schema>            the byte-level contract [--check] (19.3)
 situc verify  <schema> <vectors>  do real bytes conform? generates nothing
 situc verify  <schema> --trace <file>
                                   do recorded register accesses keep the
-                                  schema's `sequence`s? (26.1265)
+                                  registers' access modes (26.1274) and
+                                  the schema's `sequence`s? (26.1265)
 situc identify -s <schema>... <file>...
                                   which format each file is, and how sure
                                   [--magic | --mime | --c] (26.1124)
@@ -10209,6 +10213,26 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1274 A trace is held to the registers' access modes
+
+Writing the HCR sequence for openmlx4's `config query` trace, a step
+`write hcr_out_param_h` was refused -- its schema declares the register
+`ro` -- while the trace wrote it before every one of 142 commands. One
+of the two is wrong, the schema or the writes, and that is openmlx4's to
+say (asked, its inbox 20261206T1737Z). But it took writing a sequence
+to see it, and the trace alone carries the evidence.
+
+So `situc verify <schema> --trace <file>` now holds every access to a
+placed register to that register's access mode, whether or not the
+schema declares a sequence: a write to a register none of whose fields
+takes one, a read of one none of whose fields returns one. Each
+register and direction is one problem at its first line, with how many
+more; accesses to addresses no register is placed at are counted on
+stderr and not judged. Over openmlx4's own crspace.situ, unchanged: its
+`config query` trace reports the two HCR output registers, 142 writes
+each, and its `query` and burn traces report nothing. A sequence is no
+longer needed for the command to run, only a register.
 
 ### 26.1273 A read held to a value, and a slice of a field
 

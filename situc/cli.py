@@ -798,8 +798,9 @@ def _verify_trace(schema: "ast.Schema", resolved: "ResolvedSchema",
 	"""`situc verify schema.situ --trace accesses.txt` (26.1265)."""
 	from situc import sequence
 
-	if not schema.sequences():
-		print(f"situc verify: {trace}: the schema declares no `sequence` to "
+	if not any(struct.layout.register is not None
+	           for struct in resolved.structs.values()):
+		print(f"situc verify: {trace}: the schema declares no register to "
 		      "hold it to", file=sys.stderr)
 		return 2
 	try:
@@ -807,11 +808,18 @@ def _verify_trace(schema: "ast.Schema", resolved: "ResolvedSchema",
 	except sequence.TraceError as why:
 		print(f"situc verify: {trace}: {why}", file=sys.stderr)
 		return 2
-	problems, completed = sequence.check(schema, resolved, accesses)
+	# Every register's access mode, sequences or none (26.1274); then the
+	# order, where the schema states one.
+	problems, elsewhere = sequence.modes(schema, resolved, accesses)
+	completed = 0
+	if schema.sequences():
+		ordered, completed = sequence.check(schema, resolved, accesses)
+		problems += ordered
 	for problem in problems:
 		print(f"{trace}: {problem}")
-	print(f"situc: {len(accesses)} accesses, {completed} sequence(s) "
-	      f"completed, {len(problems)} problem(s)", file=sys.stderr)
+	print(f"situc: {len(accesses)} accesses, {elsewhere} to no register the "
+	      f"schema places, {completed} sequence(s) completed, "
+	      f"{len(problems)} problem(s)", file=sys.stderr)
 	return 1 if problems else 0
 
 
