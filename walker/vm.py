@@ -52,6 +52,10 @@ FIELD_AT = 0x1C
 #: was supplied rather than substituting zero: a selector evaluated without
 #: one would pick a rule, confidently, for an item nobody read.
 TAG = 9
+#: A decoded tag part by its slot (+ u8): a region whose parts are read on
+#: from after the tag compiles over these rather than over TAG (26.1262).
+#: Refused where no parts were supplied, as TAG is.
+PART = 0x1D
 ADD, SUB, MUL, DIV, MOD, AND, OR, XOR, SHL, SHR, NEG, NOT = range(0x10, 0x1C)
 EQ, NE, LT, LE, GT, GE, LAND, LOR = range(0x20, 0x28)
 MIN, MAX, ALIGN_UP, POPCOUNT = range(0x30, 0x34)
@@ -160,7 +164,8 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
         here: int | None = None,
         spells: Callable[[int, bytes, bool], int] | None = None,
         let_of: Callable[[int], int] | None = None,
-        rule_of: Callable[[int], int] | None = None) -> int:
+        rule_of: Callable[[int], int] | None = None,
+        parts: list[int] | None = None) -> int:
 	"""Evaluate the program starting at `at` and return its one value.
 
 	The callbacks are what ties an expression to a message: `load_field`
@@ -274,6 +279,14 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
 				raise VmError("this program reads where its struct sits "
 				              "and no position was supplied")
 			stack.append(here)
+			continue
+		if op == PART:
+			slot = code[pc]
+			pc += 1
+			if parts is None or slot >= len(parts):
+				raise VmError("this program reads a decoded tag part and "
+				              "none was supplied")
+			stack.append(parts[slot])
 			continue
 		if op == TAG:
 			if tag is None:

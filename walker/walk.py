@@ -2505,6 +2505,38 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 			if ended is not None:
 				ended.append(at + used)
 			return count, None
+		# The parts, where the region reads any on from after the tag
+		# (26.1262): each decoded by its own program, then each extension
+		# applied in declaration order -- at most once a part, its cases
+		# compared with the value the tag gave -- its bytes the item's
+		# header. Every program below then reads the parts' slots.
+		parts: list[int] | None = None
+		part_codes = view.image.tlv_parts.get(index)
+		if part_codes is not None:
+			parts = [vm.run(view.image.code, code,
+			                load_field = lambda i: _value_of(view, i),
+			                size_of    = lambda i: size_bits(view, i)
+			                                       // BITS_PER_BYTE,
+			                offset_of  = lambda i: offset_bits(view, i)
+			                                       // BITS_PER_BYTE,
+			                count_of   = lambda i: _count(view, i),
+			                sum_of     = lambda i: _sum(view, i),
+			                remaining  = max(0, view.limit - at),
+			                tag        = tag,
+			parts      = parts)
+			         for code in part_codes]
+			extended: set[int] = set()
+			for slot, label, wide, bias in view.image.tlv_extends.get(index,
+			                                                         []):
+				if slot in extended or parts[slot] != label:
+					continue
+				if view.limit - (at + used) < wide:
+					return count, "bounds"
+				parts[slot] = int.from_bytes(
+					bytes(view.buffer[at + used:at + used + wide]),
+					"big" if tag_big else "little") + bias
+				used += wide
+				extended.add(slot)
 		at += used
 
 		which = vm.run(
@@ -2515,7 +2547,8 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 			count_of   = lambda i: _count(view, i),
 			sum_of     = lambda i: _sum(view, i),
 			remaining  = max(0, view.limit - at),
-			tag        = tag)
+			tag        = tag,
+			parts      = parts)
 
 		found = next((one for one in rules
 		              if not one[2] and one[0] == which),
@@ -2540,7 +2573,8 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 				count_of   = lambda i: _count(view, i),
 				sum_of     = lambda i: _sum(view, i),
 				remaining  = max(0, view.limit - at),
-				tag        = tag)
+				tag        = tag,
+			parts      = parts)
 			# The four backends clamp a computed size at both ends (14.2b)
 			# and so does this: a negative size is not a short item, and
 			# the bound below takes the rest.
@@ -2607,7 +2641,8 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 				count_of   = lambda i: _count(view, i),
 				sum_of     = lambda i: _sum(view, i),
 				remaining  = max(0, view.limit - at),
-				tag        = tag) & 0xFFFFFFFFFFFFFFFF
+				tag        = tag,
+			parts      = parts) & 0xFFFFFFFFFFFFFFFF
 			flags, form, width, element = known.get(identity,
 			                                        (0, 0, 0, NONE))
 			if bits & 2 and not flags & 1:

@@ -42,6 +42,9 @@ CHOICES                           = 34
 TLV_KNOWN                         = 35
 #: The rules over a run's elements a `when` asks (26.1170).
 RUN_RULES                         = 36
+#: A tlv region's part programs and the parts read on from after its tag
+#: (26.1262).
+TLV_PARTS, TLV_EXTENDS            = 37, 38
 SKIPS                             = 22
 WHITESPACE                        = 23
 TLV_RULES                         = 24
@@ -68,7 +71,7 @@ KNOWN_SECTIONS = frozenset({
 	ENUM_VALUES, VERSIONS, RELATIONS, RELATION_MUSTS, PINNED_RUNS, DEPTHS,
 	SKIPS, WHITESPACE, TLV_RULES, MESSAGES, TAGS, KERNEL_TABLES, ARGUMENTS,
 	HOLDS, ORDERINGS, LETS, REGISTRY, REGISTRY_WORDS, CHOICES, TLV_KNOWN,
-	RUN_RULES,
+	RUN_RULES, TLV_PARTS, TLV_EXTENDS,
 })
 SECTION_ANCILLARY = 1
 
@@ -555,6 +558,13 @@ class Image:
 	#: and nothing about how far its VALUE reaches.
 	tlvs: dict[int, tuple[int, int, int, bool, bool, int | None]] = field(
 		default_factory=dict)
+	#: placement index -> each decoded part's program, in `tag_decode`
+	#: order, for a region whose parts are read on from after its tag
+	#: (26.1262); and those extensions, `(slot, value, bytes, bias)` in
+	#: declaration order.
+	tlv_parts: dict[int, list[int]] = field(default_factory=dict)
+	tlv_extends: dict[int, list[tuple[int, int, int, int]]] = field(
+		default_factory=dict)
 	#: The regions whose policy the image cannot carry: those declaring
 	#: `ordering = ascending` (bit 0 of the row's flags, 26.741), naming
 	#: `known` tags and refusing every other (bit 1, 26.738), or admitting
@@ -920,6 +930,24 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 			image.tlvs[where] = (selector, tag_bytes, tag_terminal,
 			                     _number_is_big(tag_flags),
 			                     bool(tag_flags & 1), end_tag)
+
+	if TLV_PARTS in found:
+		at, records, stride = found[TLV_PARTS]
+		for i in range(records):
+			where, slot, code_at = _struct.unpack_from("<III", blob,
+			                                           at + i * stride)
+			held_parts = image.tlv_parts.setdefault(where, [])
+			while len(held_parts) <= slot:
+				held_parts.append(NONE)
+			held_parts[slot] = code_at
+
+	if TLV_EXTENDS in found:
+		at, records, stride = found[TLV_EXTENDS]
+		for i in range(records):
+			where, slot, label, wide, bias = _struct.unpack_from(
+				"<IIQII", blob, at + i * stride)
+			image.tlv_extends.setdefault(where, []).append(
+				(slot, label, wide, bias))
 
 	if RUN_RULES in found:
 		at, records, stride = found[RUN_RULES]

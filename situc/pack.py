@@ -205,6 +205,14 @@ SECTION_TLV_KNOWN	= 35
 #: `image_run_rule`. Ancillary: a walker without it meets `RULE` in a
 #: refusal's program and declines, as for any instruction it lacks.
 SECTION_RUN_RULES	= 36
+#: A `tlv` region's decoded parts, one program each over the tag, and the
+#: parts read on from after it (26.1262): `image_tlv_part` and
+#: `image_tlv_extend`. Ancillary: a walker without them meets `PART` in
+#: the region's selector and declines the region, as before they existed.
+SECTION_TLV_PARTS	= 37
+SECTION_TLV_EXTENDS	= 38
+TLV_PART_BYTES		= 12
+TLV_EXTEND_BYTES	= 24
 CHOICE_BYTES		= 24
 #: What `--metadata` adds and a bare image lacks: the tail, named once so a
 #: test holding the core to "unchanged by the tail" cannot list it short.
@@ -217,7 +225,8 @@ TAIL_SECTIONS = frozenset({SECTION_NAMES, SECTION_VECTORS, SECTION_CHOICES})
 ANCILLARY_SECTIONS = frozenset({SECTION_NAMES, SECTION_VECTORS, SECTION_LETS,
                                 SECTION_REGISTRY, SECTION_REGISTRY_WORDS,
                                 SECTION_CHOICES, SECTION_TLV_KNOWN,
-                                SECTION_RUN_RULES})
+                                SECTION_RUN_RULES, SECTION_TLV_PARTS,
+                                SECTION_TLV_EXTENDS})
 #: A tag and what computes it (26.579), and the kernel tables a polynomial
 #: codec needs. Both are additive: a reader that does not know them reads
 #: every other section exactly as before.
@@ -372,6 +381,11 @@ class Op:
 	# a field anything can be addressed by, so there is no index to load it
 	# through. Only a selector program carries it.
 	TAG		= 0x09
+	#: A decoded tag part, by its place in `tag_decode` (+ u8): what a
+	#: region whose parts are read on from after the tag compiles its
+	#: selector, sizes and identity over, the parts being no function of
+	#: the tag there (26.1262). Ambient, as TAG is.
+	PART		= 0x1D
 	ADD		= 0x10
 	SUB		= 0x11
 	MUL		= 0x12
@@ -1100,7 +1114,8 @@ def _number_params(decl: "ast.VarintDecl | None", name: str | None,
 
 def _compile_over_tag(program: "Program", expr: ast.Expr,
 		consts: dict[str, int],
-		parts: dict[str, ast.Expr] | None = None) -> None:
+		parts: dict[str, ast.Expr] | None = None,
+		slots: dict[str, int] | None = None) -> None:
 	"""Compile a `tlv` selector or value size over `tag` (9.5).
 
 	`Program.compile` resolves a bare name through a path resolver, and a
@@ -1118,20 +1133,26 @@ def _compile_over_tag(program: "Program", expr: ast.Expr,
 	if isinstance(expr, ast.NameRef) and expr.name == "tag":
 		program.emit(Op.TAG)
 		return
+	# A part by its slot where the region reads parts on from after the tag
+	# (26.1262): its value is then not its expression over the tag.
+	if slots is not None and isinstance(expr, ast.NameRef) \
+			and expr.name in slots:
+		program.emit(Op.PART, slots[expr.name], "<B")
+		return
 	if parts is not None and isinstance(expr, ast.NameRef) \
 			and expr.name in parts:
-		_compile_over_tag(program, parts[expr.name], consts, parts)
+		_compile_over_tag(program, parts[expr.name], consts, parts, slots)
 		return
 	if isinstance(expr, ast.Binary):
 		op = BINARY.get(expr.op)
 		if op is None:
 			raise PackError(f"binary `{expr.op}` in a tlv selector")
-		_compile_over_tag(program, expr.left, consts, parts)
-		_compile_over_tag(program, expr.right, consts, parts)
+		_compile_over_tag(program, expr.left, consts, parts, slots)
+		_compile_over_tag(program, expr.right, consts, parts, slots)
 		program.emit(op)
 		return
 	if isinstance(expr, ast.Unary):
-		_compile_over_tag(program, expr.operand, consts, parts)
+		_compile_over_tag(program, expr.operand, consts, parts, slots)
 		found = UNARY.get(expr.op, ...)
 		if found is ...:
 			raise PackError(f"unary `{expr.op}` in a tlv selector")
@@ -1907,18 +1928,37 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	#: Keyed by the label as well, because each arm sizes its own way and
 	#: `default` is `None`.
 	tlv_size_at: dict[tuple[str, int | None], int] = {}
+	#: placement path -> each decoded part's program over the tag, in
+	#: `tag_decode` order, for a region whose parts are read on from after
+	#: the tag (26.1262): there a selector, a size and an identity read the
+	#: part's SLOT, filled by the walker, rather than its expression.
+	tlv_parts_at: dict[str, list[int]] = {}
 	for owner, placement in rows:
 		grammar = placement.tlv_grammar
 		if grammar is None:
 			continue
-		# A part read from bytes after the tag (`tag_extend`, 26.1262) is
-		# no function of the tag, which every program here is compiled
-		# over: such a region is declined, and both walkers cannot say.
+		slots: dict[str, int] | None = None
 		if grammar.extend:
-			coverage.unencodable[placement.path] = (
-				"a tag part is extended from bytes after the tag, which "
-				"this image does not carry")
-			continue
+			slots = {decoded.name: slot for slot, decoded
+			         in enumerate(grammar.tag_decode)}
+			starts: list[int] = []
+			for decoded in grammar.tag_decode:
+				if decoded.value is None:
+					break
+				start = len(program.code)
+				try:
+					_compile_over_tag(program, decoded.value, consts)
+				except PackError:
+					del program.code[start:]
+					break
+				program.emit(Op.END)
+				starts.append(start)
+				coverage.expressions += 1
+			if len(starts) != len(grammar.tag_decode):
+				coverage.unencodable[placement.path] = (
+					"a tag part has no expression this image can carry")
+				continue
+			tlv_parts_at[placement.path] = starts
 		# The identity first, for every form: the part the region names,
 		# or the raw tag. A running part -- CoAP's `number = previous +
 		# delta` -- needs the item before it and gets no program; the
@@ -1932,6 +1972,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			try:
 				if identity_expr is None:
 					program.emit(Op.TAG)
+				elif slots is not None and grammar.identity in slots:
+					program.emit(Op.PART, slots[grammar.identity], "<B")
 				else:
 					_compile_over_tag(program, identity_expr, consts)
 				program.emit(Op.END)
@@ -1969,7 +2011,10 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			# name is turned into `Op.TAG` on the way past. Resolving it
 			# like a path would bind it to whatever member happens to be
 			# called `tag`.
-			_compile_over_tag(program, part.value, consts)
+			if slots is not None:
+				program.emit(Op.PART, slots[part.name], "<B")
+			else:
+				_compile_over_tag(program, part.value, consts)
 		except PackError as why:
 			del program.code[start:]
 			coverage.unencodable[placement.path] = str(why)
@@ -1992,7 +2037,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				continue
 			start = len(program.code)
 			try:
-				_compile_over_tag(program, size_rule.value, consts, parts)
+				_compile_over_tag(program, size_rule.value, consts, parts,
+				                  slots)
 			except PackError as why:
 				del program.code[start:]
 				coverage.unencodable[placement.path] = str(why)
@@ -3396,6 +3442,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	tlvs_blob    = bytearray()
 	tlv_rules_blob = bytearray()
 	tlv_known_blob = bytearray()
+	tlv_parts_blob = bytearray()
+	tlv_extends_blob = bytearray()
 	index_blob   = bytearray()
 	markers_blob = bytearray()
 
@@ -3665,6 +3713,20 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				tag_bytes, tag_terminal, tag_flags,
 				_u32(tlv_identity_at.get(placement.path)),
 				end_tag or 0)
+			# Its parts' programs and the parts read on from after the tag,
+			# in declaration order, which is the order a walker applies
+			# them in (26.1262).
+			part_names = [decoded.name
+			              for decoded in placement.tlv_grammar.tag_decode]
+			for part_slot, part_code in enumerate(
+					tlv_parts_at.get(placement.path, [])):
+				tlv_parts_blob += _struct.pack("<III", at, part_slot,
+				                               part_code)
+			for extended, ext_cases in placement.tlv_grammar.extend:
+				for ext_label, ext_wide, ext_bias in ext_cases:
+					tlv_extends_blob += _struct.pack(
+						"<IIQII", at, part_names.index(extended), ext_label,
+						ext_wide, ext_bias)
 			# Each tag `known` names, with what the region's policies say
 			# of it: bit 0 admitted where `unknown = error` refuses the
 			# rest, bit 1 admitted once (26.738, 26.740).
@@ -3859,6 +3921,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			(SECTION_TLV_RULES, tlv_rules_blob, TLV_RULE_BYTES),
 			(SECTION_TLV_KNOWN, tlv_known_blob, TLV_KNOWN_BYTES),
 			(SECTION_RUN_RULES, run_rules_blob, RUN_RULE_BYTES),
+			(SECTION_TLV_PARTS, tlv_parts_blob, TLV_PART_BYTES),
+			(SECTION_TLV_EXTENDS, tlv_extends_blob, TLV_EXTEND_BYTES),
 			(SECTION_INDEXES, index_blob, INDEX_BYTES),
 			(SECTION_ARGUMENTS, arguments_blob, ARGUMENT_BYTES),
 			(SECTION_HOLDS, holds_blob, HOLDS_BYTES),

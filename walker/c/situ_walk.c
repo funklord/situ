@@ -20,6 +20,15 @@
 #define TAG_TLV_KNOWN  35u
 /* The rules over a run's elements a `when` asks (26.1170). */
 #define TAG_RUN_RULES  36u
+/* A `tlv` region's part programs and the parts read on from after its tag
+ * (26.1262): placement, slot, program; placement, slot, value, bytes,
+ * bias. */
+#define TAG_TLV_PARTS   37u
+#define TAG_TLV_EXTENDS 38u
+#define TLV_PART_READS   12u
+#define TLV_EXTEND_READS 24u
+/* The most decoded parts a region may have for this walk to hold them. */
+#define TLV_PARTS_MAX    8u
 #define RUN_RULE_READS 20u	/* run, element, kind, body, key */
 /* The most keys `unique` keeps: this walker allocates nothing, and the
  * Python walker declines at the same count so the two agree. */
@@ -277,6 +286,20 @@ static situ_walk_err read_sections(situ_walk_image *out,
 			out->run_rules       = image + offset;
 			out->run_rule_count  = items;
 			out->run_rule_stride = stride;
+		} else if (kind == TAG_TLV_PARTS) {
+			if (stride < TLV_PART_READS) {
+				return SITU_WALK_MALFORMED;
+			}
+			out->tlv_parts       = image + offset;
+			out->tlv_part_count  = items;
+			out->tlv_part_stride = stride;
+		} else if (kind == TAG_TLV_EXTENDS) {
+			if (stride < TLV_EXTEND_READS) {
+				return SITU_WALK_MALFORMED;
+			}
+			out->tlv_extends       = image + offset;
+			out->tlv_extend_count  = items;
+			out->tlv_extend_stride = stride;
 		} else if (kind == TAG_TLV_KNOWN) {
 			if (stride < TLV_KNOWN_READS) {
 				return SITU_WALK_MALFORMED;
@@ -1805,6 +1828,12 @@ static situ_walk_err eval_lazy(const situ_walk_image *image, uint32_t at,
                                walk_remaining_fn remaining_of,
                                void *remaining_ctx, int have_tag,
                                uint64_t tag, int64_t *out);
+static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
+                                situ_walk_load load, void *ctx,
+                                walk_remaining_fn remaining_of,
+                                void *remaining_ctx, int have_tag,
+                                uint64_t tag, const int64_t *parts,
+                                uint32_t part_count, int64_t *out);
 
 /* Whether a run's size program states BYTES rather than a count of
  * elements. Defined with the other run predicates below; declared here
@@ -4762,6 +4791,13 @@ static situ_walk_err eval_tagged(const situ_walk_image *image, uint32_t at,
                                  situ_walk_load load, void *ctx,
                                  int64_t remaining, int have_tag, uint64_t tag,
                                  int64_t *out);
+/* The same with the item's decoded parts in scope, for a region whose
+ * parts are read on from after its tag (26.1262). */
+static situ_walk_err eval_parted(const situ_walk_image *image, uint32_t at,
+                                 situ_walk_load load, void *ctx,
+                                 int64_t remaining, uint64_t tag,
+                                 const int64_t *parts, uint32_t part_count,
+                                 int64_t *out);
 
 /* `image_tlv_rule.rule_kind` (9.5), this file's copy of a table `situc`
  * also holds. The walker imports nothing from the compiler (0026), so the
@@ -4908,12 +4944,102 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 			}
 			break;
 		}
-		at += used;
 
 		walk_ctx ctx   = {image, message, len, shape, 0u};
+		/* The parts, where the region reads any on from after the tag
+		 * (26.1262): each decoded by its own program, then each extension
+		 * applied in declaration order -- at most once a part, its cases
+		 * compared with the value the tag gave -- its bytes the item's
+		 * header. Every program below then reads the parts' slots. */
+		int64_t  parts[TLV_PARTS_MAX];
+		uint32_t part_count = 0u;
+		{
+			const uint8_t *prow = table_row(image->tlv_parts,
+			                                image->tlv_part_count,
+			                                image->tlv_part_stride, index);
+			if (prow != NULL) {
+				const uint8_t *pend = image->tlv_parts
+				        + (size_t)image->tlv_part_count
+				          * image->tlv_part_stride;
+				while (prow > image->tlv_parts
+				                && u32_at(prow - image->tlv_part_stride)
+				                   == index) {
+					prow -= image->tlv_part_stride;
+				}
+				for (; prow < pend && u32_at(prow) == index;
+				     prow += image->tlv_part_stride) {
+					const uint32_t slot = u32_at(prow + 4);
+					int64_t        value = 0;
+					if (slot >= TLV_PARTS_MAX) {
+						return SITU_WALK_UNSUPPORTED;
+					}
+					err = eval_tagged(image, u32_at(prow + 8), ctx_load,
+					                  &ctx, (int64_t)(len - at - used), 1,
+					                  tag, &value);
+					if (err != SITU_WALK_OK) {
+						return err;
+					}
+					parts[slot] = value;
+					if (slot + 1u > part_count) {
+						part_count = slot + 1u;
+					}
+				}
+			}
+			const uint8_t *erow = part_count == 0u ? NULL
+			        : table_row(image->tlv_extends, image->tlv_extend_count,
+			                    image->tlv_extend_stride, index);
+			if (erow != NULL) {
+				const uint8_t *eend = image->tlv_extends
+				        + (size_t)image->tlv_extend_count
+				          * image->tlv_extend_stride;
+				uint32_t extended = 0u;	/* a bit per slot already read */
+				while (erow > image->tlv_extends
+				                && u32_at(erow - image->tlv_extend_stride)
+				                   == index) {
+					erow -= image->tlv_extend_stride;
+				}
+				for (; erow < eend && u32_at(erow) == index;
+				     erow += image->tlv_extend_stride) {
+					const uint32_t slot  = u32_at(erow + 4);
+					const uint64_t label = (uint64_t)u32_at(erow + 8)
+					        | ((uint64_t)u32_at(erow + 12) << 32);
+					const uint32_t wide  = u32_at(erow + 16);
+					const uint32_t bias  = u32_at(erow + 20);
+					uint64_t       value = 0u;
+					if (slot >= part_count || wide > 8u) {
+						return SITU_WALK_UNSUPPORTED;
+					}
+					if ((extended & (1u << slot)) != 0u
+					                || (uint64_t)parts[slot] != label) {
+						continue;
+					}
+					if (wide > len - at - used) {
+						*stop = SITU_WALK_BOUNDS;
+						break;
+					}
+					for (uint32_t i = 0u; i < wide; i++) {
+						const uint32_t byte_at = tag_big ? i : wide - 1u - i;
+						value = (value << 8)
+						        | message[at + used + byte_at];
+					}
+					parts[slot] = (int64_t)(value + bias);
+					used += wide;
+					extended |= 1u << slot;
+				}
+				if (*stop != SITU_WALK_OK) {
+					break;
+				}
+			}
+		}
+		at += used;
+
 		int64_t  which = 0;
-		err = eval_tagged(image, selector, ctx_load, &ctx,
-		                  (int64_t)(len - at), 1, tag, &which);
+		err = part_count != 0u
+		        ? eval_parted(image, selector, ctx_load, &ctx,
+		                      (int64_t)(len - at), tag, parts, part_count,
+		                      &which)
+		        : eval_tagged(image, selector, ctx_load, &ctx,
+		                      (int64_t)(len - at), 1, tag, &which);
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
@@ -4978,8 +5104,12 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 				*stop = SITU_WALK_CONSTRAINT;
 				break;
 			}
-			err = eval_tagged(image, size_code, ctx_load, &ctx,
-			                  (int64_t)(len - at), 1, tag, &computed);
+			err = part_count != 0u
+			        ? eval_parted(image, size_code, ctx_load, &ctx,
+			                      (int64_t)(len - at), tag, parts,
+			                      part_count, &computed)
+			        : eval_tagged(image, size_code, ctx_load, &ctx,
+			                      (int64_t)(len - at), 1, tag, &computed);
 			if (err != SITU_WALK_OK) {
 				return err;
 			}
@@ -5025,8 +5155,12 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 		}
 		if (policy != 0u) {
 			int64_t identity = 0;
-			err = eval_tagged(image, identity_code, ctx_load, &ctx,
-			                  (int64_t)(len - at), 1, tag, &identity);
+			err = part_count != 0u
+			        ? eval_parted(image, identity_code, ctx_load, &ctx,
+			                      (int64_t)(len - at), tag, parts,
+			                      part_count, &identity)
+			        : eval_tagged(image, identity_code, ctx_load, &ctx,
+			                      (int64_t)(len - at), 1, tag, &identity);
 			if (err != SITU_WALK_OK) {
 				return err;
 			}
@@ -9246,6 +9380,7 @@ situ_walk_err situ_walk_gated(const situ_walk_image *image, uint32_t gate,
 #define OP_ARG_FIELD 0x07u
 #define OP_FIELD_IN 0x08u
 #define OP_TAG 0x09u
+#define OP_PART 0x1Du	/* + u8 slot: a decoded tag part (26.1262) */
 #define OP_SUM 0x0Au
 #define OP_HERE 0x0Bu
 /* The rest of the program computes as a named value does (26.1059): modulo
@@ -9314,6 +9449,18 @@ static situ_walk_err eval_tagged(const situ_walk_image *image, uint32_t at,
 
 	return eval_lazy(image, at, load, ctx, remaining_held, &held, have_tag,
 	                 tag, out);
+}
+
+static situ_walk_err eval_parted(const situ_walk_image *image, uint32_t at,
+                                 situ_walk_load load, void *ctx,
+                                 int64_t remaining, uint64_t tag,
+                                 const int64_t *parts, uint32_t part_count,
+                                 int64_t *out)
+{
+	int64_t held = remaining;
+
+	return eval_parts(image, at, load, ctx, remaining_held, &held, 1, tag,
+	                  parts, part_count, out);
 }
 
 
@@ -9434,6 +9581,17 @@ static situ_walk_err eval_lazy(const situ_walk_image *image, uint32_t at,
                                void *remaining_ctx, int have_tag,
                                uint64_t tag, int64_t *out)
 {
+	return eval_parts(image, at, load, ctx, remaining_of, remaining_ctx,
+	                  have_tag, tag, NULL, 0u, out);
+}
+
+static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
+                                situ_walk_load load, void *ctx,
+                                walk_remaining_fn remaining_of,
+                                void *remaining_ctx, int have_tag,
+                                uint64_t tag, const int64_t *parts,
+                                uint32_t part_count, int64_t *out)
+{
 	int64_t  stack[STACK_DEPTH];
 	/* Which slots hold an UNSIGNED value past INT64_MAX, whose bits read
 	 * as a negative number (26.1148, 26.1156, 26.1179). */
@@ -9528,6 +9686,24 @@ static situ_walk_err eval_lazy(const situ_walk_image *image, uint32_t at,
 			}
 			big[depth] = 0;
 			stack[depth++] = (int64_t)tag;
+			continue;
+		}
+
+		/* A decoded tag part by its slot (26.1262), what a region whose
+		 * parts are read on from after the tag compiles over. Declined
+		 * where none were handed, as a tag is. */
+		if (op == OP_PART) {
+			if (pc >= image->code_len) {
+				return SITU_WALK_MALFORMED;
+			}
+			const uint32_t slot = image->code[pc];
+			pc += 1u;
+			if (parts == NULL || slot >= part_count
+			                || depth >= STACK_DEPTH) {
+				return SITU_WALK_UNSUPPORTED;
+			}
+			big[depth] = 0;
+			stack[depth++] = parts[slot];
 			continue;
 		}
 

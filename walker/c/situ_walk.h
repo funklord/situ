@@ -343,6 +343,16 @@ typedef struct {
 	 * it is for every entry point but `validate`'s descent. */
 	const uint8_t *root;
 	uint32_t       root_len;
+
+	/* A `tlv` region's decoded parts, one program each, and the parts read
+	 * on from after its tag (26.1262). Last, so an embedder's struct from
+	 * before them lines up to here. */
+	const uint8_t *tlv_parts;
+	uint32_t       tlv_part_count;
+	uint32_t       tlv_part_stride;
+	const uint8_t *tlv_extends;
+	uint32_t       tlv_extend_count;
+	uint32_t       tlv_extend_stride;
 } situ_walk_image;
 
 /* One member, as the image describes it. */

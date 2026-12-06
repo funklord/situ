@@ -10268,15 +10268,24 @@ vector's option lengths, rebuilt from its nibble and extension fields.
 change breaking, which it is: an old reader refuses what a new sender
 writes.
 
-Two halves are not done, each said where it is refused. The packed
-image carries no extension -- its programs are compiled over the tag,
-and an extended part is no function of the tag -- so the packer declines
-such a region and both walkers cannot say of it or of anything after it
-(the Python walker reported an empty payload until a run it cannot place
-became no line at all). And the item writer of 26.1255 does not write an
-extension, so such a region gets no writer; CoAP's builder still takes
-the options as bytes. Both are the next steps if the walkers are to
-witness CoAP again.
+The walkers read it too, which took the image a step it had avoided.
+Every `tlv` program was compiled over the tag, the parts inlined as
+their expressions -- and an extended part is no function of the tag. So
+a region that extends a part now carries each decoded part's program
+(`image_tlv_part`, section 37) and its extensions (`image_tlv_extend`,
+section 38), both ancillary, and its selector, sizes and identity are
+compiled over `PART k`, a new opcode reading the item's k-th decoded
+part. Both walkers decode the parts, apply the extensions in order --
+once a part, compared with the value the tag gave -- and run the
+programs over them; a walker without the sections meets `PART` and
+declines, as for any instruction it lacks. Before that step the packer
+declined the region and the Python walker reported an empty payload
+behind it, until a run it cannot place became no line rather than the
+empty answer a refusal is.
+
+The item writer of 26.1255 does not write an extension, so CoAP's
+options get no writer; its builder takes them as bytes, and a `0xF0`
+options byte -- a nibble of 15 -- is the refused case where `0xD0` was.
 
 ### 26.1261 A `tlv` region may say which tag ends it
 
