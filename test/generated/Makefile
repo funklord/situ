@@ -313,7 +313,7 @@ $(BUILD_DIR)/%: %.c $(GEN_DIR)/situ_check.h $(RUNTIME_LIB) $(GEN_OBJS) \
 # Standalone fallback: only reached when the parent did not supply a library.
 $(BUILD_DIR)/runtime/libsitu.a:
 	@$(MAKE) --no-print-directory -C ../../runtime/c \
-		BUILD_DIR='$(CURDIR)/$(BUILD_DIR)/runtime'
+		BUILD_DIR='$(abspath $(BUILD_DIR))/runtime'
 
 # BUILD_DIR may be absolute (parent) or relative (standalone), so resolve the
 # invocation rather than blindly prefixing './'.
