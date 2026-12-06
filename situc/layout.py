@@ -211,6 +211,37 @@ class Arm:
 	opaque: bool		= False
 
 
+def _reset_meets_reserved(decl: ast.StructDecl, reset: int,
+		layout: StructLayout) -> None:
+	"""A register's `reset = N` holds its reserved runs at what they must
+	be (26.1279): ones where `[must_be_one]`, zeros where `[must_be_zero]`
+	or nothing is said (section 8.8's default). A value that disagrees
+	makes the datasheet say two things, and a simulator starting from it,
+	or a driver checking the register after reset, believes the wrong one.
+	`import-svd` writes its gaps `[preserve]`, which hold anything."""
+	for held in layout.placements:
+		if held.kind != "reserved" or held.offset_bits is None:
+			continue
+		policies = {attr.name for attr in held.attrs}
+		if policies & {"preserve", "unknown"}:
+			continue
+		ones = "must_be_one" in policies
+		mask = ((1 << held.size_bits) - 1) << held.offset_bits
+		if (reset & mask) == (mask if ones else 0):
+			continue
+		low, high = held.offset_bits, held.offset_bits + held.size_bits - 1
+		bits = f"bit {low}" if low == high else f"bits {low}..{high}"
+		policy = "must_be_one" if ones else "must_be_zero"
+		raise error(
+			f"register `{decl.name}` resets to {reset:#x}, which does not "
+			f"hold its reserved {bits} at `{policy}`", held.span,
+			label = f"reserved [{policy}]",
+			notes = ["a reserved run's policy and the reset value are two "
+			         "statements of the same bits; one of them is wrong",
+			         "where the bits read back as something else, say "
+			         "`[preserve]` or `[unknown]`"])
+
+
 @dataclass(frozen=True)
 class Placement:
 	"""One field or reserved region, resolved."""
@@ -1418,6 +1449,9 @@ class Solver:
 			if layout.size_max_bits is not None:
 				layout.size_max_bits = max(layout.size_max_bits,
 				                           layout.size_bits)
+
+		if decl.register is not None and decl.register.reset is not None:
+			_reset_meets_reserved(decl, decl.register.reset, layout)
 
 		self.result.structs[name] = layout
 		return layout

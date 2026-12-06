@@ -482,3 +482,28 @@ def test_a_register_says_what_it_holds_after_reset() -> None:
 	again = unparse(blocked)
 	assert "\treset        = 0x5;" in again
 	assert unparse(parse_text(again)) == again
+
+
+def test_a_reset_holds_the_reserved_bits_to_their_policy() -> None:
+	"""`reset = N` and a reserved run's policy describe the same bits
+	(26.1279): ones under `[must_be_one]`, zeros under `[must_be_zero]`
+	or no policy at all, anything under `[preserve]` or `[unknown]`."""
+	def solved(reset: int, policy: str) -> None:
+		schema = parse_text(PREAMBLE + "register r @ 0x4 {\n\twidth = 8; "
+		                    f"access_width = 8; reset = {reset:#x};\n"
+		                    "\tbit en [rw];\n"
+		                    f"\treserved u3 {policy};\n"
+		                    "\tu4 mode [rw];\n}\n")
+		solve(schema)
+
+	solved(0x0E, "[must_be_one]")
+	solved(0xF1, "[must_be_zero]")
+	solved(0xF1, "")
+	solved(0x0A, "[preserve]")
+	solved(0x04, "[unknown]")
+	with pytest.raises(SituError, match="bits 1..3 at `must_be_one`"):
+		solved(0x06, "[must_be_one]")
+	with pytest.raises(SituError, match="bits 1..3 at `must_be_zero`"):
+		solved(0x02, "[must_be_zero]")
+	with pytest.raises(SituError, match="at `must_be_zero`"):
+		solved(0x08, "")

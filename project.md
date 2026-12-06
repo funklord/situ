@@ -10215,6 +10215,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1279 A reset value holds the reserved bits to their policy
+
+`reset = N` (26.1268) and a reserved run's policy are two statements
+about the same bits, and nothing compared them: `reset = 0xf0` over a
+`[must_be_one]` run at bits 2..3 and a `[must_be_zero]` run above it
+was accepted, and every backend published the constant. A simulator
+starting from it, or a driver checking a register after reset, believes
+one statement and the hardware the other. Found beside 26.1278, asking
+what else writes a reserved run.
+
+The solver now refuses a reset value that does not hold a run at its
+policy -- ones under `[must_be_one]`, zeros under `[must_be_zero]` or
+no policy (section 8.8's default) -- naming the bits and pointing at the
+run. `[preserve]` and `[unknown]` hold anything, and `import-svd`
+writes every gap `[preserve]`, so no imported device is refused. The
+corpus, openmlx4's and fuzznet's schemas declare no register reset
+that it touches.
+
 ### 26.1278 An action writes a must-be-one run as ones
 
 26.1270 wrote each sibling of a clear, set, trigger or update at the
