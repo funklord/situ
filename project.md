@@ -10193,6 +10193,37 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1263 What a newcomer meets first
+
+Before the holder announces situ, claude-guidelines cloned it fresh on
+stock Debian trixie and Ubuntu 24.04 with git, make, gcc and python3, and
+followed the README (inbox 20261205T2358Z). `make` and every Quickstart
+command worked on both; six things did not:
+
+- the Quickstart cloned `<this repository>`: it names the URL now;
+- `~/src/fmake/fmake` and a `../fmake` link were the holder's own
+  layout: fmake is linked by its URL and run from a clone beside this one,
+  and the Quickstart no longer runs it at all;
+- `make test` needs pytest, which nothing said: it does now, beside
+  "situc needs nothing beyond Python";
+- with gcc and no g++, tests FAILED on `FileNotFoundError: 'g++'`,
+  though the README said a missing toolchain skips. `test/unit/conftest.py`
+  holds that for every test at once: a test stopping on the operating
+  system reporting a named tool (compilers, rustc, lua, doxygen, tshark,
+  qemu and the rest) that is in fact absent is a skip naming it. Checked
+  by running a g++ test with g++ off PATH: skipped with the hook, failed
+  without it;
+- `make test` was called "the fast one"; the fresh clone reached 2% in
+  fifteen minutes. The README says so and gives two slices: the front end
+  in seconds, `-k udp` (every backend over one schema) in about two
+  minutes;
+- `advise` printed a warning the README's excerpt did not show: the
+  excerpt now says that `example/http`'s own `assert` warns on stderr
+  first, and why.
+
+claude-guidelines will add a `CITATION.cff`, a v1.0 tag and release and a
+Software Heritage snapshot at the holder's word, after these land.
+
 ### 26.1262 A tag part may be read on from the bytes after the tag
 
 CoAP's option header is one byte, a delta and a length nibble, and a

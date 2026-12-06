@@ -226,9 +226,8 @@ the remedy attached, which is what the excerpt at the top of this file is.
 ## Quickstart
 
 ```sh
-git clone <this repository> && cd situ
+git clone https://github.com/funklord/situ && cd situ
 make                                    # build the C runtime
-python3 ~/src/fmake/fmake                # the same, with no build file
 
 # The part worth seeing first: what a schema costs, and why.
 ./bin/situc explain example/http/http.situ request_line.version
@@ -241,7 +240,11 @@ python3 ~/src/fmake/fmake                # the same, with no build file
 ```
 
 `explain` answers "what did this field cost me and why"; `advise` answers
-"what should I change", ranked by what it buys and priced by what it costs:
+"what should I change", ranked by what it buys and priced by what it costs.
+Every command on `example/http` first prints a warning on stderr for the
+schema's own `assert canonical(header_field.name)` -- an `assert` records
+something the schema knows does not hold, and the compiler says why on every
+run -- and then, on stdout:
 
 ```
 6 suggestion(s), highest-yield class first.
@@ -1925,16 +1928,16 @@ make deb        # situc and libsitu-dev, with debhelper
 make help       # everything else
 ```
 
-Or with [fmake](../fmake), which needs no build file and nothing beyond the
-Python standard library:
+Or with [fmake](https://github.com/funklord/fmake), which needs no build
+file and nothing beyond the Python standard library; from a clone of it:
 
-    python3 ~/src/fmake/fmake    # libsitu.a and situ-walk-c
+    python3 ../fmake/fmake    # libsitu.a and situ-walk-c
 
 **Check which `fmake` you have**, because both copies call themselves
 `1.0` and only the content hash tells them apart:
 
-    fmake --version                       # the installed one
-    python3 ~/src/fmake/fmake --version   # this checkout's
+    fmake --version                      # the installed one
+    python3 ../fmake/fmake --version     # a clone's
 
 The installed one has been behind what this tree needs; whether it still
 is, the two hashes answer and nothing else does.
@@ -1946,7 +1949,7 @@ and that walker/c's program is called situ-walk-c rather than `c`.
 That covers `make` and `make walk-c`. **fmake also understands `.situ`**,
 so the generated C suite needs no configuration either:
 
-    python3 ~/src/fmake/fmake test    # all twelve, and they pass
+    python3 ../fmake/fmake test    # all twelve, and they pass
 
 It runs situc for a schema when something includes the header that schema
 would write -- and for the two commands whose output is the schema's own
@@ -1965,8 +1968,19 @@ before a commit; fmake builds this tree and runs its C tests, which is a
 different and smaller claim.
 
 `test` and `check` are not the same target and the difference matters.
-`make test` is pytest plus the generated C, which is the fast one to run while
-working. `make check` is what has to pass before a commit: it adds `style`
+`make test` is pytest plus the generated C. **It is not quick**: about 18,000
+tests, most of which compile and run generated code in four languages -- a
+fresh clone on a stock Debian container reached about 2% in fifteen minutes.
+To see the suite work, run a slice:
+
+```sh
+python3 -m pytest -q test/unit/test_parser.py test/unit/test_layout.py \
+    test/unit/test_wellformed.py        # the compiler's front end, seconds
+python3 -m pytest -q test/unit -k udp   # every backend over one schema,
+                                        # about two minutes
+```
+
+`make test` is the one to run before trusting a change. `make check` is what has to pass before a commit: it adds `style`
 (indentation, ASCII, and project.md's own claims), `typecheck` (mypy over
 `situc`, `walker`, `editor`, `tool` and `test`, and `--strict` over
 `runtime/python`) and `cross-test` (the generated accessors on aarch64 under
@@ -1990,8 +2004,11 @@ target_link_libraries(my_app PRIVATE packet_schema)
 The schema is a dependency of the target, so editing it regenerates what reads
 it.
 
-The Python suite needs `pytest` and `mypy`. Everything it drives a toolchain
-for is *skipped* rather than failed when that toolchain is absent: `gcc`, `g++`
+The Python suite needs `pytest` and `mypy` (`apt install python3-pytest
+mypy`): `situc` itself needs nothing beyond Python, its tests do. Everything
+the suite drives a toolchain for is *skipped* rather than failed when that
+toolchain is absent -- `test/unit/conftest.py` turns a test that stops on a
+missing compiler into a skip naming it: `gcc`, `g++`
 and `rustc` for compiling and running generated code, `lua5.4` and `luac5.4`
 (every emitted dissector is executed against a stub of the Wireshark API, and
 four of them over packets whose fields are then compared with the layout),
