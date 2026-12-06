@@ -1980,7 +1980,9 @@ python3 -m pytest -q test/unit -k udp   # every backend over one schema,
                                         # about two minutes
 ```
 
-`make test` is the one to run before trusting a change. `make check` is what has to pass before a commit: it adds `style`
+`make test` is the one to run before trusting a change, and it runs the
+Python suite in eight pieces: `make -j8 -Otarget test` runs them at once
+(about an hour on a many-core machine), `TEST_SHARDS=N` changes how many. `make check` is what has to pass before a commit: it adds `style`
 (indentation, ASCII, and project.md's own claims), `typecheck` (mypy over
 `situc`, `walker`, `editor`, `tool` and `test`, and `--strict` over
 `runtime/python`) and `cross-test` (the generated accessors on aarch64 under

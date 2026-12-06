@@ -10257,6 +10257,11 @@ command worked on both; six things did not:
 claude-guidelines will add a `CITATION.cff`, a v1.0 tag and release and a
 Software Heritage snapshot at the holder's word, after these land.
 
+And `make test` runs the Python suite in `TEST_SHARDS` pieces (8), every
+Nth test file each, so `make -j8 -Otarget test` runs them at once as the
+gate here does, in about an hour where one pytest takes many; a plain
+`make test` runs the same pieces one after another.
+
 ### 26.1262 A tag part may be read on from the bytes after the tag
 
 CoAP's option header is one byte, a delta and a length nibble, and a

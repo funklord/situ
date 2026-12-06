@@ -62,7 +62,12 @@ endif
 export CROSS_COMPILE CFLAGS LDFLAGS
 export RUNTIME_INC RUNTIME_LIB
 
-.PHONY: all runtime compiler test test-c test-py check typecheck lint bench \
+# The Python suite in TEST_SHARDS pieces, every Nth test file each (test-py
+# below). Ahead of .PHONY, which expands its list where it is read.
+TEST_SHARDS ?= 8
+TEST_PY_SHARDS := $(addprefix test-py-,$(shell $(PYTHON) -c 'print(*range($(TEST_SHARDS)))'))
+
+.PHONY: all runtime compiler test test-c test-py $(TEST_PY_SHARDS) check typecheck lint bench \
 	fuzz fuzz-generated fuzz-cpp fuzz-walker fuzz-walker-differ \
 	fuzz-walker-c-differ fuzz-python \
 	fuzz-rust test-codec-san \
@@ -75,7 +80,7 @@ help:
 	@echo 'situ build targets:'
 	@echo '  all        build the C runtime (default)'
 	@echo '  test       run the test suite: python and generated C'
-	@echo '  test-py    run the compiler test suite only'
+	@echo '  test-py    run the compiler test suite only (make -j8: eight pieces at once)'
 	@echo '  test-c     build and run the C tests only'
 	@echo '  check      everything: style, types, tests, cross'
 	@echo '  style      indentation, ASCII and whitespace, plus project.md'
@@ -122,8 +127,16 @@ test: test-py test-c
 # archive did not already exist, ten tests failed at the linker. It never
 # happened on a machine that had built once, which is every machine this ran
 # on until there was CI (26.87).
-test-py: runtime
-	$(PYTHON) -m pytest test -q -rs
+#
+# In TEST_SHARDS pieces, so `make -j8 test` runs them at once: one pytest
+# is hours on one core -- a fresh clone measured 2% in fifteen minutes
+# (26.1263) -- and the gate here runs eight such pieces in about an hour. A
+# plain `make test` runs them one after another, the same suite one pytest
+# was. `-Otarget` keeps each piece's output together.
+test-py: $(TEST_PY_SHARDS)
+
+$(TEST_PY_SHARDS): test-py-%: runtime
+	$(PYTHON) -m pytest -q -rs -p no:cacheprovider $$($(PYTHON) -c 'import glob; print(*sorted(glob.glob("test/unit/test_*.py"))[$*::$(TEST_SHARDS)])')
 
 # The shipped Python runtime is checked too, and was not: `mypy situc tools
 # tests` reads the compiler and its suite, and `runtime/python` is neither --
