@@ -1486,7 +1486,9 @@ def _register_checks(basename: str, struct: ResolvedStruct,
 				f"\tdef {test}_{check.verb}_leaves_the_others(self) -> None:",
 				f'\t\t"""`{check.path}`: the {check.verb} acts on its own bit',
 				'\t\tand leaves every other field as the word holds it."""',
-				f"\t\tword = {cls}.word({check.full:#x}).{check.verb}_{field}()",
+				(f"\t\tword = {cls}.word({check.full:#x}).unchanged()"
+				 f".with_{field}(0)" if check.kind == "update" else
+				 f"\t\tword = {cls}.word({check.full:#x}).{check.verb}_{field}()"),
 				f"\t\tself.assertEqual(word.raw, {check.supplied:#x})",
 				"",
 			]

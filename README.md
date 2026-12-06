@@ -279,7 +279,7 @@ does not take it.
 | `situc verify` | whether real bytes conform to the schema -- layout, constraints, expectations and checksums -- generating nothing; the way to adopt one without taking the codegen |
 | `situc pack` | the packed layout image: placements, kinds, offsets, sizes, endianness and a bytecode for the expression language, for a walker to read a format it was not compiled against (`--metadata` adds names and capability vectors) |
 | `situc doc` | RFC-style byte-layout diagrams and a field reference |
-| `situc gen-checks` | tests holding the generated accessors to the map they were generated beside, registers included -- each field's compose and decode, and every clear, set and trigger held to the bits it may touch -- in all four languages |
+| `situc gen-checks` | tests holding the generated accessors to the map they were generated beside, registers included -- each field's compose and decode, and every clear, set, trigger and update held to the bits it may touch -- in all four languages |
 | `situc gen-tests` | golden-vector tests from a schema and hex vectors |
 | `situc gen-fuzz` | a libFuzzer harness per parseable struct, for C or (`--target cpp`) C++ |
 | `situc gen-tamper` | the harness that watches a tag's gate refuse: every covered byte and every tag byte flipped one at a time, with refusal required |

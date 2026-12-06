@@ -121,8 +121,11 @@ def _register_checks(struct: ResolvedStruct) -> list[str]:
 			          "\tstd::uint8_t *const base = reinterpret_cast<std::uint8_t *>("
 			          "reinterpret_cast<std::uintptr_t>(memory) - "
 			          f"static_cast<std::uintptr_t>({info.address:#x}u));"]
+		zero = f"static_cast<decltype({owner}::word(0u).{name}())>(0u)"
+		run  = (f"\treg.update_{name}({zero});" if check.kind == "update"
+		        else f"\treg.{check.verb}_{name}();")
 		lines += [
-			f"/* `{check.path}`: the {check.verb} acts on its own bit and leaves",
+			f"/* `{check.path}`: the {check.verb} acts on its own bits and leaves",
 			" * every other field at the value that leaves it alone. */",
 			f"static void {test}_{check.verb}_leaves_the_others(void)",
 			"{",
@@ -130,7 +133,7 @@ def _register_checks(struct: ResolvedStruct) -> list[str]:
 			f"\tconst {owner} reg(base);",
 			"",
 			f"\treg.write({owner}::word({check.full:#x}u));",
-			f"\treg.{check.verb}_{name}();",
+			run,
 			f"\tif (reg.read().raw() != {check.expected:#x}u) {{",
 			*_fail(check.path, f"the {check.verb} wrote over another field"),
 			"\t}",

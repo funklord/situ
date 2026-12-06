@@ -453,8 +453,9 @@ CHECK_KINDS = (
 	"`must_eq` is enforced",
 	"an enum rejects a value no member names",
 	"a framing reader reassembles across every boundary",
-	# A register's: C's since phase 10, the other three since 26.1276.
-	"a register field composes, and an action leaves the others",
+	# A register's: C's since phase 10, the other three since 26.1276;
+	# the update's since 26.1277.
+	"a register field composes, and an action or update leaves the others",
 )
 
 

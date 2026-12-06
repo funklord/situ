@@ -742,14 +742,15 @@ both walkers and the dissector. What a user cannot yet do is listed under
   transactions told apart by the command's value, holds both real
   traces since a `read` takes field values and a field a bit slice
   (26.1273). (d), HCR's mailbox, holds `config query`'s trace with what
-  exists, once openmlx4 settles whether `hcr_out_param_h`/`_l` are `ro`
-  (its schema) or written (its driver) -- asked, its inbox
-  20261206T1737Z; `verify --trace` now reports that disagreement itself
-  (26.1274). Open: the failsafe burn's
-  order over values (erase the new slot, magic last, boot pointer,
-  invalidate the old), which openmlx4's power-cut sweep holds and needs
-  a sequence to bind a written value. openmlx4 adds no sequence to
-  `crspace.situ` until one passes a real trace, which these now do.
+  exists: openmlx4 made `hcr_out_param_h`/`_l` `[rw]`, as its driver and
+  mstflint write them (its cce1b40; `verify --trace` had reported the
+  disagreement, 26.1274). openmlx4 carries all of them in `crspace.situ`
+  (3c5be92, cce1b40), and its schema-check holds a query, a burn and a
+  config query to them with 0 problems; its real card's Micron part
+  erases with SE (0xd8), so its erase step is an `either`. The failsafe
+  burn's order over values (erase the new slot, magic last, boot
+  pointer, invalidate the old) is dropped: openmlx4's power-cut sweep
+  holds it (inbox 20261206T1541Z).
 - **CoAP as RFC 7252 sends it: built** (26.1260-26.1264). The payload
   marker is `end = 0xFF` on a `tlv` region; the extended option header is
   `tag_extend`, read by the four backends, both walkers and the
@@ -10213,6 +10214,28 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1277 An update is checked to leave a pending flag alone
+
+26.1276 checked each field's compose and each action, in four
+languages, and not `update_x` (26.1271) -- the one function whose whole
+reason is a fault the obvious spelling makes: `write(with_x(read()))`
+writes each pending `w1c` flag back as the 1 that clears it. A
+regression to that spelling would have passed every generated check.
+
+`register_checks` now gives an `update` record for each `[rw]` field
+that has one: from a register reading all ones -- every flag pending --
+assigning the field 0 must leave its bits clear and every other field
+at the value that leaves it alone, which is `update`'s derivation on
+the bus and `unchanged()` then `with_x(0)` in Python's word. C, C++
+and Rust call `update_x`; a register whose reads are not free has none,
+and gets no check. The kind's line in `CHECK_KINDS` names it.
+
+`test_register_checks_in_every_language` breaks each language's update
+into the read-modify-write that keeps every bit, and requires the suite
+to fail at that check; `test_an_update_is_checked_to_leave_a_pending_flag`
+does the same for C. Expected words were checked by hand: for `en [rw]`,
+`err [w1c]`, `arm [w0c]` and preserved bits, 0xfffffffc.
 
 ### 26.1276 Register checks in every language
 

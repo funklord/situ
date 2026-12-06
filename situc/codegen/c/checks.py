@@ -3188,3 +3188,19 @@ def _register_bit_operations(suite: Suite, struct: ResolvedStruct, prefix: str,
 			[f"/* {placement.path}: the {verb} writes its own bit, and every",
 			 " * other field at the value that leaves it alone -- carried",
 			 " * back from a read where reading is free. */"])
+
+	# `update_x` (26.1271), held to the same derivation (26.1277).
+	for check in register_action.register_checks(struct):
+		if check.kind != "update":
+			continue
+		local = c_name(check.path[len(name) + 1:])
+		suite.add(
+			f"check_{c_name(check.path)}_update_leaves_the_others",
+			[*_register_block(block, info),
+			 f"\t{ident(prefix, name, local, 'update')}(block, ({word})0);",
+			 f"\tsitu_check_eq({ident(prefix, name, 'read')}(block), "
+			 f"({word})0x{check.expected:X}u);",
+			],
+			[f"/* {check.path}: the update assigns its own bits, and writes",
+			 " * every other field at the value that leaves it alone -- a",
+			 " * pending write-one-to-clear flag is not written back. */"])

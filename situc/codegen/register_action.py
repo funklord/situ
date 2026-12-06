@@ -23,6 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from situc import ast
+from situc.layout import Placement
 from situc.resolve import ResolvedStruct
 
 __all__ = ["Action", "RegisterCheck", "action", "note", "reads_freely",
@@ -171,7 +172,9 @@ class RegisterCheck:
 	getter reads `mask` back; from all ones, writing 0 clears exactly
 	those bits. `action`: from a register reading all ones, the clear,
 	set or trigger leaves `expected` on the bus, and `supplied` in a word
-	the caller hands it (Python's)."""
+	the caller hands it (Python's). `update`: from a register reading all
+	ones, assigning the field 0 leaves `expected` on the bus, and
+	`unchanged()` then the assignment leaves `supplied` in a word."""
 
 	kind: str
 	field: str
@@ -219,6 +222,8 @@ def register_checks(struct: ResolvedStruct,
 			found.append(RegisterCheck(
 				"compose", placement.name, placement.path, "", mask, shift,
 				full, full & ~(mask << shift), 0, 0, True, enum))
+			found.extend(_update_check(struct, placement, mask, shift, full,
+			                           enum))
 			continue
 		else:
 			continue
@@ -230,3 +235,25 @@ def register_checks(struct: ResolvedStruct,
 			((full & bus.keep) | bus.ones) if bus.read else bus.ones,
 			(full & word.keep) | word.ones, mode.readable, enum))
 	return found
+
+
+def _update_check(struct: ResolvedStruct, placement: Placement, mask: int,
+		shift: int, full: int, enum: bool) -> list[RegisterCheck]:
+	"""The check of `update_x` (26.1271), where the field has one: from
+	a register reading all ones -- every `w1c` flag pending -- assigning
+	the field 0 must clear its bits and write every other field at the
+	value that leaves it alone. The obvious read-modify-write writes the
+	pending flags back and clears them, which is the fault it exists to
+	catch (26.1277)."""
+	if placement.access_mode is not ast.AccessMode.RW \
+			or placement.on_write is not ast.SideEffect.NONE:
+		return []
+	held = update(struct, placement.name)
+	if held is None:
+		return []
+	field = ~(mask << shift) & full
+	bus   = ((full & held.keep) | held.ones) if held.read else held.ones
+	keep, ones = unchanged(struct)
+	return [RegisterCheck(
+		"update", placement.name, placement.path, "update", mask, shift,
+		full, 0, bus & field, ((full & keep) | ones) & field, True, enum)]

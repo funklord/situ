@@ -899,3 +899,27 @@ def test_a_register_at_a_microcontroller_address_is_checked(
 	broken = build(tmp_path, body, preamble=preamble,
 	               corrupt=("| (uint32_t)0x2u));", "| (uint32_t)0x0u));"))
 	assert broken.returncode != 0
+
+
+def test_an_update_is_checked_to_leave_a_pending_flag(tmp_path: Path) -> None:
+	"""`update_x` assigns one field and writes each `w1c` flag at 0, where
+	`write(with(read()))` writes a pending flag back and clears it
+	(26.1271). Its check runs from a register reading all ones -- every
+	flag pending -- and must fail when the update is made that obvious
+	read-modify-write (26.1277)."""
+	body = """register st @ 0x10 {
+		width = 32; access_width = 32;
+		bit en  [rw];
+		bit err [w1c];
+		reserved u30 [preserve];
+	}
+	"""
+	preamble = "target mmio;\nendian little;\nbit_order lsb_first;\n"
+	ran = build(tmp_path, body, preamble=preamble)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	assert "check_st_en_update_leaves_the_others" in ran.stdout + ran.stderr
+	broken = build(tmp_path, body, preamble=preamble,
+	               corrupt=("(word & (uint32_t)0xFFFFFFFCu)",
+	                        "(word & (uint32_t)0xFFFFFFFFu)"))
+	assert broken.returncode != 0
+	assert "check_st_en_update_leaves_the_others" in broken.stdout + broken.stderr

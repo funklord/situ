@@ -111,14 +111,16 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 		lines += [
 			"\t#[test]",
 			f"\tfn {test}{check.verb}_leaves_the_others() {{",
-			f"\t\t// `{check.path}`: the {check.verb} acts on its own bit and",
+			f"\t\t// `{check.path}`: the {check.verb} acts on its own bits and",
 			"\t\t// leaves every other field at the value that leaves it alone.",
 			*memory,
 			"\t\t// SAFETY: `memory` lives to the end of the test, and the",
 			"\t\t// register's address from `base` lands in it.",
 			f"\t\tlet register = unsafe {{ {owner}::new(base) }};",
 			f"\t\tregister.write({owner}Word::new({check.full:#x}));",
-			f"\t\tregister.{_ident(check.verb + '_' + base)}();",
+			(f"\t\tregister.{_ident('update_' + base)}(0);"
+			 if check.kind == "update"
+			 else f"\t\tregister.{_ident(check.verb + '_' + base)}();"),
 			f"\t\tassert_eq!(register.read().raw(), {check.expected:#x});",
 			"\t}",
 			"",
