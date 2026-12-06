@@ -72,7 +72,8 @@ decl		= namespace_decl
 	| varint_decl
 	| pipeline_decl
 	| policy_decl
-	| registry_decl ;
+	| registry_decl
+	| sequence_decl ;
 
 const_decl	= "const" ident "=" expr ";" ;
 
@@ -316,6 +317,10 @@ reassemble_decl	= "reassemble" ident "(" param ")" "by" ident attrs ";" ;
 
 (* How a file is recognised as this format (26.1124): evidence over a
  * struct at the start of the file, each line worth what its role says. *)
+sequence_decl	= "sequence" ident "{" { sequence_step } "}" ;
+sequence_step	= ( "lock" | "unlock" | "write" | "read" | "poll" ) ident
+		  [ "[" ident "=" digits { "," ident "=" digits } "]" ]
+		  [ "max" digits ] ";" ;
 identify_decl	= "identify" ident [ "(" param ")" ] [ attrs ]
 		  "{" { evidence } "}" ;
 evidence	= ( "sufficient" | "required" | "supporting" )

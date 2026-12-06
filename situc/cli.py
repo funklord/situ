@@ -428,7 +428,11 @@ def build_parser() -> argparse.ArgumentParser:
 		     "message does not carry, which its layout follows (decision "
 		     "0050). One value for the whole corpus, which is what a "
 		     "per-stream fact is")
-	verify_cmd.add_argument("vectors", type=Path)
+	verify_cmd.add_argument("vectors", type=Path, nargs="?")
+	verify_cmd.add_argument(
+		"--trace", type=Path, metavar="FILE",
+		help="hold a trace of register accesses, `R|W <address> <value>` "
+		     "a line, to the schema's `sequence` declarations (26.1265)")
 
 	identify_cmd = sub.add_parser(
 		"identify", help="which format each file is, from the schemas' "
@@ -768,6 +772,28 @@ def cmd_identify(args: argparse.Namespace) -> int:
 	return 0
 
 
+def _verify_trace(schema: "ast.Schema", resolved: "ResolvedSchema",
+		trace: Path) -> int:
+	"""`situc verify schema.situ --trace accesses.txt` (26.1265)."""
+	from situc import sequence
+
+	if not schema.sequences():
+		print(f"situc verify: {trace}: the schema declares no `sequence` to "
+		      "hold it to", file=sys.stderr)
+		return 2
+	try:
+		accesses = sequence.parse_trace(trace.read_text(encoding="ascii"))
+	except sequence.TraceError as why:
+		print(f"situc verify: {trace}: {why}", file=sys.stderr)
+		return 2
+	problems, completed = sequence.check(schema, resolved, accesses)
+	for problem in problems:
+		print(f"{trace}: {problem}")
+	print(f"situc: {len(accesses)} accesses, {completed} sequence(s) "
+	      f"completed, {len(problems)} problem(s)", file=sys.stderr)
+	return 1 if problems else 0
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
 	"""`situc verify schema.situ corpus.vectors` -- the schema as a
 	specification, checked against bytes somebody else's implementation
@@ -785,6 +811,13 @@ def cmd_verify(args: argparse.Namespace) -> int:
 	                          getattr(args, "define", None))
 	schema   = parse(source)
 	resolved = resolve(schema, solve(schema))
+
+	trace = getattr(args, "trace", None)
+	if trace is not None:
+		return _verify_trace(schema, resolved, trace)
+	if args.vectors is None:
+		print("situc verify: give a vectors file, or --trace", file=sys.stderr)
+		return 2
 
 	given = _arguments(getattr(args, "arg", None))
 

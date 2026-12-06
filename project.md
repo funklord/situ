@@ -733,35 +733,13 @@ both walkers and the dissector. What a user cannot yet do is listed under
   (26.1142).
 - Schema-driven storage for fuzznet (derived rows, 0070's storage notes)
   is fuzznet's to ask for; told via its inbox.
-- **The order of register accesses: decided, designed, not built**
-  (openmlx4, inbox 20261205T1938Z; decided 2026-12-06). Every byte format
-  openmlx4 reads is described; what no schema states is the order of the
-  register accesses its tool makes, which is what keeps a card from being
-  bricked: take SEMAP63, write the gateway address and the command with
-  BUSY, poll BUSY clear within a bound, read the data, release; WREN
-  before an SPI program or erase; the tools HCR's GO written last; the
-  failsafe burn's five steps in order. The design, in openmlx4's order of
-  preference -- a declaration first, then `verify` holding a trace to it:
-
-      sequence gateway_read {
-          lock   semap63;                 // read until it returns 0
-          write  flash_addr;
-          write  flash_cmd [busy = 1];
-          poll   flash_cmd [busy = 0] max 5000;
-          read   flash_data0;
-          unlock semap63;                 // write 0
-      }
-
-  over the registers of a `target mmio` schema, each step one access
-  (`poll` any number up to its bound, `lock` likewise until the read
-  returns 0); and `situc verify <schema> --trace <file>`, a trace being
-  one access a line, `R|W <address> <value>` in hex, split into instances
-  at each `lock`, every access to a register a sequence names held to
-  that sequence's order, every poll to its bound, and no such register
-  touched outside a held lock. A trace is the consumer's: openmlx4's
-  simulator sees every `omlx4_read4`/`omlx4_write4`, so no situ code
-  enters openmlx4. The format was put to openmlx4 (its inbox,
-  2026-12-06); the grammar and the checker are the next build.
+- **The order of register accesses: built (26.1265)**, from openmlx4's
+  proposal (inbox 20261205T1938Z). A `sequence` declares it and
+  `situc verify <schema> --trace <file>` holds a recorded trace to it.
+  Open: whether a trace needs timestamps for the time bounds (the
+  semaphore's ~5 s, RDSR's 1.5 s) -- asked of openmlx4, whose simulator
+  writes the trace (its inbox 20261206T0039Z); bounds are in accesses
+  until it answers.
 - **CoAP as RFC 7252 sends it: two reading gaps, decided and in
   progress** (found 2026-12-05; decided 2026-12-06, being large is not a
   reason to park: (a) first, 26.1260 its first step).
@@ -1277,7 +1255,7 @@ decl          = namespace_decl | const_decl | enum_decl | tokens_decl
               | reassemble_decl
               | identify_decl
               | impl_decl | varint_decl | pipeline_decl
-              | policy_decl | registry_decl ;
+              | policy_decl | registry_decl | sequence_decl ;
 
 (* One level; nesting is rejected naming its phase. A declaration inside is
    named `outer::header`, and an unqualified reference within the same
@@ -1494,6 +1472,12 @@ replay_decl   = "replay" ident "(" param ")" attrs ";" ;
    placed by an index of a count, every bound stated. *)
 reassemble_decl = "reassemble" ident "(" param ")" "by" ident attrs ";" ;
 
+(* The order a driver accesses a target mmio schema's registers in
+   (26.1265), which `situc verify --trace` holds a trace to. *)
+sequence_decl = "sequence" ident "{" { sequence_step } "}" ;
+sequence_step = ( "lock" | "unlock" | "write" | "read" | "poll" ) ident
+                [ "[" ident "=" digits { "," ident "=" digits } "]" ]
+                [ "max" digits ] ";" ;
 (* How a file is recognised as this format (26.1124): evidence over a
    struct at the start of the file, each line worth what its role says. *)
 identify_decl = "identify" ident [ "(" param ")" ] [ attrs ]
@@ -5924,6 +5908,9 @@ situc explain <schema> <path>     one struct or field's capability vector
 situc diff    <old> <new>         capability changes between revisions
 situc wire    <schema>            the byte-level contract [--check] (19.3)
 situc verify  <schema> <vectors>  do real bytes conform? generates nothing
+situc verify  <schema> --trace <file>
+                                  do recorded register accesses keep the
+                                  schema's `sequence`s? (26.1265)
 situc identify -s <schema>... <file>...
                                   which format each file is, and how sure
                                   [--magic | --mime | --c] (26.1124)
@@ -6183,6 +6170,9 @@ situ/
     timespec.py               what time a member holds (26.1165): its unit as
                               a reduced fraction of a second or a month, its
                               epoch and the scale it counts in
+    sequence.py               a trace of register accesses held to the
+                              schema's `sequence`s, for `verify --trace`
+                              (26.1265)
     tlv_write.py              a TLV tag's encoder, derived from `tag_decode`:
                               which parts a writer is handed, which it
                               recomputes, and which `known` items it can be
@@ -10202,6 +10192,53 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1265 A sequence of register accesses, held to a trace
+
+A register says what its bits mean; nothing said in what order a driver
+may touch them, and that order is what keeps openmlx4's card from being
+bricked (its inbox 20261205T1938Z): take the flash semaphore, write the
+gateway address, write the command with BUSY, poll BUSY clear within a
+bound, read the data, release. A `sequence` in a `target mmio` schema
+declares it:
+
+    sequence gateway_read {
+        lock   semap63 max 5000;          // read until it reads 0
+        write  flash_addr;
+        write  flash_cmd [busy = 1, read_op = 1];
+        poll   flash_cmd [busy = 0] max 5000;
+        read   flash_data0;
+        unlock semap63;                   // write 0
+    }
+
+and `situc verify <schema> --trace <file>` holds a trace to it -- one
+access a line, `R|W <address> <value>` in hex, recorded by the
+consumer's own simulator, so nothing of situ's runs in the consumer
+(`situc/sequence.py`). Every register a sequence names is governed: an
+access to one outside an instance, or one no live instance can take, is
+reported with the step the sequence expected; a poll or a lock past its
+bound is reported; the trace ending inside an instance is reported.
+Sequences sharing a beginning are followed side by side, the first to
+complete being the one performed. Values are the register's as the
+program reads them, after 26.1257's byte order, so a field is the bits
+the generated accessors read. `wellformed` holds a sequence to the
+schema's registers and fields, a `poll` to the fields it waits for and
+its bound, and `lock`, `unlock` and `read` to no field values.
+
+`test_a_trace_holds_to_its_sequence` drives a gateway shaped as
+openmlx4's through a good trace, twice with an unrelated register
+between, and through five faults -- a command with no lock held, data
+read before BUSY clears, a poll past its bound, a command without BUSY,
+a release forgotten -- each named at its line; making `poll` take any
+read failed five of the eight. Over openmlx4's own `crspace.situ` with a
+gateway sequence added, a correct ten-access trace passes and reading
+the data before BUSY clears is reported.
+
+Not done: time. A bound is in accesses; whether a trace carries
+timestamps, for the semaphore's ~5 s and RDSR's 1.5 s, is openmlx4's
+answer to give (asked, 20261206T0039Z). Nor does situ generate the
+sequence as driver code: openmlx4 builds with no tools, and the
+declaration is what a trace is checked against.
 
 ### 26.1264 The item writer writes an extended part
 

@@ -107,6 +107,7 @@ def check(schema: ast.Schema) -> None:
 	check_delimiters(schema)
 	check_tlv_grammar(schema)
 	check_known_names(schema)
+	check_sequences(schema)
 	check_index_bases(schema)
 	check_repeats(schema)
 	check_versions(schema)
@@ -1105,6 +1106,52 @@ VIEW_SURFACE = frozenset({
 	"SIZE_BYTES", "SIZE_MIN", "as_bytes", "as_ref", "at", "bytes",
 	"check_which", "new", "required", "validate",
 })
+
+
+def check_sequences(schema: ast.Schema) -> None:
+	"""A `sequence` names registers and their fields, and each step has
+	the shape its access needs (26.1265)."""
+	registers = {struct.name: struct for struct in schema.structs()
+	             if struct.register is not None}
+	for sequence in schema.sequences():
+		if not sequence.steps:
+			raise error(f"sequence `{sequence.name}` has no step",
+			            sequence.span, label = "an empty sequence")
+		for step in sequence.steps:
+			held = registers.get(step.register)
+			if held is None:
+				raise error(
+					f"`{step.register}` is not a register", step.span,
+					label = "a sequence accesses registers",
+					notes = ["a `sequence` orders accesses to the `register`s "
+					         "of a `target mmio` schema"])
+			names = {getattr(member, "name", None) for member in held.members}
+			for field, _ in step.fields:
+				if field not in names:
+					raise error(
+						f"`{step.register}` has no field `{field}`", step.span,
+						label = "not a field of this register")
+			if step.action == "poll" and (not step.fields
+			                              or step.bound is None):
+				raise error(
+					"a `poll` names the fields it waits for and how many "
+					"reads it allows", step.span,
+					label = "`poll REG [field = value] max N`",
+					notes = ["an unbounded poll is the hang this declares "
+					         "against"])
+			if step.bound is not None and step.bound < 1:
+				raise error("a bound is one read or more", step.span,
+				            label = "`max` below one")
+			if step.action in ("lock", "unlock", "read") and step.fields:
+				raise error(
+					f"`{step.action}` takes no field values", step.span,
+					label = "`lock` reads until 0, `unlock` writes 0, "
+					        "`read` reads once")
+			if step.bound is not None and step.action not in ("poll",
+			                                                   "lock"):
+				raise error(
+					f"`{step.action}` is one access and takes no bound",
+					step.span, label = "`max` is for `poll` and `lock`")
 
 
 def check_known_names(schema: ast.Schema) -> None:

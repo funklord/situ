@@ -2102,6 +2102,41 @@ class Evidence(Node):
 
 
 @dataclass(frozen=True)
+class SequenceStep(Node):
+	"""One step of a `sequence`: an access, or a run of accesses, to a
+	register.
+
+	`lock` reads until the register reads 0 (a test-and-set semaphore,
+	26.1258); `unlock` writes 0; `write` writes, with `fields` held to the
+	values given; `read` reads once; `poll` reads until `fields` hold the
+	values given, `bound` reads at most."""
+
+	span: Span
+	action: str
+	register: str
+	fields: tuple[tuple[str, int], ...] = ()
+	bound: int | None = None
+
+
+#: The accesses a `sequence` step may be.
+SEQUENCE_ACTIONS = ("lock", "unlock", "write", "read", "poll")
+
+
+@dataclass(frozen=True)
+class Sequence(Decl):
+	"""`sequence gateway_read { lock semap63; write flash_addr; ... }`
+
+	The order a driver must access a `target mmio` schema's registers in
+	(26.1265): what keeps openmlx4's card from being bricked, which no
+	register describes. `situc verify --trace` holds a recorded trace of
+	accesses to every sequence the schema declares."""
+
+	span: Span
+	name: str
+	steps: tuple[SequenceStep, ...]
+
+
+@dataclass(frozen=True)
 class Identify(Decl):
 	"""`identify png(f: png_head) [media = "image/png"] { ... }`
 
@@ -2224,6 +2259,9 @@ class Schema(Node):
 
 	def identifies(self) -> list[Identify]:
 		return [decl for decl in self.decls if isinstance(decl, Identify)]
+
+	def sequences(self) -> list[Sequence]:
+		return [decl for decl in self.decls if isinstance(decl, Sequence)]
 
 	def replays(self) -> list[Replay]:
 		return [decl for decl in self.decls if isinstance(decl, Replay)]

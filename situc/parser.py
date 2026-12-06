@@ -157,7 +157,7 @@ DECLARATION_KEYWORDS = frozenset({
 	"impl", "require", "assert", "invariant", "when", "relation", "replay",
 	"reassemble",
 	"identify",
-	"policy", "registry",
+	"policy", "registry", "sequence",
 })
 
 # The settings a register or a register block may declare, from section 15.2.
@@ -711,6 +711,7 @@ class Parser:
 			"identify":	self.parse_identify,
 			"policy":	self.parse_policy,
 			"registry":	self.parse_registry,
+			"sequence":	self.parse_sequence,
 		}
 
 		handler = handlers.get(token.text)
@@ -3768,6 +3769,57 @@ class Parser:
 		self.expect_symbol(";", "after the reassembly")
 		return ast.Reassemble(self.span_from(start), name.text, param,
 		                      relation.text, attrs)
+
+	def parse_sequence(self) -> ast.Sequence:
+		"""`sequence gateway_read { lock semap63; write flash_cmd [busy = 1];
+		poll flash_cmd [busy = 0] max 5000; read flash_data0; unlock
+		semap63; }` (26.1265)."""
+		start = self.advance()
+		name  = self.expect_ident("the sequence's name")
+		self.expect_symbol("{", "to open the sequence")
+		steps: list[ast.SequenceStep] = []
+		while not self.current.is_symbol("}"):
+			action = self.current
+			if not action.is_ident(*ast.SEQUENCE_ACTIONS):
+				raise error(
+					f"expected a register access, found {action.describe()}",
+					action.span,
+					label = "expected " + ", ".join(
+						f"`{one}`" for one in ast.SEQUENCE_ACTIONS),
+					notes = ["each step of a sequence is one access to a "
+					         "register, or a bounded run of them"])
+			self.advance()
+			register = self.expect_ident("the register accessed")
+			fields: list[tuple[str, int]] = []
+			if self.accept_symbol("["):
+				while not self.current.is_symbol("]"):
+					field = self.expect_ident("a field of the register")
+					self.expect_symbol("=", "after the field")
+					value = self.current
+					if value.kind is not TokenKind.INT:
+						raise error(
+							f"expected the field's value, found "
+							f"{value.describe()}", value.span,
+							label = "expected an integer literal")
+					self.advance()
+					fields.append((field.text, value.value))
+					if self.accept_symbol(",") is None:
+						break
+				self.expect_symbol("]", "to close the fields")
+			bound = None
+			if self.current.is_ident("max"):
+				self.advance()
+				held = self.current
+				if held.kind is not TokenKind.INT:
+					raise error(f"expected a bound, found {held.describe()}",
+					            held.span, label = "expected an integer literal")
+				self.advance()
+				bound = held.value
+			self.expect_symbol(";", "after the step")
+			steps.append(ast.SequenceStep(self.span_from(action), action.text,
+			                              register.text, tuple(fields), bound))
+		self.expect_symbol("}", "to close the sequence")
+		return ast.Sequence(self.span_from(start), name.text, tuple(steps))
 
 	def parse_identify(self) -> ast.Identify:
 		"""`identify png(f: png_head) [media = "image/png"] { ... }`
