@@ -34,6 +34,7 @@ from dataclasses import dataclass
 
 from situc import ast
 from situc.resolve import ResolvedSchema
+from situc.unparse import step_to_source
 
 __all__ = ["Access", "check", "parse_trace"]
 
@@ -105,10 +106,7 @@ def registers(schema: ast.Schema,
 
 
 def _describe(step: ast.SequenceStep) -> str:
-	fields = ", ".join(f"{name} = {value}" for name, value in step.fields)
-	bound = f" max {step.bound}" if step.bound is not None else ""
-	return f"{step.action} {step.register}" + (f" [{fields}]" if fields
-	                                           else "") + bound
+	return step_to_source(step)
 
 
 def _takes(step: ast.SequenceStep, held: Register,

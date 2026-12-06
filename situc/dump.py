@@ -13,7 +13,7 @@ import dataclasses
 import enum
 
 from situc import ast
-from situc.unparse import evidence_to_source, expr_to_source
+from situc.unparse import evidence_to_source, expr_to_source, step_to_source
 
 
 def dump(schema: ast.Schema) -> str:
@@ -111,6 +111,11 @@ def _decl(decl: ast.Decl, depth: int) -> list[str]:
 		return [_indent(depth, f"when {expr_to_source(decl.expr)}"),
 		        _indent(depth + 1, f"{decl.severity.value} {decl.name}"),
 		        _indent(depth + 1, f"\"{decl.text}\"")]
+
+	if isinstance(decl, ast.Sequence):
+		return [_indent(depth, f"sequence {decl.name}"),
+		        *[_indent(depth + 1, step_to_source(step))
+		          for step in decl.steps]]
 
 	if isinstance(decl, ast.Identify):
 		head = ("" if decl.param is None else

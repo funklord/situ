@@ -95,7 +95,7 @@ def _declared_names(decls: list[ast.Decl]) -> list[str]:
 		                     ast.VarintDecl,
 		                     ast.EndianMarkerDecl, ast.CodecDecl, ast.ConstDecl,
 		                     ast.Relation, ast.Replay, ast.Identify,
-		                     ast.Reassemble)):
+		                     ast.Reassemble, ast.Sequence)):
 			found.append(decl.name)
 	return found
 
@@ -186,6 +186,13 @@ def rewrite(decl: ast.Decl, name_of: Callable[[str], str]) -> ast.Decl:
 			params = tuple(replace(param, type_name = name_of(param.type_name))
 			               for param in decl.params),
 		)
+
+	if isinstance(decl, ast.Sequence):
+		# Its steps name registers, which are declarations like any struct.
+		return replace(decl, name=name_of(decl.name),
+		               steps=tuple(replace(step,
+		                                   register=name_of(step.register))
+		                           for step in decl.steps))
 
 	# A directive inside a namespace refers to nothing and scopes nothing; it
 	# keeps its file-wide meaning, which is the one it already had.

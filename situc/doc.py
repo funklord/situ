@@ -79,7 +79,51 @@ def render(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		lines.extend(_messages(schema, struct, fmt))
 
 	lines.extend(_exchanges(schema, fmt))
+	lines.extend(_sequences(schema, resolved, fmt))
 	return "\n".join(lines).rstrip() + "\n"
+
+
+#: What each access of a `sequence` step does, for a reader of the document.
+_DOES = {
+	"lock":   "read until it reads 0",
+	"unlock": "write 0",
+	"write":  "write",
+	"read":   "read once",
+	"poll":   "read until",
+}
+
+
+def _sequences(schema: ast.Schema, resolved: ResolvedSchema,
+		fmt: str) -> list[str]:
+	"""The order a driver accesses the registers in (26.1265): what keeps
+	the hardware safe, which the register diagrams cannot say, and which
+	`situc verify --trace` holds a recorded trace to."""
+	sequences = schema.sequences()
+	if not sequences:
+		return []
+	heading = "Access sequences"
+	lines   = ([f"## {heading}", ""] if fmt == "markdown"
+	           else [heading, "-" * len(heading), ""])
+	for sequence in sequences:
+		lines.extend([f"sequence {sequence.name}:", ""])
+		for number, step in enumerate(sequence.steps, 1):
+			struct  = resolved.structs.get(step.register)
+			info    = None if struct is None else struct.layout.register
+			where   = ("" if info is None or info.address is None
+			           else f" @ {info.address:#x}")
+			fields  = ", ".join(f"{name} = {value}"
+			                    for name, value in step.fields)
+			does    = _DOES[step.action]
+			if step.action == "poll":
+				does += f" {fields}"
+			elif fields:
+				does += f" with {fields}"
+			if step.bound is not None:
+				does += f", at most {step.bound} reads"
+			lines.append(f"  {number}. {step.action} {step.register}{where}"
+			             f" -- {does}")
+		lines.append("")
+	return lines
 
 
 def _attrs_text(attrs: "Sequence[ast.Attr]") -> str:

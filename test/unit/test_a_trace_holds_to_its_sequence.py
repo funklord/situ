@@ -139,3 +139,32 @@ def test_the_command_line(tmp_path: Path) -> None:
 	                     capture_output=True, text=True, timeout=120)
 	assert bad.returncode == 1
 	assert "outside any sequence" in bad.stdout
+
+
+def test_every_command_that_reads_a_schema_takes_a_sequence() -> None:
+	"""`dump-ast` and the source writer raised on the declaration, and
+	`doc` left it out, when it landed: a declaration must reach every
+	command, not only the one it was built for."""
+	from situc.doc import render
+	from situc.dump import dump
+	from situc.unparse import unparse
+
+	schema   = parse_text(SCHEMA)
+	resolved = resolve(schema, solve(schema))
+	again    = unparse(schema)
+	assert unparse(parse_text(again)) == again
+	assert "\tpoll gw_cmd [busy = 0] max 3;" in again
+	assert "poll gw_cmd [busy = 0] max 3" in dump(schema)
+	document = render(schema, resolved, "gw")
+	assert ("  4. poll gw_cmd @ 0x24 -- read until busy = 0, at most 3 reads"
+	        in document)
+	assert "  1. lock semap @ 0x10 -- read until it reads 0" in document
+
+
+def test_a_sequence_in_a_namespace_names_its_own_registers() -> None:
+	header, _, rest = SCHEMA.partition("\n\nregister")
+	inner    = "register" + rest
+	schema   = parse_text(header + "\n\nnamespace card {\n" + inner + "}\n")
+	resolved = resolve(schema, solve(schema))
+	assert sequence.check(schema, resolved,
+	                      sequence.parse_trace(GOOD)) == ([], 1)

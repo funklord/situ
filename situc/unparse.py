@@ -30,6 +30,14 @@ _UNARY_BINDING = 10
 _ATOM_BINDING  = 99
 
 
+def step_to_source(step: ast.SequenceStep) -> str:
+	"""One step of a `sequence`, as written and without its `;`."""
+	fields = ", ".join(f"{name} = {value}" for name, value in step.fields)
+	return (f"{step.action} {step.register}"
+	        + (f" [{fields}]" if fields else "")
+	        + (f" max {step.bound}" if step.bound is not None else ""))
+
+
 def unparse(schema: ast.Schema) -> str:
 	"""Render a schema as source that reparses to the same tree.
 
@@ -224,6 +232,11 @@ def decl_lines(decl: ast.Decl) -> list[str]:
 		        f"({decl.param.name}: {decl.param.type_name})")
 		return [f"identify {decl.name}{head}{_attrs_to_source(decl.attrs)} {{",
 		        *[f"\t{evidence_to_source(line)};" for line in decl.evidence],
+		        "}"]
+
+	if isinstance(decl, ast.Sequence):
+		return [f"sequence {decl.name} {{",
+		        *[f"\t{step_to_source(step)};" for step in decl.steps],
 		        "}"]
 
 	if isinstance(decl, ast.Reassemble):

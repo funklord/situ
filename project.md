@@ -740,23 +740,11 @@ both walkers and the dissector. What a user cannot yet do is listed under
   semaphore's ~5 s, RDSR's 1.5 s) -- asked of openmlx4, whose simulator
   writes the trace (its inbox 20261206T0039Z); bounds are in accesses
   until it answers.
-- **CoAP as RFC 7252 sends it: two reading gaps, decided and in
-  progress** (found 2026-12-05; decided 2026-12-06, being large is not a
-  reason to park: (a) first, 26.1260 its first step).
-  `example/coap` refuses (a) the payload marker, `0xFF` where an option
-  would start, after which the rest of the message is the payload -- so
-  no CoAP message with a payload reads, which is most responses -- and
-  (b) the extended option header, a nibble of 13 or 14 saying one or two
-  bytes after the tag byte carry the delta or length, biased by 13 and
-  269 -- so no option of 13 bytes or more, nor one whose number jumps by
-  13 or more (a long Uri-Host or Uri-Path, Proxy-Uri). Proposed: (a) an
-  `end = 0xFF` argument on a `tlv` region, a tag byte that ends the
-  region and is not an item, the member after it reading the rest; (b)
-  `tag_type` naming a struct, whose fields -- conditional extension
-  bytes included -- are the parts, so the tag's own grammar is a layout
-  the four backends and both walkers already read. Both are new reading
-  grammar in every backend, both walkers and the dissector; the writer
-  of 26.1255 follows from them.
+- **CoAP as RFC 7252 sends it: built** (26.1260-26.1264). The payload
+  marker is `end = 0xFF` on a `tlv` region; the extended option header is
+  `tag_extend`, read by the four backends, both walkers and the
+  dissector (Wireshark agrees), and written by the item writer. The
+  `tag_type`-as-struct proposal was not needed.
 - **Writing one TLV item from its parts: settled and built** (holder,
   2026-12-05; 26.1255). The tag's encoder is derived from `tag_decode`,
   not stated, and every walked region gets an item writer in all four
@@ -10233,6 +10221,14 @@ a release forgotten -- each named at its line; making `poll` take any
 read failed five of the eight. Over openmlx4's own `crspace.situ` with a
 gateway sequence added, a correct ten-access trace passes and reading
 the data before BUSY clears is reported.
+
+Every command that reads a schema takes the declaration: `dump-ast`,
+and the source writer `situc dump-ast --format source` and the tests'
+round trips use, raised on it when it landed, and `situc doc` left it
+out. `doc` lists each sequence's steps under *Access sequences*, each
+with its register's address and what the access does; a sequence in a
+`namespace` names that namespace's registers. Found by asking every
+command rather than the one the change was for.
 
 Not done: time. A bound is in accesses; whether a trace carries
 timestamps, for the semaphore's ~5 s and RDSR's 1.5 s, is openmlx4's
