@@ -2419,6 +2419,9 @@ NEEDS_MORE_THAN_A_SCHEMA = {
 	"import-proto": "takes a `.proto`, which is not a schema",
 	"import-svd":   "takes an SVD file, which is not a schema; "
 	                "test_an_svd_file_imports_as_registers runs it",
+	"gen-svd":      "describes registers, which most corpus schemas have "
+	                "none of, and an SVD with no peripheral is not one; "
+	                "test_an_svd_file_imports_as_registers runs it",
 	"lsp":          "takes no schema: it serves a protocol on stdin",
 	"identify":     "takes its schemas by `-s`, and the files it judges; "
 	                "test_a_format_says_how_it_is_recognised runs it",

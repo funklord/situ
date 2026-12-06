@@ -5915,6 +5915,7 @@ situc gen-codec-tests <schema>    property tests from codec signatures
 situc import-proto <proto> -o <schema>   [--accept-lossy]
 situc import-svd <svd> -o <schema>       CMSIS-SVD registers (26.1266)
                                          [--accept-lossy]
+situc gen-svd <schema> [--out DIR]       the registers as CMSIS-SVD (26.1269)
 ```
 
 Three global flags: `--diagnostics=text|json`; `--version`, which prints the
@@ -6213,7 +6214,7 @@ situ/
     kernels.py                property signatures derived from kernel
                               descriptions; phase 12
     proto.py                  the `.proto` importer; phase 13
-    svd.py                    the CMSIS-SVD importer (26.1266)
+    svd.py                    CMSIS-SVD in (26.1266) and out (26.1269)
     doc.py                    `situc doc`: RFC-style diagrams and a field table
     dissector.py              `situc gen-dissector`: a Wireshark dissector in
                               Lua (decision 0021), over the same traversal the
@@ -10184,6 +10185,37 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1269 A schema's registers as an SVD file
+
+The other half of 26.1266. A peripheral designed in situ -- an FPGA's
+soft register file, a device model -- has no SVD, and an SVD is what a
+debugger's register view, an IDE and a Rust PAC generator read. `situc
+gen-svd schema.situ [--out DIR]` writes one: each `namespace` a
+peripheral based at its lowest register, registers outside any one a
+peripheral named after the schema, in the schema's order; each field at
+its bits with SVD's spelling of its mode, side effects as
+`modifiedWriteValues` and `readAction`, an enum's arms as enumerated
+values, a `reset` as `resetValue` under a full mask. A FIFO's
+`on_read = pop` is `readAction modify`, which SVD defines as "modified
+in some way after a read": true, and less than situ says, so importing
+it back reports the loss. What SVD has no word for -- `on_write =
+trigger`, a `rsvd` field, a register with no address -- is named on
+stderr; a schema with no addressed register is refused, an SVD with no
+peripheral not being one, so the CLI sweep excuses the command and the
+SVD test runs it.
+
+Import and export are inverse over what both say: ST's STM32F103 and
+Nordic's nRF52, imported, exported and imported again, give the same
+schema line for line, comments apart (SVD's descriptions do not survive
+a schema). The STM32 first differed in order only: ST lists BKP's data
+registers out of address order and the exporter sorted them; it keeps
+the schema's order now. Both exports, `example/register`'s and the test
+device's validate against ARM's `CMSIS-SVD.xsd` (fetched, not vendored)
+with xmllint, which refused an export with one access value misspelt.
+`test_an_export_reads_back_as_the_schema_it_came_from` holds the round
+trip over a device using every mapping; dropping `modifiedWriteValues`
+from the export fails it.
 
 ### 26.1268 A register says what it holds after reset
 

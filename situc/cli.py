@@ -352,6 +352,18 @@ def build_parser() -> argparse.ArgumentParser:
 	dissector_cmd.add_argument("--out", type=Path, default=None,
 	                           help="write to a file in this directory instead of stdout")
 
+	svd_out_cmd = sub.add_parser(
+		"gen-svd", help="write a `target mmio` schema's registers as a "
+		                "CMSIS-SVD file, for debuggers (26.1269)")
+	svd_out_cmd.add_argument("schema", type=Path)
+	svd_out_cmd.add_argument(
+		"--define", action="append", metavar="NAME=VALUE",
+		help="set a declared `const` before the layout is solved "
+		     "(decision 0050)")
+	svd_out_cmd.add_argument("--out", type=Path, default=None,
+	                         help="write to a file in this directory instead "
+	                              "of stdout")
+
 	fuzz_cmd = sub.add_parser("gen-fuzz", help="generate a fuzz harness")
 	fuzz_cmd.add_argument("schema", type=Path)
 	fuzz_cmd.add_argument(
@@ -1775,6 +1787,33 @@ def cmd_gen_dissector(args: argparse.Namespace) -> int:
 	return 0
 
 
+def cmd_gen_svd(args: argparse.Namespace) -> int:
+	"""`situc gen-svd schema.situ` -- the registers as CMSIS-SVD (26.1269).
+
+	What a debugger, an IDE's register view or a Rust PAC generator reads.
+	What SVD has no word for is named on stderr rather than dropped
+	quietly."""
+	from situc import svd
+
+	source, resolved, _ = analyse(args.schema, getattr(args, "define", None))
+	name = args.schema.stem
+	text, left = svd.export(parse(source), resolved, name)
+	for one in left:
+		print(f"situc: warning: {one}", file=sys.stderr)
+	if "<register>" not in text:
+		print(f"situc: {args.schema} has no register with an address",
+		      file=sys.stderr)
+		return 1
+	if args.out is None:
+		sys.stdout.write(text)
+		return 0
+	args.out.mkdir(parents=True, exist_ok=True)
+	target = args.out / f"{name}.svd"
+	target.write_text(text, encoding="ascii")
+	print(f"situc: wrote {target}")
+	return 0
+
+
 def cmd_gen_fuzz(args: argparse.Namespace) -> int:
 	from situc.codegen.c import fuzz
 
@@ -2106,6 +2145,7 @@ def main(argv: list[str] | None = None) -> int:
 		"gen-derived": cmd_gen_derived,
 		"import-proto": cmd_import_proto,
 		"import-svd": cmd_import_svd,
+		"gen-svd": cmd_gen_svd,
 		"gen-tests": cmd_gen_tests,
 		"gen-codec-tests": cmd_gen_codec_tests,
 		"gen-tamper": cmd_gen_tamper,

@@ -203,3 +203,44 @@ def test_the_command_refuses_a_lossy_import_unless_asked(
 		 str(tmp_path / "out")],
 		cwd=ROOT, capture_output=True, text=True, timeout=300)
 	assert built.returncode == 0, built.stderr
+
+
+def test_an_export_reads_back_as_the_schema_it_came_from() -> None:
+	"""`gen-svd` (26.1269) and `import-svd` are inverse over what both
+	can say: the small device, exported and imported again, is the schema
+	it was, comments apart -- SVD's descriptions do not survive a schema.
+	The two vendor files did the same when this landed, and the exports
+	validated against ARM's CMSIS-SVD.xsd."""
+	device, text = _imported()
+	schema   = parse_text(text)
+	resolved = resolve(schema, solve(schema))
+	exported, left = svd.export(schema, resolved, "toy")
+	assert left == []
+	again = svd.read(exported)
+	assert again.lossy == []
+
+	def code(source: str) -> list[str]:
+		return [line for line in source.splitlines()
+		        if line.strip() and not line.lstrip().startswith("//")]
+
+	assert code(svd.translate(again, "toy.svd")) == code(text)
+
+
+def test_what_svd_cannot_say_is_named_on_the_way_out(tmp_path: Path) -> None:
+	run = subprocess.run(
+		[sys.executable, "-m", "situc.cli", "gen-svd",
+		 str(ROOT / "example" / "register" / "register.situ"),
+		 "--out", str(tmp_path)],
+		cwd=ROOT, capture_output=True, text=True, timeout=300)
+	assert run.returncode == 0, run.stderr
+	assert "ctrl_reg.start: on_write = trigger has no SVD word" in run.stderr
+	assert "irq_reg.spare: `rsvd` has no SVD access" in run.stderr
+	written = (tmp_path / "register.svd").read_text(encoding="ascii")
+	assert "<modifiedWriteValues>oneToClear</modifiedWriteValues>" in written
+	assert "<readAction>clear</readAction>" in written
+	buffer = subprocess.run(
+		[sys.executable, "-m", "situc.cli", "gen-svd",
+		 str(ROOT / "example" / "udp" / "udp.situ")],
+		cwd=ROOT, capture_output=True, text=True, timeout=300)
+	assert buffer.returncode == 1
+	assert "has no register with an address" in buffer.stderr

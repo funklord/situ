@@ -64,8 +64,8 @@ language, and adds what none of them has:
   framing, matching replies to requests, and retransmission with timeouts.
 - **The tooling around it, generated.** Golden-vector tests, fuzz
   harnesses, a tamper harness for authenticated regions, a Wireshark
-  dissector, RFC-style layout diagrams, a language server, `.proto` and
-  CMSIS-SVD importers, and a packed image that lets one small walker read any format
+  dissector, RFC-style layout diagrams, a language server, a `.proto`
+  importer, CMSIS-SVD in and out, and a packed image that lets one small walker read any format
   it was never compiled against.
 
 What a field cannot do is explained rather than left to a crash at run
@@ -288,7 +288,8 @@ does not take it.
 | `situc gen-codec-tests` | property tests that would falsify a lying codec signature, against the ABI an `impl` binds |
 | `situc dump-ast` | the parsed schema, for when a layout surprises you |
 | `situc import-proto` | a `.proto` read as a description of its wire format, reporting what it could not represent |
-| `situc import-svd` | a CMSIS-SVD device description read as registers -- every peripheral, register, field, access mode and enumerated value -- reporting what it could not represent |
+| `situc import-svd` | a CMSIS-SVD device description read as registers -- every peripheral, register, field, access mode, reset and enumerated value -- reporting what it could not represent |
+| `situc gen-svd` | a schema's registers as a CMSIS-SVD file, for debuggers and IDE register views; importing it again gives the schema back |
 | `situc lsp` | a language server over stdio: diagnostics with the blame chain intact, hover, symbols, code actions carrying the advisor's costs, and go-to-definition |
 
 `situc --help` lists the rest, and `man situc` is the full command reference --

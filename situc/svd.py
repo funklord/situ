@@ -1,4 +1,5 @@
-"""Import a CMSIS-SVD device description as a `target mmio` schema (26.1266).
+"""CMSIS-SVD in and out: a device description as a `target mmio` schema
+(26.1266), and a schema's registers as one (26.1269).
 
 Section 3 says situ does what SystemRDL and SVD do. SVD is the form a
 microcontroller's registers actually arrive in -- ARM's vendors ship one
@@ -32,8 +33,14 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-__all__ = ["Device", "read", "translate", "report"]
+if TYPE_CHECKING:
+	from situc import ast
+	from situc.layout import Placement
+	from situc.resolve import ResolvedSchema, ResolvedStruct
+
+__all__ = ["Device", "export", "read", "translate", "report"]
 
 
 @dataclass
@@ -433,3 +440,163 @@ def report(device: Device, path: str) -> str:
 	"""What the schema could not say, one line each."""
 	return "\n".join([f"{path}: {len(device.lossy)} thing(s) the schema "
 	                  "cannot say:"] + [f"  {one}" for one in device.lossy])
+
+
+# ---------------------------------------------------------------------------
+# The other direction: a schema's registers as an SVD file (26.1269)
+# ---------------------------------------------------------------------------
+
+#: situ's access mode as SVD spells it: `access`, and what a write or a
+#: read does besides.
+_TO_SVD: dict[str, tuple[str, str | None, str | None]] = {
+	"rw": ("read-write", None, None), "ro": ("read-only", None, None),
+	"wo": ("write-only", None, None), "wo_once": ("writeOnce", None, None),
+	"w1c": ("read-write", "oneToClear", None),
+	"w1s": ("read-write", "oneToSet", None),
+	"w0c": ("read-write", "zeroToClear", None),
+	"w0s": ("read-write", "zeroToSet", None),
+	"rc": ("read-only", None, "clear"), "rs": ("read-only", None, "set"),
+}
+
+
+def export(schema: "ast.Schema", resolved: "ResolvedSchema",
+		name: str) -> tuple[str, list[str]]:
+	"""The schema's registers as a CMSIS-SVD device, and what it left out.
+
+	A `namespace` is a peripheral, as `import-svd` makes one, based at its
+	lowest register; registers outside any namespace are one peripheral
+	named after the schema. A register with no address has no place in a
+	memory map and is left out, as are a field side effect SVD has no word
+	for and a `rsvd` field; each is in the list returned."""
+	from situc import ast as situ_ast
+
+	left: list[str] = []
+	enums = {decl.name: decl for decl in schema.enums()}
+	little = not any(isinstance(decl, situ_ast.EndianDirective)
+	                 and decl.endian is situ_ast.Endian.BIG
+	                 for decl in schema.decls)
+	groups: dict[str, list[tuple[str, int, "ast.RegisterInfo",
+	                             "ResolvedStruct"]]] = {}
+	for full, struct in resolved.structs.items():
+		info = struct.layout.register
+		if info is None:
+			continue
+		if info.address is None:
+			left.append(f"{full}: no address, so no place in a memory map")
+			continue
+		group, _, short = full.rpartition("::")
+		groups.setdefault(group or name, []).append(
+			(short, info.address, info, struct))
+
+	device = ElementTree.Element("device", schemaVersion="1.3")
+	_sub(device, "name", name)
+	_sub(device, "version", "1.0")
+	_sub(device, "description", f"{name}, from situc gen-svd")
+	cpu = _sub(device, "cpu")
+	_sub(cpu, "name", "other")
+	_sub(cpu, "revision", "r0p0")
+	_sub(cpu, "endian", "little" if little else "big")
+	_sub(cpu, "mpuPresent", "false")
+	_sub(cpu, "fpuPresent", "false")
+	_sub(cpu, "nvicPrioBits", "4")
+	_sub(cpu, "vendorSystickConfig", "false")
+	_sub(device, "addressUnitBits", "8")
+	_sub(device, "width", "32")
+	peripherals = _sub(device, "peripherals")
+	for group, members in groups.items():
+		base = min(address for _, address, _, _ in members)
+		peripheral = _sub(peripherals, "peripheral")
+		_sub(peripheral, "name", group)
+		_sub(peripheral, "baseAddress", f"{base:#010x}")
+		top = max(address + info.width // 8
+		          for _, address, info, _ in members)
+		block = _sub(peripheral, "addressBlock")
+		_sub(block, "offset", "0x0")
+		_sub(block, "size", f"{top - base:#x}")
+		_sub(block, "usage", "registers")
+		registers = _sub(peripheral, "registers")
+		# In the schema's order, which is the file's: ST lists BKP's data
+		# registers out of address order, and sorting broke the round trip.
+		for short, address, info, struct in members:
+			register = _sub(registers, "register")
+			_sub(register, "name", short)
+			_sub(register, "description", short)
+			_sub(register, "addressOffset",
+			     f"{address - base:#x}")
+			_sub(register, "size", str(info.width))
+			if info.reset is not None:
+				_sub(register, "resetValue",
+				     f"{info.reset:#0{info.width // 4 + 2}x}")
+				_sub(register, "resetMask",
+				     f"{(1 << info.width) - 1:#0{info.width // 4 + 2}x}")
+			fields = _sub(register, "fields")
+			where = f"{group}.{short}"
+			for entry in struct.entries:
+				_export_field(fields, entry.placement, enums, where, left)
+	ElementTree.indent(device, space="  ")
+	text = ElementTree.tostring(device, encoding="unicode")
+	return '<?xml version="1.0" encoding="utf-8"?>\n' + text + "\n", left
+
+
+def _sub(parent: ElementTree.Element, tag: str,
+		text: str | None = None) -> ElementTree.Element:
+	child = ElementTree.SubElement(parent, tag)
+	if text is not None:
+		child.text = text
+	return child
+
+
+def _export_field(fields: ElementTree.Element, placement: "Placement",
+		enums: dict[str, "ast.EnumDecl"], where: str,
+		left: list[str]) -> None:
+	from situc import ast as situ_ast
+	from situc.parser import evaluate_literal
+
+	name = placement.name
+	mode = placement.access_mode
+	if mode is None or name.startswith("<"):
+		return				# reserved: SVD's gaps say the same
+	if mode is situ_ast.AccessMode.RSVD:
+		left.append(f"{where}.{name}: `rsvd` has no SVD access")
+		return
+	if placement.offset_bits is None or placement.size_bits is None:
+		return
+	access, written, read = _TO_SVD[mode.value]
+	effect = placement.on_read
+	if effect is situ_ast.SideEffect.CLEAR:
+		read = "clear"
+	elif effect is situ_ast.SideEffect.SET:
+		read = "set"
+	elif effect is situ_ast.SideEffect.POP:
+		# SVD's "modified in some way after a read": true of a FIFO's pop,
+		# though less than situ says.
+		read = "modify"
+	elif effect is not situ_ast.SideEffect.NONE:
+		left.append(f"{where}.{name}: on_read = {effect.value} has no SVD "
+		            "readAction")
+	if placement.on_write is not situ_ast.SideEffect.NONE:
+		left.append(f"{where}.{name}: on_write = "
+		            f"{placement.on_write.value} has no SVD word")
+	register = placement.register
+	low = placement.offset_bits
+	if register is not None and placement.bit_order is situ_ast.BitOrder.MSB_FIRST:
+		low = register.width - placement.offset_bits - placement.size_bits
+	field = _sub(fields, "field")
+	_sub(field, "name", name)
+	_sub(field, "bitOffset", str(low))
+	_sub(field, "bitWidth", str(placement.size_bits))
+	_sub(field, "access", access)
+	if written is not None:
+		_sub(field, "modifiedWriteValues", written)
+	if read is not None:
+		_sub(field, "readAction", read)
+	declared = enums.get(placement.type_name or "")
+	if declared is not None:
+		values = _sub(field, "enumeratedValues")
+		for member in declared.members:
+			number = evaluate_literal(member.value)
+			if number is None:
+				continue
+			value = _sub(values, "enumeratedValue")
+			_sub(value, "name", member.name)
+			_sub(value, "value", f"{number:#x}")
