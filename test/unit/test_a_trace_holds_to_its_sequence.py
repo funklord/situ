@@ -429,3 +429,36 @@ register doorbell @ 0x50 {
 		cwd=ROOT, capture_output=True, text=True, timeout=120)
 	assert ran.returncode == 1, ran.stderr
 	assert "none of its fields takes a write" in ran.stdout
+
+
+def test_a_trace_holds_a_word_to_its_reserved_bits() -> None:
+	"""A word on the bus whose reserved bits are not at their policy
+	(26.1281): a write setting a must-be-zero bit, a read clearing a
+	must-be-one bit. Each register and direction once, with a count; a
+	`[preserve]` run holds anything."""
+	plain = """target mmio;
+endian little;
+bit_order lsb_first;
+
+register ctl @ 0x10 {
+	width = 32; access_width = 32;
+	bit en [rw];
+	reserved u2  [must_be_one];
+	reserved u29 [must_be_zero];
+}
+
+register keep @ 0x20 {
+	width = 32; access_width = 32;
+	bit en [rw];
+	reserved u31 [preserve];
+}
+"""
+	schema   = parse_text(plain)
+	resolved = resolve(schema, solve(schema))
+	trace    = sequence.parse_trace(
+		"W 10 7\nR 10 6\nW 10 f\nW 10 17\nR 10 3\nW 20 ffffffff\n")
+	problems, _ = sequence.modes(schema, resolved, trace)
+	assert problems == [
+		"line 3: write of `ctl` with its reserved bits 0xfffffffe not at "
+		"0x6 (1 more like it)",
+		"line 5: read of `ctl` with its reserved bits 0xfffffffe not at 0x6"]

@@ -10215,6 +10215,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1281 A trace holds each word to its reserved bits
+
+`situc verify --trace` held each access to its register's access mode
+(26.1274) and not the word moved to the register's reserved runs. A
+driver writing a 1 into a must-be-zero run is the fault `validate`
+(26.1280) exists to catch in the driver, and the trace shows it
+without one. Now a write or a read whose reserved bits are not at their
+policy is a problem, once per register and direction at its first line
+with a count, as 26.1274's are; a write is the driver's fault, a read
+the device's or the schema's. A `[preserve]` or `[unknown]` run holds
+anything, so openmlx4's traces, all `[preserve]`, are unchanged.
+
 ### 26.1280 A register word is validated against its reserved bits
 
 Section 8.8 says a `[must_be_zero]` or `[must_be_one]` run is validated,

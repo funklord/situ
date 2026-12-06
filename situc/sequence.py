@@ -373,8 +373,17 @@ def modes(schema: ast.Schema, resolved: ResolvedSchema,
 	returns. openmlx4's driver writes `hcr_out_param_h` before every HCR
 	command and its schema calls the register `ro` -- one of the two is
 	wrong, and a trace says so at the first such line. Each register and
-	direction is reported once, at its first line, with how many more."""
+	direction is reported once, at its first line, with how many more.
+
+	And a word whose reserved bits are not at their policy (26.1281): a
+	write that sets a must-be-zero bit is the driver's fault, a read
+	that returns one is the device's or the schema's -- the trace says
+	which register, and `validate` (26.1280) is what the driver would
+	have refused it with."""
+	from situc.codegen.register_action import reserved_masks
+
 	by_address: dict[int, tuple[str, bool, bool]] = {}
+	policy: dict[str, tuple[int, int]] = {}
 	for name, struct in resolved.structs.items():
 		info = struct.layout.register
 		if info is None or info.address is None:
@@ -387,7 +396,10 @@ def modes(schema: ast.Schema, resolved: ResolvedSchema,
 		readable = any(held.access_mode.readable for held in placed
 		               if held.access_mode is not None)
 		by_address[info.address] = (name, writable, readable)
-	first: dict[tuple[str, bool], tuple[int, int]] = {}
+		reserved, ones = reserved_masks(struct)
+		if reserved:
+			policy[name] = (reserved, ones)
+	first: dict[tuple[str, bool, bool], tuple[int, int]] = {}
 	elsewhere = 0
 	for access in accesses:
 		held = by_address.get(access.address)
@@ -395,18 +407,29 @@ def modes(schema: ast.Schema, resolved: ResolvedSchema,
 			elsewhere += 1
 			continue
 		name, writable, readable = held
+		marks = []
 		if (access.write and not writable) or (not access.write
 		                                       and not readable):
-			key = (name, access.write)
+			marks.append(False)
+		reserved, ones = policy.get(name, (0, 0))
+		if access.value & reserved != ones:
+			marks.append(True)
+		for broken in marks:
+			key = (name, access.write, broken)
 			line, count = first.get(key, (access.line, 0))
 			first[key] = (line, count + 1)
 	problems = []
-	for (name, write), (line, count) in sorted(first.items(),
-	                                           key=lambda one: one[1][0]):
-		what = ("write of `{0}`, though none of its fields takes a write"
-		        if write else
-		        "read of `{0}`, though none of its fields returns a read"
-		        ).format(name)
+	for (name, write, broken), (line, count) in sorted(
+			first.items(), key=lambda one: one[1][0]):
+		if broken:
+			reserved, ones = policy[name]
+			what = (f"{'write' if write else 'read'} of `{name}` with its "
+			        f"reserved bits {reserved:#x} not at {ones:#x}")
+		else:
+			what = ("write of `{0}`, though none of its fields takes a write"
+			        if write else
+			        "read of `{0}`, though none of its fields returns a read"
+			        ).format(name)
 		more = f" ({count - 1} more like it)" if count > 1 else ""
 		problems.append(f"line {line}: {what}{more}")
 	return problems, elsewhere
