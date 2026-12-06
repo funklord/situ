@@ -186,7 +186,25 @@ def _is_marker_field(context: Context) -> bool:
 
 
 def _is_bit_field(context: Context) -> bool:
-	return context.scalar is not None and context.scalar.is_bit_packed
+	"""A bit-packed field, except in a register the bus reaches more than a
+	byte at a time: `register-bit-field` is that one (26.1288)."""
+	if context.scalar is None or not context.scalar.is_bit_packed:
+		return False
+	register = _register_of(context)
+	return register is None or register.access_width <= 8
+
+
+def _is_register_bit_field(context: Context) -> bool:
+	"""A bit-packed field in a register the bus reaches more than a byte at
+	a time (26.1288). Its effects are a bit field's, and `bit-field`'s
+	remedy -- a whole byte regains atomic access -- is false of it: the bus
+	offers no byte write, so a byte-wide field is still masked out of the
+	word. 26.1267 found the same promise in `advise` on every field of an
+	imported STM32F103."""
+	if context.scalar is None or not context.scalar.is_bit_packed:
+		return False
+	register = _register_of(context)
+	return register is not None and register.access_width > 8
 
 
 def _is_fixed_point(context: Context) -> bool:
@@ -1139,6 +1157,26 @@ TABLE: tuple[Row, ...] = (
 			            "atomic access",
 		),
 		applies = _is_bit_field,
+	),
+	Row(
+		rule = Rule(
+			name      = "register-bit-field",
+			construct = "a bit-packed field in a register the bus reaches a "
+			            "word at a time",
+			effects   = (
+				Effect(Axis.REPR, Value("ValueConverted"),
+				       "the value has to be shifted and masked out of the "
+				       "bus word"),
+				Effect(Axis.ATOMIC, Value("NonAtomic"),
+				       "writing it is a read-modify-write of the bus word"),
+				Effect(Axis.ALIGN, Value("Unaligned"),
+				       "its address is not a byte address"),
+			),
+			remedy    = "a field occupying the whole `access_width` is read and "
+			            "written as one transaction with no masking at all; a "
+			            "whole byte is not, since the bus has no byte write",
+		),
+		applies = _is_register_bit_field,
 	),
 	Row(
 		rule = Rule(

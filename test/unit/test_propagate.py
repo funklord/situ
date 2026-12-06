@@ -568,6 +568,8 @@ def test_reachable_rows_are_all_tested() -> None:
 		# Phase 10. Exercised in test_registers.py, which keeps the MMIO rows
 		# beside the diagnostics and the generated API that read them.
 		"register-partial-word",
+		# In test_a_register_bit_field_is_offered_no_byte.py (26.1288).
+		"register-bit-field",
 		"register-read-only",
 		"register-rmw-unsafe",
 		"register-side-effect",

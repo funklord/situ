@@ -3142,6 +3142,7 @@ output can be read against this table directly.
 | `non-native-endian-scalar` | a multi-byte scalar in a declared byte order | `repr := ValueConverted` |
 | `endian-marker-scope` | a field whose byte order comes from an `endian_marker` | computed from the construct |
 | `bit-field` | a bit-packed field | `repr := ValueConverted`, `atomic := NonAtomic`, `align := Unaligned` |
+| `register-bit-field` | a bit-packed field in a register the bus reaches a word at a time | `repr := ValueConverted`, `atomic := NonAtomic`, `align := Unaligned` |
 | `straddling-bit-field` | a bit field crossing a byte boundary | `atomic := NonAtomic` |
 | `unaligned-multi-byte-scalar` | a multi-byte scalar not known to be on its boundary | `atomic := NonAtomic` |
 | `odd-width-scalar` | a scalar whose width is not a machine word | `atomic := NonAtomic` |
@@ -10214,6 +10215,26 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1288 A bit field in a word-wide register is offered no byte
+
+`bit-field`'s remedy is to widen the field to a whole number of bytes
+"to regain atomic access". Where the bus reaches a register 32 bits at
+a time it has no byte write, so the promise is false -- 26.1267 found
+it in `advise` on every field of an imported STM32F103 and took it out
+there, and `situc explain` still printed it three times over, for
+`repr`, `atomic` and `align`, on every bit field of every such register.
+Found asking what `explain` says of a `w1c` flag under `no_rmw`.
+
+`register-bit-field` is that field: the same three effects, so no
+capability value moves -- the map and the document of `example/register`
+and of openmlx4's CR space are byte-identical -- and the register's
+remedy, a field the width of the bus access. Its effect texts name the
+bus word rather than a containing byte. A bus that reaches a register a
+byte at a time does write a byte alone, and keeps `bit-field`. Removing
+the row and adding the alignment to `register-partial-word` was tried
+first and moved real values: a `u24` at byte 1 lost `Aligned(1)`, and a
+bit at bit 0 gained `Aligned(8)`.
 
 ### 26.1287 A register's contract with a driver is in the wire signature
 
