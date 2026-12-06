@@ -325,8 +325,9 @@ sequence_item	= sequence_step
 		  { "or" "{" { sequence_item } "}" }
 		| ident ";" ;
 sequence_step	= ( "lock" | "unlock" | "write" | "read" | "poll" ) ident
-		  [ "[" ident "=" digits { "," ident "=" digits } "]" ]
+		  [ "[" field_value { "," field_value } "]" ]
 		  [ "max" digits ] ";" ;
+field_value	= ident [ "[" digits [ ":" digits ] "]" ] "=" digits ;
 identify_decl	= "identify" ident [ "(" param ")" ] [ attrs ]
 		  "{" { evidence } "}" ;
 evidence	= ( "sufficient" | "required" | "supporting" )

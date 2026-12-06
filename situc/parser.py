@@ -3825,6 +3825,14 @@ class Parser:
 			return ast.SequenceUse(self.span_from(head), head.text)
 		return self._sequence_step()
 
+	def _sequence_int(self, what: str) -> int:
+		token = self.current
+		if token.kind is not TokenKind.INT:
+			raise error(f"expected {what}, found {token.describe()}",
+			            token.span, label = "expected an integer literal")
+		self.advance()
+		return int(token.value)
+
 	def _sequence_step(self) -> ast.SequenceStep:
 		action = self.current
 		if not action.is_ident(*ast.SEQUENCE_ACTIONS):
@@ -3839,19 +3847,21 @@ class Parser:
 				         "them"])
 		self.advance()
 		register = self.expect_ident("the register accessed")
-		fields: list[tuple[str, int]] = []
+		fields: list[ast.FieldValue] = []
 		if self.accept_symbol("["):
 			while not self.current.is_symbol("]"):
 				field = self.expect_ident("a field of the register")
+				bits = None
+				if self.accept_symbol("["):
+					high = self._sequence_int("the slice's high bit")
+					low  = high
+					if self.accept_symbol(":"):
+						low = self._sequence_int("the slice's low bit")
+					self.expect_symbol("]", "to close the slice")
+					bits = (high, low)
 				self.expect_symbol("=", "after the field")
-				value = self.current
-				if value.kind is not TokenKind.INT:
-					raise error(
-						f"expected the field's value, found "
-						f"{value.describe()}", value.span,
-						label = "expected an integer literal")
-				self.advance()
-				fields.append((field.text, value.value))
+				value = self._sequence_int("the field's value")
+				fields.append(ast.FieldValue(field.text, value, bits))
 				if self.accept_symbol(",") is None:
 					break
 			self.expect_symbol("]", "to close the fields")

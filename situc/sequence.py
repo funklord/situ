@@ -61,6 +61,14 @@ class Register:
 		low, wide = self.fields[name]
 		return (value >> low) & ((1 << wide) - 1)
 
+	def matches(self, value: int, held: ast.FieldValue) -> bool:
+		"""Whether `value`'s field, or the slice of it named, is `held`'s."""
+		got = self.field(value, held.name)
+		if held.bits is not None:
+			high, low = held.bits
+			got = (got >> low) & ((1 << (high - low + 1)) - 1)
+		return got == held.value
+
 
 class TraceError(ValueError):
 	"""A trace line that is not `R|W <address> <value>`."""
@@ -117,8 +125,7 @@ def _takes(step: ast.SequenceStep, held: Register,
 	it."""
 	if access.address != held.address:
 		return None
-	matches = all(held.field(access.value, name) == value
-	              for name, value in step.fields)
+	matches = all(held.matches(access.value, one) for one in step.fields)
 	if step.action == "lock":
 		if access.write:
 			return None
@@ -128,7 +135,7 @@ def _takes(step: ast.SequenceStep, held: Register,
 	if step.action == "write":
 		return "advance" if access.write and matches else None
 	if step.action == "read":
-		return None if access.write else "advance"
+		return None if access.write or not matches else "advance"
 	# poll
 	if access.write:
 		return None

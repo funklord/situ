@@ -32,7 +32,7 @@ _ATOM_BINDING  = 99
 
 def step_to_source(step: ast.SequenceStep) -> str:
 	"""One step of a `sequence`, as written and without its `;`."""
-	fields = ", ".join(f"{name} = {value}" for name, value in step.fields)
+	fields = ", ".join(str(held) for held in step.fields)
 	return (f"{step.action} {step.register}"
 	        + (f" [{fields}]" if fields else "")
 	        + (f" max {step.bound}" if step.bound is not None else ""))

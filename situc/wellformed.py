@@ -1144,12 +1144,12 @@ def check_sequences(schema: ast.Schema) -> None:
 					         "of a `target mmio` schema"])
 			fields = {member.name: member for member in held.members
 			          if isinstance(member, ast.Field)}
-			for field, value in step.fields:
-				if field not in fields:
+			for held_value in step.fields:
+				if held_value.name not in fields:
 					raise error(
-						f"`{step.register}` has no field `{field}`", step.span,
-						label = "not a field of this register")
-				_check_step_field(step, fields[field], value)
+						f"`{step.register}` has no field `{held_value.name}`",
+						step.span, label = "not a field of this register")
+				_check_step_field(step, fields[held_value.name], held_value)
 			_check_step_access(step, list(fields.values()))
 			if step.action == "poll" and (not step.fields
 			                              or step.bound is None):
@@ -1162,11 +1162,10 @@ def check_sequences(schema: ast.Schema) -> None:
 			if step.bound is not None and step.bound < 1:
 				raise error("a bound is one read or more", step.span,
 				            label = "`max` below one")
-			if step.action in ("lock", "unlock", "read") and step.fields:
+			if step.action in ("lock", "unlock") and step.fields:
 				raise error(
 					f"`{step.action}` takes no field values", step.span,
-					label = "`lock` reads until 0, `unlock` writes 0, "
-					        "`read` reads once")
+					label = "`lock` reads until 0, `unlock` writes 0")
 			if step.bound is not None and step.action not in ("poll",
 			                                                   "lock"):
 				raise error(
@@ -1213,13 +1212,27 @@ def _field_mode(member: ast.Field) -> ast.AccessMode:
 
 
 def _check_step_field(step: ast.SequenceStep, member: ast.Field,
-		value: int) -> None:
+		held: ast.FieldValue) -> None:
 	"""A step's `[field = value]` is one the hardware can do: a value the
-	field can hold, written to a field a write reaches, waited for in a
-	field a read returns. Each of the others is a step no trace can take."""
-	mode = _field_mode(member)
+	field -- or the slice of it named, 26.1273 -- can hold, written to a
+	field a write reaches, waited for or read in a field a read returns.
+	Each of the others is a step no trace can take."""
+	mode   = _field_mode(member)
 	scalar = member.type_ref.scalar
-	if scalar is not None and not 0 <= value < (1 << scalar.bits):
+	value  = held.value
+	if scalar is not None and held.bits is not None:
+		high, low = held.bits
+		if not scalar.bits > high >= low >= 0:
+			raise error(
+				f"`{member.name}` is {scalar.bits} bit(s), bits {scalar.bits - 1}"
+				f" to 0: no slice [{high}:{low}]", step.span,
+				label = "a slice is [high] or [high:low], high first")
+		if not 0 <= value < (1 << (high - low + 1)):
+			raise error(
+				f"`{member.name}[{high}:{low}]` is {high - low + 1} bit(s) and "
+				f"cannot hold {value}", step.span,
+				label = "a value the slice cannot hold")
+	elif scalar is not None and not 0 <= value < (1 << scalar.bits):
 		raise error(
 			f"`{member.name}` is {scalar.bits} bit(s) and cannot hold {value}",
 			step.span, label = "a value the field cannot hold")
@@ -1228,7 +1241,7 @@ def _check_step_field(step: ast.SequenceStep, member: ast.Field,
 			f"`{step.register}.{member.name}` is `{mode.value}`: a write "
 			"does not reach it", step.span,
 			label = "a step no trace can take")
-	if step.action == "poll" and not mode.readable:
+	if step.action in ("poll", "read") and not mode.readable:
 		raise error(
 			f"`{step.register}.{member.name}` is `{mode.value}`: a read "
 			"does not return it", step.span,

@@ -738,12 +738,11 @@ both walkers and the dissector. What a user cannot yet do is listed under
   and `situc verify <schema> --trace <file>` holds a recorded trace to
   it; `any`, `repeat`, `either` and a named sequence hold openmlx4's
   real query and burn traces. Bounds are counts, which is all openmlx4
-  holds (inbox 20261206T1541Z: no timestamps). Open, from the same
-  message: (c) the SPI order over transactions told apart by the
-  command's value -- WREN before every program or erase, continuations
-  only while `cs_hold`, RDSR repeated until data0 bit 24 clears -- not
-  tried; the last needs a read held to a value, which a `read` step
-  cannot say; (d) HCR's mailbox, not tried; and the failsafe burn's
+  holds (inbox 20261206T1541Z: no timestamps). (c), the SPI order over
+  transactions told apart by the command's value, holds both real
+  traces since a `read` takes field values and a field a bit slice
+  (26.1273). Open, from the same message: (d) HCR's mailbox, not tried;
+  and the failsafe burn's
   order over values (erase the new slot, magic last, boot pointer,
   invalidate the old), which openmlx4's power-cut sweep holds and needs
   a sequence to bind a written value. openmlx4 adds no sequence to
@@ -1478,8 +1477,9 @@ sequence_item = sequence_step
                 { "or" "{" { sequence_item } "}" }
               | ident ";" ;
 sequence_step = ( "lock" | "unlock" | "write" | "read" | "poll" ) ident
-                [ "[" ident "=" digits { "," ident "=" digits } "]" ]
+                [ "[" field_value { "," field_value } "]" ]
                 [ "max" digits ] ";" ;
+field_value   = ident [ "[" digits [ ":" digits ] "]" ] "=" digits ;
 (* How a file is recognised as this format (26.1124): evidence over a
    struct at the start of the file, each line worth what its role says. *)
 identify_decl = "identify" ident [ "(" param ")" ] [ attrs ]
@@ -10209,6 +10209,35 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1273 A read held to a value, and a slice of a field
+
+The third of openmlx4's asks (inbox 20261206T1541Z, (c)): the flash's
+own protocol over the gateway's transactions -- every program or erase
+behind a WREN, continuations only while the transaction before held CS,
+RDSR repeated until the flash's WIP bit clears. The commands were
+already values a `write` step could hold (`[cmd = 0x06]`); the end of
+the RDSR loop was not, being a value READ, and one bit of a 32-bit data
+register.
+
+A `read` step takes field values now and matches only a read carrying
+them, and a field value may name a slice, the datasheet's way:
+`read flash_data0 [data[24] = 0]`, or `[data[31:24] = 0]`. Well-formed
+asks that the slice lies in the field, high bit first, and that the
+value fits it; a `read` of a field no read returns is refused as a
+`poll` of one was. So `repeat { rdsr_busy; } rdsr_done;` ends on the
+status read, as openmlx4's driver does.
+
+With a dozen sequences over openmlx4's crspace.situ (a scratch copy:
+`wren`, `program` and `read_flash` with their held-CS continuations,
+`erase`, `rdsr_busy`, `rdsr_done`, `jedec`, under `flash`), its real
+query trace passes in 32 locks and its burn in 399, 28 seconds. Each of
+three faults put into the burn is one problem at its line: a WREN
+removed before a program, the last status read still busy at the
+unlock, an RDSR turned into a READ. The trace's own counts agree with
+the order before any checking: 4334 WRENs, 4081 programs and 253
+erases, 8668 status reads. In the tree the test holds a status loop over
+the small gateway; reads ignoring their values failed it.
 
 ### 26.1272 A transaction repeats under one lock
 

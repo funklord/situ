@@ -98,7 +98,7 @@ def _step_line(step: ast.SequenceStep, resolved: ResolvedSchema) -> str:
 	info   = None if struct is None else struct.layout.register
 	where  = ("" if info is None or info.address is None
 	          else f" @ {info.address:#x}")
-	fields = ", ".join(f"{name} = {value}" for name, value in step.fields)
+	fields = ", ".join(str(held) for held in step.fields)
 	does   = _DOES[step.action]
 	if step.action == "poll":
 		does += f" {fields}"

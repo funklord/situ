@@ -314,3 +314,83 @@ def test_a_sequence_named_in_a_namespace_is_that_namespace_s() -> None:
 	resolved = resolve(schema, solve(schema))
 	assert sequence.check(schema, resolved,
 	                      sequence.parse_trace(LOCKED)) == ([], 1)
+
+
+# -- a read held to a value, and a slice of a field (26.1273) ---------------
+
+#: RDSR as openmlx4's burn polls it: a transaction per status read, its
+#: data0 bit 24 (the flash's WIP) 1 until the erase finishes.
+STATUS = GATEWAY.replace("""sequence flash {""", """sequence status_busy {
+	write gw_cmd [busy = 1];
+	poll  gw_cmd [busy = 0] max 3;
+	read  gw_data [data[24] = 1];
+}
+
+sequence status_done {
+	write gw_cmd [busy = 1];
+	poll  gw_cmd [busy = 0] max 3;
+	read  gw_data [data[31:24] = 0];
+}
+
+sequence wait {
+	lock semap max 5;
+	repeat { status_busy; }
+	status_done;
+	unlock semap;
+}
+
+sequence flash {""").replace("""sequence flash {
+	lock semap max 5;
+	repeat { gateway_tx; }
+	unlock semap;
+}""", "")
+
+WAITED = """\
+R 10 0
+W 24 40000000
+R 24 0
+R 28 1000000
+W 24 40000000
+R 24 0
+R 28 1000000
+W 24 40000000
+R 24 0
+R 28 0
+W 10 0
+"""
+
+
+def _status(trace: str) -> tuple[list[str], int]:
+	schema   = parse_text(STATUS)
+	resolved = resolve(schema, solve(schema))
+	return sequence.check(schema, resolved, sequence.parse_trace(trace))
+
+
+def test_a_read_held_to_a_slice_ends_a_repetition() -> None:
+	assert _status(WAITED) == ([], 1)
+	# Released while the flash still says busy.
+	problems, _ = _status(WAITED.replace("R 28 0\n", "R 28 1000000\n"))
+	assert problems[0].startswith("line 11: write of `semap` (0x0): `wait` "
+	                              "expected write gw_cmd [busy = 1]")
+	# A status byte with another bit set is neither busy nor done.
+	problems, _ = _status(WAITED.replace("R 28 0\n", "R 28 2000000\n"))
+	assert problems[0].startswith("line 10: read of `gw_data`")
+
+
+@pytest.mark.parametrize("wrong, said, why", [
+	("[data[24] = 1]", "[data[32] = 1]", "no slice [32:32]"),
+	("[data[31:24] = 0]", "[data[24:31] = 0]", "no slice [24:31]"),
+	("[data[24] = 1]", "[data[24] = 2]", "is 1 bit(s) and cannot hold 2"),
+])
+def test_a_slice_is_one_the_field_has(wrong: str, said: str, why: str) -> None:
+	with pytest.raises(SituError, match=re.escape(why)):
+		wellformed.check(parse_text(STATUS.replace(wrong, said)))
+
+
+def test_a_slice_round_trips() -> None:
+	from situc.unparse import unparse
+
+	again = unparse(parse_text(STATUS))
+	assert "read gw_data [data[24] = 1];" in again
+	assert "read gw_data [data[31:24] = 0];" in again
+	assert unparse(parse_text(again)) == again

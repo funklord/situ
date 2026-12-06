@@ -2106,6 +2106,26 @@ class Evidence(Node):
 
 
 @dataclass(frozen=True)
+class FieldValue:
+	"""`busy = 1`, or `data[24] = 0` -- a field's bits, or some of them,
+	held to a value by a `sequence` step (26.1265, 26.1273). `bits` is the
+	(high, low) slice, the datasheet's numbering; None is the whole field."""
+
+	name: str
+	value: int
+	bits: tuple[int, int] | None = None
+
+	def __str__(self) -> str:
+		if self.bits is None:
+			return f"{self.name} = {self.value:#x}" if self.value > 9 \
+				else f"{self.name} = {self.value}"
+		high, low = self.bits
+		where = f"{high}" if high == low else f"{high}:{low}"
+		shown = f"{self.value:#x}" if self.value > 9 else str(self.value)
+		return f"{self.name}[{where}] = {shown}"
+
+
+@dataclass(frozen=True)
 class SequenceStep(Node):
 	"""One step of a `sequence`: an access, or a run of accesses, to a
 	register.
@@ -2118,7 +2138,7 @@ class SequenceStep(Node):
 	span: Span
 	action: str
 	register: str
-	fields: tuple[tuple[str, int], ...] = ()
+	fields: tuple[FieldValue, ...] = ()
 	bound: int | None = None
 
 
