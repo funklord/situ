@@ -2127,6 +2127,75 @@ SEQUENCE_ACTIONS = ("lock", "unlock", "write", "read", "poll")
 
 
 @dataclass(frozen=True)
+class SequenceAny(Node):
+	"""`any { write flash_data0; write flash_addr; }`: each access at most
+	once, in any order, all optional (26.1272) -- the gateway's data and
+	address writes, which openmlx4 makes in either order or not at all."""
+
+	span: Span
+	steps: tuple[SequenceStep, ...]
+
+
+@dataclass(frozen=True)
+class SequenceRepeat(Node):
+	"""`repeat { gateway_tx; }`: the items, zero or more times (26.1272)."""
+
+	span: Span
+	items: tuple["SequenceItem", ...]
+
+
+@dataclass(frozen=True)
+class SequenceEither(Node):
+	"""`either { ... } or { ... }`: one of the branches (26.1272)."""
+
+	span: Span
+	branches: tuple[tuple["SequenceItem", ...], ...]
+
+
+@dataclass(frozen=True)
+class SequenceUse(Node):
+	"""`gateway_tx;`: another sequence's items, here (26.1272). A sequence
+	named this way is a part, not a root a trace is split into."""
+
+	span: Span
+	name: str
+
+
+SequenceItem = (SequenceStep | SequenceAny | SequenceRepeat | SequenceEither
+                | SequenceUse)
+
+
+def sequence_steps(items: "tuple[SequenceItem, ...]") -> list[SequenceStep]:
+	"""Every step written in `items`, at any depth, not through a use."""
+	found: list[SequenceStep] = []
+	for item in items:
+		if isinstance(item, SequenceStep):
+			found.append(item)
+		elif isinstance(item, SequenceAny):
+			found.extend(item.steps)
+		elif isinstance(item, SequenceRepeat):
+			found.extend(sequence_steps(item.items))
+		elif isinstance(item, SequenceEither):
+			for branch in item.branches:
+				found.extend(sequence_steps(branch))
+	return found
+
+
+def sequence_uses(items: "tuple[SequenceItem, ...]") -> list[SequenceUse]:
+	"""Every other sequence `items` names, at any depth."""
+	found: list[SequenceUse] = []
+	for item in items:
+		if isinstance(item, SequenceUse):
+			found.append(item)
+		elif isinstance(item, SequenceRepeat):
+			found.extend(sequence_uses(item.items))
+		elif isinstance(item, SequenceEither):
+			for branch in item.branches:
+				found.extend(sequence_uses(branch))
+	return found
+
+
+@dataclass(frozen=True)
 class Sequence(Decl):
 	"""`sequence gateway_read { lock semap63; write flash_addr; ... }`
 
@@ -2137,7 +2206,7 @@ class Sequence(Decl):
 
 	span: Span
 	name: str
-	steps: tuple[SequenceStep, ...]
+	steps: tuple[SequenceItem, ...]
 
 
 @dataclass(frozen=True)

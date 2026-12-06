@@ -1110,14 +1110,31 @@ VIEW_SURFACE = frozenset({
 
 def check_sequences(schema: ast.Schema) -> None:
 	"""A `sequence` names registers and their fields, and each step has
-	the shape its access needs (26.1265)."""
+	the shape its access needs (26.1265); a sequence it names exists and
+	does not name itself back (26.1272)."""
 	registers = {struct.name: struct for struct in schema.structs()
 	             if struct.register is not None}
+	declared  = {sequence.name: sequence for sequence in schema.sequences()}
 	for sequence in schema.sequences():
 		if not sequence.steps:
 			raise error(f"sequence `{sequence.name}` has no step",
 			            sequence.span, label = "an empty sequence")
-		for step in sequence.steps:
+		for use in ast.sequence_uses(sequence.steps):
+			if use.name not in declared:
+				raise error(
+					f"`{use.name}` is not a sequence", use.span,
+					label = "a step is an access, `any`, `repeat`, "
+					        "`either`, or a sequence's name")
+		_refuse_a_cycle(sequence, declared)
+		for item in _any_items(sequence.steps):
+			for step in item.steps:
+				if step.action not in ("read", "write"):
+					raise error(
+						f"`{step.action}` inside `any`", step.span,
+						label = "`any` holds single reads and writes",
+						notes = ["each is taken at most once, in any order; "
+						         "a lock or a poll is a run of accesses"])
+		for step in ast.sequence_steps(sequence.steps):
 			held = registers.get(step.register)
 			if held is None:
 				raise error(
@@ -1155,6 +1172,39 @@ def check_sequences(schema: ast.Schema) -> None:
 				raise error(
 					f"`{step.action}` is one access and takes no bound",
 					step.span, label = "`max` is for `poll` and `lock`")
+
+
+def _any_items(items: "tuple[ast.SequenceItem, ...]") -> list[ast.SequenceAny]:
+	found: list[ast.SequenceAny] = []
+	for item in items:
+		if isinstance(item, ast.SequenceAny):
+			found.append(item)
+		elif isinstance(item, ast.SequenceRepeat):
+			found.extend(_any_items(item.items))
+		elif isinstance(item, ast.SequenceEither):
+			for branch in item.branches:
+				found.extend(_any_items(branch))
+	return found
+
+
+def _refuse_a_cycle(start: ast.Sequence,
+		declared: dict[str, ast.Sequence]) -> None:
+	"""A sequence that names itself, directly or through others, would be
+	an infinite expansion: say which use closes the loop."""
+	stack: list[tuple[ast.SequenceUse, tuple[str, ...]]] = [
+		(use, (start.name,)) for use in ast.sequence_uses(start.steps)]
+	while stack:
+		use, path = stack.pop()
+		if use.name == start.name:
+			raise error(
+				f"sequence `{start.name}` names itself", use.span,
+				label = " -> ".join((*path, use.name)),
+				notes = ["`repeat` is how a sequence says it goes again"])
+		held = declared.get(use.name)
+		if held is None or use.name in path:
+			continue
+		stack.extend((inner, (*path, use.name))
+		             for inner in ast.sequence_uses(held.steps))
 
 
 def _field_mode(member: ast.Field) -> ast.AccessMode:

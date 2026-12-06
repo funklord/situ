@@ -38,6 +38,30 @@ def step_to_source(step: ast.SequenceStep) -> str:
 	        + (f" max {step.bound}" if step.bound is not None else ""))
 
 
+def items_to_source(items: tuple[ast.SequenceItem, ...],
+		depth: int) -> list[str]:
+	"""A sequence's items as written, one statement a line (26.1272)."""
+	pad   = "\t" * depth
+	lines: list[str] = []
+	for item in items:
+		if isinstance(item, ast.SequenceStep):
+			lines.append(f"{pad}{step_to_source(item)};")
+		elif isinstance(item, ast.SequenceUse):
+			lines.append(f"{pad}{item.name};")
+		elif isinstance(item, ast.SequenceAny):
+			lines += [f"{pad}any {{",
+			          *[f"{pad}\t{step_to_source(step)};"
+			            for step in item.steps], f"{pad}}}"]
+		elif isinstance(item, ast.SequenceRepeat):
+			lines += [f"{pad}repeat {{",
+			          *items_to_source(item.items, depth + 1), f"{pad}}}"]
+		else:
+			for number, branch in enumerate(item.branches):
+				lines += [f"{pad}{'either' if number == 0 else 'or'} {{",
+				          *items_to_source(branch, depth + 1), f"{pad}}}"]
+	return lines
+
+
 def unparse(schema: ast.Schema) -> str:
 	"""Render a schema as source that reparses to the same tree.
 
@@ -236,8 +260,7 @@ def decl_lines(decl: ast.Decl) -> list[str]:
 
 	if isinstance(decl, ast.Sequence):
 		return [f"sequence {decl.name} {{",
-		        *[f"\t{step_to_source(step)};" for step in decl.steps],
-		        "}"]
+		        *items_to_source(decl.steps, 1), "}"]
 
 	if isinstance(decl, ast.Reassemble):
 		return [f"reassemble {decl.name}({decl.param.name}: "

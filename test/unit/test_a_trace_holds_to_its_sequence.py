@@ -179,3 +179,138 @@ def test_a_sequence_in_a_namespace_names_its_own_registers() -> None:
 	resolved = resolve(schema, solve(schema))
 	assert sequence.check(schema, resolved,
 	                      sequence.parse_trace(GOOD)) == ([], 1)
+
+
+# -- transactions, repeated under one lock (26.1272) ------------------------
+
+#: openmlx4's gateway as its traces drive it (inbox 20261206T1541Z): data
+#: and address written in either order or not at all, the command, BUSY
+#: polled clear, up to four data reads -- as many of them as the lock holds.
+GATEWAY = SCHEMA.split("sequence gateway_read")[0] + """
+register gw_data1 @ 0x2c {
+	width = 32; access_width = 32;
+	u32 data [rw];
+}
+
+sequence gateway_tx {
+	any { write gw_data1; write gw_addr; }
+	write gw_cmd [busy = 1];
+	poll  gw_cmd [busy = 0] max 3;
+	any { read gw_data; read gw_data1; }
+}
+
+sequence flash {
+	lock semap max 5;
+	repeat { gateway_tx; }
+	unlock semap;
+}
+"""
+
+#: Three transactions under one lock: a JEDEC read with no address, a read
+#: with one, and a program writing its data BEFORE its address.
+LOCKED = """\
+R 10 0
+W 24 40000001
+R 24 1
+R 28 c22018
+W 20 1000
+W 24 40000001
+R 24 40000001
+R 24 1
+R 28 1
+R 2c 2
+W 2c ff
+W 20 2000
+W 24 40000000
+R 24 0
+W 10 0
+"""
+
+
+def _gateway(trace: str) -> tuple[list[str], int]:
+	schema   = parse_text(GATEWAY)
+	resolved = resolve(schema, solve(schema))
+	return sequence.check(schema, resolved, sequence.parse_trace(trace))
+
+
+def test_transactions_repeat_under_one_lock() -> None:
+	assert _gateway(LOCKED) == ([], 1)
+	assert _gateway(LOCKED + LOCKED) == ([], 2)
+	# The lock held across nothing is a sequence too.
+	assert _gateway("R 10 0\nW 10 0\n") == ([], 1)
+
+
+def test_a_missing_unlock_names_both_ways_on() -> None:
+	"""The next lock arrives where a transaction or the unlock could have:
+	both are named, and the accesses after it are counted under the one
+	problem rather than reported one by one."""
+	trace = LOCKED.replace("W 10 0\n", "") + LOCKED
+	problems, completed = _gateway(trace)
+	assert completed == 0
+	assert problems == [
+		"line 15: read of `semap` (0x0): `flash` expected write gw_cmd "
+		"[busy = 1] or unlock semap (and the 14 governed access(es) after "
+		"it, until a sequence could start again)"]
+
+
+def test_data_read_before_its_command_completes_is_reported() -> None:
+	problems, _ = _gateway(LOCKED.replace("R 24 1\nR 28 c22018\n",
+	                                      "R 28 c22018\n"))
+	assert problems[0].startswith("line 3: read of `gw_data` (0xc22018): "
+	                              "`flash` expected poll gw_cmd")
+
+
+def test_either_takes_one_branch() -> None:
+	schema = parse_text(GATEWAY.replace(
+		"repeat { gateway_tx; }",
+		"either { gateway_tx; } or { write gw_addr; }"))
+	resolved = resolve(schema, solve(schema))
+
+	def check(text: str) -> tuple[list[str], int]:
+		return sequence.check(schema, resolved, sequence.parse_trace(text))
+
+	assert check("R 10 0\nW 20 5\nW 10 0\n") == ([], 1)
+	# The address taken twice: neither branch writes it again.
+	problems, _ = check("R 10 0\nW 20 5\nW 20 5\nW 10 0\n")
+	assert problems[0].startswith("line 3: write of `gw_addr` (0x5): `flash` "
+	                              "expected write gw_cmd [busy = 1] or unlock "
+	                              "semap")
+
+
+@pytest.mark.parametrize("wrong, said, why", [
+	("repeat { gateway_tx; }", "repeat { gateway_tx; flash; }",
+	 "sequence `flash` names itself"),
+	("repeat { gateway_tx; }", "repeat { nothing; }",
+	 "`nothing` is not a sequence"),
+	("any { write gw_data1; write gw_addr; }",
+	 "any { write gw_data1; lock semap; }", "`lock` inside `any`"),
+])
+def test_a_group_is_refused_where_it_cannot_mean_anything(
+		wrong: str, said: str, why: str) -> None:
+	with pytest.raises(SituError, match=re.escape(why)):
+		wellformed.check(parse_text(GATEWAY.replace(wrong, said)))
+
+
+def test_groups_reach_every_command() -> None:
+	from situc.doc import render
+	from situc.dump import dump
+	from situc.unparse import unparse
+
+	schema   = parse_text(GATEWAY)
+	resolved = resolve(schema, solve(schema))
+	again    = unparse(schema)
+	assert unparse(parse_text(again)) == again
+	assert "\trepeat {\n\t\tgateway_tx;\n\t}" in again
+	assert "any {" in dump(schema)
+	document = render(schema, resolved, "gw")
+	assert "  1. any of these, each at most once, in any order:" in document
+	assert "  2. zero or more times:" in document
+	assert "the accesses of `gateway_tx`" in document
+
+
+def test_a_sequence_named_in_a_namespace_is_that_namespace_s() -> None:
+	header, _, rest = GATEWAY.partition("\n\nregister")
+	schema = parse_text(header + "\n\nnamespace card {\nregister" + rest + "}\n")
+	resolved = resolve(schema, solve(schema))
+	assert sequence.check(schema, resolved,
+	                      sequence.parse_trace(LOCKED)) == ([], 1)

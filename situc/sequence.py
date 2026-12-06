@@ -19,10 +19,11 @@ The model, which the record states and the tests hold:
   a step of an instance of a sequence. One outside any instance, or one
   no live instance can take, is reported. Accesses to other registers are
   not this check's business and pass.
-- An instance starts at an access a sequence's first step takes. Several
-  sequences sharing a beginning are followed side by side, and the first
-  to complete is the one the trace performed; the trace ending inside an
-  instance is reported.
+- An instance starts at an access a root sequence's first step takes,
+  and goes on while any configuration of any root takes the next
+  governed access; it ends, counted, when none does and one could stop
+  -- longest match, so a `repeat` runs to what follows it (26.1272). The
+  trace ending inside an instance is reported.
 - Values are the register's value as the program reads and writes it --
   after the byte order of 26.1257, so a field is the same bits the
   generated accessors read.
@@ -30,7 +31,7 @@ The model, which the record states and the tests hold:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from situc import ast
 from situc.resolve import ResolvedSchema
@@ -134,67 +135,222 @@ def _takes(step: ast.SequenceStep, held: Register,
 	return "advance" if matches else "stay"
 
 
+@dataclass
+class _Node:
+	"""One state of a root sequence's automaton.
+
+	`step`: an access, taken once or -- `lock`, `poll` -- as a counted run
+	that stays here. `any`: a set of single accesses, each at most once,
+	the set taken so far carried in the configuration. `split`: no access,
+	only the nodes it leads to. `accept`: the sequence may end here."""
+
+	kind: str
+	step: ast.SequenceStep | None = None
+	steps: tuple[ast.SequenceStep, ...] = ()
+	next: list[int] = field(default_factory=list)
+
+
+class _Automaton:
+	"""Thompson's construction over a sequence's items (26.1272)."""
+
+	def __init__(self, sequences: dict[str, ast.Sequence]) -> None:
+		self.nodes: list[_Node] = []
+		self.sequences = sequences
+
+	def add(self, node: _Node) -> int:
+		self.nodes.append(node)
+		return len(self.nodes) - 1
+
+	def build(self, items: tuple[ast.SequenceItem, ...], after: int) -> int:
+		"""The node `items` start at, leading to `after` once taken."""
+		start = after
+		for item in reversed(items):
+			start = self.item(item, start)
+		return start
+
+	def item(self, item: ast.SequenceItem, after: int) -> int:
+		if isinstance(item, ast.SequenceStep):
+			return self.add(_Node("step", step=item, next=[after]))
+		if isinstance(item, ast.SequenceAny):
+			return self.add(_Node("any", steps=item.steps, next=[after]))
+		if isinstance(item, ast.SequenceUse):
+			return self.build(self.sequences[item.name].steps, after)
+		if isinstance(item, ast.SequenceRepeat):
+			loop = self.add(_Node("split", next=[after]))
+			body = self.build(item.items, loop)
+			self.nodes[loop].next.insert(0, body)
+			return loop
+		return self.add(_Node("split", next=[self.build(branch, after)
+		                                     for branch in item.branches]))
+
+
+#: (root, node, count or the `any` steps taken)
+_Config = tuple[int, int, object]
+
+
+def _roots(sequences: list[ast.Sequence]) -> list[ast.Sequence]:
+	"""The sequences a trace is split into: those no other one names."""
+	named = {use.name for sequence in sequences
+	         for use in ast.sequence_uses(sequence.steps)}
+	return [sequence for sequence in sequences if sequence.name not in named]
+
+
+def _registers_of(sequence: ast.Sequence,
+		declared: dict[str, ast.Sequence], seen: set[str]) -> set[str]:
+	if sequence.name in seen:
+		return set()
+	seen.add(sequence.name)
+	found = {step.register for step in ast.sequence_steps(sequence.steps)}
+	for use in ast.sequence_uses(sequence.steps):
+		found |= _registers_of(declared[use.name], declared, seen)
+	return found
+
+
 def check(schema: ast.Schema, resolved: ResolvedSchema,
 		accesses: list[Access]) -> tuple[list[str], int]:
 	"""What in the trace breaks a sequence, and how many instances it
-	completed."""
-	held = registers(schema, resolved)
-	sequences = schema.sequences()
-	governed = {held[step.register].address for sequence in sequences
-	            for step in sequence.steps if step.register in held}
+	completed.
+
+	Each root sequence is an automaton, and the trace is held to them
+	together: an instance starts at an access some root's start takes,
+	goes on while some configuration takes the next governed access, and
+	ends -- counted -- when none does and one of them could end there,
+	the next access then starting an instance of its own. Longest match,
+	so `repeat` inside a lock runs to the `unlock`."""
+	held      = registers(schema, resolved)
+	declared  = {sequence.name: sequence for sequence in schema.sequences()}
+	roots     = _roots(list(declared.values()))
+	machine   = _Automaton(declared)
+	accept    = machine.add(_Node("accept"))
+	starts    = [machine.build(root.steps, accept) for root in roots]
+	governed  = {held[name].address for root in roots
+	             for name in _registers_of(root, declared, set())
+	             if name in held}
+	nodes     = machine.nodes
 	problems: list[str] = []
 	completed = 0
-	#: (sequence, step, reads the current step has taken)
-	live: list[tuple[int, int, int]] = []
 
-	def advance(candidates: list[tuple[int, int, int]],
-			access: Access) -> tuple[list[tuple[int, int, int]], str | None]:
-		moved = []
+	def closure(configs: list[_Config]) -> list[_Config]:
+		found: list[_Config] = []
+		seen: set[tuple[int, int, object]] = set()
+		stack = list(reversed(configs))
+		while stack:
+			config = stack.pop()
+			if config in seen:
+				continue
+			seen.add(config)
+			root, at, aux = config
+			node = nodes[at]
+			if node.kind == "split":
+				stack.extend((root, one, 0) for one in reversed(node.next))
+				continue
+			found.append(config)
+			if node.kind == "any":
+				stack.append((root, node.next[0], 0))
+		return found
+
+	def advance(configs: list[_Config],
+			access: Access) -> tuple[list[_Config], str | None]:
+		moved: list[_Config] = []
 		why = None
-		for which, at, taken in candidates:
-			step = sequences[which].steps[at]
-			said = _takes(step, held[step.register], access)
-			if said == "stay":
-				if step.bound is not None and taken + 1 >= step.bound:
-					why = (f"`{sequences[which].name}`: {_describe(step)} "
-					       f"ran past its bound")
-					continue
-				moved.append((which, at, taken + 1))
-			elif said == "advance":
-				moved.append((which, at + 1, 0))
-			elif why is None:
-				why = (f"`{sequences[which].name}` expected "
-				       f"{_describe(step)}")
-		return moved, why
+		wanted: list[str] = []
+		for root, at, aux in configs:
+			node = nodes[at]
+			if node.kind == "step":
+				assert node.step is not None
+				step = node.step
+				said = _takes(step, held[step.register], access)
+				if said == "stay":
+					taken = int(aux) + 1		# type: ignore[call-overload]
+					if step.bound is not None and taken >= step.bound:
+						why = why or (f"`{roots[root].name}`: "
+						              f"{_describe(step)} ran past its bound")
+						continue
+					moved.append((root, at, taken))
+				elif said == "advance":
+					moved.extend(closure([(root, node.next[0], 0)]))
+				else:
+					wanted.append(f"`{roots[root].name}` expected "
+					              f"{_describe(step)}")
+			elif node.kind == "any":
+				used = aux if isinstance(aux, frozenset) else frozenset()
+				for index, step in enumerate(node.steps):
+					if index not in used and _takes(
+							step, held[step.register], access) == "advance":
+						moved.extend(closure([(root, at, used | {index})]))
+						break
+		unique = list(dict.fromkeys(moved))
+		if why is None and wanted:
+			# Every step that could have come next, so a missing `unlock`
+			# is named beside the transaction that could also have gone on.
+			first = wanted[0].split(" expected ")[0]
+			steps = list(dict.fromkeys(one.split(" expected ", 1)[1]
+			                           for one in wanted))
+			why = f"{first} expected {' or '.join(steps)}"
+		return unique, why
 
-	def name_of(access: Access) -> str:
-		return next((one.name for one in held.values()
-		             if one.address == access.address),
-		            f"{access.address:#x}")
+	def expected(configs: list[_Config]) -> str:
+		for root, at, _ in configs:
+			node = nodes[at]
+			if node.kind == "step" and node.step is not None:
+				return (f"`{roots[root].name}`, before "
+				        f"{_describe(node.step)}")
+		return f"`{roots[configs[0][0]].name}`" if configs else "a sequence"
+
+	def accepting(configs: list[_Config]) -> bool:
+		return any(nodes[at].kind == "accept" for _, at, _ in configs)
+
+	start = closure([(index, node, 0) for index, node in enumerate(starts)])
+	live: list[_Config] = []
+	name_of = {one.address: one.name for one in held.values()}
+	#: After a problem, the trace is lost until an access starts a
+	#: sequence again, and what it passes over meanwhile is counted under
+	#: that problem: a fault inside a burn's lock would otherwise report
+	#: every one of the thousands of accesses after it.
+	lost, skipped = False, 0
+
+	def found(text: str) -> None:
+		nonlocal lost, skipped
+		settle()
+		problems.append(text)
+		lost, skipped = True, 0
+
+	def settle() -> None:
+		nonlocal lost, skipped
+		if lost and skipped:
+			problems[-1] += (f" (and the {skipped} governed access(es) after "
+			                 "it, until a sequence could start again)")
+		lost, skipped = False, 0
 
 	for access in accesses:
 		if access.address not in governed:
 			continue
 		kind = "write" if access.write else "read"
+		where = (f"line {access.line}: {kind} of "
+		         f"`{name_of.get(access.address, hex(access.address))}` "
+		         f"({access.value:#x})")
 		if live:
-			live, why = advance(live, access)
-			if not live:
-				problems.append(f"line {access.line}: {kind} of "
-				                f"`{name_of(access)}` ({access.value:#x}): "
-				                f"{why}")
+			moved, why = advance(live, access)
+			if moved:
+				live = moved
 				continue
-		else:
-			starts = [(which, 0, 0) for which in range(len(sequences))]
-			live, _ = advance(starts, access)
+			live = [] if not accepting(live) else live
 			if not live:
-				problems.append(f"line {access.line}: {kind} of "
-				                f"`{name_of(access)}` ({access.value:#x}) "
-				                "outside any sequence")
+				found(f"{where}: {why or 'no step takes it'}")
 				continue
-		if any(at == len(sequences[which].steps) for which, at, _ in live):
 			completed += 1
-			live = []
-	for which, at, _ in live[:1]:
-		problems.append(f"the trace ends inside `{sequences[which].name}`, "
-		                f"before {_describe(sequences[which].steps[at])}")
+		live, _ = advance(start, access)
+		if live:
+			settle()
+		elif lost:
+			skipped += 1
+		else:
+			found(f"{where} outside any sequence")
+	settle()
+	if live:
+		if accepting(live):
+			completed += 1
+		else:
+			ended = expected(live)
+			problems.append(f"the trace ends inside {ended}")
 	return problems, completed

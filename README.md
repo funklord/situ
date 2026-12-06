@@ -675,7 +675,7 @@ struct cannot describe:
 | `sealed name (codec) { ... }` | a region nothing may read before the tag verifies |
 | `coded name (codec) { ... }` | a region transformed before it is read |
 | `register` / `register_block` | an MMIO register with its bus width, access rules and `reset` value |
-| `sequence name { lock r; write r [f = 1]; poll r [f = 0] max N; read r; unlock r; }` | the order a driver accesses registers in; `situc verify schema --trace FILE` holds a recorded trace (`R|W address value`, hex) to it |
+| `sequence name { lock r; write r [f = 1]; poll r [f = 0] max N; read r; unlock r; }` | the order a driver accesses registers in, with `any { ... }`, `repeat { ... }`, `either { ... } or { ... }` and other sequences by name; `situc verify schema --trace FILE` holds a recorded trace (`R|W address value`, hex) to it |
 | `pad_to(n);` | the bytes from here to the next multiple of `n` |
 | `pad_random(min, max) u8 fill[];` | a run of unpredictable length, so the extent carries no information |
 | `preamble u8[8] = "\x89PNG\r\n\x1a\n";` | fixed bytes the format requires, checked and given no accessor -- anonymous, so there is nothing to name one (decision 0052) |

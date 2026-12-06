@@ -733,13 +733,21 @@ both walkers and the dissector. What a user cannot yet do is listed under
   (26.1142).
 - Schema-driven storage for fuzznet (derived rows, 0070's storage notes)
   is fuzznet's to ask for; told via its inbox.
-- **The order of register accesses: built (26.1265)**, from openmlx4's
-  proposal (inbox 20261205T1938Z). A `sequence` declares it and
-  `situc verify <schema> --trace <file>` holds a recorded trace to it.
-  Open: whether a trace needs timestamps for the time bounds (the
-  semaphore's ~5 s, RDSR's 1.5 s) -- asked of openmlx4, whose simulator
-  writes the trace (its inbox 20261206T0039Z); bounds are in accesses
-  until it answers.
+- **The order of register accesses: built (26.1265, 26.1272)**, from
+  openmlx4's proposal (inbox 20261205T1938Z). A `sequence` declares it
+  and `situc verify <schema> --trace <file>` holds a recorded trace to
+  it; `any`, `repeat`, `either` and a named sequence hold openmlx4's
+  real query and burn traces. Bounds are counts, which is all openmlx4
+  holds (inbox 20261206T1541Z: no timestamps). Open, from the same
+  message: (c) the SPI order over transactions told apart by the
+  command's value -- WREN before every program or erase, continuations
+  only while `cs_hold`, RDSR repeated until data0 bit 24 clears -- not
+  tried; the last needs a read held to a value, which a `read` step
+  cannot say; (d) HCR's mailbox, not tried; and the failsafe burn's
+  order over values (erase the new slot, magic last, boot pointer,
+  invalidate the old), which openmlx4's power-cut sweep holds and needs
+  a sequence to bind a written value. openmlx4 adds no sequence to
+  `crspace.situ` until one passes a real trace, which these now do.
 - **CoAP as RFC 7252 sends it: built** (26.1260-26.1264). The payload
   marker is `end = 0xFF` on a `tlv` region; the extended option header is
   `tag_extend`, read by the four backends, both walkers and the
@@ -1462,7 +1470,13 @@ reassemble_decl = "reassemble" ident "(" param ")" "by" ident attrs ";" ;
 
 (* The order a driver accesses a target mmio schema's registers in
    (26.1265), which `situc verify --trace` holds a trace to. *)
-sequence_decl = "sequence" ident "{" { sequence_step } "}" ;
+sequence_decl = "sequence" ident "{" { sequence_item } "}" ;
+sequence_item = sequence_step
+              | "any" "{" { sequence_step } "}"
+              | "repeat" "{" { sequence_item } "}"
+              | "either" "{" { sequence_item } "}"
+                { "or" "{" { sequence_item } "}" }
+              | ident ";" ;
 sequence_step = ( "lock" | "unlock" | "write" | "read" | "poll" ) ident
                 [ "[" ident "=" digits { "," ident "=" digits } "]" ]
                 [ "max" digits ] ";" ;
@@ -10195,6 +10209,55 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1272 A transaction repeats under one lock
+
+openmlx4 held 26.1265's `gateway_read` to the traces its simulated card
+now writes (its 3490e54, `OMLX4_SIMCARD_TRACE`) and it fitted neither
+command (inbox 20261206T1541Z): `query` takes the lock per transaction
+and the transactions differ -- a JEDEC read writes no address, a read
+takes one data dword or four -- and a burn holds the lock across about
+15,900 accesses, writing the data registers before the address. One
+flat sequence per lock describes none of it; it asked for a transaction
+as a unit and repetition inside a lock, in that order.
+
+A sequence's items now include `any { ... }` -- single reads and writes,
+each at most once, in any order, all optional -- `repeat { ... }`, zero
+or more times, `either { ... } or { ... }`, and another sequence's name,
+its items inlined there. A sequence no other names is a root the trace
+is split into; one naming itself, directly or through others, is
+refused with the path, as is a lock or a poll inside `any`.
+
+The checker is an automaton per root (`situc/sequence.py`, Thompson's
+construction): a configuration is a node with a count for a lock's or
+a poll's run, or the set of an `any`'s accesses taken. An instance goes
+on while some configuration takes the next governed access and ends --
+counted -- when none does and one could stop, so a `repeat` inside a
+lock runs to the `unlock`. A problem names every step that could have
+come next ("expected write flash_cmd [busy = 1] or unlock semap63"),
+and the accesses after it until a sequence can start again are counted
+under it rather than reported one by one -- a fault inside a burn's
+lock reported each of 7525 accesses after it before that.
+
+Measured on openmlx4's crspace.situ (a scratch copy) with
+
+    sequence gateway_tx {
+        any { write flash_data0; write flash_data1; write flash_data2;
+              write flash_data3; write flash_addr; }
+        write flash_cmd [busy = 1];
+        poll  flash_cmd [busy = 0] max 5000;
+        any { read flash_data0; read flash_data1; read flash_data2;
+              read flash_data3; }
+    }
+    sequence flash { lock semap63 max 5000; repeat { gateway_tx; }
+                     unlock semap63; }
+
+its real `query` trace passes in 32 locked regions and its burn, 965,247
+accesses, in 399 -- the count openmlx4 measured -- in 18 seconds. With
+the read that saw BUSY clear removed half-way through the burn, or an
+unlock removed, each is one problem at its own line. The test drives the
+same shapes over a small gateway; making `repeat` take its body at most
+once failed three of them.
 
 ### 26.1271 An update assigns one field and clears no flag
 

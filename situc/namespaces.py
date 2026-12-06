@@ -190,13 +190,31 @@ def rewrite(decl: ast.Decl, name_of: Callable[[str], str]) -> ast.Decl:
 	if isinstance(decl, ast.Sequence):
 		# Its steps name registers, which are declarations like any struct.
 		return replace(decl, name=name_of(decl.name),
-		               steps=tuple(replace(step,
-		                                   register=name_of(step.register))
-		                           for step in decl.steps))
+		               steps=_rewrite_items(decl.steps, name_of))
 
 	# A directive inside a namespace refers to nothing and scopes nothing; it
 	# keeps its file-wide meaning, which is the one it already had.
 	return decl
+
+
+def _rewrite_items(items: tuple[ast.SequenceItem, ...],
+		name_of: Callable[[str], str]) -> tuple[ast.SequenceItem, ...]:
+	"""A sequence's items, each register and each sequence it names
+	through the same rule (26.1272)."""
+	def one(item: ast.SequenceItem) -> ast.SequenceItem:
+		if isinstance(item, ast.SequenceStep):
+			return replace(item, register=name_of(item.register))
+		if isinstance(item, ast.SequenceAny):
+			return replace(item, steps=tuple(
+				replace(step, register=name_of(step.register))
+				for step in item.steps))
+		if isinstance(item, ast.SequenceRepeat):
+			return replace(item, items=_rewrite_items(item.items, name_of))
+		if isinstance(item, ast.SequenceEither):
+			return replace(item, branches=tuple(
+				_rewrite_items(branch, name_of) for branch in item.branches))
+		return replace(item, name=name_of(item.name))
+	return tuple(one(item) for item in items)
 
 
 def _rewrite_member(member: ast.Member,

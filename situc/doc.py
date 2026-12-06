@@ -93,6 +93,50 @@ _DOES = {
 }
 
 
+def _step_line(step: ast.SequenceStep, resolved: ResolvedSchema) -> str:
+	struct = resolved.structs.get(step.register)
+	info   = None if struct is None else struct.layout.register
+	where  = ("" if info is None or info.address is None
+	          else f" @ {info.address:#x}")
+	fields = ", ".join(f"{name} = {value}" for name, value in step.fields)
+	does   = _DOES[step.action]
+	if step.action == "poll":
+		does += f" {fields}"
+	elif fields:
+		does += f" with {fields}"
+	if step.bound is not None:
+		does += f", at most {step.bound} reads"
+	return f"{step.action} {step.register}{where} -- {does}"
+
+
+def _sequence_items(items: "tuple[ast.SequenceItem, ...]",
+		resolved: ResolvedSchema, pad: str) -> list[str]:
+	"""One numbered line an item, a group's members indented beneath it
+	(26.1272)."""
+	lines: list[str] = []
+	for number, item in enumerate(items, 1):
+		head = f"{pad}{number}. "
+		inner = pad + " " * len(f"{number}. ")
+		if isinstance(item, ast.SequenceStep):
+			lines.append(head + _step_line(item, resolved))
+		elif isinstance(item, ast.SequenceUse):
+			lines.append(f"{head}the accesses of `{item.name}`")
+		elif isinstance(item, ast.SequenceAny):
+			lines.append(f"{head}any of these, each at most once, in any order:")
+			lines.extend(f"{inner}- {_step_line(step, resolved)}"
+			             for step in item.steps)
+		elif isinstance(item, ast.SequenceRepeat):
+			lines.append(f"{head}zero or more times:")
+			lines.extend(_sequence_items(item.items, resolved, inner))
+		else:
+			lines.append(f"{head}one of {len(item.branches)}:")
+			for letter, branch in zip("abcdefghijklmnopqrstuvwxyz",
+			                          item.branches):
+				lines.append(f"{inner}{letter})")
+				lines.extend(_sequence_items(branch, resolved, inner + "   "))
+	return lines
+
+
 def _sequences(schema: ast.Schema, resolved: ResolvedSchema,
 		fmt: str) -> list[str]:
 	"""The order a driver accesses the registers in (26.1265): what keeps
@@ -106,22 +150,7 @@ def _sequences(schema: ast.Schema, resolved: ResolvedSchema,
 	           else [heading, "-" * len(heading), ""])
 	for sequence in sequences:
 		lines.extend([f"sequence {sequence.name}:", ""])
-		for number, step in enumerate(sequence.steps, 1):
-			struct  = resolved.structs.get(step.register)
-			info    = None if struct is None else struct.layout.register
-			where   = ("" if info is None or info.address is None
-			           else f" @ {info.address:#x}")
-			fields  = ", ".join(f"{name} = {value}"
-			                    for name, value in step.fields)
-			does    = _DOES[step.action]
-			if step.action == "poll":
-				does += f" {fields}"
-			elif fields:
-				does += f" with {fields}"
-			if step.bound is not None:
-				does += f", at most {step.bound} reads"
-			lines.append(f"  {number}. {step.action} {step.register}{where}"
-			             f" -- {does}")
+		lines.extend(_sequence_items(sequence.steps, resolved, "  "))
 		lines.append("")
 	return lines
 
