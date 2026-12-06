@@ -2205,15 +2205,32 @@ def messages(schema: Schema, struct_name: str) -> list[ast.When]:
 	is exactly one. A predicate over two structs is a relation and 0030 owns
 	that.
 	"""
+	return list(_owned_whens(schema).get(struct_name, ()))
+
+
+#: The last schema `messages` was asked about: its declarations as they
+#: stood, and each struct's rules. Every backend asks per struct, so
+#: deriving the rules each time was quadratic in the schema -- 45 of an
+#: 81-second build of nRF52's 1708 imported registers (26.1266). A copy
+#: of the declaration list, compared by identity, catches a pass that
+#: changes `decls` in place.
+_OWNED: list[tuple[Schema, list[ast.Decl], dict[str, list[ast.When]]]] = []
+
+
+def _owned_whens(schema: Schema) -> dict[str, list[ast.When]]:
 	from situc.invariant import paths_in
 
-	found = []
+	if _OWNED:
+		held, decls, owned = _OWNED[0]
+		if held is schema and decls == schema.decls:
+			return owned
+	owned = {}
 	for when in schema.whens():
-		for path in sorted(paths_in(when.expr)):
-			if path.partition(".")[0] == struct_name:
-				found.append(when)
-				break
-	return found
+		for owner in sorted({path.partition(".")[0]
+		                     for path in paths_in(when.expr)}):
+			owned.setdefault(owner, []).append(when)
+	_OWNED[:] = [(schema, list(schema.decls), owned)]
+	return owned
 
 
 #: The name a byte comparison stands under in a rendered `when` (26.1128).
