@@ -30,7 +30,8 @@ from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
                            no_baseline_stands, required_pattern,
                            required_run, reserved_policy, selected_arms)
 from situc.codegen.c.names import c_name
-from situc.codegen.rust.emit import _ident, _pascal, clippy_allowed
+from situc.codegen.rust.emit import (_ident, _pascal, clippy_allowed,
+                                     schema_module)
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -860,7 +861,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"// that member would have been checked.",
 		"",
 		"mod situ_rt;",
-		f"mod {basename};",
+		*schema_module(basename),
 		"",
 		"#[cfg(test)]",
 		"mod checks {",

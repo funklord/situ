@@ -36,7 +36,8 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            tally)
 from situc.codegen.c.names import c_name
 from situc.codegen.c.vectors import Case, _check, _symbol, an_arm, vector_steps
-from situc.codegen.rust.emit import _ident, _pascal, clippy_allowed
+from situc.codegen.rust.emit import (_ident, _pascal, clippy_allowed,
+                                     schema_module)
 from situc.resolve import ResolvedSchema
 
 
@@ -173,7 +174,7 @@ def _preamble(basename: str, compared: int,
 	lines.extend([
 		"",
 		"mod situ_rt;",
-		f"mod {basename};",
+		*schema_module(basename),
 		"",
 		"#[cfg(test)]",
 		"mod vectors {",

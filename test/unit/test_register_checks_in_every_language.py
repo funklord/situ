@@ -177,3 +177,24 @@ def test_python(broken: str, tmp_path: Path) -> None:
 	else:
 		assert ran.returncode == 0, ran.stderr
 		assert "Ran 10 tests" in ran.stderr
+
+
+@pytest.mark.skipif(RUSTC is None, reason="no rustc")
+def test_rust_under_a_device_name(tmp_path: Path) -> None:
+	"""A schema imported from a device's SVD is named in capitals --
+	`STM32F103xx.situ` -- and the crate root's `mod STM32F103xx;` was
+	refused by `non_snake_case` under `-D warnings`: the STM32F103's
+	7898 checks did not compile (26.1283)."""
+	schema, resolved = _built()
+	(tmp_path / "STM32x.rs").write_text(
+		generate_rs(schema, resolved, "STM32x").module, encoding="ascii")
+	(tmp_path / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(tmp_path / "checks.rs").write_text(
+		rs_checks.generate(schema, resolved, "STM32x"), encoding="ascii")
+	built = subprocess.run(
+		[RUSTC or "rustc", "--edition", "2021", "--test", "-D", "warnings",
+		 "-A", "dead_code", "checks.rs", "-o", "run"],
+		cwd=tmp_path, capture_output=True, text=True, timeout=600)
+	assert built.returncode == 0, built.stderr[-3000:]

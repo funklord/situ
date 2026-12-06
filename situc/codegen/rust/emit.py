@@ -414,6 +414,19 @@ def clippy_allowed(text: str) -> str:
 	return "\n".join(lines)
 
 
+def schema_module(basename: str) -> list[str]:
+	"""The crate root's `mod` line for the generated module (26.1283).
+
+	The module is named by the schema's file, and a device's SVD names
+	it in capitals -- `STM32F103xx.situ` -- which rustc's
+	`non_snake_case` lint refuses under `-D warnings`: the checks for
+	the whole STM32F103 did not compile. The name is the caller's, so
+	the lint is allowed on that one line rather than the file renamed."""
+	if basename == basename.lower():
+		return [f"mod {basename};"]
+	return ["#[allow(non_snake_case)]", f"mod {basename};"]
+
+
 def _balanced(text: str) -> bool:
 	"""Whether `text` is one parenthesised term, its first parenthesis
 	closing at its last character, so an operator after it applies to the

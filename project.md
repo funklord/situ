@@ -10215,6 +10215,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1283 The register checks run at a device's scale, in every language
+
+26.1276 ran the C++, Rust and Python register checks over two small
+schemas. Run over the two vendor devices 26.1266 imports -- the
+STM32F103 (7898 checks) and the nRF52 (6966) -- C, C++, Rust and
+Python each compiled under their strict flags and passed every check,
+with 26.1277-26.1282 in, except one: Rust's for the STM32F103 did not
+compile. The checks' crate root declares the schema's module by its
+file name, `mod STM32F103xx;`, and rustc's `non_snake_case` lint
+refuses it under `-D warnings`; a device's SVD names it in capitals.
+
+The name is the caller's, so the lint is allowed on that one line
+(`rust.emit.schema_module`), for the checks, vectors and fuzz harnesses
+alike, which shared the line. `test_rust_under_a_device_name` compiles a
+capitalised one, and fails without it.
+
 ### 26.1282 A register has a quiet word to compose from
 
 Where reading a register is not free, every action writes its `rw`
