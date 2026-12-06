@@ -733,25 +733,35 @@ both walkers and the dissector. What a user cannot yet do is listed under
   (26.1142).
 - Schema-driven storage for fuzznet (derived rows, 0070's storage notes)
   is fuzznet's to ask for; told via its inbox.
-- **The order of register accesses: decided, to build after CoAP**
+- **The order of register accesses: decided, designed, not built**
   (openmlx4, inbox 20261205T1938Z; decided 2026-12-06). Every byte format
-  openmlx4 reads is described; what no schema states is the order of
-  the register accesses its tool makes to the card, which is what keeps
-  a card from being bricked: take SEMAP63, write the gateway address and
-  command with BUSY, poll BUSY clear within 5000 tries, read the data,
-  release; WREN before every SPI program or erase; the tools HCR's GO
-  written last; the failsafe burn's five steps in order. Proposed, in
-  openmlx4's order of preference: (1) `verify` over an access trace --
-  its simulator already sees every read4/write4 and would emit (address,
-  read or write, value) to be checked against a declared sequence, so
-  no situ code enters openmlx4; (2) a declared register transaction --
-  lock, write, wait for a field within a bound, read, unlock -- which
-  the sans-I/O step function with `now_ms` (0032, 0033) already has the
-  shape of, pumped by register accesses rather than a socket; (1)
-  checks against (2). Section 15 describes registers and not the
-  accesses between them, and `relation`'s `timeout_ms`/`retries` time
-  messages on a byte transport, not a bit polled. Not a holder's
-  question -- it serves the aims and a consumer asked; (2) then (1).
+  openmlx4 reads is described; what no schema states is the order of the
+  register accesses its tool makes, which is what keeps a card from being
+  bricked: take SEMAP63, write the gateway address and the command with
+  BUSY, poll BUSY clear within a bound, read the data, release; WREN
+  before an SPI program or erase; the tools HCR's GO written last; the
+  failsafe burn's five steps in order. The design, in openmlx4's order of
+  preference -- a declaration first, then `verify` holding a trace to it:
+
+      sequence gateway_read {
+          lock   semap63;                 // read until it returns 0
+          write  flash_addr;
+          write  flash_cmd [busy = 1];
+          poll   flash_cmd [busy = 0] max 5000;
+          read   flash_data0;
+          unlock semap63;                 // write 0
+      }
+
+  over the registers of a `target mmio` schema, each step one access
+  (`poll` any number up to its bound, `lock` likewise until the read
+  returns 0); and `situc verify <schema> --trace <file>`, a trace being
+  one access a line, `R|W <address> <value>` in hex, split into instances
+  at each `lock`, every access to a register a sequence names held to
+  that sequence's order, every poll to its bound, and no such register
+  touched outside a held lock. A trace is the consumer's: openmlx4's
+  simulator sees every `omlx4_read4`/`omlx4_write4`, so no situ code
+  enters openmlx4. The format was put to openmlx4 (its inbox,
+  2026-12-06); the grammar and the checker are the next build.
 - **CoAP as RFC 7252 sends it: two reading gaps, decided and in
   progress** (found 2026-12-05; decided 2026-12-06, being large is not a
   reason to park: (a) first, 26.1260 its first step).
