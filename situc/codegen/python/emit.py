@@ -33,7 +33,8 @@ from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
 	arm_offset, record_open, record_simple,
-	arm_label, reserved_policy as reserved_stated, reserved_want, sized_shown)
+	arm_label, register_action, reserved_policy as reserved_stated,
+	reserved_want, sized_shown)
 from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
 from situc import tlv_write
@@ -1532,9 +1533,41 @@ class Emitter:
 
 		for entry in own_entries(struct):
 			lines.extend(self._register_field(entry))
+			lines.extend(self._register_action(struct, entry))
 
 		lines.append("")
 		return lines
+
+	def _register_action(self, struct: ResolvedStruct,
+			entry: Resolved) -> list[str]:
+		"""`clear_err()` and its kin, on the word (26.1270): what C, C++
+		and Rust write, composed from a word the caller read or built, each
+		other field at the value that leaves it alone."""
+		placement = entry.placement
+		if placement.scalar is None or placement.kind == "reserved":
+			return []
+		name = py_name(placement.path.rsplit(".", 1)[-1])
+		mode = placement.access_mode or ast.AccessMode.RW
+		if placement.on_write is not ast.SideEffect.NONE:
+			verb, ones = "trigger", True
+		elif mode in (ast.AccessMode.W1C, ast.AccessMode.W1S,
+		              ast.AccessMode.W0C, ast.AccessMode.W0S):
+			ones = mode in (ast.AccessMode.W1C, ast.AccessMode.W1S)
+			verb = ("clear" if mode in (ast.AccessMode.W1C, ast.AccessMode.W0C)
+			        else "set")
+		else:
+			return []
+		held  = register_action.action(struct, placement.name, ones,
+		                               supplied=True)
+		owner = py_name(placement.path.split(".")[0]) + ".word"
+		return [
+			f"\t\tdef {verb}_{name}(self) -> \"{owner}\":",
+			f'\t\t\t"""The word that {verb}s {name}: the fields this word',
+			"\t\t\tholds kept, every write-to-act field at the value that",
+			'\t\t\tleaves it alone. Write it as it is."""',
+			f"\t\t\treturn type(self)((self.raw & {held.keep:#x}) | "
+			f"{held.ones:#x})",
+		]
 
 	def _register_field(self, entry: Resolved) -> list[str]:
 		placement = entry.placement

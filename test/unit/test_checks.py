@@ -198,8 +198,8 @@ def test_registers_are_checked_against_memory() -> None:
 	""", preamble="target mmio;\nendian little;\nbit_order lsb_first;\n")
 
 	assert "check_ctrl_enable_composes_and_decodes" in emitted
-	assert "check_ctrl_error_clear_writes_the_bit" in emitted
-	assert "check_ctrl_start_trigger_writes_only_itself" in emitted
+	assert "check_ctrl_error_clear_leaves_the_others" in emitted
+	assert "check_ctrl_start_trigger_leaves_the_others" in emitted
 
 
 # -- and whether they would catch anything ----------------------------------

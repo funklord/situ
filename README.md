@@ -1592,8 +1592,12 @@ register ctrl_reg @ 0x00 {
 The access attributes are the hardware's vocabulary -- `[ro]`, `[rw]`, `[wo]`,
 `[wo_once]`, `[w1c]`, `[w0c]`, `[w1s]`, `[w0s]`, `[rc]`, `[rs]` -- and a
 `reserved` run carries the policy the datasheet states, `[preserve]` or
-`[must_be_zero]`, which the generated validator enforces. `register_block`
-groups registers that share bus settings.
+`[must_be_zero]`, which the generated validator enforces. A `[w1c]` field
+gets `clear_error()` rather than a setter, and like every write-to-act
+operation it writes each other field at the value that leaves it alone --
+reading the register first where reading is free -- so clearing a flag
+does not switch off the enable beside it. `register_block` groups
+registers that share bus settings.
 
 ### Registries: keyed cells, compiled and walked
 

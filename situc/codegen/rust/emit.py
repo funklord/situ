@@ -32,7 +32,8 @@ from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
 	arm_offset, byte_set, record_open, record_simple,
-	arm_label, reserved_policy as reserved_stated, reserved_want, sized_shown)
+	arm_label, register_action, reserved_policy as reserved_stated,
+	reserved_want, sized_shown)
 from situc.codegen.c.names import c_name
 from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
@@ -5250,7 +5251,7 @@ class Emitter:
 		])
 
 		for entry in own_entries(struct):
-			lines.extend(self._register_action(entry, name, word))
+			lines.extend(self._register_action(struct, entry, name, word))
 
 		lines.extend([
 			"",
@@ -5317,9 +5318,11 @@ class Emitter:
 			lines[1] = lines[1].replace("\t///", "\t//", 1)
 		return lines
 
-	def _register_action(self, entry: Resolved, owner: str,
-			word: str) -> list[str]:
-		"""A write that is not an assignment: `w1c`, and `on_write`."""
+	def _register_action(self, struct: ResolvedStruct, entry: Resolved,
+			owner: str, word: str) -> list[str]:
+		"""A write that is not an assignment: `w1c` and its kin, and
+		`on_write`. Each sibling is written at the value that leaves it
+		alone, reading first where that keeps fields (26.1270)."""
 		placement = entry.placement
 		scalar    = placement.scalar
 		if scalar is None or placement.kind == "reserved":
@@ -5327,28 +5330,33 @@ class Emitter:
 
 		name  = c_name(placement.path.rsplit(".", 1)[-1])
 		mode  = placement.access_mode or ast.AccessMode.RW
-		shift = placement.offset_bits or 0
-		mask  = (1 << scalar.bits) - 1
-
 		if placement.on_write is not ast.SideEffect.NONE:
-			return [
-				"",
-				f"\t/// {placement.path} has on_write ="
-				f" {placement.on_write.value}: the write is the event.",
-				f"\tpub fn {_ident('trigger_' + name)}(&self) {{",
-				f"\t\tself.write({owner}Word({mask:#x} << {shift}))",
-				"\t}",
-			]
-		if mode is ast.AccessMode.W1C:
-			return [
-				"",
-				f"\t/// {placement.path} is w1c: writing a one clears it, and",
-				"\t/// every other bit stays zero so neighbours are untouched.",
-				f"\tpub fn {_ident('clear_' + name)}(&self) {{",
-				f"\t\tself.write({owner}Word({mask:#x} << {shift}))",
-				"\t}",
-			]
-		return []
+			verb, ones = "trigger", True
+			what = (f"has on_write = {placement.on_write.value}: the write is "
+			        "the event.")
+		elif mode in (ast.AccessMode.W1C, ast.AccessMode.W1S,
+		              ast.AccessMode.W0C, ast.AccessMode.W0S):
+			ones = mode in (ast.AccessMode.W1C, ast.AccessMode.W1S)
+			verb = ("clear" if mode in (ast.AccessMode.W1C, ast.AccessMode.W0C)
+			        else "set")
+			what = (f"is {mode.value}: writing {'a one' if ones else 'a zero'} "
+			        f"{verb}s it.")
+		else:
+			return []
+		held = register_action.action(struct, placement.name, ones)
+		body = ([f"\t\tself.write({owner}Word({held.ones:#x}))"]
+		        if not held.read else
+		        [f"\t\tlet now = self.read().raw();",
+		         f"\t\tself.write({owner}Word((now & {held.keep:#x}) | "
+		         f"{held.ones:#x}))"])
+		return [
+			"",
+			f"\t/// {placement.path} {what}",
+			*(f"\t/// {line}" for line in register_action.note(held)),
+			f"\tpub fn {_ident(verb + '_' + name)}(&self) {{",
+			*body,
+			"\t}",
+		]
 
 	def _rust_type_for_bits(self, bits: int) -> str:
 		return f"u{_storage_width(bits)}"

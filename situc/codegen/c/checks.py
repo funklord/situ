@@ -3125,10 +3125,18 @@ def _register_checks(suite: Suite, struct: ResolvedStruct, prefix: str) -> None:
 
 def _register_bit_operations(suite: Suite, struct: ResolvedStruct, prefix: str,
 		block: int, word: str) -> None:
-	"""`w1c` writes a one to clear; a trigger writes only its own bit."""
+	"""An action -- a `w1c` clear and its kin, a trigger -- writes its own
+	bit and leaves every other field alone as far as the bus allows
+	(26.1270). From a register reading all ones, so a field the action
+	should keep is one it could lose, the word that reaches the bus is the
+	one `register_action` derives -- the same derivation the four backends
+	emit, held here to the bits a reader of the datasheet expects."""
+	from situc.codegen import register_action
+
 	info = struct.layout.register
 	assert info is not None
 	name = struct.name
+	full = (1 << info.access_width) - 1
 
 	for entry in struct.entries:
 		placement = entry.placement
@@ -3137,41 +3145,27 @@ def _register_bit_operations(suite: Suite, struct: ResolvedStruct, prefix: str,
 			continue
 
 		local = c_name(placement.path[len(name) + 1:])
-		mask  = (1 << placement.size_bits) - 1
-		shift = placement.offset_bits or 0
-		at    = ident(prefix, name, "at")
+		read  = ident(prefix, name, "read")
 
-		if mode.writable and not mode.is_assignment:
+		if placement.on_write is not ast.SideEffect.NONE and mode.writable:
+			verb, ones = "trigger", True
+		elif mode.writable and not mode.is_assignment:
 			verb = "clear" if mode in (ast.AccessMode.W1C,
 			                           ast.AccessMode.W0C) else "set"
 			ones = mode in (ast.AccessMode.W1C, ast.AccessMode.W1S)
-			expect = (f"({word})(0x{mask:X}u << {shift}u)" if ones
-			          else f"({word})~(({word})0x{mask:X}u << {shift}u)")
-
-			suite.add(
-				f"check_{c_name(placement.path)}_{verb}_writes_the_bit",
-				[
-					f"\tuint8_t block[{block}u];",
-					"",
-					"\tmemset(block, 0, sizeof block);",
-					f"\t{ident(prefix, name, local, verb)}(block);",
-					f"\tsitu_check_eq(*{at}(block), {expect});",
-				],
-				[f"/* {placement.path} is `{mode.value}`: the write is not an",
-				 f" * assignment, so the operation is a {verb} and what reaches the",
-				 " * bus is the bit pattern the hardware acts on. */"])
-
-		if placement.on_write is ast.SideEffect.TRIGGER and mode.writable:
-			suite.add(
-				f"check_{c_name(placement.path)}_trigger_writes_only_itself",
-				[
-					f"\tuint8_t block[{block}u];",
-					"",
-					"\tmemset(block, 0xFF, sizeof block);",
-					f"\t{ident(prefix, name, local, 'trigger')}(block);",
-					f"\tsitu_check_eq(*{at}(block), "
-					f"({word})(0x{mask:X}u << {shift}u));",
-				],
-				[f"/* {placement.path} has `on_write = trigger`. It writes a word",
-				 " * with this field set and every other field zero, which is the",
-				 " * only word that can be composed without reading first. */"])
+		else:
+			continue
+		held   = register_action.action(struct, placement.name, ones)
+		expect = ((full & held.keep) | held.ones) if held.read else held.ones
+		suite.add(
+			f"check_{c_name(placement.path)}_{verb}_leaves_the_others",
+			[
+				f"\tuint8_t block[{block}u];",
+				"",
+				"\tmemset(block, 0xFF, sizeof block);",
+				f"\t{ident(prefix, name, local, verb)}(block);",
+				f"\tsitu_check_eq({read}(block), ({word})0x{expect:X}u);",
+			],
+			[f"/* {placement.path}: the {verb} writes its own bit, and every",
+			 " * other field at the value that leaves it alone -- carried",
+			 " * back from a read where reading is free. */"])

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from situc import ast
 from situc.capability import Axis
+from situc.codegen import register_action
 from situc.codegen.c.names import c_name, ident, macro
 from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -300,28 +301,36 @@ class RegisterEmitter:
 		placement = entry.placement
 		local     = c_name(placement.path[len(struct.name) + 1:])
 		word      = word_type(info.access_width)
-		shift     = placement.offset_bits or 0
-		mask      = (1 << placement.size_bits) - 1
 
 		writes_one = mode in (ast.AccessMode.W1C, ast.AccessMode.W1S)
 		verb       = "clear" if mode in (ast.AccessMode.W1C,
 		                                 ast.AccessMode.W0C) else "set"
-		bits       = (f"({word})(0x{mask:X}u << {shift}u)" if writes_one
-		              else f"({word})~(({word})0x{mask:X}u << {shift}u)")
+		held       = register_action.action(struct, placement.name, writes_one)
 
 		return [
 			f"/* `{mode.value}`: the write is not an assignment, so this is a",
 			f" * {verb} rather than a setter. Writing "
 			f"{'1' if writes_one else '0'} to the field is what the",
-			" * hardware acts on; the other bits carry the value that leaves",
-			" * every neighbouring field of this kind alone.",
+			" * hardware acts on.",
+			*(f" * {line}" for line in register_action.note(held)),
 			" */",
 			f"static inline void {ident(self.prefix, struct.name, local, verb)}"
 			"(volatile uint8_t *block)",
 			"{",
-			f"\t{ident(self.prefix, struct.name, 'write')}(block, {bits});",
+			*self._action_body(struct, word, held),
 			"}",
 		]
+
+	def _action_body(self, struct: ResolvedStruct, word: str,
+			held: "register_action.Action") -> list[str]:
+		"""Write the action's word: read first where it keeps fields."""
+		write = ident(self.prefix, struct.name, "write")
+		if not held.read:
+			return [f"\t{write}(block, ({word})0x{held.ones:X}u);"]
+		read = ident(self.prefix, struct.name, "read")
+		return [f"\tconst {word} word = {read}(block);",
+		        f"\t{write}(block, ({word})((word & ({word})0x{held.keep:X}u)"
+		        f" | ({word})0x{held.ones:X}u));"]
 
 	def _trigger(self, struct: ResolvedStruct, info: ast.RegisterInfo,
 			entry: Resolved) -> list[str]:
@@ -329,20 +338,17 @@ class RegisterEmitter:
 		placement = entry.placement
 		local     = c_name(placement.path[len(struct.name) + 1:])
 		word      = word_type(info.access_width)
-		shift     = placement.offset_bits or 0
-		mask      = (1 << placement.size_bits) - 1
 
+		held = register_action.action(struct, placement.name, True)
 		return [
 			f"/* `on_write = trigger`: writing this field starts something, so",
-			" * the operation is named for what it does. It writes a word with",
-			" * this field set and every other field zero, which is the only",
-			" * word that can be composed without reading first.",
+			" * the operation is named for what it does.",
+			*(f" * {line}" for line in register_action.note(held)),
 			" */",
 			f"static inline void {ident(self.prefix, struct.name, local, 'trigger')}"
 			"(volatile uint8_t *block)",
 			"{",
-			f"\t{ident(self.prefix, struct.name, 'write')}(block, "
-			f"({word})(0x{mask:X}u << {shift}u));",
+			*self._action_body(struct, word, held),
 			"}",
 		]
 

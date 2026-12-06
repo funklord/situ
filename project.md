@@ -4884,6 +4884,10 @@ answers both. Specifically:
   `cannot synthesize single-bit write: access_width=32 and on_read=pop on CtrlReg`
 - `w1c` fields generate `clear_error()` rather than `set_error(false)`, because
   the write semantics are not assignment.
+- Such an action, and a trigger, writes every other field at the value that
+  leaves it alone -- 0 for a write-one-to-act field, 1 for a write-zero one,
+  and for an `rw` field or a `[preserve]` run what a read returns, read first
+  where reading is free (26.1270).
 - `wo` fields generate no getter. `ro` fields generate no setter.
 - `busy [ro]` with `volatile` means the generated getter must not be
   cached or reordered; emit through a volatile access and document that the
@@ -6228,6 +6232,8 @@ situ/
                               has to agree is their output
       tamper.py               the tamper harness in C++, Rust and Python,
                               for a verifier written in that language (26.1256)
+      register_action.py      the word a `w1c` clear, a set or a trigger
+                              writes, each other field left alone (26.1270)
       c/                      emit, checks, vectors, fuzz harnesses, codec
                               tests, derived codec implementations, MMIO
       cpp/                    the second backend: emit, and the naming rule C++
@@ -10186,6 +10192,41 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1270 Clearing a flag leaves the rest of the register alone
+
+Every backend's `w1c` clear wrote the one bit and zero everywhere else
+-- "which leaves neighbouring w1c fields alone" -- and the bus writes
+the whole word, so in a register holding an `rw` enable beside an error
+flag, clearing the flag switched the device off. C's `w0c` clear wrote
+ones everywhere else, clearing every `w1c` flag beside it, and its
+trigger zeroed its neighbours, which its comment called "the only word
+that can be composed without reading first". C++ and Rust had only the
+`w1c` clear and the trigger; Python had none. Found walking section 15's
+own rule -- "an API should not make the dangerous thing the default
+spelling" (decision 0015) -- against the generated code of a register
+mixing the modes, as an imported SVD does on every page.
+
+`situc/codegen/register_action.py` derives the word once for every
+backend. Each sibling takes the value that leaves it alone: 0 for
+`w1c`/`w1s` and a trigger, 1 for `w0c`/`w0s`, anything for `ro`, `rc`,
+`rs` and `rsvd`; an `rw` field and a `[preserve]` run need what they
+hold, so the action reads first where reading is free -- no `no_rmw`,
+no field whose read does something. Where it is not free the action
+still exists, since a `w1c` field has no `with_` to compose with, and
+its comment names the fields it writes 0 to and says to compose the
+word instead. C has `clear`/`set` for all four modes and the trigger;
+C++ and Rust gain `set` and the `w0` forms; Python gains them as word
+methods, carrying the caller's word as a read would be.
+
+`test_an_action_leaves_its_neighbours_alone` asks all four languages,
+from a register reading all ones, for words worked out by hand from
+the modes -- not from the shared derivation: free-read `0xFFFFFFFB`
+for clearing `err` (enable and reserved kept, `irq` 0, the `w0c` flag
+1), `0x0000000A` under `no_rmw`. Against the old emitters all seven
+failed. The generated C checks start from all ones too and expect the
+derived word; renamed `..._leaves_the_others`, since "writes the bit"
+and "writes only itself" described the fault.
+
 ### 26.1269 A schema's registers as an SVD file
 
 The other half of 26.1266. A peripheral designed in situ -- an FPGA's
@@ -10299,11 +10340,15 @@ it.
 
 And it found a cost in the compiler: `traverse.messages`, asked per
 struct by every backend, derived every `when` in the schema each time,
-quadratic in the declarations -- 45 of the nRF52 build's 81 seconds. It
-keeps each struct's rules for the last schema now, checked against a
-copy of the declaration list so a pass changing `decls` in place
-rebuilds them: 24 seconds. Of those, `build` parses the schema three
-times (13 s), linear and left for now.
+quadratic in the declarations -- 45 of the nRF52 build's 81 seconds
+under cProfile. It keeps each struct's rules for the last schema now,
+checked against a copy of the declaration list so a pass changing
+`decls` in place rebuilds them. Measured without the profiler, which
+inflates small calls, the C build went from 16.7 to 9.0 seconds; the
+profiled figures, 81 to 24, are the ones the commit quotes. `build`
+parses the schema three times, 1.3 s each, linear and left for now; a
+second per-struct scan the profile showed, of `invariants()` in the
+solver, measured as noise once the profiler was off and was not kept.
 
 ### 26.1265 A sequence of register accesses, held to a trace
 

@@ -34,7 +34,8 @@ from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
 	arm_offset, byte_set, record_open, record_simple,
-	arm_label, reserved_policy as reserved_stated, reserved_want, sized_shown)
+	arm_label, register_action, reserved_policy as reserved_stated,
+	reserved_want, sized_shown)
 from situc.codegen.c.names import (
 	KEYWORDS, RUNTIME_GUARD, bare_name, c_name)
 from situc.codegen.cpp.names import check_collisions, class_name, renamed
@@ -990,32 +991,36 @@ class Emitter:
 				continue
 
 			name  = bare_name(local_name(struct, placement))
-			shift = placement.offset_bits or 0
-			mask  = (1 << placement.scalar.bits) - 1
-
 			if placement.on_write is not ast.SideEffect.NONE:
-				lines.extend([
-					"",
-					f"\t/* {placement.path} has on_write ="
-					f" {placement.on_write.value}: the write is the event, and",
-					"\t * the value written is not a value the field then holds. */",
-					f"\tvoid trigger_{name}() const noexcept",
-					"\t{",
-					f"\t\t*at() = {ordered(f'static_cast<{word}>({mask:#x}u << {shift}u)')};",
-					"\t}",
-				])
-			elif mode is ast.AccessMode.W1C:
-				lines.extend([
-					"",
-					f"\t/* {placement.path} is w1c: writing a one clears it, so",
-					"\t * this is a clear rather than an assignment. Every other",
-					"\t * bit is left zero, which leaves neighbouring w1c fields",
-					"\t * alone. */",
-					f"\tvoid clear_{name}() const noexcept",
-					"\t{",
-					f"\t\t*at() = {ordered(f'static_cast<{word}>({mask:#x}u << {shift}u)')};",
-					"\t}",
-				])
+				verb, ones, what = ("trigger", True,
+				                    f"has on_write = {placement.on_write.value}:"
+				                    " the write is the event")
+			elif mode in (ast.AccessMode.W1C, ast.AccessMode.W1S,
+			              ast.AccessMode.W0C, ast.AccessMode.W0S):
+				ones = mode in (ast.AccessMode.W1C, ast.AccessMode.W1S)
+				verb = ("clear" if mode in (ast.AccessMode.W1C,
+				                            ast.AccessMode.W0C) else "set")
+				what = (f"is {mode.value}: writing {'a one' if ones else 'a zero'}"
+				        f" {verb}s it, so this is not an assignment")
+			else:
+				continue
+			# Each sibling at the value that leaves it alone (26.1270).
+			held = register_action.action(struct, placement.name, ones)
+			body = ([f"\t\t*at() = {ordered(f'static_cast<{word}>({held.ones:#x}u)')};"]
+			        if not held.read else
+			        ["\t\tconst word now = read();",
+			         f"\t\twrite(word(static_cast<{word}>((now.raw() & {held.keep:#x}u)"
+			         f" | {held.ones:#x}u)));"])
+			lines.extend([
+				"",
+				f"\t/* {placement.path} {what}.",
+				*(f"\t * {line}" for line in register_action.note(held)),
+				"\t */",
+				f"\tvoid {verb}_{name}() const noexcept",
+				"\t{",
+				*body,
+				"\t}",
+			])
 		return lines
 
 	def _register_field(self, entry: Resolved, word: str) -> list[str]:
