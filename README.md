@@ -673,7 +673,7 @@ struct cannot describe:
 | `authenticated { ... }` | a region covered by a tag |
 | `sealed name (codec) { ... }` | a region nothing may read before the tag verifies |
 | `coded name (codec) { ... }` | a region transformed before it is read |
-| `register` / `register_block` | an MMIO register with its bus width and access rules |
+| `register` / `register_block` | an MMIO register with its bus width, access rules and `reset` value |
 | `sequence name { lock r; write r [f = 1]; poll r [f = 0] max N; read r; unlock r; }` | the order a driver accesses registers in; `situc verify schema --trace FILE` holds a recorded trace (`R|W address value`, hex) to it |
 | `pad_to(n);` | the bytes from here to the next multiple of `n` |
 | `pad_random(min, max) u8 fill[];` | a run of unpredictable length, so the extent carries no information |

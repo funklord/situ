@@ -28,6 +28,8 @@ DEVICE = """<?xml version="1.0" encoding="utf-8"?>
   <width>32</width>
   <size>32</size>
   <access>read-write</access>
+  <resetValue>0x0</resetValue>
+  <resetMask>0xFFFFFFFF</resetMask>
   <peripherals>
     <peripheral>
       <name>UART0</name>
@@ -38,6 +40,7 @@ DEVICE = """<?xml version="1.0" encoding="utf-8"?>
           <name>CTRL</name>
           <description>Control</description>
           <addressOffset>0x0</addressOffset>
+          <resetValue>0x00000101</resetValue>
           <fields>
             <field><name>EN</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
             <field><name>MODE</name><bitRange>[3:2]</bitRange>
@@ -55,6 +58,7 @@ DEVICE = """<?xml version="1.0" encoding="utf-8"?>
           <addressOffset>0x4</addressOffset>
           <size>16</size>
           <access>read-only</access>
+          <resetMask>0x00FF</resetMask>
           <fields>
             <field><name>RXNE</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth>
               <readAction>clear</readAction></field>
@@ -145,6 +149,29 @@ def test_access_modes_and_side_effects_are_situ_s() -> None:
 	assert "// Serial port? zero" in text
 
 
+def test_a_reset_value_reaches_every_language() -> None:
+	"""SVD's `resetValue`, inherited from the device where a register says
+	none, is the register's `reset` (26.1268): a constant in each backend
+	and a line in the document."""
+	from situc.codegen.c.emit import generate as generate_c
+	from situc.codegen.python.emit import generate as generate_python
+	from situc.doc import render
+
+	_, text = _imported()
+	assert "\t\treset        = 0x00000101;" in text
+	assert "\t\treset        = 0x00000000;" in text.split(
+		"register data0")[1].split("}")[0]
+	# The 16-bit status register's mask leaves bits undefined: no value.
+	assert "reset" not in text.split("register status")[1].split("}")[0]
+	schema   = parse_text(text)
+	resolved = resolve(schema, solve(schema))
+	c_code = str(generate_c(schema, resolved, "toy"))
+	assert "_UART0_CTRL_RESET 0x00000101u" in c_code
+	python = str(generate_python(schema, resolved, "toy"))
+	assert "RESET = 0x101" in python
+	assert "reset value 0x00000101" in render(schema, resolved, "toy")
+
+
 def test_what_cannot_be_said_is_reported() -> None:
 	device, _ = _imported()
 	report = "\n".join(device.lossy)
@@ -152,6 +179,8 @@ def test_what_cannot_be_said_is_reported() -> None:
 	assert ("UART0.STATUS.FLIP: modifiedWriteValues oneToToggle has no "
 	        "access mode") in report
 	assert "UART0.STATUS.OVER: overlaps FLIP and is left out" in report
+	assert ("UART0.STATUS: bits outside resetMask 0xff have no reset value"
+	        in report)
 
 
 def test_the_command_refuses_a_lossy_import_unless_asked(

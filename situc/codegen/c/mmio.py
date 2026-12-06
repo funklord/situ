@@ -72,6 +72,11 @@ class RegisterEmitter:
 		if info.address is not None:
 			lines.append(f"#define {macro(self.prefix, name, 'ADDR')} "
 			             f"0x{info.address:02X}u")
+		if info.reset is not None:
+			# What the register holds after reset (26.1268).
+			suffix = "ull" if info.width > 32 else "u"
+			lines.append(f"#define {macro(self.prefix, name, 'RESET')} "
+			             f"0x{info.reset:0{(info.width + 3) // 4}X}{suffix}")
 
 		lines.extend([
 			f"#define {macro(self.prefix, name, 'WIDTH')}        {info.width}u",

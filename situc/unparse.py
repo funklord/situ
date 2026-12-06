@@ -438,6 +438,8 @@ def _register_lines(decl: ast.StructDecl, register: ast.RegisterInfo) -> list[st
 		lines.append("	volatile;")
 	if register.no_rmw:
 		lines.append("	no_rmw;")
+	if register.reset is not None:
+		lines.append(f"	reset        = {register.reset:#x};")
 
 	lines.append("")
 	lines.extend(member_lines(decl.members, depth=1))

@@ -14,6 +14,7 @@ from SystemRDL and SVD in the first place (section 15.2):
     modifiedWriteValues oneToClear / oneToSet                w1c / w1s
                         zeroToClear / zeroToSet              w0c / w0s
     readAction clear / set                                   on_read = clear / set
+    resetValue, under a resetMask covering every bit         reset = N
 
 What does not map is the fidelity report, as `import-proto` keeps one: a
 `modifiedWriteValues` of toggle or modify, a `readAction` of modify, an
@@ -56,6 +57,8 @@ class Register:
 	size: int
 	description: str
 	fields: list[Field]
+	#: After reset, where the SVD says for every bit (26.1268).
+	reset: int | None = None
 
 
 @dataclass
@@ -137,7 +140,11 @@ def _number(text: str | None) -> int | None:
 	scale = {"k": 1 << 10, "m": 1 << 20, "g": 1 << 30}.get(text[-1:], 1)
 	if scale != 1:
 		text = text[:-1]
-	return int(text, 0) * scale
+	# Digits with no prefix are decimal, leading zeros and all: ST writes
+	# `<resetValue>00000010</resetValue>`, which `int(text, 0)` refuses.
+	if text.startswith("0x"):
+		return int(text[2:], 16) * scale
+	return int(text, 10) * scale
 
 
 def _text(node: ElementTree.Element, tag: str) -> str | None:
@@ -245,9 +252,8 @@ def _registers(node: ElementTree.Element, base: int, prefix: str,
 		defaults: dict[str, str | None], where: str,
 		lossy: list[str]) -> list[Register]:
 	found: list[Register] = []
-	size   = _text(node, "size") or defaults["size"]
-	access = _text(node, "access") or defaults["access"]
-	inner  = {"size": size, "access": access}
+	inner  = {key: _text(node, key) or defaults[key]
+	          for key in ("size", "access", "resetValue", "resetMask")}
 	for child in node:
 		if child.tag == "cluster":
 			name   = _text(child, "name") or "cluster"
@@ -269,6 +275,17 @@ def _register(node: ElementTree.Element, base: int, prefix: str,
 	size   = _number(_text(node, "size") or defaults["size"]) or 32
 	access = (_text(node, "access") or defaults["access"] or "read-write")
 	place  = f"{where}.{name}"
+	reset  = _number(_text(node, "resetValue") or defaults["resetValue"])
+	mask   = _number(_text(node, "resetMask") or defaults["resetMask"])
+	whole  = (1 << size) - 1 if size in (8, 16, 32, 64) else 0
+	if reset is not None and mask is not None and mask & whole != whole:
+		lossy.append(f"{place}: bits outside resetMask {mask:#x} have no "
+		             "reset value; none is imported")
+		reset = None
+	if reset is not None and reset > whole:
+		lossy.append(f"{place}: resetValue {reset:#x} is wider than the "
+		             "register; none is imported")
+		reset = None
 	if size not in (8, 16, 32, 64):
 		lossy.append(f"{place}: a {size}-bit register is left out")
 		return []
@@ -297,7 +314,7 @@ def _register(node: ElementTree.Element, base: int, prefix: str,
 		kept = [Field("value", 0, size, _ACCESS.get(access.strip(), "rw"))]
 	description = _description(node)
 	return [Register(prefix + _name(label), base + offset + step, size,
-	                 description, kept)
+	                 description, kept, reset)
 	        for label, step in _expand(node, name)]
 
 
@@ -308,7 +325,8 @@ def read(text: str) -> Device:
 	endian = (_text(root, "cpu/endian") or "little").strip()
 	if endian not in ("little", "big"):
 		lossy.append(f"cpu: {endian} byte order is imported as little")
-	defaults = {"size": _text(root, "size"), "access": _text(root, "access")}
+	defaults = {key: _text(root, key)
+	            for key in ("size", "access", "resetValue", "resetMask")}
 	nodes = {(_text(one, "name") or ""): one
 	         for one in root.findall("peripherals/peripheral")}
 	peripherals: list[Peripheral] = []
@@ -319,10 +337,9 @@ def read(text: str) -> Device:
 		parent = node.get("derivedFrom")
 		if node.find("registers") is None and parent is not None:
 			source = nodes.get(parent, node)
-		inherited = {"size": _text(node, "size") or _text(source, "size")
-		             or defaults["size"],
-		             "access": _text(node, "access") or _text(source, "access")
-		             or defaults["access"]}
+		inherited = {key: _text(node, key) or _text(source, key)
+		             or defaults[key]
+		             for key in ("size", "access", "resetValue", "resetMask")}
 		holder = source.find("registers")
 		registers = ([] if holder is None else
 		             _registers(holder, base, "", inherited, name, lossy))
@@ -392,6 +409,9 @@ def translate(device: Device, source: str) -> str:
 			             f"{register.address:#010x} {{")
 			lines.append(f"\t\twidth        = {register.size};")
 			lines.append(f"\t\taccess_width = {register.size};")
+			if register.reset is not None:
+				lines.append(f"\t\treset        = "
+				             f"{register.reset:#0{register.size // 4 + 2}x};")
 			at = 0
 			for held in register.fields:
 				if held.low > at:

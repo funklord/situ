@@ -472,6 +472,8 @@ def _register_note(struct: ResolvedStruct) -> list[str]:
 		notes.append("volatile")
 	if register.no_rmw:
 		notes.append("no read-modify-write")
+	if register.reset is not None:
+		notes.append(f"reset value {register.reset:#0{(register.width + 3) // 4 + 2}x}")
 
 	return [f"Memory-mapped register {where} ({', '.join(notes)})."]
 

@@ -1256,7 +1256,7 @@ namespace_decl = "namespace" ident "{" { decl } "}" ;
 register_decl  = "register" ident [ "@" number ] "{" { reg_setting | member } "}" ;
 register_block_decl
                = "register_block" ident "{" { reg_setting | register_decl } "}" ;
-reg_setting    = ( "width" | "access_width" ) "=" number ";"
+reg_setting    = ( "width" | "access_width" | "reset" ) "=" number ";"
                | ( "volatile" | "no_rmw" ) ";" ;
 
 qualified     = [ ident "::" ] ident ;
@@ -10184,6 +10184,31 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1268 A register says what it holds after reset
+
+SVD and SystemRDL give every register a reset value, and situ had no
+word for it, so the importer of 26.1266 dropped 722 of them from the
+STM32F103 -- and a driver checking a register after reset, or a
+simulator like openmlx4's starting one, had to restate a number the
+datasheet gives. `reset = N;` is a register setting beside `width`, and
+a `register_block` may set it for the registers it holds. Absent is not
+zero: a register that does not say has no reset value anywhere. It
+reaches each backend beside the address -- `PREFIX_REG_RESET` in C,
+`reset` on the register class in C++ (the fields' accessors are on its
+`word`, so a field named `reset` does not collide; CAN_MCR has one),
+`RESET` in Rust and Python -- and the document's register note. A value
+wider than the register is refused.
+
+The importer takes `resetValue` as SVD inherits it (register, then
+peripheral, then device), and only under a `resetMask` covering every
+bit; a partial mask leaves bits undefined, which is reported and no
+value written. ST writes some values as unprefixed digits, which CMSIS
+reads as decimal and `int(text, 0)` refused on their leading zeros.
+RCC_CR imports as 0x83, the reference manual's 0x0000_XX83 with the
+calibration bits ST's file gives as zero; CAN_MCR imports as 0, which
+is what ST's file says and not the manual's 0x00010002 -- the importer
+is faithful to the file, and the file is the vendor's.
 
 ### 26.1267 A register the bus writes by the word is not offered a byte
 

@@ -1878,6 +1878,10 @@ class RegisterInfo:
 	access_width: int
 	volatile: bool = True		# implicit under `target mmio` (15.1)
 	no_rmw: bool   = False
+	#: `reset = 0x0000_30D0;`: what the register holds after reset, as
+	#: SVD's and SystemRDL's descriptions give it (26.1268). None where the
+	#: schema does not say, which is not zero.
+	reset: int | None = None
 
 
 @dataclass(frozen=True)

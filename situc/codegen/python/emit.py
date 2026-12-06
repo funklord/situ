@@ -1515,6 +1515,9 @@ class Emitter:
 		]
 		if info.address is not None:
 			lines.append(f"\tADDRESS = {info.address:#x}")
+		if info.reset is not None:
+			# What the register holds after reset (26.1268).
+			lines.append(f"\tRESET = {info.reset:#x}")
 
 		lines.extend([
 			"",

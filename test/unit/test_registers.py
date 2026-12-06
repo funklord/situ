@@ -451,3 +451,34 @@ def test_a_register_is_drawn_as_its_datasheet_draws_it() -> None:
 	assert cells.startswith("|t|b|"), cells
 	assert cells.rstrip().endswith("|  low  |"), cells
 	assert "bit 30" in text and "bits 3..0" in text
+
+
+def test_a_register_says_what_it_holds_after_reset() -> None:
+	"""`reset = N;` (26.1268): SVD and SystemRDL give every register one,
+	and a driver or a simulator starts from it. Zero is a value; absent is
+	not zero; a value wider than the register is refused; a block's
+	setting reaches each register it holds; the source writer keeps it."""
+	def register(settings: str) -> ast.RegisterInfo:
+		schema = parse_text(PREAMBLE + "register r @ 0x4 {\n\twidth = 16; "
+		                    f"access_width = 16; {settings}\n"
+		                    "\tu16 value [rw];\n}\n")
+		decl = schema.structs()[0]
+		assert decl.register is not None
+		return decl.register
+
+	assert register("reset = 0;").reset == 0
+	assert register("").reset is None
+	assert register("reset = 0xBEEF;").reset == 0xBEEF
+	with pytest.raises(SituError, match="wider than its 16 bits"):
+		parse_text(PREAMBLE + "register r @ 0x4 {\n\twidth = 16; "
+		           "access_width = 16; reset = 0x10000;\n"
+		           "\tu16 value [rw];\n}\n")
+	blocked = parse_text(PREAMBLE + "register_block b {\n\twidth = 8; "
+	                     "access_width = 8; reset = 0x5;\n"
+	                     "\tregister a @ 0 { u8 v [rw]; }\n"
+	                     "\tregister c @ 1 { reset = 0; u8 v [rw]; }\n}\n")
+	assert [decl.register.reset for decl in blocked.structs()
+	        if decl.register is not None] == [5, 0]
+	again = unparse(blocked)
+	assert "\treset        = 0x5;" in again
+	assert unparse(parse_text(again)) == again

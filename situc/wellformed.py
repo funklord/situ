@@ -7061,6 +7061,12 @@ def _check_one_register(decl: ast.StructDecl) -> None:
 	register = decl.register
 	assert register is not None
 
+	if register.reset is not None and register.reset >= 1 << register.width:
+		raise error(
+			f"register `{decl.name}` resets to {register.reset:#x}, wider than "
+			f"its {register.width} bits", decl.span,
+			label = "a reset value the register cannot hold")
+
 	if register.access_width > register.width:
 		raise error(
 			f"register `{decl.name}` is narrower than its access width",

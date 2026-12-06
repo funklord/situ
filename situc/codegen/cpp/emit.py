@@ -917,6 +917,9 @@ class Emitter:
 		]
 		if info.address is not None:
 			lines.append(f"\tstatic constexpr std::uint32_t address = {info.address:#x};")
+		if info.reset is not None:
+			# What the register holds after reset (26.1268).
+			lines.append(f"\tstatic constexpr {word} reset = {info.reset:#x}u;")
 		lines.extend([
 			f"\tstatic constexpr std::uint32_t width = {info.width};",
 			"",

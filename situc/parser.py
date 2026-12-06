@@ -161,7 +161,8 @@ DECLARATION_KEYWORDS = frozenset({
 })
 
 # The settings a register or a register block may declare, from section 15.2.
-REGISTER_SETTINGS = frozenset({"width", "access_width", "volatile", "no_rmw"})
+REGISTER_SETTINGS = frozenset({"width", "access_width", "volatile", "no_rmw",
+                               "reset"})
 
 
 @dataclass
@@ -172,10 +173,12 @@ class _RegisterDefaults:
 	access_width: int | None = None
 	volatile: bool           = True		# implicit under `target mmio` (15.1)
 	no_rmw: bool             = False
+	#: The value the register holds after reset (26.1268).
+	reset: int | None        = None
 
 	def copy(self) -> _RegisterDefaults:
 		return _RegisterDefaults(self.width, self.access_width,
-		                        self.volatile, self.no_rmw)
+		                        self.volatile, self.no_rmw, self.reset)
 
 # The attribute vocabulary is closed and fixed by the language, which is what
 # makes `[` decidable: see disambiguate_bracket and
@@ -846,6 +849,7 @@ class Parser:
 				access_width = settings.access_width,
 				volatile     = settings.volatile,
 				no_rmw       = settings.no_rmw,
+				reset        = settings.reset,
 			),
 		)
 
@@ -878,7 +882,8 @@ class Parser:
 					f"{self.current.describe()}",
 					self.current.span,
 					label = "a register block holds registers and scoped defaults",
-					notes = ["`width`, `access_width`, `volatile` and `no_rmw` may "
+					notes = ["`width`, `access_width`, `volatile`, `no_rmw` and "
+					         "`reset` may "
 					         "be declared once for every register in the block "
 					         "(project.md section 15.2)"],
 				)
@@ -903,7 +908,11 @@ class Parser:
 			self.expect_symbol("=", f"after `{token.text}`")
 			where = self.current
 			value = evaluate_literal(self.parse_expr())
-			if value is None or value <= 0:
+			if token.text == "reset":
+				if value is None or value < 0:
+					raise error("`reset` needs a literal, 0 or more",
+					            where.span)
+			elif value is None or value <= 0:
 				raise error(f"`{token.text}` needs a positive literal", where.span)
 			setattr(settings, token.text, value)
 

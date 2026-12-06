@@ -48,7 +48,7 @@ namespace_decl	= "namespace" ident "{" { decl } "}" ;
  * declares the settings once and disappears. See section 15.2. *)
 register_decl	= "register" ident [ "@" number ] "{" { reg_setting | member } "}" ;
 register_block_decl = "register_block" ident "{" { reg_setting | register_decl } "}" ;
-reg_setting	= ( "width" | "access_width" ) "=" number ";"
+reg_setting	= ( "width" | "access_width" | "reset" ) "=" number ";"
 	| ( "volatile" | "no_rmw" ) ";" ;
 qualified	= [ ident "::" ] ident ;
 
