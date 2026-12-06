@@ -10216,6 +10216,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1289 A byte memory's rows do not reach a word-wide register
+
+26.1288's lens, over every row that fires on a register field: three
+more are a byte memory's costs with remedies about bytes, false where
+the bus moves the word whole. `straddling-bit-field` ("reorder the
+fields so this one fits inside a byte"), `unaligned-multi-byte-scalar`
+("land this field on its natural boundary") and `odd-width-scalar`
+("widen to 8, 16, 32 or 64 bits"): on a 32-bit bus a field crossing a
+byte, a `u24` at byte 1 and a `u24` itself cost exactly what any field
+narrower than the access costs, which `register-partial-word` says.
+
+Each now declines where a register's `access_width` is past a byte
+(`_word_register`, which `register-bit-field` asks too). All three set
+only `atomic := NonAtomic`, which `register-partial-word` sets for the
+same fields, so no value moves: the maps of `example/register`,
+openmlx4's CR space and the two imported vendor devices -- 2430
+registers -- are byte-identical. On those five schemas a register field
+is now blamed by register rows only, and `non-native-endian-scalar`,
+whose remedy (the by-value getter) is true of every register.
+
 ### 26.1288 A bit field in a word-wide register is offered no byte
 
 `bit-field`'s remedy is to widen the field to a whole number of bytes

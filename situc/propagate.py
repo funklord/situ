@@ -190,8 +190,7 @@ def _is_bit_field(context: Context) -> bool:
 	byte at a time: `register-bit-field` is that one (26.1288)."""
 	if context.scalar is None or not context.scalar.is_bit_packed:
 		return False
-	register = _register_of(context)
-	return register is None or register.access_width <= 8
+	return not _word_register(context)
 
 
 def _is_register_bit_field(context: Context) -> bool:
@@ -201,10 +200,8 @@ def _is_register_bit_field(context: Context) -> bool:
 	offers no byte write, so a byte-wide field is still masked out of the
 	word. 26.1267 found the same promise in `advise` on every field of an
 	imported STM32F103."""
-	if context.scalar is None or not context.scalar.is_bit_packed:
-		return False
-	register = _register_of(context)
-	return register is not None and register.access_width > 8
+	return (context.scalar is not None and context.scalar.is_bit_packed
+	        and _word_register(context))
 
 
 def _is_fixed_point(context: Context) -> bool:
@@ -224,9 +221,21 @@ def _is_nul_terminated(context: Context) -> bool:
 	           for attr in context.placement.attrs)
 
 
+def _word_register(context: Context) -> bool:
+	"""In a register the bus reaches more than a byte at a time (26.1289).
+
+	Byte boundaries, natural alignment and machine-word widths are a
+	byte-addressed memory's costs; here the bus moves the word whole and
+	`register-partial-word` states what isolating a field costs. Rows
+	about bytes, with remedies about bytes, are false of such a field."""
+	register = _register_of(context)
+	return register is not None and register.access_width > BITS_PER_BYTE
+
+
 def _straddles(context: Context) -> bool:
 	position = context.placement.bit_position
-	return position is not None and position.straddles
+	return (position is not None and position.straddles
+	        and not _word_register(context))
 
 
 def _is_unaligned_multibyte(context: Context) -> bool:
@@ -241,6 +250,8 @@ def _is_unaligned_multibyte(context: Context) -> bool:
 	"""
 	scalar = context.scalar
 	if scalar is None or scalar.is_bit_packed or scalar.bits <= BITS_PER_BYTE:
+		return False
+	if _word_register(context):
 		return False
 	known = _known_offset(context.placement)
 	if known is None:
@@ -265,7 +276,8 @@ def _is_odd_width_scalar(context: Context) -> bool:
 	scalar = context.scalar
 	return (scalar is not None
 	        and not scalar.is_bit_packed
-	        and scalar.bits not in ATOMIC_WIDTHS)
+	        and scalar.bits not in ATOMIC_WIDTHS
+	        and not _word_register(context))
 
 
 def _has_dynamic_offset(context: Context) -> bool:
