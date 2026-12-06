@@ -5913,6 +5913,8 @@ situc lsp                         language server over stdio (26.19)
 situc dump-ast <schema>           debugging aid, phase 1 deliverable
 situc gen-codec-tests <schema>    property tests from codec signatures
 situc import-proto <proto> -o <schema>   [--accept-lossy]
+situc import-svd <svd> -o <schema>       CMSIS-SVD registers (26.1266)
+                                         [--accept-lossy]
 ```
 
 Three global flags: `--diagnostics=text|json`; `--version`, which prints the
@@ -5945,11 +5947,12 @@ here, under this unit's prefix. Names are rewritten in one place,
 byte-identical. The other backends refuse it: they import a module, use a
 crate path or include a header already.
 
-`--out` names a **directory** in nine subcommands and a **file** in two, and
-this line said `--out=DIR` flatly until somebody passed a directory to `pack`
-and got `IsADirectoryError`. The two that want a file are `pack` and
-`import-proto`, each producing a single artifact rather than a set, and the
-parser already marks them: they are exactly the two that also accept `-o`.
+`--out` names a **directory** in nine subcommands and a **file** in three,
+and this line said `--out=DIR` flatly until somebody passed a directory to
+`pack` and got `IsADirectoryError`. The three that want a file are `pack`,
+`import-proto` and `import-svd`, each producing a single artifact rather
+than a set, and the parser already marks them: they are exactly the three
+that also accept `-o`.
 That correlation was there before it was written down, and
 `test_a_short_out_flag_marks_a_file` now holds it, so a subcommand gaining
 one meaning without the other fails rather than surprising a reader.
@@ -6210,6 +6213,7 @@ situ/
     kernels.py                property signatures derived from kernel
                               descriptions; phase 12
     proto.py                  the `.proto` importer; phase 13
+    svd.py                    the CMSIS-SVD importer (26.1266)
     doc.py                    `situc doc`: RFC-style diagrams and a field table
     dissector.py              `situc gen-dissector`: a Wireshark dissector in
                               Lua (decision 0021), over the same traversal the
@@ -10180,6 +10184,54 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1266 A CMSIS-SVD file imports as registers
+
+Section 3 says situ does what SystemRDL and SVD do, and nothing took an
+SVD in: a microcontroller's registers arrive as one, from every ARM
+vendor, and the claim was one a user could not act on. `situc
+import-svd device.svd -o device.situ` writes a `target mmio` schema:
+each peripheral a `namespace`, each register at its absolute address
+with its width, each field at its bits, each enumerated value set an
+`enum` (`<register>_<field>_values`, since the field's own name is
+already an accessor's). The vocabulary maps nearly one to one, situ's
+access modes having come from SVD (15.2): `read-only`, `write-only`,
+`read-write`, `writeOnce` to `ro`, `wo`, `rw`, `wo_once`;
+`modifiedWriteValues` `oneToClear` and the rest to `w1c`, `w1s`,
+`w0c`, `w0s`; `readAction` `clear` or `set` to `rc` or `rs` on a
+read-only field and `on_read = clear` or `set` otherwise -- the last the
+test-and-set of 26.1258. `dim` arrays of registers, clusters and
+fields expand; a derived peripheral takes its parent's registers at its
+own base; bits no field claims are `reserved ... [preserve]`. Names are
+lower-cased, and one a backend cannot spell -- the compiler's own
+keyword lists, C, C++, Rust and Python -- gains a `_`.
+
+What has no expression is the fidelity report, as `import-proto` keeps
+one: a toggle or modify write, a modify read action, an enumerated value
+with don't-care bits, overlapping fields, a register wider than 64 bits.
+Each is named as the SVD spells it and the command refuses to write
+unless `--accept-lossy`; the schema written is parsed and resolved
+before the command reports success.
+
+Measured on two vendor files, which stay out of the tree as the
+vendors' own: ST's STM32F103 (53 peripherals, 722 registers, imported
+in 3 s) and Nordic's nRF52 (65, 1708), both lossless, both built in all
+four languages -- C and C++ compiling with `-Wall -Wextra`, Rust with
+no warning of its own, Python importing. RCC_CR matched the reference
+manual bit for bit. The first nRF52 build exposed names a backend
+refuses (an enumerator `public`), an enum named as its field's accessor,
+and a Rust camel case broken by an escaped keyword; all three are the
+importer's. `test_an_svd_file_imports_as_registers` holds a small device
+using every mapping; dropping `oneToClear` or the keyword escape fails
+it.
+
+And it found a cost in the compiler: `traverse.messages`, asked per
+struct by every backend, derived every `when` in the schema each time,
+quadratic in the declarations -- 45 of the nRF52 build's 81 seconds. It
+keeps each struct's rules for the last schema now, checked against a
+copy of the declaration list so a pass changing `decls` in place
+rebuilds them: 24 seconds. Of those, `build` parses the schema three
+times (13 s), linear and left for now.
 
 ### 26.1265 A sequence of register accesses, held to a trace
 

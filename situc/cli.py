@@ -287,6 +287,15 @@ def build_parser() -> argparse.ArgumentParser:
 	                       help="take the schema anyway, with the fidelity "
 	                            "report as warnings")
 
+	svd_cmd = sub.add_parser(
+		"import-svd", help="import a CMSIS-SVD device description as a "
+		                   "`target mmio` schema (26.1266)")
+	svd_cmd.add_argument("svd", type=Path)
+	svd_cmd.add_argument("-o", "--out", type=Path, required=True)
+	svd_cmd.add_argument("--accept-lossy", action="store_true",
+	                     help="take the schema anyway, with the fidelity "
+	                          "report as warnings")
+
 	derived_cmd = sub.add_parser(
 		"gen-derived", help="generate implementations from kernel descriptions")
 	derived_cmd.add_argument("schema", type=Path)
@@ -1589,6 +1598,46 @@ def cmd_import_proto(args: argparse.Namespace) -> int:
 	return 0
 
 
+def cmd_import_svd(args: argparse.Namespace) -> int:
+	"""`situc import-svd device.svd -o device.situ` (26.1266).
+
+	As `import-proto`: what the schema cannot say is named, and the run
+	fails unless the caller accepts it; the schema written is read back by
+	the compiler before the command says it succeeded."""
+	from xml.etree.ElementTree import ParseError
+
+	from situc import svd
+
+	name = args.svd.name
+	try:
+		device = svd.read(args.svd.read_text(encoding="utf-8",
+		                                     errors="replace"))
+	except ParseError as why:
+		print(f"situc: {name}: not an SVD file: {why}", file=sys.stderr)
+		return 1
+	if device.lossy:
+		print(svd.report(device, name), file=sys.stderr)
+		if not args.accept_lossy:
+			print(f"situc: refusing to write {args.out} from a lossy import",
+			      file=sys.stderr)
+			return 1
+	if not device.peripherals:
+		print(f"situc: {name} describes no register", file=sys.stderr)
+		return 1
+	args.out.write_text(svd.translate(device, name), encoding="ascii")
+	registers = sum(len(one.registers) for one in device.peripherals)
+	print(f"situc: wrote {args.out} ({len(device.peripherals)} peripheral(s), "
+	      f"{registers} register(s))", file=sys.stderr)
+	try:
+		schema = parse(read_source(args.out))
+		resolve(schema, solve(schema))
+	except SituError as exc:
+		print("situc: the imported schema does not compile", file=sys.stderr)
+		_report(args, [exc.diagnostic])
+		return 1
+	return 0
+
+
 def cmd_gen_derived(args: argparse.Namespace) -> int:
 	"""Emit the code a kernel description implies (section 26.12).
 
@@ -2056,6 +2105,7 @@ def main(argv: list[str] | None = None) -> int:
 		"gen-checks": cmd_gen_checks,
 		"gen-derived": cmd_gen_derived,
 		"import-proto": cmd_import_proto,
+		"import-svd": cmd_import_svd,
 		"gen-tests": cmd_gen_tests,
 		"gen-codec-tests": cmd_gen_codec_tests,
 		"gen-tamper": cmd_gen_tamper,

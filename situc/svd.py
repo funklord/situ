@@ -1,0 +1,415 @@
+"""Import a CMSIS-SVD device description as a `target mmio` schema (26.1266).
+
+Section 3 says situ does what SystemRDL and SVD do. SVD is the form a
+microcontroller's registers actually arrive in -- ARM's vendors ship one
+per device -- so an importer is what turns that claim into a schema
+somebody can build: every peripheral a `namespace`, every register at its
+absolute address, every field at its bits with its access mode and its
+side effects, every enumerated value set an `enum`.
+
+The vocabulary maps nearly one to one, since situ's access modes were taken
+from SystemRDL and SVD in the first place (section 15.2):
+
+    access read-only / write-only / read-write / writeOnce   ro / wo / rw / wo_once
+    modifiedWriteValues oneToClear / oneToSet                w1c / w1s
+                        zeroToClear / zeroToSet              w0c / w0s
+    readAction clear / set                                   on_read = clear / set
+
+What does not map is the fidelity report, as `import-proto` keeps one: a
+`modifiedWriteValues` of toggle or modify, a `readAction` of modify, an
+enumerated value with don't-care bits, overlapping fields. Each is named
+with where it was, and the command refuses to write the schema unless the
+caller accepts the loss. Bits no field claims become `reserved ... [preserve]`,
+which is what a datasheet asks of them.
+
+The XML is read with the standard library's parser, which resolves no
+external entity, and Debian's expat refuses entity expansion attacks.
+"""
+
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ElementTree
+from dataclasses import dataclass, field
+
+__all__ = ["Device", "read", "translate", "report"]
+
+
+@dataclass
+class Field:
+	name: str
+	low: int
+	width: int
+	mode: str
+	on_read: str | None = None
+	description: str = ""
+	#: (name, value) pairs, when the field's values are enumerated.
+	values: list[tuple[str, int]] = field(default_factory=list)
+	#: As the SVD spells it, for the report.
+	written: str = ""
+
+
+@dataclass
+class Register:
+	name: str
+	address: int
+	size: int
+	description: str
+	fields: list[Field]
+
+
+@dataclass
+class Peripheral:
+	name: str
+	description: str
+	registers: list[Register]
+
+
+@dataclass
+class Device:
+	name: str
+	little: bool
+	peripherals: list[Peripheral]
+	#: What the schema cannot say, each with where it was.
+	lossy: list[str] = field(default_factory=list)
+
+
+#: Words the importer must not use as a name as they are. The compiler
+#: reading the schema back is the real test; this is what it met.
+_TAKEN = frozenset({
+	"namespace", "register", "register_block", "target", "endian",
+	"bit_order", "encoding", "whitespace", "strictness", "import", "const",
+	"enum", "tokens", "struct", "endian_marker", "varint_type", "codec",
+	"impl", "require", "assert", "invariant", "when", "relation", "replay",
+	"reassemble", "identify", "policy", "registry", "sequence",
+	"width", "access_width", "volatile", "no_rmw", "reserved", "padding",
+	"bit", "bool", "bytes", "default", "error", "pass", "max", "until",
+	"while", "if", "else", "match", "case", "true", "false", "self", "at",
+	"in", "and", "or", "not", "let", "must", "by", "covers", "size",
+	"count", "len", "end", "type", "string", "lock", "unlock", "read",
+	"write", "poll", "decimal", "hex", "octal",
+})
+
+_ACCESS = {
+	"read-only": "ro", "write-only": "wo", "read-write": "rw",
+	"writeOnce": "wo_once", "read-writeOnce": "rw",
+}
+
+_WRITE_MODES = {
+	"oneToClear": "w1c", "oneToSet": "w1s",
+	"zeroToClear": "w0c", "zeroToSet": "w0s",
+}
+
+
+def _backend_keywords() -> frozenset[str]:
+	"""Names a backend cannot spell: the compiler refuses an enumerator
+	named after a C++ keyword (decision 0025), and the generated C, Rust
+	and Python each keep their own."""
+	from situc.codegen.c.names import KEYWORDS as C_WORDS
+	from situc.codegen.rust.emit import KEYWORDS as RUST_WORDS
+	from situc.wellformed import CPP_KEYWORDS
+	import keyword
+	return (C_WORDS | RUST_WORDS | CPP_KEYWORDS
+	        | frozenset(keyword.kwlist) | frozenset(keyword.softkwlist))
+
+
+def _name(text: str) -> str:
+	"""An SVD name as a situ identifier: lower case, `_` for anything else,
+	and a trailing `_` on a word the language keeps."""
+	name = re.sub(r"[^a-z0-9_]", "_", text.strip().lower())
+	if not name or name[0].isdigit():
+		name = "_" + name
+	if (name in _TAKEN or name in _backend_keywords()
+	    or re.fullmatch(r"[ui][0-9]+|f(16|32|64)", name)):
+		name += "_"
+	return name
+
+
+def _number(text: str | None) -> int | None:
+	"""An SVD scaledNonNegativeInteger: decimal, 0x, or # binary."""
+	if text is None:
+		return None
+	text = text.strip().lower()
+	if text.startswith("#"):
+		return int(text[1:], 2)
+	if text.startswith("0b"):
+		return int(text[2:], 2)
+	scale = {"k": 1 << 10, "m": 1 << 20, "g": 1 << 30}.get(text[-1:], 1)
+	if scale != 1:
+		text = text[:-1]
+	return int(text, 0) * scale
+
+
+def _text(node: ElementTree.Element, tag: str) -> str | None:
+	child = node.find(tag)
+	return None if child is None or child.text is None else child.text
+
+
+def _description(node: ElementTree.Element) -> str:
+	text = _text(node, "description") or ""
+	text = " ".join(text.split())
+	return text.encode("ascii", "replace").decode("ascii").replace("*/", "* /")
+
+
+def _expand(node: ElementTree.Element, name: str) -> list[tuple[str, int]]:
+	"""A `dim` element's instances: each name and its offset from the first."""
+	dim = _number(_text(node, "dim"))
+	if dim is None:
+		return [(name, 0)]
+	step  = _number(_text(node, "dimIncrement")) or 0
+	index = _text(node, "dimIndex")
+	if index is None:
+		labels = [str(number) for number in range(dim)]
+	elif re.fullmatch(r"\s*\d+\s*-\s*\d+\s*", index):
+		first, last = (int(one) for one in index.split("-"))
+		labels = [str(number) for number in range(first, last + 1)]
+	else:
+		labels = [one.strip() for one in index.split(",")]
+	name = name.replace("[%s]", "%s")
+	return [(name.replace("%s", label), number * step)
+	        for number, label in enumerate(labels[:dim])]
+
+
+def _bits(node: ElementTree.Element) -> tuple[int, int] | None:
+	"""A field's lowest bit and width, in any of SVD's three spellings."""
+	offset = _number(_text(node, "bitOffset"))
+	if offset is not None:
+		return offset, _number(_text(node, "bitWidth")) or 1
+	low = _number(_text(node, "lsb"))
+	if low is not None:
+		return low, (_number(_text(node, "msb")) or low) - low + 1
+	span = _text(node, "bitRange")
+	held = span and re.fullmatch(r"\s*\[(\d+):(\d+)\]\s*", span)
+	if held:
+		return int(held.group(2)), int(held.group(1)) - int(held.group(2)) + 1
+	return None
+
+
+def _field(node: ElementTree.Element, where: str, access: str,
+		lossy: list[str]) -> Field | None:
+	name = _text(node, "name") or "field"
+	bits = _bits(node)
+	if bits is None:
+		lossy.append(f"{where}.{name}: no bit position")
+		return None
+	low, width = bits
+	written = _text(node, "access") or access
+	mode = _ACCESS.get(written.strip(), "rw")
+	if written.strip() == "read-writeOnce":
+		lossy.append(f"{where}.{name}: read-writeOnce is imported as rw")
+	modified = (_text(node, "modifiedWriteValues") or "").strip()
+	if modified in _WRITE_MODES:
+		mode = _WRITE_MODES[modified]
+	elif modified and modified != "modify":
+		lossy.append(f"{where}.{name}: modifiedWriteValues {modified} has no "
+		             "access mode; imported as written")
+	on_read = None
+	action = (_text(node, "readAction") or "").strip()
+	if action in ("clear", "set"):
+		if mode == "ro":
+			mode, on_read = ("rc" if action == "clear" else "rs"), None
+		else:
+			on_read = action
+	elif action:
+		lossy.append(f"{where}.{name}: readAction {action} is not described")
+	held = Field(_name(name), low, width, mode, on_read, _description(node))
+	for group in node.findall("enumeratedValues"):
+		if group.get("derivedFrom") is not None:
+			lossy.append(f"{where}.{name}: derived enumerated values are not "
+			             "followed")
+			break
+		seen: set[str] = set()
+		values: list[tuple[str, int]] = []
+		for value in group.findall("enumeratedValue"):
+			label = _text(value, "name")
+			text  = _text(value, "value")
+			if label is None or text is None:
+				continue		# isDefault: says nothing a value names
+			if "x" in text.lower().lstrip("0").lstrip("x#"):
+				lossy.append(f"{where}.{name}.{label}: a value with "
+				             "don't-care bits is left out")
+				continue
+			number = _number(text)
+			label  = _name(label)
+			if number is None or number >= (1 << width) or label in seen:
+				lossy.append(f"{where}.{name}.{label}: left out of the enum")
+				continue
+			seen.add(label)
+			values.append((label, number))
+		if values and not held.values:
+			held.values = values
+	return held
+
+
+def _registers(node: ElementTree.Element, base: int, prefix: str,
+		defaults: dict[str, str | None], where: str,
+		lossy: list[str]) -> list[Register]:
+	found: list[Register] = []
+	size   = _text(node, "size") or defaults["size"]
+	access = _text(node, "access") or defaults["access"]
+	inner  = {"size": size, "access": access}
+	for child in node:
+		if child.tag == "cluster":
+			name   = _text(child, "name") or "cluster"
+			offset = _number(_text(child, "addressOffset")) or 0
+			for label, step in _expand(child, name):
+				found.extend(_registers(child, base + offset + step,
+				                        prefix + _name(label) + "_", inner,
+				                        f"{where}.{label}", lossy))
+		elif child.tag == "register":
+			found.extend(_register(child, base, prefix, inner, where, lossy))
+	return found
+
+
+def _register(node: ElementTree.Element, base: int, prefix: str,
+		defaults: dict[str, str | None], where: str,
+		lossy: list[str]) -> list[Register]:
+	name   = _text(node, "name") or "register"
+	offset = _number(_text(node, "addressOffset")) or 0
+	size   = _number(_text(node, "size") or defaults["size"]) or 32
+	access = (_text(node, "access") or defaults["access"] or "read-write")
+	place  = f"{where}.{name}"
+	if size not in (8, 16, 32, 64):
+		lossy.append(f"{place}: a {size}-bit register is left out")
+		return []
+	fields: list[Field] = []
+	holder = node.find("fields")
+	for child in [] if holder is None else holder.findall("field"):
+		for label, step in _expand(child, _text(child, "name") or "field"):
+			got = _field(child, place, access, lossy)
+			if got is not None:
+				got.name, got.written = _name(label), label
+				got.low += step
+				fields.append(got)
+	fields.sort(key=lambda one: one.low)
+	kept: list[Field] = []
+	for one in fields:
+		if kept and one.low < kept[-1].low + kept[-1].width:
+			lossy.append(f"{place}.{one.written}: overlaps "
+			             f"{kept[-1].written} and is left out")
+			continue
+		if one.low + one.width > size:
+			lossy.append(f"{place}.{one.written}: past the register's "
+			             f"{size} bits and is left out")
+			continue
+		kept.append(one)
+	if not kept:
+		kept = [Field("value", 0, size, _ACCESS.get(access.strip(), "rw"))]
+	description = _description(node)
+	return [Register(prefix + _name(label), base + offset + step, size,
+	                 description, kept)
+	        for label, step in _expand(node, name)]
+
+
+def read(text: str) -> Device:
+	"""The device an SVD file describes."""
+	root  = ElementTree.fromstring(text)
+	lossy: list[str] = []
+	endian = (_text(root, "cpu/endian") or "little").strip()
+	if endian not in ("little", "big"):
+		lossy.append(f"cpu: {endian} byte order is imported as little")
+	defaults = {"size": _text(root, "size"), "access": _text(root, "access")}
+	nodes = {(_text(one, "name") or ""): one
+	         for one in root.findall("peripherals/peripheral")}
+	peripherals: list[Peripheral] = []
+	taken: set[str] = set()
+	for name, node in nodes.items():
+		base   = _number(_text(node, "baseAddress")) or 0
+		source = node
+		parent = node.get("derivedFrom")
+		if node.find("registers") is None and parent is not None:
+			source = nodes.get(parent, node)
+		inherited = {"size": _text(node, "size") or _text(source, "size")
+		             or defaults["size"],
+		             "access": _text(node, "access") or _text(source, "access")
+		             or defaults["access"]}
+		holder = source.find("registers")
+		registers = ([] if holder is None else
+		             _registers(holder, base, "", inherited, name, lossy))
+		seen: set[str] = set()
+		unique = []
+		for register in registers:
+			if register.name in seen:
+				lossy.append(f"{name}.{register.name}: a second register of "
+				             "that name is left out")
+				continue
+			seen.add(register.name)
+			unique.append(register)
+		label = _name(name)
+		if label in taken or not unique:
+			continue
+		taken.add(label)
+		peripherals.append(Peripheral(label, _description(node), unique))
+	return Device(_text(root, "name") or "device", endian != "big",
+	              peripherals, lossy)
+
+
+def _comment(text: str, indent: str) -> list[str]:
+	if not text:
+		return []
+	lines, line = [], ""
+	for word in text.split():
+		if len(line) + len(word) > 72 - len(indent) and line:
+			lines.append(f"{indent}// {line}")
+			line = ""
+		line = f"{line} {word}" if line else word
+	return lines + [f"{indent}// {line}"]
+
+
+def _enum_name(register: Register, held: Field) -> str:
+	"""`<register>_<field>_values`: the field's own name is already an
+	accessor's, and an escaped keyword's `_` would put two together."""
+	return f"{register.name.rstrip('_')}_{held.name.rstrip('_')}_values"
+
+
+def _type(width: int) -> str:
+	return "bit" if width == 1 else f"u{width}"
+
+
+def translate(device: Device, source: str) -> str:
+	"""The schema, as text."""
+	lines = [f"// Imported from {source} by `situc import-svd` (CMSIS-SVD),",
+	         f"// device {device.name}. Every register is at its absolute "
+	         "address.",
+	         "",
+	         "target mmio;",
+	         f"endian {'little' if device.little else 'big'};",
+	         "bit_order lsb_first;", ""]
+	for peripheral in device.peripherals:
+		lines.extend(_comment(peripheral.description, ""))
+		lines.append(f"namespace {peripheral.name} {{")
+		for register in peripheral.registers:
+			lines.append("")
+			for held in register.fields:
+				if held.values:
+					lines.append(f"\tenum {_enum_name(register, held)} : "
+					             f"{_type(held.width).replace('bit', 'u1')} {{")
+					lines.extend(f"\t\t{label} = {value:#x},"
+					             for label, value in held.values)
+					lines.append("\t}")
+			lines.extend(_comment(register.description, "\t"))
+			lines.append(f"\tregister {register.name} @ "
+			             f"{register.address:#010x} {{")
+			lines.append(f"\t\twidth        = {register.size};")
+			lines.append(f"\t\taccess_width = {register.size};")
+			at = 0
+			for held in register.fields:
+				if held.low > at:
+					lines.append(f"\t\treserved u{held.low - at} [preserve];")
+				kind = (_enum_name(register, held) if held.values
+				        else _type(held.width))
+				attrs = held.mode + (f", on_read = {held.on_read}"
+				                     if held.on_read else "")
+				lines.append(f"\t\t{kind} {held.name} [{attrs}];")
+				at = held.low + held.width
+			if at < register.size:
+				lines.append(f"\t\treserved u{register.size - at} [preserve];")
+			lines.append("\t}")
+		lines.extend(["}", ""])
+	return "\n".join(lines)
+
+
+def report(device: Device, path: str) -> str:
+	"""What the schema could not say, one line each."""
+	return "\n".join([f"{path}: {len(device.lossy)} thing(s) the schema "
+	                  "cannot say:"] + [f"  {one}" for one in device.lossy])

@@ -2417,6 +2417,8 @@ NEEDS_MORE_THAN_A_SCHEMA = {
 	"explain":      "takes a path expression as well as a schema",
 	"diff":         "takes two schemas, an old and a new",
 	"import-proto": "takes a `.proto`, which is not a schema",
+	"import-svd":   "takes an SVD file, which is not a schema; "
+	                "test_an_svd_file_imports_as_registers runs it",
 	"lsp":          "takes no schema: it serves a protocol on stdin",
 	"identify":     "takes its schemas by `-s`, and the files it judges; "
 	                "test_a_format_says_how_it_is_recognised runs it",
@@ -2424,7 +2426,7 @@ NEEDS_MORE_THAN_A_SCHEMA = {
 
 
 def test_a_short_out_flag_marks_a_file() -> None:
-	"""`--out` means a directory in nine subcommands and a file in two.
+	"""`--out` means a directory in nine subcommands and a file in three.
 
 	Section 21 said `--out=DIR` flatly, and it is how adding `pack` to the
 	sweep above failed on all 37 schemas with `IsADirectoryError`: one flag,
@@ -2432,7 +2434,8 @@ def test_a_short_out_flag_marks_a_file() -> None:
 
 	The parser already told them apart and nobody had noticed. `pack` and
 	`import-proto` each produce a single artifact rather than a set, and they
-	are exactly the two that also accept `-o`. Asserting the correlation is
+	are exactly the two that also accept `-o` (and `import-svd`, 26.1266,
+	the third). Asserting the correlation is
 	what turns an accident into a convention: a subcommand that starts
 	writing a file without offering `-o`, or offers `-o` while writing into a
 	directory, fails here rather than surprising somebody at a prompt.
@@ -2452,9 +2455,9 @@ def test_a_short_out_flag_marks_a_file() -> None:
 				short.add(name)
 
 	assert takes_out, "no subcommand takes --out, so this checks nothing"
-	assert short == set(WRITES_A_FILE) | {"import-proto"}, (
+	assert short == set(WRITES_A_FILE) | {"import-proto", "import-svd"}, (
 		f"`-o` is offered by {sorted(short)}; the subcommands that write a "
-		f"single file are `pack` and `import-proto`. One of the two has "
+		f"single file are `pack`, `import-proto` and `import-svd`. One has "
 		f"moved, and section 21 describes the pairing")
 
 
