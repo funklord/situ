@@ -10215,6 +10215,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1282 A register has a quiet word to compose from
+
+Where reading a register is not free, every action writes its `rw`
+siblings as 0 and says to compose the whole word and write it once;
+`propagate`'s `register-rmw-unsafe` remedy says the same. Composed from
+0, that word clears every `w0c` flag, sets every `w0s` one and drives
+each `[must_be_one]` run low -- the fault of 26.1270 and 26.1278, moved
+from the generated action into the caller's whole-word write, on the
+path situ recommends.
+
+Each register where it is not 0 gets the word to compose from: every
+write-to-act field at the value that leaves it alone and every
+must-be-one run as ones, the rest 0 -- `register_action.action`'s
+written ones with no target. `PREFIX_REG_QUIET` in C, `quiet` on the
+register class in C++ (beside `reset`; the fields are on its word),
+`QUIET` in Rust and Python. The action's comment names it. The name is
+new: `unchanged()` (26.1271) is a read word made safe, this is a word
+from nothing. Pinned by hand for `en [rw]`, `err [w1c]`, `arm [w0c]`,
+`lock [w0s]`, a trigger and a must-be-one run at bits 5..6: 0x6c.
+
 ### 26.1281 A trace holds each word to its reserved bits
 
 `situc verify --trace` held each access to its register's access mode

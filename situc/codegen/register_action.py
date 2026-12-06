@@ -26,8 +26,8 @@ from situc import ast
 from situc.layout import Placement, reserved_policy
 from situc.resolve import ResolvedStruct
 
-__all__ = ["Action", "RegisterCheck", "action", "note", "reads_freely",
-           "register_checks", "reserved_masks", "update"]
+__all__ = ["Action", "RegisterCheck", "action", "note", "quiet",
+           "reads_freely", "register_checks", "reserved_masks", "update"]
 
 #: Modes whose write acts on a 1, and on a 0: the value that leaves each
 #: alone is the other one.
@@ -139,6 +139,16 @@ def unchanged(struct: ResolvedStruct) -> tuple[int, int]:
 	return held.keep, held.ones
 
 
+def quiet(struct: ResolvedStruct) -> int:
+	"""The word a caller composes a whole word from (26.1282): every
+	write-to-act field at the value that leaves it alone -- a `w0c` flag 1,
+	a `w1c` 0 -- each `[must_be_one]` run ones, everything else 0. From 0
+	instead, a whole-word write clears every `w0c` flag and drives every
+	must-be-one bit low, and composing the whole word is what a register
+	that cannot be read freely is told to do."""
+	return action(struct, "", False).ones
+
+
 def reserved_masks(struct: ResolvedStruct) -> tuple[int, int]:
 	"""(held, ones): the bits a register's reserved runs hold at a policy,
 	and which of them must be ones. A word is valid where `word & held`
@@ -176,8 +186,9 @@ def note(held: Action) -> list[str]:
 	if held.overwritten:
 		names = ", ".join(f"`{one}`" for one in held.overwritten)
 		said += [f"It also writes 0 to {names}: reading the register is not",
-		         "free here, so to keep them compose the whole word and",
-		         "write it once."] if not held.read else [
+		         "free here, so to keep them compose the whole word -- from",
+		         "the register's QUIET word where it has one -- and write",
+		         "it once."] if not held.read else [
 		        f"It writes 0 to {names}, write-only, which no read returns."]
 	return said
 

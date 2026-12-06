@@ -921,6 +921,10 @@ class Emitter:
 		if info.reset is not None:
 			# What the register holds after reset (26.1268).
 			lines.append(f"\tstatic constexpr {word} reset = {info.reset:#x}u;")
+		quiet = register_action.quiet(struct)
+		if quiet:
+			# The word to compose a whole word from (26.1282).
+			lines.append(f"\tstatic constexpr {word} quiet = {quiet:#x}u;")
 		lines.extend([
 			f"\tstatic constexpr std::uint32_t width = {info.width};",
 			"",

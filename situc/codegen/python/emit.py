@@ -1519,6 +1519,10 @@ class Emitter:
 		if info.reset is not None:
 			# What the register holds after reset (26.1268).
 			lines.append(f"\tRESET = {info.reset:#x}")
+		quiet = register_action.quiet(struct)
+		if quiet:
+			# The word to compose a whole word from (26.1282).
+			lines.append(f"\tQUIET = {quiet:#x}")
 		held, ones = register_action.reserved_masks(struct)
 		if held:
 			# On the register, not the word, where a field could be named

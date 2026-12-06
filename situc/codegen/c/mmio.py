@@ -79,6 +79,12 @@ class RegisterEmitter:
 			suffix = "ull" if info.width > 32 else "u"
 			lines.append(f"#define {macro(self.prefix, name, 'RESET')} "
 			             f"0x{info.reset:0{(info.width + 3) // 4}X}{suffix}")
+		quiet = register_action.quiet(struct)
+		if quiet:
+			# The word to compose a whole word from (26.1282).
+			suffix = "ull" if info.width > 32 else "u"
+			lines.append(f"#define {macro(self.prefix, name, 'QUIET')} "
+			             f"0x{quiet:0{(info.width + 3) // 4}X}{suffix}")
 
 		lines.extend([
 			f"#define {macro(self.prefix, name, 'WIDTH')}        {info.width}u",

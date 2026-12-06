@@ -5222,6 +5222,10 @@ class Emitter:
 		if info.reset is not None:
 			# What the register holds after reset (26.1268).
 			lines.append(f"	pub const RESET: {word} = {info.reset:#x};")
+		quiet = register_action.quiet(struct)
+		if quiet:
+			# The word to compose a whole word from (26.1282).
+			lines.append(f"	pub const QUIET: {word} = {quiet:#x};")
 		lines.extend([
 			f"	pub const WIDTH: usize = {info.width};",
 			"",

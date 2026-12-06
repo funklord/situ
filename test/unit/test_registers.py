@@ -507,3 +507,46 @@ def test_a_reset_holds_the_reserved_bits_to_their_policy() -> None:
 		solved(0x02, "[must_be_zero]")
 	with pytest.raises(SituError, match="at `must_be_zero`"):
 		solved(0x08, "")
+
+
+def test_a_register_has_a_quiet_word_to_compose_from() -> None:
+	"""`QUIET` (26.1282): the word that writes every write-to-act field at
+	the value that leaves it alone and every must-be-one run as ones, so a
+	whole-word write composed from it clears no `w0c` flag. Worked out by
+	hand: arm (w0c) bit 2 and lock (w0s) bit 3 are 1, the trigger at bit 4
+	and the w1c flag at bit 1 are 0, the must-be-one run is bits 5..6:
+	0x6c. A register with nothing to keep has none."""
+	from situc.codegen.cpp import generate as generate_cpp
+	from situc.codegen.python import generate as generate_py
+	from situc.codegen.rust import generate as generate_rs
+	body = PREAMBLE + """register st @ 0x10 {
+	width = 32; access_width = 32;
+	no_rmw;
+	bit en   [rw];
+	bit err  [w1c];
+	bit arm  [w0c];
+	bit lock [w0s];
+	bit go   [wo, on_write = trigger];
+	reserved u2  [must_be_one];
+	reserved u25 [must_be_zero];
+}
+
+register plain @ 0x20 {
+	width = 32; access_width = 32;
+	bit en  [rw];
+	bit err [w1c];
+	reserved u30 [must_be_zero];
+}
+"""
+	schema   = parse_text(body)
+	resolved = resolve(schema, solve(schema))
+	header   = generate(schema, resolved, "reg").header
+	assert "#define SITU_ST_QUIET 0x0000006Cu" in header
+	assert "SITU_PLAIN_QUIET" not in header
+	assert "static constexpr std::uint32_t quiet = 0x6cu;" \
+		in generate_cpp(schema, resolved, "reg").header
+	module = generate_rs(schema, resolved, "reg").module
+	assert "pub const QUIET: u32 = 0x6c;" in module
+	assert module.count("pub const QUIET") == 1
+	emitted = generate_py(schema, resolved, "reg")
+	assert "\tQUIET = 0x6c" in str(getattr(emitted, "module", emitted))
