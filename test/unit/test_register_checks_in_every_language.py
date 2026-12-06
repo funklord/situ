@@ -12,6 +12,7 @@ pending `w1c` flag back and clears it (26.1277): it must fail then too.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -198,3 +199,66 @@ def test_rust_under_a_device_name(tmp_path: Path) -> None:
 		 "-A", "dead_code", "checks.rs", "-o", "run"],
 		cwd=tmp_path, capture_output=True, text=True, timeout=600)
 	assert built.returncode == 0, built.stderr[-3000:]
+
+
+#: Every access mode a register field takes, with and without a trigger,
+#: an enum, reserved runs of each policy, and a register past the check
+#: ceiling.
+EVERY_MODE = """target mmio;
+endian little;
+bit_order lsb_first;
+
+enum speed : u2 { slow = 0, fast = 1, turbo = 2 }
+
+register ctl @ 0x10 {
+	width = 32; access_width = 32;
+	bit   en    [rw];
+	bit   err   [w1c];
+	bit   arm   [w0c];
+	bit   irq   [w1s];
+	bit   off   [w0s];
+	bit   busy  [rw, on_write = trigger];
+	bit   go    [wo, on_write = trigger];
+	speed rate  [rw];
+	u4    ver   [ro];
+	reserved u2  [must_be_one];
+	reserved u4  [preserve];
+	reserved u12 [must_be_zero];
+}
+
+register far @ 0x40001004 {
+	width = 32; access_width = 32;
+	u8  mode [rw];
+	bit err  [w1c];
+	reserved u23 [preserve];
+}
+"""
+
+
+def test_every_language_checks_what_c_checks() -> None:
+	"""C++, Rust and Python check each register what C checks it for,
+	by name (26.1285). An `[rw, on_write = trigger]` field -- openmlx4's
+	`flash_cmd.busy` and `hcr_ctrl.go` -- had its compose and decode
+	checked in C and nowhere else, and every suite passed: a check one
+	language omits fails nothing in the others."""
+	from situc.codegen.c import checks as c_checks
+	schema = parse_text(EVERY_MODE)
+	resolved = resolve(schema, solve(schema))
+
+	def names(text: str, pattern: str) -> set[str]:
+		return {re.sub("_+", "_", found)
+		        for found in re.findall(pattern, text)}
+
+	c   = names(c_checks.generate(schema, resolved, "reg"),
+	            r"situ_check_case\(check_(\w+)\)")
+	cpp = names(cpp_checks.generate(schema, resolved, "reg"),
+	            r"static void check_(\w+)\(void\)")
+	rs  = names(rs_checks.generate(schema, resolved, "reg"),
+	            r"fn (\w+)\(\)")
+	py  = names(py_checks.generate(schema, resolved, "reg"),
+	            r"def test_(\w+)\(self\)")
+	assert "ctl_busy_composes_and_decodes" in c
+	assert "ctl_validate_holds_the_reserved_bits" in c
+	assert cpp == c, (sorted(c - cpp), sorted(cpp - c))
+	assert rs == c, (sorted(c - rs), sorted(rs - c))
+	assert py == c, (sorted(c - py), sorted(py - c))

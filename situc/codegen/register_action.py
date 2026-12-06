@@ -259,19 +259,22 @@ def register_checks(struct: ResolvedStruct,
 		mask  = (1 << placement.size_bits) - 1
 		shift = placement.offset_bits
 		enum  = placement.type_name in enums
+		# A field the caller assigns composes and decodes whether or not
+		# writing it also triggers something: an `[rw, on_write = trigger]`
+		# field has a builder and a getter too, which C checked and the
+		# other three did not (26.1285).
+		if mode.readable and mode.writable and mode.is_assignment:
+			found.append(RegisterCheck(
+				"compose", placement.name, placement.path, "", mask, shift,
+				full, full & ~(mask << shift), 0, 0, True, enum))
+			found.extend(_update_check(struct, placement, mask, shift, full,
+			                           enum))
 		if placement.on_write is not ast.SideEffect.NONE and mode.writable:
 			verb, ones = "trigger", True
 		elif mode.writable and not mode.is_assignment:
 			verb = ("clear" if mode in (ast.AccessMode.W1C,
 			                            ast.AccessMode.W0C) else "set")
 			ones = mode in _ACTS_ON_ONE
-		elif mode.readable and mode.writable and mode.is_assignment:
-			found.append(RegisterCheck(
-				"compose", placement.name, placement.path, "", mask, shift,
-				full, full & ~(mask << shift), 0, 0, True, enum))
-			found.extend(_update_check(struct, placement, mask, shift, full,
-			                           enum))
-			continue
 		else:
 			continue
 		bus  = action(struct, placement.name, ones)

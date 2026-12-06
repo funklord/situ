@@ -10215,6 +10215,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1285 Every language checks a register what C checks it for
+
+Run over openmlx4's `crspace.situ`, the one hand-written register map a
+consumer keeps, the generated register checks passed in all four
+languages -- 46 in C, 44 in the other three. `flash_cmd.busy` and
+`hcr_ctrl.go` are `[rw, on_write = trigger]`: assigned and triggering.
+C checked their builder and getter and their trigger; the shared
+`register_checks` took the trigger branch and its `elif` never reached
+the compose, so C++, Rust and Python left `with_busy` unchecked. A check
+one language omits fails nothing in the others, which is why every
+suite was green.
+
+A field the caller assigns now gets its compose check whatever writing
+it also does, and all four run 46 over `crspace.situ`.
+`test_every_language_checks_what_c_checks` holds the class rather than
+the instance: over a register with every access mode, a trigger on an
+`rw` field and on a `wo` one, an enum, each reserved policy and a
+register past the check ceiling, the three languages' check names must
+equal C's. Without the change it names the missing check.
+
 ### 26.1284 Design advice for a register map
 
 `situc advise` had no rule for a register: what it knows about one came
