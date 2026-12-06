@@ -568,6 +568,9 @@ def _struct_checks(suite: Suite, schema: ast.Schema, resolved: ResolvedSchema,
 	if extent is None:
 		_instance_checks(suite, resolved, struct, prefix)
 		_prefix_checks(suite, resolved, struct, prefix)
+		if struct.layout.size_bytes:
+			_validate_checks(suite, schema, resolved, struct, prefix,
+			                 struct.layout.size_bytes)
 		return
 
 	_view_checks(suite, struct, prefix, extent)

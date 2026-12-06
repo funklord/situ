@@ -1041,3 +1041,24 @@ def test_a_constrained_field_round_trips_in_place(tmp_path: Path) -> None:
 	                        "(situ_base(view))[2u] = (uint8_t)value;"))
 	assert broken.returncode != 0
 	assert "check_s_level_round_trips_in_place" in broken.stdout + broken.stderr
+
+
+def test_an_unbounded_struct_enforces_its_pins(tmp_path: Path) -> None:
+	"""A pinned field of a struct with no worst case had no `must_eq`
+	check in C (26.1295): gzip's magic, wasm's, id3's, 19 across the
+	corpus that C++ checked. The least extent holds the pin, so the break
+	is written there; a `validate` that stops comparing must fail it."""
+	body = """struct s {
+	u16 magic [must_eq = 0x1f8b];
+	u8  flags;
+	u8  rest[remaining];
+}
+"""
+	ran = build(tmp_path, body)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	assert "check_s_magic_must_eq_is_enforced" in ran.stdout + ran.stderr
+	broken = build(tmp_path, body,
+	               corrupt=("if (situ_s_magic_get(view) != 8075) {",
+	                        "if (situ_s_magic_get(view) != situ_s_magic_get(view)) {"))
+	assert broken.returncode != 0
+	assert "check_s_magic_must_eq_is_enforced" in broken.stdout + broken.stderr

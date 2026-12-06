@@ -10216,6 +10216,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1295 C enforces an unbounded struct's pins
+
+26.1293 gave an unbounded struct its field checks over the least
+extent and not its constraint checks: 19 `must_eq` checks C++ runs --
+gzip's magic and method, wasm's magic and version, id3's, rtp's
+version, pes's start code -- C did not. `buffer_size` warns that a
+constraint check wants the maximum, because cpio's baseline failed over
+its minimum; there is no maximum here, and the least extent holds every
+pin these structs have. So `_validate_checks` runs over it, the
+baseline declining wherever it cannot be built as before. 2491 C checks
+over the corpus where there were 2458, `make test-c` passes them, and
+the new test requires a `validate` that stops comparing to fail.
+
 ### 26.1294 C round-trips a constrained field at the ends of its domain
 
 The rest of 26.1291's round-trip difference: C declined any field with
