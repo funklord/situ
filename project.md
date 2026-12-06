@@ -10214,6 +10214,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1275 A register check runs at a microcontroller's address
+
+C's generated register checks back an action with `uint8_t
+block[address + width]`, the base the accessors add the register's
+address to. For a register at 0x40001004 -- every microcontroller's,
+and every SVD 26.1266 imports -- that is a gigabyte on the stack, and
+the check program died of a segmentation fault before its first check.
+Found walking the test-scaffolding aim over the SVD test's device.
+
+Past the check ceiling (`INSTANCE_CEILING`, 64 KiB) the word gets a
+buffer of its own and the base sits its address below it, through
+`uintptr_t` -- the API's own model, in which a caller on the device
+passes 0 and the accessor adds the address. The device's 20 checks pass;
+from the old generator they segfaulted. `test_a_register_at_a_
+microcontroller_address_is_checked` runs one, and a clear corrupted to
+write nothing must fail it.
+
 ### 26.1274 A trace is held to the registers' access modes
 
 Writing the HCR sequence for openmlx4's `config query` trace, a step

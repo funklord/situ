@@ -3123,6 +3123,28 @@ def _register_checks(suite: Suite, struct: ResolvedStruct, prefix: str) -> None:
 	_register_bit_operations(suite, struct, prefix, block, word)
 
 
+def _register_block(block: int, info: ast.RegisterInfo) -> list[str]:
+	"""`block`, the base the register's accessors add its address to,
+	over memory that reads all ones (26.1275).
+
+	A register at 0x40001004 -- every microcontroller's, imported from an
+	SVD -- declared `uint8_t block[1073745926u]`, a gigabyte on the stack.
+	Past the check ceiling the word gets a buffer of its own and the base
+	sits its address below it, as a caller on the device passes 0 and the
+	accessor adds the address: the API's own model, made for the test."""
+	if block <= INSTANCE_CEILING:
+		return [f"\tuint8_t block_[{block}u];",
+		        "\tuint8_t *block = block_;",
+		        "",
+		        "\tmemset(block_, 0xFF, sizeof block_);"]
+	wide = info.access_width // BITS_PER_BYTE
+	return [f"\tstatic _Alignas({wide}) uint8_t word_[{wide}u];",
+	        f"\tuint8_t *block = (uint8_t *)((uintptr_t)word_ - "
+	        f"(uintptr_t)0x{info.address or 0:X}u);",
+	        "",
+	        "\tmemset(word_, 0xFF, sizeof word_);"]
+
+
 def _register_bit_operations(suite: Suite, struct: ResolvedStruct, prefix: str,
 		block: int, word: str) -> None:
 	"""An action -- a `w1c` clear and its kin, a trigger -- writes its own
@@ -3159,12 +3181,9 @@ def _register_bit_operations(suite: Suite, struct: ResolvedStruct, prefix: str,
 		expect = ((full & held.keep) | held.ones) if held.read else held.ones
 		suite.add(
 			f"check_{c_name(placement.path)}_{verb}_leaves_the_others",
-			[
-				f"\tuint8_t block[{block}u];",
-				"",
-				"\tmemset(block, 0xFF, sizeof block);",
-				f"\t{ident(prefix, name, local, verb)}(block);",
-				f"\tsitu_check_eq({read}(block), ({word})0x{expect:X}u);",
+			[*_register_block(block, info),
+			 f"\t{ident(prefix, name, local, verb)}(block);",
+			 f"\tsitu_check_eq({read}(block), ({word})0x{expect:X}u);",
 			],
 			[f"/* {placement.path}: the {verb} writes its own bit, and every",
 			 " * other field at the value that leaves it alone -- carried",

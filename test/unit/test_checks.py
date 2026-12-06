@@ -876,3 +876,26 @@ def test_a_spelling_rule_the_code_drops_is_caught(tmp_path: Path,
 	               corrupt=("16u, 5u))", f"16u, {rules}))"))
 	assert result.returncode != 0
 	assert f"FAILED  ] check_s_v_{caught}" in result.stdout, result.stdout
+
+
+def test_a_register_at_a_microcontroller_address_is_checked(
+		tmp_path: Path) -> None:
+	"""A `w1c` register at 0x40001004, as every imported SVD has, declared
+	a gigabyte `block` on the stack and the suite died of it (26.1275).
+	The word gets its own buffer now, the base its address below it, and
+	the suite runs; the corrupted clear must still be caught."""
+	body = """register st @ 0x40001004 {
+		width = 32; access_width = 32;
+		bit en  [rw];
+		bit err [w1c];
+		reserved u30 [preserve];
+	}
+	"""
+	preamble = "target mmio;\nendian little;\nbit_order lsb_first;\n"
+	assert "1073745" not in emit(body, preamble=preamble)
+	ran = build(tmp_path, body, preamble=preamble)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	assert "check_st_err_clear_leaves_the_others" in ran.stdout + ran.stderr
+	broken = build(tmp_path, body, preamble=preamble,
+	               corrupt=("| (uint32_t)0x2u));", "| (uint32_t)0x0u));"))
+	assert broken.returncode != 0
