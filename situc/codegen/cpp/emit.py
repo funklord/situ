@@ -7092,17 +7092,49 @@ class Emitter:
 			f" {u32} &written) noexcept",
 			"\t{",
 		]
+		# An extended part (26.1262), as C's writer puts one. Each local's
+		# name is built once: they are not members, and the affix census
+		# reads every interpolation as though it named one.
+		plans = tlv_write.extensions(grammar, found, width)
+		inner = {one.name: c_name(one.name) for one in found}
+		held: dict[str, tuple[str, str, str]] = {}
+		for plan in plans:
+			value = c_name(plan.part)
+			in_tag, extra, wide_of = ("situ_tag_" + value, "situ_ext_" + value,
+			                          "situ_wide_" + value)
+			held[plan.part] = (in_tag, extra, wide_of)
+			inner[plan.part] = in_tag
+			reserved = [f"{value} >= {plan.direct}u"] + [
+				f"{value} == {label}u" for label in plan.labels]
+			lines += [f"\t\t{u32} {in_tag} = {value};",
+			          f"\t\t{u64} {extra} = 0u;",
+			          f"\t\t{u32} {wide_of} = 0u;",
+			          f"\t\tif ({' || '.join(reserved)}) {{"]
+			for index, (label, wide, bias) in enumerate(plan.cases):
+				lines += [
+					f"\t\t\t{'if' if index == 0 else '} else if'}"
+					f" (static_cast<{u64}>({value}) >= {bias}u"
+					f" && static_cast<{u64}>({value}) - {bias}u <="
+					f" {(1 << 8 * wide) - 1}u) {{",
+					f"\t\t\t\t{in_tag}  = {label}u;",
+					f"\t\t\t\t{extra}  = static_cast<{u64}>({value})"
+					f" - {bias}u;",
+					f"\t\t\t\t{wide_of} = {wide}u;",
+				]
+			lines += ["\t\t\t} else {",
+			          "\t\t\t\treturn ::situ::rt::err::constraint;",
+			          "\t\t\t}", "\t\t}"]
 		if not simple:
 			composed = " | ".join(
-				f"(static_cast<{u64}>({c_name(one.name)}) << {one.shift})"
-				if one.shift else f"static_cast<{u64}>({c_name(one.name)})"
+				f"(static_cast<{u64}>({inner[one.name]}) << {one.shift})"
+				if one.shift else f"static_cast<{u64}>({inner[one.name]})"
 				for one in found)
 			lines.append(f"\t\tconst {u64} tag = {composed};")
 		lines += [f"\t\t{u32} at = 0u;", "", "\t\twritten = 0u;"]
 		if width < 64:
 			lines += [f"\t\tif (tag > {(1 << width) - 1}u) {{",
 			          f"\t\t\treturn {constraint};", "\t\t}"]
-		back = [f"static_cast<{u32}>({part.source}) != {c_name(part.name)}"
+		back = [f"static_cast<{u32}>({part.source}) != {inner[part.name]}"
 		        for part in grammar.tag_decode if part.name in handed]
 		if back:
 			lines += [f"\t\tif ({' || '.join(back)}) {{",
@@ -7125,6 +7157,22 @@ class Emitter:
 		lines.append("")
 		lines += self._tlv_put_fixed_or_varint(placement, tag_varint, width,
 		                                       "tag", "\t\t", tag=True)
+		little = placement.endian is ast.Endian.LITTLE
+		for plan in plans:
+			_, extra, wide_of = held[plan.part]
+			lines += [
+				f"\t\tif ({wide_of} > cap - at) {{",
+				"\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t}",
+				f"\t\tfor ({u32} situ_i = 0u; situ_i < {wide_of}; situ_i++) {{",
+				f"\t\t\tconst {u32} situ_shift = 8u * ("
+				+ ("situ_i" if little else f"{wide_of} - 1u - situ_i")
+				+ ");",
+				f"\t\t\tout[at + situ_i] = static_cast<std::uint8_t>("
+				f"{extra} >> situ_shift);",
+				"\t\t}",
+				f"\t\tat = at + {wide_of};",
+			]
 		lines.append("")
 		if grammar.selector is None:
 			lines += self._tlv_put_length(grammar.length_type or "u8", "\t\t",

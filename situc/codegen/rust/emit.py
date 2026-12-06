@@ -1342,19 +1342,42 @@ class Emitter:
 			f"\tpub fn {name}_write(out: &mut [u8], {params}, value: &[u8])"
 			" -> Result<usize> {",
 		]
+		# An extended part (26.1262), as C's writer puts one.
+		plans = tlv_write.extensions(grammar, found, width)
+		inner = {one.name: _ident(one.name) for one in found}
+		for plan in plans:
+			value = _ident(plan.part)
+			inner[plan.part] = f"tag_{plan.part}"
+			reserved = [f"{value} >= {plan.direct}"] + [
+				f"{value} == {label}" for label in plan.labels]
+			arms = []
+			for index, (label, wide, bias) in enumerate(plan.cases):
+				arms.append(
+					f"{'if' if index == 0 else 'else if'} u64::from({value})"
+					f" >= {bias} && u64::from({value}) - {bias} <="
+					f" {(1 << 8 * wide) - 1} {{ ({label}, u64::from({value})"
+					f" - {bias}, {wide}) }}")
+			lines += [
+				f"\t\tlet (tag_{plan.part}, ext_{plan.part}, wide_{plan.part}):"
+				" (u32, u64, usize) =",
+				f"\t\t\tif {' || '.join(reserved)} {{",
+				*[f"\t\t\t\t{arm}" for arm in arms],
+				"\t\t\t\telse { return Err(Error::Constraint); }",
+				f"\t\t\t}} else {{ ({value}, 0, 0) }};",
+			]
 		if not simple:
 			composed = " | ".join(
-				f"(({_ident(one.name)} as u64) << {one.shift})" if one.shift
-				else f"({_ident(one.name)} as u64)" for one in found)
+				f"(({inner[one.name]} as u64) << {one.shift})" if one.shift
+				else f"({inner[one.name]} as u64)" for one in found)
 			if len(found) == 1 and not found[0].shift:
 				# One part, the tag whole: parentheses around the whole
 				# assigned value are `unused_parens` under `-D warnings`.
-				composed = f"{_ident(found[0].name)} as u64"
+				composed = f"{inner[found[0].name]} as u64"
 			lines.append(f"\t\tlet tag: u64 = {composed};")
 		if width < 64:
 			lines += [f"\t\tif tag > {(1 << width) - 1} {{",
 			          "\t\t\treturn Err(Error::Constraint);", "\t\t}"]
-		back = [f"({part.source}) as u32 != {_ident(part.name)}"
+		back = [f"({part.source}) as u32 != {inner[part.name]}"
 		        for part in grammar.tag_decode if part.name in handed]
 		if back:
 			lines += [f"\t\tif {' || '.join(back)} {{",
@@ -1373,7 +1396,7 @@ class Emitter:
 
 		# `at` moves past the tag only where a length follows it; `mut`
 		# regardless is an unused-mut warning under `-D warnings`.
-		moves = (grammar.selector is None
+		moves = (grammar.selector is None or bool(plans)
 		         or any(rule.kind == "prefixed" for rule in grammar.rules))
 		binding = "let mut at" if moves else "let at"
 		if placement.tlv_tag_bits is not None:
@@ -1390,6 +1413,20 @@ class Emitter:
 			          f"&mut out[..], tag{tail});",
 			          "\t\tif at == 0 {",
 			          "\t\t\treturn Err(Error::Bounds);", "\t\t}"]
+		little = placement.endian is ast.Endian.LITTLE
+		for plan in plans:
+			part = plan.part
+			lines += [
+				f"\t\tif situ_rt::remaining(out.len(), at) < wide_{part} {{",
+				"\t\t\treturn Err(Error::Bounds);",
+				"\t\t}",
+				f"\t\tfor (i, slot) in out[at..at + wide_{part}].iter_mut()"
+				".enumerate() {",
+				f"\t\t\t*slot = (ext_{part} >> (8 * "
+				+ ("i" if little else f"(wide_{part} - 1 - i)") + ")) as u8;",
+				"\t\t}",
+				f"\t\tat += wide_{part};",
+			]
 		if grammar.selector is None:
 			lines += self._tlv_put_length(grammar.length_type or "u8", "\t\t",
 			                              placement)

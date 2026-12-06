@@ -10203,6 +10203,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1264 The item writer writes an extended part
+
+26.1262 left CoAP's options without the item writer of 26.1255: a part
+read on from after the tag had no inverse. It has one, derived as the
+tag's encoder is, from what the reader does. A value the part's bits
+hold that is no extension's label goes in the tag; any other goes as
+the first extension, in declaration order, whose range holds it -- its
+label in the tag, the value less the bias in the bytes after it, which
+is exactly what the reader adds back; a value no range holds is refused.
+So CoAP's delta 13 is `D?` then `00`, 285 is `E?` then `00 10`, and a
+16-byte Uri-Host is `3D 03` then the bytes, as RFC 7252 3.1 spells
+them; all four backends write it, and a region whose extended part is
+not a run of the tag's bits still gets no writer.
+
+The test writes each extension at the low end of its range and above
+it, and past every range, in C, reads each back with `_read`, and holds
+C++, Rust and Python to C's bytes. Building it found the test's refused
+cases passing for a reason that was not theirs: each was handed an
+empty value, so where a part sizes the value -- CoAP's `length` -- the
+writer refused the length, never the part. They take the good case's
+value now, wrong in the one part, and widening the writer's range check
+fails them.
+
 ### 26.1263 What a newcomer meets first
 
 Before the holder announces situ, claude-guidelines cloned it fresh on
@@ -10283,9 +10306,9 @@ declined the region and the Python walker reported an empty payload
 behind it, until a run it cannot place became no line rather than the
 empty answer a refusal is.
 
-The item writer of 26.1255 does not write an extension, so CoAP's
-options get no writer; its builder takes them as bytes, and a `0xF0`
-options byte -- a nibble of 15 -- is the refused case where `0xD0` was.
+The item writer of 26.1255 writes extensions too (26.1264). CoAP's
+builder takes its options as bytes, and a `0xF0` options byte -- a
+nibble of 15 -- is the refused case there where `0xD0` was.
 
 ### 26.1261 A `tlv` region may say which tag ends it
 

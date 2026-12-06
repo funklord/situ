@@ -34,7 +34,8 @@ from situc.layout import Placement, TlvGrammar, ValueRule, solve
 from situc.parser import parse
 from situc.resolve import resolve
 from situc.traverse import local_name
-from situc.tlv_write import components, named, tag_bits, writer_refusal
+from situc.tlv_write import (components, extensions, named, tag_bits,
+                              writer_refusal)
 
 COMPILER = shutil.which("gcc") or shutil.which("cc")
 RUNTIME  = ROOT / "runtime" / "c"
@@ -46,9 +47,6 @@ FLAGS    = ["-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wconversion",
 REFUSED = {
 	("edges.situ", "marked_tag.opts"),
 	("edges.situ", "marked_prefix.framed"),
-	# A part read on from after the tag (26.1262), which the writer does
-	# not write: CoAP's builder takes the options as bytes instead.
-	("coap.situ", "coap.options"),
 }
 
 
@@ -154,14 +152,43 @@ def _cases(placement: Placement, grammar: TlvGrammar,
 		kind = "prefixed" if rule is None else rule.kind
 		cases.append(Case(stem, tuple(parts.items()), _value(rule),
 		                  kind == "error", item))
+	# Each extended part (26.1262) at the low end of each extension's range
+	# and a little above it, written as that extension; and past every
+	# range, refused. A part a computed size names takes a value as long.
+	sized = {rule.source for rule in grammar.rules if rule.kind == "computed"}
+	model = next((case for case in cases if not case.refused), None)
+	for plan in extensions(grammar, found, width):
+		if model is None:
+			break
+		for _, wide, bias in plan.cases:
+			for held in (bias, bias + 17):
+				parts = dict(model.parts)
+				parts[plan.part] = held
+				value = (bytes(i % 251 for i in range(held))
+				         if plan.part in sized else model.value)
+				cases.append(Case(stem, tuple(parts.items()), value, False))
+		top = max(bias + (1 << 8 * wide) for _, wide, bias in plan.cases)
+		if top < 1 << 32:
+			parts = dict(model.parts)
+			parts[plan.part] = top
+			cases.append(Case(stem, tuple(parts.items()), model.value,
+			                  True))
 	# A part handed one bit more than it has comes back different from
 	# the tag, so it is refused rather than spilt into its neighbour.
+	#
+	# With the model's value, so the part is the ONE thing wrong: handed an
+	# empty value, a region whose size is computed from a part refused the
+	# length instead, and these cases passed for a reason that was not
+	# theirs -- which the extensions below, making 16 a writable delta,
+	# showed (26.1264). Not a part an extension carries past its bits.
+	extended = {plan.part for plan in extensions(grammar, found, width)}
 	for one in found:
 		reach = one.bits if one.bits is not None else width - one.shift
-		if reach < 32:
-			parts = dict(cases[0].parts) if cases else dict(base)
+		if reach < 32 and one.name not in extended:
+			parts = dict(model.parts) if model else dict(base)
 			parts[one.name] = 1 << reach
-			cases.append(Case(stem, tuple(parts.items()), b"", True))
+			cases.append(Case(stem, tuple(parts.items()),
+			                  model.value if model else b"", True))
 	return cases
 
 
@@ -183,7 +210,7 @@ def _driver(name: str, regions: list[Region]) -> str:
 			body += [
 				"\t{",
 				f"\t\tstatic const uint8_t value[] = {{{value}}};",
-				"\t\tuint8_t out[64];",
+				"\t\tuint8_t out[1024];",
 				"\t\tuint32_t written = 0u;",
 				f"\t\tconst situ_err_t got = {region.stem}_write{suffix}(out,"
 				f" (uint32_t)sizeof out, {handed}value,"
@@ -255,7 +282,7 @@ def test_the_refused_regions_are_the_ones_named() -> None:
 		refused |= held
 		written += len(regions)
 	assert refused == REFUSED
-	assert written >= 6, f"only {written} regions get a writer"
+	assert written >= 7, f"only {written} regions get a writer"
 
 
 @pytest.mark.skipif(COMPILER is None, reason="no C compiler")
@@ -376,7 +403,7 @@ def test_rust_writes_the_item_c_writes(path: Path, tmp_path: Path) -> None:
 			body += [
 				"\t{",
 				f"\t\tlet value: [u8; {len(case.value)}] = [{value}];",
-				"\t\tlet mut out = [0u8; 64];",
+				"\t\tlet mut out = [0u8; 1024];",
 				f"\t\tmatch {holder}::{c_name(region.local)}_write{suffix}("
 				f"&mut out, {args}&value) {{",
 				f'\t\t\tOk(n) => println!("= {label} {{}}", hex(&out[..n])),',
@@ -429,10 +456,10 @@ def test_cpp_writes_the_item_c_writes(path: Path, tmp_path: Path) -> None:
 			body += [
 				"\t{",
 				f"\t\tstatic const std::uint8_t value[] = {{{value}}};",
-				"\t\tstd::uint8_t out[64] = {};",
+				"\t\tstd::uint8_t out[1024] = {};",
 				"\t\tstd::uint32_t written = 0u;",
 				f"\t\tif (situ::{region.struct}::{c_name(region.local)}_write"
-				f"{suffix}(out, 64u, {handed}value, {len(case.value)}u,"
+				f"{suffix}(out, 1024u, {handed}value, {len(case.value)}u,"
 				" written)"
 				" == ::situ::rt::err::ok) {",
 				f'\t\t\tstd::printf("= {label} ");',

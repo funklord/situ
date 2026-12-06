@@ -3133,9 +3133,16 @@ class Emitter:
 		params = ("uint64_t tag" if simple else
 		          ", ".join(f"uint32_t {c_name(one.name)}" for one in found))
 
+		# An extended part (26.1262) puts a value its bits hold, and no
+		# label, in the tag; any other as the first extension whose range
+		# holds it -- its label in the tag, the value less the bias after.
+		plans = tlv_write.extensions(grammar, found, width)
+		inner = {one.name: c_name(one.name) for one in found}
+		for plan in plans:
+			inner[plan.part] = f"situ_tag_{c_name(plan.part)}"
 		composed = "tag" if simple else " | ".join(
-			f"((uint64_t){c_name(one.name)} << {one.shift})" if one.shift
-			else f"(uint64_t){c_name(one.name)}" for one in found)
+			f"((uint64_t){inner[one.name]} << {one.shift})" if one.shift
+			else f"(uint64_t){inner[one.name]}" for one in found)
 		lines = [
 			f"/* Write one item of `{placement.name}` at `out`: the tag composed",
 			" * from its parts, the value's extent where its rule writes one, and",
@@ -3150,6 +3157,26 @@ class Emitter:
 			"\t\tconst uint8_t *value, uint32_t value_len, uint32_t *written)",
 			"{",
 		]
+		for plan in plans:
+			value = c_name(plan.part)
+			reserved = [f"{value} >= {plan.direct}u"] + [
+				f"{value} == {label}u" for label in plan.labels]
+			lines += [f"\tuint32_t situ_tag_{value} = {value};",
+			          f"\tuint64_t situ_ext_{value} = 0u;",
+			          f"\tuint32_t situ_wide_{value} = 0u;",
+			          f"\tif ({' || '.join(reserved)}) {{"]
+			for index, (label, wide, bias) in enumerate(plan.cases):
+				lines += [
+					f"\t\t{'if' if index == 0 else '} else if'} ((uint64_t){value}"
+					f" >= {bias}u && (uint64_t){value} - {bias}u <="
+					f" {(1 << 8 * wide) - 1}u) {{",
+					f"\t\t\tsitu_tag_{value}  = {label}u;",
+					f"\t\t\tsitu_ext_{value}  = (uint64_t){value} - {bias}u;",
+					f"\t\t\tsitu_wide_{value} = {wide}u;",
+				]
+			lines += ["\t\t} else {",
+			          "\t\t\treturn SITU_ERR_CONSTRAINT;",
+			          "\t\t}", "\t}"]
 		if not simple:
 			lines.append(f"\tconst uint64_t tag = {composed};")
 		lines += ["\tuint32_t at = 0u;", "", "\t*written = 0u;"]
@@ -3158,7 +3185,7 @@ class Emitter:
 			          "\t\treturn SITU_ERR_CONSTRAINT;", "\t}"]
 		# Held to the reader's expressions, so the reader stays the one
 		# authority on what a tag means.
-		back = [f"(uint32_t)({part.source}) != {c_name(part.name)}"
+		back = [f"(uint32_t)({part.source}) != {inner[part.name]}"
 		        for part in grammar.tag_decode if part.name in handed]
 		if back:
 			lines += [f"\tif ({' || '.join(back)}) {{",
@@ -3184,6 +3211,21 @@ class Emitter:
 		leaves = {one: c_name(one) for one in handed} | derived
 
 		lines += self._tlv_put_tag(placement, tag_varint, width)
+		little = placement.endian is ast.Endian.LITTLE
+		for plan in plans:
+			value = c_name(plan.part)
+			lines += [
+				f"\tif (situ_wide_{value} > cap - at) {{",
+				"\t\treturn SITU_ERR_BOUNDS;",
+				"\t}",
+				f"\tfor (uint32_t situ_i = 0u; situ_i < situ_wide_{value}; situ_i++) {{",
+				f"\t\tconst uint32_t situ_shift = 8u * ("
+				+ ("situ_i" if little else f"situ_wide_{value} - 1u - situ_i")
+				+ ");",
+				f"\t\tout[at + situ_i] = (uint8_t)(situ_ext_{value} >> situ_shift);",
+				"\t}",
+				f"\tat = at + situ_wide_{value};",
+			]
 		lines.append("")
 		if grammar.selector is None:
 			lines += self._tlv_put_length(grammar.length_type or "u8", "\t",

@@ -143,13 +143,43 @@ def writer_refusal(placement: Placement, grammar: TlvGrammar | None,
 	"""Why this region gets no item writer, or None where it gets one."""
 	if grammar is None or not grammar.walkable:
 		return "the region does not say how long its values are"
-	if grammar.extend:
-		return ("a part's value may be in bytes after the tag "
-		        "(`tag_extend`), which this writer does not write")
 	if placement.marker is not None:
 		return ("the tag's byte order is read from the message, and a "
 		        "writer handed no message cannot know it")
-	return components(grammar, tag_bits(placement, declared))[1]
+	found, why = components(grammar, tag_bits(placement, declared))
+	if why is not None:
+		return why
+	handed = {one.name for one in found}
+	for part, _ in grammar.extend:
+		if part not in handed:
+			return (f"`{part}` is extended from bytes after the tag but is "
+			        "no run of the tag's bits, so no value of it is written")
+	return None
+
+
+@dataclass(frozen=True)
+class Extension:
+	"""How a writer puts one extended part (26.1262): a value `direct`
+	may hold that is no extension's label goes in the tag; any other goes
+	as the first case whose range holds it -- the case's label in the
+	tag, the value less the bias in `wide` bytes after it, which is what
+	the reader adds the bias back to."""
+
+	part: str
+	direct: int					# values below this fit the tag's bits
+	labels: tuple[int, ...]				# the values the tag reserves
+	cases: tuple[tuple[int, int, int], ...]	# (label, bytes, bias), in order
+
+
+def extensions(grammar: TlvGrammar, found: tuple[Component, ...],
+		width: int) -> list[Extension]:
+	"""The extended parts a writer handles, in declaration order -- the
+	order their bytes follow the tag in."""
+	bits = {one.name: (one.bits if one.bits is not None
+	                   else width - one.shift) for one in found}
+	return [Extension(part, 1 << bits[part],
+	                  tuple(label for label, _, _ in cases), cases)
+	        for part, cases in grammar.extend]
 
 
 def named(grammar: TlvGrammar,

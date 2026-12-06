@@ -2156,15 +2156,40 @@ class Emitter:
 		lines += [f"\t\tif not all(0 <= one <= 0xFFFFFFFF for one in"
 		          f" ({', '.join(names)},)):",
 		          "\t\t\traise ConstraintError(\"a tag part is outside 32 bits\")"]
+		# An extended part (26.1262) puts a value its bits hold, and no
+		# label, in the tag; any other as the first extension whose range
+		# holds it -- its label in the tag, the value less the bias after.
+		plans = tlv_write.extensions(grammar, found, width)
+		inner = {one.name: one.name for one in found}
+		for plan in plans:
+			value = plan.part
+			inner[value] = f"tag_{value}"
+			lines += [f"\t\ttag_{value} = {value}",
+			          f'\t\text_{value} = b""']
+			reserved = [f"{value} >= {plan.direct}"] + [
+				f"{value} == {label}" for label in plan.labels]
+			lines.append(f"\t\tif {' or '.join(reserved)}:")
+			for index, (label, wide, bias) in enumerate(plan.cases):
+				lines += [
+					f"\t\t\t{'if' if index == 0 else 'elif'} {bias} <= {value}"
+					f" <= {bias + (1 << 8 * wide) - 1}:",
+					f"\t\t\t\ttag_{value} = {label}",
+					f"\t\t\t\text_{value} = ({value} - {bias}).to_bytes({wide},"
+					f" {order})",
+				]
+			lines += ["\t\t\telse:",
+			          f'\t\t\t\traise ConstraintError(f"{value} {{{value}}} fits'
+			          ' no extension")']
 		if not simple:
-			composed = " | ".join(f"({one.name} << {one.shift})" if one.shift
-			                      else one.name for one in found)
+			composed = " | ".join(f"({inner[one.name]} << {one.shift})"
+			                      if one.shift else inner[one.name]
+			                      for one in found)
 			lines.append(f"\t\ttag = {composed}")
 		if width < 64:
 			lines += [f"\t\tif tag > {(1 << width) - 1}:",
 			          "\t\t\traise ConstraintError(f\"tag {tag} is wider than"
 			          f" {width} bits\")"]
-		back = [f"({_pythonic(part.source)}) & 0xFFFFFFFF != {part.name}"
+		back = [f"({_pythonic(part.source)}) & 0xFFFFFFFF != {inner[part.name]}"
 		        for part in grammar.tag_decode if part.name in handed]
 		if back:
 			lines += [f"\t\tif {' or '.join(back)}:",
@@ -2191,6 +2216,9 @@ class Emitter:
 			lines += [f"\t\tat = {varint_stem(tag_varint)}_put(head, 0, tag{tail})",
 			          "\t\tif at == 0:",
 			          "\t\t\traise ConstraintError(f\"tag {tag} has no encoding\")"]
+		for plan in plans:
+			lines += [f"\t\thead[at:at + len(ext_{plan.part})] = ext_{plan.part}",
+			          f"\t\tat = at + len(ext_{plan.part})"]
 		if grammar.selector is None:
 			lines += self._tlv_put_length(grammar.length_type or "u8", "\t\t",
 			                              placement)
