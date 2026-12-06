@@ -10216,6 +10216,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1292 C refuses a short buffer for a one-byte struct
+
+The census of 26.1291, by kind: C++, Rust and Python each ran 99
+short-buffer checks C did not. Most are one decline: C asked nothing of
+a struct one byte long, "so there is no shorter buffer C can declare".
+True of the array, not of the message -- `situ_msg_init` takes a length
+shorter than its buffer, which is how C++'s check has always made a
+zero-byte message. C now declares a byte and gives the message none;
+only a struct of no bytes has nothing shorter. 190 checks over the
+corpus where there were 152, and `make test-c` passes them. The new test
+requires a view that takes no bytes to fail.
+
+Open from the same census: a struct with no fixed or bounded extent is
+checked in C through a synthesised instance (`_instance_checks`), and
+where none can be built -- a zero byte is no number in `cbor`'s heads,
+18 structs have no fixed extent for a stream -- C checks none of its
+fields. C++ checks the fields at fixed offsets over the minimum extent
+instead: in `cbor` 64 checks to C's 15. Porting that path is the next
+step for C's suite.
+
 ### 26.1291 C round-trips a field that sizes a run
 
 The corpus census of 26.1286, read the other way: C++ and Python

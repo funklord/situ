@@ -968,3 +968,19 @@ def test_a_driving_field_round_trips_in_place(tmp_path: Path) -> None:
 	                        "(situ_base(view))[2u] = (uint8_t)value;"))
 	assert broken.returncode != 0
 	assert "check_s_n_round_trips_in_place" in broken.stdout + broken.stderr
+
+
+def test_a_one_byte_struct_refuses_a_short_buffer(tmp_path: Path) -> None:
+	"""C cannot declare a zero-length array, and the check was declined
+	for every one-byte struct (26.1292): 38 across the corpus. The message
+	can be shorter than its buffer, as C++'s check makes it; a view that
+	takes no bytes at all must fail."""
+	body = "struct s {\n\tu8 a;\n}\n"
+	ran = build(tmp_path, body)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	assert "check_s_refuses_a_short_buffer" in ran.stdout + ran.stderr
+	broken = build(tmp_path, body,
+	               corrupt=("situ_view_at(msg, offset, SITU_S_SIZE_FIXED, out)",
+	                        "situ_view_at(msg, offset, 0u, out)"))
+	assert broken.returncode != 0
+	assert "check_s_refuses_a_short_buffer" in broken.stdout + broken.stderr

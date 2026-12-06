@@ -1031,9 +1031,12 @@ def _view_checks(suite: Suite, struct: ResolvedStruct, prefix: str,
 	layout = struct.layout
 	least  = layout.size_bytes
 
-	if least <= 1:
-		suite.skip(name, "is one byte or less, so there is no shorter buffer "
-		           "C can declare")
+	# A one-byte struct is asked too (26.1292): C cannot declare a
+	# zero-length array, but the message can be shorter than its buffer,
+	# as C++'s check has always made it. Only a struct of no bytes has no
+	# shorter message.
+	if least == 0:
+		suite.skip(name, "is no bytes, so there is no shorter message")
 		return
 
 	call = (f"{ident(prefix, name, 'view')}(&msg, 0, &view)"
@@ -1048,7 +1051,7 @@ def _view_checks(suite: Suite, struct: ResolvedStruct, prefix: str,
 			"\tsitu_view_t view;",
 			"",
 			"\tmemset(buf, 0, sizeof buf);",
-			"\tsitu_msg_init(&msg, buf, (uint32_t)sizeof buf);",
+			f"\tsitu_msg_init(&msg, buf, {least - 1}u);",
 			f"\tsitu_check_eq({call}, SITU_ERR_BOUNDS);",
 		],
 		[f"/* A buffer one byte short of {name} must be refused rather than",
