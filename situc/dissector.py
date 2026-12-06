@@ -1214,6 +1214,23 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 		if reach is not None:
 			widths[part.name] = reach[1]
 		parts.append(f"\t\tlocal {_lua(part.name)}_part = {value}")
+	# Parts read on from after the tag (`tag_extend`, 26.1262), as the four
+	# backends read them; a short frame stops the walk as a cut tag does.
+	little = "true" if placement.endian is ast.Endian.LITTLE else "false"
+	for name, cases in grammar.extend:
+		local = f"{_lua(name)}_part"
+		for index, (label, wide, bias) in enumerate(cases):
+			parts += [
+				f"\t\t{'if' if index == 0 else 'elseif'} {local} == {label} then",
+				f"\t\t\tlocal ext_w, _, ext = situ_fixed_number(tvb, at,"
+				f" {wide}, {little})",
+				"\t\t\tif ext_w == 0 then at = start; break end",
+				f"\t\t\t{local} = ext + {bias}",
+				"\t\t\tat = at + ext_w",
+			]
+			widths[name] = max(widths.get(name, 0), 8 * wide + 1)
+		if cases:
+			parts.append("\t\tend")
 
 	def rule_lines(rule: "ValueRule | None") -> list[str] | None:
 		if rule is None or rule.kind == "error":

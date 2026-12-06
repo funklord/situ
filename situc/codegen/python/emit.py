@@ -2375,10 +2375,35 @@ class Emitter:
 		selector, so the expression reads `tag` through them. Bounded
 		leaves and one clamp (14.2b), matching the other three.
 		"""
-		leaves = {one.name: f"({one.source})" for one in grammar.tag_decode}
+		leaves = {one.name: (f"part_{one.name}" if grammar.extend
+		                     else f"({one.source})")
+		          for one in grammar.tag_decode}
 		leaves["previous"] = f"{part.name}_in"
 		return "nonneg(" + self._over_fields(
 			struct, part.source, "self", bounded=True, extra=leaves) + ")"
+
+	def _tlv_extensions(self, grammar: TlvGrammar,
+			placement: Placement) -> list[str]:
+		"""The parts as locals, those `tag_extend` names read on from after
+		the tag into `used` (C's copy, 26.1262). Nothing where a region has
+		no extension, whose parts stay expressions over the tag."""
+		if not grammar.extend:
+			return []
+		lines = [f"\t\tpart_{part.name} = ({_pythonic(part.source)})"
+		         for part in grammar.tag_decode]
+		order = self._order_argument(placement)
+		for part, cases in grammar.extend:
+			for index, (label, wide, bias) in enumerate(cases):
+				lines += [
+					f"\t\t{'if' if index == 0 else 'elif'} part_{part} == {label}:",
+					f"\t\t\tif len(data) - (at + used) < {wide}:",
+					'\t\t\t\traise BoundsError(f"an extended tag part at'
+					' {at} runs past the region")',
+					f"\t\t\tpart_{part} = int.from_bytes(data[at + used:at + used"
+					f" + {wide}], {order}) + {bias}",
+					f"\t\t\tused = used + {wide}",
+				]
+		return lines
 
 	def _tlv_read(self, struct: ResolvedStruct, placement: Placement,
 			grammar: TlvGrammar, name: str) -> list[str]:
@@ -2390,7 +2415,9 @@ class Emitter:
 		# `n / 13` in it came out 0.846 and the dispatch compared it
 		# against 0. The same translation the size expressions get, and
 		# this splice was the one path that bypassed it (26.666).
-		decoded  = [f"\t\t\t{part.name} = ({_pythonic(part.source)}),"
+		decoded  = [(f"\t\t\t{part.name} = part_{part.name},"
+		             if grammar.extend else
+		             f"\t\t\t{part.name} = ({_pythonic(part.source)}),")
 		            for part in grammar.tag_decode]
 		carried  = "".join(f", {part.name}_in: int"
 		                   for part in grammar.tag_running)
@@ -2416,6 +2443,7 @@ class Emitter:
 			*([f"\t\tif tag == {grammar.end}:",
 			   '\t\t\traise BoundsError(f"the region ends at {at}")']
 			  if grammar.end is not None else []),
+			*self._tlv_extensions(grammar, placement),
 			"\t\tstart = at",
 			"\t\tat = at + used",
 			"",
@@ -2478,7 +2506,9 @@ class Emitter:
 
 		selector = next((part for part in grammar.tag_decode
 		                 if part.name == grammar.selector), None)
-		lines = [f"\t\tchosen = "
+		lines = [f"\t\tchosen = part_{selector.name}"
+		         if selector and grammar.extend else
+		         f"\t\tchosen = "
 		         f"({_pythonic(selector.source) if selector else 'tag'})"]
 
 		first = True
@@ -2524,7 +2554,8 @@ class Emitter:
 				# whole rendered string afterwards, so a part spliced in
 				# as a leaf is translated with it. Translating twice
 				# would turn `//` into `////`.
-				extra = {part.name: f"({part.source})"
+				extra = {part.name: (f"part_{part.name}" if grammar.extend
+				                     else f"({part.source})")
 				         for part in grammar.tag_decode})
 			return [f"\t\t\tsize = nonneg({rendered})"]
 		if rule.kind == "error":

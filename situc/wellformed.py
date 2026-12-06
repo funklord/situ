@@ -691,6 +691,7 @@ def check_tlv_grammar(schema: ast.Schema) -> None:
 				_check_one_tlv(member, varints)
 				_check_no_shared_number(member, shared)
 				_check_end_tag(member)
+				_check_tag_extend(member)
 		_check_nothing_after_a_region(struct)
 
 
@@ -733,6 +734,33 @@ def _check_nothing_after_a_region(struct: ast.StructDecl) -> None:
 			         "make the region the struct's last member, or say which "
 			         "tag ends it with `end = <tag>` (26.1261)"],
 		)
+
+
+def _check_tag_extend(region: ast.Tlv) -> None:
+	"""Each extension extends a decoded part, once, from a whole-byte
+	unsigned scalar (26.1262)."""
+	parts = {part.name for part in region.tag_decode}
+	seen: set[str] = set()
+	for extension in region.tag_extend:
+		if extension.part not in parts:
+			raise error(
+				f"`tag_extend` names `{extension.part}`, which the tag does "
+				"not decode to",
+				extension.span,
+				label = "not a part of `tag_decode`")
+		if extension.part in seen:
+			raise error(f"`{extension.part}` is extended twice",
+			            extension.span, label = "a second extension")
+		seen.add(extension.part)
+		for case in extension.cases:
+			scalar = lookup(case.type_name)
+			if scalar is None or scalar.bits % 8 \
+					or scalar.kind is not ScalarKind.UINT:
+				raise error(
+					f"`{case.type_name}` is not an unsigned whole-byte integer",
+					case.span,
+					label = "what the extension reads after the tag",
+					notes = ["the part's value is this number plus the bias"])
 
 
 def _check_end_tag(region: ast.Tlv) -> None:
@@ -3823,11 +3851,11 @@ REGION_ARGUMENTS: dict[type, tuple[tuple[str, ...], str]] = {
 	              "an indexed region takes `base = region | message | member` "
 	              "(0024), `offset_type = <scalar>` and `count = <expr>`"),
 	ast.Tlv:     (("tag_type", "tag_decode", "tag_running", "tag_identity",
-	               "value_size", "known", "unknown", "duplicate_tags",
-	               "ordering", "length_type", "end"),
+	               "tag_extend", "value_size", "known", "unknown",
+	               "duplicate_tags", "ordering", "length_type", "end"),
 	              "a tlv region takes `tag_type`, `tag_decode`, "
-	              "`tag_running`, `tag_identity`, `value_size`, `known`, "
-	              "`unknown`, `duplicate_tags`, `ordering`, "
+	              "`tag_running`, `tag_identity`, `tag_extend`, `value_size`, "
+	              "`known`, `unknown`, `duplicate_tags`, `ordering`, "
 	              "`length_type` and `end` (9.5)"),
 }
 

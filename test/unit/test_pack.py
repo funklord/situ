@@ -481,7 +481,14 @@ def test_the_whole_tree_encodes_every_expression_it_carries() -> None:
 	# Named rather than filtered by its reason text, so a second shape
 	# arriving under the same sentence still fails here (26.689).
 	expected = {"edges.situ:stuffed_opaque_tail.body":
-	            "the codec's expansion has no closed form"}
+	            "the codec's expansion has no closed form",
+	            # A tag part read from bytes after the tag (26.1262) is no
+	            # function of the tag, which every tlv program is compiled
+	            # over; the walkers cannot say of CoAP's options until the
+	            # image carries part slots.
+	            "coap.situ:coap.options":
+	            "a tag part is extended from bytes after the tag, which "
+	            "this image does not carry"}
 	assert dropped == expected, (
 		f"expressions the image cannot carry: {dropped}")
 	assert total > 0, "no schema in the tree exercised the bytecode"

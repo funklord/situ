@@ -936,6 +936,12 @@ def _tlv(placement: Placement, struct: ResolvedStruct) -> list[str]:
 			lines.append(f"  {name} tlv length: {grammar.length_type}")
 		if grammar.selector is not None:
 			lines.append(f"  {name} tlv select: {grammar.selector}")
+		# Parts read on from after the tag (26.1262): which values, how
+		# many bytes, what bias -- each moves every byte after it.
+		for extended, cases in grammar.extend:
+			for value, wide, bias in cases:
+				lines.append(f"  {name} tlv extend {extended} {value}:"
+				             f" u{8 * wide} + {bias}")
 		# The tag that ends the region (26.1261): a different one ends it
 		# somewhere else, and what follows it is read from another byte.
 		if grammar.end is not None:

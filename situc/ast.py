@@ -740,6 +740,32 @@ class ValueCase(Node):
 
 
 @dataclass(frozen=True)
+class ExtensionCase(Node):
+	"""`case 13: u8 + 13`: where the part holds `label`, its value is the
+	`type_name` read after the tag, plus `bias`."""
+
+	span: Span
+	label: int
+	type_name: str
+	bias: int
+
+
+@dataclass(frozen=True)
+class TagExtension(Node):
+	"""`delta = switch (delta) { case 13: u8 + 13, case 14: u16 + 269 }`
+
+	A decoded part whose value, for some of its values, is in bytes after
+	the tag rather than in the tag: CoAP's option header, whose delta and
+	length nibbles of 13 and 14 say one or two bytes follow, biased by 13
+	and 269 (RFC 7252 section 3.1; 26.1262). Read in declaration order,
+	each from where the last left off."""
+
+	span: Span
+	part: str
+	cases: tuple[ExtensionCase, ...]
+
+
+@dataclass(frozen=True)
 class ValueSize(Node):
 	"""`value_size = switch (wire) { case 0: self_delimiting, ... }`
 
@@ -837,6 +863,9 @@ class Tlv(Member):
 	#: item can say what it is NUMBERED; that is the layout half of 26.142,
 	#: and the state situ carried inside codecs and nowhere here.
 	tag_running: tuple[TagPart, ...] = ()
+	#: `tag_extend = { delta = switch (delta) { case 13: u8 + 13 } }`:
+	#: parts whose value is, for some values, in bytes after the tag.
+	tag_extend: tuple[TagExtension, ...] = ()
 	#: `tag_identity = field`: which decoded part a `known` key matches.
 	#: See doc/decision/0023-tlv-tag-identity.md. None where it was not
 	#: written, which `identity_part` resolves and `wellformed` refuses where

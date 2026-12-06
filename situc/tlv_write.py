@@ -143,6 +143,9 @@ def writer_refusal(placement: Placement, grammar: TlvGrammar | None,
 	"""Why this region gets no item writer, or None where it gets one."""
 	if grammar is None or not grammar.walkable:
 		return "the region does not say how long its values are"
+	if grammar.extend:
+		return ("a part's value may be in bytes after the tag "
+		        "(`tag_extend`), which this writer does not write")
 	if placement.marker is not None:
 		return ("the tag's byte order is read from the message, and a "
 		        "writer handed no message cannot know it")

@@ -7374,6 +7374,26 @@ class Emitter:
 		stored  += [f"\t\tout.{c_name(part.name).ljust(width)}"
 		            f" = static_cast<std::uint32_t>({part.source});"
 		            for part in grammar.tag_decode]
+		# Parts extended from the bytes after the tag, before the carried
+		# values that sum them (C's `_tlv_extensions`, 26.1262).
+		little = placement.endian is ast.Endian.LITTLE
+		for part, cases in grammar.extend:
+			field = f"out.{c_name(part)}"
+			for index, (label, wide, bias) in enumerate(cases):
+				read = " | ".join(
+					f"(static_cast<std::uint32_t>(situ_base(raw_)[at + used"
+					f" + {i}u]) << {8 * i if little else 8 * (wide - 1 - i)}u)"
+					for i in range(wide))
+				stored += [
+					f"\t\t{'if' if index == 0 else '} else if'} ({field} == {label}u) {{",
+					f"\t\t\tif (situ_remaining_u32(raw_.limit, at + used) < {wide}u) {{",
+					"\t\t\t\treturn ::situ::rt::err::bounds;",
+					"\t\t\t}",
+					f"\t\t\t{field} = ({read}) + {bias}u;",
+					f"\t\t\tused = used + {wide}u;",
+				]
+			if cases:
+				stored.append("\t\t}")
 		stored  += [f"\t\tout.{c_name(part.name).ljust(width)}"
 		            f" = static_cast<std::uint32_t>"
 		            f"({self._tlv_carried(struct, grammar, part)});"

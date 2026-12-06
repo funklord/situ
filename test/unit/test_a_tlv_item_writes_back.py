@@ -41,11 +41,14 @@ RUNTIME  = ROOT / "runtime" / "c"
 FLAGS    = ["-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wconversion",
             "-Wsign-conversion", "-Wshadow"]
 
-#: The regions that get no writer, and why each cannot: their tag's byte
-#: order is read from the message, which a writer is not handed.
+#: The regions that get no writer, and why each cannot: two read their tag's
+#: byte order from the message, which a writer is not handed.
 REFUSED = {
 	("edges.situ", "marked_tag.opts"),
 	("edges.situ", "marked_prefix.framed"),
+	# A part read on from after the tag (26.1262), which the writer does
+	# not write: CoAP's builder takes the options as bytes instead.
+	("coap.situ", "coap.options"),
 }
 
 
@@ -252,7 +255,7 @@ def test_the_refused_regions_are_the_ones_named() -> None:
 		refused |= held
 		written += len(regions)
 	assert refused == REFUSED
-	assert written >= 7, f"only {written} regions get a writer"
+	assert written >= 6, f"only {written} regions get a writer"
 
 
 @pytest.mark.skipif(COMPILER is None, reason="no C compiler")

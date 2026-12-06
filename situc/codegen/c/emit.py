@@ -3461,6 +3461,10 @@ class Emitter:
 		# The carried values, after the parts, because each reads them. The
 		# parts are locals rather than `out->` reads here only in the sense
 		# that `out` is already written: order is the dependency.
+		# Parts whose value is, for some values, in bytes after the tag
+		# (26.1262): read before the carried values, which sum them, and
+		# counted in `used`, so the value starts after them.
+		stored  += self._tlv_extensions(grammar, placement)
 		stored  += [f"\tout->{c_name(part.name).ljust(width)}"
 		            f" = (uint32_t){self._tlv_carried(struct, grammar, part)};"
 		            for part in grammar.tag_running]
@@ -3539,6 +3543,32 @@ class Emitter:
 			"}",
 			"",
 		])
+		return lines
+
+	def _tlv_extensions(self, grammar: TlvGrammar,
+			placement: Placement) -> list[str]:
+		"""`tag_extend`: a part holding one of the values named takes its
+		value from the scalar after the tag (and after any extension read
+		before it), plus the bias -- CoAP's 13 and 14 (26.1262)."""
+		lines: list[str] = []
+		for part, cases in grammar.extend:
+			field = f"out->{c_name(part)}"
+			for index, (label, wide, bias) in enumerate(cases):
+				read = (self._fixed_length_read(wide, placement.endian,
+				                                placement)
+				        .replace("(view) + at)", "(view) + at + used)")
+				        .replace("[at + ", "[at + used + ")
+				        .replace("[at]", "[at + used]"))
+				lines += [
+					f"\t{'if' if index == 0 else '} else if'} ({field} == {label}u) {{",
+					f"\t\tif (situ_remaining_u32(view.limit, at + used) < {wide}u) {{",
+					"\t\t\treturn SITU_ERR_BOUNDS;",
+					"\t\t}",
+					f"\t\t{field} = (uint32_t){read} + {bias}u;",
+					f"\t\tused = used + {wide}u;",
+				]
+			if cases:
+				lines.append("\t}")
 		return lines
 
 	def _tlv_value_extent(self, struct: ResolvedStruct, grammar: TlvGrammar,

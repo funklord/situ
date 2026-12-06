@@ -3167,6 +3167,11 @@ def _members(image: Image, view: View, struct_index: int,
 		local = _local(image, index)
 		try:
 			lines.append(_run_line(view, index, local, shape))
+		except Unplaceable:
+			# A question this image cannot answer -- a run behind a region
+			# it cannot walk (26.1262) -- is no line at all, not the empty
+			# answer a refusal is.
+			continue
 		except Refused:
 			if shape == "located":
 				# The refusal IS the answer here, and saying it as

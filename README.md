@@ -921,11 +921,21 @@ and the member after the region -- `u8 payload[remaining]` -- reads the rest.
 A region with no `end` reaches the end of its frame, and nothing may follow
 it.
 
-`example/coap/coap.situ` is the protocol all of those were built for. It
-describes the header, the token, the options and the payload, and **refuses**
-the extended delta and length escapes rather than guessing: a nibble of 13 or
-14 means the size is in bytes after the tag, which is not one of the five
-value rules. One decoded part catches both, which is what
+**A decoded part may be read on from the bytes after the tag**, which is
+CoAP's extended option header: a delta or length nibble of 13 or 14 says the
+real value is in one or two bytes that follow, biased by 13 or 269.
+
+```situ
+tag_extend = {
+	delta  = switch (delta)  { case 13: u8 + 13, case 14: u16 + 269 },
+	length = switch (length) { case 13: u8 + 13, case 14: u16 + 269 },
+},
+```
+
+`example/coap/coap.situ` is the protocol all of those were built for: the
+header, the token, the options -- extended ones included -- and the payload.
+It **refuses** a nibble of 15 rather than guessing, which RFC 7252 makes a
+format error; one decoded part catches it, which is what
 `switch (escape) { case 0: length, default: error }` is doing.
 
 `indexed (base = region)` is the other shape a struct cannot describe:

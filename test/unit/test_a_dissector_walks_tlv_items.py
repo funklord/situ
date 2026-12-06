@@ -77,11 +77,29 @@ def test_coap_options_are_wiresharks_options(tmp_path: Path) -> None:
 		check=True, capture_output=True, text=True, timeout=120)
 	theirs = subprocess.run(
 		["tshark", "-r", str(tmp_path / "own.pcap"), "-T", "fields",
-		 "-e", "coap.opt.length"],
+		 "-e", "coap.opt.length", "-e", "coap.opt.length_ext"],
 		check=True, capture_output=True, text=True, timeout=120)
 
-	shown  = [[len(bytes.fromhex(item)) - 1 for item in line.split(",")]
+	# An extended option (26.1262) carries one or two bytes after its
+	# header byte for the delta and the length each: 13 says one follows,
+	# 14 two. Ours shows the whole item, so the header is taken off; theirs
+	# gives the length nibble and the extension byte separately, so the
+	# length is put back together from them as RFC 7252 3.1 spells it.
+	def header(item: bytes) -> int:
+		return 1 + sum({13: 1, 14: 2}.get(nibble, 0)
+		               for nibble in (item[0] >> 4, item[0] & 0x0F))
+
+	def length(nibbles: str, extended: str) -> list[int]:
+		ext = [int(one) for one in extended.split(",") if one]
+		found = []
+		for nibble in (int(one) for one in nibbles.split(",")):
+			found.append(nibble if nibble < 13
+			             else ext.pop(0) + (13 if nibble == 13 else 269))
+		return found
+
+	shown  = [[len(bytes.fromhex(item)) - header(bytes.fromhex(item))
+	           for item in line.split(",")]
 	          if line else [] for line in ours.stdout.split("\n")[:-1]]
-	lengths = [[int(one) for one in line.split(",")] if line else []
+	lengths = [length(*(line.split("\t") + [""])[:2]) if line.strip() else []
 	           for line in theirs.stdout.split("\n")[:-1]]
-	assert shown == lengths == [[4], [1], [1], [4, 3], [], []]
+	assert shown == lengths == [[4], [1], [1], [16], [1], [4, 3], [], []]

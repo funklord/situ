@@ -686,18 +686,27 @@ def _the_walker_takes_it(schema: Path, python: str,
 	A struct's own arguments are the values its builder was handed, in
 	declaration order, which is the order its ARG parts are in."""
 	parsed = load_schema(schema)
-	blob   = pack(parsed, resolve(parsed, solve(parsed)), metadata=True)[0]
+	blob, coverage = pack(parsed, resolve(parsed, solve(parsed)),
+	                      metadata=True)
 	image  = load(blob)
 	names  = image.struct_names
 	for line, (_, given) in zip(python.splitlines(), cases, strict=True):
 		label, made = line.rsplit(" ", 1)
 		if made == "refused":
 			continue
-		shape  = names.index(label.split(".")[0])
+		owner  = label.split(".")[0]
+		shape  = names.index(owner)
 		handed = [value for part, value in given
 		          if part.role == ARG and isinstance(value, int)]
 		if not handed:
-			assert python_verdict(blob, bytes.fromhex(made), shape) == "0", \
+			said = python_verdict(blob, bytes.fromhex(made), shape)
+			# The one answer besides valid: a struct holding a member the
+			# image declined to describe -- CoAP's options, whose tag parts
+			# are extended from bytes after the tag (26.1262) -- is one
+			# the walker cannot say of, and says so.
+			declined = any(path.startswith(f"{owner}.")
+			               for path in coverage.unencodable)
+			assert said == "0" or (said == "cannot-say" and declined), \
 				(label, made)
 			continue
 		view = acquire(image, bytes.fromhex(made), shape, handed)

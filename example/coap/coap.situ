@@ -51,17 +51,20 @@ struct coap {
 		tag_decode   = {
 			delta  = tag >> 4,
 			length = tag & 0x0F,
-			// Zero while BOTH nibbles are below 13, which is the range
-			// this description can read. 13 means one extension byte
-			// follows and 14 means two, biased by 13 and 269 (RFC 7252
-			// 3.1) -- not yet expressible, so each is refused rather
-			// than guessed at. 15 in both nibbles is the payload marker
-			// 0xFF, which is `end` below rather than an item, so it
-			// never reaches this. Integer division because the
-			// expression language has comparisons in constraints only
-			// (section 10): `n / 13` is 0 below 13 and 1 above it for
-			// every value a nibble can hold.
-			escape = ((tag >> 4) / 13) + ((tag & 0x0F) / 13),
+			// Zero unless a nibble is 15, which RFC 7252 3.1 makes a
+			// message format error in either place -- the payload marker
+			// 0xFF is `end` below rather than an item, so it never reaches
+			// this. Integer division because the expression language has
+			// comparisons in constraints only (section 10): `n / 15` is 1
+			// for 15 and 0 below it.
+			escape = ((tag >> 4) / 15) + ((tag & 0x0F) / 15),
+		},
+		// 13 and 14 in either nibble say the value is in bytes after the
+		// tag: one byte biased by 13, or two biased by 269 -- the delta's
+		// extension first, then the length's (RFC 7252 3.1; 26.1262).
+		tag_extend   = {
+			delta  = switch (delta)  { case 13: u8 + 13, case 14: u16 + 269 },
+			length = switch (length) { case 13: u8 + 13, case 14: u16 + 269 },
 		},
 		tag_running  = { number = previous + delta },
 		tag_identity = number,

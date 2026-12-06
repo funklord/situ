@@ -50,6 +50,26 @@ coap content_payload 62 45 7D 34 12 34 C1 00 FF 32 32 2E 35
 	code         = 0x45
 	message_id   = 0x7D34
 
+# A Uri-Host longer than twelve bytes, whose length is in the byte after
+# the tag: a length nibble of 13 says one byte follows, biased by 13
+# (RFC 7252 3.1; 26.1262).
+#   3D        option delta 3 (Uri-Host), length 13 + the next byte
+#   03        3 + 13 = 16
+#   ...       "coap.example.org"
+coap long_host 42 01 7D 34 12 34 3D 03 63 6F 61 70 2E 65 78 61 6D 70 6C 65 2E 6F 72 67
+	version      = 1
+	token_length = 2
+	message_id   = 0x7D34
+
+# Size1, option 60: a delta of 13 + 47 in the byte after the tag.
+#   D1        option delta 13 + the next byte, length 1
+#   2F        47 + 13 = 60
+#   10        the value, 16
+coap size1 42 01 7D 34 12 34 D1 2F 10
+	version      = 1
+	token_length = 2
+	message_id   = 0x7D34
+
 # Two options, which is the vector the running total exists for: delta 11
 # then delta 4, so the numbers are 11 and 15 and only the first is a byte
 # anybody can point at.

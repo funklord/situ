@@ -2429,6 +2429,15 @@ def tlv_reach_bits(view: View, index: int) -> int:
 	stopping anywhere but the end tag reaches the frame's end, as the four
 	backends' `_len` does."""
 	start = view.at + offset_bits(view, index) // BITS_PER_BYTE
+	grammar = view.image.tlvs.get(index)
+	if grammar is None or grammar[0] == NONE \
+			or not view.image.tlv_rules.get(index):
+		# A region the image could not describe -- one whose tag parts are
+		# extended from bytes after the tag (26.1262) -- has no reach this
+		# walk can measure, so what follows it cannot be placed: a
+		# question it cannot answer, not bytes it refuses.
+		raise Unplaceable(f"placement {index}: the image cannot walk this "
+		                  "tlv region")
 	ended: list[int] = []
 	_tlv_walk(view, index, ended=ended)
 	if start > view.limit:

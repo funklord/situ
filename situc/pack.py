@@ -1911,6 +1911,14 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		grammar = placement.tlv_grammar
 		if grammar is None:
 			continue
+		# A part read from bytes after the tag (`tag_extend`, 26.1262) is
+		# no function of the tag, which every program here is compiled
+		# over: such a region is declined, and both walkers cannot say.
+		if grammar.extend:
+			coverage.unencodable[placement.path] = (
+				"a tag part is extended from bytes after the tag, which "
+				"this image does not carry")
+			continue
 		# The identity first, for every form: the part the region names,
 		# or the raw tag. A running part -- CoAP's `number = previous +
 		# delta` -- needs the item before it and gets no program; the

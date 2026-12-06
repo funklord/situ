@@ -1371,6 +1371,8 @@ tlv_arg       = "tag_decode" "=" tag_decode
                                        * scope: `previous` and the
                                        * decoded parts *)
               | "tag_identity" "=" ident    (* decision 0023 *)
+              | "tag_extend" "=" tag_extend (* parts read on from after
+                                       * the tag, 26.1262 *)
               | "value_size" "=" value_size
               | "known"      "=" known_tags
               | "end"        "=" digits   (* the raw tag that ends the
@@ -1378,6 +1380,10 @@ tlv_arg       = "tag_decode" "=" tag_decode
               | attr ;
 tag_decode    = "{" tag_part { "," tag_part } [ "," ] "}" ;
 tag_part      = ident "=" expr ;      (* over `tag`, the raw tag, alone *)
+tag_extend    = "{" extension { "," extension } [ "," ] "}" ;
+extension     = ident "=" "switch" "(" ident ")" "{" extension_case
+                { "," extension_case } [ "," ] "}" ;
+extension_case = "case" digits ":" ident [ "+" digits ] ;
 value_size    = "switch" "(" ident ")" "{" value_case { "," value_case }
                 [ "," ] "}" ;
 value_case    = ( "case" digits | "default" ) ":" value_rule ;
@@ -10187,6 +10193,50 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1262 A tag part may be read on from the bytes after the tag
+
+CoAP's option header is one byte, a delta and a length nibble, and a
+nibble of 13 or 14 says the real value is in one or two bytes after it,
+biased by 13 or 269 -- the delta's extension first, then the length's
+(RFC 7252 section 3.1). `example/coap` refused both, so no option of 13
+bytes or more was readable, nor one whose number jumps by 13 or more: a
+long Uri-Host or Uri-Path, Size1, Proxy-Uri.
+
+`tag_extend` states it, in `value_size`'s dispatch shape:
+
+    tag_extend = {
+        delta  = switch (delta)  { case 13: u8 + 13, case 14: u16 + 269 },
+        length = switch (length) { case 13: u8 + 13, case 14: u16 + 269 },
+    },
+
+Each extension extends a decoded part, once, from a whole-byte unsigned
+scalar read in the region's order, in declaration order, each from where
+the last left off; the bytes are the item's header, and the value starts
+after them. Carried values (CoAP's option number) sum the extended
+parts. `escape` now catches a nibble of 15 alone, which the RFC makes a
+format error; `long_host` (a 16-byte Uri-Host) and `size1` (option 60)
+are the vectors.
+
+The four backends read it alike. C and C++ extend the parts they already
+store on the item; Rust and Python, which compute a part from the tag
+wherever it is used, take the parts as locals first where a region
+extends any -- a region without one generates exactly what it did. The
+dissector reads it, and tshark's own CoAP dissector agrees on every
+vector's option lengths, rebuilt from its nibble and extension fields.
+`situc wire` states each extension, and `--check` calls the escape
+change breaking, which it is: an old reader refuses what a new sender
+writes.
+
+Two halves are not done, each said where it is refused. The packed
+image carries no extension -- its programs are compiled over the tag,
+and an extended part is no function of the tag -- so the packer declines
+such a region and both walkers cannot say of it or of anything after it
+(the Python walker reported an empty payload until a run it cannot place
+became no line at all). And the item writer of 26.1255 does not write an
+extension, so such a region gets no writer; CoAP's builder still takes
+the options as bytes. Both are the next steps if the walkers are to
+witness CoAP again.
+
 ### 26.1261 A `tlv` region may say which tag ends it
 
 CoAP closes its options with `0xFF`, the payload marker, after which the
@@ -10217,8 +10267,7 @@ region as encoded bytes wherever it sits: the caller's bytes end with
 the tag where something follows, and options followed by a payload with
 no marker are refused, the payload being read as options.
 
-Not yet: the extended option header (nibbles 13 and 14), the other half
-of CoAP's gap, which is next.
+The extended option header, the other half of CoAP's gap, is 26.1262.
 
 ### 26.1260 Nothing may follow a `tlv` region that reaches the frame's end
 

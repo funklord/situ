@@ -218,8 +218,9 @@ def test_a_coap_message_is_built_around_its_options(tmp_path: Path) -> None:
 	are present being the caller's choice: so no CoAP message could be
 	built at all. The caller hands the region encoded, the header is
 	written around it, and the closing validation walks each option as
-	the reader does -- an extended delta (13), which this schema cannot
-	read, is refused."""
+	the reader does -- a delta nibble of 15, which RFC 7252 makes a format
+	error, is refused. (A delta of 13 was the refused case until the
+	schema learned its extension byte, 26.1262.)"""
 	schema = ROOT / "example" / "coap" / "coap.situ"
 	coap = _units(schema)["coap."]
 	observe = bytes.fromhex("6100")		# option 6, one byte, zero
@@ -227,7 +228,7 @@ def test_a_coap_message_is_built_around_its_options(tmp_path: Path) -> None:
 	               options=observe, payload=b""),
 	         _case(coap, version=1, code=1, message_id=0x1234,
 	               token=b"\xab",
-	               options=bytes.fromhex("d00500"), payload=b""),
+	               options=bytes.fromhex("f000"), payload=b""),
 	         # A payload after the marker the caller's options end with,
 	         # and the same payload with no marker -- read as options, and
 	         # refused (26.1261).

@@ -138,6 +138,9 @@ class TlvGrammar:
 	#: Which decoded part a `known` key matches, or None for the raw tag
 	#: (decision 0023).
 	identity: str | None			= None
+	#: `tag_extend`: per extended part, in order, `(label, bytes, bias)` for
+	#: each value whose real value is read after the tag (26.1262).
+	extend: tuple[tuple[str, tuple[tuple[int, int, int], ...]], ...] = ()
 	#: `end = 0xFF`: the raw tag that ends the region where an item would
 	#: start, and is the region's own last bytes (26.1261). None where the
 	#: region reaches the end of its frame.
@@ -4367,6 +4370,12 @@ def _tlv_grammar(member: ast.Tlv) -> TlvGrammar:
 		length_type = length.name if isinstance(length, ast.NameRef) else None,
 		identity    = member.identity_part(),
 		end         = member.end_tag(),
+		extend      = tuple(
+			(one.part, tuple((case.label,
+			                  (lookup(case.type_name).bits  # type: ignore[union-attr]
+			                   // BITS_PER_BYTE),
+			                  case.bias) for case in one.cases))
+			for one in member.tag_extend),
 	)
 
 

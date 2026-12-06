@@ -563,6 +563,7 @@ class Parser:
 		# and collected when the region node is built.
 		self._tag_decode: tuple[ast.TagPart, ...] = ()
 		self._tag_running: tuple[ast.TagPart, ...] = ()
+		self._tag_extend: tuple[ast.TagExtension, ...] = ()
 		self._value_size: ast.ValueSize | None    = None
 		self._known: tuple[ast.KnownTag, ...]     = ()
 		# A `register_block` lowers to several declarations; the rest are
@@ -2429,6 +2430,7 @@ class Parser:
 
 		self._tag_decode  = ()
 		self._tag_running = ()
+		self._tag_extend  = ()
 		self._value_size  = None
 		self._known       = ()
 		args: list[ast.Attr] = []
@@ -2456,6 +2458,7 @@ class Parser:
 			                   if case.label is not None) if sizes else (),
 			tag_decode = self._tag_decode,
 			tag_running = self._tag_running,
+			tag_extend = self._tag_extend,
 			value_size = sizes,
 			known      = self._known,
 			identity   = self._tlv_identity(args),
@@ -2510,6 +2513,11 @@ class Parser:
 			return ast.Attr(self.span_from(name), name.text, None,
 			                raw=self._verbatim(start))
 
+		if name.text == "tag_extend":
+			self._tag_extend = self.parse_tag_extend()
+			return ast.Attr(self.span_from(name), name.text, None,
+			                raw=self._verbatim(start))
+
 		if name.text == "value_size":
 			self._value_size = self.parse_value_size()
 			return ast.Attr(self.span_from(name), name.text, None,
@@ -2558,6 +2566,63 @@ class Parser:
 
 		self.expect_symbol("}", f"to close the {what}")
 		return tuple(parts)
+
+	def parse_tag_extend(self) -> tuple[ast.TagExtension, ...]:
+		"""`{ delta = switch (delta) { case 13: u8 + 13, case 14: u16 + 269 } }`
+
+		The `value_size` shape on purpose, a dispatch over a decoded part:
+		each arm names the scalar read after the tag and what is added to
+		it (26.1262)."""
+		self.expect_symbol("{", "to open the tag extensions")
+		found: list[ast.TagExtension] = []
+		while not self.current.is_symbol("}"):
+			part = self.expect_ident("the tag part an extension extends")
+			self.expect_symbol("=", "after the extended part")
+			start = self.expect_keyword("switch", "to open the extension")
+			self.expect_symbol("(", "before the part an extension selects on")
+			selector = self.expect_ident("the part the extension selects on")
+			self.expect_symbol(")", "after the selected part")
+			if selector.text != part.text:
+				raise error(
+					f"`{part.text}` is extended by a switch over `{selector.text}`",
+					selector.span,
+					label = "expected the extended part itself",
+					notes = ["an extension says where the part's own value is "
+					         "when the tag holds one of the values named"],
+				)
+			self.expect_symbol("{", "to open the extension's arms")
+			cases: list[ast.ExtensionCase] = []
+			while not self.current.is_symbol("}"):
+				arm = self.expect_keyword("case", "to open an extension arm")
+				label = self.current
+				if label.kind is not TokenKind.INT:
+					raise error(
+						f"expected a part value, found {label.describe()}",
+						label.span, label = "expected an integer literal here")
+				self.advance()
+				self.expect_symbol(":", "after the part value")
+				type_name = self.expect_ident("the scalar read after the tag")
+				bias = 0
+				if self.accept_symbol("+") is not None:
+					held = self.current
+					if held.kind is not TokenKind.INT:
+						raise error(
+							f"expected a bias, found {held.describe()}",
+							held.span, label = "expected an integer literal")
+					self.advance()
+					bias = held.value
+				cases.append(ast.ExtensionCase(self.span_from(arm),
+				                               label.value, type_name.text,
+				                               bias))
+				if self.accept_symbol(",") is None:
+					break
+			self.expect_symbol("}", "to close the extension's arms")
+			found.append(ast.TagExtension(self.span_from(start), part.text,
+			                              tuple(cases)))
+			if self.accept_symbol(",") is None:
+				break
+		self.expect_symbol("}", "to close the tag extensions")
+		return tuple(found)
 
 	def parse_value_size(self) -> ast.ValueSize:
 		"""`switch (wire) { case 0: self_delimiting, ..., default: error }`"""

@@ -392,11 +392,19 @@ tlv_arg		= "tag_decode" "=" tag_decode
 			 * differs is the scope, which is `previous` and the
 			 * decoded parts rather than the raw tag *)
 	| "tag_identity" "=" ident
+	| "tag_extend" "=" tag_extend	(* parts read on from after the
+			 * tag, 26.1262 *)
 	| "value_size" "=" value_size
 	| "known"      "=" known_tags
+	| "end"        "=" digits	(* the raw tag that ends the
+			 * region, 26.1261 *)
 	| attr ;
 tag_decode	= "{" tag_part { "," tag_part } [ "," ] "}" ;
 tag_part	= ident "=" expr ;
+tag_extend	= "{" extension { "," extension } [ "," ] "}" ;
+extension	= ident "=" "switch" "(" ident ")" "{" extension_case
+		  { "," extension_case } [ "," ] "}" ;
+extension_case	= "case" digits ":" ident [ "+" digits ] ;
 value_size	= "switch" "(" ident ")" "{" value_case { "," value_case }
 		  [ "," ] "}" ;
 value_case	= ( "case" digits | "default" ) ":" value_rule ;

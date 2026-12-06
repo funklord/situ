@@ -290,6 +290,13 @@ def _reader(endian: ast.Endian | None) -> str:
 	return "read_le" if endian is ast.Endian.LITTLE else "read_be"
 
 
+def _part_value(grammar: TlvGrammar, part: TagPart) -> str:
+	"""A decoded part where an item is read: its local where the region
+	extends any part (`_tlv_extensions`), its expression over the tag
+	otherwise, as every region read before 26.1262 had it."""
+	return f"part_{part.name}" if grammar.extend else f"({part.source})"
+
+
 def _writer(endian: ast.Endian | None) -> str:
 	if endian is ast.Endian.NATIVE:
 		return "write_ne"
@@ -1569,17 +1576,49 @@ class Emitter:
 		other three: a sum over a region's worth of deltas is where a
 		32-bit accumulator would wrap.
 		"""
-		leaves = {one.name: f"({one.source})" for one in grammar.tag_decode}
+		leaves = {one.name: _part_value(grammar, one)
+		          for one in grammar.tag_decode}
 		leaves["previous"] = f"{_ident(part.name)}_in"
 		return "situ_rt::nonneg(" + self._over_fields(
 			struct, part.source, "self", cast="i64", bounded=True,
 			extra=leaves) + ")"
 
+	def _tlv_extensions(self, grammar: TlvGrammar,
+			placement: Placement) -> list[str]:
+		"""The parts as locals, those `tag_extend` names read on from after
+		the tag; `ext` is how many bytes that took (C's copy, 26.1262).
+		Nothing where a region has no extension, whose parts stay
+		expressions over the tag."""
+		if not grammar.extend:
+			return []
+		extended = {part for part, _ in grammar.extend}
+		lines = [f"\t\tlet {'mut ' if part.name in extended else ''}"
+		         f"part_{part.name} = ({part.source}) as u32;"
+		         for part in grammar.tag_decode]
+		lines.append("\t\tlet mut ext = 0usize;")
+		reader = _reader(placement.endian)
+		for part, cases in grammar.extend:
+			for index, (label, wide, bias) in enumerate(cases):
+				lines += [
+					f"\t\t{'if' if index == 0 else '} else if'} part_{part} == {label} {{",
+					f"\t\t\tif situ_rt::remaining(self.bytes.len(), at + used + ext)"
+					f" < {wide} {{",
+					"\t\t\t\treturn Err(Error::Bounds);",
+					"\t\t\t}",
+					f"\t\t\tpart_{part} = situ_rt::{reader}(self.bytes,"
+					f" at + used + ext, {wide}) as u32 + {bias};",
+					f"\t\t\text += {wide};",
+				]
+			if cases:
+				lines.append("\t\t}")
+		return lines
+
 	def _tlv_read(self, struct: ResolvedStruct, placement: Placement,
 			grammar: TlvGrammar, item: str, name: str) -> list[str]:
 		"""Read the item at `at`: its tag, its parts, and where its value ends."""
 		tag_varint = self._tlv_tag_varint(placement)
-		decoded = [f"\t\t\t{_ident(part.name)}: ({part.source}) as u32,"
+		decoded = [f"\t\t\t{_ident(part.name)}: {_part_value(grammar, part)}"
+		           f"{'' if grammar.extend else ' as u32'},"
 		           for part in grammar.tag_decode]
 		carried = "".join(f", {_ident(part.name)}_in: u32"
 		                  for part in grammar.tag_running)
@@ -1610,8 +1649,9 @@ class Emitter:
 			*([f"\t\tif tag == {grammar.end} {{",
 			   "\t\t\treturn Err(Error::Bounds);",
 			   "\t\t}"] if grammar.end is not None else []),
+			*self._tlv_extensions(grammar, placement),
 			"\t\tlet start = at;",
-			f"\t\t{binding} = at + used;",
+			f"\t\t{binding} = at + used{' + ext' if grammar.extend else ''};",
 			"\t\tlet size;",
 			"",
 		]
@@ -1659,8 +1699,8 @@ class Emitter:
 
 		selector = next((part for part in grammar.tag_decode
 		                 if part.name == grammar.selector), None)
-		chosen = selector.source if selector else "tag"
-		lines  = [f"\t\tmatch ({chosen}) as u32 {{"]
+		chosen = _part_value(grammar, selector) if selector else "(tag)"
+		lines  = [f"\t\tmatch {chosen} as u32 {{"]
 		for rule in grammar.rules:
 			if rule.label is None:
 				continue
@@ -1697,7 +1737,7 @@ class Emitter:
 			assert rule.source is not None
 			rendered = self._over_fields(
 				struct, rule.source, "self", cast="i64", bounded=True,
-				extra = {part.name: f"({part.source})"
+				extra = {part.name: _part_value(grammar, part)
 				         for part in grammar.tag_decode})
 			return [f"\t\t\t\tsize = situ_rt::nonneg({rendered}) as usize;"]
 		if rule.kind == "error":
