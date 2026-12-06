@@ -179,7 +179,11 @@ def _decodes(basename: str, enums: set[str], struct: ResolvedStruct,
 		return []
 	if placement.size_max_bits != placement.size_bits:
 		return []
-	if placement.array_count is not None or placement.type_name in enums:
+	# An enum-typed field is asked through its `_bits` getter, as the
+	# occupies check asks it (26.1286): C has checked one's encoding all
+	# along.
+	enum = placement.type_name in enums
+	if placement.array_count is not None:
 		return []
 	if placement.offset_bits % BITS_PER_BYTE or placement.size_bits % BITS_PER_BYTE:
 		return []
@@ -208,8 +212,9 @@ def _decodes(basename: str, enums: set[str], struct: ResolvedStruct,
 	pattern  = bytes(PROBE_BYTES[:width])
 	expected = int.from_bytes(pattern, order,  # type: ignore[arg-type]
 	                          signed=placement.scalar.signed)
-	label = placement.path
-	name  = c_name(placement.path)
+	label  = placement.path
+	name   = c_name(placement.path)
+	getter = _ident(f"{placement.name}_bits" if enum else placement.name)
 	return [
 		"\t#[test]",
 		f"\tfn {name}_decodes_a_known_encoding() {{",
@@ -224,7 +229,7 @@ def _decodes(basename: str, enums: set[str], struct: ResolvedStruct,
 		f"\t\tlet view = crate::{basename}::{_pascal(struct.name)}"
 		"::new(&raw)",
 		f'\t\t\t.expect("{label}: the buffer must take a view");',
-		f"\t\tassert_eq!(i128::from(view.{_ident(placement.name)}()),"
+		f"\t\tassert_eq!(i128::from(view.{getter}()),"
 		f" {expected},",
 		f'\t\t\t"{label} does not decode its own bytes");',
 		"\t}",
@@ -245,25 +250,16 @@ def _occupies(basename: str, enums: set[str], struct: ResolvedStruct,
 		return []
 	if placement.array_count is not None or placement.radix is not None:
 		return []
-	# **An enum-typed field cannot be asked this, and the second attempt is
-	# why.** Rust's getter answers `Option<T>`, so
-	# `i128::from(view.r#type())` does not compile -- rustc said so for
-	# `header.type` at once. The generated enum derives `PartialEq`, so
-	# comparing the two `Option`s directly looked like the better answer
-	# than declining the field; it compiled, and the check then FAILED with
-	# "byte 1 is claimed and does not reach it".
-	#
-	# Because `Option` is lossy exactly where this check looks. A zeroed
-	# `header.type` names no variant and reads `None`; flipping the byte to
-	# 0xFF names no variant either and reads `None` as well. Two different
-	# bytes, one observation, and a check about which bytes REACH a value
-	# cannot be built on an observation that collapses them.
-	#
-	# So the first instinct was right and the reason is better than the
-	# instinct: not "the type is awkward" but "the getter does not
-	# distinguish the inputs this check varies".
-	if placement.type_name in enums:
-		return []
+	# An enum-typed field is asked through its `_bits` getter. The
+	# typed getter answers `Option<T>`, which is lossy exactly where this
+	# check looks: a zeroed `header.type` names no variant and reads
+	# `None`, and so does the byte flipped to 0xFF -- two inputs, one
+	# observation -- so comparing `Option`s failed the check, and the
+	# field was declined (8727edb7). `_bits` returns the backing bytes
+	# whatever they spell (c1729937, two months before the decline), and
+	# C, C++ and Python read the raw value too: 38 corpus fields went
+	# unchecked in Rust alone (26.1286).
+	enum   = placement.type_name in enums
 	if not struct.layout.is_byte_sized or struct.layout.size_bytes == 0:
 		return []
 
@@ -275,7 +271,7 @@ def _occupies(basename: str, enums: set[str], struct: ResolvedStruct,
 
 	label  = placement.path
 	name   = c_name(placement.path)
-	getter = _ident(placement.name)
+	getter = _ident(f"{placement.name}_bits" if enum else placement.name)
 	kind   = _pascal(struct.name)
 	return [
 		"\t#[test]",

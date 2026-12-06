@@ -10215,6 +10215,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1286 An enum field's encoding is checked in every language
+
+26.1285's lens -- a check one language omits fails nothing in the
+others -- run over the corpus's message checks, C's names against each
+language's. Most differences are declines each backend states (Rust's
+nested start, the framing reader), but two were not stated anywhere:
+
+- C++, Rust and Python skipped "a field decodes a known encoding" for
+  every enum-typed field, 169 across the corpus, with no reason given.
+  C checks one: an enum field read in the wrong byte order is the same
+  fault as an integer's. C++'s cast and Python's `IntEnum` take the
+  number as they are; Rust reads the field's `_bits` getter.
+- Rust also skipped "a field occupies its claimed bytes" for an enum
+  field, 38 more, with a reason: its typed getter answers `Option`,
+  which reads a zero byte and 0xFF alike as `None`. True, and the
+  `_bits` getter that sees both was two months older than the decline.
+  The check reads `_bits` now.
+
+The corpus suites pass in all three (290 runs). The new test breaks an
+enum field's byte order in each language's accessor and requires the
+decode check to fail; against the old generators it fails for want of
+the check.
+
 ### 26.1285 Every language checks a register what C checks it for
 
 Run over openmlx4's `crspace.situ`, the one hand-written register map a

@@ -1181,7 +1181,9 @@ def _decodes(basename: str, enums: set[str], struct: ResolvedStruct,
 		return []
 	if placement.size_max_bits != placement.size_bits:
 		return []
-	if placement.array_count is not None or placement.type_name in enums:
+	# An enum-typed field is asked too: its getter's `IntEnum` equals
+	# the number, and C has checked one's encoding all along (26.1286).
+	if placement.array_count is not None:
 		return []
 	if placement.offset_bits % BITS_PER_BYTE or placement.size_bits % BITS_PER_BYTE:
 		return []
