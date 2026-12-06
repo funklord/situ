@@ -10216,6 +10216,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1290 A command register's go bit is not a flag
+
+26.1284's `split-flags-from-settings` counted a trigger as a flag, and
+on openmlx4's CR space told `flash_cmd.busy` and `hcr_ctrl.go` to move
+into registers of their own. Both are `[rw, on_write = trigger]`: the
+go bit of a command register, written in one word with its parameters
+-- openmlx4's own sequence is `write flash_cmd [busy = 1, cmd = 0x06]`
+-- and moving it out would cost the one transaction that issues the
+command. `example/register`'s `start [wo, on_write = trigger]` is the
+same. Found reading what the rule says of the one hand-written register
+map a consumer keeps, which 26.1284 had not run it on.
+
+The rule now asks only of flags, `w1c`, `w1s`, `w0c` and `w0s` with no
+trigger, which a driver clears or sets on their own and the
+status-and-control split separates. openmlx4's map gets no suggestion;
+`example/register` keeps `error` and the interrupt mask's flags.
+
 ### 26.1289 A byte memory's rows do not reach a word-wide register
 
 26.1288's lens, over every row that fires on a register field: three

@@ -1696,6 +1696,26 @@ def test_flags_beside_settings_in_an_unreadable_register_are_reported() -> None:
 """, "split-flags-from-settings") == []
 
 
+def test_a_command_registers_go_bit_is_not_a_flag() -> None:
+	"""A trigger beside its parameters is how a command is issued in one
+	write -- openmlx4's `flash_cmd.busy` -- so it is not told to move
+	(26.1290); a flag in the same register still is."""
+	body = """register cmd @ 0x0 {
+	width = 32; access_width = 32; no_rmw;
+	bit go   [rw, on_write = trigger];
+	bit run  [wo, on_write = trigger];
+	u8  op   [rw];
+	reserved u22 [preserve];
+}
+"""
+	assert _register_advice(body, "split-flags-from-settings") == []
+	found = _register_advice(body.replace("reserved u22", "bit err [w1c];\n"
+	                                      "\treserved u21"),
+	                         "split-flags-from-settings")
+	assert [item.summary for item in found] == [
+		"move `err` into a register of their own"]
+
+
 def test_a_field_acting_on_a_zero_is_reported() -> None:
 	"""`w0c` and `w0s` are; `w1c` and `w1s` are not."""
 	found = _register_advice(FLAGS_AND_SETTINGS.format(

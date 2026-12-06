@@ -1423,8 +1423,8 @@ _ON_ZEROS = (ast.AccessMode.W0C, ast.AccessMode.W0S)
 
 
 def _find_flags_beside_settings(resolved: ResolvedSchema) -> list[Suggestion]:
-	"""A register that cannot be read freely, holding a field written to
-	act and a field it must keep (26.1284).
+	"""A register that cannot be read freely, holding a flag and a field
+	the flag's clear or set must keep (26.1284, 26.1290).
 
 	A clear, set or trigger writes the whole word, and a field it must
 	keep -- `rw`, `reserved [preserve]` -- keeps its value only if the
@@ -1441,18 +1441,19 @@ def _find_flags_beside_settings(resolved: ResolvedSchema) -> list[Suggestion]:
 		if struct.layout.register is None \
 				or register_action.reads_freely(struct):
 			continue
+		# Flags, not triggers (26.1290). A trigger beside its parameters is
+		# a command register's go bit -- openmlx4's `flash_cmd.busy`, which
+		# its own sequence writes in one word with the command -- and
+		# moving it out would cost the one transaction that issues the
+		# command. A flag is cleared or set on its own.
 		acting = [entry.placement for entry in struct.entries
 		          if entry.placement.kind == "field"
-		          and entry.placement.access_mode is not None
-		          and (entry.placement.access_mode in _ACTIONS
-		               or (entry.placement.on_write is not ast.SideEffect.NONE
-		                   and entry.placement.access_mode.writable))]
+		          and entry.placement.access_mode in _ACTIONS
+		          and entry.placement.on_write is ast.SideEffect.NONE]
 		if not acting:
 			continue
 		first = acting[0]
-		mode  = first.access_mode
-		ones  = mode in (ast.AccessMode.W1C, ast.AccessMode.W1S) \
-			or first.on_write is not ast.SideEffect.NONE
+		ones  = first.access_mode in (ast.AccessMode.W1C, ast.AccessMode.W1S)
 		lost  = register_action.action(struct, first.name, ones).overwritten
 		if not lost:
 			continue
