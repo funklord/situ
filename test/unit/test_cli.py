@@ -387,8 +387,10 @@ def test_gen_checks_skips_a_register_and_a_zero_minimum(
 	text = (tmp_path / "unit_checks.py").read_text(encoding="ascii")
 
 	assert "refuses_a_short_buffer" not in text
-	assert "test_nothing_here_has_a_minimum" in text
-	assert "every struct is a register, or its minimum is zero" in text
+	# A register has checks of its own kind since 26.1276, so the
+	# placeholder is for a schema with neither.
+	assert "test_ctrl_enable_composes_and_decodes" in text
+	assert "test_nothing_here_has_a_minimum" not in text
 
 
 def test_gen_checks_holds_a_field_to_a_known_encoding(
@@ -1039,7 +1041,8 @@ def test_the_preamble_counts_its_own_kinds(tmp_path: Path) -> None:
 	             "--out", str(tmp_path)]) == 0
 	text = (tmp_path / "header_checks.py").read_text(encoding="ascii")
 
-	assert f"**{_COUNT_WORD[DONE]} of the nine kinds" in text
+	assert (f"**{_COUNT_WORD[DONE]} of the "
+	        f"{_COUNT_WORD[len(C_KINDS)].lower()} kinds") in text
 	# With nothing declined there is no divider to split on, so the count
 	# is taken from the bullet list that remains -- and it must still be
 	# one bullet per kind.

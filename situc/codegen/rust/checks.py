@@ -18,10 +18,12 @@ read, and a framing reader's is deferred with it.
 
 from __future__ import annotations
 
+import re
+
 from situc import __version__, ast
 from situc.capability import Axis
-from situc.codegen import (class_run, CHECK_KINDS, PROBE_BYTES,
-                           buffer_size,
+from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
+                           PROBE_BYTES, buffer_size, register_action,
                            digit_pattern,
                            passes_unknown, placed_bytes, refuse_only_arguments,
                            takes_arguments,
@@ -60,6 +62,68 @@ def _acquire(basename: str, struct: ResolvedStruct, extent: int,
 		"::new(&raw)",
 		f'\t\t\t.expect("{label}: a zeroed buffer must take a view");',
 	]
+
+
+def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
+	"""A register's fields compose and decode, and its actions leave the
+	other fields alone on the bus (26.1276), as `--target c` checks them.
+
+	The action runs over memory reading all ones. A register past the
+	check ceiling -- 0x40001004, a microcontroller's -- gets a word of
+	its own and a base its address below it, as on the device a caller
+	passes 0 and the accessor adds the address (26.1275)."""
+	info = struct.layout.register
+	assert info is not None
+	owner = f"crate::{basename}::{_pascal(struct.name)}"
+	wide  = info.access_width // BITS_PER_BYTE
+	block = (info.address or 0) + wide
+	lines: list[str] = []
+	for check in register_action.register_checks(struct):
+		base = c_name(check.field)
+		# One underscore: an escaped field (`end_`) beside the next word
+		# is not snake case, which rustc's lint says.
+		test = re.sub("_+", "_", f"{c_name(struct.name)}_{base}_")
+		if check.kind == "compose":
+			placed = check.mask << check.shift
+			lines += [
+				"\t#[test]",
+				f"\tfn {test}composes_and_decodes() {{",
+				f"\t\t// `{check.path}` placed at its bits, read back, and",
+				"\t\t// cleared without touching another.",
+				f"\t\tlet word = {owner}Word::new(0)"
+				f".{_ident('with_' + base)}({check.mask:#x});",
+				f"\t\tassert_eq!(word.raw(), {placed:#x});",
+				f"\t\tassert_eq!(word.{_ident(base)}(), {check.mask:#x});",
+				f"\t\tlet word = {owner}Word::new({check.full:#x})"
+				f".{_ident('with_' + base)}(0);",
+				f"\t\tassert_eq!(word.raw(), {check.cleared:#x});",
+				"\t}",
+				"",
+			]
+			continue
+		if block <= INSTANCE_CEILING:
+			memory = [f"\t\tlet mut memory = [0u64; {(block + 7) // 8}];",
+			          "\t\tlet base = memory.as_mut_ptr().cast::<u8>();"]
+		else:
+			memory = ["\t\tlet mut memory = [0u64; 1];",
+			          "\t\tlet base = memory.as_mut_ptr().cast::<u8>()"
+			          f".wrapping_sub({info.address:#x});"]
+		lines += [
+			"\t#[test]",
+			f"\tfn {test}{check.verb}_leaves_the_others() {{",
+			f"\t\t// `{check.path}`: the {check.verb} acts on its own bit and",
+			"\t\t// leaves every other field at the value that leaves it alone.",
+			*memory,
+			"\t\t// SAFETY: `memory` lives to the end of the test, and the",
+			"\t\t// register's address from `base` lands in it.",
+			f"\t\tlet register = unsafe {{ {owner}::new(base) }};",
+			f"\t\tregister.write({owner}Word::new({check.full:#x}));",
+			f"\t\tregister.{_ident(check.verb + '_' + base)}();",
+			f"\t\tassert_eq!(register.read().raw(), {check.expected:#x});",
+			"\t}",
+			"",
+		]
+	return lines
 
 
 def _short_buffer(basename: str, struct: ResolvedStruct) -> list[str]:
@@ -706,7 +770,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		if takes_arguments(struct):
 			continue
 		if struct.layout.register is not None:
-			continue		# a bus transaction, with no view to acquire
+			# A bus transaction, with no view to acquire: its own kind.
+			bodies.extend(_register_checks(basename, struct))
+			continue
 		if not struct.layout.is_byte_sized or struct.layout.size_bytes == 0:
 			continue
 		# **The MAXIMUM extent, not the minimum**, which the three

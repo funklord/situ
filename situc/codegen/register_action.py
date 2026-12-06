@@ -25,7 +25,8 @@ from dataclasses import dataclass
 from situc import ast
 from situc.resolve import ResolvedStruct
 
-__all__ = ["Action", "action", "note", "reads_freely", "update"]
+__all__ = ["Action", "RegisterCheck", "action", "note", "reads_freely",
+           "register_checks", "update"]
 
 #: Modes whose write acts on a 1, and on a 0: the value that leaves each
 #: alone is the other one.
@@ -159,3 +160,73 @@ def note(held: Action) -> list[str]:
 		         "write it once."] if not held.read else [
 		        f"It writes 0 to {names}, write-only, which no read returns."]
 	return said
+
+
+@dataclass(frozen=True)
+class RegisterCheck:
+	"""One generated check of a register (26.1276), the same arithmetic for
+	every backend that spells it.
+
+	`compose`: from 0 the field's builder places `mask << shift` and its
+	getter reads `mask` back; from all ones, writing 0 clears exactly
+	those bits. `action`: from a register reading all ones, the clear,
+	set or trigger leaves `expected` on the bus, and `supplied` in a word
+	the caller hands it (Python's)."""
+
+	kind: str
+	field: str
+	path: str
+	verb: str
+	mask: int
+	shift: int
+	full: int
+	cleared: int
+	expected: int
+	supplied: int
+	readable: bool
+	enum: bool
+
+
+#: Register widths a word type exists for, in every backend.
+WORD_BITS = (8, 16, 32, 64)
+
+
+def register_checks(struct: ResolvedStruct,
+		enums: frozenset[str] = frozenset()) -> list[RegisterCheck]:
+	"""The checks `gen-checks` emits for a register, C's set (26.1270)."""
+	info = struct.layout.register
+	if info is None or info.access_width not in WORD_BITS:
+		return []
+	full  = (1 << info.access_width) - 1
+	found = []
+	for entry in struct.entries:
+		placement = entry.placement
+		mode = placement.access_mode
+		if mode is None or placement.kind != "field" \
+				or placement.offset_bits is None \
+				or placement.size_bits is None:
+			continue
+		mask  = (1 << placement.size_bits) - 1
+		shift = placement.offset_bits
+		enum  = placement.type_name in enums
+		if placement.on_write is not ast.SideEffect.NONE and mode.writable:
+			verb, ones = "trigger", True
+		elif mode.writable and not mode.is_assignment:
+			verb = ("clear" if mode in (ast.AccessMode.W1C,
+			                            ast.AccessMode.W0C) else "set")
+			ones = mode in _ACTS_ON_ONE
+		elif mode.readable and mode.writable and mode.is_assignment:
+			found.append(RegisterCheck(
+				"compose", placement.name, placement.path, "", mask, shift,
+				full, full & ~(mask << shift), 0, 0, True, enum))
+			continue
+		else:
+			continue
+		bus  = action(struct, placement.name, ones)
+		word = action(struct, placement.name, ones, supplied=True)
+		found.append(RegisterCheck(
+			"action", placement.name, placement.path, verb, mask, shift,
+			full, 0,
+			((full & bus.keep) | bus.ones) if bus.read else bus.ones,
+			(full & word.keep) | word.ones, mode.readable, enum))
+	return found

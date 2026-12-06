@@ -10214,6 +10214,35 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1276 Register checks in every language
+
+Walking the test-scaffolding aim (section 1: "a fuzz harness and
+golden-vector tests per schema", and `gen-checks` beside them) over the
+register work of 26.1266-26.1271: C's suite checked a register's
+fields and actions, and C++, Rust and Python generated nothing for one
+-- "every struct is a register" -- so a driver written in them, over an
+imported SVD or openmlx4's CR space, had no scaffolding at all.
+
+`register_action.register_checks` describes them once: for a field the
+caller assigns, its builder places `mask << shift` from 0 and its getter
+reads `mask` back, and clearing it from all ones touches nothing else;
+for a clear, set or trigger, from a register reading all ones, the word
+left on the bus -- 26.1270's derivation -- and, for Python, which drives
+no bus, the word its method returns. C++, Rust and Python spell them;
+past the check ceiling the action runs over a word of its own, as
+26.1275's C does. C++ passes values through `decltype` of the getter,
+so an enum-typed field needs no cast of its own. The kind joins
+`CHECK_KINDS`, the tenth, and each backend's preamble counts it.
+
+`test_register_checks_in_every_language` runs each language's suite
+over a register at 0x10 and one at 0x40001004 -- passing as generated,
+and failing where the near register's clear is made to keep nothing.
+`example/register` gets 9 checks in each, the SVD test device 20; C++
+compiles them under `-Werror -Wconversion -Wold-style-cast`, Rust under
+clippy with warnings denied. Two tests pinned the old absence: the
+register-only schema's placeholder and "nine kinds", now the register's
+checks and the count the list gives.
+
 ### 26.1275 A register check runs at a microcontroller's address
 
 C's generated register checks back an action with `uint8_t

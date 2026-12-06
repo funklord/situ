@@ -33,6 +33,7 @@ from situc.codegen import (class_run, CHECK_KINDS, PROBE_BYTES, arguments,
                            no_baseline_stands, required_run,
                            reserved_policy, selected_arms)
 from situc.codegen.c.frame import framed_structs
+from situc.codegen import register_action
 from situc.codegen.python.emit import py_name
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.propagate import Resolved
@@ -68,7 +69,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	framed  = any(line.lstrip().startswith("def test_") for line in framing)
 	lines   = _preamble(basename, len(checked), framed)
 
-	if not checked:
+	registers = [one for struct in resolved.structs.values()
+	             for one in _register_checks(basename, struct, enums)]
+	if not checked and not registers:
 		# A class with no methods is an `IndentationError`, which is how
 		# `example/protobuf` failed before this existed. Said rather than
 		# left empty: a module that imports and defines nothing reads as a
@@ -81,6 +84,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			" minimum is zero\")",
 			"",
 		])
+
+	lines.extend(registers)
 
 	for struct in checked:
 		lines.extend(_short_buffer(basename, struct))
@@ -149,12 +154,12 @@ def _has_a_minimum(struct: ResolvedStruct) -> bool:
 #: derived from `DONE` now, and `test_the_preamble_counts_its_own_kinds`
 #: holds the two together.
 _COUNT_WORD = ("no", "One", "Two", "Three", "Four", "Five",
-               "Six", "Seven", "Eight", "Nine")
+               "Six", "Seven", "Eight", "Nine", "Ten")
 
 #: The kinds this backend emits: the first `DONE` of `C_KINDS`. One number,
 #: so adding a kind moves the sentence, the emitted list and the declined
 #: list together.
-DONE = 9
+DONE = 10
 
 
 def _preamble(basename: str, structs: int,
@@ -227,6 +232,10 @@ def _preamble(basename: str, structs: int,
 		"    and fail the whole one. The loop is bounded by the answer",
 		"    rather than by the reader, a test that hangs being worse than",
 		"    one that fails.",
+		"  - a register field composes and decodes, and a clear, set or",
+		"    trigger leaves the others as the word holds them (26.1276).",
+		"    Over words, since Python drives no bus: the word a caller",
+		"    hands an action is the one it carries.",
 		"",
 		# **The zero case reads differently, and it is the one that now
 		# applies.** "The no `--target c` also emits" is what a count word
@@ -1447,6 +1456,41 @@ def _occupies(basename: str, struct: ResolvedStruct,
 		"			raw[i] ^= 0xFF",
 		"",
 	]
+
+
+def _register_checks(basename: str, struct: ResolvedStruct,
+		enums: set[str]) -> list[str]:
+	"""A register's fields compose and decode, and its actions leave the
+	other fields alone, over words (26.1276): Python drives no bus, so the
+	action is the word method the caller writes."""
+	cls   = f"{basename}.{py_name(struct.name)}"
+	lines: list[str] = []
+	for check in register_action.register_checks(struct, frozenset(enums)):
+		field = py_name(check.field)
+		test  = f"test_{py_name(struct.name)}_{field}"
+		if check.kind == "compose":
+			placed = check.mask << check.shift
+			lines += [
+				f"\tdef {test}_composes_and_decodes(self) -> None:",
+				f'\t\t"""`{check.path}` is placed at its bits, read back,',
+				'\t\tand cleared without touching another."""',
+				f"\t\tword = {cls}.word(0).with_{field}({check.mask:#x})",
+				f"\t\tself.assertEqual(word.raw, {placed:#x})",
+				f"\t\tself.assertEqual(int(word.{field}), {check.mask:#x})",
+				f"\t\tword = {cls}.word({check.full:#x}).with_{field}(0)",
+				f"\t\tself.assertEqual(word.raw, {check.cleared:#x})",
+				"",
+			]
+		else:
+			lines += [
+				f"\tdef {test}_{check.verb}_leaves_the_others(self) -> None:",
+				f'\t\t"""`{check.path}`: the {check.verb} acts on its own bit',
+				'\t\tand leaves every other field as the word holds it."""',
+				f"\t\tword = {cls}.word({check.full:#x}).{check.verb}_{field}()",
+				f"\t\tself.assertEqual(word.raw, {check.supplied:#x})",
+				"",
+			]
+	return lines
 
 
 def _short_buffer(basename: str, struct: ResolvedStruct) -> list[str]:

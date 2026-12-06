@@ -20,7 +20,8 @@ account; what is written here is only what C++ does differently.
 from __future__ import annotations
 
 from situc import __version__, ast
-from situc.codegen import (class_run, CHECK_KINDS, PROBE_BYTES, arguments,
+from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
+                           PROBE_BYTES, arguments, register_action,
                            buffer_size,
                            digit_pattern,
                            passes_unknown, placed_bytes, refuse_only_arguments,
@@ -71,6 +72,72 @@ def _acquire(struct: ResolvedStruct, extent: int, label: str) -> list[str]:
 		*_fail(label, "the bytes take no view"),
 		"\t}",
 	]
+
+
+def _register_checks(struct: ResolvedStruct) -> list[str]:
+	"""A register's fields compose and decode, and its actions leave the
+	other fields alone on the bus (26.1276), as `--target c` checks them.
+	A register past the check ceiling gets a word of its own and a base
+	its address below it, the API's own model (26.1275)."""
+	info = struct.layout.register
+	assert info is not None
+	owner = f"::situ::{class_name(struct)}"
+	wide  = info.access_width // BITS_PER_BYTE
+	block = (info.address or 0) + wide
+	lines: list[str] = []
+	for check in register_action.register_checks(struct):
+		name = bare_name(check.field)
+		test = f"check_{c_name(struct.name)}_{c_name(check.field)}"
+		if check.kind == "compose":
+			placed = check.mask << check.shift
+			value  = (f"static_cast<decltype({owner}::word(0u).{name}())>"
+			          f"({check.mask:#x}u)")
+			zero   = f"static_cast<decltype({owner}::word(0u).{name}())>(0u)"
+			lines += [
+				f"/* `{check.path}` placed at its bits, read back, and cleared",
+				" * without touching another. */",
+				f"static void {test}_composes_and_decodes(void)",
+				"{",
+				f"\tconst auto placed = {owner}::word(0u).with_{name}({value});",
+				f"\tif (placed.raw() != {placed:#x}u",
+				f"\t    || static_cast<unsigned long long>(placed.{name}()) "
+				f"!= {check.mask:#x}ull) {{",
+				*_fail(check.path, "the builder or the getter is off its bits"),
+				"\t}",
+				f"\tconst auto cleared = {owner}::word({check.full:#x}u)"
+				f".with_{name}({zero});",
+				f"\tif (cleared.raw() != {check.cleared:#x}u) {{",
+				*_fail(check.path, "clearing it touched another field"),
+				"\t}",
+				"}",
+				"",
+			]
+			continue
+		if block <= INSTANCE_CEILING:
+			memory = [f"\talignas(8) static std::uint8_t memory[{block}u];",
+			          "\tstd::uint8_t *const base = memory;"]
+		else:
+			memory = [f"\talignas(8) static std::uint8_t memory[{wide}u];",
+			          "\tstd::uint8_t *const base = reinterpret_cast<std::uint8_t *>("
+			          "reinterpret_cast<std::uintptr_t>(memory) - "
+			          f"static_cast<std::uintptr_t>({info.address:#x}u));"]
+		lines += [
+			f"/* `{check.path}`: the {check.verb} acts on its own bit and leaves",
+			" * every other field at the value that leaves it alone. */",
+			f"static void {test}_{check.verb}_leaves_the_others(void)",
+			"{",
+			*memory,
+			f"\tconst {owner} reg(base);",
+			"",
+			f"\treg.write({owner}::word({check.full:#x}u));",
+			f"\treg.{check.verb}_{name}();",
+			f"\tif (reg.read().raw() != {check.expected:#x}u) {{",
+			*_fail(check.path, f"the {check.verb} wrote over another field"),
+			"\t}",
+			"}",
+			"",
+		]
+	return lines
 
 
 def _short_buffer(struct: ResolvedStruct) -> list[str]:
@@ -868,7 +935,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		if takes_arguments(struct):
 			continue
 		if struct.layout.register is not None:
-			continue		# a bus transaction, with no view to acquire
+			# A bus transaction, with no view to acquire: its own kind.
+			take(_register_checks(struct))
+			continue
 		if not struct.layout.is_byte_sized or struct.layout.size_bytes == 0:
 			continue
 		# **The MAXIMUM extent, not the minimum**, which the three
