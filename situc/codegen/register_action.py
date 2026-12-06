@@ -9,8 +9,8 @@ wrote ones that cleared every `w1c` flag beside it.
 
 So each sibling gets the value that leaves it alone. Some have one
 without reading: a write-one-to-act field takes 0, a write-zero-to-act
-field 1, a trigger 0, and a read-only or `rsvd` field ignores what is
-written. An `rw` field and a `reserved [preserve]` run have none -- they
+field 1, a trigger 0, a `reserved [must_be_one]` run ones (26.1278), and
+a read-only or `rsvd` field ignores what is written. An `rw` field and a `reserved [preserve]` run have none -- they
 keep what they hold only if the word carries it back -- so the action
 reads the register first, where reading is free: no `no_rmw` and no field
 whose read does something. Where it is not, the action writes zero there,
@@ -84,9 +84,12 @@ def action(struct: ResolvedStruct, target: str, acts_on_one: bool,
 			continue
 		mode = placement.access_mode
 		if placement.kind == "reserved":
-			if any(attr.name == "preserve" for attr in placement.attrs):
+			policies = {attr.name for attr in placement.attrs}
+			if "preserve" in policies:
 				keep |= bits
 				wanted.append(placement.path)
+			elif "must_be_one" in policies:
+				ones |= bits			# written as the datasheet says (26.1278)
 			continue
 		if mode is None:
 			continue

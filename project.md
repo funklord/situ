@@ -10215,6 +10215,25 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1278 An action writes a must-be-one run as ones
+
+26.1270 wrote each sibling of a clear, set, trigger or update at the
+value that leaves it alone, and a `reserved` run at 0 unless it was
+`[preserve]`. A run declared `[must_be_one]` -- the datasheet's
+"reserved, write as 1" -- was written as zeros by every action in all
+four languages, and Python's `unchanged()` made a read word unsafe the
+same way. The generated checks of 26.1276-26.1277 agreed with it, since
+they derive their expectation from the same `register_action`: four
+backends and their checks agreeing on wrong. Found walking the lens of
+26.1277 (a generated function with no check) over a register's
+reserved runs.
+
+The run's bits now go into the written word's ones. The test pins the
+words by hand from the schema -- `en [rw]`, `err [w1c]`, two must-be-one
+bits, the rest must-be-zero: clearing `err` from all ones writes 0xF,
+updating `en` to 0 writes 0xC -- and runs C's functions and Python's
+words against them; before the fix they gave 0x3 and 0x0.
+
 ### 26.1277 An update is checked to leave a pending flag alone
 
 26.1276 checked each field's compose and each action, in four
