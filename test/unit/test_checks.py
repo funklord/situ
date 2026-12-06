@@ -946,3 +946,25 @@ def test_a_register_validate_holds_each_reserved_run(tmp_path: Path) -> None:
 	assert broken.returncode != 0
 	assert "check_st_validate_holds_the_reserved_bits" \
 		in broken.stdout + broken.stderr
+
+
+def test_a_driving_field_round_trips_in_place(tmp_path: Path) -> None:
+	"""A field that sizes a run is round-tripped like any other (26.1291).
+	It was declined because its setter takes the message (26.36), which
+	26.306 taught this check to pass and the decline never heard of: 18
+	corpus drivers went unchecked in C, and C++ and Python checked them.
+	A setter that writes the byte after its own must fail it."""
+	body = """struct s {
+	u8 tag;
+	u8 n;
+	u8 data[n];
+}
+"""
+	ran = build(tmp_path, body)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	assert "check_s_n_round_trips_in_place" in ran.stdout + ran.stderr
+	broken = build(tmp_path, body,
+	               corrupt=("(situ_base(view))[1u] = (uint8_t)value;",
+	                        "(situ_base(view))[2u] = (uint8_t)value;"))
+	assert broken.returncode != 0
+	assert "check_s_n_round_trips_in_place" in broken.stdout + broken.stderr

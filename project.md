@@ -10216,6 +10216,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1291 C round-trips a field that sizes a run
+
+The corpus census of 26.1286, read the other way: C++ and Python
+round-tripped fields C did not. Most are C's own policy -- it writes no
+boundary value into a field with a constraint -- but one was a decline
+that outlived its reason. A field deciding where later members start
+was skipped because its setter takes the message and the check's call
+did not (26.36, `example/ble`'s `num`); 26.306 taught the same function
+to pass `&msg, view` to any invalidating setter, and the early return
+above it was never removed. 18 corpus drivers went unchecked in C.
+
+Without it, C emits 327 round trips over the corpus where it emitted
+309, and `make test-c` passes them all. The new test round-trips a
+driver and requires a setter writing the byte after its own to fail.
+
 ### 26.1290 A command register's go bit is not a flag
 
 26.1284's `split-flags-from-settings` counted a trigger as a flag, and

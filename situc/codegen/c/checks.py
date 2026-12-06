@@ -1485,14 +1485,12 @@ def _round_trip_check(suite: Suite, resolved: ResolvedSchema,
 	if placement.covered_by or placement.marker is not None:
 		return		# a covered write takes the message; checked separately
 
-	# So does a field that decides where a later member starts: writing it
-	# moves them, so the setter bumps the message generation (12.3) and takes
-	# two more arguments than this writes. No schema in the tree had a driver
-	# whose own struct was checked here until `example/ble` arrived with
-	# `num`, and the suite did not compile (26.36).
-	if any(other.placement.sized_by == local_name(struct, placement)
-	       for other in struct.entries):
-		return
+	# A field that decides where a later member starts is checked too
+	# (26.1291). Writing it moves them, so its setter takes the message and
+	# bumps the generation (12.3); `example/ble`'s `num` did not compile
+	# against the plain call and was declined here (26.36). `taken` below
+	# passes the message since 26.306, and the decline outlived its reason:
+	# 18 corpus drivers went unchecked in C while C++ and Python checked them.
 	if placement.kind != "field" or placement.type_name != scalar.name:
 		return		# enum-typed setters take the enum, not an integer
 
