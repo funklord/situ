@@ -10215,6 +10215,33 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1287 A register's contract with a driver is in the wire signature
+
+The wire signature (19.3) is what a deployed peer relies on, checked so
+that a break is a red diff when the schema is edited. For a register it
+stated the fields' bits and nothing a driver relies on: moving the
+register, turning a `w1c` flag `rw`, dropping a trigger or changing the
+reset value passed `wire --check`. openmlx4 commits `crspace.situ.wire`
+and changed `hcr_out_param_h`/`_l` from `ro` to `rw` the day this was
+found; the contract could not show it.
+
+A register's struct line now carries `register @ADDR width= access_width=`,
+`reset=` and `no_rmw`, and each field's line `access=`, `on_read=` and
+`on_write=`. The facts are interpretation (the bits are where they were
+and a write does something else), and any change to the struct line is
+breaking: a driver built against the old map reaches or expects
+something else.
+
+No version bump. 0041 says new facts on existing lines need none, and a
+bump would have made every committed signature stale in every consumer,
+fuzznet's included, for a change that touches registers only. A struct
+whose old line states no `register` is read as written before the
+facts, and they are dropped from the new side before comparing, so a
+regenerated `example/register` reports "The wire contract is
+unchanged". The test pins the old renderer's output for a register,
+literally, and requires it to compare clean; openmlx4 regenerates
+`crspace.situ.wire` once.
+
 ### 26.1286 An enum field's encoding is checked in every language
 
 26.1285's lens -- a check one language omits fails nothing in the

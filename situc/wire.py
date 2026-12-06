@@ -67,6 +67,15 @@ from situc.timespec import spec_of
 #: name their type, as a struct's own variant's always did. A v3 signature
 #: is read through `_qualified_from_v3`, so a tree regenerating its
 #: contract sees the format notice and no finding the bytes do not make.
+#:
+#: **A register's contract with a driver is facts, not a version**
+#: (26.1287): its address, widths, reset value and `no_rmw` on the struct
+#: line, each field's access mode and side effects on its member line --
+#: new facts on existing lines, which 0041 says need no bump. A bump would
+#: have made every committed signature stale, in every consumer, for a
+#: change that touches registers only. A struct line with no `register`
+#: token beside one with it is a signature from before, read through
+#: `_without_register_facts`, so regenerating shows no finding.
 FORMAT_VERSION = 4
 
 
@@ -318,6 +327,7 @@ def _struct(struct: ResolvedStruct, env: Env) -> list[str]:
 	version = _version_field(struct)
 	if version is not None:
 		head += f" version={version}"
+	head += _register_head(struct)
 
 	lines = [head]
 	lines.extend(f"  {'parameter'.ljust(9)} {'-'.ljust(9)} "
@@ -328,6 +338,47 @@ def _struct(struct: ResolvedStruct, env: Env) -> list[str]:
 	lines.extend(_composites(struct))
 	lines.extend(_coverage(struct))
 	return lines
+
+
+#: The struct-line tokens a register's contract is stated in (26.1287).
+REGISTER_HEAD = ("register", "@", "width=", "access_width=", "reset=",
+                 "no_rmw")
+
+#: The member facts a register field's contract is stated in.
+REGISTER_FACTS = ("access=", "on_read=", "on_write=")
+
+
+def _register_head(struct: ResolvedStruct) -> str:
+	"""Where a driver finds the register and what it holds after reset:
+	what a deployed driver was built against, as a member's offset is
+	what a deployed receiver was."""
+	info = struct.layout.register
+	if info is None:
+		return ""
+	words = ["register"]
+	if info.address is not None:
+		words.append(f"@{info.address:#x}")
+	words += [f"width={info.width}", f"access_width={info.access_width}"]
+	if info.reset is not None:
+		words.append(f"reset={info.reset:#x}")
+	if info.no_rmw:
+		words.append("no_rmw")
+	return " " + " ".join(words)
+
+
+def _register_facts(placement: Placement) -> list[str]:
+	"""A register field's access mode and side effects: what a write and a
+	read of these bits do, which a driver relies on as a receiver relies
+	on their byte order."""
+	mode = placement.access_mode
+	if placement.register is None or mode is None:
+		return []
+	facts = [f"access={mode.value}"]
+	if placement.on_read is not ast.SideEffect.NONE:
+		facts.append(f"on_read={placement.on_read.value}")
+	if placement.on_write is not ast.SideEffect.NONE:
+		facts.append(f"on_write={placement.on_write.value}")
+	return facts
 
 
 def _version_field(struct: ResolvedStruct) -> str | None:
@@ -381,6 +432,7 @@ def _member(placement: Placement, env: Env) -> str:
 	# the child moves.
 	facts = [*(f"args {name}={source.replace(' ', '')}"
 	           for name, source in placement.arguments),
+	         *_register_facts(placement),
 	         *_constraints(placement, env)]
 	return " ".join(parts).rstrip() + (f"  {' '.join(facts)}" if facts else "")
 
@@ -1185,6 +1237,7 @@ def compare(before: str, after: str) -> Verdict:
 	global _ARMS, _ENUM_LINES, _STRUCT_LINES
 	if _format_version(before) < 4 <= _format_version(after):
 		before = _qualified_from_v3(before, after)
+	after = _without_register_facts(before, after)
 	_ARMS = (_enum_arms(before), _enum_arms(after))
 	_ENUM_LINES = (_enum_lines(before), _enum_lines(after))
 	_STRUCT_LINES = (_parse_signature(before), _parse_signature(after))
@@ -1194,6 +1247,43 @@ def compare(before: str, after: str) -> Verdict:
 		_ARMS = ({}, {})
 		_ENUM_LINES = ({}, {})
 		_STRUCT_LINES = ({}, {})
+
+
+def _without_register_facts(before: str, after: str) -> str:
+	"""`after` with the register facts taken out of each struct whose
+	`before` line states none -- a signature from before they were
+	written (26.1287). That side promised nothing about the register, so
+	there is nothing for them to break. A struct `before` does state as a
+	register is compared whole."""
+	stated = {line.split()[1] for line in before.splitlines()
+	          if line.startswith("struct ") and " register" in line}
+	out = []
+	struct = ""
+	for line in after.splitlines():
+		if line.startswith("struct "):
+			struct = line.split()[1]
+			if struct not in stated:
+				line = " ".join(word for word in line.split()
+				                if not any(word == key or word.startswith(key)
+				                           for key in REGISTER_HEAD))
+		elif not line.startswith("  "):
+			struct = ""
+		elif struct and struct not in stated and any(
+				f" {key}" in line for key in REGISTER_FACTS):
+			line = _drop_register_facts(line)
+		out.append(line)
+	return "\n".join(out) + "\n"
+
+
+def _drop_register_facts(line: str) -> str:
+	"""A member line with its register facts taken out, the rest as
+	`_member` lays it out: the facts follow two spaces, one apart."""
+	body, sep, facts = line.rpartition("  ")
+	if not sep:
+		return line
+	kept = [fact for fact in _words(facts)
+	        if not any(fact.startswith(key) for key in REGISTER_FACTS)]
+	return f"{body}  {' '.join(kept)}" if kept else body
 
 
 def _switch_blocks(text: str) -> dict[str, list[str]]:
@@ -1951,11 +2041,12 @@ def _compare_head(name: str, old: str, new: str) -> list[Finding]:
 	member comparison names which one moved. Which member carries the version
 	is not derivable from any of them.
 	"""
+	findings = _compare_register_head(name, old, new)
 	was = next((tok for tok in old.split() if tok.startswith("version=")), None)
 	now = next((tok for tok in new.split() if tok.startswith("version=")), None)
 
 	if was == now:
-		return []
+		return findings
 
 	# Gained or lost is not a break on its own, and saying so would be the
 	# double count this file's headings cannot afford. A `[since]` member with
@@ -1963,15 +2054,41 @@ def _compare_head(name: str, old: str, new: str) -> list[Finding]:
 	# had no optional bytes for it to gate yet, and one that lost it has none
 	# left -- and the members that went are reported as members.
 	if was is None or now is None:
-		return [Finding(
+		return [*findings, Finding(
 			"api", name,
 			f"{was or 'no version field'} -> {now or 'no version field'}; no "
 			"bytes move, and no member's presence depended on it either side")]
 
-	return [Finding(
+	return [*findings, Finding(
 		"breaking", name,
 		f"{was} -> {now}; an old receiver reads the version out of the other "
 		"field and disagrees about which of the optional bytes are there")]
+
+
+def _compare_register_head(name: str, old: str, new: str) -> list[Finding]:
+	"""A register's address, widths, reset and `no_rmw` (26.1287). Each
+	is what a deployed driver was built against: moved, it reaches
+	another register; widened, it moves another amount; a reset value
+	changed is a state it checks for and will not find."""
+	def held(line: str) -> dict[str, str]:
+		found = {}
+		for word in line.split():
+			for key in REGISTER_HEAD:
+				if word == key or word.startswith(key):
+					found[key] = word
+		return found
+	was, now = held(old), held(new)
+	findings = []
+	for key in REGISTER_HEAD:
+		if was.get(key) == now.get(key):
+			continue
+		absent = "no " + key.rstrip("=")
+		findings.append(Finding(
+			"breaking", name,
+			f"{was.get(key, absent)} -> {now.get(key, absent)}; a driver "
+			"built against the old register map reaches or expects "
+			"something else"))
+	return findings
 
 
 def _reordering(struct: str, old: list[str], new: list[str]) -> Finding | None:
@@ -2200,6 +2317,9 @@ INTERPRETATION = (
 	# permitted values: each of them puts a different value in front of the
 	# receiver, or a different number of bytes.
 	"at=", "while=", "self_as=",
+	# What a write and a read of a register field's bits do (26.1287): the
+	# bits are where they were and a driver's write now does something else.
+	"access=", "on_read=", "on_write=",
 )
 
 
