@@ -984,3 +984,32 @@ def test_a_one_byte_struct_refuses_a_short_buffer(tmp_path: Path) -> None:
 	                        "situ_view_at(msg, offset, 0u, out)"))
 	assert broken.returncode != 0
 	assert "check_s_refuses_a_short_buffer" in broken.stdout + broken.stderr
+
+
+def test_an_unbounded_struct_checks_its_fixed_fields(tmp_path: Path) -> None:
+	"""A struct with no worst case was checked only through a synthesised
+	instance (26.1293): one check here, and none in `cbor`'s heads, where
+	no instance can be built. Its least extent is a buffer every message
+	fills, so its fixed fields are asked there, and a getter reading the
+	wrong byte order must fail."""
+	body = """struct s {
+	u16 kind;
+	u8  flags;
+	u8  rest[remaining];
+}
+"""
+	ran = build(tmp_path, body)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	said = ran.stdout + ran.stderr
+	for name in ("check_s_refuses_a_short_buffer",
+	             "check_s_kind_occupies_its_claimed_bytes",
+	             "check_s_kind_round_trips_in_place",
+	             "check_s_kind_decodes_a_known_encoding",
+	             "check_s_places_its_members_in_one_instance"):
+		assert name in said, name
+	broken = build(tmp_path, body,
+	               corrupt=("situ_get_be16(situ_base(view) + 0u)",
+	                        "situ_get_le16(situ_base(view) + 0u)"))
+	assert broken.returncode != 0
+	assert "check_s_kind_decodes_a_known_encoding" \
+		in broken.stdout + broken.stderr

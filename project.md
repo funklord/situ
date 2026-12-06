@@ -10216,6 +10216,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1293 C checks an unbounded struct's fixed fields
+
+A struct with no fixed or bounded extent was checked in C only through
+a synthesised instance (`_instance_checks`), which places its members
+once. Where no instance can be built -- a zero byte is no number in
+`cbor`'s heads -- nothing of it was checked at all: in `cbor` C ran 15
+checks to C++'s 64, and a struct of a `u16`, a `u8` and a run to the
+end got one. C++, Rust and Python ask such a struct's fixed fields over
+its least extent, which every message of it fills.
+
+C does too now (`_prefix_checks`), beside the instance: the short
+buffer below the least extent, and each plain scalar at a fixed offset
+inside it -- the claimed bytes, the round trip and the known encoding,
+under the conditions a fixed struct's are asked. 2336 C checks over the
+corpus where there were 1924, `cbor` 61, and `make test-c` passes them.
+The new test breaks a prefix field's byte order and requires the decode
+check to fail; before, the struct had no such check.
+
 ### 26.1292 C refuses a short buffer for a one-byte struct
 
 The census of 26.1291, by kind: C++, Rust and Python each ran 99
@@ -10228,13 +10246,8 @@ only a struct of no bytes has nothing shorter. 190 checks over the
 corpus where there were 152, and `make test-c` passes them. The new test
 requires a view that takes no bytes to fail.
 
-Open from the same census: a struct with no fixed or bounded extent is
-checked in C through a synthesised instance (`_instance_checks`), and
-where none can be built -- a zero byte is no number in `cbor`'s heads,
-18 structs have no fixed extent for a stream -- C checks none of its
-fields. C++ checks the fields at fixed offsets over the minimum extent
-instead: in `cbor` 64 checks to C's 15. Porting that path is the next
-step for C's suite.
+The same census found a larger gap, closed in 26.1293: a struct with no
+worst case had none of its fields checked in C.
 
 ### 26.1291 C round-trips a field that sizes a run
 

@@ -566,6 +566,7 @@ def _struct_checks(suite: Suite, schema: ast.Schema, resolved: ResolvedSchema,
 	extent = buffer_size(layout)
 	if extent is None:
 		_instance_checks(suite, resolved, struct, prefix)
+		_prefix_checks(suite, resolved, struct, prefix)
 		return
 
 	_view_checks(suite, struct, prefix, extent)
@@ -576,6 +577,47 @@ def _struct_checks(suite: Suite, schema: ast.Schema, resolved: ResolvedSchema,
 	_validate_checks(suite, schema, resolved, struct, prefix, extent)
 	_coverage_checks(suite, schema, resolved, struct, prefix, extent)
 	_gate_checks(suite, struct, prefix, extent)
+
+
+def _prefix_checks(suite: Suite, resolved: ResolvedSchema,
+		struct: ResolvedStruct, prefix: str) -> None:
+	"""What a struct with no worst case holds within its least extent
+	(26.1293).
+
+	Such a struct was checked only through a synthesised instance, and
+	where none can be built -- a zero byte is no number in `cbor`'s
+	heads -- not at all: in `cbor` C ran 15 checks to C++'s 64. The
+	least extent is a buffer every message of the struct fills, so the
+	short buffer below it, and each plain scalar at a fixed offset inside
+	it, are asked as a fixed struct's are, over a view of exactly that
+	many bytes. C++, Rust and Python have asked it this way all along."""
+	least = struct.layout.size_bytes
+	if least == 0:
+		return
+	_view_checks(suite, struct, prefix, least)
+	for entry in struct.entries:
+		placement = entry.placement
+		local     = placement.path[len(struct.name) + 1:]
+		if "." in local or placement.kind != "field":
+			continue
+		if placement.offset_bits is None or placement.scalar is None:
+			continue
+		if not placement.is_fixed_size or placement.size_bits == 0:
+			continue
+		if (placement.varint is not None or placement.radix is not None
+				or placement.since is not None or placement.delimiters
+				or placement.array_count is not None
+				or placement.sized_by is not None or data_sized(placement)
+				or placement.marker is not None
+				or (placement.sealed_by is not None
+				    and not placement.unverified_ok)):
+			continue
+		last = (placement.offset_bits + placement.size_bits - 1) // BITS_PER_BYTE
+		if last >= least:
+			continue
+		_extent_check(suite, struct, entry, prefix, least)
+		_round_trip_check(suite, resolved, struct, entry, prefix, least)
+		_encoding_check(suite, struct, entry, prefix, least)
 
 
 #: What each dynamic member is given when an instance is synthesised. Two, so
