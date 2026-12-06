@@ -991,6 +991,11 @@ class Emitter:
 				continue
 
 			name  = bare_name(local_name(struct, placement))
+			if (mode is ast.AccessMode.RW
+			        and placement.on_write is ast.SideEffect.NONE):
+				lines.extend(self._register_update(struct, placement, name,
+				                                   word))
+				continue
 			if placement.on_write is not ast.SideEffect.NONE:
 				verb, ones, what = ("trigger", True,
 				                    f"has on_write = {placement.on_write.value}:"
@@ -1022,6 +1027,27 @@ class Emitter:
 				"\t}",
 			])
 		return lines
+
+	def _register_update(self, struct: ResolvedStruct, placement: Placement,
+			name: str, word: str) -> list[str]:
+		"""Assign one field, every other left as it is (26.1271)."""
+		held = register_action.update(struct, placement.name)
+		if held is None:
+			return []
+		start = (f"static_cast<{word}>((read().raw() & {held.keep:#x}u)"
+		         f" | {held.ones:#x}u)" if held.read
+		         else f"static_cast<{word}>({held.ones:#x}u)")
+		return [
+			"",
+			f"\t/* Assign {placement.name} and leave every other field as it is:",
+			"\t * `write(read().with_x(v))` would write each pending",
+			"\t * write-one-to-clear flag back, and clear it. */",
+			f"\tvoid update_{name}({self._field_ctype(placement)} value) "
+			"const noexcept",
+			"\t{",
+			f"\t\twrite(word({start}).with_{name}(value));",
+			"\t}",
+		]
 
 	def _register_field(self, entry: Resolved, word: str) -> list[str]:
 		"""A field's getter and composer, if its access mode admits them."""

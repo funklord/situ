@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from situc import ast
 from situc.resolve import ResolvedStruct
 
-__all__ = ["Action", "action", "note", "reads_freely"]
+__all__ = ["Action", "action", "note", "reads_freely", "update"]
 
 #: Modes whose write acts on a 1, and on a 0: the value that leaves each
 #: alone is the other one.
@@ -108,6 +108,31 @@ def action(struct: ResolvedStruct, target: str, acts_on_one: bool,
 		                                          ast.AccessMode.WO_ONCE))
 		return Action(True, keep, ones, lost)
 	return Action(False, 0, ones, tuple(wanted))
+
+
+def update(struct: ResolvedStruct, target: str) -> Action | None:
+	"""The word an assignment to `target` starts from, or None where no
+	word leaves the others alone.
+
+	`write(with_en(read(), 1))` is the obvious spelling and writes back
+	what every `w1c` flag read: each pending one is cleared. The update
+	reads, sets each write-to-act field to the value that leaves it alone,
+	and assigns `target` into that. Where reading is not free -- the
+	field is `RewriteRequired` then, and has no in-place setter -- or a
+	write-only sibling would be written with what a read cannot return,
+	there is none."""
+	held = action(struct, target, False)
+	if held.overwritten:
+		return None
+	return held
+
+
+def unchanged(struct: ResolvedStruct) -> tuple[int, int]:
+	"""(keep, ones): a word as read, made safe to write back. Every
+	write-to-act field at the value that leaves it alone; everything else
+	as it was."""
+	held = action(struct, "", False, supplied=True)
+	return held.keep, held.ones
 
 
 def _mode_of(struct: ResolvedStruct, path: str) -> ast.AccessMode | None:

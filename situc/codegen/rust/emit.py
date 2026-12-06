@@ -5330,6 +5330,22 @@ class Emitter:
 
 		name  = c_name(placement.path.rsplit(".", 1)[-1])
 		mode  = placement.access_mode or ast.AccessMode.RW
+		if (mode is ast.AccessMode.RW
+		        and placement.on_write is ast.SideEffect.NONE):
+			plan = register_action.update(struct, placement.name)
+			if plan is None:
+				return []
+			start = (f"(self.read().raw() & {plan.keep:#x}) | {plan.ones:#x}"
+			         if plan.read else f"{plan.ones:#x}")
+			return [
+				"",
+				f"\t/// Assign {placement.path} and leave every other field as it",
+				"\t/// is: `write(read().with_x(v))` would write each pending",
+				"\t/// write-one-to-clear flag back, and clear it (26.1271).",
+				f"\tpub fn {_ident('update_' + name)}(&self, value: {word}) {{",
+				f"\t\tself.write({owner}Word({start}).{_ident('with_' + name)}(value))",
+				"\t}",
+			]
 		if placement.on_write is not ast.SideEffect.NONE:
 			verb, ones = "trigger", True
 			what = (f"has on_write = {placement.on_write.value}: the write is "

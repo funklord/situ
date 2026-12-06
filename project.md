@@ -4888,6 +4888,10 @@ answers both. Specifically:
   leaves it alone -- 0 for a write-one-to-act field, 1 for a write-zero one,
   and for an `rw` field or a `[preserve]` run what a read returns, read first
   where reading is free (26.1270).
+- An `rw` field in a register that reads freely gets `update_x(value)`, the
+  in-place setter `mutate = InPlaceFixed` promises: read, every write-to-act
+  field at its leave-alone value, assign, write (26.1271). Python, which
+  drives no bus, has `word.unchanged()` for the same word.
 - `wo` fields generate no getter. `ro` fields generate no setter.
 - `busy [ro]` with `volatile` means the generated getter must not be
   cached or reordered; emit through a volatile access and document that the
@@ -10191,6 +10195,32 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1271 An update assigns one field and clears no flag
+
+26.1270 fixed the operations situ generates; the read-modify-write a
+caller spells from them had the same fault. `write(with_en(read(), 0))`
+writes every pending `w1c` flag back as the 1 it read, which clears it
+-- the lost interrupt every driver writer meets once. A field whose
+`mutate` is `InPlaceFixed` was promised an in-place write and given only
+`with_`, so that spelling was the only one there was.
+
+An `rw` field now gets `update_x(value)` in C, C++ and Rust: read, each
+write-to-act field at the value that leaves it alone, assign, write --
+`register_action.update`, the derivation 26.1270 wrote. None where
+reading is not free (`no_rmw`, a field whose read acts: the field is
+`RewriteRequired` there and the header already says to compose the
+word) or where a write-only sibling would be written with what no read
+returns. Python drives no bus and gets `word.unchanged()`, the word as
+read made safe to write back, so `unchanged().with_en(0)` is the same
+word.
+
+From a register reading all ones, `update_en(0)` leaves `fffffff8` in
+all four languages -- worked out by hand: `en` 0, both `w1c` flags 0, the
+`w0c` one 1, the reserved bits kept. Made into a plain read-modify-write
+it leaves `fffffffe`, both flags cleared, and the test fails. The
+STM32F103 import, every `rw` field now with an update, compiles in C
+and C++ under `-Wconversion` and in Rust with no warning of its own.
 
 ### 26.1270 Clearing a flag leaves the rest of the register alone
 

@@ -240,7 +240,37 @@ class RegisterEmitter:
 		lines = self._builder(struct, info, entry)
 		if placement.on_write is ast.SideEffect.TRIGGER:
 			lines.extend(self._trigger(struct, info, entry))
+		elif mode is ast.AccessMode.RW:
+			lines.extend(self._update(struct, info, entry))
 		return lines
+
+	def _update(self, struct: ResolvedStruct, info: ast.RegisterInfo,
+			entry: Resolved) -> list[str]:
+		"""Assign one field and leave the rest of the register alone
+		(26.1271): the read-modify-write a caller would spell with `read`,
+		`_with` and `write`, except that the write-to-act fields are written
+		at the value that leaves them alone rather than at what they read."""
+		placement = entry.placement
+		held = register_action.update(struct, placement.name)
+		if held is None:
+			return []
+		local = c_name(placement.path[len(struct.name) + 1:])
+		word  = word_type(info.access_width)
+		start = (f"({word})((word & ({word})0x{held.keep:X}u) | ({word})0x{held.ones:X}u)"
+		         if held.read else f"({word})0x{held.ones:X}u")
+		return [
+			f"/* Assign {placement.name} and leave every other field as it is:",
+			" * `write(with(read()))` would write each pending write-one-to-clear",
+			" * flag back, and clear it. */",
+			f"static inline void {ident(self.prefix, struct.name, local, 'update')}"
+			f"(volatile uint8_t *block, {word} value)",
+			"{",
+			*([f"\tconst {word} word = {ident(self.prefix, struct.name, 'read')}(block);"]
+			  if held.read else []),
+			f"\t{ident(self.prefix, struct.name, 'write')}(block, "
+			f"{ident(self.prefix, struct.name, local, 'with')}({start}, value));",
+			"}",
+		]
 
 	def _builder(self, struct: ResolvedStruct, info: ast.RegisterInfo,
 			entry: Resolved) -> list[str]:

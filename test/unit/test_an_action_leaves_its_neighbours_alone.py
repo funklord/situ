@@ -176,3 +176,95 @@ def test_python(tmp_path: Path) -> None:
 			capture_output=True, text=True, timeout=60)
 		assert ran.returncode == 0, ran.stderr
 		assert ran.stdout.strip() == _expected(False)
+
+
+#: `update_en(0)` from all ones, worked out by hand (26.1271): en 0 as
+#: assigned, err and irq 0 and arm 1 to leave them, reserved bits kept.
+UPDATED = "fffffff8"
+
+
+@pytest.mark.skipif(CC is None or CXX is None or RUSTC is None,
+                    reason="needs gcc, g++ and rustc")
+def test_an_update_assigns_one_field_and_clears_no_flag(tmp_path: Path) -> None:
+	"""`write(with_en(read(), 0))` writes every pending w1c flag back as a
+	1, and clears it; the update writes them 0. Asked of C, C++ and Rust,
+	and of Python's `unchanged()`, which is the same word."""
+	schema, resolved = _built(False)
+	built = generate_c(schema, resolved, "reg")
+	(tmp_path / "reg.h").write_text(built.header, encoding="ascii")
+	(tmp_path / "reg.c").write_text(built.source, encoding="ascii")
+	(tmp_path / "u.c").write_text("""#include <stdio.h>
+#include "reg.h"
+static _Alignas(4) uint8_t block[4];
+int main(void)
+{
+	situ_st_write(block, 0xFFFFFFFFu);
+	situ_st_en_update(block, 0u);
+	printf("%08x\\n", (unsigned)situ_st_read(block));
+	return 0;
+}
+""", encoding="ascii")
+	assert _run([CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+	             "-Wconversion", f"-I{ROOT / 'runtime' / 'c'}",
+	             f"-I{tmp_path}", "u.c", "reg.c",
+	             str(ROOT / "runtime" / "c" / "situ.c"), "-o", "u",
+	             str(tmp_path / "u")], tmp_path) == UPDATED
+	(tmp_path / "reg.hpp").write_text(
+		generate_cpp(schema, resolved, "reg").header, encoding="ascii")
+	(tmp_path / "u.cpp").write_text("""#include <cstdio>
+#include "reg.hpp"
+alignas(4) static std::uint8_t block[4];
+int main()
+{
+	const situ::st reg(block);
+	reg.write(situ::st::word(0xFFFFFFFFu));
+	reg.update_en(0u);
+	std::printf("%08x\\n", static_cast<unsigned>(reg.read().raw()));
+	return 0;
+}
+""", encoding="ascii")
+	assert _run([CXX or "c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+	             "-Wconversion", "-Wold-style-cast",
+	             f"-I{ROOT / 'runtime' / 'c'}", f"-I{ROOT / 'runtime' / 'cpp'}",
+	             f"-I{tmp_path}", "u.cpp", "-o", "ux",
+	             str(tmp_path / "ux")], tmp_path) == UPDATED
+	(tmp_path / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(tmp_path / "reg.rs").write_text(
+		generate_rs(schema, resolved, "reg").module, encoding="ascii")
+	(tmp_path / "main.rs").write_text("""#![allow(dead_code)]
+mod situ_rt;
+mod reg;
+fn main() {
+	let mut block = [0u32; 1];
+	// SAFETY: the block lives for the whole of main.
+	let st = unsafe { reg::St::new(block.as_mut_ptr() as *mut u8) };
+	st.write(reg::StWord::new(0xFFFF_FFFF));
+	st.update_en(0);
+	println!("{:08x}", st.read().raw());
+}
+""", encoding="ascii")
+	assert _run([RUSTC or "rustc", "--edition", "2021", "-D", "warnings",
+	             "-A", "dead_code", "main.rs", "-o", "ur",
+	             str(tmp_path / "ur")], tmp_path) == UPDATED
+	emitted = generate_py(schema, resolved, "reg")
+	(tmp_path / "reg.py").write_text(str(getattr(emitted, "module", emitted)),
+	                                  encoding="ascii")
+	ran = subprocess.run(
+		[sys.executable, "-I", "-c",
+		 "import sys; sys.path[:0] = [sys.argv[1], sys.argv[2]]\n"
+		 "import reg\n"
+		 "print(f'{reg.st.word(0xFFFFFFFF).unchanged().with_en(0).raw:08x}')",
+		 str(tmp_path), str(ROOT / "runtime" / "python")],
+		capture_output=True, text=True, timeout=60)
+	assert ran.stdout.strip() == UPDATED, ran.stderr
+
+
+def test_no_update_where_reading_is_not_free() -> None:
+	"""Under `no_rmw` the field is `RewriteRequired`: no in-place setter,
+	in any language, and the header says to compose the word."""
+	schema, resolved = _built(True)
+	assert "_update(" not in generate_c(schema, resolved, "reg").header
+	assert "update_en" not in generate_cpp(schema, resolved, "reg").header
+	assert "update_en" not in generate_rs(schema, resolved, "reg").module

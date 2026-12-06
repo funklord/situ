@@ -1596,7 +1596,10 @@ The access attributes are the hardware's vocabulary -- `[ro]`, `[rw]`, `[wo]`,
 gets `clear_error()` rather than a setter, and like every write-to-act
 operation it writes each other field at the value that leaves it alone --
 reading the register first where reading is free -- so clearing a flag
-does not switch off the enable beside it. `register_block` groups
+does not switch off the enable beside it. An `[rw]` field in a register
+that reads freely gets `update_x(value)` too: the read-modify-write
+`write(with_x(read()))` would spell, except that pending `[w1c]` flags are
+written back as 0 rather than as the 1 that clears them. `register_block` groups
 registers that share bus settings.
 
 ### Registries: keyed cells, compiled and walked

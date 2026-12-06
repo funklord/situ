@@ -61,6 +61,8 @@ STRUCTURAL = frozenset({
 #: What the emitter puts in front of a member's name.
 PREFIXES = frozenset({
 	"check", "clear", "dirty", "recompute", "set", "trigger", "with",
+	# `update_x`: assign a register field and leave the rest (26.1271).
+	"update",
 	# `seen_N`: `_whole`'s count of a tag `known` admits once (26.740). A
 	# local followed by a tag NUMBER, not a member name, so it cannot
 	# collide -- listed because the affix check reads every interpolation,

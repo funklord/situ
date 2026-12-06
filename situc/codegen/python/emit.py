@@ -1535,6 +1535,19 @@ class Emitter:
 			lines.extend(self._register_field(entry))
 			lines.extend(self._register_action(struct, entry))
 
+		# A word as read, made safe to write back (26.1271).
+		keep, ones = register_action.unchanged(struct)
+		owner = py_name(struct.name) + ".word"
+		lines.extend([
+			"",
+			f"\t\tdef unchanged(self) -> \"{owner}\":",
+			'\t\t\t"""This word with every write-to-act field at the value',
+			"\t\t\tthat leaves it alone, so writing it back changes nothing:",
+			"\t\t\t`reg.word(read()).unchanged().with_en(1)` assigns `en`",
+			'\t\t\twithout clearing a pending flag."""',
+			f"\t\t\treturn type(self)((self.raw & {keep:#x}) | {ones:#x})",
+		])
+
 		lines.append("")
 		return lines
 
