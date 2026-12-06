@@ -10185,6 +10185,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1267 A register the bus writes by the word is not offered a byte
+
+`situc advise` over the STM32F103 that 26.1266 imported gave 465
+suggestions, every one `widen-bit-field`: give a bit field a whole
+byte, yielding "an atomic write, a byte address". For a register with
+`access_width = 32` that is false -- the bus offers no byte write, so a
+byte-wide field is still written by a read-modify-write of the word --
+and `example/register`'s own `ctrl_reg` had the same four. The rule
+skips a register reached by transactions wider than a byte now; one the
+bus reaches a byte at a time keeps it, true there. The remedy that holds
+for the wide ones is the one the `in_place` blame already gives, a
+narrower `access_width` where the bus allows one. Found by running every
+command over the imported schema, which no corpus schema had the size
+or the shape to ask.
+
 ### 26.1266 A CMSIS-SVD file imports as registers
 
 Section 3 says situ does what SystemRDL and SVD do, and nothing took an

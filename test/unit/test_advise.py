@@ -584,6 +584,28 @@ def test_packed_bit_fields_get_one_suggestion_for_the_run() -> None:
 	assert "Lifting all 3 costs 3 bytes" in found[0].detail
 
 
+def test_a_register_the_bus_writes_by_the_word_is_not_offered_a_byte() -> None:
+	"""A byte of its own buys a write the bus makes alone, and a register
+	reached by 32-bit transactions has none: the field is still written by
+	a read-modify-write of the word. Every suggestion on an imported
+	STM32F103 promised it (26.1267). One the bus reaches a byte at a time
+	keeps the advice, which is true of it."""
+	def run(access: int) -> list[advise.Suggestion]:
+		schema = parse_text(f"""target mmio;
+endian little;
+bit_order lsb_first;
+register r @ 0x0 {{
+	width = 32; access_width = {access};
+	bit en [rw]; bit go [rw]; u2 mode [rw]; reserved u28 [preserve];
+}}
+""")
+		return [item for item in advise.suggest(resolve(schema, solve(schema)))
+		        if item.rule == "widen-bit-field"]
+
+	assert run(32) == []
+	assert [item.subject for item in run(8)] == ["r.en"]
+
+
 def test_reserved_bits_are_not_a_candidate_for_a_byte() -> None:
 	"""Nothing writes reserved bits, so an atomic write to them is not worth
 	a byte -- and they are not the subject of advice about the fields beside

@@ -1288,10 +1288,22 @@ def _find_packed_bit_runs(resolved: ResolvedSchema) -> list[Suggestion]:
 
 	A `reserved` run of bits is not a candidate. Nothing writes it, so an
 	atomic write to it is not worth a byte.
+
+	Nor is a register reached by transactions wider than a byte. What a
+	byte of its own buys is a byte the bus can write alone, and a register
+	whose `access_width` is 32 offers no such write: the field, whole byte
+	or not, is still written by a read-modify-write of the word, and the
+	"atomic write, a byte address" this promised was false. Every one of
+	the 465 suggestions on an imported STM32F103 said it (26.1267); the
+	remedy that holds is the one the `in_place` blame gives, a narrower
+	`access_width` where the bus allows one.
 	"""
 	found = []
 
 	for struct in resolved.structs.values():
+		register = struct.layout.register
+		if register is not None and register.access_width > 8:
+			continue
 		for run in _packed_runs(_members(struct)):
 			candidates = [held for held in run if held.kind == "field"]
 			if not candidates:
