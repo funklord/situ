@@ -10216,6 +10216,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1294 C round-trips a constrained field at the ends of its domain
+
+The rest of 26.1291's round-trip difference: C declined any field with
+`must_eq`, `min` or `max`, from gen-checks' first version (80e5dd7f),
+because "`must_eq = 1` means 0 and 255 are not values it can take" -- a
+test pinned it. The reason is sound and the conclusion did not follow
+from it: the values outside the domain are the wrong ones to write, and
+the round trip itself -- does the setter land on its own bytes and no
+others -- is as much in question for a constrained field as any. C++,
+Rust and Python write a value into it; C asked nothing.
+
+C now writes the ends of the field's domain, from `declared_value_bounds`
+-- the derivation the `VALUE_MIN`/`VALUE_MAX` macros render -- so `must_eq
+= 1` is round-tripped at 1 and nowhere else, and `max = 3` at 0 and 3.
+The test that pinned the decline now pins that: 1 is written, 0 and 0xFF
+are not. 544 round trips over the corpus where there were 422, and
+`make test-c` passes them.
+
 ### 26.1293 C checks an unbounded struct's fixed fields
 
 A struct with no fixed or bounded extent was checked in C only through

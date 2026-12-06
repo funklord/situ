@@ -143,8 +143,13 @@ def test_boundary_values_round_trip_and_touch_nothing_else() -> None:
 
 
 def test_a_constrained_field_is_not_round_tripped_over_its_whole_range() -> None:
-	"""`must_eq = 1` means 0 and 255 are not values it can take."""
-	assert "check_s_version_round_trips_in_place" not in emit(SIMPLE)
+	"""`must_eq = 1` means 0 and 255 are not values it can take, so it is
+	round-tripped at 1 and nowhere else (26.1294)."""
+	emitted = emit(SIMPLE)
+	body = emitted.split("check_s_version_round_trips_in_place(void")[1]
+	body = body.split("\n}\n")[0]
+	assert "situ_s_version_set(view, (uint8_t)1u)" in body
+	assert "0xFF" not in body and "(uint8_t)0u" not in body
 
 
 def test_no_comparison_is_vacuous() -> None:
@@ -1013,3 +1018,26 @@ def test_an_unbounded_struct_checks_its_fixed_fields(tmp_path: Path) -> None:
 	assert broken.returncode != 0
 	assert "check_s_kind_decodes_a_known_encoding" \
 		in broken.stdout + broken.stderr
+
+
+def test_a_constrained_field_round_trips_in_place(tmp_path: Path) -> None:
+	"""A field with `must_eq` or `max` was not round-tripped in C, on the
+	grounds that it cannot take arbitrary values (26.1294). Its setter
+	validates nothing, so it can; a setter writing a byte past its own
+	must fail the check."""
+	body = """struct s {
+	u8  version [must_eq = 1];
+	u8  level [max = 3];
+	u16 rest;
+}
+"""
+	ran = build(tmp_path, body)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	said = ran.stdout + ran.stderr
+	assert "check_s_version_round_trips_in_place" in said
+	assert "check_s_level_round_trips_in_place" in said
+	broken = build(tmp_path, body,
+	               corrupt=("(situ_base(view))[1u] = (uint8_t)value;",
+	                        "(situ_base(view))[2u] = (uint8_t)value;"))
+	assert broken.returncode != 0
+	assert "check_s_level_round_trips_in_place" in broken.stdout + broken.stderr

@@ -45,6 +45,7 @@ from situc.propagate import Resolved
 from situc.relation import Refused, conversation_key, key_layout
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import (Obligation, covered_run, data_sized,
+	declared_value_bounds,
 	enclosing_arm, selected_arm, has_computable_extent, indexed_elements,
 	inside_a_nested_member, inside_an_unresolved_arm, invalidating_members,
 	is_varint_run, local_name, measured_from_a_moving_base, obligations,
@@ -1545,10 +1546,18 @@ def _round_trip_check(suite: Suite, resolved: ResolvedSchema,
 	first  = placement.offset_bits // BITS_PER_BYTE
 	last   = (placement.offset_bits + placement.size_bits - 1) // BITS_PER_BYTE
 
-	if last >= extent or _constrained(placement):
+	if last >= extent:
 		return
 
-	values = _boundary_values(scalar)
+	# A field with a constraint is round-tripped at the ends of its domain
+	# (26.1294). It was declined from the first version, because `must_eq
+	# = 1` means 0 and 255 are not values it can take -- true, and a reason
+	# to write other values rather than none: C++, Rust and Python write
+	# one, and C's suite never asked whether a constrained field's setter
+	# lands on its bytes.
+	low, high = declared_value_bounds(placement, resolved.layout.env)
+	values = (_boundary_values(scalar) if low is None and high is None
+	          else _domain_values(scalar, low, high))
 	# A driver's setter takes the message and bumps its generation (12.3),
 	# so its signature is not the plain one. This site did not ask, and it
 	# only mattered once the emitter stopped under-counting drivers: with
@@ -2121,11 +2130,6 @@ def _encoding_check(suite: Suite, struct: ResolvedStruct, entry: Resolved,
 		 " * bytes in the wrong order fails here and nowhere else. */"])
 
 
-def _constrained(placement: Placement) -> bool:
-	"""A field a constraint pins cannot take arbitrary boundary values."""
-	return any(attr.name in ("must_eq", "max", "min") for attr in placement.attrs)
-
-
 def _boundary_values(scalar: object) -> list[str]:
 	bits   = getattr(scalar, "bits", 8)
 	signed = getattr(scalar, "signed", False)
@@ -2145,6 +2149,25 @@ def _boundary_values(scalar: object) -> list[str]:
 		        f"({ctype})({_c_signed(low)})"]
 
 	return [f"({ctype})0", f"({ctype})0x{(1 << bits) - 1:X}u"]
+
+
+def _domain_values(scalar: object, low: int | None,
+		high: int | None) -> list[str]:
+	"""The ends of a constrained field's domain, as C literals (26.1294):
+	the declared bounds where they are stated, the type's where not."""
+	bits   = getattr(scalar, "bits", 8)
+	signed = getattr(scalar, "signed", False)
+	ctype  = _ctype(scalar)
+	if getattr(scalar, "is_bcd", False):
+		floor, ceiling = 0, scalar.decimal_max		# type: ignore[attr-defined]
+	elif signed:
+		floor, ceiling = -(1 << (bits - 1)), (1 << (bits - 1)) - 1
+	else:
+		floor, ceiling = 0, (1 << bits) - 1
+	ends = sorted({floor if low is None else max(low, floor),
+	               ceiling if high is None else min(high, ceiling)})
+	return [f"({ctype})({_c_signed(value)})" if value < 0
+	        else f"({ctype}){value}{'' if signed else 'u'}" for value in ends]
 
 
 def _ctype(scalar: object) -> str:
