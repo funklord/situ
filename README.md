@@ -1605,7 +1605,10 @@ that reads freely gets `update_x(value)` too: the read-modify-write
 written back as 0 rather than as the 1 that clears them. A register with a
 `[w0c]` or `[w0s]` field or a `[must_be_one]` run has a `QUIET` word
 (`quiet` in C++), each such field at the value that leaves it alone: a whole
-word composed from it rather than from 0 clears no flag by accident. `register_block` groups
+word composed from it rather than from 0 clears no flag by accident. For a
+register map still being designed, `situc advise` suggests moving flags out
+of a register that cannot be read freely, where every clear writes the
+settings beside them as 0, and acting on a written one rather than a zero. `register_block` groups
 registers that share bus settings.
 
 ### Registries: keyed cells, compiled and walked

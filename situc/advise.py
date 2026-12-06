@@ -1416,6 +1416,112 @@ def _whole_bytes(bits: int) -> int:
 # appended: `pin-a-driven-length` pins an extent exactly as the two rows above
 # it do and fires on fifty corpus members where the varint rule fires on ten,
 # so putting it last would have said the opposite of what it is worth.
+#: Write-to-act modes, and the two that act on a written zero.
+_ACTIONS  = (ast.AccessMode.W1C, ast.AccessMode.W0C, ast.AccessMode.W1S,
+             ast.AccessMode.W0S)
+_ON_ZEROS = (ast.AccessMode.W0C, ast.AccessMode.W0S)
+
+
+def _find_flags_beside_settings(resolved: ResolvedSchema) -> list[Suggestion]:
+	"""A register that cannot be read freely, holding a field written to
+	act and a field it must keep (26.1284).
+
+	A clear, set or trigger writes the whole word, and a field it must
+	keep -- `rw`, `reserved [preserve]` -- keeps its value only if the
+	word carries it back from a read. Where reading is not free, under
+	`no_rmw` or beside a field whose read does something, every such
+	action writes the kept fields 0 (26.1270), and the generated
+	function says so. Moving the flags into a register of their own is
+	the register-design rule that removes it: SystemRDL's and every
+	vendor's status-and-control split."""
+	from situc.codegen import register_action
+
+	found = []
+	for struct in resolved.structs.values():
+		if struct.layout.register is None \
+				or register_action.reads_freely(struct):
+			continue
+		acting = [entry.placement for entry in struct.entries
+		          if entry.placement.kind == "field"
+		          and entry.placement.access_mode is not None
+		          and (entry.placement.access_mode in _ACTIONS
+		               or (entry.placement.on_write is not ast.SideEffect.NONE
+		                   and entry.placement.access_mode.writable))]
+		if not acting:
+			continue
+		first = acting[0]
+		mode  = first.access_mode
+		ones  = mode in (ast.AccessMode.W1C, ast.AccessMode.W1S) \
+			or first.on_write is not ast.SideEffect.NONE
+		lost  = register_action.action(struct, first.name, ones).overwritten
+		if not lost:
+			continue
+		flags = ", ".join(f"`{held.name}`" for held in acting)
+		kept  = ", ".join(_kept_name(struct, path) for path in lost)
+		found.append(Suggestion(
+			rule    = "split-flags-from-settings",
+			subject = struct.name,
+			span    = struct.layout.span or first.span,
+			summary = f"move {flags} into a register of their own",
+			detail  = (f"reading `{struct.name}` is not free, so every write "
+			           f"that acts on {flags} writes {kept} as 0"),
+			cost    = Cost(basis="no bytes on the wire: a register-map "
+			                     "change, so every driver of the device"),
+			yields  = "an action that leaves every setting as it is",
+			rank    = 15,
+			weight  = len(lost),
+		))
+	return found
+
+
+def _kept_name(struct: ResolvedStruct, path: str) -> str:
+	"""A field by its name, a reserved run by its bits."""
+	for entry in struct.entries:
+		held = entry.placement
+		if held.path != path:
+			continue
+		if held.kind == "reserved" and held.offset_bits is not None:
+			low = held.offset_bits
+			return (f"reserved bit {low}" if held.size_bits == 1 else
+			        f"reserved bits {low}..{low + held.size_bits - 1}")
+		return f"`{held.name}`"
+	return f"`{path}`"
+
+
+def _find_act_on_zero(resolved: ResolvedSchema) -> list[Suggestion]:
+	"""A field that acts on a written zero (26.1284).
+
+	A whole word composed from 0 -- the obvious start, and what a register
+	that cannot be read freely is told to write -- clears every `w0c`
+	flag and sets every `w0s` one in it. The generated `QUIET` word
+	(26.1282) is the start that does not, but each caller has to know to
+	use it; acting on a written one makes 0 the word that does nothing."""
+	found = []
+	for struct in resolved.structs.values():
+		if struct.layout.register is None:
+			continue
+		for entry in struct.entries:
+			placement = entry.placement
+			mode = placement.access_mode
+			if placement.kind != "field" or mode not in _ON_ZEROS:
+				continue
+			better = ("w1c" if mode is ast.AccessMode.W0C else "w1s")
+			found.append(Suggestion(
+				rule    = "act-on-a-one",
+				subject = placement.path,
+				span    = placement.span,
+				summary = f"make this `{mode.value}` field `{better}`",
+				detail  = ("a whole word composed from 0 writes it a 0, and a "
+				           f"`{mode.value}` field acts on that"),
+				cost    = Cost(basis="no bytes on the wire: a register-map "
+				                     "change, so every driver of the device"),
+				yields  = "0 is the word that does nothing to it",
+				rank    = 16,
+				weight  = 1,
+			))
+	return found
+
+
 CATALOG: tuple[Rule, ...] = (
 	Rule("move-dynamic-to-tail",	0,  _find_tail_reordering),
 	Rule("varint-to-fixed",		1,  _find_varint_replacement),
@@ -1432,6 +1538,8 @@ CATALOG: tuple[Rule, ...] = (
 	Rule("widen-a-short-nonce",	12, _find_short_nonces),
 	Rule("name-the-nonce",		13, _find_unnamed_nonces),
 	Rule("widen-a-time-that-runs-out",	14, _find_expiring_times),
+	Rule("split-flags-from-settings",	15, _find_flags_beside_settings),
+	Rule("act-on-a-one",		16, _find_act_on_zero),
 )
 
 

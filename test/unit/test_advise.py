@@ -392,6 +392,8 @@ def test_every_catalog_rule_is_exercised() -> None:
 		# Below, with what each must stay quiet about.
 		"widen-a-short-tag", "widen-a-short-nonce", "name-the-nonce",
 		"widen-a-time-that-runs-out",
+		# Below, with what each must stay quiet about.
+		"split-flags-from-settings", "act-on-a-one",
 	}
 	assert {rule.name for rule in advise.CATALOG} == tested
 
@@ -1654,3 +1656,91 @@ def test_a_widened_time_is_left_alone() -> None:
 	says nothing more."""
 	assert by_rule("struct s { i64 at [time = s, epoch = unix]; }",
 	               "widen-a-time-that-runs-out") == []
+
+
+# -- a register's flags and settings (26.1284) --------------------------------
+
+
+def _register_advice(body: str, rule: str) -> list[advise.Suggestion]:
+	schema = parse_text("target mmio;\nendian little;\nbit_order lsb_first;\n"
+	                    + body)
+	return [item for item in advise.suggest(resolve(schema, solve(schema)))
+	        if item.rule == rule]
+
+
+FLAGS_AND_SETTINGS = """register st @ 0x0 {{
+	width = 32; access_width = 32;{no_rmw}
+	bit en  [rw];
+	bit err [{flag}];
+	reserved u30 [preserve];
+}}
+"""
+
+
+def test_flags_beside_settings_in_an_unreadable_register_are_reported() -> None:
+	"""Under `no_rmw` every clear writes `en` and the preserved run 0;
+	where the register reads freely the clear carries them back, and a
+	register of flags alone loses nothing, so neither is reported."""
+	found = _register_advice(FLAGS_AND_SETTINGS.format(
+		no_rmw=" no_rmw;", flag="w1c"), "split-flags-from-settings")
+	assert [item.subject for item in found] == ["st"]
+	assert "writes `en`, reserved bits 2..31 as 0" in found[0].detail
+	assert _register_advice(FLAGS_AND_SETTINGS.format(
+		no_rmw="", flag="w1c"), "split-flags-from-settings") == []
+	assert _register_advice("""register st @ 0x0 {
+	width = 32; access_width = 32; no_rmw;
+	bit err [w1c];
+	bit ovf [w1c];
+	reserved u30;
+}
+""", "split-flags-from-settings") == []
+
+
+def test_a_field_acting_on_a_zero_is_reported() -> None:
+	"""`w0c` and `w0s` are; `w1c` and `w1s` are not."""
+	found = _register_advice(FLAGS_AND_SETTINGS.format(
+		no_rmw="", flag="w0c"), "act-on-a-one")
+	assert [item.subject for item in found] == ["st.err"]
+	assert "`w1c`" in found[0].summary
+	assert _register_advice(FLAGS_AND_SETTINGS.format(
+		no_rmw="", flag="w1s"), "act-on-a-one") == []
+
+
+def test_taking_split_flags_from_settings_leaves_every_setting() -> None:
+	"""The suggestion, taken: the flag in a register of its own, the
+	`split-flags-from-settings` yield measured -- the clear writes no
+	field as 0, and the settings' register has no action to lose them."""
+	from situc.codegen import register_action
+	schema = parse_text("""target mmio;
+endian little;
+bit_order lsb_first;
+register st @ 0x0 {
+	width = 32; access_width = 32; no_rmw;
+	bit err [w1c];
+	reserved u31;
+}
+register ctl @ 0x4 {
+	width = 32; access_width = 32; no_rmw;
+	bit en [rw];
+	reserved u31 [preserve];
+}
+""")
+	resolved = resolve(schema, solve(schema))
+	held = register_action.action(resolved.structs["st"], "err", True)
+	assert held.overwritten == ()
+	assert advise.suggest(resolved) == []
+
+
+def test_taking_act_on_a_one_makes_zero_quiet() -> None:
+	"""The suggestion, taken: `act-on-a-one`'s yield measured -- with the
+	flag `w1c`, the word that leaves it alone is 0, so a whole word
+	composed from 0 does nothing to it."""
+	from situc.codegen import register_action
+	def quiet(flag: str) -> int:
+		schema = parse_text("target mmio;\nendian little;\n"
+		                    "bit_order lsb_first;\n"
+		                    + FLAGS_AND_SETTINGS.format(no_rmw="", flag=flag))
+		return register_action.quiet(resolve(schema, solve(schema))
+		                             .structs["st"])
+	assert quiet("w0c") == 0x2
+	assert quiet("w1c") == 0

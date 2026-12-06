@@ -10215,6 +10215,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1284 Design advice for a register map
+
+`situc advise` had no rule for a register: what it knows about one came
+in 26.1270-26.1282 as generated code and comments, which a register map
+still being designed -- an FPGA's, an ASIC's -- could avoid needing.
+Two rules, from faults this run met:
+
+- `split-flags-from-settings`: a register that cannot be read freely
+  (`no_rmw`, or a field whose read does something) holding a field
+  written to act and one the action must keep. Every clear, set or
+  trigger writes the kept fields 0 (26.1270); the flags want a register
+  of their own, the status-and-control split register guidelines give.
+- `act-on-a-one`: a `w0c` or `w0s` field. A whole word composed from 0
+  acts on it; `QUIET` (26.1282) is the start that does not, but each
+  caller must know to use it, and with `w1c`/`w1s` 0 is that word.
+
+Neither fires once on the 2430 registers of the two imported vendor
+devices, which import as `rw` and `ro`, so a fixed device gets no noise
+from them; `example/register` gets both. Each rule's advice is taken in
+a test and its yield measured: split, the clear writes no field as 0;
+`w1c`, the quiet word is 0.
+
 ### 26.1283 The register checks run at a device's scale, in every language
 
 26.1276 ran the C++, Rust and Python register checks over two small
