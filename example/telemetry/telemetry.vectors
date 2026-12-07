@@ -1,0 +1,21 @@
+# Golden vectors for the telemetry frame.
+#
+# Laid out by hand from the schema's comments rather than by situ: 56
+# bytes, big-endian, the status byte most significant bit first --
+# calibrated, self-test passed, power good, over temperature, two bits of
+# quality, two reserved zero bits. So a healthy good reading's status is
+# E0, an invalid one's EC, degraded E4 and stale E8.
+
+# A sample frame, sequence 0x0102, at microsecond 0x0000000123456789.
+# Channels 0-7 read 1234, -40, invalid, 32767, -32768 (degraded), 7,
+# invalid and -1 (stale): both ends of an i16, and the quality values
+# all four. The checksum is the device's and this schema does not
+# compute it.
+telemetry_frame sample_all_qualities 02 01 01 02 00 00 00 01 23 45 67 89 00 11 22 33 44 55 66 77 04 D2 E0 00 FF D8 E0 01 00 00 EC 02 7F FF E0 03 80 00 E4 04 00 07 E0 05 00 00 EC 06 FF FF E8 07 DE AD BE EF
+	version        = 2
+	kind           = SITU_FRAME_KIND_SAMPLE
+	sequence       = 0x0102
+	timestamp_high = 1
+	timestamp_low  = 0x23456789
+	device_id      = 00 11 22 33 44 55 66 77
+	checksum       = 0xDEADBEEF

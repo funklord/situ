@@ -1,0 +1,15 @@
+# Golden vectors for base::Pickle's UTF-16 string.
+#
+# Encoded by Python's own UTF-16LE codec, not by situ. The count is code
+# units: a character outside the Basic Multilingual Plane is two of them,
+# a surrogate pair, which is exactly where a reader counting characters
+# or bytes goes wrong.
+
+# "h", "e" with an acute accent, and U+1F600 as the pair D83D DE00: three
+# characters, four code units, eight bytes.
+pickle_wstring with_surrogate_pair 04 00 00 00 68 00 E9 00 3D D8 00 DE
+	length = 4
+
+# The empty string: a count of zero and nothing after it.
+pickle_wstring empty 00 00 00 00
+	length = 0

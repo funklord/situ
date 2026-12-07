@@ -1,0 +1,13 @@
+# Golden vectors for S-expressions, as ASCII text.
+
+# A list holding a symbol, a list and a nested list: `(+ 1 (f 2))`.
+sexpr nested_list 28 2B 20 31 20 28 66 20 32 29 29
+
+# A list ending in a string with an escaped quote inside it:
+# `(define x "a\"b")`. The quote after the backslash does not end the
+# text; the one after `b` does.
+sexpr escaped_quote 28 64 65 66 69 6E 65 20 78 20 22 61 5C 22 62 22 29
+
+# A bare symbol, alone, ended by the end of the data: `before` does not
+# take its delimiter, so a trailing space would be a byte left over.
+sexpr bare_symbol 66 6F 6F
