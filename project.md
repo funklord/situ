@@ -3326,13 +3326,15 @@ What it is not is a way to silence a diagnostic. Every *inferred* weakening
 stands regardless; this can only add. A schema that wants a stronger vector has
 to change the layout, which is the whole point of the lattice.
 
-The complementary limit is worth stating plainly, because it bounds situ rather
-than the attribute: situ can *describe* a compressed name completely and *walk*
-one, and cannot *follow* the pointer. Resolving one means re-entering the parser
-at an arbitrary earlier offset, with a cycle check and a budget -- control flow,
-not layout. The schema says where the pointer is and what it means; a consumer
-follows it. That boundary is much narrower than "situ cannot describe this",
-and naming it precisely is the difference between a limit and a shrug.
+The complementary gap is worth stating plainly, because it bounds situ today
+rather than the attribute: situ can *describe* a compressed name completely and
+*walk* one, and does not yet *follow* the pointer. Resolving one means
+re-entering the parser at an arbitrary earlier offset, with a cycle check and a
+budget -- control flow beyond layout. For now the schema says where the pointer
+is and what it means, and a consumer follows it. This is a gap to close once a
+consumer needs it and the design has been discussed, not a scope boundary
+(holder, 2026-12-07); and it is much narrower than "situ cannot describe this",
+which is the difference between a gap and a shrug.
 
 ### 11.6 A variant's extent
 
@@ -4804,13 +4806,17 @@ staleness cannot be forgotten. What situ does not do is run the sequence --
 it says which order is required and makes the wrong one visible, which is the
 line 13.1 draws.
 
-**What stays out of scope, and why that is not in tension with the intent
-above.** Key schedules, transcript hashing and signature computation are
-computation rather than layout, and a schema compiler that grew them would be
-a cryptographic library with a parser attached. Covering a context does not
-mean performing it: the obligation situ should carry is that a message's
-shape, coverage, ordering, staging and *dimensions* are described and checked,
-whoever supplies the arithmetic underneath.
+**What is not built yet, and why that is not in tension with the intent
+above.** Key schedules, transcript hashing, signature computation and the
+MAC or AEAD behind a `tag` are computation rather than layout, and situ does
+not perform them today. Covering a context does not mean performing it: the
+obligation situ carries is that a message's shape, coverage, ordering,
+staging and *dimensions* are described and checked, whoever supplies the
+arithmetic underneath. Generating that arithmetic too -- as derived checksums
+came to be generated from a kernel description (0053) -- and likewise running
+a register `sequence` rather than only holding a trace to one (26.1265), are
+gaps to close once there is a need and the design has been discussed, not
+scope boundaries (holder, 2026-12-07).
 
 ---
 

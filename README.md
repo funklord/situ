@@ -23,10 +23,11 @@ beside them as comments in the same file. For most purposes situ is already
 a superset of these ways of describing a format, and once it is mature it
 will be one outright.
 
-Situ describes the exact byte layout of data that already has, or is being
-designed to have, a binary representation -- wire protocols, packet formats,
-on-disk records, memory-mapped registers -- and generates accessors for it in
-C, C++, Rust and Python from one schema.
+Situ describes structured data of any kind -- binary, text and memory-mapped
+registers, mixed freely in one schema -- exactly as it is laid out, whether
+the format already exists or is being designed: wire protocols, packet and
+file formats, on-disk records, text protocols, device registers. From one
+schema it generates accessors in C, C++, Rust and Python.
 
 It is not one more serialization format. Protobuf, FlatBuffers, Cap'n Proto
 and SBE each define an encoding of their own and describe only that; ASN.1
@@ -36,10 +37,11 @@ builds them in Python alone; SystemRDL and SVD
 describe registers and nothing else. Situ does what each of them does, in one
 language, and adds what none of them has:
 
-- **Any binary layout, existing or new.** Bit fields, mixed byte order,
-  varints, tag-length-value regions, offset tables, delimiters, padding,
-  text protocols such as HTTP and SMTP, and memory-mapped registers with
-  their side effects -- in one schema, mixed freely.
+- **Structured data of any kind, existing or new.** Binary layouts with bit
+  fields, mixed byte order, varints, tag-length-value regions, offset tables
+  and padding; text such as HTTP, SMTP, JSON and S-expressions, with its
+  delimiters and escapes; memory-mapped registers with their side effects --
+  in one schema, mixed freely.
 - **Capability inference.** For every field the compiler works out what the
   generated code can do with it -- write it in place, reach it without a
   walk, keep a stable address, encode it one way only -- and where it cannot,
@@ -1883,11 +1885,13 @@ text files a reviewer can read.
 
 ## What it will not do
 
-- No house encoding. There is no "situ format" the way there is a protobuf
-  one: every schema defines its own encoding exactly, whether the format
-  already exists or is being designed.
-- No serialization of language-native objects: no reflection, no object graphs,
-  no interning.
+- Not tied to one encoding. There is no "situ format" the way there is a
+  protobuf one, and that is the point rather than a gap: every schema defines
+  its own encoding exactly, whether the format already exists or is being
+  designed.
+- For the same reason, no serialization of language-native objects -- no
+  reflection, no object graphs, no interning. The schema describes the data,
+  not one language's idea of it.
 - No implicit schema evolution, and no *silent* unknown-field retention.
   Compatibility is explicit, and unknown fields are refused by default,
   because carrying bytes nobody validated is a malleability surface (section
@@ -1897,7 +1901,9 @@ text files a reviewer can read.
   supply memory, and `--layer edit` is the explicit way to ask for more.
   Python allocates because its data model gives it no other spelling, bounded
   by the schema's own `max`.
-- No *unbounded* recursion in the code it generates. A recursive struct
+- No *unbounded* recursion or allocation in the code it generates. These are
+  bugs rather than limits: no reader can do either safely, since a reader
+  with no bound has no stack or memory to budget. A recursive struct
   states how deep it is followed -- `struct value [depth = 64]` is how
   `example/json` holds a value inside an array inside an object -- and one
   that states nothing is refused, because a reader with no bound has no
@@ -1917,13 +1923,14 @@ text files a reviewer can read.
   than being a separate one, and it is the boundary of the derived tier rather
   than of codecs generally: a transform that keeps its output the size of its
   input, or expands it by a computable amount, situ generates.
-- **No cryptographic algorithm of its own.** A `checksum` that names the
+- **No cryptographic algorithm of its own, yet.** A `checksum` that names the
   codec computing it -- `checksum u8 crc[4] covers(body) is crc32;` -- gets
   generated `_compute` and `_check` functions in all four backends (decision
   0053), because situ generates that codec from a kernel description. A
   `tag` cannot name one: a MAC or an AEAD tag is the caller's function
   (section 14.1), and situ checks where it sits, what it covers and that it
-  was checked, not the cryptography.
+  was checked, not the cryptography. That is a gap to close once there is a
+  need and a design, not a boundary (section 14).
 - No behaviour the schema did not state. Situ describes conversations where a
   schema says so, and generates the machinery only when `--layer` asks for it,
   but it never supplies a fact nobody declared -- no default timeout, no
