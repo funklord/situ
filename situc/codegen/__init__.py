@@ -280,6 +280,23 @@ def enum_constants(schema: ast.Schema, prefix: str = "situ") -> dict[str, int]:
 	return found
 
 
+def enum_round_trip_member(resolved: ResolvedSchema,
+		enum: str | None) -> tuple[str, int] | None:
+	"""The member an `enum`-typed field is round-tripped with (26.1306):
+	one whose value is not its position, so a setter writing the index
+	rather than the value cannot pass, and the last where every value is
+	its position. None for a name that is no enum of integer values."""
+	values = resolved.layout.env.enums.get(enum or "")
+	if not values:
+		return None
+	members = [(name, value) for name, value in values.items()
+	           if isinstance(value, int)]
+	if not members:
+		return None
+	return next(((name, value) for index, (name, value) in enumerate(members)
+	             if value != index), members[-1])
+
+
 def comparable(resolved: ResolvedSchema, case: "Case",
 		path: str, value: str,
 		constants: dict[str, int] | None = None,

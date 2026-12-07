@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from situc import __version__, ast
 from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
+                           enum_round_trip_member,
                            PROBE_BYTES, arguments, register_action,
                            buffer_size,
                            digit_pattern,
@@ -1090,7 +1091,11 @@ def _round_trip(resolved: ResolvedSchema, enums: set[str],
 		return []
 	if placement.size_max_bits != placement.size_bits:
 		return []
-	if placement.array_count is not None or placement.type_name in enums:
+	# An enum field is written with a member whose value is not its
+	# position (26.1306), cast to the enum the setter takes.
+	member = enum_round_trip_member(resolved, placement.type_name)
+	if placement.array_count is not None or (placement.type_name in enums
+	                                         and member is None):
 		return []
 	if not struct.layout.is_byte_sized or struct.layout.size_bytes == 0:
 		return []
@@ -1117,6 +1122,9 @@ def _round_trip(resolved: ResolvedSchema, enums: set[str],
 	label  = placement.path
 	name   = c_name(placement.path)
 	getter = bare_name(placement.name)
+	value  = 1 if member is None else member[1]
+	written = (str(value) if member is None else
+	           f"static_cast<decltype(view.{getter}())>({value})")
 	length = "" if struct.layout.is_fixed_size else f", {extent}u"
 	return [
 		f"/* The map calls {placement.path} writable in place: writing it",
@@ -1125,7 +1133,7 @@ def _round_trip(resolved: ResolvedSchema, enums: set[str],
 		"{",
 		*_acquire(struct, extent, label),
 		"",
-		f"	view.set_{getter}({hand}1);",
+		f"	view.set_{getter}({hand}{written});",
 		"",
 		"	/* Read back through a FRESH view. `InPlaceFixed` says",
 		"	 * writing this field moves no bytes; it does not say a",
@@ -1137,8 +1145,8 @@ def _round_trip(resolved: ResolvedSchema, enums: set[str],
 		f" != {OK}) {{",
 		*_fail(label, "no view after the write"),
 		"	}",
-		f"	if (static_cast<std::int64_t>(view.{getter}()) != 1) {{",
-		*_fail(label, "did not take 1"),
+		f"	if (static_cast<std::int64_t>(view.{getter}()) != {value}) {{",
+		*_fail(label, f"did not take {value}"),
 		"	}",
 		"",
 		f"	for (std::uint32_t i = 0u; i < {extent}u; i++) {{",

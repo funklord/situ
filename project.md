@@ -10216,6 +10216,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1306 An enum field's setter is round-tripped in every language
+
+No language's `gen-checks` wrote an enum-typed field. C declined it
+because "enum-typed setters take the enum, not an integer", and the
+other three because their round trip wrote the integer 1, which need
+not name a member. A setter converts the enum to bytes -- Rust's
+`value as u64`, C++'s `static_cast`, Python's `int()` -- and a mapping
+that wrote the member's index rather than its value would pass every
+check there was.
+
+Each language now writes a member chosen by one shared rule
+(`codegen.enum_round_trip_member`, over the resolved enum values): one
+whose value is not its position, else the last. C casts it to the
+enum's type, C++ to the setter's, Rust names the variant and reads the
+value back through `_bits`, Python assigns the number. The test makes
+each language's setter write one less than it is given -- `read = 1`
+written as 0, its position -- and requires the round trip to fail.
+
 ### 26.1305 A struct's dirty mask is checked in every language
 
 `DIRTY_MASK` is how a caller asks about one struct's obligations, since

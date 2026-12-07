@@ -25,6 +25,7 @@ knowing anything about how the accessor is written.
 from __future__ import annotations
 
 from situc.codegen import (class_run, INSTANCE_CEILING, PROBE_BYTES, argued_sides,
+	enum_round_trip_member,
 	arguments, buffer_size, digit_pattern, passes_unknown, placed_bytes,
 	no_baseline_stands, refuse_parameters, required_pattern, required_run,
 	reserved_policy, selected_arms)
@@ -1402,8 +1403,15 @@ def _round_trip_check(suite: Suite, resolved: ResolvedSchema,
 	# against the plain call and was declined here (26.36). `taken` below
 	# passes the message since 26.306, and the decline outlived its reason:
 	# 18 corpus drivers went unchecked in C while C++ and Python checked them.
-	if placement.kind != "field" or placement.type_name != scalar.name:
-		return		# enum-typed setters take the enum, not an integer
+	if placement.kind != "field":
+		return
+	# An enum-typed setter takes the enum: written with a member whose
+	# value is not its position, so an index written for a value fails
+	# (26.1306). Every other enum-typed field -- one this schema does not
+	# declare an enum for -- is not round-tripped.
+	member = enum_round_trip_member(resolved, placement.type_name)
+	if placement.type_name != scalar.name and member is None:
+		return
 
 	assert placement.offset_bits is not None, "checked by the caller"
 	local  = c_name(placement.path[len(struct.name) + 1:])
@@ -1423,6 +1431,8 @@ def _round_trip_check(suite: Suite, resolved: ResolvedSchema,
 	low, high = declared_value_bounds(placement, resolved.layout.env)
 	values = (_boundary_values(scalar) if low is None and high is None
 	          else _domain_values(scalar, low, high))
+	if placement.type_name != scalar.name and member is not None:
+		values = [f"({ident(prefix, placement.type_name or '')}_t){member[1]}"]
 	# A driver's setter takes the message and bumps its generation (12.3),
 	# so its signature is not the plain one. This site did not ask, and it
 	# only mattered once the emitter stopped under-counting drivers: with

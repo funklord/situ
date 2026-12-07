@@ -23,6 +23,7 @@ import re
 from situc import __version__, ast
 from situc.capability import Axis
 from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
+                           enum_round_trip_member,
                            PROBE_BYTES, buffer_size, register_action,
                            digit_pattern,
                            passes_unknown, placed_bytes, refuse_only_arguments,
@@ -536,7 +537,8 @@ def _occupies(basename: str, enums: set[str], struct: ResolvedStruct,
 	]
 
 
-def _round_trip(basename: str, enums: set[str], struct: ResolvedStruct,
+def _round_trip(basename: str, resolved: ResolvedSchema, enums: set[str],
+		struct: ResolvedStruct,
 		entry: Resolved) -> list[str]:
 	"""A field the map calls writable in place round-trips and moves nothing.
 
@@ -561,7 +563,12 @@ def _round_trip(basename: str, enums: set[str], struct: ResolvedStruct,
 		return []
 	if placement.size_max_bits != placement.size_bits:
 		return []
-	if placement.array_count is not None or placement.type_name in enums:
+	# An enum field is written with a member whose value is not its
+	# position (26.1306): the setter takes the variant, and the value is
+	# read back through `_bits`, which sees it whatever it names.
+	member = enum_round_trip_member(resolved, placement.type_name)
+	if placement.array_count is not None or (placement.type_name in enums
+	                                         and member is None):
 		return []
 	if not struct.layout.is_byte_sized or struct.layout.size_bytes == 0:
 		return []
@@ -583,6 +590,13 @@ def _round_trip(basename: str, enums: set[str], struct: ResolvedStruct,
 	# `c_name` where `_ident` was wanted (26.829).
 	setter = _ident(f"set_{c_name(placement.name)}")
 	kind   = _pascal(struct.name)
+	value  = 1 if member is None else member[1]
+	if member is not None:
+		written = (f"crate::{basename}::{_pascal(placement.type_name or '')}"
+		           f"::{_pascal(member[0])}")
+		getter  = _ident(f"{c_name(placement.name)}_bits")
+	else:
+		written = "1"
 	return [
 		"\t#[test]",
 		f"\tfn {name}_round_trips_in_place() {{",
@@ -592,7 +606,7 @@ def _round_trip(basename: str, enums: set[str], struct: ResolvedStruct,
 		f"\t\t\tlet mut view = crate::{basename}::{kind}Mut"
 		"::new(&mut raw)",
 		f'\t\t\t\t.expect("{label}: a zeroed buffer must take a view");',
-		f"\t\t\tview.{setter}(1);",
+		f"\t\t\tview.{setter}({written});",
 		"\t\t}",
 		"",
 		"\t\t// Read back through a FRESH view. The borrow checker is what",
@@ -602,8 +616,8 @@ def _round_trip(basename: str, enums: set[str], struct: ResolvedStruct,
 		"\t\t{",
 		f"\t\t\tlet view = crate::{basename}::{kind}::new(&raw)",
 		f'\t\t\t\t.expect("{label}: the written buffer must take a view");',
-		f"\t\t\tassert_eq!(i128::from(view.{getter}()), 1,",
-		f'\t\t\t\t"{label} did not take 1");',
+		f"\t\t\tassert_eq!(i128::from(view.{getter}()), {value},",
+		f'\t\t\t\t"{label} did not take {value}");',
 		"\t\t}",
 		"",
 		f"\t\tfor i in 0..{extent} {{",
@@ -1045,7 +1059,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				continue
 			bodies.extend(_occupies(basename, enums, struct,
 			                        entry.placement))
-			bodies.extend(_round_trip(basename, enums, struct, entry))
+			bodies.extend(_round_trip(basename, resolved, enums, struct, entry))
 			bodies.extend(_decodes(basename, enums, struct, entry.placement))
 		for entry in own_entries(struct):
 			bodies.extend(_delimited(basename, struct, entry.placement))

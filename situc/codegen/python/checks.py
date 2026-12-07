@@ -26,6 +26,7 @@ from typing import Literal
 from situc import __version__, ast
 from situc.capability import Axis
 from situc.codegen import (class_run, CHECK_KINDS, PROBE_BYTES, arguments,
+                           enum_round_trip_member,
                            buffer_size,
                            digit_pattern, passes_unknown, placed_bytes,
                            refuse_only_arguments, required_pattern,
@@ -92,7 +93,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		for entry in own_entries(struct):
 			if not data_sized(entry.placement):
 				lines.extend(_occupies(basename, struct, entry.placement))
-				lines.extend(_round_trip(basename, enums, struct, entry))
+				lines.extend(_round_trip(basename, resolved, enums, struct, entry))
 				lines.extend(_decodes(basename, enums, struct,
 				                      entry.placement))
 			lines.extend(_nested_start(basename, resolved, struct,
@@ -1545,7 +1546,7 @@ def _decodes(basename: str, enums: set[str], struct: ResolvedStruct,
 	]
 
 
-def _round_trip(basename: str, enums: set[str],
+def _round_trip(basename: str, resolved: ResolvedSchema, enums: set[str],
 		struct: ResolvedStruct, entry: Resolved) -> list[str]:
 	"""A field the map calls writable in place round-trips and moves nothing.
 
@@ -1590,8 +1591,12 @@ def _round_trip(basename: str, enums: set[str],
 		return []
 	if placement.array_count is not None:
 		return []
-	if placement.type_name in enums:
+	# An enum field is written with a member whose value is not its
+	# position (26.1306); its setter takes the number as well.
+	member = enum_round_trip_member(resolved, placement.type_name)
+	if placement.type_name in enums and member is None:
 		return []
+	value = 1 if member is None else member[1]
 	if not struct.layout.is_byte_sized or struct.layout.size_bytes == 0:
 		return []
 
@@ -1612,7 +1617,7 @@ def _round_trip(basename: str, enums: set[str],
 		"		msg = situ_runtime.Message(raw)",
 		f"		view = {acquire}",
 		"",
-		f"		view.{py_name(placement.name)} = 1",
+		f"		view.{py_name(placement.name)} = {value}",
 		"",
 		"		# Read back through a FRESH view. `InPlaceFixed` says",
 		"		# writing this field moves no bytes; it does not say a",
@@ -1625,8 +1630,8 @@ def _round_trip(basename: str, enums: set[str],
 		"		# MOVED is asked of `raw` below, which no generation",
 		"		# affects.",
 		f"		view = {acquire}",
-		f'		self.assertEqual(view.{py_name(placement.name)}, 1,'
-		f' "{placement.name} did not take 1")',
+		f'		self.assertEqual(int(view.{py_name(placement.name)}), {value},'
+		f' "{placement.name} did not take {value}")',
 		"",
 		f"		for i in range({size}):",
 		f"			if {first} <= i <= {last}:",
