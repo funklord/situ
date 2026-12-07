@@ -10216,6 +10216,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1299 The editor follows a sequence
+
+`situc lsp`'s outline listed structs and enums, and go-to-definition
+followed a field to its type -- both written before `sequence` existed
+(26.1265), and neither had been taught it. A step's register and a
+sequence named inside another led nowhere, in a schema like openmlx4's
+with a dozen of them. Now a sequence is in the outline (as a function:
+it is a procedure a driver follows), a step leads to its register and a
+use to the sequence it names.
+
 ### 26.1298 A lock says how long it waits
 
 `poll` has been refused without `max` since 26.1265, because an

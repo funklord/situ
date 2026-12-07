@@ -580,3 +580,48 @@ def test_the_server_answers_over_its_own_stdio() -> None:
 	# something to say about it -- a server that publishes an empty list for a
 	# broken document is the failure this notices.
 	assert published[0]["params"]["diagnostics"]
+
+
+SEQUENCED = """target mmio;
+endian little;
+bit_order lsb_first;
+
+register sem @ 0x10 {
+	width = 32; access_width = 32;
+	u32 lock [rw, on_read = set];
+}
+
+register cmd @ 0x14 {
+	width = 32; access_width = 32;
+	bit busy [rw];
+	reserved u31 [preserve];
+}
+
+sequence issue {
+	write cmd [busy = 1];
+	poll  cmd [busy = 0] max 10;
+}
+
+sequence guarded {
+	lock sem max 100;
+	issue;
+	unlock sem;
+}
+"""
+
+
+def test_a_sequence_is_outlined_and_followed() -> None:
+	"""A sequence is in the outline, a step leads to its register and a
+	use to the sequence it names (26.1299)."""
+	analysis = analyse_text(URI, SEQUENCED)
+	names = [symbol["name"] for symbol in symbols(analysis)]
+	assert "issue" in names and "guarded" in names
+
+	for at, declared in (("poll  cmd", "register cmd"),
+	                     ("lock sem", "register sem"),
+	                     ("\tissue;", "sequence issue")):
+		line, col = line_of(SEQUENCED, at)
+		found = definition_at(analysis, line, col + 2)
+		assert found is not None, at
+		assert found["range"]["start"]["line"] == \
+			line_of(SEQUENCED, declared)[0], at

@@ -26,7 +26,7 @@ import sys
 from dataclasses import dataclass
 from typing import Any, BinaryIO
 
-from situc import requirements
+from situc import ast, requirements
 from situc.diagnostics import Diagnostic, Severity, SituError, Source
 from situc.layout import solve
 from situc.parser import parse
@@ -340,6 +340,23 @@ def definition_at(analysis: Analysis, line: int,
 	offset = _offset_of(analysis.source, line, character)
 	named  = None
 
+	# A sequence's step names a register, and a use names a sequence
+	# (26.1299): the declaration is what a reader of the order wants next.
+	for sequence in analysis.schema.sequences():
+		named_by: list[tuple[Any, str]] = [
+			*((step.span, step.register)
+			  for step in ast.sequence_steps(sequence.steps)),
+			*((use.span, use.name)
+			  for use in ast.sequence_uses(sequence.steps))]
+		for span, target in named_by:
+			if not span.start <= offset < span.end:
+				continue
+			for decl in (*analysis.schema.structs(),
+			             *analysis.schema.sequences()):
+				if decl.name == target:
+					return {"uri": _uri_of(analysis.source),
+					        "range": _range(analysis.source, decl.span)}
+
 	for struct in analysis.resolved.structs.values():
 		for entry in struct.entries:
 			span = getattr(entry.placement, "span", None)
@@ -358,12 +375,23 @@ def definition_at(analysis: Analysis, line: int,
 
 
 def symbols(analysis: Analysis) -> list[dict[str, Any]]:
-	"""The outline: structs, and their fields beneath them."""
+	"""The outline: structs, and their fields beneath them; enums and
+	sequences."""
 	if analysis.resolved is None or analysis.schema is None:
 		return []
 
-	STRUCT, ENUM, FIELD = 23, 10, 8		# LSP SymbolKind
+	STRUCT, ENUM, FIELD, FUNCTION = 23, 10, 8, 12	# LSP SymbolKind
 	found: list[dict[str, Any]] = []
+
+	# A sequence is a procedure a driver follows (26.1299).
+	for sequence in analysis.schema.sequences():
+		found.append({
+			"name":           sequence.name,
+			"kind":           FUNCTION,
+			"range":          _range(analysis.source, sequence.span),
+			"selectionRange": _range(analysis.source, sequence.span),
+			"children":       [],
+		})
 
 	for decl in analysis.schema.enums():
 		found.append({
