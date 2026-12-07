@@ -10216,6 +10216,27 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1304 A covered write is checked to mark its tag in every language
+
+C's `gen-checks` writes a field a tag or checksum covers and requires
+the tag stale and the message untransmittable until it is finalized --
+the claim `auth = Covered(o)` makes, and the security-relevant half of
+the runtime. C++, Rust and Python track the same dirty bits and asked
+nothing. They ask it now: Python through `set_x(msg, 1)`,
+`x_is_dirty()` and `msg.transmittable()`; C++ through the same names on
+the message; Rust through the `Dirty` its setter is handed. Tags only
+-- a derived field's recompute writes bytes, and C asks that alone --
+and where a field is covered by several tags, every one is finalized
+before the message must be transmittable again.
+
+The field each check writes through was chosen in C by a predicate
+whose comment called it "the SIXTH place that enumerates a covered
+write"; it is `instance.covered_writes` now, C's output byte-identical,
+and the ports ask `instance.tag_writes`. C 25 checks over the corpus,
+the other three 22 each; every corpus suite passes, and the test makes
+each language's covered setter mark nothing and requires its check to
+fail.
+
 ### 26.1303 An array's stride is checked in every language
 
 C's `gen-checks` reads a wide scalar array's last element from the bytes

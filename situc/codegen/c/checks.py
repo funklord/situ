@@ -48,7 +48,7 @@ from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import (Obligation, covered_run, data_sized,
 	declared_value_bounds,
 	enclosing_arm, selected_arm, has_computable_extent, indexed_elements,
-	inside_a_nested_member, inside_an_unresolved_arm, invalidating_members,
+	inside_an_unresolved_arm, invalidating_members,
 	is_varint_run, local_name, measured_from_a_moving_base, obligations,
 	recursion_is_not_in_the_minimum, selected_by_a_peek,
 	own_members, reserved_constraint)
@@ -2718,31 +2718,9 @@ def _coverage_checks(suite: Suite, schema: ast.Schema,
 
 	_dirty_mask_check(suite, struct, held, prefix, extent)
 
-	for one in held:
-		# A field this obligation covers, with a setter to write it through.
-		# An array or a nested struct is reached by pointer and marks nothing
-		# by itself, so there is no call here to make.
-		entry = next((entry for entry in struct.entries
-		              if one.label in entry.placement.covered_by
-		              and entry.placement.scalar is not None
-		              and entry.placement.kind == "field"
-		              # Not a `parameter`, and not a nested member's
-		              # interior at a dynamic offset: neither has a setter
-		              # on this struct, for the reasons 26.818 gives. This
-		              # is the SIXTH place that enumerates a covered write
-		              # -- four backends, the differ, and here -- and it
-		              # was found by the corpus gaining `blocked_arg`,
-		              # which is what that construct is for (26.821).
-		              and not entry.placement.parameter
-		              and not inside_a_nested_member(
-		                  struct, resolved.structs, entry.placement)
-		              and entry.placement.array_count is None
-		              and entry.placement.sized_by is None
-		              and entry.placement.sealed_by is None
-		              and entry.vector.get(Axis.MUTATE).base == "InPlaceFixed"),
-		             None)
-		if entry is None:
-			continue
+	# A field each obligation covers, with a setter to write it through
+	# (`instance.covered_writes`, which every backend's check shares).
+	for one, entry in instance.covered_writes(schema, resolved, struct):
 
 		local  = c_name(entry.placement.path[len(struct.name) + 1:])
 		setter = ident(prefix, struct.name, local, "set")

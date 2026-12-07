@@ -162,6 +162,46 @@ def _register_checks(struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _covered_writes(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, header: str, extent: int) -> list[str]:
+	"""A covered write marks its tag stale and the message
+	untransmittable, and finalizing clears both (26.1304), C's check over
+	the field `instance.covered_writes` picks; tags only."""
+	body  = _class_text(header, struct)
+	owner = f"::situ::{class_name(struct)}"
+	lines: list[str] = []
+	for tag, member, marks in instance.tag_writes(schema, resolved, struct):
+		name = bare_name(member)
+		if (f"void set_{name}(::situ::rt::message &owner" not in body
+				or any(f"bool {bare_name(mark)}_is_dirty(" not in body
+				       or f"void {bare_name(mark)}_finalize(" not in body
+				       for mark in marks)):
+			continue
+		dirty = f"{owner}::{bare_name(tag)}_is_dirty(msg)"
+		lines += [
+			f"/* `{struct.name}.{member}` is covered by `{tag}`: writing it",
+			" * leaves the tag stale until it is finalized. */",
+			f"static void check_{c_name(struct.name)}_covered_write_marks_"
+			f"{c_name(tag)}(void)",
+			"{",
+			*_acquire(struct, extent, struct.name),
+			f"\tif (msg.transmittable() != {OK}) {{",
+			*_fail(f"{struct.name}.{member}", "a fresh message is not transmittable"),
+			"\t}",
+			f"\tview.set_{name}(msg, 1);",
+			f"\tif (!{dirty} || msg.transmittable() == {OK}) {{",
+			*_fail(f"{struct.name}.{member}", f"the write left `{tag}` clean"),
+			"\t}",
+			*(f"\t{owner}::{bare_name(mark)}_finalize(msg);" for mark in marks),
+			f"\tif ({dirty} || msg.transmittable() != {OK}) {{",
+			*_fail(f"{struct.name}.{member}", f"finalize left `{tag}` stale"),
+			"\t}",
+			"}",
+			"",
+		]
+	return lines
+
+
 def _stride(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement) -> list[str]:
 	"""An array's elements one stride apart (26.1303), C's checks: a
@@ -1208,10 +1248,11 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			take(_reserved(resolved, struct, entry.placement, extent))
 			take(_must_eq(resolved, struct, entry.placement, extent))
 			take(_enum(schema, resolved, struct, entry.placement, extent))
+		if header is None:
+			from situc.codegen.cpp import generate as generate_cpp
+			header = generate_cpp(schema, resolved, basename).header
+		take(_covered_writes(schema, resolved, struct, header, extent))
 		if buffer_size(struct.layout) is None:
-			if header is None:
-				from situc.codegen.cpp import generate as generate_cpp
-				header = generate_cpp(schema, resolved, basename).header
 			take(_instance(resolved, struct, header))
 
 	take(framed)

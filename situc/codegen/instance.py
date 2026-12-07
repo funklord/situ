@@ -11,11 +11,17 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from situc.codegen import zero_is_no_message
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import own_members
+
+if TYPE_CHECKING:
+	from situc.ast import Schema
+	from situc.propagate import Resolved
+	from situc.traverse import Obligation
 
 #: What each dynamic member is given when an instance is synthesised. Two, so
 #: that a stride exists to be wrong about, and small enough that the whole
@@ -199,3 +205,55 @@ def plan(resolved: ResolvedSchema, struct: ResolvedStruct) -> Plan | str:
 			else offset + INSTANCE_CONTENT
 		delimiters.append((where, bytes(placement.delimiter)))
 	return Plan(drivers, chosen, offsets, unpinned, at, delimiters)
+
+
+def covered_writes(schema: "Schema", resolved: ResolvedSchema,
+		struct: ResolvedStruct) -> "list[tuple[Obligation, Resolved]]":
+	"""Each obligation of `struct`, with the field a check writes through
+	to make it stale (26.1304): a plain scalar it covers, writable in
+	place, not inside a nested member, not a run and not behind a gate.
+	Shared by every backend's covered-write check, C's first."""
+	from situc.capability import Axis
+	from situc.traverse import inside_a_nested_member, obligations
+	found: list[tuple[Obligation, Resolved]] = []
+	for one in obligations(schema, struct):
+		# Not a `parameter`, and not a nested member's interior at a
+		# dynamic offset: neither has a setter on this struct (26.818,
+		# 26.821). An array or a nested struct is reached by pointer and
+		# marks nothing by itself.
+		entry = next((entry for entry in struct.entries
+		              if one.label in entry.placement.covered_by
+		              and entry.placement.scalar is not None
+		              and entry.placement.kind == "field"
+		              and not entry.placement.parameter
+		              and not inside_a_nested_member(
+		                  struct, resolved.structs, entry.placement)
+		              and entry.placement.array_count is None
+		              and entry.placement.sized_by is None
+		              and entry.placement.sealed_by is None
+		              and entry.vector.get(Axis.MUTATE).base == "InPlaceFixed"),
+		             None)
+		if entry is not None:
+			found.append((one, entry))
+	return found
+
+
+def tag_writes(schema: "Schema", resolved: ResolvedSchema,
+		struct: ResolvedStruct) -> list[tuple[str, str, list[str]]]:
+	"""(tag, member, every tag covering it) for each covered write whose
+	obligations are all tags (26.1304): the C++, Rust and Python checks.
+	A derived field's recompute writes bytes, and C asks that one alone."""
+	from situc.traverse import obligations
+	held = obligations(schema, struct)
+	found: list[tuple[str, str, list[str]]] = []
+	for one, entry in covered_writes(schema, resolved, struct):
+		placement = entry.placement
+		covering = [other for other in held
+		            if other.label in placement.covered_by]
+		if (one.kind != "tag" or any(other.kind != "tag" for other in covering)
+				or placement.scalar is None
+				or placement.type_name != placement.scalar.name):
+			continue
+		found.append((one.local, placement.path[len(struct.name) + 1:],
+		              [other.local for other in covering]))
+	return found

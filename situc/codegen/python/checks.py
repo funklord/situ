@@ -102,6 +102,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		# and `--target c` has always iterated the same way. The arm is
 		# selected by `_prelude` before the field is broken, so the
 		# refusal is about that field in a message that carries it.
+		lines.extend(_covered_writes(basename, schema, resolved, struct,
+		                             emitted_module(schema, resolved, basename)))
 		for entry in own_entries(struct):
 			lines.extend(_delimited(basename, struct, entry.placement))
 			lines.extend(_stride(basename, resolved, struct, entry.placement))
@@ -110,18 +112,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines.extend(_enum_checks(basename, schema, resolved, struct))
 
 	# A struct with no worst case, held to one instance (26.1300).
-	emitted = None
 	for struct in resolved.structs.values():
 		if (buffer_size(struct.layout) is not None
 				or not struct.layout.is_byte_sized
 				or struct.layout.register is not None
 				or takes_arguments(struct)):
 			continue
-		if emitted is None:
-			from situc.codegen.python import generate as generate_py
-			made = generate_py(schema, resolved, basename)
-			emitted = str(getattr(made, "module", made))
-		lines.extend(_instance_check(basename, resolved, struct, emitted))
+		lines.extend(_instance_check(basename, resolved, struct,
+		                             emitted_module(schema, resolved, basename)))
 
 	# Per SCHEMA rather than per struct, and after them: a reader is a
 	# stream over one struct, and `framed_structs` answers for the schema.
@@ -133,6 +131,63 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"\tunittest.main()",
 	])
 	return "\n".join(lines) + "\n"
+
+
+_EMITTED: dict[int, str] = {}
+
+
+def emitted_module(schema: ast.Schema, resolved: ResolvedSchema,
+		basename: str) -> str:
+	"""The Python module this suite checks, generated once per schema."""
+	key = id(resolved)
+	if key not in _EMITTED:
+		from situc.codegen.python import generate as generate_py
+		made = generate_py(schema, resolved, basename)
+		_EMITTED.clear()
+		_EMITTED[key] = str(getattr(made, "module", made))
+	return _EMITTED[key]
+
+
+def _covered_writes(basename: str, schema: ast.Schema,
+		resolved: ResolvedSchema, struct: ResolvedStruct,
+		module: str) -> list[str]:
+	"""A covered write marks its tag stale and the message
+	untransmittable, and finalizing clears both (26.1304), C's check over
+	the field `instance.covered_writes` picks. Tags only: a derived
+	field's recompute writes bytes, and C asks that one alone."""
+	found = instance.tag_writes(schema, resolved, struct)
+	body  = _class_text(module, struct)
+	cls   = f"{basename}.{py_name(struct.name)}"
+	size  = buffer_size(struct.layout) or struct.layout.size_bytes
+	acquire = (f"{cls}.at(msg, 0" + ("" if struct.layout.is_fixed_size
+	                                 else f", {size}") + ")")
+	lines: list[str] = []
+	for tag, member, marks in found:
+		setter = f"set_{py_name(member)}"
+		if (f"def {setter}(self, msg" not in body
+				or any(f"def {py_name(mark)}_is_dirty(self)" not in body
+				       or f"def {py_name(mark)}_finalize(self)" not in body
+				       for mark in marks)):
+			continue
+		name = py_name(tag)
+		lines += [
+			f"\tdef test_{py_name(struct.name)}_covered_write_marks_{name}"
+			"(self) -> None:",
+			f'\t\t"""`{struct.name}.{member}` is covered by `{tag}`."""',
+			f"\t\traw = bytearray({size})",
+			"\t\tmsg = situ_runtime.Message(raw)",
+			f"\t\tview = {acquire}",
+			"\t\tmsg.transmittable()",
+			f"\t\tview.{setter}(msg, 1)",
+			f"\t\tself.assertTrue(view.{name}_is_dirty())",
+			"\t\twith self.assertRaises(situ_runtime.TagError):",
+			"\t\t\tmsg.transmittable()",
+			*(f"\t\tview.{py_name(mark)}_finalize()" for mark in marks),
+			f"\t\tself.assertFalse(view.{name}_is_dirty())",
+			"\t\tmsg.transmittable()",
+			"",
+		]
+	return lines
 
 
 def _stride(basename: str, resolved: ResolvedSchema, struct: ResolvedStruct,

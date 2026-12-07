@@ -146,6 +146,50 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _covered_writes(basename: str, schema: ast.Schema,
+		resolved: ResolvedSchema, struct: ResolvedStruct, module: str,
+		extent: int) -> list[str]:
+	"""A covered write marks its tag stale in the `Dirty` it is handed and
+	the message untransmittable, and finalizing clears both (26.1304),
+	C's check over the field `instance.covered_writes` picks; tags only."""
+	kind   = _pascal(struct.name)
+	reader = _impl_text(module, kind)
+	writer = _impl_text(module, f"{kind}Mut")
+	lines: list[str] = []
+	for tag, member, marks in instance.tag_writes(schema, resolved, struct):
+		setter = _ident(f"set_{c_name(member)}")
+		if (f"fn {setter}(&mut self, dirty: &mut Dirty, value:" not in writer
+				or any(f"fn {c_name(mark)}_is_dirty(dirty: &Dirty)" not in reader
+				       or f"fn {c_name(mark)}_finalize(dirty: &mut Dirty)"
+				       not in reader for mark in marks)):
+			continue
+		owner = f"crate::{basename}::{kind}"
+		test  = re.sub("_+", "_", f"{c_name(struct.name)}_")
+		lines += [
+			"\t#[test]",
+			f"\tfn {test}covered_write_marks_{c_name(tag)}() {{",
+			f"\t\t// `{struct.name}.{member}` is covered by `{tag}`: writing it",
+			"\t\t// leaves the tag stale until it is finalized.",
+			f"\t\tlet mut raw = [0u8; {extent}];",
+			"\t\tlet mut dirty = crate::situ_rt::Dirty::new();",
+			"\t\tassert!(dirty.transmittable().is_ok());",
+			"\t\t{",
+			f"\t\t\tlet mut view = {owner}Mut::new(&mut raw)",
+			f'\t\t\t\t.expect("{struct.name}: a zeroed buffer takes a view");',
+			f"\t\t\tview.{setter}(&mut dirty, 1);",
+			"\t\t}",
+			f"\t\tassert!({owner}::{c_name(tag)}_is_dirty(&dirty));",
+			"\t\tassert!(dirty.transmittable().is_err());",
+			*(f"\t\t{owner}::{c_name(mark)}_finalize(&mut dirty);"
+			  for mark in marks),
+			f"\t\tassert!(!{owner}::{c_name(tag)}_is_dirty(&dirty));",
+			"\t\tassert!(dirty.transmittable().is_ok());",
+			"\t}",
+			"",
+		]
+	return lines
+
+
 def _stride(basename: str, struct: ResolvedStruct,
 		placement: Placement) -> list[str]:
 	"""A wide scalar array's last element read back from the bytes its
@@ -982,10 +1026,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			                       entry.placement, extent))
 			bodies.extend(_enum(basename, schema, resolved, struct,
 			                    entry.placement, extent))
+		if module is None:
+			from situc.codegen.rust import generate as generate_rs
+			module = generate_rs(schema, resolved, basename).module
+		bodies.extend(_covered_writes(basename, schema, resolved, struct,
+		                              module, extent))
 		if buffer_size(struct.layout) is None:
-			if module is None:
-				from situc.codegen.rust import generate as generate_rs
-				module = generate_rs(schema, resolved, basename).module
 			bodies.extend(_instance(basename, resolved, struct, module))
 
 	emitted = len(CHECK_KINDS) - len(DECLINED)
