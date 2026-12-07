@@ -1,0 +1,31 @@
+# Golden vectors for ICMP (RFC 792).
+#
+# Laid out from RFC 792's message formats, not by situ, and the checksum
+# computed by RFC 1071's one's-complement sum over the whole message in a
+# few lines of Python beside them -- an odd-length message padded with a
+# zero byte for the sum, as RFC 1071 says. The message sums to zero with
+# the checksum in place.
+
+# An echo request, identifier 0x1234 and sequence 1, with nine bytes of
+# data: "situ ping". Odd-length, so the padding rule is exercised.
+icmp_message echo_request 08 00 0D 0D 12 34 00 01 73 69 74 75 20 70 69 6E 67
+	type            = SITU_ICMP_TYPE_ECHO_REQUEST
+	code            = 0
+	body.echo.identifier = 0x1234
+	body.echo.sequence   = 1
+
+# Its reply: the type changes, so the checksum does, and nothing else.
+icmp_message echo_reply 00 00 15 0D 12 34 00 01 73 69 74 75 20 70 69 6E 67
+	type             = SITU_ICMP_TYPE_ECHO_REPLY
+	code             = 0
+	body.reply.identifier = 0x1234
+	body.reply.sequence   = 1
+
+# Destination unreachable, code 4: fragmentation needed and Don't Fragment
+# set, with the next-hop MTU of RFC 1191 -- 1400 -- in the second half of
+# the unused word. The quoted datagram is the IPv4 header of ipv4.vectors'
+# `tcp_dont_fragment`, the packet that was too big.
+icmp_message fragmentation_needed 03 04 F7 83 00 00 05 78 45 00 00 3C 1C 46 40 00 40 06 32 3A C0 00 02 01 C6 33 64 07
+	type     = SITU_ICMP_TYPE_DESTINATION_UNREACHABLE
+	code     = 4
+	body.frag.mtu = 1400

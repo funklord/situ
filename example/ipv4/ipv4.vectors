@@ -1,0 +1,40 @@
+# Golden vectors for the IPv4 header (RFC 791).
+#
+# Laid out from RFC 791 3.1's field list, not by situ, and the header
+# checksum computed by RFC 1071's one's-complement sum in a few lines of
+# Python beside them: the header sums to zero with it in place. The
+# addresses are TEST-NET-1, -2 and -3 (RFC 5737), reserved for exactly
+# this use.
+
+# A TCP segment's header as a host sends it: no options (ihl 5), Don't
+# Fragment set, TTL 64, 192.0.2.1 -> 198.51.100.7, 60 bytes in all.
+ipv4_header tcp_dont_fragment 45 00 00 3C 1C 46 40 00 40 06 32 3A C0 00 02 01 C6 33 64 07
+	version         = 4
+	ihl             = 5
+	dscp            = 0
+	ecn             = 0
+	total_length    = 60
+	identification  = 0x1C46
+	dont_fragment   = 1
+	more_fragments  = 0
+	fragment_offset = 0
+	time_to_live    = 64
+	protocol        = SITU_PROTOCOL_TCP
+
+# A middle fragment of an ICMP datagram with one word of options: ihl 6,
+# the word three No Operations and End of Option List (RFC 791 3.1's two
+# one-byte kinds). DSCP 46, Expedited Forwarding (RFC 3246); More
+# Fragments set at offset 185 eight-byte units; TTL 1, as a traceroute
+# probe sends it. 203.0.113.9 -> 192.0.2.254, 84 bytes in all.
+ipv4_header icmp_fragment_with_options 46 B8 00 54 AB CD 20 B9 01 01 EA 61 CB 00 71 09 C0 00 02 FE 01 01 01 00
+	version         = 4
+	ihl             = 6
+	dscp            = 46
+	ecn             = 0
+	total_length    = 84
+	identification  = 0xABCD
+	dont_fragment   = 0
+	more_fragments  = 1
+	fragment_offset = 185
+	time_to_live    = 1
+	protocol        = SITU_PROTOCOL_ICMP

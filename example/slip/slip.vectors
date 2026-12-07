@@ -1,0 +1,12 @@
+# Golden vectors for SLIP framing (RFC 1055).
+#
+# Stuffed by hand from RFC 1055's rule: END (0xC0) in the datagram is sent
+# as ESC ESC_END (0xDB 0xDC), ESC (0xDB) as ESC ESC_ESC (0xDB 0xDD), and
+# the frame ends with END.
+
+# A datagram with nothing to escape.
+frame plain 01 02 03 C0
+
+# The datagram 01 C0 02 DB 03: one END and one ESC inside it, so both
+# escapes appear on the wire.
+frame both_escapes 01 DB DC 02 DB DD 03 C0

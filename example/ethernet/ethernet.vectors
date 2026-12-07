@@ -1,0 +1,18 @@
+# Golden vectors for the Ethernet II header (IEEE 802.3, the DIX framing).
+#
+# Destination, source and EtherType, laid out by hand. The addresses are
+# from the range RFC 7042 2.1.2 reserves for documentation, 00-00-5E-00-53-
+# 00 to -FF, unicast; the EtherTypes are IANA's.
+
+# An IPv4 packet from host :01 to host :02.
+ethernet_header ipv4_unicast 00 00 5E 00 53 02 00 00 5E 00 53 01 08 00
+	ethertype = SITU_ETHER_TYPE_IPV4
+
+# An ARP request: to the broadcast address, from :01.
+ethernet_header arp_broadcast FF FF FF FF FF FF 00 00 5E 00 53 01 08 06
+	ethertype = SITU_ETHER_TYPE_ARP
+
+# An 802.1Q-tagged frame: the EtherType says a VLAN tag follows, which is
+# the next layer's to read.
+ethernet_header vlan_tagged 00 00 5E 00 53 02 00 00 5E 00 53 01 81 00
+	ethertype = SITU_ETHER_TYPE_VLAN

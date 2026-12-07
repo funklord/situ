@@ -1,0 +1,21 @@
+# Golden vectors for IPv6 extension headers (RFC 8200 4).
+#
+# Laid out by hand from RFC 8200's formats. Each header is Next Header,
+# Hdr Ext Len in 8-octet units past the first eight, and options; the
+# padding is PadN (RFC 8200 4.2: type 1, length 4, four zero bytes), which
+# fills the smallest header -- eight bytes -- exactly.
+
+# A Hop-by-Hop Options header holding only padding, before ICMPv6.
+ext_header hop_by_hop_padded 3A 00 01 04 00 00 00 00
+	next        = SITU_NEXT_HEADER_ICMPV6
+	hdr_ext_len = 0
+
+# A Destination Options header the same size, before TCP.
+ext_header destination_padded 06 00 01 04 00 00 00 00
+	next        = SITU_NEXT_HEADER_TCP
+	hdr_ext_len = 0
+
+# A chain as it follows the fixed header whose Next Header was 0: Hop-by-
+# Hop (naming Destination Options next), Destination Options (naming TCP),
+# then four bytes of what TCP carries.
+packet_tail hop_by_hop_then_destination 3C 00 01 04 00 00 00 00 06 00 01 04 00 00 00 00 DE AD BE EF
