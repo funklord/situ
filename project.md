@@ -10216,6 +10216,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1307 A bit field is checked to decode its own bits in every language
+
+C's `gen-checks` writes a known pattern into a field's bits, placed by
+`placed_bytes` -- the map's own bit arithmetic, which knows a field's
+bit order -- and demands the number back. C++, Rust and Python asked it
+of byte-aligned integers only, where `int.from_bytes` is a decoder
+independent of situ; bit fields declined, so 208 corpus fields -- CoAP's
+version, IPv4's header lengths, TCP's flags -- were checked in C alone,
+and bit order is where a reader most often goes wrong. Each now places
+a bit field's pattern as C does and reads it back (an enum's through
+`int`, `static_cast` and `_bits`). Every corpus suite passes, and the
+test reads CoAP's version in the other bit order in each language and
+requires the check to fail.
+
 ### 26.1306 An enum field's setter is round-tripped in every language
 
 No language's `gen-checks` wrote an enum-typed field. C declined it

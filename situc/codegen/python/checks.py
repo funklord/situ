@@ -277,6 +277,43 @@ def _stride(basename: str, resolved: ResolvedSchema, struct: ResolvedStruct,
 	]
 
 
+def _decodes_bits(basename: str, struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""A bit field reads the number a known pattern encodes (26.1307)."""
+	from situc.codegen.c.checks import _probe_pattern, _signed_value
+	scalar = placement.scalar
+	if (scalar is None or placement.offset_bits is None
+			or placement.marker is not None or placement.radix is not None
+			or scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT)
+			or scalar.frac_bits or scalar.is_bcd
+			or not struct.layout.is_byte_sized or struct.layout.size_bytes == 0
+			or placement.offset_bits + placement.size_bits
+			> struct.layout.size_bytes * BITS_PER_BYTE):
+		return []
+	raw    = _probe_pattern(scalar.bits)
+	placed = placed_bytes(placement.offset_bits, scalar.bits, raw,
+	                      placement.endian, placement.bit_order,
+	                      scalar.is_bit_packed)
+	if placed is None:
+		return []
+	value = _signed_value(raw, scalar.bits) if scalar.signed else raw
+	size  = struct.layout.size_bytes
+	name  = py_name(f"{struct.name}_{placement.name}")
+	acquire = (f"{basename}.{py_name(struct.name)}.at(msg, 0"
+	           + ("" if struct.layout.is_fixed_size else f", {size}") + ")")
+	return [
+		f"\tdef test_{name}_decodes_a_known_encoding(self) -> None:",
+		f'\t\t"""{scalar.bits} bit(s) at bit {placement.offset_bits}."""',
+		f"\t\traw = bytearray({size})",
+		*(f"\t\traw[{at}] = {placed[at]:#04x}" for at in sorted(placed)),
+		"\t\tmsg = situ_runtime.Message(raw)",
+		f"\t\tview = {acquire}",
+		f"\t\tself.assertEqual(int(view.{py_name(placement.name)}), {value},",
+		f'\t\t\t"{placement.path} does not decode its own bits")',
+		"",
+	]
+
+
 def _delimited(basename: str, struct: ResolvedStruct,
 		placement: Placement) -> list[str]:
 	"""A delimited member stops at a planted delimiter and says so, and
@@ -1451,8 +1488,12 @@ def _decodes(basename: str, enums: set[str], struct: ResolvedStruct,
 	# the number, and C has checked one's encoding all along (26.1286).
 	if placement.array_count is not None:
 		return []
+	# A bit field, placed the way C's check places one (26.1307): the
+	# pattern's bytes from `placed_bytes`, the map's own bit arithmetic,
+	# since `int.from_bytes` has nothing to say about bits. 208 corpus
+	# fields were asked in C and nowhere else.
 	if placement.offset_bits % BITS_PER_BYTE or placement.size_bits % BITS_PER_BYTE:
-		return []
+		return _decodes_bits(basename, struct, placement)
 	if not struct.layout.is_byte_sized or struct.layout.size_bytes == 0:
 		return []
 
