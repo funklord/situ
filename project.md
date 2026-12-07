@@ -10232,7 +10232,9 @@ byte more than it found and requires the stop check to fail.
 
 C itself asked it of 3 members where the others now ask 20: only in a
 struct with a bounded extent, and 26.1293's prefix path for an
-unbounded one passed delimited members over.
+unbounded one passed delimited members over. It asks them there now
+(26.1302), over the same room, 18 to the others' 20; `make test-c`
+passes, and the new C test requires a scan one byte long to fail.
 
 ### 26.1300 One instance places an unbounded struct's members in every language
 

@@ -607,6 +607,12 @@ def _prefix_checks(suite: Suite, resolved: ResolvedSchema,
 			continue
 		if placement.offset_bits is None:
 			continue
+		if placement.delimiters:
+			# Its scan, as a bounded struct's is asked (26.1302): C asked
+			# 3 members where the other three asked 20.
+			_delimited_checks(suite, struct, entry, prefix,
+			                  max(least, struct.layout.size_bytes) + 16)
+			continue
 		if placement.scalar is None:
 			# A nested struct inside the least extent: where the parent
 			# puts it, as a fixed struct's is checked (26.1296).
@@ -977,7 +983,10 @@ def _delimited_checks(suite: Suite, struct: ResolvedStruct, entry: Resolved,
 	length  = ident(prefix, struct.name, local, "len")
 	done    = ident(prefix, struct.name, local, "terminated")
 	content = 3
-	room    = min(extent, content + len(delim) + 4)
+	# Room for the struct's least extent past the content (26.1302):
+	# edges' `declared_fixed` holds sixteen bytes after its delimiter.
+	room    = max(min(extent, content + len(delim) + 4),
+	              struct.layout.size_bytes + content)
 
 	planted = [f"\tbuf[{i}u] = 0x{0x41 + i:02X}u;" for i in range(content)]
 	planted += [f"\tbuf[{content + i}u] = 0x{byte:02X}u;"

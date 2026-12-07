@@ -1103,3 +1103,23 @@ def test_an_instance_sets_its_drivers_in_layout_order(tmp_path: Path) -> None:
 	ran = build(tmp_path, body)
 	assert ran.returncode == 0, ran.stdout + ran.stderr
 	assert "check_s_places_its_members_in_one_instance" in ran.stdout + ran.stderr
+
+
+def test_an_unbounded_struct_checks_its_delimited_member(tmp_path: Path) -> None:
+	"""A delimited member of a struct with no worst case had no scan check
+	in C (26.1302): 3 members asked where the other languages ask 20. A
+	scan reporting one byte more than it found must fail."""
+	body = """struct line {
+	u8 text[] until "\\r\\n";
+	u8 rest[remaining];
+}
+"""
+	ran = build(tmp_path, body)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	assert "check_line_text_stops_at_its_delimiter" in ran.stdout + ran.stderr
+	broken = build(tmp_path, body,
+	               corrupt=("return situ_scan(situ_base(view) + at,",
+	                        "return 1u + situ_scan(situ_base(view) + at,"))
+	assert broken.returncode != 0
+	assert "check_line_text_stops_at_its_delimiter" \
+		in broken.stdout + broken.stderr
