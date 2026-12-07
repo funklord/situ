@@ -1,0 +1,25 @@
+# Golden vectors for the example message.
+#
+# Laid out by hand from the schema: a 12-byte header, `length` option
+# bytes, `rec_count` eight-byte records, and whatever remains as the
+# trailer. The flags byte is most significant bit first: urgent, ack,
+# three bits of priority, three reserved zero bits.
+
+# A data message, urgent at priority 5 (flags A8), sequence 0x01020304,
+# with three option bytes -- which is what moves the records off any
+# fixed offset -- two records, and a one-byte trailer.
+message data_with_options 01 02 A8 00 03 00 02 01 02 03 04 AA BB CC 00 00 00 0A 00 01 01 00 00 00 00 0B 00 02 FF FF 99
+	hdr.version   = 1
+	hdr.type      = SITU_MSG_TYPE_DATA
+	hdr.length    = 3
+	hdr.rec_count = 2
+	hdr.seq       = 0x01020304
+	opts          = AA BB CC
+	trailer       = 99
+
+# A bare hello: no options, no records, no trailer.
+message hello 01 01 00 00 00 00 00 00 00 00 01
+	hdr.type      = SITU_MSG_TYPE_HELLO
+	hdr.length    = 0
+	hdr.rec_count = 0
+	hdr.seq       = 1

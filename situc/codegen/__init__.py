@@ -297,6 +297,38 @@ def enum_round_trip_member(resolved: ResolvedSchema,
 	             if value != index), members[-1])
 
 
+def unfixed_run(resolved: ResolvedSchema, struct: str,
+		path: str) -> Placement | None:
+	"""The member at `path`, where it is a run whose count the data decides.
+
+	Sized by a field, by `remaining` or by a delimiter: no number, and
+	`count` from the layout is None, so `_byte_run` cannot see it. C
+	declined these since 26.1183 while the other three compared one as a
+	NUMBER wherever its value looked like one -- `trailer = 99` against a
+	memoryview in Python, never equal -- and declined it where it did not
+	(26.1311). One predicate, so the four targets ask the same question.
+	"""
+	found = resolved.find(f"{struct}.{path}")
+	if found is None:
+		return None
+	placement = found.placement
+	if placement.array_count is not None or placement.radix is not None:
+		return None
+	if placement.delimiters or placement.sized_by or placement.size_expr:
+		return placement
+	return None
+
+
+def unfixed_byte_run(resolved: ResolvedSchema, struct: str,
+		path: str) -> bool:
+	"""An `unfixed_run` of bytes, which every target's getter returns as a
+	slice -- `::situ::rt::bytes`, `&[u8]`, a memoryview, `_ptr` and
+	`_len` -- and so compares as bytes."""
+	placement = unfixed_run(resolved, struct, path)
+	return placement is not None and placement.scalar is not None \
+		and placement.scalar.bits == BITS_PER_BYTE
+
+
 def comparable(resolved: ResolvedSchema, case: "Case",
 		path: str, value: str,
 		constants: dict[str, int] | None = None,
@@ -324,7 +356,8 @@ def comparable(resolved: ResolvedSchema, case: "Case",
 	# unchanged, `_byte_run` and `radix` both asking the leaf.
 	if not nested and _nested_of(resolved, case.struct, path) is not None:
 		return None
-	if _byte_run(resolved, case.struct, path) is not None:
+	if _byte_run(resolved, case.struct, path) is not None \
+			or unfixed_run(resolved, case.struct, path) is not None:
 		return None
 
 	# A text number's getter is fallible, and what that costs differs by
@@ -375,14 +408,14 @@ def byte_run(resolved: ResolvedSchema, case: "Case",
 		return None
 
 	count = _byte_run(resolved, case.struct, path)
-	if count is None:
+	if count is None and not unfixed_byte_run(resolved, case.struct, path):
 		return None
 
 	try:
 		raw = _hex(value)
 	except ValueError:
 		return None
-	return raw if len(raw) == count else None
+	return raw if count is None or len(raw) == count else None
 
 
 def declined_reason(resolved: ResolvedSchema, case: "Case",
@@ -404,6 +437,11 @@ def declined_reason(resolved: ResolvedSchema, case: "Case",
 			return ("a byte run whose value is not that many bytes of hex, "
 			        "so there is nothing to compare it against")
 		return "a byte run, which compares as bytes rather than as a number"
+	if unfixed_byte_run(resolved, case.struct, path):
+		return ("a byte run whose value is not hex, so there is nothing "
+		        "to compare it against")
+	if unfixed_run(resolved, case.struct, path) is not None:
+		return "a run of wider elements whose count the data decides"
 
 	found = resolved.find(f"{case.struct}.{path}")
 	if not text and found is not None and found.placement.radix is not None:

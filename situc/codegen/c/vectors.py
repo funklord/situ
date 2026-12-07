@@ -37,7 +37,8 @@ import re
 from dataclasses import dataclass, field
 
 from situc import ast, traverse
-from situc.codegen import refuse_only_arguments, refuse_parameters
+from situc.codegen import (byte_run, refuse_only_arguments, refuse_parameters,
+                           unfixed_byte_run)
 from situc.codegen.c.names import c_name, ident, macro
 from situc.diagnostics import Source, Span, error
 from situc.traverse import invalidating_members
@@ -441,10 +442,26 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 	if count is None and run is not None and run.placement.radix is None \
 			and (run.placement.delimiters or run.placement.sized_by
 			     or run.placement.size_expr):
-		# A run with no fixed count is no number, and the other three
-		# targets compare none: gzip's file name, a run to its zero, was
-		# called as a getter nothing declares (26.1183).
-		return []
+		# A run with no fixed count is no number: gzip's file name, a run to
+		# its zero, was called as a getter nothing declares (26.1183). A run
+		# of BYTES is bytes, as in the other three targets (26.1311): its
+		# length from `_len`, then its bytes from `_ptr`.
+		data = byte_run(resolved, case, path, value, nested=True)
+		if data is None or not unfixed_byte_run(resolved, case.struct, path):
+			return []
+		lines = ["\t{",
+		         f"\t\tsitu_check_eq({ident(prefix, case.struct, local, 'len')}"
+		         f"({held}), {len(data)});"]
+		if data:
+			lines.extend([
+				f"\t\tstatic const uint8_t want[] = {{"
+				f" {', '.join(f'0x{byte:02X}' for byte in data)} }};",
+				"",
+				f"\t\tsitu_check_bytes({ident(prefix, case.struct, local, 'ptr')}"
+				f"({held}), want, sizeof(want));",
+			])
+		lines.append("\t}")
+		return lines
 	if count is None:
 		# A text number's getter is fallible -- the digits may not be digits --
 		# so it takes an out-parameter and returns a code, and calling it as a

@@ -10216,6 +10216,33 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1311 A byte run the data sizes compares as bytes in every language
+
+`u8 opts[hdr.length]`, `u8 trailer[remaining]` and a run to a delimiter
+have no count in the layout, so the vector helpers shared by the four
+`gen-tests` targets did not see them as byte runs. C declined them
+(26.1183) and said the other three compared none; they compared one as
+a NUMBER wherever its value looked like one -- `trailer = 99` against
+a memoryview in Python, a span in C++, a slice in Rust, never equal --
+and declined it silently where it did not. `situc verify` read both as
+bytes. Nothing in the corpus named one until example/message gained
+vectors, and its suites then failed in three languages.
+
+`unfixed_run` and `unfixed_byte_run` in `situc/codegen` are the one
+predicate: such a run is never a number, and where its elements are
+bytes every target compares it as bytes at whatever length the vector
+gives -- C through `_len` and `_ptr`, the others through the slice its
+getter already returns. The test generates example/message's suite in
+each language as written, where it must pass, and with `opts` and
+`trailer` one byte wrong, where it must fail.
+
+The same run gave ten of the eleven examples that had none golden
+vectors, laid out from their RFCs or by hand -- Ethernet, IPv4 with RFC
+1071 checksums, ICMP, IPv6 extension headers, SLIP, the telemetry
+frame, the message, pickle's UTF-16 string, S-expressions and the
+keystore, sealed with AES-256-GCM under a stated key. `register` has
+none: it describes MMIO, whose traces are its vectors (26.1265).
+
 ### 26.1310 A preamble is checked to be enforced in every language
 
 A reserved run pinned to its bytes is a preamble -- PNG's eight-byte
