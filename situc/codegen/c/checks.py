@@ -26,18 +26,19 @@ from __future__ import annotations
 
 from situc.codegen import (class_run, INSTANCE_CEILING, PROBE_BYTES, argued_sides,
 	arguments, buffer_size, digit_pattern, passes_unknown, placed_bytes,
-	no_baseline_stands, refuse_parameters, zero_is_no_message, required_pattern, required_run,
+	no_baseline_stands, refuse_parameters, required_pattern, required_run,
 	reserved_policy, selected_arms)
 from situc import __version__
 from situc.codegen.c import selfcheck
 
-import re
 
 from dataclasses import dataclass, field
 
 from situc import ast
 from situc.capability import Axis
+from situc.codegen import instance
 from situc.codegen.c import frame
+from situc.codegen.instance import INSTANCE_CONTENT, INSTANCE_COUNT
 from situc.codegen.c.names import c_name, ident, macro
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.names import render_delimiter
@@ -640,103 +641,6 @@ def _prefix_checks(suite: Suite, resolved: ResolvedSchema,
 		_encoding_check(suite, struct, entry, prefix, least)
 
 
-#: What each dynamic member is given when an instance is synthesised. Two, so
-#: that a stride exists to be wrong about, and small enough that the whole
-#: instance stays a comfortable buffer.
-INSTANCE_COUNT = 2
-
-#: Bytes left over for a trailing `remaining` member, so it has somewhere to be.
-INSTANCE_TAIL = 8
-
-#: Floor for an instance whose tail cannot be sized, so a run walking it has
-#: room for more than the one element nobody is claiming it has.
-MIN_INSTANCE = 32
-
-
-def _element_bytes(resolved: ResolvedSchema, placement: Placement) -> int | None:
-	"""How many bytes one element of an array member takes."""
-	# A TEXT NUMBER's elements are its digits, a byte each, whatever the
-	# value's type: `decimal u32 count[n]` is `n` bytes, not `4 * n`, and
-	# the instance placed `rest` six bytes too far (26.1078's
-	# `edges.counted_digits`, the first counted text number in the corpus).
-	if placement.radix is not None:
-		return 1
-	if placement.scalar is not None:
-		if placement.scalar.bits % BITS_PER_BYTE:
-			return None
-		return placement.scalar.bits // BITS_PER_BYTE
-	nested = resolved.structs.get(placement.type_name or "")
-	if nested is None or not nested.layout.is_fixed_size:
-		return None
-	return int(nested.layout.size_bytes)
-
-
-#: Content bytes given to each delimited member of a synthesised instance.
-#: Non-zero so that a member's content is distinguishable from the zero fill,
-#: and small enough that several fit a comfortable buffer.
-INSTANCE_CONTENT = 3
-
-
-def _member_bytes(resolved: ResolvedSchema, placement: Placement,
-		chosen: dict[str, int]) -> int | None:
-	"""The size this member takes in the synthesised instance.
-
-	`None` means the walk cannot continue: something here has no size this code
-	knows how to pin down, and guessing would put every later member on an
-	offset the check would then assert with confidence.
-	"""
-	if placement.delimiters:
-		if placement.type_name in resolved.structs:
-			# A run of records, synthesised empty: the terminator stands where
-			# the first element would. Building a populated one would mean
-			# synthesising the element's own delimiters recursively, and the
-			# empty run is worth pinning in its own right -- "the terminator
-			# is at position zero, so there are no elements" is the first
-			# thing a walk gets wrong.
-			#
-			# Not for `before`: its terminator is the next member's first
-			# bytes, which this instance does not choose (26.930).
-			if not placement.delimiter_consumed:
-				return None
-			return len(placement.delimiter)
-
-		# Chosen rather than derived: a delimited member is as long as the
-		# instance decides to make it, and the instance writes the delimiter
-		# where it says. Deriving it from `size_bits` gives the empty-content
-		# case, and the check then asserts an offset the accessor -- scanning
-		# a buffer with no delimiter anywhere in it -- has no reason to agree
-		# with.
-		return INSTANCE_CONTENT + len(placement.delimiter)
-
-	if placement.sized_by == "remaining":
-		# A tail of RECORDS holds whole ones, and a record longer than the
-		# tail is none at all: pcap's `record packets[remaining]` was given
-		# eight bytes for a sixteen-byte record, and the check then asserted
-		# a first element the buffer could not hold. Not pinned, so the
-		# buffer is sized from the layout instead.
-		inner = resolved.structs.get(placement.type_name or "")
-		if inner is not None and inner.layout.size_bytes > INSTANCE_TAIL:
-			return None
-		return INSTANCE_TAIL
-	if placement.sized_by is not None:
-		each = _element_bytes(resolved, placement)
-		return None if each is None else each * chosen[placement.sized_by]
-	if placement.repeat_while is not None:
-		# How many elements a `while` run has is decided by the bytes, and
-		# this instance is zeroed -- so whether the run ends at the first
-		# element is a question about the predicate, which this does not
-		# evaluate. Falling through below answered "one element", which is the
-		# `array_count` lie by another route: the members after it were then
-		# placed at an offset the run walks straight past.
-		return None
-	if placement.array_count is not None:
-		each = _element_bytes(resolved, placement)
-		return None if each is None else each * placement.array_count
-	if placement.size_bits is None or placement.size_bits % BITS_PER_BYTE:
-		return None
-	return placement.size_bits // BITS_PER_BYTE
-
-
 def _instance_checks(suite: Suite, resolved: ResolvedSchema,
 		struct: ResolvedStruct, prefix: str) -> None:
 	"""One concrete instance of a struct that has no worst case.
@@ -753,73 +657,15 @@ def _instance_checks(suite: Suite, resolved: ResolvedSchema,
 	run time. Two different routes to the same number, which is what makes
 	disagreement mean something.
 	"""
-	if zero_is_no_message(resolved, struct):
-		suite.skip(struct.name, "a zero byte is no number here, so a zeroed"
-		           " instance holds no message")
+	held = instance.plan(resolved, struct)
+	if isinstance(held, str):
+		suite.skip(struct.name, held)
 		return
+	chosen, offsets, unpinned, total = (held.chosen, held.offsets,
+	                                    held.unpinned, held.total)
+	setters = [f"\t{ident(prefix, struct.name, c_name(path), 'set')}"
+	           f"(&msg, view, {INSTANCE_COUNT});" for path in held.drivers]
 
-	# Not a member placed by `at`: it is where the message says rather than
-	# after the member before it, so this frame's walk has no offset for it.
-	# ZIP's directory, after a run of unknown length, was asserted to start
-	# where the end record stops -- 22 in a zeroed archive -- and the call
-	# made to check it did not compile (26.1180). ELF's tables never reached
-	# here: its header is fixed, and a fixed struct gets other checks.
-	members = [placement for placement in own_members(struct)
-	           if placement.located is None]
-	# A member sized by *arithmetic* is driven too, and this counted only the
-	# bare references: `u8 value[length - 1]` has a `size_expr` and no
-	# `sized_by`, so `length` was left at zero and the span check came out as
-	# "bytes 2..1" -- an empty range whose loop never ran and whose assertion
-	# therefore failed. `example/ble`'s AD structure is the shape (26.36).
-	named = {placement.sized_by for placement in members
-	         if placement.sized_by and placement.sized_by != "remaining"}
-	for placement in members:
-		if placement.size_expr is not None:
-			# `size_expr` is the rendered source, not a tree: the identifiers
-			# in it are the fields it reads.
-			#
-			# Not the run inside a `sum`: it is a table, and it has no setter
-			# to choose a length with (26.896).
-			source = re.sub(r"\bsum\(\s*\w+\s*\)", "", placement.size_expr)
-			named |= {word for word in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*",
-			                                      source)
-			          if resolved.find(f"{struct.name}.{word}") is not None}
-	drivers = sorted(named)
-
-	chosen  = {path: INSTANCE_COUNT for path in drivers}
-	setters = []
-	for path in drivers:
-		target = resolved.find(f"{struct.name}.{path}")
-		if target is None or target.placement.scalar is None:
-			suite.skip(struct.name, f"`{path}` sizes a member but has no setter")
-			return
-		setters.append(f"\t{ident(prefix, struct.name, c_name(path), 'set')}"
-		               f"(&msg, view, {INSTANCE_COUNT});")
-
-	# Walk the members, giving each the size the chosen values imply.
-	offsets: list[tuple[Placement, int]] = []
-	at = 0
-	unpinned: str | None = None
-	for placement in members:
-		size = _member_bytes(resolved, placement, chosen)
-		if size is None:
-			# Stop asserting here rather than abandoning the struct. Where
-			# *this* member starts is still known and still worth pinning; it
-			# is everything after it that is not, so the walk records the
-			# member and stops.
-			offsets.append((placement, at))
-			unpinned = placement.path
-			break
-		offsets.append((placement, at))
-		at += size
-
-	if unpinned is not None:
-		# The buffer still has to hold something the accessors can walk. The
-		# minimum is what the layout guarantees, doubled so a run has room for
-		# more than the one element it is not being asserted to have.
-		at = max(at * 2, struct.layout.size_bytes * 2, MIN_INSTANCE)
-
-	total = at
 	body  = [
 		f"\tuint8_t buf[{total}u];",
 		"\tsitu_msg_t msg;",
@@ -831,9 +677,7 @@ def _instance_checks(suite: Suite, resolved: ResolvedSchema,
 		"\tmemset(buf, 0, sizeof buf);",
 	]
 
-	delimited = [(placement, offset) for placement, offset in offsets
-	             if placement.delimiters]
-	if delimited:
+	if held.delimiters:
 		body.extend([
 			"",
 			f"\t/* Put each delimiter {INSTANCE_CONTENT} bytes into its member, so",
@@ -841,15 +685,8 @@ def _instance_checks(suite: Suite, resolved: ResolvedSchema,
 			"\t * member runs to the end of the buffer and the offsets below",
 			"\t * are arithmetic about a frame that does not exist. */",
 		])
-		for placement, offset in delimited:
-			assert placement.delimiters
-			# A byte array's delimiter ends its content; a run's terminator
-			# stands where an element would start. Putting a run's terminator
-			# after three bytes of zeros made the walk try to parse those
-			# zeros as an element.
-			at = offset if placement.type_name in resolved.structs \
-				else offset + INSTANCE_CONTENT
-			for index, byte in enumerate(placement.delimiter):
+		for at, delimiter in held.delimiters:
+			for index, byte in enumerate(delimiter):
 				body.append(f"\tbuf[{at + index}u] = 0x{byte:02X}u;")
 
 	body.extend([

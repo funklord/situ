@@ -1,0 +1,201 @@
+"""One concrete instance of a struct that has no worst case (26.1300).
+
+Shared by every backend's `gen-checks`: which members drive a length,
+the size each member takes once every driver holds `INSTANCE_COUNT`,
+and where each member then starts. C's suite held these offsets alone,
+and its arithmetic moved here so that C++, Rust and Python assert the
+same numbers rather than re-deriving them.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from situc.codegen import zero_is_no_message
+from situc.layout import BITS_PER_BYTE, Placement
+from situc.resolve import ResolvedSchema, ResolvedStruct
+from situc.traverse import own_members
+
+#: What each dynamic member is given when an instance is synthesised. Two, so
+#: that a stride exists to be wrong about, and small enough that the whole
+#: instance stays a comfortable buffer.
+INSTANCE_COUNT = 2
+
+#: Bytes left over for a trailing `remaining` member, so it has somewhere to be.
+INSTANCE_TAIL = 8
+
+#: Floor for an instance whose tail cannot be sized, so a run walking it has
+#: room for more than the one element nobody is claiming it has.
+MIN_INSTANCE = 32
+
+
+def element_bytes(resolved: ResolvedSchema, placement: Placement) -> int | None:
+	"""How many bytes one element of an array member takes."""
+	# A TEXT NUMBER's elements are its digits, a byte each, whatever the
+	# value's type: `decimal u32 count[n]` is `n` bytes, not `4 * n`, and
+	# the instance placed `rest` six bytes too far (26.1078's
+	# `edges.counted_digits`, the first counted text number in the corpus).
+	if placement.radix is not None:
+		return 1
+	if placement.scalar is not None:
+		if placement.scalar.bits % BITS_PER_BYTE:
+			return None
+		return placement.scalar.bits // BITS_PER_BYTE
+	nested = resolved.structs.get(placement.type_name or "")
+	if nested is None or not nested.layout.is_fixed_size:
+		return None
+	return int(nested.layout.size_bytes)
+
+
+#: Content bytes given to each delimited member of a synthesised instance.
+#: Non-zero so that a member's content is distinguishable from the zero fill,
+#: and small enough that several fit a comfortable buffer.
+INSTANCE_CONTENT = 3
+
+
+def member_bytes(resolved: ResolvedSchema, placement: Placement,
+		chosen: dict[str, int]) -> int | None:
+	"""The size this member takes in the synthesised instance.
+
+	`None` means the walk cannot continue: something here has no size this code
+	knows how to pin down, and guessing would put every later member on an
+	offset the check would then assert with confidence.
+	"""
+	if placement.delimiters:
+		if placement.type_name in resolved.structs:
+			# A run of records, synthesised empty: the terminator stands where
+			# the first element would. Building a populated one would mean
+			# synthesising the element's own delimiters recursively, and the
+			# empty run is worth pinning in its own right -- "the terminator
+			# is at position zero, so there are no elements" is the first
+			# thing a walk gets wrong.
+			#
+			# Not for `before`: its terminator is the next member's first
+			# bytes, which this instance does not choose (26.930).
+			if not placement.delimiter_consumed:
+				return None
+			return len(placement.delimiter)
+
+		# Chosen rather than derived: a delimited member is as long as the
+		# instance decides to make it, and the instance writes the delimiter
+		# where it says. Deriving it from `size_bits` gives the empty-content
+		# case, and the check then asserts an offset the accessor -- scanning
+		# a buffer with no delimiter anywhere in it -- has no reason to agree
+		# with.
+		return INSTANCE_CONTENT + len(placement.delimiter)
+
+	if placement.sized_by == "remaining":
+		# A tail of RECORDS holds whole ones, and a record longer than the
+		# tail is none at all: pcap's `record packets[remaining]` was given
+		# eight bytes for a sixteen-byte record, and the check then asserted
+		# a first element the buffer could not hold. Not pinned, so the
+		# buffer is sized from the layout instead.
+		inner = resolved.structs.get(placement.type_name or "")
+		if inner is not None and inner.layout.size_bytes > INSTANCE_TAIL:
+			return None
+		return INSTANCE_TAIL
+	if placement.sized_by is not None:
+		each = element_bytes(resolved, placement)
+		return None if each is None else each * chosen[placement.sized_by]
+	if placement.repeat_while is not None:
+		# How many elements a `while` run has is decided by the bytes, and
+		# this instance is zeroed -- so whether the run ends at the first
+		# element is a question about the predicate, which this does not
+		# evaluate. Falling through below answered "one element", which is the
+		# `array_count` lie by another route: the members after it were then
+		# placed at an offset the run walks straight past.
+		return None
+	if placement.array_count is not None:
+		each = element_bytes(resolved, placement)
+		return None if each is None else each * placement.array_count
+	if placement.size_bits is None or placement.size_bits % BITS_PER_BYTE:
+		return None
+	return placement.size_bits // BITS_PER_BYTE
+
+
+
+@dataclass
+class Plan:
+	"""One instance: what each driver is set to, where each member
+	starts, and how many bytes hold it."""
+
+	#: The members that size another, by path, each given `INSTANCE_COUNT`.
+	drivers: list[str]
+	chosen: dict[str, int]
+	#: Each member the walk reached, and where it starts. The last one is
+	#: where the walk stopped when `unpinned` is set.
+	offsets: list[tuple[Placement, int]]
+	#: The member whose extent the bytes decide, after which nothing is
+	#: asserted; None where every member was placed.
+	unpinned: str | None
+	total: int
+	#: Delimiter bytes the instance writes, so a scan finds each one.
+	delimiters: list[tuple[int, bytes]] = field(default_factory=list)
+
+
+def plan(resolved: ResolvedSchema, struct: ResolvedStruct) -> Plan | str:
+	"""The instance, or why there is none."""
+	if zero_is_no_message(resolved, struct):
+		return "a zero byte is no number here, so a zeroed instance holds no message"
+
+	# Not a member placed by `at`: it is where the message says rather than
+	# after the member before it, so this frame's walk has no offset for it.
+	# ZIP's directory, after a run of unknown length, was asserted to start
+	# where the end record stops -- 22 in a zeroed archive -- and the call
+	# made to check it did not compile (26.1180).
+	members = [placement for placement in own_members(struct)
+	           if placement.located is None]
+	# A member sized by *arithmetic* is driven too: `u8 value[length - 1]`
+	# has a `size_expr` and no `sized_by` (26.36).
+	named = {placement.sized_by for placement in members
+	         if placement.sized_by and placement.sized_by != "remaining"}
+	for placement in members:
+		if placement.size_expr is not None:
+			# Not the run inside a `sum`: it is a table, and it has no setter
+			# to choose a length with (26.896).
+			source = re.sub(r"\bsum\(\s*\w+\s*\)", "", placement.size_expr)
+			named |= {word for word in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*",
+			                                      source)
+			          if resolved.find(f"{struct.name}.{word}") is not None}
+	# In layout order, not by name (26.1300): setting a driver moves what
+	# follows it, so a driver set before one ahead of it lands where that
+	# one's run later pushes it from. `count` before `n`, where `n` sizes
+	# the run ahead of `count`, wrote `count` at byte 1, and `n` then moved
+	# it onto zeros -- a correct accessor reported wrong, in C, for every
+	# struct with two drivers in that order.
+	order   = {placement.path[len(struct.name) + 1:]: index
+	           for index, placement in enumerate(members)}
+	drivers = sorted(named, key=lambda path: (order.get(path, len(order)),
+	                                          path))
+	for path in drivers:
+		target = resolved.find(f"{struct.name}.{path}")
+		if target is None or target.placement.scalar is None:
+			return f"`{path}` sizes a member but has no setter"
+	chosen = {path: INSTANCE_COUNT for path in drivers}
+
+	offsets: list[tuple[Placement, int]] = []
+	at = 0
+	unpinned: str | None = None
+	for placement in members:
+		size = member_bytes(resolved, placement, chosen)
+		offsets.append((placement, at))
+		if size is None:
+			unpinned = placement.path
+			break
+		at += size
+	if unpinned is not None:
+		# The minimum, doubled, so a run has room for more than the one
+		# element it is not being asserted to have.
+		at = max(at * 2, struct.layout.size_bytes * 2, MIN_INSTANCE)
+
+	delimiters = []
+	for placement, offset in offsets:
+		if not placement.delimiters:
+			continue
+		# A byte array's delimiter ends its content; a run's terminator
+		# stands where an element would start.
+		where = offset if placement.type_name in resolved.structs \
+			else offset + INSTANCE_CONTENT
+		delimiters.append((where, bytes(placement.delimiter)))
+	return Plan(drivers, chosen, offsets, unpinned, at, delimiters)

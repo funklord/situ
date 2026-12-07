@@ -1086,3 +1086,20 @@ struct s {
 	                        "situ_view_sub(view, 0u, SITU_HDR_SIZE_FIXED, out)"))
 	assert broken.returncode != 0
 	assert "check_s_h_starts_where_the_map_says" in broken.stdout + broken.stderr
+
+
+def test_an_instance_sets_its_drivers_in_layout_order(tmp_path: Path) -> None:
+	"""`count` sorts before `n`, and `n` sizes the run ahead of `count`:
+	set first, `count` was written at byte 1 and `n` then moved it onto
+	zeros, so the instance check failed a correct accessor (26.1300)."""
+	body = """struct s {
+	u8  n;
+	u8  data[n];
+	u16 count;
+	u8  more[count];
+	u8  rest[remaining];
+}
+"""
+	ran = build(tmp_path, body)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	assert "check_s_places_its_members_in_one_instance" in ran.stdout + ran.stderr

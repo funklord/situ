@@ -10216,6 +10216,35 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1300 One instance places an unbounded struct's members in Python too
+
+C's `gen-checks` builds one instance of a struct with no worst case --
+every driver given two elements -- and asks each run and nested struct
+where it starts, against offsets summed from the chosen sizes: the one
+check of the offset functions such a struct exists for. C++, Rust and
+Python asked nothing. The four-way differential holds those offsets on
+every corpus vector, but a user's own schema has no vectors until they
+write some, and `gen-checks` is the scaffolding they get first.
+
+The arithmetic moved out of C into `codegen.instance` -- the drivers,
+each member's size, the offsets, where the walk stops and the bytes a
+delimiter needs -- with C's output byte-identical over the corpus.
+Python asks it of its own accessors: a run through its `_offset`, a
+nested struct through its view's `_at`, each only where the emitted
+class has it (asked of the module text, not re-derived). 31 structs to
+C's 37, 78 offsets; the corpus suites pass, and the new test breaks one
+run's offset and requires the check to fail. Plain scalars are not
+asked, as C does not ask them: past a variable nested member the plan
+takes its least extent, which holds for the run starts and not for a
+separator read past whitespace -- json's `sep` read 0 where it was put.
+
+The port found a fault in C's check. Drivers were set in name order,
+and setting one moves what follows it: in a struct where `n` sizes the
+run ahead of `count`, `count` was set first at byte 1 and `n` then
+moved it onto zeros, so the check failed a correct accessor. They are
+set in layout order now. No corpus struct had two drivers that way
+round. C++ and Rust are the next steps.
+
 ### 26.1299 The editor follows a sequence
 
 `situc lsp`'s outline listed structs and enums, and go-to-definition

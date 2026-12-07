@@ -33,7 +33,7 @@ from situc.codegen import (class_run, CHECK_KINDS, PROBE_BYTES, arguments,
                            no_baseline_stands, required_run,
                            reserved_policy, selected_arms)
 from situc.codegen.c.frame import framed_structs
-from situc.codegen import register_action
+from situc.codegen import instance, register_action
 from situc.codegen.python.emit import py_name
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.propagate import Resolved
@@ -106,6 +106,20 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines.extend(_must_eq_checks(basename, resolved, struct))
 		lines.extend(_enum_checks(basename, schema, resolved, struct))
 
+	# A struct with no worst case, held to one instance (26.1300).
+	emitted = None
+	for struct in resolved.structs.values():
+		if (buffer_size(struct.layout) is not None
+				or not struct.layout.is_byte_sized
+				or struct.layout.register is not None
+				or takes_arguments(struct)):
+			continue
+		if emitted is None:
+			from situc.codegen.python import generate as generate_py
+			made = generate_py(schema, resolved, basename)
+			emitted = str(getattr(made, "module", made))
+		lines.extend(_instance_check(basename, resolved, struct, emitted))
+
 	# Per SCHEMA rather than per struct, and after them: a reader is a
 	# stream over one struct, and `framed_structs` answers for the schema.
 	lines.extend(framing)
@@ -116,6 +130,79 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"\tunittest.main()",
 	])
 	return "\n".join(lines) + "\n"
+
+
+def _class_text(module: str, struct: ResolvedStruct) -> str:
+	"""The emitted class of `struct`, so a check calls only what is there."""
+	head = f"\nclass {py_name(struct.name)}"
+	start = module.find(head)
+	if start < 0:
+		return ""
+	end = module.find("\nclass ", start + len(head))
+	return module[start:] if end < 0 else module[start:end]
+
+
+def _instance_check(basename: str, resolved: ResolvedSchema,
+		struct: ResolvedStruct, module: str) -> list[str]:
+	"""One instance of a struct with no worst case (26.1300), C's check.
+
+	Every driver is given `INSTANCE_COUNT`, and each member is asked where
+	it starts: a run through its `_offset`, a nested struct through its
+	view's `_at`. The offsets are
+	`instance.plan`'s sum of the chosen sizes; the accessors sum the
+	length fields at run time. Two routes to one number."""
+	held = instance.plan(resolved, struct)
+	if isinstance(held, str):
+		return []
+	cls  = f"{basename}.{py_name(struct.name)}"
+	body = _class_text(module, struct)
+	# A driver this backend cannot set leaves no instance to build: TCP's
+	# `data_offset` sizes the options by arithmetic and has no setter here.
+	if any(f"@{py_name(path)}.setter" not in body for path in held.drivers):
+		return []
+	asks: list[str] = []
+	for placement, offset in held.offsets:
+		local = placement.path[len(struct.name) + 1:]
+		if placement.kind != "field" or "." in local or local in held.drivers:
+			continue
+		name = py_name(local)
+		if f"def {name}_offset(self)" in body:
+			asks.append(f"\t\tself.assertEqual(view.{name}_offset, {offset})")
+			continue
+		# A nested struct: where the parent puts it, as C asks. Not a plain
+		# scalar, which C does not ask either: past a variable nested
+		# member the plan takes its least extent, true of the run starts
+		# asked here and not of a separator read past whitespace.
+		if (placement.scalar is None
+				and placement.type_name in resolved.structs
+				and placement.array_count is None
+				and placement.sized_by is None
+				and placement.repeat_while is None
+				and not placement.delimiters
+				and f"def {name}(self)" in body):
+			asks.append(f"\t\tself.assertEqual(view.{name}._at - view._at,"
+			            f" {offset})")
+	if not asks:
+		return []
+	return [
+		f"\tdef test_{py_name(struct.name)}_places_its_members_in_one_instance"
+		"(self) -> None:",
+		f'\t\t"""`{struct.name}` has no worst case: one instance, every',
+		f"\t\tvariable member given {instance.INSTANCE_COUNT} elements, and each",
+		'\t\tmember asked where it starts."""',
+		f"\t\traw = bytearray({held.total})",
+		*(f"\t\traw[{at}:{at + len(delimiter)}] = bytes.fromhex"
+		  f'("{delimiter.hex()}")' for at, delimiter in held.delimiters),
+		"\t\tmsg = situ_runtime.Message(raw)",
+		f"\t\tview = {cls}.at(msg, 0, {held.total})",
+		# Each driver moves what follows it and bumps the generation, so
+		# the next is set through a view taken after it.
+		*(line for path in held.drivers for line in (
+			f"\t\tview.{py_name(path)} = {instance.INSTANCE_COUNT}",
+			f"\t\tview = {cls}.at(msg, 0, {held.total})")),
+		*asks,
+		"",
+	]
 
 
 def _has_a_minimum(struct: ResolvedStruct) -> bool:
