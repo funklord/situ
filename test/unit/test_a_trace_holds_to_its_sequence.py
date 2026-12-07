@@ -462,3 +462,13 @@ register keep @ 0x20 {
 		"line 3: write of `ctl` with its reserved bits 0xfffffffe not at "
 		"0x6 (1 more like it)",
 		"line 5: read of `ctl` with its reserved bits 0xfffffffe not at 0x6"]
+
+
+def test_a_lock_says_how_long_it_waits() -> None:
+	"""A `lock` reads until the semaphore reads 0, and one whose holder
+	died never does: the hang an unbounded `poll` is refused for
+	(26.1298)."""
+	unbounded = GATEWAY.replace("lock semap max", "lock semap ; //", 1)
+	assert unbounded != GATEWAY
+	with pytest.raises(SituError, match="a `lock` says how many reads"):
+		wellformed.check(parse_text(unbounded))

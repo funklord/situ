@@ -10216,6 +10216,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1298 A lock says how long it waits
+
+`poll` has been refused without `max` since 26.1265, because an
+unbounded poll is the hang a sequence declares against. `lock` was not,
+and is the same loop: it reads a semaphore until it reads 0, and a
+holder that died never releases it. Every lock in openmlx4's schema and
+in this document already carried `max`; the README's own example did
+not. Now a `lock` without `max` is refused, with the same reason. No
+schema in the corpus, openmlx4 or fuzznet is touched; the one test
+writing an unbounded lock is a refusal of `lock` inside `any`, which is
+refused first.
+
 ### 26.1297 A trace is checked in a third of the time
 
 openmlx4 runs `situc verify --trace` over a burn of 961,218 register

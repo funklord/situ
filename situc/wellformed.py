@@ -1159,6 +1159,12 @@ def check_sequences(schema: ast.Schema) -> None:
 					label = "`poll REG [field = value] max N`",
 					notes = ["an unbounded poll is the hang this declares "
 					         "against"])
+			if step.action == "lock" and step.bound is None:
+				raise error(
+					"a `lock` says how many reads it waits", step.span,
+					label = "`lock REG max N`",
+					notes = ["a semaphore its holder never releases is the "
+					         "same hang as an unbounded poll (26.1298)"])
 			if step.bound is not None and step.bound < 1:
 				raise error("a bound is one read or more", step.span,
 				            label = "`max` below one")
