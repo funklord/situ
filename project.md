@@ -10216,6 +10216,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1308 A tag's covered span is checked in every language
+
+C's `gen-checks` bounds each tag's `_covered` span by the bytes the map
+says the tag covers -- it may reach further, a codec's expansion being
+its own business, but it may not leave any out or leave the message --
+on an instance that satisfies the schema, since a zeroed IPv4 header
+breaks `ihl >= 5` and puts the options' end before their start. A span
+that collapsed or started late is an authentication gap no other check
+sees. C++, Rust and Python each have the accessor and asked nothing.
+
+They ask it now, over each backend's own baseline, where the emitted
+class has the accessor: a sealed region's tag is reached through its
+gate, and edges' `sealed_self_sized` has none -- the Python port first
+called it regardless, and the corpus run said so. The covered range is
+`instance.covered_span`, C's output byte-identical. The test starts
+IPv4's checksum span one byte late in each language and requires the
+check to fail.
+
 ### 26.1307 A bit field is checked to decode its own bits in every language
 
 C's `gen-checks` writes a known pattern into a field's bits, placed by

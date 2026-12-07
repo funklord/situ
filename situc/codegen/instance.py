@@ -257,3 +257,37 @@ def tag_writes(schema: "Schema", resolved: ResolvedSchema,
 		found.append((one.local, placement.path[len(struct.name) + 1:],
 		              [other.local for other in covering]))
 	return found
+
+
+def covered_span(struct: ResolvedStruct, tag: str) -> tuple[int, int] | None:
+	"""The bytes `tag` must cover, `[begins, ends)`, from the members the map
+	says it covers (26.1308), or None where there is no such range or no
+	`_covered` accessor for it. Every backend's span check bounds the
+	accessor's answer by these, C's first.
+
+	Only what *this* tag covers: a struct may carry several, each over its
+	own region. And not a member whose offset is frame-relative -- one of
+	a nested struct behind a variable-length member -- which read as
+	absolute demanded a tag cover bytes 0..3 of a frame whose covered
+	region starts at 1."""
+	from situc.traverse import covered_run, measured_from_a_moving_base
+	known = [entry.placement for entry in struct.entries
+	         if tag in entry.placement.covered_by
+	         and entry.placement.offset_bits is not None
+	         and not measured_from_a_moving_base(entry.placement)
+	         and entry.placement.size_bits
+	         and entry.placement.kind != "authenticated"]
+	if not known:
+		return None
+	first = min(placement.offset_bits or 0 for placement in known)
+	last  = max((placement.offset_bits or 0) + placement.size_bits
+	            for placement in known)
+	if first % BITS_PER_BYTE or last % BITS_PER_BYTE:
+		return None
+	# Only where the accessor the check calls is emitted: a coverage with
+	# no single byte range gets none (26.367).
+	held = next((entry.placement for entry in struct.entries
+	             if entry.placement.name == tag), None)
+	if held is None or covered_run(struct, held) is None:
+		return None
+	return first // BITS_PER_BYTE, last // BITS_PER_BYTE

@@ -163,6 +163,44 @@ def _register_checks(struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _spans(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, header: str, extent: int) -> list[str]:
+	"""Each tag's `_covered` span reaches every byte the map says it
+	covers and stays inside the message (26.1308), C's check, on an
+	instance that satisfies the schema: a zeroed IPv4 header breaks
+	`ihl >= 5` and puts the options' end before their start. A span that
+	collapsed or started past the first covered byte fails."""
+	from situc.traverse import obligations
+	body  = _class_text(header, struct)
+	lines: list[str] = []
+	for one in obligations(schema, struct):
+		span = instance.covered_span(struct, one.local) if one.kind == "tag" else None
+		name = bare_name(one.local)
+		if span is None or f" {name}_covered(std::uint32_t &offset" not in body:
+			continue
+		begins, ends = span
+		base = _baseline(resolved, struct, extent) or []
+		label = f"{struct.name}.{one.local}"
+		lines += [
+			f"/* `{label}` covers bytes {begins}..{ends} of named members. */",
+			f"static void check_{c_name(struct.name)}_{c_name(one.local)}"
+			"_covers_what_it_claims(void)",
+			"{",
+			*_acquire(struct, extent, label),
+			*base,
+			"\tstd::uint32_t offset = 0u;",
+			"\tstd::uint32_t len = 0u;",
+			f"\tif (view.{name}_covered(offset, len) != {OK}",
+			f"\t    || offset > {begins}u || offset + len < {ends}u"
+			f" || offset + len > {extent}u) {{",
+			*_fail(label, "does not cover what the map says"),
+			"\t}",
+			"}",
+			"",
+		]
+	return lines
+
+
 def _dirty_mask(schema: ast.Schema, struct: ResolvedStruct) -> list[str]:
 	"""`DIRTY_MASK` is exactly the union of this struct's obligation bits
 	(26.1305), C's check: a caller asks about a struct's obligations
@@ -1332,6 +1370,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			header = generate_cpp(schema, resolved, basename).header
 		take(_covered_writes(schema, resolved, struct, header, extent))
 		take(_dirty_mask(schema, struct))
+		take(_spans(schema, resolved, struct, header, extent))
 		if buffer_size(struct.layout) is None:
 			take(_instance(resolved, struct, header))
 

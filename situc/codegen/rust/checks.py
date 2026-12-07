@@ -147,6 +147,44 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, module: str, extent: int) -> list[str]:
+	"""Each tag's `_covered` span reaches every byte the map says it
+	covers and stays inside the message (26.1308), C's check, on an
+	instance that satisfies the schema: a zeroed IPv4 header breaks
+	`ihl >= 5` and puts the options' end before their start. A span that
+	collapsed or started past the first covered byte fails."""
+	from situc.traverse import obligations
+	kind   = _pascal(struct.name)
+	reader = _impl_text(module, kind)
+	lines: list[str] = []
+	for one in obligations(schema, struct):
+		span = instance.covered_span(struct, one.local) if one.kind == "tag" else None
+		getter = _ident(f"{c_name(one.local)}_covered")
+		if span is None or f"fn {getter}(&self)" not in reader:
+			continue
+		begins, ends = span
+		base = _baseline(resolved, struct, extent) or []
+		label = f"{struct.name}.{one.local}"
+		test  = re.sub("_+", "_", f"{c_name(struct.name)}_{c_name(one.local)}_")
+		lines += [
+			"\t#[test]",
+			f"\tfn {test}covers_what_it_claims() {{",
+			f"\t\t// `{label}` covers bytes {begins}..{ends} of named members.",
+			f"\t\tlet {'mut ' if base else ''}raw = [0u8; {extent}];",
+			*base,
+			f"\t\tlet view = crate::{basename}::{kind}::new(&raw)",
+			f'\t\t\t.expect("{label}: the instance takes a view");',
+			f"\t\tlet (at, n) = view.{getter}()",
+			f'\t\t\t.expect("{label}: a covered span");',
+			f"\t\tassert!(at <= {begins} && at + n >= {ends} && at + n <= {extent},",
+			f'\t\t\t"{label} does not cover what the map says");',
+			"\t}",
+			"",
+		]
+	return lines
+
+
 def _dirty_mask(basename: str, schema: ast.Schema,
 		struct: ResolvedStruct) -> list[str]:
 	"""`DIRTY_MASK` is exactly the union of this struct's obligation bits
@@ -1119,6 +1157,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		bodies.extend(_covered_writes(basename, schema, resolved, struct,
 		                              module, extent))
 		bodies.extend(_dirty_mask(basename, schema, struct))
+		bodies.extend(_spans(basename, schema, resolved, struct, module, extent))
 		if buffer_size(struct.layout) is None:
 			bodies.extend(_instance(basename, resolved, struct, module))
 

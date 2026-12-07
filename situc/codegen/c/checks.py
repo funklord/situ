@@ -2874,41 +2874,10 @@ def _span_check(suite: Suite, resolved: ResolvedSchema, struct: ResolvedStruct,
 	that whatever the expansion turns out to be. Mutation testing found a region
 	ending at its own start with nothing generated to notice.
 	"""
-	# Only what *this* tag covers. A struct may carry several, each over its
-	# own region, and asking one of them to span another's bytes is a demand
-	# the schema never made.
-	# `offset_bits is not None` is not the whole question: a member of a nested
-	# struct behind a variable-length one carries a *frame-relative* offset,
-	# measured from that struct rather than from the message. Reading it as an
-	# absolute one had this check demanding that a tag cover bytes 0..3 of a
-	# frame whose covered region starts at 1.
-	known = [entry.placement for entry in struct.entries
-	         if tag in entry.placement.covered_by
-	         and entry.placement.offset_bits is not None
-	         and not measured_from_a_moving_base(entry.placement)
-	         and entry.placement.size_bits
-	         and entry.placement.kind != "authenticated"]
-	if not known:
+	span = instance.covered_span(struct, tag)
+	if span is None:
 		return
-
-	first = min(placement.offset_bits or 0 for placement in known)
-	last  = max((placement.offset_bits or 0) + placement.size_bits
-	            for placement in known)
-	if first % BITS_PER_BYTE or last % BITS_PER_BYTE:
-		return
-
-	# And only where the accessor it calls was emitted. A coverage with no
-	# single byte range gets none, so this check called a function nothing
-	# defines and the generated suite did not compile -- the fifth site of
-	# one defect, and the one no backend comparison reaches, because the
-	# check generator is not a backend (26.367).
-	held = next((entry.placement for entry in struct.entries
-	             if entry.placement.name == tag), None)
-	if held is None or covered_run(struct, held) is None:
-		return
-
-	begins = first // BITS_PER_BYTE
-	ends   = last // BITS_PER_BYTE
+	begins, ends = span
 
 	# On an instance that satisfies the schema, not on a zeroed buffer. The
 	# span reaches to the end of what the region holds, and where that is a

@@ -106,6 +106,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines.extend(_covered_writes(basename, schema, resolved, struct,
 		                             emitted_module(schema, resolved, basename)))
 		lines.extend(_dirty_mask(basename, schema, struct))
+		lines.extend(_spans(basename, schema, resolved, struct,
+		                    emitted_module(schema, resolved, basename)))
 		for entry in own_entries(struct):
 			lines.extend(_delimited(basename, struct, entry.placement))
 			lines.extend(_stride(basename, resolved, struct, entry.placement))
@@ -148,6 +150,46 @@ def emitted_module(schema: ast.Schema, resolved: ResolvedSchema,
 		_EMITTED.clear()
 		_EMITTED[key] = str(getattr(made, "module", made))
 	return _EMITTED[key]
+
+
+def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, module: str) -> list[str]:
+	"""Each tag's `_covered` span reaches every byte the map says it
+	covers and stays inside the message (26.1308), C's check, on an
+	instance that satisfies the schema: a zeroed IPv4 header breaks
+	`ihl >= 5` and puts the options' end before their start. A span that
+	collapsed or started past the first covered byte fails."""
+	from situc.traverse import obligations
+	extent = buffer_size(struct.layout) or struct.layout.size_bytes
+	body   = _class_text(module, struct)
+	cls    = f"{basename}.{py_name(struct.name)}"
+	acquire = (f"{cls}.at(msg, 0" + ("" if struct.layout.is_fixed_size
+	                                 else f", {extent}") + ")")
+	lines: list[str] = []
+	for one in obligations(schema, struct):
+		span = instance.covered_span(struct, one.local) if one.kind == "tag" else None
+		name = py_name(one.local)
+		# Only where the class has the accessor: a sealed region's tag
+		# (edges' `sealed_self_sized`) is reached through its gate.
+		if span is None or f"def {name}_covered(self)" not in body:
+			continue
+		begins, ends = span
+		base = _baseline(resolved, struct, extent) or []
+		lines += [
+			f"\tdef test_{py_name(struct.name)}_{name}_covers_what_it_claims"
+			"(self) -> None:",
+			f'\t\t"""`{struct.name}.{one.local}` covers bytes {begins}..{ends}."""',
+			f"\t\traw = bytearray({extent})",
+			*base,
+			"\t\tmsg = situ_runtime.Message(raw)",
+			f"\t\tview = {acquire}",
+			f"\t\tat, n = view.{name}_covered()",
+			f"\t\tself.assertLessEqual(at, {begins})",
+			f"\t\tself.assertGreaterEqual(at + n, {ends})",
+			f"\t\tself.assertLessEqual(at + n, {extent})",
+			"",
+		]
+	return lines
 
 
 def _dirty_mask(basename: str, schema: ast.Schema,
