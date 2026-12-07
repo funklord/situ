@@ -10216,6 +10216,25 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1296 C places a nested struct inside an unbounded parent
+
+26.1293's prefix path asked plain scalars and passed over a nested
+struct inside the least extent, so where an unbounded parent puts one
+went unchecked in C: http's request and response heads, png's file
+signature, wasm's custom section title, matroska's document header,
+json's held element and message's header -- seven that C++ and Python
+check. The fixed path's `_nested_placement_check` now runs there too,
+where the emitter writes a sub-view: a fixed nested struct, or one
+`has_computable_extent` can measure. Asking less than that, cbor's
+counted heads got checks calling `_view` functions the emitter had not
+written, and their suite did not compile. `make test-c` passes; the
+new test requires a sub-view one byte off to fail.
+
+The census of 26.1286 now stands at 37 checks C++ runs and C does not,
+from 581: covered fields' encodings, which C reaches through the
+coverage machinery on purpose, and the fields of pcap and tiff whose
+byte order the file's marker decides.
+
 ### 26.1295 C enforces an unbounded struct's pins
 
 26.1293 gave an unbounded struct its field checks over the least

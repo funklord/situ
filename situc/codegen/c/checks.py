@@ -604,7 +604,23 @@ def _prefix_checks(suite: Suite, resolved: ResolvedSchema,
 		local     = placement.path[len(struct.name) + 1:]
 		if "." in local or placement.kind != "field":
 			continue
-		if placement.offset_bits is None or placement.scalar is None:
+		if placement.offset_bits is None:
+			continue
+		if placement.scalar is None:
+			# A nested struct inside the least extent: where the parent
+			# puts it, as a fixed struct's is checked (26.1296).
+			inner = resolved.structs.get(placement.type_name or "")
+			if (inner is not None
+					and (inner.layout.is_fixed_size
+					     or has_computable_extent(resolved.structs, inner))
+					and placement.array_count is None
+					and placement.sized_by is None
+					and not data_sized(placement)
+					and placement.sealed_by is None
+					and (placement.offset_bits + placement.size_bits
+					     + BITS_PER_BYTE - 1) // BITS_PER_BYTE <= least):
+				_nested_placement_check(suite, resolved, struct, entry,
+				                        prefix, least)
 			continue
 		if not placement.is_fixed_size or placement.size_bits == 0:
 			continue

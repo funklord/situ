@@ -1062,3 +1062,27 @@ def test_an_unbounded_struct_enforces_its_pins(tmp_path: Path) -> None:
 	                        "if (situ_s_magic_get(view) != situ_s_magic_get(view)) {"))
 	assert broken.returncode != 0
 	assert "check_s_magic_must_eq_is_enforced" in broken.stdout + broken.stderr
+
+
+def test_an_unbounded_struct_places_its_nested_struct(tmp_path: Path) -> None:
+	"""A nested struct inside an unbounded parent's least extent had no
+	check of where the parent puts it in C (26.1296): http's heads, png's
+	signature, wasm's section title. A sub-view one byte off must fail."""
+	body = """struct hdr {
+	u8 a;
+	u8 b;
+}
+struct s {
+	u8  tag;
+	hdr h;
+	u8  rest[remaining];
+}
+"""
+	ran = build(tmp_path, body)
+	assert ran.returncode == 0, ran.stdout + ran.stderr
+	assert "check_s_h_starts_where_the_map_says" in ran.stdout + ran.stderr
+	broken = build(tmp_path, body,
+	               corrupt=("situ_view_sub(view, 1u, SITU_HDR_SIZE_FIXED, out)",
+	                        "situ_view_sub(view, 0u, SITU_HDR_SIZE_FIXED, out)"))
+	assert broken.returncode != 0
+	assert "check_s_h_starts_where_the_map_says" in broken.stdout + broken.stderr
