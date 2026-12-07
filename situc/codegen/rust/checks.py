@@ -213,7 +213,10 @@ def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
 			f'\t\t\t.expect("{label}: the instance takes a view");',
 			f"\t\tlet (at, n) = view.{getter}()",
 			f'\t\t\t.expect("{label}: a covered span");',
-			f"\t\tassert!(at <= {begins} && at + n >= {ends} && at + n <= {extent},",
+			# `at == 0` where the range starts the message: clippy refuses
+			# `at <= 0` on a usize as an absurd comparison.
+			f"\t\tassert!({'at == 0' if begins == 0 else f'at <= {begins}'}"
+			f" && at + n >= {ends} && at + n <= {extent},",
 			f'\t\t\t"{label} does not cover what the map says");',
 			"\t}",
 			"",
