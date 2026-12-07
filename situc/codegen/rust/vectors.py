@@ -86,11 +86,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],
 	# accessor's `Result` -- `view.head().expect(..).magic()` -- which is
 	# one expression because `expect` yields an owned view whose borrow of
 	# `view` outlives the call on it.
-	compared, declined = tally(resolved, cases, constants, nested=True)
+	compared, declined = tally(resolved, cases, constants, nested=True,
+	                           text=True)
 	for case in cases:
 		for path, value in case.expectations:
 			literal = comparable(resolved, case, path, value, constants,
-			                     nested=True)
+			                     nested=True, text=True)
 			if literal is None or not _enum_typed(resolved, enums, case, path):
 				continue
 			# An enum-typed field is comparable after all, against the
@@ -310,7 +311,7 @@ def _expectations(basename: str, resolved: ResolvedSchema, enums: set[str],
 			continue
 
 		literal = comparable(resolved, case, path, value, constants,
-		                     nested=True)
+		                     nested=True, text=True)
 		if literal is None:
 			continue
 
@@ -325,9 +326,12 @@ def _expectations(basename: str, resolved: ResolvedSchema, enums: set[str],
 		# A varint's getter returns `Result`: the bytes may end mid-value or
 		# hold a padded encoding a `minimal` type refuses. No vector asserted
 		# one until example/websocket's `length`, and the comparison did not
-		# typecheck (26.1181).
+		# typecheck (26.1181). A text number's is the same `Result`, for
+		# digits that are not digits: cpio's and ustar's 28 were declined
+		# while C, C++ and Python compared them (26.1312).
 		found = resolved.find(f"{case.struct}.{path}")
 		if found is not None and (found.placement.varint is not None
+		                          or found.placement.radix is not None
 		                          or an_arm(resolved, case.struct, path)):
 			right = f"Ok({right})"
 

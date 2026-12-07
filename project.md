@@ -10216,6 +10216,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1312 Rust compares a text number, and no suite declines a vector
+
+A generated vector suite that cannot compare an expectation says so in
+its header -- "N are NOT compared, and why" -- and passes, so a gap in
+one language is a comment nobody reads. Counting those comments over
+the corpus found one left after 26.1311: Rust declined the 28 text
+numbers in cpio and ustar, "whose getter is fallible", while C, C++
+and Python compared them. The getter returns `Result<u32>`, the shape
+a varint's already had (26.1181), so the comparison is against
+`Ok(n)`. A sabotaged cpio `header.mode` fails the Rust suite.
+
+`test_no_vector_suite_declines_an_expectation` generates every corpus
+suite in each language and refuses any that declines one, naming the
+schema and the reason; against the old Rust emitter it names cpio and
+ustar.
+
 ### 26.1311 A byte run the data sizes compares as bytes in every language
 
 `u8 opts[hdr.length]`, `u8 trailer[remaining]` and a run to a delimiter
