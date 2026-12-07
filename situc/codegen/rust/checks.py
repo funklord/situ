@@ -146,6 +146,37 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _dirty_mask(basename: str, schema: ast.Schema,
+		struct: ResolvedStruct) -> list[str]:
+	"""`DIRTY_MASK` is exactly the union of this struct's obligation bits
+	(26.1305), C's check: a caller asks about a struct's obligations
+	through it, and a deliberate off-by-one in it went unnoticed until C
+	checked. Each bit distinct and inside, and nothing else."""
+	from situc.traverse import obligations
+	held = obligations(schema, struct)
+	if not held:
+		return []
+	# On the `Mut` view, which is the one a covered write goes through.
+	owner = f"crate::{basename}::{_pascal(struct.name)}Mut"
+	bits  = [f"{owner}::DIRTY_{c_name(one.local).upper()}" for one in held]
+	test  = re.sub("_+", "_", f"{c_name(struct.name)}_")
+	return [
+		"\t#[test]",
+		f"\tfn {test}dirty_mask_names_every_obligation() {{",
+		f"\t\t// `{struct.name}`: {len(held)} obligation(s), each its own bit.",
+		f"\t\tlet bits = [{', '.join(bits)}];",
+		"\t\tlet mut union = 0u32;",
+		"\t\tfor bit in bits {",
+		"\t\t\tassert_eq!(bit.count_ones(), 1);",
+		"\t\t\tassert_eq!(union & bit, 0, \"two obligations share a bit\");",
+		"\t\t\tunion |= bit;",
+		"\t\t}",
+		f"\t\tassert_eq!({owner}::DIRTY_MASK, union);",
+		"\t}",
+		"",
+	]
+
+
 def _covered_writes(basename: str, schema: ast.Schema,
 		resolved: ResolvedSchema, struct: ResolvedStruct, module: str,
 		extent: int) -> list[str]:
@@ -1031,6 +1062,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			module = generate_rs(schema, resolved, basename).module
 		bodies.extend(_covered_writes(basename, schema, resolved, struct,
 		                              module, extent))
+		bodies.extend(_dirty_mask(basename, schema, struct))
 		if buffer_size(struct.layout) is None:
 			bodies.extend(_instance(basename, resolved, struct, module))
 

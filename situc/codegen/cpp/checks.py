@@ -162,6 +162,34 @@ def _register_checks(struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _dirty_mask(schema: ast.Schema, struct: ResolvedStruct) -> list[str]:
+	"""`DIRTY_MASK` is exactly the union of this struct's obligation bits
+	(26.1305), C's check: a caller asks about a struct's obligations
+	through it, and a deliberate off-by-one in it went unnoticed until C
+	checked. Each bit distinct and inside, and nothing else."""
+	from situc.traverse import obligations
+	held = obligations(schema, struct)
+	if not held:
+		return []
+	owner = f"::situ::{class_name(struct)}"
+	bits  = [f"{owner}::dirty_{c_name(one.local)}" for one in held]
+	union = " | ".join(bits)
+	distinct = [f"({a} & {b}) != 0u" for i, a in enumerate(bits)
+	            for b in bits[i + 1:]]
+	return [
+		f"/* `{struct.name}`: {len(held)} obligation(s), each its own bit, and",
+		" * `dirty_mask` exactly their union. */",
+		f"static void check_{c_name(struct.name)}_dirty_mask_names_every_obligation(void)",
+		"{",
+		f"\tif ({owner}::dirty_mask != ({union})"
+		+ "".join(f"\n\t    || {one}" for one in distinct) + ") {",
+		*_fail(struct.name, "dirty_mask does not name its obligations"),
+		"\t}",
+		"}",
+		"",
+	]
+
+
 def _covered_writes(schema: ast.Schema, resolved: ResolvedSchema,
 		struct: ResolvedStruct, header: str, extent: int) -> list[str]:
 	"""A covered write marks its tag stale and the message
@@ -1252,6 +1280,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			from situc.codegen.cpp import generate as generate_cpp
 			header = generate_cpp(schema, resolved, basename).header
 		take(_covered_writes(schema, resolved, struct, header, extent))
+		take(_dirty_mask(schema, struct))
 		if buffer_size(struct.layout) is None:
 			take(_instance(resolved, struct, header))
 

@@ -104,6 +104,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		# refusal is about that field in a message that carries it.
 		lines.extend(_covered_writes(basename, schema, resolved, struct,
 		                             emitted_module(schema, resolved, basename)))
+		lines.extend(_dirty_mask(basename, schema, struct))
 		for entry in own_entries(struct):
 			lines.extend(_delimited(basename, struct, entry.placement))
 			lines.extend(_stride(basename, resolved, struct, entry.placement))
@@ -146,6 +147,33 @@ def emitted_module(schema: ast.Schema, resolved: ResolvedSchema,
 		_EMITTED.clear()
 		_EMITTED[key] = str(getattr(made, "module", made))
 	return _EMITTED[key]
+
+
+def _dirty_mask(basename: str, schema: ast.Schema,
+		struct: ResolvedStruct) -> list[str]:
+	"""`DIRTY_MASK` is exactly the union of this struct's obligation bits
+	(26.1305), C's check: a caller asks about a struct's obligations
+	through it, and a deliberate off-by-one in it went unnoticed until C
+	checked. Each bit distinct and inside, and nothing else."""
+	from situc.traverse import obligations
+	held = obligations(schema, struct)
+	if not held:
+		return []
+	cls  = f"{basename}.{py_name(struct.name)}"
+	bits = [f"{cls}.DIRTY_{py_name(one.local).upper()}" for one in held]
+	return [
+		f"\tdef test_{py_name(struct.name)}_dirty_mask_names_every_obligation"
+		"(self) -> None:",
+		f'\t\t"""`{struct.name}`: {len(held)} obligation(s), each its own bit."""',
+		f"\t\tbits = [{', '.join(bits)}]",
+		"\t\tself.assertEqual(len(set(bits)), len(bits))",
+		"\t\tunion = 0",
+		"\t\tfor bit in bits:",
+		"\t\t\tself.assertEqual(bin(bit).count('1'), 1)",
+		"\t\t\tunion |= bit",
+		f"\t\tself.assertEqual({cls}.DIRTY_MASK, union)",
+		"",
+	]
 
 
 def _covered_writes(basename: str, schema: ast.Schema,

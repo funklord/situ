@@ -10216,6 +10216,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1305 A struct's dirty mask is checked in every language
+
+`DIRTY_MASK` is how a caller asks about one struct's obligations, since
+`transmittable` answers for a whole message, and a deliberate
+off-by-one in it went unnoticed until C's checks held it to the union
+of the obligation bits. C++, Rust and Python publish the same mask and
+held it to nothing. Each now requires every obligation bit to be one
+bit, distinct from the others, and the mask to be exactly their union;
+Rust's constants are on the `Mut` view, the one a covered write goes
+through. Every corpus suite passes, and the test widens each language's
+mask by a bit and requires its check to fail.
+
 ### 26.1304 A covered write is checked to mark its tag in every language
 
 C's `gen-checks` writes a field a tag or checksum covers and requires
@@ -10249,6 +10261,15 @@ which Rust declines. Every corpus suite passes in all three, and the
 test widens each language's stride by a byte and requires its check to
 fail.
 
+### 26.1302 C asks a delimited member's scan in an unbounded struct
+
+C asked 26.1301's delimiter checks of 3 members where C++, Rust and
+Python ask 20: only in a struct with a bounded extent, and 26.1293's
+prefix path for an unbounded one passed delimited members over. It asks
+them there now, over a buffer holding the struct's least extent past
+the content, 18 to the others' 20; `make test-c` passes, and the new C
+test requires a scan one byte long to fail.
+
 ### 26.1301 A delimited member's scan is checked in every language
 
 C's `gen-checks` plants a delimiter after three bytes and requires the
@@ -10263,11 +10284,7 @@ nine-byte buffer took no view in any of the three. Each suite passes
 over the corpus, and the test makes each language's scan report one
 byte more than it found and requires the stop check to fail.
 
-C itself asked it of 3 members where the others now ask 20: only in a
-struct with a bounded extent, and 26.1293's prefix path for an
-unbounded one passed delimited members over. It asks them there now
-(26.1302), over the same room, 18 to the others' 20; `make test-c`
-passes, and the new C test requires a scan one byte long to fail.
+C itself asked it of 3 members where the others now ask 20; 26.1302.
 
 ### 26.1300 One instance places an unbounded struct's members in every language
 
