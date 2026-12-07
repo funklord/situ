@@ -147,6 +147,42 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _gates(basename: str, struct: ResolvedStruct, module: str,
+		extent: int) -> list[str]:
+	"""A sealed region gives no view of its interior before its tag
+	verifies, and gives one after (26.1309), C's check: the half of the
+	stage gate (14.3) a running test can reach."""
+	kind   = _pascal(struct.name)
+	reader = _impl_text(module, kind)
+	lines: list[str] = []
+	for entry in struct.entries:
+		placement = entry.placement
+		if (placement.kind != "sealed" or placement.unverified_ok
+				or "." in placement.path[len(struct.name) + 1:]):
+			continue
+		local  = c_name(placement.path[len(struct.name) + 1:])
+		opener = _ident(f"open_{local}")
+		if f"fn {opener}(&self, verified: bool)" not in reader:
+			continue
+		label = placement.path
+		test  = re.sub("_+", "_", f"{c_name(placement.path)}_")
+		lines += [
+			"\t#[test]",
+			f"\tfn {test}refuses_before_verification() {{",
+			f"\t\t// `{label}` opens only once its tag verifies.",
+			f"\t\tlet raw = [0u8; {extent}];",
+			f"\t\tlet view = crate::{basename}::{kind}::new(&raw)",
+			f'\t\t\t.expect("{label}: a zeroed buffer takes a view");',
+			f"\t\tassert!(view.{opener}(false).is_err(),",
+			f'\t\t\t"{label} opened before its tag verified");',
+			f"\t\tassert!(view.{opener}(true).is_ok(),",
+			f'\t\t\t"{label} did not open once verified");',
+			"\t}",
+			"",
+		]
+	return lines
+
+
 def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
 		struct: ResolvedStruct, module: str, extent: int) -> list[str]:
 	"""Each tag's `_covered` span reaches every byte the map says it
@@ -1158,6 +1194,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		                              module, extent))
 		bodies.extend(_dirty_mask(basename, schema, struct))
 		bodies.extend(_spans(basename, schema, resolved, struct, module, extent))
+		bodies.extend(_gates(basename, struct, module, extent))
 		if buffer_size(struct.layout) is None:
 			bodies.extend(_instance(basename, resolved, struct, module))
 

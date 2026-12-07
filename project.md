@@ -10216,6 +10216,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1309 A sealed region's gate is checked in every language
+
+C's `gen-checks` requires a sealed region to give no view of its
+interior before its tag verifies and one after: the half of the stage
+gate (14.3) a running test can reach -- that reaching it unverified
+does not compile is the other half. C++ (`with_x(verified, fn)`, which
+must not call `fn`), Rust and Python (`open_x(verified)`) asked
+nothing. They ask it now, where the emitted class has the gate. Every
+corpus suite passes, and the test makes each language's DTLS record
+gate open whether or not the tag verified and requires the check to
+fail.
+
 ### 26.1308 A tag's covered span is checked in every language
 
 C's `gen-checks` bounds each tag's `_covered` span by the bytes the map

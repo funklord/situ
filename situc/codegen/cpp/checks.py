@@ -163,6 +163,41 @@ def _register_checks(struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _gates(struct: ResolvedStruct, header: str, extent: int) -> list[str]:
+	"""A sealed region gives no view of its interior before its tag
+	verifies, and gives one after (26.1309), C's check: the half of the
+	stage gate (14.3) a running test can reach."""
+	body  = _class_text(header, struct)
+	lines: list[str] = []
+	for entry in struct.entries:
+		placement = entry.placement
+		if (placement.kind != "sealed" or placement.unverified_ok
+				or "." in placement.path[len(struct.name) + 1:]):
+			continue
+		name = bare_name(placement.path[len(struct.name) + 1:])
+		if f" with_{name}(bool verified" not in body:
+			continue
+		label = placement.path
+		lines += [
+			f"/* `{label}` opens only once its tag verifies. */",
+			f"static void check_{c_name(placement.path)}_refuses_before_verification(void)",
+			"{",
+			*_acquire(struct, extent, label),
+			"\tbool reached = false;",
+			f"\tif (view.with_{name}(false, [&](auto) {{ reached = true; }})"
+			f" != ::situ::rt::err::tag || reached) {{",
+			*_fail(label, "opened before its tag verified"),
+			"\t}",
+			f"\tif (view.with_{name}(true, [&](auto) {{ reached = true; }})"
+			f" != {OK} || !reached) {{",
+			*_fail(label, "did not open once verified"),
+			"\t}",
+			"}",
+			"",
+		]
+	return lines
+
+
 def _spans(schema: ast.Schema, resolved: ResolvedSchema,
 		struct: ResolvedStruct, header: str, extent: int) -> list[str]:
 	"""Each tag's `_covered` span reaches every byte the map says it
@@ -1371,6 +1406,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		take(_covered_writes(schema, resolved, struct, header, extent))
 		take(_dirty_mask(schema, struct))
 		take(_spans(schema, resolved, struct, header, extent))
+		take(_gates(struct, header, extent))
 		if buffer_size(struct.layout) is None:
 			take(_instance(resolved, struct, header))
 

@@ -108,6 +108,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines.extend(_dirty_mask(basename, schema, struct))
 		lines.extend(_spans(basename, schema, resolved, struct,
 		                    emitted_module(schema, resolved, basename)))
+		lines.extend(_gates(basename, struct,
+		                    emitted_module(schema, resolved, basename)))
 		for entry in own_entries(struct):
 			lines.extend(_delimited(basename, struct, entry.placement))
 			lines.extend(_stride(basename, resolved, struct, entry.placement))
@@ -150,6 +152,38 @@ def emitted_module(schema: ast.Schema, resolved: ResolvedSchema,
 		_EMITTED.clear()
 		_EMITTED[key] = str(getattr(made, "module", made))
 	return _EMITTED[key]
+
+
+def _gates(basename: str, struct: ResolvedStruct, module: str) -> list[str]:
+	"""A sealed region gives no view of its interior before its tag
+	verifies, and gives one after (26.1309), C's check: the half of the
+	stage gate (14.3) a running test can reach."""
+	body    = _class_text(module, struct)
+	extent  = buffer_size(struct.layout) or struct.layout.size_bytes
+	acquire = (f"{basename}.{py_name(struct.name)}.at(msg, 0"
+	           + ("" if struct.layout.is_fixed_size else f", {extent}") + ")")
+	lines: list[str] = []
+	for entry in struct.entries:
+		placement = entry.placement
+		if (placement.kind != "sealed" or placement.unverified_ok
+				or "." in placement.path[len(struct.name) + 1:]):
+			continue
+		name = py_name(placement.path[len(struct.name) + 1:])
+		if f"def open_{name}(self, verified" not in body:
+			continue
+		lines += [
+			f"\tdef test_{py_name(struct.name)}_{name}_refuses_before_verification"
+			"(self) -> None:",
+			f'\t\t"""`{placement.path}` opens only once its tag verifies."""',
+			f"\t\traw = bytearray({extent})",
+			"\t\tmsg = situ_runtime.Message(raw)",
+			f"\t\tview = {acquire}",
+			"\t\twith self.assertRaises(situ_runtime.TagError):",
+			f"\t\t\tview.open_{name}(False)",
+			f"\t\tview.open_{name}(True)",
+			"",
+		]
+	return lines
 
 
 def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
