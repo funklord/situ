@@ -10216,6 +10216,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1297 A trace is checked in a third of the time
+
+openmlx4 runs `situc verify --trace` over a burn of 961,218 register
+accesses on every `make check`: 24 s and 314 MB. Profiled, most of it
+was work for problems that did not happen -- each access described
+every step that did not take it, as source text, and named its own
+line, register and value, for a report read only on a fault -- and the
+same epsilon closures recomputed per access. The descriptions are now
+built only where no configuration takes an access, the closure of one
+configuration is memoised (the automaton fixes it), a step compares
+field values only once its action agrees, and `Access` has slots.
+
+9.1 s and 268 MB, the output byte-identical on the burn and on the same
+burn with 40 accesses deleted at random (8 problems, every text the
+same).
+
 ### 26.1296 C places a nested struct inside an unbounded parent
 
 26.1293's prefix path asked plain scalars and passed over a nested

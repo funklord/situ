@@ -40,7 +40,7 @@ from situc.unparse import step_to_source
 __all__ = ["Access", "check", "modes", "parse_trace"]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Access:
 	"""One line of a trace."""
 
@@ -114,6 +114,10 @@ def registers(schema: ast.Schema,
 	return found
 
 
+def _matches(step: ast.SequenceStep, held: Register, access: Access) -> bool:
+	return all(held.matches(access.value, one) for one in step.fields)
+
+
 def _describe(step: ast.SequenceStep) -> str:
 	return step_to_source(step)
 
@@ -125,21 +129,24 @@ def _takes(step: ast.SequenceStep, held: Register,
 	it."""
 	if access.address != held.address:
 		return None
-	matches = all(held.matches(access.value, one) for one in step.fields)
 	if step.action == "lock":
 		if access.write:
 			return None
 		return "advance" if access.value == 0 else "stay"
 	if step.action == "unlock":
 		return "advance" if access.write and access.value == 0 else None
+	# Asked only where a step names values, and only once the action
+	# agrees: the field comparison was most of a trace's time (26.1297).
 	if step.action == "write":
-		return "advance" if access.write and matches else None
+		return ("advance" if access.write and _matches(step, held, access)
+		        else None)
 	if step.action == "read":
-		return None if access.write or not matches else "advance"
+		return ("advance" if not access.write
+		        and _matches(step, held, access) else None)
 	# poll
 	if access.write:
 		return None
-	return "advance" if matches else "stay"
+	return "advance" if _matches(step, held, access) else "stay"
 
 
 @dataclass
@@ -256,11 +263,24 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 				stack.append((root, node.next[0], 0))
 		return found
 
+	#: The closure of one configuration, which the automaton fixes: a
+	#: trace asks the same few hundred thousands of times (26.1297).
+	closed: dict[_Config, list[_Config]] = {}
+
+	def closure_of(config: _Config) -> list[_Config]:
+		found = closed.get(config)
+		if found is None:
+			found = closed[config] = closure([config])
+		return found
+
 	def advance(configs: list[_Config],
 			access: Access) -> tuple[list[_Config], str | None]:
 		moved: list[_Config] = []
 		why = None
-		wanted: list[str] = []
+		#: Steps that did not take the access, described only where no
+		#: configuration did: the text was built for every access and
+		#: read for the few that were problems (26.1297).
+		wanted: list[tuple[int, ast.SequenceStep]] = []
 		for root, at, aux in configs:
 			node = nodes[at]
 			if node.kind == "step":
@@ -275,24 +295,22 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 						continue
 					moved.append((root, at, taken))
 				elif said == "advance":
-					moved.extend(closure([(root, node.next[0], 0)]))
+					moved.extend(closure_of((root, node.next[0], 0)))
 				else:
-					wanted.append(f"`{roots[root].name}` expected "
-					              f"{_describe(step)}")
+					wanted.append((root, step))
 			elif node.kind == "any":
 				used = aux if isinstance(aux, frozenset) else frozenset()
 				for index, step in enumerate(node.steps):
 					if index not in used and _takes(
 							step, held[step.register], access) == "advance":
-						moved.extend(closure([(root, at, used | {index})]))
+						moved.extend(closure_of((root, at, used | {index})))
 						break
 		unique = list(dict.fromkeys(moved))
-		if why is None and wanted:
+		if why is None and wanted and not unique:
 			# Every step that could have come next, so a missing `unlock`
 			# is named beside the transaction that could also have gone on.
-			first = wanted[0].split(" expected ")[0]
-			steps = list(dict.fromkeys(one.split(" expected ", 1)[1]
-			                           for one in wanted))
+			first = f"`{roots[wanted[0][0]].name}`"
+			steps = list(dict.fromkeys(_describe(step) for _, step in wanted))
 			why = f"{first} expected {' or '.join(steps)}"
 		return unique, why
 
@@ -316,6 +334,12 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 	#: every one of the thousands of accesses after it.
 	lost, skipped = False, 0
 
+	def where(access: Access) -> str:
+		kind = "write" if access.write else "read"
+		return (f"line {access.line}: {kind} of "
+		        f"`{name_of.get(access.address, hex(access.address))}` "
+		        f"({access.value:#x})")
+
 	def found(text: str) -> None:
 		nonlocal lost, skipped
 		settle()
@@ -332,10 +356,6 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 	for access in accesses:
 		if access.address not in governed:
 			continue
-		kind = "write" if access.write else "read"
-		where = (f"line {access.line}: {kind} of "
-		         f"`{name_of.get(access.address, hex(access.address))}` "
-		         f"({access.value:#x})")
 		if live:
 			moved, why = advance(live, access)
 			if moved:
@@ -343,7 +363,7 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 				continue
 			live = [] if not accepting(live) else live
 			if not live:
-				found(f"{where}: {why or 'no step takes it'}")
+				found(f"{where(access)}: {why or 'no step takes it'}")
 				continue
 			completed += 1
 		live, _ = advance(start, access)
@@ -352,7 +372,7 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 		elif lost:
 			skipped += 1
 		else:
-			found(f"{where} outside any sequence")
+			found(f"{where(access)} outside any sequence")
 	settle()
 	if live:
 		if accepting(live):
