@@ -10216,6 +10216,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1310 A preamble is checked to be enforced in every language
+
+A reserved run pinned to its bytes is a preamble -- PNG's eight-byte
+signature, gitidx's magic -- and C's `gen-checks` requires `validate`
+to refuse one broken. C++, Rust and Python declined it in their
+reserved checks "as a pinned run, whose check is the pin", and their
+pin checks skip reserved members: a promise the code did not keep, so
+nothing checked a preamble in any of the three. The reserved checks now
+hand a pinned run to the pin check under C's name. Every corpus suite
+passes, and the test makes each language's `validate` stop comparing
+PNG's signature and requires the check to fail.
+
 ### 26.1309 A sealed region's gate is checked in every language
 
 C's `gen-checks` requires a sealed region to give no view of its

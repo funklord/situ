@@ -991,7 +991,10 @@ def _reserved(basename: str, resolved: ResolvedSchema,
 	if not placement.size_bits or "[]" in placement.path:
 		return []
 	if placement.pinned_runs:
-		return []
+		# A preamble: a reserved run pinned to its bytes, held by the pin
+		# (26.1310); the pin path skips reserved members.
+		return _pinned_run(basename, resolved, struct, placement, extent,
+		                   "preamble_is_enforced")
 	if placement.offset_bits + placement.size_bits > extent * BITS_PER_BYTE:
 		return []
 	if inside_an_unresolved_arm(struct, placement) \
@@ -1009,7 +1012,7 @@ def _reserved(basename: str, resolved: ResolvedSchema,
 
 def _pinned_run(basename: str, resolved: ResolvedSchema,
 		struct: ResolvedStruct, placement: Placement,
-		extent: int) -> list[str]:
+		extent: int, kind: str = "must_eq_is_enforced") -> list[str]:
 	"""A pinned byte run, broken by a byte that begins none of its pins.
 
 	**A number cannot break one.** `"BM"` has no integer to increment, and
@@ -1043,7 +1046,7 @@ def _pinned_run(basename: str, resolved: ResolvedSchema,
 	shown = ", ".join(run.hex() or "(empty)" for run in runs)
 	return _constraint(
 		basename, resolved, struct, placement, extent,
-		"must_eq_is_enforced",
+		kind,
 		[f"\t\t// {placement.path} is pinned, to one of: {shown}.",
 		 "\t\t// A value the schema does not admit has to be refused on",
 		 "\t\t// parse (section 8.8), and a run is broken by a byte that",

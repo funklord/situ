@@ -809,7 +809,7 @@ def _prelude(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 def _pinned_run(basename: str, resolved: ResolvedSchema,
 		struct: ResolvedStruct, placement: Placement,
-		extent: int) -> list[str]:
+		extent: int, kind: str = "must_eq_is_enforced") -> list[str]:
 	"""A pinned byte run, broken by a byte that begins none of its pins.
 
 	18 of the corpus's 67 pins are runs and all four backends declined
@@ -848,7 +848,7 @@ def _pinned_run(basename: str, resolved: ResolvedSchema,
 	shown = ", ".join(run.hex() or "(empty)" for run in runs)
 	name  = py_name(placement.path)
 	return [
-		f"\tdef test_{name}_must_eq_is_enforced(self) -> None:",
+		f"\tdef test_{name}_{kind}(self) -> None:",
 		f'\t\t"""`{placement.path}` is pinned to {shown}.',
 		"",
 		"\t\tMalleability control rather than pedantry (section 8.8): a",
@@ -1309,8 +1309,11 @@ def _one_reserved(basename: str, resolved: ResolvedSchema,
 		reason = ("it is measured from a nested struct at an offset the"
 		          " message chooses, not from the message")
 	elif placement.pinned_runs:
-		reason = ("it is a pinned run, whose check is the pin rather than a"
-		          " bit policy")
+		# A preamble: a reserved run pinned to its bytes, held by the pin
+		# (26.1310). This said the pin checked it, and the pin path skips
+		# reserved members, so nothing checked png's signature.
+		return _pinned_run(basename, resolved, struct, placement, extent,
+		                   "preamble_is_enforced")
 	elif placement.offset_bits + placement.size_bits > extent * BITS_PER_BYTE:
 		reason = "its bits lie past the struct's own extent"
 	if reason is not None:

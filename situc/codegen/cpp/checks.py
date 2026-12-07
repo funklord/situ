@@ -902,7 +902,11 @@ def _reserved(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if not placement.size_bits or "[]" in placement.path:
 		return []
 	if placement.pinned_runs:
-		return []
+		# A preamble: a reserved run pinned to its bytes, held by the pin
+		# (26.1310). This declined it as the pin's business, and the pin
+		# path skips reserved members, so nothing checked png's signature.
+		return _pinned_run(resolved, struct, placement, extent,
+		                   "preamble_is_enforced")
 	if placement.offset_bits + placement.size_bits > extent * BITS_PER_BYTE:
 		return []
 	if inside_an_unresolved_arm(struct, placement) \
@@ -919,7 +923,8 @@ def _reserved(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 
 def _pinned_run(resolved: ResolvedSchema, struct: ResolvedStruct,
-		placement: Placement, extent: int) -> list[str]:
+		placement: Placement, extent: int,
+		kind: str = "must_eq_is_enforced") -> list[str]:
 	"""A pinned byte run, broken by a byte that begins none of its pins.
 
 	**A number cannot break one.** `"BM"` has no integer to increment, and
@@ -957,7 +962,7 @@ def _pinned_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	shown = ", ".join(run.hex() or "(empty)" for run in runs)
 	return _constraint(
-		resolved, struct, placement, extent, "must_eq_is_enforced",
+		resolved, struct, placement, extent, kind,
 		[f"/* {placement.path} is pinned, to one of: {shown}.",
 		 " *",
 		 " * A value the schema does not admit has to be refused on",
