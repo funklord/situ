@@ -1,0 +1,24 @@
+# How to cite situ. GitHub reads this for "Cite this repository", and
+# Zenodo for the archive record of each release.
+cff-version: 1.2.0
+message: "If you use situ, please cite it as below."
+title: "situ"
+abstract: >-
+  A schema compiler for byte-exact data layouts: one description of a
+  binary format -- wire protocols, packet formats, on-disk records,
+  memory-mapped registers -- from which situ generates reading and
+  writing code in C, C++, Rust and Python, and works out what that code
+  can and cannot safely do with each field.
+type: software
+authors:
+  - given-names: Nabeel
+    family-names: Sowan
+repository-code: "https://github.com/funklord/situ"
+version: "1.0"
+date-released: "2026-12-07"
+keywords:
+  - binary formats
+  - protocols
+  - schema compiler
+  - code generation
+  - parsing
