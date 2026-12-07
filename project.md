@@ -10216,7 +10216,7 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
-### 26.1300 One instance places an unbounded struct's members in Python too
+### 26.1300 One instance places an unbounded struct's members in every language
 
 C's `gen-checks` builds one instance of a struct with no worst case --
 every driver given two elements -- and asks each run and nested struct
@@ -10243,7 +10243,20 @@ and setting one moves what follows it: in a struct where `n` sizes the
 run ahead of `count`, `count` was set first at byte 1 and `n` then
 moved it onto zeros, so the check failed a correct accessor. They are
 set in layout order now. No corpus struct had two drivers that way
-round. C++ and Rust are the next steps.
+round.
+
+C++ and Rust followed: C++ sets each driver through `set_x(msg, 2)` and
+takes its view again, then asks each run's `_offset()` and each nested
+struct where its sub-view starts; Rust sets drivers through the `Mut`
+view in a scope of its own and asks runs only, a nested start being
+the kind it declines (its view's slice is private). Each calls only what
+its emitted code has, asked of the header or module text, and a driver
+whose setter takes more than the value -- Rust's takes the `Dirty` its
+write marks, under a checksum (ogg's `segment_count`) -- leaves the
+struct to the other languages. Over the corpus: C 37 structs, Python
+31, C++ 21, Rust 19; every corpus suite passes in all four, and the
+test breaks `more`'s offset in each language's accessor and requires
+that language's check to fail.
 
 ### 26.1299 The editor follows a sequence
 

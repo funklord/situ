@@ -30,6 +30,7 @@ from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
                            no_baseline_stands, required_pattern,
                            required_run, reserved_policy, selected_arms)
 from situc.codegen.c.names import c_name
+from situc.codegen import instance
 from situc.codegen.rust.emit import (_ident, _pascal, clippy_allowed,
                                      schema_module)
 from situc.layout import BITS_PER_BYTE, Placement
@@ -143,6 +144,73 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 			"",
 		]
 	return lines
+
+
+def _impl_text(module: str, kind: str) -> str:
+	"""The emitted `impl` of `kind`, so a check calls only what is there."""
+	head  = f"\nimpl<'a> {kind}<'a> {{"
+	start = module.find(head)
+	if start < 0:
+		return ""
+	end = module.find("\nimpl", start + len(head))
+	return module[start:] if end < 0 else module[start:end]
+
+
+def _instance(basename: str, resolved: ResolvedSchema,
+		struct: ResolvedStruct, module: str) -> list[str]:
+	"""One instance of a struct with no worst case (26.1300), C's check:
+	every driver given `INSTANCE_COUNT` through the `Mut` view, then each
+	run asked its `_offset()` against `instance.plan`'s sum of the chosen
+	sizes. Not a nested struct's start, which Rust declines (`DECLINED`):
+	its view holds a private slice."""
+	held = instance.plan(resolved, struct)
+	if isinstance(held, str):
+		return []
+	kind    = _pascal(struct.name)
+	reader  = _impl_text(module, kind)
+	writer  = _impl_text(module, f"{kind}Mut")
+	setters = [_ident(f"set_{c_name(path)}") for path in held.drivers]
+	# The plain setter only: one under a checksum takes the `Dirty` its
+	# write marks, which this instance has no place for (ogg's
+	# `segment_count`).
+	if any(f"fn {setter}(&mut self, value:" not in writer
+	       for setter in setters):
+		return []
+	asks: list[str] = []
+	for placement, offset in held.offsets:
+		local = placement.path[len(struct.name) + 1:]
+		if placement.kind != "field" or "." in local or local in held.drivers:
+			continue
+		getter = _ident(f"{c_name(local)}_offset")
+		if f"fn {getter}(&self)" in reader:
+			asks.append(f"\t\tassert_eq!(view.{getter}(), {offset},"
+			            f' "{placement.path} does not start at {offset}");')
+	if not asks:
+		return []
+	test = re.sub("_+", "_", f"{c_name(struct.name)}_")
+	return [
+		"\t#[test]",
+		f"\tfn {test}places_its_members_in_one_instance() {{",
+		f"\t\t// `{struct.name}` has no worst case: one instance, every",
+		f"\t\t// variable member given {instance.INSTANCE_COUNT} elements, in layout order,",
+		"\t\t// and each run asked where it starts.",
+		f"\t\tlet {'mut ' if setters or held.delimiters else ''}raw"
+		f" = [0u8; {held.total}];",
+		*(f"\t\traw[{at + index}] = {byte:#04x};"
+		  for at, delimiter in held.delimiters
+		  for index, byte in enumerate(delimiter)),
+		*(line for setter in setters for line in (
+			"\t\t{",
+			f"\t\t\tlet mut view = crate::{basename}::{kind}Mut::new(&mut raw)",
+			f'\t\t\t\t.expect("{struct.name}: the instance takes a view");',
+			f"\t\t\tview.{setter}({instance.INSTANCE_COUNT});",
+			"\t\t}")),
+		f"\t\tlet view = crate::{basename}::{kind}::new(&raw)",
+		f'\t\t\t.expect("{struct.name}: the instance takes a view");',
+		*asks,
+		"\t}",
+		"",
+	]
 
 
 def _short_buffer(basename: str, struct: ResolvedStruct) -> list[str]:
@@ -780,6 +848,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 
 	enums  = {decl.name for decl in schema.enums()}
 	bodies: list[str] = []
+	module: str | None = None
 
 	for struct in resolved.structs.values():
 		if takes_arguments(struct):
@@ -826,6 +895,11 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			                       entry.placement, extent))
 			bodies.extend(_enum(basename, schema, resolved, struct,
 			                    entry.placement, extent))
+		if buffer_size(struct.layout) is None:
+			if module is None:
+				from situc.codegen.rust import generate as generate_rs
+				module = generate_rs(schema, resolved, basename).module
+			bodies.extend(_instance(basename, resolved, struct, module))
 
 	emitted = len(CHECK_KINDS) - len(DECLINED)
 	lines = [

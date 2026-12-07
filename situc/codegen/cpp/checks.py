@@ -30,6 +30,7 @@ from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
                            required_run, reserved_policy, selected_arms)
 from situc.codegen.c.checks import _outside as inside_claim
 from situc.codegen.c.frame import framed_structs
+from situc.codegen import instance
 from situc.capability import Axis
 from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.names import class_name
@@ -159,6 +160,89 @@ def _register_checks(struct: ResolvedStruct) -> list[str]:
 			"",
 		]
 	return lines
+
+
+def _class_text(header: str, struct: ResolvedStruct) -> str:
+	"""The emitted class of `struct`, so a check calls only what is there."""
+	head  = f"\nclass {class_name(struct)} "
+	start = header.find(head)
+	if start < 0:
+		return ""
+	end = header.find("\nclass ", start + len(head))
+	return header[start:] if end < 0 else header[start:end]
+
+
+def _instance(resolved: ResolvedSchema, struct: ResolvedStruct,
+		header: str) -> list[str]:
+	"""One instance of a struct with no worst case (26.1300), C's check:
+	every driver given `INSTANCE_COUNT`, each run asked its `_offset()`
+	and each nested struct where its sub-view starts, against
+	`instance.plan`'s sum of the chosen sizes."""
+	held = instance.plan(resolved, struct)
+	if isinstance(held, str):
+		return []
+	body  = _class_text(header, struct)
+	owner = f"::situ::{class_name(struct)}"
+	label = struct.name
+	if any(f"set_{bare_name(path)}(" not in body for path in held.drivers):
+		return []
+	asks: list[str] = []
+	for placement, offset in held.offsets:
+		local = placement.path[len(struct.name) + 1:]
+		if placement.kind != "field" or "." in local or local in held.drivers:
+			continue
+		name = bare_name(local)
+		if f" {name}_offset() const" in body:
+			asks += [
+				f"\tif (view.{name}_offset() != {offset}u) {{",
+				*_fail(f"{placement.path}", f"does not start at {offset}"),
+				"\t}",
+			]
+			continue
+		nested = resolved.structs.get(placement.type_name or "")
+		if (placement.scalar is None and nested is not None
+				and placement.array_count is None
+				and placement.sized_by is None
+				and placement.repeat_while is None
+				and not placement.delimiters
+				and f" {name}(::situ::{class_name(nested)} &out) const" in body):
+			inner = f"inner_{c_name(local)}"
+			asks += [
+				f"\t::situ::{class_name(nested)} {inner};",
+				f"\tif (view.{name}({inner}) != {OK}"
+				f"\n\t    || static_cast<std::uint32_t>(situ_base({inner}.raw())"
+				f" - situ_base(view.raw())) != {offset}u) {{",
+				*_fail(f"{placement.path}", f"does not start at {offset}"),
+				"\t}",
+			]
+	if not asks:
+		return []
+	acquire = [
+		f"\tif ({owner}::at(msg, 0u, {held.total}u, view) != {OK}) {{",
+		*_fail(label, "the instance takes no view"),
+		"\t}",
+	]
+	return [
+		f"/* `{struct.name}` has no worst case: one instance, every variable",
+		f" * member given {instance.INSTANCE_COUNT} elements, and each member asked where",
+		" * it starts -- in layout order, since each driver moves what",
+		" * follows it and bumps the message generation. */",
+		f"static void check_{c_name(struct.name)}_places_its_members_in_one_instance(void)",
+		"{",
+		f"\tstd::uint8_t raw[{held.total}u] = {{}};",
+		*(f"\traw[{at + index}u] = {byte:#04x}u;"
+		  for at, delimiter in held.delimiters
+		  for index, byte in enumerate(delimiter)),
+		f"\t::situ::rt::message msg(raw, {held.total}u);",
+		f"\t{owner} view;",
+		*acquire,
+		*(line for path in held.drivers for line in (
+			f"\tview.set_{bare_name(path)}(msg, {instance.INSTANCE_COUNT});",
+			*acquire)),
+		*asks,
+		"}",
+		"",
+	]
 
 
 def _short_buffer(struct: ResolvedStruct) -> list[str]:
@@ -955,6 +1039,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 
 	framed = _framing(resolved, basename)
 
+	header: str | None = None
 	for struct in resolved.structs.values():
 		if takes_arguments(struct):
 			continue
@@ -996,6 +1081,11 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			take(_reserved(resolved, struct, entry.placement, extent))
 			take(_must_eq(resolved, struct, entry.placement, extent))
 			take(_enum(schema, resolved, struct, entry.placement, extent))
+		if buffer_size(struct.layout) is None:
+			if header is None:
+				from situc.codegen.cpp import generate as generate_cpp
+				header = generate_cpp(schema, resolved, basename).header
+			take(_instance(resolved, struct, header))
 
 	take(framed)
 
