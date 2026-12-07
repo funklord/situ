@@ -146,6 +146,47 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _delimited(basename: str, struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""A delimited member stops at a planted delimiter and says so, and
+	says when there is none (26.1301), C's pair of checks."""
+	if (not placement.delimiters or placement.delimiter is None
+			or placement.offset_bits != 0 or placement.scalar is None):
+		return []
+	delim = bytes(placement.delimiter)
+	# Room for the struct's least extent past the content: edges'
+	# `declared_fixed` holds sixteen bytes after its delimiter.
+	room  = max(3 + len(delim) + 4, struct.layout.size_bytes + 3)
+	kind  = _pascal(struct.name)
+	base  = c_name(placement.path[len(struct.name) + 1:])
+	test  = re.sub("_+", "_", f"{c_name(struct.name)}_{base}_")
+	planted = [*(f"\t\traw[{i}] = {0x41 + i:#04x};" for i in range(3)),
+	           *(f"\t\traw[{3 + i}] = {byte:#04x};"
+	             for i, byte in enumerate(delim))]
+	take = [f"\t\tlet view = crate::{basename}::{kind}::new(&raw)",
+	        f'\t\t\t.expect("{placement.path}: the bytes take a view");']
+	return [
+		"\t#[test]",
+		f"\tfn {test}stops_at_its_delimiter() {{",
+		f"\t\t// `{placement.path}` runs to its delimiter and stops there.",
+		f"\t\tlet mut raw = [0x2eu8; {room}];",
+		*planted,
+		*take,
+		f"\t\tassert_eq!(view.{_ident(base + '_len')}(), 3);",
+		f"\t\tassert!(view.{_ident(base + '_terminated')}());",
+		"\t}",
+		"",
+		"\t#[test]",
+		f"\tfn {test}reports_a_missing_delimiter() {{",
+		f"\t\t// `{placement.path}` says when its delimiter is not there.",
+		f"\t\tlet raw = [0x2eu8; {room}];",
+		*take,
+		f"\t\tassert!(!view.{_ident(base + '_terminated')}());",
+		"\t}",
+		"",
+	]
+
+
 def _impl_text(module: str, kind: str) -> str:
 	"""The emitted `impl` of `kind`, so a check calls only what is there."""
 	head  = f"\nimpl<'a> {kind}<'a> {{"
@@ -888,6 +929,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			                        entry.placement))
 			bodies.extend(_round_trip(basename, enums, struct, entry))
 			bodies.extend(_decodes(basename, enums, struct, entry.placement))
+		for entry in own_entries(struct):
+			bodies.extend(_delimited(basename, struct, entry.placement))
 		for entry in struct.entries:
 			bodies.extend(_reserved(basename, resolved, struct,
 			                        entry.placement, extent))

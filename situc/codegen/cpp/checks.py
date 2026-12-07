@@ -162,6 +162,57 @@ def _register_checks(struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _delimited(struct: ResolvedStruct, placement: Placement) -> list[str]:
+	"""A delimited member stops at a planted delimiter and says so, and
+	says when there is none (26.1301), C's pair of checks."""
+	if (not placement.delimiters or placement.delimiter is None
+			or placement.offset_bits != 0 or placement.scalar is None):
+		return []
+	delim = bytes(placement.delimiter)
+	# Room for the struct's least extent past the content: edges'
+	# `declared_fixed` holds sixteen bytes after its delimiter.
+	room  = max(3 + len(delim) + 4, struct.layout.size_bytes + 3)
+	owner = f"::situ::{class_name(struct)}"
+	name  = bare_name(placement.path[len(struct.name) + 1:])
+	test  = f"check_{c_name(struct.name)}_{c_name(name)}"
+	planted = [*(f"\traw[{i}u] = {0x41 + i:#04x}u;" for i in range(3)),
+	           *(f"\traw[{3 + i}u] = {byte:#04x}u;"
+	             for i, byte in enumerate(delim))]
+	def body(lines: list[str]) -> list[str]:
+		return [
+			f"\tstd::uint8_t raw[{room}u];",
+			f"\tfor (std::uint32_t i = 0u; i < {room}u; i++) {{",
+			"\t\traw[i] = 0x2Eu;",
+			"\t}",
+			*lines,
+			f"\t::situ::rt::message msg(raw, {room}u);",
+			f"\t{owner} view;",
+			f"\tif ({owner}::at(msg, 0u, {room}u, view) != {OK}) {{",
+			*_fail(placement.path, "the bytes take no view"),
+			"\t}",
+		]
+	return [
+		f"/* `{placement.path}` runs to its delimiter and stops there. */",
+		f"static void {test}_stops_at_its_delimiter(void)",
+		"{",
+		*body(planted),
+		f"\tif (view.{name}_len() != 3u || !view.{name}_terminated()) {{",
+		*_fail(placement.path, "does not stop at its delimiter"),
+		"\t}",
+		"}",
+		"",
+		f"/* `{placement.path}` says when its delimiter is not there. */",
+		f"static void {test}_reports_a_missing_delimiter(void)",
+		"{",
+		*body([]),
+		f"\tif (view.{name}_terminated()) {{",
+		*_fail(placement.path, "reported a delimiter that is not there"),
+		"\t}",
+		"}",
+		"",
+	]
+
+
 def _class_text(header: str, struct: ResolvedStruct) -> str:
 	"""The emitted class of `struct`, so a check calls only what is there."""
 	head  = f"\nclass {class_name(struct)} "
@@ -1077,6 +1128,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				take(_round_trip(resolved, enums, struct, entry))
 				take(_decodes(enums, struct, entry.placement))
 			take(_nested_start(resolved, struct, entry.placement))
+			take(_delimited(struct, entry.placement))
 		for entry in struct.entries:
 			take(_reserved(resolved, struct, entry.placement, extent))
 			take(_must_eq(resolved, struct, entry.placement, extent))

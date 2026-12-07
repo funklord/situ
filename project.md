@@ -10216,6 +10216,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1301 A delimited member's scan is checked in every language
+
+C's `gen-checks` plants a delimiter after three bytes and requires the
+member to stop there and say it was terminated, then requires it to say
+it was not where no delimiter is: both, because a length returning the
+whole buffer passes the second alone. C++, Rust and Python asked
+neither, and every one of them scans (`X_len`, `X_terminated`). They do
+now, for a delimited byte member at the start of its struct, over a
+buffer holding the struct's least extent past the content -- edges'
+`declared_fixed` keeps sixteen bytes after its delimiter, and a fixed
+nine-byte buffer took no view in any of the three. Each suite passes
+over the corpus, and the test makes each language's scan report one
+byte more than it found and requires the stop check to fail.
+
+C itself asked it of 3 members where the others now ask 20: only in a
+struct with a bounded extent, and 26.1293's prefix path for an
+unbounded one passed delimited members over.
+
 ### 26.1300 One instance places an unbounded struct's members in every language
 
 C's `gen-checks` builds one instance of a struct with no worst case --

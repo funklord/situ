@@ -102,6 +102,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		# and `--target c` has always iterated the same way. The arm is
 		# selected by `_prelude` before the field is broken, so the
 		# refusal is about that field in a message that carries it.
+		for entry in own_entries(struct):
+			lines.extend(_delimited(basename, struct, entry.placement))
 		lines.extend(_reserved_checks(basename, resolved, struct))
 		lines.extend(_must_eq_checks(basename, resolved, struct))
 		lines.extend(_enum_checks(basename, schema, resolved, struct))
@@ -130,6 +132,40 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"\tunittest.main()",
 	])
 	return "\n".join(lines) + "\n"
+
+
+def _delimited(basename: str, struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""A delimited member stops at a planted delimiter and says so, and
+	says when there is none (26.1301), C's pair of checks."""
+	if (not placement.delimiters or placement.delimiter is None
+			or placement.offset_bits != 0 or placement.scalar is None):
+		return []
+	delim = bytes(placement.delimiter)
+	# Room for the struct's least extent past the content: edges'
+	# `declared_fixed` holds sixteen bytes after its delimiter.
+	room  = max(3 + len(delim) + 4, struct.layout.size_bytes + 3)
+	cls   = f"{basename}.{py_name(struct.name)}"
+	name  = py_name(placement.path[len(struct.name) + 1:])
+	test  = f"test_{py_name(struct.name)}_{name}"
+	take  = [f"\t\tmsg = situ_runtime.Message(raw)",
+	         f"\t\tview = {cls}.at(msg, 0, {room})"]
+	return [
+		f"\tdef {test}_stops_at_its_delimiter(self) -> None:",
+		f'\t\t"""`{placement.path}` runs to its delimiter and stops there."""',
+		f'\t\traw = bytearray(b"ABC" + bytes.fromhex("{delim.hex()}")'
+		f' + b"." * {room - 3 - len(delim)})',
+		*take,
+		f"\t\tself.assertEqual(view.{name}_len, 3)",
+		f"\t\tself.assertTrue(view.{name}_terminated)",
+		"",
+		f"\tdef {test}_reports_a_missing_delimiter(self) -> None:",
+		f'\t\t"""`{placement.path}` says when its delimiter is not there."""',
+		f'\t\traw = bytearray(b"." * {room})',
+		*take,
+		f"\t\tself.assertFalse(view.{name}_terminated)",
+		"",
+	]
 
 
 def _class_text(module: str, struct: ResolvedStruct) -> str:
