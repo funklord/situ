@@ -162,6 +162,80 @@ def _register_checks(struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _stride(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""An array's elements one stride apart (26.1303), C's checks: a
+	wide scalar's last element read back from the bytes its index puts
+	it on, and a struct array's second element one element size past
+	its first. A stride that drifted leaves element zero right and every
+	other quietly wrong, so only a later one can tell."""
+	count = placement.array_count
+	if (count is None or count < 2 or placement.offset_bits is None
+			or placement.offset_bits % BITS_PER_BYTE
+			or placement.sized_by is not None or placement.kind != "field"
+			or not struct.layout.is_fixed_size):
+		return []
+	owner = f"::situ::{class_name(struct)}"
+	name  = bare_name(placement.path[len(struct.name) + 1:])
+	test  = f"check_{c_name(struct.name)}_{c_name(name)}"
+	size  = struct.layout.size_bytes
+	first = placement.offset_bits // BITS_PER_BYTE
+	take  = [f"\tstd::uint8_t raw[{size}u] = {{}};",
+	         f"\t::situ::rt::message msg(raw, {size}u);",
+	         f"\t{owner} view;",
+	         f"\tif ({owner}::at(msg, 0u, view) != {OK}) {{",
+	         *_fail(placement.path, "the bytes take no view"),
+	         "\t}"]
+	scalar = placement.scalar
+	if scalar is not None:
+		if (scalar.bits == BITS_PER_BYTE or scalar.bits % BITS_PER_BYTE
+				or scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT)
+				or scalar.frac_bits or placement.radix is not None
+				or placement.endian not in (ast.Endian.BIG, ast.Endian.LITTLE)):
+			return []
+		width   = scalar.bits // BITS_PER_BYTE
+		at      = first + (count - 1) * width
+		pattern = bytes(PROBE_BYTES[:width])
+		order   = "big" if placement.endian is ast.Endian.BIG else "little"
+		value   = int.from_bytes(pattern, order,  # type: ignore[arg-type]
+		                         signed=scalar.signed)
+		cast, suffix = (("std::int64_t", "ll") if scalar.signed
+		                else ("std::uint64_t", "ull"))
+		if at + width > size:
+			return []
+		return [
+			f"/* `{placement.path}[{count - 1}]` at the bytes its index puts it on. */",
+			f"static void {test}_element_lands_on_its_stride(void)",
+			"{",
+			*take,
+			*(f"\traw[{at + i}u] = {byte:#04x}u;" for i, byte in enumerate(pattern)),
+			f"\tif (static_cast<{cast}>(view.{name}({count - 1}u))"
+			f" != {value}{suffix}) {{",
+			*_fail(placement.path, "an element is off its stride"),
+			"\t}",
+			"}",
+			"",
+		]
+	element = resolved.structs.get(placement.type_name or "")
+	if element is None or not element.layout.is_fixed_size:
+		return []
+	return [
+		f"/* `{placement.path}`: element 1 one element past element 0. */",
+		f"static void {test}_elements_are_one_stride_apart(void)",
+		"{",
+		*take,
+		f"\t::situ::{class_name(element)} first;",
+		f"\t::situ::{class_name(element)} second;",
+		f"\tif (view.{name}(0u, first) != {OK} || view.{name}(1u, second) != {OK}",
+		"\t    || static_cast<std::uint32_t>(situ_base(second.raw())"
+		f" - situ_base(first.raw())) != {element.layout.size_bytes}u) {{",
+		*_fail(placement.path, "elements are not one stride apart"),
+		"\t}",
+		"}",
+		"",
+	]
+
+
 def _delimited(struct: ResolvedStruct, placement: Placement) -> list[str]:
 	"""A delimited member stops at a planted delimiter and says so, and
 	says when there is none (26.1301), C's pair of checks."""
@@ -1129,6 +1203,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				take(_decodes(enums, struct, entry.placement))
 			take(_nested_start(resolved, struct, entry.placement))
 			take(_delimited(struct, entry.placement))
+			take(_stride(resolved, struct, entry.placement))
 		for entry in struct.entries:
 			take(_reserved(resolved, struct, entry.placement, extent))
 			take(_must_eq(resolved, struct, entry.placement, extent))

@@ -146,6 +146,49 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
+def _stride(basename: str, struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""A wide scalar array's last element read back from the bytes its
+	index puts it on (26.1303), C's check. Not a struct array's spacing,
+	which asks where a sub-view starts -- the kind Rust declines."""
+	count  = placement.array_count
+	scalar = placement.scalar
+	if (count is None or count < 2 or scalar is None
+			or placement.offset_bits is None
+			or placement.offset_bits % BITS_PER_BYTE
+			or placement.sized_by is not None or placement.kind != "field"
+			or not struct.layout.is_fixed_size
+			or scalar.bits == BITS_PER_BYTE or scalar.bits % BITS_PER_BYTE
+			or scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT)
+			or scalar.frac_bits or placement.radix is not None
+			or placement.endian not in (ast.Endian.BIG, ast.Endian.LITTLE)):
+		return []
+	size    = struct.layout.size_bytes
+	width   = scalar.bits // BITS_PER_BYTE
+	at      = placement.offset_bits // BITS_PER_BYTE + (count - 1) * width
+	pattern = bytes(PROBE_BYTES[:width])
+	order   = "big" if placement.endian is ast.Endian.BIG else "little"
+	value   = int.from_bytes(pattern, order,  # type: ignore[arg-type]
+	                         signed=scalar.signed)
+	if at + width > size:
+		return []
+	base = c_name(placement.path[len(struct.name) + 1:])
+	test = re.sub("_+", "_", f"{c_name(struct.name)}_{base}_")
+	return [
+		"\t#[test]",
+		f"\tfn {test}element_lands_on_its_stride() {{",
+		f"\t\t// `{placement.path}[{count - 1}]` at the bytes its index puts it on.",
+		f"\t\tlet mut raw = [0u8; {size}];",
+		*(f"\t\traw[{at + i}] = {byte:#04x};" for i, byte in enumerate(pattern)),
+		f"\t\tlet view = crate::{basename}::{_pascal(struct.name)}::new(&raw)",
+		f'\t\t\t.expect("{placement.path}: the bytes take a view");',
+		f"\t\tassert_eq!(i128::from(view.{_ident(base)}({count - 1})"
+		f'.expect("{placement.path}: an element")), {value});',
+		"\t}",
+		"",
+	]
+
+
 def _delimited(basename: str, struct: ResolvedStruct,
 		placement: Placement) -> list[str]:
 	"""A delimited member stops at a planted delimiter and says so, and
@@ -931,6 +974,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			bodies.extend(_decodes(basename, enums, struct, entry.placement))
 		for entry in own_entries(struct):
 			bodies.extend(_delimited(basename, struct, entry.placement))
+			bodies.extend(_stride(basename, struct, entry.placement))
 		for entry in struct.entries:
 			bodies.extend(_reserved(basename, resolved, struct,
 			                        entry.placement, extent))

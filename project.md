@@ -10216,6 +10216,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1303 An array's stride is checked in every language
+
+C's `gen-checks` reads a wide scalar array's last element from the bytes
+its index puts it on, and measures a struct array's element 1 one
+element size past element 0: a stride that drifted leaves element zero
+right and every later one wrong while each still round-trips against
+itself. C++, Rust and Python asked neither. C++ and Python ask both now;
+Rust the scalar one, the struct spacing asking where a sub-view starts,
+which Rust declines. Every corpus suite passes in all three, and the
+test widens each language's stride by a byte and requires its check to
+fail.
+
 ### 26.1301 A delimited member's scan is checked in every language
 
 C's `gen-checks` plants a delimiter after three bytes and requires the

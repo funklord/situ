@@ -104,6 +104,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		# refusal is about that field in a message that carries it.
 		for entry in own_entries(struct):
 			lines.extend(_delimited(basename, struct, entry.placement))
+			lines.extend(_stride(basename, resolved, struct, entry.placement))
 		lines.extend(_reserved_checks(basename, resolved, struct))
 		lines.extend(_must_eq_checks(basename, resolved, struct))
 		lines.extend(_enum_checks(basename, schema, resolved, struct))
@@ -132,6 +133,64 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"\tunittest.main()",
 	])
 	return "\n".join(lines) + "\n"
+
+
+def _stride(basename: str, resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""An array's elements one stride apart (26.1303), C's checks: a
+	wide scalar's last element read back from the bytes its index puts
+	it on, and a struct array's second element one element size past
+	its first. A stride that drifted leaves element zero right and every
+	other quietly wrong, so only a later one can tell."""
+	count = placement.array_count
+	if (count is None or count < 2 or placement.offset_bits is None
+			or placement.offset_bits % BITS_PER_BYTE
+			or placement.sized_by is not None or placement.kind != "field"
+			or not struct.layout.is_fixed_size):
+		return []
+	cls   = f"{basename}.{py_name(struct.name)}"
+	name  = py_name(placement.path[len(struct.name) + 1:])
+	test  = f"test_{py_name(struct.name)}_{name}"
+	size  = struct.layout.size_bytes
+	first = placement.offset_bits // BITS_PER_BYTE
+	take  = [f"\t\traw = bytearray({size})",
+	         "\t\tmsg = situ_runtime.Message(raw)",
+	         f"\t\tview = {cls}.at(msg, 0)"]
+	scalar = placement.scalar
+	if scalar is not None:
+		if (scalar.bits == BITS_PER_BYTE or scalar.bits % BITS_PER_BYTE
+				or scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT)
+				or scalar.frac_bits or placement.radix is not None
+				or placement.endian not in (ast.Endian.BIG, ast.Endian.LITTLE)):
+			return []
+		width   = scalar.bits // BITS_PER_BYTE
+		at      = first + (count - 1) * width
+		pattern = bytes(PROBE_BYTES[:width])
+		order: Literal["big", "little"] = (
+			"big" if placement.endian is ast.Endian.BIG else "little")
+		value   = int.from_bytes(pattern, order, signed=scalar.signed)
+		if at + width > size:
+			return []
+		return [
+			f"\tdef {test}_element_lands_on_its_stride(self) -> None:",
+			f'\t\t"""`{placement.path}[{count - 1}]` at the bytes its index'
+			' puts it on."""',
+			*take,
+			f'\t\traw[{at}:{at + width}] = bytes.fromhex("{pattern.hex()}")',
+			f"\t\tself.assertEqual(int(view.{name}({count - 1})), {value})",
+			"",
+		]
+	element = resolved.structs.get(placement.type_name or "")
+	if element is None or not element.layout.is_fixed_size:
+		return []
+	return [
+		f"\tdef {test}_elements_are_one_stride_apart(self) -> None:",
+		f'\t\t"""`{placement.path}`: element 1 one element past element 0."""',
+		*take,
+		f"\t\tself.assertEqual(view.{name}(1)._at - view.{name}(0)._at,"
+		f" {element.layout.size_bytes})",
+		"",
+	]
 
 
 def _delimited(basename: str, struct: ResolvedStruct,
