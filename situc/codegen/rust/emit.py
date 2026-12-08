@@ -10574,7 +10574,8 @@ class Emitter:
 
 	def _variant_length(self, struct: ResolvedStruct, placement: Placement,
 			depth: str | None = None,
-			running: str | None = None) -> str | None:
+			running: str | None = None,
+			leaf_bounded: bool = True) -> str | None:
 		"""How many bytes the selected arm occupies, as one expression.
 
 		A conditional chain rather than a statement `switch`, because callers
@@ -10588,8 +10589,9 @@ class Emitter:
 		"""
 		# `variant body[length]` (26.1040): as long as it says.
 		if placement.size_expr is not None:
+			# Unbounded where `required` asks, as C's (26.1355).
 			sized = self._over_fields(struct, placement.size_expr, "self",
-			                          cast="i64", bounded=True)
+			                          cast="i64", bounded=leaf_bounded)
 			return f"situ_rt::nonneg({sized})"
 
 		if not placement.arm_cases or placement.discriminant is None:
@@ -10873,7 +10875,8 @@ class Emitter:
 			# Where the arms are measured from: `arm_offset` says when.
 			return self._variant_length(struct, placement, depth,
 			                            arm_offset(struct, placement,
-			                                       running, depth))
+			                                       running, depth),
+			                            leaf_bounded)
 
 		# A run inside a variant arm has no length here, because the arm
 		# emitter has no walk: an arm is emitted by a family of its own, and

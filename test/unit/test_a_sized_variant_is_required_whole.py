@@ -60,3 +60,36 @@ def test_four_backends_require_the_stated_size(tmp_path: Path) -> None:
 		for name, argv in command.items():
 			got = _required(fourway.answers(argv, raw, tmp_path))
 			assert got.split()[1:] == want, (name, raw, got)
+
+
+#: A stated size past 2^31, which a BMP read from its file's first byte
+#: states: `len_header` is "BM" and the file size (26.1355).
+LARGE = """target buffer;
+endian little;
+struct h { u8 d[remaining]; }
+struct b {
+	u32 n;
+	variant v[max(n - 4, 0)] switch (n) {
+		default: h x;
+	}
+}
+"""
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_a_large_stated_size_is_required_unclamped(tmp_path: Path) -> None:
+	"""C and Rust read the size with the leaf bounded at 2^31 - 1, so a
+	3.5-gigabyte need came back as two gigabytes -- a need a caller can
+	meet, and then a frame cut short of what the message states (26.651's
+	reasoning, for a run). C++ and Python said the stated need."""
+	schema = tmp_path / "large.situ"
+	schema.write_text(LARGE, encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+	for raw, need in ((bytes([0x42, 0x4D, 0xD6, 0xD5]) + bytes(4), "3587591490"),
+	                  (bytes([0xFF] * 4) + bytes(4), "4294967295")):
+		for name, argv in command.items():
+			lines = fourway.answers(argv, raw, tmp_path).splitlines()
+			at = lines.index("-- b")
+			got = next(line for line in lines[at + 1:]
+			           if line.startswith("required()"))
+			assert got.split()[-1] == need, (name, raw, got)

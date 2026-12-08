@@ -10241,6 +10241,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1355 A sized variant's stated size is required unclamped in C and Rust
+
+`required` reads lengths with the leaf unbounded (26.651): a need the
+message states, however large, rather than one clamped to 2^31 - 1 that a
+caller can meet and then be handed a frame cut short. C and Rust read a
+sized variant's size through `_variant_length`, which always bounded it,
+so `variant v[n]` with `n` a 3.5-gigabyte BMP header length required
+2147483647 where C++ and Python said 3587591490. 26.1346 sent such
+variants down this path; before it they were wrong another way. The
+bound follows `leaf_bounded` now. Found by the six-reader differential
+over real BMP files, where `bitmap_info` read from the file's first byte
+states "BM" and the file size.
+
 ### 26.1353 `import-ksy` spells an undeclared enum's label as its number
 
 An enum is declared once per width a member reads it at, so one that only

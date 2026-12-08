@@ -11938,7 +11938,8 @@ class Emitter:
 
 	def _variant_length(self, struct: ResolvedStruct, placement: Placement,
 			held: str = "view", depth: str | None = None,
-			running: str | None = None) -> str | None:
+			running: str | None = None,
+			leaf_bounded: bool = True) -> str | None:
 		"""How many bytes the selected arm occupies, as one expression.
 
 		A ternary chain rather than a `switch`, because callers want this
@@ -11954,9 +11955,13 @@ class Emitter:
 		"""
 		# `variant body[length]` (26.1040): the variant is as long as it
 		# says, whichever arm is there, and `validate` holds the arm to it.
+		# Unbounded where `required` asks, as a run's length is (26.651): a
+		# bounded `u32` leaf answered 2^31 - 1 for a 3.5-gigabyte BMP
+		# header, a need a caller can meet, where C++ and Python said the
+		# need the message states (26.1355).
 		if placement.size_expr is not None:
 			return (f"situ_nonneg_u32("
-			        f"{self._over_fields(struct, placement.size_expr, held, bounded=True)})")
+			        f"{self._over_fields(struct, placement.size_expr, held, bounded=leaf_bounded)})")
 
 		if not placement.arm_cases or placement.discriminant is None:
 			return None
@@ -12201,7 +12206,8 @@ class Emitter:
 			# Where the arms are measured from: `arm_offset` says when.
 			chain = self._variant_length(struct, placement, held, depth,
 			                             arm_offset(struct, placement,
-			                                        running, depth))
+			                                        running, depth),
+			                             leaf_bounded)
 			assert chain is not None, "callers check _has_length first"
 			return chain
 
