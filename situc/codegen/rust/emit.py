@@ -325,6 +325,24 @@ def _refuse_type_collisions(schema: ast.Schema) -> None:
 				            "underscores (0013)",
 				            "rename either one"]))
 		seen[named] = (f"{kind} `{decl.name}`", decl.span)
+	# And two labels of one enum, which become one enum's variants:
+	# WAV's `gsm610` and `gsm_610` are both `Gsm610` (26.1341).
+	for enum in schema.enums():
+		labels: dict[str, str] = {}
+		for member in enum.members:
+			variant = _pascal(member.name)
+			if variant in labels:
+				raise SituError(Diagnostic(
+					severity = Severity.ERROR,
+					message  = f"`{enum.name}.{member.name}` and "
+					           f"`{enum.name}.{labels[variant]}` generate the "
+					           f"same Rust variant, `{variant}`",
+					primary  = Label(member.span, f"generates `{variant}`"),
+					labels   = [Label(enum.span, "in this enum")],
+					notes    = ["Rust's variant names are PascalCase, which "
+					            "drops underscores (0013)",
+					            "rename either label"]))
+			labels[variant] = member.name
 
 
 #: Rust's reserved words. A schema is free to name a field `type` or `match`;

@@ -73,3 +73,21 @@ struct s { tv_system a; tv_system_ b; }
 	                   "`tv_system` generate the same Rust type, `TvSystem`"):
 		generate(schema, resolve(schema, solve(schema)), "unit")
 
+
+def test_two_labels_rust_names_alike_are_refused() -> None:
+	"""WAV's `gsm610` and `gsm_610` are both the variant `Gsm610` (26.1341)."""
+	from situc.codegen.rust.emit import generate
+	from situc.diagnostics import SituError
+	from situc.layout import solve
+	from situc.parser import parse_text
+	from situc.resolve import resolve
+
+	schema = parse_text("""target buffer;
+endian little;
+enum f : u16 { gsm610 = 0x31, gsm_610 = 0xa10d, default = pass, }
+struct s { f tag; }
+""")
+	with pytest.raises(SituError, match="`f.gsm_610` and `f.gsm610` generate "
+	                   "the same Rust variant, `Gsm610`"):
+		generate(schema, resolve(schema, solve(schema)), "unit")
+

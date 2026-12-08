@@ -10241,6 +10241,14 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1341 Rust refuses two labels of an enum it would merge
+
+26.1331's refusal, one level in: an enum's labels are its Rust variants,
+`_pascal` of each, so `gsm610` and `gsm_610` in one enum are both
+`Gsm610`, which rustc called "defined multiple times". `generate`
+refuses the pair now, naming both labels. No corpus schema is refused;
+26.1340 keeps the importer from writing such a pair.
+
 ### 26.1340 `import-ksy` spells an enum's labels apart in every backend
 
 WAV's format enum has `gsm610` and `gsm_610`, both Rust's `Gsm610`, and
