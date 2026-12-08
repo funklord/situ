@@ -246,6 +246,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# leaving the argument alone. A field and a method of one name is
 	# not a spelling a caller can disambiguate by reading.
 
+	_refuse_type_collisions(schema)
 	# An accessor asks a repeated measure once (26.1211), after the one-pass
 	# checks, which read the methods as written.
 	from situc.codegen.rust.offset_once import rewrite
@@ -253,6 +254,39 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	                                materialize, messages,
 	                                one_pass).module()),
 	                 basename=basename)
+
+
+def _refuse_type_collisions(schema: ast.Schema) -> None:
+	"""Refuse two declarations Rust would name alike.
+
+	`_pascal` drops a trailing `_` and the underscores between words, so
+	`tv_system` and `tv_system_` are both `TvSystem`, and rustc said
+	"defined multiple times" about code situ had said nothing about --
+	four schemas imported from Kaitai's gallery (26.1331). Decision 0013
+	makes a collision the compiler's to report, and `_pascal` said so;
+	this is where it is reported, as C reports its own.
+	"""
+	from situc.diagnostics import (Diagnostic, Label, Severity, SituError,
+	                               Span)
+
+	declared: list[tuple[str, ast.StructDecl | ast.EnumDecl]] = [
+		*(("struct", one) for one in schema.structs()),
+		*(("enum", one) for one in schema.enums())]
+	seen: dict[str, tuple[str, Span]] = {}
+	for kind, decl in declared:
+		named = _pascal(decl.name)
+		if named in seen:
+			first, span = seen[named]
+			raise SituError(Diagnostic(
+				severity = Severity.ERROR,
+				message  = f"{kind} `{decl.name}` and {first} generate the "
+				           f"same Rust type, `{named}`",
+				primary  = Label(decl.span, f"generates `{named}`"),
+				labels   = [Label(span, "and so does this")],
+				notes    = ["Rust's type names are PascalCase, which drops "
+				            "underscores (0013)",
+				            "rename either one"]))
+		seen[named] = (f"{kind} `{decl.name}`", decl.span)
 
 
 #: Rust's reserved words. A schema is free to name a field `type` or `match`;
@@ -397,8 +431,15 @@ def _typed_check(typed: TypedTag, keyed: str) -> list[str]:
 
 #: What every generated Rust module allows of clippy: the `style` and
 #: `complexity` groups, which ask how generated code reads (26.1240, and
-#: the rung modules beside it in 26.1242).
-CLIPPY_ALLOWED = "#![allow(clippy::style, clippy::complexity)]"
+#: the rung modules beside it in 26.1242). And rustc's `non_snake_case`,
+#: since the names are the schema's: a member ending in `_` -- how both
+#: importers escape a word situ keeps, `type_` -- and a suffix of this
+#: backend's make `type__bits`, which the lint refuses under `-D
+#: warnings`, and 50 schemas imported from Kaitai's gallery did not
+#: compile (26.1331). `schema_module` allows it on a module's name for
+#: the same reason.
+CLIPPY_ALLOWED = ("#![allow(non_snake_case, clippy::style, "
+                  "clippy::complexity)]")
 
 
 def clippy_allowed(text: str) -> str:

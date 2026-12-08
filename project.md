@@ -10229,6 +10229,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1331 Rust takes the schema's names, and refuses two it would merge
+
+Compiling the Rust generated for the gallery's imports found two faults
+of naming. A member whose name ends in `_` -- how `import-svd` and
+`import-ksy` both escape a word situ keeps, `type_` -- and an accessor
+suffix of this backend's make `type__bits`, which rustc's
+`non_snake_case` refuses under `-D warnings`: 50 of the imports did not
+compile for it. The names are the schema's, so the lint is allowed in
+every generated module (`CLIPPY_ALLOWED`), as `schema_module` already
+allowed it on a module named in capitals (26.1283).
+
+And `_pascal` drops underscores, so `tv_system` and `tv_system_` are both
+`TvSystem`: rustc said "defined multiple times" about a schema situ had
+accepted. `_pascal`'s own comment said a collision is the compiler's to
+report (0013), and nothing reported it; `generate` now refuses two
+structs or enums Rust would name alike, naming both, as C refuses two it
+would spell alike. No corpus schema is refused. The test compiles a
+`type_` enum member under `-D warnings` and holds the refusal; both fail
+with the change stashed.
+
 ### 26.1330 Four shapes from Kaitai's gallery compile in C
 
 Compiling, under this tree's `-Wall -Wextra -Werror`, the C generated
