@@ -10546,7 +10546,10 @@ it will call and refuses the struct otherwise, which falls back to the
 ordinary check, as any member it cannot measure does. Asking
 `_struct_extent` from `_has_length` instead was tried and re-entered a
 recursive struct's extent: `example/json` did not build in 120 s.
-Generated C is byte-identical over the corpus.
+Generated C is byte-identical over the corpus. **Superseded in part by
+26.1326**, which refuses the shape in `resolve`, before any backend: the
+fallback stays, and no legal schema is known to reach it, so its test
+went with the shape (the gate caught the two disagreeing, g130).
 
 ### 26.1317 `size` of another struct sizes a member, in all six readers
 

@@ -434,7 +434,9 @@ class OnePass:
 			# backend walks. `_has_length` says yes from the layout and the
 			# length asserted on the missing function, crashing `situc
 			# build` on `struct top { u8 v; chunk main; }` -- where the
-			# plain check declines the member (26.1318).
+			# plain check declines the member (26.1318). `resolve` refuses
+			# that shape now (26.1326) and no other is known to reach here;
+			# kept, as a refusal is cheaper than the assertion it replaced.
 			raise Refused(f"{member.path} has no extent this backend writes")
 		length = emitter._reading_marks(struct, emitter._length_expression(
 			struct, member, running="at", depth="depth"))
