@@ -9910,7 +9910,7 @@ class Emitter:
 			"\t\t\t\tErr(_) => return Err(Error::Bounds),",
 			"\t\t\t};",
 			"\t\t\tif let Err(e) = one."
-			f"{self._child_validate(struct, element.name)} {{",
+			f"{self._element_validate(struct, element.name)} {{",
 			"\t\t\t\treturn Err(e);",
 			"\t\t\t}",
 			"\t\t}",
@@ -10012,7 +10012,7 @@ class Emitter:
 			   "\t\t\t\tbreak;",
 			   "\t\t\t}"]),
 			f"\t\t\tif let Err(e) = ({inner} {{ bytes: &self.bytes[at..at + size]{self._child_fields(struct, placement)} }})"
-			f".{self._child_validate(struct, placement.type_name)} {{",
+			f".{self._element_validate(struct, placement.type_name)} {{",
 			"\t\t\t\treturn Err(e);",
 			"\t\t\t}",
 			*step,
@@ -12742,7 +12742,31 @@ class Emitter:
 					and self._reaches_located(inner,
 					                          seen | {struct.name}):
 				return True
+			# And a run's elements (26.1362): an `idx items[n]` whose `idx`
+			# places a member by `at` read it against the element's own
+			# bytes, so a constraint on it came back as a bounds error
+			# where C, C++ and Python said the constraint -- and mach-o's
+			# recursion through such a member went unbounded.
+			if inner is not None and self._run_of_structs(held) \
+					and self._reaches_located(inner, seen | {struct.name}):
+				return True
 		return False
+
+	def _run_of_structs(self, held: Placement) -> bool:
+		"""Whether `held` is a run whose elements are structs."""
+		return held.type_name in self.resolved.structs and (
+			held.array_count is not None or held.sized_by is not None
+			or bool(held.size_expr) or held.repeat_while is not None
+			or bool(held.delimiters) or held.length_ast is not None)
+
+	def _element_validate(self, struct: ResolvedStruct,
+			inner: str | None) -> str:
+		"""A run element's validator: `validate_in(msg)` where the element
+		reaches a member `at` places, which only the message holds."""
+		held = self.resolved.structs.get(inner or "")
+		if held is not None and self._reaches_located(held):
+			return "validate_in(msg)"
+		return self._child_validate(struct, inner)
 
 	def _refuse_checks(self, struct: ResolvedStruct) -> list[str]:
 		"""A `refuse` makes a message illegal, so `validate` says so (0051).

@@ -10241,6 +10241,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1362 Rust reads a run element's located member from the message
+
+A member placed by `at` sits at an offset from the start of the message,
+which a Rust view does not hold: a struct whose checks reach one takes it
+as `validate_in(msg)` (26.967), and handed it to a single nested member
+only -- "a run's elements ... validate through their own paths, which do
+not carry it". So `idx items[n]` with `u8 v at off [max = 5]` in `idx`
+read `v` against the element's own two bytes, and a value over the bound
+was a bounds error in Rust and the constraint in C, C++ and Python. A run
+of such elements now makes its struct take the message, and each
+element is validated with it.
+
+Still open on the shape that found it (26.1361's mach-o reduction, a
+recursion through a located member in a run element): Rust's verdict
+there is 1 where the other three say 2, and C's `required` for the
+holding struct answers less than C++, Rust and Python agree on. Both are
+recorded in the run's handoff with the reduction.
+
 ### 26.1361 A run of fixed elements recursing through `at` compiles in C++ and Rust
 
 The nesting probe walks a run's elements and steps by each one's
