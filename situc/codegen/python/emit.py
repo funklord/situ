@@ -12163,13 +12163,17 @@ class Emitter:
 		# `in` over a tuple rather than a chain of comparisons: one arm and
 		# six read the same, which is what makes a byte-run enum the same
 		# construct as a pinned run rather than a second one.
+		# The message is an f-string, so a brace the literal holds is
+		# doubled: PHP's serialized mapping opens with `{`, and the raise
+		# did not parse (26.1328).
+		said = shown.replace("{", "{{").replace("}", "}}")
 		return [
 			f"\t\t# {placement.path} [must_eq = {shown}]",
 			"\t\tself._check()",
 			f"\t\tat = self._at + ({start})",
 			f"\t\tif {held} not in {tuple(expected)!r}:",
 			f"\t\t\traise ConstraintError(f\"{placement.path} is "
-			f'{{{held}!r}}, must_eq {shown}")',
+			f'{{{held}!r}}, must_eq {said}")',
 		]
 
 	def _pad_bounds_check(self, struct: ResolvedStruct,

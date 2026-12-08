@@ -10229,6 +10229,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1328 Python says a pinned brace
+
+Python's refusal for a pinned run quotes the literal as written inside
+an f-string, and a `{` or `}` in it opened a replacement field:
+`preamble u8[1] = "{"` -- PHP's serialized mapping -- made `situc build
+--target python` stop on "a raise that never completes", the emitter's
+own check that the raise it wrote parses. The literal's braces are
+doubled in the message now. Found by running every command over the
+schemas imported from Kaitai's gallery (26.1320); the test builds a
+`"{}"` preamble and holds both the pass and the refusal's text, and
+fails with the change stashed.
+
 ### 26.1327 `import-ksy` puts a run under a condition in a struct of its own
 
 An `if` on a run of structs became a variant arm holding the run, which
