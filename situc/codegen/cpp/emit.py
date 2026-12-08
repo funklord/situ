@@ -11905,6 +11905,15 @@ class Emitter:
 				])
 				continue
 
+			# A fixed-size element emits no `extent()` -- its size is the
+			# class's constant -- and a recursive one is still fixed where
+			# its recursion is through a member placed by `at`: mach-o's
+			# blob index, eight bytes and a located blob (26.1361).
+			element_struct = self.resolved.structs.get(placement.type_name or "")
+			measured = (f"{inner}::size_bytes"
+			            if element_struct is not None
+			            and element_struct.layout.is_fixed_size
+			            else "element.extent()")
 			lines.extend([
 				"\t\t{",
 				f"\t\t\tstd::uint32_t at = {start};",
@@ -11918,7 +11927,7 @@ class Emitter:
 				f"{self._child_args(struct, placement)});",
 				"\t\t\t\tconst std::uint32_t found ="
 				" element.nesting_at(depth + 1);",
-				"\t\t\t\tconst std::uint32_t size = element.extent();",
+				f"\t\t\t\tconst std::uint32_t size = {measured};",
 				"",
 				"\t\t\t\tif (found > deepest) {",
 				"\t\t\t\t\tdeepest = found;",

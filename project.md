@@ -10241,6 +10241,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1361 A run of fixed elements recursing through `at` compiles in C++ and Rust
+
+The nesting probe walks a run's elements and steps by each one's
+`extent()`, which a fixed-size struct does not emit -- its size is a
+constant, `size_bytes` in C++ and `SIZE` in Rust. An element that recurses
+only through a member placed by `at` is still fixed: mach-o's
+code-signature blob index is eight bytes and a blob at its offset, and
+neither backend compiled mach_o or mach_o_fat. The step reads the
+constant for a fixed element. Compiled, the shape showed two readers
+disagreeing about it, 26.1362 and an open item below.
+
 ### 26.1360 C's `check` hands a located struct's `_view` its arguments
 
 A struct placed by `at` is reached through `_view(msg, view, &out, ...)`,

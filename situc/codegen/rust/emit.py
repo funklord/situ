@@ -12939,6 +12939,10 @@ class Emitter:
 				])
 				continue
 
+			element_struct = self.resolved.structs.get(placement.type_name or "")
+			measured = (f"{inner}::SIZE" if element_struct is not None
+			            and element_struct.layout.is_fixed_size
+			            else "element.extent()")
 			lines.extend([
 				"\t\t{",
 				f"\t\t\tlet mut at = {at};",
@@ -12953,7 +12957,9 @@ class Emitter:
 				"\t\t\t\tif found > deepest {",
 				"\t\t\t\t\tdeepest = found;",
 				"\t\t\t\t}",
-				"\t\t\t\tlet size = element.extent();",
+				# A fixed-size element has `SIZE` and no `extent()`, as in
+				# C++ (26.1361).
+				f"\t\t\t\tlet size = {measured};",
 				"\t\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
 				"\t\t\t\t\tbreak;",
 				"\t\t\t\t}",
