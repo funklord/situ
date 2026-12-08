@@ -9241,7 +9241,7 @@ class Emitter:
 			  if placement.located is not None else
 			  [f"\t\tmatch {scrutinee} {{",
 			   f"\t\t\tOk(arm) => arm."
-			   f"{self._child_validate(struct, placement.type_name)}?,"]),
+			   f"{self._element_validate(struct, placement.type_name)}?,"]),
 			"\t\t\tErr(Error::Version) => {}",
 			"\t\t\tErr(other) => return Err(other),",
 			"\t\t}",
@@ -12732,6 +12732,17 @@ class Emitter:
 			for _arm, member in arm_members(struct, variant):
 				if member is not None and member.located is not None \
 						and member.type_name in self.resolved.structs:
+					return True
+				# And an arm whose struct reaches one below, as a run's
+				# elements do (26.1365): mach-o's blob holds its
+				# requirements in an arm, and they read their located
+				# blobs against the arm's own bytes.
+				arm_struct = self.resolved.structs.get(
+					member.type_name or "") if member is not None else None
+				if arm_struct is not None and member is not None \
+						and member.located is None \
+						and self._reaches_located(arm_struct,
+						                          seen | {struct.name}):
 					return True
 		for held in own_members(struct):
 			if held.located is not None:

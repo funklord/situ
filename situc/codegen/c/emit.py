@@ -12282,8 +12282,18 @@ class Emitter:
 				return f"situ_need_mul_u32((uint32_t){table}, {entry}u)"
 			return f"(uint32_t){table} * {entry}u"
 
-		element = (BITS_PER_BYTE if placement.element_bits is None
-		           else placement.element_bits) // BITS_PER_BYTE
+		element_bits = placement.element_bits
+		if element_bits is None:
+			# A run of structs inside a recursion cycle carries no element
+			# width -- the element's layout is not final when the run is
+			# placed -- and one byte was assumed: mach-o's run of eight-byte
+			# blob indexes was required at a byte each, where C++, Rust and
+			# Python read the element's own size (26.1365).
+			inner = self.resolved.structs.get(placement.type_name or "")
+			if inner is not None and inner.layout.is_fixed_size:
+				element_bits = inner.layout.size_bits
+		element = (BITS_PER_BYTE if element_bits is None
+		           else element_bits) // BITS_PER_BYTE
 
 		if placement.sized_by == "remaining":
 			# Saturating. A plain subtraction wraps when the members before it

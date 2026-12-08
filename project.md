@@ -10241,6 +10241,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1365 Six readers agree on mach-o's recursion through `at`
+
+Mach-o's code signature is a blob whose arm holds requirements, a run of
+eight-byte indexes each placing another blob by its offset. Compiled at
+last (26.1361), the shape had three readers wrong, each a fault of its
+own:
+
+- C required the run at a byte an element: a run inside a recursion cycle
+  carries no element width -- the element's layout is not final when the
+  run is placed -- and C assumed one where the others read the element's
+  own size;
+- Rust answered `Bounds` where the others said the depth was exceeded:
+  an arm's requirements read their located blobs against the arm's own
+  bytes, 26.1362 having carried the message into a run's elements only.
+  An arm whose struct reaches a located member now takes it too;
+- Python's nesting probe stepped a fixed element by an `_extent_at` it
+  does not emit -- 26.1361's fault in a third backend -- and raised on a
+  run of two elements.
+
+The test holds the four backends and both walkers to one answer over five
+messages, and fails with any one of the three fixes reverted.
+
 ### 26.1364 Rust emits no setter for a member placed by `at`
 
 A located member is the message's, at an offset from its start, and a
@@ -10273,11 +10295,9 @@ was a bounds error in Rust and the constraint in C, C++ and Python. A run
 of such elements now makes its struct take the message, and each
 element is validated with it.
 
-Still open on the shape that found it (26.1361's mach-o reduction, a
-recursion through a located member in a run element): Rust's verdict
-there is 1 where the other three say 2, and C's `required` for the
-holding struct answers less than C++, Rust and Python agree on. Both are
-recorded in the run's handoff with the reduction.
+The shape that found it -- 26.1361's mach-o reduction, a recursion
+through a located member in a run element -- had two more readers wrong,
+settled in 26.1365.
 
 ### 26.1361 A run of fixed elements recursing through `at` compiles in C++ and Rust
 

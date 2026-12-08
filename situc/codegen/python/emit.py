@@ -8884,6 +8884,13 @@ class Emitter:
 				continue
 
 			held = f"_element_{name}"
+			# A fixed-size element has `SIZE_BYTES` and no `_extent_at`, as
+			# in C++ and Rust (26.1361); Python met it on a run of two.
+			element_struct = self.resolved.structs.get(
+				placement.type_name or "")
+			measured = (f"{held}.SIZE_BYTES" if element_struct is not None
+			            and element_struct.layout.is_fixed_size
+			            else f"{held}._extent_at(depth + 1)")
 			lines.extend([
 				f"\t\tat = {start}",
 				f"\t\tfor _ in range(self.{name}_count):",
@@ -8894,7 +8901,7 @@ class Emitter:
 				f"\t\t\tfound = {held}.nesting_at(depth + 1)",
 				"\t\t\tif found > deepest:",
 				"\t\t\t\tdeepest = found",
-				f"\t\t\tsize = {held}._extent_at(depth + 1)",
+				f"\t\t\tsize = {measured}",
 				"\t\t\tif size == 0 or size > self._len - at:",
 				"\t\t\t\tbreak",
 				"\t\t\tat += size",
