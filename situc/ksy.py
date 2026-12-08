@@ -740,6 +740,18 @@ def _name(text: str) -> str:
 	return name + "_" if name in _MEMBER_WORDS else name
 
 
+def _pascal_key(name: str) -> str:
+	"""How Rust spells a type name, which two names may share."""
+	return "".join(part[:1].upper() + part[1:] for part in name.split("_"))
+
+
+def _stem(name: str) -> str:
+	"""A name a derived one is built on: without the `_` that escapes a
+	word situ keeps, or `header_` and `_frame` make `header__frame`, which
+	Rust's lint refuses in every accessor built on it."""
+	return name.rstrip("_") or name
+
+
 def _plain_kind(kind: Any) -> bool:
 	return isinstance(kind, str) and bool(
 		_INTEGER.match(kind) or _FLOAT_TYPE.match(kind) or _BITS.match(kind))
@@ -937,6 +949,7 @@ class _Importer:
 		self.types: dict[tuple[str, ...], _Type] = {}
 		self.enums: dict[tuple[str, ...], _Enum] = {}
 		self.taken: set[str] = set()
+		self.pascal: set[str] = set()
 		self._collect((), spec, str(self.meta.get("id") or "root"), endian,
 		              self.meta.get("bit-endian") or "be")
 		self.global_names = set(self.taken)
@@ -957,13 +970,23 @@ class _Importer:
 	# -- names and scopes ---------------------------------------------------
 
 	def _unique(self, path: tuple[str, ...]) -> str:
+		"""A declaration's name, its own where that is free, else its path's,
+		else that numbered. Free means in every backend's spelling: Rust's
+		PascalCase drops underscores, and a trailing `_` once made two
+		enums both `TvSystem` (26.1331)."""
 		name = _name(path[-1])
-		if name in self.taken:
+		if self._taken(name):
 			name = _name("_".join(path))
-		while name in self.taken:
-			name += "_"
+		base, number = name, 1
+		while self._taken(name):
+			number += 1
+			name = f"{base}_{number}"
 		self.taken.add(name)
+		self.pascal.add(_pascal_key(name))
 		return name
+
+	def _taken(self, name: str) -> bool:
+		return name in self.taken or _pascal_key(name) in self.pascal
 
 	def _collect(self, key: tuple[str, ...], spec: dict[str, Any],
 	             label: str, endian: Any, bits: str) -> None:
@@ -982,7 +1005,7 @@ class _Importer:
 			enum_key = key + (str(enum_name),)
 			self.enums[enum_key] = _Enum(
 				enum_key, values if isinstance(values, dict) else {},
-				self._unique((str(enum_name),)))
+				self._unique(key + (str(enum_name),)))
 		for type_name, child in (spec.get("types") or {}).items():
 			if isinstance(child, dict):
 				self._collect(key + (str(type_name),), child, str(type_name),
@@ -1441,7 +1464,7 @@ class _Importer:
 			if attr.get("size-eos"):
 				return [f"{used} {name};"], 0
 			size = self._size(attr["size"], scope)
-			return [f"variant {name}_frame[{size}] switch "
+			return [f"variant {_stem(name)}_frame[{size}] switch "
 			        f"({self._discriminant(size)}) {{",
 			        f"\tdefault: {used} {name};", "}"], 0
 		return [f"{used} {name}{self._count(attr, scope, target)};"], 0
@@ -1453,7 +1476,7 @@ class _Importer:
 		every element where it is not a constant (0068)."""
 		if attrs or attr.get("size-eos"):
 			raise _Loss("a run of byte strings to the end, or with `valid`")
-		item = self._unique((f"{scope.name}_{name}_item",))
+		item = self._unique((f"{scope.name}_{_stem(name)}_item",))
 		self.global_names.add(item)
 		one = {key: value for key, value in attr.items()
 		       if key not in ("repeat", "repeat-expr", "repeat-until")}
@@ -1541,17 +1564,17 @@ class _Importer:
 		         + f" switch ({on}) {{"]
 		for case, arm_text in arms:
 			tail = _name(case.split(".")[-1]).strip("_")
-			arm_name = self._fresh(f"{name}_{tail}")
+			arm_name = self._fresh(f"{_stem(name)}_{tail}")
 			lines.append(f"\tcase {case}: "
 			             f"{self._arm(arm_text, scope, arm_name, size)}")
 		if default is not None:
 			lines.append(f"\tdefault: "
-			             f"{self._arm(default, scope, self._fresh(name + '_other'), size)}")
+			             f"{self._arm(default, scope, self._fresh(_stem(name) + '_other'), size)}")
 		elif size:
 			lines.append("\tdefault: opaque;")
 		else:
 			self.absent = True
-			lines.append(f"\tdefault: absent {self._fresh(name + '_none')};")
+			lines.append(f"\tdefault: absent {self._fresh(_stem(name) + '_none')};")
 		lines.append("}")
 		return lines
 
@@ -1616,11 +1639,11 @@ class _Importer:
 			raise _Loss("a run to the end under a condition")
 		lines = self._wrap_run(lines, scope, name)
 		self.absent = True
-		none = f"absent {self._fresh(name + '_absent')};"
+		none = f"absent {self._fresh(_stem(name) + '_absent')};"
 		if op == "==":
-			return [f"variant {self._fresh(name + '_if')} switch ({on}) {{",
+			return [f"variant {self._fresh(_stem(name) + '_if')} switch ({on}) {{",
 			        f"\tcase {case}: {lines[0]}", f"\tdefault: {none}", "}"]
-		return [f"variant {self._fresh(name + '_if')} switch ({on}) {{",
+		return [f"variant {self._fresh(_stem(name) + '_if')} switch ({on}) {{",
 		        f"\tcase {case}: {none}", f"\tdefault: {lines[0]}", "}"]
 
 	@staticmethod
@@ -1690,7 +1713,7 @@ class _Importer:
 				kind.name for kind in self.types.values()}:
 			return lines
 		element, member, count = match.groups()
-		holder = self._unique((f"{scope.name}_{name}_run",))
+		holder = self._unique((f"{scope.name}_{_stem(name)}_run",))
 		self.global_names.add(holder)
 		inner = re.fullmatch(r"\[([^]]*)\](.*)", count)
 		assert inner is not None

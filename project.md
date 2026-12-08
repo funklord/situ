@@ -10229,6 +10229,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1332 `import-ksy` names nothing two backends would merge
+
+The importer made two of the names 26.1331 is about. A second enum of
+one name, in another type, was uniquified by a trailing `_`, and derived
+names were built on an escaped one (`header_` + `_frame`). Now a
+declaration falls back to its path's name and then a number, and a name
+is taken if Rust's PascalCase of it is; derived names are built on the
+name less its escaping `_`. Kaitai's iNES has `tv_system` twice, imported
+as `tv_system` and `header_f10_tv_system`.
+
 ### 26.1331 Rust takes the schema's names, and refuses two it would merge
 
 Compiling the Rust generated for the gallery's imports found two faults
