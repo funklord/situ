@@ -10241,6 +10241,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1346 A variant that states its size is required whole, in all four
+
+`variant d[len] switch (...)` with a struct arm: C, C++ and Rust framed it
+in `required` through the arm the discriminant selects, so they asked for
+the arm's bytes and not `len`. Twelve bytes of a 64024-byte RIFF chunk
+read as a whole message (`*8`), while `validate` in all four refused the
+same bytes and Python asked for 64024. 26.1157 made Python frame such a
+variant by its size and said C and Rust already did: true of its run arm,
+which their arm framing declines, and not of a struct arm. Each now
+declines it the way Python does, and the plain length path measures it by
+`len`. Found by the six-reader differential over real WAV and ZIP files
+imported from Kaitai Struct's gallery; both now agree.
+
 ### 26.1345 The differential's C driver hands arguments in place
 
 A struct taking a `parameter` is driven with invented arguments

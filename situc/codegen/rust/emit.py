@@ -8173,6 +8173,14 @@ class Emitter:
 		if cursor is None or not placement.arm_cases \
 				or placement.discriminant is None:
 			return None
+		# A variant that states its size is framed by it, as Python frames
+		# it (26.1157): through the arm, `variant d[len]` holding a struct
+		# needed the struct's bytes and not `len`, so a 12-byte prefix of
+		# a 64024-byte RIFF chunk was whole while `validate` refused it --
+		# 26.1157 said C and Rust already did this, true of its run arm
+		# only (26.1346).
+		if placement.size_expr is not None:
+			return None
 		pairs = [(arm, member)
 		         for arm, member in arm_members(struct, placement)
 		         if member is not None]
