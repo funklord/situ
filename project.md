@@ -10241,6 +10241,15 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1364 Rust emits no setter for a member placed by `at`
+
+A located member is the message's, at an offset from its start, and a
+view holds only its own bytes: C, C++ and Python emit no setter for one.
+Rust emitted `set_v` as for any member at a dynamic offset, and stored at
+the member's nominal place in the frame -- `u8 v at off` wrote the
+element's byte 1, whatever sat there. It says why there is none now, as
+its other absent setters do. Found reading the Rust beside 26.1362.
+
 ### 26.1363 Python's pinned-literal refusal spells a byte as written
 
 The refusal quotes the literal through `pinned_shown`, which writes a byte

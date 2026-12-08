@@ -12023,6 +12023,16 @@ class Emitter:
 		if placement.type_name in self.structs:
 			return []
 
+		# A member placed by `at` is the MESSAGE's, at an offset from its
+		# start: a setter on this view wrote it at its nominal place in the
+		# frame -- `u8 v at off` stored into the element's byte 1, whatever
+		# sat there -- where C, C++ and Python emit none (26.1364).
+		if placement.located is not None:
+			return ["",
+			        f"	// No {_ident('set_' + c_name(local_name(struct, placement)))}"
+			        "(): placed by `at` in the message, which this view does",
+			        "	// not hold."]
+
 		# A scalar at a *dynamic* offset is writable too, and this backend
 		# emitted nothing at all for one -- no setter and no note, so a field
 		# the capability map calls `mutate = InPlaceFixed` could be read here
