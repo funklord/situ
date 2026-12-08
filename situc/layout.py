@@ -3542,7 +3542,11 @@ class Solver:
 					         "refused rather than converted (decision 0068)",
 					         "bound the field it reads with `[max]`, or widen "
 					         "the parameter"])
-			found.append((arg.name, expr_to_source(arg.value)))
+			# Every operator parenthesised, as a size's is: each backend
+			# hands this text to a compiler with its own precedence table,
+			# and `inner(v = (a + b) | 4)` printed minimally was `a + b | 4`,
+			# which C's and C++'s `-Wparentheses` refuse (26.1368).
+			found.append((arg.name, expr_to_source(arg.value, explicit=True)))
 		return tuple(found)
 
 	def absorb_nested(self, member: ast.Field, layout: StructLayout, path: str,

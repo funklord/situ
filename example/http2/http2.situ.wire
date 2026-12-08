@@ -138,7 +138,7 @@ struct padded_headers size=1..4294967551
   parameter -         u32        length [stream]
   parameter -         u8         priority [stream]
   @0x0000   1         u8         pad_length
-  @0x0001   0..4294967295 header_block headers  args length=max(length-1-pad_length,0) args priority=priority
+  @0x0001   0..4294967295 header_block headers  args length=max((length-1)-pad_length,0) args priority=priority
   ~         0..255    u8         padding  sized-by=pad_length
   headers.body switch: priority
   headers.body case 0: block u8

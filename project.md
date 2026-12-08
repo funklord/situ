@@ -10241,6 +10241,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1368 An argument's expression is parenthesised for every compiler
+
+`expr_to_source` parenthesises every operator for a size, because each
+backend hands the text to a compiler with its own precedence table. An
+argument's was printed minimally, so `inner(v = (a + b) | 4)` -- or a
+`let` holding that, handed as an argument -- became `a + b | 4`, which
+C's and C++'s `-Wparentheses` refuse. Arguments print explicitly now.
+`example/http2`'s wire signature shows `(length-1)-pad_length` where it
+showed `length-1-pad_length`; the same expression, regenerated with it.
+openmlx4's and fuzznet's committed wire files are unchanged.
+
 ### 26.1367 A comparison is 0 or 1 in a Rust size
 
 situ accepts `u8 d[(a > 3) * b]`, and C, C++, Python and a Rust `let` read
@@ -10273,9 +10284,9 @@ discriminant from the expression's text, where `a > 3` stays a `bool` and
 parentheses, and `-Wparentheses` refuses `x + 196608 | y`. A `let` is
 spelled from its tree and compiles. So the importer refuses a spelled
 conditional in a size or a bound and any non-`let` reader of a `let`
-holding one, each a reported loss. 26.1367 makes the Rust half work; the
-C half -- a `let` inlined into an argument re-printed with C's minimal
-parentheses -- is open, and the importer's refusal stays for both.
+holding one, each a reported loss. 26.1367 makes the Rust half work and
+26.1368 the C half; the importer's refusal stays, being cheaper than
+proving each use safe.
 
 ### 26.1365 Six readers agree on mach-o's recursion through `at`
 
