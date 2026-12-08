@@ -10225,6 +10225,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1319 `verify` judges a vector against an empty struct
+
+Whether a struct's `at` takes a length was read from `SIZE_BYTES`, and an
+empty struct's is 0: read as "variable", the length was offered and `at`
+refused it, a `TypeError` reported as a fault in situc rather than a
+verdict on the bytes. It is asked of `at`'s signature now; the attribute
+alone would not do, since a variable struct's class carries one too.
+Met verifying a real WAV file against a schema imported from Kaitai
+Struct's WAV: an empty root, its body in a file the import does not read.
+
 ### 26.1318 C's one-pass check falls back where C writes no extent
 
 A recursive struct whose run of itself sits in a variant arm --

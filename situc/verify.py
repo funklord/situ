@@ -229,7 +229,11 @@ def _outcome(schema: ast.Schema, module: object, resolved: ResolvedSchema,
 	try:
 		# A fixed-size struct's `at` takes no length: its extent is the
 		# constant, and offering one is a TypeError rather than a check.
-		fixed = getattr(held, "SIZE_BYTES", 0)
+		# Asked of `at` itself: SIZE_BYTES is 0 for an empty struct, read
+		# as "variable", and `situc verify` failed on one as a fault in
+		# situc (26.1319); a variable struct's class has the name too.
+		fixed = "length" not in inspect.signature(
+			held.at).parameters  # type: ignore[attr-defined]
 		# The arguments this struct declares, which its layout follows and
 		# its bytes do not carry (0050). Missing ones are a refusal rather
 		# than a default: situ does not know the caller's block size, and a
