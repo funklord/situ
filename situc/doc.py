@@ -31,7 +31,7 @@ from situc.traverse import (
 	element_bytes, indexed_elements, is_own_member, local_name, own_members,
 	tlv_single_tags,
 )
-from situc.unparse import expr_to_source
+from situc.unparse import expr_to_source, use_to_source
 from situc import __version__
 
 #: The RFC convention. Everything below assumes two characters to a bit; the
@@ -122,7 +122,9 @@ def _sequence_items(items: "tuple[ast.SequenceItem, ...]",
 		if isinstance(item, ast.SequenceStep):
 			lines.append(head + _step_line(item, resolved))
 		elif isinstance(item, ast.SequenceUse):
-			lines.append(f"{head}the accesses of `{item.name}`")
+			said = (f" with {use_to_source(item)[len(item.name) + 2:-1]}"
+			        if item.conditions else "")
+			lines.append(f"{head}the accesses of `{item.name}`{said}")
 		elif isinstance(item, ast.SequenceAny):
 			lines.append(f"{head}any of these, each at most once, in any order:")
 			lines.extend(f"{inner}- {_step_line(step, resolved)}"

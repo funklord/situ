@@ -1134,6 +1134,23 @@ def check_sequences(schema: ast.Schema) -> None:
 						label = "`any` holds single reads and writes",
 						notes = ["each is taken at most once, in any order; "
 						         "a lock or a poll is a run of accesses"])
+		for use in ast.sequence_uses(sequence.steps):
+			for condition in use.conditions:
+				target = registers.get(condition.register)
+				if target is None:
+					raise error(
+						f"`{condition.register}` is not a register",
+						condition.span,
+						label = "a condition at a use is on a register's "
+						        "accesses inside it")
+				names = {member.name for member in target.members
+				         if isinstance(member, ast.Field)}
+				for held_value in condition.fields:
+					if held_value.name not in names:
+						raise error(
+							f"`{condition.register}` has no field "
+							f"`{held_value.name}`", condition.span,
+							label = "not a field of this register")
 		for step in ast.sequence_steps(sequence.steps):
 			held = registers.get(step.register)
 			if held is None:

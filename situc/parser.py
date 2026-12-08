@@ -3821,8 +3821,21 @@ class Parser:
 		if head.kind is TokenKind.IDENT \
 				and not head.is_ident(*ast.SEQUENCE_ACTIONS):
 			self.advance()
+			conditions: list[ast.UseCondition] = []
+			if self.accept_symbol("["):
+				while not self.current.is_symbol("]"):
+					start = self.current
+					register = self.expect_ident("a register the condition is on")
+					fields = self._step_fields()
+					where = self._step_where()
+					conditions.append(ast.UseCondition(
+						self.span_from(start), register.text, fields, where))
+					if self.accept_symbol(",") is None:
+						break
+				self.expect_symbol("]", "to close the conditions")
 			self.expect_symbol(";", "after the sequence named")
-			return ast.SequenceUse(self.span_from(head), head.text)
+			return ast.SequenceUse(self.span_from(head), head.text,
+			                       tuple(conditions))
 		return self._sequence_step()
 
 	def _sequence_int(self, what: str) -> int:
@@ -3847,6 +3860,33 @@ class Parser:
 				         "them"])
 		self.advance()
 		register = self.expect_ident("the register accessed")
+		fields = self._step_fields()
+		where = self._step_where()
+		bound = None
+		if self.current.is_ident("max"):
+			self.advance()
+			held = self.current
+			if held.kind is not TokenKind.INT:
+				raise error(f"expected a bound, found {held.describe()}",
+				            held.span, label = "expected an integer literal")
+			self.advance()
+			bound = held.value
+		self.expect_symbol(";", "after the step")
+		return ast.SequenceStep(self.span_from(action), action.text,
+		                        register.text, fields, bound, where)
+
+	def _step_where(self) -> ast.Expr | None:
+		"""`where (expr)`, or nothing (26.1314)."""
+		if not self.current.is_ident("where"):
+			return None
+		self.advance()
+		self.expect_symbol("(", "around the condition")
+		where = self.parse_expr()
+		self.expect_symbol(")", "to close the condition")
+		return where
+
+	def _step_fields(self) -> tuple[ast.FieldValue, ...]:
+		"""`[f = 1, g[7:0] = 2, h -> name]`, or nothing."""
 		fields: list[ast.FieldValue] = []
 		if self.accept_symbol("["):
 			while not self.current.is_symbol("]"):
@@ -3870,24 +3910,7 @@ class Parser:
 				if self.accept_symbol(",") is None:
 					break
 			self.expect_symbol("]", "to close the fields")
-		where = None
-		if self.current.is_ident("where"):
-			self.advance()
-			self.expect_symbol("(", "around the condition")
-			where = self.parse_expr()
-			self.expect_symbol(")", "to close the condition")
-		bound = None
-		if self.current.is_ident("max"):
-			self.advance()
-			held = self.current
-			if held.kind is not TokenKind.INT:
-				raise error(f"expected a bound, found {held.describe()}",
-				            held.span, label = "expected an integer literal")
-			self.advance()
-			bound = held.value
-		self.expect_symbol(";", "after the step")
-		return ast.SequenceStep(self.span_from(action), action.text,
-		                        register.text, tuple(fields), bound, where)
+		return tuple(fields)
 
 	def parse_identify(self) -> ast.Identify:
 		"""`identify png(f: png_head) [media = "image/png"] { ... }`

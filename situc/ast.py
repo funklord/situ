@@ -2187,12 +2187,27 @@ class SequenceEither(Node):
 
 
 @dataclass(frozen=True)
+class UseCondition(Node):
+	"""`flash_addr [addr[19] -> slot] where (addr != base)` at a sequence's
+	use: field values, bindings and a condition added to every access to
+	that register inside the sequence named, at any depth (26.1315). A
+	part shared by reads and programs is constrained where it is used,
+	not where it is written."""
+
+	span: Span
+	register: str
+	fields: tuple[FieldValue, ...] = ()
+	where: "Expr | None" = None
+
+
+@dataclass(frozen=True)
 class SequenceUse(Node):
 	"""`gateway_tx;`: another sequence's items, here (26.1272). A sequence
 	named this way is a part, not a root a trace is split into."""
 
 	span: Span
 	name: str
+	conditions: tuple[UseCondition, ...] = ()
 
 
 SequenceItem = (SequenceStep | SequenceAny | SequenceRepeat | SequenceEither

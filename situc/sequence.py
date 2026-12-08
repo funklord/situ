@@ -37,7 +37,7 @@ The model, which the record states and the tests hold:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from situc import ast
 from situc.expr import Env, evaluate
@@ -235,7 +235,8 @@ class _Automaton:
 		if isinstance(item, ast.SequenceAny):
 			return self.add(_Node("any", steps=item.steps, next=[after]))
 		if isinstance(item, ast.SequenceUse):
-			return self.build(self.sequences[item.name].steps, after)
+			return self.build(_constrained(self.sequences[item.name].steps,
+			                               item.conditions), after)
 		if isinstance(item, ast.SequenceRepeat):
 			loop = self.add(_Node("split", next=[after]))
 			body = self.build(item.items, loop)
@@ -243,6 +244,46 @@ class _Automaton:
 			return loop
 		return self.add(_Node("split", next=[self.build(branch, after)
 		                                     for branch in item.branches]))
+
+
+def _constrained(items: tuple[ast.SequenceItem, ...],
+		conditions: tuple[ast.UseCondition, ...],
+		) -> tuple[ast.SequenceItem, ...]:
+	"""`items` with a use's conditions added to every step on their
+	registers, at any depth: a nested use carries them on (26.1315)."""
+	if not conditions:
+		return items
+	found: list[ast.SequenceItem] = []
+	for item in items:
+		if isinstance(item, ast.SequenceStep):
+			found.append(_constrain(item, conditions))
+		elif isinstance(item, ast.SequenceAny):
+			found.append(replace(item, steps=tuple(
+				_constrain(step, conditions) for step in item.steps)))
+		elif isinstance(item, ast.SequenceRepeat):
+			found.append(replace(item, items=_constrained(item.items,
+			                                              conditions)))
+		elif isinstance(item, ast.SequenceEither):
+			found.append(replace(item, branches=tuple(
+				_constrained(branch, conditions) for branch in item.branches)))
+		else:
+			found.append(replace(item, conditions=item.conditions + conditions))
+	return tuple(found)
+
+
+def _constrain(step: ast.SequenceStep,
+		conditions: tuple[ast.UseCondition, ...]) -> ast.SequenceStep:
+	for condition in conditions:
+		if condition.register != step.register:
+			continue
+		where = step.where
+		if condition.where is not None:
+			where = (condition.where if where is None
+			         else ast.Binary(condition.span, "&&", where,
+			                         condition.where))
+		step = replace(step, fields=step.fields + condition.fields,
+		               where=where)
+	return step
 
 
 #: (root, node, count or the `any` steps taken, the instance's bindings)
@@ -271,19 +312,30 @@ def _unknown_names(declared: dict[str, ast.Sequence],
 		held: dict[str, Register], consts: dict[str, int]) -> list[str]:
 	"""A `where` naming what is no field of its register, binding or
 	constant, said once rather than as a failure of every instance."""
+	conditions = [(sequence, condition) for sequence in declared.values()
+	              for use in ast.sequence_uses(sequence.steps)
+	              for condition in use.conditions]
 	bound = {one.bind for sequence in declared.values()
 	         for step in ast.sequence_steps(sequence.steps)
 	         for one in step.fields if one.bind is not None}
+	bound |= {one.bind for _, condition in conditions
+	          for one in condition.fields if one.bind is not None}
+	asked = [(sequence.name, step.register, step.where, _describe(step))
+	         for sequence in declared.values()
+	         for step in ast.sequence_steps(sequence.steps)
+	         if step.where is not None]
+	asked += [(sequence.name, condition.register, condition.where,
+	           f"{condition.register} where (...)")
+	          for sequence, condition in conditions
+	          if condition.where is not None]
 	found = []
-	for sequence in declared.values():
-		for step in ast.sequence_steps(sequence.steps):
-			if step.where is None or step.register not in held:
-				continue
-			known = bound | set(consts) | set(held[step.register].fields)
-			for name in sorted(_names_in(step.where) - known):
-				found.append(f"`{sequence.name}`: `{_describe(step)}` names "
-				             f"`{name}`, which is no field of "
-				             f"`{step.register}`, binding or constant")
+	for name, register, where, said in asked:
+		if register not in held:
+			continue
+		known = bound | set(consts) | set(held[register].fields)
+		for unknown in sorted(_names_in(where) - known):
+			found.append(f"`{name}`: `{said}` names `{unknown}`, which is "
+			             f"no field of `{register}`, binding or constant")
 	return found
 
 
@@ -374,6 +426,10 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 		#: configuration did: the text was built for every access and
 		#: read for the few that were problems (26.1297).
 		wanted: list[tuple[int, ast.SequenceStep]] = []
+		#: Steps the access reached that a binding or condition refused:
+		#: said in preference to what could have come next, which reads
+		#: as though the access were the wrong kind (26.1315).
+		refused: list[tuple[int, ast.SequenceStep, Bindings]] = []
 		for root, at, aux, env in configs:
 			node = nodes[at]
 			if node.kind == "step":
@@ -385,6 +441,8 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 					after = _bound(step, held[step.register], access, env,
 					               consts, enums)
 					if after is None:
+						if step.action != "poll":
+							refused.append((root, step, env))
 						said = None if step.action != "poll" else "stay"
 				if said == "stay":
 					taken = int(aux) + 1		# type: ignore[call-overload]
@@ -408,10 +466,16 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 						after = _bound(step, held[step.register], access,
 						               env, consts, enums)
 						if after is None:
+							refused.append((root, step, env))
 							continue
 					moved.extend(closure_of((root, at, used | {index}, after)))
 					break
 		unique = list(dict.fromkeys(moved))
+		if why is None and refused and not unique:
+			root, step, env = refused[0]
+			values = ", ".join(f"{name} = {value:#x}" for name, value in env)
+			why = (f"`{roots[root].name}`: {_describe(step)} does not hold of "
+			       "it" + (f" ({values})" if values else ""))
 		if why is None and wanted and not unique:
 			# Every step that could have come next, so a missing `unlock`
 			# is named beside the transaction that could also have gone on.

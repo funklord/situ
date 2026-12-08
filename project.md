@@ -10225,6 +10225,44 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1315 A condition at a sequence's use constrains the accesses inside it
+
+openmlx4's burn programs through `data_in`, which its reads share, so
+"every program lands in the new slot" could not be said of `data_in`
+without saying it of the verify's reads. A use now carries conditions:
+`program [flash_addr [addr[19] -> new] where (addr != new << 19)];`
+adds those field values, bindings and condition to every access to
+`flash_addr` inside that `program`, at any depth, a nested use carrying
+them on. Conditions on a register the sequence never touches do
+nothing; one naming an unknown register or field is refused.
+
+With 26.1314's bindings this states the failsafe order: a binding
+unifies, so `[addr[19] -> new]` at every program holds them all to one
+slot; the magic is the program `where (addr == new << 19)` after the
+`repeat` of those that are not; a `read_flash` before the `repeat` of
+them makes the verify at least one read; the boot pointer is a write
+with `-> new`; the old magic a program `where` the slot bit differs.
+The burn spans many SEMAP63 sessions, so it is a root of its own beside
+a read-only session's, and it must open with what a read-only session
+never does (a write-enable or a program), or a query would wander into
+it: longest match does not return to a shorter root's end once a
+longer one took the next access. The test is the burn in small, and
+three of its seven fail with the conditions ignored.
+
+**Held to openmlx4's real burn** (scratch copy of its `crspace.situ`,
+its `flash` root split into a read-only root and the burn): the
+961,218-access trace is 67 read-only sessions and one `failsafe`
+spanning 95 sessions and the boot write, 0 problems, 11.6 s. Four
+broken burns cut from it are each refused at the access that breaks
+the order: the boot pointer on the old slot, the boot pointer before
+the image is written, one program into the running slot, the old magic
+never cleared. The trace corrected openmlx4's account in one place: the
+magic is programmed after the image is read back, not before. The
+first attempt put "not the magic's address" on whole write sessions and
+refused the erase of the slot's first sector -- the condition belongs on
+`program` inside, and a condition that failed is now named as such,
+with the bindings, rather than as what could have come next.
+
 ### 26.1314 A sequence binds a value from the trace
 
 openmlx4's failsafe burn is an order over the VALUES written -- every
@@ -10251,8 +10289,8 @@ states a per-iteration condition), and ranges as a syntax of their own
 (openmlx4's slot is every other chunk, one address bit -- a range would
 not have said it, an expression does).
 
-**What the failsafe still needs, and the design for it** (Status:
-open). The burn's write to `flash_addr` sits inside `data_in`, which
+**What the failsafe still needed, and the design for it** -- built as
+26.1315. The burn's write to `flash_addr` sits inside `data_in`, which
 `read_flash` shares, so "in the new slot" cannot be said of `data_in`
 without saying it of the verify's reads too; and the burn spans many
 `flash` transactions. The plan is sequences with arguments --

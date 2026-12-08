@@ -40,6 +40,20 @@ def step_to_source(step: ast.SequenceStep) -> str:
 	        + (f" max {step.bound}" if step.bound is not None else ""))
 
 
+def use_to_source(use: ast.SequenceUse) -> str:
+	"""A sequence's use, with its conditions (26.1315), without its `;`."""
+	if not use.conditions:
+		return use.name
+	said = []
+	for condition in use.conditions:
+		fields = ", ".join(str(held) for held in condition.fields)
+		said.append(condition.register
+		            + (f" [{fields}]" if fields else "")
+		            + (f" where ({expr_to_source(condition.where)})"
+		               if condition.where is not None else ""))
+	return f"{use.name} [{', '.join(said)}]"
+
+
 def items_to_source(items: tuple[ast.SequenceItem, ...],
 		depth: int) -> list[str]:
 	"""A sequence's items as written, one statement a line (26.1272)."""
@@ -49,7 +63,7 @@ def items_to_source(items: tuple[ast.SequenceItem, ...],
 		if isinstance(item, ast.SequenceStep):
 			lines.append(f"{pad}{step_to_source(item)};")
 		elif isinstance(item, ast.SequenceUse):
-			lines.append(f"{pad}{item.name};")
+			lines.append(f"{pad}{use_to_source(item)};")
 		elif isinstance(item, ast.SequenceAny):
 			lines += [f"{pad}any {{",
 			          *[f"{pad}\t{step_to_source(step)};"
