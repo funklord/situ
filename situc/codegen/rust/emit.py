@@ -10592,7 +10592,10 @@ class Emitter:
 			# Unbounded where `required` asks, as C's (26.1355).
 			sized = self._over_fields(struct, placement.size_expr, "self",
 			                          cast="i64", bounded=leaf_bounded)
-			return f"situ_rt::nonneg({sized})"
+			# Unbounded, the read arrives as `(x as i64)`, and the extra
+			# pair is `unused_parens` under `-D warnings` (26.1355 did
+			# that to some thirty gallery imports).
+			return f"situ_rt::nonneg({self._unparen(sized)})"
 
 		if not placement.arm_cases or placement.discriminant is None:
 			return None

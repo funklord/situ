@@ -11,6 +11,8 @@ Struct's gallery.
 """
 from __future__ import annotations
 
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -93,3 +95,30 @@ def test_a_large_stated_size_is_required_unclamped(tmp_path: Path) -> None:
 			got = next(line for line in lines[at + 1:]
 			           if line.startswith("required()"))
 			assert got.split()[-1] == need, (name, raw, got)
+
+
+@pytest.mark.skipif(shutil.which("rustc") is None, reason="no rustc")
+def test_the_unclamped_size_compiles_under_deny_warnings(
+		tmp_path: Path) -> None:
+	"""`fourway` compiles Rust without `-D warnings`, so the size read
+	unbounded as `nonneg((x as i64))` passed above and failed
+	`unused_parens` in some thirty gallery imports (26.1355)."""
+	# A plain field as the size, as gzip's: `max(...)` arrives without the
+	# outer pair, and passed whichever way the read was spelled.
+	plain = LARGE.replace("max(n - 4, 0)", "n")
+	(tmp_path / "unit.situ").write_text(plain, encoding="ascii")
+	built = subprocess.run(
+		[sys.executable, "-m", "situc", "build", str(tmp_path / "unit.situ"),
+		 "--target", "rust", "--out", str(tmp_path)],
+		capture_output=True, text=True, cwd=ROOT)
+	assert built.returncode == 0, built.stderr[-1500:]
+	(tmp_path / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(tmp_path / "main.rs").write_text(
+		"mod situ_rt;\n#[allow(dead_code)]\nmod unit;\nfn main() {}\n",
+		encoding="ascii")
+	done = subprocess.run(
+		[str(shutil.which("rustc")), "--edition", "2021", "-D", "warnings",
+		 "main.rs", "-o", "main"], capture_output=True, text=True, cwd=tmp_path)
+	assert done.returncode == 0, done.stderr[-2000:]

@@ -10285,6 +10285,13 @@ bound follows `leaf_bounded` now. Found by the six-reader differential
 over real BMP files, where `bitmap_info` read from the file's first byte
 states "BM" and the file size.
 
+Its first form broke Rust for some thirty gallery imports: read
+unbounded, a field arrives as `(x as i64)`, and `nonneg((x as i64))` is
+`unused_parens` under `-D warnings`. `fourway` compiles Rust without
+that flag, so the four-way test passed; the compile sweep over the
+gallery found it. The size is unwrapped, and the test compiles the plain
+field form under `-D warnings`.
+
 ### 26.1353 `import-ksy` spells an undeclared enum's label as its number
 
 An enum is declared once per width a member reads it at, so one that only
