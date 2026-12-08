@@ -754,6 +754,18 @@ both walkers and the dissector. What a user cannot yet do is listed under
   sweep holds it": one hand wrote the sweep and the burn). Bindings and
   conditions are built (26.1314); ordering over whole transactions is
   the next step, and its design is in 26.1314.
+- **A named value compares unsigned, signed fields included -- the
+  holder's to decide** (run 60, 2026-12-08). A `let` is computed modulo
+  2^64 (26.1056) and a comparison is 1 or 0 (26.1079), so `i32 x; let
+  i64 neg = x < 0;` is 0 for x = -1 in all four backends alike, and
+  `x > 5` is 1: the sign-extended read compares as unsigned. Regf's
+  `is_allocated = cell_size_raw < 0`, imported from Kaitai, means the
+  opposite of what it says. Changing it changes what existing `let`s
+  answer in four backends, both walkers and the dissector, and consumers
+  (openmlx4) read `let`s. Recommended: compare signed where either
+  operand's interval can be negative, unsigned otherwise -- C's rule
+  over the widened values -- held by a test over the four and the
+  walkers.
 - **CoAP as RFC 7252 sends it: built** (26.1260-26.1264). The payload
   marker is `end = 0xFF` on a `tlv` region; the extended option header is
   `tag_extend`, read by the four backends, both walkers and the
@@ -10239,6 +10251,17 @@ taking any case that named it with it. Each enum now fixes its labels'
 spellings once, in the spec's order, a number after one Rust would merge
 (`gsm_610_2`), and an expression naming a label asks the enum for its
 spelling.
+
+### 26.1338 Rust binds an argument nothing reads
+
+A struct may declare a parameter and read it nowhere -- `import-ksy`
+declares one per `_root` path a struct reads, and the member reading it
+may be one the import could not say. Rust's `required` takes the
+struct's arguments where a member is variable, and took this one and
+read it nowhere: `unused variable` under `-D warnings`, five imports. As
+C's pass does (26.1337), `bind_unused_arguments` writes `let _ = arg;`
+for each `arg_` a function's body never names. Generated Rust is
+byte-identical over the corpus; the test fails with the change stashed.
 
 ### 26.1337 C's accessors take the arguments they read, and void the rest
 

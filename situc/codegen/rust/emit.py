@@ -250,10 +250,48 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# An accessor asks a repeated measure once (26.1211), after the one-pass
 	# checks, which read the methods as written.
 	from situc.codegen.rust.offset_once import rewrite
-	return Generated(module=rewrite(Emitter(schema, resolved, basename,
-	                                materialize, messages,
-	                                one_pass).module()),
+	return Generated(module=bind_unused_arguments(rewrite(Emitter(
+	                     schema, resolved, basename, materialize, messages,
+	                     one_pass).module())),
 	                 basename=basename)
+
+
+#: A function as this backend writes one: its signature on one line,
+#: ending in the brace that opens its body.
+_SIGNATURE = re.compile(r"^(\t*)(?:pub )?fn \w+(?:<[^>]*>)?\((.*)\)[^{;]*\{$")
+
+
+def bind_unused_arguments(text: str) -> str:
+	"""`let _ = arg;` for each argument a function takes and never reads.
+
+	C's `void_unused_arguments` for the same reason (26.1337): a function
+	takes its struct's argument tail where it reads any of it, and
+	`required` over a struct whose arguments only an arm reads took them
+	all and read none -- `unused variable` under `-D warnings`, five
+	schemas imported from Kaitai's gallery (26.1338). Only the `arg_`
+	names this backend gives a struct's arguments are bound; a parameter
+	of its own it reads or names `_`.
+	"""
+	lines = text.split("\n")
+	out: list[str] = []
+	index = 0
+	while index < len(lines):
+		line = lines[index]
+		out.append(line)
+		found = _SIGNATURE.match(line)
+		index += 1
+		if found is None:
+			continue
+		indent = found.group(1)
+		end = next((at for at in range(index, len(lines))
+		            if lines[at] == f"{indent}}}"), None)
+		if end is None:
+			continue
+		body = "\n".join(lines[index:end])
+		names = re.findall(r"\b(arg_\w+)\s*:", found.group(2))
+		out.extend(f"{indent}\tlet _ = {name};" for name in names
+		           if not re.search(rf"\b{name}\b", body))
+	return "\n".join(out)
 
 
 def _refuse_type_collisions(schema: ast.Schema) -> None:
