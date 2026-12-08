@@ -2564,7 +2564,8 @@ class Solver:
 				# Always the source, a bare path included: a variant has no
 				# count branch for `sized_by` to drive, so every backend
 				# reads the window from this one field.
-				size_expr  = expr_to_source(variant.size),
+				# Explicit, as a member's size and an argument are (26.1369).
+				size_expr  = expr_to_source(variant.size, explicit=True),
 				size_shown = _expression_source(variant.size, explicit=False),
 				size_ast   = _expression_tree(variant.size),
 			)
@@ -4826,7 +4827,9 @@ def _located_source(member: ast.Field | ast.Reserved) -> str | None:
 	from situc.unparse import expr_to_source
 
 	located = getattr(member, "located", None)
-	return None if located is None else expr_to_source(located)
+	# Explicit, for every compiler's precedence: `at (a + b) | 4` printed
+	# minimally was refused by C's and C++'s `-Wparentheses` (26.1369).
+	return None if located is None else expr_to_source(located, explicit=True)
 
 
 def _located_tree(member: ast.Field | ast.Reserved) -> ast.Expr | None:

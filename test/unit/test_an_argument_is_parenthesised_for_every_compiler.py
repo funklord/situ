@@ -6,7 +6,8 @@ because each backend hands it to a compiler with its own precedence table.
 An argument's was printed minimally: `inner(v = (a + b) | 4)` became
 `a + b | 4`, which C's and C++'s `-Wparentheses` refuse, and a `let` handed
 as an argument went the same way. Found by `import-ksy` (renderware's
-version, 26.1366).
+version, 26.1366). A variant's size and an `at` offset were printed the
+same way and fail the same way (26.1369).
 """
 from __future__ import annotations
 
@@ -33,7 +34,11 @@ struct s {
 	inner(v = w) y;
 	inner(v = (a + b) | 4) z;
 	inner(v = a * 2 + b) q;
+	variant sized[(a + b) | 4] switch (a) { default: none n; }
+	u8 c;
+	u8 placed at (a + b) | 4 [max = 9];
 }
+struct none { }
 """
 
 CC = shutil.which("cc") or shutil.which("gcc")
@@ -80,8 +85,9 @@ def test_four_backends_agree(tmp_path: Path) -> None:
 	schema = tmp_path / "args.situ"
 	schema.write_text(SCHEMA, encoding="ascii")
 	command = fourway.build(tmp_path, schema)
-	for raw in (bytes([1, 2, 3, 3, 3]), bytes([1, 2, 9, 9, 9]),
-	            bytes([0, 0, 4, 4, 0])):
+	for raw in (bytes([1, 2, 3, 3, 3]) + bytes(8),
+	            bytes([1, 2, 9, 9, 9]) + bytes(8),
+	            bytes([0, 0, 4, 4, 0, 0, 0, 0, 0, 7])):
 		said = {name: fourway.answers(argv, raw, tmp_path)
 		        for name, argv in command.items()}
 		assert len(set(said.values())) == 1, (raw, said)

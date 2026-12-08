@@ -10241,6 +10241,15 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1369 A variant's size and an `at` offset are parenthesised too
+
+26.1368's shape, asked of the other sources `layout` prints for the
+compilers: a variant's stated size and a located member's offset were
+printed minimally as well, and `variant v[(a + b) | 4]` and
+`u8 x at (a + b) | 4` failed C's and C++'s `-Wparentheses` the same way.
+Both print explicitly; no corpus wire or map file changed, and the four
+backends agree on both.
+
 ### 26.1368 An argument's expression is parenthesised for every compiler
 
 `expr_to_source` parenthesises every operator for a size, because each
