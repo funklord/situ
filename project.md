@@ -10241,6 +10241,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1363 Python's pinned-literal refusal spells a byte as written
+
+The refusal quotes the literal through `pinned_shown`, which writes a byte
+as the four characters `\x04` -- and the f-string the emitter wrote it
+into read those back as an escape, so the message carried the byte
+itself. Kaitai's ICC profile pins its major version to 4, nine of twelve
+real profiles here are version 2, and each said `must_eq ''` with a
+control character between the quotes; any pinned zero byte read the same.
+The backslash is doubled beside the braces 26.1328 doubles, and the
+message shows the literal as the schema spells it.
+
 ### 26.1362 Rust reads a run element's located member from the message
 
 A member placed by `at` sits at an offset from the start of the message,

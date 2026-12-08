@@ -12197,8 +12197,12 @@ class Emitter:
 		# construct as a pinned run rather than a second one.
 		# The message is an f-string, so a brace the literal holds is
 		# doubled: PHP's serialized mapping opens with `{`, and the raise
-		# did not parse (26.1328).
-		said = shown.replace("{", "{{").replace("}", "}}")
+		# did not parse (26.1328). And a backslash too: `shown` spells a
+		# byte as `\x04`, which the string literal read back as the byte
+		# itself, so an ICC profile's version check said `must_eq ''`
+		# with a control character between the quotes (26.1363).
+		said = shown.replace("\\", "\\\\").replace("{", "{{") \
+			.replace("}", "}}")
 		return [
 			f"\t\t# {placement.path} [must_eq = {shown}]",
 			"\t\tself._check()",
