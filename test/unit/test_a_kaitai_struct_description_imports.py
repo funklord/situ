@@ -249,3 +249,62 @@ def test_what_kaitai_reads_up_the_tree_is_handed_down(tmp_path: Path) -> None:
 	checked = _situc("verify", str(source), str(vectors))
 	assert checked.returncode == 0, checked.stdout + checked.stderr
 
+
+#: gzip's shapes in small: a condition on a flag inside a member struct,
+#: one comparing a number with zero, and a body that is the rest of the
+#: file less the trailer after it, which is situ's `[remaining]` before
+#: fixed members -- named after the run, as gzip's is (26.1322).
+TAILED = """meta:
+  id: tailed
+  endian: le
+seq:
+  - {id: flags, type: flag_bits}
+  - id: name
+    type: strz
+    if: flags.has_name
+  - {id: version, type: u1}
+  - id: extra
+    type: u2
+    if: version > 0
+  - id: body
+    size: _io.size - _io.pos - 8
+  - {id: body_crc32, type: u4}
+  - {id: isize, type: u4}
+types:
+  flag_bits:
+    seq:
+      - {id: unused, type: b7}
+      - {id: has_name, type: b1}
+"""
+
+TAILED_VECTOR = """tailed  sample  01 41 00 01 02 03 AA BB 01 00 00 00 02 00 00 00
+	flags.has_name  = 1
+	name_if.name    = 41
+	version         = 1
+	extra_if.extra  = 0x0302
+	body            = AABB
+	body_crc32      = 1
+	isize           = 2
+"""
+
+
+def test_gzip_s_shapes_import_whole(tmp_path: Path) -> None:
+	schema, lossy = translate(TAILED, "tailed.ksy")
+	assert lossy == [], lossy
+	assert "\tu8 body[remaining];" in schema, schema
+	source = tmp_path / "tailed.situ"
+	source.write_text(schema, encoding="utf-8")
+	vectors = tmp_path / "tailed.vectors"
+	vectors.write_text(TAILED_VECTOR, encoding="ascii")
+	checked = _situc("verify", str(source), str(vectors))
+	assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+def test_a_rest_that_is_not_the_trailer_is_said() -> None:
+	"""Kaitai's count must be exactly what the members after take."""
+	lossy = translate(TAILED.replace("_io.pos - 8", "_io.pos - 4"),
+	                  "tailed.ksy")[1]
+	assert any(line.startswith("tailed.body: `size: _io.size - _io.pos - "
+	                           "4`, not the bytes the members after it take")
+	           for line in lossy), lossy
+

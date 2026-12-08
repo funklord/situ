@@ -10229,6 +10229,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1323 `import-ksy` reads gzip's shapes
+
+Three of Kaitai's commonest forms that 26.1321 still cut a struct at:
+an `if` on a flag inside a member struct (`flags.has_extra`), which a
+variant switches on as it would `hdr.type`, once the path is checked to
+reach a number every message has; an `if` comparing an unsigned number
+with zero (`version > 0`, `>= 1`, `< 1`), which is one arm against the
+rest; and `size: _io.size - _io.pos - K`, the rest of the frame less a
+trailer, which is situ's `[remaining]` before fixed members (26.669)
+where the members after it take exactly `K` bytes, and is said
+otherwise. A member read under a condition is the variant's, so an
+expression after it naming it is a loss, as situ would refuse it.
+
+Over the gallery 181 of 194 compile, 16 with nothing lost. Kaitai's
+`gzip.ksy` now imports whole but for its bit-field enum, and a real gzip
+file from `/usr/share/info` conforms: its body, inflated, is 300,631
+bytes whose CRC-32 is the trailer's -- which is how 26.1322 was found.
+The test's `TAILED` is the three in small, held to a vector with nothing
+lost, and a trailer of the wrong length is reported.
+
 ### 26.1322 A member named after a `[remaining]` run keeps its bytes
 
 A run to its frame's end leaves the fixed members after it their bytes

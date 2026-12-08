@@ -757,6 +757,11 @@ class _Scope:
 		state = self.importer.state
 		if raw in state.dropped:
 			raise _Loss(f"needs `{raw}`, which is left out")
+		if raw in state.armed:
+			# In an arm, a member is the variant's, and nothing after the
+			# variant names it.
+			raise _Loss(f"needs `{raw}`, which is read only under a "
+			            "condition")
 		if raw in state.pending:
 			self.importer.write_let(raw, self.kind)
 		if raw in state.inlined:
@@ -866,6 +871,10 @@ class _State:
 	names: set[str] = field(default_factory=set)
 	notes: list[str] = field(default_factory=list)
 	straddle: bool = False
+	#: Members read under a condition, in a variant's arm.
+	armed: set[str] = field(default_factory=set)
+	#: The bytes the members after this one take, where all are fixed.
+	tail: int | None = None
 	#: Value instances read as their expression, a `let` unable to.
 	inlined: dict[str, str] = field(default_factory=dict)
 	#: The parameters this struct declares, by what each carries.
@@ -1300,6 +1309,16 @@ class _Importer:
 	           attrs: list[str]) -> str:
 		"""Bytes or a string: sized, to the end, or up to a terminator."""
 		tail = f" [{', '.join(attrs)}]" if attrs else ""
+		rest = re.fullmatch(r"\s*_io\.size\s*-\s*_io\.pos\s*(?:-\s*(\d+))?\s*",
+		                    str(attr.get("size", "")))
+		if rest:
+			# To the end but for what follows: situ's `[remaining]` before
+			# fixed members, which the layout leaves room for, so it holds
+			# where Kaitai's count is exactly theirs.
+			if self.state.tail != int(rest.group(1) or 0):
+				raise _Loss(f"`size: {attr['size']}`, not the bytes the "
+				            "members after it take")
+			return f"u8 {name}[remaining]{tail};"
 		if "size" in attr:
 			return f"u8 {name}[{self._size(attr['size'], scope)}]{tail};"
 		if attr.get("size-eos"):
@@ -1514,18 +1533,27 @@ class _Importer:
 			condition = _Expr(attr["if"], _Scope(self, scope,
 			                                     numbers=True)).text()
 		value = r"-?[0-9]+|[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*"
-		scalars = self.state.scalars
-		match = re.fullmatch(
-			rf"([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?) (==|!=) ({value})",
-			condition)
-		negated = re.fullmatch(r"!\(([a-z_][a-z0-9_.]*)\)", condition)
-		if match and match.group(1) in scalars:
+		path = r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*"
+		match = re.fullmatch(rf"({path}) (==|!=|>|>=|<) ({value})", condition)
+		negated = re.fullmatch(rf"!\(({path})\)", condition)
+		if match:
 			on, op, case = match.groups()
-		elif condition in scalars:
-			on, op, case = condition, "!=", "0"
-		elif negated and negated.group(1) in scalars:
+			# Against zero, an unsigned number's `> 0`, `>= 1` and `< 1`
+			# are `!= 0`, `!= 0` and `== 0`: still one arm against the rest.
+			if (op, case) in ((">", "0"), (">=", "1")) \
+					and on not in self.state.signed:
+				op, case = "!=", "0"
+			elif (op, case) == ("<", "1") and on not in self.state.signed:
+				op, case = "==", "0"
+			elif op not in ("==", "!="):
+				on = ""
+		elif negated:
 			on, op, case = negated.group(1), "==", "0"
+		elif re.fullmatch(path, condition):
+			on, op, case = condition, "!=", "0"
 		else:
+			on = ""
+		if not on or not self._number_path(on, scope):
 			raise _Loss(f"`if: {attr['if']}`, not a number read before it "
 			            "against a constant")
 		if len(lines) != 1 or lines[0].startswith(("variant", "preamble")):
@@ -1541,6 +1569,59 @@ class _Importer:
 			        f"\tcase {case}: {lines[0]}", f"\tdefault: {none}", "}"]
 		return [f"variant {self._fresh(name + '_if')} switch ({on}) {{",
 		        f"\tcase {case}: {none}", f"\tdefault: {lines[0]}", "}"]
+
+	@staticmethod
+	def _fixed_width(attr: dict[str, Any]) -> int | None:
+		"""A member's bytes where they are fixed: a number, a magic, or
+		bytes of a literal size, with no condition or run."""
+		if "if" in attr or "repeat" in attr:
+			return None
+		if "contents" in attr:
+			contents = attr["contents"]
+			items = contents if isinstance(contents, list) else [contents]
+			return sum(len(item.encode("utf-8")) if isinstance(item, str)
+			           else 1 for item in items)
+		number = _INTEGER.match(str(attr.get("type")))
+		if number:
+			return int(number.group(2))
+		real = _FLOAT_TYPE.match(str(attr.get("type")))
+		if real:
+			return int(real.group(1))
+		if attr.get("type") in (None, "str") and isinstance(attr.get("size"),
+		                                                    int):
+			return int(attr["size"])
+		return None
+
+	def _number_path(self, path: str, scope: _Type) -> bool:
+		"""Whether situ text names a number read before here, which a
+		variant may switch on: one of this struct's, or a field of a member
+		struct read whatever the message holds (`flags.has_extra`)."""
+		if path in self.state.scalars:
+			return True
+		head, *rest = path.split(".")
+		raws = {self.spell(scope, raw): raw for raw in self.state.types}
+		if not rest or head not in raws:
+			return False
+		kind: _Type | None = self.state.types[raws[head]]
+		within = _Scope(self, scope)
+		for index, part in enumerate(rest):
+			assert kind is not None
+			attr = next((one for one in (kind.spec.get("seq") or [])
+			             if isinstance(one, dict)
+			             and self.spell(kind, str(one.get("id"))) == part),
+			            None)
+			if attr is None:
+				return False
+			try:
+				kind, _ = within.field_of(kind, str(attr.get("id")))
+			except _Loss:
+				return False
+			if index == len(rest) - 1:
+				text = str(attr.get("type", ""))
+				return bool(_INTEGER.match(text) or _BITS.match(text))
+			if kind is None:
+				return False
+		return False
 
 	def _bits(self, body: list[str], width: int, at: int, raw: str,
 	          where: str, name: str) -> list[str]:
@@ -1690,10 +1771,15 @@ class _Importer:
 		groups = 0
 		cut_at: str | None = None
 		unread = 0
+		widths = [self._fixed_width(attr) for origin, attr in members
+		          if origin == "seq"]
 		for index, (origin, attr) in enumerate(members):
 			raw = str(attr.get("id") or f"_unnamed{index}")
 			name = self.spell(kind, raw)
 			state.ahead, state.notes = [], []
+			after = widths[index + 1:] if origin == "seq" else [None]
+			state.tail = (None if any(one is None for one in after)
+			              else sum(one or 0 for one in after))
 			if cut_at is not None and origin == "seq":
 				state.dropped.add(raw)
 				unread += 1
@@ -1712,6 +1798,7 @@ class _Importer:
 						if width:
 							raise _Loss("a condition on a bit field")
 						body = self._conditional(attr, body, kind, name)
+						state.armed.add(raw)
 			except _Loss as why:
 				state.dropped.add(raw)
 				kept = (self._as_bytes(attr, kind, name)
