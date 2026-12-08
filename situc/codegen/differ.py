@@ -107,6 +107,7 @@ from situc.codegen.rust.emit import _ident as rust_ident
 from situc.codegen.python.emit import py_name
 from situc.codegen.rust.emit import _pascal
 from situc.capability import Axis
+from situc.types import ScalarKind
 from situc.diagnostics import SituError, error
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -613,7 +614,12 @@ def asks(struct: ResolvedStruct, structs: set[str],
 			if placement.type_name in ("f32", "f64"):
 				found.append(Ask(Probe.FLOAT, local, bits=scalar.bits))
 				continue
-			if placement.type_name not in _SCALAR_TYPES:
+			# Fixed point and `f16` are their raw integer in all four and
+			# both walkers, and a name list cannot hold `q8_8`'s family:
+			# asked by kind, they were compared by nothing (26.1358).
+			raw_kind = scalar.kind in (ScalarKind.SFIXED, ScalarKind.UFIXED) \
+				or (scalar.kind is ScalarKind.FLOAT and scalar.bits == 16)
+			if placement.type_name not in _SCALAR_TYPES and not raw_kind:
 				continue
 			found.append(Ask(Probe.SCALAR, local,
 			                 bits=max(8, scalar.bits), signed=scalar.signed))

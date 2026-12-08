@@ -52,3 +52,32 @@ def test_four_backends_and_the_walker_print_the_bits(tmp_path: Path) -> None:
 		assert _floats(fourway.answers(argv, raw, tmp_path)) == WANT, name
 	walked = report.listing(load(packed(SCHEMA)), raw)
 	assert _floats(walked) == WANT, walked
+
+
+#: Fixed point and `f16`, the raw integer in every reader (26.1358).
+RAW = """target buffer;
+endian big;
+struct r {
+	uq8_8 a;
+	q8_8  b;
+	f16   h;
+}
+"""
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_fixed_point_and_half_floats_are_compared(tmp_path: Path) -> None:
+	"""A name list held them out: `_SCALAR_TYPES` cannot list `q8_8`'s
+	family, so the drivers printed none and nothing compared the four."""
+	schema = tmp_path / "raw.situ"
+	schema.write_text(RAW, encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+	raw = bytes([0x81, 0x80, 0xFF, 0x40, 0x3C, 0x00])
+	want = ["a 33152", "b -192", "h 15360"]
+	for name, argv in command.items():
+		said = [line for line in fourway.answers(argv, raw, tmp_path)
+		        .splitlines() if line.split(" ", 1)[0] in ("a", "b", "h")]
+		assert said == want, (name, said)
+	walked = [line for line in report.listing(load(packed(RAW)), raw)
+	          .splitlines() if line.split(" ", 1)[0] in ("a", "b", "h")]
+	assert walked == want, walked

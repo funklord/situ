@@ -10241,6 +10241,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1358 The differential compares fixed point and `f16`
+
+The float fault's shape (26.1352) asked of the rest: which value kinds do
+the drivers print? `_SCALAR_TYPES` is a list of names, and fixed point's
+`q8_8` family cannot be listed, so no fixed-point member and no `f16` was
+compared. Both are their raw integer in all four backends and both
+walkers -- measured, and they agree -- so the scalar probe asks them by
+kind. Nothing disagreed; the corpus and the gallery hold neither, so this
+is coverage for the next schema that does.
+
 ### 26.1357 `import-ksy` escapes a member named like a sibling's accessor
 
 Kaitai names a count after its run -- `attributes_count` beside
