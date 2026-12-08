@@ -10241,6 +10241,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1348 C hands a marked struct's order argument at every call
+
+A struct in the order its caller's marker states takes the marker as an
+argument (8.3), and every C accessor of a member read in that order takes
+it too. ELF, imported with markers (26.1343), found three call sites that
+handed the view alone: a `let` read its field as `raw_get(view)` and was
+declared without the argument it then needed, and named by the checks
+that read it the same way; a `let`'s setter stored into the field
+likewise; and a delimited byte run's `_span` and `_span_from` were
+declared with the member's tail while every caller hands the narrower
+one its offset reaches -- the two now take that one, as a delimited arm's
+have since 26.1337 (asking the member's at the call cycles, 26.815). Rust
+and C++ carry the argument in the view and Python on the object, so only
+C met it. The six readers agree over `/usr/bin/true`, `env` and `ls`.
+
 ### 26.1347 A one-byte endian marker compiles in C and C++
 
 ELF's EI_DATA is one byte, so `import-ksy` maps it to `endian_marker x :

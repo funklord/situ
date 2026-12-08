@@ -1118,13 +1118,25 @@ class Emitter:
 				"\t\treturn SITU_ERR_CONSTRAINT;",
 				"\t}",
 			]
+			stores: list[str] = []
 			for name, shift, bits in split:
 				width = next(w for w in (8, 16, 32, 64) if w >= bits)
-				lines.append(
+				found = self.resolved.find(f"{struct.name}.{name}")
+				# The field's setter takes its tail before the value: in a
+				# marked struct, the order argument (26.1348).
+				args = (self._member_args(struct, found.placement)
+				        if found is not None else "")
+				stores.append(
 					f"\t{ident(self.prefix, struct.name, c_name(name), 'set')}"
-					f"(view, (uint{width}_t)(((uint64_t)value >> {shift}u)"
+					f"(view{args}, (uint{width}_t)(((uint64_t)value >> {shift}u)"
 					f" & UINT64_C({(1 << bits) - 1:#x})));")
-			lines += ["\treturn SITU_OK;", "}"]
+			tail = self._argument_tail_in(struct, *stores)
+			if tail:
+				at = max(index for index, line in enumerate(lines)
+				         if line.startswith("static inline situ_err_t "))
+				lines[at] = lines[at].replace(
+					"(situ_view_t view,", f"(situ_view_t view{tail},")
+			lines += [*stores, "\treturn SITU_OK;", "}"]
 		return lines
 
 	def _lets(self, struct: ResolvedStruct) -> list[str]:
@@ -1154,12 +1166,20 @@ class Emitter:
 				if name not in texts:
 					texts.append(name)
 				got = (f"{ident(self.prefix, struct.name, c_name(name), 'let')}"
-				       "(view)")
+				       f"(view{handed(name)})")
 				return got
+			# The member's own tail: a field read in the order an argument
+			# states takes the argument, and `raw_get(view)` against
+			# `raw_get(view, arg_order)` was ELF's `version_index` (26.1348).
 			got = (f"{ident(self.prefix, struct.name, c_name(name), 'get')}"
-			       "(view)")
+			       f"(view{handed(name)})")
 			return (f"(uint64_t)(int64_t){got}" if signed
 			        else f"(uint64_t){got}")
+
+		def handed(name: str) -> str:
+			found = self.resolved.find(f"{struct.name}.{name}")
+			return (self._member_args(struct, found.placement)
+			        if found is not None else "")
 
 		held_tokens = let_tokens(self.schema, decl)
 
@@ -1210,18 +1230,19 @@ class Emitter:
 			digits = held.type_ref.scalar
 			ctype = f"{'int' if digits.signed else 'uint'}{digits.bits}_t"
 			widen = "(uint64_t)(int64_t)" if digits.signed else "(uint64_t)"
+			args = handed(name)
 			lines += [
 				"",
 				f"/* {struct.name}.{name} as a named value reads it: its value,",
 				" * or 0 where its digits are not one of its type (26.1079). */",
 				f"static inline uint64_t "
 				f"{ident(self.prefix, struct.name, c_name(name), 'let')}"
-				"(situ_view_t view)",
+				f"(situ_view_t view{self._argument_tail_in(struct, args)})",
 				"{",
 				f"\t{ctype} value = 0;",
 				"",
 				f"\treturn {ident(self.prefix, struct.name, c_name(name), 'get')}"
-				f"(view, &value) == SITU_OK ? {widen}value : UINT64_C(0);",
+				f"(view{args}, &value) == SITU_OK ? {widen}value : UINT64_C(0);",
 				"}",
 			]
 		for let, body in bodies:
@@ -1235,7 +1256,7 @@ class Emitter:
 				" * computed modulo 2^64 and held to its width (26.1056). */",
 				f"static inline {ctype} "
 				f"{ident(self.prefix, struct.name, c_name(let.name), 'get')}"
-				"(situ_view_t view)",
+				f"(situ_view_t view{self._argument_tail_in(struct, body)})",
 				"{",
 				# A value reading no field -- a constant mask, as gettext's
 				# is -- leaves the view unread, which `-Werror` refuses
@@ -9800,10 +9821,15 @@ class Emitter:
 			f"\treturn {terminated}_from(view, {base});",
 			"}",
 			"",
+			# The tail every `_span_from` caller hands (`_length_expression`
+			# asks `_reaching_call`), not the member's: in a marked struct
+			# the member's is the order argument, and `required` called
+			# ELF's interpreter path without it (26.1348).
 			f"static inline uint32_t {span}_from(situ_view_t view, uint32_t at"
-			f"{tail})",
+			f"{self._reaching_tail(struct, placement)})",
 			"{",
-			*self._argument_unused(struct, tail),
+			*self._argument_unused(struct,
+			                       self._reaching_tail(struct, placement)),
 			"\t/* The delimiter is this member's too, so the next member starts",
 			"\t * after it. Where it is missing there is nothing to add: the",
 			"\t * member ran to the end of the buffer, and claiming the extra",
@@ -9828,9 +9854,10 @@ class Emitter:
 			 f" ? {len(delim)}u : 0u);"),
 			"}",
 			"",
-			f"static inline uint32_t {span}(situ_view_t view{tail})",
+			f"static inline uint32_t {span}"
+			f"(situ_view_t view{self._reaching_tail(struct, placement)})",
 			"{",
-			f"\treturn {span}_from(view, {base}{args});",
+			f"\treturn {span}_from(view, {base}{self._reaching_call(struct, placement)});",
 			"}",
 			"",
 		]
@@ -14527,9 +14554,27 @@ class Emitter:
 		computed modulo 2^64 and held to its width by that getter alone."""
 		decl = next((one for one in self.schema.structs()
 		             if one.name == struct.name), None)
+		# Handed what its getter takes, read off the getter's own body as
+		# its signature is (26.1348).
+		bodies = self._let_bodies(struct)
 		return {let.name: f"{ident(self.prefix, struct.name, c_name(let.name), 'get')}"
-		                  "(view)"
+		                  f"(view{self._argument_args_in(struct, bodies.get(let.name, ''))})"
 		        for let in (decl.lets if decl is not None else ())}
+
+	def _let_bodies(self, struct: ResolvedStruct) -> dict[str, str]:
+		"""Each `let` getter's body text, which decides what it takes."""
+		text = "\n".join(self._lets(struct))
+		decl = next((one for one in self.schema.structs()
+		             if one.name == struct.name), None)
+		result: dict[str, str] = {}
+		for let in (decl.lets if decl is not None else ()):
+			getter = ident(self.prefix, struct.name, c_name(let.name), 'get')
+			at = text.find(f" {getter}(situ_view_t view")
+			if at < 0:
+				continue
+			end = text.find("\n}", at)
+			result[let.name] = text[at:end]
+		return result
 
 	def _same_reads(self, struct: ResolvedStruct,
 			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength]"
