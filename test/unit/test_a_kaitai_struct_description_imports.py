@@ -308,3 +308,51 @@ def test_a_rest_that_is_not_the_trailer_is_said() -> None:
 	                           "4`, not the bytes the members after it take")
 	           for line in lossy), lossy
 
+
+#: A spec importing one type by an absolute path and one beside it, each
+#: under its own `meta.id`, and the second in its own byte order.
+STAMPED = """meta:
+  id: stamped
+  endian: le
+  imports:
+    - /common/stamp
+    - word
+seq:
+  - {id: when, type: stamp}
+  - {id: count, type: word}
+"""
+
+IMPORTS = {
+	"/common/stamp": "meta:\n  id: stamp\n  endian: le\nseq:\n"
+	                 "  - {id: time, type: u2}\n  - {id: date, type: u2}\n",
+	"word": "meta:\n  id: word\n  endian: be\nseq:\n"
+	        "  - {id: value, type: u2}\n",
+}
+
+
+def test_an_import_is_read_by_its_id() -> None:
+	def resolve(name: str, base: Any) -> tuple[str, Any] | None:
+		return (IMPORTS[name], base) if name in IMPORTS else None
+	schema, lossy = translate(STAMPED, "stamped.ksy", resolve)
+	assert lossy == [], lossy
+	assert "\tstamp when_;" in schema and "\tword count_;" in schema
+	assert "u16 value [endian = big];" in schema, schema
+	_, lossy = translate(STAMPED, "stamped.ksy")
+	assert "meta: the import `word` is not found; its types are not read" \
+		in lossy, lossy
+
+
+def test_the_command_finds_an_import_above_the_file(tmp_path: Path) -> None:
+	"""As in a checkout of Kaitai's gallery: `/common/stamp` from a format
+	two directories down, with no `--import-path`."""
+	(tmp_path / "common").mkdir()
+	(tmp_path / "common" / "stamp.ksy").write_text(IMPORTS["/common/stamp"],
+	                                               encoding="utf-8")
+	home = tmp_path / "formats" / "here"
+	home.mkdir(parents=True)
+	(home / "word.ksy").write_text(IMPORTS["word"], encoding="utf-8")
+	(home / "stamped.ksy").write_text(STAMPED, encoding="utf-8")
+	out = tmp_path / "stamped.situ"
+	done = _situc("import-ksy", str(home / "stamped.ksy"), "-o", str(out))
+	assert done.returncode == 0, done.stderr
+

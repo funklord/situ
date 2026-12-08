@@ -10229,6 +10229,31 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1324 `import-ksy` reads what a spec imports
+
+33 gallery files import types from others -- `/common/dos_datetime`,
+`/common/vlq_base128_le`, WAV's whole body from `riff` -- and 26.1320
+cut every struct at the first one. `translate` takes a resolver now, and
+reads each import in as a type of the root under its `meta.id`, in its
+own byte order, its own imports in turn; one it cannot find is said, and
+cuts only what uses it. `situc import-ksy` resolves as Kaitai does: a
+relative name beside the importing file, an absolute one (`/common/x`)
+under each `-I DIR`, and -- so a checkout of the gallery needs no flag
+-- under every directory above the file.
+
+Two things the larger schemas showed: a discriminant read as a number (a
+parameter, or a field whose enum was left off for its byte order) takes
+an arm's label as the label's number, which situ accepts on an enum
+discriminant as well; and the struct gathering a bit run is named
+`<struct>_bit_group_<n>`, since `<struct>_bits_<n>` is also the C
+spelling of the member holding it.
+
+Over the gallery 182 of 194 compile, 17 with nothing lost. A real WAV
+now conforms (its RIFF frame: the chunks inside are Kaitai `io:`
+substreams, still a loss), and the 40 real PNG icons, a real ZIP and a
+real gzip still do. The tests read one absolute and one relative import,
+through a resolver and through the command with the gallery's layout.
+
 ### 26.1323 `import-ksy` reads gzip's shapes
 
 Three of Kaitai's commonest forms that 26.1321 still cut a struct at:

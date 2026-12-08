@@ -304,6 +304,11 @@ def build_parser() -> argparse.ArgumentParser:
 	ksy_cmd.add_argument("--accept-lossy", action="store_true",
 	                     help="take the schema anyway, with what it could "
 	                          "not say as warnings")
+	ksy_cmd.add_argument("-I", "--import-path", action="append", default=[],
+	                     type=Path, metavar="DIR",
+	                     help="a directory an absolute import (`/common/x`) "
+	                          "is looked for under; the file's own ancestors "
+	                          "are looked in too")
 
 	derived_cmd = sub.add_parser(
 		"gen-derived", help="generate implementations from kernel descriptions")
@@ -1676,9 +1681,30 @@ def cmd_import_ksy(args: argparse.Namespace) -> int:
 	from situc import ksy, wellformed
 
 	name = args.ksy.name
+
+	def find_import(imported: str,
+	                base: Path | None) -> tuple[str, Path] | None:
+		"""Kaitai's rule: a relative import beside the file importing it,
+		an absolute one under an import path -- or, so a checkout of the
+		gallery needs no flag, under any directory above this file."""
+		if imported.startswith("/"):
+			relative = imported.lstrip("/") + ".ksy"
+			roots = [*args.import_path, *args.ksy.resolve().parents]
+			candidates = [root / relative for root in roots]
+		else:
+			candidates = [(base or args.ksy.resolve().parent)
+			              / (imported + ".ksy")]
+		for candidate in candidates:
+			if candidate.is_file():
+				return (candidate.read_text(encoding="utf-8",
+				                            errors="replace"),
+				        candidate.parent)
+		return None
+
 	try:
 		schema_text, lossy = ksy.translate(
-			args.ksy.read_text(encoding="utf-8", errors="replace"), name)
+			args.ksy.read_text(encoding="utf-8", errors="replace"), name,
+			find_import, args.ksy.resolve().parent)
 	except ksy.KsyError as why:
 		print(f"situc: {name}: {why}", file=sys.stderr)
 		return 1

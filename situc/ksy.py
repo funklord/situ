@@ -32,9 +32,11 @@ thing -- members in order, each with a width or an extent:
 
 What does not map is named, as the other importers do, and the command
 refuses to write the schema unless the caller accepts the loss: `process`
-(a transform situ would have to be told the codec of), `io`, imports,
-`_parent._parent`, a type the switch cannot name, an expression situ's
-language has no word for.
+(a transform situ would have to be told the codec of), `io`, an import
+`translate`'s resolver cannot find, `_parent._parent`, a type the switch
+cannot name, an expression situ's language has no word for. What
+`meta.imports` names is read in as a type of the root under its own
+`meta.id`, in its own byte order (26.1324).
 
 **A loss never moves a byte.** A member that cannot be said but has a
 size keeps its bytes (`u8 x[size]`), so what follows stays where Kaitai
@@ -62,6 +64,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from collections.abc import Callable
 from typing import Any
 
 __all__ = ["KsyError", "load_yaml", "translate"]
@@ -871,6 +874,8 @@ class _State:
 	names: set[str] = field(default_factory=set)
 	notes: list[str] = field(default_factory=list)
 	straddle: bool = False
+	#: Members whose type is an enum, whose arms may name its labels.
+	enum_fields: set[str] = field(default_factory=set)
 	#: Members read under a condition, in a variant's arm.
 	armed: set[str] = field(default_factory=set)
 	#: The bytes the members after this one take, where all are fixed.
@@ -904,9 +909,7 @@ class _Importer:
 		self.little = endian == "le"
 		self.bit_order = ("lsb_first" if self.meta.get("bit-endian") == "le"
 		                  else "msb_first")
-		if self.meta.get("imports"):
-			self.lossy.append("meta: `imports` -- the imported types are not "
-			                  "read")
+		self.lossy.extend(spec.get("-situ-unimported") or [])
 		self.types: dict[tuple[str, ...], _Type] = {}
 		self.enums: dict[tuple[str, ...], _Enum] = {}
 		self.taken: set[str] = set()
@@ -1392,6 +1395,7 @@ class _Importer:
 						"left off, its byte order not the file's")
 				else:
 					situ = self._enum_type(enum, situ)
+					self.state.enum_fields.add(name)
 			if "size" in attr:
 				raise _Loss("a size on a number")
 			count = self._count(attr, scope, None)
@@ -1475,9 +1479,10 @@ class _Importer:
 				if '"' in label or "'" in label:
 					raise _Loss("a switch over strings")
 				case = _Expr(label, _Scope(self, scope)).text()
-				if on in self.state.params.values() and "::" in label:
-					# A parameter is the number alone (situ's are
-					# scalars), so its arms are the enum's numbers.
+				if on not in self.state.enum_fields and "::" in label:
+					# A discriminant read as a number -- a parameter, or
+					# an enum left off for its byte order -- takes the
+					# labels' numbers: a label is a constant of its enum.
 					case = str(self.enum_number(label.split("::"), scope))
 			elif isinstance(label, int):
 				case = str(label)
@@ -1529,7 +1534,7 @@ class _Importer:
 		"""`if:` as a variant with an empty arm, which needs the condition
 		to be a number compared with a constant, or a flag."""
 		condition = _Expr(attr["if"], _Scope(self, scope)).text()
-		if condition.split(" ")[0] in self.state.params.values():
+		if condition.split(" ")[0] not in self.state.enum_fields:
 			condition = _Expr(attr["if"], _Scope(self, scope,
 			                                     numbers=True)).text()
 		value = r"-?[0-9]+|[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*"
@@ -1760,7 +1765,10 @@ class _Importer:
 			if bits % 8:
 				group.append(f"\treserved u{8 - bits % 8};")
 			bits = 0
-			holder = self._unique((f"{kind.name}_{group_name}",))
+			# Not `<struct>_<member>`, which C spells as the member's
+			# accessor too.
+			holder = self._unique(
+				(f"{kind.name}_bit_group_{group_name.rsplit('_', 1)[-1]}",))
 			attrs = " [allow_straddle]" if state.straddle else ""
 			state.straddle = straddle_outside
 			extra.extend([f"struct {holder}{attrs} {{", *group, "}", ""])
@@ -1990,12 +1998,58 @@ def _doc(text: Any, indent: str) -> list[str]:
 	return _comment(" ".join(str(text).split()), indent)
 
 
-def translate(text: str, source: str) -> tuple[str, list[str]]:
-	"""The schema a `.ksy` describes, and what it could not say."""
+#: Where an import is read from: its name as `meta.imports` writes it and
+#: the directory of the file importing it, to its text and directory, or
+#: None where it is nowhere to be found.
+Resolver = Callable[[str, Any], "tuple[str, Any] | None"]
+
+
+def _imported(spec: dict[str, Any], resolve: Resolver | None, base: Any,
+              seen: set[str]) -> None:
+	"""Each spec `meta.imports` names, read in as a type of the root by its
+	own `meta.id`, as Kaitai names it -- and its own imports in turn, from
+	where it was found. What cannot be read is said."""
+	missing: list[str] = spec.setdefault("-situ-unimported", [])
+	for name in (spec.get("meta") or {}).get("imports") or []:
+		name = str(name)
+		found = resolve(name, base) if resolve is not None else None
+		if found is None:
+			missing.append(f"meta: the import `{name}` is not found; its "
+			               "types are not read")
+			continue
+		text, where = found
+		try:
+			imported = load_yaml(text)
+		except (KsyError, ValueError, IndexError) as why:
+			missing.append(f"meta: the import `{name}` is not YAML this "
+			               f"reader takes ({why})")
+			continue
+		if not isinstance(imported, dict):
+			continue
+		key = str((imported.get("meta") or {}).get("id") or name.split("/")[-1])
+		if key in seen:
+			continue
+		seen.add(key)
+		_imported(imported, resolve, where, seen)
+		missing.extend(imported.pop("-situ-unimported", []))
+		# Its types and enums are its own: Kaitai reaches them through the
+		# imported name, which this flattens to the root's types.
+		types = spec.setdefault("types", {})
+		types.setdefault(key, imported)
+
+
+def translate(text: str, source: str, resolve: Resolver | None = None,
+              base: Any = None) -> tuple[str, list[str]]:
+	"""The schema a `.ksy` describes, and what it could not say. `resolve`
+	reads what its `meta.imports` names (`situc import-ksy` looks beside the
+	file and on `--import-path`); without one, an import is a loss."""
 	try:
 		spec = load_yaml(text)
 	except (KsyError, ValueError, IndexError) as why:
 		raise KsyError(f"not YAML this reader takes: {why}") from why
+	if isinstance(spec, dict):
+		_imported(spec, resolve, base,
+		          {str((spec.get("meta") or {}).get("id"))})
 	incomplete: set[str] = set()
 	sized: set[str] = set()
 	for _ in range(16):
