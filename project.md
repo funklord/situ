@@ -10252,6 +10252,17 @@ spellings once, in the spec's order, a number after one Rust would merge
 (`gsm_610_2`), and an expression naming a label asks the enum for its
 spelling.
 
+### 26.1339 A run's condition negating a number compiles in Rust
+
+`group groups[] while (!(has_next))` -- Kaitai's `repeat-until: not
+_.has_next`, imported -- rendered in Rust as `!(element.has_next() as
+usize)`: Rust's `!` is bitwise on an integer, and an `if` takes a bool,
+so three imports did not compile. Where `!`, `&&` or `||` has a number
+for an operand, the condition is rendered over its tree, a number being
+its non-zero-ness as in C and Python; one made of comparisons renders as
+before, so the corpus's Rust is byte-identical. All four count
+`while (!(c))` alike, and the test fails with the change stashed.
+
 ### 26.1338 Rust binds an argument nothing reads
 
 A struct may declare a parameter and read it nowhere -- `import-ksy`

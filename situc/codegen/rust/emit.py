@@ -6776,18 +6776,53 @@ class Emitter:
 		arithmetic over lengths the message controls, and `limit - at` in
 		`usize` reports a run of about eighteen quintillion bytes.
 		"""
+		extra = {"remaining": f"{limit}.saturating_sub(at)"}
 		rendered = self._over_fields(
-			element, placement.repeat_while or "", "element",
-			extra = {"remaining": f"{limit}.saturating_sub(at)"})
+			element, placement.repeat_while or "", "element", extra = extra)
 		# A condition that is a number -- `while (1)`, `while (flags &
 		# 0x80)` -- is true where it is not zero, as in C and Python, and an
 		# `if` in Rust takes only a bool: `!(1)` did not compile (found
-		# under fuzznet's permit, `while (1) | end`).
+		# under fuzznet's permit, `while (1) | end`). And a `!` over one is
+		# its being zero, which Rust's `!` is not -- that is bitwise on an
+		# integer, and `while (!(more))`, Kaitai's `repeat-until: not
+		# _.has_next` imported, did not compile (26.1339). So the tree is
+		# rendered as a condition all the way down.
 		tree = placement.repeat_ast
-		if not ((isinstance(tree, ast.Binary) and tree.op in (
-				"==", "!=", "<", "<=", ">", ">=", "&&", "||"))
-				or (isinstance(tree, ast.Unary) and tree.op == "!")):
+		comparison = ("==", "!=", "<", "<=", ">", ">=")
+
+		def boolean(node: ast.Expr) -> bool:
+			return (isinstance(node, ast.Binary)
+			        and node.op in (*comparison, "&&", "||")) \
+				or (isinstance(node, ast.Unary) and node.op == "!")
+
+		def numeric_under_logic(node: ast.Expr) -> bool:
+			"""A number where a condition is read: the operand of `!`,
+			`&&` or `||` that is not itself a condition."""
+			if isinstance(node, ast.Unary) and node.op == "!":
+				return not boolean(node.operand) \
+					or numeric_under_logic(node.operand)
+			if isinstance(node, ast.Binary) and node.op in ("&&", "||"):
+				return any(not boolean(side) or numeric_under_logic(side)
+				           for side in (node.left, node.right))
+			return False
+
+		if tree is None or not boolean(tree):
 			rendered = f"(({rendered}) != 0)"
+		elif tree is not None and numeric_under_logic(tree):
+			from situc.unparse import expr_to_source
+
+			def holds(node: ast.Expr) -> str:
+				if isinstance(node, ast.Binary) and node.op in ("&&", "||"):
+					return f"({holds(node.left)} {node.op} {holds(node.right)})"
+				if isinstance(node, ast.Unary) and node.op == "!":
+					return f"!{holds(node.operand)}"
+				said = self._over_fields(element, expr_to_source(node),
+				                         "element", extra = extra)
+				if isinstance(node, ast.Binary) and node.op in comparison:
+					return f"({said})"
+				return f"(({said}) != 0)"
+
+			rendered = holds(tree)
 		return (self._reading_marks(element, rendered, "element", "read")
 		        if marked else rendered)
 
