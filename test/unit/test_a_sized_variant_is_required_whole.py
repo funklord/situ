@@ -122,3 +122,27 @@ def test_the_unclamped_size_compiles_under_deny_warnings(
 		[str(shutil.which("rustc")), "--edition", "2021", "-D", "warnings",
 		 "main.rs", "-o", "main"], capture_output=True, text=True, cwd=tmp_path)
 	assert done.returncode == 0, done.stderr[-2000:]
+
+
+@pytest.mark.skipif(shutil.which("cc") is None and shutil.which("gcc") is None,
+                    reason="no C compiler")
+def test_a_wide_unsigned_size_compiles_under_the_c_flags(
+		tmp_path: Path) -> None:
+	"""A `u64` size read unbounded reached `situ_nonneg_u32`, which takes
+	`int64_t`, raw: `-Wsign-conversion` refused it, and MQTT's varint
+	length is the corpus case (26.1355). It is widened as a count is."""
+	wide = LARGE.replace("u32 n;", "u64 n;").replace("max(n - 4, 0)", "n")
+	(tmp_path / "unit.situ").write_text(wide, encoding="ascii")
+	built = subprocess.run(
+		[sys.executable, "-m", "situc", "build", str(tmp_path / "unit.situ"),
+		 "--target", "c", "--out", str(tmp_path)],
+		capture_output=True, text=True, cwd=ROOT)
+	assert built.returncode == 0, built.stderr[-1500:]
+	compiler = shutil.which("cc") or shutil.which("gcc")
+	assert compiler is not None
+	done = subprocess.run(
+		[compiler, "-std=c11", "-pedantic-errors", "-Wall", "-Wextra",
+		 "-Werror", "-Wconversion", "-Wsign-conversion", "-c",
+		 f"-I{ROOT / 'runtime' / 'c'}", str(tmp_path / "unit.c"), "-o",
+		 str(tmp_path / "unit.o")], capture_output=True, text=True)
+	assert done.returncode == 0, done.stderr[-2000:]

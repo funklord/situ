@@ -10401,6 +10401,14 @@ that flag, so the four-way test passed; the compile sweep over the
 gallery found it. The size is unwrapped, and the test compiles the plain
 field form under `-D warnings`.
 
+And in C, unbounded meant unwidened: a `u64` size -- MQTT's varint
+remaining length -- reached `situ_nonneg_u32`, which takes `int64_t`, as
+a raw `uint64_t`, and `test-c`'s `-Wsign-conversion` refused the corpus.
+`_over_fields` gained the widened reading a count's leaf already had
+(`situ_saturate_i64` for an unsigned leaf, a cast for a signed one), and
+the size reads that way in `required`; a test compiles a `u64` size under
+the gate's flags.
+
 ### 26.1353 `import-ksy` spells an undeclared enum's label as its number
 
 An enum is declared once per width a member reads it at, so one that only

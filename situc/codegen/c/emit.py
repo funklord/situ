@@ -9240,7 +9240,8 @@ class Emitter:
 
 	def _over_fields(self, struct: ResolvedStruct, source: str,
 			held: str, bounded: bool = False,
-			extra: dict[str, str] | None = None) -> str:
+			extra: dict[str, str] | None = None,
+			widened: bool = False) -> str:
 		"""A schema expression over a struct's own fields, as C.
 
 		Every name in it is a field of `struct`, so each becomes that field's
@@ -9275,6 +9276,13 @@ class Emitter:
 			         f"(situ_base({held}) - ({held}).owner->base) : 0u))"}
 
 		def leaf(text: str, signed: bool) -> str:
+			if widened and not bounded:
+				# Signed throughout, as `bounded` is, and held at the TYPE's
+				# maximum rather than the leaf's: `required`'s reading, as a
+				# count's leaf is (`_count_read`). Unwidened, a varint's
+				# `uint64_t` reached `situ_nonneg_u32` raw (26.1355).
+				return (f"(int64_t)({text})" if signed
+				        else f"situ_saturate_i64({text})")
 			if not bounded:
 				return text
 			helper = "situ_leaf_i64" if signed else "situ_leaf_u64"
@@ -11976,7 +11984,7 @@ class Emitter:
 		# need the message states (26.1355).
 		if placement.size_expr is not None:
 			return (f"situ_nonneg_u32("
-			        f"{self._over_fields(struct, placement.size_expr, held, bounded=leaf_bounded)})")
+			        f"{self._over_fields(struct, placement.size_expr, held, bounded=leaf_bounded, widened=not leaf_bounded)})")
 
 		if not placement.arm_cases or placement.discriminant is None:
 			return None
