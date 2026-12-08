@@ -41,9 +41,12 @@ def run(command: list[str], cwd: Path, timeout: int = 600) -> None:
 
 
 def generate(path: Path, target: str, out: Path) -> None:
-	"""The frame layer the suite reads, and the suite beside it."""
+	"""The layers the suite reads, and the suite beside it: `converse`,
+	which carries frame and relate too, since a relation's predicate and
+	its conversation table are checked where a schema declares one
+	(26.1313)."""
 	run([sys.executable, "-m", "situc.cli", "build", str(path), "--target",
-	     target, "--layer", "frame", "--out", str(out)], ROOT)
+	     target, "--layer", "converse", "--out", str(out)], ROOT)
 	run([sys.executable, "-m", "situc.cli", "gen-checks", str(path),
 	     "--target", target, "--out", str(out)], ROOT)
 

@@ -10222,6 +10222,31 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1313 A relation and its conversation are checked in every language
+
+C's `gen-checks` runs a relation's predicate on two zeroed messages,
+which agree on every equality its key states, and on a pair whose first
+is all 0xff, which agree on none; and asks its conversation table to
+match a reply to its request, to forget it once matched, and to refuse
+a reply nobody asked for. C++, Rust and Python generated the predicate
+and the table and checked neither, and Rust's suite also listed its
+framing reader as deferred, so a user writing a relation in any of the
+three got no check of it. Run 56 parked this as "matching is tested per
+language already" -- true of the project's own tests, and no answer for
+a user's relation, which is what `gen-checks` exists for.
+
+All three now emit C's checks, from `relation_subjects` and
+`conversation_subjects` in `c/checks.py`, which also decide C's own
+declines -- C's output is byte-identical over the corpus -- and Rust
+checks its framing reader as C and C++ do, leaving one kind declined (a
+nested start). A suite includes, imports or names the relate and
+converse layers only where a check reaches them, so the corpus check
+harnesses build `--layer converse`, which every corpus schema builds in
+all three. The test generates example/dns's suite in each language,
+requires it to pass, and then breaks one layer at a time -- a predicate
+that accepts any pair, a table that keeps a matched request, a Rust
+reader that never reports a message whole -- and requires it to fail.
+
 ### 26.1312 Rust compares a text number, and no suite declines a vector
 
 A generated vector suite that cannot compare an expectation says so in

@@ -926,16 +926,16 @@ def test_gen_checks_cpp_asks_the_same_question_as_python(
 
 def test_gen_checks_writes_a_rust_suite(tmp_path: Path) -> None:
 	"""`gen-checks --target rust`: the fourth backend, section 1's fourth
-	language, and seven of the nine kinds.
+	language, and every kind but one.
 
 	A test crate root with `#[test]` functions, which is what
 	`rust/vectors.py` emits and for its reason: `rustc --test` compiles it
 	with no dependency to declare.
 
-	**Two the target declines, both named in the generated file.** A nested
+	**One the target declines, named in the generated file.** A nested
 	member's START cannot be asked -- a Rust view holds a private slice,
-	so nothing can read a sub-view's offset to compare against the map --
-	and the framing kind is deferred with it.
+	so nothing can read a sub-view's offset to compare against the map.
+	The framing kind, once deferred with it, is checked since 26.1313.
 
 	Measured: inverting the Rust emitter's byte order fails 129 decode
 	checks across 27 of the corpus's schemas, which is the same 129 the
@@ -954,9 +954,10 @@ def test_gen_checks_writes_a_rust_suite(tmp_path: Path) -> None:
 	assert "#[cfg(test)]" in text
 	assert "fn header_refuses_a_short_buffer()" in text
 	assert "fn header_length_decodes_a_known_encoding()" in text
-	# The two it declines, with their reasons, so seven is not read as nine.
+	# The one it declines, with its reason, so the rest is not read as all.
 	assert "a nested member starts where the map says:" in text
 	assert "a private slice" in text
+	assert "a framing reader reassembles across every boundary:" not in text
 
 
 def test_gen_checks_rust_escapes_a_whole_setter_name(

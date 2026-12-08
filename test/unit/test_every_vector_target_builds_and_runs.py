@@ -311,14 +311,14 @@ def test_the_python_fuzz_harness_drives_the_accessors(
 def test_the_rust_checks_suite_builds_and_runs(
 	schema: Path, tmp_path: Path,
 ) -> None:
-	"""`gen-checks --target rust`: seven of the nine kinds, built and run.
+	"""`gen-checks --target rust`, built and run.
 
 	The fourth backend of the four, and the compile is again the gate that
 	matters: `rustc --test` is what catches a body that does not build, and
 	it caught two things here that no review would have (26.845).
 
-	No `--layer frame`: the framing kind is one of the two this target
-	declines, so nothing imports a frame module.
+	`--layer converse`, which carries frame and relate: the framing,
+	relation and conversation checks name those modules (26.1313).
 	"""
 	out = tmp_path / "gen"
 	out.mkdir(parents=True, exist_ok=True)
@@ -333,7 +333,7 @@ def test_the_rust_checks_suite_builds_and_runs(
 
 	built = subprocess.run(
 		[sys.executable, "-m", "situc", "build", str(schema),
-		 "--target", "rust", "--out", str(out)],
+		 "--target", "rust", "--layer", "converse", "--out", str(out)],
 		capture_output=True, text=True, cwd=ROOT)
 	assert built.returncode == 0, built.stderr[-700:]
 
@@ -400,7 +400,7 @@ def test_the_cpp_checks_suite_builds_and_runs(
 
 	built = subprocess.run(
 		[sys.executable, "-m", "situc", "build", str(schema),
-		 "--target", "cpp", "--layer", "frame", "--out", str(out)],
+		 "--target", "cpp", "--layer", "converse", "--out", str(out)],
 		capture_output=True, text=True, cwd=ROOT)
 	assert built.returncode == 0, built.stderr[-700:]
 
@@ -452,7 +452,7 @@ def test_the_python_checks_suite_runs(schema: Path, tmp_path: Path) -> None:
 	# a suite to fail, since nothing it was meant to assert gets asked.
 	built = subprocess.run(
 		[sys.executable, "-m", "situc", "build", str(schema),
-		 "--target", "python", "--layer", "frame", "--out", str(out)],
+		 "--target", "python", "--layer", "converse", "--out", str(out)],
 		capture_output=True, text=True, cwd=ROOT)
 	assert built.returncode == 0, built.stderr[-700:]
 	shutil.copy(ROOT / "runtime" / "python" / "situ_runtime.py", out)

@@ -512,6 +512,12 @@ CHECK_KINDS = (
 	# the update's since 26.1277, the validate's since 26.1280.
 	"a register field composes, an action or update leaves the others, "
 	"and a word is held to its reserved bits",
+	# C's since its relation and conversation rungs, the other three
+	# since 26.1313.
+	"a relation's predicate accepts a pair agreeing on its key and "
+	"refuses one that does not",
+	"a conversation table matches a reply to its request, forgets it "
+	"once matched, and refuses a reply nobody asked for",
 )
 
 

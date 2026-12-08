@@ -10,10 +10,11 @@ A test crate root with `#[test]` functions, which is what
 `rust/vectors.py` emits and for its reason: `rustc --test` compiles it
 with no dependency to declare.
 
-**Seven of the nine kinds.** The two it declines are named in the
+**All but one of the kinds.** The one it declines is named in the
 generated file and in 26.845: a nested member's START cannot be asked,
 the Rust view holding a private slice rather than an offset anything can
-read, and a framing reader's is deferred with it.
+read. A framing reader's, deferred with it, is checked since 26.1313,
+beside a relation's predicate and a conversation table, as C's are.
 """
 
 from __future__ import annotations
@@ -27,9 +28,12 @@ from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
                            PROBE_BYTES, buffer_size, register_action,
                            digit_pattern,
                            passes_unknown, placed_bytes, refuse_only_arguments,
-                           takes_arguments,
+                           arguments, takes_arguments,
                            no_baseline_stands, required_pattern,
                            required_run, reserved_policy, selected_arms)
+from situc.codegen.c.checks import (Subject, conversation_subjects,
+                                    relation_subjects)
+from situc.codegen.c.frame import framed_structs
 from situc.codegen.c.names import c_name
 from situc.codegen import instance
 from situc.codegen.rust.emit import (_ident, _pascal, clippy_allowed,
@@ -44,16 +48,168 @@ from situc.traverse import (data_sized, enclosing_arm, selected_arm,
                             selected_by_a_peek)
 from situc.types import ScalarKind
 
-#: The two this backend does not emit, and why, so the generated file can
-#: say so rather than leaving a reader to take seven for nine.
+#: The kind this backend does not emit, and why, so the generated file can
+#: say so rather than leaving a reader to take the rest for all of them.
 DECLINED = {
 	"a nested member starts where the map says":
 		"a Rust view holds a private slice, so nothing can read a"
 		" sub-view's offset to compare it against the map",
-	"a framing reader reassembles across every boundary":
-		"deferred with it, the reader's own vocabulary being the next"
-		" thing to establish",
 }
+
+
+def _messages(basename: str, subjects: list[Subject], fill: int,
+		label: str) -> list[str]:
+	"""One view per message, the first over bytes of `fill` and the rest
+	over zeroes."""
+	lines: list[str] = []
+	for index, (name, struct, extent) in enumerate(subjects):
+		byte = fill if index == 0 else 0x00
+		lines += [
+			f"\t\tlet {name}_raw = [0x{byte:02X}u8; {extent}];",
+			f"\t\tlet {name} = crate::{basename}::{_pascal(struct.name)}"
+			f"::new(&{name}_raw)",
+			f'\t\t\t.expect("{label}: `{name}` must take a view");',
+		]
+	return lines
+
+
+def _relations(basename: str, schema: ast.Schema,
+		resolved: ResolvedSchema) -> list[str]:
+	"""A relation's predicate, run on a pair that agrees and one that does
+	not (26.1313) -- C's pair, from the same `relation_subjects`. Both or
+	neither: a predicate accepting everything passes the first alone."""
+	lines: list[str] = []
+	for name, why, subjects, key in relation_subjects(schema, resolved):
+		if why is not None:
+			lines += [f"\t// Not checked: relation `{name}`, which {why}.", ""]
+			continue
+		call = (f"crate::{basename}_relate::rel_{c_name(name)}("
+		        + ", ".join(f"&{label}" for label, _, _ in subjects) + ")")
+		spelled = ", ".join(f"{left} == {right}" for left, right in key)
+		lines += [
+			f"\t/// `{name}` says {spelled}; two zeroed messages agree on every",
+			"\t/// one, so the predicate must accept the pair.",
+			"\t#[test]",
+			f"\tfn relation_{c_name(name)}_holds_when_the_key_matches() {{",
+			*_messages(basename, subjects, 0x00, f"relation {name}"),
+			f'\t\tassert_eq!({call}, Ok(()), "relation {name}");',
+			"\t}",
+			"",
+			"\t/// The first message filled with 0xff: every equality now",
+			"\t/// compares a nonzero value against a zero one.",
+			"\t#[test]",
+			f"\tfn relation_{c_name(name)}_refuses_a_mismatched_key() {{",
+			*_messages(basename, subjects, 0xFF, f"relation {name}"),
+			f"\t\tassert_eq!({call}, Err(crate::situ_rt::Error::Constraint),",
+			f'\t\t           "relation {name}");',
+			"\t}",
+			"",
+		]
+	return lines
+
+
+def _conversations(basename: str, schema: ast.Schema,
+		resolved: ResolvedSchema) -> list[str]:
+	"""A conversation table matches a reply to its request, forgets it once
+	matched, and refuses a reply nobody asked for (26.1313) -- C's three."""
+	lines: list[str] = []
+	for name, why, subjects in conversation_subjects(schema, resolved):
+		if why is not None:
+			lines += [f"\t// Not checked: conversation `{name}`, which {why}.",
+			          ""]
+			continue
+		label = f"conversation {name}"
+		asked, answered = (one for one, _, _ in subjects)
+		module = f"crate::{basename}_converse"
+		table = [
+			f"\t\tlet mut slots = [{module}::{_pascal(name)}Slot::default(); 2];",
+			f"\t\tlet mut table = {module}::{_pascal(name)}Table::new(&mut slots);",
+		]
+		setup = [*_messages(basename, subjects, 0x00, label), *table]
+		# The reply alone where nothing is recorded: an unused request is
+		# an error under `-D warnings`.
+		alone = [*_messages(basename, subjects[1:], 0x00, label), *table]
+		record = [f'\t\tassert_eq!(table.record(&{asked}, 7), Ok(()), "{label}");']
+		lines += [
+			"\t/// A request recorded under its key, and the reply that answers",
+			"\t/// it handed back the caller's own handle.",
+			"\t#[test]",
+			f"\tfn conv_{c_name(name)}_matches_a_reply_to_its_request() {{",
+			*setup, *record,
+			f'\t\tassert_eq!(table.take(&{answered}), Ok(7), "{label}");',
+			"\t}",
+			"",
+			"\t/// A second copy of the same reply is not a second exchange.",
+			"\t#[test]",
+			f"\tfn conv_{c_name(name)}_forgets_once_matched() {{",
+			*setup, *record,
+			f'\t\tassert_eq!(table.take(&{answered}), Ok(7), "{label}");',
+			f'\t\tassert!(table.take(&{answered}).is_err(), "{label}");',
+			"\t}",
+			"",
+			"\t/// Nothing was recorded, so nothing can match.",
+			"\t#[test]",
+			f"\tfn conv_{c_name(name)}_refuses_a_reply_nobody_asked_for() {{",
+			*alone,
+			f'\t\tassert!(table.take(&{answered}).is_err(), "{label}");',
+			"\t}",
+			"",
+		]
+	return lines
+
+
+def _framing(basename: str, resolved: ResolvedSchema) -> list[str]:
+	"""A reader reassembles a stream whatever the arrival boundaries are
+	(26.1313; C's and C++'s since 26.843). The pair discriminates: a reader
+	announcing a message on every push passes "two arrive" and fails the
+	stream a byte short, and one announcing nothing does the reverse. The
+	loop is bounded by the ANSWER, a test that hangs being worse than one
+	that fails."""
+	lines: list[str] = []
+	for struct in framed_structs(resolved):
+		if takes_arguments(struct) or arguments(struct):
+			continue
+		if not (struct.layout.is_byte_sized and struct.layout.is_fixed_size):
+			continue
+		extent = struct.layout.size_bytes
+		if extent < 2:
+			continue
+		name   = c_name(struct.name)
+		reader = f"crate::{basename}_frame::{_pascal(struct.name)}Reader"
+		lines += [
+			f"\t/// Two whole `{struct.name}` messages pushed one byte at a time:",
+			"\t/// exactly two must come out.",
+			"\t#[test]",
+			f"\tfn {name}_reader_reassembles_across_every_boundary() {{",
+			f"\t\tlet stream = [0u8; {extent * 2}];",
+			f"\t\tlet mut back = [0u8; {extent * 2}];",
+			f"\t\tlet mut reader = {reader}::new(&mut back);",
+			"\t\tlet mut seen = 0u32;",
+			"\t\tfor byte in stream.chunks(1) {",
+			f'\t\t\treader.push(byte).expect("{struct.name}: a push was refused");',
+			"\t\t\twhile seen <= 2 && reader.next().is_ok() {",
+			"\t\t\t\tseen += 1;",
+			f'\t\t\t\treader.advance().expect("{struct.name}: advance");',
+			"\t\t\t}",
+			"\t\t}",
+			f'\t\tassert_eq!(seen, 2, "{struct.name}: two messages pushed a byte'
+			' at a time");',
+			"\t}",
+			"",
+			f"\t/// One byte short of a whole `{struct.name}`: nothing to hand out.",
+			"\t#[test]",
+			f"\tfn {name}_reader_yields_nothing_from_a_partial_message() {{",
+			f"\t\tlet stream = [0u8; {extent - 1}];",
+			f"\t\tlet mut back = [0u8; {extent}];",
+			f"\t\tlet mut reader = {reader}::new(&mut back);",
+			f'\t\treader.push(&stream).expect("{struct.name}: a push was refused");',
+			"\t\tassert!(matches!(reader.next(), "
+			"Err(crate::situ_rt::Error::Truncated)),",
+			f'\t\t        "{struct.name}: a partial message was handed out");',
+			"\t}",
+			"",
+		]
+	return lines
 
 
 def _acquire(basename: str, struct: ResolvedStruct, extent: int,
@@ -1204,6 +1360,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		if buffer_size(struct.layout) is None:
 			bodies.extend(_instance(basename, resolved, struct, module))
 
+	framed    = _framing(basename, resolved)
+	related   = _relations(basename, schema, resolved)
+	conversed = _conversations(basename, schema, resolved)
+	bodies.extend(framed + related + conversed)
+
+	def uses(lines: list[str]) -> bool:
+		return any(line.strip() == "#[test]" for line in lines)
+
 	emitted = len(CHECK_KINDS) - len(DECLINED)
 	lines = [
 		f"// Generated by situ {__version__} from {basename}.situ"
@@ -1225,8 +1389,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		  if kind not in DECLINED),
 		"//",
 		f"// The {len(DECLINED)} it does not, and why -- said rather than",
-		"// left out, because a reader of seven would otherwise take them",
-		"// for nine:",
+		f"// left out, because a reader of {emitted} would otherwise take",
+		f"// them for {len(CHECK_KINDS)}:",
 		"//",
 		*(f"//   - {kind}: {why}" for kind, why in sorted(DECLINED.items())),
 		"//",
@@ -1235,6 +1399,17 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"",
 		"mod situ_rt;",
 		*schema_module(basename),
+		# Each layer only where a check reaches it: each is its own
+		# `--layer`, and a crate naming one the caller did not build does
+		# not compile (26.1313).
+		# `dead_code` allowed on each: the suite calls the part of a layer
+		# it checks, and a table's `peek` or `key` it does not.
+		*(["#[allow(dead_code)]", f"mod {basename}_frame;"]
+		  if uses(framed) else []),
+		*(["#[allow(dead_code)]", f"mod {basename}_relate;"]
+		  if uses(related) else []),
+		*(["#[allow(dead_code)]", f"mod {basename}_converse;"]
+		  if uses(conversed) else []),
 		"",
 		"#[cfg(test)]",
 		"mod checks {",

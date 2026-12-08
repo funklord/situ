@@ -198,6 +198,98 @@ def _render(suite: Suite, basename: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+#: A relation's message: its parameter name, its struct, and the buffer a
+#: check declares for it.
+Subject = tuple[str, ResolvedStruct, int]
+
+
+def _params(relation: ast.Relation,
+		resolved: ResolvedSchema) -> list[tuple[str, ResolvedStruct | None, int | None]]:
+	params: list[tuple[str, ResolvedStruct | None, int | None]] = []
+	for param in relation.params:
+		struct = resolved.structs.get(param.type_name)
+		extent = None
+		if (struct is not None and struct.layout.is_byte_sized
+				and struct.layout.is_fixed_size):
+			extent = buffer_size(struct.layout)
+		params.append((param.name, struct, extent))
+	return params
+
+
+def _taking(relation: ast.Relation, resolved: ResolvedSchema) -> str | None:
+	"""Before the extent question, so the note names the construct that was
+	declined rather than a consequence of it: a parameter that sizes a
+	member makes the extent dynamic too, and "no fixed buffer" would be true
+	and would send a reader to the wrong record.
+
+	`argued_sides` rather than a spelling of our own: the backend refuses to
+	emit on the same answer, so a check asking a different question could
+	name something that is not there."""
+	taking = sorted({held for _, held in argued_sides(relation, resolved)})
+	if not taking:
+		return None
+	verb = "takes" if len(taking) == 1 else "take"
+	return (f"names {', '.join(taking)}, which {verb} an argument these "
+	        "checks have none to pass (decision 0050)")
+
+
+def relation_subjects(schema: ast.Schema, resolved: ResolvedSchema,
+		) -> list[tuple[str, str | None, list[Subject], list[tuple[str, str]]]]:
+	"""Every relation, as (name, why it is declined or None, its messages,
+	its key) -- the one answer every target's predicate checks read, so
+	four languages cannot decline different relations (26.1313)."""
+	found: list[tuple[str, str | None, list[Subject], list[tuple[str, str]]]] = []
+	for relation in schema.relations():
+		name = relation.name
+		key  = conversation_key(relation)
+		why: str | None = None
+		if not key:
+			why = ("states no equality, so a pair of zeroed messages is not "
+			       "known to satisfy it")
+		elif len(key) != len(relation.body):
+			why = ("carries a constraint that is not an equality, which "
+			       "zeroed messages need not satisfy")
+		else:
+			params = _params(relation, resolved)
+			why = _taking(relation, resolved)
+			if why is None and any(extent is None for _, _, extent in params):
+				why = ("names a message whose extent is decided by the data, "
+				       "so a fixed buffer cannot stand in")
+		subjects = [] if why else [(label, struct, extent)
+		                           for label, struct, extent in params
+		                           if struct is not None and extent is not None]
+		found.append((name, why, subjects, list(key)))
+	return found
+
+
+def conversation_subjects(schema: ast.Schema, resolved: ResolvedSchema,
+		) -> list[tuple[str, str | None, list[Subject]]]:
+	"""Every relation as a conversation table, as (name, why it is declined
+	or None, its two messages): what the backend builds a table for,
+	asked of the backend's own `key_layout` (26.1313)."""
+	found: list[tuple[str, str | None, list[Subject]]] = []
+	for relation in schema.relations():
+		name = relation.name
+		why: str | None = None
+		params: list[tuple[str, ResolvedStruct | None, int | None]] = []
+		try:
+			key_layout(relation, resolved)
+		except Refused:
+			why = ("carries no key a table can be built on, which is what the "
+			       "backend refuses too")
+		if why is None:
+			params = _params(relation, resolved)
+			why = _taking(relation, resolved)
+		if why is None and any(extent is None for _, _, extent in params):
+			why = ("names a message whose extent is decided by the data, so a "
+			       "fixed buffer cannot stand in")
+		subjects = [] if why else [(label, struct, extent)
+		                           for label, struct, extent in params
+		                           if struct is not None and extent is not None]
+		found.append((name, why, subjects))
+	return found
+
+
 def _relation_checks(suite: Suite, schema: ast.Schema, resolved: ResolvedSchema,
 		basename: str, prefix: str) -> None:
 	"""A relation's predicate, executed rather than merely compiled.
@@ -216,47 +308,9 @@ def _relation_checks(suite: Suite, schema: ast.Schema, resolved: ResolvedSchema,
 	"""
 	emitted = False
 
-	for relation in schema.relations():
-		name = relation.name
-		key  = conversation_key(relation)
-
-		if not key:
-			suite.skip(f"relation {name}", "states no equality, so a pair of "
-			           "zeroed messages is not known to satisfy it")
-			continue
-		if len(key) != len(relation.body):
-			suite.skip(f"relation {name}", "carries a constraint that is not "
-			           "an equality, which zeroed messages need not satisfy")
-			continue
-
-		params = []
-		for param in relation.params:
-			struct = resolved.structs.get(param.type_name)
-			extent = None
-			if (struct is not None and struct.layout.is_byte_sized
-					and struct.layout.is_fixed_size):
-				extent = buffer_size(struct.layout)
-			params.append((param.name, struct, extent))
-
-		# Before the extent question below, so the note names the construct
-		# that was declined rather than a consequence of it: a parameter
-		# that sizes a member makes the extent dynamic too, and "no fixed
-		# buffer" would be true and would send a reader to the wrong record.
-		#
-		# `argued_sides` rather than a spelling of our own: rung 3 refuses
-		# to emit the predicate on the same answer, so a check asking a
-		# different question could name a predicate that is not there.
-		taking = sorted({held for _, held in argued_sides(relation, resolved)})
-		if taking:
-			verb = "takes" if len(taking) == 1 else "take"
-			suite.skip(f"relation {name}", f"names {', '.join(taking)}, which "
-			           f"{verb} an argument these checks have none to pass "
-			           "(decision 0050)")
-			continue
-
-		if any(extent is None for _, _, extent in params):
-			suite.skip(f"relation {name}", "names a message whose extent is "
-			           "decided by the data, so a fixed buffer cannot stand in")
+	for name, why, params, key in relation_subjects(schema, resolved):
+		if why is not None:
+			suite.skip(f"relation {name}", why)
 			continue
 
 		def case(fill: int, expect: str) -> list[str]:
@@ -350,46 +404,14 @@ def _converse_checks(suite: Suite, schema: ast.Schema, resolved: ResolvedSchema,
 	"""
 	emitted = False
 
-	for relation in schema.relations():
-		name = relation.name
-
-		# Mirror what the backend itself refuses, so a check can never name a
-		# table that was not emitted. Asking the same function is what keeps
-		# the two from drifting apart.
-		try:
-			key_layout(relation, resolved)
-		except Refused:
-			suite.skip(f"conversation {name}", "carries no key a table can be "
-			           "built on, which is what the backend refuses too")
+	for name, why, usable in conversation_subjects(schema, resolved):
+		# Mirror what the backend itself refuses, so a check can never name
+		# a table that was not emitted: `conversation_subjects` asks the
+		# backend's own `key_layout`.
+		if why is not None:
+			suite.skip(f"conversation {name}", why)
 			continue
 
-		params = []
-		for param in relation.params:
-			struct = resolved.structs.get(param.type_name)
-			extent = None
-			if (struct is not None and struct.layout.is_byte_sized
-					and struct.layout.is_fixed_size):
-				extent = buffer_size(struct.layout)
-			params.append((param.name, struct, extent))
-
-		# Above the extent question for the reason the relation one is, and
-		# asked of rung 5 the same way the relation one asks rung 3.
-		taking = sorted({held for _, held in argued_sides(relation, resolved)})
-		if taking:
-			verb = "takes" if len(taking) == 1 else "take"
-			suite.skip(f"conversation {name}", f"names {', '.join(taking)}, "
-			           f"which {verb} an argument these checks have none to "
-			           "pass (decision 0050)")
-			continue
-
-		if any(extent is None for _, _, extent in params):
-			suite.skip(f"conversation {name}", "names a message whose extent "
-			           "is decided by the data, so a fixed buffer cannot "
-			           "stand in")
-			continue
-
-		usable = [(label, struct, extent) for label, struct, extent in params
-		          if struct is not None and extent is not None]
 		table  = ident(prefix, "conv", name)
 		asked, answered = (label for label, _, _ in usable)
 

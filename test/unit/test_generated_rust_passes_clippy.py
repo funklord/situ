@@ -111,7 +111,7 @@ def test_every_suite_passes_clippy(path: Path, tmp_path: Path) -> None:
 		pytest.skip("declares itself unbuildable")
 	if subprocess.run(
 			[sys.executable, "-m", "situc.cli", "build", str(path), "--target",
-			 "rust", "--layer", "frame", "--out", str(tmp_path)],
+			 "rust", "--layer", "converse", "--out", str(tmp_path)],
 			capture_output=True, text=True, timeout=300, cwd=ROOT).returncode:
 		pytest.skip("builds no frame layer")
 	commands = [["gen-checks", str(path)], ["gen-fuzz", str(path)]]

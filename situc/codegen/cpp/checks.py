@@ -30,6 +30,8 @@ from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
                            no_baseline_stands, required_pattern,
                            required_run, reserved_policy, selected_arms)
 from situc.codegen.c.checks import _outside as inside_claim
+from situc.codegen.c.checks import (Subject, conversation_subjects,
+                                    relation_subjects)
 from situc.codegen.c.frame import framed_structs
 from situc.codegen import instance
 from situc.capability import Axis
@@ -1107,6 +1109,135 @@ def _occupies(struct: ResolvedStruct, placement: Placement) -> list[str]:
 	]
 
 
+def _messages(subjects: list[Subject], fill: int, label: str) -> list[str]:
+	"""One view per message, the first over bytes of `fill` and the rest
+	over zeroes. Every subject is fixed-size, so `at` takes no length."""
+	lines: list[str] = []
+	for index, (name, struct, extent) in enumerate(subjects):
+		byte = fill if index == 0 else 0x00
+		kind = f"::situ::{class_name(struct)}"
+		lines.append(f"\tstd::uint8_t {name}_raw[{extent}u] = {{}};")
+		if byte:
+			lines.append(f"\tfor (std::uint32_t i = 0u; i < {extent}u; i++) "
+			             f"{name}_raw[i] = 0x{byte:02X}u;")
+		lines += [
+			f"\t::situ::rt::message {name}_msg({name}_raw, {extent}u);",
+			f"\t{kind} {name}_view;",
+			f"\tif ({kind}::at({name}_msg, 0u, {name}_view) != {OK}) {{",
+			*_fail(label, f"`{name}` takes no view"),
+			"\t}",
+		]
+	return lines
+
+
+def _relations(schema: ast.Schema, resolved: ResolvedSchema) -> list[str]:
+	"""A relation's predicate, run on a pair that agrees and one that does
+	not (26.1313): two zeroed messages satisfy every equality a key can
+	state, and one of 0xff beside a zeroed one satisfies none. **Both or
+	neither** -- a predicate answering `ok` to everything passes the first
+	alone. C's pair, from the same `relation_subjects`."""
+	lines: list[str] = []
+	for name, why, subjects, key in relation_subjects(schema, resolved):
+		if why is not None:
+			lines += [f"/* relation {name}: not checked -- {why}. */", ""]
+			continue
+		args    = ", ".join(f"{label}_view" for label, _, _ in subjects)
+		call    = f"::situ::rel_{c_name(name)}({args})"
+		spelled = ", ".join(f"{left} == {right}" for left, right in key)
+		lines += [
+			f"/* {name} says {spelled}. Two zeroed messages agree on every",
+			" * one of those, so the predicate must accept the pair. */",
+			f"static void check_relation_{c_name(name)}_holds_when_the_key_"
+			"matches(void)",
+			"{",
+			*_messages(subjects, 0x00, f"relation {name}"),
+			f"\tif ({call} != {OK}) {{",
+			*_fail(f"relation {name}", "a pair agreeing on the key was refused"),
+			"\t}",
+			"}",
+			"",
+			"/* The first message filled with 0xff: every equality now compares",
+			" * a nonzero value against a zero one, so the predicate must refuse",
+			" * the pair. Without this a predicate accepting everything passes. */",
+			f"static void check_relation_{c_name(name)}_refuses_a_mismatched_"
+			"key(void)",
+			"{",
+			*_messages(subjects, 0xFF, f"relation {name}"),
+			f"\tif ({call} != ::situ::rt::err::constraint) {{",
+			*_fail(f"relation {name}", "a pair disagreeing on the key was "
+			       "not refused"),
+			"\t}",
+			"}",
+			"",
+		]
+	return lines
+
+
+def _conversations(schema: ast.Schema, resolved: ResolvedSchema) -> list[str]:
+	"""A conversation table matches a reply to its request, forgets it once
+	matched, and refuses a reply nobody asked for (26.1313). The three
+	discriminate in different directions: a table answering `ok` to
+	anything passes the first and fails the last, and one that recorded and
+	never removed passes the first and fails the second. C's three."""
+	lines: list[str] = []
+	for name, why, subjects in conversation_subjects(schema, resolved):
+		if why is not None:
+			lines += [f"/* conversation {name}: not checked -- {why}. */", ""]
+			continue
+		label = f"conversation {name}"
+		table = f"::situ::{c_name(name)}_table"
+		asked, answered = (one for one, _, _ in subjects)
+		setup = [
+			*_messages(subjects, 0x00, label),
+			f"\t{table}::slot slots[2u] = {{}};",
+			f"\t{table} table(slots, 2u);",
+			"\tstd::uint32_t id = 0u;",
+		]
+		record = [
+			f"\tif (table.record({asked}_view, 7u) != {OK}) {{",
+			*_fail(label, "a request was not recorded"),
+			"\t}",
+		]
+		take = (f"table.take({answered}_view, id)")
+		lines += [
+			f"/* {name}: a request recorded under its key, and the reply that",
+			" * answers it handed back the caller's own handle for it. */",
+			f"static void check_conv_{c_name(name)}_matches_a_reply_to_its_"
+			"request(void)",
+			"{",
+			*setup, *record,
+			f"\tif ({take} != {OK} || id != 7u) {{",
+			*_fail(label, "the reply did not find its request"),
+			"\t}",
+			"}",
+			"",
+			"/* A second copy of the same reply is not a second exchange: a",
+			" * table that recorded and never removed would fill up in service. */",
+			f"static void check_conv_{c_name(name)}_forgets_once_matched(void)",
+			"{",
+			*setup, *record,
+			f"\tif ({take} != {OK}) {{",
+			*_fail(label, "the reply did not find its request"),
+			"\t}",
+			f"\tif ({take} == {OK}) {{",
+			*_fail(label, "a second copy of the reply matched again"),
+			"\t}",
+			"}",
+			"",
+			"/* Nothing was recorded, so nothing can match. */",
+			f"static void check_conv_{c_name(name)}_refuses_a_reply_nobody_"
+			"asked_for(void)",
+			"{",
+			*setup,
+			f"\tif ({take} == {OK}) {{",
+			*_fail(label, "a reply nobody asked for was matched"),
+			"\t}",
+			"}",
+			"",
+		]
+	return lines
+
+
 def _framing(resolved: ResolvedSchema, basename: str) -> list[str]:
 	"""A reader reassembles a stream whatever the arrival boundaries are.
 
@@ -1416,6 +1547,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			take(_instance(resolved, struct, header))
 
 	take(framed)
+	related   = _relations(schema, resolved)
+	conversed = _conversations(schema, resolved)
+	take(related)
+	take(conversed)
 
 	lines = [
 		f"/* Generated by situ {__version__} from {basename}.situ"
@@ -1451,6 +1586,15 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"",
 		f'#include "{basename}.hpp"',
 		*([f'#include "{basename}_frame.hpp"'] if framed else []),
+		# Only where a check reaches them: each is its own `--layer`, and a
+		# suite including one unconditionally would need a layer the
+		# caller did not build (26.1313).
+		*([f'#include "{basename}_relate.hpp"']
+		  if any(one.startswith("static void check_relation_")
+		         for one in related) else []),
+		*([f'#include "{basename}_converse.hpp"']
+		  if any(one.startswith("static void check_conv_")
+		         for one in conversed) else []),
 		"",
 		"static int situ_failures = 0;",
 		"",

@@ -33,6 +33,8 @@ from situc.codegen import (class_run, CHECK_KINDS, PROBE_BYTES, arguments,
                            takes_arguments,
                            no_baseline_stands, required_run,
                            reserved_policy, selected_arms)
+from situc.codegen.c.checks import (Subject, conversation_subjects,
+                                    relation_subjects)
 from situc.codegen.c.frame import framed_structs
 from situc.codegen import instance, register_action
 from situc.codegen.python.emit import py_name
@@ -68,7 +70,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	# check was emitted at all.
 	framing = _framing_checks(basename, resolved)
 	framed  = any(line.lstrip().startswith("def test_") for line in framing)
-	lines   = _preamble(basename, len(checked), framed)
+	related   = _relation_checks(basename, schema, resolved)
+	conversed = _conversation_checks(basename, schema, resolved)
+	lines   = _preamble(basename, len(checked), framed,
+	                    _tests_in(related), _tests_in(conversed))
 
 	registers = [one for struct in resolved.structs.values()
 	             for one in _register_checks(basename, struct, enums)]
@@ -130,6 +135,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	# Per SCHEMA rather than per struct, and after them: a reader is a
 	# stream over one struct, and `framed_structs` answers for the schema.
 	lines.extend(framing)
+	lines.extend(related)
+	lines.extend(conversed)
 
 	lines.extend([
 		"",
@@ -533,16 +540,115 @@ def _has_a_minimum(struct: ResolvedStruct) -> bool:
 #: derived from `DONE` now, and `test_the_preamble_counts_its_own_kinds`
 #: holds the two together.
 _COUNT_WORD = ("no", "One", "Two", "Three", "Four", "Five",
-               "Six", "Seven", "Eight", "Nine", "Ten")
+               "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve")
 
 #: The kinds this backend emits: the first `DONE` of `C_KINDS`. One number,
 #: so adding a kind moves the sentence, the emitted list and the declined
 #: list together.
-DONE = 10
+DONE = 12
 
 
-def _preamble(basename: str, structs: int,
-		framed: bool) -> list[str]:
+def _tests_in(lines: list[str]) -> bool:
+	return any(line.lstrip().startswith("def test_") for line in lines)
+
+
+def _messages(basename: str, subjects: list[Subject], fill: int) -> list[str]:
+	"""One view per message, the first over bytes of `fill` and the rest
+	over zeroes. Every subject is fixed-size, so `at` takes no length."""
+	lines: list[str] = []
+	for index, (name, struct, extent) in enumerate(subjects):
+		byte = fill if index == 0 else 0x00
+		raw  = f"bytearray([0x{byte:02X}] * {extent})" if byte \
+			else f"bytearray({extent})"
+		lines.append(f"\t\t{name} = {basename}.{py_name(struct.name)}.at("
+		             f"situ_runtime.Message({raw}), 0)")
+	return lines
+
+
+def _relation_checks(basename: str, schema: ast.Schema,
+		resolved: ResolvedSchema) -> list[str]:
+	"""A relation's predicate, run on a pair that agrees and one that does
+	not (26.1313): two zeroed messages satisfy every equality a key can
+	state, and one of 0xff beside a zeroed one satisfies none. Both or
+	neither -- a predicate accepting everything passes the first alone.
+	C's pair, from the same `relation_subjects`."""
+	lines: list[str] = []
+	for name, why, subjects, key in relation_subjects(schema, resolved):
+		if why is not None:
+			lines += [f"\t# Not checked: relation `{name}`, which {why}.", ""]
+			continue
+		call    = (f"{basename}_relate.rel_{py_name(name)}("
+		           + ", ".join(label for label, _, _ in subjects) + ")")
+		spelled = ", ".join(f"{left} == {right}" for left, right in key)
+		lines += [
+			f"\tdef test_relation_{py_name(name)}_holds_when_the_key_matches(",
+			"\t\t\tself) -> None:",
+			f'\t\t"""`{name}` says {spelled}; two zeroed messages agree on',
+			"",
+			'\t\tevery one, so the predicate must accept the pair."""',
+			*_messages(basename, subjects, 0x00),
+			f"\t\t{call}",
+			"",
+			f"\tdef test_relation_{py_name(name)}_refuses_a_mismatched_key(",
+			"\t\t\tself) -> None:",
+			'\t\t"""The first message filled with 0xff: every equality now',
+			"",
+			"\t\tcompares a nonzero value against a zero one, so the predicate",
+			'\t\tmust refuse the pair."""',
+			*_messages(basename, subjects, 0xFF),
+			"\t\twith self.assertRaises(situ_runtime.ConstraintError):",
+			f"\t\t\t{call}",
+			"",
+		]
+	return lines
+
+
+def _conversation_checks(basename: str, schema: ast.Schema,
+		resolved: ResolvedSchema) -> list[str]:
+	"""A conversation table matches a reply to its request, forgets it once
+	matched, and refuses a reply nobody asked for (26.1313) -- C's three,
+	which discriminate in different directions."""
+	lines: list[str] = []
+	for name, why, subjects in conversation_subjects(schema, resolved):
+		if why is not None:
+			lines += [f"\t# Not checked: conversation `{name}`, which {why}.",
+			          ""]
+			continue
+		asked, answered = (label for label, _, _ in subjects)
+		table = f"{basename}_converse.{py_name(name)}_table(2)"
+		setup = [*_messages(basename, subjects, 0x00), f"\t\ttable = {table}"]
+		test  = f"\tdef test_conv_{py_name(name)}"
+		lines += [
+			f"{test}_matches_a_reply_to_its_request(self) -> None:",
+			'\t\t"""A request recorded under its key, and the reply that',
+			"",
+			'\t\tanswers it handed back the caller\'s own handle."""',
+			*setup,
+			f"\t\ttable.record({asked}, 7)",
+			f"\t\tself.assertEqual(table.take({answered}), 7)",
+			"",
+			f"{test}_forgets_once_matched(self) -> None:",
+			'\t\t"""A second copy of the same reply is not a second',
+			"",
+			'\t\texchange: a table that never removed would fill up."""',
+			*setup,
+			f"\t\ttable.record({asked}, 7)",
+			f"\t\ttable.take({answered})",
+			"\t\twith self.assertRaises(situ_runtime.ConstraintError):",
+			f"\t\t\ttable.take({answered})",
+			"",
+			f"{test}_refuses_a_reply_nobody_asked_for(self) -> None:",
+			'\t\t"""Nothing was recorded, so nothing can match."""',
+			*setup,
+			"\t\twith self.assertRaises(situ_runtime.ConstraintError):",
+			f"\t\t\ttable.take({answered})",
+			"",
+		]
+	return lines
+
+
+def _preamble(basename: str, structs: int, framed: bool,
+		related: bool = False, conversed: bool = False) -> list[str]:
 	return [
 		f'"""Generated by situc {__version__} from {basename}.situ'
 		f' -- do not edit.',
@@ -615,6 +721,14 @@ def _preamble(basename: str, structs: int,
 		"    trigger leaves the others as the word holds them (26.1276).",
 		"    Over words, since Python drives no bus: the word a caller",
 		"    hands an action is the one it carries.",
+		"  - a relation's predicate accepts two zeroed messages, which",
+		"    agree on every equality its key states, and refuses a pair",
+		"    whose first is all 0xff. Both or neither: a predicate",
+		"    accepting everything passes the first alone (26.1313).",
+		"  - a conversation table matches a reply to the request it",
+		"    answers, forgets it once matched, and refuses a reply nobody",
+		"    asked for -- three checks that fail in different directions",
+		"    (26.1313).",
 		"",
 		# **The zero case reads differently, and it is the one that now
 		# applies.** "The no `--target c` also emits" is what a count word
@@ -653,6 +767,9 @@ def _preamble(basename: str, structs: int,
 		# the caller may not have asked for. `--target c` appends the
 		# header to its include list the same way and for the same reason.
 		*([f"import {basename}_frame"] if framed else []),
+		# The same rule for the two layers above it (26.1313).
+		*([f"import {basename}_relate"] if related else []),
+		*([f"import {basename}_converse"] if conversed else []),
 		"",
 		"",
 		"class Checks(unittest.TestCase):",
