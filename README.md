@@ -2567,6 +2567,10 @@ so in its first paragraph: a vector that agrees only with its own compiler has
 demonstrated nothing and is not counted as though it had. Vectors from
 outside have disagreed with a schema on arrival, which is what they are for.
 
-## Copyright
+## Licence
+
+GPL-3.0-or-later -- see LICENSE. Code situ generates, and the runtime
+under `runtime/` it needs, may be used under any terms -- see
+LICENSE-EXCEPTION.
 
 Copyright (C) 2026 Nabeel Sowan <nabeel@vibes.se>

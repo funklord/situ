@@ -4,15 +4,16 @@ cff-version: 1.2.0
 message: "If you use situ, please cite it as below."
 title: "situ"
 abstract: >-
-  A schema compiler for byte-exact data layouts: one description of a
-  binary format -- wire protocols, packet formats, on-disk records,
-  memory-mapped registers -- from which situ generates reading and
-  writing code in C, C++, Rust and Python, and works out what that code
-  can and cannot safely do with each field.
+  A protocol and format specification tool: one description of
+  structured data of any kind -- binary, text and memory-mapped
+  registers -- from which situ generates the code that reads and
+  writes it, and works out what that code can and cannot safely do
+  with each field.
 type: software
 authors:
   - given-names: Nabeel
     family-names: Sowan
+license: GPL-3.0-or-later
 repository-code: "https://github.com/funklord/situ"
 version: "1.0"
 date-released: "2026-12-07"

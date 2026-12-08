@@ -218,22 +218,31 @@ def test_the_manual_page_names_every_subcommand() -> None:
 COPYRIGHT_FILES = (PACKAGING / "copyright", ROOT / "debian" / "copyright")
 
 
-def test_the_copyright_file_does_not_invent_a_licence() -> None:
-	"""There is no LICENSE in this tree, and the packaging says so rather than
-	picking one. Delete this test when a licence is added -- and the stanza
-	with it.
+def test_the_copyright_files_carry_the_licence() -> None:
+	"""The licence the holder chose on 2026-12-08: GPL-3.0-or-later, with an
+	exception for generated code and `runtime/`. LICENSE is the GPL's text
+	and LICENSE-EXCEPTION the exception; both copyright files state the
+	same, and the walker stays outside the exception.
 
 	Both copies are read. The one that ships is `debian/copyright`, and it was
-	the unguarded one.
+	once the unguarded one.
 	"""
-	assert not (ROOT / "LICENSE").exists(), \
-		"a LICENSE exists now; both copyright files must carry it"
+	licence = (ROOT / "LICENSE").read_text(encoding="ascii")
+	assert "GNU GENERAL PUBLIC LICENSE" in licence
+	assert "Version 3, 29 June 2007" in licence
+
+	exception = (ROOT / "LICENSE-EXCEPTION").read_text(encoding="ascii")
+	assert "runtime/" in exception and "walker/" in exception
 
 	for path in COPYRIGHT_FILES:
 		text = path.read_text(encoding="ascii")
-		assert "License: UNDECIDED" in text, (
-			f"{path.relative_to(ROOT)} no longer says the licence is "
-			f"undecided")
+		where = path.relative_to(ROOT)
+		assert "UNDECIDED" not in text, f"{where} still says undecided"
+		assert "Files: *\nCopyright: 2026 Nabeel Sowan <nabeel@vibes.se>\n" \
+			"License: GPL-3+\n" in text, f"{where} does not state GPL-3+"
+		assert "Files: runtime/*" in text and \
+			"License: GPL-3+ with situ exception" in text, \
+			f"{where} does not state the runtime's exception"
 
 
 def test_the_two_copyright_files_agree() -> None:

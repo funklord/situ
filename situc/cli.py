@@ -68,12 +68,8 @@ DRIVERS = tuple(DRIVER_BACKENDS)
 #: surfaces situ has of the three `harmonization.md` asks for; there is no
 #: About window.
 #:
-#: Attribution, not a licence grant. Authorship vests automatically, so
-#: naming the holder states a fact and permits nothing. situ has no licence
-#: by the holder's decision and `packaging/copyright` records that
-#: deliberately rather than by omission, so a reader who reads this as an
-#: invitation to add a `License:` beside it would be undoing that decision
-#: rather than completing it.
+#: Attribution, not a licence grant: naming the holder states a fact. The
+#: licence is in LICENSE and LICENSE-EXCEPTION, and is the holder's alone.
 COPYRIGHT = "Copyright (C) 2026 Nabeel Sowan <nabeel@vibes.se>"
 
 
@@ -141,12 +137,8 @@ def build_parser() -> argparse.ArgumentParser:
 	# A packaged tool that cannot say which version it is cannot be evaluated,
 	# and the number comes from the package rather than from a second copy
 	# here: `situc/__init__.py` is what the Debian packaging reads too.
-	# The copyright line is attribution and not a licence grant. Authorship
-	# vests automatically, so naming the holder states a fact and permits
-	# nothing; situ has no licence by the holder's decision, and
-	# `packaging/copyright` records that deliberately rather than by
-	# omission. A reader who takes this line as an invitation to add a
-	# `License:` beside it would be undoing that decision, not completing it.
+	# The copyright line is attribution, not the licence, which is in
+	# LICENSE and LICENSE-EXCEPTION.
 	parser.add_argument("--version", action=_Version, nargs=0, default=None,
 	                    help="print the version and exit")
 

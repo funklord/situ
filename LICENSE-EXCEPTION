@@ -1,0 +1,30 @@
+situ generated-code and runtime exception
+
+Copyright (C) 2026 Nabeel Sowan
+
+This exception is an additional permission under section 7 of the GNU
+General Public License, version 3 ("GPLv3"). It applies to situ, which is
+licensed under the GPLv3 or (at your option) any later version.
+
+As a special exception, you may use, copy, modify and distribute, under
+terms of your choice, a work that contains all or part of:
+
+  (a) any output situ generates from a schema, such as source code,
+      tables, layout diagrams, dissectors, test vectors and packed
+      images, including the parts of situ copied into that output in
+      the course of generating it; and
+
+  (b) the files under runtime/ in situ's source tree, which generated
+      code includes or links against,
+
+so long as that work is not itself a schema compiler or code generator
+that uses those files or that output as part of the code it generates.
+
+This exception does not cover any other part of situ. In particular the
+compiler, the editors, and the walker under walker/ (including
+libsitu-walk and situ_walk.h) remain under the GPLv3 alone.
+
+If you modify situ, you may extend this exception to your version, but
+you are not obliged to. If you do not wish to, delete this exception
+statement from your version; the generated output and runtime files of
+your version are then licensed under the GPL without it.

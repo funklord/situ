@@ -2307,10 +2307,8 @@ def test_the_version_names_the_copyright_holder(
 	whitespace, so `situc 1.0\nCopyright ...` printed as one line with a
 	space. It looked close enough to pass a glance.
 
-	Attribution rather than licensing. Naming the holder grants nothing, and
-	situ has no licence by decision -- `packaging/copyright` records that,
-	and this test exists to keep the *name* present, not to acquire a
-	`License:` line beside it.
+	Attribution rather than licensing: this test keeps the *name* present.
+	The licence is in LICENSE and LICENSE-EXCEPTION.
 	"""
 	with pytest.raises(SystemExit) as exit_:
 		main(["--version"])

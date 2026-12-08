@@ -6768,16 +6768,20 @@ identity nobody agreed to. Nothing on the command line overrides it: the
 `DEB_MAINTAINER` this section once told a build to pass belonged to the
 `dpkg-deb` build, was read by nothing after `d9438023`, and is gone. A
 package built for anyone else to install needs those two lines changed by
-the copyright holder -- and the licence paragraph below read first, because
-until that is settled the packages are not distributable whatever the
-control file says.
+the copyright holder.
 
-**There is no licence in this tree**, and `packaging/copyright` says so rather
-than choosing one: no `LICENSE` file, no licence field in `pyproject.toml`, and
-the default in that situation is that no rights are granted. The packages are
-therefore built for local evaluation and are not distributable as they stand.
-That is a decision for whoever owns the project, and the packaging records the
-gap instead of papering over it.
+**The licence is GPL-3.0-or-later, with an exception for generated code and
+the runtime** (the copyright holder, 2026-12-08). `LICENSE` is the GPL's text
+and `LICENSE-EXCEPTION` the exception: what situ generates from a schema, and
+the files under `runtime/` that generated code needs, may be used under any
+terms, as Bison's output may. The compiler, the editors and the walker
+(`walker/`, `libsitu-walk`) are GPL alone -- the walker deliberately, since a
+program reading formats it learns at run time is a product of its own. The
+holder intends situ to be dual-licensable, so a contribution from anyone else
+needs the holder's right to relicense it before it is merged.
+`packaging/copyright` and `debian/copyright` state the same. `pyproject.toml`
+carries no licence field because it has no `[project]` table: situc is not a
+Python package.
 
 ## 25. Conventions
 
