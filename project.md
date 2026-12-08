@@ -10241,6 +10241,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1366 `import-ksy` spells Kaitai's `?:` as arithmetic in a value
+
+situ has no conditional operator; a comparison is 0 or 1 in a `let`, so
+`c ? x : y` is `c * (x) + (1 - c) * (y)` where `c` is a comparison and
+`(c != 0) * (x) + (c == 0) * (y)` where it is a number. Both branches are
+computed, which situ's total arithmetic makes safe. A sign test (`x < 0`)
+stays a loss: a `let` compares modulo 2^64, the open question in 0a. Over
+the gallery the losses fall 2103 to 2091, 192 of 194 still build, and the
+eight imports holding one compile in C, C++ and Rust.
+
+Only in a `let`, because of a fault found on the way and open:
+**a comparison used as a number outside a `let` does not compile in Rust
+or under C's warnings.** `u8 d[(a > 3) * b]` is accepted by situ and by
+C, C++ and Python, and Rust renders a size, a bound, an argument and a
+discriminant from the expression's text, where `a > 3` stays a `bool` and
+`bool * i64` is refused; C re-prints such an expression with C's minimal
+parentheses, and `-Wparentheses` refuses `x + 196608 | y`. A `let` is
+spelled from its tree and compiles. So the importer refuses a spelled
+conditional in a size or a bound and any non-`let` reader of a `let`
+holding one, each a reported loss. The remedy is the text renderers
+casting a comparison (`(a > 3) as i64`) and keeping the schema's
+parentheses; it is not made here.
+
 ### 26.1365 Six readers agree on mach-o's recursion through `at`
 
 Mach-o's code signature is a blob whose arm holds requirements, a run of

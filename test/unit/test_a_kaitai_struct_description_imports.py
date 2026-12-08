@@ -15,6 +15,7 @@ read as PyYAML reads it, and the schemas compile or say why not.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -689,4 +690,40 @@ def test_members_under_one_condition_are_grouped(tmp_path: Path) -> None:
 	vectors.write_text(SEGMENTS_VECTOR, encoding="ascii")
 	checked = _situc("verify", str(source), str(vectors))
 	assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+#: `?:` in a value, on a comparison and on a number, and in a size.
+TERNARY = """meta: {id: ternary, endian: le}
+seq:
+  - {id: a, type: u1}
+  - {id: b, type: u1}
+  - {id: rest, size: 'a > 3 ? b : 0'}
+instances:
+  big: {value: 'a > 3 ? b : 7'}
+  flag: {value: 'a & 4 ? 2 : 3'}
+"""
+
+
+def test_a_conditional_value_is_arithmetic(tmp_path: Path) -> None:
+	"""A value's `c ? x : y` is `c * x + (1 - c) * y` where `c` is a
+	comparison, and kept out of a size, which Rust renders from its text
+	where a comparison is no number (26.1366)."""
+	schema, lossy = translate(TERNARY, "ternary.ksy")
+	assert any("rest" in one and "`?:`" in one for one in lossy), lossy
+	assert " big = (a > 3) * (b) + (1 - (a > 3)) * (7);" in schema, schema
+	assert " flag = ((a & 4) != 0) * (2)" in schema, schema
+	source = tmp_path / "ternary.situ"
+	source.write_text(schema, encoding="utf-8")
+	built = _situc("build", str(source), "--target", "python", "--out",
+	               str(tmp_path))
+	assert built.returncode == 0, built.stderr
+	shutil.copy(ROOT / "runtime" / "python" / "situ_runtime.py", tmp_path)
+	probe = ("import ternary\n"
+	         "for data in (b'\\x05\\x09', b'\\x02\\x09'):\n"
+	         "    v = ternary.ternary.at(ternary.Message(bytearray(data)))\n"
+	         "    print(v.big, v.flag)\n")
+	done = subprocess.run([sys.executable, "-c", probe], capture_output=True,
+	                      text=True, cwd=tmp_path)
+	assert done.returncode == 0, done.stderr[-1500:]
+	assert done.stdout.split() == ["9", "2", "7", "3"], done.stdout
 

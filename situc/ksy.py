@@ -621,7 +621,29 @@ class _Expr:
 				continue
 			left = f"({left} {op} {right})"
 		if level == 0 and self._peek() == "?":
-			raise _Loss("a conditional expression (`?:`)")
+			# `c ? a : b` as arithmetic, situ having no conditional: a
+			# comparison is 0 or 1 in a size and in a `let`, so the taken
+			# branch is the one multiplied by one (26.1366). Both are
+			# computed, which situ's total arithmetic makes safe -- a
+			# division by zero is 0 -- and right-associative, as Kaitai's.
+			self._take()
+			yes = self._binary(0)
+			if self._take()[1] != ":":
+				raise _Loss("a conditional expression without its `:`")
+			no = self._binary(0)
+			held = _unwrapped(left)
+			if re.search(r"(?<![<>=!])[<>]=?\s*0\b|\b0\s*[<>]", held):
+				# A sign test: a `let` compares modulo 2^64, so `x < 0` is
+				# never true -- the open question in 0a, not the
+				# importer's to answer.
+				raise _Loss("a conditional expression (`?:`) on a sign test")
+			if re.search(r"==|!=|<|>|&&|\|\|", held):
+				# Already 0 or 1: compared again, Rust read the two
+				# comparisons as one chain and C asked for parentheses.
+				return (f"(({held}) * ({_unwrapped(yes)})"
+				        f" + (1 - ({held})) * ({_unwrapped(no)}))")
+			return (f"((({held}) != 0) * ({_unwrapped(yes)})"
+			        f" + (({held}) == 0) * ({_unwrapped(no)}))")
 		return left
 
 	def _unary(self) -> str:
@@ -821,12 +843,15 @@ class _Scope:
 	"""What an expression inside one struct may name."""
 
 	def __init__(self, importer: "_Importer", kind: _Type,
-	             numbers: bool = False) -> None:
+	             numbers: bool = False, in_let: bool = False) -> None:
 		self.importer = importer
 		self.kind = kind
 		#: An enum's label as its number, for a parameter compared with
 		#: one: situ's parameters are scalars, not enums.
 		self.numbers = numbers
+		#: Whether this is a `let`'s value, the one place a spelled
+		#: conditional may be read (26.1366).
+		self.in_let = in_let
 
 	def head(self, raw: str) -> str:
 		"""The first name of a path: a member of this struct read before
@@ -849,6 +874,13 @@ class _Scope:
 		name = self.importer.spell(self.kind, raw)
 		if name not in state.fields:
 			raise _Loss(f"`{raw}` is not read before here")
+		if name in state.conditional and not self.in_let:
+			# A size, a bound, an argument or a discriminant is rendered
+			# from its text, where a comparison is no number in Rust and
+			# loses its parentheses in C: renderware's `version`, handed
+			# as an argument, compiled in neither.
+			raise _Loss(f"`{raw}` is a conditional value (`?:`), which "
+			            "only a `let` reads here")
 		return name
 
 	def type_of(self, raw: str) -> "_Type | None":
@@ -963,6 +995,9 @@ class _State:
 	straddle: bool = False
 	#: Structs a member needs written beside this one.
 	extra: list[str] = field(default_factory=list)
+	#: `let`s holding a spelled conditional, which Rust cannot render in a
+	#: size that reads them (26.1366).
+	conditional: set[str] = field(default_factory=set)
 	#: Members placed by `at`, outside the frame a `let` reads.
 	located: set[str] = field(default_factory=set)
 	#: Whether a marker chooses this struct's byte order.
@@ -1495,6 +1530,12 @@ class _Importer:
 		must know it cannot be, so a difference is held at zero -- which
 		accepts a message Kaitai refuses, and is said."""
 		size = _Expr(text, _Scope(self, scope)).text()
+		read = set(re.findall(r"[a-z_][a-z0-9_]*", size))
+		if _SPELLED_CONDITIONAL.search(size) or read & self.state.conditional:
+			# A spelled conditional is a `let`'s: Rust renders a size from
+			# its text, where a comparison stays a `bool` and the product
+			# does not compile (26.1366).
+			raise _Loss("a conditional expression (`?:`) in a size")
 		if self._may_be_negative(size, scope):
 			self.state.notes.append(f"the size `{text}` may be negative; "
 			                        "held at zero, where Kaitai refuses it")
@@ -1529,6 +1570,11 @@ class _Importer:
 		out = []
 		for key, value in valid.items():
 			text = _Expr(value, _Scope(self, scope)).text()
+			if _SPELLED_CONDITIONAL.search(text):
+				# A bound is arithmetic over values, and a comparison is
+				# not one: the spelled conditional is a size's and a
+				# `let`'s, not a bound's (dfu's version, 26.1366).
+				raise _Loss("a conditional expression (`?:`) in a bound")
 			if key == "eq":
 				out.append(f"must_eq = {text}")
 			elif key in ("min", "max"):
@@ -2031,7 +2077,7 @@ class _Importer:
 		"""A value instance as a `let`, written ahead of what needs it."""
 		attr = self.state.pending.pop(raw)
 		try:
-			value = _Expr(attr["value"], _Scope(self, kind)).text()
+			value = _Expr(attr["value"], _Scope(self, kind, in_let=True)).text()
 			# A `let` reads its own struct's integer fields read before it,
 			# constants and literals, through arithmetic and comparisons;
 			# not a path into a member, a call, or `&&`, `||` and `!`.
@@ -2061,6 +2107,8 @@ class _Importer:
 		self.state.ahead.append(
 			f"let {'i64' if signed else 'u64'} {name} = {value};")
 		self.state.fields.add(name)
+		if _SPELLED_CONDITIONAL.search(value):
+			self.state.conditional.add(name)
 
 	def _remember(self, attr: dict[str, Any], body: list[str], kind: _Type,
 	              raw: str, name: str) -> None:
@@ -2490,6 +2538,10 @@ def _imported(spec: dict[str, Any], resolve: Resolver | None, base: Any,
 		types = spec.setdefault("types", {})
 		types.setdefault(key, imported)
 
+
+#: A conditional `_Expr` spelled as arithmetic (26.1366): a size and a bound
+#: are rendered from their text, where a comparison is no number in Rust.
+_SPELLED_CONDITIONAL = re.compile(r"[!=]= 0\) \* \(|\) \* \(.*\+ \(1 - \(")
 
 #: The keys of a Kaitai member whose value is an expression.
 _EXPRESSION_KEYS = ("size", "if", "repeat-expr", "repeat-until", "pos",
