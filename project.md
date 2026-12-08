@@ -10225,6 +10225,25 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1317 `size` of another struct sizes a member, in all six readers
+
+`u8 ext[h.len - size(hdr)]` -- a header stating a length that counts
+itself, Kaitai Struct's `hdr._sizeof`, in a dozen formats of its gallery
+-- solved, and then: C raised `UnknownName` out of `situc build`; C++,
+Rust and Python left `ext` with no accessor ("cannot resolve yet"); and
+the packer recorded it unencodable, so both walkers could say nothing.
+`traverse.size_term` answered `size` of a member and of the struct
+itself, and nothing else. A struct of one size is now that constant in
+the backends (`size_term`) and in the image (`Program.struct_sizes`),
+read as the solver reads `size(X)`: a struct's name first, a member of
+that name second. All six agree on `x.n + size(x)` where `x` names both
+a two-byte struct and a member of another type, and on the cases in
+`test_size_of_another_struct_sizes_a_member.py`, both of whose tests
+fail with the change stashed. A struct of no one size never reaches the
+backends: the solver refuses it. Generated C and Python and every
+packed image are byte-identical over the corpus, which names no such
+size.
+
 ### 26.1316 A slice's bit may name a constant
 
 openmlx4's slot is the address bit `log2chunk` names, and that is the

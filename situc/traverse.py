@@ -3085,6 +3085,17 @@ def size_term(resolved: ResolvedSchema, struct: ResolvedStruct, path: str,
 		if any(part is None for part in parts):
 			return None
 		return " + ".join([str(constant), *(f"({part})" for part in parts)])
+	# Another struct, as the solver reads `size(X)` (`layout.lookup` takes
+	# the head as a struct's name first): its one size, a constant. C raised
+	# on it, uncaught, and the other three left the member that named it
+	# without an accessor -- `u8 ext[h.len - size(hdr)]`, a header that
+	# counts itself, which a dozen formats in Kaitai Struct's gallery state
+	# (26.1317). A struct with no one size never gets here: the solver
+	# refuses it first.
+	other = resolved.structs.get(path)
+	if other is not None and other.layout.is_fixed_size \
+			and other.layout.is_byte_sized:
+		return str(other.layout.size_bytes)
 	found = resolved.find(f"{struct.name}.{path.removeprefix(struct.name + '.')}")
 	return None if found is None else size(struct, found.placement)
 

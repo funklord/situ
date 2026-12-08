@@ -477,6 +477,8 @@ class Program:
 		self.lets: dict[str, int] = {}
 		#: A lifted rule's name -> its row in `image_run_rule`.
 		self.rules: dict[str, int] = {}
+		#: Each struct with one size, which `size(name)` is (26.1317).
+		self.struct_sizes: dict[str, int] = {}
 
 	def character(self, expr: "ast.CharLiteral") -> int:
 		"""A character literal, as the number the parser resolved it to.
@@ -690,6 +692,12 @@ class Program:
 			if len(expr.args) != 1:
 				raise PackError(f"`{expr.name}` takes one path")
 			path  = _path_of(expr.args[0])
+			if expr.name == "size" and path in self.struct_sizes:
+				# A struct's size, read as the solver and
+				# `traverse.size_term` read `size(X)` -- a struct's name
+				# first, a member of that name second: a constant (26.1317).
+				self.emit(Op.PUSH, self.struct_sizes[path], "<q")
+				return
 			found = resolve_path(path) if path else None
 			if found is None or len(found) == 3:
 				# `size(end.x)` through a dynamic step has no operand form.
@@ -1639,6 +1647,10 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 
 	# -- the bytecode, first, because a placement record points into it --
 	program = Program()
+	program.struct_sizes = {
+		name: struct.layout.size_bytes
+		for name, struct in resolved.structs.items()
+		if struct.layout.is_fixed_size and struct.layout.is_byte_sized}
 	code_at: dict[str, int] = {}
 	for owner, placement in rows:
 		field = members.get(placement.path)
