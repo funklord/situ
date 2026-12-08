@@ -4714,10 +4714,13 @@ def _leave_the_tail(layout: StructLayout, state: Walk,
 	run    = layout.placements[at]
 	parent = run.path.rpartition(".")[0]
 	# Beside the run: the interior of a nested member is counted by that
-	# member, and the rows under the run are the run's.
+	# member, and the rows under the run are the run's -- `body.x` and
+	# `body[]`, and not `body_crc32`, which a bare prefix also matched: a
+	# trailer named after the run dropped out of the tail, and gzip's body
+	# took its CRC's four bytes (26.1322).
 	after  = [held for held in layout.placements[at + 1:]
 	          if f"{parent}.".startswith(f"{held.path.rpartition('.')[0]}.")
-	          and not held.path.startswith(run.path)]
+	          and not held.path.startswith((f"{run.path}.", f"{run.path}["))]
 	if not after:
 		return
 	movable = [held for held in after if not held.is_fixed_size

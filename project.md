@@ -10229,6 +10229,25 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1322 A member named after a `[remaining]` run keeps its bytes
+
+A run to its frame's end leaves the fixed members after it their bytes
+(26.669), and `_leave_the_tail` found those by path, skipping the run's
+own rows with a bare prefix: `g.body_crc32` starts with `g.body`, so a
+trailer named after the run dropped out of the tail, and the run took
+its bytes -- in all four backends and both walkers, which share the
+layout, so no differential could see it. Kaitai's `gzip.ksy` names its
+trailer `body_crc32`; a real gzip file's body came out four bytes long
+and its CRC and length were read from the wrong place. The rows under a
+run are `body.x` and `body[]`, and both are spelled out now. The test
+holds `body_crc32` and `bodyx` in all six readers and fails with the
+change stashed; generated C and Python and every packed image are
+byte-identical over the corpus, which had no such name.
+
+Looked for the shape elsewhere: every other `startswith` on a path in
+`situc` ends its prefix in `.`; the one on a C identifier, `fuzz.py`'s
+`_declares_any`, takes a false yes on purpose and says so.
+
 ### 26.1321 `import-ksy` hands down what Kaitai reads up the tree
 
 Kaitai reads up the tree -- `_parent.path`, `_root.path` -- and types
