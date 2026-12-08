@@ -10241,6 +10241,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1351 `[endian]` on a float states its byte order
+
+The check that `[endian]` sits on a scalar of more than one byte read
+widths off `u` and `i` names only, so `f64 min [endian = big]` was refused
+as if a float had no byte order. Kaitai's `f8be` in a little-endian file
+is exactly that -- shapefile's bounding box, pickle's BINFLOAT -- and both
+imports failed to compile. Widths are read off `f` names too. The same
+reading let `[bit_order]` through on a float, which nothing reads; it is
+refused as on any whole-byte scalar, and so are the two other checks
+that ask a declared width (a check field's, a nonce's) now able to see a
+float's.
+
 ### 26.1350 A float is its IEEE 754 value in all four languages
 
 Status:  settled 2026-12-08

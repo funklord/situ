@@ -3951,7 +3951,10 @@ def _declared_bits(member: ast.Member) -> int | None:
 	name = getattr(ref, "name", None)
 	if name == "bit":
 		return 1
-	if isinstance(name, str) and len(name) > 1 and name[0] in "ui" \
+	# `f` too: a float is a scalar of its width, and `[endian]` on one was
+	# refused as if it had no byte order -- Kaitai's `f8be` in a
+	# little-endian file, shapefile's bounding box (26.1351).
+	if isinstance(name, str) and len(name) > 1 and name[0] in "uif" \
 			and name[1:].isdigit():
 		return int(name[1:])
 	return None
