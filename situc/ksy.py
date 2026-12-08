@@ -900,6 +900,11 @@ class _Scope:
 		if self.numbers:
 			return str(self.importer.enum_number(path, self.kind))
 		enum = self.importer.resolve_enum(path[:-1], self.kind)
+		if not enum.widths:
+			# No member is of this enum, so it is not declared: its label
+			# is its number -- android_super hands `table_kind::extents`
+			# to a parameter Kaitai types by an enum (26.1353).
+			return str(self.importer.enum_number(path, self.kind))
 		return f"{enum.name}.{enum.label(path[-1])}"
 
 
@@ -2087,6 +2092,17 @@ class _Importer:
 			if cut_at is not None and origin == "seq":
 				state.dropped.add(raw)
 				unread += 1
+				continue
+			if origin == "seq" and attr.get("size") == 0 \
+					and "type" not in attr and "repeat" not in attr:
+				# Zero bytes, which situ refuses as a run: Kaitai's idiom for
+				# a check with nowhere to stand -- java_class's version
+				# guard, `size: 0` and a `valid` (26.1353). It moves no
+				# byte, so it goes, and its check with it.
+				state.dropped.add(raw)
+				if "valid" in attr or "if" in attr:
+					self.lossy.append(f"{where}.{raw}: a zero-byte member's "
+					                  "check; left out")
 				continue
 			try:
 				if origin == "let":

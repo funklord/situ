@@ -10241,6 +10241,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1353 `import-ksy` spells an undeclared enum's label as its number
+
+An enum is declared once per width a member reads it at, so one that only
+a parameter uses -- android_super's `table_kind`, handed as
+`table_descriptor(table_kind::partitions)` -- was never declared and its
+label named nothing: "not in scope". Such a label is its number. And
+Kaitai's `size: 0` with a `valid` -- java_class's version guard, nix_nar's
+-- became `u8 x[0]`, which situ refuses as a run; it moves no byte, so it
+goes, its check reported lost. With 26.1351 and 26.1354, 192 of the
+gallery's 194 imports build in C (was 186): shapefile_index,
+python_pickle, android_super, java_class, nix_nar and compressed_resource
+join. ubifs and gguf meet the deliberate refusal of a bound over a `u64`
+(`invariant.py`: the check widens to signed 64-bit), which is the parked
+let-signedness question's territory rather than an importer fault --
+`import-ksy`'s own check builds Python, which is why it passes them.
+
 ### 26.1354 A builtin over a pinned field is the constant its interval says
 
 Section 7: an expression whose interval is a single point is a

@@ -591,3 +591,44 @@ def test_a_run_placed_by_pos_is_a_placed_struct(tmp_path: Path) -> None:
 	               str(tmp_path))
 	assert built.returncode == 0, built.stderr
 
+
+#: A parameter Kaitai types by an enum no member uses, handed a label, and
+#: a zero-byte member holding a check -- android_super and java_class.
+UNUSED_ENUM = """meta: {id: unused_enum, endian: le}
+seq:
+  - {id: major, type: u2}
+  - {id: first, type: table(kind::second)}
+  - {id: guard, type: guard(major)}
+types:
+  table:
+    params:
+      - {id: which, type: u1, enum: kind}
+    seq:
+      - {id: n, type: u1}
+  guard:
+    params:
+      - {id: major, type: u2}
+    seq:
+      - size: 0
+        valid:
+          expr: major >= 45
+enums:
+  kind:
+    0: first
+    1: second
+"""
+
+
+def test_an_unused_enum_label_and_a_zero_byte_check(tmp_path: Path) -> None:
+	"""A label of an enum nothing declares is its number, and a zero-byte
+	member goes with its check reported (26.1353)."""
+	schema, lossy = translate(UNUSED_ENUM, "unused_enum.ksy")
+	assert "table(which = 1) first;" in schema, schema
+	assert "[0]" not in schema, schema
+	assert any("zero-byte" in one for one in lossy), lossy
+	source = tmp_path / "unused_enum.situ"
+	source.write_text(schema, encoding="utf-8")
+	built = _situc("build", str(source), "--target", "python", "--out",
+	               str(tmp_path))
+	assert built.returncode == 0, built.stderr
+
