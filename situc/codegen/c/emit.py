@@ -10927,9 +10927,25 @@ class Emitter:
 		by half for a construct few schemas use. Section 9.8.
 		"""
 		local  = c_name(self._local(struct, placement))
-		offset = self._over_fields(struct, placement.located or "", "view")
+		offset, length = self._located_texts(struct, placement)
 		wide   = self._over_fields(struct, placement.located or "", "view",
 		                           bounded = True)
+		if length is None:
+			return [
+				f"/* No accessor for `{placement.name}`: it is placed by"
+				f" `{placement.located}`,",
+				" * and how long it is is not something this can work out. */",
+			]
+		return self._located_accessor_body(struct, placement, local, offset,
+		                                   wide, length)
+
+	def _located_texts(self, struct: ResolvedStruct, placement: Placement
+	                   ) -> tuple[str, str | None]:
+		"""A located member's offset and length as `_view` renders them --
+		which decide its arguments, so `check`'s call reads them here too:
+		it handed the view alone, and an `at` over a parameter took one
+		(26.1360)."""
+		offset = self._over_fields(struct, placement.located or "", "view")
 		length = (str(placement.size_bits // BITS_PER_BYTE)
 		          if placement.is_fixed_size
 		          and placement.size_bits % BITS_PER_BYTE == 0
@@ -10962,12 +10978,11 @@ class Emitter:
 			          "((situ_view_t){msg->base + at, msg->size - at,"
 			          " msg->generation, msg}"
 			          f"{self._child_args(struct, placement)})")
-		if length is None:
-			return [
-				f"/* No accessor for `{placement.name}`: it is placed by"
-				f" `{placement.located}`,",
-				" * and how long it is is not something this can work out. */",
-			]
+		return offset, length
+
+	def _located_accessor_body(self, struct: ResolvedStruct,
+			placement: Placement, local: str, offset: str, wide: str,
+			length: str) -> list[str]:
 
 		# `at expr` is the other place an argument moves a member (0050), and
 		# the one where it moves it without sizing anything: the offset is
@@ -17838,6 +17853,8 @@ class Emitter:
 		# accessor with the view alone, which takes the message first, and
 		# did not compile (26.967).
 		if placement.located is not None:
+			offset, length = self._located_texts(struct, placement)
+			handed = self._argument_args_in(struct, offset, length or "")
 			return [
 				f"\t/* {placement.path} : {nested}, at `{placement.located}`"
 				" from the start of the message */",
@@ -17845,7 +17862,7 @@ class Emitter:
 				"\t\tsitu_view_t nested;",
 				"\t\tsitu_err_t err = view.owner == NULL ? SITU_ERR_BOUNDS",
 				f"\t\t\t: {ident(self.prefix, struct.name, local, 'view')}"
-				"(view.owner, view, &nested);",
+				f"(view.owner, view, &nested{handed});",
 				"",
 				"\t\tif (err != SITU_OK) {",
 				"\t\t\treturn err;",

@@ -10241,6 +10241,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1360 C's `check` hands a located struct's `_view` its arguments
+
+A struct placed by `at` is reached through `_view(msg, view, &out, ...)`,
+whose arguments are those its offset and length read (0050). `check`
+called it with the view alone (26.967's fix gave it the message and no
+more), so `r x at off * k` with `k` a parameter did not compile in C:
+ext2's inode tables sit at a block number times the block size, and the
+placed runs of 26.1344 made that import reach it. The offset and length
+texts are one method now, which the accessor's signature and `check`'s
+call both read. It predates this run; found compiling every gallery
+import in all three compiled languages.
+
 ### 26.1358 The differential compares fixed point and `f16`
 
 The float fault's shape (26.1352) asked of the rest: which value kinds do
