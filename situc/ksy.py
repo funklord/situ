@@ -28,12 +28,13 @@ thing -- members in order, each with a width or an extent:
     type with size              a sized variant (26.1040)
     instances: pos              `at`
     instances: value            `let`, where it is an integer
+    _parent.p, _root.p, params  parameters handed down (0068, 26.1321)
 
 What does not map is named, as the other importers do, and the command
 refuses to write the schema unless the caller accepts the loss: `process`
-(a transform situ would have to be told the codec of), `io`, references
-up the tree (`_parent`, `_root`), parameters, imports, a type the switch
-cannot name, an expression situ's language has no word for.
+(a transform situ would have to be told the codec of), `io`, imports,
+`_parent._parent`, a type the switch cannot name, an expression situ's
+language has no word for.
 
 **A loss never moves a byte.** A member that cannot be said but has a
 size keeps its bytes (`u8 x[size]`), so what follows stays where Kaitai
@@ -618,7 +619,21 @@ class _Expr:
 				raise _Loss("an enum's value in a run's condition")
 			return self.scope.enum_value(path)
 		if token in ("_root", "_parent"):
-			raise _Loss(f"`{token}`, a reference up the tree")
+			up: list[str] = []
+			while self._peek() == "." and self.at + 1 < len(self.tokens):
+				following = self.tokens[self.at + 1][1]
+				if following.startswith("_") or following in _METHODS:
+					break
+				if self.at + 2 < len(self.tokens) \
+						and self.tokens[self.at + 2][1] == "(":
+					break
+				self._take()
+				up.append(self._take()[1])
+			if not up:
+				raise _Loss(f"`{token}` reaching further than a member")
+			if self._peek() in (".", "["):
+				raise _Loss(f"`{token}.{'.'.join(up)}` read further")
+			return self.scope.param((token[1:], tuple(up)))
 		if token.startswith("_") and token != "_":
 			raise _Loss(f"`{token}`")
 		parts: list[str] = []
@@ -727,9 +742,13 @@ class _Enum:
 class _Scope:
 	"""What an expression inside one struct may name."""
 
-	def __init__(self, importer: "_Importer", kind: _Type) -> None:
+	def __init__(self, importer: "_Importer", kind: _Type,
+	             numbers: bool = False) -> None:
 		self.importer = importer
 		self.kind = kind
+		#: An enum's label as its number, for a parameter compared with
+		#: one: situ's parameters are scalars, not enums.
+		self.numbers = numbers
 
 	def head(self, raw: str) -> str:
 		"""The first name of a path: a member of this struct read before
@@ -740,6 +759,8 @@ class _Scope:
 			raise _Loss(f"needs `{raw}`, which is left out")
 		if raw in state.pending:
 			self.importer.write_let(raw, self.kind)
+		if raw in state.inlined:
+			return state.inlined[raw]
 		if raw in state.alias:
 			return state.alias[raw]
 		name = self.importer.spell(self.kind, raw)
@@ -749,6 +770,14 @@ class _Scope:
 
 	def type_of(self, raw: str) -> "_Type | None":
 		return self.importer.state.types.get(raw)
+
+	def param(self, want: "_Want") -> str:
+		"""The parameter a reference up the tree reads (0068)."""
+		name = self.importer.state.params.get(want)
+		if name is None:
+			raise _Loss(f"`_{want[0]}.{'.'.join(want[1])}`, which no "
+			            "parameter carries")
+		return name
 
 	def width_of(self, raw: str) -> int:
 		return self.importer.state.widths.get(raw, 0)
@@ -778,8 +807,16 @@ class _Scope:
 		return None, 0
 
 	def enum_value(self, path: list[str]) -> str:
+		if self.numbers:
+			return str(self.importer.enum_number(path, self.kind))
 		enum = self.importer.resolve_enum(path[:-1], self.kind)
 		return f"{enum.name}.{_name(path[-1])}"
+
+
+#: A parameter a struct takes: `("parent", path)` for Kaitai's
+#: `_parent.path`, `("root", path)` for `_root.path`, and `("param",
+#: (name,))` for one of its own `params`.
+_Want = tuple[str, tuple[str, ...]]
 
 
 class _Within(_Scope):
@@ -791,6 +828,9 @@ class _Within(_Scope):
 		super().__init__(importer, kind)
 		self.prefix = prefix
 		self.depth = depth
+
+	def param(self, want: _Want) -> str:
+		raise _Loss("a value of another struct reading up the tree")
 
 	def head(self, raw: str) -> str:
 		inline = self.importer.inline_value(self.kind, raw, self.prefix,
@@ -826,6 +866,10 @@ class _State:
 	names: set[str] = field(default_factory=set)
 	notes: list[str] = field(default_factory=list)
 	straddle: bool = False
+	#: Value instances read as their expression, a `let` unable to.
+	inlined: dict[str, str] = field(default_factory=dict)
+	#: The parameters this struct declares, by what each carries.
+	params: dict[_Want, str] = field(default_factory=dict)
 	#: Names whose value may be negative, situ-spelled.
 	signed: set[str] = field(default_factory=set)
 	#: A bit field read through the struct its run was gathered into.
@@ -860,6 +904,8 @@ class _Importer:
 		self._collect((), spec, str(self.meta.get("id") or "root"), endian,
 		              self.meta.get("bit-endian") or "be")
 		self.global_names = set(self.taken)
+		self.root = self.types[()]
+		self.wants = self._wants()
 		#: Structs read inside a frame a size gives, where `pos` is not
 		#: what situ's `at` measures from.
 		self.sized: set[str] = set(sized or ())
@@ -919,14 +965,12 @@ class _Importer:
 		return [kind.key[:depth] for depth in range(len(kind.key), -1, -1)]
 
 	def resolve_type(self, text: str, scope: _Type) -> _Type:
-		if "(" in text:
-			raise _Loss(f"`{text}` takes parameters")
-		parts = tuple(text.split("::"))
+		"""A type by name, as Kaitai scopes it; arguments after the name
+		are `use`'s to read."""
+		parts = tuple(text.split("(")[0].strip().split("::"))
 		for base in self._scopes(scope):
 			found = self.types.get(base + parts)
 			if found is not None:
-				if found.spec.get("params"):
-					raise _Loss(f"`{text}` takes parameters")
 				return found
 		raise _Loss(f"the type `{text}` is not declared here")
 
@@ -951,6 +995,194 @@ class _Importer:
 		text = _Expr(attr["value"], _Within(self, kind, list(prefix),
 		                                    depth)).text()
 		return f"({text})"
+
+	# -- parameters: `_parent`, `_root` and `params` (0068) ----------------
+
+	@staticmethod
+	def _reads(spec: dict[str, Any]) -> tuple[list[str], list[str]]:
+		"""A type's expressions, and the type names its members use."""
+		texts: list[str] = []
+		uses: list[str] = []
+		members = [one for one in (spec.get("seq") or []) if isinstance(one,
+		                                                                 dict)]
+		members += [one for one in (spec.get("instances") or {}).values()
+		            if isinstance(one, dict)]
+		for attr in members:
+			for key in ("size", "repeat-expr", "repeat-until", "if", "pos",
+			            "value"):
+				if key in attr:
+					texts.append(str(attr[key]))
+			kind = attr.get("type")
+			if isinstance(kind, dict):
+				texts.append(str(kind.get("switch-on", "")))
+				arms = [str(arm) for arm in (kind.get("cases") or {}).values()]
+			elif isinstance(kind, str):
+				arms = [kind]
+			else:
+				arms = []
+			for arm in arms:
+				uses.append(arm)
+				if "(" in arm:
+					texts.append(arm[arm.index("("):])
+		return texts, uses
+
+	def _wants(self) -> dict[str, list[_Want]]:
+		"""Each struct's parameters: its own `params`, each `_parent.path`
+		it reads, and each `_root.path` it or anything below it reads --
+		which every struct between it and the root then carries down."""
+		wants: dict[str, list[_Want]] = {}
+		users: dict[str, set[str]] = {}
+		pattern = re.compile(r"\b_(parent|root)((?:\.[a-z][a-z0-9_]*)+)")
+		for kind in self.types.values():
+			own: list[_Want] = [
+				("param", (str(one.get("id")),))
+				for one in (kind.spec.get("params") or [])
+				if isinstance(one, dict)]
+			texts, uses = self._reads(kind.spec)
+			for text in texts:
+				for match in pattern.finditer(text):
+					path = []
+					for part in match.group(2).split(".")[1:]:
+						if part in _METHODS:
+							break
+						path.append(part)
+					want = (match.group(1), tuple(path))
+					if path and want not in own:
+						own.append(want)
+			wants[kind.name] = own
+			for use in uses:
+				try:
+					target = self.resolve_type(use, kind)
+				except _Loss:
+					continue
+				users.setdefault(target.name, set()).add(kind.name)
+		# `_root` is carried down through every struct between.
+		changed = True
+		while changed:
+			changed = False
+			for name, own in wants.items():
+				for want in [one for one in own if one[0] == "root"]:
+					for user in users.get(name, ()):
+						if user == self.root.name:
+							continue
+						if want not in wants[user]:
+							wants[user].append(want)
+							changed = True
+		self.users = users
+		return wants
+
+	@staticmethod
+	def param_name(want: _Want) -> str:
+		if want[0] == "param":
+			return _name(want[1][0])
+		return _name(f"{want[0]}_{'_'.join(want[1])}")
+
+	def _param_type(self, kind: _Type, want: _Want) -> str | None:
+		"""The situ type a parameter takes: a declared `params` entry's,
+		or the type of what `_parent` or `_root` names, read in a struct
+		that holds this one or in the root."""
+		if want[0] == "param":
+			declared = next((one for one in (kind.spec.get("params") or [])
+			                 if isinstance(one, dict)
+			                 and str(one.get("id")) == want[1][0]), {})
+			return self._number_type(declared, kind, enum=False)
+		holders = ([self.root] if want[0] == "root" else
+		           [kind_ for kind_ in self.types.values()
+		            if kind_.name in self.users.get(kind.name, ())])
+		for holder in holders:
+			found = self._path_type(holder, list(want[1]))
+			if found is not None:
+				return found
+		return None
+
+	def _path_type(self, kind: _Type, path: list[str]) -> str | None:
+		seq = {str(one.get("id")): one for one in (kind.spec.get("seq") or [])
+		       if isinstance(one, dict)}
+		attr = seq.get(path[0]) or (kind.spec.get("instances") or {}).get(
+			path[0]) or next(
+			(one for one in (kind.spec.get("params") or [])
+			 if isinstance(one, dict) and str(one.get("id")) == path[0]),
+			None)
+		if not isinstance(attr, dict):
+			return None
+		if len(path) > 1:
+			try:
+				target = self.resolve_type(str(attr.get("type")), kind)
+			except _Loss:
+				return None
+			return self._path_type(target, path[1:])
+		if "value" in attr:
+			return "i64"
+		return self._number_type(attr, kind, enum=False)
+
+	def _number_type(self, attr: dict[str, Any], kind: _Type,
+	                 enum: bool = True) -> str | None:
+		"""A number's situ type, its enum's where it names one and `enum`
+		asks; None for anything else. A parameter takes the number alone:
+		situ's must be a scalar, an enum being a type of its own."""
+		text = str(attr.get("type", ""))
+		match = _INTEGER.match(text)
+		bits = _BITS.match(text)
+		if match:
+			base = f"{'u' if match.group(1) == 'u' else 'i'}{int(match.group(2)) * 8}"
+		elif bits or text == "bool":
+			width = int(bits.group(1)) if bits else 1
+			base = f"u{next(n for n in (8, 16, 32, 64) if n >= width)}"
+		else:
+			return None
+		if "enum" in attr and enum:
+			try:
+				found = self.resolve_enum(str(attr["enum"]).split("::"), kind)
+			except _Loss:
+				return base
+			return self._enum_type(found, base)
+		return base
+
+	def use(self, text: str, scope: _Type) -> tuple[_Type, str]:
+		"""A type where a member uses it: its name, and the arguments
+		each parameter it takes is handed (`foo(n = count)`)."""
+		target = self.resolve_type(text, scope)
+		explicit: list[str] = []
+		if "(" in text:
+			inside = text[text.index("(") + 1:text.rindex(")")]
+			depth, start = 0, 0
+			for index, char in enumerate(inside + ","):
+				if char in "([":
+					depth += 1
+				elif char in ")]":
+					depth -= 1
+				elif char == "," and depth == 0:
+					explicit.append(inside[start:index].strip())
+					start = index + 1
+		params = [want for want in self.wants.get(target.name, [])
+		          if want[0] == "param"]
+		args = []
+		for want in self.wants.get(target.name, []):
+			if self._param_type(target, want) is None:
+				continue
+			if want[0] == "param":
+				position = params.index(want)
+				if position >= len(explicit):
+					raise _Loss(f"`{target.name}` handed too few arguments")
+				value = _Expr(explicit[position], _Scope(self, scope)).text()
+			elif want[0] == "parent" or scope.name == self.root.name:
+				value = _Expr(".".join(want[1]), _Scope(self, scope)).text()
+			else:
+				value = _Scope(self, scope).param(want)
+			args.append(f"{self.param_name(want)} = {value}")
+		self._refer(scope, target)
+		return target, (f"{target.name}({', '.join(args)})" if args
+		                else target.name)
+
+	def enum_number(self, path: list[str], scope: _Type) -> int:
+		"""The number an enum's label stands for."""
+		enum = self.resolve_enum(path[:-1], scope)
+		for value, label in enum.spec.items():
+			if isinstance(label, dict):
+				label = label.get("id")
+			if str(label) == path[-1] and isinstance(value, int):
+				return value
+		raise _Loss(f"`{'::'.join(path)}` is no label of its enum")
 
 	def _refer(self, holder: _Type, target: _Type) -> None:
 		self.refs.setdefault(holder.name, set()).add(target.name)
@@ -1042,9 +1274,26 @@ class _Importer:
 		if repeat == "expr":
 			return f"[{self._size(attr.get('repeat-expr'), scope)}]"
 		if repeat == "until":
-			until = _Expr(attr.get("repeat-until"), _Scope(self, scope),
-			              element=element, until=True).text()
-			return f"[] while (!({until}))"
+			# `... or _io.eof` is situ's `| end`: the run also stops where
+			# its frame does.
+			text = str(attr.get("repeat-until"))
+			parts = [one.strip() for one in re.split(r"\bor\b", text)]
+			at_end = "_io.eof" in parts
+			rest = " or ".join(one for one in parts if one != "_io.eof")
+			if at_end and not rest:
+				return "[remaining]"
+			try:
+				until = _Expr(rest, _Scope(self, scope), element=element,
+				              until=True).text()
+			except _Loss as why:
+				if not at_end:
+					raise
+				self.state.notes.append(
+					f"read to the end of its frame, where Kaitai also stops "
+					f"at `{rest}` ({why})")
+				return "[remaining]"
+			return (f"[] while (!({until}))"
+			        + (" | end" if at_end else ""))
 		raise _Loss(f"`repeat: {repeat}`")
 
 	def _bytes(self, attr: dict[str, Any], scope: _Type, name: str,
@@ -1089,7 +1338,14 @@ class _Importer:
 			literal = "".join(f"\\x{byte:02x}" for byte in data)
 			return [f'preamble u8[{len(data)}] = "{literal}";'], 0
 		kind = attr.get("type")
-		attrs = self._valid(attr, scope)
+		try:
+			attrs = self._valid(attr, scope)
+		except _Loss as why:
+			# A constraint moves no byte: the member stays, and accepts
+			# what Kaitai would refuse.
+			self.state.notes.append(f"its `valid` is not kept ({why}); "
+			                        "it accepts what Kaitai refuses")
+			attrs = []
 		if isinstance(kind, dict):
 			if "repeat" in attr:
 				raise _Loss("a run of a `switch-on`")
@@ -1103,8 +1359,14 @@ class _Importer:
 			situ, width, endian = self._scalar(kind, scope)
 			bits = int(situ[1:]) if width == 0 else 0
 			order = self._endian(width, endian)
+			enum: _Enum | None = None
 			if "enum" in attr:
-				enum = self.resolve_enum(str(attr["enum"]).split("::"), scope)
+				try:
+					enum = self.resolve_enum(str(attr["enum"]).split("::"),
+					                         scope)
+				except _Loss as why:
+					self.state.notes.append(f"read as a number: {why}")
+			if enum is not None:
 				if order:
 					self.state.notes.append(
 						f"read as `{situ}`: the enum `{attr['enum']}` is "
@@ -1119,10 +1381,9 @@ class _Importer:
 			attrs = order + attrs
 			tail = f" [{', '.join(attrs)}]" if attrs else ""
 			return [f"{situ} {name}{count}{tail};"], bits
-		target = self.resolve_type(kind, scope)
-		self._refer(scope, target)
 		if attrs:
 			raise _Loss("`valid` on a struct")
+		target, used = self.use(kind, scope)
 		if target.name in self.incomplete and "size" not in attr:
 			raise _Loss(f"`{target.name}` is cut short, so where it ends is "
 			            "not known")
@@ -1131,13 +1392,12 @@ class _Importer:
 				raise _Loss("a run of sized members")
 			self.sized.add(target.name)
 			if attr.get("size-eos"):
-				return [f"{target.name} {name};"], 0
+				return [f"{used} {name};"], 0
 			size = self._size(attr["size"], scope)
 			return [f"variant {name}_frame[{size}] switch "
 			        f"({self._discriminant(size)}) {{",
-			        f"\tdefault: {target.name} {name};", "}"], 0
-		return [f"{target.name} {name}"
-		        f"{self._count(attr, scope, target)};"], 0
+			        f"\tdefault: {used} {name};", "}"], 0
+		return [f"{used} {name}{self._count(attr, scope, target)};"], 0
 
 	def _discriminant(self, size: str) -> str:
 		"""A sized variant's: any number read before it serves, since its
@@ -1185,8 +1445,8 @@ class _Importer:
 		arms, default = [], None
 		for label, arm in (kind.get("cases") or {}).items():
 			arm_text = str(arm)
-			if isinstance(arm, dict) or "(" in arm_text:
-				raise _Loss(f"the arm `{arm_text}` takes parameters")
+			if isinstance(arm, dict):
+				raise _Loss(f"the arm {arm!r}")
 			if label == "_":
 				default = arm_text
 				continue
@@ -1196,6 +1456,10 @@ class _Importer:
 				if '"' in label or "'" in label:
 					raise _Loss("a switch over strings")
 				case = _Expr(label, _Scope(self, scope)).text()
+				if on in self.state.params.values() and "::" in label:
+					# A parameter is the number alone (situ's are
+					# scalars), so its arms are the enum's numbers.
+					case = str(self.enum_number(label.split("::"), scope))
 			elif isinstance(label, int):
 				case = str(label)
 			else:
@@ -1233,20 +1497,22 @@ class _Importer:
 			attrs = self._endian(width, endian)
 			return f"{situ} {name}" + (f" [{', '.join(attrs)}]" if attrs
 			                           else "") + ";"
-		target = self.resolve_type(kind, scope)
-		self._refer(scope, target)
+		target, used = self.use(kind, scope)
 		if size:
 			self.sized.add(target.name)
 		elif target.name in self.incomplete:
 			raise _Loss(f"`{target.name}` is cut short, so where it ends is "
 			            "not known")
-		return f"{target.name} {name};"
+		return f"{used} {name};"
 
 	def _conditional(self, attr: dict[str, Any], lines: list[str],
 	                 scope: _Type, name: str) -> list[str]:
 		"""`if:` as a variant with an empty arm, which needs the condition
 		to be a number compared with a constant, or a flag."""
 		condition = _Expr(attr["if"], _Scope(self, scope)).text()
+		if condition.split(" ")[0] in self.state.params.values():
+			condition = _Expr(attr["if"], _Scope(self, scope,
+			                                     numbers=True)).text()
 		value = r"-?[0-9]+|[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*"
 		scalars = self.state.scalars
 		match = re.fullmatch(
@@ -1264,6 +1530,10 @@ class _Importer:
 			            "against a constant")
 		if len(lines) != 1 or lines[0].startswith(("variant", "preamble")):
 			raise _Loss("a condition on a variant or a preamble")
+		if "[remaining]" in lines[0]:
+			# A run to the frame's end must be its last member, and an
+			# arm cannot say that the members after it are absent too.
+			raise _Loss("a run to the end under a condition")
 		self.absent = True
 		none = f"absent {self._fresh(name + '_absent')};"
 		if op == "==":
@@ -1321,6 +1591,15 @@ class _Importer:
 			self.lossy.append(f"{kind.where}.{raw}: {why}; left out")
 			raise _Loss(f"needs `{raw}`, which is left out") from why
 		name = self.spell(kind, raw)
+		if set(re.findall(r"[a-z_][a-z0-9_]*", value)) & set(
+				self.state.params.values()):
+			# A `let` reads the frame's own integers, and a parameter is
+			# none of them: the value stands where it is read instead.
+			self.state.inlined[raw] = f"({value})"
+			self.lossy.append(f"{kind.where}.{raw}: reads a parameter, so "
+			                  "it is written where it is used, with no "
+			                  "accessor of its own")
+			return
 		signed = self._may_be_negative(value)
 		if signed:
 			self.state.signed.add(name)
@@ -1354,9 +1633,6 @@ class _Importer:
 	def struct(self, kind: _Type) -> list[str]:
 		spec = kind.spec
 		where = kind.where
-		if spec.get("params"):
-			self.lossy.append(f"{where}: takes parameters; not written")
-			return []
 		state = self.state = _State()
 		members = [("seq", one) for one in (spec.get("seq") or [])
 		           if isinstance(one, dict)]
@@ -1371,6 +1647,22 @@ class _Importer:
 		for origin, attr in members:
 			state.names.add(self.spell(kind, str(attr.get("id"))))
 		lines = _doc(spec.get("doc"), "") + [f"struct {kind.name} {{"]
+		for want in self.wants.get(kind.name, []):
+			# A parameter it takes, which whoever holds it hands it: what
+			# Kaitai reads up the tree, or its own `params` (0068).
+			param_type = self._param_type(kind, want)
+			if param_type is None:
+				continue
+			param = self.param_name(want)
+			state.params[want] = param
+			state.fields.add(param)
+			state.names.add(param)
+			state.scalars.append(param)
+			if param_type.startswith("i"):
+				state.signed.add(param)
+			if want[0] == "param":
+				state.alias[want[1][0]] = param
+			lines.append(f"\tparameter {param_type} {param} [stream];")
 		bits = 0
 		#: Whether a member of no fixed size has been read: a bit field
 		#: after one has no position situ can resolve, so its run is

@@ -187,3 +187,65 @@ def test_a_loss_keeps_the_bytes_or_cuts_the_struct() -> None:
 	        "cut short here") in lossy, lossy
 	assert "demo: 2 member(s) after `counted` not read" in lossy, lossy
 	assert "until_zero" not in schema.split("struct demo ")[1].split("}")[0]
+
+
+#: What a struct reads up the tree, and what it is handed: `_root.path`
+#: carried down to where it is read, a `params` entry handed its value by
+#: the member, and `_parent.n` read from that parameter (0068).
+UP = """meta:
+  id: up
+  endian: le
+seq:
+  - id: hdr
+    type: hdr
+  - id: recs
+    type: rec
+    repeat: expr
+    repeat-expr: hdr.count
+  - id: tail
+    type: tail(hdr.width)
+types:
+  hdr:
+    seq:
+      - {id: count, type: u1}
+      - {id: width, type: u1}
+  rec:
+    seq:
+      - id: body
+        size: _root.hdr.width
+  tail:
+    params:
+      - {id: n, type: u1}
+    seq:
+      - id: inner
+        type: inner
+      - id: data
+        size: n
+  inner:
+    seq:
+      - id: k
+        size: _parent.n
+"""
+
+#: Two records of `width` bytes, then a tail whose parameter is `width`
+#: (`width_` and `count_` in situ, both words it keeps).
+UP_VECTOR = """up  sample  02 03 AA BB CC DD EE FF 11 22 33 44 55 66
+	hdr.count_   = 2
+	tail.inner.k = 112233
+	tail.data    = 445566
+"""
+
+
+def test_what_kaitai_reads_up_the_tree_is_handed_down(tmp_path: Path) -> None:
+	schema, lossy = translate(UP, "up.ksy")
+	assert lossy == [], lossy
+	assert "rec(root_hdr_width = hdr.width_) recs[hdr.count_];" in schema
+	assert "tail(n = hdr.width_) tail;" in schema
+	assert "inner(parent_n = n) inner;" in schema
+	source = tmp_path / "up.situ"
+	source.write_text(schema, encoding="utf-8")
+	vectors = tmp_path / "up.vectors"
+	vectors.write_text(UP_VECTOR, encoding="ascii")
+	checked = _situc("verify", str(source), str(vectors))
+	assert checked.returncode == 0, checked.stdout + checked.stderr
+

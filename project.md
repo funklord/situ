@@ -10229,6 +10229,38 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1321 `import-ksy` hands down what Kaitai reads up the tree
+
+Kaitai reads up the tree -- `_parent.path`, `_root.path` -- and types
+take `params`; 26.1320 lost all three, the largest loss over its
+gallery. They are situ's parameters (0068): a struct takes `parameter
+<number> parent_<path> [stream];` for each `_parent.path` it reads, and
+every struct holding it hands the value from its own fields; a
+`_root.path` is carried through every struct between the root and the
+reader, the root handing it; a declared `params` entry is a parameter
+its `type: t(a, b)` hands by position. `[stream]` is what 0068's
+provenance rule asks of a parameter that moves bytes, and the value is
+always a parent's field or a parent's own `[stream]` parameter.
+
+Three things situ's parameters are not, each turned up by the gallery:
+a parameter is a scalar, so it takes an enum's number and an arm or an
+`if` comparing one is written with the label's number; a `let` reads
+the frame's own integers, so a value instance reading a parameter is
+written as its expression where it is read; and a `valid` the importer
+cannot say, or an enum it cannot find, no longer cuts the struct, since
+neither moves a byte -- the member is kept and the report says what it
+accepts that Kaitai refuses. `repeat-until: x or _io.eof` is `while
+(!(x)) | end`, and where `x` cannot be said the run reads to its frame's
+end, saying where Kaitai stops.
+
+Over the gallery, against 26.1320: losses reading up the tree 292 to
+156, struct cuts 493 to 442; 177 of 194 compile, 15 with nothing lost.
+**All 40 real PNG icons from `/usr/share/icons` conform** to the
+imported `png.ksy`, the chunk run handed IHDR's colour type and depth;
+a real ZIP still conforms. A PNG with bytes appended after `IEND` is
+refused, as reading to the end says it will be. The test's `UP` is the
+three forms in small, held to a vector, with nothing lost.
+
 ### 26.1320 `import-ksy`: a Kaitai Struct description as a schema
 
 Section 3 sets Kaitai Struct beside situ as the nearest language for
