@@ -10229,6 +10229,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1340 `import-ksy` spells an enum's labels apart in every backend
+
+WAV's format enum has `gsm610` and `gsm_610`, both Rust's `Gsm610`, and
+rustc called the import's enum "defined multiple times". Labels were
+deduplicated by their exact spelling, so a second one that collided only
+in Rust's PascalCase survived, and one that collided exactly was dropped,
+taking any case that named it with it. Each enum now fixes its labels'
+spellings once, in the spec's order, a number after one Rust would merge
+(`gsm_610_2`), and an expression naming a label asks the enum for its
+spelling.
+
 ### 26.1337 C's accessors take the arguments they read, and void the rest
 
 Kaitai's structs take several parameters each once imported (26.1321),

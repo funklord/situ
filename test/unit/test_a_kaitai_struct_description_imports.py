@@ -444,3 +444,26 @@ def test_an_expression_keeps_kaitai_s_grouping(kaitai: str, situ: str) -> None:
 
 	assert _Expr(kaitai, Names()).text() == situ
 
+
+def test_two_labels_rust_would_merge_are_told_apart() -> None:
+	"""WAV's `gsm610` and `gsm_610` are both Rust's `Gsm610`, which rustc
+	called "defined multiple times" (26.1340). The second is spelled
+	apart, and a case naming it finds the same spelling."""
+	text = """meta: {id: codec, endian: le}
+seq:
+  - {id: tag, type: u2, enum: format}
+  - id: body
+    type:
+      switch-on: tag
+      cases:
+        'format::gsm_610': u1
+enums:
+  format:
+    0x31: gsm610
+    0xa10d: gsm_610
+"""
+	schema, lossy = translate(text, "codec.ksy")
+	assert lossy == [], lossy
+	assert "\tgsm610 = 0x31," in schema and "\tgsm_610_2 = 0xa10d," in schema
+	assert "case format.gsm_610_2:" in schema, schema
+

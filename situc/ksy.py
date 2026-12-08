@@ -774,6 +774,25 @@ class _Enum:
 	spec: dict[Any, Any]
 	name: str
 	widths: dict[str, str] = field(default_factory=dict)
+	_labels: dict[str, str] = field(default_factory=dict)
+
+	def label(self, raw: str) -> str:
+		"""A label's spelling, unique in the enum in every backend's:
+		WAV's `gsm610` and `gsm_610` are both Rust's `Gsm610`, so the
+		second is `gsm_610_2` (26.1340). Fixed in the spec's order, so an
+		expression naming one finds the same spelling the enum has."""
+		if not self._labels:
+			keys: set[str] = set()
+			for label in self.spec.values():
+				text = str(label.get("id") if isinstance(label, dict)
+				           else label)
+				spelled, number = _name(text), 1
+				while _pascal_key(spelled) in keys:
+					number += 1
+					spelled = f"{_name(text)}_{number}"
+				keys.add(_pascal_key(spelled))
+				self._labels.setdefault(text, spelled)
+		return self._labels.get(raw, _name(raw))
 
 
 class _Scope:
@@ -852,7 +871,7 @@ class _Scope:
 		if self.numbers:
 			return str(self.importer.enum_number(path, self.kind))
 		enum = self.importer.resolve_enum(path[:-1], self.kind)
-		return f"{enum.name}.{_name(path[-1])}"
+		return f"{enum.name}.{enum.label(path[-1])}"
 
 
 #: A parameter a struct takes: `("parent", path)` for Kaitai's
@@ -2036,7 +2055,7 @@ class _Importer:
 					self.lossy.append(f"{'.'.join(enum.key)}: the value "
 					                  f"{value!r} is not a number; left out")
 					continue
-				spelled = _name(str(label))
+				spelled = enum.label(str(label))
 				if not low <= value <= high or spelled in seen:
 					continue
 				seen.add(spelled)
