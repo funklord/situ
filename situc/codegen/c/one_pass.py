@@ -415,6 +415,18 @@ class OnePass:
 	def _plain(self, struct: ResolvedStruct, member: Placement) -> list[str]:
 		"""A member that does not recurse, measured as the cursor does."""
 		emitter = self.emitter
+		nested = self.structs.get(member.type_name or "")
+		if nested is not None and not nested.layout.is_fixed_size \
+				and member.kind == "field" and member.array_count is None \
+				and member.sized_by is None and not member.delimiters \
+				and not emitter._struct_extent(nested):
+			# A struct of no one size this backend writes no extent for:
+			# a recursive one whose own run sits in an arm, which no
+			# backend walks. `_has_length` says yes from the layout and the
+			# length asserted on the missing function, crashing `situc
+			# build` on `struct top { u8 v; chunk main; }` -- where the
+			# plain check declines the member (26.1318).
+			raise Refused(f"{member.path} has no extent this backend writes")
 		length = emitter._reading_marks(struct, emitter._length_expression(
 			struct, member, running="at", depth="depth"))
 		for one in emitter._measures.get(member.path, ()):

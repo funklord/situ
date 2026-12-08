@@ -10225,6 +10225,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1318 C's one-pass check falls back where C writes no extent
+
+A recursive struct whose run of itself sits in a variant arm --
+MagicaVoxel's chunk, its children to the chunk's end -- has an extent by
+the layout (`extent_parts`) and none C writes, since no backend walks a
+run in an arm. Held as a plain member of another struct, C's one-pass
+check took `_has_length`'s yes and asserted on the missing function:
+`situc build --target c` crashed on `struct top { u8 v; chunk main; }`
+where `--no-one-pass` declines the member. `_plain` asks for the extent
+it will call and refuses the struct otherwise, which falls back to the
+ordinary check, as any member it cannot measure does. Asking
+`_struct_extent` from `_has_length` instead was tried and re-entered a
+recursive struct's extent: `example/json` did not build in 120 s.
+Generated C is byte-identical over the corpus.
+
 ### 26.1317 `size` of another struct sizes a member, in all six readers
 
 `u8 ext[h.len - size(hdr)]` -- a header stating a length that counts
