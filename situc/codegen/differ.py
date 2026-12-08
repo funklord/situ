@@ -127,6 +127,12 @@ class Probe(Enum):
 
 	#: `name <integer>`
 	SCALAR    = "scalar"
+	#: `name <integer>` -- an `f32` or `f64` as its bit pattern, unsigned:
+	#: exact, and the form both walkers print, whose image has no float and
+	#: reads one as the unsigned integer of its width -- so they are its
+	#: fifth and sixth readers. No driver printed a float, and C and C++
+	#: read 1.5 as 4.6e18 unseen (26.1349, 26.1352).
+	FLOAT     = "float"
 	#: `name len=<n> first=<byte|->`
 	BYTES     = "bytes"
 	#: `name len=<n> term=<0|1>`
@@ -603,6 +609,9 @@ def asks(struct: ResolvedStruct, structs: set[str],
 			# compared by no differential, which is how a dissector that
 			# ignored the marker went unseen (26.963, 26.974).
 			if placement.radix is not None:
+				continue
+			if placement.type_name in ("f32", "f64"):
+				found.append(Ask(Probe.FLOAT, local, bits=scalar.bits))
 				continue
 			if placement.type_name not in _SCALAR_TYPES:
 				continue
@@ -1948,6 +1957,9 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 	# hyphenated file name out of an include guard -- and a format placeholder
 	# is exactly that. It came back as `situ_s_n___`.
 	call = ident(prefix, struct, ask.local) + "_{}"
+	if ask.probe is Probe.FLOAT:
+		return [f'\t\t\tprintf("{ask.local} %llu\\n", (unsigned long long)'
+		        f'situ_f{ask.bits}_to_bits({call.format("get")}(view)));']
 	if ask.probe is Probe.SCALAR:
 		# `%llu` for an unsigned member, and this narrowed everything to a
 		# signed 64-bit word. Exact for every width but one: a `u64` above
@@ -2486,6 +2498,10 @@ def _cpp_ask(ask: Ask) -> list[str]:
 	# comparing them is the whole point of this file.
 	call = bare_name(ask.local)
 
+	if ask.probe is Probe.FLOAT:
+		return [f'\t\t\tstd::printf("{ask.local} %llu\\n",'
+		        f" static_cast<unsigned long long>("
+		        f"situ_f{ask.bits}_to_bits(view.{call}())));"]
 	if ask.probe is Probe.SCALAR:
 		if ask.signed or ask.bits < 64:
 			return [f'\t\t\tstd::printf("{ask.local} %lld\\n",'
@@ -2916,6 +2932,9 @@ def _rust_writes(resolved: ResolvedSchema) -> list[str]:
 
 def _rust_ask(ask: Ask) -> list[str]:
 	call = rust_ident(ask.local)
+	if ask.probe is Probe.FLOAT:
+		return [f'\t\t\t\tprintln!("{ask.local} {{}}",'
+		        f' view.{call}().to_bits());']
 	if ask.probe is Probe.SCALAR:
 		held = "i64" if (ask.signed or ask.bits < 64) else "u64"
 		return [f'\t\t\t\tprintln!("{ask.local} {{}}",'
@@ -3274,6 +3293,10 @@ def _python_ask(ask: Ask) -> list[str]:
 	# spell it, and the label is the schema's so that four outputs compare.
 	call = py_name(ask.local)
 
+	if ask.probe is Probe.FLOAT:
+		form = "<f" if ask.bits == 32 else "<d"
+		return [f'print("{ask.local} %d" % int.from_bytes('
+		        f'__import__("struct").pack("{form}", view.{call}), "little"))']
 	if ask.probe is Probe.SCALAR:
 		return [f'print("{ask.local} %d" % view.{call})']
 	if ask.probe is Probe.DELIMITED:

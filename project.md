@@ -10241,6 +10241,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1352 The differential compares a float
+
+No driver printed an `f32` or `f64` -- `_SCALAR_TYPES` lists integers --
+so C and C++ reading 1.5 as 4.6e18 (26.1349) sat beside Rust and Python's
+bit patterns with nothing comparing the four. Each driver prints a float
+as its bit pattern read unsigned: exact, where a printed value would be
+a rounding each language chooses, and the form both walkers already
+print, their image holding no float and reading one as the unsigned
+integer of its width -- so the walkers are witnesses for floats too. With
+26.1349's C change undone, the new test fails at C.
+
 ### 26.1351 `[endian]` on a float states its byte order
 
 The check that `[endian]` sits on a scalar of more than one byte read
