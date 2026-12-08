@@ -632,3 +632,26 @@ def test_an_unused_enum_label_and_a_zero_byte_check(tmp_path: Path) -> None:
 	               str(tmp_path))
 	assert built.returncode == 0, built.stderr
 
+
+#: Kaitai's count beside its run, named as a backend names the run's count.
+COUNTED = """meta: {id: counted, endian: be}
+seq:
+  - {id: items_count, type: u2}
+  - {id: items, type: u2, repeat: expr, repeat-expr: items_count}
+"""
+
+
+def test_a_member_named_like_an_accessor_is_escaped(tmp_path: Path) -> None:
+	"""`items_count` beside `items` is what C++, Rust and Python call the
+	run's count; the member takes a trailing `_` and every reference with
+	it (26.1357)."""
+	schema, lossy = translate(COUNTED, "counted.ksy")
+	assert lossy == [], lossy
+	assert "u16 items_count_;" in schema, schema
+	assert "u16 items[items_count_];" in schema, schema
+	source = tmp_path / "counted.situ"
+	source.write_text(schema, encoding="utf-8")
+	built = _situc("build", str(source), "--target", "python", "--out",
+	               str(tmp_path))
+	assert built.returncode == 0, built.stderr
+

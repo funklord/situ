@@ -10241,6 +10241,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1357 `import-ksy` escapes a member named like a sibling's accessor
+
+Kaitai names a count after its run -- `attributes_count` beside
+`attributes`, java_class's every table -- and that is what C++, Rust and
+Python call the run's count accessor: C++ and Rust emit two methods and
+refuse at compile time (26.569 keeps it so), Python refuses outright
+(0062). A member whose name is a sibling's name and one of the accessor
+affixes takes a trailing `_`, as one colliding with a C accessor already
+does (26.1332), and every reference with it. 16 gallery imports carry
+one. Real `.class` files then read alike in all six readers.
+
 ### 26.1356 The C walker's driver answers for a struct with no members
 
 `test_walker_c`'s driver asks `VERDICT` and `WHY` -- questions about the

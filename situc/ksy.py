@@ -1159,7 +1159,28 @@ class _Importer:
 		name = _name(raw)
 		if f"{kind.name}_{name}" in self.global_names:
 			name += "_"
+		elif self._names_an_accessor(kind, name):
+			name += "_"
 		return name
+
+	@staticmethod
+	def _names_an_accessor(kind: _Type, name: str) -> bool:
+		"""Whether `name` is what a backend calls an accessor of a sibling:
+		Kaitai's `attributes_count` beside `attributes`, which C++ and Rust
+		emit as two `attributes_count()` and refuse at compile time
+		(26.569), and Python refuses outright (0062). java_class has
+		several; the member takes a trailing `_` (26.1357)."""
+		from situc.codegen.cpp.names import PREFIXES, SUFFIXES
+		siblings = {_name(str(one.get("id")))
+		            for one in (kind.spec.get("seq") or [])
+		            if isinstance(one, dict) and one.get("id") is not None}
+		siblings |= {_name(str(key))
+		             for key in (kind.spec.get("instances") or {})}
+		siblings.discard(name)
+		return any(name == f"{one}_{suffix}" for one in siblings
+		           for suffix in SUFFIXES) \
+			or any(name == f"{prefix}_{one}" for one in siblings
+			       for prefix in PREFIXES)
 
 	def _scopes(self, kind: _Type) -> list[tuple[str, ...]]:
 		return [kind.key[:depth] for depth in range(len(kind.key), -1, -1)]
