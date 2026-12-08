@@ -10229,6 +10229,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1334 A run counted by an expression over an argument compiles in C
+
+`frame frames[last_frame + 1]` (nt-mdt), with `last_frame` handed down:
+the run's walk stops at the count, so `_at`, `_next` and `_fits` call
+`_count(view, arg_last_frame)`, and `_reaches_own_argument` gave them
+the argument only where the count was the bare argument -- ZIP's
+`entries[count]`, the case 26.1177 met. An expression over one sets no
+`sized_by`, and `arg_last_frame` was undeclared. The count expression is
+asked too now; C++ and Rust compiled it already. Generated code is
+byte-identical over the corpus.
+
 ### 26.1333 A run to `remaining` placed by `at` reaches the message's end
 
 `u8 payload[remaining] at off` -- LUKS's payload, Kaitai's `size-eos` at

@@ -17337,6 +17337,15 @@ class Emitter:
 				and any(held.name == placement.sized_by
 				        for held in self._arguments(struct)):
 			return True
+		# Or by an EXPRESSION over one, which sets no `sized_by`: nt-mdt's
+		# `frame frames[last_frame + 1]` with `last_frame` handed down, and
+		# `arg_last_frame` undeclared in `_at` (26.1334).
+		if placement.type_name in self.structs and placement.size_expr \
+				and placement.array_count is None \
+				and any(re.search(rf"(?<![\w.]){re.escape(held.name)}\b",
+				                  placement.size_expr)
+				        for held in self._arguments(struct)):
+			return True
 		text = "\n".join([self._child_args(struct, placement),
 		                  self._base_expression(struct, placement)])
 		return any(re.search(rf"\b{self._argument_name(held)}\b", text)
