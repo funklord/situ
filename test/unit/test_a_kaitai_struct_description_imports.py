@@ -382,3 +382,32 @@ def test_a_run_of_strings_is_a_run_of_structs(tmp_path: Path) -> None:
 	checked = _situc("verify", str(source), str(vectors))
 	assert checked.returncode == 0, checked.stdout + checked.stderr
 
+
+#: A run under a condition, which an arm would hold.
+GUARDED = """meta: {id: guarded, endian: le}
+seq:
+  - {id: n, type: u1}
+  - {id: recs, type: rec, repeat: expr, repeat-expr: n, if: n != 0}
+  - {id: last, type: u1}
+types:
+  rec:
+    seq:
+      - {id: a, type: u1}
+"""
+
+
+def test_a_run_under_a_condition_is_a_struct_in_the_arm(tmp_path: Path) -> None:
+	"""No backend walks a run in an arm, and situ refuses one whose
+	elements recurse (26.1326); in a struct of its own, the count handed
+	in, all four do."""
+	schema, lossy = translate(GUARDED, "guarded.ksy")
+	assert lossy == [], lossy
+	assert "default: guarded_recs_run(n_items = n) recs;" in schema, schema
+	source = tmp_path / "guarded.situ"
+	source.write_text(schema, encoding="utf-8")
+	vectors = tmp_path / "guarded.vectors"
+	vectors.write_text("guarded  two  02 05 06 07\n\tlast = 7\n"
+	                   "guarded  none  00 09\n\tlast = 9\n", encoding="ascii")
+	checked = _situc("verify", str(source), str(vectors))
+	assert checked.returncode == 0, checked.stdout + checked.stderr
+

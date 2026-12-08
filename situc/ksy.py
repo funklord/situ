@@ -1592,6 +1592,7 @@ class _Importer:
 			# A run to the frame's end must be its last member, and an
 			# arm cannot say that the members after it are absent too.
 			raise _Loss("a run to the end under a condition")
+		lines = self._wrap_run(lines, scope, name)
 		self.absent = True
 		none = f"absent {self._fresh(name + '_absent')};"
 		if op == "==":
@@ -1652,6 +1653,34 @@ class _Importer:
 			if kind is None:
 				return False
 		return False
+
+	def _wrap_run(self, lines: list[str], scope: _Type, name: str
+	              ) -> list[str]:
+		"""A run of structs bound for an arm, in a struct of its own: no
+		backend walks a run in an arm, and situ refuses one whose
+		elements recurse (26.1326) -- in a struct, all four walk it. A
+		count read here is handed in; a run whose elements take arguments
+		stays as it is, those reading what the wrapper cannot see."""
+		match = re.fullmatch(r"([a-z_][a-z0-9_]*) ([a-z_][a-z0-9_]*)"
+		                     r"(\[[^]]*\](?: while \(.*\)(?: \| end)?)?);",
+		                     lines[0])
+		if match is None or match.group(1) not in {
+				kind.name for kind in self.types.values()}:
+			return lines
+		element, member, count = match.groups()
+		holder = self._unique((f"{scope.name}_{name}_run",))
+		self.global_names.add(holder)
+		inner = re.fullmatch(r"\[([^]]*)\](.*)", count)
+		assert inner is not None
+		size, rest = inner.groups()
+		handed = ""
+		body = [f"\t{element} items{count};"]
+		if size and not re.fullmatch(r"[0-9]+|remaining", size):
+			handed = f"(n_items = {size})"
+			body = ["\tparameter u64 n_items [stream];",
+			        f"\t{element} items[n_items]{rest};"]
+		self.state.extra.extend([f"struct {holder} {{", *body, "}", ""])
+		return [f"{holder}{handed} {member};"]
 
 	def _bits(self, body: list[str], width: int, at: int, raw: str,
 	          where: str, name: str) -> list[str]:

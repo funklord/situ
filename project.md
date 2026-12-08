@@ -10229,6 +10229,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1327 `import-ksy` puts a run under a condition in a struct of its own
+
+An `if` on a run of structs became a variant arm holding the run, which
+no backend walks and which 26.1326 refuses where the elements recurse.
+The importer writes 26.1326's remedy instead: `struct <owner>_<member>_run
+{ parameter u64 n_items [stream]; T items[n_items]; }` in the arm, the
+count handed in where the data sets it. A run whose elements take
+arguments is left as it was, since those read what the wrapper cannot
+see. The test's `GUARDED` holds both arms, the member after in place.
+Over the gallery the counts are as before -- 182 of 194 compile, 19 with
+nothing lost -- and MagicaVoxel, the shape's origin, still compiles.
+
 ### 26.1326 A run in an arm whose elements recurse is refused
 
 No backend walks a run in an arm of its own: C's `_has_length` says so,
