@@ -10241,6 +10241,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1356 The C walker's driver answers for a struct with no members
+
+`test_walker_c`'s driver asks `VERDICT` and `WHY` -- questions about the
+whole struct -- from inside its loop over the struct's members, so a
+struct with none printed nothing where the Python walk says `0`. An
+import of Kaitai's JPEG keeps nothing of its root (`struct jpeg { }`, the
+rest a loss), and the real-file differential met an empty answer rather
+than a disagreement. Those two asks run the loop once at least; a
+per-member ask keeps the plain loop.
+
 ### 26.1355 A sized variant's stated size is required unclamped in C and Rust
 
 `required` reads lengths with the leaf unbounded (26.651): a need the

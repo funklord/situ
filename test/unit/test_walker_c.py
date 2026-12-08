@@ -498,6 +498,23 @@ def python_widths(blob: bytes, message: bytes, shape: int = 0) -> list[str]:
 DRIVER_IMAGE_MAX = 65536
 
 
+def _per_struct(driver: str, ask: str) -> str:
+	"""The member loop run once at least where the ask is about the struct.
+
+	`VERDICT` and `WHY` answer once per struct from inside a loop over its
+	members, so a struct with none -- `struct jpeg { }`, all an import of
+	Kaitai's JPEG kept -- printed nothing, where the Python walk says `0`:
+	no verdict at all, which a caller reads as an empty answer rather than
+	as a disagreement (26.1356). A per-member ask keeps the plain loop,
+	having no member to ask about."""
+	if "one answer per struct" not in ask:
+		return driver
+	plain = "for (uint32_t i = 0; i < count; i++) {"
+	assert driver.count(plain) == 1, "the member loop is not where it was"
+	return driver.replace(plain,
+	                      "for (uint32_t i = 0; i < count || i == 0; i++) {")
+
+
 def _build_driver(tmp_path: Path, blob: bytes, ask: str) -> Path:
 	"""Write the image and compile one driver, answering where it landed.
 
@@ -512,7 +529,8 @@ def _build_driver(tmp_path: Path, blob: bytes, ask: str) -> Path:
 		f"ARG_DRIVER and CROSS_DRIVER together with this figure")
 	(tmp_path / "img").write_bytes(blob)
 	(tmp_path / "drive.c").write_text(
-		DRIVER.replace("SHOW", SHOW).replace("ASK", ask), encoding="ascii")
+		_per_struct(DRIVER, ask).replace("SHOW", SHOW).replace("ASK", ask),
+		encoding="ascii")
 
 	assert COMPILER is not None
 	built = subprocess.run(
