@@ -655,3 +655,38 @@ def test_a_member_named_like_an_accessor_is_escaped(tmp_path: Path) -> None:
 	               str(tmp_path))
 	assert built.returncode == 0, built.stderr
 
+
+#: JPEG's segment: two members under one condition against two constants,
+#: the second sized by the first, and the entropy-coded data to the end
+#: under another (26.1359).
+SEGMENTS = """meta: {id: segments, endian: be}
+seq:
+  - {id: segments, type: segment, repeat: eos}
+types:
+  segment:
+    seq:
+      - {id: magic, contents: [0xff]}
+      - {id: marker, type: u1}
+      - {id: length, type: u2, if: marker != 0xd8 and marker != 0xd9}
+      - {id: data, size: length - 2, if: marker != 0xd8 and marker != 0xd9}
+      - {id: image_data, size-eos: true, if: marker == 0xda}
+"""
+
+#: SOI; a segment of two data bytes; SOS with one, then three bytes of
+#: image data to the end.
+SEGMENTS_VECTOR = """segments  three  ff d8 ff e0 00 04 aa bb ff da 00 03 cc 11 22 33
+"""
+
+
+def test_members_under_one_condition_are_grouped(tmp_path: Path) -> None:
+	schema, lossy = translate(SEGMENTS, "segments.ksy")
+	assert not [one for one in lossy if "cut short" in one], lossy
+	assert "struct length_group {" in schema, schema
+	assert "u8 image_data[remaining];" in schema, schema
+	source = tmp_path / "segments.situ"
+	source.write_text(schema, encoding="utf-8")
+	vectors = tmp_path / "segments.vectors"
+	vectors.write_text(SEGMENTS_VECTOR, encoding="ascii")
+	checked = _situc("verify", str(source), str(vectors))
+	assert checked.returncode == 0, checked.stdout + checked.stderr
+

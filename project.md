@@ -10282,6 +10282,34 @@ texts are one method now, which the accessor's signature and `check`'s
 call both read. It predates this run; found compiling every gallery
 import in all three compiled languages.
 
+### 26.1359 `import-ksy` reads JPEG: members under one condition, grouped
+
+JPEG's segment reads `length` and then `data` sized `length - 2`, both
+under `marker != soi and marker != eoi`, then the entropy-coded data to
+the end under `marker == sos`. Every part of that was a loss, so the
+import kept nothing of JPEG's root and no real JPEG validated. Three
+changes, each a shape other formats have too:
+
+- a condition comparing one field with several constants is several
+  cases: `!=` joined by `and` holding nothing, the default holding the
+  member;
+- consecutive members under one `if` are one member of a type holding
+  them -- an arm's field is not one integer in the frame, so `data` could
+  not be sized by `length` in another arm. What the members read of their
+  siblings becomes `_parent.x`, what the rest reads of them `group.x`; a
+  member whose expressions this cannot rewrite with certainty (a string,
+  `_io`, a `_parent`) leaves the run ungrouped;
+- a run to the end under a condition is kept where it is the struct's last
+  member, nothing after it being left to say is absent.
+
+And a count read through a member struct (`header.num_skins`, an `s4`) is
+held at zero like a size, which quake_mdl met once grouping let its import
+reach it. Over the gallery the losses fall 2107 to 2103 and 192 of 194
+still build; two imports read one member less than before (openpgp's
+`len`, creative_voice's `body_size`), the cut moving by one member, while
+JPEG and quake_mdl gain theirs. Twelve real JPEGs validate, their segments
+match a plain marker walk, and the six readers agree on all twelve.
+
 ### 26.1358 The differential compares fixed point and `f16`
 
 The float fault's shape (26.1352) asked of the rest: which value kinds do

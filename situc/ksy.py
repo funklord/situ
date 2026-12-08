@@ -1495,19 +1495,30 @@ class _Importer:
 		must know it cannot be, so a difference is held at zero -- which
 		accepts a message Kaitai refuses, and is said."""
 		size = _Expr(text, _Scope(self, scope)).text()
-		if self._may_be_negative(size):
+		if self._may_be_negative(size, scope):
 			self.state.notes.append(f"the size `{text}` may be negative; "
 			                        "held at zero, where Kaitai refuses it")
 			return f"max({size}, 0)"
 		return size
 
-	def _may_be_negative(self, text: str) -> bool:
+	def _may_be_negative(self, text: str, scope: _Type | None = None) -> bool:
 		"""Whether situ text may be negative: a difference, a minus, or a
-		name read signed -- a signed field, or a `let` that is."""
+		name read signed -- a signed field, or a `let` that is, here or
+		through a member struct: quake's `header.num_skins` is an `s4`,
+		and as a count situ refused it (26.1359)."""
 		if re.search(r"-", text):
 			return True
 		names = set(re.findall(r"[a-z_][a-z0-9_.]*", text))
-		return bool(names & self.state.signed)
+		if names & self.state.signed:
+			return True
+		for name in names:
+			if "." not in name or scope is None:
+				continue
+			attr = self._path_field(name, scope)
+			number = _INTEGER.match(str(attr.get("type", ""))) if attr else None
+			if number and number.group(1) == "s":
+				return True
+		return False
 
 	def _valid(self, attr: dict[str, Any], scope: _Type) -> list[str]:
 		valid = attr.get("valid")
@@ -1819,9 +1830,14 @@ class _Importer:
 			                                     numbers=True)).text()
 		value = r"-?[0-9]+|[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*"
 		path = r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*"
+		several = self._several_cases(condition, path, value)
 		match = re.fullmatch(rf"({path}) (==|!=|>|>=|<) ({value})", condition)
 		negated = re.fullmatch(rf"!\(({path})\)", condition)
-		if match:
+		listed: list[str] = []
+		if several is not None:
+			on, op, listed = several
+			case = listed[0]
+		elif match:
 			on, op, case = match.groups()
 			# Against zero, an unsigned number's `> 0`, `>= 1` and `< 1`
 			# are `!= 0`, `!= 0` and `== 0`: still one arm against the rest.
@@ -1843,18 +1859,51 @@ class _Importer:
 			            "against a constant")
 		if len(lines) != 1 or lines[0].startswith(("variant", "preamble")):
 			raise _Loss("a condition on a variant or a preamble")
-		if "[remaining]" in lines[0]:
+		if "[remaining]" in lines[0] and self.state.tail != 0:
 			# A run to the frame's end must be its last member, and an
 			# arm cannot say that the members after it are absent too.
+			# As the last, nothing follows to be absent: JPEG's entropy-
+			# coded data after SOS (26.1359).
 			raise _Loss("a run to the end under a condition")
 		lines = self._wrap_run(lines, scope, name)
 		self.absent = True
 		none = f"absent {self._fresh(_stem(name) + '_absent')};"
+		if len(listed) > 1:
+			# Several constants: `marker != soi and marker != eoi`, JPEG's
+			# segment body, is two cases holding nothing; `kind == a or
+			# kind == b` is two cases holding the member, under names of
+			# their own since an arm names its member (26.1359).
+			if op == "!=":
+				arms = [f"\tcase {one}: absent "
+				        f"{self._fresh(_stem(name) + '_absent')};"
+				        for one in listed]
+				return [f"variant {self._fresh(_stem(name) + '_if')} switch ({on}) {{",
+				        *arms, f"\tdefault: {lines[0]}", "}"]
+			raise _Loss("a condition true for several constants")
 		if op == "==":
 			return [f"variant {self._fresh(_stem(name) + '_if')} switch ({on}) {{",
 			        f"\tcase {case}: {lines[0]}", f"\tdefault: {none}", "}"]
 		return [f"variant {self._fresh(_stem(name) + '_if')} switch ({on}) {{",
 		        f"\tcase {case}: {none}", f"\tdefault: {lines[0]}", "}"]
+
+	@staticmethod
+	def _several_cases(condition: str, path: str, value: str
+	                   ) -> tuple[str, str, list[str]] | None:
+		"""`(x != a) && (x != b)`: one field against several constants, as
+		the field, the operator and the constants -- or None."""
+		for joiner, op in ((" && ", "!="), (" || ", "==")):
+			terms = condition.split(joiner)
+			if len(terms) < 2:
+				continue
+			found = [re.fullmatch(rf"\(({path}) {op} ({value})\)", term)
+			         for term in terms]
+			if not all(found):
+				return None
+			fields = {one.group(1) for one in found if one}
+			if len(fields) != 1:
+				return None
+			return fields.pop(), op, [one.group(2) for one in found if one]
+		return None
 
 	@staticmethod
 	def _fixed_width(attr: dict[str, Any]) -> int | None:
@@ -1884,10 +1933,19 @@ class _Importer:
 		struct read whatever the message holds (`flags.has_extra`)."""
 		if path in self.state.scalars:
 			return True
+		attr = self._path_field(path, scope)
+		if attr is None:
+			return False
+		text = str(attr.get("type", ""))
+		return bool(_INTEGER.match(text) or _BITS.match(text))
+
+	def _path_field(self, path: str, scope: _Type) -> dict[str, Any] | None:
+		"""The Kaitai field a dotted situ path through member structs ends
+		at (`header.num_skins`), or None."""
 		head, *rest = path.split(".")
 		raws = {self.spell(scope, raw): raw for raw in self.state.types}
 		if not rest or head not in raws:
-			return False
+			return None
 		kind: _Type | None = self.state.types[raws[head]]
 		within = _Scope(self, scope)
 		for index, part in enumerate(rest):
@@ -1897,17 +1955,16 @@ class _Importer:
 			             and self.spell(kind, str(one.get("id"))) == part),
 			            None)
 			if attr is None:
-				return False
+				return None
 			try:
 				kind, _ = within.field_of(kind, str(attr.get("id")))
 			except _Loss:
-				return False
+				return None		# a field that was lost names nothing
 			if index == len(rest) - 1:
-				text = str(attr.get("type", ""))
-				return bool(_INTEGER.match(text) or _BITS.match(text))
+				return attr
 			if kind is None:
-				return False
-		return False
+				return None
+		return None
 
 	def _wrap_run(self, lines: list[str], scope: _Type, name: str
 	              ) -> list[str]:
@@ -2434,6 +2491,126 @@ def _imported(spec: dict[str, Any], resolve: Resolver | None, base: Any,
 		types.setdefault(key, imported)
 
 
+#: The keys of a Kaitai member whose value is an expression.
+_EXPRESSION_KEYS = ("size", "if", "repeat-expr", "repeat-until", "pos",
+                    "value", "switch-on")
+
+
+def _group_conditions(spec: dict[str, Any]) -> None:
+	"""Consecutive members under one `if`, as one member of a type holding
+	them (26.1359).
+
+	JPEG's segment reads `length` and then `data[length - 2]`, both under
+	`marker != soi and marker != eoi`. Each alone is a variant arm, and an
+	arm's field is not one integer in the frame, so `data` could not be
+	sized and the segment was cut short at it -- and with it every segment
+	of every JPEG. Grouped, the arm is one struct and `length` a field of
+	it. What the members read of their siblings becomes `_parent.x`, and
+	what the rest reads of them `group.x`; a run whose expressions this
+	cannot rewrite with certainty -- a string, `_io`, a `_parent` already --
+	is left as it was."""
+	def visit(kind: dict[str, Any]) -> None:
+		for child in list((kind.get("types") or {}).values()):
+			if isinstance(child, dict):
+				visit(child)
+		seq = kind.get("seq")
+		if not isinstance(seq, list):
+			return
+		at = 0
+		while at < len(seq):
+			first = seq[at]
+			condition = first.get("if") if isinstance(first, dict) else None
+			end = at + 1
+			while condition is not None and end < len(seq) \
+					and isinstance(seq[end], dict) \
+					and seq[end].get("if") == condition:
+				end += 1
+			if condition is not None and end - at >= 2 \
+					and _group(kind, seq, at, end, str(condition)):
+				seq[at:end] = [seq[at]]
+			at += 1
+
+	visit(spec)
+
+
+def _group(kind: dict[str, Any], seq: list[Any], at: int, end: int,
+           condition: str) -> bool:
+	"""Fold `seq[at:end]` into one member of a new type, in place."""
+	members = seq[at:end]
+	inner = {str(one.get("id")) for one in members if one.get("id")}
+	if len(inner) != len(members):
+		return False		# an anonymous member: nothing to name it by
+	outer = {str(one.get("id")) for one in seq
+	         if isinstance(one, dict) and one.get("id")} - inner
+	outer |= {str(key) for key in (kind.get("instances") or {})}
+	outer |= {str(one.get("id")) for one in (kind.get("params") or [])
+	          if isinstance(one, dict)}
+	types = kind.setdefault("types", {})
+	name = f"{members[0]['id']}_group"
+	while name in types or name in outer or name in inner:
+		name += "_"
+
+	def texts(member: dict[str, Any]) -> list[str]:
+		found = [str(member[key]) for key in _EXPRESSION_KEYS if key in member]
+		kind_of = member.get("type")
+		if isinstance(kind_of, str):
+			found.append(kind_of)
+		elif isinstance(kind_of, dict):
+			found.append(str(kind_of.get("switch-on", "")))
+			found.extend(str(one) for one in (kind_of.get("cases") or {}).values())
+		valid = member.get("valid")
+		if isinstance(valid, dict):
+			found.extend(str(one) for one in valid.values())
+		return found
+
+	for member in members:
+		for text in texts(member):
+			if re.search(r"[\"']|\b_io\b|\b_parent\b", text):
+				return False
+	for member in seq[end:]:
+		if isinstance(member, dict) and any(
+				re.search(r"[\"']|\b_io\b", text) for text in texts(member)):
+			return False
+
+	def rewrite(text: str, names: set[str], prefix: str) -> str:
+		return re.sub(r"(?<![\w.:])([a-z_][a-z0-9_]*)(?![\w(])",
+		              lambda hit: (f"{prefix}{hit.group(1)}"
+		                           if hit.group(1) in names else hit.group(1)),
+		              text)
+
+	def rewritten(member: dict[str, Any], names: set[str],
+	              prefix: str) -> dict[str, Any]:
+		copy = dict(member)
+		for key in _EXPRESSION_KEYS:
+			if key in copy:
+				copy[key] = rewrite(str(copy[key]), names, prefix)
+		if isinstance(copy.get("type"), str):
+			copy["type"] = rewrite(copy["type"], names, prefix)
+		elif isinstance(copy.get("type"), dict):
+			switch = dict(copy["type"])
+			if "switch-on" in switch:
+				switch["switch-on"] = rewrite(str(switch["switch-on"]), names,
+				                              prefix)
+			copy["type"] = switch
+		return copy
+
+	held = []
+	for member in members:
+		one = rewritten(member, outer, "_parent.")
+		one.pop("if", None)
+		held.append(one)
+	types[name] = {"seq": held}
+	seq[at] = {"id": name, "type": name, "if": condition}
+	for index in range(end, len(seq)):
+		if isinstance(seq[index], dict):
+			seq[index] = rewritten(seq[index], inner, f"{name}.")
+	instances = kind.get("instances") or {}
+	for key, member in list(instances.items()):
+		if isinstance(member, dict):
+			instances[key] = rewritten(member, inner, f"{name}.")
+	return True
+
+
 def translate(text: str, source: str, resolve: Resolver | None = None,
               base: Any = None) -> tuple[str, list[str]]:
 	"""The schema a `.ksy` describes, and what it could not say. `resolve`
@@ -2446,6 +2623,7 @@ def translate(text: str, source: str, resolve: Resolver | None = None,
 	if isinstance(spec, dict):
 		_imported(spec, resolve, base,
 		          {str((spec.get("meta") or {}).get("id"))})
+		_group_conditions(spec)
 	incomplete: set[str] = set()
 	sized: set[str] = set()
 	for _ in range(16):
