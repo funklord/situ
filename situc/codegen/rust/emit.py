@@ -156,7 +156,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	walks_to_the_frame_end,
 	inside_a_nested_member,
 )
-from situc.types import ScalarType, lookup, pinned_shown
+from situc.types import ScalarKind, ScalarType, lookup, pinned_shown
 from situc.unparse import expr_to_source as unparse_expr
 from situc import __version__
 
@@ -11783,6 +11783,10 @@ class Emitter:
 			            self.resolved.layout.env.enums[placement.type_name or ""].items())
 			        + "\n\t\t\t_ => None,\n\t\t}")
 
+		if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64):
+			# Reinterpreted, not converted: `bits as f64` is the number
+			# 4.6e18 where the bytes say 1.5 (26.1349's fault in C).
+			return f"{rtype}::from_bits({raw} as u{scalar.bits})"
 		return f"{raw} as {rtype}"
 
 	def _raw_load(self, placement: Placement, scalar: ScalarType,
@@ -12094,7 +12098,13 @@ class Emitter:
 
 	def _nothing(self, placement: Placement) -> str:
 		"""What a getter returns where the member is not in the frame."""
-		return "None" if placement.type_name in self.enums else "0"
+		if placement.type_name in self.enums:
+			return "None"
+		scalar = placement.scalar
+		if scalar is not None and scalar.kind is ScalarKind.FLOAT \
+				and scalar.bits in (32, 64):
+			return "0.0"	# a float literal: `0` is an integer (26.1350)
+		return "0"
 
 	def _dynamic_setter(self, struct: ResolvedStruct,
 			entry: Resolved) -> list[str]:
@@ -12206,6 +12216,8 @@ class Emitter:
 			offset: str | None = None) -> str:
 		at    = offset if offset is not None else str(placement.offset_bytes)
 		value = "value as u64"
+		if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64):
+			value = "value.to_bits() as u64"
 
 		if placement.type_name in self.enums:
 			value = "value as u64"
@@ -13564,6 +13576,10 @@ class Emitter:
 		return self._rust_type(scalar)
 
 	def _rust_type(self, scalar: ScalarType) -> str:
+		if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64):
+			# The value 8.1 names, as C and C++ hand it back (26.1350);
+			# `f16` has no stable Rust type and stays its bits.
+			return f"f{scalar.bits}"
 		width = _storage_width(scalar.bits)
 		return f"i{width}" if scalar.signed else f"u{width}"
 

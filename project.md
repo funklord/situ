@@ -10241,6 +10241,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1350 A float is its IEEE 754 value in all four languages
+
+Status:  settled 2026-12-08
+Decides: float-accessor-value
+
+Rust returned an `f64` field as `u64` and Python as `int`, the bit pattern,
+while C and C++ return `double` (26.1349): one field, two different things
+by the language it was read from. 8.1 names the type -- IEEE 754 -- and no
+consumer reads a float (openmlx4 and fuzznet have none, the corpus one
+inside a TLV item read as bytes), so the accessors follow the type: Rust
+has `f32`/`f64` through `from_bits`/`to_bits`, Python `float` through the
+runtime's `float_from_bits`/`float_to_bits`, imported where a schema has
+one. Rejected: bits in all four, which is lossless but makes every reader
+convert, in the four languages differently. `f16` stays its bits in all
+four, C having no type for it and Rust none that is stable. A Rust getter
+behind a variable member answered `0` where the frame stops short, which
+is an integer; a float's is `0.0`. Floats as a `let` operand stay refused.
+
 ### 26.1349 A float reads its IEEE 754 value in C and C++
 
 8.1 says `f32` and `f64` are IEEE 754, and C and C++ declared their
@@ -10257,7 +10275,7 @@ The C and C++ builders refuse floats, so had nothing to fix.
 Nothing compared them: the differential drivers print no float, and the
 corpus holds one (protobuf's `score`, read nowhere). Rust and Python
 return the bit pattern as an integer -- right about the bytes, and not
-the type 8.1 names; whether they return the value too is open below.
+the type 8.1 names; 26.1350 gives them the value too.
 Found putting `[endian]` on a float imported from Kaitai's gallery and
 reading the result by hand.
 

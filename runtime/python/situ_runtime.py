@@ -1103,6 +1103,20 @@ def parse_int_signs(data: "memoryview | bytes", radix: int, low: int,
 	return parse_int(data, radix, low, high)
 
 
+def float_from_bits(bits: int, width: int) -> float:
+	"""The IEEE 754 value a 32- or 64-bit pattern carries (8.1, 26.1350)."""
+	import struct
+	form = "<f" if width == 32 else "<d"
+	return float(struct.unpack(form, bits.to_bytes(width // 8, "little"))[0])
+
+
+def float_to_bits(value: float, width: int) -> int:
+	"""The bit pattern of `value` as an IEEE 754 float of `width` bits."""
+	import struct
+	form = "<f" if width == 32 else "<d"
+	return int.from_bytes(struct.pack(form, value), "little")
+
+
 def bcd_decode(packed: int, digits: int) -> int:
 	value = 0
 	for i in range(digits - 1, -1, -1):

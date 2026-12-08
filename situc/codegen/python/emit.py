@@ -158,7 +158,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	walks_to_the_frame_end,
 	inside_a_nested_member,
 )
-from situc.types import ScalarType, lookup, pinned_shown
+from situc.types import ScalarKind, ScalarType, lookup, pinned_shown
 from situc.unparse import expr_to_source as unparse_expr
 from situc import __version__
 
@@ -233,6 +233,11 @@ def _byte_order(endian: ast.Endian | None) -> str:
 	if endian is ast.Endian.NATIVE:
 		return '("big" if NATIVE_BIG else "little")'
 	return '"big"' if endian is ast.Endian.BIG else '"little"'
+
+
+def _is_float(scalar: ScalarType) -> bool:
+	"""An `f32` or `f64`, whose accessors carry its IEEE value (26.1350)."""
+	return scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64)
 
 
 def _order(endian: ast.Endian | None) -> str:
@@ -547,6 +552,7 @@ class Emitter:
 			"\tadvance, sum_run,",
 			"\tas_enum,",
 			"\tascii_valid, bcd_decode, bcd_encode, bcd_valid, known_enum,",
+			*(["\tfloat_from_bits, float_to_bits,"] if self._has_float() else []),
 			"\tleaf, nonneg,",
 			*(["\tNATIVE_BIG,"] if self._has_native_order() else []),
 			# `pad_to` beside `align_up`, on the same condition:
@@ -1915,6 +1921,14 @@ class Emitter:
 		avoid.
 		"""
 		return any(entry.placement.kind == "marker"
+		           for struct in self.resolved.structs.values()
+		           for entry in struct.entries)
+
+	def _has_float(self) -> bool:
+		"""Whether any placement is an `f32` or `f64` (26.1350), imported only
+		where used for `_uses_utf16`'s reason."""
+		return any(entry.placement.scalar is not None
+		           and _is_float(entry.placement.scalar)
 		           for struct in self.resolved.structs.values()
 		           for entry in struct.entries)
 
@@ -4808,7 +4822,8 @@ class Emitter:
 					' not the one present")',
 					f"\t\treturn min(({length}),",
 					f"\t\t\tmax(0, self._len - ({start}))) // {width}",
-					"", f"\tdef {name}(self, index: int) -> int:",
+					"", f"\tdef {name}(self, index: int) -> "
+					f"{'float' if _is_float(scalar) else 'int'}:",
 					f'\t\t"""Element `index`, an {scalar.name}.',
 					"",
 					"\t\tNo slice accessor: the element is ValueConverted, so"
@@ -5782,6 +5797,10 @@ class Emitter:
 			raw = f"bcd_decode({raw}, {scalar.digits})"
 		if placement.type_name in self.enums:
 			return f"as_enum({py_name(placement.type_name)}, {raw})"
+		if _is_float(scalar):
+			# The value 8.1 names, as the other three hand it back
+			# (26.1350); `f16` stays its bits, as in C.
+			return f"float_from_bits({raw}, {scalar.bits})"
 		return raw
 
 	def _raw_load(self, placement: Placement, scalar: ScalarType,
@@ -5811,6 +5830,8 @@ class Emitter:
 			offset: str | None = None) -> str:
 		big   = _order(placement.endian)
 		value = "int(value)"
+		if _is_float(scalar):
+			value = f"float_to_bits(value, {scalar.bits})"
 
 		if scalar.is_bcd:
 			value = f"bcd_encode({value}, {scalar.digits})"
@@ -5845,6 +5866,8 @@ class Emitter:
 			if name in self._shadowed_enums():
 				name = f"_situ_{name}"
 			return f"{name} | int"
+		if placement.scalar is not None and _is_float(placement.scalar):
+			return "float"
 		return "int"
 
 	def _located(self, struct: ResolvedStruct, placement: Placement) -> list[str]:
@@ -6419,7 +6442,8 @@ class Emitter:
 			'\t\tframe holds, which is the one a caller may loop to."""',
 			f"\t\treturn min({length},",
 			f"\t\t\tmax(self._len - self.{name}_offset, 0)) // {width}",
-			"", f"\tdef {name}(self, index: int) -> int:",
+			"", f"\tdef {name}(self, index: int) -> "
+			f"{'float' if _is_float(scalar) else 'int'}:",
 			f'\t\t"""Element `index`, an {scalar.name}.',
 			"",
 			"\t\tNo slice accessor: the element is ValueConverted, so bytes",
