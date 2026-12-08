@@ -10229,6 +10229,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1326 A run in an arm whose elements recurse is refused
+
+No backend walks a run in an arm of its own: C's `_has_length` says so,
+and a run of a struct outside the cycle is declined alike in all four.
+One whose elements lead back to the struct holding the variant --
+MagicaVoxel's chunk, `default: chunk children[remaining];` -- is what
+the recursion is measured through, and there the four came apart: C++
+and Rust named `_count` and `extent` functions they never wrote and did
+not compile, Python raised `AttributeError` from `validate` (its nesting
+probe called `children_count`), and C's one-pass check crashed `situc
+build` until 26.1318. Fixing three generators to decline it would have
+left a schema nobody can read, so `resolve` refuses it, naming the
+remedy: the run in a struct of its own, that struct in the arm -- built
+in all four, and judged alike (`validate 0` to the bound, refused past
+it). Corpus schemas are untouched, and so are the 274 tests that build a
+recursive struct.
+
 ### 26.1325 `import-ksy` writes a run of strings as a run of structs
 
 `type: str` or `strz` with a `repeat` -- a table of names, a list of

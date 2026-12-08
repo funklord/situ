@@ -105,6 +105,7 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 	                    target, append)
 
 	_refuse_a_pad_arm_in_a_cycle(result, structs)
+	_refuse_a_run_arm_in_a_cycle(result, structs)
 
 	# After the loop, because it needs the resolved struct the loop builds --
 	# and here rather than in a backend, because a schema whose invariant has
@@ -778,6 +779,48 @@ def _refuse_a_pad_arm_in_a_cycle(result: ResolvedSchema,
 					         "`pad_to` as a member of the struct is built, "
 					         "and so is a pad arm in a struct outside the "
 					         "cycle"])
+
+
+def _refuse_a_run_arm_in_a_cycle(result: ResolvedSchema,
+		structs: dict[str, ast.StructDecl]) -> None:
+	"""A run in an arm whose elements recurse cannot be measured here.
+
+	No backend walks a run in an arm of its own (the C emitter's
+	`_has_length` says so), and a run of a struct outside the cycle is
+	declined in all four alike. One whose elements lead back to the struct
+	holding the variant is what the recursion is measured through, and
+	the four disagreed over it: C++ and Rust named `_count` and `extent`
+	functions they never wrote and did not compile, Python raised
+	`AttributeError` from `validate`, and C one-pass crashed `situc build`
+	(26.1318). The run in a struct of its own, that struct in the arm, is
+	built in all four and held alike (26.1326).
+	"""
+	from situc.traverse import arm_members, descends, is_recursive, \
+		is_struct_run, own_members
+
+	for name, struct in result.structs.items():
+		if not is_recursive(result.structs, name):
+			continue
+		for member in own_members(struct):
+			if member.kind != "variant":
+				continue
+			for _, arm in arm_members(struct, member):
+				if arm is None or not is_struct_run(result.structs, arm) \
+						or not descends(result.structs, struct,
+						                arm.type_name or ""):
+					continue
+				run = arm.path.rsplit(".", 1)[-1]
+				raise error(
+					f"`{arm.path}` is a run of `{arm.type_name}` in an arm, "
+					f"and `{arm.type_name}` holds `{name}` again",
+					structs[name].span,
+					label = "a recursive struct has to be measured",
+					notes = ["no backend walks a run in an arm, and this one "
+					         "is the recursion's own step (26.1326)",
+					         f"put the run in a struct of its own -- `struct "
+					         f"{name}_{run} {{ {arm.type_name} {run}[...]; }}` "
+					         "-- and that struct in the arm, which all four "
+					         "walk"])
 
 
 def _check_required_alignment(decl: ast.StructDecl, layout: StructLayout) -> None:
