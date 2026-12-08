@@ -373,6 +373,19 @@ static inline situ_err_t situ_bounds_check(situ_view_t view, uint32_t off, uint3
  * does.
  * ------------------------------------------------------------------------ */
 
+/* One byte has no order; the 8-bit forms exist so that a generator writing
+ * `situ_get_be<bits>` for a field of any width -- a one-byte endian marker,
+ * ELF's EI_DATA -- names a function that is there (26.1347). */
+static inline uint8_t situ_get_be8(const uint8_t *p)
+{
+	return p[0];
+}
+
+static inline void situ_put_be8(uint8_t *p, uint8_t v)
+{
+	p[0] = v;
+}
+
 static inline uint16_t situ_get_be16(const uint8_t *p)
 {
 	return (uint16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]);

@@ -10241,6 +10241,15 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1347 A one-byte endian marker compiles in C and C++
+
+ELF's EI_DATA is one byte, so `import-ksy` maps it to `endian_marker x :
+u8` (26.1343). C and C++ read a marker with `situ_get_be<bits>`, and the
+runtime had no 8-bit form, so neither compiled; Python and Rust did, and
+`verify`, which runs Python, passed. The runtime has `situ_get_be8` and
+`situ_put_be8` now, which also serve every other `be<bits>` site a
+one-byte field reaches.
+
 ### 26.1346 A variant that states its size is required whole, in all four
 
 `variant d[len] switch (...)` with a struct arm: C, C++ and Rust framed it
