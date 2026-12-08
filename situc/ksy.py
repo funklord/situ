@@ -607,7 +607,19 @@ class _Expr:
 		left = self._binary(level + 1)
 		while self._peek() in _LEVELS[level]:
 			op = _LEVELS[level][self._take()[1]]
-			left = f"({left} {op} {self._binary(level + 1)})"
+			right = self._binary(level + 1)
+			# Kaitai's `%` is Python's, never negative for a positive
+			# divisor, and `-x % n` is how a spec pads `x` to `n` (ELF's
+			# note names); situ refuses a negative dividend, C and Python
+			# disagreeing over one. For an unsigned `x` it is
+			# `(n - x % n) % n` exactly.
+			padded = re.fullmatch(r"-(\(?[a-z_][a-z0-9_.]*\)?)", left)
+			if op == "%" and padded and re.fullmatch(r"[1-9][0-9]*", right) \
+					and padded.group(1).strip("()") not in self.scope.signed():
+				held = padded.group(1)
+				left = f"(({right} - ({held} % {right})) % {right})"
+				continue
+			left = f"({left} {op} {right})"
 		if level == 0 and self._peek() == "?":
 			raise _Loss("a conditional expression (`?:`)")
 		return left
@@ -832,8 +844,15 @@ class _Scope:
 	def type_of(self, raw: str) -> "_Type | None":
 		return self.importer.state.types.get(raw)
 
+	def signed(self) -> set[str]:
+		"""The names read here that may be negative, as written in situ."""
+		return self.importer.state.signed
+
 	def param(self, want: "_Want") -> str:
 		"""The parameter a reference up the tree reads (0068)."""
+		local = self.importer.answer_locally(self.kind, want)
+		if local is not None:
+			return local
 		name = self.importer.state.params.get(want)
 		if name is None:
 			raise _Loss(f"`_{want[0]}.{'.'.join(want[1])}`, which no "
@@ -1134,6 +1153,30 @@ class _Importer:
 				except _Loss:
 					continue
 				users.setdefault(target.name, set()).add(kind.name)
+		# A `_root.m.x` where `m` is one of the root's own members is `x` of
+		# the struct `m` is, read there: ELF's types under its `header`
+		# read `_root.header.bits`, which the root cannot hand to the
+		# member it has not read yet. That struct answers it itself and
+		# hands it on; the want goes no further up than it.
+		holders: dict[str, str] = {}
+		for attr in self.root.spec.get("seq") or []:
+			if isinstance(attr, dict) and isinstance(attr.get("type"), str):
+				try:
+					holders[str(attr.get("id"))] = self.resolve_type(
+						attr["type"], self.root).name
+				except _Loss:
+					pass
+		self.local: set[tuple[str, _Want]] = set()
+
+		def answers(name: str, want: _Want) -> bool:
+			if want[0] == "root" and len(want[1]) > 1 \
+					and holders.get(want[1][0]) == name:
+				self.local.add((name, want))
+				return True
+			return False
+
+		for name, own in wants.items():
+			own[:] = [want for want in own if not answers(name, want)]
 		# `_root` is carried down through every struct between.
 		changed = True
 		while changed:
@@ -1141,13 +1184,19 @@ class _Importer:
 			for name, own in wants.items():
 				for want in [one for one in own if one[0] == "root"]:
 					for user in users.get(name, ()):
-						if user == self.root.name:
+						if user == self.root.name or answers(user, want):
 							continue
 						if want not in wants[user]:
 							wants[user].append(want)
 							changed = True
 		self.users = users
 		return wants
+
+	def answer_locally(self, kind: _Type, want: _Want) -> str | None:
+		"""`_root.m.x` as `kind`'s own `x`, where `kind` is what `m` is."""
+		if (kind.name, want) not in self.local:
+			return None
+		return _Expr(".".join(want[1][1:]), _Scope(self, kind)).text()
 
 	@staticmethod
 	def param_name(want: _Want) -> str:
@@ -1246,7 +1295,8 @@ class _Importer:
 			elif want[0] == "parent" or scope.name == self.root.name:
 				value = _Expr(".".join(want[1]), _Scope(self, scope)).text()
 			else:
-				value = _Scope(self, scope).param(want)
+				value = (self.answer_locally(scope, want)
+				         or _Scope(self, scope).param(want))
 			args.append(f"{self.param_name(want)} = {value}")
 		self._refer(scope, target)
 		return target, (f"{target.name}({', '.join(args)})" if args
@@ -1816,6 +1866,11 @@ class _Importer:
 		"""What a later expression may ask of this member."""
 		state = self.state
 		state.fields.add(name)
+		if body and body[0].startswith("variant"):
+			# A switch is a variant, whose value is in one arm or another:
+			# nothing after it names it, as situ would refuse -- ELF's
+			# `tag_enum = tag` over a `tag` switched on the word size.
+			state.armed.add(raw)
 		if len(body) != 1 or body[0].startswith(("variant", "preamble")) \
 				or "repeat" in attr or "if" in attr or "pos" in attr:
 			return

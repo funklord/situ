@@ -10241,6 +10241,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1342 `import-ksy` reads ELF's header
+
+Three shapes kept the imported `elf.ksy` from compiling or cut it at its
+header. A switch is a variant, whose value is in an arm, and a `let`
+read it as a field (`tag_enum = tag`): a member under a switch is now
+the variant's, as a conditional one is (26.1323). Kaitai's `%` is
+Python's, and `-len_name % 4` pads to four; situ refuses a negative
+dividend, so `-x % n` over an unsigned `x` is written `(n - (x % n)) %
+n`, the same for every such `x`. And ELF's types under `header` read
+`_root.header.bits`, which the root cannot hand to the member it has not
+read: a `_root.m.x`, `m` a member of the root, is answered by the struct
+`m` is -- its own `x` -- and handed on from there, the want going no
+further up.
+
+Real `/usr/bin/true`, `env` and `cat` now read their 64-byte ELF64
+header; the program and section headers are `pos` instances that
+repeat, a run placed by `at` no backend builds, and stay a loss. And the
+header's numbers are byte-swapped on a little-endian file: Kaitai's ELF
+chooses its byte order at run time (`endian: switch-on`), which the
+importer reads as fixed and says so -- situ's `endian_marker` is the
+shape that would carry it, not yet mapped.
+
 ### 26.1341 Rust refuses two labels of an enum it would merge
 
 26.1331's refusal, one level in: an enum's labels are its Rust variants,

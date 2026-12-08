@@ -467,3 +467,48 @@ enums:
 	assert "\tgsm610 = 0x31," in schema and "\tgsm_610_2 = 0xa10d," in schema
 	assert "case format.gsm_610_2:" in schema, schema
 
+
+def test_a_padding_modulo_has_no_negative_dividend() -> None:
+	"""Kaitai's `-n % 4` pads `n` to four, its `%` never negative for a
+	positive divisor; situ refuses a negative dividend, so it is written
+	`(4 - (n % 4)) % 4`, the same for every unsigned `n` (26.1342)."""
+	text = """meta: {id: padded, endian: le}
+seq:
+  - {id: n, type: u1}
+  - {id: name, size: n}
+  - {id: pad, size: -n % 4}
+  - {id: last, type: u1}
+"""
+	schema, _ = translate(text, "padded.ksy")
+	assert "(4 - (n % 4)) % 4" in schema, schema
+
+
+#: ELF's shape: types under the root's `header` read `_root.header.x`,
+#: which is the header's own `x`, not something the root can hand to the
+#: member it has not read yet.
+SELF_ROOTED = """meta: {id: rooted, endian: le}
+seq:
+  - {id: header, type: hdr}
+types:
+  hdr:
+    seq:
+      - {id: width, type: u1}
+      - {id: body, type: part}
+  part:
+    seq:
+      - {id: data, size: _root.header.width}
+"""
+
+
+def test_a_root_path_into_a_member_is_answered_there(tmp_path: Path) -> None:
+	schema, lossy = translate(SELF_ROOTED, "rooted.ksy")
+	assert lossy == [], lossy
+	assert "part(root_header_width = width_) body;" in schema, schema
+	source = tmp_path / "rooted.situ"
+	source.write_text(schema, encoding="utf-8")
+	vectors = tmp_path / "rooted.vectors"
+	vectors.write_text("rooted  x  02 AA BB\n\theader.body.data = AABB\n",
+	                   encoding="ascii")
+	checked = _situc("verify", str(source), str(vectors))
+	assert checked.returncode == 0, checked.stdout + checked.stderr
+
