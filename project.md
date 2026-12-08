@@ -10241,6 +10241,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1354 A builtin over a pinned field is the constant its interval says
+
+Section 7: an expression whose interval is a single point is a
+compile-time constant even if it names a field. `_call_interval` saw that
+every argument of `max`, `min`, `align_up` or `popcount` was a point and
+then evaluated the call again with `evaluate`, which reads no field -- so
+`max(c.n - size(c), 0)` beside `u8 n [must_eq = 6]` was refused as "field
+references are not compile-time constants" while `c.n - size(c)` folded.
+The builtin is applied to the points in hand. Kaitai's compressed_resource
+sizes its type-specific part exactly so, and imports now; the four agree
+on the folded size, and refuse a message breaking the pin.
+
 ### 26.1352 The differential compares a float
 
 No driver printed an `f32` or `f64` -- `_SCALAR_TYPES` lists integers --

@@ -669,7 +669,13 @@ def _call_interval(expr: ast.Call, env: Env) -> Interval:
 		_check_arity(expr, VALUE_BUILTINS[expr.name])
 		args = [interval_of(arg, env) for arg in expr.args]
 		if all(arg.is_point for arg in args):
-			return Interval.point(_call(expr, env))
+			# Over the points in hand, not evaluated again: an argument
+			# whose interval is a point may still name a field -- section
+			# 7's `x[hdr.n]` where `hdr.n` is pinned -- and `evaluate`
+			# reads no field. `max(c.len_header - size(c), 0)` with
+			# `len_header [must_eq = 18]` refused as "not a constant" what
+			# its own interval said was one (26.1354).
+			return Interval.point(_applied(expr, [arg.lo for arg in args]))
 
 		if not all(arg.lo_known for arg in args):
 			return Interval.unknown()
@@ -940,17 +946,21 @@ BINARY_OPS: dict[str, Callable[[int, int], int]] = {
 }
 
 
+def _applied(expr: ast.Call, args: list[int]) -> int:
+	"""A value builtin over numbers already in hand."""
+	if expr.name == "min":
+		return min(args)
+	if expr.name == "max":
+		return max(args)
+	if expr.name == "popcount":
+		return args[0].bit_count()
+	return _align_up(expr, args[0], args[1])
+
+
 def _call(expr: ast.Call, env: Env) -> int:
 	if expr.name in VALUE_BUILTINS:
 		_check_arity(expr, VALUE_BUILTINS[expr.name])
-		args = [evaluate(arg, env) for arg in expr.args]
-		if expr.name == "min":
-			return min(args)
-		if expr.name == "max":
-			return max(args)
-		if expr.name == "popcount":
-			return args[0].bit_count()
-		return _align_up(expr, args[0], args[1])
+		return _applied(expr, [evaluate(arg, env) for arg in expr.args])
 
 	if expr.name in LAYOUT_BUILTINS:
 		_check_arity(expr, LAYOUT_BUILTINS[expr.name])
