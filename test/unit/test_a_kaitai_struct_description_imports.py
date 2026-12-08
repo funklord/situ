@@ -558,3 +558,36 @@ def test_a_byte_order_chosen_at_run_time_is_a_marker(tmp_path: Path) -> None:
 	checked = _situc("verify", str(source), str(vectors))
 	assert checked.returncode == 0, checked.stdout + checked.stderr
 
+
+#: A table placed by `pos`, counted by a field: a directory of entries
+#: somewhere after the header, as WAD's and PE's are.
+PLACED = """meta: {id: placed, endian: le}
+seq:
+  - {id: count, type: u1}
+  - {id: offset, type: u1}
+instances:
+  entries:
+    pos: offset
+    type: entry
+    repeat: expr
+    repeat-expr: count
+types:
+  entry:
+    seq:
+      - {id: tag, type: u1}
+      - {id: size, type: u2}
+"""
+
+
+def test_a_run_placed_by_pos_is_a_placed_struct(tmp_path: Path) -> None:
+	"""No backend builds a run placed by `at`; a struct holding the run,
+	placed, is what `example/elf` writes for its tables (26.1344)."""
+	schema, lossy = translate(PLACED, "placed.ksy")
+	assert lossy == [], lossy
+	assert "placed_entries_run(n_items = count_) entries at offset;" in schema
+	source = tmp_path / "placed.situ"
+	source.write_text(schema, encoding="utf-8")
+	built = _situc("build", str(source), "--target", "c", "--out",
+	               str(tmp_path))
+	assert built.returncode == 0, built.stderr
+

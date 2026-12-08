@@ -10241,6 +10241,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1344 `import-ksy` places a run as a struct holding it
+
+A `pos` instance that repeats -- a directory of entries somewhere after
+the header, WAD's lumps, PE's sections -- was a loss: no backend builds a
+run placed by `at` ("every backend reads one element here"). `example/elf`
+writes its tables the way that works, the run in a struct of its own and
+the struct placed, and the importer now does the same: `struct
+<owner>_<member>_run` holds `items[...]`, a count read in the owner is
+handed in as `n_items`, and the arguments the elements take (26.1321) are
+the wrapper's, typed as the elements type them and handed on. Six gallery
+imports carry one. ELF's own tables still do not: their offsets are
+switches on the word size, and a variant's value is nothing an
+expression names. The test places a counted table and builds it; the
+four backends agree on its verdicts (the differential driver prints no
+located member's contents, so agreement on what the entries hold is not
+measured here).
+
 ### 26.1343 `import-ksy` maps a byte order chosen at run time to a marker
 
 Kaitai's `endian: switch-on: _root.x` -- ELF by its `ei_data`, pcap by

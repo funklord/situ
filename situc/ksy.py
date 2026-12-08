@@ -2209,9 +2209,11 @@ class _Importer:
 		if kind.name in self.sized:
 			raise _Loss("`pos` inside a sized struct, measured from where "
 			            "situ's `at` is not")
-		if "repeat" in attr or "if" in attr:
-			raise _Loss("`pos` on a run or under a condition")
+		if "if" in attr:
+			raise _Loss("`pos` under a condition")
 		at = _Expr(attr["pos"], _Scope(self, kind)).text()
+		if "repeat" in attr:
+			return self._placed_run(attr, kind, name, at)
 		body, width = self.member(attr, kind, name)
 		if width or len(body) != 1 or body[0].startswith(("variant",
 		                                                  "preamble")):
@@ -2223,6 +2225,54 @@ class _Importer:
 			line, attrs = line.rsplit(" [", 1)
 			attrs = f" [{attrs}"
 		return [f"{line} at {at}{attrs};"], 0
+
+	def _placed_run(self, attr: dict[str, Any], kind: _Type, name: str,
+	                at: str) -> tuple[list[str], int]:
+		"""A run placed by `at`, which no backend builds -- "every backend
+		reads one element here" -- written as `example/elf` writes ELF's
+		tables: the run in a struct of its own, the struct placed (26.1344).
+		A count read here is handed in, and the arguments the elements take
+		are the wrapper's, handed on to each."""
+		body, width = self.member(attr, kind, name)
+		shape = re.fullmatch(
+			r"([a-z_][a-z0-9_]*)(?:\((.*)\))? ([a-z_][a-z0-9_]*)"
+			r"(\[[^]]*\](?: while \(.*\)(?: \| end)?)?)((?: \[[^]]*\])?);",
+			body[0]) if len(body) == 1 and not width else None
+		if shape is None:
+			raise _Loss("`pos` on a run of variants or bit fields")
+		element, args, _, count, attrs = shape.groups()
+		holder = self._unique((f"{kind.name}_{_stem(name)}_run",))
+		self.global_names.add(holder)
+		params: list[str] = []
+		handed: list[str] = []
+		forwarded: list[str] = []
+		if args:
+			target = next((one for one in self.types.values()
+			               if one.name == element), None)
+			for one in re.split(r",\s*(?![^()]*\))", args):
+				param, value = (part.strip() for part in one.split("=", 1))
+				want = next((held for held in self.wants.get(
+				                 target.name if target else "", [])
+				             if self.param_name(held) == param), None)
+				param_type = (self._param_type(target, want)
+				              if target is not None and want is not None
+				              else None)
+				if param_type is None:
+					raise _Loss(f"`pos` on a run whose `{param}` has no type")
+				params.append(f"\tparameter {param_type} {param} [stream];")
+				handed.append(f"{param} = {value}")
+				forwarded.append(f"{param} = {param}")
+		size = count[1:count.index("]")]
+		rest = count[count.index("]") + 1:]
+		if size and not re.fullmatch(r"[0-9]+|remaining", size):
+			params.append("\tparameter u64 n_items [stream];")
+			handed.append(f"n_items = {size}")
+			count = f"[n_items]{rest}"
+		inner = f"{element}({', '.join(forwarded)})" if forwarded else element
+		self.state.extra.extend([f"struct {holder} {{", *params,
+		                         f"\t{inner} items{count}{attrs};", "}", ""])
+		used = f"{holder}({', '.join(handed)})" if handed else holder
+		return [f"{used} {name} at {at};"], 0
 
 	def enum(self, enum: _Enum) -> list[str]:
 		lines: list[str] = []
