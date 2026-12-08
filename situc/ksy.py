@@ -530,6 +530,22 @@ _LEVELS: list[dict[str, str]] = [
 	{"+": "+", "-": "-"}, {"*": "*", "/": "/", "%": "%"},
 ]
 
+#: The level `not` binds at: below `and`, above the comparisons.
+_NOT_LEVEL = 2
+
+
+def _unwrapped(text: str) -> str:
+	"""`text` without one pair of parentheses around the whole of it."""
+	if not (text.startswith("(") and text.endswith(")")):
+		return text
+	depth = 0
+	for index, char in enumerate(text):
+		depth += 1 if char == "(" else -1 if char == ")" else 0
+		if depth == 0 and index < len(text) - 1:
+			return text
+	return text[1:-1]
+
+
 #: Kaitai's built-in methods and properties, which read like members.
 _METHODS = frozenset({
 	"length", "size", "to_i", "to_s", "reverse", "first", "last", "min",
@@ -574,23 +590,29 @@ class _Expr:
 		out = self._binary(0)
 		if self.at != len(self.tokens):
 			raise _Loss(f"`{self._peek()}` in an expression")
-		return out
+		return _unwrapped(out)
 
 	def _binary(self, level: int) -> str:
+		"""Each operation in parentheses of its own: Kaitai's precedence is
+		Python's, comparisons looser than `&`, `|` and `^`, and situ's is
+		C's, the other way round -- `a & m == 1` read as `a & (m == 1)`.
+		Written out, the grouping is the one Kaitai meant whichever way
+		the reader binds."""
 		if level == len(_LEVELS):
 			return self._unary()
+		if level == _NOT_LEVEL and self._peek() == "not":
+			# Python's `not`: looser than a comparison, tighter than `and`.
+			self._take()
+			return f"!({_unwrapped(self._binary(level))})"
 		left = self._binary(level + 1)
 		while self._peek() in _LEVELS[level]:
 			op = _LEVELS[level][self._take()[1]]
-			left = f"{left} {op} {self._binary(level + 1)}"
+			left = f"({left} {op} {self._binary(level + 1)})"
 		if level == 0 and self._peek() == "?":
 			raise _Loss("a conditional expression (`?:`)")
 		return left
 
 	def _unary(self) -> str:
-		if self._peek() == "not":
-			self._take()
-			return f"!({self._unary()})"
 		if self._peek() in ("-", "~"):
 			op = self._take()[1]
 			return f"{op}{self._unary()}"
@@ -608,7 +630,7 @@ class _Expr:
 			inner = self._binary(0)
 			if self._take()[1] != ")":
 				raise _Loss("unbalanced parentheses")
-			return f"({inner})"
+			return f"({_unwrapped(inner)})"
 		if kind != "name":
 			raise _Loss(f"`{token}` in an expression")
 		if token in ("true", "false"):

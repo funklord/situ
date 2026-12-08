@@ -411,3 +411,36 @@ def test_a_run_under_a_condition_is_a_struct_in_the_arm(tmp_path: Path) -> None:
 	checked = _situc("verify", str(source), str(vectors))
 	assert checked.returncode == 0, checked.stdout + checked.stderr
 
+
+PRECEDENCE = [
+	("val_1 & mask == 1", "(val_1 & mask) == 1"),
+	("not a == b", "!(a == b)"),
+	("a == 1 and b != 2 or c", "((a == 1) && (b != 2)) || c"),
+	("x >> 4 & 15", "(x >> 4) & 15"),
+	("(a + b) * c", "(a + b) * c"),
+]
+
+
+@pytest.mark.parametrize(("kaitai", "situ"), PRECEDENCE)
+def test_an_expression_keeps_kaitai_s_grouping(kaitai: str, situ: str) -> None:
+	"""Kaitai binds as Python does, comparisons looser than `&`, and situ
+	as C does, the other way round: `val_1 & mask == 1` was read as
+	`val_1 & (mask == 1)`. Each operation is written in its own
+	parentheses, so the grouping is Kaitai's whichever way situ binds."""
+	from situc.ksy import _Expr, _Scope
+
+	class Names(_Scope):
+		def __init__(self) -> None:
+			pass
+
+		def head(self, raw: str) -> str:
+			return raw
+
+		def type_of(self, raw: str) -> None:
+			return None
+
+		def width_of(self, raw: str) -> int:
+			return 0
+
+	assert _Expr(kaitai, Names()).text() == situ
+

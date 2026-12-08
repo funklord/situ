@@ -10229,6 +10229,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1329 `import-ksy` keeps Kaitai's grouping
+
+Kaitai binds as Python does -- comparisons looser than `&`, `|` and `^`,
+`not` looser than a comparison -- and situ as C does, the other way
+round (`parser.PRECEDENCE`). The importer copied an expression's text,
+so `val_1 & mask == 1`, gettext's flag, became `val_1 & (mask == 1)`
+and compiled: a different reading of the same bytes, nowhere reported.
+Every operation is written in its own parentheses now, the outermost
+pair dropped, and `not` binds at Python's level: `!(a == b)`. Found
+reading the generated C of the imported gettext schema while chasing a
+compile error in it. The test holds five expressions, four of which read
+differently before; the gallery's counts are unchanged.
+
 ### 26.1328 Python says a pinned brace
 
 Python's refusal for a pinned run quotes the literal as written inside
