@@ -874,6 +874,8 @@ class _State:
 	names: set[str] = field(default_factory=set)
 	notes: list[str] = field(default_factory=list)
 	straddle: bool = False
+	#: Structs a member needs written beside this one.
+	extra: list[str] = field(default_factory=list)
 	#: Members whose type is an enum, whose arms may name its labels.
 	enum_fields: set[str] = field(default_factory=set)
 	#: Members read under a condition, in a variant's arm.
@@ -1374,7 +1376,7 @@ class _Importer:
 			return self._switch(attr, kind, scope, name, attrs), 0
 		if kind is None or kind in ("str", "strz"):
 			if "repeat" in attr:
-				raise _Loss("a run of byte strings")
+				return [self._strings(attr, scope, name, attrs)], 0
 			return [self._bytes(attr, scope, name, attrs)], 0
 		kind = str(kind)
 		if _plain_kind(kind):
@@ -1421,6 +1423,29 @@ class _Importer:
 			        f"({self._discriminant(size)}) {{",
 			        f"\tdefault: {used} {name};", "}"], 0
 		return [f"{used} {name}{self._count(attr, scope, target)};"], 0
+
+	def _strings(self, attr: dict[str, Any], scope: _Type, name: str,
+	             attrs: list[str]) -> str:
+		"""A run of byte strings, which situ says as a run of structs each
+		holding one: `u8 value[...]`, the length a parameter the run hands
+		every element where it is not a constant (0068)."""
+		if attrs or attr.get("size-eos"):
+			raise _Loss("a run of byte strings to the end, or with `valid`")
+		item = self._unique((f"{scope.name}_{name}_item",))
+		self.global_names.add(item)
+		one = {key: value for key, value in attr.items()
+		       if key not in ("repeat", "repeat-expr", "repeat-until")}
+		handed = ""
+		if "size" in one and not isinstance(one["size"], int):
+			size = self._size(one["size"], scope)
+			handed = f"(n_bytes = {size})"
+			body = ["\tparameter u64 n_bytes [stream];",
+			        "\tu8 value[n_bytes];"]
+		else:
+			body = [f"\t{self._bytes(one, scope, 'value', [])}"]
+		self.state.extra.extend([f"struct {item} {{", *body, "}", ""])
+		count = self._count(attr, scope, None)
+		return f"{item}{handed} {name}{count};"
 
 	def _discriminant(self, size: str) -> str:
 		"""A sized variant's: any number read before it serves, since its
@@ -1877,6 +1902,7 @@ class _Importer:
 		lines.append("}")
 		if state.straddle:
 			self.attrs.setdefault(kind.name, []).append("allow_straddle")
+		extra += state.extra
 		return lines + ([""] + extra[:-1] if extra else [])
 
 	def _as_bytes(self, attr: dict[str, Any], kind: _Type, name: str

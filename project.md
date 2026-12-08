@@ -10229,6 +10229,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1325 `import-ksy` writes a run of strings as a run of structs
+
+`type: str` or `strz` with a `repeat` -- a table of names, a list of
+tags -- cut 23 structs in the gallery: situ has no run of byte runs. It
+has runs of structs, so each element is `struct <owner>_<member>_item`
+holding one `u8 value[...]`, read up to its terminator or to a length
+the run hands every element as `parameter u64 n_bytes [stream]` where
+the length is not a constant (0068's runs hand one value to all). The
+test's `STRINGS` holds a sized run and a terminated one, the member
+after them in place. Over the gallery 182 of 194 compile, 19 with
+nothing lost.
+
 ### 26.1324 `import-ksy` reads what a spec imports
 
 33 gallery files import types from others -- `/common/dos_datetime`,

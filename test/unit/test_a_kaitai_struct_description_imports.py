@@ -356,3 +356,29 @@ def test_the_command_finds_an_import_above_the_file(tmp_path: Path) -> None:
 	done = _situc("import-ksy", str(home / "stamped.ksy"), "-o", str(out))
 	assert done.returncode == 0, done.stderr
 
+
+#: Runs of byte strings: sized by a field, and to a terminator.
+STRINGS = """meta: {id: strings, endian: le}
+seq:
+  - {id: n, type: u1}
+  - {id: w, type: u1}
+  - {id: names, type: str, size: w, repeat: expr, repeat-expr: n}
+  - {id: tags, type: strz, repeat: expr, repeat-expr: 2}
+  - {id: last, type: u1}
+"""
+
+
+def test_a_run_of_strings_is_a_run_of_structs(tmp_path: Path) -> None:
+	"""situ has no run of byte runs, and a run of structs each holding
+	one says the same bytes; the length is handed down where it varies."""
+	schema, lossy = translate(STRINGS, "strings.ksy")
+	assert lossy == [], lossy
+	assert "strings_names_item(n_bytes = w) names[n];" in schema, schema
+	source = tmp_path / "strings.situ"
+	source.write_text(schema, encoding="utf-8")
+	vectors = tmp_path / "strings.vectors"
+	vectors.write_text("strings  x  02 03 41 42 43 44 45 46 58 00 59 5A 00 07\n"
+	                   "\tn = 2\n\tlast = 7\n", encoding="ascii")
+	checked = _situc("verify", str(source), str(vectors))
+	assert checked.returncode == 0, checked.stdout + checked.stderr
+
