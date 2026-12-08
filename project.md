@@ -5952,6 +5952,8 @@ situc gen-codec-tests <schema>    property tests from codec signatures
 situc import-proto <proto> -o <schema>   [--accept-lossy]
 situc import-svd <svd> -o <schema>       CMSIS-SVD registers (26.1266)
                                          [--accept-lossy]
+situc import-ksy <ksy> -o <schema>       Kaitai Struct (26.1320)
+                                         [--accept-lossy]
 situc gen-svd <schema> [--out DIR]       the registers as CMSIS-SVD (26.1269)
 ```
 
@@ -6252,6 +6254,8 @@ situ/
                               descriptions; phase 12
     proto.py                  the `.proto` importer; phase 13
     svd.py                    CMSIS-SVD in (26.1266) and out (26.1269)
+    ksy.py                    Kaitai Struct in (26.1320), and the YAML
+                              subset its `.ksy` files are written in
     doc.py                    `situc doc`: RFC-style diagrams and a field table
     dissector.py              `situc gen-dissector`: a Wireshark dissector in
                               Lua (decision 0021), over the same traversal the
@@ -10224,6 +10228,55 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1320 `import-ksy`: a Kaitai Struct description as a schema
+
+Section 3 sets Kaitai Struct beside situ as the nearest language for
+binary formats, read-only; its gallery holds 194 formats, and a format
+described there should not need describing again to get situ's writers,
+checks and capability map. `situc import-ksy format.ksy -o format.situ`
+is the third importer, after `.proto` and SVD, and behaves as they do:
+what it cannot say is named, the schema is written only with
+`--accept-lossy`, and it is compiled before the command succeeds.
+
+**The YAML is read by situ's own reader** (`ksy.load_yaml`), the block
+subset Kaitai's files use, since a dependency needs a decision record
+(section 22) and the subset is small: all 194 gallery files read exactly
+as PyYAML reads them, checked file by file.
+
+**What maps** is most of it: `seq` as members, `types` flattened to
+structs, enums open (`default = pass`), integers and floats with their
+byte order, `bN` bit fields padded to the byte as Kaitai aligns,
+`size`/`size-eos`/`terminator`/`strz`, `contents` as a preamble, the
+three `repeat`s, `if` on a number against a constant as a variant with
+an empty arm, `switch-on`, a sized type as a sized variant (26.1040),
+`pos` instances as `at`, integer value instances as `let`, `_sizeof` as
+`size()` (which found 26.1317), a value instance of another struct as
+its expression over that struct's fields, and a bit run after a member
+of no fixed size gathered into a struct of its own, whole bytes, where
+situ would refuse its position.
+
+**A loss never moves a byte.** The first version left an unsayable
+member out, and ZIP's local file header was read four bytes early from
+its modification time on (`dos_datetime`, an imported type). Now a
+member with a size keeps its bytes (`u8 x[size]`); one without has no
+known end, so its struct is cut there and the report says how many
+members went unread; a cut struct has no extent, so a member holding one
+unsized cuts its own struct in turn -- known only once a struct is
+written, so the translation runs to a fixed point. A difference or a
+signed value in a size is held at zero, which accepts what Kaitai
+refuses, and is reported.
+
+**Measured over the gallery** (scratch, not committed): 182 of 194
+compile, 14 of them with nothing lost. The largest losses are `_parent`
+and `_root` (224 members, and most of the members needing one) --
+situ's parameters (0068) are the shape for it, and that is the next
+step -- then `if` over an expression, `_io`, and parameterised types.
+**Held to real files**: a 90 KB ZIP from `/usr/share` conforms to the
+imported `zip.ksy` whole; PNG, GIF, BMP, WAV and gzip read the prefix
+up to where each is cut, and say where. The test is a `.ksy` with each
+mapped construct once and a vector laid out by hand; it also found
+26.1318 and 26.1319 on the way.
 
 ### 26.1319 `verify` judges a vector against an empty struct
 

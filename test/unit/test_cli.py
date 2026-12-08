@@ -2423,6 +2423,8 @@ NEEDS_MORE_THAN_A_SCHEMA = {
 	"import-proto": "takes a `.proto`, which is not a schema",
 	"import-svd":   "takes an SVD file, which is not a schema; "
 	                "test_an_svd_file_imports_as_registers runs it",
+	"import-ksy":   "takes a Kaitai `.ksy`, which is not a schema; "
+	                "test_a_kaitai_struct_description_imports runs it",
 	"gen-svd":      "describes registers, which most corpus schemas have "
 	                "none of, and an SVD with no peripheral is not one; "
 	                "test_an_svd_file_imports_as_registers runs it",
@@ -2442,7 +2444,7 @@ def test_a_short_out_flag_marks_a_file() -> None:
 	The parser already told them apart and nobody had noticed. `pack` and
 	`import-proto` each produce a single artifact rather than a set, and they
 	are exactly the two that also accept `-o` (and `import-svd`, 26.1266,
-	the third). Asserting the correlation is
+	the third, and `import-ksy`, 26.1320). Asserting the correlation is
 	what turns an accident into a convention: a subcommand that starts
 	writing a file without offering `-o`, or offers `-o` while writing into a
 	directory, fails here rather than surprising somebody at a prompt.
@@ -2462,9 +2464,10 @@ def test_a_short_out_flag_marks_a_file() -> None:
 				short.add(name)
 
 	assert takes_out, "no subcommand takes --out, so this checks nothing"
-	assert short == set(WRITES_A_FILE) | {"import-proto", "import-svd"}, (
+	assert short == set(WRITES_A_FILE) | {"import-proto", "import-svd",
+	                                      "import-ksy"}, (
 		f"`-o` is offered by {sorted(short)}; the subcommands that write a "
-		f"single file are `pack`, `import-proto` and `import-svd`. One has "
+		f"single file are `pack` and the three importers. One has "
 		f"moved, and section 21 describes the pairing")
 
 

@@ -291,6 +291,7 @@ does not take it.
 | `situc dump-ast` | the parsed schema, for when a layout surprises you |
 | `situc import-proto` | a `.proto` read as a description of its wire format, reporting what it could not represent |
 | `situc import-svd` | a CMSIS-SVD device description read as registers -- every peripheral, register, field, access mode, reset and enumerated value -- reporting what it could not represent |
+| `situc import-ksy` | a Kaitai Struct `.ksy` read as a schema -- types, enums, bit fields, repeats, conditions, switches, sized and placed members -- reporting what it could not represent, and never moving a byte for it: a member it cannot say keeps its bytes, or ends the struct there |
 | `situc gen-svd` | a schema's registers as a CMSIS-SVD file, for debuggers and IDE register views; importing it again gives the schema back |
 | `situc lsp` | a language server over stdio: diagnostics with the blame chain intact, hover, symbols, code actions carrying the advisor's costs, and go-to-definition |
 

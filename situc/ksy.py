@@ -1,0 +1,1628 @@
+"""Kaitai Struct in: a `.ksy` description as a situ schema (26.1320).
+
+Section 3 puts Kaitai Struct beside situ as the nearest description
+language for binary formats, and read-only. Its gallery holds some two
+hundred real formats, and somebody who has one of them described in
+`.ksy` should not have to describe it again to get situ's writers,
+checks and capability map. `import-proto` and `import-svd` already turn
+the other two description languages a format arrives in into schemas;
+this is the third.
+
+The constructs map closely, because both languages describe the same
+thing -- members in order, each with a width or an extent:
+
+    seq                         the members of a struct
+    types                       structs, flattened to the top level
+    enums                       enums, open: `default = pass`, as
+                                Kaitai keeps an unknown value
+    u1..u8 s1..s8 f4 f8 [le|be] u8..u64 i8..i64 f32 f64 [endian = ...]
+    b1..b64                     uN, bit-packed, padded to the byte the
+                                way Kaitai aligns the next byte member
+    size / size-eos             u8 x[size] / u8 x[remaining]
+    str / strz                  bytes: the encoding is a note, not a
+                                width
+    contents                    preamble
+    repeat expr / eos / until   x[n] / x[remaining] / x[] while (!(c))
+    if                          a variant with an empty arm
+    switch-on                   a variant
+    type with size              a sized variant (26.1040)
+    instances: pos              `at`
+    instances: value            `let`, where it is an integer
+
+What does not map is named, as the other importers do, and the command
+refuses to write the schema unless the caller accepts the loss: `process`
+(a transform situ would have to be told the codec of), `io`, references
+up the tree (`_parent`, `_root`), parameters, imports, a type the switch
+cannot name, an expression situ's language has no word for.
+
+**A loss never moves a byte.** A member that cannot be said but has a
+size keeps its bytes (`u8 x[size]`), so what follows stays where Kaitai
+reads it. One with no size has no known end, so the struct is cut short
+there and the report says how many members went unread; a cut struct
+has no known extent either, so a member holding one is placed only
+where a size frames it, and otherwise cuts its own struct in turn. That
+is known only once a struct is written, so `translate` runs to a fixed
+point. Dropping such a member instead read ZIP's local file header four
+bytes early from its modification time on.
+
+Two shapes situ reads differently are rewritten rather than lost: a bit
+field after a member of no fixed size has no position situ resolves, so
+its run is gathered into a struct of its own, whole bytes; and a value
+instance of another struct, which no path reaches, is its expression
+over that struct's fields (`(hdr.len_total - 12)`).
+
+The `.ksy` is YAML, and situ takes no dependency (section 22), so it is
+read by `load_yaml` below: the block subset Kaitai's files are written
+in -- mappings, sequences, flow collections, plain, quoted and block
+scalars -- checked against a full YAML parser over the whole gallery.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+__all__ = ["KsyError", "load_yaml", "translate"]
+
+
+class KsyError(Exception):
+	"""The file is not YAML this reader takes, or not a Kaitai spec."""
+
+
+# ---------------------------------------------------------------------------
+# The YAML subset
+# ---------------------------------------------------------------------------
+
+_INT = re.compile(r"[-+]?(0|[1-9][0-9_]*)$")
+_HEX = re.compile(r"[-+]?0x[0-9a-fA-F_]+$")
+_OCT = re.compile(r"[-+]?0[0-7_]+$")
+_BIN = re.compile(r"[-+]?0b[01_]+$")
+_FLOAT = re.compile(r"[-+]?([0-9][0-9_]*)?\.[0-9_]*([eE][-+][0-9]+)?$")
+
+_ESCAPES = {
+	"0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t", "n": "\n",
+	"v": "\v", "f": "\f", "r": "\r", "e": "\x1b", " ": " ", '"': '"',
+	"/": "/", "\\": "\\", "N": "\x85", "_": "\xa0", "L": "\u2028",
+	"P": "\u2029"}
+
+
+_NULL = frozenset({"", "~", "null", "Null", "NULL"})
+_TRUE = frozenset({
+	"true", "True", "TRUE", "yes", "Yes", "YES", "on", "On", "ON"})
+_FALSE = frozenset({
+	"false", "False", "FALSE", "no", "No", "NO", "off", "Off", "OFF"})
+
+
+def _plain(text: str) -> Any:
+	"""A plain scalar resolved as YAML 1.1 does, which is what Kaitai's own
+	loader and PyYAML both are: `0x10` an integer, `010` octal."""
+	if text in _NULL:
+		return None
+	if text in _TRUE:
+		return True
+	if text in _FALSE:
+		return False
+	sign = -1 if text[:1] == "-" else 1
+	bare = text.lstrip("+-").replace("_", "")
+	if _HEX.match(text):
+		return sign * int(bare[2:], 16)
+	if _BIN.match(text):
+		return sign * int(bare[2:], 2)
+	if _OCT.match(text):
+		return sign * int(bare, 8)
+	if _INT.match(text):
+		return sign * int(bare)
+	if _FLOAT.match(text) and text not in (".", "-.", "+."):
+		return float(text.replace("_", ""))
+	return text
+
+
+def _double(text: str, at: int) -> tuple[str, int]:
+	"""A double-quoted scalar from `text[at]`, the opening quote; the value
+	and the index after the closing quote."""
+	out: list[str] = []
+	index = at + 1
+	while index < len(text):
+		char = text[index]
+		if char == '"':
+			return "".join(out), index + 1
+		if char == "\\":
+			code = text[index + 1:index + 2]
+			if code in ("x", "u", "U"):
+				digits = {"x": 2, "u": 4, "U": 8}[code]
+				out.append(chr(int(text[index + 2:index + 2 + digits], 16)))
+				index += 2 + digits
+				continue
+			if code not in _ESCAPES:
+				raise KsyError(f"unknown escape \\{code}")
+			out.append(_ESCAPES[code])
+			index += 2
+			continue
+		out.append(char)
+		index += 1
+	raise KsyError("unterminated double-quoted scalar")
+
+
+def _single(text: str, at: int) -> tuple[str, int]:
+	out, index = [], at + 1
+	while index < len(text):
+		if text[index] == "'":
+			if text[index + 1:index + 2] == "'":
+				out.append("'")
+				index += 2
+				continue
+			return "".join(out), index + 1
+		out.append(text[index])
+		index += 1
+	raise KsyError("unterminated single-quoted scalar")
+
+
+def _fold(lines: list[str]) -> str:
+	"""Continuation lines of a multi-line flow scalar: a line break is a
+	space, an empty line a newline."""
+	out = ""
+	for number, line in enumerate(lines):
+		if number == 0:
+			out = line
+		elif line == "":
+			out += "\n"
+		elif out.endswith("\n") or out == "":
+			out += line
+		else:
+			out += " " + line
+	return out
+
+
+def _quoted_multiline(text: str) -> tuple[str, int]:
+	"""A quoted scalar that may span lines, already joined with newlines;
+	YAML folds the breaks inside it."""
+	opener = text[0]
+	end = (_double if opener == '"' else _single)
+	pieces = text.split("\n")
+	folded = pieces[0] + "".join(
+		("\n" if piece.strip() == "" else " " + piece.strip())
+		for piece in pieces[1:])
+	# A blank line is one newline and the break before it is dropped.
+	folded = re.sub(r" ?\n", "\n", folded)
+	return end(folded, 0)
+
+
+class _Flow:
+	"""`[a, b]` and `{a: b}`, which Kaitai uses for `contents` and short
+	mappings."""
+
+	def __init__(self, text: str) -> None:
+		self.text = text
+		self.at = 0
+
+	def _space(self) -> None:
+		while self.at < len(self.text) and self.text[self.at] in " \t\n":
+			self.at += 1
+
+	def value(self) -> Any:
+		self._space()
+		char = self.text[self.at:self.at + 1]
+		if char == "[":
+			self.at += 1
+			items: list[Any] = []
+			while True:
+				self._space()
+				if self.text[self.at:self.at + 1] == "]":
+					self.at += 1
+					return items
+				items.append(self.value())
+				self._space()
+				if self.text[self.at:self.at + 1] == ",":
+					self.at += 1
+		if char == "{":
+			self.at += 1
+			mapping: dict[Any, Any] = {}
+			while True:
+				self._space()
+				if self.text[self.at:self.at + 1] == "}":
+					self.at += 1
+					return mapping
+				key = self.value()
+				self._space()
+				if self.text[self.at:self.at + 1] != ":":
+					raise KsyError("a flow mapping key without ':'")
+				self.at += 1
+				mapping[key] = self.value()
+				self._space()
+				if self.text[self.at:self.at + 1] == ",":
+					self.at += 1
+		if char == '"':
+			value, self.at = _double(self.text, self.at)
+			return value
+		if char == "'":
+			value, self.at = _single(self.text, self.at)
+			return value
+		start = self.at
+		while self.at < len(self.text):
+			char = self.text[self.at]
+			if char in ",]}":
+				break
+			if char == ":" and self.text[self.at + 1:self.at + 2] in (
+					" ", ",", "]", "}", ""):
+				break
+			self.at += 1
+		return _plain(" ".join(self.text[start:self.at].split()))
+
+
+def _uncomment(line: str) -> str:
+	"""The line without a trailing comment; a `#` starts one at the start
+	of the line or after a space, and not inside quotes."""
+	quote = ""
+	for index, char in enumerate(line):
+		if quote:
+			if char == quote:
+				quote = ""
+			elif char == "\\" and quote == '"':
+				continue
+		elif char in "'\"" and (index == 0 or line[index - 1] in " \t[{,:-"):
+			quote = char
+		elif char == "#" and (index == 0 or line[index - 1] in " \t"):
+			return line[:index].rstrip()
+	return line.rstrip()
+
+
+def _closed(text: str) -> bool:
+	"""Whether a flow collection's brackets balance yet."""
+	depth, quote = 0, ""
+	for char in text:
+		if quote:
+			if char == quote:
+				quote = ""
+		elif char in "'\"":
+			quote = char
+		elif char in "[{":
+			depth += 1
+		elif char in "]}":
+			depth -= 1
+	return depth <= 0
+
+
+_KEY = re.compile(r"""("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s'"#][^#]*?)\s*:(?:\s|$)""")
+
+
+class _Block:
+	"""The block structure, one logical line at a time."""
+
+	def __init__(self, text: str) -> None:
+		self.raw = text.replace("\r\n", "\n").replace("\t", "    ").split("\n")
+		self.at = 0
+
+	def _skip_blank(self) -> None:
+		while self.at < len(self.raw):
+			line = self.raw[self.at]
+			stripped = line.strip()
+			if stripped == "" or stripped.startswith("#") or stripped == "---":
+				self.at += 1
+				continue
+			break
+
+	def _indent(self) -> int:
+		line = self.raw[self.at]
+		return len(line) - len(line.lstrip(" "))
+
+	def document(self) -> Any:
+		self._skip_blank()
+		if self.at >= len(self.raw):
+			return None
+		return self.node(self._indent(), None)
+
+	def node(self, indent: int, inline: str | None) -> Any:
+		"""The node at `indent`, whose first line is `inline` when it began
+		after a `- ` on a line already consumed."""
+		first = inline if inline is not None else self.raw[self.at][indent:]
+		first = _uncomment(first)
+		if first == "-" or first.startswith("- "):
+			return self._sequence(indent, inline)
+		if _KEY.match(first) and not first.startswith(("[", "{")):
+			return self._mapping(indent, inline)
+		if inline is None:
+			self.at += 1
+		if first[:1] in ("'", '"', "[", "{", "|", ">"):
+			return self._value(first.strip() if first[:1] in "[{|>"
+			                   else (inline or self.raw[self.at - 1][indent:]),
+			                   indent)
+		# A scalar that is the whole node continues on lines at its own
+		# column; one after `key: ` or `- ` only on deeper ones.
+		return self._scalar(first, indent - 1 if inline is None else indent)
+
+	def _sequence(self, indent: int, inline: str | None) -> list[Any]:
+		items: list[Any] = []
+		while True:
+			if inline is not None:
+				line, inline = inline, None
+			else:
+				self._skip_blank()
+				if self.at >= len(self.raw) or self._indent() != indent:
+					return items
+				line = self.raw[self.at][indent:]
+				if not (line.rstrip() == "-" or line.startswith("- ")):
+					return items
+				self.at += 1
+			rest = line[1:]
+			pad = len(rest) - len(rest.lstrip(" "))
+			rest = rest.lstrip(" ")
+			if _uncomment(rest) == "":
+				self._skip_blank()
+				if self.at < len(self.raw) and self._indent() > indent:
+					items.append(self.node(self._indent(), None))
+				else:
+					items.append(None)
+				continue
+			items.append(self.node(indent + 1 + pad, rest))
+
+	def _mapping(self, indent: int, inline: str | None) -> dict[Any, Any]:
+		mapping: dict[Any, Any] = {}
+		while True:
+			if inline is not None:
+				line, inline = inline, None
+			else:
+				self._skip_blank()
+				if self.at >= len(self.raw) or self._indent() != indent:
+					return mapping
+				line = self.raw[self.at][indent:]
+				if line.startswith("- "):
+					return mapping
+				self.at += 1
+			match = _KEY.match(line)
+			if match is None:
+				raise KsyError(f"line {self.at}: expected `key: value`")
+			key_text = match.group(1)
+			key: Any
+			if key_text[0] == '"':
+				key = _double(key_text, 0)[0]
+			elif key_text[0] == "'":
+				key = _single(key_text, 0)[0]
+			else:
+				key = _plain(key_text.strip())
+			rest = _uncomment(line[match.end():].strip()) \
+				if not line[match.end():].lstrip().startswith(("'", '"')) \
+				else line[match.end():].strip()
+			mapping[key] = self._value(rest, indent)
+
+	def _value(self, rest: str, indent: int) -> Any:
+		if rest == "":
+			self._skip_blank()
+			if self.at < len(self.raw):
+				deeper = self._indent()
+				line = self.raw[self.at][deeper:]
+				if deeper > indent or (deeper == indent
+				                       and line.startswith("- ")):
+					return self.node(deeper, None)
+			return None
+		if rest[0] in "|>":
+			return self._literal(rest, indent)
+		if rest[0] in "[{":
+			text = rest
+			while not _closed(text) and self.at < len(self.raw):
+				text += "\n" + _uncomment(self.raw[self.at])
+				self.at += 1
+			return _Flow(text).value()
+		if rest[0] in "'\"":
+			text = rest
+			while True:
+				try:
+					value, end = _quoted_multiline(text)
+				except KsyError:
+					if self.at >= len(self.raw):
+						raise
+					text += "\n" + self.raw[self.at]
+					self.at += 1
+					continue
+				if _uncomment(text[end:]).strip():
+					raise KsyError("text after a quoted scalar")
+				return value
+		return self._scalar(rest, indent)
+
+	def _scalar(self, first: str, indent: int) -> Any:
+		"""A plain scalar, and its continuation lines: any deeper line
+		that is not a new key or item."""
+		lines = [first.strip()]
+		while self.at < len(self.raw):
+			line = self.raw[self.at]
+			stripped = line.strip()
+			if stripped == "":
+				lines.append("")
+				self.at += 1
+				continue
+			if len(line) - len(line.lstrip(" ")) <= indent:
+				break
+			if stripped.startswith("#"):
+				break
+			lines.append(_uncomment(stripped))
+			self.at += 1
+		while lines and lines[-1] == "":
+			lines.pop()
+		if len(lines) == 1:
+			return _plain(lines[0])
+		return _fold(lines)
+
+	def _literal(self, header: str, indent: int) -> str:
+		"""`|` keeps the breaks, `>` folds them; `-` strips the final one,
+		`+` keeps every trailing one."""
+		style, chomp = header[0], ""
+		for char in header[1:].split("#")[0].strip():
+			if char in "+-":
+				chomp = char
+		lines: list[str] = []
+		body = -1
+		while self.at < len(self.raw):
+			line = self.raw[self.at]
+			if line.strip() == "":
+				lines.append("")
+				self.at += 1
+				continue
+			width = len(line) - len(line.lstrip(" "))
+			if body < 0:
+				if width <= indent:
+					break
+				body = width
+			if width < body:
+				break
+			lines.append(line[body:])
+			self.at += 1
+		trailing = 0
+		while lines and lines[-1] == "":
+			lines.pop()
+			trailing += 1
+		if style == "|":
+			text = "\n".join(lines)
+		else:
+			text, previous = "", None
+			for line in lines:
+				if previous is None:
+					text = line
+				elif line == "":
+					text += "\n"
+				elif previous == "" or line.startswith(" ") \
+						or (previous or "").startswith(" "):
+					text += ("\n" if previous != "" else "") + line
+				else:
+					text += " " + line
+				previous = line
+		if not lines:
+			return ""
+		if chomp == "-":
+			return text
+		if chomp == "+":
+			return text + "\n" * (trailing + 1)
+		return text + "\n"
+
+
+def load_yaml(text: str) -> Any:
+	"""The document, as `yaml.safe_load` would read it, for the subset a
+	`.ksy` is written in."""
+	return _Block(text).document()
+
+
+
+
+# ---------------------------------------------------------------------------
+# Expressions
+# ---------------------------------------------------------------------------
+
+class _Loss(Exception):
+	"""Something the schema cannot say, and why."""
+
+
+_TOKEN = re.compile(r"""
+	\s*(?:
+	  (?P<number>0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*(?:\.[0-9]+)?)
+	| (?P<string>"(?:[^"\\]|\\.)*"|'[^']*')
+	| (?P<name>[A-Za-z_][A-Za-z0-9_]*)
+	| (?P<op>::|<<|>>|<=|>=|==|!=|[-+*/%&|^~<>().,\[\]?:])
+	)""", re.VERBOSE)
+
+#: Kaitai's binary operators, loosest first, and situ's spelling of each.
+_LEVELS: list[dict[str, str]] = [
+	{"or": "||"}, {"and": "&&"},
+	{"==": "==", "!=": "!=", "<": "<", "<=": "<=", ">": ">", ">=": ">="},
+	{"|": "|"}, {"^": "^"}, {"&": "&"}, {"<<": "<<", ">>": ">>"},
+	{"+": "+", "-": "-"}, {"*": "*", "/": "/", "%": "%"},
+]
+
+#: Kaitai's built-in methods and properties, which read like members.
+_METHODS = frozenset({
+	"length", "size", "to_i", "to_s", "reverse", "first", "last", "min",
+	"max", "substring", "as", "eof", "pos", "sizeof", "to_b",
+})
+
+
+class _Expr:
+	"""One Kaitai expression as situ text, or a `_Loss` naming the first
+	thing in it situ has no word for. Inside `repeat-until`, `element` is
+	the type of the element just read, which Kaitai calls `_` and situ's
+	`while` names by its fields alone."""
+
+	def __init__(self, text: Any, scope: "_Scope",
+	             element: "_Type | None" = None, until: bool = False) -> None:
+		self.tokens: list[tuple[str, str]] = []
+		text = str(text)
+		at = 0
+		while at < len(text) and text[at:].strip():
+			match = _TOKEN.match(text, at)
+			if match is None or match.end() == at:
+				raise _Loss(f"cannot read the expression `{text}`")
+			kind = match.lastgroup or ""
+			self.tokens.append((kind, match.group(kind)))
+			at = match.end()
+		self.at = 0
+		self.scope = scope
+		self.element = element
+		self.until = until
+
+	def _peek(self) -> str:
+		return self.tokens[self.at][1] if self.at < len(self.tokens) else ""
+
+	def _take(self) -> tuple[str, str]:
+		if self.at >= len(self.tokens):
+			raise _Loss("an expression ends early")
+		token = self.tokens[self.at]
+		self.at += 1
+		return token
+
+	def text(self) -> str:
+		out = self._binary(0)
+		if self.at != len(self.tokens):
+			raise _Loss(f"`{self._peek()}` in an expression")
+		return out
+
+	def _binary(self, level: int) -> str:
+		if level == len(_LEVELS):
+			return self._unary()
+		left = self._binary(level + 1)
+		while self._peek() in _LEVELS[level]:
+			op = _LEVELS[level][self._take()[1]]
+			left = f"{left} {op} {self._binary(level + 1)}"
+		if level == 0 and self._peek() == "?":
+			raise _Loss("a conditional expression (`?:`)")
+		return left
+
+	def _unary(self) -> str:
+		if self._peek() == "not":
+			self._take()
+			return f"!({self._unary()})"
+		if self._peek() in ("-", "~"):
+			op = self._take()[1]
+			return f"{op}{self._unary()}"
+		return self._postfix()
+
+	def _postfix(self) -> str:
+		kind, token = self._take()
+		if kind == "number":
+			if "." in token:
+				raise _Loss("a floating-point number")
+			return str(_plain(token.replace("0o", "0").replace("0O", "0")))
+		if kind == "string":
+			raise _Loss("a string in an expression")
+		if token == "(":
+			inner = self._binary(0)
+			if self._take()[1] != ")":
+				raise _Loss("unbalanced parentheses")
+			return f"({inner})"
+		if kind != "name":
+			raise _Loss(f"`{token}` in an expression")
+		if token in ("true", "false"):
+			return "1" if token == "true" else "0"
+		if self._peek() == "::":
+			path = [token]
+			while self._peek() == "::":
+				self._take()
+				path.append(self._take()[1])
+			if self.until:
+				raise _Loss("an enum's value in a run's condition")
+			return self.scope.enum_value(path)
+		if token in ("_root", "_parent"):
+			raise _Loss(f"`{token}`, a reference up the tree")
+		if token.startswith("_") and token != "_":
+			raise _Loss(f"`{token}`")
+		parts: list[str] = []
+		width = 0
+		if token == "_":
+			if self.element is None:
+				raise _Loss("`_` outside a run of structs")
+			struct: _Type | None = self.element
+		else:
+			parts.append(self.scope.head(token))
+			struct = self.scope.type_of(token)
+			width = self.scope.width_of(token)
+		while self._peek() in (".", "["):
+			if self._take()[1] == "[":
+				raise _Loss("an index into a run")
+			attribute = self._take()[1]
+			if attribute == "_sizeof":
+				if self._peek() in (".", "[") or not parts:
+					raise _Loss("`_sizeof` of a member")
+				if struct is not None:
+					return f"size({struct.name})"
+				if width:
+					return str(width)
+				raise _Loss("`_sizeof` of a member that is not fixed")
+			if self._peek() == "(" or attribute in _METHODS \
+					or attribute.startswith("_"):
+				raise _Loss(f"the method `.{attribute}`")
+			if struct is None:
+				raise _Loss(f"`.{attribute}` of something not a struct")
+			inline = self.scope.importer.inline_value(struct, attribute, parts)
+			if inline is not None:
+				if self._peek() in (".", "["):
+					raise _Loss(f"a member of `{attribute}`, a value")
+				if self.until:
+					raise _Loss("a run's condition reading a value")
+				return inline
+			parts.append(self.scope.importer.spell(struct, attribute))
+			struct, width = self.scope.field_of(struct, attribute)
+		if not parts:
+			raise _Loss("`_` alone")
+		if self.until and token != "_":
+			raise _Loss("a run's condition reading outside the element")
+		return ".".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# The translation
+# ---------------------------------------------------------------------------
+
+_INTEGER = re.compile(r"([us])([1248])(le|be)?$")
+_FLOAT_TYPE = re.compile(r"f([48])(le|be)?$")
+_BITS = re.compile(r"b([1-9][0-9]*)(le|be)?$")
+
+#: Keys that say nothing about the bytes, or nothing situ keeps.
+_IGNORED = frozenset({
+	"id", "doc", "doc-ref", "-orig-id", "-webide-representation",
+	"-webide-parse-mode", "-affected-by", "encoding", "pad-right",
+	"consume", "include",
+})
+
+#: Words situ reads where a member starts, beyond those `import-svd` keeps
+#: out of names.
+_MEMBER_WORDS = frozenset({
+	"tag", "checksum", "tlv", "variant", "preamble", "opaque", "positional",
+	"authenticated", "sealed", "coded", "indexed", "pad_to", "pad_random",
+	"parameter", "peek", "skip", "switch", "reserved", "remaining",
+	"absent", "either", "any", "repeat", "refuse", "warn", "note", "std",
+	"here", "before", "after", "message", "holds", "extern",
+})
+
+#: How deep a recursive struct may nest: Kaitai states no bound, situ
+#: requires one (section 9), and JSON's example takes the same.
+DEPTH = 64
+
+
+def _name(text: str) -> str:
+	from situc.svd import _name as svd_name
+	name = svd_name(text)
+	return name + "_" if name in _MEMBER_WORDS else name
+
+
+def _plain_kind(kind: Any) -> bool:
+	return isinstance(kind, str) and bool(
+		_INTEGER.match(kind) or _FLOAT_TYPE.match(kind) or _BITS.match(kind))
+
+
+@dataclass
+class _Type:
+	"""One Kaitai type, where it was declared, and its situ name."""
+	key: tuple[str, ...]
+	where: str
+	spec: dict[str, Any]
+	name: str
+	endian: Any
+	bits: str
+
+
+@dataclass
+class _Enum:
+	key: tuple[str, ...]
+	spec: dict[Any, Any]
+	name: str
+	widths: dict[str, str] = field(default_factory=dict)
+
+
+class _Scope:
+	"""What an expression inside one struct may name."""
+
+	def __init__(self, importer: "_Importer", kind: _Type) -> None:
+		self.importer = importer
+		self.kind = kind
+
+	def head(self, raw: str) -> str:
+		"""The first name of a path: a member of this struct read before
+		here. A value instance is written where it is first needed, since
+		Kaitai's are evaluated when asked."""
+		state = self.importer.state
+		if raw in state.dropped:
+			raise _Loss(f"needs `{raw}`, which is left out")
+		if raw in state.pending:
+			self.importer.write_let(raw, self.kind)
+		if raw in state.alias:
+			return state.alias[raw]
+		name = self.importer.spell(self.kind, raw)
+		if name not in state.fields:
+			raise _Loss(f"`{raw}` is not read before here")
+		return name
+
+	def type_of(self, raw: str) -> "_Type | None":
+		return self.importer.state.types.get(raw)
+
+	def width_of(self, raw: str) -> int:
+		return self.importer.state.widths.get(raw, 0)
+
+	def field_of(self, kind: _Type, raw: str) -> tuple["_Type | None", int]:
+		"""`raw` as a member of `kind`, which must be read there whatever
+		the message holds: a value instance of another struct, or a member
+		in one arm, is nothing situ reaches by a path."""
+		seq = {str(one.get("id")): one for one in (kind.spec.get("seq") or [])
+		       if isinstance(one, dict)}
+		attr = seq.get(raw) or (kind.spec.get("instances") or {}).get(raw)
+		if not isinstance(attr, dict):
+			raise _Loss(f"`{raw}` is no member of `{kind.name}`")
+		if "value" in attr:
+			raise _Loss(f"`{raw}`, a value instance of `{kind.name}`")
+		if "if" in attr or isinstance(attr.get("type"), dict) \
+				or "repeat" in attr or "pos" in attr:
+			raise _Loss(f"`{raw}`, which `{kind.name}` does not always "
+			            "read in one place")
+		kind_text = attr.get("type")
+		match = _INTEGER.match(str(kind_text))
+		if match:
+			return None, int(match.group(2))
+		if isinstance(kind_text, str) and not _plain_kind(kind_text) \
+				and kind_text not in ("str", "strz") and "size" not in attr:
+			return self.importer.resolve_type(kind_text, kind), 0
+		return None, 0
+
+	def enum_value(self, path: list[str]) -> str:
+		enum = self.importer.resolve_enum(path[:-1], self.kind)
+		return f"{enum.name}.{_name(path[-1])}"
+
+
+class _Within(_Scope):
+	"""What a value instance of another struct may name, reached from
+	here by `prefix`: that struct's own fields, spelled through it."""
+
+	def __init__(self, importer: "_Importer", kind: _Type,
+	             prefix: list[str], depth: int) -> None:
+		super().__init__(importer, kind)
+		self.prefix = prefix
+		self.depth = depth
+
+	def head(self, raw: str) -> str:
+		inline = self.importer.inline_value(self.kind, raw, self.prefix,
+		                                    self.depth + 1)
+		if inline is not None:
+			return inline
+		self.field_of(self.kind, raw)
+		return ".".join([*self.prefix, self.importer.spell(self.kind, raw)])
+
+	def type_of(self, raw: str) -> "_Type | None":
+		try:
+			return self.field_of(self.kind, raw)[0]
+		except _Loss:
+			return None
+
+	def width_of(self, raw: str) -> int:
+		try:
+			return self.field_of(self.kind, raw)[1]
+		except _Loss:
+			return 0
+
+
+@dataclass
+class _State:
+	"""One struct's, while it is written."""
+	fields: set[str] = field(default_factory=set)
+	scalars: list[str] = field(default_factory=list)
+	types: dict[str, _Type] = field(default_factory=dict)
+	widths: dict[str, int] = field(default_factory=dict)
+	dropped: set[str] = field(default_factory=set)
+	pending: dict[str, dict[str, Any]] = field(default_factory=dict)
+	ahead: list[str] = field(default_factory=list)
+	names: set[str] = field(default_factory=set)
+	notes: list[str] = field(default_factory=list)
+	straddle: bool = False
+	#: Names whose value may be negative, situ-spelled.
+	signed: set[str] = field(default_factory=set)
+	#: A bit field read through the struct its run was gathered into.
+	alias: dict[str, str] = field(default_factory=dict)
+
+
+class _Importer:
+
+	def __init__(self, spec: Any, source: str,
+	             incomplete: set[str] | None = None,
+	             sized: set[str] | None = None) -> None:
+		if not isinstance(spec, dict) or not isinstance(spec.get("meta"),
+		                                                dict):
+			raise KsyError("no `meta` section: not a Kaitai spec")
+		self.source = source
+		self.meta = spec["meta"]
+		self.lossy: list[str] = []
+		endian = self.meta.get("endian")
+		if isinstance(endian, dict):
+			self.lossy.append("meta: the byte order is chosen at run time "
+			                  "(`endian: switch-on`); read as big")
+			endian = "be"
+		self.little = endian == "le"
+		self.bit_order = ("lsb_first" if self.meta.get("bit-endian") == "le"
+		                  else "msb_first")
+		if self.meta.get("imports"):
+			self.lossy.append("meta: `imports` -- the imported types are not "
+			                  "read")
+		self.types: dict[tuple[str, ...], _Type] = {}
+		self.enums: dict[tuple[str, ...], _Enum] = {}
+		self.taken: set[str] = set()
+		self._collect((), spec, str(self.meta.get("id") or "root"), endian,
+		              self.meta.get("bit-endian") or "be")
+		self.global_names = set(self.taken)
+		#: Structs read inside a frame a size gives, where `pos` is not
+		#: what situ's `at` measures from.
+		self.sized: set[str] = set(sized or ())
+		#: Structs cut short, whose extent is then not known: a member of
+		#: one is placed only where a size frames it. Known only once the
+		#: struct is written, so `translate` runs to a fixed point.
+		self.incomplete: set[str] = set(incomplete or ())
+		self.refs: dict[str, set[str]] = {}
+		self.attrs: dict[str, list[str]] = {}
+		self.absent = False
+		self.state = _State()
+
+	# -- names and scopes ---------------------------------------------------
+
+	def _unique(self, path: tuple[str, ...]) -> str:
+		name = _name(path[-1])
+		if name in self.taken:
+			name = _name("_".join(path))
+		while name in self.taken:
+			name += "_"
+		self.taken.add(name)
+		return name
+
+	def _collect(self, key: tuple[str, ...], spec: dict[str, Any],
+	             label: str, endian: Any, bits: str) -> None:
+		own = (spec.get("meta") or {}) if key else {}
+		where = ".".join(key) if key else label
+		if key and "endian" in own:
+			endian = own["endian"]
+			if isinstance(endian, dict):
+				self.lossy.append(f"{where}: the byte order is chosen at run "
+				                  "time; read as the file's")
+				endian = "le" if self.little else "be"
+		bits = own.get("bit-endian", bits)
+		self.types[key] = _Type(key, where, spec,
+		                        self._unique(key or (label,)), endian, bits)
+		for enum_name, values in (spec.get("enums") or {}).items():
+			enum_key = key + (str(enum_name),)
+			self.enums[enum_key] = _Enum(
+				enum_key, values if isinstance(values, dict) else {},
+				self._unique((str(enum_name),)))
+		for type_name, child in (spec.get("types") or {}).items():
+			if isinstance(child, dict):
+				self._collect(key + (str(type_name),), child, str(type_name),
+				              endian, bits)
+
+	def spell(self, kind: _Type, raw: str) -> str:
+		"""A member's name. One whose C accessor would be spelled like a
+		struct or enum (`exif.body` and `exif_body` are both
+		`situ_exif_body`) takes a trailing `_`."""
+		name = _name(raw)
+		if f"{kind.name}_{name}" in self.global_names:
+			name += "_"
+		return name
+
+	def _scopes(self, kind: _Type) -> list[tuple[str, ...]]:
+		return [kind.key[:depth] for depth in range(len(kind.key), -1, -1)]
+
+	def resolve_type(self, text: str, scope: _Type) -> _Type:
+		if "(" in text:
+			raise _Loss(f"`{text}` takes parameters")
+		parts = tuple(text.split("::"))
+		for base in self._scopes(scope):
+			found = self.types.get(base + parts)
+			if found is not None:
+				if found.spec.get("params"):
+					raise _Loss(f"`{text}` takes parameters")
+				return found
+		raise _Loss(f"the type `{text}` is not declared here")
+
+	def resolve_enum(self, parts: list[str], scope: _Type) -> _Enum:
+		for base in self._scopes(scope):
+			if base + tuple(parts) in self.enums:
+				return self.enums[base + tuple(parts)]
+		raise _Loss(f"the enum `{'::'.join(parts)}` is not declared here")
+
+	def inline_value(self, kind: _Type, raw: str, prefix: list[str],
+	                 depth: int = 0) -> str | None:
+		"""A value instance of another struct, which situ has no path to,
+		as its expression over that struct's fields reached through
+		`prefix`: Kaitai's `hdr.body_size` where `body_size` is
+		`len_total - 12` is `(hdr.len_total - 12)`. None where `raw` is no
+		value instance."""
+		attr = (kind.spec.get("instances") or {}).get(raw)
+		if not isinstance(attr, dict) or "value" not in attr:
+			return None
+		if depth > 8:
+			raise _Loss(f"`{raw}`, a value defined in terms of itself")
+		text = _Expr(attr["value"], _Within(self, kind, list(prefix),
+		                                    depth)).text()
+		return f"({text})"
+
+	def _refer(self, holder: _Type, target: _Type) -> None:
+		self.refs.setdefault(holder.name, set()).add(target.name)
+
+	# -- pieces of a member -------------------------------------------------
+
+	def _scalar(self, kind: str, scope: _Type) -> tuple[str, int, Any]:
+		"""A Kaitai number's situ type, its width in bytes (0 for bits)
+		and the byte order it is read in."""
+		match = _INTEGER.match(kind)
+		if match:
+			width = int(match.group(2))
+			return (f"{'u' if match.group(1) == 'u' else 'i'}{width * 8}",
+			        width, match.group(3) or scope.endian)
+		match = _FLOAT_TYPE.match(kind)
+		if match:
+			width = int(match.group(1))
+			return f"f{width * 8}", width, match.group(2) or scope.endian
+		match = _BITS.match(kind)
+		if match:
+			order = match.group(2) or scope.bits
+			if ("lsb_first" if order == "le" else "msb_first") \
+					!= self.bit_order:
+				raise _Loss(f"`{kind}`, bits in the other order from the "
+				            "file's")
+			return f"u{match.group(1)}", 0, None
+		raise _Loss(f"the type `{kind}`")
+
+	def _endian(self, width: int, endian: Any) -> list[str]:
+		if width <= 1 or endian is None:
+			return []
+		if isinstance(endian, dict):
+			raise _Loss("a byte order chosen at run time")
+		if (endian == "le") == self.little:
+			return []
+		return [f"endian = {'little' if endian == 'le' else 'big'}"]
+
+	def _enum_type(self, enum: _Enum, base: str) -> str:
+		if base not in enum.widths:
+			enum.widths[base] = (enum.name if not enum.widths
+			                     else self._unique(enum.key + (base,)))
+			self.global_names.add(enum.widths[base])
+		return enum.widths[base]
+
+	def _size(self, text: Any, scope: _Type) -> str:
+		"""A size. Kaitai refuses a negative one when it reads it; situ
+		must know it cannot be, so a difference is held at zero -- which
+		accepts a message Kaitai refuses, and is said."""
+		size = _Expr(text, _Scope(self, scope)).text()
+		if self._may_be_negative(size):
+			self.state.notes.append(f"the size `{text}` may be negative; "
+			                        "held at zero, where Kaitai refuses it")
+			return f"max({size}, 0)"
+		return size
+
+	def _may_be_negative(self, text: str) -> bool:
+		"""Whether situ text may be negative: a difference, a minus, or a
+		name read signed -- a signed field, or a `let` that is."""
+		if re.search(r"-", text):
+			return True
+		names = set(re.findall(r"[a-z_][a-z0-9_.]*", text))
+		return bool(names & self.state.signed)
+
+	def _valid(self, attr: dict[str, Any], scope: _Type) -> list[str]:
+		valid = attr.get("valid")
+		if valid is None:
+			return []
+		if not isinstance(valid, dict):
+			valid = {"eq": valid}
+		out = []
+		for key, value in valid.items():
+			text = _Expr(value, _Scope(self, scope)).text()
+			if key == "eq":
+				out.append(f"must_eq = {text}")
+			elif key in ("min", "max"):
+				out.append(f"{key} = {text}")
+			else:
+				raise _Loss(f"`valid: {key}`")
+		return out
+
+	def _count(self, attr: dict[str, Any], scope: _Type,
+	           element: _Type | None) -> str:
+		"""The brackets after a member's name, from its `repeat`."""
+		repeat = attr.get("repeat")
+		if repeat is None:
+			return ""
+		if repeat == "eos":
+			return "[remaining]"
+		if repeat == "expr":
+			return f"[{self._size(attr.get('repeat-expr'), scope)}]"
+		if repeat == "until":
+			until = _Expr(attr.get("repeat-until"), _Scope(self, scope),
+			              element=element, until=True).text()
+			return f"[] while (!({until}))"
+		raise _Loss(f"`repeat: {repeat}`")
+
+	def _bytes(self, attr: dict[str, Any], scope: _Type, name: str,
+	           attrs: list[str]) -> str:
+		"""Bytes or a string: sized, to the end, or up to a terminator."""
+		tail = f" [{', '.join(attrs)}]" if attrs else ""
+		if "size" in attr:
+			return f"u8 {name}[{self._size(attr['size'], scope)}]{tail};"
+		if attr.get("size-eos"):
+			return f"u8 {name}[remaining]{tail};"
+		terminator = attr.get("terminator",
+		                      0 if attr.get("type") == "strz" else None)
+		if terminator is not None:
+			if not isinstance(terminator, int) or not 0 <= terminator < 256:
+				raise _Loss(f"the terminator {terminator!r}")
+			scan = "until" if attr.get("consume", True) else "before"
+			return f'u8 {name}[] {scan} "\\x{terminator:02x}"{tail};'
+		raise _Loss("bytes with no size, terminator or `size-eos`")
+
+	# -- members ------------------------------------------------------------
+
+	def member(self, attr: dict[str, Any], scope: _Type, name: str
+	           ) -> tuple[list[str], int]:
+		"""The member's lines, and its width in bits if it is a bit
+		field."""
+		for key in ("process", "io", "parent"):
+			if key in attr:
+				raise _Loss(f"`{key}: {attr[key]}`")
+		if attr.get("eos-error") is False:
+			raise _Loss("`eos-error: false`, a read allowed to fall short")
+		known = _IGNORED | {"type", "size", "size-eos", "terminator",
+		                    "contents", "repeat", "repeat-expr", "repeat-until",
+		                    "if", "enum", "valid", "pos", "value", "eos-error"}
+		for key in attr:
+			if key not in known:
+				raise _Loss(f"`{key}`")
+		if "contents" in attr:
+			contents = attr["contents"]
+			items = contents if isinstance(contents, list) else [contents]
+			data = b"".join(item.encode("utf-8") if isinstance(item, str)
+			                else bytes([item]) for item in items)
+			literal = "".join(f"\\x{byte:02x}" for byte in data)
+			return [f'preamble u8[{len(data)}] = "{literal}";'], 0
+		kind = attr.get("type")
+		attrs = self._valid(attr, scope)
+		if isinstance(kind, dict):
+			if "repeat" in attr:
+				raise _Loss("a run of a `switch-on`")
+			return self._switch(attr, kind, scope, name, attrs), 0
+		if kind is None or kind in ("str", "strz"):
+			if "repeat" in attr:
+				raise _Loss("a run of byte strings")
+			return [self._bytes(attr, scope, name, attrs)], 0
+		kind = str(kind)
+		if _plain_kind(kind):
+			situ, width, endian = self._scalar(kind, scope)
+			bits = int(situ[1:]) if width == 0 else 0
+			order = self._endian(width, endian)
+			if "enum" in attr:
+				enum = self.resolve_enum(str(attr["enum"]).split("::"), scope)
+				if order:
+					self.state.notes.append(
+						f"read as `{situ}`: the enum `{attr['enum']}` is "
+						"left off, its byte order not the file's")
+				else:
+					situ = self._enum_type(enum, situ)
+			if "size" in attr:
+				raise _Loss("a size on a number")
+			count = self._count(attr, scope, None)
+			if bits and (count or attrs):
+				raise _Loss("a run of bit fields, or one with `valid`")
+			attrs = order + attrs
+			tail = f" [{', '.join(attrs)}]" if attrs else ""
+			return [f"{situ} {name}{count}{tail};"], bits
+		target = self.resolve_type(kind, scope)
+		self._refer(scope, target)
+		if attrs:
+			raise _Loss("`valid` on a struct")
+		if target.name in self.incomplete and "size" not in attr:
+			raise _Loss(f"`{target.name}` is cut short, so where it ends is "
+			            "not known")
+		if "size" in attr or attr.get("size-eos"):
+			if "repeat" in attr:
+				raise _Loss("a run of sized members")
+			self.sized.add(target.name)
+			if attr.get("size-eos"):
+				return [f"{target.name} {name};"], 0
+			size = self._size(attr["size"], scope)
+			return [f"variant {name}_frame[{size}] switch "
+			        f"({self._discriminant(size)}) {{",
+			        f"\tdefault: {target.name} {name};", "}"], 0
+		return [f"{target.name} {name}"
+		        f"{self._count(attr, scope, target)};"], 0
+
+	def _discriminant(self, size: str) -> str:
+		"""A sized variant's: any number read before it serves, since its
+		one arm is a default; the first the size names, else the last."""
+		tokens: list[str] = re.findall(
+			r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*", size)
+		for token in tokens:
+			if token in self.state.scalars:
+				return token
+			head, _, rest = token.partition(".")
+			if rest and "." not in rest and head in {
+					self.spell_of(raw) for raw in self.state.types}:
+				return token
+		if self.state.scalars:
+			return self.state.scalars[-1]
+		raise _Loss("a sized member before any number (a sized variant "
+		            "switches on one)")
+
+	def spell_of(self, raw: str) -> str:
+		return _name(raw)
+
+	def _fresh(self, name: str) -> str:
+		candidate, number = name, 1
+		while candidate in self.state.names:
+			number += 1
+			candidate = f"{name}_{number}"
+		self.state.names.add(candidate)
+		return candidate
+
+	def _switch(self, attr: dict[str, Any], kind: dict[str, Any],
+	            scope: _Type, name: str, attrs: list[str]) -> list[str]:
+		if attrs:
+			raise _Loss("`valid` on a `switch-on`")
+		on_text = kind.get("switch-on", "")
+		on = _Expr(on_text, _Scope(self, scope)).text()
+		if on not in self.state.scalars and not re.fullmatch(
+				r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)+", on):
+			raise _Loss(f"a switch on `{on_text}`, not a number read before "
+			            "it")
+		size = None
+		if "size" in attr:
+			size = self._size(attr["size"], scope)
+		elif attr.get("size-eos"):
+			size = "remaining"
+		arms, default = [], None
+		for label, arm in (kind.get("cases") or {}).items():
+			arm_text = str(arm)
+			if isinstance(arm, dict) or "(" in arm_text:
+				raise _Loss(f"the arm `{arm_text}` takes parameters")
+			if label == "_":
+				default = arm_text
+				continue
+			if isinstance(label, bool):
+				label = int(label)
+			if isinstance(label, str):
+				if '"' in label or "'" in label:
+					raise _Loss("a switch over strings")
+				case = _Expr(label, _Scope(self, scope)).text()
+			elif isinstance(label, int):
+				case = str(label)
+			else:
+				raise _Loss(f"the case {label!r}")
+			arms.append((case, arm_text))
+		lines = [f"variant {name}"
+		         + (f"[{size}]" if size and size != "remaining" else "")
+		         + f" switch ({on}) {{"]
+		for case, arm_text in arms:
+			tail = _name(case.split(".")[-1]).strip("_")
+			arm_name = self._fresh(f"{name}_{tail}")
+			lines.append(f"\tcase {case}: "
+			             f"{self._arm(arm_text, scope, arm_name, size)}")
+		if default is not None:
+			lines.append(f"\tdefault: "
+			             f"{self._arm(default, scope, self._fresh(name + '_other'), size)}")
+		elif size:
+			lines.append("\tdefault: opaque;")
+		else:
+			self.absent = True
+			lines.append(f"\tdefault: absent {self._fresh(name + '_none')};")
+		lines.append("}")
+		return lines
+
+	def _arm(self, kind: str, scope: _Type, name: str, size: str | None
+	         ) -> str:
+		if kind in ("str", "strz", "bytes"):
+			if size is None:
+				raise _Loss("bytes in an arm with no size")
+			return f"u8 {name}[remaining];"
+		if _plain_kind(kind):
+			situ, width, endian = self._scalar(kind, scope)
+			if width == 0:
+				raise _Loss("bits in an arm")
+			attrs = self._endian(width, endian)
+			return f"{situ} {name}" + (f" [{', '.join(attrs)}]" if attrs
+			                           else "") + ";"
+		target = self.resolve_type(kind, scope)
+		self._refer(scope, target)
+		if size:
+			self.sized.add(target.name)
+		elif target.name in self.incomplete:
+			raise _Loss(f"`{target.name}` is cut short, so where it ends is "
+			            "not known")
+		return f"{target.name} {name};"
+
+	def _conditional(self, attr: dict[str, Any], lines: list[str],
+	                 scope: _Type, name: str) -> list[str]:
+		"""`if:` as a variant with an empty arm, which needs the condition
+		to be a number compared with a constant, or a flag."""
+		condition = _Expr(attr["if"], _Scope(self, scope)).text()
+		value = r"-?[0-9]+|[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*"
+		scalars = self.state.scalars
+		match = re.fullmatch(
+			rf"([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?) (==|!=) ({value})",
+			condition)
+		negated = re.fullmatch(r"!\(([a-z_][a-z0-9_.]*)\)", condition)
+		if match and match.group(1) in scalars:
+			on, op, case = match.groups()
+		elif condition in scalars:
+			on, op, case = condition, "!=", "0"
+		elif negated and negated.group(1) in scalars:
+			on, op, case = negated.group(1), "==", "0"
+		else:
+			raise _Loss(f"`if: {attr['if']}`, not a number read before it "
+			            "against a constant")
+		if len(lines) != 1 or lines[0].startswith(("variant", "preamble")):
+			raise _Loss("a condition on a variant or a preamble")
+		self.absent = True
+		none = f"absent {self._fresh(name + '_absent')};"
+		if op == "==":
+			return [f"variant {self._fresh(name + '_if')} switch ({on}) {{",
+			        f"\tcase {case}: {lines[0]}", f"\tdefault: {none}", "}"]
+		return [f"variant {self._fresh(name + '_if')} switch ({on}) {{",
+		        f"\tcase {case}: {none}", f"\tdefault: {lines[0]}", "}"]
+
+	def _bits(self, body: list[str], width: int, at: int, raw: str,
+	          where: str, name: str) -> list[str]:
+		"""A bit field `at` bits into its byte. situ reads a field whose
+		width is whole bytes only from a byte's start, so one that begins
+		inside a byte is split there; one of whole bytes at a byte's start
+		is a number, read in the bit order's byte order."""
+		order = "big" if self.bit_order == "msb_first" else "little"
+		state = self.state
+		if at and width % 8 == 0:
+			high, low = 8 - at, width - 8 + at
+			self.lossy.append(f"{where}.{raw}: split at the byte into "
+			                  f"`{name}_hi` (u{high}) and `{name}_lo` "
+			                  f"(u{low}), situ reading no whole byte from "
+			                  "inside one")
+			state.dropped.add(raw)
+			state.straddle = True
+			return [f"u{high} {name}_hi;", f"u{low} {name}_lo;"]
+		if at == 0 and width % 8 == 0:
+			if width > 8 and (order == "little") != self.little:
+				line = body[0]
+				if not line.startswith("u"):
+					line = f"u{width} {name};"
+					self.lossy.append(f"{where}.{raw}: read as `u{width}`: "
+					                  "the enum is left off, its byte order "
+					                  "not the file's")
+				return [line.replace(";", f" [endian = {order}];")]
+			return body
+		if at + width > 8:
+			state.straddle = True
+		return body
+
+	# -- structs ------------------------------------------------------------
+
+	def write_let(self, raw: str, kind: _Type) -> None:
+		"""A value instance as a `let`, written ahead of what needs it."""
+		attr = self.state.pending.pop(raw)
+		try:
+			value = _Expr(attr["value"], _Scope(self, kind)).text()
+			# A `let` reads its own struct's integer fields read before it,
+			# constants and literals, through arithmetic and comparisons;
+			# not a path into a member, a call, or `&&`, `||` and `!`.
+			if re.search(r"[a-z0-9_]\.[a-z_]|\w\(|&&|\|\||!\(", value):
+				raise _Loss("a value reading more than its own struct's "
+				            "numbers (a `let` reads those alone)")
+		except _Loss as why:
+			self.state.dropped.add(raw)
+			self.lossy.append(f"{kind.where}.{raw}: {why}; left out")
+			raise _Loss(f"needs `{raw}`, which is left out") from why
+		name = self.spell(kind, raw)
+		signed = self._may_be_negative(value)
+		if signed:
+			self.state.signed.add(name)
+		self.state.ahead.append(
+			f"let {'i64' if signed else 'u64'} {name} = {value};")
+		self.state.fields.add(name)
+
+	def _remember(self, attr: dict[str, Any], body: list[str], kind: _Type,
+	              raw: str, name: str) -> None:
+		"""What a later expression may ask of this member."""
+		state = self.state
+		state.fields.add(name)
+		if len(body) != 1 or body[0].startswith(("variant", "preamble")) \
+				or "repeat" in attr or "if" in attr or "pos" in attr:
+			return
+		kind_text = attr.get("type")
+		match = _INTEGER.match(str(kind_text))
+		if match or _BITS.match(str(kind_text)):
+			state.scalars.append(name)
+			if match:
+				state.widths[raw] = int(match.group(2))
+				if match.group(1) == "s":
+					state.signed.add(name)
+		elif isinstance(kind_text, str) and not _plain_kind(kind_text) \
+				and kind_text not in ("str", "strz") and "size" not in attr:
+			try:
+				state.types[raw] = self.resolve_type(kind_text, kind)
+			except _Loss:
+				pass
+
+	def struct(self, kind: _Type) -> list[str]:
+		spec = kind.spec
+		where = kind.where
+		if spec.get("params"):
+			self.lossy.append(f"{where}: takes parameters; not written")
+			return []
+		state = self.state = _State()
+		members = [("seq", one) for one in (spec.get("seq") or [])
+		           if isinstance(one, dict)]
+		for raw, instance in (spec.get("instances") or {}).items():
+			if not isinstance(instance, dict):
+				continue
+			if "value" in instance:
+				state.pending[str(raw)] = instance
+			else:
+				members.append(("instance", dict(instance, id=raw)))
+		members += [("let", {"id": raw}) for raw in list(state.pending)]
+		for origin, attr in members:
+			state.names.add(self.spell(kind, str(attr.get("id"))))
+		lines = _doc(spec.get("doc"), "") + [f"struct {kind.name} {{"]
+		bits = 0
+		#: Whether a member of no fixed size has been read: a bit field
+		#: after one has no position situ can resolve, so its run is
+		#: gathered into a struct of its own, which is whole bytes.
+		dynamic = False
+		group: list[str] | None = None
+		group_name = ""
+		extra: list[str] = []
+
+		def close() -> None:
+			nonlocal group, bits
+			if group is None:
+				return
+			if bits % 8:
+				group.append(f"\treserved u{8 - bits % 8};")
+			bits = 0
+			holder = self._unique((f"{kind.name}_{group_name}",))
+			attrs = " [allow_straddle]" if state.straddle else ""
+			state.straddle = straddle_outside
+			extra.extend([f"struct {holder}{attrs} {{", *group, "}", ""])
+			lines.append(f"\t{holder} {group_name};")
+			group = None
+
+		straddle_outside = False
+		groups = 0
+		cut_at: str | None = None
+		unread = 0
+		for index, (origin, attr) in enumerate(members):
+			raw = str(attr.get("id") or f"_unnamed{index}")
+			name = self.spell(kind, raw)
+			state.ahead, state.notes = [], []
+			if cut_at is not None and origin == "seq":
+				state.dropped.add(raw)
+				unread += 1
+				continue
+			try:
+				if origin == "let":
+					if raw in state.pending:
+						self.write_let(raw, kind)
+					body: list[str] = []
+					width = 0
+				elif origin == "instance":
+					body, width = self._placed(attr, kind, name)
+				else:
+					body, width = self.member(attr, kind, name)
+					if "if" in attr:
+						if width:
+							raise _Loss("a condition on a bit field")
+						body = self._conditional(attr, body, kind, name)
+			except _Loss as why:
+				state.dropped.add(raw)
+				kept = (self._as_bytes(attr, kind, name)
+				        if origin == "seq" else None)
+				if kept is not None:
+					# Its bytes are kept, so what follows stays where it
+					# is; what they meant is lost, and a name reading it
+					# as a number is lost with it.
+					self.lossy.append(f"{where}.{raw}: {why}; read as bytes")
+					body, width = [kept], 0
+				elif origin == "seq":
+					# How far it reaches is not known, so nothing after it
+					# can be placed: the struct ends here, and says so.
+					cut_at = raw
+					self.incomplete.add(kind.name)
+					self.lossy.append(f"{where}.{raw}: {why}; the struct is "
+					                  "cut short here")
+					if state.ahead and bits % 8 == 0:
+						lines.extend(f"\t{line}" for line in state.ahead)
+					continue
+				else:
+					if origin != "let":
+						self.lossy.append(f"{where}.{raw}: {why}; left out")
+					if state.ahead and bits % 8 == 0:
+						lines.extend(f"\t{line}" for line in state.ahead)
+					continue
+			self.lossy.extend(f"{where}.{raw}: {note}" for note in state.notes)
+			if state.ahead or (not width and bits % 8) or (not width
+			                                               and group):
+				if group is not None:
+					close()
+				elif bits % 8:
+					lines.append(f"\treserved u{8 - bits % 8};")
+					bits = 0
+				lines.extend(f"\t{line}" for line in state.ahead)
+			if width and bits == 0 and dynamic and group is None:
+				group = []
+				groups += 1
+				group_name = self._fresh(f"bits_{groups}")
+				straddle_outside, state.straddle = state.straddle, False
+			if width:
+				body = self._bits(body, width, bits % 8, raw, where, name)
+				bits += width
+			if not body:
+				continue
+			target = group if width and group is not None else None
+			if target is not None:
+				target.extend(_doc(attr.get("doc"), "\t"))
+				target.extend(f"\t{line}" for line in body)
+				if raw not in state.dropped:
+					state.alias[raw] = f"{group_name}.{name}"
+					state.scalars.append(f"{group_name}.{name}")
+				continue
+			lines.extend(_doc(attr.get("doc"), "\t"))
+			lines.extend(f"\t{line}" for line in body)
+			self._remember(attr, body, kind, raw, name)
+			if not width and not re.fullmatch(
+					r"(preamble u8\[\d+\] = .*|[uif]\d+ \w+(\[\d+\])?"
+					r"( \[[^]]*\])?);", body[0]) or len(body) > 1:
+				dynamic = True
+		if group is not None:
+			close()
+		elif bits % 8:
+			lines.append(f"\treserved u{8 - bits % 8};")
+		if unread:
+			self.lossy.append(f"{where}: {unread} member(s) after `{cut_at}` "
+			                  "not read")
+		lines.append("}")
+		if state.straddle:
+			self.attrs.setdefault(kind.name, []).append("allow_straddle")
+		return lines + ([""] + extra[:-1] if extra else [])
+
+	def _as_bytes(self, attr: dict[str, Any], kind: _Type, name: str
+	              ) -> str | None:
+		"""A member that could not be said, as the bytes its size gives,
+		where it has one and is always there: None otherwise."""
+		if "if" in attr or "repeat" in attr:
+			return None
+		if attr.get("size-eos"):
+			return f"u8 {name}[remaining];"
+		if "size" not in attr:
+			return None
+		try:
+			return f"u8 {name}[{self._size(attr['size'], kind)}];"
+		except _Loss:
+			return None
+
+	def _placed(self, attr: dict[str, Any], kind: _Type, name: str
+	            ) -> tuple[list[str], int]:
+		"""An instance at `pos`: a member placed by `at`, which situ
+		measures from the message's start, as Kaitai does from the
+		stream's -- the same byte unless the struct is read inside a sized
+		one."""
+		if "pos" not in attr:
+			raise _Loss("an instance with neither `pos` nor `value`")
+		if kind.name in self.sized:
+			raise _Loss("`pos` inside a sized struct, measured from where "
+			            "situ's `at` is not")
+		if "repeat" in attr or "if" in attr:
+			raise _Loss("`pos` on a run or under a condition")
+		at = _Expr(attr["pos"], _Scope(self, kind)).text()
+		body, width = self.member(attr, kind, name)
+		if width or len(body) != 1 or body[0].startswith(("variant",
+		                                                  "preamble")):
+			raise _Loss("`pos` on a variant, a bit field or a preamble")
+		line = body[0].rstrip(";")
+		attrs = ""
+		if line.endswith("]") and " [" in line and not line.endswith(
+				f"{name}]"):
+			line, attrs = line.rsplit(" [", 1)
+			attrs = f" [{attrs}"
+		return [f"{line} at {at}{attrs};"], 0
+
+	def enum(self, enum: _Enum) -> list[str]:
+		lines: list[str] = []
+		for base, name in enum.widths.items():
+			width = int(base[1:])
+			low = -(1 << (width - 1)) if base[0] == "i" else 0
+			high = ((1 << (width - 1)) - 1 if base[0] == "i"
+			        else (1 << width) - 1)
+			lines.append(f"enum {name} : {base} {{")
+			seen = set()
+			for value, label in enum.spec.items():
+				if isinstance(label, dict):
+					label = label.get("id")
+				if not isinstance(value, int) or label is None:
+					self.lossy.append(f"{'.'.join(enum.key)}: the value "
+					                  f"{value!r} is not a number; left out")
+					continue
+				spelled = _name(str(label))
+				if not low <= value <= high or spelled in seen:
+					continue
+				seen.add(spelled)
+				lines.append(f"\t{spelled} = {value:#x},"
+				             if value >= 0 else f"\t{spelled} = {value},")
+			lines.extend(["\tdefault = pass,", "}", ""])
+		return lines
+
+	def _recursive(self) -> set[str]:
+		"""The structs that reach themselves."""
+		out = set()
+		for start in self.refs:
+			seen, stack = set(), list(self.refs.get(start, ()))
+			while stack:
+				name = stack.pop()
+				if name == start:
+					out.add(start)
+					break
+				if name not in seen:
+					seen.add(name)
+					stack.extend(self.refs.get(name, ()))
+		return out
+
+	def schema(self) -> str:
+		body: list[str] = []
+		for kind in self.types.values():
+			text = self.struct(kind)
+			if text:
+				body.extend(text + [""])
+		for name in sorted(self._recursive()):
+			self.attrs.setdefault(name, []).append(f"depth = {DEPTH}")
+			self.lossy.append(f"{name}: recursive, and situ bounds its "
+			                  f"nesting at {DEPTH} where Kaitai has no bound")
+		for index, line in enumerate(body):
+			match = re.fullmatch(r"struct (\w+) \{", line)
+			if match and match.group(1) in self.attrs:
+				body[index] = (f"struct {match.group(1)} "
+				               f"[{', '.join(self.attrs[match.group(1)])}] {{")
+		title = self.meta.get("title")
+		head = [f"// Imported from {self.source} by `situc import-ksy` "
+		        "(Kaitai Struct),",
+		        f"// format {self.meta.get('id')}"
+		        + (f": {title}" if title else "") + ".", "",
+		        "target buffer;",
+		        f"endian {'little' if self.little else 'big'};",
+		        f"bit_order {self.bit_order};", ""]
+		if self.absent:
+			head += ["// An arm with nothing in it: a member that is not "
+			         "there.", "struct absent { }", ""]
+		for enum in self.enums.values():
+			head.extend(self.enum(enum))
+		return "\n".join(head + body).rstrip("\n") + "\n"
+
+
+def _doc(text: Any, indent: str) -> list[str]:
+	if not text:
+		return []
+	from situc.svd import _comment
+	return _comment(" ".join(str(text).split()), indent)
+
+
+def translate(text: str, source: str) -> tuple[str, list[str]]:
+	"""The schema a `.ksy` describes, and what it could not say."""
+	try:
+		spec = load_yaml(text)
+	except (KsyError, ValueError, IndexError) as why:
+		raise KsyError(f"not YAML this reader takes: {why}") from why
+	incomplete: set[str] = set()
+	sized: set[str] = set()
+	for _ in range(16):
+		importer = _Importer(spec, source, incomplete, sized)
+		schema = importer.schema()
+		if importer.incomplete == incomplete and importer.sized == sized:
+			break
+		incomplete, sized = importer.incomplete, importer.sized
+	return schema, importer.lossy

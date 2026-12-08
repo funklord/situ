@@ -1,0 +1,189 @@
+"""`situc import-ksy` turns a Kaitai Struct description into a schema
+(26.1320).
+
+A `.ksy` is YAML, read by situ's own reader of the block subset Kaitai's
+files are written in, since situ takes no dependency. Each construct the
+importer maps appears once in DEMO, laid out by hand in VECTOR, and the
+imported schema must hold the vector; what situ cannot say is named,
+the run refuses to write without `--accept-lossy`, and a member that
+needs something left out is left out with it rather than written over
+a name that is not there.
+
+Measured over Kaitai's gallery of 194 formats when written: every file
+read as PyYAML reads it, and the schemas compile or say why not.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from situc.ksy import load_yaml, translate
+
+ROOT = Path(__file__).resolve().parents[2]
+
+DEMO = """meta:
+  id: demo
+  title: Every construct import-ksy maps, once
+  endian: le
+  bit-endian: be
+doc: |
+  A file of records behind a magic and a header that counts itself.
+seq:
+  - id: magic
+    contents: [0x44, 0x4d, "O"]
+  - id: hdr
+    type: header
+  - id: pad
+    size: hdr.len_header - hdr._sizeof
+  - id: name
+    type: strz
+    encoding: ASCII
+  - id: flags
+    type: b3
+  - id: wide
+    type: b5
+  - id: kind
+    type: u1
+    enum: kind
+  - id: big
+    type: u2be
+  - id: extra
+    type: u4
+    if: kind == kind::with_extra
+  - id: body
+    type:
+      switch-on: kind
+      cases:
+        'kind::plain': plain_body
+        'kind::with_extra': u2
+  - id: framed
+    type: plain_body
+    size: 3
+  - id: counted
+    type: u1
+    repeat: expr
+    repeat-expr: hdr.num_items
+  - id: until_zero
+    type: item
+    repeat: until
+    repeat-until: _.value == 0
+  - id: rest
+    size-eos: true
+instances:
+  doubled:
+    value: big * 2 + 1
+  at_four:
+    pos: 4
+    type: u1
+types:
+  header:
+    seq:
+      - id: len_header
+        type: u1
+      - id: num_items
+        type: u1
+  plain_body:
+    seq:
+      - id: a
+        type: u1
+  item:
+    seq:
+      - id: value
+        type: u1
+enums:
+  kind:
+    1: plain
+    2: with_extra
+"""
+
+#: DEMO's members in order, each value computed by hand: a three-byte
+#: header counted by `len_header` (one byte past the two it declares),
+#: "ab", flags 5 and wide 9 in one byte MSB first, kind 2, a big-endian
+#: 0x1234, the extra word kind 2 brings, a u2 body, a three-byte frame
+#: holding one byte, two counted bytes, items to a zero, the rest.
+VECTOR = """demo  sample  44 4D 4F 03 02 EE 61 62 00 A9 02 12 34 44 33 22 11 EF BE \
+07 00 00 01 02 05 00 FF FF
+	hdr.len_header       = 3
+	hdr.num_items        = 2
+	bits_1.flags         = 5
+	bits_1.wide          = 9
+	big                  = 0x1234
+	extra_if.extra       = 0x11223344
+	body.body_with_extra = 0xBEEF
+	at_four              = 02
+"""
+
+
+def _situc(*argv: str) -> subprocess.CompletedProcess[str]:
+	return subprocess.run([sys.executable, "-m", "situc", *argv],
+	                      capture_output=True, text=True, cwd=ROOT)
+
+
+YAML_CASES: list[tuple[str, Any]] = [
+	("a: 1\nb: 0x10\nc: 010\nd: text here\n",
+	 {"a": 1, "b": 16, "c": 8, "d": "text here"}),
+	("- id: x\n  type: u1\n- id: y\n", [{"id": "x", "type": "u1"},
+	                                   {"id": "y"}]),
+	("k: [0x89, 'P', \"N\\x47\"]\n", {"k": [0x89, "P", "NG"]}),
+	("k: { a: 1, b: [2, 3] }\n", {"k": {"a": 1, "b": [2, 3]}}),
+	("doc: |\n  one\n  two\nnext: 1\n", {"doc": "one\ntwo\n", "next": 1}),
+	("doc: >-\n  one\n  two\n", {"doc": "one two"}),
+	("k: v # a comment\n# a line\nm: 'a # not one'\n",
+	 {"k": "v", "m": "a # not one"}),
+	("doc:\n  a plain scalar\n  over two lines\n",
+	 {"doc": "a plain scalar over two lines"}),
+	("cases:\n  '\"ab\"': x\n  _: y\n  0x10: z\n",
+	 {"cases": {'"ab"': "x", "_": "y", 16: "z"}}),
+]
+
+
+@pytest.mark.parametrize(("text", "want"), YAML_CASES)
+def test_the_yaml_subset_reads_as_yaml_does(text: str, want: Any) -> None:
+	assert load_yaml(text) == want
+
+
+def test_a_lossy_import_is_refused_and_named(tmp_path: Path) -> None:
+	source = tmp_path / "demo.ksy"
+	source.write_text(DEMO, encoding="utf-8")
+	out = tmp_path / "demo.situ"
+	done = _situc("import-ksy", str(source), "-o", str(out))
+	assert done.returncode == 1
+	assert "demo.pad: the size `hdr.len_header - hdr._sizeof` may be " \
+	       "negative" in done.stderr, done.stderr
+	assert not out.exists()
+
+
+def test_the_imported_schema_holds_the_vector(tmp_path: Path) -> None:
+	source = tmp_path / "demo.ksy"
+	source.write_text(DEMO, encoding="utf-8")
+	out = tmp_path / "demo.situ"
+	done = _situc("import-ksy", str(source), "-o", str(out), "--accept-lossy")
+	assert done.returncode == 0, done.stderr
+	vectors = tmp_path / "demo.vectors"
+	vectors.write_text(VECTOR, encoding="ascii")
+	checked = _situc("verify", str(out), str(vectors))
+	assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+def test_a_loss_keeps_the_bytes_or_cuts_the_struct() -> None:
+	"""`process` is a transform situ would have to be told the codec of:
+	its size is known, so its bytes stay, and what follows stays where it
+	is. A count read from it is gone, and how far that run reaches with
+	it -- so the struct is cut there, and says what it did not read,
+	rather than placing what follows at a guess."""
+	text = DEMO.replace("  - id: pad\n", "  - id: packed\n    size: 4\n"
+	                    "    process: zlib\n  - id: pad\n")
+	schema, lossy = translate(text, "demo.ksy")
+	assert "demo.packed: `process: zlib`; read as bytes" in lossy, lossy
+	assert "\tu8 packed[4];" in schema, schema
+	schema, lossy = translate(text.replace("repeat-expr: hdr.num_items",
+	                                       "repeat-expr: packed"), "demo.ksy")
+	assert ("demo.counted: needs `packed`, which is left out; the struct is "
+	        "cut short here") in lossy, lossy
+	assert "demo: 2 member(s) after `counted` not read" in lossy, lossy
+	assert "until_zero" not in schema.split("struct demo ")[1].split("}")[0]
