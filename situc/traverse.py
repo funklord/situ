@@ -5860,11 +5860,24 @@ def let_split(decl: "ast.StructDecl", let: "ast.Let",
 				or held.radix is not None or held.pin is not None \
 				or held.until is not None or held.repeat is not None:
 			return None
-		placed = next((entry.placement for entry in struct.entries
-		               if entry.placement.path == f"{struct.name}.{name}"),
-		              None)
+		entry = next((entry for entry in struct.entries
+		              if entry.placement.path == f"{struct.name}.{name}"),
+		             None)
+		placed = None if entry is None else entry.placement
 		if placed is None or placed.kind != "field" or placed.covered_by \
 				or placed.since:
+			return None
+		# And a field whose setter is the plain one: a variant's
+		# discriminant re-selects the arm when written, so C's setter takes
+		# the message, and msgpack's `pos_int7_value = b1` called it as
+		# `b1_set(view, value)` -- one with no setter at all is the same
+		# case (26.1335).
+		from situc.capability import Axis
+		if entry is not None and entry.vector.get(Axis.MUTATE).base \
+				not in ("InPlaceFixed", "InPlaceSlack"):
+			return None
+		if any(other.kind == "variant" and other.discriminant == name
+		       for other in struct.layout.placements):
 			return None
 		bits = held.type_ref.scalar.bits
 		if shift < 0 or shift + bits > scalar.bits:

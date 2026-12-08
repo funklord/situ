@@ -10229,6 +10229,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1335 A named value over a discriminant has no setter
+
+`let u64 pos_int7_value = b1;` -- msgpack's, imported from Kaitai's
+gallery -- split back into `b1` (26.1061), whose setter is not the plain
+one: writing a discriminant re-selects the arm, so C's takes the message.
+The value's setter called `b1_set(view, value)` ahead of that definition,
+and C did not compile. `let_split`, which decides for all four, already
+declined a field a checksum covers or a version gates; it declines one
+whose mutate axis gives it no in-place setter, and a variant's
+discriminant, too. The test compiles the shape in C with no value
+setter, and fails with the change stashed; generated code in the four
+languages is byte-identical over the corpus.
+
 ### 26.1334 A run counted by an expression over an argument compiles in C
 
 `frame frames[last_frame + 1]` (nt-mdt), with `last_frame` handed down:
