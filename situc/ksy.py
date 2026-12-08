@@ -781,6 +781,16 @@ class _Type:
 
 
 @dataclass
+class _Marker:
+	"""A root field whose value chooses the byte order of the types that
+	switch on it: situ's `endian_marker` (8.3), its values as read big."""
+	name: str
+	width: int
+	little: list[int]
+	big: list[int]
+
+
+@dataclass
 class _Enum:
 	key: tuple[str, ...]
 	spec: dict[Any, Any]
@@ -948,6 +958,10 @@ class _State:
 	straddle: bool = False
 	#: Structs a member needs written beside this one.
 	extra: list[str] = field(default_factory=list)
+	#: Members placed by `at`, outside the frame a `let` reads.
+	located: set[str] = field(default_factory=set)
+	#: Whether a marker chooses this struct's byte order.
+	marked: bool = False
 	#: Members whose type is an enum, whose arms may name its labels.
 	enum_fields: set[str] = field(default_factory=set)
 	#: Members read under a condition, in a variant's arm.
@@ -988,6 +1002,7 @@ class _Importer:
 		self.enums: dict[tuple[str, ...], _Enum] = {}
 		self.taken: set[str] = set()
 		self.pascal: set[str] = set()
+		self.markers = self._find_markers(spec)
 		self._collect((), spec, str(self.meta.get("id") or "root"), endian,
 		              self.meta.get("bit-endian") or "be")
 		self.global_names = set(self.taken)
@@ -1033,9 +1048,15 @@ class _Importer:
 		if key and "endian" in own:
 			endian = own["endian"]
 			if isinstance(endian, dict):
-				self.lossy.append(f"{where}: the byte order is chosen at run "
-				                  "time; read as the file's")
-				endian = "le" if self.little else "be"
+				chosen = re.fullmatch(r"\s*_root\.([a-z_][a-z0-9_]*)\s*",
+				                      str(endian.get("switch-on", "")))
+				if chosen and chosen.group(1) in self.markers:
+					# The marker's: `[endian = from(...)]` (26.1343).
+					endian = f"marker:{chosen.group(1)}"
+				else:
+					self.lossy.append(f"{where}: the byte order is chosen at "
+					                  "run time; read as the file's")
+					endian = "le" if self.little else "be"
 		bits = own.get("bit-endian", bits)
 		self.types[key] = _Type(key, where, spec,
 		                        self._unique(key or (label,)), endian, bits)
@@ -1048,6 +1069,83 @@ class _Importer:
 			if isinstance(child, dict):
 				self._collect(key + (str(type_name),), child, str(type_name),
 				              endian, bits)
+
+	def _find_markers(self, spec: dict[str, Any]) -> dict[str, _Marker]:
+		"""Each root field a type's `endian: switch-on: _root.x` reads, as a
+		marker, where every case says `le` or `be` of a value this can read
+		(26.1343). One that cannot be is left to the loss it was."""
+		seq = {str(one.get("id")): one for one in (spec.get("seq") or [])
+		       if isinstance(one, dict)}
+		enums = spec.get("enums") or {}
+		found: dict[str, _Marker] = {}
+
+		def visit(node: dict[str, Any]) -> None:
+			endian = (node.get("meta") or {}).get("endian")
+			if isinstance(endian, dict) and node is not spec:
+				chosen = re.fullmatch(r"\s*_root\.([a-z_][a-z0-9_]*)\s*",
+				                      str(endian.get("switch-on", "")))
+				if chosen and chosen.group(1) in seq \
+						and chosen.group(1) not in found:
+					marker = self._marker(chosen.group(1),
+					                      seq[chosen.group(1)],
+					                      endian.get("cases") or {}, enums)
+					if marker is not None:
+						found[chosen.group(1)] = marker
+			for child in (node.get("types") or {}).values():
+				if isinstance(child, dict):
+					visit(child)
+
+		visit(spec)
+		return found
+
+	def _marker(self, raw: str, attr: dict[str, Any], cases: dict[Any, Any],
+	            enums: dict[str, Any]) -> _Marker | None:
+		kind = attr.get("type")
+		number = _INTEGER.match(str(kind)) if isinstance(kind, str) else None
+		if number:
+			width = int(number.group(2))
+			little = (number.group(3) or ("le" if self.little else "be")) == "le"
+		elif kind is None and isinstance(attr.get("size"), int) \
+				and 1 <= attr["size"] <= 8:
+			width, little = attr["size"], False	# bytes, read in order
+		else:
+			return None
+		orders: dict[str, list[int]] = {"le": [], "be": []}
+		for key, order in cases.items():
+			if order not in orders:
+				return None
+			if isinstance(key, bool):
+				return None
+			if isinstance(key, str) and key.strip().startswith("["):
+				# A byte list Kaitai takes as a key, written as a string:
+				# gettext's `'[0xde, 0x12, 0x04, 0x95]'`.
+				key = _Flow(key).value()
+			if isinstance(key, int):
+				value = key
+			elif isinstance(key, list) and len(key) == width \
+					and all(isinstance(one, int) for one in key):
+				value = int.from_bytes(bytes(key), "big")
+			elif isinstance(key, str) and "::" in key:
+				enum_name, label = key.split("::", 1)
+				labels = enums.get(enum_name) or {}
+				found_value: int | None = next(
+					(number for number, said in labels.items()
+					 if isinstance(number, int)
+					 and (said.get("id") if isinstance(said, dict)
+					      else said) == label), None)
+				if found_value is None:
+					return None
+				value = found_value
+			else:
+				return None
+			if little and width > 1 and not isinstance(key, list):
+				# As the marker reads it: big, the bytes in their order.
+				value = int.from_bytes(value.to_bytes(width, "little"), "big")
+			orders[order].append(value)
+		if not orders["le"] or not orders["be"]:
+			return None
+		return _Marker(self._unique((f"{raw}_order",)), width,
+		               orders["le"], orders["be"])
 
 	def spell(self, kind: _Type, raw: str) -> str:
 		"""A member's name. One whose C accessor would be spelled like a
@@ -1146,6 +1244,10 @@ class _Importer:
 					want = (match.group(1), tuple(path))
 					if path and want not in own:
 						own.append(want)
+			if str(kind.endian).startswith("marker:"):
+				marked: _Want = ("root", (str(kind.endian)[7:],))
+				if marked not in own:
+					own.append(marked)
 			wants[kind.name] = own
 			for use in uses:
 				try:
@@ -1213,6 +1315,9 @@ class _Importer:
 			                 if isinstance(one, dict)
 			                 and str(one.get("id")) == want[1][0]), {})
 			return self._number_type(declared, kind, enum=False)
+		if want[0] == "root" and len(want[1]) == 1 \
+				and want[1][0] in self.markers:
+			return self.markers[want[1][0]].name
 		holders = ([self.root] if want[0] == "root" else
 		           [kind_ for kind_ in self.types.values()
 		            if kind_.name in self.users.get(kind.name, ())])
@@ -1344,8 +1449,12 @@ class _Importer:
 			return []
 		if isinstance(endian, dict):
 			raise _Loss("a byte order chosen at run time")
-		if (endian == "le") == self.little:
+		if str(endian).startswith("marker:"):
+			return []		# the struct's own, from its marker
+		if (endian == "le") == self.little and not self.state.marked:
 			return []
+		# In a struct whose order a marker chooses, a field's stated order
+		# is said whatever the file's is: the struct's is not the file's.
 		return [f"endian = {'little' if endian == 'le' else 'big'}"]
 
 	def _enum_type(self, enum: _Enum, base: str) -> str:
@@ -1517,6 +1626,12 @@ class _Importer:
 			count = self._count(attr, scope, None)
 			if bits and (count or attrs):
 				raise _Loss("a run of bit fields, or one with `valid`")
+			if count and attrs:
+				# situ bounds a number, not a run of them: the constraint
+				# moves no byte, so the run stays and accepts more.
+				self.state.notes.append("its `valid` is not kept on a run; it "
+				                        "accepts what Kaitai refuses")
+				attrs = []
 			attrs = order + attrs
 			tail = f" [{', '.join(attrs)}]" if attrs else ""
 			return [f"{situ} {name}{count}{tail};"], bits
@@ -1840,6 +1955,9 @@ class _Importer:
 			if re.search(r"[a-z0-9_]\.[a-z_]|\w\(|&&|\|\||!\(", value):
 				raise _Loss("a value reading more than its own struct's "
 				            "numbers (a `let` reads those alone)")
+			if set(re.findall(r"[a-z_][a-z0-9_]*", value)) & self.state.located:
+				raise _Loss("a value reading a member placed by `at`, which "
+				            "is not in the frame a `let` reads")
 		except _Loss as why:
 			self.state.dropped.add(raw)
 			self.lossy.append(f"{kind.where}.{raw}: {why}; left out")
@@ -1893,6 +2011,11 @@ class _Importer:
 		spec = kind.spec
 		where = kind.where
 		state = self.state = _State()
+		state.marked = str(kind.endian).startswith("marker:")
+		if state.marked:
+			marker_param = self.param_name(("root", (str(kind.endian)[7:],)))
+			self.attrs.setdefault(kind.name, []).append(
+				f"endian = from({marker_param})")
 		members = [("seq", one) for one in (spec.get("seq") or [])
 		           if isinstance(one, dict)]
 		for raw, instance in (spec.get("instances") or {}).items():
@@ -1973,6 +2096,13 @@ class _Importer:
 					width = 0
 				elif origin == "instance":
 					body, width = self._placed(attr, kind, name)
+					state.located.add(name)
+				elif kind is self.root and raw in self.markers \
+						and "if" not in attr and "repeat" not in attr:
+					marker = self.markers[raw]
+					body, width = [f"endian_marker {marker.name};"], 0
+					state.alias[raw] = marker.name
+					state.fields.add(marker.name)
 				else:
 					body, width = self.member(attr, kind, name)
 					if "if" in attr:
@@ -2160,6 +2290,11 @@ class _Importer:
 		if self.absent:
 			head += ["// An arm with nothing in it: a member that is not "
 			         "there.", "struct absent { }", ""]
+		for marker in self.markers.values():
+			head.append(f"endian_marker {marker.name} : u{marker.width * 8} {{")
+			head.extend(f"\tlittle = {value:#x}," for value in marker.little)
+			head.extend(f"\tbig    = {value:#x}," for value in marker.big)
+			head.extend(["}", ""])
 		for enum in self.enums.values():
 			head.extend(self.enum(enum))
 		return "\n".join(head + body).rstrip("\n") + "\n"

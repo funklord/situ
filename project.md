@@ -10241,6 +10241,33 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1343 `import-ksy` maps a byte order chosen at run time to a marker
+
+Kaitai's `endian: switch-on: _root.x` -- ELF by its `ei_data`, pcap by
+its magic, EXIF by "II"/"MM", gettext by its signature -- was read as the
+file's fixed order, reported, and so read byte-swapped wherever the file
+is the other way: ELF has no file order, so every little-endian binary's
+header came out swapped (26.1342). It is situ's `endian_marker` (8.3):
+the root field becomes `endian_marker x_order;`, declared with the case
+values as the marker reads them -- big, so a field Kaitai reads
+little-endian has its values swapped, and a byte list (gettext's, written
+as a string key) is its bytes in order -- and each type the switch
+governs takes the marker as a `_root` parameter (26.1321) and says
+`[endian = from(...)]`; a field with its own stated order keeps an
+attribute even where it equals the file's, the struct's order not being
+the file's. A switch on anything else (gguf's on a value) stays a loss.
+
+Two other refusals met on the way, each now a reported loss rather than
+an import that does not compile: a `valid` on a run (situ bounds a
+number), and a `let` over a member placed by `at`, which is not in the
+frame a `let` reads.
+
+Over the gallery 186 of 194 compile, 19 with nothing lost; ELF, pcap,
+EXIF and gettext carry markers. The headers of `/usr/bin/true`, `ls` and
+`python3` (6.8 MB) read as `readelf` reads them -- machine, entry point,
+section header offset and count. The test lays one value out in each
+order behind a marker and holds both to it.
+
 ### 26.1342 `import-ksy` reads ELF's header
 
 Three shapes kept the imported `elf.ksy` from compiling or cut it at its

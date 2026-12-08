@@ -512,3 +512,49 @@ def test_a_root_path_into_a_member_is_answered_there(tmp_path: Path) -> None:
 	checked = _situc("verify", str(source), str(vectors))
 	assert checked.returncode == 0, checked.stdout + checked.stderr
 
+
+#: ELF's shape: a root field chooses the byte order of what follows, as
+#: Kaitai's `endian: switch-on`, which is situ's `endian_marker`.
+MARKED = """meta: {id: marked}
+seq:
+  - {id: order, type: u1, enum: byte_order}
+  - {id: body, type: body}
+types:
+  body:
+    meta:
+      endian:
+        switch-on: _root.order
+        cases:
+          'byte_order::little': le
+          'byte_order::big': be
+    seq:
+      - {id: value, type: u2}
+      - {id: stamp, type: u4}
+enums:
+  byte_order:
+    1: little
+    2: big
+"""
+
+#: One value laid out in each order.
+MARKED_VECTOR = """marked  little  01 34 12 78 56 34 12
+	body.value = 0x1234
+	body.stamp = 0x12345678
+marked  big  02 12 34 12 34 56 78
+	body.value = 0x1234
+	body.stamp = 0x12345678
+"""
+
+
+def test_a_byte_order_chosen_at_run_time_is_a_marker(tmp_path: Path) -> None:
+	schema, lossy = translate(MARKED, "marked.ksy")
+	assert lossy == [], lossy
+	assert "endian_marker order_order : u8 {" in schema, schema
+	assert "struct body [endian = from(root_order)] {" in schema, schema
+	source = tmp_path / "marked.situ"
+	source.write_text(schema, encoding="utf-8")
+	vectors = tmp_path / "marked.vectors"
+	vectors.write_text(MARKED_VECTOR, encoding="ascii")
+	checked = _situc("verify", str(source), str(vectors))
+	assert checked.returncode == 0, checked.stdout + checked.stderr
+
