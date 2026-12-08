@@ -10355,6 +10355,12 @@ class Emitter:
 		if length is None and placement.is_fixed_size \
 				and placement.size_bits % BITS_PER_BYTE == 0:
 			length = str(placement.size_bits // BITS_PER_BYTE)
+		# A run to the end reaches the end of the MESSAGE from `at`, as C's
+		# does, not the frame past an offset a member placed elsewhere does
+		# not have -- which agreed with C only where the frame was the
+		# whole message (26.1333).
+		if isinstance(placement.length_ast, ast.Remaining):
+			length = "msg.len().saturating_sub(at)"
 		# A STRUCT the data sizes is measured where the message places it,
 		# by its own `required` over the message from `at` on: the length
 		# above named `first_extent()`, a frame-relative helper never

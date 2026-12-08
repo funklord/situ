@@ -10863,6 +10863,13 @@ class Emitter:
 		# a located member, and the header did not compile (26.967). Past
 		# the end, the length is one no message holds, so the check below
 		# refuses it.
+		# A run to the end, placed by `at`, reaches the end of the MESSAGE
+		# from where it is placed -- Kaitai's `size-eos` at a `pos`, LUKS's
+		# payload -- and the length above measured the frame from an offset
+		# a located member does not have, naming a `_offset` never emitted
+		# (26.1333).
+		if isinstance(placement.length_ast, ast.Remaining):
+			length = "msg->size - at"
 		inner = self.resolved.structs.get(placement.type_name or "")
 		if inner is not None and not placement.is_fixed_size:
 			# A struct whose every instance is the same length has no

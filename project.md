@@ -10229,6 +10229,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1333 A run to `remaining` placed by `at` reaches the message's end
+
+`u8 payload[remaining] at off` -- LUKS's payload, Kaitai's `size-eos` at
+a `pos` -- had no length two backends agreed on, and nothing had said
+what it should be. C named a `_offset` a located member never gets and
+did not compile; C++, Rust and Python measured the frame past the
+member's frame offset, which a member placed elsewhere does not have,
+and read that many bytes at `off`: none, the struct's frame ending
+before it -- except in Rust, whose driver's frame was the whole message,
+so two backends "agreed" by accident. Decided here, from the one reading
+a run to the end placed in the message can have: from `at` to the end
+of the message. All four read that now -- an empty run where `at` is the
+message's length, a refusal past it -- and the test holds four
+placements in all four and fails with the change stashed. Generated code
+in the four languages is byte-identical over the corpus.
+
 ### 26.1332 `import-ksy` names nothing two backends would merge
 
 The importer made two of the names 26.1331 is about. A second enum of

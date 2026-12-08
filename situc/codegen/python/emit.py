@@ -5864,6 +5864,13 @@ class Emitter:
 		# by its own `required` over the message from `at` on: the length
 		# above named `first_extent`, a frame-relative helper never emitted
 		# for a located member (26.967).
+		# A run to the end reaches the end of the MESSAGE from `at`, as C's
+		# does: this measured the frame past the member's frame offset,
+		# which a member placed elsewhere does not have, and read that
+		# many bytes at `at` -- none at all, the struct's frame ending
+		# before it (26.1333).
+		if isinstance(placement.length_ast, ast.Remaining):
+			length = "max(0, len(self._msg.buffer) - at)"
 		inner   = self.resolved.structs.get(placement.type_name or "")
 		measure: list[str] = []
 		if inner is not None and not placement.is_fixed_size:
