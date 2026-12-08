@@ -1627,13 +1627,13 @@ def _c_argument_tails(schema: ast.Schema, resolved: ResolvedSchema,
 			re.S):
 		names = [re.split(r"[\s*]+", one.strip())[-1]
 		         for one in params.split(",") if one.strip()]
-		tail: list[str] = []
-		for one in reversed(names):
-			if not one.startswith("arg_"):
-				break
-			tail.insert(0, one)
-		if tail:
-			found[name] = tail
+		# Every parameter, not the trailing ones: an element getter takes
+		# its arguments BEFORE the index -- `get(view, arg_n, index)` --
+		# and a tail read from the end stopped at `index`, so a run of
+		# numbers its struct's argument counts was called without it and
+		# the driver did not compile (26.1345).
+		if any(one.startswith("arg_") for one in names):
+			found[name] = names
 	return found
 
 
@@ -1650,19 +1650,32 @@ def _with_argument_tails(text: str, tails: dict[str, list[str]],
 		+ r")\(")
 	# Every closing parenthesis first, then the insertions from the end, so
 	# a call inside another's arguments moves nothing still to be placed.
-	inserts: list[tuple[int, str]] = []
+	edits: list[tuple[int, int, str]] = []
 	for found in pattern.finditer(text):
 		depth, end = 1, found.end()
+		splits = []
 		while depth:
 			if text[end] == "(":
 				depth += 1
 			elif text[end] == ")":
 				depth -= 1
+			elif text[end] == "," and depth == 1:
+				splits.append(end)
 			end += 1
-		inserts.append((end - 1, "".join(f", {values.get(one, 1)}"
-		                                 for one in tails[found.group(1)])))
-	for close, handed in sorted(inserts, reverse=True):
-		text = text[:close] + handed + text[close:]
+		inner = text[found.end():end - 1]
+		bounds = [found.end(), *[at + 1 for at in splits], end]
+		given = [text[bounds[at]:bounds[at + 1] - 1].strip()
+		         for at in range(len(bounds) - 1)] if inner.strip() else []
+		params = tails[found.group(1)]
+		plain = [one for one in params if not one.startswith("arg_")]
+		if len(given) != len(plain):
+			continue		# already handed, or not a call of this shape
+		handed = iter(given)
+		rebuilt = ", ".join(str(values.get(one, 1)) if one.startswith("arg_")
+		                    else next(handed) for one in params)
+		edits.append((found.end(), end - 1, rebuilt))
+	for start, close, rebuilt in sorted(edits, reverse=True):
+		text = text[:start] + rebuilt + text[close:]
 	return text
 
 

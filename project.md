@@ -10241,6 +10241,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1345 The differential's C driver hands arguments in place
+
+A struct taking a `parameter` is driven with invented arguments
+(26.1051), and `_c_argument_tails` read which of a C function's
+parameters are arguments from the END of its signature. An element
+getter takes them before its index -- `get(view, arg_n, index)` -- so the
+tail read from the end stopped at `index`, the call went out as
+`(view, 0u)`, and the driver did not compile: no schema with a run its
+struct's argument counts could be compared at all, Kaitai's PNG among
+them. Each `arg_*` is now placed at its own position. Over 40 real PNG
+icons the six readers then agree on every one.
+
 ### 26.1344 `import-ksy` places a run as a struct holding it
 
 A `pos` instance that repeats -- a directory of entries somewhere after
