@@ -3859,12 +3859,23 @@ class Parser:
 						low = self._sequence_int("the slice's low bit")
 					self.expect_symbol("]", "to close the slice")
 					bits = (high, low)
-				self.expect_symbol("=", "after the field")
-				value = self._sequence_int("the field's value")
-				fields.append(ast.FieldValue(field.text, value, bits))
+				if self.accept_symbol("->"):
+					bind = self.expect_ident("the name the value is bound to")
+					fields.append(ast.FieldValue(field.text, 0, bits,
+					                             bind.text))
+				else:
+					self.expect_symbol("=", "after the field")
+					value = self._sequence_int("the field's value")
+					fields.append(ast.FieldValue(field.text, value, bits))
 				if self.accept_symbol(",") is None:
 					break
 			self.expect_symbol("]", "to close the fields")
+		where = None
+		if self.current.is_ident("where"):
+			self.advance()
+			self.expect_symbol("(", "around the condition")
+			where = self.parse_expr()
+			self.expect_symbol(")", "to close the condition")
 		bound = None
 		if self.current.is_ident("max"):
 			self.advance()
@@ -3876,7 +3887,7 @@ class Parser:
 			bound = held.value
 		self.expect_symbol(";", "after the step")
 		return ast.SequenceStep(self.span_from(action), action.text,
-		                        register.text, tuple(fields), bound)
+		                        register.text, tuple(fields), bound, where)
 
 	def parse_identify(self) -> ast.Identify:
 		"""`identify png(f: png_head) [media = "image/png"] { ... }`

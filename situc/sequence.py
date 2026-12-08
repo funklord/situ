@@ -27,6 +27,12 @@ The model, which the record states and the tests hold:
 - Values are the register's value as the program reads and writes it --
   after the byte order of 26.1257, so a field is the same bits the
   generated accessors read.
+- `[f -> name]` binds a field's value, at the access that finishes the
+  step, for the rest of the instance; where `name` is bound already the
+  field is held to it instead, so one name written and read back states
+  that the two agree. `where (expr)` must be true of that access, over
+  its register's fields, the bindings and the schema's constants, in
+  that order of precedence (26.1314).
 """
 
 from __future__ import annotations
@@ -34,6 +40,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from situc import ast
+from situc.expr import Env, evaluate
 from situc.resolve import ResolvedSchema
 from situc.unparse import step_to_source
 
@@ -61,13 +68,22 @@ class Register:
 		low, wide = self.fields[name]
 		return (value >> low) & ((1 << wide) - 1)
 
-	def matches(self, value: int, held: ast.FieldValue) -> bool:
-		"""Whether `value`'s field, or the slice of it named, is `held`'s."""
+	def slice(self, value: int, held: ast.FieldValue) -> int:
+		"""`value`'s field, or the slice of it `held` names."""
 		got = self.field(value, held.name)
 		if held.bits is not None:
 			high, low = held.bits
 			got = (got >> low) & ((1 << (high - low + 1)) - 1)
-		return got == held.value
+		return got
+
+	def matches(self, value: int, held: ast.FieldValue) -> bool:
+		"""Whether `value`'s field, or the slice of it named, is `held`'s."""
+		return self.slice(value, held) == held.value
+
+
+#: An instance's bindings, sorted, so a configuration carrying them is
+#: hashable and two that bound the same are one (26.1314).
+Bindings = tuple[tuple[str, int], ...]
 
 
 class TraceError(ValueError):
@@ -115,7 +131,37 @@ def registers(schema: ast.Schema,
 
 
 def _matches(step: ast.SequenceStep, held: Register, access: Access) -> bool:
-	return all(held.matches(access.value, one) for one in step.fields)
+	"""The values a step holds its fields to. A binding is no value, and
+	`_bound` asks it."""
+	return all(held.matches(access.value, one) for one in step.fields
+	           if one.bind is None)
+
+
+def _binds(step: ast.SequenceStep) -> bool:
+	return step.where is not None or any(one.bind is not None
+	                                     for one in step.fields)
+
+
+def _bound(step: ast.SequenceStep, held: Register, access: Access,
+		env: Bindings, consts: dict[str, int],
+		enums: dict[str, dict[str, int]]) -> Bindings | None:
+	"""The bindings after `access` finishes `step`, or None where a value,
+	a binding or the `where` does not hold of it (26.1314)."""
+	bound = dict(env)
+	for one in step.fields:
+		got = held.slice(access.value, one)
+		if one.bind is None:
+			if got != one.value:
+				return None
+		elif bound.setdefault(one.bind, got) != got:
+			return None
+	if step.where is not None:
+		names = {**consts, **bound,
+		         **{name: held.field(access.value, name)
+		            for name in held.fields}}
+		if not evaluate(step.where, Env(consts=names, enums=enums)):
+			return None
+	return tuple(sorted(bound.items()))
 
 
 def _describe(step: ast.SequenceStep) -> str:
@@ -126,7 +172,8 @@ def _takes(step: ast.SequenceStep, held: Register,
 		access: Access) -> str | None:
 	"""Whether `step` takes `access`: "stay" where the step goes on,
 	"advance" where the access finishes it, None where it is no part of
-	it."""
+	it. Bindings and `where` are `_bound`'s, asked only of a step that has
+	them, so a sequence without them costs what it did."""
 	if access.address != held.address:
 		return None
 	if step.action == "lock":
@@ -198,8 +245,8 @@ class _Automaton:
 		                                     for branch in item.branches]))
 
 
-#: (root, node, count or the `any` steps taken)
-_Config = tuple[int, int, object]
+#: (root, node, count or the `any` steps taken, the instance's bindings)
+_Config = tuple[int, int, object, Bindings]
 
 
 def _roots(sequences: list[ast.Sequence]) -> list[ast.Sequence]:
@@ -217,6 +264,45 @@ def _registers_of(sequence: ast.Sequence,
 	found = {step.register for step in ast.sequence_steps(sequence.steps)}
 	for use in ast.sequence_uses(sequence.steps):
 		found |= _registers_of(declared[use.name], declared, seen)
+	return found
+
+
+def _unknown_names(declared: dict[str, ast.Sequence],
+		held: dict[str, Register], consts: dict[str, int]) -> list[str]:
+	"""A `where` naming what is no field of its register, binding or
+	constant, said once rather than as a failure of every instance."""
+	bound = {one.bind for sequence in declared.values()
+	         for step in ast.sequence_steps(sequence.steps)
+	         for one in step.fields if one.bind is not None}
+	found = []
+	for sequence in declared.values():
+		for step in ast.sequence_steps(sequence.steps):
+			if step.where is None or step.register not in held:
+				continue
+			known = bound | set(consts) | set(held[step.register].fields)
+			for name in sorted(_names_in(step.where) - known):
+				found.append(f"`{sequence.name}`: `{_describe(step)}` names "
+				             f"`{name}`, which is no field of "
+				             f"`{step.register}`, binding or constant")
+	return found
+
+
+def _names_in(expr: ast.Expr) -> set[str]:
+	"""The bare names an expression uses. An enum member, `kind.erase`, is
+	an `Access` the evaluator folds from the schema's enums, so it is
+	none of them."""
+	if isinstance(expr, ast.NameRef):
+		return {expr.name}
+	if isinstance(expr, ast.Access):
+		return set()
+	found: set[str] = set()
+	for value in vars(expr).values():
+		if isinstance(value, ast.Expr):
+			found |= _names_in(value)
+		elif isinstance(value, (tuple, list)):
+			for one in value:
+				if isinstance(one, ast.Expr):
+					found |= _names_in(one)
 	return found
 
 
@@ -243,24 +329,31 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 	nodes     = machine.nodes
 	problems: list[str] = []
 	completed = 0
+	schema_env = resolved.layout.env
+	consts    = dict(schema_env.consts)
+	enums     = schema_env.enums
+	unknown = _unknown_names(declared, held, consts)
+	if unknown:
+		return unknown, 0
 
 	def closure(configs: list[_Config]) -> list[_Config]:
 		found: list[_Config] = []
-		seen: set[tuple[int, int, object]] = set()
+		seen: set[_Config] = set()
 		stack = list(reversed(configs))
 		while stack:
 			config = stack.pop()
 			if config in seen:
 				continue
 			seen.add(config)
-			root, at, aux = config
+			root, at, aux, env = config
 			node = nodes[at]
 			if node.kind == "split":
-				stack.extend((root, one, 0) for one in reversed(node.next))
+				stack.extend((root, one, 0, env)
+				             for one in reversed(node.next))
 				continue
 			found.append(config)
 			if node.kind == "any":
-				stack.append((root, node.next[0], 0))
+				stack.append((root, node.next[0], 0, env))
 		return found
 
 	#: The closure of one configuration, which the automaton fixes: a
@@ -281,30 +374,43 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 		#: configuration did: the text was built for every access and
 		#: read for the few that were problems (26.1297).
 		wanted: list[tuple[int, ast.SequenceStep]] = []
-		for root, at, aux in configs:
+		for root, at, aux, env in configs:
 			node = nodes[at]
 			if node.kind == "step":
 				assert node.step is not None
 				step = node.step
 				said = _takes(step, held[step.register], access)
+				after: Bindings | None = env
+				if said == "advance" and _binds(step):
+					after = _bound(step, held[step.register], access, env,
+					               consts, enums)
+					if after is None:
+						said = None if step.action != "poll" else "stay"
 				if said == "stay":
 					taken = int(aux) + 1		# type: ignore[call-overload]
 					if step.bound is not None and taken >= step.bound:
 						why = why or (f"`{roots[root].name}`: "
 						              f"{_describe(step)} ran past its bound")
 						continue
-					moved.append((root, at, taken))
-				elif said == "advance":
-					moved.extend(closure_of((root, node.next[0], 0)))
+					moved.append((root, at, taken, env))
+				elif said == "advance" and after is not None:
+					moved.extend(closure_of((root, node.next[0], 0, after)))
 				else:
 					wanted.append((root, step))
 			elif node.kind == "any":
 				used = aux if isinstance(aux, frozenset) else frozenset()
 				for index, step in enumerate(node.steps):
-					if index not in used and _takes(
-							step, held[step.register], access) == "advance":
-						moved.extend(closure_of((root, at, used | {index})))
-						break
+					if index in used or _takes(
+							step, held[step.register], access) != "advance":
+						continue
+					after = env
+					if _binds(step):
+						after = _bound(step, held[step.register], access,
+						               env, consts, enums)
+						if after is None:
+							continue
+					moved.extend(closure_of((root, at, used | {index}, after)))
+					break
 		unique = list(dict.fromkeys(moved))
 		if why is None and wanted and not unique:
 			# Every step that could have come next, so a missing `unlock`
@@ -315,7 +421,7 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 		return unique, why
 
 	def expected(configs: list[_Config]) -> str:
-		for root, at, _ in configs:
+		for root, at, _, _ in configs:
 			node = nodes[at]
 			if node.kind == "step" and node.step is not None:
 				return (f"`{roots[root].name}`, before "
@@ -323,9 +429,9 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 		return f"`{roots[configs[0][0]].name}`" if configs else "a sequence"
 
 	def accepting(configs: list[_Config]) -> bool:
-		return any(nodes[at].kind == "accept" for _, at, _ in configs)
+		return any(nodes[at].kind == "accept" for _, at, _, _ in configs)
 
-	start = closure([(index, node, 0) for index, node in enumerate(starts)])
+	start = closure([(index, node, 0, ()) for index, node in enumerate(starts)])
 	live: list[_Config] = []
 	name_of = {one.address: one.name for one in held.values()}
 	#: After a problem, the trace is lost until an access starts a

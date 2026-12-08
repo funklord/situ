@@ -1168,7 +1168,8 @@ def check_sequences(schema: ast.Schema) -> None:
 			if step.bound is not None and step.bound < 1:
 				raise error("a bound is one read or more", step.span,
 				            label = "`max` below one")
-			if step.action in ("lock", "unlock") and step.fields:
+			if step.action in ("lock", "unlock") and (step.fields
+			                                          or step.where is not None):
 				raise error(
 					f"`{step.action}` takes no field values", step.span,
 					label = "`lock` reads until 0, `unlock` writes 0")
@@ -1226,6 +1227,10 @@ def _check_step_field(step: ast.SequenceStep, member: ast.Field,
 	mode   = _field_mode(member)
 	scalar = member.type_ref.scalar
 	value  = held.value
+	if held.bind is not None:
+		# A bound value is whatever the access carries, so only the slice
+		# and the access's reach are this check's business (26.1314).
+		value = 0
 	if scalar is not None and held.bits is not None:
 		high, low = held.bits
 		if not scalar.bits > high >= low >= 0:

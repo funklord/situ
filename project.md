@@ -749,8 +749,11 @@ both walkers and the dissector. What a user cannot yet do is listed under
   config query to them with 0 problems; its real card's Micron part
   erases with SE (0xd8), so its erase step is an `either`. The failsafe
   burn's order over values (erase the new slot, magic last, boot
-  pointer, invalidate the old) is dropped: openmlx4's power-cut sweep
-  holds it (inbox 20261206T1541Z).
+  pointer, invalidate the old) is **open again** (holder via openmlx4,
+  inbox 20261208T0032Z, superseding 20261206T1541Z's "the power-cut
+  sweep holds it": one hand wrote the sweep and the burn). Bindings and
+  conditions are built (26.1314); ordering over whole transactions is
+  the next step, and its design is in 26.1314.
 - **CoAP as RFC 7252 sends it: built** (26.1260-26.1264). The payload
   marker is `end = 0xFF` on a `tlv` region; the extended option header is
   `tag_extend`, read by the four backends, both walkers and the
@@ -10221,6 +10224,54 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1314 A sequence binds a value from the trace
+
+openmlx4's failsafe burn is an order over the VALUES written -- every
+program into the slot the card is not booting from, the boot pointer
+moved there only afterwards -- and which slot that is, the trace says.
+A sequence could hold registers to literal values and nothing else.
+
+A step now binds and conditions. `[f -> name]` (or a slice, `[f[7:0] ->
+name]`) binds the bits at the access that finishes the step, for the
+rest of the instance; a name already bound is held to its value
+instead, so `write token [value -> t]; read token [value -> t];` states
+a value read back unchanged. `where (expr)` must hold of that access,
+over its register's fields, the instance's bindings and the schema's
+constants and enums, in that order of precedence, so a constant the
+trace's card decides comes in by `--define`. A `where` naming none of
+those is reported once, not as every instance failing. `lock` and
+`unlock` take neither. Instances bind afresh; a step with neither
+costs what it did. `->` is a new symbol; no valid situ had a `-`
+followed by `>`.
+
+Rejected: a binding scoped to one `repeat` iteration (one rule for
+every construct is easier to read than a per-construct one; `where`
+states a per-iteration condition), and ranges as a syntax of their own
+(openmlx4's slot is every other chunk, one address bit -- a range would
+not have said it, an expression does).
+
+**What the failsafe still needs, and the design for it** (Status:
+open). The burn's write to `flash_addr` sits inside `data_in`, which
+`read_flash` shares, so "in the new slot" cannot be said of `data_in`
+without saying it of the verify's reads too; and the burn spans many
+`flash` transactions. The plan is sequences with arguments --
+`sequence program(slot) { data_in(slot); ... }`, the argument a name
+or an expression the callee's conditions use -- and a root sequence
+over a whole burn, its bindings living across the transactions it
+names. The two facts that decide its shape are in openmlx4's tree: a
+burn does not hold SEMAP63 for its length -- its trace completes 162
+lock sessions -- and the running slot is found by reading each
+candidate's magic through the gateway (`omlx4_fs2_find_images`), the
+boot pointer register being written only, at the end, as `new_start <<
+8`. So the rule binds the NEW slot from the burn's first program rather
+than parsing magic reads: every program and erase in it until the boot
+write, the magic at its base programmed last, the verify's reads, the
+boot pointer written with it, then one program outside it (the old
+magic). What it needs beyond 26.1314 is a condition at a sequence's
+USE on the accesses to one register inside it -- `program [flash_addr
+where (...)]` -- since `data_in` is shared with the reads, and a root
+spanning lock sessions beside the one that matches a single session.
 
 ### 26.1313 A relation and its conversation are checked in every language
 

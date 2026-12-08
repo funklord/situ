@@ -35,6 +35,8 @@ def step_to_source(step: ast.SequenceStep) -> str:
 	fields = ", ".join(str(held) for held in step.fields)
 	return (f"{step.action} {step.register}"
 	        + (f" [{fields}]" if fields else "")
+	        + (f" where ({expr_to_source(step.where)})"
+	           if step.where is not None else "")
 	        + (f" max {step.bound}" if step.bound is not None else ""))
 
 

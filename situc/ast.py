@@ -2114,8 +2114,18 @@ class FieldValue:
 	name: str
 	value: int
 	bits: tuple[int, int] | None = None
+	#: `addr -> slot`: the bits are bound to `slot` rather than held to a
+	#: value, and where `slot` is already bound in the instance, held to
+	#: what it holds (26.1314). `value` is unused then.
+	bind: str | None = None
 
 	def __str__(self) -> str:
+		if self.bind is not None:
+			if self.bits is None:
+				return f"{self.name} -> {self.bind}"
+			high, low = self.bits
+			where = f"{high}" if high == low else f"{high}:{low}"
+			return f"{self.name}[{where}] -> {self.bind}"
 		if self.bits is None:
 			return f"{self.name} = {self.value:#x}" if self.value > 9 \
 				else f"{self.name} = {self.value}"
@@ -2140,6 +2150,10 @@ class SequenceStep(Node):
 	register: str
 	fields: tuple[FieldValue, ...] = ()
 	bound: int | None = None
+	#: `where (expr)`: true of the access that finishes the step, over its
+	#: register's fields, the instance's bindings and the schema's
+	#: constants (26.1314).
+	where: "Expr | None" = None
 
 
 #: The accesses a `sequence` step may be.

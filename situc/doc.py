@@ -104,6 +104,8 @@ def _step_line(step: ast.SequenceStep, resolved: ResolvedSchema) -> str:
 		does += f" {fields}"
 	elif fields:
 		does += f" with {fields}"
+	if step.where is not None:
+		does += f", where {expr_to_source(step.where)}"
 	if step.bound is not None:
 		does += f", at most {step.bound} reads"
 	return f"{step.action} {step.register}{where} -- {does}"
