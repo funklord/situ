@@ -4401,8 +4401,11 @@ def _tlv_grammar(member: ast.Tlv) -> TlvGrammar:
 	length = member.argument("length_type")
 
 	return TlvGrammar(
+		# Explicit, as `tag_running` beside it is: `(tag + 0) >> 3` printed
+		# minimally was refused by `-Wparentheses` (26.1370).
 		tag_decode  = tuple(TagPart(part.name,
-		                            unparse.expr_to_source(part.value),
+		                            unparse.expr_to_source(part.value,
+		                                                   explicit=True),
 		                            part.value)
 		                    for part in member.tag_decode),
 		tag_running = tuple(TagPart(part.name,

@@ -91,3 +91,29 @@ def test_four_backends_agree(tmp_path: Path) -> None:
 		said = {name: fourway.answers(argv, raw, tmp_path)
 		        for name, argv in command.items()}
 		assert len(set(said.values())) == 1, (raw, said)
+
+
+@pytest.mark.skipif(CC is None, reason="no C compiler")
+def test_a_tag_decode_compiles_under_the_c_flags(tmp_path: Path) -> None:
+	"""A TLV's `tag_decode` parts were printed minimally while its
+	`tag_running` beside them was not: `(tag + 0) >> 3` came out as
+	`tag + 0 >> 3`, which `-Wparentheses` refuses (26.1370)."""
+	source = (ROOT / "example" / "protobuf" / "protobuf.situ").read_text(
+		encoding="utf-8")
+	plain = "tag_decode     = { field = tag >> 3, wire = tag & 0x7 },"
+	assert plain in source, "protobuf's decode is not where it was"
+	(tmp_path / "unit.situ").write_text(source.replace(
+		plain, "tag_decode     = { field = (tag + 0) >> 3,"
+		" wire = (tag + 0) & 0x7 | 0 },"), encoding="utf-8")
+	built = subprocess.run(
+		[sys.executable, "-m", "situc", "build", str(tmp_path / "unit.situ"),
+		 "--target", "c", "--out", str(tmp_path)],
+		capture_output=True, text=True, cwd=ROOT)
+	assert built.returncode == 0, built.stderr[-1500:]
+	assert CC is not None
+	done = subprocess.run(
+		[CC, "-std=c11", "-pedantic-errors", "-Wall", "-Wextra", "-Werror",
+		 "-Wconversion", "-Wsign-conversion", "-c",
+		 f"-I{ROOT / 'runtime' / 'c'}", str(tmp_path / "unit.c"), "-o",
+		 str(tmp_path / "unit.o")], capture_output=True, text=True)
+	assert done.returncode == 0, done.stderr[-2000:]

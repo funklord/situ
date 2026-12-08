@@ -10241,6 +10241,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1370 A TLV's `tag_decode` is parenthesised like its `tag_running`
+
+The last of the sources `layout` printed minimally for the compilers: a
+`tag_decode` part, beside a `tag_running` already printed explicitly.
+`(tag + 0) >> 3` came out as `tag + 0 >> 3`, which `-Wparentheses`
+refuses. The remaining minimal prints are a name (a discriminant), a
+constant (an arm's value), a path (a sealed region's `nonce` and `key`)
+and a diagnostic's text. `example/coap`'s wire signature shows its
+escape's grouping, `((tag >> 4) / 15) + ...`, regenerated with it.
+
 ### 26.1369 A variant's size and an `at` offset are parenthesised too
 
 26.1368's shape, asked of the other sources `layout` prints for the

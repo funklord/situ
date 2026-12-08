@@ -32,7 +32,7 @@ struct coap size=4..
   ~         0..       tlv        options
   ~         0..       u8         payload  sized-by=remaining
   options tlv decode delta: tag >> 4
-  options tlv decode escape: (tag >> 4) / 15 + (tag & 0x0F) / 15
+  options tlv decode escape: ((tag >> 4) / 15) + ((tag & 0x0F) / 15)
   options tlv decode length: tag & 0x0F
   options tlv running number: previous + delta
   options tlv identity: number
