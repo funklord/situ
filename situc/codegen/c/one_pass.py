@@ -415,6 +415,15 @@ class OnePass:
 	def _plain(self, struct: ResolvedStruct, member: Placement) -> list[str]:
 		"""A member that does not recurse, measured as the cursor does."""
 		emitter = self.emitter
+		if member.kind == "variant" and any(
+				arm is not None and arm.delimiters
+				for _, arm in traverse.arm_members(struct, member)):
+			# A delimited run in an arm is measured by `<arm>_span`, which
+			# has no `_from` -- an arm's offset is not the struct's to
+			# measure -- and the length from the cursor called one: gzip's
+			# optional name behind its variable extras did not compile
+			# (26.1330). The ordinary check measures it.
+			raise Refused(f"{member.path} has a delimited arm")
 		nested = self.structs.get(member.type_name or "")
 		if nested is not None and not nested.layout.is_fixed_size \
 				and member.kind == "field" and member.array_count is None \

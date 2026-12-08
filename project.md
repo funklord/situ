@@ -10229,6 +10229,32 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1330 Four shapes from Kaitai's gallery compile in C
+
+Compiling, under this tree's `-Wall -Wextra -Werror`, the C generated
+for the schemas `import-ksy` made of the gallery found valid schemas
+whose C did not compile, in four shapes the corpus does not have:
+
+- a run its parameter counts, of elements wider than a byte (rpm's
+  `u16 values[num_values]`): `_count` called `_len(view)` without the
+  argument `_len` takes, and the element getter took the argument and
+  read nothing. The count passes `_member_args`, the getter `(void)`s
+  what it does not read (`_argument_unused`, as the other accessors do);
+- a `let` reading no field, a constant mask (gettext, xar): `(void)view`;
+- an arm of a sized variant reading one of its struct's two parameters
+  and taking both (android_sparse): `_argument_unused` again;
+- the one-pass check measuring a delimited run in an arm, behind a
+  member of no fixed size (gzip's optional name): the length from the
+  cursor named `<arm>_span_from`, which no arm has, since an arm's
+  offset is not the struct's to measure. The check falls back to the
+  ordinary one for a variant with a delimited arm, as for any member it
+  cannot measure (26.1318).
+
+All six readers agree on the gzip and constant-`let` reductions; the
+test compiles all four and runs the parameter-counted run from C. It
+fails with the change stashed, and generated C is byte-identical over
+the corpus.
+
 ### 26.1329 `import-ksy` keeps Kaitai's grouping
 
 Kaitai binds as Python does -- comparisons looser than `&`, `|` and `^`,

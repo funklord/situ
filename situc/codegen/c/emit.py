@@ -1201,6 +1201,10 @@ class Emitter:
 				f"{ident(self.prefix, struct.name, c_name(let.name), 'get')}"
 				"(situ_view_t view)",
 				"{",
+				# A value reading no field -- a constant mask, as gettext's
+				# is -- leaves the view unread, which `-Werror` refuses
+				# (26.1330).
+				*([] if re.search(r"\bview\b", body) else ["\t(void)view;"]),
 				f"\treturn ({ctype}){body};",
 				"}",
 			]
@@ -4735,18 +4739,15 @@ class Emitter:
 			# that took the tail. That call site is fixed now, so the two
 			# halves land together -- which is what made a half-fix worse
 			# than the absence, and what makes this one whole.
-			lines.extend([
-				f"static inline situ_err_t "
-				f"{ident(self.prefix, struct.name, local, 'view')}"
-				f"(situ_view_t view, situ_view_t *out"
-				f"{self._member_tail(struct, placement)})",
-				"{",
+			taken = (f"situ_view_t view, situ_view_t *out"
+			         f"{self._member_tail(struct, placement)}")
+			body = [
 				f"\tif ({test}) {{",
 				"\t\treturn SITU_ERR_VERSION;",
 				"\t}",
-			])
+			]
 			if size == "size":
-				lines.extend([
+				body.extend([
 					"\tsitu_view_t whole;",
 					"",
 					f"\tif (situ_view_sub(view, {base}, situ_remaining_u32(view.limit, {base}),"
@@ -4757,8 +4758,16 @@ class Emitter:
 					f"{ident(self.prefix, nested.name, 'extent')}"
 					f"(whole{self._child_args(struct, placement)});",
 				])
+			body.append(f"\treturn situ_view_sub(view, {base}, {size}, out);")
+			# The tail is the struct's, and one arm may read only some of
+			# it: `variant f[hlen]` beside a `u8 data[bsize]` took `bsize`
+			# and read `hlen` alone, which `-Werror` refuses (26.1330).
 			lines.extend([
-				f"\treturn situ_view_sub(view, {base}, {size}, out);",
+				f"static inline situ_err_t "
+				f"{ident(self.prefix, struct.name, local, 'view')}({taken})",
+				"{",
+				*self._argument_unused(struct, taken, *body),
+				*body,
 				"}",
 			])
 			return lines
@@ -13523,12 +13532,16 @@ class Emitter:
 			# claims: `_len` is already clamped to the view, and dividing it is
 			# what turns that clamp into a loop bound a caller can trust. The
 			# three other backends emit the same name for the same reason.
+			# With the arguments its `_len` takes, which the count takes too:
+			# `u16 values[n]` with `n` a parameter called `_len(view)` and
+			# did not compile (26.1330).
 			lines.extend([
 				f"static inline uint32_t "
 				f"{ident(self.prefix, struct.name, local, 'count')}({taken})",
 				"{",
 				f"\treturn {ident(self.prefix, struct.name, local, 'len')}"
-				f"({'gate' if gate else 'view'})"
+				f"({'gate' if gate else 'view'}"
+				f"{self._member_args(struct, placement)})"
 				f" / {scalar.bits // BITS_PER_BYTE}u;",
 				"}",
 			])
@@ -13566,14 +13579,26 @@ class Emitter:
 		# hundred bytes past the end -- and a caller looping to `n` is doing
 		# what the schema says. Invariant 41: an accessor whose extent comes
 		# from the data carries its own bound.
+		# The arguments the signature takes and the element's address does
+		# not read are `(void)`: a run its parameter counts reads it only in
+		# `_len` and `_count`, and the getter beside them did not compile
+		# under `-Werror` (26.1330).
 		if placement.array_count is not None and placement.offset_bits is not None:
+			body = [f"\treturn ({ctype})({load});"]
 			return [
 				f"static inline {ctype} {getter}({taken}, uint32_t index)",
 				"{",
-				f"\treturn ({ctype})({load});",
+				*self._argument_unused(struct, taken, *body),
+				*body,
 				"}",
 			]
 
+		body = [
+			f"\treturn situ_in_bounds({held}, {base} + index * {stride}u,"
+			f" {stride}u)",
+			f"\t\t? ({ctype})({load})",
+			f"\t\t: ({ctype})0;",
+		]
 		return [
 			"/* Zero where the element is not in the view: the count is the"
 			" message's",
@@ -13581,10 +13606,8 @@ class Emitter:
 			" * message as malformed (26.27). */",
 			f"static inline {ctype} {getter}({taken}, uint32_t index)",
 			"{",
-			f"\treturn situ_in_bounds({held}, {base} + index * {stride}u,"
-			f" {stride}u)",
-			f"\t\t? ({ctype})({load})",
-			f"\t\t: ({ctype})0;",
+			*self._argument_unused(struct, taken, *body),
+			*body,
 			"}",
 		]
 
