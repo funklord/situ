@@ -1060,7 +1060,8 @@ class Emitter:
 			return []
 		lines: list[str] = []
 		for let in decl.lets:
-			split = let_split(decl, let, struct)
+			split = let_split(decl, let, struct,
+			                  self._invalidating.get(struct.name, set()))
 			if split is None:
 				continue
 			scalar = let.type_ref.scalar

@@ -10229,6 +10229,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1336 A named value over fields that place a member has no setter
+
+The same mistake one struct over (26.1335): s3m's `swapped_u3 { u8 hi;
+u16 lo; let u64 value = lo | (hi << 16); }` is what another struct places
+a sample by, `at (ptr.lo | (ptr.hi << 16)) * 16`, so writing `lo` or
+`hi` moves that sample, and their C setters take the message to bump
+its generation (12.3). The value's setter called them with the view
+alone, ahead of their definitions. `let_split` takes the struct's
+`invalidating_members` now and declines a field among them; C, C++ and
+Python pass their own, Rust -- which needs no generation, the borrow
+checker refusing the stale view -- computes it so the four decline the
+same values. The test fails with the change stashed; generated code in
+the four languages is byte-identical over the corpus.
+
 ### 26.1335 A named value over a discriminant has no setter
 
 `let u64 pos_int7_value = b1;` -- msgpack's, imported from Kaitai's

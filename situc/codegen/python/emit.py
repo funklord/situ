@@ -2911,7 +2911,8 @@ class Emitter:
 		for let in decl.lets:
 			if only is not None and let.name != only:
 				continue
-			split = let_split(decl, let, struct)
+			split = let_split(decl, let, struct,
+			                  self._invalidating.get(struct.name, set()))
 			if split is None:
 				continue
 			scalar = let.type_ref.scalar

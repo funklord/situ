@@ -5809,7 +5809,9 @@ def let_tokens(schema: "ast.Schema",
 
 
 def let_split(decl: "ast.StructDecl", let: "ast.Let",
-		struct: "ResolvedStruct") -> "list[tuple[str, int, int]] | None":
+		struct: "ResolvedStruct",
+		invalidating: "set[str] | frozenset[str]" = frozenset()
+		) -> "list[tuple[str, int, int]] | None":
 	"""How a named value splits back into its fields, or None (26.1061).
 
 	`(field, shift, bits)` for each term of an `|` of unsigned fields, each
@@ -5878,6 +5880,13 @@ def let_split(decl: "ast.StructDecl", let: "ast.Let",
 			return None
 		if any(other.kind == "variant" and other.discriminant == name
 		       for other in struct.layout.placements):
+			return None
+		# Nor one whose write moves a later member -- `invalidating_members`,
+		# here or in a struct that places a member by it: its C setter takes
+		# the message to bump the generation, and s3m's `value = lo | (hi <<
+		# 16)`, `lo` and `hi` placing a sample by `at`, called them with
+		# the view alone.
+		if name in invalidating:
 			return None
 		bits = held.type_ref.scalar.bits
 		if shift < 0 or shift + bits > scalar.bits:

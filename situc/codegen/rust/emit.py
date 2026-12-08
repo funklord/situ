@@ -53,7 +53,7 @@ from situc.invariant import expression as invariant_expression
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc import traverse
 from situc.unparse import expr_to_source
-from situc.traverse import (arm_remaining_strides, chain_link,
+from situc.traverse import (arm_remaining_strides, chain_link, invalidating_members,
 	LetSpelling,
 	let_source,
 	let_split,
@@ -2236,7 +2236,8 @@ class Emitter:
 			return []
 		lines: list[str] = []
 		for let in decl.lets:
-			split = let_split(decl, let, struct)
+			split = let_split(decl, let, struct, invalidating_members(
+			                  self.resolved.structs).get(struct.name, set()))
 			if split is None:
 				continue
 			scalar = let.type_ref.scalar
