@@ -10241,6 +10241,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1349 A float reads its IEEE 754 value in C and C++
+
+8.1 says `f32` and `f64` are IEEE 754, and C and C++ declared their
+accessors `float` and `double` -- then converted the integer bits
+numerically: `(double)situ_get_be64(...)` read 1.5 as 4.6e18, and a setter
+stored `(uint64_t)1.5`, which is 1. Every float field read or written
+through either was wrong, in every schema since floats were typed. The
+runtime has `situ_f32_from_bits`, `situ_f64_from_bits` and their inverses
+now -- `__builtin_memcpy` where the compiler has it, a union elsewhere,
+neither needing `<string.h>` -- and both backends reinterpret on load and
+store, scalars and runs alike. `f16` has no C type and stays its bits.
+The C and C++ builders refuse floats, so had nothing to fix.
+
+Nothing compared them: the differential drivers print no float, and the
+corpus holds one (protobuf's `score`, read nowhere). Rust and Python
+return the bit pattern as an integer -- right about the bytes, and not
+the type 8.1 names; whether they return the value too is open below.
+Found putting `[endian]` on a float imported from Kaitai's gallery and
+reading the result by hand.
+
 ### 26.1348 C hands a marked struct's order argument at every call
 
 A struct in the order its caller's marker states takes the marker as an

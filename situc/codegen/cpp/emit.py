@@ -10021,6 +10021,14 @@ class Emitter:
 			raw = self._raw_load(scalar, placement, base)
 			return (f"static_cast<{ctype}>(situ_bcd_decode("
 			        f"static_cast<std::uint64_t>({raw}), {scalar.digits}))")
+		if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64):
+			# Read as the unsigned word of its width and reinterpreted: a
+			# `static_cast<double>` converted the integer, so 1.5 read as
+			# 4.6e18 (26.1349).
+			word = lookup(f"u{scalar.bits}")
+			assert word is not None
+			return (f"situ_f{scalar.bits}_from_bits("
+			        f"{self._raw_load(word, placement, base)})")
 		return self._raw_load(scalar, placement, base)
 
 	def _raw_load(self, scalar: ScalarType, placement: Placement,
@@ -10064,6 +10072,8 @@ class Emitter:
 		if scalar.is_bcd:
 			value = (f"situ_bcd_encode(static_cast<std::uint64_t>({value}),"
 			         f" {scalar.digits})")
+		if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64):
+			value = f"situ_f{scalar.bits}_to_bits({value})"
 
 		if scalar.is_bit_packed:
 			order = "lsb" if placement.bit_order is ast.BitOrder.LSB_FIRST else "msb"

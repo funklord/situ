@@ -14044,6 +14044,11 @@ class Emitter:
 		raw = self._raw_load(scalar, placement, base, offset)
 		if scalar.is_bcd:
 			return f"situ_bcd_decode((uint64_t){raw}, {scalar.digits}u)"
+		if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64):
+			# The bits ARE the value, reinterpreted: a cast converted the
+			# integer, so 1.5 read as 4.6e18 (26.1349). `f16` has no C
+			# type and stays its bits.
+			return f"situ_f{scalar.bits}_from_bits({raw})"
 		return raw
 
 	def _raw_load(self, scalar: ScalarType, placement: Placement,
@@ -14155,6 +14160,8 @@ class Emitter:
 		"""Store the value the caller means, in the encoding the wire wants."""
 		if scalar.is_bcd:
 			value = f"situ_bcd_encode((uint64_t){value}, {scalar.digits}u)"
+		if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64):
+			value = f"situ_f{scalar.bits}_to_bits({value})"
 		return self._raw_store(scalar, placement, base, value, offset)
 
 	def _raw_store(self, scalar: ScalarType, placement: Placement,

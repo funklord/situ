@@ -373,6 +373,63 @@ static inline situ_err_t situ_bounds_check(situ_view_t view, uint32_t off, uint3
  * does.
  * ------------------------------------------------------------------------ */
 
+/* An IEEE 754 value and the bits that carry it, without converting: a
+ * cast turns the bit pattern of 1.5 into 4.6e18 and stores 1.5 as 1, which
+ * every C and C++ float accessor did (26.1349). `__builtin_memcpy` where
+ * the compiler has it, defined in C and C++ and needing no <string.h>; a
+ * union elsewhere, which C11 defines. */
+static inline float situ_f32_from_bits(uint32_t bits)
+{
+	float value;
+#if defined(__GNUC__)
+	__builtin_memcpy(&value, &bits, sizeof value);
+#else
+	union { uint32_t bits; float value; } pun;
+	pun.bits = bits;
+	value = pun.value;
+#endif
+	return value;
+}
+
+static inline double situ_f64_from_bits(uint64_t bits)
+{
+	double value;
+#if defined(__GNUC__)
+	__builtin_memcpy(&value, &bits, sizeof value);
+#else
+	union { uint64_t bits; double value; } pun;
+	pun.bits = bits;
+	value = pun.value;
+#endif
+	return value;
+}
+
+static inline uint32_t situ_f32_to_bits(float value)
+{
+	uint32_t bits;
+#if defined(__GNUC__)
+	__builtin_memcpy(&bits, &value, sizeof bits);
+#else
+	union { uint32_t bits; float value; } pun;
+	pun.value = value;
+	bits = pun.bits;
+#endif
+	return bits;
+}
+
+static inline uint64_t situ_f64_to_bits(double value)
+{
+	uint64_t bits;
+#if defined(__GNUC__)
+	__builtin_memcpy(&bits, &value, sizeof bits);
+#else
+	union { uint64_t bits; double value; } pun;
+	pun.value = value;
+	bits = pun.bits;
+#endif
+	return bits;
+}
+
 /* One byte has no order; the 8-bit forms exist so that a generator writing
  * `situ_get_be<bits>` for a field of any width -- a one-byte endian marker,
  * ELF's EI_DATA -- names a function that is there (26.1347). */
