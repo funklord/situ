@@ -1248,8 +1248,9 @@ def _check_step_field(step: ast.SequenceStep, member: ast.Field,
 		# A bound value is whatever the access carries, so only the slice
 		# and the access's reach are this check's business (26.1314).
 		value = 0
-	if scalar is not None and held.bits is not None:
-		high, low = held.bits
+	if scalar is not None and held.bits is not None \
+			and all(isinstance(one, int) for one in held.bits):
+		high, low = (int(one) for one in held.bits)
 		if not scalar.bits > high >= low >= 0:
 			raise error(
 				f"`{member.name}` is {scalar.bits} bit(s), bits {scalar.bits - 1}"

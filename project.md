@@ -10225,6 +10225,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1316 A slice's bit may name a constant
+
+openmlx4's slot is the address bit `log2chunk` names, and that is the
+image's: a slice's bit had to be a literal, so a failsafe rule held for
+one chunk size and every other card needed a copy of it. A slice bound
+may now name a `const` -- `[addr[SLOT] -> new]` -- resolved by the trace
+check after `--define`, so one rule serves every card and the trace's
+own chunk size is a flag. A name no constant defines is reported once.
+Wellformed checks a slice's range only where both bounds are literal;
+a named one is the trace check's to resolve. The test moves the burn in
+small up one bit: it passes under `--define SLOT=17` and is refused
+under the schema's 16.
+
 ### 26.1315 A condition at a sequence's use constrains the accesses inside it
 
 openmlx4's burn programs through `data_in`, which its reads share, so

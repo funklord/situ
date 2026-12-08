@@ -72,7 +72,7 @@ class Register:
 		"""`value`'s field, or the slice of it `held` names."""
 		got = self.field(value, held.name)
 		if held.bits is not None:
-			high, low = held.bits
+			high, low = (int(one) for one in held.bits)
 			got = (got >> low) & ((1 << (high - low + 1)) - 1)
 		return got
 
@@ -308,6 +308,51 @@ def _registers_of(sequence: ast.Sequence,
 	return found
 
 
+def _with_bits(items: tuple[ast.SequenceItem, ...],
+		consts: dict[str, int], unknown: set[str],
+		) -> tuple[ast.SequenceItem, ...]:
+	"""`items` with every slice bound that names a `const` replaced by its
+	value, the names nothing defines collected in `unknown` (26.1316)."""
+	def fields(held: tuple[ast.FieldValue, ...]) -> tuple[ast.FieldValue, ...]:
+		found = []
+		for one in held:
+			if one.bits is not None and any(isinstance(bit, str)
+			                                for bit in one.bits):
+				bits = []
+				for bit in one.bits:
+					if isinstance(bit, str):
+						if bit not in consts:
+							unknown.add(bit)
+						bit = consts.get(bit, 0)
+					bits.append(bit)
+				one = replace(one, bits=(bits[0], bits[1]))
+			found.append(one)
+		return tuple(found)
+
+	def step(held: ast.SequenceStep) -> ast.SequenceStep:
+		return replace(held, fields=fields(held.fields))
+
+	found: list[ast.SequenceItem] = []
+	for item in items:
+		if isinstance(item, ast.SequenceStep):
+			found.append(step(item))
+		elif isinstance(item, ast.SequenceAny):
+			found.append(replace(item, steps=tuple(step(one)
+			                                      for one in item.steps)))
+		elif isinstance(item, ast.SequenceRepeat):
+			found.append(replace(item, items=_with_bits(item.items, consts,
+			                                            unknown)))
+		elif isinstance(item, ast.SequenceEither):
+			found.append(replace(item, branches=tuple(
+				_with_bits(branch, consts, unknown)
+				for branch in item.branches)))
+		else:
+			found.append(replace(item, conditions=tuple(
+				replace(condition, fields=fields(condition.fields))
+				for condition in item.conditions)))
+	return tuple(found)
+
+
 def _unknown_names(declared: dict[str, ast.Sequence],
 		held: dict[str, Register], consts: dict[str, int]) -> list[str]:
 	"""A `where` naming what is no field of its register, binding or
@@ -370,7 +415,16 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 	the next access then starting an instance of its own. Longest match,
 	so `repeat` inside a lock runs to the `unlock`."""
 	held      = registers(schema, resolved)
-	declared  = {sequence.name: sequence for sequence in schema.sequences()}
+	schema_env = resolved.layout.env
+	consts    = dict(schema_env.consts)
+	enums     = schema_env.enums
+	named: set[str] = set()
+	declared  = {sequence.name: replace(sequence, steps=_with_bits(
+	                 sequence.steps, consts, named))
+	             for sequence in schema.sequences()}
+	if named:
+		return [f"a slice names `{name}`, which is no constant of the schema"
+		        for name in sorted(named)], 0
 	roots     = _roots(list(declared.values()))
 	machine   = _Automaton(declared)
 	accept    = machine.add(_Node("accept"))
@@ -381,9 +435,6 @@ def check(schema: ast.Schema, resolved: ResolvedSchema,
 	nodes     = machine.nodes
 	problems: list[str] = []
 	completed = 0
-	schema_env = resolved.layout.env
-	consts    = dict(schema_env.consts)
-	enums     = schema_env.enums
 	unknown = _unknown_names(declared, held, consts)
 	if unknown:
 		return unknown, 0

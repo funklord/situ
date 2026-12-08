@@ -16,11 +16,17 @@ is `flash_ro`'s, and dies in `failsafe` at its first read command.
 
 from __future__ import annotations
 
+import subprocess
+import sys
+from pathlib import Path
+
 from situc import sequence, wellformed
 from situc.layout import solve
 from situc.parser import parse_text
 from situc.resolve import resolve
 from situc.unparse import items_to_source
+
+ROOT = Path(__file__).resolve().parents[2]
 
 SCHEMA = """target mmio;
 endian big;
@@ -156,3 +162,48 @@ def test_a_use_reads_back_as_written() -> None:
 	text = "\n".join(items_to_source(burn.steps, 1))
 	assert ("program [flash_addr [addr[16] -> new] where (addr == new << 16)];"
 	        in text), text
+
+
+#: The same burn with the slot bit a `const` (26.1316): one rule for every
+#: chunk size, the trace's card's set by `--define`.
+NAMED = (SCHEMA.replace("bit_order lsb_first;\n",
+                        "bit_order lsb_first;\n\nconst SLOT = 16;\n")
+         .replace("addr[16]", "addr[SLOT]").replace("<< 16", "<< SLOT")
+         .replace(">> 16", ">> SLOT"))
+
+
+def test_a_slice_may_name_a_constant() -> None:
+	assert "addr[SLOT] -> new" in NAMED and "addr[16]" not in NAMED
+	schema = parse_text(NAMED)
+	wellformed.check(schema)
+	resolved = resolve(schema, solve(schema))
+	assert sequence.check(schema, resolved,
+	                      sequence.parse_trace(GOOD)) == ([], 1)
+
+
+def test_another_chunk_size_is_a_define(tmp_path: Path) -> None:
+	"""Slot bit 17: the good burn moved up one bit passes under
+	`--define SLOT=17` and is refused under the schema's 16."""
+	source = tmp_path / "burn.situ"
+	source.write_text(NAMED, encoding="ascii")
+	moved = "".join(
+		f"W 10 {int(value, 16) << 1:x}\n"
+		if line.startswith("W 10 ") and (value := line.split()[2]) else line
+		for line in GOOD.splitlines(keepends=True))
+	trace = tmp_path / "burn.tr"
+	trace.write_text(moved, encoding="ascii")
+	def verify(*extra: str) -> subprocess.CompletedProcess[str]:
+		return subprocess.run(
+			[sys.executable, "-m", "situc", "verify", *extra, str(source),
+			 "--trace", str(trace)],
+			capture_output=True, text=True, cwd=ROOT)
+	assert verify("--define", "SLOT=17").returncode == 0
+	assert verify().returncode != 0
+
+
+def test_a_slice_naming_nothing_is_said() -> None:
+	source = NAMED.replace("const SLOT = 16;\n", "")
+	schema = parse_text(source)
+	resolved = resolve(schema, solve(schema))
+	assert sequence.check(schema, resolved, sequence.parse_trace(GOOD)) \
+		== (["a slice names `SLOT`, which is no constant of the schema"], 0)

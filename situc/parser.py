@@ -3838,6 +3838,12 @@ class Parser:
 			                       tuple(conditions))
 		return self._sequence_step()
 
+	def _slice_bound(self, what: str) -> int | str:
+		"""A slice's bit: a literal, or a `const`'s name (26.1316)."""
+		if self.current.kind is TokenKind.IDENT:
+			return self.expect_ident(what).text
+		return self._sequence_int(what)
+
 	def _sequence_int(self, what: str) -> int:
 		token = self.current
 		if token.kind is not TokenKind.INT:
@@ -3893,10 +3899,10 @@ class Parser:
 				field = self.expect_ident("a field of the register")
 				bits = None
 				if self.accept_symbol("["):
-					high = self._sequence_int("the slice's high bit")
+					high = self._slice_bound("the slice's high bit")
 					low  = high
 					if self.accept_symbol(":"):
-						low = self._sequence_int("the slice's low bit")
+						low = self._slice_bound("the slice's low bit")
 					self.expect_symbol("]", "to close the slice")
 					bits = (high, low)
 				if self.accept_symbol("->"):

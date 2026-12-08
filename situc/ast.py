@@ -2113,7 +2113,9 @@ class FieldValue:
 
 	name: str
 	value: int
-	bits: tuple[int, int] | None = None
+	#: A bound may name a `const` (26.1316): `addr[SLOT_BIT] -> slot`,
+	#: resolved by the trace check once `--define` has had its say.
+	bits: tuple[int | str, int | str] | None = None
 	#: `addr -> slot`: the bits are bound to `slot` rather than held to a
 	#: value, and where `slot` is already bound in the instance, held to
 	#: what it holds (26.1314). `value` is unused then.
