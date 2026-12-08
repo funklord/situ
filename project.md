@@ -10241,6 +10241,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1367 A comparison is 0 or 1 in a Rust size
+
+situ accepts `u8 d[(a > 3) * b]`, and C, C++, Python and a Rust `let` read
+the comparison as the number it is. Rust renders a size from the
+expression's text, where `a > 3` stayed a `bool` and `bool * i64` did not
+compile (26.1366's finding). A size reaches the renderer with every
+operator parenthesised, so a group whose top operator is a comparison --
+a shift is not one -- is the comparison and nothing else; in the size
+context (`cast = "i64"`, bounded or read for `required`) it becomes
+`((...) as i64)`. Conditions keep their `bool`s, being rendered under
+another cast. The four backends agree over a member size, a whole-size
+comparison, a sized variant and shifts beside them.
+
 ### 26.1366 `import-ksy` spells Kaitai's `?:` as arithmetic in a value
 
 situ has no conditional operator; a comparison is 0 or 1 in a `let`, so
@@ -10260,9 +10273,9 @@ discriminant from the expression's text, where `a > 3` stays a `bool` and
 parentheses, and `-Wparentheses` refuses `x + 196608 | y`. A `let` is
 spelled from its tree and compiles. So the importer refuses a spelled
 conditional in a size or a bound and any non-`let` reader of a `let`
-holding one, each a reported loss. The remedy is the text renderers
-casting a comparison (`(a > 3) as i64`) and keeping the schema's
-parentheses; it is not made here.
+holding one, each a reported loss. 26.1367 makes the Rust half work; the
+C half -- a `let` inlined into an argument re-printed with C's minimal
+parentheses -- is open, and the importer's refusal stays for both.
 
 ### 26.1365 Six readers agree on mach-o's recursion through `at`
 

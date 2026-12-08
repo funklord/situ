@@ -6766,9 +6766,14 @@ class Emitter:
 			return leaf(f"{held}.{_ident(c_name(name))}()",
 			            held_at.scalar is not None and held_at.scalar.signed)
 
-		return expand_calls(
+		rendered = expand_calls(
 			over_fields([*by_path, *consts, *(extra or {})], source, read),
 			rust_spelling)
+		# A size is a number throughout, and a comparison in one is 0 or 1,
+		# as it is in C, C++, Python and a `let` here -- but Rust's `>` is a
+		# `bool`, and `u8 d[(a > 3) * b]` did not compile (26.1367).
+		return (_comparisons_as_numbers(rendered, cast) if cast == "i64"
+		        else rendered)
 
 	def _element_condition(self, element: ResolvedStruct,
 			placement: Placement, limit: str,
@@ -14010,6 +14015,44 @@ class Emitter:
 		else:
 			out.extend(mine)
 		return out
+
+
+#: A comparison operator at the top of a group, and not a shift.
+_COMPARISON = re.compile(r" (?:==|!=|<=|>=|<|>) ")
+
+
+def _comparisons_as_numbers(text: str, cast: str) -> str:
+	"""Each parenthesised group whose top operator is a comparison, as the
+	number it is in situ: `((a > 3) as i64)`. Asked of `cast = "i64"`, the
+	one a size passes, bounded or read for `required`. A size reaches here with
+	every operator parenthesised (`expr_to_source(explicit=True)`), so
+	the group is the comparison and nothing beside it; the whole text is
+	one where it is a comparison itself (26.1367)."""
+	def top_level(inner: str) -> bool:
+		depth = 0
+		flat = []
+		for char in inner:
+			if char in "([":
+				depth += 1
+			elif char in ")]":
+				depth -= 1
+			flat.append(char if depth == 0 else "_")
+		return bool(_COMPARISON.search("".join(flat)))
+
+	out: list[str] = []
+	stack: list[int] = []
+	for char in text:
+		out.append(char)
+		if char == "(":
+			stack.append(len(out) - 1)
+		elif char == ")" and stack:
+			start = stack.pop()
+			inner = "".join(out[start + 1:-1])
+			if top_level(inner):
+				out[start:] = list(f"(({inner}) as {cast})")
+	whole = "".join(out)
+	# No outer pair: the caller wraps it, and two would be `unused_parens`.
+	return f"({whole}) as {cast}" if top_level(whole) else whole
 
 
 def _storage_width(bits: int) -> int:
