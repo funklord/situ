@@ -256,6 +256,40 @@ class Generated:
 		return {f"{self.basename}.h": self.header, f"{self.basename}.c": self.source}
 
 
+#: A function as this backend writes one: a signature, a brace on its own
+#: line, and a closing brace in the first column.
+_DEFINITION = re.compile(
+	r"^((?:static )?(?:inline )?[^\n;{}()]*?\b\w+\(([^()]*)\))\n\{\n(.*?)^\}$",
+	re.M | re.S)
+
+
+def void_unused_arguments(text: str) -> str:
+	"""`(void)` each parameter a function takes and its body never names.
+
+	An accessor takes its struct's whole argument tail where it reads any
+	argument, so one sizing a member by one parameter of four took the
+	other three and read none of them -- an unused parameter, which this
+	tree's `-Werror` refuses. `_argument_unused` does this where an
+	emitter remembered to call it; schemas imported from Kaitai's gallery,
+	whose structs take several parameters each, found eight accessor
+	families that had not (26.1337), and one rule over the text is what
+	keeps the next one from needing a ninth.
+	"""
+	def fix(found: re.Match[str]) -> str:
+		names = [held.group(1) for held in
+		         (re.search(r"(\w+)\s*$", one.strip())
+		          for one in found.group(2).split(","))
+		         if held is not None and held.group(1) != "void"]
+		body = found.group(3)
+		missing = [name for name in names
+		           if not re.search(rf"\b{name}\b", body)]
+		if not missing:
+			return found.group(0)
+		voids = "".join(f"\t(void){name};\n" for name in missing)
+		return f"{found.group(1)}\n{{\n{voids}{body}}}"
+	return _DEFINITION.sub(fix, text)
+
+
 def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		prefix: str = "situ", materialize: bool = False,
 		messages: bool = False, one_pass: bool = True) -> Generated:
@@ -276,6 +310,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# as written: an accessor asks a repeated offset once (26.1211).
 	from situc.codegen.c.offset_once import rewrite
 	header, source = rewrite(header, source)
+	header, source = void_unused_arguments(header), void_unused_arguments(source)
 	# An enum and a member path that share a stem, refused only where the
 	# header really defines a name twice (26.1093).
 	check_deferred_collisions(header, deferred)
@@ -4511,6 +4546,13 @@ class Emitter:
 			span_fn = ident(self.prefix, struct.name, local, "span")
 			term_fn = ident(self.prefix, struct.name, local, "terminated")
 			at     = self._base_expression(struct, placement, gated=False)
+			# The tail its offset reaches: an arm behind a member a parameter
+			# sizes is placed by the argument, and `_len(view)` named `arg_n`
+			# undeclared -- uf2's file name after its payload (26.1337).
+			# `_reaching_*`, not `_member_*`, which asks the length renderer
+			# and so cycles back here (26.815).
+			tail   = self._reaching_tail(struct, placement)
+			call   = self._reaching_call(struct, placement)
 			scans  = [
 				*head,
 				f"static const uint8_t {sym}[{len(delim)}] = {{{bytes_}}};",
@@ -4523,7 +4565,7 @@ class Emitter:
 				# length is a `uint32_t` with no room to say
 				# `SITU_ERR_VERSION`, which is why the value itself comes
 				# out through `_ptr`'s parameters instead.
-				f"static inline uint32_t {scan}(situ_view_t view)",
+				f"static inline uint32_t {scan}(situ_view_t view{tail})",
 				"{",
 				f"\treturn situ_scan(situ_base(view) + {at},",
 				# `_scan_limit`, not `situ_remaining_u32`: a delimited run
@@ -4556,9 +4598,9 @@ class Emitter:
 				   " * Where the delimiter is missing there is nothing to"
 				   " add --",
 				   " * the arm ran to the end of what the view holds. */",
-				   f"static inline uint32_t {span_fn}(situ_view_t view)",
+				   f"static inline uint32_t {span_fn}(situ_view_t view{tail})",
 				   "{",
-				   f"\tconst uint32_t content = {scan}(view);",
+				   f"\tconst uint32_t content = {scan}(view{call});",
 				   "",
 				   f"\treturn content + (content"
 				   f" < {self._scan_limit(placement, at)}",
@@ -4570,9 +4612,9 @@ class Emitter:
 				   " * belonging to neither side, so the next member starts"
 				   " at it",
 				   " * rather than past it. */",
-				   f"static inline uint32_t {span_fn}(situ_view_t view)",
+				   f"static inline uint32_t {span_fn}(situ_view_t view{tail})",
 				   "{",
-				   f"\treturn {scan}(view);",
+				   f"\treturn {scan}(view{call});",
 				   "}"]),
 				"",
 				# The delimiter is THERE, which is what separates a complete
@@ -4586,9 +4628,9 @@ class Emitter:
 				"/* Whether the delimiter is within the view: a frame that does",
 				" * not hold it was cut short, and the scan above stopped at",
 				" * the end rather than at the end of the member. */",
-				f"static inline int {term_fn}(situ_view_t view)",
+				f"static inline int {term_fn}(situ_view_t view{tail})",
 				"{",
-				f"\treturn {scan}(view)"
+				f"\treturn {scan}(view{call})"
 				f" < {self._scan_limit(placement, at)};",
 				"}",
 				"",
@@ -4603,7 +4645,7 @@ class Emitter:
 				"\t\treturn SITU_ERR_VERSION;",
 				"\t}",
 				f"\t*out = situ_base(view) + {at};",
-				f"\t*len = {scan}(view);",
+				f"\t*len = {scan}(view{call});",
 				"\treturn SITU_OK;",
 				"}",
 			]
@@ -14229,7 +14271,7 @@ class Emitter:
 			"\t * frame that does not contain it was cut short: the member ran",
 			"\t * to the end of the buffer rather than to its own end. */",
 			f"\tif (!{ident(self.prefix, struct.name, local, 'terminated')}"
-			f"(view{self._member_args(struct, placement)})) {{",
+			f"(view{self._terminated_args(struct, placement)})) {{",
 			"\t\treturn SITU_ERR_CONSTRAINT;",
 			"\t}",
 		] if must_be_terminated(placement) else []
@@ -15693,7 +15735,7 @@ class Emitter:
 				*([f"\t/* `{placement.name}` runs to"
 				   f" {render_delimiter(placement.delimiter)}, and a frame",
 				   "\t * without it was cut short. */",
-				   f"\tif (!{term}(view{self._member_args(struct, placement)})) {{",
+				   f"\tif (!{term}(view{self._terminated_args(struct, placement)})) {{",
 				   "\t\treturn SITU_ERR_CONSTRAINT;",
 				   "\t}"] if term else []),
 				*(self._encoding_check(struct, placement, scalar)
@@ -17382,6 +17424,14 @@ class Emitter:
 		"""What this member's accessors add to their signature."""
 		return (self._argument_tail(struct)
 		        if self._member_reads_arguments(struct, placement) else "")
+
+	def _terminated_args(self, struct: ResolvedStruct,
+			placement: Placement) -> str:
+		"""What `_terminated` is handed: an arm's takes the tail its offset
+		reaches (26.1337), a member's the member's."""
+		if arm_of(struct, placement) is not None:
+			return self._reaching_call(struct, placement)
+		return self._member_args(struct, placement)
 
 	def _member_args(self, struct: ResolvedStruct,
 			placement: Placement) -> str:

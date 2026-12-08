@@ -10229,6 +10229,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1337 C's accessors take the arguments they read, and void the rest
+
+Kaitai's structs take several parameters each once imported (26.1321),
+and nine imports' C did not compile over two shapes:
+
+- **A parameter taken and not read.** An accessor that reads any of its
+  struct's arguments takes the whole tail, and one sizing a member by
+  one of four took three it never read -- in `_len`, an arm's getter, a
+  `_view`, and five more families. `_argument_unused` voids them where
+  an emitter calls it; a last pass over the generated text,
+  `void_unused_arguments`, now voids every parameter a body never names,
+  the same rule, so the next family needs no fix of its own. Every
+  corpus header and source is byte-identical, which is what says the
+  corpus had no such body.
+- **An argument read and not taken.** A delimited run in an arm behind
+  a member a parameter sizes is placed by the argument, and its `_len`,
+  `_span` and `_terminated` were written `(situ_view_t view)` (uf2's file
+  name). They take the tail the offset reaches now, `_reaching_tail` --
+  not the member's, whose predicate asks the length renderer and cycled
+  back into this one (26.815; tried, `RecursionError`) -- and their two
+  outside callers pass the same.
+
 ### 26.1336 A named value over fields that place a member has no setter
 
 The same mistake one struct over (26.1335): s3m's `swapped_u3 { u8 hi;
