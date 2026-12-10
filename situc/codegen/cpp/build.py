@@ -926,6 +926,27 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        f"\tstd::memcpy(situ_out + situ_at, {part.local}, {part.bytes}u);",
 		        f"\tsitu_at += {part.bytes}u;"]
 	assert part.role == SPAN, part.role
+	if part.argued is not None:
+		# As long as the struct's argument says, so the caller hands over
+		# the bytes and not their length, as in C (26.1391).
+		source, scale, offset = part.argued
+		stated = plain_build.times_plus(
+			f"static_cast<std::int64_t>({traverse.argument_name(source)})",
+			scale, offset)
+		return ["\t{",
+		        f"\t\tconst std::int64_t situ_stated = {stated};",
+		        "",
+		        "\t\tif (situ_stated < 0 || situ_stated > "
+		        "static_cast<std::int64_t>(situ_cap - situ_at)) {",
+		        "\t\t\treturn ::situ::rt::err::bounds;", "\t\t}",
+		        "\t\tif (situ_stated != 0) {",
+		        f"\t\t\tif ({part.local} == nullptr) {{",
+		        "\t\t\t\treturn ::situ::rt::err::bounds;", "\t\t\t}",
+		        f"\t\t\tstd::memcpy(situ_out + situ_at, {part.local},"
+		        " static_cast<std::size_t>(situ_stated));",
+		        "\t\t}",
+		        "\t\tsitu_at += static_cast<std::uint32_t>(situ_stated);",
+		        "\t}"]
 	return [*([f"\tif ({part.local}_len != {part.twin}_len) {{",
 	           "\t\treturn ::situ::rt::err::constraint;", "\t}"]
 	          if part.twin else []),
@@ -970,6 +991,8 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 			# The pseudo-header its codec sums, which no member holds.
 			found.extend([f"const std::uint8_t *{part.local}_prefix",
 			              f"std::uint32_t {part.local}_prefix_len"])
+		elif part.argued is not None:
+			found.append(f"const std::uint8_t *{part.local}")
 		elif part.role in plain_build.MEASURED:
 			found.extend([f"const std::uint8_t *{part.local}",
 			              f"std::uint32_t {part.local}_len"])

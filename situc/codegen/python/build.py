@@ -797,7 +797,17 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        f"\tsitu_out[situ_at:situ_at + {part.bytes}] = {local}",
 		        f"\tsitu_at += {part.bytes}"]
 	assert part.role == SPAN, part.role
-	return [*([f"\tif len({local}) != len({py_name(part.twin)}):",
+	stated = []
+	if part.argued is not None:
+		# As Rust's: the bytes carry a length and the argument states one.
+		source, scale, offset = part.argued
+		wanted = plain_build.times_plus(traverse.argument_name(source),
+		                                scale, offset)
+		stated = [f"\tif len({local}) != {wanted}:",
+		          f'\t\traise ConstraintError("{path}: not as long as '
+		          f'`{source.name}` states")']
+	return [*stated,
+	        *([f"\tif len({local}) != len({py_name(part.twin)}):",
 	           f'\t\traise ConstraintError("{path}: as long as '
 	           f'`{part.twin}`, whose size field states both")']
 	          if part.twin else []),

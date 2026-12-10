@@ -821,7 +821,17 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		        f".copy_from_slice({local});",
 		        f"\tsitu_at += {part.bytes};"]
 	assert part.role == SPAN, part.role
-	return [*([f"\tif {local}.len() != {_ident(part.twin)}.len() {{",
+	stated = []
+	if part.argued is not None:
+		# The slice carries a length and the struct's argument states one:
+		# held to each other, C taking the one and no other (26.1391).
+		source, scale, offset = part.argued
+		wanted = plain_build.times_plus(
+			f"{_ident(traverse.argument_name(source))} as i64", scale, offset)
+		stated = [f"\tif {local}.len() as i64 != {wanted} {{",
+		          "\t\treturn Err(Error::Constraint);", "\t}"]
+	return [*stated,
+	        *([f"\tif {local}.len() != {_ident(part.twin)}.len() {{",
 	           "\t\treturn Err(Error::Constraint);", "\t}"]
 	          if part.twin else []),
 	        *_room(f"{local}.len()"),

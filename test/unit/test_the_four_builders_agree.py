@@ -233,6 +233,28 @@ def _for_the_arm(unit: Unit, given: Given) -> Given:
 	         else held) for part, held in given]
 
 
+def _as_argued(given: Given) -> Given:
+	"""A run as long as the struct's argument says, and the argument said.
+
+	C and C++ are handed the bytes and no length (26.1391), so a generic
+	argument beside three generic bytes had them read what is not there.
+	"""
+	states = {part.argued[0].path: part.argued for part, _ in given
+	          if part.argued is not None}
+	asked  = {part.placement.path: value % 9 for part, value in given
+	          if part.placement.path in states and isinstance(value, int)}
+	found: Given = []
+	for at, (part, value) in enumerate(given):
+		if part.placement.path in asked:
+			value = asked[part.placement.path]
+		elif part.argued is not None:
+			source, scale, offset = part.argued
+			value = _run_bytes(
+				max(asked.get(source.path, 0) * scale + offset, 0), at)
+		found.append((part, value))
+	return found
+
+
 def _given(parts: list[Part], inner: dict[str, list[bytes]]) -> Given:
 	"""What the caller hands each part that takes anything.
 
@@ -302,7 +324,7 @@ def _given(parts: list[Part], inner: dict[str, list[bytes]]) -> Given:
 		elif part.role == REPEAT:
 			element = inner.get(part.placement.type_name or "", [b"\x00"])[0]
 			found.append((part, element * (part.digits or 2)))
-	return found
+	return _as_argued(found)
 
 
 def _varied(given: Given, inner: dict[str, list[bytes]],
@@ -334,7 +356,7 @@ def _varied(given: Given, inner: dict[str, list[bytes]],
 			value = rng.choice((*range(9), 16, 32, 64, 128, 255,
 			                    0x1234)) & ((1 << bits) - 1)
 		found.append((part, value))
-	return found
+	return _as_argued(found)
 
 
 def _array(name: str, value: bytes, kind: str) -> str:
@@ -391,7 +413,7 @@ def _c_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 			spelt.append((part, [name, *(
 				[f"{len(value)}u"]
 				if part.role in (*plain_build.MEASURED, TAG, LOCATED, SEALED)
-				 else [])]))
+				 and part.argued is None else [])]))
 
 		def arm_value(part: Part, arm: ArmOf, args: list[str],
 				unit: Unit = unit) -> str:
@@ -451,7 +473,7 @@ def _cpp_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 			spelt.append((part, [name, *(
 				[f"{len(value)}u"]
 				if part.role in (*plain_build.MEASURED, TAG, LOCATED, SEALED)
-				 else [])]))
+				 and part.argued is None else [])]))
 
 		def arm_value(part: Part, arm: ArmOf, args: list[str],
 				unit: Unit = unit) -> str:

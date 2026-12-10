@@ -3,6 +3,10 @@
 It declined the first two by name, so a message holding an `f32` or an `i24`
 could be read in four languages and built in none. A run under a byte-order
 marker it accepted, and wrote big-endian whatever the marker said (26.1389).
+
+And a run as long as the struct's ARGUMENT says -- DNS's record data, a
+WebAssembly section's body -- was built in C and declined in the other three
+(26.1391).
 """
 from __future__ import annotations
 
@@ -36,6 +40,11 @@ struct turned [endian = from(order)] {
 	u16 c[2];
 	f32 g[2];
 }
+struct argued {
+	parameter u16 size [stream];
+	u8 kind;
+	u8 data[size + 1];
+}
 """
 
 
@@ -55,9 +64,11 @@ def _turned(big: bool) -> bytes:
 	        + wire.pack(mark + "fHHff", 1.5, 3, 4, 0.5, -3.0))
 
 
-#: The three messages, then one past an `i24` at either end and its two ends.
+#: The three messages, then one past an `i24` at either end and its two ends,
+#: then `kind` and the two bytes a `size` of one gives.
 WANTED = [PLAIN.hex(), _turned(False).hex(), _turned(True).hex(),
-          "refused", "refused", "written", "written"]
+          "refused", "refused", "written", "written",
+          "076869"]
 
 C = """#include "unit_build.%s"
 #include <stdio.h>
@@ -89,13 +100,18 @@ int main(void)
 		printf("%%s\\n", %s(out, sizeof out, 1.5f, -2.25, ends[i],
 		       pair, -7, %ssize) == %s ? "written" : "refused");
 	}
-	return 0;
+	if (%s(out, sizeof out, 1, 7, (const uint8_t *)"hi", %ssize) == %s) {
+		hex(out, size);
+	}
+	/* And no room for them. */
+	return %s(out, 2, 1, 7, (const uint8_t *)"hi", %ssize) == %s;
 }
 """
 
 
 def _spelt(call: str, size: str, fine: str) -> list[str]:
-	return [word for name in ("plain", "turned", "plain")
+	return [word for name in ("plain", "turned", "plain",
+	                                       "argued", "argued")
 	        for word in (call.format(name), size, fine)]
 
 
@@ -162,7 +178,7 @@ def test_rust(tmp_path: Path) -> None:
 	(tmp_path / "main.rs").write_text("""mod situ_rt;
 mod unit;
 mod unit_build;
-use unit_build::{build_plain, build_turned};
+use unit_build::{build_argued, build_plain, build_turned};
 
 fn hex(from: &[u8]) {
 	println!("{}", from.iter().map(|one| format!("{one:02x}")).collect::<String>());
@@ -183,6 +199,9 @@ fn main() {
 			Err(_) => "refused",
 		});
 	}
+	let size = build_argued(&mut out, 1, 7, b"hi").unwrap();
+	hex(&out[..size]);
+	assert!(build_argued(&mut out, 1, 7, b"h").is_err());
 }
 """, encoding="ascii")
 	built = subprocess.run(
@@ -195,7 +214,8 @@ fn main() {
 
 def test_python(tmp_path: Path) -> None:
 	_generate("python", tmp_path)
-	(tmp_path / "main.py").write_text("""from unit_build import build_plain, build_turned
+	(tmp_path / "main.py").write_text("""from situ_runtime import ConstraintError
+from unit_build import build_argued, build_plain, build_turned
 out = bytearray(64)
 print(out[:build_plain(out, 1.5, -2.25, -2, [0.5, -3.0], -7)].hex())
 for mark in (0x0101, 0x0202):
@@ -207,6 +227,12 @@ for end in (8388608, -8388609, 8388607, -8388608):
 		print("written")
 	except Exception as why:
 		print("refused")
+print(out[:build_argued(out, 1, 7, b"hi")].hex())
+try:
+	build_argued(out, 1, 7, b"h")
+	raise SystemExit("one byte short of what its argument says was written")
+except ConstraintError:
+	pass
 """, encoding="ascii")
 	assert _said([sys.executable, str(tmp_path / "main.py")], env={
 		**os.environ, "PYTHONPATH": os.pathsep.join(

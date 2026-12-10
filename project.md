@@ -10241,6 +10241,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1391 Three more builders write a run its argument measures
+
+`struct a_data { parameter u16 size; u8 data[size]; }`, DNS's record data,
+and a WebAssembly section's body: C's builder has written such a run since
+it took arguments, the caller handing the bytes and the struct's argument
+saying how many, and C++, Rust and Python declined eleven of the corpus's
+structs for it. C++ takes the bytes alone, as C does; Rust's slice and
+Python's `bytes` carry a length, which is held to the argument's. The plan
+says it as facts, `Part.argued`, where it had said it as C.
+
 ### 26.1390 The edit copy holds its fixed arrays
 
 Naming what a copy leaves out (26.1388) showed what it was: over fuzznet's

@@ -35,6 +35,13 @@ SERVED = frozenset({ARG, ARMTAG, BETWEEN, INDEXED, INSIDE, LOCATED, SEALED, SEAL
 MEASURED = frozenset({ENDED, NESTED, REPEAT, SPAN})
 
 
+def times_plus(value: str, scale: int, offset: int) -> str:
+	"""`value * scale + offset`, spelling no step that does nothing."""
+	times = f"{value} * {scale}" if scale != 1 else value
+	return (f"{times} + {offset}" if offset > 0 else
+	        f"{times} - {-offset}" if offset else times)
+
+
 def _serves(part: Part, parts: list[Part]) -> bool:
 	"""Whether this part is one the three builders write.
 
@@ -45,7 +52,8 @@ def _serves(part: Part, parts: list[Part]) -> bool:
 	held = part.placement
 	if part.role == CHOSEN:
 		return any(_serves_arm(one, parts) for one in part.arms)
-	if part.role not in SERVED or part.length:
+	if part.role not in SERVED or (part.length and (
+			part.role != SPAN or part.argued is None)):
 		return False
 	if part.tagged:
 		return False		# a tag in bits, stored by C's reader (26.1027)

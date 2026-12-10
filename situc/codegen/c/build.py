@@ -213,6 +213,9 @@ class Part:
 					# says its encoding and its limits
 		self.length = ""		# where a run's length comes from,
 					# where it is not the caller's `_len`
+		#: The same as facts, for the other three to spell: the struct
+		#: argument that states it, times, plus (26.1391).
+		self.argued: tuple[Placement, int, int] | None = None
 		self.stated: int | None = None	# a packed tag the arm decides
 		self.peeked: Placement | None = None
 		# A NESTED arm that ends the message: its extent is the caller's
@@ -1753,10 +1756,12 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 	# nothing is inverted: `block` is `arg_block` and `block + 1` is the
 	# same linear form read forwards.
 	stated: dict[str, str] = {}
+	argued: dict[str, tuple[Placement, int, int]] = {}
 	for held in members:
 		named = by_name.get(held.sized_by or "")
 		if named is not None and named.parameter:
 			stated[held.path] = f"(uint32_t){traverse.argument_name(named)}"
+			argued[held.path] = (named, 1, 0)
 			continue
 		if held.size_ast is None:
 			continue
@@ -1769,6 +1774,7 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 		scale = (f"{forward.scale}u * " if forward.scale != 1 else "")
 		shift = (f" + {forward.offset}u" if forward.offset > 0
 		         else f" - {-forward.offset}u" if forward.offset else "")
+		argued[held.path] = (field, forward.scale, forward.offset)
 		stated[held.path] = (f"({scale}(uint32_t)"
 		                     f"{traverse.argument_name(field)}{shift})")
 	for held in members:
@@ -2608,6 +2614,7 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 		if held.path in stated:
 			parts.append(Part(SPAN, held, local))
 			parts[-1].length = stated[held.path]
+			parts[-1].argued = argued[held.path]
 			continue
 		if held.sized_by or (held.size_ast is not None
 		                     and any(part.sizes is held
