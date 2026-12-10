@@ -81,5 +81,8 @@ Besides these, schemas whose generated code did not compile in one language or
 another now do, the generated checks ask more in C++, Rust and Python, and
 `situc build` takes about a third of the CPU it took. (26.1406)
 
-No wire contract changed and no C function was removed or given another
-signature in any of situ's own examples.
+Held by a test for every schema 1.0 came with (26.1409): each still builds,
+its wire contract is unchanged, everything its generated code declared in the
+four languages is declared alike, and every accessor gives the same answer
+about 1.0's own test messages. The only difference is the `edit` copies' new
+members.

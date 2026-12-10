@@ -1,0 +1,434 @@
+{
+	"example/arp/arp.situ": {
+		"c": 233759,
+		"cpp": 271372,
+		"python": 364510,
+		"rust": 248572
+	},
+	"example/bitcoin/bitcoin.situ": {
+		"c": 264789,
+		"cpp": 328808,
+		"python": 570907,
+		"rust": 284198
+	},
+	"example/ble/ble.situ": {
+		"c": 254174,
+		"cpp": 311017,
+		"python": 385994,
+		"rust": 276299
+	},
+	"example/bmp/bmp.situ": {
+		"c": 246021,
+		"cpp": 319702,
+		"python": 348009,
+		"rust": 277892
+	},
+	"example/cbor/cbor.situ": {
+		"c": 1651844,
+		"cpp": 3295818,
+		"python": 2723384,
+		"rust": 1712460
+	},
+	"example/coap/coap.situ": {
+		"c": 226235,
+		"cpp": 267094,
+		"python": 351038,
+		"rust": 251446
+	},
+	"example/cpio/cpio.situ": {
+		"c": 318452,
+		"cpp": 395869,
+		"python": 523918,
+		"rust": 349074
+	},
+	"example/dns/dns.situ": {
+		"c": 167882,
+		"cpp": 205784,
+		"python": 240142,
+		"rust": 194087
+	},
+	"example/dnsname/dnsname.situ": {
+		"c": 1098985,
+		"cpp": 1455713,
+		"python": 1710932,
+		"rust": 1140263
+	},
+	"example/dtls/dtls.situ": {
+		"c": 158406,
+		"cpp": 193996,
+		"python": 237487,
+		"rust": 175424
+	},
+	"example/elf/elf.situ": {
+		"c": 456668,
+		"cpp": 612985,
+		"python": 691443,
+		"rust": 514272
+	},
+	"example/ethernet/ethernet.situ": {
+		"c": 119405,
+		"cpp": 141509,
+		"python": 154957,
+		"rust": 134587
+	},
+	"example/flac/flac.situ": {
+		"c": 669989,
+		"cpp": 872995,
+		"python": 1038753,
+		"rust": 707979
+	},
+	"example/git/git.situ": {
+		"c": 228468,
+		"cpp": 277544,
+		"python": 375403,
+		"rust": 246900
+	},
+	"example/gitidx/gitidx.situ": {
+		"c": 196372,
+		"cpp": 209456,
+		"python": 333514,
+		"rust": 196580
+	},
+	"example/gzip/gzip.situ": {
+		"c": 408544,
+		"cpp": 526673,
+		"python": 721685,
+		"rust": 459598
+	},
+	"example/hpack/hpack.situ": {
+		"c": 1378932,
+		"cpp": 1729537,
+		"python": 1770913,
+		"rust": 1344554
+	},
+	"example/http/http.situ": {
+		"c": 346348,
+		"cpp": 416869,
+		"python": 639601,
+		"rust": 346633
+	},
+	"example/http2/http2.situ": {
+		"c": 1224882,
+		"cpp": 1647383,
+		"python": 1672451,
+		"rust": 1327299
+	},
+	"example/icmp/icmp.situ": {
+		"c": 230661,
+		"cpp": 291048,
+		"python": 344971,
+		"rust": 259541
+	},
+	"example/id3/id3.situ": {
+		"c": 609114,
+		"cpp": 827876,
+		"python": 901780,
+		"rust": 681927
+	},
+	"example/ipv4/ipv4.situ": {
+		"c": 374771,
+		"cpp": 469172,
+		"python": 562971,
+		"rust": 406431
+	},
+	"example/ipv6ext/ipv6ext.situ": {
+		"c": 174629,
+		"cpp": 204377,
+		"python": 242389,
+		"rust": 185645
+	},
+	"example/isobmff/isobmff.situ": {
+		"c": 220579,
+		"cpp": 268075,
+		"python": 317674,
+		"rust": 236695
+	},
+	"example/json/json.situ": {
+		"c": 830308,
+		"cpp": 1372945,
+		"python": 1618716,
+		"rust": 869144
+	},
+	"example/keystore/keystore.situ": {
+		"c": 245352,
+		"cpp": 309695,
+		"python": 386987,
+		"rust": 271159
+	},
+	"example/matroska/matroska.situ": {
+		"c": 726874,
+		"cpp": 845673,
+		"python": 1055108,
+		"rust": 686407
+	},
+	"example/message/message.situ": {
+		"c": 239120,
+		"cpp": 297658,
+		"python": 347540,
+		"rust": 256777
+	},
+	"example/modbus/modbus.situ": {
+		"c": 826157,
+		"cpp": 1133198,
+		"python": 1220871,
+		"rust": 853297
+	},
+	"example/mpegts/mpegts.situ": {
+		"c": 299856,
+		"cpp": 374270,
+		"python": 454297,
+		"rust": 315329
+	},
+	"example/mqtt/mqtt.situ": {
+		"c": 1044908,
+		"cpp": 1422103,
+		"python": 1626242,
+		"rust": 1091619
+	},
+	"example/netlink/netlink.situ": {
+		"c": 392083,
+		"cpp": 513204,
+		"python": 646521,
+		"rust": 441705
+	},
+	"example/ntp/ntp.situ": {
+		"c": 331108,
+		"cpp": 435278,
+		"python": 465049,
+		"rust": 365375
+	},
+	"example/ogg/ogg.situ": {
+		"c": 230688,
+		"cpp": 285881,
+		"python": 370914,
+		"rust": 248887
+	},
+	"example/packet/packet.situ": {
+		"c": 205756,
+		"cpp": 269020,
+		"python": 306496,
+		"rust": 230252
+	},
+	"example/pcap/pcap.situ": {
+		"c": 200400,
+		"cpp": 250390,
+		"python": 310602,
+		"rust": 222657
+	},
+	"example/pcapng/pcapng.situ": {
+		"c": 332096,
+		"cpp": 425567,
+		"python": 511939,
+		"rust": 368153
+	},
+	"example/pes/pes.situ": {
+		"c": 744803,
+		"cpp": 966098,
+		"python": 1104486,
+		"rust": 759074
+	},
+	"example/pickle/pickle.situ": {
+		"c": 98023,
+		"cpp": 110655,
+		"python": 118540,
+		"rust": 107955
+	},
+	"example/png/png.situ": {
+		"c": 200364,
+		"cpp": 249782,
+		"python": 315273,
+		"rust": 221551
+	},
+	"example/protobuf/protobuf.situ": {
+		"c": 129897,
+		"cpp": 141064,
+		"python": 169664,
+		"rust": 137448
+	},
+	"example/quic/quic.situ": {
+		"c": 319948,
+		"cpp": 364730,
+		"python": 546906,
+		"rust": 322803
+	},
+	"example/radiotap/radiotap.situ": {
+		"c": 5624734,
+		"cpp": 7080523,
+		"python": 7283644,
+		"rust": 6152445
+	},
+	"example/register/register.situ": {
+		"c": 208525,
+		"cpp": 255879,
+		"python": 268236,
+		"rust": 242037
+	},
+	"example/riff/riff.situ": {
+		"c": 174792,
+		"cpp": 217894,
+		"python": 317784,
+		"rust": 194814
+	},
+	"example/rtc/rtc.situ": {
+		"c": 232685,
+		"cpp": 303330,
+		"python": 336046,
+		"rust": 263775
+	},
+	"example/rtp/rtp.situ": {
+		"c": 237385,
+		"cpp": 300800,
+		"python": 409291,
+		"rust": 274226
+	},
+	"example/sexpr/sexpr.situ": {
+		"c": 259764,
+		"cpp": 345344,
+		"python": 543061,
+		"rust": 277906
+	},
+	"example/slip/slip.situ": {
+		"c": 108355,
+		"cpp": 122586,
+		"python": 137063,
+		"rust": 118582
+	},
+	"example/smtp/smtp.situ": {
+		"c": 193499,
+		"cpp": 229987,
+		"python": 300431,
+		"rust": 211007
+	},
+	"example/sqlite/sqlite.situ": {
+		"c": 280818,
+		"cpp": 351978,
+		"python": 484987,
+		"rust": 319716
+	},
+	"example/tcp/tcp.situ": {
+		"c": 381703,
+		"cpp": 482958,
+		"python": 617380,
+		"rust": 419270
+	},
+	"example/telemetry/telemetry.situ": {
+		"c": 221924,
+		"cpp": 285826,
+		"python": 316332,
+		"rust": 252611
+	},
+	"example/tiff/tiff.situ": {
+		"c": 254602,
+		"cpp": 325436,
+		"python": 375570,
+		"rust": 287950
+	},
+	"example/tls/tls.situ": {
+		"c": 326586,
+		"cpp": 390557,
+		"python": 517997,
+		"rust": 336259
+	},
+	"example/udp/udp.situ": {
+		"c": 175347,
+		"cpp": 209888,
+		"python": 249031,
+		"rust": 196303
+	},
+	"example/usb/usb.situ": {
+		"c": 122476,
+		"cpp": 145526,
+		"python": 169689,
+		"rust": 141273
+	},
+	"example/ustar/ustar.situ": {
+		"c": 335514,
+		"cpp": 421911,
+		"python": 513350,
+		"rust": 378166
+	},
+	"example/wasm/wasm.situ": {
+		"c": 1189448,
+		"cpp": 1509644,
+		"python": 2479435,
+		"rust": 1184676
+	},
+	"example/websocket/websocket.situ": {
+		"c": 243468,
+		"cpp": 302212,
+		"python": 378921,
+		"rust": 266664
+	},
+	"example/x509/x509.situ": {
+		"c": 167035,
+		"cpp": 185474,
+		"python": 237184,
+		"rust": 166531
+	},
+	"example/zip/zip.situ": {
+		"c": 426440,
+		"cpp": 564592,
+		"python": 689474,
+		"rust": 465124
+	},
+	"std/codecs.situ": {
+		"c": 156679,
+		"cpp": 182762,
+		"python": 181902,
+		"rust": 182720
+	},
+	"std/image.situ": {
+		"c": 1141816,
+		"cpp": 1549558,
+		"python": 1997710,
+		"rust": 1392205
+	},
+	"std/kernels.situ": {
+		"c": 331404,
+		"cpp": 419266,
+		"python": 396953,
+		"rust": 397702
+	},
+	"test/schema/edges.situ": {
+		"c": 15942718,
+		"cpp": 17335764,
+		"python": 18758576,
+		"rust": 14129564
+	},
+	"test/schema/header.situ": {
+		"c": 138009,
+		"cpp": 170214,
+		"python": 189532,
+		"rust": 156057
+	},
+	"test/schema/importer.situ": {
+		"c": 145437,
+		"cpp": 184837,
+		"python": 238109,
+		"rust": 161934
+	},
+	"test/schema/lenient.situ": {
+		"c": 106330,
+		"cpp": 122278,
+		"python": 128487,
+		"rust": 118226
+	},
+	"test/schema/native.situ": {
+		"c": 92379,
+		"cpp": 104531,
+		"python": 111815,
+		"rust": 101666
+	},
+	"test/schema/padded.situ": {
+		"c": 160347,
+		"cpp": 202483,
+		"python": 269365,
+		"rust": 187930
+	},
+	"test/schema/shared.situ": {
+		"c": 111157,
+		"cpp": 127029,
+		"python": 149296,
+		"rust": 119314
+	}
+}

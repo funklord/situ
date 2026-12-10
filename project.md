@@ -688,6 +688,20 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 **Open, and what each waits for**:
 
+- **What 1.x promises, in writing, is the holder's to give** (2026-12-10). The
+  README promises one thing, that the C ABI may change. Proposed, every line of
+  it held by 26.1409's test for the schemas 1.0 shipped with:
+  within 1.x (1) a schema one release accepts, every later one accepts, and the
+  same bytes mean the same; (2) `situc wire` states the same contract; (3) what
+  the generated code declares in C, C++, Rust and Python stays, under its name
+  and signature, while more may be added and a copy may gain members; (4) an
+  accessor's answer changes only where it was wrong, and `CHANGELOG.md` says
+  so. Not promised: the text of a generated file, of a diagnostic or of the
+  map; the C ABI, so generated code and runtime come from one `situc`; a packed
+  image read by a walker of another format version; a malformed message still
+  being accepted. Recommended as it stands, from the day it is given: (3) is
+  the costly one, and nothing since 1.0 has needed to break it. Until then the
+  test holds it and nobody has been told.
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
   nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
@@ -10239,6 +10253,27 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1409 What 1.0 promised is held by a test
+
+Whether a schema written for 1.0 still builds and still reads the same was
+asked once by hand, in C. `test/compat/record.py v1.0` takes the release's
+tree out of git, builds its 72 schemas with its own compiler and keeps them,
+their vectors and wire contracts, the 57000 declarations in four languages and
+what its Python answered about each vector: half a megabyte, so the check needs
+neither the tag nor fourteen minutes of the old compiler. Today's `situc` is
+given those schemas. All of it holds; `CHANGED` in the test is where a promise
+changed on purpose is named, with its line in `CHANGELOG.md`.
+
+Those schemas do not move, so what it costs to build them is the compiler's
+doing: `test/compat/cost.json` has the calls per schema and language, and half
+as many again fails. Calls and not seconds: 26.1405 was put down to a loaded
+machine. At 3db2f812 radiotap's C took 362 million where 5.6 is recorded.
+Recorded anew with `record.py --cost` when a cost is meant. A release gets a
+file of its own, made the day it is tagged.
+
+Not held: messages 1.0 refused or should have, which 26.1374-85 changed on
+purpose, and the schemas it had no vectors for beyond their declarations.
 
 ### 26.1408 A signature is judged by its arithmetic
 

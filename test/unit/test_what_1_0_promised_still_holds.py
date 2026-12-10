@@ -1,0 +1,143 @@
+"""A schema written for 1.0 still builds, and reads the same, in every
+language (26.1409).
+
+`test/compat/1.0.json.xz` is what 1.0 shipped, recorded by its own compiler:
+every schema it came with, what each language's generated code declared, and
+what every accessor answered about every vector. Here today's `situc` is given
+those schemas, not the tree's, and held to all three, and to what they cost
+to build (`test/compat/cost.json`, which `record.py --cost` writes).
+
+The other languages' answers are held through Python's: that the four and the
+walkers agree today is what the differential suites are for.
+
+A difference is either a fault here or a promise changed on purpose. The
+second goes in `CHANGELOG.md`, and is named in `CHANGED` below with its record.
+"""
+
+from __future__ import annotations
+
+import json
+import lzma
+import sys
+from pathlib import Path
+
+import pytest
+
+from situc.wire import compare, render_verdict
+from situc.cli import main
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "test/compat"))
+
+import surface							# noqa: E402
+
+with lzma.open(ROOT / "test/compat/1.0.json.xz", "rt", encoding="utf-8") as held:
+	SHIPPED = json.load(held)
+SCHEMAS = sorted(SHIPPED["schemas"])
+COST    = json.loads((ROOT / "test/compat/cost.json").read_text())
+
+#: By schema: what 1.0 declared or answered that is otherwise now, and why.
+CHANGED: dict[str, dict[str, str]] = {}
+
+
+@pytest.fixture(scope="module")
+def shipped(tmp_path_factory: pytest.TempPathFactory) -> Path:
+	"""The schemas as 1.0 had them, where their imports find each other."""
+	tree = tmp_path_factory.mktemp("shipped")
+	for name, text in SHIPPED["files"].items():
+		path = tree / name
+		path.parent.mkdir(parents=True, exist_ok=True)
+		path.write_text(text, encoding="utf-8")
+	return tree
+
+
+def test_the_record_is_of_something() -> None:
+	assert SHIPPED["release"] == "v1.0"
+	assert len(SCHEMAS) > 60
+	assert sum(len(one["cases"]) for one in SHIPPED["schemas"].values()) > 200
+	for target in surface.SUFFIXES:
+		assert sum(len(one["declares"][target])
+		           for one in SHIPPED["schemas"].values()) > 8000
+
+
+@pytest.mark.parametrize("name", SCHEMAS, ids=lambda name: Path(name).stem)
+def test_a_schema_of_1_0(name: str, shipped: Path, tmp_path: Path) -> None:
+	was   = SHIPPED["schemas"][name]
+	known = CHANGED.get(name, {})
+	calls: dict[str, int] = {}
+	now   = surface.build(ROOT, shipped / name, tmp_path, calls)
+
+	gone = [f"{target}: {one}" for target, names in was["declares"].items()
+	        for one in names if one not in now[target] and one not in known]
+	assert not gone, "declared by 1.0 and not now, or not alike:\n" \
+		+ "\n".join(gone[:20])
+
+	if was["cases"]:
+		answers = surface.read(ROOT / "runtime/python",
+		                       tmp_path / "python" / f"{Path(name).stem}.py",
+		                       was["cases"])
+		moved = [line for case, reading in was["answers"].items()
+		         for line in _moved(case, reading, answers[case], known)]
+		assert not moved, "answered by 1.0 and not now:\n" \
+			+ "\n".join(moved[:20])
+
+
+	# What the build costs, in calls: two commits made radiotap's seven times
+	# as dear and it read as a machine under load (26.1405).
+	dearer = {target: f"{COST[name][target]} -> {spent}"
+	          for target, spent in calls.items()
+	          if spent > 1.5 * COST[name][target] + 200_000}
+	assert not dearer, f"calls to build {name}, where test/compat/cost.json" \
+		f" has fewer: {dearer}"
+
+
+def _moved(where: str, was: object, now: object,
+		known: dict[str, str]) -> list[str]:
+	"""Each accessor of 1.0 that answers otherwise. One more is none."""
+	if isinstance(was, dict) and isinstance(now, dict):
+		return [line for name, held in was.items()
+		        for line in _moved(f"{where}.{name}", held,
+		                           now.get(name, "nothing"), known)]
+	if isinstance(was, list) and isinstance(now, list) and len(was) == len(now):
+		return [line for at, held in enumerate(was)
+		        for line in _moved(f"{where}[{at}]", held, now[at], known)]
+	if was == now or where.partition(" ")[2] in known:
+		return []
+	return [f"{where}: {was!r} -> {now!r}"]
+
+
+@pytest.mark.parametrize(
+	"name", [one for one in SCHEMAS if f"{one}.wire" in SHIPPED["files"]],
+	ids=lambda name: Path(name).stem)
+def test_its_wire_contract_is_current(name: str, shipped: Path,
+		capsys: pytest.CaptureFixture[str]) -> None:
+	assert main(["wire", str(shipped / name), "--check"]) == 0, \
+		capsys.readouterr().out
+
+
+def test_a_difference_is_seen(shipped: Path, tmp_path: Path) -> None:
+	"""The three comparisons, each over a schema changed so as to fail it."""
+	name  = "example/udp/udp.situ"
+	was   = SHIPPED["schemas"][name]
+	plain = SHIPPED["files"][name]
+	other = tmp_path / "udp.situ"
+
+	renamed = plain.replace("destination_port", "target_port")
+	assert renamed != plain
+	other.write_text(renamed)
+	now = surface.build(ROOT, other, tmp_path / "renamed")
+	for target, names in was["declares"].items():
+		assert any("destination" in one for one in set(names) - now[target]), target
+
+	swapped = plain.replace("endian big", "endian little")
+	assert swapped != plain
+	other.write_text(swapped)
+	surface.build(ROOT, other, tmp_path / "swapped")
+	answers = surface.read(ROOT / "runtime/python",
+	                       tmp_path / "swapped/python/udp.py", was["cases"])
+	assert any(_moved(case, reading, answers[case], {})
+	           for case, reading in was["answers"].items())
+
+	contract = SHIPPED["files"][f"{name}.wire"]
+	verdict  = compare(contract, contract.replace(" big", " little"))
+	assert verdict.breaking, render_verdict(verdict)
