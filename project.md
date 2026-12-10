@@ -10276,12 +10276,18 @@ openmlx4's and fuzznet's committed wire files are unchanged.
 situ accepts `u8 d[(a > 3) * b]`, and C, C++, Python and a Rust `let` read
 the comparison as the number it is. Rust renders a size from the
 expression's text, where `a > 3` stayed a `bool` and `bool * i64` did not
-compile (26.1366's finding). A size reaches the renderer with every
-operator parenthesised, so a group whose top operator is a comparison --
-a shift is not one -- is the comparison and nothing else; in the size
-context (`cast = "i64"`, bounded or read for `required`) it becomes
+compile (26.1366's finding). A size's source has every operator
+parenthesised, so a group whose top operator is a comparison -- a shift is
+not one -- is the comparison and nothing else; in the size context
+(`cast = "i64"`, bounded or read for `required`) it becomes
 `((...) as i64)`. Conditions keep their `bool`s, being rendered under
-another cast. The four backends agree over a member size, a whole-size
+another cast, and so do the operands of `&&` and `||`.
+
+It is marked in situ's source, before the names in it become Rust. The
+first version cast groups in the rendered text, where a call's arguments
+may hold `if x == 1 { .. }`, and `example/gzip` stopped compiling; the
+corpus sweep for 26.1371 found it. Old and new Rust over the corpus now
+differ in 26.1368's parentheses and nothing else. The four backends agree over a member size, a whole-size
 comparison, a sized variant and shifts beside them.
 
 ### 26.1366 `import-ksy` spells Kaitai's `?:` as arithmetic in a value

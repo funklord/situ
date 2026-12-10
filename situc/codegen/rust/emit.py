@@ -6767,13 +6767,15 @@ class Emitter:
 			            held_at.scalar is not None and held_at.scalar.signed)
 
 		rendered = expand_calls(
-			over_fields([*by_path, *consts, *(extra or {})], source, read),
+			over_fields([*by_path, *consts, *(extra or {})],
+			            _mark_comparisons(source) if cast == "i64" else source,
+			            read),
 			rust_spelling)
 		# A size is a number throughout, and a comparison in one is 0 or 1,
 		# as it is in C, C++, Python and a `let` here -- but Rust's `>` is a
 		# `bool`, and `u8 d[(a > 3) * b]` did not compile (26.1367).
-		return (_comparisons_as_numbers(rendered, cast) if cast == "i64"
-		        else rendered)
+		return rendered.replace(_AS_NUMBER, "(").replace(
+			_AS_NUMBER_END, f") as {cast}")
 
 	def _element_condition(self, element: ResolvedStruct,
 			placement: Placement, limit: str,
@@ -14017,42 +14019,58 @@ class Emitter:
 		return out
 
 
-#: A comparison operator at the top of a group, and not a shift.
+#: A comparison, and a logical joint, as situ source spells them: a shift is
+#: neither, having no space inside it.
 _COMPARISON = re.compile(r" (?:==|!=|<=|>=|<|>) ")
+_LOGICAL    = re.compile(r" (?:&&|\|\|) ")
+#: Where a comparison read as a number opens and closes, until the names
+#: around it are Rust's. No schema holds either character.
+_AS_NUMBER, _AS_NUMBER_END = "\x01", "\x02"
 
 
-def _comparisons_as_numbers(text: str, cast: str) -> str:
-	"""Each parenthesised group whose top operator is a comparison, as the
-	number it is in situ: `((a > 3) as i64)`. Asked of `cast = "i64"`, the
-	one a size passes, bounded or read for `required`. A size reaches here with
-	every operator parenthesised (`expr_to_source(explicit=True)`), so
-	the group is the comparison and nothing beside it; the whole text is
-	one where it is a comparison itself (26.1367)."""
-	def top_level(inner: str) -> bool:
-		depth = 0
-		flat = []
-		for char in inner:
-			if char in "([":
-				depth += 1
-			elif char in ")]":
-				depth -= 1
-			flat.append(char if depth == 0 else "_")
-		return bool(_COMPARISON.search("".join(flat)))
+def _mark_comparisons(source: str, boolean: bool = False) -> str:
+	"""Each comparison a size reads as a number, marked in SITU's source.
 
-	out: list[str] = []
-	stack: list[int] = []
-	for char in text:
-		out.append(char)
-		if char == "(":
-			stack.append(len(out) - 1)
-		elif char == ")" and stack:
-			start = stack.pop()
-			inner = "".join(out[start + 1:-1])
-			if top_level(inner):
-				out[start:] = list(f"(({inner}) as {cast})")
-	whole = "".join(out)
-	# No outer pair: the caller wraps it, and two would be `unused_parens`.
-	return f"({whole}) as {cast}" if top_level(whole) else whole
+	In the source rather than in the Rust it becomes: there a group is a
+	situ expression and nothing else, where the rendered text holds an
+	`if x == 1 { .. }` among a call's arguments, and casting what looked
+	like a comparison broke gzip (26.1367). An operand of `&&` or `||` stays
+	the `bool` those take; what they join is a number like any other."""
+	pieces: list[str] = [""]
+	groups: list[str] = []		# what each `\x00` in a piece stands for
+	depth, start = 0, 0
+	for at, char in enumerate(source):
+		if char in "([":
+			if depth == 0:
+				start = at
+			depth += 1
+		elif char in ")]":
+			depth -= 1
+			if depth == 0:
+				pieces[-1] += "\x00"
+				groups.append(source[start:at + 1])
+		elif depth == 0:
+			if char == ",":
+				pieces.append("")
+			else:
+				pieces[-1] += char
+	held = iter(groups)
+	out  = []
+	for piece in pieces:
+		logical = _LOGICAL.search(piece) is not None
+		text    = ""
+		for char in piece:
+			if char != "\x00":
+				text += char
+				continue
+			group = next(held)
+			text += (group[0] + _mark_comparisons(group[1:-1], logical)
+			         + group[-1])
+		if not boolean and (logical or _COMPARISON.search(piece)):
+			lead = text[:len(text) - len(text.lstrip())]
+			text = f"{lead}{_AS_NUMBER}{text.strip()}{_AS_NUMBER_END}"
+		out.append(text)
+	return ",".join(out)
 
 
 def _storage_width(bits: int) -> int:

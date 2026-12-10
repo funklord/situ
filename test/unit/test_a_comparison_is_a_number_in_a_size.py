@@ -41,9 +41,28 @@ MESSAGES = (bytes([5, 2, 9, 9, 2, 7, 1, 1, 1, 1]), bytes([2, 3, 1, 4, 4, 0, 1]),
             bytes([1, 9, 0, 5]), bytes([4, 1, 8, 2, 6]))
 
 
+#: Joined comparisons, one compared again, and one among `max`'s arguments;
+#: then gzip, whose offsets hold an `if x == 1 { .. }` among a call's
+#: arguments once they are Rust -- casting the rendered text broke it.
+JOINED = """target buffer;
+endian little;
+struct s {
+	u8 a;
+	u8 b;
+	u8 d[((a > 3) && (b < 9)) * 2];
+	u8 e[((a > 3) == 1) + max(a > 3, 0)];
+	u8 last;
+}
+"""
+GZIP = (ROOT / "example" / "gzip" / "gzip.situ").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("schema", (SCHEMA, JOINED, GZIP),
+                         ids=("sizes", "joined", "gzip"))
 @pytest.mark.skipif(shutil.which("rustc") is None, reason="no rustc")
-def test_it_compiles_under_deny_warnings(tmp_path: Path) -> None:
-	(tmp_path / "unit.situ").write_text(SCHEMA, encoding="ascii")
+def test_it_compiles_under_deny_warnings(
+		tmp_path: Path, schema: str) -> None:
+	(tmp_path / "unit.situ").write_text(schema, encoding="utf-8")
 	built = subprocess.run(
 		[sys.executable, "-m", "situc", "build", str(tmp_path / "unit.situ"),
 		 "--target", "rust", "--out", str(tmp_path)],
@@ -63,8 +82,13 @@ def test_it_compiles_under_deny_warnings(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
 def test_four_backends_agree(tmp_path: Path) -> None:
+	for text in (SCHEMA, JOINED):
+		_agree(tmp_path, text)
+
+
+def _agree(tmp_path: Path, text: str) -> None:
 	schema = tmp_path / "sizes.situ"
-	schema.write_text(SCHEMA, encoding="ascii")
+	schema.write_text(text, encoding="ascii")
 	command = fourway.build(tmp_path, schema)
 	for raw in MESSAGES:
 		said = {name: fourway.answers(argv, raw, tmp_path)
