@@ -10241,6 +10241,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1400 Four checks that asked for what is not so
+
+Each was written by `gen-checks` for a correct accessor, and failed or did not
+compile. The last element of a run of floats was compared with its bits, the
+getter having returned a float since 26.1350; and `situ_check_eq` takes
+integers, under which most floats are nought and would have agreed. What
+follows `u8 d[] until "\0"` was put three bytes on in a buffer of zeroes, which
+ends the run at once. What follows `reserved u8[align_up(n, 4) - n]` was put
+where no padding would leave it. And a member of a struct nothing can measure
+was asked for a view C does not emit.
+
+Found by building and running the checks of 96 shapes in four languages: the
+sweeps before had only generated them.
+
 ### 26.1399 A struct's minimum stops at its own version
 
 `[since]` members are absent from an older message, so a struct's minimum

@@ -4,6 +4,11 @@
 wrote at the offset `kind` has in `e`, which is no place in `p`, over a buffer
 whose `n` is none. It failed, in all four languages, against a validator with
 nothing wrong in it, and so did one over `e x[2]`. `e` has the check.
+
+Four more asked for what is not so (26.1400): the last of a run of floats, compared with
+its bits; what follows a run ended by a zero byte, in a buffer of zeroes; what
+follows padding, as though there were none; and a view of a struct nothing can
+measure, which is not emitted, so the checks did not compile (C).
 """
 from __future__ import annotations
 
@@ -17,10 +22,16 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 SCHEMA = """target buffer;
+endian little;
 struct e { u8 a; u8 kind [must_eq = 2]; }
 struct counted { u8 n; e x[n]; }
 struct summed  { u8 n; e x[n * 2]; }
 struct written { u8 n; e x[2]; }
+struct floats  { u8 n; f32 a[n]; f64 b[2]; }
+struct ended   { u8 t; u8 d[] until "\0"; u8 z[remaining]; }
+struct padded  { u8 n; u8 d[n]; reserved u8[align_up(n, 4) - n]; u8 t; u8 z[remaining]; }
+struct open    { u8 k; variant v switch (k) { case 1: u32 a; default: opaque; } }
+struct holds   { u8 c; u8 pre[c]; open held; }
 """
 
 SUFFIX = {"c": "c", "cpp": "cpp", "rust": "rs", "python": "py"}
@@ -45,6 +56,13 @@ def test_which_runs_are_checked(target: str, tmp_path: Path) -> None:
 		assert any(f"{struct}_x_kind" in line or
 		           (struct == "e" and "e_kind" in line)
 		           for line in named) is checked, (struct, named)
+
+
+def test_a_float_is_compared_as_one(tmp_path: Path) -> None:
+	"""`situ_check_eq` takes integers, and 0x81234567 is a float of none."""
+	_situc(tmp_path, "gen-checks")
+	text = (tmp_path / "unit_checks.c").read_text(encoding="utf-8")
+	assert "situ_check_true(situ_floats_a_get(view, 1u) == -0x1.468ace" in text
 
 
 @pytest.mark.skipif(shutil.which("cc") is None, reason="no C compiler")

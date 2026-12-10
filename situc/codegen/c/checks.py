@@ -24,6 +24,8 @@ knowing anything about how the accessor is written.
 
 from __future__ import annotations
 
+import struct as _struct
+
 from situc.codegen import (class_run, INSTANCE_CEILING, PROBE_BYTES, argued_sides,
 	enum_round_trip_member,
 	arguments, buffer_size, digit_pattern, passes_unknown, placed_bytes,
@@ -46,6 +48,7 @@ from situc.names import render_delimiter
 from situc.propagate import Resolved
 from situc.relation import Refused, conversation_key, key_layout
 from situc.resolve import ResolvedSchema, ResolvedStruct
+from situc.types import ScalarKind, ScalarType
 from situc.traverse import (Obligation, covered_run, data_sized,
 	declared_value_bounds,
 	enclosing_arm, selected_arm, has_computable_extent, indexed_elements,
@@ -739,6 +742,10 @@ def _instance_checks(suite: Suite, resolved: ResolvedSchema,
 
 	asserted = 0
 	for placement, offset in offsets:
+		nested = resolved.structs.get(placement.type_name or "")
+		if nested is not None and not nested.layout.is_fixed_size \
+				and not has_computable_extent(resolved.structs, nested):
+			continue		# no view of it is emitted to ask (26.1400)
 		lines = _instance_assertions(struct, placement, prefix, offset, chosen)
 		if lines:
 			body.extend(["", *lines])
@@ -1705,7 +1712,9 @@ def _element_encoding_check(suite: Suite, struct: ResolvedStruct, entry: Resolve
 
 	local  = c_name(placement.path[len(struct.name) + 1:])
 	getter = f"{ident(prefix, struct.name, local, 'get')}(view, {index}u)"
-	if scalar.signed:
+	if scalar.kind is ScalarKind.FLOAT:
+		want, got = _float_literal(raw, scalar.bits), getter
+	elif scalar.signed:
 		want, got = (f"(int64_t){_c_signed(_signed_value(raw, scalar.bits))}",
 		             f"(int64_t){getter}")
 	else:
@@ -1715,7 +1724,7 @@ def _element_encoding_check(suite: Suite, struct: ResolvedStruct, entry: Resolve
 	body.append(f"\t/* element {index} of {count} sits {index} strides"
 	            f" ({index * stride} bytes) past the first. */")
 	body.extend(f"\tbuf[{byte}u] = {placed[byte]:#04x}u;" for byte in sorted(placed))
-	body.extend(["", f"\tsitu_check_eq({got}, {want});"])
+	body.extend(["", f"\t{_same(scalar, got, want)}"])
 
 	suite.add(
 		f"check_{c_name(placement.path)}_element_lands_on_its_stride",
@@ -1724,6 +1733,22 @@ def _element_encoding_check(suite: Suite, struct: ResolvedStruct, entry: Resolve
 		 " *",
 		 " * A stride that drifted leaves element zero right and every other",
 		 " * element quietly wrong, so only a later one can tell. */"])
+
+
+def _float_literal(raw: int, bits: int) -> str:
+	"""The number these bits are, exactly, as C spells one."""
+	code  = {16: ">e", 32: ">f", 64: ">d"}[bits]
+	value = float(_struct.unpack(code, raw.to_bytes(bits // BITS_PER_BYTE,
+	                                                "big"))[0])
+	return value.hex() + ("" if bits == 64 else "f")
+
+
+def _same(scalar: ScalarType, got: str, want: str) -> str:
+	"""The assertion that a value came back. `situ_check_eq` compares what
+	both sides are as integers, which is nought for most floats."""
+	return (f"situ_check_true({got} == {want});"
+	        if scalar.kind is ScalarKind.FLOAT
+	        else f"situ_check_eq({got}, {want});")
 
 
 def _run_element_check(suite: Suite, struct: ResolvedStruct, entry: Resolved,
@@ -1784,7 +1809,9 @@ def _run_element_check(suite: Suite, struct: ResolvedStruct, entry: Resolved,
 
 	local  = c_name(placement.path[len(struct.name) + 1:])
 	getter = f"{ident(prefix, struct.name, local, 'get')}(view, {index}u)"
-	if scalar.signed:
+	if scalar.kind is ScalarKind.FLOAT:
+		want, got = _float_literal(raw, scalar.bits), getter
+	elif scalar.signed:
 		want, got = (f"(int64_t){_c_signed(_signed_value(raw, scalar.bits))}",
 		             f"(int64_t){getter}")
 	else:
@@ -1803,7 +1830,7 @@ def _run_element_check(suite: Suite, struct: ResolvedStruct, entry: Resolved,
 		"",
 		f"\tsitu_check_eq((uint64_t){ident(prefix, struct.name, local, 'count')}"
 		f"(view), (uint64_t){index + 1}u);",
-		f"\tsitu_check_eq({got}, {want});",
+		f"\t{_same(scalar, got, want)}",
 	])
 
 	suite.add(

@@ -60,6 +60,16 @@ def element_bytes(resolved: ResolvedSchema, placement: Placement) -> int | None:
 INSTANCE_CONTENT = 3
 
 
+def content_bytes(placement: Placement) -> int:
+	"""How much content a delimited member of the instance holds.
+
+	None where a delimiter starts with a zero byte, the fill being zeroes:
+	`u8 d[] until "\\0"` ends at its own first byte there, and the check put
+	what follows three bytes on (26.1400)."""
+	return 0 if any(bytes(one)[:1] == b"\0" for one in placement.delimiters) \
+		else INSTANCE_CONTENT
+
+
 def member_bytes(resolved: ResolvedSchema, placement: Placement,
 		chosen: dict[str, int]) -> int | None:
 	"""The size this member takes in the synthesised instance.
@@ -89,7 +99,7 @@ def member_bytes(resolved: ResolvedSchema, placement: Placement,
 		# case, and the check then asserts an offset the accessor -- scanning
 		# a buffer with no delimiter anywhere in it -- has no reason to agree
 		# with.
-		return INSTANCE_CONTENT + len(placement.delimiter)
+		return content_bytes(placement) + len(placement.delimiter)
 
 	if placement.sized_by == "remaining":
 		# A tail of RECORDS holds whole ones, and a record longer than the
@@ -115,6 +125,10 @@ def member_bytes(resolved: ResolvedSchema, placement: Placement,
 	if placement.array_count is not None:
 		each = element_bytes(resolved, placement)
 		return None if each is None else each * placement.array_count
+	if placement.kind == "reserved" and placement.size_expr is not None:
+		# Padding to a boundary is what the count ahead of it makes it, and
+		# `size_bits` is the least it can be (26.1400).
+		return None
 	if placement.size_bits is None or placement.size_bits % BITS_PER_BYTE:
 		return None
 	return placement.size_bits // BITS_PER_BYTE
@@ -209,7 +223,7 @@ def plan(resolved: ResolvedSchema, struct: ResolvedStruct) -> Plan | str:
 		# A byte array's delimiter ends its content; a run's terminator
 		# stands where an element would start.
 		where = offset if placement.type_name in resolved.structs \
-			else offset + INSTANCE_CONTENT
+			else offset + content_bytes(placement)
 		delimiters.append((where, bytes(placement.delimiter)))
 	return Plan(drivers, chosen, offsets, unpinned, at, delimiters)
 
