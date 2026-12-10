@@ -9,7 +9,7 @@ short frames the sweep found, in an evening (26.1374, 26.1376):
 - a struct placed by `at` with a run cut short, whole to C and the walkers
   and refused by the other three;
 - a trailing run of records the frame cuts, refused by the four and accepted
-  by both walkers, and by Python's one-pass check.
+  by both walkers, and by Python's one-pass check; a run of varints, by C's.
 
 One schema holds them all, because the build is what costs.
 """
@@ -42,6 +42,7 @@ endian little;
 struct none { }
 struct pair { u8 x; u8 y; }
 struct vary { u8 m; u8 e[m]; }
+varint_type number { encoding = leb128; max_bits = 32; }
 """
 
 ENDINGS = {
@@ -52,6 +53,7 @@ ENDINGS = {
 	           " case 2: pair p; default: none n; } }",
 	"scanned": "{ u8 t; u8 d[] until \"\\0\"; u8 z[remaining]; }",
 	"counted": "{ u8 n; vary p[n]; u8 t; }",
+	"numbers": "{ u8 n; number m[remaining]; }",
 }
 
 PARENTS = {

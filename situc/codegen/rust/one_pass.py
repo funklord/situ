@@ -311,6 +311,11 @@ class OnePass:
 			             "\t\t\treturn false;", "\t\t}"])
 		body.extend(f"\t\tmarks[{index}] = self.bytes.len();"
 		            for index in range(len(reads)))
+		# Ending in its frame, it spans the view and not what its last run
+		# reached: narrowed to that, what the frame cut was outside the
+		# struct, and a parent's fast check accepted it (26.1376).
+		if traverse.ends_in_the_frame(self.structs, struct, always=True):
+			walked.append("\t\tat = self.bytes.len();")
 		body.extend([
 			*walked,
 			"\t\t*span = at;",

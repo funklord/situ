@@ -10268,7 +10268,7 @@ fourteen bytes, the four backends, the walkers and AddressSanitizer:
   struct's length, so `validate` meets the cut record (26.907). Both
   walkers narrowed to what the run reached and accepted it, though the
   image has carried the flag for it since then, and so did Python's
-  one-pass check.
+  one-pass check. C's did for a run of varints and a TLV region.
 
 The sweep is kept as a test over six of the endings and all of the parents
 but a fixed offset, in one schema.
@@ -14825,7 +14825,8 @@ of the top-level boxes. Adding it found five faults:
   Python declined its count. An element that only sometimes takes the
   rest is the last when it does, and the run ends with it as a run ends
   at its frame; the predicate asks now whether every instance does, the
-  shape that makes a run of one (26.907), and that one is still declined.
+  shape that makes a run of one (26.907). That one was declined by the
+  three and walked by C until 26.1376, which walks it in all four.
 - **Python's `[remaining]` length went negative.** A view shorter than the
   bytes before the run read `self._len - start` below zero, so a four-byte
   buffer held one eight-byte box in Python alone. Held at zero, as C's

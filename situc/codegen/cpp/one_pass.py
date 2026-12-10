@@ -361,6 +361,11 @@ class OnePass:
 			             "\t\treturn ::situ::rt::err::bounds;", "\t}"])
 		head.extend(f"\tmarks[{index}] = raw_.limit;"
 		            for index in range(len(reads)))
+		# Ending in its frame, it spans the view and not what its last run
+		# reached: narrowed to that, what the frame cut was outside the
+		# struct, and a parent's fast check accepted it (26.1376).
+		if traverse.ends_in_the_frame(self.structs, struct, always=True):
+			walked.append("\tat = raw_.limit;")
 		handed = ", ".join(["which_", *known])
 		body = [*head, *walked,
 		        "\t*span = at;",
