@@ -60,7 +60,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	let_split,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
-	behind_a_length, read_through_its_struct,
+	behind_a_length, plain_steps, read_through_its_struct,
 	bytes_of_a_read,
 	is_behind_a_length,
 	Check,
@@ -1244,7 +1244,8 @@ class Emitter:
 			inside = (placement.sealed_by is not None
 			          or (placement.codec is not None
 			              and "." in placement.path[len(struct.name) + 1:]))
-			if not inside:
+			if not inside or traverse.out_of_the_parents_reach(
+					struct, self.resolved.structs, placement):
 				continue
 			if placement.type_name not in self.structs:
 				continue
@@ -5063,7 +5064,9 @@ class Emitter:
 			# property nothing defined. Every text driver in `example/` is
 			# either delimited or nested, which are the two forms that had it.
 			scalar = placement.scalar
-			if scalar is None or placement.array_count is None:
+			if scalar is None or placement.array_count is None \
+					or traverse.out_of_the_parents_reach(
+						struct, self.resolved.structs, placement):
 				continue
 
 			name  = py_name(local_name(struct, placement))
@@ -7030,10 +7033,21 @@ class Emitter:
 				if start is None:
 					raise UnknownName(local)
 				child = py_name(through.type_name or "")
-				inner = py_name(local.split(".")[1])
-				gated = (f"({child}(self._msg, self._at + ({start}),"
-				         f" self._len - ({start})).{inner}_value"
-				         f" if self._len >= ({start}) else 0)")
+				rest  = local.split(".", 1)[1]
+				one   = (f"{child}(self._msg, self._at + ({start}),"
+				         f" self._len - ({start}))")
+				if "." not in rest and (placement.varint is not None
+				                        or placement.radix is not None):
+					value = f"{one}.{py_name(rest)}_value"
+				else:
+					# As that struct reads it, over its own view (26.1393).
+					inner = self._over_fields(
+						self.resolved.structs[through.type_name or ""],
+						rest, "one")
+					value = f"(lambda one: {inner})({one})"
+				least = traverse.least_bytes(self.resolved.structs, through)
+				gated = (f"({value} if self._len - ({start}) >= {least}"
+				         " else 0)")
 				return leaf(gated if held == "self"
 				            else re.sub(r"\bself\.", f"{held}.", gated))
 			# Its offset counts from a struct the message places, so the
@@ -9276,6 +9290,9 @@ class Emitter:
 				if held.path == placement.path:
 					return f"self._walked()[{index}]"
 
+		if traverse.out_of_the_parents_reach(
+				struct, self.resolved.structs, placement):
+			return None		# its own struct places it (26.1393)
 		chain = self._chain_expression(struct, placement)
 		if chain is None or not placement.skip:
 			return chain
@@ -9351,6 +9368,29 @@ class Emitter:
 	def _fits(self, struct: ResolvedStruct, placement: Placement,
 			bytes_: int) -> str | None:
 		"""Whether a fixed-size member at a *dynamic* offset is in the view."""
+		if traverse.out_of_the_parents_reach(
+				struct, self.resolved.structs, placement) \
+				and plain_steps(struct, placement):
+			# Asked of the struct that places it, over its own bytes
+			# (26.1393).
+			first, rest = local_name(struct, placement).split(".", 1)
+			outer = self.resolved.find(f"{struct.name}.{first}")
+			assert outer is not None
+			start = self._offset_expression(struct, outer.placement)
+			inner = self.resolved.structs[outer.placement.type_name or ""]
+			below = self.resolved.find(f"{inner.name}.{rest}")
+			if start is None or below is None:
+				return None
+			fits = self._fits(inner, below.placement, bytes_) or (
+				f"self._len >= {below.placement.offset_bytes} + {bytes_}")
+			least = traverse.least_bytes(self.resolved.structs,
+			                             outer.placement)
+			if least:
+				fits = f"self._len >= {least} and {fits}"
+			fits = re.sub(r"\bself\.", "one.", fits)
+			return (f"(lambda one: {fits})"
+			        f"({py_name(inner.name)}(self._msg, self._at + ({start}),"
+			        f" max(0, self._len - ({start}))))")
 		if placement.offset_bits is not None:
 			return None
 		start = self._offset_expression(struct, placement)

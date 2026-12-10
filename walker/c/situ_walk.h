@@ -68,6 +68,10 @@ typedef enum {
 /* An arm row's `selects` where the frame's length decides the arm: `switch
  * (remaining)` (26.1125). */
 #define SITU_WALK_REMAINING 0xfffffffeu
+/* And where no placement of the struct names the field that does, a nested
+ * struct placing it: a program's offset in the code, under this bit
+ * (26.1393). */
+#define SITU_WALK_PROGRAM 0x80000000u
 
 typedef struct {
 	const uint8_t *image;
@@ -888,7 +892,13 @@ typedef enum {
 	/* A rule over a run's elements (26.1170): `index` is its row in the
 	 * run-rules section, the answer its value -- 1 or 0 for `any`, `all`
 	 * and `unique`, how many for `count`. `base` is unused. */
-	SITU_WALK_ASK_RULE = 10
+	SITU_WALK_ASK_RULE = 10,
+	/* Where a member sits, and a field's value, in the struct `base` bytes
+	 * into this frame (26.1393): `base` may be zero and still be another
+	 * struct's, which the two above take to mean this one. The offset is
+	 * from this frame's start. */
+	SITU_WALK_ASK_OFFSET_IN = 11,
+	SITU_WALK_ASK_VALUE_IN  = 12
 } situ_walk_ask;
 
 typedef situ_walk_err (*situ_walk_load)(void *ctx, situ_walk_ask what,

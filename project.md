@@ -10249,11 +10249,57 @@ in a nested struct did the same. Each of the three had one load for a
 getter, which decodes, and another for a count, which did not. A digit under
 ten reads the same either way, so messages of small numbers could not tell.
 
+### 26.1395 A nested struct's minimum is held before it is read
+
+`h.n`, a varint of a nested `h`, has been read through `h`'s own `_value`
+over the rest of the frame since 26.920, and nothing asked whether the rest
+held `h` at all. In generated C and C++ three bytes read a fourth: `struct m
+{ u8 c; u8 pre[c]; h held; u8 x[held.t]; }` with a `c` larger than the frame.
+Every such read holds the minimum first now, in the four backends and both
+walkers, and answers zero below it as a length outside the frame always has.
+flac, hpack, matroska, wasm and x509 had the read.
+
 ### 26.1394 Python frames a switch over its header's field
 
 `header h; variant body switch (h.kind)` made `required` raise NameError: the
 read of a nested field at a fixed place named `self` whatever view the caller
 asked for, and `required` is static. Rust was told the same in 26.1131.
+
+### 26.1393 A nested member is read through the struct that places it
+
+`header { u8 n; u8 name[n]; u16 size; } message { header h; u8 body[h.size];
+}`, as ordinary a shape as there is, and C's header did not compile, since
+v1.0: `size` has no place the parent can write down. Nor did anything else
+say so. Rust's read of a text number there called itself, C++ read past the
+parent's last member, Python raised. The same held wherever the field drives
+a `switch` or places a member `at` it, and two levels down.
+
+26.920 had the answer for a varint and one level: read it by `h`'s own
+accessor, over a view from where `h` starts. `read_through_its_struct` says so
+now of any member the parent has no place for, at any depth, each further
+step by the accessor of the view in hand. A backend's offset expression
+answers None for such a member where it had summed the whole parent, and a
+member placed `at` one asks `h` whether the frame reaches it: ZIP's
+directory, placed by its end record, gained that check in all four.
+
+C's setter for a length that moves later members stays the parent's, since it
+bumps the generation. Behind variable bytes it stored at the parent's start,
+over another field, and goes through `h`'s view now.
+
+The image names such a field by a program: `OFFSET_IN` and `FIELD_FROM` take
+a base from the stack, so any number of structs the message places can stand
+on the way, and an arm row's `selects` with its high bit set is a program's
+offset and no placement. Neither touches an image that did not need it, so the
+format version stands. A walker older than this refuses one.
+
+Open, both over a frame cut inside `h`, which `validate` refuses: a member
+`at` a varint of `h` is served from offset zero where the varint is not all
+there, and the six differ on whether one two levels down is there at all.
+
+Found by asking what a parent says of a nested struct behind variable bytes,
+then by every kind of length driver in every place, over short frames in six
+readers with ASan. The corpus holds no header whose length field follows a
+variable member.
 
 ### 26.1392 A sealed region is opened from the struct that declares it
 

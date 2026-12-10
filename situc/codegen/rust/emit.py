@@ -59,7 +59,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	let_split,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
-	behind_a_length, read_through_its_struct,
+	behind_a_length, plain_steps, read_through_its_struct,
 	bytes_of_a_read,
 	is_behind_a_length,
 	Check,
@@ -5650,7 +5650,8 @@ class Emitter:
 			inside = (placement.sealed_by is not None
 			          or (placement.codec is not None
 			              and "." in placement.path[len(struct.name) + 1:]))
-			if not inside:
+			if not inside or traverse.out_of_the_parents_reach(
+					struct, self.resolved.structs, placement):
 				continue
 			if placement.type_name not in self.structs:
 				continue
@@ -6424,7 +6425,10 @@ class Emitter:
 			assert start is not None, variant.path
 			extra = {**(extra or {}), "remaining":
 			         f"situ_rt::remaining(self.bytes.len(), {start})"}
-		return self._rule_text(struct, source, extra)
+		text = self._rule_text(struct, source, extra)
+		# A struct literal ends an `if`'s condition at its brace.
+		return re.sub(r"(\w+ \{ bytes: .*?unwrap_or\(&\[\]\) \})(?=\.)",
+		              r"(\1)", text)
 
 	def _rule_methods(self, struct: ResolvedStruct) -> list[str]:
 		"""One method per rule over a run's elements in this struct's
@@ -6692,9 +6696,23 @@ class Emitter:
 				if start is None:
 					raise UnknownName(name)
 				child = _pascal(through.type_name or "")
-				inner = _ident(name.split(".")[1])
+				rest  = name.split(".", 1)[1]
+				least = traverse.least_bytes(self.resolved.structs, through)
 				one   = (f"{child} {{ bytes: self.bytes.get({start}..)"
-				         f".unwrap_or(&[]) }}.{inner}_value()")
+				         + (f".filter(|held| held.len() >= {least})"
+				            if least else "")
+				         + ".unwrap_or(&[]) }")
+				if "." not in rest and (held_at.varint is not None
+				                        or held_at.radix is not None):
+					one += f".{_ident(rest)}_value()"
+				else:
+					# As that struct reads it, over its own view (26.1393).
+					value = self._over_fields(
+						self.resolved.structs[through.type_name or ""],
+						rest, "one", cast, bounded)
+					if held != "self":
+						one = re.sub(r"\bself\.", f"{held}.", one)
+					return f"{{ let one = {one}; {value} }}"
 				return leaf(one if held == "self"
 				            else re.sub(r"\bself\.", f"{held}.", one),
 				            held_at.varint_signed or (
@@ -9093,6 +9111,9 @@ class Emitter:
 				if held.path == placement.path:
 					return f"self._walked({index})"
 
+		if traverse.out_of_the_parents_reach(
+				struct, self.resolved.structs, placement):
+			return None		# its own struct places it (26.1393)
 		chain = self._chain_expression(struct, placement)
 		if chain is None or not placement.skip:
 			return chain
@@ -9179,6 +9200,27 @@ class Emitter:
 		None where the question does not arise: a statically placed member is
 		inside the frame by the check that made the view (20.2).
 		"""
+		if traverse.out_of_the_parents_reach(
+				struct, self.resolved.structs, placement) \
+				and plain_steps(struct, placement):
+			# Asked of the struct that places it, over its own bytes
+			# (26.1393).
+			first, rest = local_name(struct, placement).split(".", 1)
+			outer = self.resolved.find(f"{struct.name}.{first}")
+			assert outer is not None
+			start = self._offset_expression(struct, outer.placement)
+			inner = self.resolved.structs[outer.placement.type_name or ""]
+			below = self.resolved.find(f"{inner.name}.{rest}")
+			if start is None or below is None:
+				return None
+			fits = self._fits(inner, below.placement, bytes_) or (
+				f"self.bytes.len() >= {below.placement.offset_bytes} + {bytes_}")
+			least = traverse.least_bytes(self.resolved.structs,
+			                             outer.placement)
+			floor = f"one.bytes.len() >= {least} && " if least else ""
+			return (f"{{ let one = {_pascal(inner.name)} {{ bytes:"
+			        f" self.bytes.get({start}..).unwrap_or(&[]) }}; {floor}"
+			        + re.sub(r"\bself\.", "one.", fits) + " }")
 		if placement.offset_bits is not None:
 			return None
 		start = self._offset_expression(struct, placement)

@@ -63,7 +63,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	let_split,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
-	behind_a_length, read_through_its_struct,
+	behind_a_length, plain_steps, read_through_its_struct,
 	bytes_of_a_read,
 	is_behind_a_length,
 	Check,
@@ -358,6 +358,7 @@ class Emitter:
 		#: Per struct, the members whose write moves a later one (12.3).
 		#: One rule for four backends, asked of the decision layer.
 		self._invalidating = invalidating_members(resolved.structs)
+		self._from_outside: dict[str, set[str]] | None = None
 		#: Accessor paths this emitter actually wrote, recorded as it writes
 		#: them. `validate` consults it rather than re-deriving whether an
 		#: accessor exists: three backends each grew their own answer to that
@@ -2173,6 +2174,9 @@ class Emitter:
 				if held.path == placement.path:
 					return f"walked_({index}u)"
 
+		if traverse.out_of_the_parents_reach(
+				struct, self.resolved.structs, placement):
+			return None		# its own struct places it (26.1393)
 		chain = self._chain_expression(struct, placement)
 		if chain is None or not placement.skip:
 			return chain
@@ -5030,16 +5034,37 @@ class Emitter:
 				if start is None:
 					raise UnknownName(name)
 				child = class_name(self.resolved.structs[through.type_name or ""])
-				inner = bare_name(name.split(".")[1])
 				signed = held.varint_signed or (held.scalar is not None
 				                                and held.scalar.signed)
 				kind  = "std::int64_t" if signed else "std::uint64_t"
+				# Below the first level, by the accessor of the view in
+				# hand (26.1393).
+				steps = name.split(".")[1:]
+				owner = self.resolved.structs[through.type_name or ""]
+				found = f"::{self.namespace}::{child}(one)"
+				below = ""
+				for depth, step in enumerate(steps[:-1]):
+					nested = self.resolved.find(f"{owner.name}.{step}")
+					assert nested is not None
+					owner = self.resolved.structs[
+						nested.placement.type_name or ""]
+					below += (f" ::{self.namespace}::{class_name(owner)}"
+					          f" in{depth}; if ({found}.{bare_name(step)}"
+					          f"(in{depth}) != ::situ::rt::err::ok)"
+					          " { return 0; }")
+					found = f"in{depth}"
+				inner = bare_name(steps[-1])
+				value = (f"{found}.{inner}_value()"
+				         if held.varint is not None or held.radix is not None
+				         else f"static_cast<{kind}>({found}.{inner}())")
+				least = traverse.least_bytes(self.resolved.structs, through)
+				floor = (f"situ_remaining_u32(raw_.limit, ({start})) < {least}u"
+				         " || " if least else "")
 				return leaf(f"[&]() noexcept -> {kind} {{ situ_view_t one;"
-				            f" if (situ_view_sub(::situ::rt::view::raw(), ({start}),"
+				            f" if ({floor}situ_view_sub(::situ::rt::view::raw(), ({start}),"
 				            f" situ_remaining_u32(raw_.limit, ({start})), &one)"
-				            f" != SITU_OK) {{ return 0; }}"
-				            f" return ::{self.namespace}::{child}(one)"
-				            f".{inner}_value(); }}()", signed)
+				            f" != SITU_OK) {{ return 0; }}{below}"
+				            f" return {value}; }}()", signed)
 			if "." in name:
 				# Its offset counts from a struct the message places, so the
 				# read starts there, and answers zero where the frame stops
@@ -5191,6 +5216,35 @@ class Emitter:
 		member placed after a variable-length region is not, and
 		`example/packet` put its tag 65 kilobytes past a 62-byte one.
 		"""
+		if traverse.out_of_the_parents_reach(
+				struct, self.resolved.structs, placement) \
+				and plain_steps(struct, placement):
+			# Asked of the struct that places it (26.1393).
+			first, *steps = local_name(struct, placement).split(".")
+			outer = self.resolved.find(f"{struct.name}.{first}")
+			assert outer is not None
+			start = self._offset_expression(struct, outer.placement)
+			if start is None:
+				return None
+			least = traverse.least_bytes(self.resolved.structs,
+			                             outer.placement)
+			owner = self.resolved.structs[outer.placement.type_name or ""]
+			room  = f"situ_remaining_u32(raw_.limit, ({start}))"
+			below = (" situ_view_t one; if ("
+			         + (f"{room} < {least}u || " if least else "")
+			         + f"situ_view_sub(::situ::rt::view::raw(), ({start}),"
+			         f" {room}, &one) != SITU_OK) {{ return false; }}")
+			found = f"::{self.namespace}::{class_name(owner)}(one)."
+			for depth, step in enumerate(steps[:-1]):
+				nested = self.resolved.find(f"{owner.name}.{step}")
+				assert nested is not None
+				owner  = self.resolved.structs[nested.placement.type_name or ""]
+				below += (f" ::{self.namespace}::{class_name(owner)} in{depth};"
+				          f" if ({found}{bare_name(step)}(in{depth})"
+				          " != ::situ::rt::err::ok) { return false; }")
+				found  = f"in{depth}."
+			return (f"[&]() noexcept -> bool {{{below}"
+			        f" return {found}{bare_name(steps[-1])}_in_frame(); }}()")
 		if placement.offset_bits is not None:
 			return None
 		start = self._offset_expression(struct, placement)
@@ -8352,7 +8406,8 @@ class Emitter:
 			inside = (placement.sealed_by is not None
 			          or (placement.codec is not None
 			              and "." in placement.path[len(struct.name) + 1:]))
-			if not inside:
+			if not inside or traverse.out_of_the_parents_reach(
+					struct, self.resolved.structs, placement):
 				continue
 			if not self._walked_here(placement):
 				continue
@@ -9116,7 +9171,33 @@ class Emitter:
 		body = self._member_body(struct, entry)
 		return (bounds + lead + body
 		        + self._measured_from(struct, entry.placement, body)
+		        + self._reached(struct, entry.placement)
 		        + self._secret_erase(struct, entry))
+
+	def _reached(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""Whether the frame holds this member, for another struct that
+		places one of its own by it (26.654, 26.1393)."""
+		if self._from_outside is None:
+			self._from_outside = traverse.placed_from_outside(
+				self.resolved.structs)
+		local = local_name(struct, placement)
+		if placement.scalar is None \
+				or local not in self._from_outside.get(struct.name, ()):
+			return []
+		width = max(1, (placement.scalar.bits + BITS_PER_BYTE - 1)
+		            // BITS_PER_BYTE)
+		fits  = self._fits(struct, placement, width) or (
+			"situ_in_bounds(::situ::rt::view::raw(),"
+			f" {placement.offset_bytes}u, {width}u)")
+		return ["",
+		        f"\t/* Whether the frame reaches {placement.path}, for a member",
+		        "\t * of another struct placed by it. */",
+		        f"\t[[nodiscard]] bool {bare_name(local)}_in_frame()"
+		        " const noexcept",
+		        "\t{",
+		        f"\t\treturn {fits};",
+		        "\t}"]
 
 	def _parameter(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:

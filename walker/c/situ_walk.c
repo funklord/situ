@@ -2048,6 +2048,21 @@ static situ_walk_err owner_of(const situ_walk_image *image, uint32_t index,
 	return SITU_WALK_MALFORMED;
 }
 
+/* Whether `len` bytes hold a struct's minimum. Short of it every backend
+ * refuses the view, so a field read out of the stump is no answer
+ * (`walk._owner_view`). */
+static int holds_minimum(const situ_walk_image *image, uint32_t shape,
+                         uint32_t len)
+{
+	if (image->struct_stride < 20u) {
+		return 1;
+	}
+	const uint32_t least = u32_at(image->structs
+	                              + shape * image->struct_stride + 16u);
+
+	return least == SITU_WALK_NONE || (uint64_t)len * 8u >= least;
+}
+
 static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
                               int32_t base, int64_t *out)
 {
@@ -2059,6 +2074,41 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		*out = ctx->image->root != NULL
 		       ? (int64_t)(ctx->message - ctx->image->root) : 0;
 		return SITU_WALK_OK;
+	}
+
+	/* A member of the struct `base` bytes into this frame, zero included:
+	 * asked of that struct over its own bytes, where its own walk finds one
+	 * the message places (26.1393). */
+	if (what == SITU_WALK_ASK_OFFSET_IN || what == SITU_WALK_ASK_VALUE_IN) {
+		situ_walk_placement held;
+		walk_ctx            inner = *ctx;
+		situ_walk_err       found = situ_walk_placement_at(ctx->image, index,
+		                                                   &held);
+		if (found != SITU_WALK_OK) {
+			return found;
+		}
+		if ((held.text_flags & SITU_WALK_PARAMETER) != 0u) {
+			return SITU_WALK_UNSUPPORTED;
+		}
+		if (base < 0 || (uint32_t)base > ctx->len) {
+			return SITU_WALK_BOUNDS;
+		}
+		found = owner_of(ctx->image, index, &inner.shape);
+		if (found != SITU_WALK_OK) {
+			return found;
+		}
+		inner.message += (uint32_t)base;
+		inner.len     -= (uint32_t)base;
+		if (!holds_minimum(ctx->image, inner.shape, inner.len)) {
+			return SITU_WALK_BOUNDS;
+		}
+		found = ctx_load(&inner, what == SITU_WALK_ASK_OFFSET_IN
+		                         ? SITU_WALK_ASK_OFFSET
+		                         : SITU_WALK_ASK_VALUE, index, 0, out);
+		if (found == SITU_WALK_OK && what == SITU_WALK_ASK_OFFSET_IN) {
+			*out += base;
+		}
+		return found;
 	}
 
 	/* A token test (26.1082): the member's span against the arm the code
@@ -2286,8 +2336,7 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		}
 		/* A nested struct's argument is its parent's to hand (0050), and
 		 * a read from outside has none to give. */
-		if ((held.flags & FLAG_OFFSET_KNOWN) == 0u
-		    || (held.text_flags & SITU_WALK_PARAMETER) != 0u) {
+		if ((held.text_flags & SITU_WALK_PARAMETER) != 0u) {
 			return SITU_WALK_UNSUPPORTED;
 		}
 		if (base < 0) {
@@ -2302,6 +2351,9 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		}
 		message += (uint32_t)base;
 		len     -= (uint32_t)base;
+		if (!holds_minimum(ctx->image, shape, len)) {
+			return SITU_WALK_BOUNDS;
+		}
 	}
 
 	uint64_t value = 0u;
@@ -4728,6 +4780,18 @@ static situ_walk_err read_deep(const situ_walk_image *image,
                                uint32_t shape, uint32_t index,
                                uint32_t depth, uint64_t *out)
 {
+	/* An arm row's `selects` where no placement names the field (26.1393). */
+	if ((index & SITU_WALK_PROGRAM) != 0u) {
+		walk_ctx            ctx   = {image, message, len, shape, depth};
+		int64_t             value = 0;
+		const situ_walk_err read  = situ_walk_eval(image,
+		                                           index & ~SITU_WALK_PROGRAM,
+		                                           ctx_load, &ctx,
+		                                           (int64_t)len, &value);
+		*out = (uint64_t)value;
+		return read;
+	}
+
 	situ_walk_placement held;
 	situ_walk_err err = situ_walk_placement_at(image, index, &held);
 	if (err != SITU_WALK_OK) {
@@ -9601,6 +9665,11 @@ situ_walk_err situ_walk_gated(const situ_walk_image *image, uint32_t gate,
  * u32 placement, i32 base -- the member's offset, asked now, joins the
  * base. */
 #define OP_FIELD_AT 0x1Cu
+/* A base, popped, to where a member of the struct there sits, and to the
+ * field there: a path with more than one struct the message places, or one
+ * into a struct at the frame's start (26.1393). + u32 member, placement. */
+#define OP_OFFSET_IN 0x1Eu
+#define OP_FIELD_FROM 0x1Fu
 
 /* Whether a run's size program states BYTES rather than a count of
  * elements. The bare `x[remaining]` is the only form that does, and it
@@ -9985,6 +10054,34 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			big[depth] = loaded_big(image, u32_at(arg + 4u), value);
 			stack[depth++] = value;
 			pc += 12u;
+			continue;
+		}
+
+		if (op == OP_OFFSET_IN || op == OP_FIELD_FROM) {
+			if (pc + 4u > image->code_len || depth == 0u) {
+				return SITU_WALK_MALFORMED;
+			}
+			if (load == NULL) {
+				return SITU_WALK_UNSUPPORTED;
+			}
+			const uint32_t index = u32_at(image->code + pc);
+			const int64_t  base  = stack[depth - 1u];
+			int64_t        value = 0;
+
+			if (base < 0 || base > INT32_MAX) {
+				return SITU_WALK_BOUNDS;
+			}
+			const situ_walk_err err = load(ctx, op == OP_OFFSET_IN
+			                                    ? SITU_WALK_ASK_OFFSET_IN
+			                                    : SITU_WALK_ASK_VALUE_IN,
+			                               index, (int32_t)base, &value);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			big[depth - 1u] = op == OP_FIELD_FROM
+			                  && loaded_big(image, index, value);
+			stack[depth - 1u] = value;
+			pc += 4u;
 			continue;
 		}
 

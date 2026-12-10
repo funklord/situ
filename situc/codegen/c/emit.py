@@ -61,7 +61,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	let_split,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
-	behind_a_length, read_through_its_struct,
+	behind_a_length, plain_steps, read_through_its_struct,
 	bytes_of_a_read,
 	is_behind_a_length,
 	Check,
@@ -349,6 +349,7 @@ class Emitter:
 		#: matters is the deployment's choice, not the schema's.
 		self.one_pass = one_pass
 		self.schema   = schema
+		self._named_paths: set[str] | None = None
 		self.resolved = resolved
 		self.basename = basename
 		self.prefix   = prefix
@@ -2553,10 +2554,22 @@ class Emitter:
 				continue
 
 			ctype = self._field_ctype(target.placement)
+			within = None
+			if traverse.out_of_the_parents_reach(
+					struct, self.resolved.structs, target.placement):
+				within = self._store_within(struct, target.placement)
+				if within is None:
+					lines.extend([
+						f"/* No {ident(self.prefix, struct.name, local, 'set')}():"
+						f" `{path}` is placed by the struct",
+						" * that holds it, whose own view writes it. */",
+					])
+					continue
 			store = self._store_statement(
 				target.placement.scalar, target.placement,
 				self._value_base(struct, target.placement), "value",
-				offset=self._value_offset(target.placement))
+				offset=self._value_offset(target.placement)) \
+				if within is None else ""
 
 			# Both effects where the field is covered as well: the write
 			# moves what follows *and* leaves a tag stale, and a caller
@@ -2579,7 +2592,8 @@ class Emitter:
 			# exactly-sized buffer under ASan (26.767).
 			fits = (self._fits(struct, target.placement,
 			                   self._scalar_bytes(target.placement.scalar))
-			        if target.placement.offset_bits is None else None)
+			        if target.placement.offset_bits is None
+			        and within is None else None)
 			guard = ([] if fits is None else
 			         [f"\tif (!({fits})) {{", "\t\treturn;", "\t}"])
 			lines.extend([
@@ -2587,14 +2601,63 @@ class Emitter:
 				f"{ident(self.prefix, struct.name, local, 'set')}"
 				f"({taken}, {ctype} value)",
 				"{",
-				*guard,
-				f"\t{store}",
+				*(within or [*guard, f"\t{store}"]),
 				"\tsitu_msg_touch(msg);",
 				*stale,
 				"}",
 			])
 
 		return lines
+
+	def _descent(self, owner: ResolvedStruct, steps: list[str], view: str,
+			refuse: str, first: int = 0) -> tuple[list[str], ResolvedStruct, str]:
+		"""The lines that take `view`, of `owner`, down through `steps`, and
+		the struct and the view they end at. Each step by the accessor of the
+		view in hand, and `refuse` where the frame does not reach it."""
+		lines: list[str] = []
+		for depth, step in enumerate(steps, first):
+			found = self.resolved.find(f"{owner.name}.{step}")
+			assert found is not None
+			lines += [
+				f"\tif ({ident(self.prefix, owner.name, c_name(step), 'view')}"
+				f"({view}, &in{depth}) != SITU_OK) {{",
+				f"\t\t{refuse}",
+				"\t}",
+			]
+			view  = f"in{depth}"
+			owner = self.resolved.structs[found.placement.type_name or ""]
+		return lines, owner, view
+
+	def _store_within(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str] | None:
+		"""The store of a member of a nested struct the message places.
+
+		Through that struct's view and in its own terms: its offset here
+		counts from there, and stored at the parent's start it wrote `t` of
+		`struct s { u8 c; u8 pre[c]; held h; u8 x[h.t]; }` over `c` (26.1393).
+		None where a step on the way cannot be taken.
+		"""
+		if not plain_steps(struct, placement):
+			return None
+		steps = local_name(struct, placement).split(".")
+		lines, owner, view = self._descent(struct, steps[:-1], "view",
+		                                   "return;")
+		held = self.resolved.find(f"{owner.name}.{steps[-1]}")
+		if held is None or held.placement.scalar is None:
+			return None
+		own   = held.placement
+		store = self._store_statement(
+			held.placement.scalar, own, self._value_base(owner, own), "value",
+			offset=self._value_offset(own))
+		fits  = self._fits(owner, own, self._scalar_bytes(held.placement.scalar))
+		guard = ([] if fits is None else
+		         [f"\tif (!({fits})) {{", "\t\treturn;", "\t}"])
+		return [*[f"\tsitu_view_t in{depth};"
+		          for depth in range(len(steps) - 1)],
+		        "",
+		        *lines,
+		        *[re.sub(r"\bview\b", view, line)
+		          for line in [*guard, f"\t{store}"]]]
 
 	# -- one field ------------------------------------------------------
 
@@ -3031,6 +3094,7 @@ class Emitter:
 			else:
 				lines.extend(self._sub_view(struct, placement))
 				lines.extend(self._values_through(struct, placement))
+				lines.extend(self._reached_through(struct, placement))
 			return lines
 
 		# `data_sized` as well as the two spellings that name a count, because a
@@ -5621,6 +5685,11 @@ class Emitter:
 		bargain 26.27 struck for lengths: the accessor answers safely, and
 		`validate` reports the message as malformed.
 		"""
+		if traverse.out_of_the_parents_reach(
+				struct, self.resolved.structs, placement) \
+				and plain_steps(struct, placement) and not gated:
+			local = c_name(local_name(struct, placement))
+			return f"{ident(self.prefix, struct.name, local, 'in_frame')}({held})"
 		if placement.offset_bits is not None:
 			return None
 		base = self._base_expression(struct, placement, gated)
@@ -13405,6 +13474,61 @@ class Emitter:
 		])
 		return lines
 
+	def _named(self) -> set[str]:
+		"""Every dotted path the schema writes anywhere, as it is written."""
+		if self._named_paths is None:
+			self._named_paths = traverse.dotted_names(self.schema)
+		return self._named_paths
+
+	def _reached_through(self, struct: ResolvedStruct,
+			outer: Placement) -> list[str]:
+		"""Whether the frame holds `held.t`, for a member placed `at` it
+		where only `held` can say where `t` is (26.654, 26.1393)."""
+		lines: list[str] = []
+		named = {one.path for entry in struct.entries
+		         for one in fields_named(struct, entry.placement.located or "")}
+		for entry in struct.entries:
+			held  = entry.placement
+			steps = local_name(struct, held).split(".")
+			if held.path not in named or held.scalar is None \
+					or f"{struct.name}.{steps[0]}" != outer.path \
+					or not traverse.out_of_the_parents_reach(
+						struct, self.resolved.structs, held) \
+					or not plain_steps(struct, held):
+				continue
+			below, owner, view = self._descent(
+				self.resolved.structs[outer.type_name or ""], steps[1:-1],
+				"one", "return 0;")
+			found = self.resolved.find(f"{owner.name}.{steps[-1]}")
+			assert found is not None
+			start = self._base_expression(struct, outer)
+			least = traverse.least_bytes(self.resolved.structs, outer)
+			room  = f"situ_remaining_u32(view.limit, {start})"
+			width = self._scalar_bytes(held.scalar)
+			own   = found.placement
+			fits  = self._fits(owner, own, width) \
+				or f"situ_in_bounds(view, {own.offset_bytes}u, {width}u)"
+			lines += [
+				"",
+				"static inline int"
+				f" {ident(self.prefix, struct.name, c_name('.'.join(steps)), 'in_frame')}"
+				"(situ_view_t view)",
+				"{",
+				"\tsitu_view_t one;",
+				*[f"\tsitu_view_t in{depth};" for depth in range(len(steps) - 2)],
+				"",
+				# The frame's rest and not `held`'s accessor, which asks for
+				# the whole of it where one field is in question.
+				"\tif (" + (f"{room} < {least}u\n\t    || " if least else "")
+				+ f"situ_view_sub(view, {start}, {room}, &one) != SITU_OK) {{",
+				"\t\treturn 0;",
+				"\t}",
+				*below,
+				"\treturn " + re.sub(r"\bview\b", view, fits) + ";",
+				"}",
+			]
+		return lines
+
 	def _values_through(self, struct: ResolvedStruct,
 			outer: Placement) -> list[str]:
 		"""`h.n`'s read, for a varint of a nested struct an expression names.
@@ -13414,13 +13538,21 @@ class Emitter:
 		there (26.920).
 		"""
 		lines: list[str] = []
+		least = traverse.least_bytes(self.resolved.structs, outer)
 		for entry in struct.entries:
 			held = entry.placement
 			if read_through_its_struct(struct, held) is not outer:
 				continue
 			local = local_name(struct, held)
+			if held.varint is None and local not in self._named():
+				continue		# no expression reads it, so nothing does
 			ctype = "int64_t" if _reads_signed(held) else "uint64_t"
-			inner = local.split(".")[1]
+			steps = local.split(".")[1:]
+			which = ("value" if held.varint is not None
+			         or held.radix is not None else "get")
+			below, owner, view = self._descent(
+				self.resolved.structs[outer.type_name or ""], steps[:-1],
+				"one", "return 0;")
 			lines += [
 				"",
 				f"static inline {ctype}"
@@ -13428,13 +13560,17 @@ class Emitter:
 				"(situ_view_t view, uint32_t at)",
 				"{",
 				"	situ_view_t one;",
+				*[f"	situ_view_t in{depth};" for depth in range(len(steps) - 1)],
 				"",
-				"	if (situ_view_sub(view, at, situ_remaining_u32(view.limit, at),"
+				"	if (" + (f"situ_remaining_u32(view.limit, at) < {least}u\n"
+				           "	    || " if least else "")
+				+ "situ_view_sub(view, at, situ_remaining_u32(view.limit, at),"
 				" &one) != SITU_OK) {",
 				"		return 0;",
 				"	}",
-				f"	return {ident(self.prefix, outer.type_name or '', c_name(inner), 'value')}"
-				"(one);",
+				*below,
+				f"	return {ident(self.prefix, owner.name, c_name(steps[-1]), which)}"
+				f"({view});",
 				"}",
 			]
 		return lines

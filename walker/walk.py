@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from walker import vm
-from walker.image import (BIG, LITTLE, NATIVE, NONE, PEEK, REMAINING, Image, Placement,
+from walker.image import (BIG, LITTLE, NATIVE, NONE, PEEK, PROGRAM, REMAINING, Image, Placement,
                           Struct)
 
 #: What a walk may be handed. Read-only either way -- nothing here writes
@@ -732,6 +732,11 @@ def chosen_arm(view: View, index: int) -> int | None:
 
 	if selects == REMAINING:
 		value = remaining_at(view, index)
+	elif selects & PROGRAM:
+		try:
+			value = read_scalar(view, selects)
+		except Refused:
+			value = 0			# past the frame, as below
 	elif view.image.placements[selects].parameter:
 		# In no frame, so every frame reaches it: asked the question below,
 		# an empty one answered zero for what the caller handed (26.1375).
@@ -879,13 +884,10 @@ def _value_in(view: View, index: int, base: int) -> int:
 	region's extent from `hdr.length`, at 2 in `header` and 6 in `packet`
 	(26.184).
 
-	The packer emits this form only where the nesting offset is static and
-	the target has a static offset of its own, so both are known here; a
-	dynamic one is refused at pack time and reported as unencodable.
+	The field's own offset may be the message's: it is read as the struct it
+	belongs to, and that struct's walk finds it (26.1393).
 	"""
 	placement = view.image.placements[index]
-	if placement.offset_bits is None:
-		raise Refused(f"placement {index} has no static offset to base")
 	if placement.parameter:
 		# A nested struct's argument is its parent's to hand, and a read
 		# from outside has none to give (0050): refused, as the C walker's.
@@ -896,11 +898,29 @@ def _value_in(view: View, index: int, base: int) -> int:
 	# read the raw bits instead -- a `decimal` field's ASCII as a number --
 	# which nothing reached until `FIELD_AT` let a struct after a run be
 	# read at all (26.1178).
+	return _value_of(_owner_view(view, index, base), index)
+
+
+def _owner_view(view: View, index: int, base: int) -> View:
+	"""The struct a member belongs to, over its bytes `base` into the frame.
+
+	Refused where the frame does not hold that struct's minimum, as every
+	backend's view of it is: they answer a length there with zero and a
+	place with a refusal, and a field read out of the stump is neither.
+	"""
 	owner = next(number for number, shape in enumerate(view.image.structs)
 	             if shape.first_placement <= index
 	             < shape.first_placement + shape.placement_count)
-	return _value_of(View(view.image, view.buffer, owner, view.at + base,
-	                      view.limit), index)
+	least = view.image.structs[owner].size_min_bits
+	if least != NONE and (view.limit - view.at - base) * BITS_PER_BYTE < least:
+		raise Refused(f"the frame does not hold struct {owner}'s minimum")
+	return View(view.image, view.buffer, owner, view.at + base, view.limit)
+
+
+def _offset_in(view: View, index: int, base: int) -> int:
+	"""Where a member of the struct at `base` sits, from this frame's start."""
+	return base + offset_bits(_owner_view(view, index, base),
+	                          index) // BITS_PER_BYTE
 
 
 #: `report.DIGITS_VALID`, whose row carries a text number's ceiling; named
@@ -974,6 +994,7 @@ def _evaluate(view: View, code_at: int,
 		view.image.code, code_at,
 		load_field = lambda i: _value_of(view, i),
 		load_field_in = lambda i, base: _value_in(view, i, base),
+		offset_in  = lambda i, base: _offset_in(view, i, base),
 		size_of    = lambda i: size_bits(view, i) // BITS_PER_BYTE,
 		offset_of  = lambda i: offset_bits(view, i) // BITS_PER_BYTE,
 		count_of   = lambda i: _count(view, i),
@@ -1148,6 +1169,10 @@ def read_scalar(view: View, index: int) -> int:
 	significant bit first where the schema says so, which is the one place a
 	walker has to know something an offset table cannot say on its own.
 	"""
+	if index & PROGRAM and index != NONE:
+		# An arm row's `selects` where no placement names the field: a
+		# nested struct places it, and a program reads it (26.1393).
+		return _evaluate(view, index & ~PROGRAM)
 	placement = view.image.placements[index]
 
 	# An ARGUMENT, not bytes (0050). First of everything here, because the

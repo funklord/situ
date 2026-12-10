@@ -51,6 +51,10 @@ FORMAT_VERSION	= 10
 #: (remaining)`, whose value is the bytes from the variant to the frame's
 #: end (26.1125). Beside `NONE`, which is 0xFFFFFFFF.
 REMAINING_SELECTS = 0xFFFFFFFE
+#: And where a field does and no placement of this struct's names it -- one a
+#: nested struct places -- the program that reads it, by its offset in the
+#: code under this bit (26.1393).
+PROGRAM_SELECTS = 0x80000000
 
 #: A directory entry's kind is a `u16` tag and a `u16` of flags, in that
 #: order -- one little-endian `u32`, so a tag below 65536 reads the same
@@ -376,6 +380,11 @@ class Op:
 	# struct, then `FIELD_IN`'s two operands. A walker adds the member's
 	# offset to the base and reads as `FIELD_IN` does (26.1178).
 	FIELD_AT	= 0x1C		# + u32 member, u32 placement, i32 base
+	# And where more than one struct on the way is the message's to place: a
+	# base, popped, becomes where a member of the struct there sits, and a
+	# base becomes the field at it, read as `FIELD_IN` reads (26.1393).
+	OFFSET_IN	= 0x1E		# + u32 member
+	FIELD_FROM	= 0x1F		# + u32 placement
 	# The raw tag of the `tlv` item being measured (9.5). Ambient like
 	# `REMAINING`: a selector is arithmetic over the tag and the tag is not
 	# a field anything can be addressed by, so there is no index to load it
@@ -460,8 +469,12 @@ def _path_of(expr: ast.Expr) -> str | None:
 #: A path to (placement index, base). The base is the byte offset the
 #: field's struct sits at in the frame being walked, and is zero for a
 #: field of the struct itself (26.184).
-Resolver = Callable[[str | None],
-                    "tuple[int, int] | tuple[int, int, int] | None"]
+#: With a third, the member at a dynamic offset that holds the struct; with
+#: four, each such step on the way, as (bytes ahead of it, member), and the
+#: base counts from the last (26.1393).
+Found = (tuple[int, int] | tuple[int, int, int]
+         | tuple[int, int, tuple[tuple[int, int], ...], int])
+Resolver = Callable[[str | None], Found | None]
 #: A relation path resolves to the parameter it names and the placement
 #: within that parameter's struct.
 RelationResolver = Callable[[str], "tuple[int, int] | None"]
@@ -595,6 +608,19 @@ class Program:
 					self.emit(Op.RULE, self.rules[path])
 					return
 				raise PackError(f"no placement for `{path or expr}`")
+			if len(found) == 4:
+				field, start, steps, _ = found
+				self.emit(Op.PUSH, 0, "<q")
+				for ahead, step in steps:
+					if ahead:
+						self.emit(Op.PUSH, ahead, "<q")
+						self.emit(Op.ADD)
+					self.emit(Op.OFFSET_IN, step)
+				if start:
+					self.emit(Op.PUSH, start, "<q")
+					self.emit(Op.ADD)
+				self.emit(Op.FIELD_FROM, field)
+				return
 			if len(found) == 3:
 				field, start, holder = found
 				self.emit(Op.FIELD_AT, holder)
@@ -699,7 +725,7 @@ class Program:
 				self.emit(Op.PUSH, self.struct_sizes[path], "<q")
 				return
 			found = resolve_path(path) if path else None
-			if found is None or len(found) == 3:
+			if found is None or len(found) > 2:
 				# `size(end.x)` through a dynamic step has no operand form.
 				raise PackError(f"no placement for `{path}` in `{expr.name}`")
 			index, base = found
@@ -1494,7 +1520,11 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			# A discriminant inside a nested struct, as the owner's own
 			# flattened placement: its offset is the owner's, so the arms
 			# table -- an index and no base -- can name it (26.1097).
-			wanted = wanted or (placement.offset_bits is not None and any(
+			# Where the message places that struct the offset is the
+			# struct's and not the owner's, so a program reads it (26.1393).
+			wanted = wanted or (placement.offset_bits is not None
+			                    and not traverse.measured_from_a_moving_base(
+			                        placement) and any(
 				owner == name and other.kind == "variant"
 				and other.discriminant
 				and f"{name}.{other.discriminant}" == placement.path
@@ -1539,46 +1569,55 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		if deeper is None:
 			return None
 		index, base = deeper
-		# A varint found by the members in front of it, inside a struct:
-		# a program reads by a placement's offset, and this one's would be
-		# summed over the wrong struct (26.920).
-		held = rows[index][1]
-		if held.varint is not None and held.offset_bits is None:
+		# A member found by those in front of it, inside a struct: summed
+		# over this struct where nothing rebases the read, which at a base
+		# of zero nothing did (26.920, 26.1393). `resolve_through` has it.
+		if rows[index][1].offset_bits is None:
 			return None
 		return index, base + here.offset_bits // BITS_PER_BYTE
 
-	def resolve_through(owner: str,
-			parts: list[str]) -> tuple[int, int, int] | None:
-		"""A field of a nested struct whose own offset is dynamic, as
-		`FIELD_AT` reads it: the field, its static base inside the struct,
-		and the member holding the struct (26.1178).
+	def resolve_through(owner: str, parts: list[str]) -> Found | None:
+		"""A field of a nested struct the message places, on the way to it or
+		inside it: `FIELD_AT`'s operands where one member at a dynamic offset
+		holds it (26.1178), and otherwise each such step in turn, for
+		`OFFSET_IN` and `FIELD_FROM` (26.1393).
 
-		One dynamic step and no more -- the member's offset is computed at
-		walk time, and everything past it has to be static, which is what
-		`resolve_in` answers or refuses. A plain nested struct only: a run,
-		an arm or a located member has no one place to read from.
+		A plain nested struct only: a run, an arm or a located member has no
+		one place to read from, and one handed arguments is measured with
+		them, which a read from outside has none of.
 		"""
-		if len(parts) < 2:
+		steps: list[tuple[int, int]] = []
+		ahead = 0
+		first = own_of.get(owner, {}).get(parts[0])
+		for part in parts[:-1]:
+			here = own_of.get(owner, {}).get(part)
+			if here is None or here.type_name not in own_of \
+					or here.array_count is not None or here.sized_by \
+					or here.size_expr is not None or here.repeat_while \
+					or here.delimiters or here.located is not None \
+					or here.arguments or here.since is not None:
+				return None
+			if here.offset_bits is None:
+				steps.append((ahead, placement_index[here.path]))
+				ahead = 0
+			elif here.offset_bits % BITS_PER_BYTE:
+				return None
+			else:
+				ahead += here.offset_bits // BITS_PER_BYTE
+			owner = here.type_name
+		held  = own_of.get(owner, {}).get(parts[-1])
+		index = placement_index.get(held.path) if held is not None else None
+		if index is None:
 			return None
-		here = own_of.get(owner, {}).get(parts[0])
-		if here is None or here.offset_bits is not None \
-				or here.type_name not in own_of \
-				or here.array_count is not None or here.sized_by \
-				or here.size_expr is not None or here.repeat_while \
-				or here.delimiters or here.located is not None:
-			return None
-		member = placement_index.get(here.path)
-		deeper = resolve_in(here.type_name, parts[1:])
-		if member is None or deeper is None:
-			return None
-		index, base = deeper
-		if rows[index][1].offset_bits is None:
-			return None
-		return index, base, member
+		if not steps and (ahead or rows[index][1].offset_bits is not None):
+			return index, ahead
+		if len(steps) == 1 and first is not None and first.offset_bits is None:
+			return index, ahead, steps[0][1]		# this struct's own member
+		return index, ahead, tuple(steps), 0
 
 	def resolve_path(path: str | None,
 			owner: str | None = None
-			) -> tuple[int, int] | tuple[int, int, int] | None:
+			) -> Found | None:
 		if path is None:
 			return None
 		if path in placement_index:
@@ -1591,7 +1630,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		# walker BOUNDS, over bytes all four backends accept (26.1097).
 		if owner is not None:
 			flat = placement_index.get(f"{owner}.{path}")
-			if flat is not None and rows[flat][1].offset_bits is not None:
+			if flat is not None and rows[flat][1].offset_bits is not None \
+					and not traverse.measured_from_a_moving_base(rows[flat][1]):
 				return flat, 0
 		parts = path.split(".")
 		if owner is not None:
@@ -1905,7 +1945,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			program.emit(Op.PUSH, table.count_fixed, "<q")
 		else:
 			found = resolve_path(table.count_path, owner)
-			if found is None or len(found) == 3:
+			if found is None or len(found) > 2:
 				# Named rather than dropped, for the reason the region loop
 				# above gives: a silently absent program is a check that
 				# reports clean.
@@ -2154,7 +2194,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		owner_name = let_owner.name
 
 		def in_owner(path: str | None, owner: str = owner_name
-				) -> tuple[int, int] | tuple[int, int, int] | None:
+				) -> Found | None:
 			return resolve_path(path, owner)
 
 		for let in let_owner.lets:
@@ -2215,7 +2255,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			element_name = run_rule.element.name
 
 			def in_element(path: str | None, element: str = element_name
-					) -> tuple[int, int] | tuple[int, int, int] | None:
+					) -> Found | None:
 				return resolve_path(path, element)
 			try:
 				program.compile(run_rule.body, in_element, consts,
@@ -3546,7 +3586,17 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		chose  = resolve_path(placement.discriminant, owner) \
 			if placement.discriminant and placement.discriminant != "remaining" \
 			else None
-		selects = chose[0] if chose is not None and not chose[1] else None
+		selects = chose[0] if chose is not None and len(chose) == 2 \
+			and not chose[1] else None
+		if selects is None and chose is not None:
+			selects = PROGRAM_SELECTS | len(program.code)
+			root, *rest = (placement.discriminant or "").split(".")
+			reads: ast.Expr = ast.NameRef(placement.span, root)
+			for further in rest:
+				reads = ast.Access(placement.span, reads, further)
+			program.compile(reads, lambda p: resolve_path(p, owner), consts,
+			                enum_members)
+			program.emit(Op.END)
 		if placement.discriminant == "remaining":
 			# `switch (remaining)` (26.1125): no field selects the arm, the
 			# bytes from the variant to the frame's end do.

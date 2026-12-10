@@ -43,6 +43,9 @@ FIELD_IN = 8
 #: field, and the field's struct's static base inside it. The member's
 #: offset is measured at walk time and added to the base (26.1178).
 FIELD_AT = 0x1C
+#: A base, popped, to where a member of the struct there sits; and to the
+#: field there (26.1393).
+OFFSET_IN, FIELD_FROM = 0x1E, 0x1F
 #: The raw tag of the `tlv` item being measured (section 9.5). Ambient, the
 #: way `REMAINING` is: a selector is arithmetic over the tag -- protobuf's is
 #: `tag & 0x7` -- and the tag is not a field anything can be addressed by, so
@@ -159,6 +162,7 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
         remaining: int | Callable[[], int],
         load_arg: Callable[[int, int], int] | None = None,
         load_field_in: Callable[[int, int], int] | None = None,
+        offset_in: Callable[[int, int], int] | None = None,
         tag: int | None = None,
         sum_of: Callable[[int], int] | None = None,
         here: int | None = None,
@@ -258,6 +262,17 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
 			if load_field_in is None:
 				raise VmError("field_at needs a base-aware loader")
 			stack.append(load_field_in(index, offset_of(holder) + base))
+			continue
+		if op in (OFFSET_IN, FIELD_FROM):
+			# Each struct on the way the message places, then the field
+			# (26.1393): the base is on the stack and not in the code.
+			index = _struct.unpack_from("<I", code, pc)[0]
+			pc += 4
+			base  = stack.pop()
+			if load_field_in is None or offset_in is None:
+				raise VmError("a step into a struct needs a base-aware loader")
+			stack.append(offset_in(index, base) if op == OFFSET_IN
+			             else load_field_in(index, base))
 			continue
 		if op == ARG_FIELD:
 			if load_arg is None:

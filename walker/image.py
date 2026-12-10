@@ -21,6 +21,9 @@ from dataclasses import dataclass, field
 MAGIC		= b"SITU"
 FORMAT_VERSION	= 10
 NONE		= 0xFFFFFFFF
+#: A `selects` that is a program's offset in the code and no placement, for a
+#: field a nested struct places (26.1393), pack's PROGRAM_SELECTS.
+PROGRAM = 0x80000000
 #: `switch (remaining)`'s `selects` (26.1125), pack's REMAINING_SELECTS.
 REMAINING	= 0xFFFFFFFE
 HEADER_BYTES	= 20

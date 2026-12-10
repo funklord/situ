@@ -121,6 +121,21 @@ def inside_a_nested_member(struct: ResolvedStruct,
 	return False
 
 
+def out_of_the_parents_reach(struct: ResolvedStruct,
+		structs: dict[str, ResolvedStruct], placement: Placement) -> bool:
+	"""Whether only a nested struct's own view can say where this is.
+
+	Its place is the message's to decide, inside the nested struct or
+	because that struct's own is. Asked for such a member's offset, a
+	backend looks for its path among the parent's members, finds none, and
+	adds every one of them up: `outer.held_t_value()` parsed the digits
+	past the parent's last member in Rust and C++ (26.1393).
+	"""
+	return measured_from_a_moving_base(placement) or (
+		placement.offset_bits is None
+		and inside_a_nested_member(struct, structs, placement))
+
+
 def is_own_member(struct: ResolvedStruct, placement: Placement) -> bool:
 	"""Whether this placement is one of the struct's own members.
 
@@ -263,29 +278,125 @@ def readable_names(struct: ResolvedStruct) -> list[Placement]:
 
 def read_through_its_struct(struct: ResolvedStruct,
 		placement: Placement) -> Placement | None:
-	"""The nested struct a read of a varint goes through, if this is one.
+	"""The nested struct a read of this member goes through, if one is needed.
 
 	`u8 tail[h.n]`, with `n` a varint of `h`. It is read by `h`'s own `_value`
 	over a view from where `h` starts, which has the decoder and knows where
 	`n` is however much of `h` stands in front of it. By `h`'s offset and not
 	by `h`'s accessor, whose offset can be the pass this read is part of, and
-	an offset is what that pass rewrites to its mark. One level, since that is
-	what scope offers (26.920).
+	an offset is what that pass rewrites to its mark (26.920).
+
+	And any other member the parent has no place for (26.1393): one behind
+	variable bytes of `h` itself, `header { u8 n; u8 name[n]; u16 size; }`,
+	one that ends at a delimiter, and one more than a level down where the
+	message places the first. Below the first level a nested struct is found
+	by the accessor of the view in hand, which is no part of this pass.
 	"""
 	local = local_name(struct, placement)
-	if local.count(".") != 1 or "[" in local or is_varint_run(placement):
+	if "." not in local or "[" in local or is_varint_run(placement):
 		return None
-	# A text number is the same read, needed only where `h` is behind a length:
-	# where `h` is at a constant offset its digits are too, and read in place.
-	if placement.varint is None and (placement.radix is None
-	                                 or nest_of(struct, local) is None):
+	# At a constant offset its bytes are read in place.
+	if placement.varint is None and placement.offset_bits is not None \
+			and not (placement.radix is not None and placement.delimiters):
+		nest = nest_of(struct, local)
+		if nest is None or (placement.radix is None and nest[1] == 1):
+			return None
+	if not plain_steps(struct, placement):
 		return None
-	outer = local.split(".")[0]
-	return next((entry.placement for entry in struct.entries
-	             if local_name(struct, entry.placement) == outer
-	             and entry.placement.type_name is not None
-	             and entry.placement.array_count is None
-	             and entry.placement.size_expr is None), None)
+	first = f"{struct.name}.{local.split('.')[0]}"
+	return next(entry.placement for entry in struct.entries
+	            if entry.placement.path == first)
+
+
+def placed_from_outside(
+		structs: dict[str, ResolvedStruct]) -> dict[str, set[str]]:
+	"""Per struct, the members a located member of ANOTHER reads to find
+	itself, and which only this struct can say are in the frame.
+
+	`x at held.t` refuses where the frame does not reach `held.t` (26.654),
+	and where `t` is `held`'s to place that is a question for `held`.
+	"""
+	found: dict[str, set[str]] = {}
+	for struct in structs.values():
+		for entry in struct.entries:
+			for named in fields_named(struct, entry.placement.located or ""):
+				if not out_of_the_parents_reach(struct, structs, named) \
+						or not plain_steps(struct, named):
+					continue
+				owner, name = last_step(struct, structs, named)
+				found.setdefault(owner.name, set()).add(name)
+	return found
+
+
+def last_step(struct: ResolvedStruct, structs: dict[str, ResolvedStruct],
+		placement: Placement) -> tuple[ResolvedStruct, str]:
+	"""The struct a nested member belongs to, and its name there, for one
+	`plain_steps` can reach."""
+	steps = local_name(struct, placement).split(".")
+	for step in steps[:-1]:
+		held = next(entry.placement for entry in struct.entries
+		            if local_name(struct, entry.placement) == step)
+		struct = structs[held.type_name or ""]
+	return struct, steps[-1]
+
+
+def least_bytes(structs: dict[str, ResolvedStruct],
+		placement: Placement) -> int:
+	"""What a nested struct's view has to hold before its accessors may read.
+
+	They trust the acquisition that checked its minimum, so a read that makes
+	the view itself checks it too: `held`'s own `n`, read over the two bytes
+	a short frame left, was past the buffer in C and C++ (26.1395).
+	"""
+	return structs[placement.type_name or ""].layout.size_bytes or 0
+
+
+def plain_steps(struct: ResolvedStruct, placement: Placement) -> bool:
+	"""Whether each step on the way to a nested member is one struct, there
+	in every message and handed no argument, so that its view is enough."""
+	by_local = {local_name(struct, entry.placement): entry.placement
+	            for entry in struct.entries}
+	parts = local_name(struct, placement).split(".")
+	for length in range(1, len(parts)):
+		held = by_local.get(".".join(parts[:length]))
+		if held is None or held.kind != "field" or held.type_name is None \
+				or held.array_count is not None or data_sized(held) \
+				or held.repeat_while is not None or held.delimiters \
+				or held.since is not None or held.arguments:
+			return False
+	return True
+
+
+def dotted_names(schema: object) -> set[str]:
+	"""Every path with a dot in it that a schema writes, as it is written.
+
+	Over the tree rather than per kind of clause: a name can drive a length,
+	a condition, a rule or an offset, and a list of those goes stale.
+	"""
+	found: set[str] = set()
+	todo: list[object] = [schema]
+	while todo:
+		held = todo.pop()
+		if isinstance(held, str):
+			if "." in held:
+				found.add(held)
+		elif isinstance(held, (list, tuple, set, frozenset)):
+			todo.extend(held)
+		elif isinstance(held, dict):
+			todo.extend(held.values())
+		elif isinstance(held, ast.Access):
+			steps: list[str] = []
+			base: ast.Expr = held
+			while isinstance(base, ast.Access):
+				steps.append(base.name)
+				base = base.base
+			if isinstance(base, ast.NameRef):
+				found.add(".".join([base.name, *reversed(steps)]))
+			todo.append(base)
+		elif dataclasses.is_dataclass(held) and not isinstance(held, type):
+			todo.extend(getattr(held, one.name)
+			            for one in dataclasses.fields(held))
+	return found
 
 
 def is_varint_run(placement: Placement) -> bool:
@@ -3899,15 +4010,15 @@ def behind_a_length(struct: ResolvedStruct,
 	worse than none: a text number and a varint have no plain load here, and
 	a struct placed by the data inside another has no offset expression.
 	"""
+	held = next((entry.placement for entry in struct.entries
+	             if local_name(struct, entry.placement) == local), None)
+	if held is None or read_through_its_struct(struct, held) is not None:
+		return None
 	nest = nest_of(struct, local)
 	if nest is None:
 		return None
 
 	outer, depth = nest
-	held = next(entry.placement for entry in struct.entries
-	            if local_name(struct, entry.placement) == local)
-	if read_through_its_struct(struct, held) is not None:
-		return None
 	if depth > 1 or held.scalar is None or held.radix is not None:
 		raise error(
 			f"`{local}` cannot be read here: `{local_name(struct, outer)}` is "
