@@ -10241,6 +10241,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1402 A number whose spelling is open is written in the fewest digits
+
+`hex u32 size until "\r\n"` reads `5`, `05` and `0005`, and a builder declined
+it, how many digits to write being stated nowhere. Nor were digits written
+that end in two bytes, at either of two delimiters, or with no `max`: so
+HTTP's chunks, a netstring and every length on a line of its own could be read
+and not sent. `[minimal]` was no way out, being a claim about the format that
+HTTP does not make.
+
+They are written shortest now, as a varint with several encodings is, and end
+at the first delimiter, as a byte run does since 26.1021. Where no `max` says
+how long one may be, its type does. One that leaves its delimiter to the next
+member is still refused. `http.client` reads a chunked body the generated code
+built.
+
 ### 26.1401 A run can end by a number written in digits
 
 HTTP's chunked bodies could not be described. Each piece says its size in hex

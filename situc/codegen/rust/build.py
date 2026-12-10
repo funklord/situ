@@ -103,7 +103,8 @@ def _digits(part: Part, value: str) -> list[str]:
 		"\t\t}",
 		*([f"\t\tif {held} < 0 {{", "\t\t\tsitu_digits += 1;", "\t\t}"]
 		  if signed else []),
-		"\t\tif situ_out.len() - situ_at < situ_digits + 1 {",
+		"\t\tif situ_out.len() - situ_at < situ_digits"
+		f" + {len(part.delimiter)} {{",
 		"\t\t\treturn Err(Error::Bounds);",
 		"\t\t}",
 		f"\t\tif !{call}(&mut situ_out[situ_at..situ_at + situ_digits],"
@@ -114,8 +115,8 @@ def _digits(part: Part, value: str) -> list[str]:
 		# writes upper, so the builder refused its own `FF`.
 		*_lower_case(part, "situ_digits", "\t\t"),
 		"\t\tsitu_at += situ_digits;",
-		f"\t\tsitu_out[situ_at] = {part.delimiter[0]:#04x};",
-		"\t\tsitu_at += 1;",
+		*(line for byte in part.delimiter for line in (
+			f"\t\tsitu_out[situ_at] = {byte:#04x};", "\t\tsitu_at += 1;")),
 		"\t}",
 	]
 

@@ -445,15 +445,15 @@ def _digits(part: Part, value: str) -> list[str]:
 		"\t\tsitu_digits += 1",
 		*([f"\tif {value} < 0:", "\t\tsitu_digits += 1"]
 		  if part.placement.scalar.signed else []),
-		*_room("situ_digits + 1", path),
+		*_room(f"situ_digits + {len(part.delimiter)}", path),
 		f"\tif not {call}(situ_out, situ_at, situ_digits, "
 		f"{part.radix}, {value}):", refuse,
 		# `[minimal]` is lower case above radix ten and the formatter
 		# writes upper, so the builder refused its own `FF`.
 		*_lower_case(part, "situ_digits"),
 		"\tsitu_at += situ_digits",
-		f"\tsitu_out[situ_at] = {part.delimiter[0]}",
-		"\tsitu_at += 1",
+		*(line for byte in part.delimiter for line in (
+			f"\tsitu_out[situ_at] = {byte}", "\tsitu_at += 1")),
 	]
 
 

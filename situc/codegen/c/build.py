@@ -555,12 +555,15 @@ def _digit_bytes(radix: int) -> frozenset[int]:
 
 def _minimal_run(placement: Placement) -> bool:
 	"""Whether a text number is written as few digits as its value needs,
-	then its delimiter. A `[minimal]` one with a width -- `hex u32 b[4]
+	then its delimiter: every delimited one. Where the schema takes leading
+	zeros a value has many spellings and this writes the shortest, as it
+	does a varint's; HTTP's chunk size, which RFC 9112 lets be padded, could
+	be read and not written (26.1402). A `[minimal]` one with a width -- `hex u32 b[4]
 	[minimal]` -- is written at that width like any other, and a value
 	whose digits would need a leading zero is then refused by the validate
 	after; this read every `[minimal]` one as delimited, and the builder
 	generation of all four backends died on `delimiters[0]`."""
-	return bool(placement.radix_rules & 1) and bool(placement.delimiters)
+	return bool(placement.delimiters)
 
 
 def _radix_refusal(placement: Placement) -> str | None:
@@ -583,27 +586,17 @@ def _radix_refusal(placement: Placement) -> str | None:
 		return "is scaled, so its digits carry a point the runtime does " \
 		       "not format"
 	if _minimal_run(placement):
-		if len(placement.delimiters) > 1:
-			# The schema names several bytes that may end the digits, so
-			# the writer would be choosing one, which is the invention
-			# 0032 forbids.
-			return f"is minimal and ends at any of " \
-			       f"{len(placement.delimiters)} delimiters, so which byte " \
-			       "to write after it is not stated"
 		if not placement.delimiter_consumed:
-			return "is minimal and does not consume its delimiter, so the " \
+			return "does not consume its delimiter, so the " \
 			       "byte that ends it belongs to the member after it"
+		# The first of several, as a byte run ends at (26.1021).
 		ending = placement.delimiters[0]
-		if len(ending) != 1:
-			return "ends at a multi-byte delimiter"
 		if ending[0] in _digit_bytes(placement.radix or 10):
 			# Nothing else keeps a `[minimal]` field unambiguous: the digits
 			# stop at the first byte that is not one, so a delimiter that IS
 			# one cannot be found.
 			return f"ends at `{chr(ending[0])}`, which is a digit at radix " \
 			       f"{placement.radix}"
-		if placement.size_max_bits is None:
-			return "is minimal with no `max`, so nothing bounds its digits"
 	elif placement.array_count is None:
 		return "is written in digits with neither a width nor `[minimal]`"
 	return None
@@ -834,6 +827,17 @@ def _member_refusal(placement: Placement,
 	return None
 
 
+def _most_digits(placement: Placement) -> int:
+	"""The most bytes a delimited number takes where no `max` says: its
+	type's widest value, a sign, and what ends it."""
+	assert placement.scalar is not None and placement.radix is not None
+	digits, left = 1, (1 << placement.scalar.bits) - 1
+	while left >= placement.radix:
+		left   //= placement.radix
+		digits += 1
+	return digits + placement.scalar.signed + len(placement.delimiters[0])
+
+
 def _value_part(role: str, placement: Placement, local: str,
 		sizes: Placement | None = None) -> Part:
 	"""One member whose value the writer puts down, in bits or in digits."""
@@ -847,9 +851,11 @@ def _value_part(role: str, placement: Placement, local: str,
 	# u32` is a u32 worth of value in up to ten bytes of wire. A minimal one
 	# has no fixed width at all, so it carries none.
 	run = _minimal_run(placement)
-	assert placement.size_max_bits is not None or not run
-	most = ((placement.size_max_bits or 0) // BITS_PER_BYTE
-	        if run else placement.array_count or 0)
+	most = placement.array_count or 0
+	if run:
+		most = (_most_digits(placement)
+		        if placement.size_max_bits is None
+		        else placement.size_max_bits // BITS_PER_BYTE)
 	return Part(role, placement, local,
 	            0 if run else most,
 	            sizes=sizes, radix=placement.radix,
@@ -2983,7 +2989,7 @@ def _value(part: Part, value: str, local: str) -> list[str]:
 			f"\t{AT} += {part.digits}u;",
 		]
 
-	ending = part.delimiter[0]
+	ending = bytes(part.delimiter)
 	# A negative value's digits are its MAGNITUDE's, and the sign is a byte
 	# of width on top -- counted here rather than in the runtime, because
 	# the loop below is what `[minimal]` needs and `situ_format_int` pads
@@ -2996,7 +3002,7 @@ def _value(part: Part, value: str, local: str) -> list[str]:
 	             else [f"\t\tuint64_t {SCRATCH} = (uint64_t){value};"])
 	return [
 		f"\t/* {local}: minimal digits at radix {part.radix}, then the "
-		f"`{chr(ending)}` that ends them."
+		f"{_shown(ending)} that {'ends' if len(ending) == 1 else 'end'} them."
 		+ (" A negative\n\t * value spends one of its bytes on the sign. */"
 		   if signed_digits else " */"),
 		"\t{",
@@ -3013,7 +3019,7 @@ def _value(part: Part, value: str, local: str) -> list[str]:
 		*([f"\t\tif (({value}) < 0) {{",
 		   f"\t\t\t{DIGITS}++;",
 		   "\t\t}"] if signed_digits else []),
-		f"\t\tif ({CAP} - {AT} < {DIGITS} + 1u) {{",
+		f"\t\tif ({CAP} - {AT} < {DIGITS} + {len(ending)}u) {{",
 		"\t\t\treturn SITU_ERR_BOUNDS;",
 		"\t\t}",
 		f"\t\tif ({formatter}({OUT} + {AT}, {DIGITS}, {part.radix}u,",
@@ -3023,10 +3029,18 @@ def _value(part: Part, value: str, local: str) -> list[str]:
 		*(_lower_case(part.radix or 10, DIGITS, "\t\t")
 		  if part.placement.radix_rules & 2 else []),
 		f"\t\t{AT} += {DIGITS};",
-		f"\t\t{OUT}[{AT}] = 0x{ending:02X}u;",
-		f"\t\t{AT} += 1u;",
+		*(line for byte in ending for line in (
+			f"\t\t{OUT}[{AT}] = 0x{byte:02X}u;",
+			f"\t\t{AT} += 1u;")),
 		"\t}",
 	]
+
+
+def _shown(ending: bytes) -> str:
+	"""A delimiter as a C comment may hold it."""
+	if len(ending) == 1 and 0x20 < ending[0] < 0x7F:
+		return f"`{chr(ending[0])}`"
+	return " ".join(f"0x{byte:02X}" for byte in ending)
 
 
 def _lower_case(radix: int, count: str, indent: str) -> list[str]:

@@ -512,16 +512,14 @@ def test_a_minimal_run_of_digits_is_written_with_its_terminator() -> None:
 
 
 @pytest.mark.parametrize("member,wanted", [
-	# Several bytes may end it, so which one to write is not stated. The
-	# case with NO delimiter is absent because the parser refuses it before
-	# this writer ever sees it.
-	('decimal u32 n until ":" | " " max 4 [minimal]', "any of 2 delimiters"),
+	# Several delimiters, a multi-byte one, no `[minimal]` and no `max` were
+	# here and are written now, in the shortest digits and the first ending
+	# (26.1402). The case with NO delimiter is absent because the parser
+	# refuses it before this writer ever sees it.
+	#
 	# `5` is a decimal digit, so the digits cannot stop at it: a minimal run
 	# ends at the first byte that is not one.
 	('decimal u32 n until "5" max 4 [minimal]', "which is a digit"),
-	# Neither a width nor `[minimal]`, so how many digits to write is not
-	# stated anywhere.
-	('decimal u32 n until ":"', "neither a width"),
 	# A signed one was here, for a runtime that formatted magnitudes
 	# only. `situ_format_int` writes one now and the case moved to
 	# `test_a_signed_text_number_spends_a_byte_on_its_sign`, which

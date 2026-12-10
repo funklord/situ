@@ -123,13 +123,8 @@ CLAIMS: tuple[tuple[str, Claim], ...] = (
 	# answer into bits that share a byte.
 	("a run of structs whose length is what a walk finds",
 	 lambda pl, res: build.packed(pl)),
-	("ends at a multi-byte delimiter",
-	 lambda pl, res: bool(pl.delimiters) and len(pl.delimiters[0]) > 1),
-	("is minimal and ends at any of",
+	("does not consume its delimiter",
 	 lambda pl, res: pl.radix is not None),
-	("is minimal and does not consume its delimiter",
-	 lambda pl, res: pl.radix is not None),
-	("is minimal with no `max`", lambda pl, res: pl.radix is not None),
 	("which is a digit at radix", lambda pl, res: pl.radix is not None),
 	("has no byte order for its codec's output",
 	 lambda pl, res: pl.kind in ("tag", "checksum") or bool(pl.tag_covers)),
@@ -306,7 +301,11 @@ def test_every_claim_in_the_table_is_one_the_builder_emits() -> None:
 		# nothing this writer asks about answers -- which nothing in the
 		# corpus is, and which no inline schema here has managed to be.
 		"is reserved and has no stated length",
-		"ends at a multi-byte delimiter", "sizes `",
+		# The corpus's were `[minimal]` numbers, which end at their first
+		# delimiter like any other now (26.1402); one `before` its next
+		# member is refused still.
+		"does not consume its delimiter",
+		"sizes `",
 		"names the varint type", "is fixed point",
 		"is neither a scalar nor a struct of this schema",
 	}
