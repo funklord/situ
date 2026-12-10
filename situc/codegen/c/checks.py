@@ -51,7 +51,7 @@ from situc.traverse import (Obligation, covered_run, data_sized,
 	enclosing_arm, selected_arm, has_computable_extent, indexed_elements,
 	inside_an_unresolved_arm, invalidating_members,
 	gated_by_its_own_type, is_varint_run, local_name,
-	measured_from_a_moving_base, obligations,
+	at_no_one_offset, obligations,
 	recursion_is_not_in_the_minimum, selected_by_a_peek,
 	own_members, reserved_constraint)
 
@@ -2245,7 +2245,7 @@ def _validate_checks(suite: Suite, schema: ast.Schema,
 			continue
 
 		if placement.offset_bits is None \
-				or measured_from_a_moving_base(placement):
+				or at_no_one_offset(placement):
 			suite.skip(placement.path,
 			           "its pinned value sits at an offset the message chooses,"
 			           " so this cannot write one buffer that breaks it")
@@ -2354,7 +2354,7 @@ def _enum_checks(suite: Suite, schema: ast.Schema,
 		if not values or "[]" in placement.path:
 			continue
 		if placement.offset_bits is None \
-				or measured_from_a_moving_base(placement):
+				or at_no_one_offset(placement):
 			suite.skip(placement.path,
 			           "it sits at an offset the message chooses, so this"
 			           " cannot write one buffer that breaks it")
@@ -2570,7 +2570,7 @@ def _pinned_run_body(struct: ResolvedStruct, placement: Placement,
 	"""
 	runs = required_run(placement, every=True)
 	if not runs or placement.offset_bits is None \
-			or measured_from_a_moving_base(placement):
+			or at_no_one_offset(placement):
 		return None
 	if placement.offset_bits % BITS_PER_BYTE:
 		return None
@@ -2641,7 +2641,7 @@ def _reserved_checks(suite: Suite, resolved: ResolvedSchema, struct: ResolvedStr
 		policy    = reserved_policy(placement)
 
 		if policy is None or placement.offset_bits is None \
-				or measured_from_a_moving_base(placement) \
+				or at_no_one_offset(placement) \
 				or not placement.size_bits:
 			continue
 

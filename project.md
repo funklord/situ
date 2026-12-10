@@ -10241,6 +10241,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1398 A check breaks a byte the message has
+
+`struct p { u8 n; e x[n]; }` with a `[must_eq]` in `e`: `gen-checks` wrote a
+check for `p` that failed against a correct `validate`, in all four
+languages, and `e x[2]` got the same. A member of an element carries the
+offset it has in the element, so the check broke some other byte, and over a
+zeroed count there was no element at all. Every other constraint's check had
+left elements out; the pin's had not. It does now, `e` having the check over
+its own bytes. No check of a schema in the corpus goes: the six members this
+reaches, CBOR's, were declined already for other reasons.
+
+Found by running the generated checks over shapes made to have a nested
+namesake in front of every field a clause names. None of those was wrong.
+
 ### 26.1397 A run can end by a field of each element's header
 
 `chunk { header h; ... } chunk c[] while (h.kind != 0)` was refused: a path

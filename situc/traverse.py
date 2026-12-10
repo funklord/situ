@@ -5632,6 +5632,18 @@ def measured_from_a_moving_base(placement: Placement) -> bool:
 	return placement.frame_relative and placement.frame_base_dynamic
 
 
+def at_no_one_offset(placement: Placement) -> bool:
+	"""Whether `offset_bits` is no place in a buffer a check could write.
+
+	Measured from a struct the message places, or from an element of a run:
+	`struct p { u8 n; e x[n]; }` with a `[must_eq]` in `e` came with a check
+	that broke the byte where `kind` sits in `e`, over a message holding no
+	element, and failed against a validator with nothing wrong in it. The
+	element type has the check, over its own bytes (26.1398).
+	"""
+	return measured_from_a_moving_base(placement) or "[]" in placement.path
+
+
 def gated_by_its_own_type(placement: Placement) -> bool:
 	"""Whether a sealed region, or a member inside one, is the gate of the
 	struct that declares it and of no struct holding that one.

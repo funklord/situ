@@ -43,7 +43,7 @@ from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import (data_sized, enclosing_arm, selected_arm,
                             has_computable_extent,
                             inside_an_unresolved_arm,
-                            measured_from_a_moving_base, own_entries,
+                            at_no_one_offset, own_entries,
                             recursion_is_not_in_the_minimum,
                             selected_by_a_peek)
 from situc.types import ScalarKind
@@ -912,7 +912,7 @@ def _reserved(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if placement.offset_bits + placement.size_bits > extent * BITS_PER_BYTE:
 		return []
 	if inside_an_unresolved_arm(struct, placement) \
-			or measured_from_a_moving_base(placement):
+			or at_no_one_offset(placement):
 		return []
 
 	wrong = 0 if policy == "must_be_one" else (1 << placement.size_bits) - 1
@@ -950,7 +950,7 @@ def _pinned_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if placement.offset_bits % BITS_PER_BYTE:
 		return []
 	if inside_an_unresolved_arm(struct, placement) \
-			or measured_from_a_moving_base(placement):
+			or at_no_one_offset(placement):
 		return []
 
 	at = placement.offset_bits // BITS_PER_BYTE
@@ -996,7 +996,7 @@ def _must_eq(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if placement.offset_bits is None or not placement.size_bits:
 		return []
 	if inside_an_unresolved_arm(struct, placement) \
-			or measured_from_a_moving_base(placement) \
+			or at_no_one_offset(placement) \
 			or selected_by_a_peek(struct, placement) \
 			or recursion_is_not_in_the_minimum(resolved.structs, struct):
 		return []
@@ -1029,7 +1029,7 @@ def _enum(schema: ast.Schema, resolved: ResolvedSchema,
 	if placement.offset_bits is None or not placement.size_bits:
 		return []
 	if inside_an_unresolved_arm(struct, placement) \
-			or measured_from_a_moving_base(placement):
+			or at_no_one_offset(placement):
 		return []
 	if (placement.offset_bits + placement.size_bits - 1) \
 			// BITS_PER_BYTE >= extent:

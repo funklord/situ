@@ -44,7 +44,7 @@ from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import (data_sized, enclosing_arm, selected_arm,
                             has_computable_extent, indexed_elements,
                             inside_an_unresolved_arm,
-                            measured_from_a_moving_base, own_entries,
+                            at_no_one_offset, own_entries,
                             recursion_is_not_in_the_minimum,
                             selected_by_a_peek)
 from situc.types import ScalarKind
@@ -937,7 +937,7 @@ def _pinned_run(basename: str, resolved: ResolvedSchema,
 	"""
 	runs = required_run(placement, every=True)
 	if not runs or placement.offset_bits is None \
-			or measured_from_a_moving_base(placement):
+			or at_no_one_offset(placement):
 		return []
 	if placement.offset_bits % BITS_PER_BYTE:
 		return []
@@ -1045,7 +1045,7 @@ def _one_enum(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
 	reason = None
 	unknown = None
 	if placement.offset_bits is None \
-			or measured_from_a_moving_base(placement):
+			or at_no_one_offset(placement):
 		reason = ("it sits at an offset the message chooses, so no one"
 		          " buffer breaks it")
 	elif not placement.size_bits:
@@ -1184,7 +1184,7 @@ def _one_must_eq(basename: str, resolved: ResolvedSchema,
 
 	reason = None
 	if placement.offset_bits is None \
-			or measured_from_a_moving_base(placement):
+			or at_no_one_offset(placement):
 		reason = ("its pinned value sits at an offset the message chooses,"
 		          " so no one buffer breaks it")
 	elif inside_an_unresolved_arm(struct, placement):
@@ -1422,7 +1422,7 @@ def _one_reserved(basename: str, resolved: ResolvedSchema,
 		# second emits a check about bytes nobody selected (26.839).
 		reason = ("it is inside a variant arm this backend cannot name, so"
 		          " no message can be built that carries it")
-	elif measured_from_a_moving_base(placement):
+	elif at_no_one_offset(placement):
 		reason = ("it is measured from a nested struct at an offset the"
 		          " message chooses, not from the message")
 	elif placement.pinned_runs:
