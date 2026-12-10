@@ -6405,6 +6405,9 @@ class Emitter:
 		address = f"situ_base(raw_) + {driver.placement.offset_bytes}"
 		load    = self._raw_load(driver.placement.scalar, driver.placement,
 		                         address)
+		if driver.placement.scalar.is_bcd:
+			# The number its digits state and not its bytes (26.1396).
+			load = self._load(driver.placement.scalar, driver.placement)
 		# A signed scalar can drive a count, and `leaf_u` over a
 		# negative one reads 1.8e19 rather than something too small.
 		return (leaf(load, driver.placement.scalar), True)

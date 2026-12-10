@@ -10241,6 +10241,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1396 A length in packed decimal is the number its digits state
+
+`bcd2 t; u8 x[t]` over 0x12: C and both walkers gave `x` twelve bytes, and
+C++, Rust and Python the byte's eighteen, since v1.0; an expression over one
+in a nested struct did the same. Each of the three had one load for a
+getter, which decodes, and another for a count, which did not. A digit under
+ten reads the same either way, so messages of small numbers could not tell.
+
+### 26.1394 Python frames a switch over its header's field
+
+`header h; variant body switch (h.kind)` made `required` raise NameError: the
+read of a nested field at a fixed place named `self` whatever view the caller
+asked for, and `required` is static. Rust was told the same in 26.1131.
+
 ### 26.1392 A sealed region is opened from the struct that declares it
 
 `struct outer { u8 c; u8 pre[c]; inner held; }`, where `inner` seals part of

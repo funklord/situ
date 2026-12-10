@@ -6710,7 +6710,7 @@ class Emitter:
 					raise UnknownName(name)
 				place = f"situ_rt::advance({start}, {nest[1]}, self.bytes.len())"
 				width = bytes_of_a_read(held_at, held_at.scalar)
-				load  = self._unparen(self._raw_load(held_at, held_at.scalar,
+				load  = self._unparen(self._number(held_at, held_at.scalar,
 				                                     place))
 				if held_at.scalar.is_bit_packed:
 					load = load.replace(
@@ -6745,7 +6745,7 @@ class Emitter:
 				      else self._offset_expression(struct, held_at))
 				if held_at.offset_bits is None and at is None:
 					raise UnknownName(name)
-				raw = self._raw_load(held_at, held_at.scalar,
+				raw = self._number(held_at, held_at.scalar,
 				                     at and self._unparen(at))
 				# Written for this struct, and a `while` asks it of the
 				# element: `self` in `required` is no value at all. At a
@@ -11239,7 +11239,7 @@ class Emitter:
 			return (leaf(f"self.{name}() as "
 			             f"{_wide(driver.placement.scalar)}",
 			             driver.placement.scalar), True)
-		loaded = self._raw_load(driver.placement, driver.placement.scalar)
+		loaded = self._number(driver.placement, driver.placement.scalar)
 		# A signed scalar can drive a count, and `as u64` on a negative
 		# one is 1.8e19 rather than something a clamp reads as too small.
 		return (leaf(f"{loaded} as {_wide(driver.placement.scalar)}",
@@ -11865,6 +11865,15 @@ class Emitter:
 			# 4.6e18 where the bytes say 1.5 (26.1349's fault in C).
 			return f"{rtype}::from_bits({raw} as u{scalar.bits})"
 		return f"{raw} as {rtype}"
+
+	def _number(self, placement: Placement, scalar: ScalarType,
+			offset: str | None = None) -> str:
+		"""The integer a field states, for a length or an expression: an
+		enum's is its bytes, and packed decimal's is not -- `bcd2 t; u8 x[t]`
+		over 0x12 is twelve and was eighteen (26.1396)."""
+		raw = self._raw_load(placement, scalar, offset)
+		return (f"situ_rt::bcd_decode({self._unparen(raw)}, {scalar.digits})"
+		        if scalar.is_bcd else raw)
 
 	def _raw_load(self, placement: Placement, scalar: ScalarType,
 			offset: str | None = None) -> str:

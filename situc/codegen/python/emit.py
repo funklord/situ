@@ -5803,6 +5803,14 @@ class Emitter:
 			return f"float_from_bits({raw}, {scalar.bits})"
 		return raw
 
+	def _number(self, placement: Placement, scalar: ScalarType,
+			offset: str | None = None) -> str:
+		"""The integer a field states, for a length or an expression: an
+		enum's is its bytes, and packed decimal's is not -- `bcd2 t; u8 x[t]`
+		over 0x12 is twelve and was eighteen (26.1396)."""
+		raw = self._raw_load(placement, scalar, offset)
+		return f"bcd_decode({raw}, {scalar.digits})" if scalar.is_bcd else raw
+
 	def _raw_load(self, placement: Placement, scalar: ScalarType,
 			offset: str | None = None) -> str:
 		big = _order(placement.endian)
@@ -7039,7 +7047,7 @@ class Emitter:
 				assert placement.scalar is not None
 				at    = f"{start} + {nest[1]}"
 				width = bytes_of_a_read(placement, placement.scalar)
-				load  = self._raw_load(placement, placement.scalar, at)
+				load  = self._number(placement, placement.scalar, at)
 				if placement.scalar.is_bit_packed:
 					load = load.replace(
 						f"self._bits({placement.offset_bits},",
@@ -7056,8 +7064,12 @@ class Emitter:
 				return leaf(f"{held}.{py_name(local)}_value")
 			# A nested member has no attribute of this struct's own, and its
 			# offset is a constant here, so it is read where it sits.
+			# Through the view the caller names: `required` is static and
+			# asks a probe, and `self` there is no name at all (26.1394).
 			assert placement.scalar is not None
-			return f"({self._raw_load(placement, placement.scalar)})"
+			loaded = f"({self._number(placement, placement.scalar)})"
+			return (loaded if held == "self"
+			        else re.sub(r"\bself\.", f"{held}.", loaded))
 
 		return expand_calls(
 			_pythonic(over_fields([*by_local, *consts, *(extra or {})],
@@ -10735,8 +10747,8 @@ class Emitter:
 			# resolve" meant. All three backends had it; C did not.
 			name = py_name(local_name(struct, driver.placement))
 			return (leaf(f"self.{name}"), True)
-		return (leaf(self._raw_load(driver.placement,
-		                            driver.placement.scalar)), True)
+		return (leaf(self._number(driver.placement,
+		                          driver.placement.scalar)), True)
 
 	def _element_bytes(self, placement: Placement) -> int | None:
 		if placement.radix is not None:
