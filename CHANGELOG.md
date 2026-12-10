@@ -1,0 +1,85 @@
+# Changelog
+
+What a new `situc` changes in the code it generates, for somebody about to
+regenerate: values that read differently, messages judged differently, names
+and types that moved. Faults that only kept code from compiling, the
+generated test suites and the compiler's own tools are summed up at the end
+of each section. Why each was done is in `project.md`, under the number.
+
+`situc --version` is a release, `1.02`, or a later build of it, `1.02-001`. A
+generated file names it whole, so each numbered `situc` changes the first line
+of every file: regenerate when you take one.
+
+## Since 1.0
+
+### A field reads as a different value
+
+- **`f32` and `f64` are their IEEE 754 value in every language.** C and C++
+  converted the bits as a number, so 1.5 read as 4.6e18 and was written as 1;
+  Rust and Python returned the bits as an integer. The accessor's type is now
+  `f32`/`f64` in Rust and `float` in Python: **an API change** for code that
+  converted them itself. `f16` stays its bits. (26.1349, 26.1350)
+- `build --owned` and the `edit` copy hold those values too, where they held
+  1 for 1.5. (26.1387, 26.1388)
+- `i24`, `i40`, `i48` and `i56` are negative where they should be in C++, and
+  in C under a byte-order marker. (26.1378)
+- A `u24` in a run away from offset zero is read from its own place in C, and
+  a run of packed decimal is. (26.1378, 26.1379)
+- A run sized by a packed decimal has the number its digits state, in C++,
+  Rust and Python; they took the byte, `0x12` as 18. (26.1396)
+- `switch` on a signed field wider than 32 bits chooses a negative `case` in C
+  and C++. (26.1404)
+- A member placed by `at`, inside a run's element in Rust, is read from the
+  message and not from the element. (26.1362, 26.1365)
+- A sealed region of a nested struct opens on the nested struct's own bytes.
+  (26.1392)
+
+### A message is refused that was accepted
+
+- A count, a length or an index entry reaching past the frame or past its
+  `[size = N]`. (26.1376, 26.1380, 26.1382)
+- A nested struct ending in `[remaining]`, or read through a field of its own,
+  of which the frame holds less than its minimum. C and C++ read past the
+  message in some of these. (26.1374, 26.1395)
+- A member placed by `at` outside its `[max]`, where it is a wide integer, a
+  packed decimal or under a byte-order marker. (26.1385)
+- `required` asks for all of a variant that states its size, and for more
+  than 2 GiB where the message says so. (26.1346, 26.1355)
+
+### A message is accepted that was refused
+
+- One whose discriminant no `case` names and which ends there, under
+  `default: opaque`; its struct's `SIZE_MIN` is smaller. (26.1383)
+- One with a nested struct placed behind a `[since]` member its version does
+  not carry. (26.1399)
+
+### Accessors that came or went
+
+- Gone: Rust's setter for a member placed by `at`, which wrote another byte
+  (26.1364); the setter of a `let` over a discriminant, or over a field
+  another member is placed by (26.1335, 26.1336); C's
+  for a nested length, where it wrote over another field (26.1393).
+- C's accessors take the struct arguments they read, and only those.
+  (26.1337)
+- The `edit` copy holds fixed arrays, so its C struct has more members, and
+  names what it leaves out. (26.1388, 26.1390)
+
+### New
+
+- A run may end by a field of each element's header,
+  `chunk c[] while (h.kind != 0)`, or by a number written in digits, as HTTP's
+  chunks do. (26.1397, 26.1401)
+- A member behind a nested header of no fixed size, `u8 body[h.size]`.
+  (26.1393)
+- `size(other_struct)` as a member's size. (26.1317)
+- Builders for floats, signed integers of three to seven bytes, runs an
+  argument measures, and numbers in digits with no width stated. (26.1389,
+  26.1391, 26.1402)
+- `import-ksy`, a Kaitai Struct description as a schema. (26.1320)
+
+Besides these, schemas whose generated code did not compile in one language or
+another now do, the generated checks ask more in C++, Rust and Python, and
+`situc build` takes about a third of the CPU it took. (26.1406)
+
+No wire contract changed and no C function was removed or given another
+signature in any of situ's own examples.

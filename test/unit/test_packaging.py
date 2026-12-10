@@ -256,10 +256,34 @@ def test_the_two_copyright_files_agree() -> None:
 
 
 def test_the_version_is_a_version() -> None:
-	# Two components or more: the version is whatever VERSION says, and
-	# "1.0" is a version. Requiring exactly three asserted a habit rather
-	# than a rule -- Debian is happy with either.
-	assert re.fullmatch(r"\d+(\.\d+)+", situc.__version__)
+	# A release, `1.02`, and a later build of it, `1.02-001`. 1.0 is what
+	# the first one was tagged and stands until a build is numbered.
+	assert re.fullmatch(r"1\.0|\d+\.\d\d(-\d{3,})?", situc.__version__)
+
+
+def test_a_generated_file_names_the_situc_that_wrote_it(
+		tmp_path: Path) -> None:
+	"""The whole version, build number included: each number stands for a
+	change in the generator (holder, 2026-12-11)."""
+	shutil.copytree(ROOT / "situc", tmp_path / "situc",
+	                ignore=shutil.ignore_patterns("__pycache__"))
+	shutil.copytree(ROOT / "bin", tmp_path / "bin")
+	(tmp_path / "VERSION").write_text("1.02-003\n")
+
+	def ran(*asked: str) -> str:
+		return subprocess.run(
+			[sys.executable, str(tmp_path / "bin/situc"), *asked],
+			cwd=tmp_path, check=True, capture_output=True, text=True).stdout
+
+	assert ran("--version").splitlines()[0] == "situc 1.02-003"
+	for target in ("c", "cpp", "rust", "python"):
+		ran("build", str(ROOT / "example/udp/udp.situ"), "--target", target,
+		    "--layer", "edit", "--out", str(tmp_path / target))
+	written = [path.read_text() for target in ("c", "cpp", "rust", "python")
+	           for path in (tmp_path / target).iterdir()]
+	assert len(written) >= 8
+	for text in written:
+		assert "situc 1.02-003 from" in text
 
 
 def test_the_package_declares_the_python_floor_the_project_declares() -> None:

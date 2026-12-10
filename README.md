@@ -2122,6 +2122,9 @@ Beyond those, `project.md` is long and is meant to be. Useful entry points:
   after finding drift, and each found more than expected.
 - `example/README.md` for what each worked example is there to prove.
 
+`CHANGELOG.md` is for somebody about to regenerate: what a newer `situc` makes
+the same schema read, accept or offer differently.
+
 The worked examples under `example/` are the schemas to read first:
 `example/udp` for the smallest complete one, `example/ipv4` for bit packing,
 `example/dns` and `example/dnsname` for a variant and a walk, `example/http`

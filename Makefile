@@ -697,7 +697,12 @@ deb: version-check
 	rm -rf debian/.debhelper
 	env -u CFLAGS -u LDFLAGS dpkg-buildpackage -b -us -uc -nc
 	@mkdir -p '$(DEB_DIR)'
-	@for f in ../situc_$(VERSION)_*.deb ../libsitu-dev_$(VERSION)_*.deb \
+	@# The last version's first: `deb-check` unpacks what is here.
+	@rm -f '$(DEB_DIR)'/situc_*.deb '$(DEB_DIR)'/libsitu-dev_*.deb \
+	       '$(DEB_DIR)'/situ-edit-gui_*.deb \
+	       '$(DEB_DIR)'/situ-edit-gui-dbgsym_*.deb
+	@for f in ../situc_$(VERSION)_*.deb \
+	          ../libsitu-dev_$(VERSION)_*.deb \
 	          ../situ-edit-gui_$(VERSION)_*.deb \
 	          ../situ-edit-gui-dbgsym_$(VERSION)_*.deb \
 	          ../situ_$(VERSION)_*.buildinfo ../situ_$(VERSION)_*.changes; do \

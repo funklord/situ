@@ -22,4 +22,7 @@ def _read_version() -> str:
 	raise RuntimeError("VERSION not found beside situc or at the tree root")
 
 
+#: `1.02`, or `1.02-001` for a later build of it, as it stands: what
+#: `--version` prints, the packages are numbered by and a generated file names
+#: (26.1407).
 __version__ = _read_version()
