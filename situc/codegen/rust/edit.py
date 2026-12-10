@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from situc import ast, traverse
 from situc.codegen import arguments
-from situc.codegen.c.edit import _holds_value, editable, left_out
+from situc.codegen.c.edit import _holds_value, editable, fixed_bytes, fixed_run, left_out
 from situc.codegen.rust.emit import clippy_allowed, Emitter, _ident, _pascal
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -97,6 +97,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				fields.append(f"\tpub {local}: &'a [u8],")
 			elif placement.scalar is not None and placement.array_count is None:
 				fields.append(f"\tpub {local}: {_scalar(placement)},")
+			elif fixed_run(placement):
+				fields.append(f"\tpub {local}: [{_scalar(placement)};"
+				              f" {placement.array_count}],")
 			else:
 				fields.append(f"\t// {left_out(placement)}.")
 
@@ -183,6 +186,15 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				        else f"{local}_value" if placement.varint is not None
 				        or placement.radix is not None else local)
 				lines.append(f"\t\t\t{local}: view.{read}(),")
+			elif fixed_run(placement):
+				# Zeros where the frame stops short of it: C's (26.1390).
+				plain = fixed_bytes(placement)
+				kind  = _scalar(placement)
+				read  = (f"view.{local}(i)" if not plain else
+				         f"view.{local}().get(i).copied()" if kind == "u8" else
+				         f"view.{local}().get(i).map(|one| *one as {kind})")
+				lines.append(f"\t\t\t{local}: core::array::from_fn("
+				             f"|i| {read}.unwrap_or_default()),")
 		lines += ["\t\t})", "\t}", "}", ""]
 
 	return {f"{basename}_edit.rs": clippy_allowed("\n".join(lines).rstrip("\n") + "\n")}

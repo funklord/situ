@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from situc import ast, traverse
 from situc.codegen import arguments
-from situc.codegen.c.edit import _float_type, _holds_value, editable, left_out
+from situc.codegen.c.edit import _float_type, _holds_value, editable, fixed_bytes, fixed_run, left_out
 from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.emit import Emitter
 from situc.codegen.cpp.names import class_name
@@ -122,6 +122,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				              f"\t/* into your backing */")
 			elif placement.scalar is not None and placement.array_count is None:
 				fields.append(f"\t{_scalar(placement)} {local};")
+			elif fixed_run(placement):
+				fields.append(f"\t{_scalar(placement)} {local}"
+				              f"[{placement.array_count}];")
 			else:
 				fields.append(f"\t/* {left_out(placement)}. */")
 
@@ -223,6 +226,22 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				        or placement.radix is not None else local)
 				lines.append(f"\t\tthis->{local} = static_cast<{_scalar(placement)}>"
 				             f"(situ_view.{read}());")
+			elif fixed_run(placement):
+				# Zeros where the frame stops short of it: C's (26.1390).
+				plain = fixed_bytes(placement)
+				many  = placement.array_count
+				lines += [
+					"\t\t{",
+					*([f"\t\t\tconst auto situ_src = situ_view.{local}();"]
+					  if plain else []),
+					f"\t\t\tfor (std::uint32_t i = 0; i < {many}u; i++) {{",
+					f"\t\t\t\tthis->{local}[i] = "
+					+ (f"static_cast<{_scalar(placement)}>(i < situ_src.size()"
+					   " ? situ_src.data()[i] : 0u);" if plain else
+					   f"static_cast<{_scalar(placement)}>"
+					   f"(situ_view.{local}(i));"),
+					"\t\t\t}", "\t\t}",
+				]
 
 		lines += ["\t\t(void)situ_at;", "\t\treturn ::situ::rt::err::ok;", "\t}",
 		          "};", ""]

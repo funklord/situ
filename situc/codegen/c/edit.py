@@ -104,6 +104,26 @@ def _holds_value(placement: Placement) -> bool:
 	return not placement.name.startswith("<")
 
 
+def fixed_run(placement: Placement) -> bool:
+	"""A run the schema counts, of plain values: copied whole into an array
+	of the copy's own (26.1390). fuzznet's records are keys, identifiers and
+	signatures of thirty-two bytes, and the copies held none of them. Not an
+	enum's, whose getter returns each language's own type."""
+	scalar = placement.scalar
+	return scalar is not None and bool(placement.array_count) \
+		and placement.radix is None and placement.since is None \
+		and placement.type_name == scalar.name \
+		and not scalar.is_bit_packed and not placement.delimiters \
+		and placement.repeat_while is None
+
+
+def fixed_bytes(placement: Placement) -> bool:
+	"""A `fixed_run` every backend hands out as bytes, with no getter by
+	index."""
+	return fixed_run(placement) and placement.element_bits == 8 \
+		and placement.scalar is not None and not placement.scalar.is_bcd
+
+
 def left_out(placement: Placement) -> str:
 	"""What an owned copy says of a member it does not hold. It said nothing:
 	a nested struct and a fixed array were absent from all four, and a copy
@@ -226,6 +246,9 @@ def _fields(struct: ResolvedStruct, runs: list[Placement],
 			]
 		elif placement.scalar is not None and placement.array_count is None:
 			lines.append(f"\t{_owned_type(placement)} {field};")
+		elif fixed_run(placement):
+			lines.append(f"\t{_owned_type(placement)} {field}"
+			             f"[{placement.array_count}u];")
 		else:
 			lines.append(f"\t/* {left_out(placement)}. */")
 	return lines
@@ -394,6 +417,30 @@ def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
 			             f"({_owned_type(placement)})"
 			             f"{ident(prefix, struct.name, local, which)}"
 			             f"(view{emitter._member_args(struct, placement)});")
+		elif fixed_run(placement):
+			field = bare_name(local)
+			reach = emitter._member_args(struct, placement)
+			lines.append("\t{")
+			if fixed_bytes(placement):
+				# Nothing to point at where the frame stops short of it, and
+				# zeros then, as a value behind such a member reads.
+				lines += [
+					"\t\tconst uint8_t *from = "
+					f"{ident(prefix, struct.name, local, 'ptr')}(view{reach});",
+					"",
+				]
+				read = (f"({_owned_type(placement)})"
+				        "(from == NULL ? 0u : from[i])")
+			else:
+				read = (f"({_owned_type(placement)})"
+				        f"{ident(prefix, struct.name, local, 'get')}"
+				        f"(view, i{reach})")
+			lines += [
+				f"\t\tfor (uint32_t i = 0u; i < {placement.array_count}u; i++) {{",
+				f"\t\t\tout->{field}[i] = {read};",
+				"\t\t}",
+				"\t}",
+			]
 
 	# No `(void)` sweep here, and that is a statement rather than an
 	# omission: `decode` assigns every argument to its own field above, so

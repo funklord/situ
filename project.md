@@ -10241,6 +10241,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1390 The edit copy holds its fixed arrays
+
+Naming what a copy leaves out (26.1388) showed what it was: over fuzznet's
+schemas, every `id`, `key`, `root` and `signature`, thirty-two bytes each
+and the point of the record. A run the schema counts is copied now, into an
+array of the copy's own -- bytes as bytes and wider elements as values, in
+front of a run the message sizes or behind one, zeros where the frame stops
+short as a single value there reads. Still named and not copied: a nested
+struct, a text number, and an array of an enum, whose getter returns each
+language's own type.
+
 ### 26.1389 A builder writes a float, and a sign in three bytes
 
 The builders declined a float by name, its value not being its bits, and a
