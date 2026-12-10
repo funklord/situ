@@ -1121,11 +1121,37 @@ def length_readable_from(struct: ResolvedStruct, placement: Placement,
 	# `sized_by` alone where the length is a bare field: `u8 d[n]` carries
 	# no `size_expr`, and missed arp's four address runs until it was read.
 	source = placement.size_expr or placement.sized_by
+	if placement.kind in ("coded", "sealed") and not placement.delimiters:
+		return _region_readable_from(struct, placement, structs, constants)
 	if not source or placement.varint is not None or placement.delimiters \
 			or placement.kind == "variant" \
 			or (placement.type_name in structs and not counted):
 		return None
 	return _fields_end(struct, str(source), constants)
+
+
+def _region_readable_from(struct: ResolvedStruct, region: Placement,
+		structs: Container[str], constants: Container[str]) -> int | None:
+	"""The same of a region, whose length is its interior's through a codec:
+	once every field that sizes the interior is in. A DTLS record's `length`
+	ends at thirteen bytes and its sealed body begins at twenty-one, and a
+	reader was told thirty-seven until then (26.1384)."""
+	prefix = region.path + "."
+	ready  = 0
+	for held in struct.layout.placements:
+		if not held.path.startswith(prefix) or held.kind == "element" \
+				or "." in held.path[len(prefix):]:
+			continue
+		if held.since is not None:
+			return None
+		if held.is_fixed_size:
+			continue
+		reach = length_readable_from(struct, held, structs,
+		                             constants=constants)
+		if reach is None:
+			return None
+		ready = max(ready, reach)
+	return ready or None
 
 
 def sized_arm_readable(struct: ResolvedStruct, member: Placement,

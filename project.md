@@ -10291,7 +10291,9 @@ walked, and no stream of them framed. `resolve` records which regions
 question is asked, and `has_computable_extent` reads it. Not where the
 expansion has no closed form, nor where a length is inside, in the codec's
 output; a region that runs to the frame's end makes its struct do so.
-`example/dtls` has the datagram.
+`example/dtls` has the datagram. `required` reads such a length once the
+fields behind it are in, as 26.946 has it of a run: a record's ends at byte
+13 and its body begins at 21.
 
 What it uncovered, all there before it:
 
