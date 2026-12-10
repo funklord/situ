@@ -10241,6 +10241,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1371 The differential compares enum-typed members
+
+26.1352's question asked of the rest of the scalar probe's exclusions: an
+enum is a different type in each language -- `situ_k_t`, an `enum class`,
+`Option<K>`, an `IntEnum` or an `int` -- so the drivers printed none, and
+not one of the corpus's enum-typed members, 44 outside arms in 24
+schemas, was held to one answer across the four. Each language can give
+the number (Rust through `<name>_bits()`), and both walkers already
+printed it, their image holding no enums. A member prints it now, and an
+enum in a variant's arm prints as any arm's value does.
+
+The four agree over every schema of `example/` and `std/` that builds a
+driver, on committed vectors, single-byte mutations of them and random
+messages. What the sweep did find was 26.1367's first version.
+
 ### 26.1370 A TLV's `tag_decode` is parenthesised like its `tag_running`
 
 The last of the sources `layout` printed minimally for the compilers: a

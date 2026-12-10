@@ -134,6 +134,11 @@ class Probe(Enum):
 	#: fifth and sixth readers. No driver printed a float, and C and C++
 	#: read 1.5 as 4.6e18 unseen (26.1349, 26.1352).
 	FLOAT     = "float"
+	#: `name <integer>` -- an enum-typed member, as its raw number. Each
+	#: language's enum is its own type, so none was printed, and every
+	#: enum field in the corpus was read by four backends nobody held to
+	#: one answer (26.1371).
+	ENUM      = "enum"
 	#: `name len=<n> first=<byte|->`
 	BYTES     = "bytes"
 	#: `name len=<n> term=<0|1>`
@@ -359,6 +364,9 @@ _COMPUTABLE: frozenset[str] = frozenset()
 #: schema at hand (26.1059). A named value is not in `struct.members` -- it
 #: occupies no bytes -- so `asks` cannot find it in the resolved struct.
 _LETS: dict[str, tuple[tuple[str, int, bool], ...]] = {}
+
+#: The schema's enums, set while a harness is rendered (26.1371).
+_ENUMS: frozenset[str] = frozenset()
 
 
 def handed_prefix(size: int) -> bytes:
@@ -613,6 +621,10 @@ def asks(struct: ResolvedStruct, structs: set[str],
 				continue
 			if placement.type_name in ("f32", "f64"):
 				found.append(Ask(Probe.FLOAT, local, bits=scalar.bits))
+				continue
+			if placement.type_name in _ENUMS:
+				found.append(Ask(Probe.ENUM, local, bits=max(8, scalar.bits),
+				                 signed=scalar.signed))
 				continue
 			# Fixed point and `f16` are their raw integer in all four and
 			# both walkers, and a name list cannot hold `q8_8`'s family:
@@ -1198,6 +1210,12 @@ def _arms(struct: ResolvedStruct, variant: Placement) -> list[Ask]:
 				and member.type_name in _SCALAR_TYPES:
 			found.append(Ask(Probe.ARM_VALUE, local, None,
 			                 max(8, scalar.bits), scalar.signed))
+		elif not scalar.is_bit_packed and member.type_name in _ENUMS:
+			# `inner` names the enum: C and C++ write it through a pointer
+			# or a reference of its own type (26.1371).
+			found.append(Ask(Probe.ARM_VALUE, local, None,
+			                 max(8, scalar.bits), scalar.signed,
+			                 inner=member.type_name or ""))
 
 	return found
 
@@ -1602,14 +1620,16 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, target: str,
 	# an argument -- which all four backends can now be handed -- needs it
 	# back rather than needing it removed.
 
-	global _COMPUTABLE, _LETS
+	global _COMPUTABLE, _LETS, _ENUMS
 	_COMPUTABLE = computable(schema)
 	_LETS = lets_of(schema)
+	_ENUMS = frozenset(decl.name for decl in schema.enums())
 	try:
 		return _render(schema, resolved, target, prefix)
 	finally:
 		_COMPUTABLE = frozenset()
 		_LETS = {}
+		_ENUMS = frozenset()
 
 
 def _render(schema: ast.Schema, resolved: ResolvedSchema, target: str,
@@ -1963,6 +1983,11 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 	# hyphenated file name out of an include guard -- and a format placeholder
 	# is exactly that. It came back as `situ_s_n___`.
 	call = ident(prefix, struct, ask.local) + "_{}"
+	if ask.probe is Probe.ENUM:
+		form, cast = (("%lld", "long long") if ask.signed or ask.bits < 64
+		              else ("%llu", "unsigned long long"))
+		return [f'\t\t\tprintf("{ask.local} {form}\\n",'
+		        f' ({cast}){call.format("get")}(view));']
 	if ask.probe is Probe.FLOAT:
 		return [f'\t\t\tprintf("{ask.local} %llu\\n", (unsigned long long)'
 		        f'situ_f{ask.bits}_to_bits({call.format("get")}(view)));']
@@ -2211,9 +2236,10 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 			        "\t\t\t\t\t(long long)(e == SITU_OK ? held : 0),",
 			        "\t\t\t\t\te == SITU_OK ? power : 0);",
 			        "\t\t\t}"]
+		held = (ident(prefix, ask.inner, "t") if ask.inner else
+		        f"{'int' if ask.signed else 'uint'}{ask.bits}_t")
 		return ["\t\t\t{",
-		        f"\t\t\t\t{'int' if ask.signed else 'uint'}{ask.bits}_t"
-		        " held = 0;",
+		        f"\t\t\t\t{held} held = 0;",
 		        f"\t\t\t\tconst situ_err_t e = {call.format('get')}"
 		        "(view, &held);",
 		        "",
@@ -2504,6 +2530,11 @@ def _cpp_ask(ask: Ask) -> list[str]:
 	# comparing them is the whole point of this file.
 	call = bare_name(ask.local)
 
+	if ask.probe is Probe.ENUM:
+		form, cast = (("%lld", "long long") if ask.signed or ask.bits < 64
+		              else ("%llu", "unsigned long long"))
+		return [f'\t\t\tstd::printf("{ask.local} {form}\\n",'
+		        f" static_cast<{cast}>(view.{call}()));"]
 	if ask.probe is Probe.FLOAT:
 		return [f'\t\t\tstd::printf("{ask.local} %llu\\n",'
 		        f" static_cast<unsigned long long>("
@@ -2754,15 +2785,16 @@ def _cpp_ask(ask: Ask) -> list[str]:
 			        "\t\t\t\t\t\te == ::situ::rt::err::ok ? held : 0),",
 			        "\t\t\t\t\te == ::situ::rt::err::ok ? power : 0);",
 			        "\t\t\t}"]
+		held = (f"::situ::{ask.inner}" if ask.inner else
+		        f"std::{'int' if ask.signed else 'uint'}{ask.bits}_t")
 		return ["\t\t\t{",
-		        f"\t\t\t\tstd::{'int' if ask.signed else 'uint'}"
-		        f"{ask.bits}_t held = 0;",
+		        f"\t\t\t\t{held} held{{}};",
 		        f"\t\t\t\tconst auto e = view.{call}(held);",
 		        "",
 		        f'\t\t\t\tstd::printf("{ask.local} ok=%d value=%llu\\n",',
 		        "\t\t\t\t\te == ::situ::rt::err::ok ? 1 : 0,",
 		        "\t\t\t\t\tstatic_cast<unsigned long long>(",
-		        "\t\t\t\t\t\te == ::situ::rt::err::ok ? held : 0));",
+		        f"\t\t\t\t\t\te == ::situ::rt::err::ok ? held : {held}{{}}));",
 		        "\t\t\t}"]
 
 	return ["\t\t\t{",
@@ -2938,6 +2970,10 @@ def _rust_writes(resolved: ResolvedSchema) -> list[str]:
 
 def _rust_ask(ask: Ask) -> list[str]:
 	call = rust_ident(ask.local)
+	if ask.probe is Probe.ENUM:
+		held = "i64" if (ask.signed or ask.bits < 64) else "u64"
+		return [f'\t\t\t\tprintln!("{ask.local} {{}}",'
+		        f" view.{rust_ident(ask.local + '_bits')}() as {held});"]
 	if ask.probe is Probe.FLOAT:
 		return [f'\t\t\t\tprintln!("{ask.local} {{}}",'
 		        f' view.{call}().to_bits());']
@@ -3122,7 +3158,9 @@ def _rust_ask(ask: Ask) -> list[str]:
 			        f'\t\t\t\t\tErr(_)   => println!("{ask.local} ok=0'
 			        ' value=0 exp=0"),',
 			        "\t\t\t\t}"]
-		return [f"\t\t\t\tmatch view.{call}() {{",
+		# An enum's getter hands back `Option<K>`; its number is `_bits`.
+		getter = (rust_ident(ask.local + "_bits") if ask.inner else call)
+		return [f"\t\t\t\tmatch view.{getter}() {{",
 		        f'\t\t\t\t\tOk(held) => println!("{ask.local} ok=1'
 		        ' value={}", held as u64),',
 		        f'\t\t\t\t\tErr(_)   =>'
@@ -3303,6 +3341,8 @@ def _python_ask(ask: Ask) -> list[str]:
 		form = "<f" if ask.bits == 32 else "<d"
 		return [f'print("{ask.local} %d" % int.from_bytes('
 		        f'__import__("struct").pack("{form}", view.{call}), "little"))']
+	if ask.probe is Probe.ENUM:
+		return [f'print("{ask.local} %d" % int(view.{call}))']
 	if ask.probe is Probe.SCALAR:
 		return [f'print("{ask.local} %d" % view.{call})']
 	if ask.probe is Probe.DELIMITED:

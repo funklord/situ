@@ -81,3 +81,48 @@ def test_fixed_point_and_half_floats_are_compared(tmp_path: Path) -> None:
 	walked = [line for line in report.listing(load(packed(RAW)), raw)
 	          .splitlines() if line.split(" ", 1)[0] in ("a", "b", "h")]
 	assert walked == want, walked
+
+
+#: Enum-typed members, open, closed and signed, and two in a variant's
+#: arms (26.1371).
+ENUMS = """target buffer;
+endian little;
+enum k : u8 { a = 1, b = 2, default = pass, }
+enum e : i16 { x = -7, y = 3, default = error, }
+struct none { }
+struct t {
+	u8 tag;
+	k  kind;
+	e  code;
+	variant v switch (tag) { case 1: k one; case 2: e two; default: none n; }
+}
+"""
+
+ENUM_CASES = (
+	(bytes([1, 2, 0xF9, 0xFF, 9]),
+	 ["kind 2", "code -7", "v_one ok=1 value=9", "v_two ok=0 value=0"]),
+	# -7 through the unsigned form every arm prints.
+	(bytes([2, 9, 3, 0, 0xF9, 0xFF]),
+	 ["kind 9", "code 3", "v_one ok=0 value=0",
+	  "v_two ok=1 value=18446744073709551609"]),
+)
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_enum_members_are_compared_by_their_number(tmp_path: Path) -> None:
+	"""Each language's enum is its own type, so no driver printed one and
+	no enum in the corpus was compared. The raw number is printed, which
+	both walkers print too."""
+	schema = tmp_path / "enums.situ"
+	schema.write_text(ENUMS, encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+
+	def enums(text: str) -> list[str]:
+		read = text.split("-- write")[0].splitlines()
+		return [line for line in read if line.split(" ", 1)[0]
+		        in ("kind", "code", "v_one", "v_two")]
+
+	for raw, want in ENUM_CASES:
+		for name, argv in command.items():
+			assert enums(fourway.answers(argv, raw, tmp_path)) == want, name
+		assert enums(report.listing(load(packed(ENUMS)), raw)) == want
