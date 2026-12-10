@@ -1,12 +1,10 @@
 // window.cpp -- see window.h.
 
+#include "version_stamp.h"
 #include "window.h"
 
 #include "cell_editor.h"
 
-#ifndef SITU_VERSION
-#define SITU_VERSION "unknown"
-#endif
 
 #include <QCloseEvent>
 #include <QFileDialog>

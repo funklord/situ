@@ -10254,6 +10254,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1412 One source makes one package
+
+Two packages are compared byte by byte to find where a fault came in (holder,
+2026-12-10), so a build may not leave its own mark. Built twice, in two
+directories, time zones, locales and umasks, `situc` and `libsitu-dev` were the
+same and `situ-edit-gui` was not: it had the directory it was built in
+compiled in, to find `situ-edit` from a checkout, and an installed window ran
+what stood there before what is on `PATH`. It looks upward for the checkout it
+is in now. All four packages are the same bytes, and `make deb-check` refuses
+one naming the directory it was built in.
+
+Nor could a package be built after a new `VERSION`, which had not moved since
+the packaging was written: `debian/files` named the last one's .buildinfo.
+`deb-check` holds the packages to one version, in what they ask of each other
+and in what each program says: the window had the version as a qmake define, no
+object depends on one, and it said the last (claude-guidelines, by running it).
+It is in a header now, written when `VERSION` moves.
+
 ### 26.1411 An installed situc serves all four languages
 
 The packages had C's runtime and no other: the C++ and Rust an installed

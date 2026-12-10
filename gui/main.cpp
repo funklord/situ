@@ -12,6 +12,7 @@
 // premise. The terminal frontend that needs nothing but Python is
 // `situ-edit-tui`; this one needs Qt, on a terminal as in a window.
 
+#include "version_stamp.h"
 #include "window.h"
 
 #include <qtkit/theme.h>
@@ -37,9 +38,6 @@
 #include <qtty/qtty.h>
 #endif
 
-#ifndef SITU_VERSION
-#define SITU_VERSION "unknown"
-#endif
 
 namespace {
 

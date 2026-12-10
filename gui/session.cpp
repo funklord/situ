@@ -13,10 +13,6 @@
 
 #include <limits>
 
-#ifndef SITU_TREE_BIN
-#define SITU_TREE_BIN ""
-#endif
-
 namespace {
 
 // A walk that takes longer than this is a hung child, not a slow one: the
@@ -32,8 +28,15 @@ QString session::find_tool(const QString &name)
 	if (!from_environment.isEmpty())
 		places << from_environment;
 	places << QCoreApplication::applicationDirPath();
-	if (QString(SITU_TREE_BIN).size() > 0)
-		places << QString(SITU_TREE_BIN);
+	// Built in a checkout it stands somewhere under, and the tools are in
+	// that one's bin. Looked for and not compiled in: the directory a
+	// package was built in made two builds of one source differ, and the
+	// installed window ran what it found there (26.1412).
+	QDir above(QCoreApplication::applicationDirPath());
+	do {
+		if (above.exists(QStringLiteral("gui/gui.pro")))
+			places << above.filePath(QStringLiteral("bin"));
+	} while (above.cdUp());
 	for (const QString &place : places) {
 		const QFileInfo candidate(QDir(place).filePath(name));
 		if (candidate.isFile() && candidate.isExecutable())

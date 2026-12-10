@@ -371,7 +371,8 @@ $(GUI_DIRS_STAMP): FORCE
 
 # Written again only when the project, the copies it is built from, or
 # whether qtty is there, changes.
-$(BUILD_DIR)/gui/Makefile: gui/gui.pro $(QTKIT_DIR)/qtkit.pri $(GUI_QTTY) \
+# And when VERSION moves, which qmake writes into a header the window includes.
+$(BUILD_DIR)/gui/Makefile: gui/gui.pro VERSION $(QTKIT_DIR)/qtkit.pri $(GUI_QTTY) \
                            $(GUI_DIRS_STAMP) $(GUI_FLAGS_STAMP)
 	@mkdir -p '$(@D)'
 	cd '$(@D)' && $(QMAKE) '$(CURDIR)/gui/gui.pro' \
@@ -701,14 +702,19 @@ deb: version-check
 	@# built before (four after four builds, measured). Not dh_clean,
 	@# which also deletes every *.orig, *.rej and *~ in the tree. A
 	@# from-clean package is `make clean deb`.
-	rm -f debian/debhelper-build-stamp
+	@#
+	@# And debian/files, which each build adds its own to: the last
+	@# version's .buildinfo stayed named there and had been moved away, so
+	@# the first build after a new VERSION stopped at dpkg-genchanges.
+	rm -f debian/debhelper-build-stamp debian/files
 	rm -rf debian/.debhelper
 	env -u CFLAGS -u LDFLAGS dpkg-buildpackage -b -us -uc -nc
 	@mkdir -p '$(DEB_DIR)'
 	@# The last version's first: `deb-check` unpacks what is here.
 	@rm -f '$(DEB_DIR)'/situc_*.deb '$(DEB_DIR)'/libsitu-dev_*.deb \
 	       '$(DEB_DIR)'/situ-edit-gui_*.deb \
-	       '$(DEB_DIR)'/situ-edit-gui-dbgsym_*.deb
+	       '$(DEB_DIR)'/situ-edit-gui-dbgsym_*.deb \
+	       '$(DEB_DIR)'/situ_*.buildinfo '$(DEB_DIR)'/situ_*.changes
 	@for f in ../situc_$(VERSION)_*.deb \
 	          ../libsitu-dev_$(VERSION)_*.deb \
 	          ../situ-edit-gui_$(VERSION)_*.deb \
@@ -760,8 +766,31 @@ version-check:
 deb-check: deb
 	@$(call deb_discard,$(DEB_DIR)/root)
 	@mkdir -p '$(DEB_DIR)/root'
+	@# One version, VERSION's, in all of them and in what one asks of
+	@# another, or apt refuses them together.
+	@for deb in '$(DEB_DIR)'/*.deb; do \
+		got=$$(dpkg-deb -f "$$deb" Version); \
+		[ "$$got" = '$(VERSION)' ] || { echo "deb-check: $$deb is $$got" >&2; exit 1; }; \
+	done
+	@dpkg-deb -f '$(DEB_DIR)'/situ-edit-gui_*.deb Depends \
+		| grep -qF 'situc (= $(VERSION))' \
+		|| { echo "deb-check: the window asks for another situc" >&2; exit 1; }
 	@for deb in '$(DEB_DIR)'/*.deb; do dpkg-deb -x "$$deb" '$(DEB_DIR)/root'; done
-	@'$(DEB_DIR)/root/usr/bin/situc' --version
+	@# Nothing installed names the directory it was built in: packages of one
+	@# source are compared to find a fault, and have to be the same bytes
+	@# wherever they were built (holder, 2026-12-10; 26.1412).
+	@found=$$(grep -rlF '$(CURDIR)/' '$(DEB_DIR)/root/usr'); \
+	if [ -n "$$found" ]; then \
+		echo "deb-check: built-in path in: $$found" >&2; exit 1; fi
+	@# Asked of the programs: a version-check that read the files passed a
+	@# window that said the last one.
+	@for program in situc situ-edit-gui; do \
+		said=$$(QT_QPA_PLATFORM=offscreen \
+			'$(DEB_DIR)/root/usr/bin/'$$program --version | head -1); \
+		echo "$$said"; \
+		[ "$$said" = "$$program $(VERSION)" ] || { \
+			echo "deb-check: $$program is not $(VERSION)" >&2; exit 1; }; \
+	done
 	@cd '$(DEB_DIR)/root' && ./usr/bin/situc build --target c \
 		'$(CURDIR)/example/modbus/modbus.situ' --out . >/dev/null
 	@$(CC) -std=c11 $(WARNFLAGS) -c '$(DEB_DIR)/root/modbus.c' \

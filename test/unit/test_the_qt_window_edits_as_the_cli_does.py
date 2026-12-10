@@ -270,6 +270,31 @@ def test_a_missing_message_is_a_sentence(tmp_path: Path) -> None:
 	                               "No such file or directory")
 
 
+def test_the_window_holds_no_path_of_where_it_was_built(
+		window_binary: Path, tmp_path: Path) -> None:
+	"""Two builds of one source are compared to find a fault, so they are the
+	same bytes wherever they were built (26.1412). It finds the checkout it is
+	under by looking, as here from a build directory within one."""
+	assert bytes(ROOT) + b"/" not in window_binary.read_bytes()
+
+	tree = tmp_path / "tree"
+	for name in ("gui", "bin", "build/arch"):
+		(tree / name).mkdir(parents=True)
+	(tree / "gui/gui.pro").write_text("")
+	shutil.copy(window_binary, tree / "build/arch/situ-edit-gui")
+	for tool in ("situ-edit", "situc"):
+		(tree / "bin" / tool).write_text(
+			f"#!/bin/sh\n: > '{tmp_path}/asked'\nexit 3\n")
+		(tree / "bin" / tool).chmod(0o755)
+	environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", PATH="/nowhere")
+	environment.pop("SITU_BIN", None)
+	subprocess.run([str(tree / "build/arch/situ-edit-gui"), "--no-ui",
+	                "--struct", "png_file", str(ROOT / "example/png/png.situ"),
+	                str(ROOT / "VERSION")], capture_output=True, timeout=120,
+	               env=environment, cwd=tmp_path)
+	assert (tmp_path / "asked").exists()
+
+
 def test_the_window_says_who_wrote_it(window_binary: Path) -> None:
 	"""`--version`: the version on the first line, which a script parses,
 	and the copyright line situc prints on a line of its own."""

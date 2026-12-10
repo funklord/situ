@@ -38,10 +38,17 @@ ROOT = $$PWD/..
 # own, or this tree's submodules).
 isEmpty(QTTY_DIR): QTTY_DIR = $$ROOT/qtty
 isEmpty(QTKIT_DIR): QTKIT_DIR = $$ROOT/qtkit
-# Where `situ-edit` and `situc` are when this runs from the build tree. An
-# installed copy finds them beside itself first, so this is the fallback.
-DEFINES += SITU_TREE_BIN=\\\"$$ROOT/bin\\\"
-DEFINES += SITU_VERSION=\\\"$$cat($$ROOT/VERSION, singleline)\\\"
+
+# The version, in a header and not on the command line: an object does not
+# depend on its flags, and the window packaged under the first new VERSION
+# went on saying the old one (26.1407). Written only when it moves, and qmake
+# run again when the file does.
+INCLUDEPATH += $$OUT_PWD
+SITU_VERSION = $$cat($$ROOT/VERSION, singleline)
+VERSION_LINE = "$${LITERAL_HASH}define SITU_VERSION \"$$SITU_VERSION\""
+VERSION_WAS = $$cat($$OUT_PWD/version_stamp.h, lines)
+!equals(VERSION_WAS, $$VERSION_LINE): write_file($$OUT_PWD/version_stamp.h, VERSION_LINE)
+QMAKE_INTERNAL_INCLUDED_FILES += $$ROOT/VERSION
 
 # qtty: the same window on a terminal. Optional, as the Makefile decides:
 # without it situ-edit-gui is the window alone and says so when asked for
