@@ -4603,10 +4603,31 @@ def _hex(value: int) -> str:
 	return f"0x{value:02X}"
 
 
+def _own_versioned(layout: StructLayout) -> list[Placement]:
+	"""The `[since]` members of this struct's own version, its arms' included.
+
+	A struct it holds is in `placements` too, under the path of the member
+	holding it, and where ITS version 1 ends says nothing of where this
+	one does: `{ u8 c; inner held; u32 z; }` had a minimum of three bytes
+	for seven, and `{ u8 c; inner held at c; }` three for one, which refused
+	a whole message (26.1399).
+	"""
+	held = {placement.path for placement in layout.placements
+	        if placement.kind == "field"}
+
+	def nested(path: str) -> bool:
+		parts = path.replace("[]", "").split(".")
+		return any(".".join(parts[:length]) in held
+		           for length in range(2, len(parts)))
+
+	return [placement for placement in layout.placements
+	        if placement.since is not None and not nested(placement.path)]
+
+
 def _first_versioned(layout: StructLayout) -> int | None:
 	"""Where the first `[since]` member starts, which is version 1's extent."""
-	starts = [placement.offset_bits for placement in layout.placements
-	          if placement.since is not None and placement.offset_bits is not None]
+	starts = [placement.offset_bits for placement in _own_versioned(layout)
+	          if placement.offset_bits is not None]
 	return min(starts) if starts else None
 
 
@@ -4617,17 +4638,21 @@ def _versioned_tail_bits(layout: StructLayout) -> int:
 	their sizes is version 1's. The minimum carried them, and every
 	backend refused a whole version-1 message as short (26.768).
 
-	The struct's own members only: an arm's interior is in `placements`
-	under a deeper path, and it is not this struct's tail.
+	A variant with such an arm counts for what it adds: the arm a version 1
+	message lacks is no bytes (26.947), so it may be none (26.1399).
 	"""
-	versioned = [placement for placement in layout.placements
-	             if placement.since is not None]
+	versioned = _own_versioned(layout)
 	if not versioned or any(placement.offset_bits is not None
 	                        or not placement.is_fixed_size
-	                        or placement.path.count(".") != 1
 	                        for placement in versioned):
 		return 0
-	return sum(placement.size_bits for placement in versioned)
+	own = [placement for placement in versioned
+	       if placement.path.count(".") == 1]
+	variants = [placement for placement in layout.placements
+	            if placement.kind == "variant"
+	            and any(one.path.startswith(placement.path + ".")
+	                    for one in versioned)]
+	return sum(placement.size_bits for placement in [*own, *variants])
 
 
 def _since_of(member: ast.Field | ast.Reserved) -> int | None:

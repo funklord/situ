@@ -10241,6 +10241,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1399 A struct's minimum stops at its own version
+
+`[since]` members are absent from an older message, so a struct's minimum
+leaves out its own. It looked for them in every placement, those of a struct
+it holds among them, and took where THAT one's version 1 ends for its own:
+`{ u8 c; inner held; u32 z; }` had a minimum of three bytes for seven, and
+`{ u8 c; inner held at c; }` three for one, so that a whole message was
+refused. The four backends are given the number and agreed on it.
+
+The struct's own members and its variants' arms are what count now. An arm
+with a version, behind variable bytes, may be no bytes where the message is
+older, and the minimum says so there as it did at a fixed offset. No struct in
+the corpus holds a versioned one.
+
 ### 26.1398 A check breaks a byte the message has
 
 `struct p { u8 n; e x[n]; }` with a `[must_eq]` in `e`: `gen-checks` wrote a
