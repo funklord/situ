@@ -62,10 +62,17 @@ def test_twice_the_members_is_twice_the_work(
 		f"{small} names looked at for 40 members and {large} for 80")
 
 
-def test_an_expression_asks_only_about_the_names_in_it(
+def test_the_second_question_does_not_list_them_again(
 		monkeypatch: pytest.MonkeyPatch) -> None:
-	"""Once over the names and then about the one, so a selector spelled
-	thousands of times does not pay for the members it does not mention."""
-	one, _ = _names_looked_at(monkeypatch, 80, "h.f1")
-	whole, _ = _names_looked_at(monkeypatch, 80, None)
-	assert one < whole
+	"""A selector is spelled thousands of times over one struct."""
+	struct = _resolved(80)
+	first  = traverse.readable_by_name(struct)
+
+	def refused(of: ResolvedStruct, placement: Placement) -> bool:
+		raise AssertionError(f"{placement.path} was asked about again")
+
+	monkeypatch.setattr(traverse, "_is_readable", refused)
+	assert traverse.readable_by_name(struct) is first
+	assert len(traverse.readable_names(struct)) == len(first)
+	assert [held.path for held in traverse.fields_named(struct, "h.f1")] \
+		== ["rec.h.f1"]

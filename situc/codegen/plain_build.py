@@ -151,10 +151,10 @@ def shape(schema: ast.Schema, resolved: ResolvedSchema) -> Shape:
 	says which structs have a `required`, and the builders ask the same
 	question of the nested struct in their own language.
 	"""
-	from situc.codegen.c import generate
 	from situc.codegen.c.build import derived_codecs
+	from situc.codegen.c.emit import generate_header
 
-	return Shape(generate(schema, resolved, "plain").header, "situ",
+	return Shape(generate_header(schema, resolved, "plain"), "situ",
 	             resolved.structs,
 	             {decl.name: decl for decl in schema.varints()},
 	             derived_codecs(schema),
@@ -263,7 +263,8 @@ def declined(resolved: ResolvedSchema, shape: Shape,
 	"""
 	out = list(refusals(resolved, shape))
 	refused = {name for name, _why in out}
-	built = {(one.struct.name, one.suffix) for one in units(resolved, shape)}
+	every = units(resolved, shape)
+	built = {(one.struct.name, one.suffix) for one in every}
 	for struct in resolved.structs.values():
 		if struct.name in refused:
 			continue
@@ -275,7 +276,7 @@ def declined(resolved: ResolvedSchema, shape: Shape,
 				for case in cases
 				if (struct.name, arm_name(case)) not in built)
 			out.extend(
-				(line for unit in units(resolved, shape)
+				(line for unit in every
 				 if unit.struct is struct for part in unit.parts
 				 for line in ((f"{struct.name}.{arm}", why)
 				              for arm, why in part.declined)

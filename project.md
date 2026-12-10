@@ -10241,6 +10241,25 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1406 A build asks each question once
+
+After 26.1405 radiotap still took 41 s, `edges` 68 and CBOR 19, all of it work
+done over again. 792 builds -- every schema in four languages at three layers --
+took 2210 s of CPU and take 677; radiotap 3 to 7, `edges` 10 to 14, CBOR 2. The
+2849 files are the same to the byte.
+
+- What follows from a struct alone (its own members, what an expression may
+  name) is kept with the struct, `ResolvedStruct.facts`. Nothing writes to a
+  resolved struct's entries, which is what makes it safe.
+- Whether a C struct has an extent or a `required` is answered by rendering it.
+  Round CBOR's cycle that was 38520 renderings for eighteen structs; the answer
+  is kept by what is in flight, where a cycle is cut.
+- The other three languages' builders read C's header to learn what frames
+  itself, and had all of C generated for it, twice (`generate_header`).
+- The one-pass emitters looked a method up by reading the module from the top.
+
+An interpreter's start is about half of a small schema's 0.6 s now.
+
 ### 26.1405 A struct's names are listed in one pass
 
 `situc build` of `example/radiotap` took 317 s of CPU where it had taken 42.

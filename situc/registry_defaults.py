@@ -30,7 +30,7 @@ def check(schema: ast.Schema, resolved: ResolvedSchema) -> None:
 	from situc.codegen.python.emit import py_name
 	from situc.verify import _module
 
-	module  = _module(schema, resolved, "registry_defaults")
+	module  = _module(schema, resolved, "registry_defaults", one_pass = False)
 	refusal = module.__situ_refusal__			# type: ignore[attr-defined]
 	for registry, row, attr in pending:
 		held  = getattr(module, py_name(registry.name))

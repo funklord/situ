@@ -433,7 +433,7 @@ class OnePass:
 		if nested is not None and not nested.layout.is_fixed_size \
 				and member.kind == "field" and member.array_count is None \
 				and member.sized_by is None and not member.delimiters \
-				and not emitter._struct_extent(nested):
+				and not emitter._has_extent(nested):
 			# A struct of no one size this backend writes no extent for:
 			# a recursive one whose own run sits in an arm, which no
 			# backend walks. `_has_length` says yes from the layout and the
@@ -797,6 +797,9 @@ class OnePass:
 			measured: frozenset[str] | set[str]) -> str:
 		"""One line with every accessor phase one answered replaced by
 		its answer."""
+		# Every one of them is a function of this struct, and carries its name.
+		if f"{c_name(struct.name)}_" not in line:
+			return line
 		for member in behind:
 			name = local[member.path]
 			stem = ident(self.prefix, struct.name, name)
@@ -1060,9 +1063,10 @@ class OnePass:
 				continue
 			raise Refused(f"{struct.name}'s fast check still calls "
 			              f"{ident(self.prefix, struct.name)}_{called}")
+		calls = set(re.findall(r"\b(\w+)\(", text))
 		for name in self.cycle:
 			for suffix in ("extent", "extent_at", "extent_marked_at",
 			               "check_below", "validate", "check", "nesting"):
-				if re.search(rf"\b{ident(self.prefix, name, suffix)}\(", text):
+				if ident(self.prefix, name, suffix) in calls:
 					raise Refused(f"{struct.name}'s fast check still calls "
 					              f"{ident(self.prefix, name, suffix)}")

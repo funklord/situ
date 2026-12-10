@@ -56,38 +56,54 @@ def _class(lines: list[str], owner: str) -> tuple[int, int] | None:
 	return start, end
 
 
-def _method(lines: list[str], owner: str, name: str) -> list[str] | None:
+class _Module:
+	"""The module's text as one pass reads it: split once, since an element
+	of the emitter's list may hold several lines, and each class's methods
+	found once. The emitter writes into its own list between passes and not
+	during one. Split for every question, `edges` spent a third of its build
+	on it (26.1406)."""
+
+	def __init__(self, lines: list[str]) -> None:
+		self.lines = "\n".join(lines).split("\n")
+		self._methods: dict[str, dict[str, int]] = {}
+
+	def methods(self, owner: str) -> dict[str, int]:
+		"""Where each method of the class is declared, the first of a name."""
+		if owner not in self._methods:
+			named: dict[str, int] = {}
+			for at in range(*(_class(self.lines, owner) or (0, 0))):
+				head = re.match(r"\tdef (\w+)\(", self.lines[at])
+				if head is not None:
+					named.setdefault(head.group(1), at)
+			self._methods[owner] = named
+		return self._methods[owner]
+
+
+def _method(module: _Module, owner: str, name: str) -> list[str] | None:
 	"""A method's body, one tab less deep, docstring and all."""
-	lines = "\n".join(lines).split("\n")
-	found = _class(lines, owner)
-	if found is None:
+	begin = module.methods(owner).get(name)
+	if begin is None:
 		return None
-	for at in range(*found):
-		if re.match(rf"\tdef {name}\(", lines[at]):
-			# A signature may run on: the body starts after its colon.
-			begin = at
-			while not lines[begin].rstrip().endswith(":"):
-				begin += 1
-			end = next((one for one in range(begin + 1, found[1])
-			            if lines[one] and not lines[one].startswith("\t\t")),
-			           found[1])
-			while end > begin + 1 and not lines[end - 1].strip():
-				end -= 1
-			return [one[1:] for one in lines[begin + 1:end]]
-	return None
+	lines = module.lines
+	# A signature may run on: the body starts after its colon.
+	while not lines[begin].rstrip().endswith(":"):
+		begin += 1
+	# Anything less deep ends it, the class's own end included.
+	end = next((one for one in range(begin + 1, len(lines))
+	            if lines[one] and not lines[one].startswith("\t\t")),
+	           len(lines))
+	while end > begin + 1 and not lines[end - 1].strip():
+		end -= 1
+	return [one[1:] for one in lines[begin + 1:end]]
 
 
-def _property(lines: list[str], owner: str, name: str) -> list[str] | None:
+def _property(module: _Module, owner: str, name: str) -> list[str] | None:
 	"""A property's getter body, as `_method` gives a method's."""
-	joined = "\n".join(lines).split("\n")
-	found = _class(joined, owner)
-	if found is None:
+	at = module.methods(owner).get(name)
+	if at is None or module.lines[at - 1] != "\t@property" \
+			or not module.lines[at].startswith(f"\tdef {name}(self)"):
 		return None
-	for at in range(*found):
-		if joined[at] == "\t@property" and at + 1 < found[1] \
-				and joined[at + 1].startswith(f"\tdef {name}(self)"):
-			return _method(joined, owner, name)
-	return None
+	return _method(module, owner, name)
 
 
 def _without_docstring(body: list[str]) -> list[str]:
@@ -120,7 +136,7 @@ class OnePass:
 	def __init__(self, emitter: Emitter, lines: list[str]) -> None:
 		self.emitter = emitter
 		self.structs = emitter.resolved.structs
-		self.lines   = lines
+		self.module  = _Module(lines)
 		self.refused = ""
 		self.cycle: set[str] = set()
 		#: A flat set (26.1208): structs nothing recurses through, each a
@@ -173,8 +189,8 @@ class OnePass:
 				or self.emitter._arguments(element):
 			return False
 		name = self._ident(struct, member)
-		return _method(self.lines, struct.name, f"_{name}_walk_from") is not None \
-			and _method(self.lines, element.name, "validate") is not None
+		return _method(self.module, struct.name, f"_{name}_walk_from") is not None \
+			and _method(self.module, element.name, "validate") is not None
 
 	def _placed_after_a_struct(self, own: list[Placement],
 			struct: ResolvedStruct) -> bool:
@@ -206,7 +222,7 @@ class OnePass:
 	def _struct(self, struct: ResolvedStruct) -> _Fast:
 		emitter = self.emitter
 		owner = struct.name
-		below = _method(self.lines, owner,
+		below = _method(self.module, owner,
 		                "validate" if self.flat else "validate_below")
 		if below is None:
 			raise Refused(f"{struct.name} has no validate_below")
@@ -427,7 +443,7 @@ class OnePass:
 		# where not, the member finds its base itself, a walk of this
 		# struct's bytes (C's `_plain`).
 		for found in sorted(set(re.findall(r"\bself\.(\w+)_from\(at\)", length))):
-			if _method(self.lines, struct.name, f"{found}_from") is None:
+			if _method(self.module, struct.name, f"{found}_from") is None:
 				length = length.replace(f"self.{found}_from(at)",
 				                        f"self.{found}")
 		if re.search(r"\bdepth\b", length):
@@ -436,7 +452,7 @@ class OnePass:
 		# can measure has no `_span` -- is no length: the suite's
 		# unmeasurable `name` raised AttributeError here (26.1208).
 		for called in sorted(set(re.findall(r"\bself\.([a-z]\w*)", length))):
-			if _method(self.lines, struct.name, called) is None:
+			if _method(self.module, struct.name, called) is None:
 				raise Refused(f"{member.path} is measured by {called},"
 				              " which is not emitted")
 		return length
@@ -472,7 +488,7 @@ class OnePass:
 		forms = [f"_{name}_walk_from_at"]
 		if self.flat:
 			forms.extend([f"_{name}_walk_from", f"{name}_span_from"])
-		return any(_method(self.lines, struct.name, form) is not None
+		return any(_method(self.module, struct.name, form) is not None
 		           for form in forms)
 
 	def _variant(self, struct: ResolvedStruct, member: Placement, name: str,
@@ -519,7 +535,7 @@ class OnePass:
 		# front of the variant recurses -- `_unread` refuses it otherwise.
 		for found in sorted(set(re.findall(r"\bself\.(\w+_extent)_from\(at\)",
 		                                   length))):
-			if _method(self.lines, struct.name, f"{found}_from") is None:
+			if _method(self.module, struct.name, f"{found}_from") is None:
 				length = length.replace(f"self.{found}_from(at)",
 				                        f"self.{found}")
 		if re.search(r"\bdepth\b", re.sub(r"\w+_fast\([^()]*\)", "", length)):
@@ -533,7 +549,7 @@ class OnePass:
 		"""An arm outside the set, measured and validated where the walk
 		measures it: C's 26.1223."""
 		if self.emitter._arguments(held) or arm.located is not None \
-				or _method(self.lines, held.name, "validate") is None:
+				or _method(self.module, held.name, "validate") is None:
 			return length
 		armed = self._ident(struct, arm)
 		form = rf"\bself\.{armed}_extent(?:_from\(at\)|\b(?![(_]))"
@@ -582,14 +598,14 @@ class OnePass:
 			raise Refused(f"{member.path} is a run of something else")
 		if element.name not in self.cycle:
 			return self._leaves(struct, member, name, element, built)
-		walk = _method(self.lines, struct.name, f"_{name}_walk_from_at")
+		walk = _method(self.module, struct.name, f"_{name}_walk_from_at")
 		if walk is None:
-			walk = _method(self.lines, struct.name, f"_{name}_walk_from")
+			walk = _method(self.module, struct.name, f"_{name}_walk_from")
 		if walk is None:
 			# A counted run walks by its span, not by a list of starts.
-			walk = _method(self.lines, struct.name, f"{name}_span_from_at")
+			walk = _method(self.module, struct.name, f"{name}_span_from_at")
 		if walk is None and self.flat:
-			walk = _method(self.lines, struct.name, f"{name}_span_from")
+			walk = _method(self.module, struct.name, f"{name}_span_from")
 		if walk is None:
 			raise Refused(f"no _{name}_walk_from_at")
 		walk = _without_docstring(walk)
@@ -631,8 +647,8 @@ class OnePass:
 			return self._helper(struct, name, walk, built, ended=False)
 		if walk[loop] == "\twhile at < self._len:" \
 				and walk[-1].strip() == "return n if count_only else at - start" \
-				and _method(self.lines, struct.name, f"_{name}_ended") is None \
-				and _method(self.lines, struct.name, f"{name}_fits") is not None:
+				and _method(self.module, struct.name, f"_{name}_ended") is None \
+				and _method(self.module, struct.name, f"{name}_fits") is not None:
 			# A `[remaining]` run ends where the frame does, which is what
 			# `_fits` asks: a Matroska document's children were measured,
 			# then fitted, then validated, three walks (26.1216).
@@ -664,7 +680,7 @@ class OnePass:
 			element: ResolvedStruct, built: _Fast) -> list[str]:
 		"""A run of structs outside the set: its walk, each element
 		validated where it is measured, ended where `_ended` says."""
-		walk = _method(self.lines, struct.name, f"_{name}_walk_from")
+		walk = _method(self.module, struct.name, f"_{name}_walk_from")
 		if walk is None:
 			raise Refused(f"no _{name}_walk_from")
 		walk = _without_docstring(walk)
@@ -693,7 +709,7 @@ class OnePass:
 				raise Refused(f"_{name}_walk_from has no condition break")
 			# `while (...) | end`: a run the frame ends has ended too --
 			# netlink's attributes, refused here and judged twice (0.60).
-			asked = _method(self.lines, struct.name, f"_{name}_ended") or []
+			asked = _method(self.module, struct.name, f"_{name}_ended") or []
 			if "\tif starts[-1] >= self._len:" in asked:
 				framed = ["\tif at >= self._len:", "\t\tended = True"]
 		else:
@@ -726,7 +742,7 @@ class OnePass:
 
 	def _ended(self, owner: str, name: str, loop: list[str],
 			exits: list[int], offset: int) -> list[int]:
-		ended = _method(self.lines, owner, f"_{name}_ended")
+		ended = _method(self.module, owner, f"_{name}_ended")
 		if ended is None:
 			raise Refused(f"no _{name}_ended")
 		ended = _without_docstring(ended)
@@ -797,7 +813,7 @@ class OnePass:
 		what the walk found: C's `_lift` (26.1206). A resource's `rtype`
 		asks `_walked()`, a walk of its owner name, every time."""
 		for found in sorted(set(re.findall(r"\bself\.([a-z]\w*)\b(?![\w(])", line))):
-			body = _property(self.lines, struct.name, found)
+			body = _property(self.module, struct.name, found)
 			if body is None:
 				continue
 			lines = [self._substitute(one, recursing, local, chosen, measured)

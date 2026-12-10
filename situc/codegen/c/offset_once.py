@@ -59,10 +59,12 @@ def _returns(header: str) -> dict[str, str]:
 	# beside it in the same expression -- `fits && x_get(view) == 1` -- and
 	# held in a local ahead of that guard it read past a missing value.
 	# An offset and an extent answer safely on any view.
+	bodies: dict[str, str] = {}
+	for found in re.finditer(r"^static inline [\w ]+? (\w+_get)\(situ_view_t"
+	                         r" view\)\n\{\n(.*?)\n\}", header, re.M | re.S):
+		bodies.setdefault(found.group(1), found.group(2))
 	for name in [one for one in returns if one.endswith("_get")]:
-		body = re.search(rf"^static inline [\w ]+? {re.escape(name)}\(situ_view_t"
-		                 rf" view\)\n\{{\n(.*?)\n\}}", header, re.M | re.S)
-		if body is None or "situ_in_bounds(" not in body.group(1):
+		if "situ_in_bounds(" not in bodies.get(name, ""):
 			del returns[name]
 	return returns
 

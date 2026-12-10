@@ -18,6 +18,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from dataclasses import dataclass
+import functools
 
 from situc.diagnostics import Diagnostic, Label, Severity, SituError, Span
 from situc.resolve import ResolvedSchema
@@ -265,6 +266,7 @@ def header_guard(prefix: str, basename: str, *rest: str) -> str:
 	return macro(prefix, basename, *rest)
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def c_name(path: str) -> str:
 	"""A path rendered as a C identifier fragment.
 

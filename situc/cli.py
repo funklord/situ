@@ -1304,9 +1304,9 @@ def _cmd_build(args: argparse.Namespace) -> int:
 			builder = {"cpp": build_cpp, "python": build_py,
 			           "rust": build_rs}[args.target]
 			parsed_build = parse(source)
-			files.update(builder.generate(parsed_build, resolved,
-			                              args.schema.stem))
 			shape_build = plain_build.shape(parsed_build, resolved)
+			files.update(builder.generate(parsed_build, resolved,
+			                              args.schema.stem, shape_build))
 			for name, why in builder.declined(resolved, shape_build):
 				print(f"situc: no builder for `{name}`: {why}",
 				      file=sys.stderr)

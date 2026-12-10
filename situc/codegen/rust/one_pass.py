@@ -54,22 +54,38 @@ def _impl(lines: list[str], owner: str) -> tuple[int, int] | None:
 	return start, lines.index("}", start)
 
 
-def _method(lines: list[str], owner: str, name: str) -> list[str] | None:
-	"""A method's body, one tab less deep, from the view's own `impl`.
+class _Module:
+	"""The module's text as one pass reads it: split once, since an element
+	of the emitter's list may hold several lines, and each class's methods
+	found once. The emitter writes into its own list between passes and not
+	during one. Split for every question, `edges` spent a third of its build
+	on it (26.1406)."""
 
-	Read from the lines split again, since an element of the module's list
-	may hold several: `"\\tlet _ = n;\\n\\t\\tfalse"` is one."""
-	lines = "\n".join(lines).split("\n")
-	found = _impl(lines, owner)
-	if found is None:
+	def __init__(self, lines: list[str]) -> None:
+		self.lines = "\n".join(lines).split("\n")
+		self._methods: dict[str, dict[str, int]] = {}
+
+	def methods(self, owner: str) -> dict[str, int]:
+		"""Where each method of the view's own `impl` is declared."""
+		if owner not in self._methods:
+			named: dict[str, int] = {}
+			for at in range(*(_impl(self.lines, owner) or (0, 0))):
+				line = self.lines[at]
+				head = re.match(r"\t(?:pub )?fn ((?:r#)?\w+)\(", line)
+				if head is not None and line.endswith("{"):
+					named.setdefault(head.group(1), at)
+			self._methods[owner] = named
+		return self._methods[owner]
+
+
+def _method(module: _Module, owner: str, name: str) -> list[str] | None:
+	"""A method's body, one tab less deep, from the view's own `impl`."""
+	at = module.methods(owner).get(name)
+	if at is None:
 		return None
-	for at in range(*found):
-		line = lines[at]
-		if re.match(rf"\t(?:pub )?fn {name}\(", line) and line.endswith("{"):
-			end = lines.index("\t}", at)
-			return [one[1:] if one.startswith("\t") else one
-			        for one in lines[at + 1:end]]
-	return None
+	end = module.lines.index("\t}", at)
+	return [one[1:] if one.startswith("\t") else one
+	        for one in module.lines[at + 1:end]]
 
 
 class OnePass:
@@ -79,7 +95,7 @@ class OnePass:
 			pascal: dict[str, str]) -> None:
 		self.emitter = emitter
 		self.structs = emitter.resolved.structs
-		self.lines   = lines
+		self.module  = _Module(lines)
 		self.pascal  = pascal
 		self.refused = ""
 		#: A flat set (26.1210): C's 26.1206 in this backend.
@@ -135,7 +151,7 @@ class OnePass:
 		forms = [f"{name}_span_from_at"]
 		if self.flat:
 			forms.append(f"{name}_span_from")
-		return any(_method(self.lines, self.pascal[struct.name], form)
+		return any(_method(self.module, self.pascal[struct.name], form)
 		           is not None for form in forms)
 
 	def _costly(self, struct: ResolvedStruct, member: Placement,
@@ -161,7 +177,7 @@ class OnePass:
 		self.leaf_classes: set[str] = set()
 		emitter = self.emitter
 		owner = self.pascal[struct.name]
-		below = _method(self.lines, owner,
+		below = _method(self.module, owner,
 		                "check_which" if self.flat else "check_which_below")
 		if below is None:
 			raise Refused(f"{struct.name} has no check_which_below")
@@ -356,13 +372,13 @@ class OnePass:
 		# Measured from a base it is handed where the view has that form;
 		# where not, the member finds its base itself (C's `_plain`).
 		for found in sorted(set(re.findall(r"\bself\.(\w+)_from\(at\)", length))):
-			if _method(self.lines, self.pascal[struct.name],
+			if _method(self.module, self.pascal[struct.name],
 			           f"{found}_from") is None:
 				length = length.replace(f"self.{found}_from(at)",
 				                        f"self.{found}()")
 		# A measure the view declined to emit is no length (26.1208).
 		for called in sorted(set(re.findall(r"\bself\.([a-z]\w*)\(", length))):
-			if _method(self.lines, self.pascal[struct.name], called) is None:
+			if _method(self.module, self.pascal[struct.name], called) is None:
 				raise Refused(f"{member.path} is measured by {called},"
 				              " which is not emitted")
 		return emitter._unparen(length)
@@ -503,9 +519,9 @@ class OnePass:
 		element = self.structs.get(member.type_name or "")
 		if element is None or element.name not in self.cycle:
 			raise Refused(f"{member.path} is a run of something else")
-		walk = _method(self.lines, owner, f"{name}_span_from_at")
+		walk = _method(self.module, owner, f"{name}_span_from_at")
 		if walk is None and self.flat:
-			walk = _method(self.lines, owner, f"{name}_span_from")
+			walk = _method(self.module, owner, f"{name}_span_from")
 		if walk is None:
 			raise Refused(f"no {name}_span_from_at")
 		shape = re.compile(r"\t\tlet size\s+= (element|\(?"
@@ -544,8 +560,8 @@ class OnePass:
 			r"\twhile n < (.+) && at < self\.bytes\.len\(\) \{", walk[loop])
 		framed = counted is None \
 			and walk[loop] == "\twhile at < self.bytes.len() {" \
-			and _method(self.lines, owner, f"{name}_ended") is None \
-			and _method(self.lines, owner, f"{name}_fits") is not None
+			and _method(self.module, owner, f"{name}_ended") is None \
+			and _method(self.module, owner, f"{name}_fits") is not None
 		if counted is not None:
 			walk[end + 1:end + 1] = [f"\tif n != {counted.group(1)} {{",
 			                         "\t\treturn false;", "\t}"]
@@ -582,7 +598,7 @@ class OnePass:
 		        "\t\t\treturn false;", "\t\t}", f"\t\te_{name} = term;"]
 
 	def _ended(self, owner: str, name: str, loop: list[str]) -> list[int]:
-		ended = _method(self.lines, owner, f"{name}_ended")
+		ended = _method(self.module, owner, f"{name}_ended")
 		if ended is None:
 			raise Refused(f"no {name}_ended")
 		start = next(at for at, line in enumerate(ended)
@@ -683,18 +699,13 @@ class OnePass:
 	def _declared(self, owner: str, name: str
 			) -> tuple[str, list[str]] | None:
 		"""A method's return type and body, from the view's own `impl`."""
-		lines = "\n".join(self.lines).split("\n")
-		found = _impl(lines, owner)
-		if found is None:
+		lines = self.module.lines
+		at = self.module.methods(owner).get(name)
+		head = None if at is None else re.fullmatch(
+			rf"\tpub fn {name}\(&self\) -> (.+) \{{", lines[at])
+		if at is None or head is None:
 			return None
-		for at in range(*found):
-			head = re.fullmatch(rf"\tpub fn {name}\(&self\) -> (.+) \{{",
-			                    lines[at])
-			if head is None:
-				continue
-			end = lines.index("\t}", at + 1)
-			return head.group(1), lines[at + 1:end]
-		return None
+		return head.group(1), lines[at + 1:lines.index("\t}", at + 1)]
 
 	def _walked_into(self, block: list[str], before: list[str]) -> bool:
 		"""Whether a block checks a member the flat walk descended into:
@@ -824,7 +835,7 @@ class OnePass:
 
 	def _cheap(self, struct: ResolvedStruct, called: str,
 			behind: list[str]) -> bool:
-		text = _method(self.lines, self.pascal[struct.name], called)
+		text = _method(self.module, self.pascal[struct.name], called)
 		if text is None:
 			return False
 		for found in re.finditer(r"\bself\.(\w+)\(", "\n".join(text)):

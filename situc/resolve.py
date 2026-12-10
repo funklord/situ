@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 from situc import ast
 from situc.invariant import negative_value
@@ -34,6 +35,12 @@ class ResolvedStruct:
 	#: them, by path: the interior's through the codec's expansion. Recorded
 	#: because the codec is what decides and `traverse` is handed structs.
 	measured_regions: frozenset[str] = frozenset()
+	#: What `traverse` has already worked out from `name`, `layout` and
+	#: `entries`, none of which changes once the struct exists: an emitter asks
+	#: for the same list each time it spells an expression (26.1406). Not from
+	#: `measured_regions`, which does.
+	facts: dict[str, Any] = field(default_factory=dict, init=False,
+	                              repr=False, compare=False)
 
 
 @dataclass

@@ -142,7 +142,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	pinned_bytes,
 	pinned_runs,
 	preceding_parts,
-	readable_names,
+	readable_by_name,
 	recursion_cycle,
 	region_extent,
 	offset_walk,
@@ -910,14 +910,15 @@ class Emitter:
 		for fn in pyast.walk(tree):
 			if not isinstance(fn, pyast.FunctionDef):
 				continue
-			bound = {node.id for node in pyast.walk(fn)
+			nodes = list(pyast.walk(fn))
+			bound = {node.id for node in nodes
 			         if isinstance(node, pyast.Name)
 			         and isinstance(node.ctx, pyast.Store)}
 			bound |= {arg.arg for arg in (*fn.args.args, *fn.args.kwonlyargs)}
 			clash = bound & classes
 			if not clash:
 				continue
-			for node in pyast.walk(fn):
+			for node in nodes:
 				target: pyast.expr | None = None
 				if isinstance(node, pyast.Call):
 					target = node.func
@@ -6981,8 +6982,7 @@ class Emitter:
 		def leaf(text: str) -> str:
 			return f"leaf({text})" if bounded else text
 
-		by_local = {local_name(struct, placement): placement
-		            for placement in readable_names(struct)}
+		by_local = readable_by_name(struct)
 		# Constants too. A `const` is a compile-time value and the renderer
 		# only rewrote *fields*, so `align_up(HEADER_BYTES + n, 4)` reached
 		# the target as `HEADER_BYTES` -- an identifier that exists in the

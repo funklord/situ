@@ -1342,12 +1342,12 @@ def _held_to_the_reader(struct: ResolvedStruct,
 
 
 def generate(schema: ast.Schema, resolved: ResolvedSchema,
-		basename: str) -> dict[str, str]:
+		basename: str, shape: Shape | None = None) -> dict[str, str]:
 	"""`<basename>_build.hpp`, or nothing where no struct qualifies.
 
 	A rung adds files rather than changing them (0032).
 	"""
-	shape = plain_build.shape(schema, resolved)
+	shape = shape or plain_build.shape(schema, resolved)
 	built = plain_build.units(resolved, shape)
 	if not built:
 		return {}

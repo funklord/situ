@@ -8,6 +8,7 @@ copied it before this module existed.
 
 from __future__ import annotations
 
+import functools
 import re
 from collections.abc import Callable
 
@@ -50,10 +51,8 @@ def over_fields(names: list[str], source: str,
 	"""
 	rewritten = source
 	if names:
-		pattern   = "|".join(re.escape(name)
-		                     for name in sorted(names, key=len, reverse=True))
-		rewritten = re.sub(rf"\b(?:{pattern})\b",
-		                   lambda hit: getter(hit.group(0)), source)
+		rewritten = _any_of(tuple(names)).sub(
+			lambda hit: getter(hit.group(0)), source)
 
 	# And nothing left over. This substitutes what it is given and passed the
 	# rest through, so a name the caller did not list reached the target
@@ -67,6 +66,15 @@ def over_fields(names: list[str], source: str,
 	if leftover is not None:
 		raise UnknownName(leftover)
 	return rewritten
+
+
+@functools.lru_cache(maxsize=256)
+def _any_of(names: tuple[str, ...]) -> re.Pattern[str]:
+	"""The names as whole words, the longest first. Kept, because a struct's
+	names are one list and its expressions are many."""
+	pattern = "|".join(re.escape(name)
+	                   for name in sorted(names, key=len, reverse=True))
+	return re.compile(rf"\b(?:{pattern})\b")
 
 
 class UnknownName(KeyError):

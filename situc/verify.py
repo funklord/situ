@@ -146,8 +146,11 @@ def runtime_source() -> str:
 		"bytes without generating code")
 
 
-def _module(schema: ast.Schema, resolved: ResolvedSchema, name: str) -> object:
-	"""The accessors, built and executed in memory.
+def _module(schema: ast.Schema, resolved: ResolvedSchema, name: str,
+		one_pass: bool = True) -> object:
+	"""The accessors, built and executed in memory. `one_pass` is the faster
+	check of a large message, which costs more to write than a few small
+	values take to read.
 
 	`exec` rather than a temporary file and an import: this command exists so
 	that a project can check a corpus without its build acquiring a code
@@ -160,7 +163,8 @@ def _module(schema: ast.Schema, resolved: ResolvedSchema, name: str) -> object:
 
 	try:
 		built = types.ModuleType(name)
-		exec(generate_py.generate(schema, resolved, name).module,   # noqa: S102
+		exec(generate_py.generate(schema, resolved, name,           # noqa: S102
+		                          one_pass = one_pass).module,
 		     built.__dict__)
 		# The base of every refusal the generated module can raise, taken
 		# from the runtime just built rather than from an import here. A

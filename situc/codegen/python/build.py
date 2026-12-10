@@ -1151,13 +1151,13 @@ def _past_parameters(text: str, units: list[plain_build.Unit]) -> str:
 
 
 def generate(schema: ast.Schema, resolved: ResolvedSchema,
-		basename: str) -> dict[str, str]:
+		basename: str, shape: Shape | None = None) -> dict[str, str]:
 	"""`<basename>_build.py`, or nothing where no struct qualifies.
 
 	A rung adds files rather than changing them (0032), which is why this
 	is its own module and not more of `<basename>.py`.
 	"""
-	shape = plain_build.shape(schema, resolved)
+	shape = shape or plain_build.shape(schema, resolved)
 	built = plain_build.units(resolved, shape)
 	if not built:
 		return {}

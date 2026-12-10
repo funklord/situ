@@ -25,7 +25,7 @@ import re
 from math import lcm
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 from situc.timespec import timed_members
 from situc import ast
@@ -142,6 +142,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	preceding_parts,
 	offset_walk,
 	read_behind_recursion,
+	readable_by_name,
 	readable_names,
 	recursion_cycle,
 	region_extent,
@@ -290,6 +291,27 @@ def void_unused_arguments(text: str) -> str:
 	return _DEFINITION.sub(fix, text)
 
 
+def generate_header(schema: ast.Schema, resolved: ResolvedSchema,
+		basename: str) -> str:
+	"""`generate`'s header, without the source it is written beside.
+
+	What the other three languages' builders read, to learn which structs
+	frame themselves. They had the whole of C generated for it, twice a build,
+	and its one-pass checks are the dearest thing there is to write (26.1406).
+	"""
+	from situc.codegen.c.offset_once import rewrite
+
+	deferred: list[tuple[Entity, Entity]] = []
+	check_collisions(resolved, "situ", [
+		*(("struct", decl.name, decl.span) for decl in schema.structs()),
+		*(("enum", decl.name, decl.span) for decl in schema.enums()),
+	], deferred)
+	header, _ = rewrite(Emitter(schema, resolved, basename, "situ").header())
+	header    = void_unused_arguments(header)
+	check_deferred_collisions(header, deferred)
+	return header
+
+
 def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		prefix: str = "situ", materialize: bool = False,
 		messages: bool = False, one_pass: bool = True) -> Generated:
@@ -382,6 +404,11 @@ class Emitter:
 		#: question -- `_struct_extent` answers it from here rather than
 		#: re-entering. The solver's `in_progress` guard, one layer out.
 		self._in_extent: set[str] = set()
+		self._run_elements: frozenset[str] | None = None
+		#: What `_has_extent` and `_frames_itself` answered, by the question,
+		#: the struct and what was in flight, which the answer rests on.
+		self._answered: dict[tuple[str, str, frozenset[str],
+		                           frozenset[str]], bool] = {}
 		#: Which helpers of each struct have a copy taking the marks, which
 		#: is what an extent measured by cursor calls in their place.
 		self._marked: dict[str, list[str]] = {}
@@ -4856,7 +4883,7 @@ class Emitter:
 				size = (f"situ_nonneg_u32({self._over_fields(struct, found[0].size_expr, 'view', bounded=True)})")
 			elif nested.layout.is_fixed_size:
 				size = macro(self.prefix, nested.name, "SIZE_FIXED")
-			elif self._struct_extent(nested):
+			elif self._has_extent(nested):
 				size = "size"
 			else:
 				return [*head, f"/* ...and one `{placement.type_name}` cannot be"
@@ -6009,20 +6036,25 @@ class Emitter:
 		reaching for `SIZE_FIXED` instead -- and later left an indexed region
 		saying it could not compute an extent that was simply not emitted.
 		"""
-		return any((self._is_record_run(entry.placement)
-		            or entry.placement.repeat_while is not None
-		            or entry.placement.kind == "indexed"
-		            # A *count*-driven run of struct elements walks them too,
-		            # and this did not name it: `adv_report reports[num]`,
-		            # where each report carries its own `data[data_length]`,
-		            # got no extent function -- and the accessor above reached
-		            # for `SIZE_FIXED` on a struct that has no such macro
-		            # (26.36).
-		            or self._is_counted_run(entry.placement)
-		            or self._is_nested_member(entry.placement))
-		           and entry.placement.type_name == name
-		           for other in self.resolved.structs.values()
-		           for entry in other.entries)
+		if self._run_elements is None:
+			self._run_elements = self._named_by_a_run()
+		return name in self._run_elements
+
+	def _named_by_a_run(self) -> frozenset[str]:
+		"""Every struct `_is_run_element` says yes to: the schema's and the
+		same each time, where one question looked at every member of it."""
+		return frozenset(
+			held.type_name for other in self.resolved.structs.values()
+			for held in (entry.placement for entry in other.entries)
+			if self._is_record_run(held) or held.repeat_while is not None
+			or held.kind == "indexed"
+			# A *count*-driven run of struct elements walks them too,
+			# and this did not name it: `adv_report reports[num]`,
+			# where each report carries its own `data[data_length]`,
+			# got no extent function -- and the accessor above reached
+			# for `SIZE_FIXED` on a struct that has no such macro
+			# (26.36).
+			or self._is_counted_run(held) or self._is_nested_member(held))
 
 	def _is_nested_member(self, placement: Placement) -> bool:
 		"""One nested struct, not a run of them.
@@ -6547,7 +6579,7 @@ class Emitter:
 			# `-Werror=unused-function`, the trap 26.679 records below.
 			taken = ("" if peer_struct is None
 			         else self._argument_tail(peer_struct))
-			if peer_struct is None or self._struct_extent(peer_struct):
+			if peer_struct is None or self._has_extent(peer_struct):
 				lines.extend([
 					f"static inline uint32_t {name}(situ_view_t view{taken});",
 					f"static inline uint32_t {name}_at(situ_view_t view,"
@@ -6707,6 +6739,25 @@ class Emitter:
 					f"(situ_view_t view{self._member_tail(element, held)});")
 		return lines
 
+	def _once_in_flight(self, question: str, struct: ResolvedStruct,
+			ask: Callable[[], bool]) -> bool:
+		"""A yes or no that is had by rendering, rendered once.
+
+		Each arm of a cycle asks it of every other, and CBOR's eighteen
+		structs were rendered 38520 times to write their header once
+		(26.1406). Kept with what is in flight, where a cycle is cut.
+		"""
+		key = (question, struct.name, frozenset(self._in_extent),
+		       frozenset(self._in_required))
+		if key not in self._answered:
+			self._answered[key] = ask()
+		return self._answered[key]
+
+	def _has_extent(self, struct: ResolvedStruct) -> bool:
+		"""Whether `_struct_extent` emits anything for this struct."""
+		return self._once_in_flight("extent", struct,
+		                            lambda: bool(self._struct_extent(struct)))
+
 	def _struct_extent(self, struct: ResolvedStruct) -> list[str]:
 		"""How many bytes one instance of a variable struct occupies.
 
@@ -6714,8 +6765,8 @@ class Emitter:
 		ends, and for a struct whose own members are delimited that is not a
 		constant. A fixed-size struct has `SIZE_FIXED` and needs none of this.
 
-		**Ten of the eleven callers ask this as a predicate** -- "does this
-		struct have an extent function" -- and one of them is reached from
+		**Most who ask want a yes or no** -- "does this struct have an extent
+		function", `_has_extent` -- and one of them is reached from
 		inside the emission of the same struct's own extent. That is fine
 		for a run, whose element is a different struct, and it does not
 		terminate for a variant arm that IS the recursion: the arm's length
@@ -7964,6 +8015,10 @@ class Emitter:
 			# `[depth]`, which is what makes the arm describable at all.
 			# The outer call is what renders the lines.
 			return True
+		return self._once_in_flight("required", struct,
+		                            lambda: self._renders_required(struct))
+
+	def _renders_required(self, struct: ResolvedStruct) -> bool:
 		name = ident(self.prefix, struct.name, "required")
 		self._in_required.add(struct.name)
 		try:
@@ -9287,7 +9342,7 @@ class Emitter:
 		"""
 		if element.layout.is_fixed_size:
 			return f"{macro(self.prefix, element.name, 'SIZE_FIXED')}"
-		if not self._struct_extent(element):
+		if not self._has_extent(element):
 			return None
 		return f"{ident(self.prefix, element.name, 'extent')}(element{args})"
 
@@ -9402,8 +9457,7 @@ class Emitter:
 		# Its own scalars and its nested structs': `at file.pixel_offset` names
 		# a field of a header nested in this struct, and the dotted path was
 		# emitted verbatim -- an identifier in C that does not exist.
-		by_local = {local_name(struct, placement): placement
-		            for placement in readable_names(struct)}
+		by_local = readable_by_name(struct)
 		# Constants too. A `const` is a compile-time value and the renderer
 		# only rewrote *fields*, so `align_up(HEADER_BYTES + n, 4)` reached
 		# the target as `HEADER_BYTES` -- an identifier that exists in the
@@ -9672,7 +9726,7 @@ class Emitter:
 		# one: a fix stated for one construct is a fix owed to its family
 		# (invariant 65).
 		fixed = element.layout.is_fixed_size
-		if not fixed and (not self._struct_extent(element)
+		if not fixed and (not self._has_extent(element)
 				or not has_element_extent(self.resolved.structs, element)):
 			return self._unwalkable_run(struct, placement)
 
@@ -11091,7 +11145,7 @@ class Emitter:
 			fixed  = (inner.layout.is_fixed_size
 			          and inner.layout.size_bits % BITS_PER_BYTE == 0)
 			length = (str(inner.layout.size_bits // BITS_PER_BYTE) if fixed
-			          else None if not self._struct_extent(inner) else
+			          else None if not self._has_extent(inner) else
 			          f"at > msg->size ? UINT32_MAX : "
 			          f"{ident(self.prefix, inner.name, 'extent')}"
 			          "((situ_view_t){msg->base + at, msg->size - at,"
@@ -12329,7 +12383,7 @@ class Emitter:
 				and placement.array_count is None
 				and placement.sized_by is None
 				and not placement.delimiters):
-			assert self._struct_extent(nested), "_has_length checks this first"
+			assert self._has_extent(nested), "_has_length checks this first"
 			local = c_name(self._local(struct, placement))
 			site  = ident(self.prefix, struct.name, local, "extent")
 			# The same rule as the span above, and the case that made a
@@ -13131,7 +13185,7 @@ class Emitter:
 				return self._argument_args_in(
 					struct, self._base_expression(struct, placement,
 					                              gated=False))
-			if self._struct_extent(inner):
+			if self._has_extent(inner):
 				return self._reaching_call(struct, placement)
 		return self._argument_args_in(
 			struct, self._count_expression(struct, placement))
@@ -13194,7 +13248,7 @@ class Emitter:
 		walked = (placement.sized_by == "remaining"
 		          and inner_struct is not None
 		          and not inner_struct.layout.is_fixed_size
-		          and bool(self._struct_extent(inner_struct)))
+		          and self._has_extent(inner_struct))
 		# The same shape with a FIXED element, which the branch below was
 		# written for and did not cover: `x[remaining]` over elements of
 		# one size needs no walk, it needs a division -- and falling
@@ -13305,7 +13359,7 @@ class Emitter:
 			# other three backends declined the construct and said so; C
 			# answered on its own and answered with a name nothing defines
 			# (26.36).
-			if inner is None or not self._struct_extent(inner):
+			if inner is None or not self._has_extent(inner):
 				return lines + [
 					f"/* No {ident(self.prefix, struct.name, local, 'at')}():"
 					f" one `{nested}` cannot be",
@@ -13593,7 +13647,7 @@ class Emitter:
 		               c_name(self._local(struct, placement)), "view")
 
 		if (inner is not None and not inner.layout.is_fixed_size
-				and self._struct_extent(inner)):
+				and self._has_extent(inner)):
 			extent = ident(self.prefix, nested, "extent")
 			site   = ident(self.prefix, struct.name,
 			               c_name(self._local(struct, placement)), "extent")
@@ -14562,7 +14616,7 @@ class Emitter:
 				return []
 			element = self.resolved.structs[placement.type_name]
 			walked  = element.layout.is_fixed_size or (
-				self._struct_extent(element)
+				self._has_extent(element)
 				and has_element_extent(self.resolved.structs, element))
 			return [*([
 				f"\t/* `{placement.name}` runs to {render_delimiter(delim)}, and a",
@@ -15807,7 +15861,7 @@ class Emitter:
 
 		inner = self.resolved.structs.get(placement.type_name or "")
 		if inner is None or (not inner.layout.is_fixed_size
-		                     and not self._struct_extent(inner)):
+		                     and not self._has_extent(inner)):
 			return []
 
 		local = c_name(self._local(struct, placement))
@@ -15916,7 +15970,7 @@ class Emitter:
 			return False
 		nested = self.resolved.structs.get(placement.type_name)
 		if nested is not None and not nested.layout.is_fixed_size \
-				and not self._struct_extent(nested):
+				and not self._has_extent(nested):
 			return False
 		return True
 
@@ -18135,7 +18189,7 @@ class Emitter:
 				or placement.repeat_while is not None:
 			element = self.resolved.structs[placement.type_name]
 			walked  = element.layout.is_fixed_size or (
-				self._struct_extent(element)
+				self._has_extent(element)
 				and steps_over(self.resolved.structs, placement, element))
 			return [*([
 				f"\t/* `{placement.name}` ends by its own rule, and a frame that",

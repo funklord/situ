@@ -58,18 +58,41 @@ class _Fast:
 	worth: bool = True
 
 
-def _method(lines: list[str], owner: str, name: str,
+class _Module:
+	"""The header's lines as one pass reads them, with each line that may
+	declare a method found by the method's name, and the class it stands in.
+
+	The emitter writes into its list between passes and not during one. Read
+	from the top for every question, a header of `edges`' size took 43 s of
+	its 73 under the profiler (26.1406)."""
+
+	def __init__(self, lines: list[str]) -> None:
+		self.lines = list(lines)
+		self._declared: dict[str, list[tuple[int, str | None]]] = {}
+		inside: str | None = None
+		for at, line in enumerate(self.lines):
+			opened = re.match(r"class (\w+) : ", line)
+			if opened is not None:
+				inside = opened.group(1)
+			elif line == "};":
+				inside = None
+			if line.startswith(("\t[[nodiscard]] ", "inline ",
+			                    "[[nodiscard]] inline ")):
+				for name in re.findall(r"[ *:](\w+)\(", line):
+					self._declared.setdefault(name, []).append((at, inside))
+
+	def declared(self, name: str) -> list[tuple[int, str | None]]:
+		"""The lines that may declare `name`, each with its class."""
+		return self._declared.get(name, [])
+
+
+def _method(module: _Module, owner: str, name: str,
 		signature: str | None = None) -> list[str] | None:
 	"""A method's body, one tab deep however it was written: in its class,
 	or out of it as `inline ... owner::name(...)`."""
-	inside = None
-	at = 0
-	while at < len(lines):
+	lines = module.lines
+	for at, inside in module.declared(name):
 		line = lines[at]
-		if line.startswith(f"class {owner} : "):
-			inside = owner
-		elif line == "};":
-			inside = None
 		if inside == owner and line.startswith("\t[[nodiscard]] ") \
 				and re.search(rf"[ *]{name}\(", line) \
 				and not line.rstrip().endswith(";") \
@@ -84,7 +107,6 @@ def _method(lines: list[str], owner: str, name: str,
 				and at + 1 < len(lines) and lines[at + 1] == "{":
 			end = lines.index("}", at + 2)
 			return list(lines[at + 2:end])
-		at += 1
 	return None
 
 
@@ -95,7 +117,7 @@ class OnePass:
 		self.emitter = emitter
 		self.structs = emitter.resolved.structs
 		self.space   = f"::{emitter.namespace}::"
-		self.lines   = lines
+		self.module  = _Module(lines)
 		self.refused = ""
 		self.cycle: set[str] = set()
 		#: A flat set (26.1209): C's 26.1206 in this backend.
@@ -175,7 +197,7 @@ class OnePass:
 		forms = [f"{name}_span_from_at"]
 		if self.flat:
 			forms.append(f"{name}_span_from")
-		return any(_method(self.lines, c_name(struct.name), form) is not None
+		return any(_method(self.module, c_name(struct.name), form) is not None
 		           for form in forms)
 
 	# -- the cycle -------------------------------------------------------
@@ -197,7 +219,7 @@ class OnePass:
 		self.leaf_classes: set[str] = set()
 		emitter = self.emitter
 		owner = c_name(struct.name)
-		below = _method(self.lines, owner,
+		below = _method(self.module, owner,
 		                "check" if self.flat else "check_below",
 		                "(std::uint32_t *which_)")
 		if below is None:
@@ -416,7 +438,7 @@ class OnePass:
 		# 26.1208 finding, the same shape here).
 		for called in sorted(set(re.findall(r"(?<![\w.>:])(?:this->)?(\w+_(?:extent|span)"
 		                                    r"(?:_from)?)\(", length))):
-			if _method(self.lines, c_name(struct.name), called) is None:
+			if _method(self.module, c_name(struct.name), called) is None:
 				raise Refused(f"{member.path} is measured by {called},"
 				              " which is not emitted")
 		return length
@@ -591,9 +613,9 @@ class OnePass:
 		element = self.structs.get(member.type_name or "")
 		if element is None or element.name not in self.cycle:
 			raise Refused(f"{member.path} is a run of something else")
-		walk = _method(self.lines, owner, f"{name}_span_from_at")
+		walk = _method(self.module, owner, f"{name}_span_from_at")
 		if walk is None and self.flat:
-			walk = _method(self.lines, owner, f"{name}_span_from")
+			walk = _method(self.module, owner, f"{name}_span_from")
 		if walk is None:
 			raise Refused(f"no {name}_span_from_at")
 		shape = re.compile(r"\t\tconst std::uint32_t size = (element|"
@@ -635,8 +657,8 @@ class OnePass:
 		                       walk[loop])
 		framed = counted is None \
 			and walk[loop] == "\twhile (at < raw_.limit) {" \
-			and _method(self.lines, owner, f"{name}_ended") is None \
-			and _method(self.lines, owner, f"{name}_fits") is not None
+			and _method(self.module, owner, f"{name}_ended") is None \
+			and _method(self.module, owner, f"{name}_fits") is not None
 		if counted is not None:
 			walk[end + 1:end + 1] = [f"\tif (n != {counted.group(1)}) {{",
 			                         "\t\treturn ::situ::rt::err::constraint;",
@@ -680,7 +702,7 @@ class OnePass:
 		        f"\te_{name} = term;"]
 
 	def _ended(self, owner: str, name: str, loop: list[str]) -> list[int]:
-		ended = _method(self.lines, owner, f"{name}_ended")
+		ended = _method(self.module, owner, f"{name}_ended")
 		if ended is None:
 			raise Refused(f"no {name}_ended")
 		start = next(at for at, line in enumerate(ended)
@@ -796,24 +818,20 @@ class OnePass:
 	def _declared(self, owner: str, name: str
 			) -> tuple[str, str, list[str]] | None:
 		"""An in-class method's return type, parameters and body."""
-		inside = False
-		for at, line in enumerate(self.lines):
-			if line.startswith(f"class {owner} : "):
-				inside = True
-			elif line == "};":
-				inside = False
-			if not inside:
+		lines = self.module.lines
+		for at, inside in self.module.declared(name):
+			if inside != owner:
 				continue
 			head = re.fullmatch(
 				rf"\t\[\[nodiscard\]\] ([\w:<>]+) {name}\(([^()]*)\)"
-				r" const noexcept", line)
-			if head is None or at + 1 >= len(self.lines) \
-					or self.lines[at + 1] != "\t{":
+				r" const noexcept", lines[at])
+			if head is None or at + 1 >= len(lines) \
+					or lines[at + 1] != "\t{":
 				continue
-			end = self.lines.index("\t}", at + 2)
+			end = lines.index("\t}", at + 2)
 			return head.group(1), head.group(2), [
 				one[1:] if one.startswith("\t") else one
-				for one in self.lines[at + 2:end]]
+				for one in lines[at + 2:end]]
 		return None
 
 	def _walked_into(self, block: list[str], before: list[str]) -> bool:
@@ -899,7 +917,7 @@ class OnePass:
 			behind: list[str]) -> bool:
 		"""Whether a method reads only what is in front of the recursion: a
 		counted run's `_count`, which reads its count field."""
-		text = _method(self.lines, c_name(struct.name), called)
+		text = _method(self.module, c_name(struct.name), called)
 		if text is None:
 			return False
 		for found in re.finditer(r"(?<![\w.>:])(?:this->)?(\w+)\(",

@@ -149,7 +149,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	pinned_bytes,
 	pinned_runs,
 	preceding_parts,
-	readable_names,
+	readable_by_name,
 	recursion_cycle,
 	region_decodes,
 	region_extent,
@@ -5019,8 +5019,7 @@ class Emitter:
 		# deeper one comes last -- and the dotted paths themselves were left
 		# unrewritten, which in C++ is a member function call
 		# (`at file.pixel_offset`, in `example/bmp`).
-		by_name = {local_name(struct, placement): placement
-		           for placement in readable_names(struct)}
+		by_name = readable_by_name(struct)
 		# Constants too. A `const` is a compile-time value and the renderer
 		# only rewrote *fields*, so `align_up(HEADER_BYTES + n, 4)` reached
 		# the target as `HEADER_BYTES` -- an identifier that exists in the

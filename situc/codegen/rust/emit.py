@@ -141,7 +141,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	pinned_bytes,
 	pinned_runs,
 	preceding_parts,
-	readable_names,
+	readable_by_name,
 	recursion_cycle,
 	region_decodes,
 	region_extent,
@@ -6562,9 +6562,9 @@ class Emitter:
 		"""
 		signed = any((held.scalar is not None and held.scalar.signed)
 		             or held.varint_signed
-		             for held in readable_names(struct)
-		             if re.search(rf"\b{re.escape(local_name(struct, held))}\b",
-		                          local))
+		             for name, held in readable_by_name(struct).items()
+		             if name in local
+		             and re.search(rf"\b{re.escape(name)}\b", local))
 		# A `let` it reads (26.1102), through its getter, and its sign counts in
 		# the width chosen above as a field's does.
 		decl = next((one for one in self.schema.structs()
@@ -6654,8 +6654,7 @@ class Emitter:
 		# switching on `nlmsg_type` read the `nlmsg_type` of the `nlmsghdr`
 		# echoed inside its own error arm, twenty bytes further on. Every arm
 		# guard and the whole extent chain were reading the wrong field.
-		by_path = {local_name(struct, placement): placement
-		           for placement in readable_names(struct)}
+		by_path = readable_by_name(struct)
 		# Constants too. A `const` is a compile-time value and the renderer
 		# only rewrote *fields*, so `align_up(HEADER_BYTES + n, 4)` reached
 		# the target as `HEADER_BYTES` -- an identifier that exists in the
