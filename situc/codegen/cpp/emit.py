@@ -5196,6 +5196,33 @@ class Emitter:
 			return None
 		return f"situ_in_bounds(::situ::rt::view::raw(), {start}, {bytes_}u)"
 
+	def _least_run_check(self, struct: ResolvedStruct, placement: Placement,
+			element: ResolvedStruct) -> list[str]:
+		"""A run of elements nobody can step over, held to what is known: as
+		many as the count declares, each of its minimum. `validate` took two
+		declared elements over an empty frame for well formed (26.1382)."""
+		least = element.layout.size_bytes
+		local = local_name(struct, placement)
+		base  = self._offset_expression(struct, placement)
+		if not least or base is None or "." in local \
+				or arm_of(struct, placement) is not None:
+			return []
+		room  = f"situ_remaining_u32(raw_.limit, {base})"
+		count = (str(placement.array_count)
+		         if placement.array_count is not None
+		         else f"{bare_name(local)}_count()")
+		test  = (f"{room} != 0 && {room} < {least}"
+		         if placement.sized_by == "remaining"
+		         else f"{room} / {least} < {count}")
+		return [
+			f"\t\t/* {placement.path}: no `{element.name}` can be measured,"
+			" and each is",
+			f"\t\t * {least} bytes at least (26.1382). */",
+			f"\t\tif ({test}) {{",
+			"\t\t\treturn ::situ::rt::err::bounds;",
+			"\t\t}",
+		]
+
 	def _run_fits_call(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""`check`'s call to a counted run's `_fits`, or nothing.
@@ -5207,9 +5234,10 @@ class Emitter:
 		"""
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is None
-				or not is_counted_run(self.resolved.structs, placement)
-				or not steps_over(self.resolved.structs, placement, element)):
+				or not is_counted_run(self.resolved.structs, placement)):
 			return []
+		if not steps_over(self.resolved.structs, placement, element):
+			return self._least_run_check(struct, placement, element)
 		# `is_counted_run` admits a `[remaining]` run -- mqtt's
 		# `subscription filters[remaining]` -- and this asks no further: the
 		# definition walks one to the end of the frame (26.736). It used to
@@ -6060,6 +6088,11 @@ class Emitter:
 		# member fell through to the scalar case and this backend handed back
 		# one byte and called it the field.
 		if is_counted_run(self.resolved.structs, placement):
+			# Of elements nobody can measure it has no span either, and the
+			# member behind it called one (26.1382).
+			if not steps_over(self.resolved.structs, placement,
+			                  self.resolved.structs[placement.type_name or ""]):
+				return None
 			name = bare_name(local_name(struct, placement))
 			# Inside a recursive extent's `_at` body the span carries the
 			# depth on, or the counter restarts one level down and bounds

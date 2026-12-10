@@ -10241,6 +10241,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1383 An opaque arm may hold nothing
+
+`default: opaque;` takes whatever follows a discriminant no case names, and
+the variant's minimum was counted over the named arms alone. A message
+whose discriminant is unknown and which ends at it, two bytes where the
+smallest known body is two more, was shorter than `SIZE_MIN`, so no reader
+would give a view of it. The arm's minimum is none, and every arm's getter
+already holds its own bytes to the frame.
+
+### 26.1382 A run nobody can step over
+
+A struct with an arm like that one, or a `coded` region, has no length of
+its own, so no run of them can be walked. C++ said so and the other three
+placed the member behind one by a span none had written, which compiled
+nowhere; C counted `[remaining]` of them as a constant zero. All decline
+what is behind the run, and C the count. `validate` cannot look at such
+elements, and said nothing at all: it holds what the count declares to the
+element's minimum now, so two elements over an empty frame are refused. It
+still takes a run whose elements are wrong inside; the walkers see those.
+
 ### 26.1381 A nested index table is not a frame
 
 `frameable` declines a struct with an `indexed` region, whose table is a

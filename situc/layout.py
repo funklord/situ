@@ -2444,7 +2444,11 @@ class Solver:
 				# `error` rejects the message and `opaque` consumes the rest;
 				# neither contributes a fixed extent of its own.
 				if arm.is_opaque:
-					high = None
+					# The rest may be nothing: with the named arms' sizes
+					# alone, a message whose discriminant names none and
+					# whose frame ends there was shorter than the minimum
+					# and no view of it could be had (26.1383).
+					low, high = 0, None
 				arm_cases.append(Arm(source, value, None,
 				                     opaque = arm.is_opaque))
 				continue

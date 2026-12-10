@@ -11283,6 +11283,34 @@ class Emitter:
 			" * expansion, keeps the members after it addressable. */",
 		]
 
+	def _least_run_check(self, struct: ResolvedStruct, placement: Placement,
+			element: ResolvedStruct) -> list[str]:
+		"""A run of elements nobody can step over, held to what is known: as
+		many as the count declares, each of its minimum. `validate` took two
+		declared elements over an empty frame for well formed (26.1382)."""
+		least = element.layout.size_bytes
+		local = local_name(struct, placement)
+		if not least or "." in local or arm_of(struct, placement) is not None:
+			return []
+		room = ("situ_remaining_u32(view.limit,"
+		        f" {self._base_expression(struct, placement)})")
+		if placement.sized_by == "remaining":
+			test = f"{room} != 0u && {room} < {least}u"
+		else:
+			count = (f"{placement.array_count}u"
+			         if placement.array_count is not None else
+			         ident(self.prefix, struct.name, c_name(local), "count")
+			         + f"(view{self._member_args(struct, placement)})")
+			test = f"{room} / {least}u < {count}"
+		return [
+			f"\t/* {placement.path}: no `{element.name}` can be measured, and"
+			" each is",
+			f"\t * {least} bytes at least (26.1382). */",
+			f"\tif ({test}) {{",
+			"\t\treturn SITU_ERR_BOUNDS;",
+			"\t}",
+		]
+
 	def _run_fits_call(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""`check`'s call to a counted run's `_fits` predicate, or nothing.
@@ -11297,9 +11325,11 @@ class Emitter:
 		"""
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is None or not self._is_counted_run(placement)
-				or not steps_over(self.resolved.structs, placement, element)
-				or self._element_extent_call(element) is None):
+				or steps_over(self.resolved.structs, placement, element)
+				and self._element_extent_call(element) is None):
 			return []
+		if not steps_over(self.resolved.structs, placement, element):
+			return self._least_run_check(struct, placement, element)
 		# `_is_counted_run` admits a `[remaining]` run, and this asks no
 		# further: the definition walks one to the end of the frame
 		# (26.736). It used to decline it as having no count to fall short
@@ -12579,11 +12609,14 @@ class Emitter:
 			                 and not placement.delimiters
 			                 and placement.array_count is None
 			                 and placement.sized_by is None)
+			# A counted run as well: of elements nobody can measure it has
+			# no span, and the member behind it called one (26.1382).
 			if (placement.repeat_while is not None
-					or self._is_record_run(placement) or nested_member):
+					or self._is_record_run(placement)
+					or self._is_counted_run(placement) or nested_member):
 				return (has_computable_extent(self.resolved.structs, element)
 				        if nested_member else
-				        has_element_extent(self.resolved.structs, element))
+				        steps_over(self.resolved.structs, placement, element))
 
 		# A LENGTH THIS VIEW CANNOT READ is not a length (26.440). A member
 		# inside a `sealed` region is reached through the gate, so its
@@ -13123,6 +13156,16 @@ class Emitter:
 			# `None` into the same accessor, which at least did not compile.
 			lines.extend(self._remaining_count(struct, placement, local,
 			                                   base, nested or ""))
+		elif placement.sized_by == "remaining":
+			# How many the frame holds is how many can be stepped over, and
+			# none can: this answered a constant zero (26.1382).
+			return lines + [
+				f"/* No {ident(self.prefix, struct.name, local, 'count')}():"
+				f" one `{nested}` cannot be",
+				" * measured from its own bytes, so a run of them can neither"
+				" be counted",
+				" * nor walked. */",
+			]
 		else:
 			# The caller's argument where this run's count follows one
 			# (0050) -- `item items[n]` is the same length in a different

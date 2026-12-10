@@ -465,7 +465,8 @@ def asks(struct: ResolvedStruct, structs: set[str],
 		# A `sealed` region as well as a `coded` one: both are measured by
 		# the same rule and both refuse it for the same interiors.
 		if entry.placement.kind in ("coded", "sealed") \
-				and _region_walks(struct, entry.placement, structs_by_name):
+				and _region_walks(struct, entry.placement, structs_by_name) \
+				or _cannot_be_measured(entry.placement, structs_by_name):
 			stop = index + 1
 			break
 
@@ -476,6 +477,10 @@ def asks(struct: ResolvedStruct, structs: set[str],
 		# A `parameter` occupies no bytes and has no accessor in any
 		# backend; it is what the driver hands the view (26.1057).
 		if placement.parameter:
+			continue
+		# How many the frame holds is how many can be stepped over.
+		if placement.sized_by == "remaining" \
+				and _cannot_be_measured(placement, structs_by_name):
 			continue
 		kind      = classify(struct, placement, structs)
 		local     = c_name(local_name(struct, placement))
@@ -809,7 +814,8 @@ def asks(struct: ResolvedStruct, structs: set[str],
 					and placement.sized_by is None \
 					and not data_sized(placement) \
 					and not placement.delimiters \
-					and placement.repeat_while is None:
+					and placement.repeat_while is None \
+					and _nested_is_measurable(placement, structs_by_name):
 				found.append(Ask(Probe.LOCATED_STRUCT, local))
 			# And its value, which every backend reads since 26.959.
 			if located_value(placement):
@@ -849,6 +855,14 @@ def _nested_is_measurable(placement: Placement,
 		return True		# not a struct this walk knows; the caller decides
 	return (inner.layout.is_fixed_size
 	        or has_computable_extent(structs_by_name, inner))
+
+
+def _cannot_be_measured(placement: Placement,
+		structs_by_name: dict[str, ResolvedStruct]) -> bool:
+	"""A struct in the frame, or a run of them, that no backend can step
+	over, so that nothing behind it is placed (26.1382)."""
+	return placement.kind == "field" and placement.located is None \
+		and not _nested_is_measurable(placement, structs_by_name)
 
 
 def _region_walks(struct: ResolvedStruct, region: Placement,
@@ -968,7 +982,9 @@ def writes(struct: ResolvedStruct,
 	for index, entry in enumerate(own_entries(struct)):
 		if entry.placement.kind in ("coded", "sealed") \
 				and _region_walks(struct, entry.placement,
-				                  structs_by_name or {}):
+				                  structs_by_name or {}) \
+				or _cannot_be_measured(entry.placement,
+				                       structs_by_name or {}):
 			stop = index + 1
 			break
 
