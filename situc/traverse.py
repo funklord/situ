@@ -2581,15 +2581,15 @@ def indexed_elements(placement: Placement) -> bool:
 	returning the first element: no index, no count, and the rest of the array
 	unreachable in the only backend that decoded it at all.
 
-	Not the element width alone, because two constructs wear the same bracket.
-	A text number is one value written as digits (`decimal u16 code[3]`,
-	invariant 57) and a BCD field is one value written as nibbles, and neither
-	is a run of anything.
+	Not the element width alone, because another construct wears the same
+	bracket: a text number is one value written as digits (`decimal u16
+	code[3]`, invariant 57). Packed decimal was held out beside it, and a
+	`bcd4` is one value, but a `bcd4 x[n]` is a run of them: C decoded each
+	and three backends handed the nibbles back (26.1379).
 	"""
 	scalar = placement.scalar
 	return (scalar is not None
 	        and placement.radix is None
-	        and not scalar.is_bcd
 	        and scalar.bits > BITS_PER_BYTE
 	        and scalar.bits % BITS_PER_BYTE == 0)
 
@@ -3896,6 +3896,14 @@ def is_behind_a_length(struct: ResolvedStruct, placement: Placement) -> bool:
 	"""
 	return read_through_its_struct(struct, placement) is not None \
 		or behind_a_length(struct, local_name(struct, placement)) is not None
+
+
+def is_bcd_run(placement: Placement) -> bool:
+	"""A run of packed-decimal numbers in the frame, each of whose nibbles
+	`validate` holds to a digit (26.1379)."""
+	return placement.scalar is not None and placement.scalar.is_bcd \
+		and placement.since is None and placement.located is None \
+		and (placement.array_count is not None or data_sized(placement))
 
 
 def steps_over(structs: dict[str, ResolvedStruct], placement: Placement,

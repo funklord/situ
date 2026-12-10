@@ -638,8 +638,8 @@ def asks(struct: ResolvedStruct, structs: set[str],
 				and placement.array_count is not None:
 			if scalar.bits == BITS_PER_BYTE:
 				found.append(Ask(Probe.BYTES, local, placement.array_count))
-			elif not scalar.is_bit_packed and not scalar.is_bcd \
-					and _one_integer(placement.type_name) \
+			elif not scalar.is_bit_packed \
+					and (scalar.is_bcd or _one_integer(placement.type_name)) \
 					and placement.array_count > 0:
 				# An element wider than a byte is `ValueConverted`, so there is
 				# no pointer into it and the accessor takes an index. The first
@@ -649,7 +649,8 @@ def asks(struct: ResolvedStruct, structs: set[str],
 				# not.
 				found.append(Ask(Probe.ELEMENT, local))
 		elif kind is Member.VARIABLE and indexed_elements(placement) \
-				and _one_integer(placement.type_name):
+				and scalar is not None \
+				and (scalar.is_bcd or _one_integer(placement.type_name)):
 			# Not an enum, for the reason the fixed-count probe above and
 			# this module's header give: four languages, four types. It
 			# reached Rust's getter as `held as i64` over an `Option`, which
@@ -661,7 +662,7 @@ def asks(struct: ResolvedStruct, structs: set[str],
 			# spelling of the count reached C's *scalar* branch and returned
 			# the first element with no way to ask for a second.
 			found.append(Ask(Probe.RUN_ELEMENT, local,
-			                 bits=max(8, scalar.bits if scalar else 8)))
+			                 bits=max(8, scalar.bits)))
 		elif kind is Member.VARIABLE and scalar is not None \
 				and scalar.bits == BITS_PER_BYTE:
 			# Whether a FIELD gives the length or arithmetic over several
@@ -1419,6 +1420,12 @@ def _gated(struct: ResolvedStruct, region: Placement) -> tuple[str, ...]:
 	             for placement in _interior_scalars(struct, region))
 
 
+def _word(bits: int) -> int:
+	"""The C integer an accessor hands a value of this width out in: a
+	`u24` arm was asked for a `uint24_t` (26.1378)."""
+	return next(wide for wide in (8, 16, 32, 64) if bits <= wide)
+
+
 def _one_integer(name: str | None) -> bool:
 	"""Whether a type is one integer in every backend, and in both walkers.
 
@@ -1994,7 +2001,7 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		        f' ({cast}){call.format("get")}(view));']
 	if ask.probe is Probe.FLOAT:
 		return [f'\t\t\tprintf("{ask.local} %llu\\n", (unsigned long long)'
-		        f'situ_f{ask.bits}_to_bits({call.format("get")}(view)));']
+		        f'situ_f{_word(ask.bits)}_to_bits({call.format("get")}(view)));']
 	if ask.probe is Probe.SCALAR:
 		# `%llu` for an unsigned member, and this narrowed everything to a
 		# signed 64-bit word. Exact for every width but one: a `u64` above
@@ -2088,7 +2095,7 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		# The getter's own type, which `ask.bits` carries: the out-parameter
 		# is `uint16_t *` for a `u16`, and a wider one is a pointer of
 		# another type.
-		held = f"{'int' if ask.signed else 'uint'}{ask.bits}_t"
+		held = f"{'int' if ask.signed else 'uint'}{_word(ask.bits)}_t"
 		form = "%lld" if ask.signed else "%llu"
 		cast = "long long" if ask.signed else "unsigned long long"
 		return ["\t\t\t{",
@@ -2156,7 +2163,7 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		          for one in ask.inside],
 		        *[line for one, bits, signed in ask.inside_arms for line in (
 			        "\t\t\t\t\t{",
-			        f"\t\t\t\t\t\t{'int' if signed else 'uint'}{bits}_t"
+			        f"\t\t\t\t\t\t{'int' if signed else 'uint'}{_word(bits)}_t"
 			        " value = 0;",
 			        f"\t\t\t\t\t\tconst situ_err_t e ="
 			        f" {ident(prefix, struct, ask.local, one, 'get')}"
@@ -2221,7 +2228,7 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		        "\t\t\t}"]
 	if ask.probe is Probe.ARM_ELEMENT:
 		return ["\t\t\t{",
-		        f"\t\t\t\t{'int' if ask.signed else 'uint'}{ask.bits}_t"
+		        f"\t\t\t\t{'int' if ask.signed else 'uint'}{_word(ask.bits)}_t"
 		        " held = 0;",
 		        "\t\t\t\tuint32_t n = 0u;",
 		        f"\t\t\t\tconst situ_err_t e = {call.format('count')}"
@@ -2239,7 +2246,7 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		if ask.scaled:
 			return ["\t\t\t{",
 			        f"\t\t\t\t{'int' if ask.signed else 'uint'}"
-			        f"{ask.bits}_t held = 0;",
+			        f"{_word(ask.bits)}_t held = 0;",
 			        "\t\t\t\tint32_t power = 0;",
 			        f"\t\t\t\tconst situ_err_t e = {call.format('get')}"
 			        "(view, &held, &power);",
@@ -2251,7 +2258,7 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 			        "\t\t\t\t\te == SITU_OK ? power : 0);",
 			        "\t\t\t}"]
 		held = (ident(prefix, ask.inner, "t") if ask.inner else
-		        f"{'int' if ask.signed else 'uint'}{ask.bits}_t")
+		        f"{'int' if ask.signed else 'uint'}{_word(ask.bits)}_t")
 		return ["\t\t\t{",
 		        f"\t\t\t\t{held} held = 0;",
 		        f"\t\t\t\tconst situ_err_t e = {call.format('get')}"
@@ -2552,7 +2559,7 @@ def _cpp_ask(ask: Ask) -> list[str]:
 	if ask.probe is Probe.FLOAT:
 		return [f'\t\t\tstd::printf("{ask.local} %llu\\n",'
 		        f" static_cast<unsigned long long>("
-		        f"situ_f{ask.bits}_to_bits(view.{call}())));"]
+		        f"situ_f{_word(ask.bits)}_to_bits(view.{call}())));"]
 	if ask.probe is Probe.SCALAR:
 		if ask.signed or ask.bits < 64:
 			return [f'\t\t\tstd::printf("{ask.local} %lld\\n",'
@@ -2607,7 +2614,7 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        "\t\t\t\t}",
 		        "\t\t\t}"]
 	if ask.probe is Probe.LOCATED_VALUE:
-		held = f"std::{'int' if ask.signed else 'uint'}{ask.bits}_t"
+		held = f"std::{'int' if ask.signed else 'uint'}{_word(ask.bits)}_t"
 		form = "%lld" if ask.signed else "%llu"
 		cast = "long long" if ask.signed else "unsigned long long"
 		return ["\t\t\t{",
@@ -2719,7 +2726,7 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        )],
 		        *[line for one, bits, signed in ask.inside_arms for line in (
 			        "\t\t\t\t\t{",
-			        f"\t\t\t\t\t\tstd::{'int' if signed else 'uint'}{bits}_t"
+			        f"\t\t\t\t\t\tstd::{'int' if signed else 'uint'}{_word(bits)}_t"
 			        " held = 0;",
 			        f"\t\t\t\t\t\tconst auto e = gate.{bare_name(one)}(held);",
 			        "",
@@ -2780,7 +2787,7 @@ def _cpp_ask(ask: Ask) -> list[str]:
 	if ask.probe is Probe.ARM_ELEMENT:
 		return ["\t\t\t{",
 		        f"\t\t\t\tstd::{'int' if ask.signed else 'uint'}"
-		        f"{ask.bits}_t held = 0;",
+		        f"{_word(ask.bits)}_t held = 0;",
 		        "\t\t\t\tstd::uint32_t count = 0;",
 		        f"\t\t\t\tconst auto e = view.{call}_count(count);",
 		        "",
@@ -2798,7 +2805,7 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		if ask.scaled:
 			return ["\t\t\t{",
 			        f"\t\t\t\tstd::{'int' if ask.signed else 'uint'}"
-			        f"{ask.bits}_t held = 0;",
+			        f"{_word(ask.bits)}_t held = 0;",
 			        "\t\t\t\tstd::int32_t power = 0;",
 			        f"\t\t\t\tconst auto e = view.{call}(held, power);",
 			        "",
@@ -2810,7 +2817,7 @@ def _cpp_ask(ask: Ask) -> list[str]:
 			        "\t\t\t\t\te == ::situ::rt::err::ok ? power : 0);",
 			        "\t\t\t}"]
 		held = (f"::situ::{ask.inner}" if ask.inner else
-		        f"std::{'int' if ask.signed else 'uint'}{ask.bits}_t")
+		        f"std::{'int' if ask.signed else 'uint'}{_word(ask.bits)}_t")
 		return ["\t\t\t{",
 		        f"\t\t\t\t{held} held{{}};",
 		        f"\t\t\t\tconst auto e = view.{call}(held);",

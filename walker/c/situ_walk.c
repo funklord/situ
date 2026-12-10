@@ -4842,6 +4842,29 @@ static situ_walk_err bcd_stored_ok(const situ_walk_image *image,
 	if (err != SITU_WALK_OK) {
 		return err;
 	}
+	/* A run, every byte of it: `walk.bcd_valid`, which this is (26.1379). */
+	if (held.array_count != SITU_WALK_NONE
+	                || held.size_code != SITU_WALK_NONE) {
+		uint32_t at   = offset / 8u;
+		uint32_t span = 0u;
+
+		if (held.size_code == SITU_WALK_NONE
+		                && held.element_bits != SITU_WALK_NONE) {
+			span = held.array_count * held.element_bits;
+		} else {
+			err = size_bits_deep(image, message, len, shape, index, depth,
+			                     &span);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+		}
+		for (span /= 8u; span != 0u && at < len; span--, at++) {
+			if ((message[at] >> 4) > 9u || (message[at] & 0xFu) > 9u) {
+				*ok = 0;
+			}
+		}
+		return SITU_WALK_OK;
+	}
 	held.text_flags = (uint8_t)(held.text_flags & ~TEXT_BCD);
 	held.flags = (uint8_t)(held.flags & ~FLAG_SIGNED);
 	err = read_at(message, len, &held, offset, width, &stored);

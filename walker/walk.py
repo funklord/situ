@@ -1419,6 +1419,15 @@ def bcd_valid(view: View, index: int) -> bool:
 	placement = view.image.placements[index]
 	if not placement.text_flags & BCD:
 		return True
+	# A run, every byte of it: `_bcd_run_check` in C (26.1379).
+	if placement.array_count != NONE or placement.size_code != NONE:
+		start = view.at + offset_bits(view, index) // BITS_PER_BYTE
+		width = size_bits(view, index)
+		if placement.size_code == NONE and placement.element_bits != NONE:
+			width = placement.array_count * placement.element_bits
+		end = min(view.limit, start + width // BITS_PER_BYTE)
+		return all(held >> 4 <= 9 and held & 0xF <= 9
+		           for held in view.buffer[start:end])
 	stored = _stored_at(view, index, offset_bits(view, index),
 	                    content_bits(view, index))
 	return all((stored >> (4 * digit)) & 0xF <= 9

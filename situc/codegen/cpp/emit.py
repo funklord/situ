@@ -10095,9 +10095,18 @@ class Emitter:
 		if scalar.bits in WORD_WIDTHS:
 			return f"static_cast<{ctype}>(situ_get_{suffix}{scalar.bits}({base}))"
 
-		assembly = _bit_assembly(placement.endian)
-		return (f"static_cast<{ctype}>(situ_bits_get_{assembly}(situ_base(raw_),"
-		        f" {placement.offset_bits}, {scalar.bits}))")
+		# From `base`, which holds the offset wherever it came from: behind
+		# a member the data sizes the placement has none, and this read at
+		# `None` (26.1378). By the marker where one decides the order.
+		reads = {order: f"situ_bits_get_{order}({base}, 0, {scalar.bits})"
+		         for order in ("lsb", "msb")}
+		raw = (f"({self._marker_predicate(placement)}"
+		       f" ? {reads['lsb']} : {reads['msb']})"
+		       if placement.marker is not None else
+		       reads[_bit_assembly(placement.endian)])
+		if scalar.signed:
+			raw = f"situ_sign_extend({raw}, {scalar.bits})"
+		return f"static_cast<{ctype}>({raw})"
 
 	def _store(self, scalar: ScalarType, placement: Placement,
 			value: str, offset: str | None = None) -> str:
@@ -10134,9 +10143,16 @@ class Emitter:
 			return (f"situ_put_{suffix}{scalar.bits}({base},"
 			        f" static_cast<std::uint{scalar.bits}_t>({value}));")
 
-		assembly = _bit_assembly(placement.endian)
-		return (f"situ_bits_set_{assembly}(situ_base(raw_), {placement.offset_bits},"
-		        f" {scalar.bits}, static_cast<std::uint64_t>({value}));")
+		writes = {order: f"situ_bits_set_{order}({base}, 0, {scalar.bits},"
+		                 f" static_cast<std::uint64_t>({value}));"
+		          for order in ("lsb", "msb")}
+		if placement.marker is not None:
+			return (f"if ({self._marker_predicate(placement)}) {{\n"
+			        f"\t\t\t{writes['lsb']}\n"
+			        f"\t\t}} else {{\n"
+			        f"\t\t\t{writes['msb']}\n"
+			        f"\t\t}}")
+		return writes[_bit_assembly(placement.endian)]
 
 	# -- aggregates ----------------------------------------------------
 
@@ -14502,9 +14518,13 @@ class Emitter:
 		# above nine. The getter cannot report that -- it decodes either way
 		# -- so parsing is where it has to be caught. C has asked this since
 		# BCD arrived and the other three never did.
-		if scalar.is_bcd:
+		if scalar.is_bcd and placement.located is None:
+			# Behind a member the data sizes, at the offset the bounds check
+			# above held to the frame (26.1378).
+			at  = (placement.offset_bytes if placement.offset_bits is not None
+			       else self._offset_expression(struct, placement))
 			raw = self._raw_load(scalar, placement,
-			                     f"situ_base(raw_) + {placement.offset_bytes}")
+			                     f"situ_base(raw_) + {at}")
 			lines.extend([
 				f"\t\t/* {placement.path}: every nibble must be a decimal"
 				" digit */",
@@ -14721,6 +14741,24 @@ class Emitter:
 			        f"\t\t\tif (!is_known(static_cast<{kind}>({name}(i)))) {{",
 			        "\t\t\t\treturn ::situ::rt::err::constraint;",
 			        "\t\t\t}", "\t\t}"]
+
+		# Every nibble of a packed-decimal run, C's `_bcd_run_check` (26.1379).
+		if span is None and traverse.is_bcd_run(placement):
+			name  = bare_name(local_name(struct, placement))
+			width = scalar.bits // BITS_PER_BYTE
+			size  = (str(placement.array_count * width)
+			         if placement.array_count is not None else
+			         f"static_cast<std::uint32_t>({name}().size())"
+			         if width == 1 else f"{name}_count() * {width}u")
+			return ["\t\t{",
+			        "\t\t\tconst std::uint32_t start ="
+			        f" {self._offset_expression(struct, placement)};",
+			        f"\t\t\tconst std::uint32_t size  = {size};",
+			        "\t\t\tfor (std::uint32_t i = 0u; i < size; i++) {",
+			        "\t\t\t\tif (!situ_bcd_valid("
+			        "*(situ_base(raw_) + start + i), 2)) {",
+			        "\t\t\t\t\treturn ::situ::rt::err::constraint;",
+			        "\t\t\t\t}", "\t\t\t}", "\t\t}"]
 
 		# utf16's code unit is two bytes, so a `u16` run is validated over a
 		# byte view taken here rather than through the u8-only span accessor

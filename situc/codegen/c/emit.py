@@ -14137,7 +14137,11 @@ class Emitter:
 		# Non-word whole-byte widths (u24, u48) go through the bit path, which
 		# handles any width without a special case.
 		assembly = bit_extractor(scalar, placement)
-		raw = f"situ_bits_get_{assembly}({base}, {placement.offset_bits}u, {width}u)"
+		# Behind a member the data sizes, `base` holds the whole offset and
+		# there is none of its own to add: this spelled that one `Noneu`,
+		# and no `u24` after a run compiled (26.1378).
+		bits = self._load_bits(offset)
+		raw  = f"situ_bits_get_{assembly}({base}, {bits}u, {width}u)"
 		if scalar.signed:
 			return f"({self._ctype(scalar)})situ_sign_extend({raw}, {width}u)"
 		return f"({self._ctype(scalar)}){raw}"
@@ -14165,19 +14169,24 @@ class Emitter:
 			return (f"{predicate} ? situ_get_le{width}({base} + {offset}u)"
 			        f" : situ_get_be{width}({base} + {offset}u)")
 
-		bits = self._load_bits(placement, offset)
-		return (f"{predicate} ? situ_bits_get_lsb({base}, {bits}u, {width}u)"
+		bits = self._load_bits(offset)
+		raw  = (f"{predicate} ? situ_bits_get_lsb({base}, {bits}u, {width}u)"
 		        f" : situ_bits_get_msb({base}, {bits}u, {width}u)")
+		if scalar.signed:
+			return (f"({self._ctype(scalar)})"
+			        f"situ_sign_extend({raw}, {width}u)")
+		return raw
 
-	def _load_bits(self, placement: Placement, offset: int) -> int:
+	@staticmethod
+	def _load_bits(offset: int) -> int:
 		"""Where the bit path starts reading, in bits from `base`.
 
-		A statically placed field carries its own bit displacement; a
-		dynamically placed one has the whole offset in the pointer already, so
-		what is left is whatever byte displacement the caller passed.
+		What the caller passed, as the word path beside it adds, and never
+		the placement's own offset: an element of an array has that folded
+		into `base` already, so a `u24` run read every element as far past
+		its place as the run is into the struct, and `validate` read past
+		the message (26.1378).
 		"""
-		if placement.offset_bits is not None:
-			return placement.offset_bits
 		return offset * BITS_PER_BYTE
 
 	def _marker_predicate(self, placement: Placement) -> str:
@@ -14236,7 +14245,7 @@ class Emitter:
 				        f"\t\tsitu_put_be{width}({base} + {offset}u, "
 				        f"(uint{width}_t){value});\n"
 				        f"\t}}")
-			bits = self._load_bits(placement, offset)
+			bits = self._load_bits(offset)
 			return (f"if ({predicate}) {{\n"
 			        f"\t\tsitu_bits_set_lsb({base}, {bits}u, {width}u, "
 			        f"(uint64_t){value});\n"
@@ -14261,7 +14270,8 @@ class Emitter:
 			        f"(uint{width}_t){value});")
 
 		assembly = _bit_assembly(placement.endian)
-		return (f"situ_bits_set_{assembly}({base}, {placement.offset_bits}u, "
+		return (f"situ_bits_set_{assembly}({base},"
+		        f" {self._load_bits(offset)}u, "
 		        f"{width}u, (uint64_t){value});")
 
 	# -- validation -----------------------------------------------------
@@ -15758,6 +15768,9 @@ class Emitter:
 				and "." not in placement.path[len(struct.name) + 1:]:
 			return self._enum_run_check(
 				struct, placement, c_name(self._local(struct, placement)))
+		if traverse.is_bcd_run(placement) \
+				and "." not in placement.path[len(struct.name) + 1:]:
+			return self._bcd_run_check(struct, placement)
 
 		# A marker states one of its two orders; anything else is a header
 		# that names none, which every read below would take as big
@@ -16227,8 +16240,15 @@ class Emitter:
 		# A BCD field can hold a bit pattern that is not a number: a nibble
 		# above nine. The getter cannot report that -- it returns a number
 		# either way -- so parsing is where it has to be caught.
-		if scalar.is_bcd:
-			raw = self._raw_load(scalar, placement, "situ_base(view)")
+		if scalar.is_bcd and placement.located is None:
+			# Behind a member the data sizes, at the offset the bounds check
+			# above held to the frame (26.1378).
+			at  = (None if placement.offset_bits is not None
+			       else self._base_expression(struct, placement))
+			raw = (self._raw_load(scalar, placement, "situ_base(view)")
+			       if at is None else
+			       self._raw_load(scalar, placement,
+			                      f"(situ_base(view) + {at})", 0))
 			lines.extend([
 				f"\t/* {placement.path}: every nibble must be a decimal digit */",
 				f"\tif (!situ_bcd_valid((uint64_t){raw}, {scalar.digits}u)) {{",
@@ -16308,6 +16328,40 @@ class Emitter:
 			and (placement.array_count is not None
 			     or bool(placement.sized_by)
 			     or placement.size_expr is not None)
+
+	def _bcd_run_check(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""Every nibble of a packed-decimal run. One counted by the data was
+		checked at its first element alone, whether or not it had one, and
+		read past an empty run at the message's end; a fixed one was checked
+		not at all (26.1379). By the byte, digits having no byte order."""
+		name  = ident(self.prefix, struct.name,
+		              c_name(self._local(struct, placement)))
+		args  = self._member_args(struct, placement)
+		width = (placement.element_bits or BITS_PER_BYTE) // BITS_PER_BYTE
+		start = (f"{placement.offset_bytes}u"
+		         if placement.offset_bits is not None
+		         else self._base_expression(struct, placement))
+		if placement.array_count is not None:
+			size = f"{placement.array_count * width}u"
+		elif width == 1:
+			size = f"{name}_len(view{args})"
+		else:
+			size = f"{name}_count(view{args}) * {width}u"
+		return [
+			f"\t/* {placement.path}: every nibble must be a decimal digit */",
+			"\t{",
+			f"\t\tconst uint32_t start = {start};",
+			f"\t\tconst uint32_t size  = {size};",
+			"",
+			"\t\tfor (uint32_t i = 0u; i < size; i++) {",
+			"\t\t\tif (!situ_bcd_valid("
+			"(uint64_t)(situ_base(view))[start + i], 2u)) {",
+			"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t\t\t}",
+			"\t\t}",
+			"\t}",
+		]
 
 	def _enum_run_check(self, struct: ResolvedStruct, placement: Placement,
 			local: str) -> list[str]:

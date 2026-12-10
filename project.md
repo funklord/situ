@@ -10241,6 +10241,34 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1379 Packed decimal runs
+
+Every kind of member inside every parent (26.1376's sweep, the other way
+round) found `bcd4 x[n]` read four ways. C decoded each; the other three
+handed back the nibbles, `indexed_elements` holding a BCD field out as "one
+value written as nibbles", which a `bcd4` is and a run of them is not. All
+decode. And `validate` held a counted run to its FIRST element, reading it
+past the message when the run was empty, and a fixed run to nothing; every
+nibble of every element now, in the six readers. Behind a member the data
+sizes, a plain `bcd2` stopped the compiler with an assertion.
+
+### 26.1378 Wide integers away from a fixed place
+
+The integers with no machine word -- `u24`, `i24`, `i40`, `i48`, `i56` --
+go through the bit reader, whose offset was the placement's own:
+
+- behind a member the data sizes there is none, and C and C++ wrote `None`
+  into the header, which did not compile;
+- in a run C added it to an address that already held it, so `u24 a[n]`
+  read every element as far past its place as the run is into the struct,
+  and `validate` read past the message;
+- C++ never extended the sign: an `i24` holding -2 read 16777214, wherever
+  it was. C the same under a byte-order marker, which C++ ignored for these.
+
+The corpus has them unsigned, alone, at fixed places. Found by the shapes
+and by three values worked out by hand: the random frames were shorter
+than the struct that showed the marker's.
+
 ### 26.1377 A counted run is framed by its element
 
 `traverse.frameable` asked a `while` run's element whether a prefix can

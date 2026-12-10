@@ -13544,6 +13544,20 @@ class Emitter:
 			        f"\t\t\tif self.{name}(i)?.is_none() {{",
 			        "\t\t\t\treturn Err(Error::Constraint);",
 			        "\t\t\t}", "\t\t}"]
+		# Every nibble of a packed-decimal run, C's `_bcd_run_check` (26.1379).
+		if span is None and scalar is not None \
+				and traverse.is_bcd_run(placement):
+			width = scalar.bits // BITS_PER_BYTE
+			size  = (str(placement.array_count * width)
+			         if placement.array_count is not None else
+			         f"self.{name}().len()" if width == 1 else
+			         f"self.{name}_count() * {width}")
+			start = self._offset_expression(struct, placement) or "0"
+			return [f"\t\tfor &v in self.bytes.iter().skip({self._unparen(start)})"
+			        f".take({size}) {{",
+			        "\t\t\tif !situ_rt::bcd_valid(u64::from(v), 2) {",
+			        "\t\t\t\treturn Err(Error::Constraint);",
+			        "\t\t\t}", "\t\t}"]
 		checks: list[str] = []
 		if placement.kind == "reserved":
 			return [*self._pad_bounds_checks(struct, placement),

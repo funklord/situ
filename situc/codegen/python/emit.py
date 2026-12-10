@@ -12146,9 +12146,13 @@ class Emitter:
 		# date written in binary rather than BCD, which is a defect a real
 		# card caught for openmlx4 -- was refused by one description and
 		# accepted by three.
-		if scalar.is_bcd:
+		if scalar.is_bcd and placement.located is None:
+			# Behind a member the data sizes, at the offset the bounds check
+			# above held to the frame (26.1378).
+			at = (None if placement.offset_bits is not None
+			      else self._offset_expression(struct, placement))
 			lines.extend([
-				f"\t\tif not bcd_valid({self._raw_load(placement, scalar)},"
+				f"\t\tif not bcd_valid({self._raw_load(placement, scalar, at)},"
 				f" {scalar.digits}):",
 				f"\t\t\traise ConstraintError(\"{placement.path} holds a"
 				" nibble above nine\")",
@@ -12322,6 +12326,21 @@ class Emitter:
 				f"\t\t\t\traise ConstraintError(",
 				f"\t\t\t\t\tf\"{placement.path} holds {{int(_v)}}, not a"
 				f" {enum.name}\")",
+			]
+
+		# Every nibble of a packed-decimal run, C's `_bcd_run_check` (26.1379).
+		if traverse.is_bcd_run(placement):
+			width = scalar.bits // BITS_PER_BYTE
+			size  = (str(placement.array_count * width)
+			         if placement.array_count is not None else
+			         f"len(self.{name})" if width == 1 else
+			         f"self.{name}_count * {width}")
+			return [
+				f"\t\t_run = self._at + {self._offset_expression(struct, placement)}",
+				f"\t\tif not all(bcd_valid(_v, 2) for _v in"
+				f" self._msg.buffer[_run:_run + {size}]):",
+				f"\t\t\traise ConstraintError(\"{placement.path} holds a"
+				" nibble above nine\")",
 			]
 
 		if placement.kind == "reserved":
