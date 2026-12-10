@@ -10241,6 +10241,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1372 The scalar probe asks the type table
+
+The probe picked its members from a written list of names, and what the
+list forgot was compared by nothing: BCD (26.222), floats (26.1352), fixed
+point (26.1358), enums (26.1371). Its `u{n}` began at two and it held
+neither `bool` nor `byte`, so 78 one-bit flags of the corpus, every one
+spelled `u1` or `bool`, were read by four backends nobody compared. The
+walker printed them all along, which is how the list of keys one side
+never prints showed it. `_one_integer` asks `lookup` instead. The corpus
+agrees on all of them.
+
 ### 26.1371 The differential compares enum-typed members
 
 26.1352's question asked of the rest of the scalar probe's exclusions: an

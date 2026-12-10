@@ -107,7 +107,7 @@ from situc.codegen.rust.emit import _ident as rust_ident
 from situc.codegen.python.emit import py_name
 from situc.codegen.rust.emit import _pascal
 from situc.capability import Axis
-from situc.types import ScalarKind
+from situc.types import ScalarKind, WidthError, lookup
 from situc.diagnostics import SituError, error
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -594,7 +594,7 @@ def asks(struct: ResolvedStruct, structs: set[str],
 				continue
 			if scalar is not None and not scalar.is_bit_packed \
 					and not scalar.is_bcd \
-					and placement.type_name in _SCALAR_TYPES:
+					and _one_integer(placement.type_name):
 				found.append(Ask(Probe.ARM_VALUE, local, None,
 				                 max(8, scalar.bits), scalar.signed))
 			continue
@@ -626,12 +626,7 @@ def asks(struct: ResolvedStruct, structs: set[str],
 				found.append(Ask(Probe.ENUM, local, bits=max(8, scalar.bits),
 				                 signed=scalar.signed))
 				continue
-			# Fixed point and `f16` are their raw integer in all four and
-			# both walkers, and a name list cannot hold `q8_8`'s family:
-			# asked by kind, they were compared by nothing (26.1358).
-			raw_kind = scalar.kind in (ScalarKind.SFIXED, ScalarKind.UFIXED) \
-				or (scalar.kind is ScalarKind.FLOAT and scalar.bits == 16)
-			if placement.type_name not in _SCALAR_TYPES and not raw_kind:
+			if not _one_integer(placement.type_name):
 				continue
 			found.append(Ask(Probe.SCALAR, local,
 			                 bits=max(8, scalar.bits), signed=scalar.signed))
@@ -640,7 +635,7 @@ def asks(struct: ResolvedStruct, structs: set[str],
 			if scalar.bits == BITS_PER_BYTE:
 				found.append(Ask(Probe.BYTES, local, placement.array_count))
 			elif not scalar.is_bit_packed and not scalar.is_bcd \
-					and placement.type_name in _SCALAR_TYPES \
+					and _one_integer(placement.type_name) \
 					and placement.array_count > 0:
 				# An element wider than a byte is `ValueConverted`, so there is
 				# no pointer into it and the accessor takes an index. The first
@@ -650,7 +645,7 @@ def asks(struct: ResolvedStruct, structs: set[str],
 				# not.
 				found.append(Ask(Probe.ELEMENT, local))
 		elif kind is Member.VARIABLE and indexed_elements(placement) \
-				and placement.type_name in _SCALAR_TYPES:
+				and _one_integer(placement.type_name):
 			# Not an enum, for the reason the fixed-count probe above and
 			# this module's header give: four languages, four types. It
 			# reached Rust's getter as `held as i64` over an `Option`, which
@@ -1008,11 +1003,11 @@ def writes(struct: ResolvedStruct,
 			continue
 		if scalar.is_bcd or scalar.is_fixed_point:
 			continue
-		# `_SCALAR_TYPES` and nothing else, packed or not: a bit-packed
+		# `_one_integer` and nothing else, packed or not: a bit-packed
 		# *enum* is still an enum, and its setter takes the enum type in two
 		# languages and an integer in the other two. `leap_indicator : u2`
 		# is what caught the first version of this.
-		if placement.type_name not in _SCALAR_TYPES:
+		if not _one_integer(placement.type_name):
 			continue
 
 		# A covered write is the same write plus a claim: the tag it covers
@@ -1077,7 +1072,7 @@ def writes(struct: ResolvedStruct,
 			continue
 		if placement.array_count is not None or placement.sized_by is not None:
 			continue
-		if placement.type_name not in _SCALAR_TYPES:
+		if not _one_integer(placement.type_name):
 			continue
 		if entry.vector.get(Axis.MUTATE).base != "InPlaceFixed":
 			continue
@@ -1207,7 +1202,7 @@ def _arms(struct: ResolvedStruct, variant: Placement) -> list[Ask]:
 			found.append(Ask(Probe.ARM_ELEMENT, local, None,
 			                 max(8, scalar.bits), scalar.signed))
 		elif not scalar.is_bit_packed and not scalar.is_bcd \
-				and member.type_name in _SCALAR_TYPES:
+				and _one_integer(member.type_name):
 			found.append(Ask(Probe.ARM_VALUE, local, None,
 			                 max(8, scalar.bits), scalar.signed))
 		elif not scalar.is_bit_packed and member.type_name in _ENUMS:
@@ -1276,7 +1271,7 @@ def _interior_scalars(struct: ResolvedStruct,
 			continue
 		if placement.scalar.is_bit_packed or placement.scalar.is_bcd:
 			continue
-		if placement.type_name not in _SCALAR_TYPES:
+		if not _one_integer(placement.type_name):
 			continue
 		if any(attr.name == "secret" for attr in placement.attrs):
 			continue
@@ -1331,7 +1326,7 @@ def _gated_arms(struct: ResolvedStruct, region: Placement,
 				or placement.delimiters:
 			continue
 		if scalar.is_bit_packed or scalar.is_bcd \
-				or placement.type_name not in _SCALAR_TYPES:
+				or not _one_integer(placement.type_name):
 			continue
 		if any(attr.name == "secret" for attr in placement.attrs):
 			continue
@@ -1415,21 +1410,21 @@ def _gated(struct: ResolvedStruct, region: Placement) -> tuple[str, ...]:
 	             for placement in _interior_scalars(struct, region))
 
 
-#: Scalar type names that are one integer in every backend. An enum is not, and
-#: neither is a `bit` in the sense of what a getter returns -- though that one
-#: is included, being an integer everywhere.
-_SCALAR_TYPES = frozenset({
-	"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "bit",
-	*(f"u{n}" for n in range(2, 64)), *(f"i{n}" for n in range(2, 64)),
-	# Packed decimal. Held out by this list rather than by a decision until
-	# 2026-09-04: an explicit `is_bcd` skip above it was redundant, so
-	# deleting that skip changed nothing and looked like it had. What kept
-	# BCD out of both differentials was the absence of a name here, and what
-	# it cost is 26.222 -- a walker reading `0x45` as 69 where all four
-	# backends read 45, invisible because C's side of the comparison never
-	# mentioned the member.
-	*(f"bcd{n}" for n in range(1, 17)),
-})
+def _one_integer(name: str | None) -> bool:
+	"""Whether a type is one integer in every backend, and in both walkers.
+
+	Asked of the type table. It was a list of names here, and what a list
+	forgets is compared by nothing: BCD until 26.222, floats until 26.1352,
+	fixed point until 26.1358, and `u1` -- its range began at two -- `bool`
+	and `byte` until 26.1372, which were 78 members of the corpus. An enum
+	is no scalar's name and has a probe of its own; an `f32` or `f64` is not
+	an integer and has another."""
+	try:
+		scalar = lookup(name or "")
+	except WidthError:
+		return False
+	return scalar is not None and not (
+		scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64))
 
 
 def _acquirable(resolved: ResolvedSchema) -> list[ResolvedStruct]:

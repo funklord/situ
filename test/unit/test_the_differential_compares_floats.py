@@ -67,7 +67,7 @@ struct r {
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
 def test_fixed_point_and_half_floats_are_compared(tmp_path: Path) -> None:
-	"""A name list held them out: `_SCALAR_TYPES` cannot list `q8_8`'s
+	"""A name list held them out: it could not hold `q8_8`'s
 	family, so the drivers printed none and nothing compared the four."""
 	schema = tmp_path / "raw.situ"
 	schema.write_text(RAW, encoding="ascii")
@@ -75,8 +75,9 @@ def test_fixed_point_and_half_floats_are_compared(tmp_path: Path) -> None:
 	raw = bytes([0x81, 0x80, 0xFF, 0x40, 0x3C, 0x00])
 	want = ["a 33152", "b -192", "h 15360"]
 	for name, argv in command.items():
-		said = [line for line in fourway.answers(argv, raw, tmp_path)
-		        .splitlines() if line.split(" ", 1)[0] in ("a", "b", "h")]
+		read = fourway.answers(argv, raw, tmp_path).split("-- write")[0]
+		said = [line for line in read.splitlines()
+		        if line.split(" ", 1)[0] in ("a", "b", "h")]
 		assert said == want, (name, said)
 	walked = [line for line in report.listing(load(packed(RAW)), raw)
 	          .splitlines() if line.split(" ", 1)[0] in ("a", "b", "h")]
@@ -126,3 +127,41 @@ def test_enum_members_are_compared_by_their_number(tmp_path: Path) -> None:
 		for name, argv in command.items():
 			assert enums(fourway.answers(argv, raw, tmp_path)) == want, name
 		assert enums(report.listing(load(packed(ENUMS)), raw)) == want
+
+
+#: Every spelling of a small integer, and the same in an arm (26.1372).
+SMALL = """target buffer;
+endian little;
+bit_order msb_first;
+struct none { }
+struct f {
+	bit  one;
+	bool two;
+	u1   three;
+	u5   rest;
+	byte four;
+	variant v switch (four) { case 7: byte held; default: none n; }
+}
+"""
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_every_small_integer_is_compared(tmp_path: Path) -> None:
+	"""The probe's list of names began its `u{n}` at two, and held neither
+	`bool` nor `byte`: no flag spelled `u1` in the corpus was compared. It
+	asks the type table now."""
+	schema = tmp_path / "small.situ"
+	schema.write_text(SMALL, encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+	want = ["one 1", "two 0", "three 1", "rest 6", "four 7",
+	        "v_held ok=1 value=9"]
+	names = [line.split()[0] for line in want]
+	raw = bytes([0b10100110, 7, 9])
+
+	def small(text: str) -> list[str]:
+		return [line for line in text.split("-- write")[0].splitlines()
+		        if line.split(" ", 1)[0] in names]
+
+	for name, argv in command.items():
+		assert small(fourway.answers(argv, raw, tmp_path)) == want, name
+	assert small(report.listing(load(packed(SMALL)), raw)) == want
