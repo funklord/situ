@@ -39,7 +39,8 @@ from situc.codegen.c.build import (ARG, BETWEEN, INDEXED, INSIDE, LOCATED, SEALE
                                    TAG, VARINT, WIDE, ZERO, ArmOf, Part, Shape,
                                    every_part)
 from situc.codegen.plain_build import plain
-from situc.codegen.c.build import peeked_byte, wide_peek, every_part as _every
+from situc.codegen.c.build import (every_part as _every, is_float, peeked_byte,
+                                   wide_peek)
 from situc.codegen.varint import varint_put_tail, varint_stem
 from situc.codegen.python.emit import py_name
 from situc.layout import BITS_PER_BYTE
@@ -86,14 +87,21 @@ def _wide(part: Part) -> list[str]:
 	assert held.scalar is not None
 	local = py_name(part.local)
 	each  = part.bit_at
+	# A name of its own for a float, the two loops being of one function and
+	# a strict checker holding a variable to its first type.
+	each_value = "situ_float" if is_float(held) else "situ_value"
+	value = (f"float_to_bits(situ_float, {held.scalar.bits})"
+	         if is_float(held) else "situ_value")
+	order = (f'("little" if situ_little_{held.marker} else "big")'
+	         if held.marker else _byte_order(held.endian))
 	return [
 		*([f"\tif len({local}) != {part.bytes}:",
 		   f'\t\traise ConstraintError("{held.path}: not {part.bytes} '
 		   'elements")'] if part.bytes else []),
 		*_room(f"len({local}) * {each}", held.path),
-		f"\tfor situ_value in {local}:",
-		f"\t\tsitu_out[situ_at:situ_at + {each}] = situ_value.to_bytes("
-		f"{each}, {_byte_order(held.endian)}, signed={held.scalar.signed})",
+		f"\tfor {each_value} in {local}:",
+		f"\t\tsitu_out[situ_at:situ_at + {each}] = {value}.to_bytes("
+		f"{each}, {order}, signed={held.scalar.signed})",
 		f"\t\tsitu_at += {each}",
 	]
 
@@ -759,7 +767,9 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		           f'\t\traise ConstraintError("{path}: reads as something else")']
 		          if part.others else []),
 		        *(_bcd_bound(part, local) if _bcd(part) else []),
-		        *_store(part, _bcd_value(part, local))]
+		        *_store(part, _bcd_value(part, local)
+		                if not is_float(part.placement)
+		                else f"float_to_bits({local}, {8 * part.bytes})")]
 	if part.role == SIZE:
 		measured = next(one for one in parts if one.placement is part.sizes)
 		if measured.role == INDEXED:
@@ -802,7 +812,8 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		if part.role == CHOSEN:
 			found.append(f"{py_name(part.local)}: {_arm_type(struct, part)}")
 		elif plain_build.takes_value(part):
-			found.append(f"{py_name(part.local)}: int")
+			kind = "float" if is_float(part.placement) else "int"
+			found.append(f"{py_name(part.local)}: {kind}")
 		elif part.role in (LOCATED, SEALED):
 			found.append(f"{py_name(part.local)}: bytes")
 		elif part.role == INDEXED:
@@ -817,7 +828,8 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 			# The pseudo-header its codec sums, which no member holds.
 			found.append(f"{py_name(part.local)}_prefix: bytes")
 		elif part.role == WIDE:
-			found.append(f"{py_name(part.local)}: list[int]")
+			kind = "float" if is_float(part.placement) else "int"
+			found.append(f"{py_name(part.local)}: list[{kind}]")
 	if any(part.role == SEALTAG for part in parts):
 		found.append("situ_seal: Callable[[Sealing], object]")
 	return found
@@ -1181,7 +1193,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		  else []),
 		"from situ_runtime import (BoundsError, ConstraintError, SituError,",
 		"                          Sealing, TagError,",
-		"                          bcd_encode,",
+		"                          bcd_encode, float_to_bits,",
 		"                          TruncatedError, View, format_int,",
 		"                          format_uint, varint_be_put, varint_put,",
 		"                          varint_bertag_put, varint_bijective_put,",

@@ -6167,7 +6167,8 @@ class Emitter:
 			"",
 			f"\tCOUNT_{name.upper()} = {count}",
 			"",
-			f"\tdef {name}(self, index: int) -> int:",
+			f"\tdef {name}(self, index: int) -> "
+			f"{'float' if _is_float(scalar) else 'int'}:",
 			f'\t\t"""Element `index` of {count}, an {scalar.name}.',
 			"",
 			"\t\tNo slice accessor: the element is ValueConverted, so bytes",
@@ -12830,7 +12831,8 @@ class Emitter:
 					f"\t\t\treturn min(({through_gate(length)}),",
 					f"\t\t\t\tmax(0, self._view._len - ({through_gate(start)})))"
 					f" // {width}",
-					"", f"\t\tdef {field_name}(self, index: int) -> int:",
+					"", f"\t\tdef {field_name}(self, index: int) -> "
+					f"{'float' if _is_float(scalar) else 'int'}:",
 					f"\t\t\tif not 0 <= index < self.{field_name}_count:",
 					f'\t\t\t\traise IndexError(f"{placement.path}[{{index}}]")',
 					f"\t\t\treturn {through_gate(load)}",

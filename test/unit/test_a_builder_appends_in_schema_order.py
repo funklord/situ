@@ -2380,8 +2380,10 @@ def test_a_run_of_wider_elements_is_asked_what_its_element_is() -> None:
 	assert refusal("u16 x[2];") is None, "a u16 run is written"
 	assert refusal("i32 x[3];") is None, "and a signed one"
 
-	floats = refusal("f32 x[2];")
-	assert floats is not None and "floating point" in floats, floats
+	# Asked, and answered since 26.1389: by its bits, not by a conversion.
+	assert refusal("f32 x[2];") is None, "a float run is written"
+	scaled = refusal("bcd4 x[2];")
+	assert scaled is not None and "packed BCD" in scaled, scaled
 
 	# And the width the runtime has no store for, which is what keeps the
 	# generic "not of bytes" message alive: the parser accepts `u24 x[4]`.

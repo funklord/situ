@@ -29,7 +29,8 @@ from situc.codegen.cpp.edit import _scalar
 from situc.codegen.cpp.emit import _order_suffix
 from situc.codegen.cpp.names import class_name
 from situc.codegen.plain_build import plain
-from situc.codegen.c.build import peeked_byte, wide_peek, every_part as _every
+from situc.codegen.c.build import (every_part as _every, is_float, peeked_byte,
+                                   wide_peek)
 from situc.codegen.varint import varint_put_tail, varint_stem
 from situc.layout import BITS_PER_BYTE
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -145,15 +146,24 @@ def _store(part: Part, value: str) -> list[str]:
 		        "\t}",
 		        f"\tsitu_at += {width}u;"]
 	if bits not in (8, 16, 32, 64):
-		# C's `_store_bytes`: a byte at a time, refused where too wide.
-		end = _order_suffix(part.placement.endian)
+		# C's `_store_bytes`: a byte at a time, refused where too wide, a
+		# signed one at either end (26.1389).
+		most = (1 << bits - 1) - 1
+		def spread(end: str) -> list[str]:
+			return [f"\tsitu_out[situ_at + {i}u] = static_cast<std::uint8_t>("
+			        f"static_cast<std::uint64_t>({value}) >> "
+			        f"{8 * (width - 1 - i) if end == 'be' else 8 * i}u);"
+			        for i in range(width)]
 		return [*_room(f"{width}u"),
-		        f"\tif (static_cast<std::uint64_t>({value}) > {(1 << bits) - 1:#x}u) {{",
+		        (f"\tif (({value}) > {most} || ({value}) < -{most} - 1) {{"
+		         if part.placement.scalar.signed else
+		         f"\tif (static_cast<std::uint64_t>({value}) > {(1 << bits) - 1:#x}u) {{"),
 		        "\t\treturn ::situ::rt::err::constraint;", "\t}",
-		        *(f"\tsitu_out[situ_at + {i}u] = static_cast<std::uint8_t>("
-		          f"static_cast<std::uint64_t>({value}) >> "
-		          f"{8 * (width - 1 - i) if end == 'be' else 8 * i}u);"
-		          for i in range(width)),
+		        *(spread(_order_suffix(part.placement.endian))
+		          if not part.placement.marker else
+		          [f"\tif (situ_little_{part.placement.marker}) {{",
+		           *(f"\t{line}" for line in spread("le")), "\t} else {",
+		           *(f"\t{line}" for line in spread("be")), "\t}"]),
 		        f"\tsitu_at += {width}u;"]
 	return [
 		*_room(f"{width}u"),
@@ -214,6 +224,9 @@ def _wide(part: Part) -> list[str]:
 	bits  = part.placement.scalar.bits
 	count = f"{part.bytes}u" if part.bytes else f"{local}_count"
 	end   = _order_suffix(part.placement.endian)
+	value = (f"situ_f{bits}_to_bits({local}[situ_scan])"
+	         if is_float(part.placement) else
+	         f"static_cast<std::uint{bits}_t>({local}[situ_scan])")
 	# C's: a caller's count of zero is an empty run -- RTP's CSRC list,
 	# nearly always -- and the loop reads nothing then (26.1016).
 	null = (f"\tif ({local} == nullptr) {{" if part.bytes else
@@ -223,8 +236,13 @@ def _wide(part: Part) -> list[str]:
 		f"\tif ({count} > (situ_cap - situ_at) / {each}u) {{", BOUNDS, "\t}",
 		f"\tfor (std::uint32_t situ_scan = 0; situ_scan < {count}; "
 		"situ_scan++) {",
-		f"\t\tsitu_put_{end}{bits}(situ_out + situ_at,",
-		f"\t\t\t\tstatic_cast<std::uint{bits}_t>({local}[situ_scan]));",
+		*([f"\t\tif (situ_little_{part.placement.marker}) {{",
+		   f"\t\t\tsitu_put_le{bits}(situ_out + situ_at, {value});",
+		   "\t\t} else {",
+		   f"\t\t\tsitu_put_be{bits}(situ_out + situ_at, {value});",
+		   "\t\t}"] if part.placement.marker else
+		  [f"\t\tsitu_put_{end}{bits}(situ_out + situ_at,",
+		   f"\t\t\t\t{value});"]),
 		f"\t\tsitu_at += {each}u;",
 		"\t}",
 	]
@@ -876,7 +894,8 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        *([f"\tif (static_cast<std::uint64_t>({part.local}) > "
 		           f"{_bcd_max(part, 0)}u) {{", CONSTRAINT, "\t}"]
 		          if _bcd_digits(part) else []),
-		        *_store(part, _bcd_value(part))]
+		        *_store(part, _bcd_value(part) if not is_float(part.placement)
+		                else f"situ_f{8 * part.bytes}_to_bits({part.local})")]
 	if part.role == SIZE:
 		measured = next(one for one in parts if one.placement is part.sizes)
 		if measured.role == INDEXED:

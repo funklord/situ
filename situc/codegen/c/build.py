@@ -709,8 +709,19 @@ def coded_refusal(struct: ResolvedStruct, placement: Placement,
 	return None
 
 
-def _scalar_refusal(placement: Placement) -> str | None:
+def is_float(placement: Placement) -> bool:
+	"""A float the caller hands over as one; `f16` has no type in C and is
+	its sixteen bits everywhere (26.1349)."""
+	return placement.scalar is not None and placement.radix is None \
+		and placement.scalar.kind is ScalarKind.FLOAT \
+		and placement.scalar.bits in (32, 64)
+
+
+def _scalar_refusal(placement: Placement, plain: bool = False) -> str | None:
 	"""Why this scalar's value is not its bytes in the runtime's own order.
+
+	`plain` is a member whose value the caller gives as it is, whose float
+	goes through the runtime's `_to_bits` (26.1389).
 
 	Each of these has a conversion somewhere else in the tree, and a second
 	copy here is the fault `owned.py` records against its own BCD: the two
@@ -721,7 +732,7 @@ def _scalar_refusal(placement: Placement) -> str | None:
 	assert scalar is not None
 	if scalar.kind is ScalarKind.BCD or scalar.is_bcd:
 		return "is packed BCD, whose value is not its bytes"
-	if scalar.kind is ScalarKind.FLOAT:
+	if scalar.kind is ScalarKind.FLOAT and not plain:
 		return "is floating point"
 	if scalar.kind in (ScalarKind.SFIXED, ScalarKind.UFIXED):
 		return "is fixed point, whose value is scaled"
@@ -734,16 +745,14 @@ def _scalar_refusal(placement: Placement) -> str | None:
 	if scalar.bits % BITS_PER_BYTE:
 		return f"is {scalar.bits} bits wide, so it shares a byte with its " \
 		       "neighbours and cannot be appended on its own"
-	if scalar.bits not in WORD_WIDTHS and (
-			scalar.signed or placement.endian is ast.Endian.NATIVE):
-		# Whole bytes and written a byte at a time (26.1003) -- unsigned,
-		# and in an order the schema names. A signed one needs its sign
-		# carried from a wider word, and a native one the host's order,
-		# which situc running elsewhere cannot know.
-		return f"is {scalar.bits} bits wide, " + \
-		       ("signed" if scalar.signed else "in native order") + \
-		       ", and only an unsigned one in a stated order is written a " \
-		       "byte at a time -- 8, 16, 32 and 64 bits are words"
+	if scalar.bits not in WORD_WIDTHS \
+			and placement.endian is ast.Endian.NATIVE:
+		# Whole bytes and written a byte at a time (26.1003), in an order
+		# the schema names: the host's is one situc running elsewhere
+		# cannot know.
+		return f"is {scalar.bits} bits wide, in native order, and only one " \
+		       "in a stated order is written a byte at a time -- 8, 16, 32 " \
+		       "and 64 bits are words"
 	if placement.offset_bits is not None \
 			and placement.offset_bits % BITS_PER_BYTE:
 		return "does not start on a byte boundary"
@@ -2435,7 +2444,7 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 				and not held.marker
 			why = (None if plain and (held.scalar.is_bcd
 			                          or held.scalar.is_fixed_point)
-			       else _scalar_refusal(held))
+			       else _scalar_refusal(held, plain=held.array_count is None))
 			if why:
 				return [], f"`{traverse.local_name(struct, held)}` {why}"
 			parts.append(_value_part(SCALAR, held, local))
@@ -2463,8 +2472,9 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			# width alone let `f32 x[2]` through, and the store casts --
 			# `(uint32_t)x[i]` converts 1.5 to 1 rather than writing its
 			# bits. The same question `_scalar_refusal` answers for a
-			# single scalar, asked of the element.
-			why = _scalar_refusal(held)
+			# single scalar, asked of the element -- and a float is
+			# answered by its bits now, there as here (26.1389).
+			why = _scalar_refusal(held, plain=True)
 			if why:
 				return [], f"`{traverse.local_name(struct, held)}` is a " \
 				           f"run whose element {why}"
@@ -2848,6 +2858,15 @@ def _store(part: Part, value: str) -> list[str]:
 	# netlink header read back byte-swapped through the view beside it
 	# (26.857).
 	end = order_suffix(part.placement.endian)
+	if part.placement.marker and scalar.bits not in WORD_WIDTHS:
+		flag = f"situ_little_{part.placement.marker}"
+		return [f"\tif ({flag}) {{",
+		        *(f"\t{line}" for line in _store_bytes(
+			        scalar.bits, "le", value, f"{OUT} + {AT}", scalar.signed)),
+		        "\t} else {",
+		        *(f"\t{line}" for line in _store_bytes(
+			        scalar.bits, "be", value, f"{OUT} + {AT}", scalar.signed)),
+		        "\t}"]
 	if part.placement.marker:
 		# In a marker's scope, whose value chose the order (26.1007).
 		flag = f"situ_little_{part.placement.marker}"
@@ -2859,12 +2878,32 @@ def _store(part: Part, value: str) -> list[str]:
 		        f"(uint{width}_t){value});",
 		        "\t}"]
 	if scalar.bits not in WORD_WIDTHS:
-		return _store_bytes(scalar.bits, end, value, f"{OUT} + {AT}")
+		return _store_bytes(scalar.bits, end, value, f"{OUT} + {AT}",
+		                    scalar.signed)
 	return [f"\tsitu_put_{end}{scalar.bits}({OUT} + {AT},",
 	        f"\t              (uint{width}_t){value});"]
 
 
-def _store_bytes(bits: int, end: str, value: str, at: str) -> list[str]:
+def _wide_store(held: Placement, width: int, each: int,
+		value: str) -> list[str]:
+	"""One element of a run of words, in the run's order: the schema's, or
+	the one a marker in this message chose, which a run took for big-endian
+	whatever the marker said (26.1389)."""
+	at    = f"{OUT} + {AT} + {SCAN} * {each}u"
+	value = (f"situ_f{width}_to_bits({value})" if is_float(held)
+	         else f"(uint{width}_t){value}")
+	if held.marker:
+		return [f"\t\t\tif (situ_little_{held.marker}) {{",
+		        f"\t\t\t\tsitu_put_le{width}({at}, {value});",
+		        "\t\t\t} else {",
+		        f"\t\t\t\tsitu_put_be{width}({at}, {value});",
+		        "\t\t\t}"]
+	return [f"\t\t\tsitu_put_{order_suffix(held.endian)}{width}({at},",
+	        f"\t\t\t              {value});"]
+
+
+def _store_bytes(bits: int, end: str, value: str, at: str,
+		signed: bool = False) -> list[str]:
 	"""A whole-byte width the runtime has no `put` for -- a TLS handshake's
 	or a FLAC block's 24-bit length -- a byte at a time (26.1003).
 
@@ -2873,8 +2912,12 @@ def _store_bytes(bits: int, end: str, value: str, at: str) -> list[str]:
 	write as zero and the message would say something the caller did not.
 	"""
 	count = bits // BITS_PER_BYTE
-	most  = (1 << bits) - 1
-	return [f"\tif ((uint64_t)({value}) > {most:#x}u) {{",
+	most  = (1 << bits - 1) - 1 if signed else (1 << bits) - 1
+	# A signed one is held to its own two ends, and its bytes are the low
+	# ones of the wider word its sign is carried through (26.1389).
+	return [(f"\tif (({value}) > {most} || ({value}) < -{most} - 1) {{"
+	         if signed else
+	         f"\tif ((uint64_t)({value}) > {most:#x}u) {{"),
 	        "\t\treturn SITU_ERR_CONSTRAINT;",
 	        "\t}",
 	        *(f"\t({at})[{i}] = (uint8_t)((uint64_t)({value}) >> "
@@ -2903,6 +2946,9 @@ def _value(part: Part, value: str, local: str) -> list[str]:
 		                      f"{held.digits}u)"),
 		        f"\t{AT} += {part.bytes}u;"]
 	if not part.radix:
+		if is_float(part.placement) and part.role == SCALAR:
+			assert held is not None
+			value = f"situ_f{held.bits}_to_bits({value})"
 		return [*_room(f"{part.bytes}u"),
 		        *_store(part, value),
 		        f"\t{AT} += {part.bytes}u;"]
@@ -4187,10 +4233,7 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				f"\t\tuint32_t {SCAN};",
 				"",
 				f"\t\tfor ({SCAN} = 0u; {SCAN} < {count}; {SCAN}++) {{",
-				f"\t\t\tsitu_put_{end}{width}({OUT} + {AT} + "
-				f"{SCAN} * {each}u,",
-				f"\t\t\t              (uint{width}_t){part.local}"
-				f"[{SCAN}]);",
+				*_wide_store(held, width, each, f"{part.local}[{SCAN}]"),
 				"\t\t}",
 				"\t}",
 				f"\t{AT} += {count} * {each}u;",

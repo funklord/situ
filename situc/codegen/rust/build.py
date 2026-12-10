@@ -26,7 +26,8 @@ from situc.codegen.c.build import (ARG, BETWEEN, INDEXED, INSIDE, LOCATED, SEALE
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
                                    TAG, VARINT, WIDE, ZERO, ArmOf, Part, Shape)
 from situc.codegen.plain_build import plain
-from situc.codegen.c.build import peeked_byte, wide_peek, every_part as _every
+from situc.codegen.c.build import (every_part as _every, is_float, peeked_byte,
+                                   wide_peek)
 from situc.codegen.varint import varint_put_tail, varint_stem
 from situc.codegen.rust.edit import _scalar
 from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, _writer
@@ -130,7 +131,10 @@ def _store(part: Part, value: str) -> list[str]:
 	width = bits // BITS_PER_BYTE
 	# A width with no word of its own arrives in the next one up, so a
 	# value too wide for it is refused rather than truncated (26.1003).
-	wide  = ([f"\tif {value} as u64 > {(1 << bits) - 1:#x} {{",
+	most  = (1 << bits - 1) - 1
+	wide  = ([(f"\tif !(-{most} - 1..={most}).contains(&{value}) {{"
+	           if part.placement.scalar.signed else
+	           f"\tif {value} as u64 > {(1 << bits) - 1:#x} {{"),
 	          "\t\treturn Err(Error::Constraint);", "\t}"]
 	         if bits not in (8, 16, 32, 64) else [])
 	if part.placement.marker:
@@ -192,6 +196,8 @@ def _wide(part: Part) -> list[str]:
 	order is the writer's to apply."""
 	local = _ident(part.local)
 	each  = part.bit_at
+	value = ("situ_value.to_bits() as u64" if is_float(part.placement)
+	         else "*situ_value as u64")
 	return [
 		*([f"\tif {local}.len() != {part.bytes} {{",
 		   "\t\treturn Err(Error::Constraint);", "\t}"]
@@ -199,8 +205,13 @@ def _wide(part: Part) -> list[str]:
 		f"\tif {local}.len() > (situ_out.len() - situ_at) / {each} {{",
 		"\t\treturn Err(Error::Bounds);", "\t}",
 		f"\tfor situ_value in {local} {{",
-		f"\t\tsitu_rt::{_writer(part.placement.endian)}(situ_out, situ_at,"
-		f" {each}, *situ_value as u64);",
+		*([f"\t\tif situ_little_{part.placement.marker} {{",
+		   f"\t\t\tsitu_rt::write_le(situ_out, situ_at, {each}, {value});",
+		   "\t\t} else {",
+		   f"\t\t\tsitu_rt::write_be(situ_out, situ_at, {each}, {value});",
+		   "\t\t}"] if part.placement.marker else
+		  [f"\t\tsitu_rt::{_writer(part.placement.endian)}(situ_out, situ_at,"
+		   f" {each}, {value});"]),
 		f"\t\tsitu_at += {each};",
 		"\t}",
 	]
@@ -781,7 +792,9 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		        *([f"\tif {local} as u64 > {_bcd_max(part, 0)} {{",
 		           "\t\treturn Err(Error::Constraint);", "\t}"]
 		          if _bcd_digits(part) else []),
-		        *_store(part, _bcd_value(part, local))]
+		        *_store(part, _bcd_value(part, local)
+		                if not is_float(part.placement)
+		                else f"{local}.to_bits()")]
 	if part.role == SIZE:
 		measured = next(one for one in parts if one.placement is part.sizes)
 		if measured.role == INDEXED:

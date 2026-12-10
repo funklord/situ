@@ -10241,6 +10241,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1389 A builder writes a float, and a sign in three bytes
+
+The builders declined a float by name, its value not being its bits, and a
+signed integer of three, five, six or seven bytes, so a message with either
+was read in four languages and built in none. A float goes through the
+runtime's `_to_bits`, alone and in a run, as the views read it; a signed one
+is held to its own two ends and its bytes are the low ones of the wider
+word. Under a byte-order marker both follow it, and so does a run of words,
+which the builders had accepted and written big-endian whatever the marker
+said. Still declined, by name: packed decimal in a run, an odd width in
+native order, and a run of odd widths.
+
+A run of floats in Python was read by a getter annotated `-> int`.
+
 ### 26.1388 The edit copy knows a float, and what it leaves out
 
 The `edit` layer copies a message through the view's getters, and its
