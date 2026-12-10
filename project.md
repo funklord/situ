@@ -10241,6 +10241,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1405 A struct's names are listed in one pass
+
+`situc build` of `example/radiotap` took 317 s of CPU where it had taken 42.
+26.1393 asks of every dotted name whether a read of it goes through the nested
+struct, and each answer built a table of all the members; 26.1404 asks for the
+whole list to find the one field a selector names, each time it is spelled.
+The table is built once per list, and an expression asks only about the names
+written in it. 41 s, and the output is the same to the byte.
+
+It was found by two tests that ran out of their 300 s, and was put down to a
+loaded machine the first time. The test counts the names looked at instead.
+
 ### 26.1404 A switch reads its number as the backends do
 
 Four faults in what chooses an arm, found when `example/http` switched on a

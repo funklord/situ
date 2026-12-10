@@ -51,6 +51,17 @@ def local_name(struct: ResolvedStruct, placement: Placement) -> str:
 	return placement.path[len(struct.name) + 1:]
 
 
+def by_local_name(struct: ResolvedStruct) -> dict[str, Placement]:
+	"""Every entry of the struct under its name within it.
+
+	A caller with a question per member builds this once and hands it on:
+	built per question, it made listing a struct's names cost the square of
+	its size, and radiotap seven times as long to build (26.1405).
+	"""
+	return {local_name(struct, entry.placement): entry.placement
+	        for entry in struct.entries}
+
+
 def inside_a_nested_member(struct: ResolvedStruct,
 		structs: dict[str, ResolvedStruct], placement: Placement) -> bool:
 	"""Whether this field lies inside a nested struct MEMBER of `struct`,
@@ -267,17 +278,24 @@ def readable_names(struct: ResolvedStruct) -> list[Placement]:
 	since 26.27; the constant is only needed where the read is a load at a
 	fixed displacement, which is what a nested member's is.
 	"""
+	by_local = by_local_name(struct)
 	return [entry.placement for entry in struct.entries
-	        if (entry.placement.scalar is not None
-	            or entry.placement.varint is not None)
-	        and ("." not in entry.placement.path[len(struct.name) + 1:]
-	             or read_through_its_struct(struct, entry.placement) is not None
-	             or (entry.placement.offset_bits is not None
-	                 and entry.placement.scalar is not None))]
+	        if _is_readable(struct, entry.placement, by_local)]
 
 
-def read_through_its_struct(struct: ResolvedStruct,
-		placement: Placement) -> Placement | None:
+def _is_readable(struct: ResolvedStruct, placement: Placement,
+		by_local: dict[str, Placement] | None = None) -> bool:
+	"""One member's answer to `readable_names`, whose docstring is the rule."""
+	if placement.scalar is None and placement.varint is None:
+		return False
+	return ("." not in local_name(struct, placement)
+	        or read_through_its_struct(struct, placement, by_local) is not None
+	        or (placement.offset_bits is not None
+	            and placement.scalar is not None))
+
+
+def read_through_its_struct(struct: ResolvedStruct, placement: Placement,
+		by_local: dict[str, Placement] | None = None) -> Placement | None:
 	"""The nested struct a read of this member goes through, if one is needed.
 
 	`u8 tail[h.n]`, with `n` a varint of `h`. It is read by `h`'s own `_value`
@@ -295,13 +313,15 @@ def read_through_its_struct(struct: ResolvedStruct,
 	local = local_name(struct, placement)
 	if "." not in local or "[" in local or is_varint_run(placement):
 		return None
+	if by_local is None:
+		by_local = by_local_name(struct)
 	# At a constant offset its bytes are read in place.
 	if placement.varint is None and placement.offset_bits is not None \
 			and not (placement.radix is not None and placement.delimiters):
-		nest = nest_of(struct, local)
+		nest = nest_of(struct, local, by_local)
 		if nest is None or (placement.radix is None and nest[1] == 1):
 			return None
-	if not plain_steps(struct, placement):
+	if not plain_steps(struct, placement, by_local):
 		return None
 	first = f"{struct.name}.{local.split('.')[0]}"
 	return next(entry.placement for entry in struct.entries
@@ -351,11 +371,12 @@ def least_bytes(structs: dict[str, ResolvedStruct],
 	return structs[placement.type_name or ""].layout.size_bytes or 0
 
 
-def plain_steps(struct: ResolvedStruct, placement: Placement) -> bool:
+def plain_steps(struct: ResolvedStruct, placement: Placement,
+		by_local: dict[str, Placement] | None = None) -> bool:
 	"""Whether each step on the way to a nested member is one struct, there
 	in every message and handed no argument, so that its view is enough."""
-	by_local = {local_name(struct, entry.placement): entry.placement
-	            for entry in struct.entries}
+	if by_local is None:
+		by_local = by_local_name(struct)
 	parts = local_name(struct, placement).split(".")
 	for length in range(1, len(parts)):
 		held = by_local.get(".".join(parts[:length]))
@@ -1193,9 +1214,15 @@ def fields_named(struct: ResolvedStruct, source: str) -> list[Placement]:
 	answering `ok=1` over a frame that cannot reach the offset field --
 	serving two real bytes from offset 0, because the unreadable field
 	read as zero.
+
+	The name first and whether it is readable second: an expression names
+	one field or two, and a variant asks this each time its selector is
+	spelled.
 	"""
-	return [placement for placement in readable_names(struct)
-	        if _names_a_field(source, local_name(struct, placement))]
+	return [entry.placement for entry in struct.entries
+	        if local_name(struct, entry.placement) in source
+	        and _names_a_field(source, local_name(struct, entry.placement))
+	        and _is_readable(struct, entry.placement)]
 
 
 #: Functions a size expression may call that read nothing but their
@@ -3999,8 +4026,9 @@ def preceding_parts(struct: ResolvedStruct,
 	return parts
 
 
-def nest_of(struct: ResolvedStruct,
-		local: str) -> tuple[Placement, int] | None:
+def nest_of(struct: ResolvedStruct, local: str,
+		by_local: dict[str, Placement] | None = None) \
+		-> tuple[Placement, int] | None:
 	"""The struct a dynamic offset sets `local` inside, and how deep it is.
 
 	`h.len` with `h` behind a variable member is frame-relative (section 12.2):
@@ -4008,8 +4036,8 @@ def nest_of(struct: ResolvedStruct,
 	member whose offset means what it says. Every struct entry and not only
 	the readable ones, or `h` itself is not found (26.916).
 	"""
-	by_local = {local_name(struct, entry.placement): entry.placement
-	            for entry in struct.entries}
+	if by_local is None:
+		by_local = by_local_name(struct)
 	held = by_local.get(local)
 	if held is None or "." not in local or "[" in local \
 			or held.offset_bits is None \
