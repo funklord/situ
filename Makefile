@@ -309,13 +309,20 @@ gui: $(GUI_BIN)
 # edit the generated Makefile would regenerate itself before cleaning, with
 # the old flags it recorded, only for the rules below to run qmake again.
 GUI_FLAGS_STAMP = $(BUILD_DIR)/gui/flags.stamp
+# And how qtty's headers are found for the dependencies, which is part of it:
+# a word, so a tree configured before this cleans once and is done.
+# qmake looks for an INCLUDEPATH entry one level too high first, so beside a
+# ~/src/qtty the objects depended on THAT checkout's headers and were compiled
+# with the vendored ones: moving the pin rebuilt nothing that includes them.
+# Said here because the .pro is qtty's, and after it is read.
+QTTY_DEPENDS = own-headers
 $(GUI_FLAGS_STAMP) $(BUILD_DIR)/qtty/Makefile $(BUILD_DIR)/gui/Makefile: \
 	export GUI_HANDED_CXXFLAGS := $(GUI_HANDED_CXXFLAGS)
 $(GUI_FLAGS_STAMP) $(BUILD_DIR)/qtty/Makefile $(BUILD_DIR)/gui/Makefile: \
 	export GUI_HANDED_LFLAGS := $(GUI_HANDED_LFLAGS)
 $(GUI_FLAGS_STAMP): FORCE
 	@case "$(firstword $(MAKEFLAGS))" in -*) ;; *[ntq]*) exit 0 ;; esac; \
-	new="$$GUI_HANDED_CXXFLAGS|$$GUI_HANDED_LFLAGS"; \
+	new="$$GUI_HANDED_CXXFLAGS|$$GUI_HANDED_LFLAGS|$(QTTY_DEPENDS)"; \
 	if [ -f '$@' ]; then old=$$(cat '$@'); else old='|'; fi; \
 	if [ "$$new" != "$$old" ]; then \
 		for d in qtty gui; do \
@@ -342,7 +349,8 @@ $(BUILD_DIR)/qtty/Makefile: $(QTTY_DIR)/src/src.pro $(QTTY_DIR)/qtty.pri \
 	@mkdir -p '$(@D)'
 	cd '$(@D)' && $(QMAKE) '$(abspath $(QTTY_DIR))/src/src.pro' \
 	    QTTY_LIB_DIR='$(abspath $(BUILD_DIR))/qtty/lib' \
-	    "QMAKE_CXXFLAGS+=$$GUI_HANDED_CXXFLAGS" "QMAKE_LFLAGS+=$$GUI_HANDED_LFLAGS"
+	    "QMAKE_CXXFLAGS+=$$GUI_HANDED_CXXFLAGS" "QMAKE_LFLAGS+=$$GUI_HANDED_LFLAGS" \
+	    -after 'CONFIG-=depend_includepath' 'DEPENDPATH+=$$$$INCLUDEPATH'
 
 # FORCE: only qtty's own make knows whether its sources moved; recursing
 # every time is a no-op sub-make, and the archive's date moves only on a

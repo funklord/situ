@@ -10241,6 +10241,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1403 The window's qtty depends on the headers it is compiled with
+
+From claude-guidelines (inbox 20261210T1442Z). qmake looks for an INCLUDEPATH
+entry one level too high first, and beside a `~/src/qtty` it finds that
+checkout: `libqtty.a`'s objects depended on 14 headers of it and were compiled
+with the submodule's, so moving the pin rebuilt nothing that includes them.
+`gui.pro` named none outside the tree. The `.pro` is qtty's, which has the
+same message, so the Makefile says it after the project is read, `-after`,
+and the flags stamp carries a word for it: a tree configured before cleans
+once. Touching a vendored header recompiles eleven objects, and a second
+`make gui` writes nothing.
+
 ### 26.1402 A number whose spelling is open is written in the fewest digits
 
 `hex u32 size until "\r\n"` reads `5`, `05` and `0005`, and a builder declined
