@@ -489,10 +489,7 @@ class OnePass:
 
 	def _arms(self, struct: ResolvedStruct,
 			member: Placement) -> list[Placement]:
-		depth = member.path.count(".") + 1
-		return [entry.placement for entry in struct.entries
-		        if entry.placement.path.startswith(member.path + ".")
-		        and entry.placement.path.count(".") == depth]
+		return traverse.directly_under(struct, member)
 
 	def _is_run(self, struct: ResolvedStruct, name: str) -> bool:
 		span = ident(self.prefix, struct.name, name, "span_from_at")

@@ -1247,9 +1247,30 @@ def fields_named(struct: ResolvedStruct, source: str) -> list[Placement]:
 	read as zero.
 
 	"""
-	return [placement for placement in _readable(struct)
-	        if local_name(struct, placement) in source
-	        and _names_a_field(source, local_name(struct, placement))]
+	named: dict[str, tuple[Placement, ...]] \
+		= struct.facts.setdefault("fields_named", {})
+	if source not in named:
+		named[source] = tuple(
+			placement for placement in _readable(struct)
+			if local_name(struct, placement) in source
+			and _names_a_field(source, local_name(struct, placement)))
+	return list(named[source])
+
+
+@_once
+def _at_each_depth(struct: ResolvedStruct
+		) -> Mapping[str, tuple[Placement, ...]]:
+	held: dict[str, list[Placement]] = {}
+	for entry in struct.entries:
+		held.setdefault(entry.placement.path.rpartition(".")[0],
+		                []).append(entry.placement)
+	return {path: tuple(members) for path, members in held.items()}
+
+
+def directly_under(struct: ResolvedStruct,
+		member: Placement) -> list[Placement]:
+	"""The entries one step below a member: a variant's arms, for one."""
+	return list(_at_each_depth(struct).get(member.path, ()))
 
 
 #: Functions a size expression may call that read nothing but their
@@ -1696,6 +1717,14 @@ def may_be_empty(structs: dict[str, "ResolvedStruct"], name: str,
 	tell -- the struct reached again, a run that may hold nothing -- it says
 	yes, the answer that leaves the walk as it was.
 	"""
+	back = _leading_back(structs, name, seen) if name in structs else seen
+	return _remembered(structs, "empty", name, False,
+	                   lambda: _may_be_empty(structs, name, back), back)
+
+
+def _may_be_empty(structs: dict[str, "ResolvedStruct"], name: str,
+		seen: frozenset[str]) -> bool:
+	"""`may_be_empty`, asked afresh."""
 	struct = structs.get(name)
 	if struct is None or name in seen:
 		return True
@@ -2885,23 +2914,37 @@ def must_be_terminated(placement: "Placement") -> bool:
 #: Answers about one resolved schema, for the questions below that recurse
 #: through every struct a member reaches. Asked again for each member of each
 #: struct, they enumerated every path: cbor's items reach each other through
-#: four arms, and its C header took 114 s, nearly all of it here. Only the
-#: top-level question is kept -- `seen` empty -- since an inner one's answer
-#: depends on the path that reached it, and only for the table last asked
-#: about, so a language server re-resolving on every edit holds one.
+#: four arms, and its C header took 114 s, nearly all of it here. An inner
+#: question's answer depends on the path that reached it, so it is kept by
+#: the part of that path it can lead back to (`_leading_back`): none, outside
+#: a cycle. And only for the table last asked about, so a language server
+#: re-resolving on every edit holds one.
 _Answer = TypeVar("_Answer")
 _answers: dict[str, object] = {"structs": None, "count": -1}
-_answered: dict[tuple[str, str, bool], object] = {}
+_answered: dict[tuple[str, str, bool, frozenset[str]], object] = {}
+
+
+def _leading_back(structs: dict[str, ResolvedStruct], name: str,
+		seen: frozenset[str]) -> frozenset[str]:
+	"""The structs of `seen` that `name` can reach, itself among them.
+
+	`seen` cuts a cycle, and a struct that cannot be reached from here cuts
+	nothing. With the whole path kept in it, one struct reached by two paths
+	was two questions, and a schema whose every level holds the next one twice
+	asked 2 ** depth of them (26.1410).
+	"""
+	return seen & (_reaches(structs, name) | {name}) if seen else seen
 
 
 def _remembered(structs: dict[str, ResolvedStruct], question: str,
-		name: str, always: bool, ask: "Callable[[], _Answer]") -> _Answer:
+		name: str, always: bool, ask: "Callable[[], _Answer]",
+		seen: frozenset[str] = frozenset()) -> _Answer:
 	"""`ask()`, once per struct and question while `structs` is unchanged."""
 	if _answers["structs"] is not structs or _answers["count"] != len(structs):
 		_answers["structs"] = structs
 		_answers["count"]   = len(structs)
 		_answered.clear()
-	key = (question, name, always)
+	key = (question, name, always, seen)
 	if key not in _answered:
 		_answered[key] = ask()
 	return cast("_Answer", _answered[key])
@@ -2921,10 +2964,11 @@ def ends_in_the_frame(structs: dict[str, ResolvedStruct],
 	`always` asks it of every arm and not of any: then the view IS the extent,
 	and a walked sum would stop short at a cut element and hide it.
 	"""
-	if not seen and structs.get(struct.name) is struct:
+	if structs.get(struct.name) is struct:
+		back = _leading_back(structs, struct.name, seen)
 		return _remembered(structs, "ends", struct.name, always,
 		                   lambda: _ends_in_the_frame(structs, struct,
-		                                              frozenset(), always))
+		                                              back, always), back)
 	return _ends_in_the_frame(structs, struct, seen, always)
 
 
@@ -3030,10 +3074,11 @@ def has_computable_extent(structs: dict[str, ResolvedStruct],
 	one `[depth]` licenses: the recursion has to be able to stop in the data,
 	so an element of the cycle measures whatever the cycle measures.
 	"""
-	if not seen and structs.get(struct.name) is struct:
+	if structs.get(struct.name) is struct:
+		back = _leading_back(structs, struct.name, seen)
 		return _remembered(structs, "extent", struct.name, False,
 		                   lambda: _has_computable_extent(structs, struct,
-		                                                  frozenset()))
+		                                                  back), back)
 	return _has_computable_extent(structs, struct, seen)
 
 
@@ -4505,6 +4550,16 @@ def frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 	Both the emitters and `gen-checks` need this, and the four backends had
 	the record-run half of it written out four times.
 	"""
+	if structs.get(struct.name) is struct:
+		back = _leading_back(structs, struct.name, seen)
+		return _remembered(structs, "frameable", struct.name, False,
+		                   lambda: _frameable(structs, struct, back), back)
+	return _frameable(structs, struct, seen)
+
+
+def _frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
+		seen: frozenset[str]) -> bool:
+	"""`frameable`, asked afresh."""
 	if struct.layout.register is not None:
 		return False
 	if struct.name in seen:
@@ -5049,6 +5104,22 @@ def _reaches(structs: dict[str, "ResolvedStruct"],
 	"""Every struct reachable from `name`, once per resolved schema."""
 	return _remembered(structs, "reaches", name, False,
 	                   lambda: _reaches_afresh(structs, name))
+
+
+def reached(structs: dict[str, "ResolvedStruct"],
+		struct: "ResolvedStruct") -> list["ResolvedStruct"]:
+	"""`struct`, and every struct a member of it is, at any depth, each once:
+	for asking whether any of them has something, whatever path leads there.
+	Not what a `[holds]` names, which is bytes to the struct holding it."""
+	found = {struct.name: struct}
+	queue = [struct]
+	while queue:
+		for entry in queue.pop().entries:
+			name = entry.placement.type_name or ""
+			if name in structs and name not in found:
+				found[name] = structs[name]
+				queue.append(structs[name])
+	return list(found.values())
 
 
 def _reaches_afresh(structs: dict[str, "ResolvedStruct"],
@@ -5810,9 +5881,24 @@ def in_a_region(struct: ResolvedStruct, placement: Placement) -> bool:
 	and no backend emits an accessor into it at all, so its arms have
 	nothing to guard.
 	"""
-	parent = placement.path.rsplit(".", 1)[0]
-	return any(held.path == parent and held.kind == "sealed"
-	           for held in struct.layout.placements)
+	return placement.path.rsplit(".", 1)[0] in _sealed_paths(struct)
+
+
+@_once
+def _sealed_paths(struct: ResolvedStruct) -> frozenset[str]:
+	return frozenset(held.path for held in struct.layout.placements
+	                 if held.kind == "sealed")
+
+
+@_once
+def _region_arms(struct: ResolvedStruct) -> tuple[str, ...]:
+	"""What opens the path of each member inside an arm of a variant in a
+	sealed region: few, or none, where every member asks."""
+	return tuple(member.path + "."
+	             for variant in struct.layout.placements
+	             if variant.kind == "variant" and in_a_region(struct, variant)
+	             for _arm, member in arm_members(struct, variant)
+	             if member is not None)
 
 
 def within_a_region_arm(struct: ResolvedStruct,
@@ -5827,14 +5913,7 @@ def within_a_region_arm(struct: ResolvedStruct,
 	is declined unless it is a scalar (26.760), and so is everything in
 	it (26.763).
 	"""
-	for variant in struct.layout.placements:
-		if variant.kind != "variant" or not in_a_region(struct, variant):
-			continue
-		for _arm, member in arm_members(struct, variant):
-			if member is not None \
-					and placement.path.startswith(member.path + "."):
-				return True
-	return False
+	return placement.path.startswith(_region_arms(struct))
 
 
 def arm_of(struct: ResolvedStruct,

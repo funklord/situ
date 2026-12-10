@@ -10254,6 +10254,30 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1410 A schema's cost grows with it
+
+From 26.1405's shape, a list made again for every item of it, with the corpus
+too small to show another: each construct doubled, and a level of nesting
+added, under every command, counting calls.
+
+- `gen-checks` asked along every path, not of every struct, whether zeros are a
+  message: seventeen structs each holding the last were 131071 questions, and
+  at thirty it did not come back. `traverse.reached` is each struct once.
+- `ends_in_the_frame`, `has_computable_extent`, `frameable` and `may_be_empty`
+  cut a cycle by the path they came by, and only the question with no path was
+  kept. The path matters only where a struct can lead back to it
+  (`_leading_back`), so every answer is kept now. The same over 678 random
+  graphs of structs, cycles and all, and the C and Rust they generate.
+- Whether a member is inside an arm in a sealed region looked at every
+  placement for every variant for every member: C took 92.7 million calls for
+  seven levels of two arms and takes 6.6. A struct of forty variants, 15.3
+  million and 5.0.
+- Rust's and C++'s fast checks tried a pattern per member on every line.
+
+What is left over twice the calls for twice the schema is what is written: an
+offset behind n members of no fixed size names all n, and the map has a row for
+each path. Every command's output over the corpus is the same to the byte.
+
 ### 26.1409 What 1.0 promised is held by a test
 
 Whether a schema written for 1.0 still builds and still reads the same was

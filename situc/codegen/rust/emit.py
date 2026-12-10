@@ -12832,7 +12832,7 @@ class Emitter:
 		           for when in traverse.messages(self.schema, struct.name))
 
 	def _reaches_located(self, struct: ResolvedStruct,
-			seen: frozenset[str] = frozenset()) -> bool:
+			seen: set[str] | None = None) -> bool:
 		"""Whether `validate` reads a member `at` places, here or below.
 
 		Directly: a constrained scalar with a value getter, or a struct.
@@ -12840,8 +12840,12 @@ class Emitter:
 		that passes the message on. A run's elements and an arm's member
 		validate through their own paths, which do not carry it.
 		"""
+		# One set for the whole question: a struct already asked said no, or
+		# is being asked further up, and this wants any yes (26.1410).
+		seen = set() if seen is None else seen
 		if struct.name in seen:
 			return False
+		seen.add(struct.name)
 		# `offset(s)` in its own `when` is a read of the message too.
 		if self._reads_its_offset(struct):
 			return True
@@ -12863,7 +12867,7 @@ class Emitter:
 				if arm_struct is not None and member is not None \
 						and member.located is None \
 						and self._reaches_located(arm_struct,
-						                          seen | {struct.name}):
+						                          seen):
 					return True
 		for held in own_members(struct):
 			if held.located is not None:
@@ -12883,7 +12887,7 @@ class Emitter:
 					and held.sized_by is None and not held.size_expr \
 					and held.repeat_while is None and not held.delimiters \
 					and self._reaches_located(inner,
-					                          seen | {struct.name}):
+					                          seen):
 				return True
 			# And a run's elements (26.1362): an `idx items[n]` whose `idx`
 			# places a member by `at` read it against the element's own
@@ -12891,7 +12895,7 @@ class Emitter:
 			# where C, C++ and Python said the constraint -- and mach-o's
 			# recursion through such a member went unbounded.
 			if inner is not None and self._run_of_structs(held) \
-					and self._reaches_located(inner, seen | {struct.name}):
+					and self._reaches_located(inner, seen):
 				return True
 		return False
 

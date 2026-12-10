@@ -445,10 +445,7 @@ class OnePass:
 
 	def _arms(self, struct: ResolvedStruct,
 			member: Placement) -> list[Placement]:
-		depth = member.path.count(".") + 1
-		return [entry.placement for entry in struct.entries
-		        if entry.placement.path.startswith(member.path + ".")
-		        and entry.placement.path.count(".") == depth]
+		return traverse.directly_under(struct, member)
 
 	def _recursing(self, struct: ResolvedStruct, member: Placement,
 			name: str, built: _Fast,
@@ -749,22 +746,32 @@ class OnePass:
 	def _substitute(self, line: str, recursing: list[Placement],
 			local: dict[str, str], chosen: dict[str, dict[str, int]],
 			measured: list[Placement]) -> str:
-		for member in recursing:
-			name = local[member.path]
-			line = re.sub(rf"(?<![\w.>])(?:this->)?{name}_"
-			              r"(?:extent|span)\(\)", f"e_{name}", line)
-			line = re.sub(rf"(?<![\w.>])(?:this->)?{name}_(?:ended|fits)\(\)",
-			              "true", line)
-			for armed in chosen.get(name, {}):
-				line = re.sub(rf"(?<![\w.>])(?:this->)?{armed}_extent\(\)",
-				              f"e_{name}", line)
+		if "()" not in line and "walked_(" not in line:
+			return line
+		# Each call looked up by its name, where a pattern per member made a
+		# struct's check cost its members times its lines (26.1410). What is
+		# put in is a local and no call, so one answer cannot meet another.
+		held = {local[member.path] for member in recursing}
+		ends = {armed: name for name in held for armed in chosen.get(name, {})}
 		if self.flat:
 			# A plain member's span, and where the members the lengths read
 			# are: the walk has both (26.1209).
-			for member in measured:
-				name = local[member.path]
-				line = re.sub(rf"(?<![\w.>])(?:this->)?{name}_"
-				              r"(?:extent|span)\(\)", f"e_{name}", line)
+			spans = held | {local[member.path] for member in measured}
+		else:
+			spans = held
+
+		def answer(found: re.Match[str]) -> str:
+			name, asked = found.group(1), found.group(2)
+			if asked in ("ended", "fits"):
+				return "true" if name in held else found.group(0)
+			if name in spans:
+				return f"e_{name}"
+			return f"e_{ends[name]}" if asked == "extent" and name in ends \
+				else found.group(0)
+
+		line = re.sub(r"(?<![\w.>])(?:this->)?(\w+)_(extent|span|ended|fits)"
+		              r"\(\)", answer, line)
+		if self.flat:
 			line = re.sub(r"(?<![\w.>])(?:this->)?walked_\((\d+)u\)",
 			              r"marks[\1]", line)
 		return line

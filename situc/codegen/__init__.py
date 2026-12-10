@@ -703,17 +703,16 @@ def required_pattern(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return None
 
 
-def zero_is_no_message(resolved: ResolvedSchema, struct: ResolvedStruct,
-		seen: frozenset[str] = frozenset()) -> bool:
+def zero_is_no_message(resolved: ResolvedSchema,
+		struct: ResolvedStruct) -> bool:
 	"""Whether a zeroed buffer holds no message, whatever it is sized to.
 
 	Every fixture here starts from zeros, and in EBML a zero byte is no number
 	at all. Nothing a check could write fixes that without knowing the format.
 	"""
-	if struct.name in seen:
-		return False
-	for entry in struct.entries:
-		placement = entry.placement
+	for placement in (entry.placement
+	                  for one in traverse.reached(resolved.structs, struct)
+	                  for entry in one.entries):
 		if placement.varint_needs_a_mark:
 			return True
 		# A run of records that must end by its own rule, where a zeroed
@@ -723,10 +722,6 @@ def zero_is_no_message(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if placement.type_name in resolved.structs \
 				and traverse.must_end(placement) \
 				and not zero_ends_run(placement):
-			return True
-		nested = resolved.structs.get(placement.type_name or "")
-		if nested is not None and zero_is_no_message(
-				resolved, nested, seen | {struct.name}):
 			return True
 	return False
 
@@ -885,8 +880,8 @@ _ZERO_OPS: dict[str, Callable[[int, int], int | bool]] = {
 }
 
 
-def rule_refuses_zeros(resolved: ResolvedSchema, struct: ResolvedStruct,
-		seen: frozenset[str] = frozenset()) -> bool:
+def rule_refuses_zeros(resolved: ResolvedSchema,
+		struct: ResolvedStruct) -> bool:
 	"""Whether a `refuse` rule may refuse the fixture a check starts from.
 
 	A baseline writes what each member needs and leaves the rest zero, and
@@ -900,17 +895,9 @@ def rule_refuses_zeros(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	A nested struct's rules apply inside it, so they are asked too.
 	"""
-	if struct.name in seen:
-		return False
-	for expr in resolved.refusals.get(struct.name, ()):
-		if _at_zero(expr, resolved, struct) is not False:
-			return True
-	for entry in struct.entries:
-		nested = resolved.structs.get(entry.placement.type_name or "")
-		if nested is not None and rule_refuses_zeros(
-				resolved, nested, seen | {struct.name}):
-			return True
-	return False
+	return any(_at_zero(expr, resolved, one) is not False
+	           for one in traverse.reached(resolved.structs, struct)
+	           for expr in resolved.refusals.get(one.name, ()))
 
 
 def _at_zero(expr: ast.Expr, resolved: ResolvedSchema,
