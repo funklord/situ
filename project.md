@@ -10241,6 +10241,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1397 A run can end by a field of each element's header
+
+`chunk { header h; ... } chunk c[] while (h.kind != 0)` was refused: a path
+in a run condition had crashed the backends, and 26.497 closed the spelling
+that still reached them. They read a nested field anywhere since 26.1393, so
+the condition follows a path through structs the element holds whole. A
+subscript, a run, an arm or a versioned struct on the way is refused as it
+was, each being no one struct there in every element.
+
+C++ keyed the element's fields by the last part of their path. An element
+with a `kind` of its own beside a header holding one was asked for the
+header's, and the run ended by the wrong byte.
+
 ### 26.1396 A length in packed decimal is the number its digits state
 
 `bcd2 t; u8 x[t]` over 0x12: C and both walkers gave `x` twelve bytes, and
@@ -10294,7 +10307,8 @@ format version stands. A walker older than this refuses one.
 
 Open, both over a frame cut inside `h`, which `validate` refuses: a member
 `at` a varint of `h` is served from offset zero where the varint is not all
-there, and the six differ on whether one two levels down is there at all.
+there, and the six differ on whether a field two levels down is there,
+for a member `at` it or an argument handed from it.
 
 Found by asking what a parent says of a nested struct behind variable bytes,
 then by every kind of length driver in every place, over short frames in six

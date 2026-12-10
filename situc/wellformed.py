@@ -12,7 +12,7 @@ than a style one, which is why they are errors here.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import NoReturn
 
 import difflib
@@ -1556,10 +1556,15 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 		# passed here and then reached a backend that cannot rewrite it,
 		# raising `UnknownName` as a traceback -- the very complaint that
 		# brought `remaining` here (26.253), still available under any
-		# other spelling. A dotted path is not supported in a condition at
-		# all, so the ones that got this far were exactly the ones that
-		# crashed.
-		if "." in path:
+		# other spelling. So a path is followed, through structs the
+		# element holds and through nothing else (26.1397).
+		*steps, field = path.split(".")
+		holder = element
+		for step in steps:
+			inside = _nested_struct(holder, step, structs)
+			if inside is not None:
+				holder = inside
+				continue
 			raise error(
 				f"`{path}` is a qualified name, and a run condition names "
 				f"the element's own fields",
@@ -1569,12 +1574,11 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 					f"the condition is evaluated against one `"
 					f"{member.type_ref.name}`, so its fields are named "
 					f"without a qualifier: `{path.rpartition('.')[2]}`",
-					"a field of a nested struct is not reachable from a "
-					"condition, whatever it is called",
+					f"`{holder.name}` holds no one struct named `{step}` to "
+					"read it from",
 				],
 			)
-		field = path.rpartition(".")[2]
-		found = _find_member(element, field)
+		found = _find_member(holder, field)
 		if found is not None and (
 				getattr(found, "until", None) is not None
 				or getattr(found, "array", None) is not None):
@@ -1591,7 +1595,7 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 			)
 		if found is None:
 			raise error(
-				f"`{member.type_ref.name}` has no field `{field}`",
+				f"`{holder.name}` has no field `{field}`",
 				repeat.span,
 				label = "not a field of the element",
 				notes = [
@@ -2898,6 +2902,20 @@ def _conditional_holder(struct: ast.StructDecl, name: str) -> str | None:
 		return None
 
 	return walk(struct.members, None)
+
+
+def _nested_struct(struct: ast.StructDecl, name: str,
+		structs: Mapping[str, ast.StructDecl]) -> ast.StructDecl | None:
+	"""The struct a member is one whole of, there in every message."""
+	for member in struct.members:
+		if not isinstance(member, ast.Field) or member.name != name:
+			continue
+		if member.array is not None or member.repeat is not None \
+				or member.until is not None \
+				or member.located is not None or _since_of(member) is not None:
+			return None
+		return structs.get(member.type_ref.name)
+	return None
 
 
 def _find_member(struct: ast.StructDecl, name: str) -> ast.Member | None:

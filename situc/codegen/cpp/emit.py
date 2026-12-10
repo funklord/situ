@@ -3092,15 +3092,18 @@ class Emitter:
 		a name that resolves everywhere is a name that resolves where it
 		should not.
 		"""
-		names = [entry.placement.name for entry in element.entries
+		names = [local_name(element, entry.placement)
+		         for entry in element.entries
 		         if (entry.placement.scalar is not None
 		             or entry.placement.varint is not None)
-		         and "." not in entry.placement.path[len(element.name) + 1:]]
+		         and plain_steps(element, entry.placement)]
 
 		# The same enum problem `_over_fields` has, in the other rewriter:
 		# `next_header == 43` over an `enum class` does not compile, and
 		# `example/ipv6ext` is exactly that. Two rewriters, one rule.
-		by_name = {entry.placement.name: entry.placement
+		# By the path and not the last of it: an element's own `t` was read as
+		# the `t` of a struct it holds (26.1397).
+		by_name = {local_name(element, entry.placement): entry.placement
 		           for entry in element.entries}
 		noted = [held.path for held in self._reads(element)] if marked else []
 
@@ -3112,6 +3115,8 @@ class Emitter:
 			if name == "remaining":
 				return "situ_remaining_u32(raw_.limit, at)"
 			held = by_name.get(name)
+			if held is not None and "." in name:
+				return self._through_accessors(element, held, "element")
 			# A varint's accessor reports a truncated encoding through an
 			# out parameter; `_value` is the read that cannot fail.
 			if held is not None and held.varint is not None:
@@ -3142,6 +3147,29 @@ class Emitter:
 		                       placement.repeat_while or "", read)
 		return (self._reading_marks(element, rendered, "element", "read")
 		        if marked else rendered)
+
+	def _through_accessors(self, struct: ResolvedStruct,
+			placement: Placement, view: str) -> str:
+		"""A nested member's value over a view in hand, each struct on the way
+		by that view's own accessor, and zero where one does not fit."""
+		signed = placement.varint_signed or (
+			placement.scalar is not None and placement.scalar.signed)
+		kind   = "std::int64_t" if signed else "std::uint64_t"
+		*steps, last = local_name(struct, placement).split(".")
+		lines: list[str] = []
+		for depth, step in enumerate(steps):
+			nested = self.resolved.find(f"{struct.name}.{step}")
+			assert nested is not None
+			struct = self.resolved.structs[nested.placement.type_name or ""]
+			lines.append(f" ::{self.namespace}::{class_name(struct)} in{depth};"
+			             f" if ({view}.{bare_name(step)}(in{depth})"
+			             " != ::situ::rt::err::ok) { return 0; }")
+			view = f"in{depth}"
+		value = (f"{view}.{bare_name(last)}_value()"
+		         if placement.varint is not None or placement.radix is not None
+		         else f"static_cast<{kind}>({view}.{bare_name(last)}())")
+		return (f"[&]() noexcept -> {kind} {{{''.join(lines)}"
+		        f" return {value}; }}()")
 
 	def _record_run(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
