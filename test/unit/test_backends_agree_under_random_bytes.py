@@ -52,7 +52,7 @@ from pathlib import Path
 import pytest
 
 from every_schema import SCHEMAS, ids
-from fourway import COMPLETE, answers, build, draw, planted
+from fourway import COMPLETE, answers, build, cut_vectors, draw, planted
 from situc.layout import solve
 from situc.parser import parse_text
 from situc.resolve import resolve
@@ -76,8 +76,9 @@ def test_the_four_agree_about_bytes_nobody_meant_to_send(
 
 	rng     = random.Random(SEED)
 	reached = 0
+	cut     = cut_vectors(schema, most=1, each=4)
 
-	for _ in range(COUNT):
+	for at in range(COUNT + len(cut)):
 		# **Planted, not merely drawn.** `fourway.magics` writes each
 		# constant the schema states and draws a marker BETWEEN its two
 		# literals, so both branches of a byte order the data decides are
@@ -90,7 +91,10 @@ def test_the_four_agree_about_bytes_nobody_meant_to_send(
 		#
 		# Additive by `planted`'s own contract: an unplanted draw keeps every
 		# verdict it had, so this can only reach cases nothing reached.
-		packet = planted(rng, parsed, resolved, draw(rng))
+		#
+		# And then the schema's own vectors, whole and cut short (26.1376).
+		packet = planted(rng, parsed, resolved, draw(rng)) \
+		         if at < COUNT else cut[at - COUNT]
 		given  = {name: answers(argv, packet, tmp_path)
 		          for name, argv in command.items()}
 

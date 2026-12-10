@@ -10253,6 +10253,12 @@ It was the one disagreement over every prefix of every vector in the
 corpus, a sweep 26.1374 asked for: no vector leaves a nested member short,
 so nothing had.
 
+The two corpus sweeps drew their bytes and read no vector, so neither ever
+reached a real message's later members, nor one the frame ends inside.
+They read the shortest vectors now, whole and cut, and the walker's fails
+without this fix. It does not see 26.1374, whose shape no corpus schema
+has; that one is held by its own test.
+
 ### 26.1374 A tail excuses nothing before it
 
 `u8 d[remaining]` makes a struct as long as its view (26.907), and all four

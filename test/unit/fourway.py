@@ -13,6 +13,7 @@ nothing about *which* schemas. That belongs to the callers.
 from __future__ import annotations
 
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -364,6 +365,30 @@ def build(tmp_path: Path, schema: Path) -> dict[str, list[str]]:
 	command["python"] = [sys.executable, str(tmp_path / "py_driver.py")]
 
 	return command
+
+
+def cut_vectors(schema: Path, most: int = 3, each: int = 8) -> list[bytes]:
+	"""The schema's shortest vectors, whole, and each cut short `each` ways.
+
+	A drawn message seldom gets past a real format's first fields, and one
+	that does is long enough for what follows, so a member the frame ends
+	inside was seldom asked for: the walker measured HTTP/2's header block
+	by the wrong arm there (26.1375). Cut evenly, the last byte among them,
+	and after each of the first four: a struct's own fixed fields are there.
+	"""
+	beside = schema.with_suffix(".vectors")
+	if not beside.exists():
+		return []
+	held  = {bytes.fromhex(digits) for digits in (
+		match.group(1).replace(" ", "") for match in re.finditer(
+			r"(?m)^\S+[ \t]+\S+[ \t]+([0-9a-fA-F ]+)$",
+			beside.read_text(encoding="utf-8"))) if len(digits) % 2 == 0}
+	found: list[bytes] = []
+	for whole in sorted(held - {b""}, key=lambda one: (len(one), one))[:most]:
+		ends = {len(whole) - 1 - step * max(1, len(whole) // each)
+		        for step in range(each)} | set(range(1, min(5, len(whole))))
+		found += [whole, *(whole[:end] for end in sorted(ends) if end > 0)]
+	return found
 
 
 def answers(command: list[str], packet: bytes, cwd: Path) -> str:

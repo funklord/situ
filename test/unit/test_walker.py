@@ -29,7 +29,7 @@ from situc.parser import parse_text
 from situc.resolve import ResolvedSchema, resolve
 
 from every_schema import ROOT, SCHEMAS, ids, load_schema
-from fourway import COMPLETE, answers, build, draw, planted
+from fourway import COMPLETE, answers, build, cut_vectors, draw, planted
 
 sys.path.insert(0, str(ROOT))
 from walker import report, vm                      # noqa: E402
@@ -337,7 +337,8 @@ def test_the_walker_agrees_with_the_compiled_backends(
 	          for name, struct in resolved.structs.items()
 	          if argued_values(struct)}
 
-	for packet in [draw(rng) for _ in range(12)] + versioned + stamped:
+	for packet in ([draw(rng) for _ in range(12)] + versioned + stamped
+	               + cut_vectors(schema)):
 		answer   = answers(command["c"], packet, tmp_path)
 		compiled = _by_member(answer)
 		walked   = _by_member(report.listing(image, packet, prefix=ahead,
