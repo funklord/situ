@@ -9590,11 +9590,12 @@ class Emitter:
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is None
 				or (arguments(element) and not placement.arguments)
-				or not self._element_refuses(element)
 				or (not element.layout.is_fixed_size
 				    and not has_computable_extent(self.resolved.structs,
 				                                  element))):
 			return []
+		# Where it is, whatever the element asks: C's 26.1380.
+		asks = self._element_refuses(element)
 		name = py_name(local_name(struct, placement))
 		held = f"_{name}_element"
 		return [
@@ -9613,7 +9614,8 @@ class Emitter:
 			f"\t\t\tif {held}._at + {held}._len > self._at + self._len:",
 			f'\t\t\t\traise BoundsError("{placement.path}: an element its'
 			' table points at runs past the frame")',
-			f"\t\t\t{held}.{self._child_validate(struct, element.name)}",
+			*([f"\t\t\t{held}.{self._child_validate(struct, element.name)}"]
+			  if asks else []),
 		]
 
 	def _element_refuses(self, element: ResolvedStruct) -> bool:

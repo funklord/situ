@@ -309,7 +309,7 @@ def _inside(view: View, gate: int, index: int) -> int:
 			unit  = pad * BITS_PER_BYTE
 			total = min(((total + unit - 1) // unit) * unit, room)
 			continue
-		total = min(total + size_bits(view, before), room)
+		total = min(total + span_bits(view, before), room)
 	raise Refused(f"placement {index} is not inside its region")
 
 
@@ -346,7 +346,7 @@ def _summed(view: View, index: int) -> int:
 			unit = arm * BITS_PER_BYTE
 			total = min(((total + unit - 1) // unit) * unit, room)
 			continue
-		total = min(total + size_bits(view, before), room)
+		total = min(total + span_bits(view, before), room)
 	raise Refused(f"placement {index} is not a member of this struct")
 
 
@@ -394,6 +394,21 @@ def size_bits(view: View, index: int, depth: int = 0) -> int:
 		found = lead + content_bits(view, index, depth)
 	if held is not None:
 		held[index] = found
+	return found
+
+
+def span_bits(view: View, index: int, depth: int = 0) -> int:
+	"""What a member adds to where the next one starts: `size_bits`, or all
+	of the `[size = N]` it is pinned to, however little of it the message
+	fills. A read is held to the length and this is not -- behind a member
+	the data sizes, where no static offset says it, both walkers placed what
+	followed a pinned run inside it (26.1380)."""
+	placement = view.image.placements[index]
+	found = size_bits(view, index, depth)
+	if placement.pinned and placement.size_max_bits != NONE \
+			and placement.size_code != NONE \
+			and index not in view.image.arms:
+		return max(found, placement.size_max_bits)
 	return found
 
 
@@ -849,7 +864,7 @@ def _arm_bits(view: View, variant: int, chosen: int, depth: int) -> int:
 		inner = View(view.image, view.buffer, placement.type_struct, at,
 		             view.limit, child_args(view, chosen))
 		return struct_extent(inner, depth + 1) * BITS_PER_BYTE
-	return size_bits(view, chosen, depth)
+	return span_bits(view, chosen, depth)
 
 
 def _value_in(view: View, index: int, base: int) -> int:
@@ -1404,6 +1419,21 @@ def _stored_at(view: View, index: int, start: int, width: int) -> int:
 	else:
 		bits = (block >> (last * BITS_PER_BYTE - end)) & ((1 << width) - 1)
 	return _signed(bits, width, placement.signed)
+
+
+def within_pin(view: View, index: int) -> bool:
+	"""Whether the length a message declares fits the `[size = N]` its member
+	is pinned to. The reads are clamped to the pin (0039), so only a check
+	can see one that is longer; the four backends made it (26.1380)."""
+	placement = view.image.placements[index]
+	if not placement.pinned or placement.size_max_bits == NONE \
+			or placement.size_code == NONE or index in view.image.arms \
+			or _sizes_in_bytes(view.image, placement.size_code) \
+			or placement.element_bits == NONE:
+		return True
+	count = _evaluate(view, placement.size_code,
+	                  lambda: offset_bits(view, index) // BITS_PER_BYTE)
+	return count * placement.element_bits <= placement.size_max_bits
 
 
 def bcd_valid(view: View, index: int) -> bool:
@@ -3552,7 +3582,7 @@ def _measured(view: View, depth: int) -> int:
 		# the longer answer.
 		if _absent_tail(view, members[at:]):
 			continue
-		total += size_bits(view, member, depth)
+		total += span_bits(view, member, depth)
 	# Zero is an answer, not a refusal. A `name` whose first label does not
 	# fit holds no labels and is zero bytes long, and C makes a zero-length
 	# sub-view of it -- `ok=1 extent=0`. The guard against a zero extent

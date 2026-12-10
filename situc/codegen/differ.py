@@ -1007,7 +1007,7 @@ def writes(struct: ResolvedStruct,
 		# setter in any backend; writing one asked for `_set` nobody emits.
 		if placement.located is not None:
 			continue
-		if placement.array_count is not None or placement.sized_by is not None:
+		if placement.array_count is not None or data_sized(placement):
 			continue
 		if placement.marker is not None or placement.radix is not None:
 			continue

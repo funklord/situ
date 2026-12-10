@@ -4379,6 +4379,18 @@ def frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 				                  seen | {struct.name})
 				for _arm, member in arm_members(struct, placement)):
 			return False
+		# And a nested struct that is one: measured by its extent where it
+		# has no `required`, so an index table in it was framed at its
+		# table, and a message called whole before what the table points at
+		# had come (26.1381). Not one that leads back here, for the arm's
+		# reason above.
+		if placement.kind == "field" and placement.type_name in structs \
+				and placement.type_name not in seen | {struct.name} \
+				and nests_one_struct(structs, placement) \
+				and struct.name not in _reaches(structs, placement.type_name) \
+				and not frameable(structs, structs[placement.type_name],
+				                  seen | {struct.name}):
+			return False
 		# A RUN OF RECORDS ENDING BEFORE ITS TERMINATOR, or at one of
 		# several: on a prefix, whether a run ended turns on bytes that may
 		# not have arrived -- the next member's opening, or the rest of a
@@ -4397,6 +4409,11 @@ def frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 		element = structs.get(placement.type_name or "")
 		if element is None:
 			return False
+		# A counted run of the struct itself ends by its count, so the cycle
+		# is framed if the rest of it is: what is being asked.
+		if is_counted_run(structs, placement) \
+				and element.name in seen | {struct.name}:
+			continue
 		if not frameable(structs, element, seen | {struct.name}):
 			return False
 	return True

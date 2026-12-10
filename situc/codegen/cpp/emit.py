@@ -14033,11 +14033,12 @@ class Emitter:
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is None
 				or (arguments(element) and not placement.arguments)
-				or not self._element_refuses(element)
 				or (not element.layout.is_fixed_size
 				    and not has_computable_extent(self.resolved.structs,
 				                                  element))):
 			return []
+		# Where it is, whatever the element asks: C's 26.1380.
+		asks = self._element_refuses(element)
 		name = bare_name(local_name(struct, placement))
 		inner = f"::{self.namespace}::{self._struct_class(element.name)}"
 		return [
@@ -14049,10 +14050,10 @@ class Emitter:
 			f"\t\t\tif ({name}_at(i, one) != ::situ::rt::err::ok) {{",
 			"\t\t\t\treturn ::situ::rt::err::bounds;",
 			"\t\t\t}",
-			"\t\t\tif (const ::situ::rt::err e = one.validate();"
-			" e != ::situ::rt::err::ok) {",
-			"\t\t\t\treturn e;",
-			"\t\t\t}",
+			*(["\t\t\tif (const ::situ::rt::err e = one.validate();"
+			   " e != ::situ::rt::err::ok) {",
+			   "\t\t\t\treturn e;",
+			   "\t\t\t}"] if asks else []),
 			"\t\t}",
 		]
 

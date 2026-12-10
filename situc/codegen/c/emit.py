@@ -18087,9 +18087,12 @@ class Emitter:
 		"""
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is None
-				or (self._arguments(element) and not placement.arguments)
-				or not self._element_refuses(element)):
+				or (self._arguments(element) and not placement.arguments)):
 			return []
+		# An element with nothing to refuse still has to be there: asked of
+		# the others alone, an entry pointing past the frame was BOUNDS or
+		# clean by whether its element had a constraint (26.1380).
+		asks  = self._element_refuses(element)
 		local = c_name(self._local(struct, placement))
 		count = ident(self.prefix, struct.name, local, "count")
 		at    = ident(self.prefix, struct.name, local, "at")
@@ -18109,16 +18112,16 @@ class Emitter:
 			"",
 			"\t\tfor (i = 0u; i < total; i++) {",
 			"\t\t\tsitu_view_t one;",
-			"\t\t\tsitu_err_t  err;",
+			*(["\t\t\tsitu_err_t  err;"] if asks else []),
 			"",
 			f"\t\t\tif ({at}(view, i, &one) != SITU_OK) {{",
 			"\t\t\t\treturn SITU_ERR_BOUNDS;",
 			"\t\t\t}",
-			f"\t\t\terr = {check}(one, NULL"
-			f"{self._child_args(struct, placement)});",
-			"\t\t\tif (err != SITU_OK) {",
-			"\t\t\t\treturn err;",
-			"\t\t\t}",
+			*([f"\t\t\terr = {check}(one, NULL"
+			   f"{self._child_args(struct, placement)});",
+			   "\t\t\tif (err != SITU_OK) {",
+			   "\t\t\t\treturn err;",
+			   "\t\t\t}"] if asks else []),
 			"\t\t}",
 			"\t}",
 		]

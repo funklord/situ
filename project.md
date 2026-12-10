@@ -10241,6 +10241,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1381 A nested index table is not a frame
+
+`frameable` declines a struct with an `indexed` region, whose table is a
+lower bound on what it reaches (26.35), and did not ask that of one nested
+in another. So the outer struct was framed at the inner one's table and a
+stream's message called whole before the cells had come. It asks a plain
+nested struct now as it asks an arm (26.930). And 26.1377 as first written
+asked a struct holding a counted run of ITSELF, and answered no: the cycle
+is framed if the rest of it is.
+
+### 26.1380 Lengths and entries past their place
+
+From the same sweep:
+
+- `[size = N]` is all of a member's room however much the message fills
+  (0039). A longer length is refused by the four and was taken by both
+  walkers, which clamp; and behind a member the data sizes, both placed
+  what follows a shorter one inside the N bytes. `within_pin` and
+  `span_bits`, in the walk, in an arm and at the end of a checksum's span;
+- an index entry pointing past the frame was BOUNDS where its element had a
+  constraint to check and clean where it had none, in the four, the
+  element's checks being what looked. Every entry is looked at.
+
 ### 26.1379 Packed decimal runs
 
 Every kind of member inside every parent (26.1376's sweep, the other way

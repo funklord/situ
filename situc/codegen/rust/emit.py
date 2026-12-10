@@ -9914,25 +9914,29 @@ class Emitter:
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is None
 				or (arguments(element) and not placement.arguments)
-				or not self._element_refuses(element)
 				or (not element.layout.is_fixed_size
 				    and not has_computable_extent(self.resolved.structs,
 				                                  element))):
 			return []
+		# Where it is, whatever the element asks: C's 26.1380.
+		asks = self._element_refuses(element)
 		name = c_name(local_name(struct, placement))
 		return [
 			f"\t\t// {placement.path}: each `{element.name}` its table"
 			" reaches,",
 			"\t\t// through its own validator (26.792).",
 			f"\t\tfor i in 0..self.{_ident(f'{name}_count')}() {{",
-			f"\t\t\tlet one = match self.{_ident(f'{name}_at')}(i) {{",
-			"\t\t\t\tOk(one) => one,",
-			"\t\t\t\tErr(_) => return Err(Error::Bounds),",
-			"\t\t\t};",
-			"\t\t\tif let Err(e) = one."
-			f"{self._element_validate(struct, element.name)} {{",
-			"\t\t\t\treturn Err(e);",
-			"\t\t\t}",
+			*([f"\t\t\tlet one = match self.{_ident(f'{name}_at')}(i) {{",
+			   "\t\t\t\tOk(one) => one,",
+			   "\t\t\t\tErr(_) => return Err(Error::Bounds),",
+			   "\t\t\t};",
+			   "\t\t\tif let Err(e) = one."
+			   f"{self._element_validate(struct, element.name)} {{",
+			   "\t\t\t\treturn Err(e);",
+			   "\t\t\t}"] if asks else
+			  [f"\t\t\tif self.{_ident(f'{name}_at')}(i).is_err() {{",
+			   "\t\t\t\treturn Err(Error::Bounds);",
+			   "\t\t\t}"]),
 			"\t\t}",
 		]
 

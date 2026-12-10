@@ -1715,6 +1715,9 @@ static situ_walk_err read_deep(const situ_walk_image *image,
                                uint32_t depth, uint64_t *out);
 
 static const uint8_t *region_row(const situ_walk_image *image, uint32_t index);
+static uint32_t spanned(const situ_walk_image *image, uint32_t index,
+                        const situ_walk_placement *held, uint32_t wide);
+static int size_code_is_bytes(const situ_walk_image *image, uint32_t code_at);
 
 static situ_walk_err offset_bits_deep(const situ_walk_image *image,
                                       const uint8_t *message, uint32_t len,
@@ -2586,8 +2589,11 @@ static situ_walk_err arm_bits(const situ_walk_image *image,
 			return SITU_WALK_OK;
 		}
 	}
-	return size_bits_deep(image, message, len, shape, chosen, depth + 1u,
-	                      out);
+	err = size_bits_deep(image, message, len, shape, chosen, depth + 1u, out);
+	if (err == SITU_WALK_OK) {
+		*out = spanned(image, chosen, &held, *out);
+	}
+	return err;
 }
 
 /* `switch (remaining)`'s value (26.1125): the bytes from variant `index` to
@@ -2825,6 +2831,60 @@ static int absent_tail(const situ_walk_image *image, const uint8_t *message,
 	return version < (uint64_t)since;
 }
 
+/* BOUNDS where the length a message declares is past the `[size = N]` its
+ * member is pinned to: `walk.within_pin` (26.1380). */
+static situ_walk_err within_pin(const situ_walk_image *image,
+                                const uint8_t *message, uint32_t len,
+                                uint32_t shape, uint32_t index,
+                                uint32_t depth,
+                                const situ_walk_placement *held)
+{
+	uint32_t      rows  = 0u;
+	int64_t       count = 0;
+	situ_walk_err err;
+
+	if ((held->flags & SITU_WALK_PINNED) == 0u
+	                || held->size_max_bits == SITU_WALK_NONE
+	                || held->size_code == SITU_WALK_NONE
+	                || held->element_bits == SITU_WALK_NONE
+	                || held->element_bits == 0u
+	                || arm_rows(image, index, &rows) != NULL
+	                || size_code_is_bytes(image, held->size_code)) {
+		return SITU_WALK_OK;
+	}
+
+	walk_ctx  ctx    = {image, message, len, shape, depth};
+	walk_from anchor = {image, message, len, shape, index, depth};
+
+	err = eval_lazy(image, held->size_code, ctx_load, &ctx,
+	                remaining_from_member, &anchor, 0, 0, &count);
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	/* Divided, for a count whose product would wrap. */
+	return count > 0 && (uint64_t)count
+	                    > held->size_max_bits / held->element_bits
+	       ? SITU_WALK_BOUNDS : SITU_WALK_OK;
+}
+
+/* What a member adds to where the next one starts: what it measures, or all
+ * of the `[size = N]` it is pinned to, however little of it the message
+ * fills (26.1380). `walk.span_bits` is this. */
+static uint32_t spanned(const situ_walk_image *image, uint32_t index,
+                        const situ_walk_placement *held, uint32_t wide)
+{
+	uint32_t rows = 0u;
+
+	if ((held->flags & SITU_WALK_PINNED) == 0u
+	                || held->size_max_bits == SITU_WALK_NONE
+	                || held->size_code == SITU_WALK_NONE
+	                || held->size_max_bits <= wide
+	                || arm_rows(image, index, &rows) != NULL) {
+		return wide;
+	}
+	return held->size_max_bits;
+}
+
 static situ_walk_err struct_extent(const situ_walk_image *image,
                                    const uint8_t *message, uint32_t len,
                                    uint32_t shape, uint32_t depth,
@@ -2911,6 +2971,7 @@ static situ_walk_err struct_extent(const situ_walk_image *image,
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
+		wide = spanned(image, first + i, &held, wide);
 		if (wide > 0xffffffffu - total) {
 			return SITU_WALK_BOUNDS;
 		}
@@ -4103,6 +4164,7 @@ static situ_walk_err chain_sum(const situ_walk_image *image,
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
+		wide  = spanned(image, before, &earlier, wide);
 		total = wide < room - total ? total + wide : room;
 	}
 
@@ -4183,6 +4245,7 @@ static situ_walk_err inside_region(const situ_walk_image *image,
 				return err;
 			}
 		}
+		wide  = spanned(image, before, &earlier, wide);
 		total = wide < room - total ? total + wide : room;
 	}
 	*out = total;
@@ -8741,6 +8804,18 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			break;
 		}
 
+		/* And within its `[size = N]`, which the reads are clamped to, so
+		 * that only a check sees a declared length past it (26.1380). */
+		err = within_pin(image, message, len, shape, index, depth, &held);
+		if (err == SITU_WALK_BOUNDS) {
+			record(why, index, CHECK_FITS_FRAME);
+			*verdict = SITU_WALK_BOUNDS;
+			return SITU_WALK_OK;
+		}
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+
 		/* And a TEXT NUMBER the message counts, for any way of counting:
 		 * past the frame its digits are absent, which is a run that does
 		 * not fit rather than a parse to fail. The packer writes no
@@ -10430,6 +10505,11 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 	                != SITU_WALK_OK) {
 		return err;
 	}
+	situ_walk_placement closing;
+	if (end_bits != 0u && situ_walk_placement_at(image, last, &closing)
+	                      == SITU_WALK_OK) {
+		end_bits = spanned(image, last, &closing, end_bits);
+	}
 	const uint64_t lo   = from / 8u;
 	const uint64_t hi   = (uint64_t)(end_at / 8u) + end_bits / 8u;
 	const uint64_t mine = own / 8u;
@@ -10465,6 +10545,12 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 			continue;
 		}
 		if (((uint64_t)at_bits + wide_bits + 7u) / 8u > len) {
+			return SITU_WALK_BOUNDS;
+		}
+		situ_walk_placement within;
+		if (situ_walk_placement_at(image, i, &within) == SITU_WALK_OK
+		                && within_pin(image, message, len, shape, i, 0u,
+		                              &within) == SITU_WALK_BOUNDS) {
 			return SITU_WALK_BOUNDS;
 		}
 	}

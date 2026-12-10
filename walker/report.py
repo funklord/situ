@@ -28,7 +28,7 @@ from walker.image import (FRAME_CAP, LITTLE, NONE, REMAINING, Image, Tag,
                           _string_at)
 from walker.walk import (BITS_PER_BYTE, Refused, TooDeep, Unplaceable,
                          OWS, TRIMMED, trim_span as _trim_span,
-                         bcd_valid,
+                         bcd_valid, span_bits, within_pin,
                          varint_admissible,
                          says_little,
                          Unsupplied, View, child_args, frame_end,
@@ -425,11 +425,11 @@ def _covered_span(view: View, first: int, last: int,
 	# eleven bits is computed from the bytes as they stand.
 	start = offset_bits(view, head) // BITS_PER_BYTE
 	if whole:
-		end = -(-(offset_bits(view, tail) + size_bits(view, tail))
+		end = -(-(offset_bits(view, tail) + span_bits(view, tail))
 		        // BITS_PER_BYTE)
 	else:
 		end = (offset_bits(view, tail) // BITS_PER_BYTE
-		       + size_bits(view, tail) // BITS_PER_BYTE)
+		       + span_bits(view, tail) // BITS_PER_BYTE)
 	if end < start or view.at + end > view.limit \
 			or _covered_overruns(view, first, last):
 		raise Refused("the covered span is not all in the frame")
@@ -504,7 +504,8 @@ def _covered_overruns(view: View, first: int, last: int) -> bool:
 			end = offset_bits(view, index) + size_bits(view, index)
 		except Refused:
 			continue
-		if view.at + (end + BITS_PER_BYTE - 1) // BITS_PER_BYTE > view.limit:
+		if view.at + (end + BITS_PER_BYTE - 1) // BITS_PER_BYTE > view.limit \
+				or not within_pin(view, index):
 			return True
 	return False
 
@@ -1459,6 +1460,8 @@ def _validate_here(image: Image, view: View, struct_index: int,
 				    and index not in image.delimiters):
 			if view.at * 8 + reach > view.limit * 8:
 				return fail(ERR_BOUNDS, index, FITS_FRAME)
+		if not within_pin(view, index):
+			return fail(ERR_BOUNDS, index, FITS_FRAME)
 
 		# And every element a counted run declares, which no span check can
 		# see: a span is how far the run REACHED, and a walk that gave up
