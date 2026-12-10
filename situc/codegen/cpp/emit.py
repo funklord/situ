@@ -111,7 +111,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	peek_floor,
 	framing_gaps,
 	has_computable_extent,
-	ends_in_the_frame,
+	before_the_rest, ends_in_the_frame,
 	has_element_extent,
 	index_entry_bytes,
 	indexed_elements,
@@ -4301,9 +4301,17 @@ class Emitter:
 			return [f"(!situ_in_bounds(raw_, 0u, {base}u) ? {base}u : {chain})"]
 
 		# The view, and not a sum: a walked run stops at a cut element, and a
-		# view narrowed to it would hide it from `validate` (26.907).
+		# view narrowed to it would hide it from `validate` (26.907). Never
+		# less than what it holds in front of its tail, or a parent handed
+		# back a view its fixed getters read past (26.1374).
 		if ends_in_the_frame(self.resolved.structs, struct, always=True):
-			return ["raw_.limit"]
+			least = struct.layout.size_bytes
+			front, held = before_the_rest(self.resolved.structs, struct)
+			sized = [self._length_expression(struct, one) for one in held]
+			if sized and None not in sized:
+				return [str(front), *map(str, sized)]
+			return [f"(raw_.limit < {least}u ? {least}u : raw_.limit)"
+			        if least else "raw_.limit"]
 
 		parts = extent_parts(self.resolved.structs, struct)
 		if parts is None:
@@ -4357,6 +4365,10 @@ class Emitter:
 			placement = entry.placement
 			if placement.type_name != struct.name:
 				return False
+			# Placed by `at` and ending where its frame does: measured by
+			# its extent, having no `required` (26.1374).
+			if placement.located is not None and not self._frames(struct):
+				return True
 			if classify(holder, placement, self.structs) in (
 					Member.RECORD_RUN, Member.REPEAT_WHILE, Member.NESTED,
 					Member.INDEXED):
@@ -4424,6 +4436,22 @@ class Emitter:
 			          ""]
 			         if len(terms) > 1 and terms[0] != "0"
 			         and any(_reads_bytes(term) for term in terms[1:]) else [])
+			# What stands in front of a tail that takes the rest: the view
+			# is the extent wherever it holds that much.
+			if len(terms) > 1 and ends_in_the_frame(
+					self.resolved.structs, struct, always=True):
+				least = struct.layout.size_bytes
+				if floor:
+					floor[1] = (f"\t\t\treturn raw_.limit < {least}u"
+					            f" ? {least}u : raw_.limit;")
+				return [*head,
+				        "\t[[nodiscard]] std::uint32_t extent() const noexcept",
+				        "\t{",
+				        *floor,
+				        "\t\tconst std::uint32_t front ="
+				        f" {' + '.join(terms)};",
+				        "\t\treturn front < raw_.limit ? raw_.limit : front;",
+				        "\t}"]
 			return [*head,
 			        "\t[[nodiscard]] std::uint32_t extent() const noexcept",
 			        "\t{",
@@ -10106,6 +10134,13 @@ class Emitter:
 
 	# -- aggregates ----------------------------------------------------
 
+	def _frames(self, struct: ResolvedStruct) -> bool:
+		"""Whether this struct has a `required` to be measured by.
+
+		One that ends where its frame does has an extent and no framing:
+		a located member asked for the missing one (26.1374)."""
+		return any("err required(" in line for line in self._required(struct))
+
 	def _located(self, struct: ResolvedStruct, placement: Placement) -> list[str]:
 		"""A member the data positions, reached from the message (9.8).
 
@@ -10139,6 +10174,16 @@ class Emitter:
 		if inner is not None and not placement.is_fixed_size:
 			if not has_computable_extent(self.resolved.structs, inner):
 				length = None
+			elif not self._frames(inner):
+				# One ending where its frame does, the rest of the message.
+				length  = "measured"
+				measure = [
+					"\t\tconst std::uint32_t measured = "
+					f"::{self.namespace}::{self._struct_class(inner.name)}"
+					"(situ_view_t{",
+					"\t\t\tmsg->base + at, msg->size - at, msg->generation,"
+					f" msg }}{self._child_args(struct, placement)}).extent();",
+				]
 			else:
 				length  = "measured"
 				measure = [

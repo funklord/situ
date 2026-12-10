@@ -109,7 +109,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	peek_floor,
 	framing_gaps,
 	has_computable_extent,
-	ends_in_the_frame,
+	before_the_rest, ends_in_the_frame,
 	has_element_extent,
 	index_entry_bytes,
 	indexed_elements,
@@ -6756,10 +6756,20 @@ class Emitter:
 		again.
 		"""
 		terms: list[str | tuple[str, int]] = []
+		least, rest = 0, False
 		# The view, and not a sum: a walked run stops at a cut element, and a
-		# view narrowed to it would hide it from `validate` (26.907).
+		# view narrowed to it would hide it from `validate` (26.907). Never
+		# less than what it holds in front of its tail, or a parent handed
+		# back a view its fixed getters read past (26.1374).
 		if ends_in_the_frame(self.resolved.structs, struct, always=True):
-			constant, variable, terms = 0, [], ["view.limit"]
+			least = struct.layout.size_bytes
+			front, held = before_the_rest(self.resolved.structs, struct)
+			if held and all(self._has_length(struct, one) for one in held):
+				constant, variable, rest = front, held, True
+			else:
+				constant, variable = 0, []
+				terms = [f"view.limit < {least}u ? {least}u : view.limit"
+				         if least else "view.limit"]
 		for placement in variable:
 			if not self._has_length(struct, placement):
 				return []
@@ -6814,13 +6824,20 @@ class Emitter:
 				                           constant)
 				body.extend([
 					f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{",
-					f"\t\treturn {constant}u;\t/* the lengths below are not"
-					" here to read */",
+					(f"\t\treturn view.limit < {least}u ? {least}u"
+					 " : view.limit;" if rest else
+					 f"\t\treturn {constant}u;\t/* the lengths below are not"
+					 " here to read */"),
 					"\t}",
 					"",
 				])
 			body.append(f"\tuint32_t extent = {constant}u;")
 			body.extend(f"\textent = extent + ({term});" for term in terms)
+			# What stands in front of a tail that takes the rest: the view
+			# is the extent wherever it holds that much.
+			if rest:
+				body.extend(["\tif (extent < view.limit) {",
+				             "\t\textent = view.limit;", "\t}"])
 			body.extend(ending)
 			lines.extend(body)
 			# `(void)view;` WHERE THE BODY DOES NOT NAME IT, read off the
@@ -6885,8 +6902,8 @@ class Emitter:
 		         for placement in variable]
 		# The view above, which this list is built without: a recursive struct
 		# ending in its frame came out as zero bytes long.
-		if terms == ["view.limit"]:
-			deep = ["view.limit"]
+		if terms and not variable:
+			deep = [str(one) for one in terms]
 		taken = self._argument_tail(struct)
 		lines = [*head,
 		         f"static inline uint32_t {name}_at(situ_view_t view,"

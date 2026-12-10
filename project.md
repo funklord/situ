@@ -10241,6 +10241,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1374 A tail excuses nothing before it
+
+`u8 d[remaining]` makes a struct as long as its view (26.907), and all four
+backends said so whatever the view held. `struct s { u8 n; u8 pre[n]; rest
+r; }` with one byte left for a three-byte `rest` handed it back as whole,
+and C's `u16` getter read past the message, under AddressSanitizer, before
+anything was validated: the sub-view is the check every fixed getter
+trusts. A count running over the frame in front of such a tail was accepted
+too, where the same struct without the tail was refused. The extent is now
+the view or what stands before the tail, whichever is more, so a cut
+element is as visible as 26.907 wanted it and a short view is refused.
+Only the struct's own minimum where it recurses, pads or names a version.
+
+Both walkers refused all along, and nothing said so: no vector leaves a
+nested tail short. It came out of asking the four for a STRUCT placed by
+`at`, which the differential never had, though both walkers answered it.
+The first shape tried did not build: C++, Rust and Python measured it by
+its `required`, which a struct ending in its frame does not have. They
+measure its extent, as C does.
+
 ### 26.1373 The walkers answer what the backends do
 
 The corpus sweep compares the lines both sides print, so a member one side

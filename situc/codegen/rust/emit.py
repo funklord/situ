@@ -105,7 +105,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	peek_floor,
 	framing_gaps,
 	has_computable_extent,
-	ends_in_the_frame,
+	before_the_rest, ends_in_the_frame,
 	has_element_extent,
 	index_entry_bytes,
 	indexed_elements,
@@ -8587,9 +8587,19 @@ class Emitter:
 			        f" else {{ {chain} }}")
 
 		# The view, and not a sum: a walked run stops at a cut element, and a
-		# view narrowed to it would hide it from `validate` (26.907).
+		# view narrowed to it would hide it from `validate` (26.907). Never
+		# less than what it holds in front of its tail, or a parent handed
+		# back a view its fixed getters read past (26.1374).
 		if ends_in_the_frame(self.resolved.structs, struct, always=True):
-			return "self.bytes.len()"
+			least = struct.layout.size_bytes
+			front, held = before_the_rest(self.resolved.structs, struct)
+			sized = [self._length_expression(struct, one) for one in held]
+			if sized and None not in sized:
+				return ("core::cmp::max("
+				        f"{' + '.join([str(front), *map(str, sized)])},"
+				        " self.bytes.len())")
+			return (f"core::cmp::max({least}, self.bytes.len())" if least
+			        else "self.bytes.len()")
 
 		parts = extent_parts(self.resolved.structs, struct)
 		if parts is None:
@@ -8982,6 +8992,10 @@ class Emitter:
 			placement = entry.placement
 			if placement.type_name != struct.name:
 				return False
+			# Placed by `at` and ending where its frame does: measured by
+			# its extent, having no `required` (26.1374).
+			if placement.located is not None and not self._frames(struct):
+				return True
 			if classify(holder, placement, self.structs) in (
 					Member.RECORD_RUN, Member.REPEAT_WHILE, Member.NESTED,
 					Member.INDEXED):
@@ -10447,6 +10461,13 @@ class Emitter:
 			expr = expr[1:-1]
 		return expr
 
+	def _frames(self, struct: ResolvedStruct) -> bool:
+		"""Whether this struct has a `required` to be measured by.
+
+		One that ends where its frame does has an extent and no framing:
+		a located member asked for the missing one (26.1374)."""
+		return any("fn required(" in line for line in self._required(struct))
+
 	def _located(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""A member the data positions, reached from the message (9.8).
@@ -10481,6 +10502,11 @@ class Emitter:
 			          f"{self._child_args(struct, placement)}) {{"
 			          " situ_rt::Framing::Complete(held) => held,"
 			          " _ => return Err(Error::Bounds) }")
+			# One ending where its frame does, the rest of the message.
+			if length is not None and not self._frames(inner):
+				length = (f"{_pascal(inner.name)} {{ bytes:"
+				          " msg.get(at..).ok_or(Error::Bounds)?"
+				          f"{self._child_fields(struct, placement)} }}.extent()")
 		if length is None:
 			return ["",
 			        f"\t// No accessor for {placement.path}: it is placed by",

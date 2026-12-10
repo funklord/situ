@@ -260,6 +260,10 @@ class Probe(Enum):
 	#: Where four independent clamps over an attacker-chosen offset are
 	#: most likely to differ, and the one place this corpus has them.
 	LOCATED   = "located"
+	#: `name ok=<0|1> extent=<n>` -- a STRUCT whose offset the data gives,
+	#: in the nested struct's words: whether one can be made there, and how
+	#: many bytes it covers (26.1374).
+	LOCATED_STRUCT = "located_struct"
 
 
 @dataclass(frozen=True)
@@ -792,15 +796,20 @@ def asks(struct: ResolvedStruct, structs: set[str],
 			                 else Probe.VARINT, local,
 			                 signed=placement.varint_signed))
 		elif kind is Member.LOCATED:
-			# Byte runs only, which is every located member this corpus
-			# has: `bmp.bitmap_file.pixels` sized by a field and
-			# `edges.located_tail.payload` a fixed `u8[2]`. A located
-			# SCALAR or a located struct would want a shape of its own --
-			# the four expose those differently again -- and asking for
-			# one here emits a driver that does not compile, which is a
-			# schema nobody compares rather than a question nobody asks.
 			if scalar is not None and scalar.bits == BITS_PER_BYTE:
 				found.append(Ask(Probe.LOCATED, local))
+			# A struct there, which all four hand back as a run of bytes
+			# beside its own view. Both walkers answered it and nothing
+			# asked the four, in the construct whose `check` did not
+			# compile until 26.1360 and whose bytes Rust read from the
+			# wrong place until 26.1362 (26.1374).
+			elif placement.type_name in structs \
+					and placement.array_count is None \
+					and placement.sized_by is None \
+					and not data_sized(placement) \
+					and not placement.delimiters \
+					and placement.repeat_while is None:
+				found.append(Ask(Probe.LOCATED_STRUCT, local))
 			# And its value, which every backend reads since 26.959.
 			if located_value(placement):
 				assert scalar is not None
@@ -2091,6 +2100,16 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		        "\t\t\t\t\te == SITU_OK ? 1 : 0,",
 		        f"\t\t\t\t\te == SITU_OK ? ({cast})value : 0);",
 		        "\t\t\t}"]
+	if ask.probe is Probe.LOCATED_STRUCT:
+		return ["\t\t\t{",
+		        "\t\t\t\tsitu_view_t held;",
+		        f"\t\t\t\tconst situ_err_t e = {call.format('view')}"
+		        "(&msg, view, &held);",
+		        "",
+		        f'\t\t\t\tprintf("{ask.local} ok=%d extent=%u\\n",',
+		        "\t\t\t\t\te == SITU_OK ? 1 : 0,"
+		        " e == SITU_OK ? held.limit : 0u);",
+		        "\t\t\t}"]
 	if ask.probe is Probe.LOCATED:
 		# `&msg` as well as the view: the offset is the MESSAGE's, which is
 		# the whole of what makes this member a different kind. Every other
@@ -2599,6 +2618,16 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        "\t\t\t\t\te == ::situ::rt::err::ok ? 1 : 0,",
 		        f"\t\t\t\t\te == ::situ::rt::err::ok ? static_cast<{cast}>(value) : 0);",
 		        "\t\t\t}"]
+	if ask.probe is Probe.LOCATED_STRUCT:
+		return ["\t\t\t{",
+		        "\t\t\t\t::situ::rt::bytes held;",
+		        f"\t\t\t\tconst auto e = view.{call}(msg.raw(), held);",
+		        "",
+		        f'\t\t\t\tstd::printf("{ask.local} ok=%d extent=%u\\n",',
+		        "\t\t\t\t\te == ::situ::rt::err::ok ? 1 : 0,",
+		        "\t\t\t\t\te == ::situ::rt::err::ok"
+		        " ? static_cast<unsigned>(held.size()) : 0u);",
+		        "\t\t\t}"]
 	if ask.probe is Probe.LOCATED:
 		# `msg.raw()`: the accessor takes the C message, because the offset
 		# is the message's rather than this frame's.
@@ -2986,6 +3015,13 @@ def _rust_ask(ask: Ask) -> list[str]:
 		        f'\t\t\t\t\tOk(held) => println!("{ask.local}_value ok=1 value={{}}", held),',
 		        f'\t\t\t\t\tErr(_) => println!("{ask.local}_value ok=0 value=0"),',
 		        "\t\t\t\t}"]
+	if ask.probe is Probe.LOCATED_STRUCT:
+		return [f"\t\t\t\tmatch view.{call}(&raw) {{",
+		        f'\t\t\t\t\tOk(held) => println!("{ask.local} ok=1'
+		        ' extent={}", held.len()),',
+		        f'\t\t\t\t\tErr(_) => println!("{ask.local} ok=0'
+		        ' extent=0"),',
+		        "\t\t\t\t}"]
 	if ask.probe is Probe.LOCATED:
 		# `&raw`: the bytes are at an offset in the message, and the
 		# message is the slice this driver was handed.
@@ -3351,6 +3387,13 @@ def _python_ask(ask: Ask) -> list[str]:
 		        f'\tprint("{ask.local}_value ok=0 value=0")',
 		        "else:",
 		        f'\tprint("{ask.local}_value ok=1 value=%d" % held)']
+	if ask.probe is Probe.LOCATED_STRUCT:
+		return ["try:",
+		        f"\theld = view.{call}",
+		        "except situ_runtime.SituError:",
+		        f'\tprint("{ask.local} ok=0 extent=0")',
+		        "else:",
+		        f'\tprint("{ask.local} ok=1 extent=%d" % len(held))']
 	if ask.probe is Probe.LOCATED:
 		# A property rather than a call, and it raises rather than
 		# returning an error -- the one backend where this member reads
