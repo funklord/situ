@@ -1579,7 +1579,11 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 				],
 			)
 		found = _find_member(holder, field)
-		if found is not None and (
+		# Digits are one number, whatever ends them: HTTP's chunks stop at
+		# the one whose size line says `0` (26.1401). A scaled one is a pair.
+		number = getattr(found, "radix", None) is not None \
+			and not getattr(found, "scaled", False)
+		if found is not None and not number and (
 				getattr(found, "until", None) is not None
 				or getattr(found, "array", None) is not None):
 			raise error(

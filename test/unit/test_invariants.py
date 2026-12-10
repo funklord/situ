@@ -236,9 +236,11 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: a payload run, a fixed adaptation-only arm and one sized by its field.
 #: And 135 -> 137 with `edges.linked_list` (26.1254): a `link_end` sentinel
 #: and the next element placed `at` its offset, both fixed struct arms.
+#: And 137 -> 139 with HTTP's chunk (26.1401): `nothing` after the last one
+#: and the line end after any other, both fixed struct arms.
 ARM_SHAPES = {
 	("scalar", "not-struct", ""):                98,
-	("no-scalar", "struct", "fixed"):            137,
+	("no-scalar", "struct", "fixed"):            139,
 	("no-scalar", "struct", "unmeasurable"):     102,
 	("no-scalar", "not-struct", ""):              1,
 }

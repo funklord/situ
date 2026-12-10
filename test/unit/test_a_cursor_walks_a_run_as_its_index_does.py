@@ -77,7 +77,7 @@ CURSORS = {
 	"example/bitcoin/bitcoin.situ": 2, "example/ble/ble.situ": 1,
 	"example/cbor/cbor.situ": 6, "example/dnsname/dnsname.situ": 5,
 	"example/flac/flac.situ": 1, "example/hpack/hpack.situ": 1,
-	"example/http/http.situ": 2, "example/id3/id3.situ": 1,
+	"example/http/http.situ": 4, "example/id3/id3.situ": 1,
 	"example/ipv4/ipv4.situ": 1, "example/ipv6ext/ipv6ext.situ": 1,
 	"example/isobmff/isobmff.situ": 1, "example/websocket/websocket.situ": 1,
 	"example/http2/http2.situ": 1, "example/pcapng/pcapng.situ": 1,

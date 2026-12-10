@@ -10241,6 +10241,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1401 A run can end by a number written in digits
+
+HTTP's chunked bodies could not be described. Each piece says its size in hex
+on a line of its own and the one that says none is the last, and `while (size
+!= 0)` was refused, `size` being "a run of bytes, which has no value". That
+rule is 26.113's and is about byte runs; digits are one number, which every
+reader parses for a length. A scaled number stays refused, its value being a
+pair.
+
+`example/http` has `chunk` and `chunked_body` now, trailer and all. The last
+piece carries no line end, so a `variant` on the size leaves it out and the
+blank line after it is the trailer's. Held beside `http.client`, whose reader
+gives the same bytes for pieces made of digits, CR and LF, and whose writer
+sent the vector. Left out: the extensions a size may be followed by.
+
 ### 26.1400 Four checks that asked for what is not so
 
 Each was written by `gen-checks` for a correct accessor, and failed or did not

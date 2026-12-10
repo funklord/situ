@@ -18,9 +18,29 @@
 endian big
 target buffer
 
+struct chunk size=2..4294967307
+  @0x0000   until:0d0a u32        size  big radix=16 cap=10
+  ~         0..4294967295 u8         data  sized-by=size
+  ~         0..2      variant    end
+  end switch: size
+  end case 0: last nothing
+  end case default: line line_end
+
+struct chunked_body size=4..
+  @0x0000   2..       chunk      chunks  big while=size!=0
+  ~         until:0d0a header_field trailer  big
+  chunks[].end switch: size
+  chunks[].end case 0: last nothing
+  chunks[].end case default: line line_end
+
 struct header_field size=2..
   @0x0000   until:3a  u8         name  fold-case encoding=ascii
   ~         until:0d0a|0a u8         value  trim=2009
+
+struct line_end size=2
+  @0x0000   2         u8         crlf  big must_eq="\r\n"
+
+struct nothing size=0
 
 struct request_head size=6..
   @0x0000   4..8224   request_line start  big

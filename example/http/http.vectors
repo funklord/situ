@@ -28,3 +28,13 @@
 
 request_head  get 47 45 54 20 2F 69 6E 64 65 78 2E 68 74 6D 6C 20 48 54 54 50 2F 31 2E 31 0D 0A 48 6F 73 74 3A 20 65 78 61 6D 70 6C 65 2E 69 6E 76 61 6C 69 64 0D 0A 55 73 65 72 2D 41 67 65 6E 74 3A 20 73 69 74 75 0D 0A 0D 0A
 response_head ok  48 54 54 50 2F 31 2E 31 20 32 30 30 20 4F 4B 0D 0A 43 6F 6E 74 65 6E 74 2D 54 79 70 65 3A 20 74 65 78 74 2F 70 6C 61 69 6E 0D 0A 43 6F 6E 74 65 6E 74 2D 4C 65 6E 67 74 68 3A 20 32 0D 0A 0D 0A
+
+# A body in pieces, as `http.client` sends one whose length it is not told:
+#
+#   c.request("POST", "/", body=iter([b"situ describes ",
+#             b"where the bytes are\r\n"]), encode_chunked=True,
+#             headers={"Transfer-Encoding": "chunked"})
+#
+# less the head in front of it. The second piece ends in a line end of its
+# own, which its size counts and a scan for the piece's end would not.
+chunked_body  sent 46 0D 0A 73 69 74 75 20 64 65 73 63 72 69 62 65 73 20 0D 0A 31 35 0D 0A 77 68 65 72 65 20 74 68 65 20 62 79 74 65 73 20 61 72 65 0D 0A 0D 0A 30 0D 0A 0D 0A

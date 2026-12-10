@@ -149,7 +149,9 @@ RUST_CENSUS = {
 	"edges.situ": 30,		# +1, the same copy (26.1210)
 	"ethernet.situ": 2,
 	"header.situ": 1,
-	"http.situ": 4,		# +2, the same copies (26.1210)
+	# +2, the same copies (26.1210), and +2 of a chunk's line end, each behind
+	# `len() < at ||` (26.1401).
+	"http.situ": 6,
 	"icmp.situ": 3,
 	"image.situ": 1,
 	"importer.situ": 2,

@@ -3119,7 +3119,8 @@ class Emitter:
 				return self._through_accessors(element, held, "element")
 			# A varint's accessor reports a truncated encoding through an
 			# out parameter; `_value` is the read that cannot fail.
-			if held is not None and held.varint is not None:
+			if held is not None and (held.varint is not None
+			                         or held.radix is not None):
 				return f"element.{bare_name(name)}_value()"
 			if held is not None and held.type_name in self.enums \
 					and held.scalar is not None:

@@ -145,6 +145,27 @@ struct response_head {
 	header_field  fields[] until "\r\n";
 }
 
+// A body sent in pieces (RFC 9112, 7.1): each says its size in hex on a line
+// of its own, and the one that says none is the last. It carries no data and
+// no line end either, so the blank line after it belongs to the trailer.
+// Without the extensions a size may be followed by, which no body needs.
+struct line_end { u8 crlf[2] [must_eq = "\r\n"]; }
+struct nothing  { }
+
+struct chunk {
+	hex  u32  size until "\r\n" max 10;
+	u8        data[size];
+	variant   end switch (size) {
+		case 0:   nothing  last;
+		default:  line_end line;
+	}
+}
+
+struct chunked_body {
+	chunk         chunks[] while (size != 0);
+	header_field  trailer[] until "\r\n";
+}
+
 // The bill for describing a text protocol, recorded rather than hidden.
 //
 // `assert` warns where it fails, and every one of these fails: that is the

@@ -249,10 +249,10 @@ something the schema knows does not hold, and the compiler says why on every
 run -- and then, on stdout:
 
 ```
-6 suggestion(s), highest-yield class first.
+12 suggestion(s), highest-yield class first.
 
-request_head.start: move this variable-length member after the fixed ones
-    its extent is not fixed, so 1 member behind it is Dynamic: `fields`
+chunk.data: move this variable-length member after the fixed ones
+    its extent is not fixed, so 1 member behind it is Dynamic: `end`
     cost: nothing (no bytes move, but a peer already speaking this format
     reads the old order)
     yields: 1 member returns to AbsoluteStatic, and its accessor to base + K
@@ -755,7 +755,8 @@ u8   value[]   until "\r\n" | '\n';    // or to whichever of several comes first
 u8   line[]    until "\n" | end;       // or to the end of the frame, if that is first
 u8   method[]  until " " max 16;      // bounded, so it stays allocatable
 nlattr attrs[] while (nla_len >= 4);  // while a predicate over each element holds
-chunk  parts[] while (hdr.kind != 0); // or over a struct each element holds
+chunk  parts[] while (hdr.kind != 0); // or a field of a struct each element holds
+chunk  body[] while (size != 0);      // `hex u32 size until "\r\n"`: HTTP's, digits too
 u8   pixels[n] at file.pixel_offset;  // placed where the data says
 u32  crc @ 0x1c;                      // assert the offset the solver computed
 ```

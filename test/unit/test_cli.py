@@ -1906,7 +1906,7 @@ def test_the_readme_advise_sample_is_what_the_advisor_prints(
 
 	readme = (ROOT / "README.md").read_text(encoding="ascii").splitlines()
 	start  = next(i for i, line in enumerate(readme)
-	              if line.startswith("6 suggestion(s)"))
+	              if line.startswith("12 suggestion(s)"))
 	end    = next(i for i, line in enumerate(readme[start:], start)
 	              if line.startswith("```"))
 
