@@ -15,7 +15,7 @@ the limit exists for the language's sake or the protocol's.
 from __future__ import annotations
 
 from situc import ast, traverse
-from situc.codegen.c.edit import _holds_value, editable
+from situc.codegen.c.edit import _float_type, _holds_value, editable, left_out
 from situc.codegen.python.emit import py_name
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -70,7 +70,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		# refuses it as a type (edges' `keywords`, 26.1249). The builtins
 		# by their module, there.
 		names = {py_name(local_name(struct, one)) for one in members}
-		spell = "builtins." if names & {"int", "bytes"} else ""
+		spell = "builtins." if names & {"int", "bytes", "float"} else ""
 		for placement in members:
 			local = py_name(local_name(struct, placement))
 			if placement.parameter:
@@ -84,8 +84,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				fields.append(f"\t{local}: {spell}bytes")
 				build.append(f"\t\t\t{local}=bytes(view.{local}),")
 			elif placement.scalar is not None and placement.array_count is None:
-				fields.append(f"\t{local}: {spell}int")
+				kind = "int" if _float_type(placement.scalar) is None \
+					else "float"
+				fields.append(f"\t{local}: {spell}{kind}")
 				build.append(f"\t\t\t{local}=view.{local},")
+			else:
+				fields.append(f"\t# {left_out(placement)}.")
 
 		lines += [
 			"",

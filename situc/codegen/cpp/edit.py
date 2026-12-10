@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from situc import ast, traverse
 from situc.codegen import arguments
-from situc.codegen.c.edit import _holds_value, editable
+from situc.codegen.c.edit import _float_type, _holds_value, editable, left_out
 from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.emit import Emitter
 from situc.codegen.cpp.names import class_name
@@ -41,6 +41,9 @@ def _emitter(schema: ast.Schema, resolved: ResolvedSchema,
 
 def _scalar(placement: Placement) -> str:
 	assert placement.scalar is not None
+	held = _float_type(placement.scalar)
+	if held is not None:
+		return held
 	bits  = max(8, placement.scalar.bits)
 	width = 8 if bits <= 8 else 16 if bits <= 16 else 32 if bits <= 32 else 64
 	return (f"std::int{width}_t" if placement.scalar.signed
@@ -119,6 +122,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				              f"\t/* into your backing */")
 			elif placement.scalar is not None and placement.array_count is None:
 				fields.append(f"\t{_scalar(placement)} {local};")
+			else:
+				fields.append(f"\t/* {left_out(placement)}. */")
 
 		lines += [
 			f"/** `{struct.name}`, decoded into storage you own.",

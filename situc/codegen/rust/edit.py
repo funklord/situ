@@ -15,11 +15,12 @@ from __future__ import annotations
 
 from situc import ast, traverse
 from situc.codegen import arguments
-from situc.codegen.c.edit import _holds_value, editable
+from situc.codegen.c.edit import _holds_value, editable, left_out
 from situc.codegen.rust.emit import clippy_allowed, Emitter, _ident, _pascal
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import is_own_member, local_name
+from situc.types import ScalarKind
 from situc import __version__
 
 __all__ = ["generate"]
@@ -32,6 +33,9 @@ def _runs(struct: ResolvedStruct) -> list[Placement]:
 
 def _scalar(placement: Placement) -> str:
 	assert placement.scalar is not None
+	if placement.scalar.kind is ScalarKind.FLOAT \
+			and placement.scalar.bits in (32, 64):
+		return f"f{placement.scalar.bits}"	# as the getter: C's 26.1388
 	bits  = max(8, placement.scalar.bits)
 	width = 8 if bits <= 8 else 16 if bits <= 16 else 32 if bits <= 32 else 64
 	return f"i{width}" if placement.scalar.signed else f"u{width}"
@@ -93,6 +97,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				fields.append(f"\tpub {local}: &'a [u8],")
 			elif placement.scalar is not None and placement.array_count is None:
 				fields.append(f"\tpub {local}: {_scalar(placement)},")
+			else:
+				fields.append(f"\t// {left_out(placement)}.")
 
 		lines += [
 			f"/// `{struct.name}`, decoded into storage you own.",

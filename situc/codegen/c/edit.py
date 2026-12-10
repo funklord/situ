@@ -34,6 +34,7 @@ from situc.codegen.c.owned import owned_structs
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import argument_name, is_own_member, local_name
+from situc.types import ScalarKind, ScalarType
 from situc import __version__
 
 __all__ = ["editable", "generate", "refusals"]
@@ -101,6 +102,16 @@ def _holds_value(placement: Placement) -> bool:
 	caller reads: copied under that name it was not C, and seven schemas'
 	edit headers did not compile (26.1241)."""
 	return not placement.name.startswith("<")
+
+
+def left_out(placement: Placement) -> str:
+	"""What an owned copy says of a member it does not hold. It said nothing:
+	a nested struct and a fixed array were absent from all four, and a copy
+	looked whole that was not (26.1388)."""
+	what = ("a text number" if placement.radix is not None
+	        else "a fixed array" if placement.scalar is not None
+	        else f"a {placement.type_name or placement.kind}")
+	return f"`{placement.name}`, {what}, is not copied: read it from the view"
 
 
 def editable(resolved: ResolvedSchema) -> list[ResolvedStruct]:
@@ -215,13 +226,26 @@ def _fields(struct: ResolvedStruct, runs: list[Placement],
 			]
 		elif placement.scalar is not None and placement.array_count is None:
 			lines.append(f"\t{_owned_type(placement)} {field};")
+		else:
+			lines.append(f"\t/* {left_out(placement)}. */")
 	return lines
+
+
+def _float_type(scalar: ScalarType) -> str | None:
+	"""What the view's getter returns of a float, which is one: taken for the
+	integer of its width, an `f32` of 1.5 was copied out as 1 (26.1388).
+	`f16` has no C type and stays its bits."""
+	return {32: "float", 64: "double"}.get(scalar.bits) \
+		if scalar.kind is ScalarKind.FLOAT else None
 
 
 def _owned_type(placement: Placement) -> str:
 	"""The owned copy's integer for a scalar member: the narrowest of C's
 	fixed widths that holds it, signed as the member is."""
 	assert placement.scalar is not None
+	held = _float_type(placement.scalar)
+	if held is not None:
+		return held
 	width = max(8, placement.scalar.bits)
 	width = 8 if width <= 8 else 16 if width <= 16 else \
 		32 if width <= 32 else 64

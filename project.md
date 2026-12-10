@@ -10241,6 +10241,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1388 The edit copy knows a float, and what it leaves out
+
+The `edit` layer copies a message through the view's getters, and its
+fields kept the integer of a float's width after the getters came to return
+floats (26.1349, 26.1350). So C and C++ converted, an `f32` of 1.5 copied
+out as 1 with no warning asked for, Rust did not compile, and Python's
+annotation was wrong. And a nested struct, a fixed array and a text number
+were in none of the four copies and nothing said so. Each copy names what it
+does not hold.
+
 ### 26.1387 An owned value is the view's
 
 `build --owned` has loads of its own, which had been taught the marker
