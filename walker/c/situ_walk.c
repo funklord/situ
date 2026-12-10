@@ -1714,6 +1714,8 @@ static situ_walk_err read_deep(const situ_walk_image *image,
                                uint32_t shape, uint32_t index,
                                uint32_t depth, uint64_t *out);
 
+static const uint8_t *region_row(const situ_walk_image *image, uint32_t index);
+
 static situ_walk_err offset_bits_deep(const situ_walk_image *image,
                                       const uint8_t *message, uint32_t len,
                                       uint32_t shape, uint32_t index,
@@ -4127,6 +4129,59 @@ static situ_walk_err chain_sum_held(const situ_walk_image *image,
 	                 out);
 }
 
+/* Where a member inside a sealed region starts: the region, and what
+ * precedes the member in it. Such a member is none of the struct's own, so
+ * `chain_sum` ran off the end looking for it -- a keystore's `plaintext`,
+ * behind a variant, was read by four backends and neither walker
+ * (26.1373). Out of line, being on no level of a recursive walk. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static situ_walk_err inside_region(const situ_walk_image *image,
+                                   const uint8_t *message, uint32_t len,
+                                   uint32_t shape, uint32_t gate,
+                                   uint32_t index, uint32_t depth,
+                                   uint32_t *out)
+{
+	const uint32_t room  = len > 0x1fffffffu ? 0xffffffffu : len * 8u;
+	uint32_t       total = 0u;
+	situ_walk_err  err   = offset_bits_deep(image, message, len, shape, gate,
+	                                        depth, &total);
+
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	total = total < room ? total : room;
+	for (uint32_t before = 0u; before < index; before++) {
+		const uint8_t      *row = region_row(image, before);
+		situ_walk_placement earlier;
+		uint32_t            wide = 0u;
+
+		if (before == gate || row == NULL || u32_at(row + 4) != gate) {
+			continue;
+		}
+		err = situ_walk_placement_at(image, before, &earlier);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		if (earlier.pad_to != 0u) {
+			const uint32_t unit = (uint32_t)earlier.pad_to * 8u;
+			const uint32_t rem  = total % unit;
+
+			wide = rem != 0u ? unit - rem : 0u;
+		} else {
+			err = size_bits_deep(image, message, len, shape, before, depth,
+			                     &wide);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+		}
+		total = wide < room - total ? total + wide : room;
+	}
+	*out = total;
+	return SITU_WALK_OK;
+}
+
 static situ_walk_err chain_bits_deep(const situ_walk_image *image,
                                      const uint8_t *message, uint32_t len,
                                      uint32_t shape, uint32_t index,
@@ -4181,6 +4236,15 @@ static situ_walk_err chain_bits_deep(const situ_walk_image *image,
 	err = situ_walk_members(image, shape, &first, &count);
 	if (err != SITU_WALK_OK) {
 		return err;
+	}
+	if (index < first || index - first >= count) {
+		const uint8_t *row  = region_row(image, index);
+		const uint32_t gate = row == NULL ? SITU_WALK_NONE : u32_at(row + 4);
+
+		if (gate != SITU_WALK_NONE && gate != index) {
+			return inside_region(image, message, len, shape, gate, index,
+			                     depth, out);
+		}
 	}
 
 	/* Held for the length of the sum, unless this frame is held already. Each

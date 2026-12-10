@@ -10241,6 +10241,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1373 The walkers answer what the backends do
+
+The corpus sweep compares the lines both sides print, so a member one side
+never answers is compared by nobody, silently. Asked which those were,
+over vectors and random messages: seventeen members of twelve schemas,
+RTP's, WebSocket's and IPv6's payloads among them, answered by four
+backends and no walker. Three causes:
+
+- the listing guessed which members the walk could not place, "the next
+  things for the walk to learn". It had learned them all, and refuses for
+  itself where it cannot; the guess is gone, and nothing it hid disagreed;
+- a run in a marker's order was skipped, as 26.974 found scalars were;
+- a byte run in a `sealed` region was not rendered, "and nothing has
+  decided it should be" -- the aims do, a walker being the backends'
+  witness. And a member of such a region whose offset the message decides
+  had no place in either walker: it is none of the struct's own members, so
+  the sum never met it. Both start it at its region now.
+
+A `[secret]` member stays out of the listing: a gated run is shown only
+where the image's capabilities call it `Public`, which an image packed
+without `--metadata` cannot. What remains one-sided is CoAP's option
+numbers, and getters the backends answer zero from past a short frame.
+
 ### 26.1372 The scalar probe asks the type table
 
 The probe picked its members from a written list of names, and what the

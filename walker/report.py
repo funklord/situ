@@ -181,7 +181,7 @@ def _runs(image: Image, struct_index: int) -> list[tuple[int, str]]:
 			continue
 		if index in image.delimiters or _behind_gate(image, index):
 			continue
-		if placement.since or placement.marker_governed or placement.radix:
+		if placement.since or placement.radix:
 			continue
 		if placement.is_tag:
 			continue			# asked `present=`, not for bytes
@@ -192,8 +192,6 @@ def _runs(image: Image, struct_index: int) -> list[tuple[int, str]]:
 		sized   = placement.size_code != NONE
 		if not counted and not sized:
 			continue			# a plain scalar, not a run
-		if not _offset_computable(image, struct_index, index):
-			continue
 		if placement.element_bits == 8:
 			# `located` rather than `bytes` where the offset is the
 			# MESSAGE's: the drivers ask that one with `ok=`, because
@@ -222,53 +220,6 @@ def _behind_gate(image: Image, index: int) -> bool:
 	"""
 	return index in image.regions \
 		and bool(image.region_flags.get(index, 0) & SEALED)
-
-
-def _offset_computable(image: Image, struct_index: int, index: int) -> bool:
-	"""Whether a walk can place this member at all.
-
-	A member after one whose width is decoded rather than declared has no
-	offset this walker can compute: a varint carries its length in its own
-	bytes, a `while` run's length is however many elements passed the
-	predicate, and a delimited member ends wherever the delimiter turns out
-	to be. sqlite's `payload[payload_size]` sits after two varints and
-	ipv6ext's `payload[remaining]` after a `while` run, and both were read at
-	the wrong place before this said so.
-
-	Left unrendered rather than guessed. The three shapes are the next things
-	for the walk to learn, and each is a real construct rather than an
-	oversight.
-	"""
-	placement = image.placements[index]
-	if placement.offset_known:
-		return True
-	for before in image.members(image.structs[struct_index]):
-		if before == index:
-			return True
-		earlier = image.placements[before]
-		# A varint and a delimiter used to make everything after them
-		# unplaceable. The walk decodes both now, so an offset behind one is
-		# computable -- which is what took sqlite's `payload` and the two
-		# text protocols from unrenderable to compared.
-		if earlier.repeat_code != NONE:
-			return False
-		delimited_member = (before in image.delimiters
-		                    and earlier.type_struct == NONE)
-		# One nested struct the walk measures by its extent, as `_nested`
-		# does to answer `ok= extent=`. Refused here, FLAC's frame CRC
-		# after its variable-length `fields` was never summed while all
-		# four backends summed it -- unseen, the sweep comparing only
-		# lines both sides print (26.1069).
-		nested_member = (earlier.type_struct not in (NONE, None)
-		                 and earlier.kind == FIELD
-		                 and earlier.array_count == NONE
-		                 and earlier.size_code == NONE
-		                 and before not in image.delimiters)
-		if (not earlier.fixed and earlier.size_code == NONE
-				and before not in image.varints
-				and not delimited_member and not nested_member):
-			return False
-	return True
 
 
 def _element(view: View, index: int, at: int) -> int:
@@ -335,8 +286,6 @@ def _nested(image: Image, struct_index: int) -> list[int]:
 		# about a different question.
 		if placement.kind != FIELD:
 			continue
-		if not _offset_computable(image, struct_index, index):
-			continue
 		if placement.array_count != NONE or placement.size_code != NONE:
 			continue			# a run of them, not one
 		if placement.repeat_code != NONE or index in image.delimiters:
@@ -354,14 +303,9 @@ def _tags(image: Image, struct_index: int) -> list[int]:
 	the caller runs the algorithm (14.1), so `present=` is the whole of what
 	a backend answers without one.
 	"""
-	# Only where the walk can place it. keystore's tag sits after a sealed
-	# region whose extent is the codec's, so C's pointer accessor hands back
-	# NULL and answers `present=0`; a walker that summed its way to an
-	# offset anyway would answer `present=1` about bytes nobody can find.
 	return [index for index in image.members(image.structs[struct_index])
 	        if image.placements[index].is_tag
-	        and image.placements[index].size_bits % 8 == 0
-	        and _offset_computable(image, struct_index, index)]
+	        and image.placements[index].size_bits % 8 == 0]
 
 
 def _sum(image: Image, view: View, index: int, local: str,
@@ -732,8 +676,27 @@ def _text_numbers(image: Image, struct_index: int) -> list[int]:
 	        and image.placements[index].kind == FIELD
 	        and index not in image.arms
 	        and not image.placements[index].is_tag
-	        and not _behind_gate(image, index)
-	        and _offset_computable(image, struct_index, index)]
+	        and not _behind_gate(image, index)]
+
+
+def _gated_bytes(image: Image, gate: int) -> list[int]:
+	"""Byte runs inside one sealed region, as `_gated`'s scalars are.
+
+	The four backends have printed these since 26.320 and this rendered
+	nothing, so DTLS's `fragment` and a keystore's `plaintext` were in
+	nobody's comparison (26.1373).
+
+	Only where the image's capabilities say `Public`: the interior is what a
+	key sits in, and `[secret]` gets no debug output anywhere (14.6). An
+	image packed without `--metadata` cannot say, and shows none."""
+	return [index for index, placement in enumerate(image.placements)
+	        if index != gate and image.region_owner.get(index) == gate
+	        and image.capability_of(index, "secrecy") == "Public"
+	        and placement.kind == FIELD and not placement.is_tag
+	        and placement.type_struct == NONE
+	        and placement.element_bits == BITS_PER_BYTE
+	        and (placement.array_count != NONE or placement.size_code != NONE)
+	        and index not in image.delimiters and not placement.radix]
 
 
 def _gated(image: Image, gate: int) -> list[int]:
@@ -742,19 +705,15 @@ def _gated(image: Image, gate: int) -> list[int]:
 	Only the scalars. A `[secret]` member has no debug accessor at all by
 	design (14.6), which is why this renders none.
 
-	A byte run inside a gate is NOT that case, and this docstring said it
-	was from 2026-08-07 to 2026-09-25: "spelled four ways that have not been
-	compared -- so the differ asks about neither and this renders neither".
-	They were compared on 2026-09-09 (26.320) and the differ asks about them
-	as `inside_bytes`, so the second clause was false rather than stale and
-	the first clause was this walker's own question wearing the differ's
-	clothes. That question is still open: what this renders for a byte run
-	behind a gate is nothing, and nothing has decided it should be.
+	A byte run inside one is `_gated_bytes`, which the differ asks about as
+	`inside_bytes`.
 	"""
 	found = []
 	for index, placement in enumerate(image.placements):
 		if index == gate or image.region_owner.get(index) != gate:
 			continue
+		if image.capability_of(index, "secrecy") == "Secret":
+			continue			# what the docstring above promises
 		if placement.kind != FIELD or placement.is_tag:
 			continue
 		if placement.array_count != NONE or placement.size_code != NONE:
@@ -3103,6 +3062,20 @@ def _members(image: Image, view: View, struct_index: int,
 				lines.append(f"{inside_name} {read_scalar(view, inside)}")
 			except Refused:
 				continue
+		for inside in _gated_bytes(image, index):
+			inside_name = _local(image, inside)
+			if inside_name.startswith(local + "_"):
+				inside_name = inside_name[len(local) + 1:]
+			try:
+				raw = _run_bytes(view, inside)
+			except Unplaceable:
+				continue
+			except Refused:
+				raw = b""
+			# The last byte and not the first, as the drivers print a gated
+			# run: it is the one a length too long would read past the end.
+			lines.append(f"{inside_name} len={len(raw)}"
+			             f" last={raw[-1] if raw else -1}")
 
 	for arm, selects, case in _arm_values(image, struct_index):
 		local = _local(image, arm)

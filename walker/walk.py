@@ -261,6 +261,10 @@ def chain_bits(view: View, index: int) -> int:
 			* BITS_PER_BYTE
 	if placement.offset_known:
 		return placement.offset_bits
+	gate = view.image.region_owner.get(index)
+	if gate is not None and gate != index \
+			and index not in view.image.members(view.shape):
+		return _inside(view, gate, index)
 
 	# SATURATING at the view, which is `situ_advance_u32`'s rule spelled in
 	# bits: `at + min(by, limit - at)`, so an offset never leaves the frame.
@@ -284,6 +288,29 @@ def chain_bits(view: View, index: int) -> int:
 		return _summed(view, index)
 	finally:
 		view.sizes = None
+
+
+def _inside(view: View, gate: int, index: int) -> int:
+	"""`chain_bits` of a member inside a sealed region: where the region
+	starts, and what precedes the member in it.
+
+	It is no member of the struct, so the struct's own sum never met it and
+	refused -- and the listing left such a member out, so a keystore's
+	`plaintext`, behind a variant, was read by four backends and neither
+	walker (26.1373)."""
+	room  = max(0, view.limit - view.at) * BITS_PER_BYTE
+	total = min(offset_bits(view, gate), room)
+	for before in sorted(held for held, owner in view.image.region_owner.items()
+	                     if owner == gate and held != gate):
+		if before == index:
+			return total
+		pad = view.image.placements[before].pad_to
+		if pad:
+			unit  = pad * BITS_PER_BYTE
+			total = min(((total + unit - 1) // unit) * unit, room)
+			continue
+		total = min(total + size_bits(view, before), room)
+	raise Refused(f"placement {index} is not inside its region")
 
 
 def _summed(view: View, index: int) -> int:
