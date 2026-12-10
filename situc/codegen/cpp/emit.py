@@ -10132,7 +10132,7 @@ class Emitter:
 		# a member the data sizes the placement has none, and this read at
 		# `None` (26.1378). By the marker where one decides the order.
 		reads = {order: f"situ_bits_get_{order}({base}, 0, {scalar.bits})"
-		         for order in ("lsb", "msb")}
+		         for order in ("lsb", "msb", "ne")}
 		raw = (f"({self._marker_predicate(placement)}"
 		       f" ? {reads['lsb']} : {reads['msb']})"
 		       if placement.marker is not None else
@@ -10178,7 +10178,7 @@ class Emitter:
 
 		writes = {order: f"situ_bits_set_{order}({base}, 0, {scalar.bits},"
 		                 f" static_cast<std::uint64_t>({value}));"
-		          for order in ("lsb", "msb")}
+		          for order in ("lsb", "msb", "ne")}
 		if placement.marker is not None:
 			return (f"if ({self._marker_predicate(placement)}) {{\n"
 			        f"\t\t\t{writes['lsb']}\n"
