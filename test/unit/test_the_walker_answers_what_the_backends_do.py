@@ -137,3 +137,37 @@ def test_the_c_walker_places_them_too(tmp_path: Path) -> None:
 		raw = MESSAGE[:cut]
 		assert c_gates(tmp_path, blob, raw) == python_gates(blob, raw), cut
 	assert "4660" in " ".join(c_gates(tmp_path, blob, MESSAGE))
+
+
+#: The argument is four bytes wide and occupies none of them.
+ARGUED = """target buffer;
+endian little;
+struct none { }
+struct block {
+	parameter u32 kind [stream];
+	variant v switch (kind) { case 1: u8 five[5]; default: none n; }
+}
+struct s { u8 kind; block(kind = kind) held; }
+"""
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="a backend is missing")
+def test_an_argument_is_readable_in_an_empty_frame(tmp_path: Path) -> None:
+	"""A discriminant the frame does not reach reads as zero, and the walker
+	asked that of a `parameter`, which is in no frame: HTTP/2's padded
+	headers, cut after the pad length, held a whole block by the walker
+	and not by the four (26.1375)."""
+	schema = tmp_path / "argued.situ"
+	schema.write_text(ARGUED, encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+	parsed  = parse_text(ARGUED)
+	image   = load(packer.pack(parsed, resolve(parsed, solve(parsed)),
+	                           metadata=True)[0])
+	for text, want in (("01", "held ok=0 extent=0"),
+	                   ("01aabbcc", "held ok=0 extent=0"),
+	                   ("01aabbccddee", "held ok=1 extent=5"),
+	                   ("02", "held ok=1 extent=0")):
+		raw = bytes.fromhex(text)
+		for name, argv in command.items():
+			assert want in fourway.answers(argv, raw, tmp_path), (name, text)
+		assert want in report.listing(image, raw), ("walker", text)

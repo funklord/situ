@@ -715,6 +715,10 @@ def chosen_arm(view: View, index: int) -> int | None:
 
 	if selects == REMAINING:
 		value = remaining_at(view, index)
+	elif view.image.placements[selects].parameter:
+		# In no frame, so every frame reaches it: asked the question below,
+		# an empty one answered zero for what the caller handed (26.1375).
+		value = argument(view, selects)
 	else:
 		# A discriminant the frame does not reach reads as ZERO, which is
 		# what the four backends do rather than a choice made here.

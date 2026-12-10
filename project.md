@@ -10241,6 +10241,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1375 An argument is in no frame
+
+The Python walker read a variant's discriminant as zero where the frame
+does not reach it, the backends' rule, and asked it of a `parameter` too,
+which occupies no bytes. Over a frame shorter than the argument is wide it
+measured the wrong arm: HTTP/2's padded headers, cut after the pad length,
+held a whole header block. The C walker and the four backends had it right.
+
+It was the one disagreement over every prefix of every vector in the
+corpus, a sweep 26.1374 asked for: no vector leaves a nested member short,
+so nothing had.
+
 ### 26.1374 A tail excuses nothing before it
 
 `u8 d[remaining]` makes a struct as long as its view (26.907), and all four
