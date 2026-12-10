@@ -494,9 +494,9 @@ class Emitter:
 				# more;`. Unguarded, the last payload of a message with bytes
 				# after it counted them as one more level (26.904).
 				found.append((member,
-				              f"{disc} == {arm.value}u"
+				              f"{disc} == {traverse.case_label(arm.value)}"
 				              if arm.value is not None else
-				              " && ".join(f"{disc} != {one.value}u"
+				              " && ".join(f"{disc} != {traverse.case_label(one.value)}"
 				                        for one in matched_values(placement))
 				              or None))
 		return found
@@ -2031,10 +2031,10 @@ class Emitter:
 				matched = matched_values(variant)
 				if not matched:
 					return declined
-				test = " || ".join(f"{held} == {one.value}u"
+				test = " || ".join(f"{held} == {traverse.case_label(one.value)}"
 				                   for one in matched)
 			else:
-				test = f"{held} != {arm.value}u"
+				test = f"{held} != {traverse.case_label(arm.value)}"
 			what = f"present when the discriminant selects `{arm_label(arm)}`"
 		else:
 			version = self._version_in_gate(struct, placement)
@@ -2202,7 +2202,7 @@ class Emitter:
 			if arm.value is not None and f"{unit}u" == chain:
 				continue
 			chain = (f"{unit}u" if arm.value is None
-			         else f"({held} == {arm.value}u ? {unit}u : {chain})")
+			         else f"({held} == {traverse.case_label(arm.value)} ? {unit}u : {chain})")
 		return chain
 
 	def _chain_expression(self, struct: ResolvedStruct,
@@ -4034,9 +4034,9 @@ class Emitter:
 			if value is None:
 				head = "\t\t\t} else {" if opened else "\t\t\t{"
 			else:
-				head = (f"\t\t\t}} else if ({disc} == {value}u) {{"
+				head = (f"\t\t\t}} else if ({disc} == {traverse.case_label(value)}) {{"
 				        if opened else
-				        f"\t\t\tif ({disc} == {value}u) {{")
+				        f"\t\t\tif ({disc} == {traverse.case_label(value)}) {{")
 			lines.append(head)
 			opened = True
 			if call is None:
@@ -4944,7 +4944,10 @@ class Emitter:
 			assert start is not None, variant.path
 			extra = {**(extra or {}), "remaining":
 			         f"situ_remaining_u32(raw_.limit, {start})"}
-		return self._over_fields(struct, source, bounded, extra)
+		text = self._over_fields(struct, source, bounded, extra)
+		if not traverse.signed_discriminant(struct, variant):
+			return text
+		return f"static_cast<std::int64_t>({text})"
 
 	def _remaining_from(self, struct: ResolvedStruct,
 			placement: Placement) -> dict[str, str] | None:
@@ -5412,9 +5415,9 @@ class Emitter:
 		lines: list[str] = []
 		for arm, stride in found:
 			if arm.value is not None:
-				when = f"{disc} == {arm.value}u"
+				when = f"{disc} == {traverse.case_label(arm.value)}"
 			elif named:
-				when = " && ".join(f"{disc} != {value}u" for value in named)
+				when = " && ".join(f"{disc} != {traverse.case_label(value)}" for value in named)
 			else:
 				when = "true"
 			lines.extend([
@@ -5469,9 +5472,9 @@ class Emitter:
 			if member is None:
 				continue
 			if arm.value is not None:
-				when = f"{disc} == {arm.value}u"
+				when = f"{disc} == {traverse.case_label(arm.value)}"
 			elif named:
-				when = " && ".join(f"{disc} != {value}u" for value in named)
+				when = " && ".join(f"{disc} != {traverse.case_label(value)}" for value in named)
 			else:
 				when = "true"
 			walk = self._arm_run_walk(struct, member, base, tail)
@@ -5917,7 +5920,7 @@ class Emitter:
 			return []
 
 		held = self._disc(struct, placement)
-		test = " && ".join(f"{held} != {arm.value}u" for arm in values)
+		test = " && ".join(f"{held} != {traverse.case_label(arm.value)}" for arm in values)
 		named = ", ".join(arm.source or str(arm.value) for arm in values)
 		return [
 			f"\t\t/* {placement.path}: an arm for {named}, and"
@@ -5994,7 +5997,7 @@ class Emitter:
 			if arm.value is not None and length == chain:
 				continue		# the two branches would agree; C's says why
 			chain = (length if arm.value is None
-			         else f"({held} == {arm.value}u ? {length} : {chain})")
+			         else f"({held} == {traverse.case_label(arm.value)} ? {length} : {chain})")
 		return chain
 
 	def _region_length(self, struct: ResolvedStruct,
@@ -8652,11 +8655,11 @@ class Emitter:
 			# never absent, and `_arm_member` drops the refusal (openmlx4,
 			# 2026-11-19: this returned nothing, so no accessor).
 			matched = matched_values(variant)
-			test = ("(" + " || ".join(f"{held} == {one.value}u"
+			test = ("(" + " || ".join(f"{held} == {traverse.case_label(one.value)}"
 			                          for one in matched) + ")"
 			        if matched else "false")
 		else:
-			test = f"{held} != {arm.value}u"
+			test = f"{held} != {traverse.case_label(arm.value)}"
 
 		older = self._arm_since(struct, placement, selected=False)
 		if older:
@@ -13080,11 +13083,11 @@ class Emitter:
 		if arm.value is None:
 			# Present always where no `case` stands beside it.
 			matched = matched_values(variant)
-			test = "(" + " || ".join(f"{held} == {one.value}u"
+			test = "(" + " || ".join(f"{held} == {traverse.case_label(one.value)}"
 			                        for one in matched) + ")"
 			keep = f"!{test}" if matched else "true"
 		else:
-			keep = f"{held} == {arm.value}u"
+			keep = f"{held} == {traverse.case_label(arm.value)}"
 		newer = self._arm_since(struct, placement, selected=True)
 		return f"({keep}{newer})" if newer else keep
 
@@ -13696,11 +13699,11 @@ class Emitter:
 				# Present always where no `case` stands beside it; this
 				# returned no checks at all for such an arm.
 				matched = matched_values(variant)
-				test = "(" + " || ".join(f"{held} == {one.value}u"
+				test = "(" + " || ".join(f"{held} == {traverse.case_label(one.value)}"
 				                         for one in matched) + ")"
 				keep = f"!{test}" if matched else "true"
 			else:
-				keep = f"{held} == {arm.value}u"
+				keep = f"{held} == {traverse.case_label(arm.value)}"
 			newer = self._arm_since(struct, placement, selected=True)
 			if newer:
 				keep = f"({keep}{newer})"
@@ -13910,10 +13913,10 @@ class Emitter:
 		if arm.value is None:
 			# Present always where no `case` stands beside it.
 			matched = matched_values(variant)
-			present = " && ".join(f"{held} != {one.value}u"
+			present = " && ".join(f"{held} != {traverse.case_label(one.value)}"
 			                      for one in matched) or "true"
 		else:
-			present = f"{held} == {arm.value}u"
+			present = f"{held} == {traverse.case_label(arm.value)}"
 
 		return [
 			f"\t\t/* {placement.path} is reserved, and a pad is a run:",
@@ -13997,10 +14000,10 @@ class Emitter:
 		if arm.value is None:
 			# Present always where no `case` stands beside it.
 			matched = matched_values(variant)
-			present = " && ".join(f"{held} != {one.value}u"
+			present = " && ".join(f"{held} != {traverse.case_label(one.value)}"
 			                      for one in matched) or "true"
 		else:
-			present = f"{held} == {arm.value}u"
+			present = f"{held} == {traverse.case_label(arm.value)}"
 		since = self._arm_since(struct, placement, selected=True)
 		if since:
 			present = f"{present}{since}"
@@ -14141,9 +14144,9 @@ class Emitter:
 			if not any(_REFUSES.match(one) for one in walk):
 				continue
 			if arm.value is not None:
-				when = f"{disc} == {arm.value}u"
+				when = f"{disc} == {traverse.case_label(arm.value)}"
 			elif named:
-				when = " && ".join(f"{disc} != {value}u"
+				when = " && ".join(f"{disc} != {traverse.case_label(value)}"
 				                for value in named)
 			else:
 				when = "true"

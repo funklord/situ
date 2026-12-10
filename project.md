@@ -10241,6 +10241,27 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1404 A switch reads its number as the backends do
+
+Four faults in what chooses an arm, found when `example/http` switched on a
+number written in digits (26.1401) and by asking the same of signed ones.
+
+`i64 t; switch (t) { case -1: ... }` never chose that arm in C or C++: the
+label was `-1u`, 4294967295, which an `i16` converts to and an `i64` does not.
+The narrow ones were right under `-Wsign-compare`, which a consumer building
+with `-Wextra -Werror` is refused by. A signed discriminant is compared as an
+`int64_t` now, and a negative label is a signed number.
+
+Both walkers read the discriminant strictly: digits that are none were a
+refusal and the struct had no extent, where every backend reads zero, as in a
+length, and leaves the refusal to `validate`. And the C walker refused a whole
+message where a delimited number was followed by the variant it selects: its
+check for the delimiter wrote the verdict before it looked, and nothing after
+it wrote it again.
+
+Open: over a frame that ends inside an arm's run of wide elements, the Python
+walker counts the elements the schema says and C those the frame holds.
+
 ### 26.1403 The window's qtty depends on the headers it is compiled with
 
 From claude-guidelines (inbox 20261210T1442Z). qmake looks for an INCLUDEPATH

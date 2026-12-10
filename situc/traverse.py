@@ -1903,6 +1903,30 @@ def covered_run(struct: "ResolvedStruct",
 	return run
 
 
+def case_label(value: object) -> str:
+	"""An arm's value as C and C++ compare one: unsigned where it can be.
+
+	`-1u` is 4294967295, which an `i16` converts to and an `i64` does not:
+	`case -1` over one was never chosen (26.1404). A negative label is a
+	signed number, beside a discriminant `signed_discriminant` widens."""
+	if isinstance(value, int) and value < 0:
+		return ("(-9223372036854775807 - 1)" if value == -(1 << 63)
+		        else str(value))
+	return f"{value}u"
+
+
+def signed_discriminant(struct: "ResolvedStruct",
+		variant: Placement) -> bool:
+	"""Whether a variant is switched on a number that can be negative."""
+	return any(_is_signed(one)
+	           for one in fields_named(struct, variant.discriminant or ""))
+
+
+def _is_signed(placement: Placement) -> bool:
+	return placement.varint_signed or (
+		placement.scalar is not None and placement.scalar.signed)
+
+
 def arm_paths(struct: "ResolvedStruct") -> frozenset[str]:
 	"""Paths that belong to a variant's arms rather than to the struct.
 

@@ -2716,9 +2716,18 @@ static situ_walk_err variant_arm(const situ_walk_image *image,
 	situ_walk_err err;
 	if (selects == SITU_WALK_REMAINING) {
 		err = remaining_at(image, message, len, shape, index, depth, &value);
-	} else {
+	} else if ((selects & SITU_WALK_PROGRAM) != 0u) {
 		err = read_deep(image, message, len, shape, selects, depth + 1u,
 		                &value);
+	} else {
+		/* As an expression reads it: digits that are none are zero here
+		 * and `validate`'s to refuse, where the strict reader left a
+		 * chunk with a broken size line no extent at all (26.1404). */
+		walk_ctx ctx  = {image, message, len, shape, depth + 1u};
+		int64_t  held = 0;
+
+		err   = ctx_load(&ctx, SITU_WALK_ASK_VALUE, selects, 0, &held);
+		value = (uint64_t)held;
 	}
 	if (err == SITU_WALK_BOUNDS) {
 		value = 0u;
@@ -8793,12 +8802,16 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			if (err == SITU_WALK_UNSUPPORTED) {
 				return err;
 			}
-			record(why, index, CHECK_TERMINATED);
-			*verdict = (err != SITU_WALK_OK) ? SITU_WALK_BOUNDS
-			                                 : SITU_WALK_CONSTRAINT;
+			/* Said only of one that is missing: written first and left
+			 * there on the way past, it refused a whole message where
+			 * nothing after it wrote the verdict again -- a number that
+			 * ends at a delimiter and the variant it selects (26.1404). */
 			if (err == SITU_WALK_OK && terminated) {
 				continue;
 			}
+			record(why, index, CHECK_TERMINATED);
+			*verdict = (err != SITU_WALK_OK) ? SITU_WALK_BOUNDS
+			                                 : SITU_WALK_CONSTRAINT;
 			return SITU_WALK_OK;
 		}
 

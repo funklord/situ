@@ -34,7 +34,7 @@ from walker.walk import (BITS_PER_BYTE, Refused, TooDeep, Unplaceable,
                          Unsupplied, View, child_args, frame_end,
                          acquire, digits_of,
                          parse_digits, parse_scaled_digits,
-                         read_bytes, read_scalar,
+                         read_bytes, read_scalar, _value_of,
                          _arm_predates, _ceiling, _evaluate, _read_at,
                          _sizes_in_bytes,
                          counted_run_fits,
@@ -3149,7 +3149,7 @@ def _members(image: Image, view: View, struct_index: int,
 			# And the message's version reaches it: an arm `[since]` gates
 			# is absent from an older message, as every backend's accessor
 			# answers VERSION for it (26.424, 26.947).
-			held   = read_scalar(view, selects)
+			held   = _value_of(view, selects)	# as a switch reads it
 			chosen = (held not in named if case is None else held == case) \
 				and not _arm_predates(view, arm)
 			value  = read_scalar(view, arm) if chosen else 0
@@ -3177,7 +3177,7 @@ def _members(image: Image, view: View, struct_index: int,
 			# And the message's version reaches it: an arm `[since]` gates
 			# is absent from an older message, as every backend's accessor
 			# answers VERSION for it (26.424, 26.947).
-			value  = read_scalar(view, selects)
+			value  = _value_of(view, selects)
 			chosen = (value not in asks if isinstance(asks, tuple)
 			          else value == asks) \
 				and not _arm_predates(view, arm)

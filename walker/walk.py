@@ -750,7 +750,10 @@ def chosen_arm(view: View, index: int) -> int | None:
 				> view.limit * BITS_PER_BYTE:
 			value = 0
 		else:
-			value = read_scalar(view, selects)
+			# As an expression reads it: digits that are none are zero here
+			# and `validate`'s to refuse, where the strict reader left a
+			# chunk with a broken size line no extent at all (26.1404).
+			value = _value_of(view, selects)
 
 	fallback = None
 	for case, arm, flags in arms:
@@ -947,6 +950,8 @@ def _value_of(view: View, index: int) -> int:
 	# distinction to make about a value that was handed in rather than
 	# parsed. Named here as well as in `read_scalar` because the `radix`
 	# branch below it would otherwise reach the buffer first.
+	if index & PROGRAM and index != NONE:
+		return read_scalar(view, index)		# lax itself (26.1393)
 	if view.image.placements[index].parameter:
 		return argument(view, index)
 	if view.image.placements[index].radix:
