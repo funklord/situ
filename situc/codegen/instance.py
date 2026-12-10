@@ -194,6 +194,13 @@ def plan(resolved: ResolvedSchema, struct: ResolvedStruct) -> Plan | str:
 		# The minimum, doubled, so a run has room for more than the one
 		# element it is not being asserted to have.
 		at = max(at * 2, struct.layout.size_bytes * 2, MIN_INSTANCE)
+		# And for one of what it runs over, however long that is: a DTLS
+		# record is thirty-seven bytes at least (26.1384).
+		held = next((resolved.structs.get(placement.type_name or "")
+		             for placement, _ in offsets
+		             if placement.path == unpinned), None)
+		if held is not None:
+			at = max(at, offsets[-1][1] + held.layout.size_bytes)
 
 	delimiters = []
 	for placement, offset in offsets:
