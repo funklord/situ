@@ -1,3 +1,12 @@
+situ (1.01) unstable; urgency=medium
+
+  * The C++, Rust and Python runtimes are installed, situ.hpp beside situ.h
+    and all of them under /usr/share/situc/runtime.
+  * Building a schema takes about a third of the time it took.
+  * What regenerating changes since 1.0 is in CHANGELOG.md.
+
+ -- situ maintainers <noreply@example.invalid>  Thu, 10 Dec 2026 23:39:45 +0100
+
 situ (1.0) unstable; urgency=medium
 
   * Package with debhelper. The version comes from the VERSION file at the
