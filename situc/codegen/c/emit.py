@@ -1970,11 +1970,15 @@ class Emitter:
 		# The region's place in THIS struct: one a nested struct seals is
 		# `held.sealed` here, its gate is declared as that, and naming it
 		# `sealed` named no type there was (26.1384).
+		# Found by what holds it, a member inside being free to share its name.
 		parts = placement.path[len(struct.name) + 1:].split(".")
-		found = [at for at, part in enumerate(parts)
-		         if part == placement.sealed_by]
-		local = (".".join(parts[:found[-1] + 1]) if found
-		         else placement.sealed_by)
+		local = placement.sealed_by
+		for end in range(len(parts), 0, -1):
+			holder = self.resolved.find(
+				f"{struct.name}.{'.'.join(parts[:end])}")
+			if holder is not None and holder.placement.kind == "sealed":
+				local = ".".join(parts[:end])
+				break
 		return ident(self.prefix, struct.name, c_name(local), "t")
 
 	def _coverage_noun(self, struct: ResolvedStruct, placement: Placement) -> str:

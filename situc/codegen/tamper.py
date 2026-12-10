@@ -58,6 +58,12 @@ def _tagged(resolved: ResolvedSchema, module: str,
 		              (entry.placement.size_bits or 0) // BITS_PER_BYTE)
 		             for entry in struct.entries
 		             if entry.placement.kind == "tag"
+		             # Its own, and not one of a struct it holds or of an
+		             # element of a run: `_covered` is found by name in the
+		             # whole module, and a DTLS datagram was given a harness
+		             # over its records' tag (26.1384).
+		             and entry.placement.path
+		                 == f"{name}.{entry.placement.name}"
 		             and covered.format(tag=c_name(entry.placement.name))
 		             in module)
 		if tags:
