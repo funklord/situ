@@ -5905,7 +5905,7 @@ class Emitter:
 				make, args = self._child(struct, placement)
 				length  = "_measured"
 				measure = [
-					"\t\tif at > len(self._msg.buffer):",
+					"\t\tif not 0 <= at <= len(self._msg.buffer):",
 					f'\t\t\traise BoundsError("{placement.path}: '
 					f'`{placement.located}` points outside the message")',
 					f"\t\t_measured = {make}(self._msg, at,"
@@ -5952,7 +5952,8 @@ class Emitter:
 			f"\t\tat = {offset}",
 			*measure,
 			f"\t\tn  = {length}",
-			"\t\tif at + n > len(self._msg.buffer):",
+			# Below zero as well, which a slice takes from the far end.
+			"\t\tif at < 0 or at + n > len(self._msg.buffer):",
 			f'\t\t\traise BoundsError("{placement.path}: `{placement.located}`'
 			' points outside the message")',
 			"\t\treturn self._msg.buffer[at:at + n]",
@@ -12154,10 +12155,23 @@ class Emitter:
 				return []
 			# An enum has no `_value`: its integer is the bytes the
 			# accessor places, in the member's order (26.971).
+			order = ('"little"' if placement.endian is ast.Endian.LITTLE
+			         else '"big"')
+			if placement.marker is not None and scalar.bits > BITS_PER_BYTE:
+				order = (f'"little" if {self._marker_predicate(placement)}'
+				         ' else "big"')
+			elif placement.endian is ast.Endian.NATIVE:
+				order = '"big" if NATIVE_BIG else "little"'
 			read = (f"self.{name}_value" if traverse.located_value(placement)
-			        else f"int.from_bytes(self.{name},"
-			        f" \"{'little' if placement.endian is ast.Endian.LITTLE else 'big'}\","
+			        else f"int.from_bytes(self.{name}, {order},"
 			        f" signed={scalar.signed})")
+			if scalar.is_bcd:
+				lines.extend([
+					f"\t\tif not bcd_valid({read}, {scalar.digits}):",
+					f"\t\t\traise ConstraintError(\"{placement.path} holds a"
+					" nibble above nine\")",
+				])
+				read = f"bcd_decode({read}, {scalar.digits})"
 
 		# A fixed-width text number: the property parses the digits and
 		# raises for bytes that are not digits of its radix, which is the

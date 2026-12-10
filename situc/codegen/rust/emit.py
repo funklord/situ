@@ -12825,7 +12825,8 @@ class Emitter:
 						attr.name in ("must_eq", "min", "max")
 						for attr in held.attrs)
 						or (enum is not None and enum.effective_default
-						    is ast.EnumDefault.ERROR)):
+						    is ast.EnumDefault.ERROR)
+						or (held.scalar is not None and held.scalar.is_bcd)):
 					return True
 				continue
 			inner = self.resolved.structs.get(held.type_name or "")
@@ -13999,7 +14000,7 @@ class Emitter:
 				bounds = [f"\t\tif !{_pascal(enum.name)}::is_known({held}) {{",
 				          "\t\t\treturn Err(Error::Constraint);",
 				          "\t\t}", *bounds]
-			if not bounds:
+			if not bounds and not (scalar is not None and scalar.is_bcd):
 				return out
 			held_at = _ident(local_name(struct, placement))
 			if traverse.located_value(placement):
@@ -14007,12 +14008,21 @@ class Emitter:
 				           ".map_err(|_| Error::Bounds)?;")
 			else:
 				assert scalar is not None
-				reader = ("read_le" if placement.endian is ast.Endian.LITTLE
-				          else "read_be")
-				out.append(f"\t\tlet {held} = situ_rt::{reader}("
-				           f"self.{held_at}(msg).map_err(|_| Error::Bounds)?, 0,"
-				           f" {scalar.bits // BITS_PER_BYTE}) as"
-				           f" {self._rust_type(scalar)};")
+				stored = self._raw_load(placement, scalar, "0").replace(
+					"self.bytes,", f"{held}_bytes,")
+				out.append(f"\t\tlet {held}_bytes = self.{held_at}(msg)"
+				           ".map_err(|_| Error::Bounds)?;")
+				if scalar.is_bcd:
+					out.extend([
+						f"\t\tif !situ_rt::bcd_valid({self._unparen(stored)},"
+						f" {scalar.digits}) {{",
+						"\t\t\treturn Err(Error::Constraint);",
+						"\t\t}"])
+					stored = (f"situ_rt::bcd_decode({self._unparen(stored)},"
+					          f" {scalar.digits})")
+				if bounds:
+					out.append(f"\t\tlet {held} = {stored} as"
+					           f" {self._rust_type(scalar)};")
 			out.extend(bounds)
 			return out
 

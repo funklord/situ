@@ -16317,9 +16317,11 @@ class Emitter:
 			held   = f"{local}_located"
 			checks = [*self._enum_check(placement, held),
 			          *self._attr_checks(struct, placement, held, env)]
-			if not checks:
+			if not checks and not (scalar is not None and scalar.is_bcd):
 				return []
 			assert scalar is not None
+			stored = self._raw_load(scalar, placement, f"{local}_bytes.base",
+			                        offset=0)
 			# An enum has no `_value`, so its integer is loaded from the
 			# bytes its `_view` places, in its own order (26.971).
 			fetch = ([f"\t\tif (view.owner == NULL || "
@@ -16334,6 +16336,10 @@ class Emitter:
 			         f"(view.owner, view, &{local}_bytes) != SITU_OK) {{",
 			         "\t\t\treturn SITU_ERR_BOUNDS;",
 			         "\t\t}",
+			         *([f"\t\tif (!situ_bcd_valid((uint64_t){stored},"
+			            f" {scalar.digits}u)) {{",
+			            "\t\t\treturn SITU_ERR_CONSTRAINT;",
+			            "\t\t}"] if scalar.is_bcd else []),
 			         f"\t\t{held} = ({self._ctype(scalar)})("
 			         f"{self._load_expression(scalar, placement, f'{local}_bytes.base', offset=0)});"])
 			return [
@@ -16342,6 +16348,7 @@ class Emitter:
 				"\t{",
 				f"\t\t{self._ctype(scalar)} {held} = 0;",
 				*fetch,
+				*([] if checks else [f"\t\t(void){held};"]),
 				*("\t" + one for one in checks),
 				"\t}",
 			]

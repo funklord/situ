@@ -10241,6 +10241,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1385 A placed member is the message's
+
+`at` counts from the message's start and the member's bytes run to its end
+(9.8), in whatever struct it is declared:
+
+- both walkers bounded a placed SCALAR by the struct naming it, so one a
+  level down was refused in a message that held it. The structs and runs
+  beside it have had `frame_end` and `root` since 26.1043;
+- `validate` read one only where it was a plain integer of a word's width
+  in a stated order (26.971), so a `[max]` on a `u24`, a packed decimal or a
+  member under a byte-order marker was in the schema and the map and asked
+  by neither C, C++, Rust nor Python. `located_raw` takes any whole number
+  of bytes in any order, and a decimal's digits are held to nine;
+- a position before the message was a slice from its far end in Python.
+
+Still the walkers' alone: a text number placed by `at`, whose digits no
+backend parses there.
+
 ### 26.1384 A record under a codec is an element
 
 A region's length has been its interior's through the codec's expansion

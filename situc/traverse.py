@@ -1295,17 +1295,20 @@ def located_raw(placement: Placement) -> bool:
 	but its bytes are one plain integer of its backing width, and
 	`validate` has to read it to refuse a value the enum does not name --
 	which both walkers do and no backend did (26.971).
+
+	Any whole number of bytes, in any order and packed decimal too, since
+	26.1385: a `u24 w at n [max = 9]` had its bound in the schema, in the
+	map and in both walkers, and no backend asked it.
 	"""
 	scalar = placement.scalar
 	return (placement.located is not None and scalar is not None
 	        and placement.radix is None and placement.array_count is None
 	        and placement.sized_by is None and not placement.size_expr
 	        and placement.is_fixed_size and placement.size_bits == scalar.bits
-	        and not placement.delimiters and placement.marker is None
-	        and (scalar.bits == BITS_PER_BYTE
-	             or placement.endian in (ast.Endian.BIG, ast.Endian.LITTLE))
-	        and not scalar.is_bit_packed and scalar.bits in (8, 16, 32, 64)
-	        and scalar.kind in (ScalarKind.UINT, ScalarKind.SINT))
+	        and not placement.delimiters and not scalar.is_bit_packed
+	        and scalar.bits % BITS_PER_BYTE == 0
+	        and (scalar.is_bcd
+	             or scalar.kind in (ScalarKind.UINT, ScalarKind.SINT)))
 
 
 def summed_width(placement: Placement) -> int:

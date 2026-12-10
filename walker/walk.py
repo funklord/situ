@@ -257,8 +257,10 @@ def chain_bits(view: View, index: int) -> int:
 		# `bitmap_file` is acquired at zero. Nested, this walker read two
 		# bytes past where the generated C read, which is the interoperability
 		# break 0043 describes for the other base question (26.228).
-		return (_evaluate(view, placement.located_code) - view.at) \
-			* BITS_PER_BYTE
+		where = _evaluate(view, placement.located_code)
+		if where < 0:
+			raise Refused(f"placement {index} starts before the message")
+		return (where - view.at) * BITS_PER_BYTE
 	if placement.offset_known:
 		return placement.offset_bits
 	gate = view.image.region_owner.get(index)
@@ -1209,7 +1211,7 @@ def read_scalar(view: View, index: int) -> int:
 		raise Refused(f"a {width}-bit scalar is not one to read")
 
 	end = start + width
-	if view.at * BITS_PER_BYTE + end > view.limit * BITS_PER_BYTE:
+	if view.at * BITS_PER_BYTE + end > frame_end(view, index) * BITS_PER_BYTE:
 		raise Refused("the frame does not reach this member")
 	return _read_at(view, index, start, width)
 
@@ -1253,7 +1255,8 @@ def write_scalar(view: View, index: int, value: int) -> None:
 	if width <= 0 or width > 64:
 		raise Refused(f"a {width}-bit scalar is not one to write")
 
-	if view.at * BITS_PER_BYTE + start + width > view.limit * BITS_PER_BYTE:
+	if view.at * BITS_PER_BYTE + start + width \
+			> frame_end(view, index) * BITS_PER_BYTE:
 		raise Refused("the frame does not reach this member")
 
 	# Packed decimal is range-checked on what it *stores*, not on what the
@@ -1390,7 +1393,7 @@ def _stored_at(view: View, index: int, start: int, width: int) -> int:
 	which is where a nibble above nine can still be seen (26.1138)."""
 	placement = view.image.placements[index]
 	end = start + width
-	if view.at * BITS_PER_BYTE + end > view.limit * BITS_PER_BYTE:
+	if view.at * BITS_PER_BYTE + end > frame_end(view, index) * BITS_PER_BYTE:
 		raise Refused("the frame does not reach this value")
 
 	if start % BITS_PER_BYTE == 0 and width % BITS_PER_BYTE == 0:

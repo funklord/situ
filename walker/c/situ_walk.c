@@ -4708,6 +4708,21 @@ static situ_walk_err minimal_digits(const situ_walk_image *image,
 	return err;
 }
 
+/* Where a member's bytes are read from: this struct's, or the message's for
+ * one placed by `at`, whose offset is counted from there (9.8). A nested
+ * struct's was read past the nested struct's own end, or not at all: its
+ * frame is not the bound and its start is not the origin (26.1385).
+ * `walk.frame_end` is the same. */
+static void read_from(const situ_walk_image *image,
+                      const situ_walk_placement *held,
+                      const uint8_t **from, uint32_t *from_len)
+{
+	if (held->located_code != SITU_WALK_NONE && image->root != NULL) {
+		*from     = image->root;
+		*from_len = image->root_len;
+	}
+}
+
 static situ_walk_err read_deep(const situ_walk_image *image,
                                const uint8_t *message, uint32_t len,
                                uint32_t shape, uint32_t index,
@@ -4874,6 +4889,7 @@ static situ_walk_err read_deep(const situ_walk_image *image,
 				return err;
 			}
 		}
+		read_from(image, &held, &message, &len);
 		return read_at(message, len, &held, offset, width, out);
 	}
 }
@@ -4934,6 +4950,7 @@ static situ_walk_err bcd_stored_ok(const situ_walk_image *image,
 	}
 	held.text_flags = (uint8_t)(held.text_flags & ~TEXT_BCD);
 	held.flags = (uint8_t)(held.flags & ~FLAG_SIGNED);
+	read_from(image, &held, &message, &len);
 	err = read_at(message, len, &held, offset, width, &stored);
 	if (err != SITU_WALK_OK) {
 		return err;

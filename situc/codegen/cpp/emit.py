@@ -14465,8 +14465,9 @@ class Emitter:
 					"\t\t}",
 					*checks,
 				]
-			if not checks:
+			if not checks and not scalar.is_bcd:
 				return []
+			stored = self._raw_load(scalar, placement, "_placed.data()")
 			fetch = ([f"\t\t\tif (raw_.owner == nullptr"
 			         f" || this->{name}_value(raw_.owner, {held})"
 			         " != ::situ::rt::err::ok) {",
@@ -14479,14 +14480,22 @@ class Emitter:
 			         " != ::situ::rt::err::ok) {",
 			         "\t\t\t\treturn ::situ::rt::err::bounds;",
 			         "\t\t\t}",
-			         f"\t\t\t{held} = "
-			         f"{self._raw_load(scalar, placement, '_placed.data()')};"])
+			         *([f"\t\t\tif (!situ_bcd_valid("
+			            f"static_cast<std::uint64_t>({stored}),"
+			            f" {scalar.digits})) {{",
+			            "\t\t\t\treturn ::situ::rt::err::constraint;",
+			            "\t\t\t}",
+			            f"\t\t\t{held} = static_cast<{self._ctype(scalar)}>("
+			            f"situ_bcd_decode(static_cast<std::uint64_t>({stored}),"
+			            f" {scalar.digits}));"] if scalar.is_bcd else
+			           [f"\t\t\t{held} = {stored};"])])
 			return [
 				f"\t\t/* {placement.path}: at `{placement.located}` from the"
 				" start of the message */",
 				"\t\t{",
 				f"\t\t\t{self._ctype(scalar)} {held} = 0;",
 				*fetch,
+				*([] if checks else [f"\t\t\t(void){held};"]),
 				*("\t" + one for one in checks),
 				"\t\t}",
 			]
