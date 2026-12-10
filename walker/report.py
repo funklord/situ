@@ -1463,6 +1463,14 @@ def _validate_here(image: Image, view: View, struct_index: int,
 		if not within_pin(view, index):
 			return fail(ERR_BOUNDS, index, FITS_FRAME)
 
+		# And a region's extent, which is its codec's and declared by no
+		# member: with nothing behind it to miss, one running past the frame
+		# was clean here and BOUNDS in the four (26.776, 26.1384).
+		if image.placements[index].kind == REGION \
+				and index not in image.delimiters \
+				and view.at * 8 + reach > view.limit * 8:
+			return fail(ERR_BOUNDS, index, FITS_FRAME)
+
 		# And every element a counted run declares, which no span check can
 		# see: a span is how far the run REACHED, and a walk that gave up
 		# early reaches less -- so nine bytes whose one element declared 203

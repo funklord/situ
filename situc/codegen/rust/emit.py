@@ -5522,7 +5522,10 @@ class Emitter:
 		"""
 		return [entry.placement for entry in struct.entries
 		        if entry.placement.kind == "sealed"
-		        and not entry.placement.unverified_ok]
+		        and not entry.placement.unverified_ok
+		        # Not an element's of a run: the element type has its own, and
+		        # one here opened element zero under the run's name (26.1384).
+		        and "[]" not in entry.placement.path]
 
 	def _interior(self, struct: ResolvedStruct,
 			region: Placement) -> list[Resolved]:

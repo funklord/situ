@@ -2720,6 +2720,12 @@ def _ends_in_the_frame(structs: dict[str, ResolvedStruct],
 	def reaches(one: Placement) -> bool:
 		if one.sized_by == "remaining" or one.kind == "tlv":
 			return True
+		# A region whose interior does, short of the tail taken off it
+		# (26.894): the frame says where it stops.
+		if one.kind in ("coded", "sealed") and not one.delimiters:
+			return any(held.sized_by == "remaining"
+			           for held in struct.layout.placements
+			           if held.path.startswith(one.path + "."))
 		inner = structs.get(one.type_name or "")
 		return inner is not None and nests_one_struct(structs, one) \
 			and ends_in_the_frame(structs, inner, seen, always)
@@ -2822,7 +2828,16 @@ def _has_computable_extent(structs: dict[str, ResolvedStruct],
 		if placement.sized_by == "remaining":
 			continue
 		if placement.kind in ("coded", "sealed") and not placement.delimiters:
-			return False		# the extent is the codec's expansion, not a length
+			# The interior's length through the codec's expansion, where that
+			# has a closed form: it places the member behind the region, and
+			# a record holding one was still no element of a run (26.1384).
+			# Or the frame's, where the interior runs to its end.
+			if placement.path not in struct.measured_regions \
+					and not any(held.sized_by == "remaining"
+					            for held in struct.layout.placements
+					            if held.path.startswith(placement.path + ".")):
+				return False
+			continue
 
 		if placement.kind == "variant":
 			# A variant with a length of its own is that long whatever its

@@ -66,4 +66,12 @@ struct record {
 	tag u8[16];
 }
 
+// RFC 6347, 4.1.1: "Multiple DTLS records may be placed in a single
+// datagram. They are simply encoded consecutively." Where one ends is its
+// own `length` through a codec that preserves it, so the run is walked with
+// no key: each record's seal is opened, or refused, on its own.
+struct datagram {
+	record  records[remaining];
+}
+
 require verify_gated(record.sealed);

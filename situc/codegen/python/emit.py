@@ -12494,7 +12494,11 @@ class Emitter:
 		# capability map is the arbiter and it says `TransformTime` (14.3).
 		regions = [entry.placement for entry in struct.entries
 		           if entry.placement.kind == "sealed"
-		           and not entry.placement.unverified_ok]
+		           and not entry.placement.unverified_ok
+		           # Not an element's of a run: the element type has its
+		           # own, and one here opened element zero under the run's
+		           # name (26.1384).
+		           and "[]" not in entry.placement.path]
 		lines: list[str] = []
 		for region in regions:
 			lines.extend(self._gate(struct, region))

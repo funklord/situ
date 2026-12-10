@@ -2831,6 +2831,10 @@ static int absent_tail(const situ_walk_image *image, const uint8_t *message,
 	return version < (uint64_t)since;
 }
 
+/* `image_kind`: a region is 3, from the packer's `field 0, reserved 1,
+ * marker 2, region 3`. */
+#define KIND_REGION 3u
+
 /* BOUNDS where the length a message declares is past the `[size = N]` its
  * member is pinned to: `walk.within_pin` (26.1380). */
 static situ_walk_err within_pin(const situ_walk_image *image,
@@ -8816,6 +8820,23 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			return err;
 		}
 
+		/* And a region's extent, which is its codec's and declared by no
+		 * member: `report._validate` asks the same (26.1384). */
+		if (held.kind == KIND_REGION && delimiter_rules(image, index) == NULL) {
+			uint32_t region_bits = 0u;
+
+			err = size_bits_deep(image, message, len, shape, index, depth,
+			                     &region_bits);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			if ((region_bits + 7u) / 8u > len - at / 8u) {
+				record(why, index, CHECK_FITS_FRAME);
+				*verdict = SITU_WALK_BOUNDS;
+				return SITU_WALK_OK;
+			}
+		}
+
 		/* And a TEXT NUMBER the message counts, for any way of counting:
 		 * past the frame its digits are absent, which is a run that does
 		 * not fit rather than a parse to fail. The packer writes no
@@ -9421,9 +9442,6 @@ situ_walk_err situ_walk_marker(const situ_walk_image *image,
 	return SITU_WALK_OK;
 }
 
-/* `image_kind`: a region is 3, from the packer's `field 0, reserved 1,
- * marker 2, region 3`. */
-#define KIND_REGION 3u
 
 /* The region record for a member, or NULL. `<IIIB3x` -- placement, owner,
  * codec, flags -- keyed by placement, so this is the same linear scan the

@@ -10241,6 +10241,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1384 A record under a codec is an element
+
+A region's length has been its interior's through the codec's expansion
+since 26.35, and placed the member behind it; the struct HOLDING the region
+was still unmeasurable, "the codec's expansion, not a length". So a
+datagram of DTLS records, each sealed on its own, could be declared and not
+walked, and no stream of them framed. `resolve` records which regions
+`region_extent` can measure, the codec being out of reach where the
+question is asked, and `has_computable_extent` reads it. Not where the
+expansion has no closed form, nor where a length is inside, in the codec's
+output; a region that runs to the frame's end makes its struct do so.
+`example/dtls` has the datagram.
+
+What it uncovered, all there before it:
+
+- C could not compile a struct holding one with an UNNAMED sealed region:
+  the gate was declared `held_sealed` and asked for as `sealed`;
+- C++, Rust and Python gave a run's parent a gate of its own for its
+  elements' region, opening element zero under the run's name. C's answer
+  stands: the element type has the gate;
+- a region running past the frame with no member behind it was clean to both
+  walkers and BOUNDS in the four (26.776).
+
 ### 26.1383 An opaque arm may hold nothing
 
 `default: opaque;` takes whatever follows a discriminant no case names, and

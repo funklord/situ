@@ -30,6 +30,10 @@ class ResolvedStruct:
 	layout: StructLayout
 	entries: list[Resolved]	= field(default_factory=list)
 	vector: Vector		= field(default_factory=Vector)
+	#: The `coded` and `sealed` regions whose length can be had from outside
+	#: them, by path: the interior's through the codec's expansion. Recorded
+	#: because the codec is what decides and `traverse` is handed structs.
+	measured_regions: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -63,6 +67,42 @@ class ResolvedSchema:
 		return [entry.placement.path
 		        for struct in self.structs.values()
 		        for entry in struct.entries]
+
+
+def _measure_regions(result: ResolvedSchema,
+		codecs: dict[str, ast.CodecDecl]) -> None:
+	"""Which regions `traverse.region_extent` can measure, per struct.
+
+	To a fixed point, a region's interior holding structs whose own regions
+	have to be measured first; over a copy each round, what `traverse`
+	answers being remembered by the mapping it was asked over.
+	"""
+	from situc.traverse import length_is_transform_output, region_extent
+
+	def measured(struct: ResolvedStruct, held: Placement,
+			known: dict[str, ResolvedStruct]) -> bool:
+		rule = region_extent(struct, held, codecs.get(held.type_name), known)
+		# Nor one holding a member whose length is in its own bytes, the
+		# codec's output from here (26.570).
+		return rule is not None \
+			and not any(map(length_is_transform_output, rule.variable))
+
+	holding = [struct for struct in result.structs.values()
+	           if any(held.kind in ("coded", "sealed")
+	                  for held in struct.layout.placements)]
+	settled = not holding
+	while not settled:
+		settled = True
+		known   = dict(result.structs)
+		for struct in holding:
+			found = frozenset(
+				held.path for held in struct.layout.placements
+				if held.kind in ("coded", "sealed") and not held.delimiters
+				and "." not in held.path[len(struct.name) + 1:]
+				and measured(struct, held, known))
+			if found != struct.measured_regions:
+				struct.measured_regions = found
+				settled = False
 
 
 def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
@@ -103,6 +143,8 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 
 	_mark_unwalked_arms(result, schema, structs, enums, codecs, lenient,
 	                    target, append)
+
+	_measure_regions(result, codecs)
 
 	_refuse_a_pad_arm_in_a_cycle(result, structs)
 	_refuse_a_run_arm_in_a_cycle(result, structs)

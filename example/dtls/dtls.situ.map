@@ -15,6 +15,19 @@
 # unverified: run `situc gen-codec-tests` to falsify a lying one.
 codec aes_128_gcm trusted length_preserving seekable=linear granularity=byte authenticated invertible deterministic
 
+struct datagram size=0.. access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic stage=VerifyGated
+  datagram.records                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  datagram.records[]                     offset=FrameStatic(0x00) size=Bounded(37, 16421) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable stage=VerifyGated auth=Covered(records[].tag)
+  datagram.records[].type                offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  datagram.records[].version             offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  datagram.records[].epoch               offset=FrameStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  datagram.records[].sequence            offset=FrameStatic(0x05) size=Fixed(6) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  datagram.records[].length              offset=FrameStatic(0x0B) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  datagram.records[].explicit            offset=FrameStatic(0x0D) size=Fixed(8) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  datagram.records[].sealed              offset=FrameStatic(0x15) size=Bounded(0, 16384) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting stage=VerifyGated auth=Covered(records[].tag) nonce=explicit key=epoch
+  datagram.records[].sealed.fragment     offset=FrameStatic(0x15) size=Bounded(0, 16384) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting stage=VerifyGated auth=Covered(records[].tag)
+  datagram.records[].tag                 offset=Dynamic size=Fixed(16) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable
+
 struct record size=37..16421 mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic stage=VerifyGated
   record.type                            offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   record.version                         offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic

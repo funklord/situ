@@ -25,3 +25,8 @@
 # describes the protected record and says so in its own header.
 
 record application_data 17 FE FD 00 01 00 00 00 00 00 02 00 2B 73 B8 B0 FB 33 74 05 61 AA F0 B8 41 4B 5E 9B 38 63 D9 1D BF 2B 45 56 8A D3 1D 7A 64 BD 25 9C A0 AC 9D 86 18 37 7B 22 AE EB 21 64
+
+# The same record twice over, which is how two lie in one datagram. No more
+# is claimed of it: a receiver would drop the second as a replay, and
+# nothing here captured two at once.
+datagram two_records 17 FE FD 00 01 00 00 00 00 00 02 00 2B 73 B8 B0 FB 33 74 05 61 AA F0 B8 41 4B 5E 9B 38 63 D9 1D BF 2B 45 56 8A D3 1D 7A 64 BD 25 9C A0 AC 9D 86 18 37 7B 22 AE EB 21 64 17 FE FD 00 01 00 00 00 00 00 02 00 2B 73 B8 B0 FB 33 74 05 61 AA F0 B8 41 4B 5E 9B 38 63 D9 1D BF 2B 45 56 8A D3 1D 7A 64 BD 25 9C A0 AC 9D 86 18 37 7B 22 AE EB 21 64

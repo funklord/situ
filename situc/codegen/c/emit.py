@@ -1967,7 +1967,15 @@ class Emitter:
 		"""The gated view type an interior field's accessors take, if gated."""
 		if placement.sealed_by is None or placement.unverified_ok:
 			return None
-		return ident(self.prefix, struct.name, c_name(placement.sealed_by), "t")
+		# The region's place in THIS struct: one a nested struct seals is
+		# `held.sealed` here, its gate is declared as that, and naming it
+		# `sealed` named no type there was (26.1384).
+		parts = placement.path[len(struct.name) + 1:].split(".")
+		found = [at for at, part in enumerate(parts)
+		         if part == placement.sealed_by]
+		local = (".".join(parts[:found[-1] + 1]) if found
+		         else placement.sealed_by)
+		return ident(self.prefix, struct.name, c_name(local), "t")
 
 	def _coverage_noun(self, struct: ResolvedStruct, placement: Placement) -> str:
 		"""What goes stale when these bytes are written.
