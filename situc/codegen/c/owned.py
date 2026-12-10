@@ -35,7 +35,7 @@ or a TLV run, each of which is a length the data decides.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from situc import ast
 from situc.types import ScalarKind
@@ -105,7 +105,11 @@ def _can_own(placement: Placement, resolved: ResolvedSchema) -> bool:
 		return False
 	if placement.delimiters or placement.repeat_while is not None:
 		return False
-	if placement.sized_by is not None:
+	if placement.sized_by is not None or placement.size_expr is not None:
+		return False
+	# Nor one the message places: its bytes are not this struct's, and the
+	# decode is handed no others (26.1387).
+	if placement.located is not None:
 		return False
 
 	# `[padded]` reads `0000644` and a NUL and `00000644` as one value, so
@@ -131,7 +135,9 @@ def _can_own(placement: Placement, resolved: ResolvedSchema) -> bool:
 	# same question one level down and is why this is not a flat check.
 	if placement.scalar is None:
 		inner = resolved.structs.get(placement.type_name or "")
-		return inner is not None and inner.layout.is_fixed_size
+		return inner is not None and inner.layout.is_fixed_size and not _takes_arguments(inner) \
+			and all(_can_own(entry.placement, resolved)
+			        for entry in own_entries(inner))
 
 	return True
 
@@ -220,7 +226,8 @@ def _marker_is_little(struct: ResolvedStruct, placement: Placement,
 
 
 def _read(placement: Placement, prefix: str,
-		struct: ResolvedStruct | None = None) -> str:
+		struct: ResolvedStruct | None = None,
+		index: str | None = None) -> str:
 	"""The expression that lifts one scalar out of `data`.
 
 	BCD is the one representation where the bits and the value differ by
@@ -241,65 +248,114 @@ def _read(placement: Placement, prefix: str,
 	were reused; the representation conversion was restated.
 	"""
 	scalar = placement.scalar
-	assert scalar is not None and placement.offset_bits is not None
+	assert scalar is not None
 
-	offset = placement.offset_bits // BITS_PER_BYTE
 	width  = storage_width(scalar.bits)
+	little = (_marker_is_little(struct, placement, prefix)
+	          if struct is not None else None)
 
-	if placement.offset_bits % BITS_PER_BYTE or scalar.bits not in WORD_WIDTHS:
+	if _by_bits(placement):
 		# The runtime's extractor takes a bit offset and a width, and which
 		# of the three reads it is `traverse.bit_extractor`'s to say -- not
 		# this file's. It answered `bit_order` for both cases the view splits
 		# in two, so a little-endian `u24` was read big-endian here and
 		# correctly here alone: the two paths were self-consistent and
 		# disagreed with each other (26.285).
-		order = bit_extractor(scalar, placement)
-		raw = (f"(uint{width}_t)situ_bits_get_{order}(data, "
-		       f"{placement.offset_bits}u, {scalar.bits}u)")
+		def load(order: str) -> str:
+			return (f"situ_bits_get_{order}(data, {_bit_at(placement, index)},"
+			        f" {scalar.bits}u)")
+		raw = (f"({little} ? {load('lsb')} : {load('msb')})"
+		       if little is not None and not scalar.is_bit_packed
+		       else load(bit_extractor(scalar, placement)))
+		if scalar.signed:
+			# No machine word to carry the sign: an `i24` holding -2 was
+			# 16777214 here and -2 through the view (26.1387).
+			return f"(int{width}_t)situ_sign_extend({raw}, {scalar.bits}u)"
+		raw = f"(uint{width}_t){raw}"
 	elif scalar.bits == 8:
-		raw = f"data[{offset}u]"
+		raw = f"data[{_byte_at(placement, index)}]"
 	else:
 		# The order the MARKER says, resolved at runtime, where one
 		# governs this field; otherwise the schema's own (26.660).
-		little = (_marker_is_little(struct, placement, prefix)
-		          if struct is not None else None)
+		at = f"data + {_byte_at(placement, index)}"
 		if little is not None:
 			raw = (f"({little}"
-			       f" ? situ_get_le{scalar.bits}(data + {offset}u)"
-			       f" : situ_get_be{scalar.bits}(data + {offset}u))")
+			       f" ? situ_get_le{scalar.bits}({at})"
+			       f" : situ_get_be{scalar.bits}({at}))")
 		else:
 			end = order_suffix(placement.endian)
-			raw = f"situ_get_{end}{scalar.bits}(data + {offset}u)"
+			raw = f"situ_get_{end}{scalar.bits}({at})"
 
 	if scalar.is_bcd:
 		return f"situ_bcd_decode((uint64_t){raw}, {scalar.digits}u)"
+	if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64):
+		# The bits are the value: a cast converted the integer they spell,
+		# so 1.5 came back as 1069547520, and `_write` sent it home the same
+		# way (26.1387). The view learned this in 26.1349.
+		return f"situ_f{scalar.bits}_from_bits({raw})"
 	return raw
 
 
-def _write(placement: Placement, prefix: str, value: str,
-		struct: ResolvedStruct | None = None) -> list[str]:
-	"""The statements that put one scalar back into `data`."""
+def _by_bits(placement: Placement) -> bool:
+	"""Whether the value is read by the bit extractor: off a byte, or of a
+	width no word has."""
 	scalar = placement.scalar
 	assert scalar is not None and placement.offset_bits is not None
+	return bool(placement.offset_bits % BITS_PER_BYTE) \
+		or scalar.bits not in WORD_WIDTHS
 
-	offset = placement.offset_bits // BITS_PER_BYTE
+
+def _bit_at(placement: Placement, index: str | None) -> str:
+	"""Where the value starts, in bits: the member's, or its element's."""
+	assert placement.scalar is not None
+	at = f"{placement.offset_bits}u"
+	return at if index is None else f"{at} + {index} * {placement.scalar.bits}u"
+
+
+def _byte_at(placement: Placement, index: str | None) -> str:
+	"""The same in bytes, for a word."""
+	assert placement.scalar is not None and placement.offset_bits is not None
+	stride = placement.scalar.bits // BITS_PER_BYTE
+	at     = f"{placement.offset_bits // BITS_PER_BYTE}u"
+	if index is None:
+		return at
+	return f"{at} + {index} * {stride}u" if stride > 1 else f"{at} + {index}"
+
+
+def _write(placement: Placement, prefix: str, value: str,
+		struct: ResolvedStruct | None = None,
+		index: str | None = None) -> list[str]:
+	"""The statements that put one scalar, or one element, into `data`."""
+	scalar = placement.scalar
+	assert scalar is not None
+	offset = _byte_at(placement, index)
 
 	# The other half of `_read`'s conversion, and it has to move with it:
 	# dropping only one would turn a pair that is self-consistent and wrong
 	# into a round trip that corrupts, which is worse in a different way.
 	if scalar.is_bcd:
 		value = f"situ_bcd_encode((uint64_t){value}, {scalar.digits}u)"
+	if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64) \
+			and not value.startswith("(uint64_t)"):
+		value = f"situ_f{scalar.bits}_to_bits({value})"
 
-	if placement.offset_bits % BITS_PER_BYTE or scalar.bits not in WORD_WIDTHS:
+	little = (_marker_is_little(struct, placement, prefix)
+	          if struct is not None else None)
+
+	if _by_bits(placement):
 		# The other half of the same conversion, and it has to move with it:
 		# an encode that packs in the order the decode does not unpack turns
 		# a self-consistent misreading into a round trip that corrupts.
-		order = bit_extractor(scalar, placement)
-		return [f"\tsitu_bits_set_{order}(data, {placement.offset_bits}u, "
-		        f"{scalar.bits}u, (uint64_t){value});"]
+		def store(order: str) -> str:
+			return (f"situ_bits_set_{order}(data, {_bit_at(placement, index)},"
+			        f" {scalar.bits}u, (uint64_t){value});")
+		if little is not None and not scalar.is_bit_packed:
+			return [f"\tif ({little}) {{", f"\t\t{store('lsb')}",
+			        "\t} else {", f"\t\t{store('msb')}", "\t}"]
+		return [f"\t{store(bit_extractor(scalar, placement))}"]
 
 	if scalar.bits == 8:
-		return [f"\tdata[{offset}u] = (uint8_t){value};"]
+		return [f"\tdata[{offset}] = (uint8_t){value};"]
 
 	# Cast to the writer's own unsigned parameter. A signed field is
 	# two's complement on the wire and the runtime takes the unsigned
@@ -312,19 +368,17 @@ def _write(placement: Placement, prefix: str, value: str,
 	# an encode that picks an order the decode did not would turn a
 	# self-consistent misreading into a round trip that corrupts, which is
 	# the hazard the two comments above already name for bit order.
-	little = (_marker_is_little(struct, placement, prefix)
-	          if struct is not None else None)
 	if little is not None:
 		return [f"\tif ({little}) {{",
-		        f"\t\tsitu_put_le{scalar.bits}(data + {offset}u, "
+		        f"\t\tsitu_put_le{scalar.bits}(data + {offset}, "
 		        f"(uint{width}_t){value});",
 		        "\t} else {",
-		        f"\t\tsitu_put_be{scalar.bits}(data + {offset}u, "
+		        f"\t\tsitu_put_be{scalar.bits}(data + {offset}, "
 		        f"(uint{width}_t){value});",
 		        "\t}"]
 
 	end = order_suffix(placement.endian)
-	return [f"\tsitu_put_{end}{scalar.bits}(data + {offset}u, "
+	return [f"\tsitu_put_{end}{scalar.bits}(data + {offset}, "
 	        f"(uint{width}_t){value});"]
 
 
@@ -347,7 +401,9 @@ def _fields(struct: ResolvedStruct, prefix: str,
 		if placement.scalar is None:
 			inner = resolved.structs.get(placement.type_name or "")
 			assert inner is not None
-			lines.append(f"\t{ident(prefix, inner.name)}_t {name};")
+			many = ("" if placement.array_count is None
+			        else f"[{placement.array_count}u]")
+			lines.append(f"\t{ident(prefix, inner.name)}_t {name}{many};")
 		elif placement.radix is not None:
 			# A text number is `array_count` *digits* holding one value, not
 			# an array of values. Declaring it an array made the decoder read
@@ -405,19 +461,25 @@ def _decode_digits(placement: Placement, name: str, prefix: str,
 	return lines
 
 
-def _element(placement: Placement, index: str) -> str:
-	"""One element of a scalar run, read out of `data`."""
-	scalar = placement.scalar
-	assert scalar is not None and placement.offset_bits is not None
-
-	stride = scalar.bits // BITS_PER_BYTE
-	base   = placement.offset_bits // BITS_PER_BYTE
-	at     = f"{base}u + {index} * {stride}u" if stride > 1 else f"{base}u + {index}"
-
-	if scalar.bits == 8:
-		return f"data[{at}]"
-	end = order_suffix(placement.endian)
-	return f"situ_get_{end}{scalar.bits}(data + {at})"
+def _each_struct(placement: Placement, inner: ResolvedStruct, prefix: str,
+		call: Callable[[str, str], str], offset: int) -> list[str]:
+	"""A nested struct through its own decode or encode, and every one of a
+	fixed run: the first of three was decoded, the other two were nowhere in
+	the owned struct, and the encode left their bytes as it found them
+	(26.1387). `call` takes where the bytes are and which element."""
+	one = [
+		"const situ_err_t err = " + call(
+			f"{offset}u" if placement.array_count is None
+			else f"{offset}u + i * {macro(prefix, inner.name, 'SIZE_FIXED')}",
+			"" if placement.array_count is None else "[i]") + ";",
+		"",
+		"if (err != SITU_OK) {",
+		"\treturn err;",
+		"}",
+	]
+	head = ("\t{" if placement.array_count is None else
+	        f"\tfor (uint32_t i = 0; i < {placement.array_count}u; ++i) {{")
+	return [head, *(f"\t\t{line}" if line else "" for line in one), "\t}"]
 
 
 def _decode_body(struct: ResolvedStruct, prefix: str,
@@ -434,17 +496,11 @@ def _decode_body(struct: ResolvedStruct, prefix: str,
 			inner  = resolved.structs.get(placement.type_name or "")
 			assert inner is not None and placement.offset_bits is not None
 			offset = placement.offset_bits // BITS_PER_BYTE
-			lines.append(f"\t{{")
-			lines.append(f"\t\tconst situ_err_t err = "
-			             f"{ident(prefix, inner.name, 'decode')}("
-			             f"data + {offset}u, "
-			             f"{macro(prefix, inner.name, 'SIZE_FIXED')}, "
-			             f"&out->{name});")
-			lines.append("")
-			lines.append("\t\tif (err != SITU_OK) {")
-			lines.append("\t\t\treturn err;")
-			lines.append("\t\t}")
-			lines.append("\t}")
+			lines.extend(_each_struct(
+				placement, inner, prefix,
+				lambda at, one: f"{ident(prefix, inner.name, 'decode')}("
+				f"data + {at}, {macro(prefix, inner.name, 'SIZE_FIXED')}, "
+				f"&out->{name}{one})", offset))
 			continue
 
 		if placement.radix is not None:
@@ -455,7 +511,8 @@ def _decode_body(struct: ResolvedStruct, prefix: str,
 			held = _ctype(placement, prefix, enums)
 			lines.append(f"\tfor (uint32_t i = 0; i < {placement.array_count}u;"
 			             f" ++i) {{")
-			lines.append(f"\t\tout->{name}[i] = ({held})({_element(placement, 'i')});")
+			lines.append(f"\t\tout->{name}[i] = ({held})"
+			             f"({_read(placement, prefix, struct, 'i')});")
 			lines.append("\t}")
 			continue
 
@@ -583,16 +640,11 @@ def _encode_body(struct: ResolvedStruct, prefix: str,
 		if placement.scalar is None:
 			inner = resolved.structs.get(placement.type_name or "")
 			assert inner is not None
-			lines.append("\t{")
-			lines.append(f"\t\tconst situ_err_t err = "
-			             f"{ident(prefix, inner.name, 'encode')}(&in->{name}, "
-			             f"data + {offset}u, "
-			             f"{macro(prefix, inner.name, 'SIZE_FIXED')});")
-			lines.append("")
-			lines.append("\t\tif (err != SITU_OK) {")
-			lines.append("\t\t\treturn err;")
-			lines.append("\t\t}")
-			lines.append("\t}")
+			lines.extend(_each_struct(
+				placement, inner, prefix,
+				lambda at, one: f"{ident(prefix, inner.name, 'encode')}("
+				f"&in->{name}{one}, data + {at}, "
+				f"{macro(prefix, inner.name, 'SIZE_FIXED')})", offset))
 			continue
 
 		if placement.radix is not None:
@@ -607,19 +659,10 @@ def _encode_body(struct: ResolvedStruct, prefix: str,
 			continue
 
 		if placement.array_count is not None:
-			scalar = placement.scalar
-			stride = scalar.bits // BITS_PER_BYTE
 			lines.append(f"\tfor (uint32_t i = 0; i < {placement.array_count}u;"
 			             f" ++i) {{")
-			if scalar.bits == 8:
-				step = f"{offset}u + i"
-				lines.append(f"\t\tdata[{step}] = (uint8_t)in->{name}[i];")
-			else:
-				end   = order_suffix(placement.endian)
-				step  = f"{offset}u + i * {stride}u"
-				width = storage_width(scalar.bits)
-				lines.append(f"\t\tsitu_put_{end}{scalar.bits}(data + {step}, "
-				             f"(uint{width}_t)in->{name}[i]);")
+			lines.extend("\t" + one for one in _write(
+				placement, prefix, f"in->{name}[i]", struct, "i"))
 			lines.append("\t}")
 			continue
 

@@ -10241,6 +10241,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1387 An owned value is the view's
+
+`build --owned` has loads of its own, which had been taught the marker
+(26.660) and packed decimal and not what the view learned since. A float was
+converted as a number, 1.5 to 1069547520, and an encode converted it back, so
+the round trip that is this mode's promise held while both ends were wrong.
+An `i24` had no sign, packed decimal in an array stayed nibbles, a `u24`
+array did not compile, and of `pair p[3]` the first was decoded and the
+other two were nowhere in the struct. One read and one write serve a member
+and an element alike now. A member placed by `at`, or behind a length of its
+own, is refused by name; both stopped the generator on an assertion, which
+is how the rest was found: every command over every shape of 26.1376.
+
 ### 26.1386 Default arms, versioned members and coded bytes are listed
 
 26.1373 asked the corpus what the four backends answer and no walker does.
