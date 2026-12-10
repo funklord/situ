@@ -10241,6 +10241,38 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1377 A counted run is framed by its element
+
+`traverse.frameable` asked a `while` run's element whether a prefix can
+frame it and not a counted run's, which all four emitters ask. So for
+`inner held[c]`, its element taking the rest of the frame in one arm, the
+frame layer wrote a reader calling a `required` the same build declines to
+define: it compiled in no language.
+
+### 26.1376 Every ending in every parent
+
+26.1374 was one shape, so every way a struct can end was put inside every
+thing that can hold one -- 23 endings, 11 parents, random frames of up to
+fourteen bytes, the four backends, the walkers and AddressSanitizer:
+
+- a counted run of structs that end in their frame: C, Rust and Python walk
+  one and C++ declined it, then named the span it had not written, so the
+  header did not compile. And no `validate` held the count to the frame:
+  two elements declared over one byte were accepted by all four. C alone
+  counted the same run to `[remaining]`. All walk it and check it now,
+  `traverse.steps_over` deciding in one place (26.907 as amended);
+- a struct placed by `at`: C++, Rust and Python measured it by `required`,
+  which refuses a run cut short, and C and the walkers by its extent, as a
+  nested member is. All take the extent, and `validate` judges the rest;
+- a last run of records the frame cuts: the four take the view for the
+  struct's length, so `validate` meets the cut record (26.907). Both
+  walkers narrowed to what the run reached and accepted it, though the
+  image has carried the flag for it since then, and so did Python's
+  one-pass check.
+
+The sweep is kept as a test over six of the endings and all of the parents
+but a fixed offset, in one schema.
+
 ### 26.1375 An argument is in no frame
 
 The Python walker read a variant's discriminant as zero where the frame

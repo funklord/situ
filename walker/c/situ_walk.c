@@ -2918,6 +2918,13 @@ static situ_walk_err struct_extent(const situ_walk_image *image,
 	}
 
 	*out = (total + 7u) / 8u;
+	/* A run to the frame's end stops at a record the frame cuts, and a
+	 * view as long as the run hid the record from `validate`: the backends
+	 * take the frame (26.907), and the walkers took the sum until
+	 * 26.1376. */
+	if (*out < len && (u32_at(entry + 12) & STRUCT_TO_THE_END) != 0u) {
+		*out = len;
+	}
 	return SITU_WALK_OK;
 }
 

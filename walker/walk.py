@@ -3549,4 +3549,9 @@ def _measured(view: View, depth: int) -> int:
 	# sub-view of it -- `ok=1 extent=0`. The guard against a zero extent
 	# belongs where it stops something: the run walk below, which would
 	# otherwise never advance.
-	return (total + BITS_PER_BYTE - 1) // BITS_PER_BYTE
+	length = (total + BITS_PER_BYTE - 1) // BITS_PER_BYTE
+	# A run to the frame's end stops at a record the frame cuts, and a view
+	# as long as the run hid the record from `validate`: the backends take
+	# the frame (26.907), and the walkers took the sum until 26.1376.
+	room = view.limit - view.at
+	return max(length, room) if view.shape.to_the_end else length

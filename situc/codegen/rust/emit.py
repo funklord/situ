@@ -106,7 +106,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	framing_gaps,
 	has_computable_extent,
 	before_the_rest, ends_in_the_frame,
-	has_element_extent,
+	has_element_extent, steps_over,
 	index_entry_bytes,
 	indexed_elements,
 	is_counted_run,
@@ -8992,9 +8992,8 @@ class Emitter:
 			placement = entry.placement
 			if placement.type_name != struct.name:
 				return False
-			# Placed by `at` and ending where its frame does: measured by
-			# its extent, having no `required` (26.1374).
-			if placement.located is not None and not self._frames(struct):
+			# Placed by `at`, and measured by its extent there (26.1376).
+			if placement.located is not None:
 				return True
 			if classify(holder, placement, self.structs) in (
 					Member.RECORD_RUN, Member.REPEAT_WHILE, Member.NESTED,
@@ -9645,7 +9644,7 @@ class Emitter:
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is None
 				or not is_counted_run(self.resolved.structs, placement)
-				or not has_element_extent(self.resolved.structs, element)):
+				or not steps_over(self.resolved.structs, placement, element)):
 			return []
 		# `is_counted_run` admits a `[remaining]` run -- mqtt's
 		# `subscription filters[remaining]` -- and this asks no further: the
@@ -9979,7 +9978,8 @@ class Emitter:
 				or (arguments(element) and not placement.arguments)
 				or not self._element_refuses(element)
 				or (not element.layout.is_fixed_size
-				    and self._no_element_extent(element))):
+				    and not steps_over(self.resolved.structs, placement,
+				                       element))):
 			return []
 		inner = _pascal(element.name)
 		step  = ["\t\t\tat += size;", "\t\t\tn  += 1;"]
@@ -10144,7 +10144,7 @@ class Emitter:
 				or member.delimiters
 				or member.repeat_while is not None
 				or element.layout.is_fixed_size
-				or not has_element_extent(self.resolved.structs, element)):
+				or not steps_over(self.resolved.structs, member, element)):
 			return None
 		step = ("extent_at(1)" if descends(self.resolved.structs, struct, element.name)
 		        else "extent()")
@@ -10395,7 +10395,7 @@ class Emitter:
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is not None
 				and is_counted_run(self.resolved.structs, placement)
-				and has_element_extent(self.resolved.structs, element)):
+				and steps_over(self.resolved.structs, placement, element)):
 			member = _ident(local_name(struct, placement) + "_fits")
 			lines += [
 				f"\t\t// {placement.path}: and every element the count",
@@ -10461,13 +10461,6 @@ class Emitter:
 			expr = expr[1:-1]
 		return expr
 
-	def _frames(self, struct: ResolvedStruct) -> bool:
-		"""Whether this struct has a `required` to be measured by.
-
-		One that ends where its frame does has an extent and no framing:
-		a located member asked for the missing one (26.1374)."""
-		return any("fn required(" in line for line in self._required(struct))
-
 	def _located(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""A member the data positions, reached from the message (9.8).
@@ -10490,23 +10483,17 @@ class Emitter:
 		if isinstance(placement.length_ast, ast.Remaining):
 			length = "msg.len().saturating_sub(at)"
 		# A STRUCT the data sizes is measured where the message places it,
-		# by its own `required` over the message from `at` on: the length
-		# above named `first_extent()`, a frame-relative helper never
-		# emitted for a located member (26.967).
+		# by its own extent over the message from `at` on: the length above
+		# named `first_extent()`, a frame-relative helper never emitted for
+		# a located member (26.967). Not by `required`, for C++'s reason
+		# (26.1376).
 		inner = self.resolved.structs.get(placement.type_name or "")
 		if inner is not None and not placement.is_fixed_size:
 			length = (None if not has_computable_extent(
 			              self.resolved.structs, inner) else
-			          f"match {_pascal(inner.name)}::required("
-			          "msg.get(at..).ok_or(Error::Bounds)?"
-			          f"{self._child_args(struct, placement)}) {{"
-			          " situ_rt::Framing::Complete(held) => held,"
-			          " _ => return Err(Error::Bounds) }")
-			# One ending where its frame does, the rest of the message.
-			if length is not None and not self._frames(inner):
-				length = (f"{_pascal(inner.name)} {{ bytes:"
-				          " msg.get(at..).ok_or(Error::Bounds)?"
-				          f"{self._child_fields(struct, placement)} }}.extent()")
+			          f"{_pascal(inner.name)} {{ bytes:"
+			          " msg.get(at..).ok_or(Error::Bounds)?"
+			          f"{self._child_fields(struct, placement)} }}.extent()")
 		if length is None:
 			return ["",
 			        f"\t// No accessor for {placement.path}: it is placed by",
@@ -11304,8 +11291,10 @@ class Emitter:
 		# The walk is the answer rather than a refusal: every accessor below
 		# reads `_count()`, and so does the offset of every member after the
 		# run, so declining it would take the rest of the struct with it.
+		# Of elements that end in their frame too, the first taking the rest:
+		# C counts those, and these three declined what it answered (26.1376).
 		walked = (count is None and not nested.layout.is_fixed_size
-		          and has_element_extent(self.resolved.structs, nested))
+		          and has_computable_extent(self.resolved.structs, nested))
 		if count is None and not walked:
 			return lines + [
 				"",

@@ -3898,6 +3898,23 @@ def is_behind_a_length(struct: ResolvedStruct, placement: Placement) -> bool:
 		or behind_a_length(struct, local_name(struct, placement)) is not None
 
 
+def steps_over(structs: dict[str, ResolvedStruct], placement: Placement,
+		element: ResolvedStruct) -> bool:
+	"""Whether a run of `element` can be walked one at a time.
+
+	By its own rule -- a condition, a terminator -- each element has to say
+	where it ends, and one that ends in its frame would hide the rule from
+	the walk (26.907). Where the count or the frame ends the run it may: the
+	first takes the rest, and a second the count declares does not fit. The
+	accessors of one backend said so while its `validate` asked the other
+	question, and accepted a message declaring two elements and holding
+	neither (26.1376).
+	"""
+	if placement.repeat_while is not None or placement.delimiters:
+		return has_element_extent(structs, element)
+	return has_computable_extent(structs, element)
+
+
 def is_counted_run(structs: dict[str, ResolvedStruct],
 		placement: Placement) -> bool:
 	"""`T x[n]` where `T` is a struct with no single size.
@@ -4363,7 +4380,11 @@ def frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 				and (not placement.delimiter_consumed
 				     or len(placement.delimiters) > 1):
 			return False
-		if not is_run(placement, structs):
+		# A COUNTED run too, as the emitters ask it: an element whose arm
+		# takes the rest left `held[c]` with no `required`, and the frame
+		# layer a reader calling it (26.1377).
+		if not is_run(placement, structs) \
+				and not is_counted_run(structs, placement):
 			continue
 		element = structs.get(placement.type_name or "")
 		if element is None:

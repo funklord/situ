@@ -108,7 +108,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	framing_gaps,
 	has_computable_extent,
 	before_the_rest, ends_in_the_frame,
-	has_element_extent,
+	has_element_extent, steps_over,
 	index_entry_bytes,
 	indexed_elements,
 	invalidating_members,
@@ -5870,13 +5870,6 @@ class Emitter:
 			return "float"
 		return "int"
 
-	def _frames(self, struct: ResolvedStruct) -> bool:
-		"""Whether this struct has a `required` to be measured by.
-
-		One that ends where its frame does has an extent and no framing:
-		a located member asked for the missing one (26.1374)."""
-		return any("def required(" in line for line in self._required(struct))
-
 	def _located(self, struct: ResolvedStruct, placement: Placement) -> list[str]:
 		"""A member the data positions, reached from the message (9.8).
 
@@ -5892,9 +5885,10 @@ class Emitter:
 				and placement.size_bits % BITS_PER_BYTE == 0:
 			length = str(placement.size_bits // BITS_PER_BYTE)
 		# A STRUCT the data sizes is measured where the message places it,
-		# by its own `required` over the message from `at` on: the length
-		# above named `first_extent`, a frame-relative helper never emitted
-		# for a located member (26.967).
+		# by its own extent over the message from `at` on: the length above
+		# named `first_extent`, a frame-relative helper never emitted for a
+		# located member (26.967). Not by `required`, for C++'s reason
+		# (26.1376).
 		# A run to the end reaches the end of the MESSAGE from `at`, as C's
 		# does: this measured the frame past the member's frame offset,
 		# which a member placed elsewhere does not have, and read that
@@ -5907,8 +5901,7 @@ class Emitter:
 		if inner is not None and not placement.is_fixed_size:
 			if not has_computable_extent(self.resolved.structs, inner):
 				length = None
-			elif not self._frames(inner):
-				# One ending where its frame does, the rest of the message.
+			else:
 				make, args = self._child(struct, placement)
 				length  = "_measured"
 				measure = [
@@ -5917,18 +5910,6 @@ class Emitter:
 					f'`{placement.located}` points outside the message")',
 					f"\t\t_measured = {make}(self._msg, at,"
 					f" len(self._msg.buffer) - at{args})._extent",
-				]
-			else:
-				length  = "_measured"
-				measure = [
-					"\t\ttry:",
-					f"\t\t\t_measured = {py_name(inner.name)}.required("
-					"self._msg.buffer[at:]"
-					f"{self._child(struct, placement)[1]})",
-					"\t\texcept TruncatedError:",
-					f'\t\t\traise BoundsError("{placement.path}: '
-					f'`{placement.located}` points outside the message")'
-					" from None",
 				]
 		if length is None:
 			return ["",
@@ -6352,9 +6333,11 @@ class Emitter:
 		# was never emitted at all -- an `AttributeError` at the first access
 		# rather than a wrong number, which is the good failure and still a
 		# schema this backend could not read.
+		# Of elements that end in their frame too, the first taking the rest:
+		# C counts those, and these three declined what it answered (26.1376).
 		walked = (placement.sized_by == "remaining"
 		          and not nested.layout.is_fixed_size
-		          and has_element_extent(self.resolved.structs, nested))
+		          and has_computable_extent(self.resolved.structs, nested))
 		if walked:
 			# From depth zero element by element, as the `_walk`s above and
 			# as the other three count them (26.904).
@@ -8748,9 +8731,8 @@ class Emitter:
 			placement = entry.placement
 			if placement.type_name != struct.name:
 				return False
-			# Placed by `at` and ending where its frame does: measured by
-			# its extent, having no `required` (26.1374).
-			if placement.located is not None and not self._frames(struct):
+			# Placed by `at`, and measured by its extent there (26.1376).
+			if placement.located is not None:
 				return True
 			if classify(holder, placement, self.structs) in (
 					Member.RECORD_RUN, Member.REPEAT_WHILE, Member.NESTED,
@@ -9361,7 +9343,7 @@ class Emitter:
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is None
 				or not is_counted_run(self.resolved.structs, placement)
-				or not has_element_extent(self.resolved.structs, element)):
+				or not steps_over(self.resolved.structs, placement, element)):
 			return []
 		# `is_counted_run` admits a `[remaining]` run -- mqtt's
 		# `subscription filters[remaining]` -- and this asks no further: the
@@ -9676,7 +9658,8 @@ class Emitter:
 				or (arguments(element) and not placement.arguments)
 				or not self._element_refuses(element)
 				or (not element.layout.is_fixed_size
-				    and self._no_element_extent(element))):
+				    and not steps_over(self.resolved.structs, placement,
+				                       element))):
 			return []
 		inner = py_name(element.name)
 		local = py_name(local_name(struct, placement)).replace(".", "_")
@@ -9837,7 +9820,7 @@ class Emitter:
 				or member.delimiters
 				or member.repeat_while is not None
 				or element.layout.is_fixed_size
-				or not has_element_extent(self.resolved.structs, element)):
+				or not steps_over(self.resolved.structs, member, element)):
 			return None
 		step = ("_extent_at(1)" if descends(self.resolved.structs, struct, element.name)
 		        else "_extent")
@@ -10088,7 +10071,7 @@ class Emitter:
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is not None
 				and is_counted_run(self.resolved.structs, placement)
-				and has_element_extent(self.resolved.structs, element)):
+				and steps_over(self.resolved.structs, placement, element)):
 			member = local_name(struct, placement)
 			lines += [
 				f"\t\t# {placement.path}: and every element the count",

@@ -110,7 +110,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	framing_gaps,
 	has_computable_extent,
 	before_the_rest, ends_in_the_frame,
-	has_element_extent,
+	has_element_extent, steps_over,
 	index_entry_bytes,
 	indexed_elements,
 	invalidating_members,
@@ -11297,7 +11297,7 @@ class Emitter:
 		"""
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is None or not self._is_counted_run(placement)
-				or not has_element_extent(self.resolved.structs, element)
+				or not steps_over(self.resolved.structs, placement, element)
 				or self._element_extent_call(element) is None):
 			return []
 		# `_is_counted_run` admits a `[remaining]` run, and this asks no
@@ -11801,7 +11801,7 @@ class Emitter:
 		# (26.471).
 		element = self.resolved.structs.get(placement.type_name or "")
 		if (element is not None and self._is_counted_run(placement)
-				and not has_element_extent(self.resolved.structs, element)):
+				and not steps_over(self.resolved.structs, placement, element)):
 			return run_fits + [
 				f"\t/* {placement.path}: no extent this backend can compute,",
 				f"\t * one `{placement.type_name}` being as long as the view it",
@@ -17871,7 +17871,7 @@ class Emitter:
 			element = self.resolved.structs[placement.type_name]
 			walked  = element.layout.is_fixed_size or (
 				self._struct_extent(element)
-				and has_element_extent(self.resolved.structs, element))
+				and steps_over(self.resolved.structs, placement, element))
 			return [*([
 				f"\t/* `{placement.name}` ends by its own rule, and a frame that",
 				"\t * stops first cut it short. */",
