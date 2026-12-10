@@ -10240,6 +10240,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1408 A signature is judged by its arithmetic
+
+Between 1.0 and this, `situc wire --check` called CoAP's contract BREAKING --
+"a deployed peer misreads these bytes" -- and HTTP/2's changed, over
+parentheses: 26.1368 and 26.1370 group an expression for four host compilers,
+and the signature printed that text where `sized-by=` had long kept the
+schema's own. It prints the plain form for an argument and a tag's decoding as
+well, as 1.0 did, so both files are 1.0's again. And the comparison writes
+every expression one way on both sides first, so a consumer whose committed
+file has either form is told it is current. A grouping that changes the value
+is BREAKING as before.
+
 ### 26.1407 What regenerating changes is written down
 
 `CHANGELOG.md` says it, by what a reader of the generated code would notice: a

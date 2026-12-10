@@ -726,6 +726,11 @@ def cmd_wire(args: argparse.Namespace) -> int:
 		print(f"situc: {committed} is current", file=sys.stderr)
 		return 0
 
+	if wire.plain(before) == wire.plain(current):
+		# One contract, its arithmetic grouped as another situc wrote it.
+		print(f"situc: {committed} is current", file=sys.stderr)
+		return 0
+
 	verdict = wire.compare(before, current)
 	sys.stdout.write(wire.render_verdict(verdict))
 

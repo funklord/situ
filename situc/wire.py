@@ -430,7 +430,7 @@ def _member(placement: Placement, env: Env) -> str:
 	# child's extent and rules follow it, so `note(mode = 3)` becoming
 	# `note(mode = 4)` changes what a peer must send even though no row of
 	# the child moves.
-	facts = [*(f"args {name}={source.replace(' ', '')}"
+	facts = [*(f"args {name}={_squash(_plain(source))}"
 	           for name, source in placement.arguments),
 	         *_register_facts(placement),
 	         *_constraints(placement, env)]
@@ -644,6 +644,49 @@ def _squash(source: str) -> str:
 	loses is the spacing, which no peer can observe.
 	"""
 	return "".join(source.split())
+
+
+def _plain(source: str) -> str:
+	"""An expression with the parentheses it needs and no more.
+
+	A placement carries its arithmetic as four host compilers have to read it,
+	every operator grouped (26.1368, 26.1370), and grouped or not it is one
+	promise to a peer. What does not parse is its own plain form.
+	"""
+	from situc.diagnostics import Source
+	from situc.parser import Parser
+	from situc.lexer import TokenKind
+
+	try:
+		parser = Parser(Source("<signature>", source))
+		tree   = parser.parse_expr()
+		whole  = parser.current.kind is TokenKind.EOF
+	except SituError:
+		return source
+	return expr_to_source(tree) if whole else source
+
+
+#: Where a signature's line states an expression: to the line's end in a tlv
+#: grammar, and as one token in a fact.
+_STATED = re.compile(r"(?<= tlv )((?:decode|running) \S+: |size \S+: computed )(.+)$"
+                     r"|(?<= )(args \w+=|sized-by=|at=|while=)(\S+)")
+
+
+def plain(signature: str) -> str:
+	"""A signature with every expression in it written one way.
+
+	Two versions of situc may group the same arithmetic differently, and the
+	comparison is of text: `(tag >> 4) / 15 + (tag & 0x0F) / 15` gaining two
+	pairs of parentheses was BREAKING, "a deployed peer misreads these bytes"
+	(26.1408).
+	"""
+	def one(found: re.Match[str]) -> str:
+		if found.group(1) is not None:
+			return found.group(1) + _plain(found.group(2))
+		return found.group(3) + _squash(_plain(found.group(4)))
+
+	return "\n".join(line if line.startswith("#") else _STATED.sub(one, line)
+	                 for line in signature.split("\n"))
 
 
 #: Attributes a peer can observe in the bytes. `[secret]` and the register
@@ -974,7 +1017,7 @@ def _tlv(placement: Placement, struct: ResolvedStruct) -> list[str]:
 		# and a known tag are each found by name, wire type or tag, so the
 		# order they were written in is not a fact about any message.
 		for part in sorted(grammar.tag_decode, key=lambda p: p.name):
-			lines.append(f"  {name} tlv decode {part.name}: {part.source}")
+			lines.append(f"  {name} tlv decode {part.name}: {_plain(part.source)}")
 		# A carried value, with its arithmetic: `previous + delta` and
 		# `previous + delta + 1` number every item differently, and the
 		# name alone is the same either way.
@@ -1235,6 +1278,7 @@ def compare(before: str, after: str) -> Verdict:
 	"""Classify what changed between two committed signatures, with each
 	side's enum arms in reach of the constraint comparison (26.1095)."""
 	global _ARMS, _ENUM_LINES, _STRUCT_LINES
+	before, after = plain(before), plain(after)
 	if _format_version(before) < 4 <= _format_version(after):
 		before = _qualified_from_v3(before, after)
 	after = _without_register_facts(before, after)
