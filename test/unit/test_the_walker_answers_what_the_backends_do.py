@@ -14,6 +14,7 @@ backends and by no walker, most of them payloads:
 """
 from __future__ import annotations
 
+import random
 import re
 import sys
 from pathlib import Path
@@ -171,3 +172,48 @@ def test_an_argument_is_readable_in_an_empty_frame(tmp_path: Path) -> None:
 		for name, argv in command.items():
 			assert want in fourway.answers(argv, raw, tmp_path), (name, text)
 		assert want in report.listing(image, raw), ("walker", text)
+
+
+EDGES = ROOT / "test" / "schema" / "edges.situ"
+
+#: What the edge schema's four backends answer and the walker does not, each
+#: for a reason its record gives. A member missing here that the walker stops
+#: answering is compared by nobody from then on.
+UNLISTED = {
+	# An arm of reserved bytes, which no list asks for.
+	("arm_holder", "body_reserved0"),
+	# A field behind a table of lengths, whose sum the image has no form for.
+	("length_table", "after_chunks"),
+	# A five-byte span of bits, counted in bytes here and not there.
+	("mmc_command", "crc.covered"),
+	# The image cannot say what `validate` asks of it, and says so.
+	("stuffed_opaque_tail", "validate"),
+	# The identity probe's own spelling (26.1373).
+	("tagged_options", "options:number"),
+	# Inside a region whose gate the schema waived.
+	("unverified", "body_seq"),
+}
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="a backend is missing")
+def test_the_edge_schema_hides_no_more_than_it_says(tmp_path: Path) -> None:
+	"""A default arm, a `[since]` member and the bytes of a `coded` region
+	were answered by four backends and listed by no walker: seventeen of
+	the members this schema exists to have compared (26.1386)."""
+	command  = fourway.build(tmp_path, EDGES)["c"]
+	parsed   = load_schema(EDGES)
+	resolved = resolve(parsed, solve(parsed))
+	image    = load(packer.pack(parsed, resolved, metadata=True)[0])
+	handed   = {one: [value for _, value in argued(struct)]
+	            for one, struct in resolved.structs.items() if argued(struct)}
+	rng = random.Random(20261210)
+	compiled: set[tuple[str, str]] = set()
+	walked:   set[tuple[str, str]] = set()
+	for length in (16, 24, 64, 200, 400) * 4:
+		raw = bytes(rng.randrange(256) for _ in range(length))
+		compiled |= _answered(fourway.answers(command, raw, tmp_path))
+		walked   |= {(f"argued {where}" if where in handed else where, member)
+		             for where, member in _answered(
+			             report.listing(image, raw, argued=handed))}
+	assert len(compiled) > 700, len(compiled)
+	assert compiled - walked <= UNLISTED, sorted(compiled - walked - UNLISTED)

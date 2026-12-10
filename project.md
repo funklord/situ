@@ -10241,6 +10241,14 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1386 Default arms, versioned members and coded bytes are listed
+
+26.1373 asked the corpus what the four backends answer and no walker does.
+Asked of `edges.situ`, the schema that exists to be compared, the answer
+was 23: every default arm, every `[since]` scalar and the bytes of every
+`coded` region. The walker lists them now, and they agree. Six are left,
+each named with its reason in the test that counts them.
+
 ### 26.1385 A placed member is the message's
 
 `at` counts from the message's start and the member's bytes run to its end

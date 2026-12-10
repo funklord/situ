@@ -791,8 +791,11 @@ def _arm_runs(image: Image,
 	return found
 
 
-def _arm_values(image: Image, struct_index: int) -> list[tuple[int, int, int]]:
-	"""A variant's scalar arms, as (arm placement, discriminant, case).
+def _arm_values(image: Image, struct_index: int) \
+		-> list[tuple[int, int, int | None, frozenset[int]]]:
+	"""A variant's scalar arms, as (arm placement, discriminant, case, every
+	case). The default arm's own case is None: it is selected by what no
+	other names, and was listed by nobody until 26.1386.
 
 	The question a probe asks about an arm is reachability: is *this* arm the
 	one the discriminant selects, for a discriminant the message chose. So
@@ -807,9 +810,10 @@ def _arm_values(image: Image, struct_index: int) -> list[tuple[int, int, int]]:
 		selects, arms = image.arms[index]
 		if selects in (NONE, REMAINING):
 			continue
+		named = frozenset(case for case, _arm, flags in arms if not flags)
 		for case, chosen, flags in arms:
-			if flags or chosen == NONE:
-				continue		# the default arm, or `default: error`
+			if flags & 2 or chosen == NONE:
+				continue		# `default: error`, or an arm of nothing
 			arm = image.placements[chosen]
 			if arm.element_bits == NONE or arm.element_bits > 64:
 				continue
@@ -825,8 +829,39 @@ def _arm_values(image: Image, struct_index: int) -> list[tuple[int, int, int]]:
 				continue
 			if chosen in image.delimiters or arm.is_tag:
 				continue
-			found.append((chosen, selects, case))
+			found.append((chosen, selects, None if flags & 1 else case,
+			              named))
 	return found
+
+
+def _versioned(image: Image, struct_index: int) -> list[int]:
+	"""The `[since]` scalars, each answered `ok= value=` as an arm is: one an
+	older message has not got is absent rather than zero (19.4). `_scalars`
+	leaves them out for that and nothing else listed one (26.1386)."""
+	found = []
+	for index in image.members(image.structs[struct_index]):
+		held = image.placements[index]
+		if held.kind == FIELD and held.since and held.fixed \
+				and held.offset_known and held.type_struct == NONE \
+				and held.array_count == NONE and held.size_code == NONE \
+				and held.repeat_code == NONE and not held.radix \
+				and held.element_bits != NONE and held.element_bits <= 64 \
+				and index not in image.delimiters \
+				and index not in image.varints and not held.is_tag \
+				and not _behind_gate(image, index):
+			found.append(index)
+	return found
+
+
+def _coded_regions(image: Image, struct_index: int) -> list[int]:
+	"""The `coded` regions, whose bytes as they stand are what every backend
+	hands out: what the codec made, and no gate in front of it."""
+	return [index for index in image.members(image.structs[struct_index])
+	        if image.placements[index].kind == REGION
+	        and index not in image.delimiters and index not in image.arms
+	        and index not in image.tlvs and index not in image.indexes
+	        # A `sealed` one has a row of its own, for its gate.
+	        and index not in image.region_flags]
 
 
 def listing(image: Image, buffer: bytes, args: Sequence[int] = (),
@@ -3088,13 +3123,34 @@ def _members(image: Image, view: View, struct_index: int,
 			lines.append(f"{inside_name} len={len(raw)}"
 			             f" last={raw[-1] if raw else -1}")
 
-	for arm, selects, case in _arm_values(image, struct_index):
+	for index in _versioned(image, struct_index):
+		local = _local(image, index)
+		try:
+			value = 0 if _arm_predates(view, index) \
+				else read_scalar(view, index)
+			lines.append(f"{local} ok={0 if _arm_predates(view, index) else 1}"
+			             f" value={value & 0xFFFFFFFFFFFFFFFF}")
+		except Refused:
+			lines.append(f"{local} ok=0 value=0")
+
+	for index in _coded_regions(image, struct_index):
+		try:
+			start = view.at + offset_bits(view, index) // BITS_PER_BYTE
+			width = size_bits(view, index) // BITS_PER_BYTE
+		except Refused:
+			continue			# nobody can say where it ends
+		raw = bytes(view.buffer[start:min(start + width, view.limit)])
+		lines.append(f"{_local(image, index)} len={len(raw)}"
+		             f" first={raw[0] if raw else -1}")
+
+	for arm, selects, case, named in _arm_values(image, struct_index):
 		local = _local(image, arm)
 		try:
 			# And the message's version reaches it: an arm `[since]` gates
 			# is absent from an older message, as every backend's accessor
 			# answers VERSION for it (26.424, 26.947).
-			chosen = read_scalar(view, selects) == case \
+			held   = read_scalar(view, selects)
+			chosen = (held not in named if case is None else held == case) \
 				and not _arm_predates(view, arm)
 			value  = read_scalar(view, arm) if chosen else 0
 		except Refused:
