@@ -50,7 +50,8 @@ from situc.traverse import (Obligation, covered_run, data_sized,
 	declared_value_bounds,
 	enclosing_arm, selected_arm, has_computable_extent, indexed_elements,
 	inside_an_unresolved_arm, invalidating_members,
-	is_varint_run, local_name, measured_from_a_moving_base, obligations,
+	gated_by_its_own_type, is_varint_run, local_name,
+	measured_from_a_moving_base, obligations,
 	recursion_is_not_in_the_minimum, selected_by_a_peek,
 	own_members, reserved_constraint)
 
@@ -1260,7 +1261,8 @@ def _field_checks(suite: Suite, resolved: ResolvedSchema, struct: ResolvedStruct
 
 	if placement.kind in ("element", "reserved"):
 		return
-	if "." in local and placement.sealed_by is None:
+	if "." in local and (placement.sealed_by is None
+	                     or gated_by_its_own_type(placement)):
 		return		# emitted under the nested struct's own section
 
 	if placement.varint is not None:
@@ -2943,7 +2945,8 @@ def _gate_checks(suite: Suite, struct: ResolvedStruct, prefix: str,
 	"""The stage gate of 14.3, on the half that can be tested at run time."""
 	for entry in struct.entries:
 		placement = entry.placement
-		if placement.kind != "sealed" or placement.unverified_ok:
+		if placement.kind != "sealed" or placement.unverified_ok \
+				or gated_by_its_own_type(placement):
 			continue
 
 		local = c_name(placement.path[len(struct.name) + 1:])

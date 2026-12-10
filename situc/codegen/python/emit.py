@@ -12510,10 +12510,8 @@ class Emitter:
 		regions = [entry.placement for entry in struct.entries
 		           if entry.placement.kind == "sealed"
 		           and not entry.placement.unverified_ok
-		           # Not an element's of a run: the element type has its
-		           # own, and one here opened element zero under the run's
-		           # name (26.1384).
-		           and "[]" not in entry.placement.path]
+		           # The element type's of a run, or the nested struct's.
+		           and not traverse.gated_by_its_own_type(entry.placement)]
 		lines: list[str] = []
 		for region in regions:
 			lines.extend(self._gate(struct, region))

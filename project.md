@@ -10241,6 +10241,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1392 A sealed region is opened from the struct that declares it
+
+`struct outer { u8 c; u8 pre[c]; inner held; }`, where `inner` seals part of
+itself: the interior's offsets are measured from `held`, and the message
+decides where that is. The parent offered a gate of its own, whose getters
+and `_range` used those offsets from the parent's start, so a caller who had
+verified the tag was handed other bytes as the plaintext and told to open
+others. All four backends did it and agreed; C did it for an interior whose
+gate is waived too.
+
+The parent has no such gate now, as it has none for an element of a run
+(26.1384): `held`'s own view opens it, and that was right. Where everything
+before the nested struct is fixed the parent's gate stays, its offsets being
+the parent's. A waived interior keeps the parent's setters, which add
+where `held` begins. No schema in the corpus has the shape.
+
 ### 26.1391 Three more builders write a run its argument measures
 
 `struct a_data { parameter u16 size; u8 data[size]; }`, DNS's record data,

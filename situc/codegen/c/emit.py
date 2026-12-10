@@ -2091,6 +2091,9 @@ class Emitter:
 			placement = entry.placement
 			scalar    = placement.scalar
 			assert scalar is not None
+			if traverse.gated_by_its_own_type(placement) \
+					and not placement.unverified_ok:
+				continue		# the gate it would take is not declared
 
 			local = c_name(self._local(struct, placement))
 			ctype = self._field_ctype(placement)
@@ -2785,6 +2788,13 @@ class Emitter:
 		# says what it does (invariants 25 and 74).
 		if "[]" in placement.path:
 			return []
+		if traverse.gated_by_its_own_type(placement):
+			if placement.kind != "sealed":
+				return []
+			return ["", f"/* No gate here for `{placement.path}`: it is measured"
+			        " from the struct",
+			        " * that declares it, whose own view has one"
+			        " (26.1392). */"]
 
 		nested = "." in placement.path[len(struct.name) + 1 :]
 		if nested and placement.sealed_by is None:

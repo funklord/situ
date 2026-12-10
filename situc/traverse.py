@@ -5521,6 +5521,21 @@ def measured_from_a_moving_base(placement: Placement) -> bool:
 	return placement.frame_relative and placement.frame_base_dynamic
 
 
+def gated_by_its_own_type(placement: Placement) -> bool:
+	"""Whether a sealed region, or a member inside one, is the gate of the
+	struct that declares it and of no struct holding that one.
+
+	An element's of a run, whose gate here opened element zero under the
+	run's name (26.1384). And one of a nested struct behind variable bytes,
+	whose offset is measured from that struct: the parent's gate read it
+	from the parent's own start, so a caller who had verified the tag was
+	handed other bytes as the plaintext, and `_range` other bytes to open,
+	in all four backends (26.1392). The nested struct's view has the gate.
+	"""
+	return placement.sealed_by is not None and (
+		"[]" in placement.path or measured_from_a_moving_base(placement))
+
+
 def inside_an_unresolved_arm(struct: ResolvedStruct,
 		placement: Placement) -> bool:
 	"""Whether this member is inside a variant whose arm cannot be named.
