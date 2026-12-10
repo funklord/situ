@@ -76,6 +76,8 @@ of every file: regenerate when you take one.
   argument measures, and numbers in digits with no width stated. (26.1389,
   26.1391, 26.1402)
 - `import-ksy`, a Kaitai Struct description as a schema. (26.1320)
+- The runtimes for C++, Rust and Python are installed with `situc`, under
+  `$(situc --print-std-dir)/runtime`, and `situ.hpp` beside `situ.h`. (26.1411)
 
 Besides these, schemas whose generated code did not compile in one language or
 another now do, the generated checks ask more in C++, Rust and Python, and

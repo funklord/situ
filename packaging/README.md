@@ -5,7 +5,7 @@
 | package | arch | what is in it |
 |---|---|---|
 | `situc` | `all` | the compiler: `/usr/bin/situc`, the Python package under `/usr/lib/situc`, and the standard schemas under `/usr/share/situc/std` |
-| `libsitu-dev` | the build's | the C runtime: `/usr/include/situ.h` and `/usr/lib/libsitu.a` |
+| `libsitu-dev` | the build's | the C and C++ runtime: `/usr/include/situ.h`, `/usr/include/situ.hpp` and `/usr/lib/libsitu.a` |
 
 **Two packages rather than one, because they do not have the same
 architecture.** `situc` is Python and runs anywhere; `libsitu.a` is compiled

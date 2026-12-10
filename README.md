@@ -263,6 +263,29 @@ by policy, so the toolchain vendors into an embedded build environment as a
 directory copy. `bin/situc` works in place or symlinked onto `PATH`;
 `python3 -m situc` does the same thing.
 
+### Compiling what it generated
+
+Generated code needs its language's runtime, one thin file each. They are
+installed with `situc`, and `situc --print-std-dir` names the directory they
+are under, in a checkout and installed alike:
+
+```sh
+R=$(situc --print-std-dir)/runtime
+
+cc  -std=c11   -I$R/c            -c udp.c $R/c/situ.c   # or -lsitu
+c++ -std=c++17 -I$R/c -I$R/cpp   -c main.cpp            # udp.hpp, header only
+cp  $R/rust/situ_rt.rs src/                             # `mod situ_rt; mod udp;`
+PYTHONPATH=$R/python python3 main.py                    # or build --single-file
+```
+
+Take the runtime from the `situc` that generated the code. With `libsitu-dev`
+installed, `situ.h`, `situ.hpp` and `-lsitu` are where a compiler looks by
+itself.
+
+`make deb` builds both packages. A build that is installed somewhere has a
+number of its own, `1.02-001` after the release `1.02`, in `situc --version`
+and the package alike, so a build system can ask for at least one of them.
+
 ## What it generates
 
 Every command that takes a single schema takes `--define name=value`, which

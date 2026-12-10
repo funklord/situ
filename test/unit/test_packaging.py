@@ -176,6 +176,9 @@ def test_every_installed_path_belongs_to_exactly_one_package() -> None:
 		"/share/situc/std", "/bin/situc",
 		"/share/situc/example", "/share/situc/example/designed.txt",
 		"/include/situ.h", "/lib/libsitu.a",
+		# C++'s beside it, and every language's where `--print-std-dir`
+		# says (26.1411), the last segment being the loop's.
+		"/include/situ.hpp", "/share/situc/runtime",
 		# The embedded walker (26.1227): a header and library beside the
 		# runtime's, in libsitu-dev, and its sources under share/situc for
 		# a tree that vendors, which situc's `usr/share/situc` claims.

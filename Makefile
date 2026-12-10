@@ -589,6 +589,14 @@ install: runtime walk-lib
 	install -Dm755 bin/situ-edit '$(DESTDIR)$(PREFIX)/bin/situ-edit'
 	install -Dm755 bin/situ-edit-tui '$(DESTDIR)$(PREFIX)/bin/situ-edit-tui'
 	install -Dm644 runtime/c/situ.h '$(DESTDIR)$(PREFIX)/include/situ.h'
+	install -Dm644 runtime/cpp/situ.hpp '$(DESTDIR)$(PREFIX)/include/situ.hpp'
+	@# And every language's, laid out as here: generated Rust and Python have
+	@# no include path to find theirs on, and a consumer that vendors one
+	@# copies it from the situc it generated with (26.1411).
+	for f in c/situ.h c/situ.c cpp/situ.hpp python/situ_runtime.py rust/situ_rt.rs; do \
+		install -Dm644 "runtime/$$f" \
+			"$(DESTDIR)$(PREFIX)/share/situc/runtime/$$f" || exit 1; \
+	done
 	install -Dm644 '$(RUNTIME_LIB)' '$(DESTDIR)$(PREFIX)/lib/libsitu.a'
 	install -Dm644 walker/c/situ_walk.h '$(DESTDIR)$(PREFIX)/include/situ_walk.h'
 	install -Dm644 '$(WALK_LIB)' '$(DESTDIR)$(PREFIX)/lib/libsitu-walk.a'
@@ -625,7 +633,7 @@ uninstall:
 	@# The names before the reverse-DNS id (2026-11-24).
 	rm -f '$(DESTDIR)$(PREFIX)/share/applications/situ-edit-gui.desktop'
 	rm -f '$(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/situ-edit-gui.svg'
-	rm -f '$(DESTDIR)$(PREFIX)/include/situ.h'
+	rm -f '$(DESTDIR)$(PREFIX)/include/situ.h' '$(DESTDIR)$(PREFIX)/include/situ.hpp'
 	rm -f '$(DESTDIR)$(PREFIX)/lib/libsitu.a'
 	rm -f '$(DESTDIR)$(PREFIX)/include/situ_walk.h'
 	rm -f '$(DESTDIR)$(PREFIX)/lib/libsitu-walk.a'

@@ -10254,6 +10254,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1411 An installed situc serves all four languages
+
+The packages had C's runtime and no other: the C++ and Rust an installed
+`situc` wrote compiled only beside a checkout, and Python's runtime was in a
+directory of `situc`'s own. Found on the way to installing it here, by asking
+what a project depending on the package would include; every test had the tree.
+
+`situ.hpp` is beside `situ.h` in `libsitu-dev`, and `share/situc/runtime` has
+each language's, laid out as here, so `$(situc --print-std-dir)/runtime` is
+them in a checkout and installed alike. A project that keeps a copy takes it
+from the `situc` it generates with, which is what keeps the two in step
+(fuzznet vendors `situ.h`). No flag was added: the directory mirrors the tree
+already, for schemas. UDP is compiled and read in each from an install
+alone.
+
 ### 26.1410 A schema's cost grows with it
 
 From 26.1405's shape, a list made again for every item of it, with the corpus

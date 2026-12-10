@@ -68,6 +68,16 @@ install(DIRECTORY editor DESTINATION lib FILES_MATCHING PATTERN "*.py")
 install(FILES VERSION DESTINATION lib/situc)
 install(DIRECTORY std/ DESTINATION share/situc/std FILES_MATCHING PATTERN "*.situ")
 
+# Each language's runtime, C++'s on the include path beside C's and all of
+# them where `situc --print-std-dir` says, laid out as they are here.
+install(FILES runtime/cpp/situ.hpp DESTINATION include)
+install(FILES runtime/c/situ.h runtime/c/situ.c
+	DESTINATION share/situc/runtime/c)
+install(FILES runtime/cpp/situ.hpp DESTINATION share/situc/runtime/cpp)
+install(FILES runtime/python/situ_runtime.py
+	DESTINATION share/situc/runtime/python)
+install(FILES runtime/rust/situ_rt.rs DESTINATION share/situc/runtime/rust)
+
 # The examples ship too, laid out as they are in the tree so that
 # `import std "example/ipv4/ipv4.situ"` names one file whether situ is
 # installed or run in place. The schema and the two committed contracts beside
