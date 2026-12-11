@@ -43,7 +43,7 @@ from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
 from situc import tlv_write
 from situc.diagnostics import Diagnostic, SituError
-from situc.expr import Env
+from situc.expr import Env, let_field_intervals
 from situc.layout import (
 	BITS_PER_BYTE, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 	expansion_is_closed_form,
@@ -1246,9 +1246,13 @@ class Emitter:
 			negate = lambda inner: f"(uint64_t)(0u - {inner})",
 			invert = lambda inner: f"(uint64_t)~{inner}",
 			compare = compare,
+			compare_signed = lambda op, left, right:
+				f"(uint64_t)((int64_t){left} {op} (int64_t){right})",
 			token = token)
 		consts = dict(self.resolved.layout.env.consts)
-		bodies = [(let, let_source(let.expr, spell, consts, held_tokens))
+		orderable = let_field_intervals(decl.members)
+		bodies = [(let, let_source(let.expr, spell, consts, held_tokens,
+		                           orderable))
 		          for let in read_lets(self.resolved.structs, struct, decl)]
 		lines: list[str] = []
 		for name in texts:

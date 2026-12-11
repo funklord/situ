@@ -39,7 +39,7 @@ from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
 from situc import tlv_write
 from situc.diagnostics import Diagnostic, error
-from situc.expr import evaluate
+from situc.expr import evaluate, let_field_intervals
 from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
@@ -2411,7 +2411,10 @@ class Emitter:
 			negate = lambda inner: f"{inner}.wrapping_neg()",
 			invert = lambda inner: f"(!{inner})",
 			compare = lambda op, left, right: f"(({left} {op} {right}) as u64)",
+			compare_signed = lambda op, left, right:
+				f"(((({left}) as i64) {op} (({right}) as i64)) as u64)",
 			token = token)
+		orderable = let_field_intervals(decl.members)
 		consts = dict(self.resolved.layout.env.consts)
 		lines: list[str] = []
 		for let in read_lets(self.resolved.structs, struct, decl):
@@ -2423,7 +2426,7 @@ class Emitter:
 				f"\t/// `{let.name}`: `{expr_to_source(let.expr)}`, computed",
 				"\t/// modulo 2^64 and held to its width (26.1056).",
 				f"\tpub fn {_ident(let.name)}(&self) -> {rtype} {{",
-				f"\t\t({let_source(let.expr, spell, consts, held_tokens)}) as {rtype}",
+				f"\t\t({let_source(let.expr, spell, consts, held_tokens, orderable)}) as {rtype}",
 				"\t}",
 			]
 		return lines

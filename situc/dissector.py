@@ -39,6 +39,7 @@ from situc import __version__
 import re
 
 from situc import ast
+from situc.expr import Interval, let_field_intervals
 from situc.layout import BITS_PER_BYTE, Placement, ValueRule
 from situc.timespec import TimeSpec
 from situc.relation import conversation_key
@@ -131,6 +132,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	_LETS.clear()
 	_LETS.update({decl.name: list(decl.lets) for decl in schema.structs()
 	              if decl.lets})
+	_ORDERABLE.clear()
+	_ORDERABLE.update({decl.name: let_field_intervals(decl.members)
+	                   for decl in schema.structs() if decl.lets})
 
 	lines = _preamble(basename)
 
@@ -3847,6 +3851,9 @@ _CODECS: dict[str, ast.CodecDecl] = {}
 #: Each struct's `let`s (26.1056), which the body shows as generated rows
 #: where `_let_value` can compute them exactly (26.1060).
 _LETS: dict[str, "list[ast.Let]"] = {}
+#: Each struct's integer fields as ranges, which order a `let`'s comparison
+#: (26.1431).
+_ORDERABLE: dict[str, "dict[str, Interval]"] = {}
 
 #: The tags each struct's dissector checks, by struct name (26.1031).
 _CHECKED: dict[str, list["Checked"]] = {}
@@ -4066,13 +4073,20 @@ def _let_wide(struct: ResolvedStruct, let: "ast.Let",
 		       ">=": ">="}[op]
 		return f"situ_b64({left} {lua} {right})"
 
+	def compare_signed(op: str, left: str, right: str) -> str:
+		# `UInt64` orders unsigned; the sign bit flipped orders signed, as
+		# `_rule_wide` does (26.1153, 26.1431).
+		sign = "UInt64(0, 2147483648)"
+		return compare(op, f"({left}):bxor({sign})", f"({right}):bxor({sign})")
+
 	spell = traverse.LetSpelling(
 		read = read, literal = literal, binary = binary,
 		negate = lambda inner: f"(situ_zero64 - {inner})",
 		invert = lambda inner: f"({inner}):bnot()",
-		compare = compare)
+		compare = compare, compare_signed = compare_signed)
 	try:
-		value = traverse.let_source(let.expr, spell, dict(_CONSTS))
+		value = traverse.let_source(let.expr, spell, dict(_CONSTS),
+		                            fields=_ORDERABLE.get(struct.name, {}))
 	except (Declined, ValueError, AssertionError):
 		return None
 	if bits == 64:

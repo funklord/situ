@@ -116,3 +116,23 @@ def test_the_walkers_agree_over_random_messages(tmp_path: Path) -> None:
 		assert c_said == py_said, message.hex()
 		numbers += sum(one != "refused" for one in c_said)
 	assert numbers >= 100, numbers
+
+
+def test_both_walkers_compare_and_order_signed(tmp_path: Path) -> None:
+	"""A `let` that compares, in both walkers (26.1431). Neither walker's
+	named-value arithmetic had a comparison, so every such `let` raised in
+	the Python walker, which the listing dropped without a word, and was
+	UNSUPPORTED in C. The values are `test_a_named_value_orders_signed`'s,
+	worked by hand there."""
+	from test_a_named_value_orders_signed import MESSAGE as ORDERED
+	from test_a_named_value_orders_signed import SCHEMA as ORDERED_SCHEMA
+	from test_a_named_value_orders_signed import WANT as ORDERED_WANT
+	schema = tmp_path / "ordered.situ"
+	schema.write_text(ORDERED_SCHEMA, encoding="ascii")
+	blob  = image_for(schema)
+	shape = shape_named(schema, "ordered")
+	drive = _build_driver(tmp_path, blob, LETS)
+
+	c_said = _run_driver(drive, tmp_path, ORDERED, shape, by_line=True)
+	assert c_said == ORDERED_WANT
+	assert python_lets(blob, ORDERED, shape) == c_said

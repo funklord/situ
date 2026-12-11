@@ -19,7 +19,8 @@ from collections.abc import Callable
 from typing import Any, TypeVar, cast
 
 from situc import ast, kernels, namespaces, wellformed
-from situc.expr import Env, Interval, evaluate, interval_of, scalar_interval
+from situc.expr import (Env, evaluate, let_field_intervals, let_interval,
+                        scalar_interval)
 from situc.invariant import paths_in
 from situc.types import BITS_PER_BYTE, ScalarKind
 from situc.diagnostics import (SituError, Source, Span, error,
@@ -402,11 +403,6 @@ def _lets_expanded(lets: tuple["ast.Let", ...],
 	return tuple(done)
 
 
-#: What an expression's interval is asked with in place of a comparison or
-#: a logical operator, each of which is 1 or 0 whatever its operands are.
-_TRUTH = ("==", "!=", "<", "<=", ">", ">=", "&&", "||")
-
-
 def _held(let: "ast.Let", expr: "ast.Expr",
 		before: tuple["ast.Member", ...]) -> "ast.Expr":
 	"""`expr` as a use of `let` reads it: held to the declared width.
@@ -426,37 +422,8 @@ def _held(let: "ast.Let", expr: "ast.Expr",
 		return expr
 	bits   = scalar.bits
 	signed = scalar.kind is ScalarKind.SINT
-	fields: dict[str, Interval] = {}
-	for member in before:
-		if isinstance(member, ast.Field) and member.array is None \
-				and member.type_ref.scalar is not None \
-				and member.type_ref.scalar.kind in (ScalarKind.UINT,
-				                                    ScalarKind.SINT):
-			held = member.type_ref.scalar
-			fields[member.name] = scalar_interval(
-				held.bits, held.kind is ScalarKind.SINT)
-	truths = 0
-
-	def asked(node: "ast.Expr") -> "ast.Expr":
-		nonlocal truths
-		if isinstance(node, ast.Binary) and node.op in _TRUTH \
-				or isinstance(node, ast.Unary) and node.op == "!":
-			truths += 1
-			name = f" truth{truths}"
-			fields[name] = Interval(0, 1)
-			return ast.NameRef(node.span, name)
-		if isinstance(node, ast.Binary):
-			return dataclasses.replace(node, left=asked(node.left),
-			                           right=asked(node.right))
-		if isinstance(node, ast.Unary):
-			return dataclasses.replace(node, operand=asked(node.operand))
-		return node
-
 	room = scalar_interval(bits, signed)
-	try:
-		got = interval_of(asked(expr), Env(fields=fields))
-	except SituError:
-		got = None
+	got = let_interval(expr, let_field_intervals(before))
 	if got is not None and got.lo_known and got.hi is not None \
 			and room.hi is not None \
 			and room.lo <= got.lo and got.hi <= room.hi:

@@ -779,18 +779,10 @@ both walkers and the dissector. What a user cannot yet do is listed under
   sweep holds it": one hand wrote the sweep and the burn). Bindings and
   conditions are built (26.1314); ordering over whole transactions is
   the next step, and its design is in 26.1314.
-- **A named value compares unsigned, signed fields included -- the
-  holder's to decide** (run 60, 2026-12-08). A `let` is computed modulo
-  2^64 (26.1056) and a comparison is 1 or 0 (26.1079), so `i32 x; let
-  i64 neg = x < 0;` is 0 for x = -1 in all four backends alike, and
-  `x > 5` is 1: the sign-extended read compares as unsigned. Regf's
-  `is_allocated = cell_size_raw < 0`, imported from Kaitai, means the
-  opposite of what it says. Changing it changes what existing `let`s
-  answer in four backends, both walkers and the dissector, and consumers
-  (openmlx4) read `let`s. Recommended: compare signed where either
-  operand's interval can be negative, unsigned otherwise -- C's rule
-  over the widened values -- held by a test over the four and the
-  walkers.
+- **A named value's comparison orders as its operands are: settled and
+  built** (holder, 2026-12-11, asking why the comparisons were not cast;
+  26.1431). Signed where an operand may be negative, unsigned where neither
+  may, refused where one may be negative and the other may reach 2^63.
 - **CoAP as RFC 7252 sends it: built** (26.1260-26.1264). The payload
   marker is `end = 0xFF` on a `tlv` region; the extended option header is
   `tag_extend`, read by the four backends, both walkers and the
@@ -10264,6 +10256,40 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1431 A named value's comparison is cast to the order its operands need
+
+The holder asked why a `let`'s comparisons use no explicit cast. They did:
+every backend spelled a named value over `uint64_t` (26.1056), the cast that
+keeps `+ - *` free of undefined behaviour and alike in four languages, and a
+comparison inherited it -- `(uint64_t)(int64_t)x < UINT64_C(0)`, which is 0
+for every x. So `i32 x; let u8 neg = x < 0;` was 0 for x = -1 in all four
+languages and the dissector, and Kaitai's regf `is_allocated = cell_size_raw
+< 0` meant the opposite of what it says.
+
+The order now follows the operands' ranges over the struct's integer fields,
+decided once by `expr.comparison_order`: unsigned where neither may be
+negative, which leaves every existing comparison as it was; signed where one
+may be and neither may reach 2^63, spelled `(int64_t)` in C, `static_cast<
+std::int64_t>` in C++, `as i64` in Rust, and the sign bit flipped in Python,
+the dissector's `UInt64` and the walkers' programs, which order the bits
+signed with the unsigned comparison they have; and refused where one may be
+negative and the other may reach 2^63, since no 64-bit order holds both. An
+operand naming something that is no integer field stays unsigned. Settled
+with the holder's question, superseding 0a's "the holder's to decide"
+(run 60).
+
+Both walkers' named-value arithmetic had no comparison at all: the Python
+walker raised on every `let` that compares and its listing left it out
+without a word, and the C walker answered UNSUPPORTED. Each comparison
+`let` since 26.1079 had gone uncompared by the two independent readers.
+They compare now, on the bits.
+
+No schema of situ, fuzznet, openmlx4 or hull orders in a `let`: the code
+generated for the three that have `let`s, in four languages, the dissector
+and the packed image, is byte for byte what it was.
+`test_a_named_value_orders_signed.py` holds the six values by hand in every
+reader; `test_a_named_value_is_walked.py` holds both walkers to them.
 
 ### 26.1430 A builder refuses a value its reader would skip
 

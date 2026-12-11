@@ -44,7 +44,7 @@ from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
 from situc import tlv_write
 from situc.diagnostics import Diagnostic, error
-from situc.expr import evaluate
+from situc.expr import evaluate, let_field_intervals
 from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
@@ -11761,7 +11761,11 @@ class Emitter:
 			invert = lambda inner: f"static_cast<{wide}>(~{inner})",
 			compare = lambda op, left, right:
 				f"static_cast<{wide}>({left} {op} {right})",
+			compare_signed = lambda op, left, right:
+				f"static_cast<{wide}>(static_cast<std::int64_t>({left})"
+				f" {op} static_cast<std::int64_t>({right}))",
 			token = token)
+		orderable = let_field_intervals(decl.members)
 		consts = dict(self.resolved.layout.env.consts)
 		lines: list[str] = []
 		for let in read_lets(self.resolved.structs, struct, decl):
@@ -11775,7 +11779,7 @@ class Emitter:
 				f"\t[[nodiscard]] {ctype} {bare_name(let.name)}() const noexcept",
 				"\t{",
 				f"\t\treturn static_cast<{ctype}>("
-				f"{let_source(let.expr, spell, consts, held_tokens)});",
+				f"{let_source(let.expr, spell, consts, held_tokens, orderable)});",
 				"\t}",
 			]
 		return lines

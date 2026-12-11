@@ -101,7 +101,20 @@ def _wrapped(op: int, left: int, right: int) -> int:
 		return (a << b) & _U64 if b < 64 else 0
 	if op == SHR:
 		return a >> b if b < 64 else 0
+	# A comparison is 1 or 0 over the bits, unsigned (26.1079); a signed
+	# one arrives with both sign bits flipped by the packer (26.1431). It
+	# was missing, so every `let` that compares raised here and the report
+	# left it out without a word.
+	if op in COMPARE:
+		return COMPARE[op](a, b)
 	raise VmError(f"opcode {op:#04x} is not a named value's arithmetic")
+
+
+COMPARE: dict[int, Callable[[int, int], int]] = {
+	EQ: lambda a, b: int(a == b), NE: lambda a, b: int(a != b),
+	LT: lambda a, b: int(a < b), LE: lambda a, b: int(a <= b),
+	GT: lambda a, b: int(a > b), GE: lambda a, b: int(a >= b),
+}
 
 
 class VmError(Exception):

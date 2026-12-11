@@ -10338,6 +10338,15 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			case 0x17u: r = a ^ b; break;
 			case 0x18u: r = b < 64u ? a << b : 0u; break;
 			case 0x19u: r = b < 64u ? a >> b : 0u; break;
+			/* 1 or 0 over the bits, unsigned (26.1079); a signed order
+			 * arrives with both sign bits flipped (26.1431). Missing, so
+			 * a `let` that compares was UNSUPPORTED here. */
+			case 0x20u: r = a == b; break;
+			case 0x21u: r = a != b; break;
+			case 0x22u: r = a <  b; break;
+			case 0x23u: r = a <= b; break;
+			case 0x24u: r = a >  b; break;
+			case 0x25u: r = a >= b; break;
 			default:
 				return SITU_WALK_UNSUPPORTED;
 			}

@@ -40,7 +40,7 @@ from situc.codegen.varint import (varint_limits, varint_measure,
 from situc import tlv_write
 from situc.codegen.c.names import c_name
 from situc.diagnostics import Diagnostic, error
-from situc.expr import evaluate
+from situc.expr import SIGNED_LIMIT as SIGN64, evaluate, let_field_intervals
 from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
@@ -3016,14 +3016,20 @@ class Emitter:
 			invert = lambda inner: f"((~{inner}) & {mask})",
 			compare = lambda op, left, right:
 				f"(1 if {left} {op} {right} else 0)",
+			# No signed cast in Python: the sign bit flipped orders the
+			# 64-bit values as signed ones (26.1431).
+			compare_signed = lambda op, left, right:
+				f"(1 if ({left} ^ {SIGN64:#x}) {op} ({right} ^ {SIGN64:#x})"
+				" else 0)",
 			token = token)
+		orderable = let_field_intervals(decl.members)
 		consts = dict(self.resolved.layout.env.consts)
 		lines: list[str] = []
 		for let in read_lets(self.resolved.structs, struct, decl):
 			scalar = let.type_ref.scalar
 			assert scalar is not None
 			bits = scalar.bits
-			held = (f"({let_source(let.expr, spell, consts, held_tokens)})"
+			held = (f"({let_source(let.expr, spell, consts, held_tokens, orderable)})"
 			        f" & {(1 << bits) - 1:#x}")
 			lines += [
 				"",

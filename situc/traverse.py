@@ -31,7 +31,7 @@ from situc.diagnostics import error
 from situc.types import ScalarKind, ScalarType, pinned_shown, literal_bytes
 from math import lcm
 
-from situc.expr import Env
+from situc.expr import Env, Interval, comparison_order
 from situc.layout import (BITS_PER_BYTE, Arm, Placement,
                           expansion_is_closed_form, regions_covered_by,
                           transform_covers)
@@ -6255,12 +6255,19 @@ class LetSpelling:
 	invert: Callable[[str], str]
 	#: (op, left, right) for `== != < <= > >=`, as 1 or 0 (26.1079).
 	compare: "Callable[[str, str, str], str] | None" = None
+	#: The same for `< <= > >=` over operands that may be negative, ordered
+	#: as signed 64-bit numbers: an explicit `int64_t`/`i64` where the
+	#: language has one, the sign bit flipped where it does not (26.1431).
+	compare_signed: "Callable[[str, str, str], str] | None" = None
 	#: (member, arm index): 1 where the token member spells that arm, else
 	#: 0 -- an unknown spelling is no arm (26.1079).
 	token: "Callable[[str, int], str] | None" = None
 
 
 LET_COMPARE = ("==", "!=", "<", "<=", ">", ">=")
+
+#: The comparisons whose answer depends on how the operands are ordered.
+LET_ORDER = ("<", "<=", ">", ">=")
 
 
 def let_tokens(schema: "ast.Schema",
@@ -6379,9 +6386,12 @@ def let_split(decl: "ast.StructDecl", let: "ast.Let",
 
 def let_source(expr: "ast.Expr", spell: LetSpelling,
 		consts: dict[str, int],
-		tokens: "dict[str, tuple[str, list[str]]] | None" = None) -> str:
+		tokens: "dict[str, tuple[str, list[str]]] | None" = None,
+		fields: "dict[str, Interval] | None" = None) -> str:
 	"""A named value's definition in one language (26.1056); `check_lets`
-	has held it to what this can spell. `tokens` is `let_tokens`."""
+	has held it to what this can spell. `tokens` is `let_tokens`; `fields`
+	is `let_field_intervals` of the struct, which decides how an ordering
+	comparison orders (26.1431) -- None orders unsigned."""
 	tokens = tokens or {}
 	if isinstance(expr, ast.Binary) and expr.op in ("==", "!="):
 		pair = _token_comparison(expr, tokens)
@@ -6398,13 +6408,19 @@ def let_source(expr: "ast.Expr", spell: LetSpelling,
 			return spell.literal(consts[expr.name] & 0xFFFF_FFFF_FFFF_FFFF)
 		return spell.read(expr.name)
 	if isinstance(expr, ast.Unary):
-		inner = let_source(expr.operand, spell, consts, tokens)
+		inner = let_source(expr.operand, spell, consts, tokens, fields)
 		return spell.negate(inner) if expr.op == "-" else spell.invert(inner)
 	if isinstance(expr, ast.Binary):
-		left  = let_source(expr.left, spell, consts, tokens)
-		right = let_source(expr.right, spell, consts, tokens)
+		left  = let_source(expr.left, spell, consts, tokens, fields)
+		right = let_source(expr.right, spell, consts, tokens, fields)
 		if expr.op in LET_COMPARE:
 			assert spell.compare is not None, "a backend that cannot spell it"
+			if expr.op in LET_ORDER and fields is not None \
+					and comparison_order(expr.left, expr.right, fields,
+					                     consts) == "signed":
+				assert spell.compare_signed is not None, \
+					"a backend that cannot order signed"
+				return spell.compare_signed(expr.op, left, right)
 			return spell.compare(expr.op, left, right)
 		return spell.binary(expr.op, left, right)
 	raise ValueError(f"not a named value's arithmetic: {expr!r}")

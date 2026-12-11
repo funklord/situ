@@ -34,7 +34,7 @@ from dataclasses import replace as dc_replace
 from situc import ast, chars, traverse
 from situc.capability import DOMAINS, Axis
 from situc.diagnostics import SituError
-from situc.expr import evaluate
+from situc.expr import evaluate, let_field_intervals, ordered_unsigned
 from situc.invariant import paths_in
 from situc.layout import (BITS_PER_BYTE, Placement, TlvGrammar, ValueRule,
                           expansion_is_closed_form)
@@ -2211,7 +2211,9 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				traverse.let_tokens(schema, let_owner).items()}
 			try:
 				program.compile(
-					let.expr,
+					ordered_unsigned(let.expr,
+					                 let_field_intervals(let_owner.members),
+					                 consts),
 					in_owner,
 					consts, enum_members, spellings)
 			except PackError as why:

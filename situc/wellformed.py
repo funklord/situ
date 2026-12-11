@@ -20,7 +20,8 @@ import re
 
 from situc import ast
 from situc.diagnostics import Diagnostic, Label, Severity, SituError, Span, error
-from situc.expr import build_env, evaluate
+from situc.expr import (Interval, build_env, comparison_order, evaluate,
+                        let_field_intervals)
 from situc.invariant import BUILTINS, paths_in
 from situc.traverse import ARGUMENT_PREFIX
 from situc.types import (MAX_WIDTH, NUMERIC_BOUNDS, TEXT_ENCODINGS, ScalarKind,
@@ -7617,6 +7618,8 @@ def check_lets(schema: ast.Schema) -> None:
 			ahead = {getattr(member, "name", None): member
 			         for member in struct.members[:let.after]}
 			_check_let_expr(let, let.expr, ahead, consts, tokens)
+			_check_let_order(let, let.expr,
+			                 let_field_intervals(struct.members[:let.after]))
 			other = next((attr for attr in let.attrs if attr.name not in
 			              ("time", "duration", "epoch")), None)
 			if other is not None:
@@ -7625,6 +7628,31 @@ def check_lets(schema: ast.Schema) -> None:
 				            notes = ["a `let` occupies no bytes, so it may "
 				                     "say only what time it holds (26.1165)"])
 			lets_seen.add(let.name)
+
+
+def _check_let_order(let: ast.Let, expr: ast.Expr,
+		fields: "dict[str, Interval]") -> None:
+	"""Each ordering comparison has one 64-bit order (26.1431): an operand
+	that may be negative beside one that may reach 2^63 has none, since
+	the bits of the two say a negative number and one past every signed
+	one alike."""
+	if isinstance(expr, ast.Unary):
+		_check_let_order(let, expr.operand, fields)
+		return
+	if not isinstance(expr, ast.Binary):
+		return
+	_check_let_order(let, expr.left, fields)
+	_check_let_order(let, expr.right, fields)
+	if expr.op in ("<", "<=", ">", ">=") \
+			and comparison_order(expr.left, expr.right, fields) is None:
+		raise error(
+			f"`let {let.name}` orders a value that may be negative against "
+			"one that may be 2^63 or more", expr.span,
+			label = "no 64-bit order holds both",
+			notes = ["a named value is 64 bits, and the comparison is signed "
+			         "where an operand may be negative, unsigned where "
+			         "neither may (26.1431); narrow the wide side, for "
+			         "example `big & 0x7FFFFFFFFFFFFFFF`"])
 
 
 def _check_let_expr(let: ast.Let, expr: ast.Expr,

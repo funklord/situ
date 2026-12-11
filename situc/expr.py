@@ -1194,3 +1194,107 @@ def _const_value(decl: ast.ConstDecl, env: Env) -> int:
 		exc.diagnostic.notes.append(
 			f"while evaluating the constant `{decl.name}`")
 		raise
+
+
+#: What a named value's interval is asked with in place of a comparison or a
+#: logical operator, each of which is 1 or 0 whatever its operands are.
+LET_TRUTH = ("==", "!=", "<", "<=", ">", ">=", "&&", "||")
+
+#: The least value a 64-bit order cannot hold as a signed one.
+SIGNED_LIMIT = 1 << 63
+
+
+def let_field_intervals(members: "tuple[ast.Member, ...]") -> dict[str, Interval]:
+	"""Each integer field a named value may read, as the range its type
+	holds: the one derivation the parser's hold (26.1426) and a comparison's
+	order (26.1431) are both asked over, so the two cannot disagree."""
+	from situc.types import ScalarKind
+	fields: dict[str, Interval] = {}
+	for member in members:
+		if isinstance(member, ast.Field) and member.array is None \
+				and member.type_ref.scalar is not None \
+				and member.type_ref.scalar.kind in (ScalarKind.UINT,
+				                                    ScalarKind.SINT):
+			held = member.type_ref.scalar
+			fields[member.name] = scalar_interval(
+				held.bits, held.kind is ScalarKind.SINT)
+	return fields
+
+
+def let_interval(expr: ast.Expr, fields: dict[str, Interval],
+		consts: dict[str, int] | None = None) -> Interval | None:
+	"""The range a named value's expression takes, or None where a name in
+	it is not an integer field or constant. A comparison or a logical
+	operator inside it is 0 or 1."""
+	known = dict(fields)
+	truths = 0
+
+	def asked(node: ast.Expr) -> ast.Expr:
+		nonlocal truths
+		if isinstance(node, ast.Binary) and node.op in LET_TRUTH \
+				or isinstance(node, ast.Unary) and node.op == "!":
+			truths += 1
+			name = f" truth{truths}"
+			known[name] = Interval(0, 1)
+			return ast.NameRef(node.span, name)
+		if isinstance(node, ast.Binary):
+			return ast.Binary(node.span, node.op, asked(node.left),
+			                  asked(node.right))
+		if isinstance(node, ast.Unary):
+			return ast.Unary(node.span, node.op, asked(node.operand))
+		return node
+
+	try:
+		return interval_of(asked(expr), Env(consts=dict(consts or {}),
+		                                    fields=known))
+	except SituError:
+		return None
+
+
+def comparison_order(left: ast.Expr, right: ast.Expr,
+		fields: dict[str, Interval],
+		consts: dict[str, int] | None = None) -> str | None:
+	"""How a named value's `<`, `<=`, `>` or `>=` orders its operands
+	(26.1431): `"unsigned"`, `"signed"`, or None where no 64-bit order holds
+	both.
+
+	A named value computes modulo 2^64, so an operand is 64 bits whatever
+	it means, and every reader compared those bits unsigned: `i32 x; let
+	u8 neg = x < 0;` was 0 for x = -1, in all four languages, both walkers
+	and the dissector. The order now follows what the operands can be.
+	Neither negative: unsigned, as before. One may be negative and neither
+	may reach 2^63: signed -- C's `int64_t`, Rust's `i64`, a sign bit
+	flipped where a language has no such cast. One may be negative and the
+	other may reach 2^63: refused, since one is a negative number and the
+	other a number past every signed one, and the bits say neither. An
+	operand whose range is unknown -- a name that is no integer field --
+	is taken as unsigned, which is what it was."""
+	one = let_interval(left, fields, consts)
+	two = let_interval(right, fields, consts)
+	if one is None or two is None:
+		return "unsigned"
+	negative = any(side.lo < 0 or not side.lo_known for side in (one, two))
+	if not negative:
+		return "unsigned"
+	huge = any(side.hi is None or side.hi >= SIGNED_LIMIT for side in (one, two))
+	return None if huge else "signed"
+
+
+def ordered_unsigned(expr: ast.Expr, fields: dict[str, Interval],
+		consts: dict[str, int] | None = None) -> ast.Expr:
+	"""`expr` with each signed comparison spelled as an unsigned one, both
+	operands' sign bit flipped -- the same order over 64-bit values, for a
+	reader that has only the unsigned one: the walkers' programs (26.1431)."""
+	if isinstance(expr, ast.Unary):
+		return ast.Unary(expr.span, expr.op,
+		                 ordered_unsigned(expr.operand, fields, consts))
+	if not isinstance(expr, ast.Binary):
+		return expr
+	left  = ordered_unsigned(expr.left, fields, consts)
+	right = ordered_unsigned(expr.right, fields, consts)
+	if expr.op in ("<", "<=", ">", ">=") and comparison_order(
+			expr.left, expr.right, fields, consts) == "signed":
+		sign = ast.IntLiteral(expr.span, SIGNED_LIMIT, str(SIGNED_LIMIT))
+		left  = ast.Binary(expr.span, "^", left, sign)
+		right = ast.Binary(expr.span, "^", right, sign)
+	return ast.Binary(expr.span, expr.op, left, right)
