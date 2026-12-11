@@ -110,7 +110,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	framing_gaps,
 	has_computable_extent,
 	before_the_rest, ends_in_the_frame,
-	has_element_extent, steps_over,
+	steps_over,
 	index_entry_bytes,
 	indexed_elements,
 	invalidating_members,
@@ -9727,7 +9727,7 @@ class Emitter:
 		# (invariant 65).
 		fixed = element.layout.is_fixed_size
 		if not fixed and (not self._has_extent(element)
-				or not has_element_extent(self.resolved.structs, element)):
+				or not has_computable_extent(self.resolved.structs, element)):
 			return self._unwalkable_run(struct, placement)
 
 		local  = c_name(self._local(struct, placement))
@@ -14617,7 +14617,7 @@ class Emitter:
 			element = self.resolved.structs[placement.type_name]
 			walked  = element.layout.is_fixed_size or (
 				self._has_extent(element)
-				and has_element_extent(self.resolved.structs, element))
+				and has_computable_extent(self.resolved.structs, element))
 			return [*([
 				f"\t/* `{placement.name}` runs to {render_delimiter(delim)}, and a",
 				"\t * frame that stops first was cut short. */",
@@ -18365,7 +18365,7 @@ class Emitter:
 		# `_at` narrows to the element's extent, so it exists only where
 		# one can be measured.
 		if not element.layout.is_fixed_size \
-				and not has_element_extent(self.resolved.structs, element):
+				and not has_computable_extent(self.resolved.structs, element):
 			return []
 		return [
 			f"\t/* {placement.path}: each `{element.name}` its table"

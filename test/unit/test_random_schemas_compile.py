@@ -1,0 +1,197 @@
+"""Schemas nobody wrote, structs three to five deep, compile in every language
+and are read alike (26.1413).
+
+The corpus and the shape sweeps put one construct inside one other. Drawn at
+random and held in each other, 38 schemas in 283 gave C that did not compile,
+and C++ and Rust with them: a run whose element takes the rest of the frame
+with a member behind it, a helper written for a check that was then dropped,
+and a method lifted twice under one name.
+
+The seeds are fixed, so a failure is one schema to look at and not a chance.
+"""
+
+from __future__ import annotations
+
+import random
+import shutil
+import subprocess
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+import fourway
+from situc.cli import main
+from situc.codegen.python import generate as generate_python
+from situc.diagnostics import SituError
+from situc.layout import solve
+from situc.parser import parse_text
+from situc.resolve import resolve
+from situc.verify import runtime_source
+
+RUNTIME = fourway.RUNTIME
+HEAD = ("target buffer;\nendian big;\nbit_order msb_first;\n"
+        "varint_type vint { encoding = quic; max_bits = 62; }\n")
+
+#: The three faults' own seeds first, then the ones after them.
+SEEDS = (33, 144, 203, 247, 19, 56, 117, 174, 308, 313, 74, 164, 137, *range(12))
+
+
+def _scalar(choose: random.Random, name: str, counts: bool = False) -> str:
+	"""A value under `name`; one a length can be read from, where asked."""
+	every = (f"u8 {name};", f"u16 {name};", f"u4 {name}h; u4 {name};",
+	         f"u8 {name} [max = 9];", f"vint {name};",
+	         f'decimal u16 {name} until ",";', f"hex u8 {name}[2];",
+	         f"bit {name}f; u7 {name};", f"i16 {name};", f"u24 {name};",
+	         f"u32 {name};", f"i8 {name};")
+	return choose.choice(every[:8] if counts else every)
+
+
+def _member(choose: random.Random, name: str, held: list[str]) -> str:
+	count = _scalar(choose, name, counts=True)
+	plain = [_scalar(choose, name), f"{count} u8 {name}d[{name}];",
+	         f'u8 {name}[] until "\\n";', f"{count} u16 {name}d[{name}];",
+	         f"u8 {name}[{choose.randint(2, 3)}];"]
+	if not held or choose.random() < 0.35:
+		return choose.choice(plain)
+	to, other = choose.choice(held), choose.choice(held)
+	return choose.choice((
+		f"{to} {name};", f"{count} {to} {name}r[{name}];",
+		f"u8 {name}; variant {name}v switch ({name}) {{ case 1: {to} {name}a;"
+		f" case 2: u16 {name}b; default: "
+		+ choose.choice((f"{other} {name}c", f"u8 {name}c", "error")) + "; }",
+		f"{to} {name}[{choose.randint(2, 3)}];", f'{to} {name}[] until "\\0";',
+		f"u8 {name}; {to} {name}x[{name} + 1];",
+		f"u8 {name}; pad_to({choose.choice((2, 4))}); u8 {name}z;"))
+
+
+def _drawn(seed: int) -> str:
+	"""A schema, drawn again until situc takes it: a bit field behind a
+	member of no fixed size is refused, and most of the draws have one."""
+	choose = random.Random(seed)
+	while True:
+		out: list[str] = []
+		for at in range(choose.randint(3, 5)):
+			held = [f"t{one}" for one in range(at)]
+			members = [_member(choose, f"f{at}{one}", held)
+			           for one in range(choose.randint(1, 4))]
+			if choose.random() < 0.3:
+				members.append(f"{choose.choice(['u8', *held])}"
+				               f" r{at}[remaining];")
+			out.append(f"struct t{at} {{ {' '.join(members)} }}")
+		text = HEAD + "\n".join(out) + "\n"
+		try:
+			schema = parse_text(text, "drawn.situ")
+			resolve(schema, solve(schema))
+		except SituError:
+			continue
+		return text
+
+
+#: The smallest of each, which the draws may stop holding.
+FOUND = {
+	"a terminator behind an element that takes the rest":
+		'struct t0 { u8 k; u8 r[remaining]; }\n'
+		'struct t1 { t0 p[] until "\\0"; u8 x [max = 9]; u8 y[x]; }\n'
+		'struct t2 { t0 p[] while (k != 0); u8 x [max = 9]; u8 y[x]; }\n'
+		'struct t3 { t0 p[] until "\\0"; t0 q[remaining]; }\n'
+		'struct t4 { t0 p[3]; u8 x [max = 9]; }\n'
+		'struct t5 { t4 q; u8 x [max = 9]; u8 y[] until "\\n"; }\n'
+		'struct t6 { u8 k; variant v switch (k) { case 1: t4 a;'
+		' default: u16 b; } u8 x [max = 9]; }\n',
+	"a helper for a check that is dropped":
+		"struct t0 { vint a; }\n"
+		"struct t1 { t0 b; hex u8 n[2]; t0 r[n]; }\n",
+	"a method lifted at two depths":
+		"struct t0 { u16 n; u8 d[n]; }\n"
+		'struct t1 { u8 a[] until "\\n"; u8 k; variant v switch (k) {'
+		' case 1: t0 b; case 2: u16 c; default: error; }'
+		' decimal u16 e until ","; }\n'
+		"struct t2 { u8 n [max = 9]; t1 r[n]; }\n",
+}
+
+
+def _compiles(text: str, where: Path) -> None:
+	schema = where / "unit.situ"
+	schema.write_text(text, encoding="ascii")
+	for target in ("c", "cpp", "rust"):
+		assert main(["build", str(schema), "--target", target, "--out",
+		             str(where)]) == 0
+	parsed = parse_text(text, "unit.situ")
+	runtime = types.ModuleType("situ_runtime")
+	exec(runtime_source(), runtime.__dict__)
+	with pytest.MonkeyPatch.context() as patch:
+		patch.setitem(sys.modules, "situ_runtime", runtime)
+		exec(generate_python(parsed, resolve(parsed, solve(parsed)),
+		                     "unit").module, {"__name__": "unit"})
+	(where / "unit.cpp").write_text('#include "unit.hpp"\n')
+	(where / "lib.rs").write_text("mod situ_rt;\npub mod unit;\n")
+	shutil.copy(RUNTIME / "rust" / "situ_rt.rs", where)
+	strict = ["-Wall", "-Wextra", "-Werror", "-fsyntax-only",
+	          f"-I{RUNTIME / 'c'}", f"-I{RUNTIME / 'cpp'}"]
+	for command in (
+			[str(fourway.HOST_CC), "-std=c11", *strict, "unit.c"],
+			[str(fourway.HOST_CXX), "-std=c++17", *strict, "unit.cpp"],
+			[str(fourway.RUSTC), "--edition", "2021", "-A", "warnings",
+			 "--crate-type", "lib", "--emit", "metadata", "lib.rs"]):
+		done = subprocess.run(command, cwd=where, capture_output=True,
+		                      text=True, timeout=300)
+		assert done.returncode == 0, f"{text}\n{done.stderr[:3000]}"
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+@pytest.mark.parametrize("what", FOUND)
+def test_what_was_found_compiles(what: str, tmp_path: Path) -> None:
+	_compiles(HEAD + FOUND[what], tmp_path)
+
+
+#: What generated code calls its own locals, a member may be called too: `e`
+#: is RSA's exponent, and its `e_offset` was taken for the fast check's. Not
+#: what a generated class has for itself, `at` or `extent`, which 0062 settled.
+#: And the languages' own words: DNS and TLS have a `type`.
+LOCALS = ("e", "o", "marks", "view", "depth", "term", "arm", "ok",
+          "offset", "parsed", "raw", "value", "n", "need", "which",
+          "span", "narrow", "inner", "rest", "sel", "total", "self_", "count",
+          "type", "match", "struct", "class", "int", "property", "into",
+          "classmethod", "bytes", "list", "self", "from", "async")
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+@pytest.mark.parametrize("name", LOCALS)
+def test_a_member_named_like_a_local_compiles(name: str,
+		tmp_path: Path) -> None:
+	switched = (f"variant vv switch ({name}) {{ case 1: t0 bb; case 2: u16 cc;"
+	            " default: error; }")
+	_compiles(HEAD + "\n".join((
+		"struct t0 { u16 n; u8 d[n]; }",
+		f'struct t1 {{ u8 aa[] until "\\n"; u8 {name}; {switched}'
+		' decimal u16 dd until ","; t0 ee; }',
+		f'struct t2 {{ u8 aa[] until "\\n"; t0 {name}; u8 kk [max = 9];'
+		" t1 rr[kk]; t0 ss; u16 tt; }",
+		f'struct t3 {{ t0 aa; decimal u16 {name} until ","; t1 ee; }}', "")),
+		tmp_path)
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+@pytest.mark.parametrize("seed", SEEDS)
+def test_a_drawn_schema_compiles(seed: int, tmp_path: Path) -> None:
+	_compiles(_drawn(seed), tmp_path)
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+def test_behind_a_run_whose_element_takes_the_rest(tmp_path: Path) -> None:
+	"""The run is empty and what is behind it is read, or its one element
+	takes everything and the terminator never comes: the four agree."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text(HEAD + FOUND["a terminator behind an element that takes"
+	                               " the rest"], encoding="ascii")
+	commands = fourway.build(tmp_path, schema)
+	accepted = 0
+	for message in (b"\0\x02ab", b"\0\x02a", b"\x05\0\x02ab", b"", b"\0",
+	                b"\0\x0a", b"\0\x09123456789", b"abc\0"):
+		said = {language: fourway.answers(command, message, tmp_path)
+		        for language, command in commands.items()}
+		assert len(set(said.values())) == 1, (message, said)
+		accepted += "validate 0" in said["c"]
+	assert accepted

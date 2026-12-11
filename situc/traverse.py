@@ -2611,7 +2611,7 @@ def rule_run_fault(structs: dict[str, ResolvedStruct],
 		return "it is not a run"
 	if element.layout.is_fixed_size:
 		return None
-	if not has_element_extent(structs, element):
+	if not has_computable_extent(structs, element):
 		return f"`{element.name}` does not measure itself"
 	return None
 
@@ -3008,35 +3008,6 @@ def _ends_in_the_frame(structs: dict[str, ResolvedStruct],
 	return False
 
 
-def _measured_by_view(structs: dict[str, ResolvedStruct], member: Placement,
-		element: ResolvedStruct, seen: frozenset[str]) -> bool:
-	"""Whether `member`, of type `element`, has an extent to ask for.
-
-	One nested member may end in its frame; a run of them may not.
-	"""
-	return has_computable_extent(structs, element, seen) \
-		if nests_one_struct(structs, member) \
-		else has_element_extent(structs, element, seen)
-
-
-def has_element_extent(structs: dict[str, ResolvedStruct],
-		element: ResolvedStruct,
-		seen: frozenset[str] = frozenset()) -> bool:
-	"""`has_computable_extent`, for one element of a run.
-
-	Not where EVERY instance runs to the end of the frame: the first such
-	element would take the rest, so a run of them is one element and no
-	run (26.907). Where only some arms do -- ISO-BMFF's box, whose `size
-	= 0` means "to the end of the file" -- an instance taking the rest is
-	the last, and the run ends with it as a run ends at its frame. Asked
-	of any arm, as this was, the box could not be an element at all, and
-	C++, Rust and Python declined MP4's top-level run that C walked
-	(26.1180).
-	"""
-	return has_computable_extent(structs, element, seen) \
-		and not ends_in_the_frame(structs, element, always=True)
-
-
 def has_computable_extent(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct,
 		seen: frozenset[str] = frozenset()) -> bool:
@@ -3054,8 +3025,7 @@ def has_computable_extent(structs: dict[str, ResolvedStruct],
 	is the view's rather than the struct's, so an instance of the struct is
 	exactly whatever view it was handed: known, and known to be the rest, which
 	is what a parent's last member or arm needs (26.907). This answered no, so
-	MQTT's PUBLISH body had no view at all. An element of a run is the
-	exception, and `has_element_extent` asks that.
+	MQTT's PUBLISH body had no view at all.
 
 	A `variant` is measurable when every arm is. This read "never" at first,
 	on the reasoning that a variant's extent is whichever arm the discriminant
@@ -3122,7 +3092,7 @@ def _has_computable_extent(structs: dict[str, ResolvedStruct],
 
 		# A run or a nested struct is only as measurable as its element.
 		if not element.layout.is_fixed_size \
-				and not _measured_by_view(structs, placement, element,
+				and not has_computable_extent(structs, element,
 				                          seen | {struct.name}):
 			return False
 	return True
@@ -3267,7 +3237,7 @@ def _variant_is_measurable(structs: dict[str, ResolvedStruct],
 		if element is not None and element.name not in seen \
 				and element is not struct \
 				and not element.layout.is_fixed_size \
-				and not _measured_by_view(structs, member, element,
+				and not has_computable_extent(structs, element,
 				                          seen | {struct.name}):
 			return False
 	return True
@@ -4192,16 +4162,14 @@ def steps_over(structs: dict[str, ResolvedStruct], placement: Placement,
 		element: ResolvedStruct) -> bool:
 	"""Whether a run of `element` can be walked one at a time.
 
-	By its own rule -- a condition, a terminator -- each element has to say
-	where it ends, and one that ends in its frame would hide the rule from
-	the walk (26.907). Where the count or the frame ends the run it may: the
-	first takes the rest, and a second the count declares does not fit. The
-	accessors of one backend said so while its `validate` asked the other
-	question, and accepted a message declaring two elements and holding
-	neither (26.1376).
+	Where an element has a length, whatever ends the run. One that takes the
+	rest of the frame has (26.907), and is the run's last: a second a count
+	declares does not fit (26.1376), and the terminator or the condition that
+	ends the run does not come, which `validate` refuses. With no element in
+	it the run is over where it starts, and what stands behind it is read.
+	Declined where a rule ended the run until 26.1413, and the members behind
+	it were declined by some of what is emitted for them.
 	"""
-	if placement.repeat_while is not None or placement.delimiters:
-		return has_element_extent(structs, element)
 	return has_computable_extent(structs, element)
 
 
@@ -4345,7 +4313,7 @@ def offset_unresolvable(structs: dict[str, ResolvedStruct],
 		# this predicate name six members all four backends emit.
 		if is_counted_run(structs, other):
 			element = structs.get(other.type_name or "")
-			if element is None or not has_element_extent(structs, element):
+			if element is None or not has_computable_extent(structs, element):
 				return True
 		# In an ARM it blocks whatever the element is, because an arm is
 		# emitted by a family of its own that writes no walk at all -- and

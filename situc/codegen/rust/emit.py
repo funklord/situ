@@ -106,7 +106,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	framing_gaps,
 	has_computable_extent,
 	before_the_rest, ends_in_the_frame,
-	has_element_extent, steps_over,
+	steps_over,
 	index_entry_bytes,
 	indexed_elements,
 	is_counted_run,
@@ -250,10 +250,13 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# An accessor asks a repeated measure once (26.1211), after the one-pass
 	# checks, which read the methods as written.
 	from situc.codegen.rust.offset_once import rewrite
-	return Generated(module=bind_unused_arguments(rewrite(Emitter(
-	                     schema, resolved, basename, materialize, messages,
-	                     one_pass).module())),
-	                 basename=basename)
+	module = bind_unused_arguments(rewrite(Emitter(
+		schema, resolved, basename, materialize, messages, one_pass).module()))
+	# `probe` is a value and the methods take a reference, so a member named
+	# for the prelude's conversions lost to them: `Into::into` (26.1413).
+	for name in ("into", "try_into"):
+		module = module.replace(f"probe.{name}()", f"(&probe).{name}()")
+	return Generated(module=module, basename=basename)
 
 
 #: A function as this backend writes one: its signature on one line,
@@ -8571,10 +8574,9 @@ class Emitter:
 		]
 
 	def _no_element_extent(self, element: ResolvedStruct) -> bool:
-		"""Whether a run of `element` cannot be walked: one that ends in its
-		frame has a length, and the first would take the rest (26.907)."""
+		"""Whether a run of `element` cannot be walked, one having no length."""
 		return self._extent_expression(element) is None \
-			or not has_element_extent(self.resolved.structs, element)
+			or not has_computable_extent(self.resolved.structs, element)
 
 	def _extent_expression(self, struct: ResolvedStruct,
 			depth: str | None = None) -> str | None:

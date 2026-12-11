@@ -80,7 +80,9 @@ of every file: regenerate when you take one.
   `$(situc --print-std-dir)/runtime`, and `situ.hpp` beside `situ.h`. (26.1411)
 
 Besides these, schemas whose generated code did not compile in one language or
-another now do, the generated checks ask more in C++, Rust and Python, and
+another now do (a field called `e`, `type` or `property` behind one of no fixed
+size, and a member behind a run whose element takes the rest of the frame,
+26.1413), the generated checks ask more in C++, Rust and Python, and
 `situc build` takes about a third of the CPU it took. (26.1406)
 
 Held by a test for every schema 1.0 came with (26.1409): each still builds,

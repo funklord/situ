@@ -31,6 +31,11 @@ if TYPE_CHECKING:
 	from situc.codegen.python.emit import Emitter
 	from situc.resolve import ResolvedStruct
 
+#: What a fast check found, in the text of one: its own locals, and not the
+#: accessors of a member the schema called `e` or `o`, which are reached
+#: through the view or called (26.1413).
+LOCALS = r"(?<![\w.>])(marks|e_\w+|o_\w+)\b(?!\()"
+
 
 class Refused(Exception):
 	"""This class's fast check cannot be derived; the cycle keeps its form."""
@@ -43,6 +48,8 @@ class _Fast:
 	#: A flat struct's `validate` tries it first (26.1208); one that is only
 	#: a parent's callee does not.
 	worth: bool = True
+	#: What each method lifted into this check is declared as, by its name.
+	lifted: dict[str, str] = field(default_factory=dict)
 
 
 def _class(lines: list[str], owner: str) -> tuple[int, int] | None:
@@ -821,7 +828,7 @@ class OnePass:
 				lines = [self._lift(struct, one, recursing, local, chosen,
 				                    measured, built, deep + 1)
 				         for one in lines]
-			read = sorted(set(re.findall(r"\b(marks|e_\w+|o_\w+)\b",
+			read = sorted(set(re.findall(LOCALS,
 			                             "\n".join(lines))))
 			if not read:
 				continue
@@ -830,7 +837,14 @@ class OnePass:
 			helper = f"_{found}_lifted"
 			taken = "".join(f", {one}: _situ_list[int]" if one == "marks"
 			                else f", {one}: int" for one in read)
-			if not any(f"\tdef {helper}(" in one for one in built.methods):
+			# Lifted again where the depth ran out, it reads less than the
+			# first did: another function, and so another name (26.1413).
+			again = 1
+			while built.lifted.get(helper, taken) != taken:
+				again += 1
+				helper = f"_{found}_lifted_{again}"
+			if helper not in built.lifted:
+				built.lifted[helper] = taken
 				built.methods.extend([
 					"", f"\tdef {helper}(self{taken}):  # type: ignore[no-untyped-def]",
 					*("\t" + one if one else one for one in lines)])

@@ -41,6 +41,11 @@ if TYPE_CHECKING:
 	from situc.codegen.cpp.emit import Emitter
 	from situc.resolve import ResolvedStruct
 
+#: What a fast check found, in the text of one: its own locals, and not the
+#: accessors of a member the schema called `e` or `o`, which are reached
+#: through the view or called (26.1413).
+LOCALS = r"(?<![\w.>])(marks|e_\w+)\b(?!\()"
+
 OK = "::situ::rt::err::ok"
 
 
@@ -56,6 +61,8 @@ class _Fast:
 	#: A flat struct's `check` tries it first (26.1209); one that is only
 	#: a parent's callee does not.
 	worth: bool = True
+	#: What each method lifted into this check is declared as, by its name.
+	lifted: dict[str, str] = field(default_factory=dict)
 
 
 class _Module:
@@ -787,7 +794,7 @@ class OnePass:
 		for found in sorted(set(re.findall(
 				r"(?<![\w.>:])(?:this->)?([a-z]\w*)\((\w*)\)", line))):
 			called, argument = found
-			if called.endswith(("_fast", "_lifted")):
+			if called.endswith("_fast") or re.search(r"_lifted(?:_\d+)?$", called):
 				continue
 			text = self._declared(owner, called)
 			if text is None:
@@ -801,7 +808,7 @@ class OnePass:
 				lines = [self._lift(struct, one, recursing, local, chosen,
 				                    measured, built, deep + 1)
 				         for one in lines]
-			read = sorted(set(re.findall(r"\b(marks|e_\w+)\b",
+			read = sorted(set(re.findall(LOCALS,
 			                             "\n".join(lines))))
 			if not read:
 				continue
@@ -810,9 +817,21 @@ class OnePass:
 			taken = ", ".join(["const std::uint32_t *marks" if one == "marks"
 			                   else f"std::uint32_t {one}" for one in read]
 			                  + ([parameters] if parameters else []))
-			signature = f"{helper}({taken}) const noexcept"
-			declaration = f"\t[[nodiscard]] {returns} {signature};"
-			if declaration not in built.declarations:
+
+			def declared(name: str) -> str:
+				return f"\t[[nodiscard]] {returns} {name}({taken}) const noexcept;"
+
+			# Lifted again where the depth ran out, it reads less than the
+			# first did: another function, and so another name (26.1413).
+			again = 1
+			while built.lifted.get(helper, declared(helper)) \
+					!= declared(helper):
+				again += 1
+				helper = f"{called}_lifted_{again}"
+			signature   = f"{helper}({taken}) const noexcept"
+			declaration = declared(helper)
+			if helper not in built.lifted:
+				built.lifted[helper] = declaration
 				built.declarations.append(declaration)
 				built.definitions.extend([
 					f"inline {returns} {owner}::{signature}", "{",

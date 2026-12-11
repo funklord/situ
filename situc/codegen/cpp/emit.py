@@ -112,7 +112,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	framing_gaps,
 	has_computable_extent,
 	before_the_rest, ends_in_the_frame,
-	has_element_extent, steps_over,
+	steps_over,
 	index_entry_bytes,
 	indexed_elements,
 	invalidating_members,
@@ -3184,7 +3184,7 @@ class Emitter:
 		assert placement.delimiters
 		element = self.resolved.structs.get(placement.type_name or "")
 		if element is None or self._no_element_extent(element) \
-				or not has_element_extent(self.resolved.structs, element):
+				or not has_computable_extent(self.resolved.structs, element):
 			return ["", f"\t/* No accessors for {placement.path}: one"
 			        f" `{placement.type_name}` has no",
 			        "\t * extent this backend can compute, so the run cannot be"
@@ -4299,10 +4299,9 @@ class Emitter:
 		]
 
 	def _no_element_extent(self, element: ResolvedStruct) -> bool:
-		"""Whether a run of `element` cannot be walked: one that ends in its
-		frame has a length, and the first would take the rest (26.907)."""
+		"""Whether a run of `element` cannot be walked, one having no length."""
 		return not self._extent_terms(element) \
-			or not has_element_extent(self.resolved.structs, element)
+			or not has_computable_extent(self.resolved.structs, element)
 
 	def _extent_terms(self, struct: ResolvedStruct,
 			depth: str | None = None) -> list[str] | None:
@@ -14165,7 +14164,7 @@ class Emitter:
 			return []
 		element = self.resolved.structs.get(placement.type_name or "")
 		if element is None or self._no_element_extent(element) \
-				or not has_element_extent(self.resolved.structs, element) \
+				or not has_computable_extent(self.resolved.structs, element) \
 				or self._offset_expression(struct, placement) is None:
 			return []
 		name = bare_name(local_name(struct, placement))

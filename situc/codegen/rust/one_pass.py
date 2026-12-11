@@ -32,6 +32,11 @@ if TYPE_CHECKING:
 
 ALLOW = "\t#[allow(unused_assignments, unused_mut, unused_variables)]"
 
+#: What a fast check found, in the text of one: its own locals, and not the
+#: accessors of a member the schema called `e` or `o`, which are reached
+#: through the view or called (26.1413).
+LOCALS = r"(?<![\w.>])(marks|e_\w+)\b(?!\()"
+
 
 class Refused(Exception):
 	"""This view's fast check cannot be derived; the cycle keeps its form."""
@@ -44,6 +49,8 @@ class _Fast:
 	#: A flat struct's `check_which` tries it first (26.1210); one that is
 	#: only a parent's callee does not.
 	worth: bool = True
+	#: What each method lifted into this check is declared as, by its name.
+	lifted: dict[str, str] = field(default_factory=dict)
 
 
 def _impl(lines: list[str], owner: str) -> tuple[int, int] | None:
@@ -109,8 +116,11 @@ class OnePass:
 		self.leaves_used: set[str] = set()
 
 	def _ident(self, struct: ResolvedStruct, member: Placement) -> str:
-		from situc.codegen.rust.emit import _ident
-		return _ident(c_name(traverse.local_name(struct, member)))
+		"""The member's name as the rest of a longer one: `type_extent`,
+		`e_type`. A keyword needs no `r#` there, and `e_r#type` is no name:
+		a member called `type` behind one of no fixed size did not compile
+		(26.1413)."""
+		return c_name(traverse.local_name(struct, member))
 
 	def _marks(self, name: str) -> int:
 		return len(self.emitter._reads(self.structs[name]))
@@ -676,7 +686,7 @@ class OnePass:
 		`_lift` (26.1206) does, what it reads passed in."""
 		owner = self.pascal[struct.name]
 		for called in sorted(set(re.findall(r"\bself\.([a-z]\w*)\(\)", line))):
-			if called.endswith(("_fast", "_lifted")):
+			if called.endswith("_fast") or re.search(r"_lifted(?:_\d+)?$", called):
 				continue
 			text = self._declared(owner, called)
 			if text is None:
@@ -688,7 +698,7 @@ class OnePass:
 				lines = [self._lift(struct, one, recursing, local, chosen,
 				                    measured, built, deep + 1)
 				         for one in lines]
-			read = sorted(set(re.findall(r"\b(marks|e_\w+)\b",
+			read = sorted(set(re.findall(LOCALS,
 			                             "\n".join(lines))))
 			if not read:
 				continue
@@ -697,8 +707,18 @@ class OnePass:
 			helper = f"{called}_lifted"
 			taken = "".join(", marks: &[usize]" if one == "marks"
 			                else f", {one}: usize" for one in read)
-			head = f"\tfn {helper}(&self{taken}) -> {returns} {{"
-			if head not in built.methods:
+			def headed(name: str) -> str:
+				return f"\tfn {name}(&self{taken}) -> {returns} {{"
+
+			# Lifted again where the depth ran out, it reads less than the
+			# first did: another function, and so another name (26.1413).
+			again = 1
+			while built.lifted.get(helper, headed(helper)) != headed(helper):
+				again += 1
+				helper = f"{called}_lifted_{again}"
+			head = headed(helper)
+			if helper not in built.lifted:
+				built.lifted[helper] = head
 				built.methods.extend([ALLOW, head, *lines, "\t}", ""])
 			line = re.sub(rf"\bself\.{called}\(\)",
 			              f"self.{helper}({', '.join(read)})", line)

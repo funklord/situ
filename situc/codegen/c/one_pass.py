@@ -395,6 +395,7 @@ class OnePass:
 			# its callers share with a cycle's.
 			body.insert(2, "\t(void)depth;")
 		built.body = self._used(body)
+		self._called(built)
 		self._unread(struct, [*built.helpers, *built.body], behind, local)
 		built.prototypes.insert(0, self.signature(struct.name) + ";")
 		return built
@@ -900,7 +901,7 @@ class OnePass:
 			                          measured) for one in text[2:-1]]
 			# Only where the walk's answers reach it; a body reading none
 			# would be a copy of the accessor under a second name.
-			read = sorted(set(re.findall(r"\b([oe]_\w+)\b",
+			read = sorted(set(re.findall(r"\b([oe]_\w+)\b(?!\()",
 			                             "\n".join(lines))))
 			if not read:
 				continue
@@ -1011,6 +1012,26 @@ class OnePass:
 		return not any(re.search(rf"\b{ident(self.prefix, other, 'extent')}",
 		                         line)
 		               for other in self.cycle for line in text[1:])
+
+	def _called(self, built: _Fast) -> None:
+		"""Leave out a helper nothing calls: one lifted for a block that
+		`_drop` then took out, a child's check the walk had made. A `static`
+		function nobody calls is an error under `-Werror` (26.1413)."""
+		dropped = True
+		while dropped:
+			dropped = False
+			text = "\n".join([*built.helpers, *built.body])
+			for prototype in built.prototypes:
+				head = prototype.removesuffix(";")
+				name = head.partition("(")[0].split()[-1]
+				if head not in built.helpers \
+						or len(re.findall(rf"\b{name}\(", text)) > 1:
+					continue
+				at = built.helpers.index(head)
+				del built.helpers[at:built.helpers.index("}", at) + 2]
+				built.prototypes.remove(prototype)
+				dropped = True
+				break
 
 	def _unread(self, struct: ResolvedStruct, body: list[str],
 			behind: list[Placement], local: dict[str, str]) -> None:

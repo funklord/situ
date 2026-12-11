@@ -108,7 +108,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	framing_gaps,
 	has_computable_extent,
 	before_the_rest, ends_in_the_frame,
-	has_element_extent, steps_over,
+	steps_over,
 	index_entry_bytes,
 	indexed_elements,
 	invalidating_members,
@@ -989,6 +989,18 @@ class Emitter:
 		# import annotations` making it a string (26.704).
 		for name in shadowed:
 			text = _re.sub(rf"(:|->|\|) {name}\b", rf"\1 _situ_{name}", text)
+		# And what decorates the methods below a member of that name: after
+		# `def property`, `@property` was the member, and the module did not
+		# import (26.1413). Its own setter's `@property.setter` is meant.
+		members = {local_name(struct, entry.placement)
+		           for struct in self.resolved.structs.values()
+		           for entry in struct.entries}
+		for name in ("property", "classmethod", "staticmethod"):
+			if name in members and f"\t@{name}\n" in text:
+				text = text.replace(f"\t@{name}\n", f"\t@_situ_{name}\n")
+				text = text.replace("\nfrom situ_runtime import",
+				                    f"_situ_{name} = {name}\n"
+				                    "\nfrom situ_runtime import", 1)
 		return self._unshadow_calls(text)
 
 	def _unshadow_calls(self, text: str) -> str:
@@ -8415,10 +8427,9 @@ class Emitter:
 		]
 
 	def _no_element_extent(self, element: ResolvedStruct) -> bool:
-		"""Whether a run of `element` cannot be walked: one that ends in its
-		frame has a length, and the first would take the rest (26.907)."""
+		"""Whether a run of `element` cannot be walked, one having no length."""
 		return self._extent_expression(element) is None \
-			or not has_element_extent(self.resolved.structs, element)
+			or not has_computable_extent(self.resolved.structs, element)
 
 	def _extent_expression(self, struct: ResolvedStruct,
 			depth: str | None = None) -> str | None:

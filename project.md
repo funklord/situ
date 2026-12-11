@@ -10254,6 +10254,32 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1413 Schemas drawn at random
+
+Every sweep so far put one construct inside one other. Structs three to five
+deep with members of every kind, drawn at random: 38 of 283 gave C that did
+not compile, C++ and Rust failing with them, in 1.0 as now.
+
+- A run whose element takes the rest of the frame, ended by a terminator or a
+  condition, was declined (26.907), and the members behind it by some of what
+  is emitted for them and not by the rest: a setter and a check called offsets
+  nobody wrote. It is walked as a counted one is since 26.1376, so nothing is
+  declined: with no element in it, what stands behind it is read, and after
+  one the terminator does not come and `validate` refuses.
+- A fast check's helper written for a block that was then dropped is dropped
+  with it; a method lifted at two depths is two functions, in C++ and Rust a
+  redefinition before and in Python a call with the wrong arguments.
+- Names: a member `e` has an `e_offset`, which was taken for the fast check's
+  own; a `type` behind a member of no fixed size was `e_r#type` in Rust;
+  `property` took the decorator below it in Python, and `into` lost to the
+  prelude's. A member named for what the class has itself, `extent` or `at`,
+  is 0062's.
+
+283 drawn schemas compile in C, and the 97 of them given to the six readers
+over short random frames agree on every message `validate` takes, under
+AddressSanitizer. Where the frame ends inside a member, readers still differ a
+level down (26.1393). Thirty of the draws are kept as a test.
+
 ### 26.1412 One source makes one package
 
 Two packages are compared byte by byte to find where a fault came in (holder,

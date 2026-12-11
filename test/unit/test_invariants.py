@@ -96,12 +96,14 @@ def from_disk(relative: str) -> dict[str, str]:
 
 
 #: An arm no backend can measure. The corpus has none left: MQTT's four were
-#: the population until a struct ending in its frame got a view (26.907), so
-#: this is written out, a run of such structs being what still has no length.
+#: the population until a struct ending in its frame got a view (26.907), and
+#: a run of those until 26.1413, so this is written out: a region whose codec
+#: says only how much it may add.
 UNMEASURED_ARM = """target buffer;
 endian big;
-struct rest { u8 all[remaining]; }
-struct many { u8 n; rest items[n]; }
+codec apart { expansion = ratio_bounded(2, 1); }
+impl apart extern "my_apart";
+struct many { u8 n; coded inside(apart) { u8 q[n]; } }
 struct holder {
 	u8 kind;
 	variant body switch (kind) {

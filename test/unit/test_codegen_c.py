@@ -2746,16 +2746,28 @@ def test_the_terminator_belongs_to_the_run() -> None:
 
 
 def test_a_run_whose_element_has_no_extent_says_so() -> None:
-	"""A `[remaining]` member inside the element consumes whatever view it is
-	given, so a second element has nowhere to begin. Saying nothing would leave
-	a reader looking for a typo."""
+	"""A codec that says no more than how much it may add leaves an element
+	whose length nothing here can compute, so a second one has nowhere to
+	begin. Saying nothing would leave a reader looking for a typo."""
 	header, _ = emit(
-		'struct e { u8 all[remaining]; }\n'
+		"codec apart { expansion = ratio_bounded(2, 1); }\n"
+		'impl apart extern "my_apart";\n'
+		"struct e { u8 n; coded body(apart) { u8 q[n]; } }\n"
 		'struct s { e items[] until "\\r\\n"; }\n'
 	)
 
 	assert "No accessors for `items`" in header
 	assert "has no extent this build can compute" in header
+
+
+def test_a_run_whose_element_takes_the_rest_is_walked() -> None:
+	"""Its one element takes everything, so what ends the run does not come
+	and `validate` says so; with none in it what is behind is read (26.1413)."""
+	header, _ = emit(
+		'struct e { u8 all[remaining]; }\n'
+		'struct s { e items[] until "\\r\\n"; u8 x; }\n'
+	)
+	assert "situ_s_items_count(" in header and "situ_s_x_get(" in header
 
 
 def test_the_harness_compiles_for_a_variable_struct() -> None:
