@@ -1898,6 +1898,11 @@ class Emitter:
 		# covers to the end of its options, and a caller who framed the whole
 		# datagram would otherwise be told to sum the payload too.
 		last = members[index]
+		# A tagged region that names no `end` is all that is left: its length
+		# was rendered 0, and the sum ran to where it starts (26.1419).
+		if last.kind == "tlv" and (last.tlv_grammar is None
+		                           or last.tlv_grammar.end is None):
+			return "view.limit"
 		if self._has_length(struct, last):
 			return (f"({self._base_expression(struct, last)}"
 			        f" + ({self._length_expression(struct, last)}))")

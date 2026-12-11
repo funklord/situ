@@ -10669,7 +10669,10 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 		end_bits = spanned(image, last, &closing, end_bits);
 	}
 	const uint64_t lo   = from / 8u;
-	const uint64_t hi   = (uint64_t)(end_at / 8u) + end_bits / 8u;
+	const uint64_t stop = (uint64_t)end_at + end_bits;
+	/* A half-byte ending on a byte is in the sum (26.1419). */
+	const uint64_t hi   = stop % 8u == 0u ? stop / 8u
+	                    : (uint64_t)(end_at / 8u) + end_bits / 8u;
 	const uint64_t mine = own / 8u;
 	const uint64_t wide = own_bits / 8u;
 	if (hi < lo || hi > len) {

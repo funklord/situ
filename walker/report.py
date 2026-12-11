@@ -428,8 +428,11 @@ def _covered_span(view: View, first: int, last: int,
 		end = -(-(offset_bits(view, tail) + span_bits(view, tail))
 		        // BITS_PER_BYTE)
 	else:
-		end = (offset_bits(view, tail) // BITS_PER_BYTE
-		       + span_bits(view, tail) // BITS_PER_BYTE)
+		at, wide = offset_bits(view, tail), span_bits(view, tail)
+		# A half-byte ending on a byte is in the sum (26.1419).
+		end = ((at + wide) // BITS_PER_BYTE
+		       if (at + wide) % BITS_PER_BYTE == 0
+		       else at // BITS_PER_BYTE + wide // BITS_PER_BYTE)
 	if end < start or view.at + end > view.limit \
 			or _covered_overruns(view, first, last):
 		raise Refused("the covered span is not all in the frame")

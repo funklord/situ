@@ -31,6 +31,11 @@ of every file: regenerate when you take one.
   and C++. (26.1404)
 - A member placed by `at`, inside a run's element in Rust, is read from the
   message and not from the element. (26.1362, 26.1365)
+- A checksum over a region that ends in tagged items (`tlv`) runs to the end of
+  the frame in C, where it left them out. (26.1419)
+- Both walkers sum a covered region to its ends: one beginning or ending with
+  reserved bytes, a pad, a marker, a variant or a half byte was summed short.
+  Pack the image again. (26.1419)
 - C's `_covered`, `_compute` and `_check` for a checksum inside a variant's arm
   are over the arm's bytes, where they were over none. (26.1418)
 - `--materialize`'s offsets no longer count a member placed by `at`. (26.1416)

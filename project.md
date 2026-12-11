@@ -10254,6 +10254,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1419 A region summed to its ends
+
+An image names the first and last member a tag covers, and a walker sums
+between them (26.579). It took them from the region's fields, so a region that
+begins or ends with reserved bytes, a pad, a byte-order marker or a variant was
+summed without those, and a message both peers wrote right was corrupt to both
+walkers; a region of reserved bytes alone had no sum. `covered_ends` takes any
+kind of member. And one ending in half a byte, `u4 a; u4 b;`, was summed to the
+byte before. The four languages were right: the differential was never asked,
+the corpus's 41 tags covering no such region.
+
+In C, a region ending in tagged items that name no `end` was summed to where
+they begin. The other three had it to the end of the frame.
+
+An image packed before this carries the old members: pack it again.
+
 ### 26.1418 Mixed paradigms, drawn at random
 
 Section 1's third property had not been drawn: tagged regions, index tables and

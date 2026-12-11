@@ -3675,7 +3675,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		# holds (26.1062).
 		if placement.tag_covers or placement.tag_before \
 				or placement.tag_after or placement.tag_message:
-			# `traverse.covered_members` AND NOT A COPY HERE (26.609).
+			# `traverse.covered_ends` AND NOT A COPY HERE (26.609).
 			# This was a comprehension over the packer's own row table with
 			# an `in_arm` closure beside it, and rung 2's builder asks the
 			# same question -- does a tag cover bytes written after itself.
@@ -3696,7 +3696,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			          for i, (held_owner, held) in enumerate(rows)
 			          if held_owner == owner}
 			covered_rows = [row_of[held.path] for held
-			                in traverse.covered_members(
+			                in traverse.covered_ends(
 			                    resolved.structs[owner], placement)
 			                if held.path in row_of] \
 				if placement.tag_covers else []

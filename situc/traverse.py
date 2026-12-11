@@ -2094,6 +2094,21 @@ def covered_members(struct: "ResolvedStruct",
 	        and entry.placement.path not in skip]
 
 
+def covered_ends(struct: "ResolvedStruct", tag: Placement) -> list[Placement]:
+	"""The members a tag's coverage runs between, of any kind.
+
+	What an image carries, from which a walker measures the span. Taken from
+	the fields alone, a region that begins or ends with reserved bytes, a pad,
+	a byte-order marker or a variant was summed without them (26.1419)."""
+	if not tag.tag_covers:
+		return []
+	skip = arm_paths(struct)
+	return [entry.placement for entry in struct.entries
+	        if set(entry.placement.regions) & set(tag.tag_covers)
+	        and entry.placement.kind not in ("authenticated", "sealed", "coded")
+	        and entry.placement.path not in skip]
+
+
 def late_position_refusals(struct: "ResolvedStruct") -> list[str]:
 	"""Why a member's POSITION is not one a forward writer can know.
 

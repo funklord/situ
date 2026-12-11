@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT / "test" / "unit"))
 import pytest							# noqa: E402
 
 from every_schema import SCHEMAS, ids				# noqa: E402
+import fourway							# noqa: E402
 from fourway import draw, planted				# noqa: E402
 from situc.codegen import differ				# noqa: E402
 from situc.diagnostics import Source				# noqa: E402
@@ -290,3 +291,75 @@ def test_the_sweep_computed_something() -> None:
 		pytest.skip("the sweep did not run in full in this session")
 	reached = sorted(name for name, sums in COMPUTED.items() if sums)
 	assert len(reached) >= 5, reached
+
+
+#: What a covered region may begin or end with besides a plain field. The
+#: image named the first and last FIELD, so each was summed short, and a
+#: message both peers wrote right was called corrupt (26.1419).
+ENDS = """codec ones { kernel = ones_complement(width = 16, complement); }
+impl ones derived;
+target buffer;
+endian big;
+bit_order msb_first;
+endian_marker order : u8 { little = 1, big = 2, }
+struct pair { u8 p; u8 q; }
+"""
+
+ENDINGS = (
+	("reserved u8; u8 x;", "0007", "0007"),
+	("u8 x; reserved u8;", "0700", "0700"),
+	("reserved u16;", "0000", "0000"),
+	("u8 n [max = 5]; reserved u8[align_up(n, 4) - n];", "03000000", "0300"),
+	("endian_marker order; u8 x;", "0209", "0209"),
+	("u4 high; u4 low;", "5aFF", "5a"),
+	("u8 k; variant v switch (k) { case 1: u8 one; default: pair two; }",
+	 "0109", "0109"),
+	("u8 k; variant v switch (k) { case 1: u8 one; default: pair two; }",
+	 "020908", "020908"),
+	("u8 x; opaque rest[x];", "021122", "021122"),
+)
+
+
+@pytest.mark.parametrize("region, body, summed", ENDINGS,
+                         ids=[one[1] for one in ENDINGS])
+def test_a_region_is_summed_to_its_ends(region: str, body: str, summed: str,
+		tmp_path: Path) -> None:
+	path = tmp_path / "ends.situ"
+	path.write_text(ENDS + f"struct held {{ authenticated a {{ {region} }}"
+	                " checksum u8 s[2] covers(a) is ones; }\n",
+	                encoding="ascii")
+	blob    = image_for(path)
+	shape   = shape_named(path, "held")
+	message = bytes.fromhex(body) + bytes(4)
+	drive   = _build_driver(tmp_path, blob, SUMS)
+	c_said  = _run_driver(drive, tmp_path, message, shape, by_line=True)
+	# RFC 1071 by hand, where zero stays zero: `ones` states no such rule.
+	data  = bytes.fromhex(summed)
+	total = sum(data[i] << 8 | (data[i + 1] if i + 1 < len(data) else 0)
+	            for i in range(0, len(data), 2))
+	assert f"sum={~total & 0xFFFF}" in c_said, c_said
+	assert c_said == python_sums(blob, message, shape)
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="a backend is missing")
+def test_a_region_ending_in_tagged_items_is_summed_to_the_frame(
+		tmp_path: Path) -> None:
+	"""C ended it where the items begin. One item, kind 1 of two bytes."""
+	path = tmp_path / "tagged.situ"
+	path.write_text(ENDS + """struct held {
+	checksum u8 s[2] covers(a) is ones;
+	authenticated a {
+		u8 n;
+		tlv items ( tag_type = u8, tag_decode = { kind = tag },
+			tag_identity = kind,
+			value_size = switch (kind) { default: prefixed(u8) }, );
+	}
+}
+""", encoding="ascii")
+	commands = fourway.build(tmp_path, path)
+	message  = bytes.fromhex("0000" "07" "01" "02" "aabb")
+	total    = 0x0701 + 0x02aa + 0xbb00
+	for language, command in commands.items():
+		said = fourway.answers(command, message, tmp_path)
+		assert "s.covered 2+5" in said, (language, said)
+		assert f"s.sum {~total & 0xFFFF}" in said, (language, said)
