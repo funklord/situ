@@ -141,6 +141,13 @@ FOUND = {
 		"struct t0 { u8 a; u8 b; }\n"
 		"struct t1 { vint n; variant v[n] switch (n) {"
 		" case 2: u8 q[remaining]; default: t0 p; } }\n",
+	"a covered write behind digits that size a run":
+		"codec ones { kernel = ones_complement(width = 16, complement); }\n"
+		"impl ones derived;\n"
+		"struct t0 { authenticated a { u16 x; } checksum u8 s[2] covers(a)"
+		" is ones; }\n"
+		"struct t1 { u8 k; variant v switch (k) { case 1: t0 p;"
+		" default: u16 b; } bcd2 n; u8 d[n]; t0 z; }\n",
 	"a method lifted at two depths":
 		"struct t0 { u16 n; u8 d[n]; }\n"
 		'struct t1 { u8 a[] until "\\n"; u8 k; variant v switch (k) {'

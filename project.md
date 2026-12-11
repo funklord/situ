@@ -10254,6 +10254,13 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1422 A covered write reads its offset through the reader
+
+Rust's writer has no accessors, and an ordinary setter reads what its offset
+asks through `as_ref()`. The setter that marks a nested struct's tag did not,
+so behind a run sized by packed decimal its module did not compile. One of the
+96 mixed schemas had it; the other 95 compile in four languages.
+
 ### 26.1421 Floats in the generated checks
 
 Since 26.1349 an `f32` or `f64` reads as its IEEE 754 value, and `gen-checks`

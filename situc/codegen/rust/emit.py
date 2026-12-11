@@ -621,6 +621,30 @@ class _SignedTerms:
 		return self._signed(self._inner.offset(struct, placement))
 
 
+def _through_the_reader(text: str) -> str:
+	"""Through `as_ref()`: an offset is a read -- a scan or a sum of
+	lengths -- and those helpers live on the immutable view. `bytes` is
+	the one thing both types have.
+
+	Past what somebody else already wrote, which is invariant 53 in its
+	other form: `_store` puts an `as_ref()` on a marker predicate itself,
+	because every other setter site needs one, and this rewrote that into
+	`self.as_ref().as_ref()`. A marker-governed member behind a
+	variable-length one is the only shape that reaches both, and no
+	schema here has one -- `example/tiff` is a header of constant
+	offsets.
+	And `bytes` means the DATA FIELD, not a member of that name. The
+	field is `self.bytes.len()` and an accessor is `self.bytes()`, so
+	the paren is what tells them apart -- without it the exception
+	swallowed a member's own getter and the setter called a method
+	`SMut` does not have, *"no method named `bytes` found for mutable
+	reference"*. A member named `as_ref` cannot be separated this way
+	and is recorded rather than fixed: there the guard and the
+	collision are the same string (26.698)."""
+	return re.sub(r"self\.(?!as_ref\(\))(?!bytes\b(?!\s*\())",
+	              "self.as_ref().", text)
+
+
 class Emitter:
 	def __init__(self, schema: ast.Schema, resolved: ResolvedSchema,
 			basename: str, materialize: bool = False,
@@ -1176,9 +1200,9 @@ class Emitter:
 						f"\t// `{placement.path}` starts.",
 					])
 					continue
-				at: str | None = (
-					f"{self._unparen(start)} + {placement.offset_bytes}"
-					if owner is not None else self._unparen(start))
+				start = _through_the_reader(self._unparen(start))
+				at: str | None = (f"{start} + {placement.offset_bytes}"
+				                  if owner is not None else start)
 			else:
 				at = None
 
@@ -12284,29 +12308,6 @@ class Emitter:
 			        f"\t// No {setter}(): this backend cannot resolve where"
 			        " the member starts."]
 
-		# Through `as_ref()`: the offset is a read -- a scan or a sum of
-		# lengths -- and those helpers live on the immutable view. `bytes` is
-		# the one thing both types have.
-		#
-		# Past what somebody else already wrote, which is invariant 53 in its
-		# other form: `_store` puts an `as_ref()` on a marker predicate itself,
-		# because every other setter site needs one, and this rewrote that into
-		# `self.as_ref().as_ref()`. A marker-governed member behind a
-		# variable-length one is the only shape that reaches both, and no
-		# schema here has one -- `example/tiff` is a header of constant
-		# offsets.
-		# And `bytes` means the DATA FIELD, not a member of that name. The
-		# field is `self.bytes.len()` and an accessor is `self.bytes()`, so
-		# the paren is what tells them apart -- without it the exception
-		# swallowed a member's own getter and the setter called a method
-		# `SMut` does not have, *"no method named `bytes` found for mutable
-		# reference"*. A member named `as_ref` cannot be separated this way
-		# and is recorded rather than fixed: there the guard and the
-		# collision are the same string (26.698).
-		def reading(text: str) -> str:
-			return re.sub(r"self\.(?!as_ref\(\))(?!bytes\b(?!\s*\())",
-			              "self.as_ref().", text)
-
 		rtype = self._field_type(placement, writing=True)
 
 		# A covered member takes the dirty word here as it does at a constant
@@ -12350,10 +12351,10 @@ class Emitter:
 				"\t\t\treturn Err(Error::Version);",
 				"\t\t}",
 			]),
-			f"\t\tif !({reading(fits)}) {{",
+			f"\t\tif !({_through_the_reader(fits)}) {{",
 			f"\t\t\t{done}",
 			"\t\t}",
-			f"\t\t{reading(self._store(placement, scalar, self._unparen(offset)))}",
+			f"\t\t{_through_the_reader(self._store(placement, scalar, self._unparen(offset)))}",
 			*([] if not covered else [
 				f"\t\tdirty.mark({self._dirty_bits(struct, placement)});",
 			]),
