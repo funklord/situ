@@ -37,7 +37,7 @@ from situc.codegen.c import selfcheck
 
 from dataclasses import dataclass, field
 
-from situc import ast
+from situc import ast, traverse
 from situc.capability import Axis
 from situc.codegen import instance
 from situc.codegen.c import frame
@@ -1348,7 +1348,10 @@ def _outside(first: int, last: int) -> str:
 def _getter(struct: ResolvedStruct, placement: Placement, prefix: str,
 		view: str = "view") -> str:
 	local = c_name(placement.path[len(struct.name) + 1:])
-	return f"{ident(prefix, struct.name, local, 'get')}({view})"
+	found = f"{ident(prefix, struct.name, local, 'get')}({view})"
+	# A float by its bits: as a number, half of them compare equal (26.1421).
+	wide  = traverse.float_bits(placement)
+	return f"situ_f{wide}_to_bits({found})" if wide else found
 
 
 def _extent_check(suite: Suite, struct: ResolvedStruct, entry: Resolved,
@@ -1488,10 +1491,12 @@ def _round_trip_check(suite: Suite, resolved: ResolvedSchema,
 		"\tmemset(buf, 0xA5, sizeof buf);",
 	])
 
+	wide = traverse.float_bits(placement)
 	for value in values:
 		body.extend([
 			"\tmemcpy(witness, buf, sizeof buf);",
-			f"\t{setter}({taken}, {value});",
+			f"\t{setter}({taken}, "
+			+ (f"situ_f{wide}_from_bits({value})" if wide else value) + ");",
 			f"\tsitu_check_eq((uint64_t){_getter(struct, placement, prefix)}, "
 			f"(uint64_t)({value}));",
 			"",
@@ -2080,6 +2085,13 @@ def _boundary_values(scalar: object) -> list[str]:
 	if getattr(scalar, "is_bcd", False):
 		return [f"({ctype})0", f"({ctype}){scalar.decimal_max}u"]	# type: ignore[attr-defined]
 
+	# The largest finite value and the one below zero nearest it: a NaN need
+	# not keep its bits through a float register (26.1421).
+	if getattr(scalar, "kind", None) is ScalarKind.FLOAT and bits in (32, 64):
+		largest = 0x7F7FFFFF if bits == 32 else 0x7FEFFFFFFFFFFFFF
+		return [f"({ctype})0", f"({ctype})0x{largest:X}u",
+		        f"({ctype})0x{(1 << (bits - 1)) + 1:X}u"]
+
 	if signed:
 		high = (1 << (bits - 1)) - 1
 		low  = -(1 << (bits - 1))
@@ -2178,7 +2190,7 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 	"""
 	writes: list[str] = []
 	carried = selected_arms(resolved, struct, inside)
-	if no_baseline_stands(resolved, struct, carried):
+	if no_baseline_stands(resolved, struct, carried, extent):
 		return None
 
 	for entry in struct.entries:
@@ -2937,7 +2949,7 @@ def _span_check(suite: Suite, resolved: ResolvedSchema, struct: ResolvedStruct,
 	that whatever the expansion turns out to be. Mutation testing found a region
 	ending at its own start with nothing generated to notice.
 	"""
-	span = instance.covered_span(struct, tag)
+	span = instance.covered_span(resolved, struct, tag)
 	if span is None:
 		return
 	begins, ends = span

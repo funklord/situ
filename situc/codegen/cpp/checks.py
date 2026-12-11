@@ -19,7 +19,7 @@ account; what is written here is only what C++ does differently.
 
 from __future__ import annotations
 
-from situc import __version__, ast
+from situc import __version__, ast, traverse
 from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
                            enum_round_trip_member,
                            PROBE_BYTES, arguments, register_action,
@@ -211,7 +211,7 @@ def _spans(schema: ast.Schema, resolved: ResolvedSchema,
 	body  = _class_text(header, struct)
 	lines: list[str] = []
 	for one in obligations(schema, struct):
-		span = instance.covered_span(struct, one.local) if one.kind == "tag" else None
+		span = instance.covered_span(resolved, struct, one.local) if one.kind == "tag" else None
 		name = bare_name(one.local)
 		if span is None or f" {name}_covered(std::uint32_t &offset" not in body:
 			continue
@@ -665,7 +665,7 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 	"""
 	writes: list[str] = []
 	carried = selected_arms(resolved, struct, inside)
-	if no_baseline_stands(resolved, struct, carried):
+	if no_baseline_stands(resolved, struct, carried, extent):
 		return None
 
 	for entry in struct.entries:
@@ -1075,6 +1075,10 @@ def _occupies(struct: ResolvedStruct, placement: Placement) -> list[str]:
 	label  = placement.path
 	name   = c_name(placement.path)
 	getter = bare_name(placement.name)
+	# A float by its bits: as a number, half of them compare equal (26.1421).
+	wide   = traverse.float_bits(placement)
+	read   = (f"situ_f{wide}_to_bits(view.{getter}())" if wide
+	          else f"view.{getter}()")
 	return [
 		f"/* {placement.path} claims bytes {first}..{last}. Every byte of",
 		" * the claim must reach it and no other byte may. */",
@@ -1082,13 +1086,13 @@ def _occupies(struct: ResolvedStruct, placement: Placement) -> list[str]:
 		"{",
 		*_acquire(struct, extent, label),
 		f"\tconst std::int64_t base ="
-		f" static_cast<std::int64_t>(view.{getter}());",
+		f" static_cast<std::int64_t>({read});",
 		"",
 		f"\tfor (std::uint32_t i = 0u; i < {extent}u; i++) {{",
 		"\t\traw[i] = static_cast<std::uint8_t>(~raw[i]);",
 		"",
 		"\t\tconst bool moved ="
-		f" static_cast<std::int64_t>(view.{getter}()) != base;",
+		f" static_cast<std::int64_t>({read}) != base;",
 		"",
 		f"\t\tif ({inside_claim(first, last)}) {{",
 		"\t\t\tif (!moved) {",

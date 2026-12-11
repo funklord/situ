@@ -301,6 +301,8 @@ def test_a_drawn_schema_compiles(seed: int, tmp_path: Path) -> None:
 
 #: Each was a check that failed over correct code, or did not compile
 #: (26.1414): what zeros measure, what a run counts, and what has a setter.
+#: The last three are 26.1420's, an arm with no room and a covered line with
+#: no end, and 26.1421's, floats: no schema in the tree had a plain one.
 CHECKED = (
 	'struct t0 { u8 a[] until "\\n"; u8 b[2]; }\nstruct t1 { t0 c; }\n'
 	"struct t2 { t0 d[3]; }\n",
@@ -316,25 +318,44 @@ CHECKED = (
 	"struct t1 { u8 a; pad_to(2); u8 b; u8 n; t0 r[n + 1]; }\n",
 	"struct t0 { hex u8 n[2]; u16 d[n]; }\nstruct t1 { u8 n; t0 r[n + 1]; }\n"
 	'struct t2 { u8 a; pad_to(4); u8 b; t1 r[] until "\\0"; }\n',
+	"enum kind : u8 { a = 1, b = 2, }\n"
+	"struct t0 { hex u8 n[2]; u8 d[n]; u32 e; }\n"
+	"struct t1 { kind k; variant v switch (k) { case kind.a: t0 p;"
+	" default: u16 b; } }\n",
+	"codec ones { kernel = ones_complement(width = 16, complement); }\n"
+	'impl ones derived;\nstruct t0 { u8 a[] until ","; u8 b; }\n'
+	"struct t1 { authenticated w { t0 c; } checksum u8 s[2] covers(w) is ones;"
+	" }\n",
+	"codec ones { kernel = ones_complement(width = 16, complement); }\n"
+	"impl ones derived;\nstruct t0 { f64 a; f32 b; f16 c; u8 d; }\n"
+	"struct t1 { u8 n; f32 a [endian = little]; f32 r[3]; f64 s[2]; }\n"
+	"struct t2 { authenticated w { f32 a; f64 b; } checksum u8 s[2] covers(w)"
+	" is ones; }\nstruct t3 { u8 n; f32 d[n]; f64 z; }\n",
 )
 
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
 @pytest.mark.parametrize("text", CHECKED, ids=range(len(CHECKED)))
 def test_the_generated_checks_hold(text: str, tmp_path: Path) -> None:
-	"""In C and Python, whose suites ask the most, built and run."""
+	"""In all four languages, built and run."""
 	schema = tmp_path / "unit.situ"
 	schema.write_text(HEAD + text, encoding="ascii")
-	for target in ("c", "python"):
+	for target in ("c", "cpp", "rust", "python"):
 		for layer in ("view", "frame"):
 			assert main(["build", str(schema), "--target", target, "--layer",
 			             layer, "--out", str(tmp_path)]) == 0
 		assert main(["gen-checks", str(schema), "--target", target, "--out",
 		             str(tmp_path)]) == 0
+	shutil.copy(RUNTIME / "rust" / "situ_rt.rs", tmp_path)
+	strict = ["-Wall", "-Wextra", "-Werror", f"-I{RUNTIME / 'c'}"]
 	for command in (
-			[str(fourway.HOST_CC), "-std=c11", "-Wall", "-Wextra", "-Werror",
-			 f"-I{RUNTIME / 'c'}", "unit_checks.c", "unit.c",
-			 str(RUNTIME / "c/situ.c"), "-o", "run"], ["./run"],
+			[str(fourway.HOST_CC), "-std=c11", *strict, "unit_checks.c",
+			 "unit.c", str(RUNTIME / "c/situ.c"), "-o", "run"], ["./run"],
+			[str(fourway.HOST_CXX), "-std=c++17", *strict,
+			 f"-I{RUNTIME / 'cpp'}", "unit_checks.cpp",
+			 str(RUNTIME / "c/situ.c"), "-o", "run_cpp"], ["./run_cpp"],
+			[str(fourway.RUSTC), "--edition", "2021", "-A", "warnings",
+			 "--test", "unit_checks.rs", "-o", "run_rs"], ["./run_rs"],
 			[sys.executable, "-m", "unittest", "unit_checks"]):
 		done = subprocess.run(command, cwd=tmp_path, capture_output=True,
 		                      text=True, timeout=300,

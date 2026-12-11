@@ -383,6 +383,11 @@ def covered_writes(schema: "Schema", resolved: ResolvedSchema,
 	from situc.capability import Axis
 	from situc.traverse import inside_a_nested_member, obligations
 	found: list[tuple[Obligation, Resolved]] = []
+	# Behind a struct zeros leave without an end, the frame the check builds
+	# holds no place for a member (26.1420).
+	lost = any(one.type_name in resolved.structs
+	           and zeros_overrun(resolved, resolved.structs[one.type_name])
+	           for one in own_members(struct) if one.located is None)
 	for one in obligations(schema, struct):
 		# Not a `parameter`, and not a nested member's interior at a
 		# dynamic offset: neither has a setter on this struct (26.818,
@@ -398,6 +403,7 @@ def covered_writes(schema: "Schema", resolved: ResolvedSchema,
 		              and entry.placement.array_count is None
 		              and entry.placement.sized_by is None
 		              and entry.placement.sealed_by is None
+		              and not (lost and entry.placement.offset_bits is None)
 		              and entry.vector.get(Axis.MUTATE).base == "InPlaceFixed"),
 		             None)
 		if entry is not None:
@@ -426,7 +432,8 @@ def tag_writes(schema: "Schema", resolved: ResolvedSchema,
 	return found
 
 
-def covered_span(struct: ResolvedStruct, tag: str) -> tuple[int, int] | None:
+def covered_span(resolved: ResolvedSchema, struct: ResolvedStruct,
+		tag: str) -> tuple[int, int] | None:
 	"""The bytes `tag` must cover, `[begins, ends)`, from the members the map
 	says it covers (26.1308), or None where there is no such range or no
 	`_covered` accessor for it. Every backend's span check bounds the
@@ -445,6 +452,13 @@ def covered_span(struct: ResolvedStruct, tag: str) -> tuple[int, int] | None:
 	         and entry.placement.size_bits
 	         and entry.placement.kind != "authenticated"]
 	if not known:
+		return None
+	# Nor one covering a struct that zeros leave without an end: the frame
+	# does not hold it, and the accessor says so (26.1420).
+	if any(tag in placement.covered_by
+	       and placement.type_name in resolved.structs
+	       and zeros_overrun(resolved, resolved.structs[placement.type_name])
+	       for placement in own_members(struct)):
 		return None
 	first = min(placement.offset_bits or 0 for placement in known)
 	last  = max((placement.offset_bits or 0) + placement.size_bits

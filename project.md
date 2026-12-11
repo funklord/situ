@@ -10254,6 +10254,33 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1421 Floats in the generated checks
+
+Since 26.1349 an `f32` or `f64` reads as its IEEE 754 value, and `gen-checks`
+went on comparing it as an integer: for any schema with a plain float the C and
+C++ suites failed over correct code and Rust's did not compile. 1.0's, whose
+accessors gave the bits, passed. Nothing in the tree has a plain float field,
+which is why nothing said so; 26.1418's drawn schemas do. The checks compare a
+float's bits, `traverse.float_bits`, and C's round trip writes finite values,
+since a NaN need not keep its bits through a register.
+
+`test_the_generated_checks_hold` ran C and Python and runs all four.
+
+### 26.1420 Generated checks over the mixed schemas
+
+The rest of what `gen-checks` had wrong over 26.1418's schemas, each a fixture
+of zeros that is no message: an arm with more bytes than the fixture, chosen by
+the smallest value its enum admits; digits behind a member the data sizes; and
+a tag covering, or a covered write behind, a struct whose comma zeros never
+spell. `no_baseline_stands` is told the fixture's size. The corpus keeps all
+16,310 of its checks.
+
+Still failing, and left: schemas no message satisfies. A nested struct that
+takes the rest of the frame with a member behind it, `rest r; u8 x;`, is
+accepted, and all six readers refuse every message; the same run written in
+place, `u8 r[remaining]; u8 x;`, leaves room for what follows (26.894). Whether
+to refuse the first is open: it would refuse a schema 1.0 took.
+
 ### 26.1419 A region summed to its ends
 
 An image names the first and last member a tag covers, and a walker sums

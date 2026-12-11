@@ -208,7 +208,7 @@ def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
 	                                 else f", {extent}") + ")")
 	lines: list[str] = []
 	for one in obligations(schema, struct):
-		span = instance.covered_span(struct, one.local) if one.kind == "tag" else None
+		span = instance.covered_span(resolved, struct, one.local) if one.kind == "tag" else None
 		name = py_name(one.local)
 		# Only where the class has the accessor: a sealed region's tag
 		# (edges' `sealed_self_sized`) is reached through its gate.
@@ -1504,7 +1504,7 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 	"""
 	writes: list[str] = []
 	carried = selected_arms(resolved, struct, inside)
-	if no_baseline_stands(resolved, struct, carried):
+	if no_baseline_stands(resolved, struct, carried, extent):
 		return None
 
 	for entry in struct.entries:

@@ -2094,6 +2094,14 @@ def covered_members(struct: "ResolvedStruct",
 	        and entry.placement.path not in skip]
 
 
+def float_bits(placement: Placement) -> int:
+	"""32 or 64 for a member whose accessor answers an IEEE 754 value, else 0:
+	a check compares such a one by its bits. `f16` is its bits already."""
+	scalar = placement.scalar
+	return scalar.bits if scalar is not None \
+		and scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64) else 0
+
+
 def covered_ends(struct: "ResolvedStruct", tag: Placement) -> list[Placement]:
 	"""The members a tag's coverage runs between, of any kind.
 

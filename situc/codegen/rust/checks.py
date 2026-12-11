@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 
-from situc import __version__, ast
+from situc import __version__, ast, traverse
 from situc.capability import Axis
 from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
                            enum_round_trip_member,
@@ -351,7 +351,7 @@ def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
 	reader = _impl_text(module, kind)
 	lines: list[str] = []
 	for one in obligations(schema, struct):
-		span = instance.covered_span(struct, one.local) if one.kind == "tag" else None
+		span = instance.covered_span(resolved, struct, one.local) if one.kind == "tag" else None
 		getter = _ident(f"{c_name(one.local)}_covered")
 		if span is None or f"fn {getter}(&self)" not in reader:
 			continue
@@ -430,6 +430,9 @@ def _covered_writes(basename: str, schema: ast.Schema,
 			continue
 		owner = f"crate::{basename}::{kind}"
 		test  = re.sub("_+", "_", f"{c_name(struct.name)}_")
+		one   = "1.0" if any(
+			traverse.float_bits(entry.placement) for entry in struct.entries
+			if entry.placement.path == f"{struct.name}.{member}") else "1"
 		lines += [
 			"\t#[test]",
 			f"\tfn {test}covered_write_marks_{c_name(tag)}() {{",
@@ -441,7 +444,7 @@ def _covered_writes(basename: str, schema: ast.Schema,
 			"\t\t{",
 			f"\t\t\tlet mut view = {owner}Mut::new(&mut raw)",
 			f'\t\t\t\t.expect("{struct.name}: a zeroed buffer takes a view");',
-			f"\t\t\tview.{setter}(&mut dirty, 1);",
+			f"\t\t\tview.{setter}(&mut dirty, {one});",
 			"\t\t}",
 			f"\t\tassert!({owner}::{c_name(tag)}_is_dirty(&dirty));",
 			"\t\tassert!(dirty.transmittable().is_err());",
@@ -776,6 +779,8 @@ def _occupies(basename: str, enums: set[str], struct: ResolvedStruct,
 	name   = c_name(placement.path)
 	getter = _ident(f"{placement.name}_bits" if enum else placement.name)
 	kind   = _pascal(struct.name)
+	# A float by its bits (26.1421).
+	bits   = ".to_bits()" if traverse.float_bits(placement) else ""
 	return [
 		"\t#[test]",
 		f"\tfn {name}_occupies_its_claimed_bytes() {{",
@@ -785,7 +790,7 @@ def _occupies(basename: str, enums: set[str], struct: ResolvedStruct,
 		"\t\tlet base = {",
 		f"\t\t\tlet view = crate::{basename}::{kind}::new(&raw)",
 		f'\t\t\t\t.expect("{label}: a zeroed buffer must take a view");',
-		f"\t\t\ti128::from(view.{getter}())",
+		f"\t\t\ti128::from(view.{getter}(){bits})",
 		"\t\t};",
 		"",
 		f"\t\tfor i in 0..{extent} {{",
@@ -793,7 +798,7 @@ def _occupies(basename: str, enums: set[str], struct: ResolvedStruct,
 		"\t\t\tlet moved = {",
 		f"\t\t\t\tlet view = crate::{basename}::{kind}::new(&raw)",
 		f'\t\t\t\t\t.expect("{label}: the buffer must take a view");',
-		f"\t\t\t\ti128::from(view.{getter}()) != base",
+		f"\t\t\t\ti128::from(view.{getter}(){bits}) != base",
 		"\t\t\t};",
 		"\t\t\traw[i] = !raw[i];",
 		"",
@@ -872,6 +877,12 @@ def _round_trip(basename: str, resolved: ResolvedSchema, enums: set[str],
 		getter  = _ident(f"{c_name(placement.name)}_bits")
 	else:
 		written = "1"
+	# A float is written as one and read as its bits (26.1421).
+	wide = traverse.float_bits(placement)
+	bits = ".to_bits()" if wide else ""
+	if wide:
+		written = "1.0"
+		value   = 0x3F800000 if wide == 32 else 0x3FF0000000000000
 	return [
 		"\t#[test]",
 		f"\tfn {name}_round_trips_in_place() {{",
@@ -891,7 +902,7 @@ def _round_trip(basename: str, resolved: ResolvedSchema, enums: set[str],
 		"\t\t{",
 		f"\t\t\tlet view = crate::{basename}::{kind}::new(&raw)",
 		f'\t\t\t\t.expect("{label}: the written buffer must take a view");',
-		f"\t\t\tassert_eq!(i128::from(view.{getter}()), {value},",
+		f"\t\t\tassert_eq!(i128::from(view.{getter}(){bits}), {value},",
 		f'\t\t\t\t"{label} did not take {value}");',
 		"\t\t}",
 		"",
@@ -917,7 +928,7 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 	"""
 	writes: list[str] = []
 	carried = selected_arms(resolved, struct, inside)
-	if no_baseline_stands(resolved, struct, carried):
+	if no_baseline_stands(resolved, struct, carried, extent):
 		return None
 
 	for entry in struct.entries:

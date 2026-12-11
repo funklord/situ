@@ -813,8 +813,8 @@ def arm_offset(struct: ResolvedStruct, placement: Placement,
 
 
 def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
-		carried: set[str]) -> bool:
-	"""Whether no zeroed buffer can be made to satisfy this struct.
+		carried: set[str], extent: int) -> bool:
+	"""Whether no zeroed buffer of `extent` bytes can be made to satisfy this struct.
 
 	Three ways: a held struct it starves, a form with no zero, and a pin behind
 	a variable member, which has no byte to write to from here and which zeros
@@ -858,6 +858,19 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if not any(delimiter and not any(delimiter)
 		           for delimiter in placement.delimiters):
 			return True
+	# An arm the fixture has no room for: `kind.a`, the smallest value the
+	# discriminant admits, chose a struct of seven bytes where the shortest
+	# arm is a `u16` (26.1420).
+	for variant in traverse.own_members(struct):
+		if variant.kind != "variant" or variant.offset_bits is None:
+			continue
+		arms = traverse.arm_members(struct, variant)
+		arm  = next((held for case, held in arms if case.member in carried),
+		            None) or next((held for case, held in arms
+		                           if case.value is None), None)
+		if arm is not None and variant.offset_bits + arm.size_bits \
+				> extent * BITS_PER_BYTE:
+			return True
 	# And one inside an element of a run that holds an element whatever the
 	# bytes say: `line x[n + 1]` over zeros is a line with no end (26.1414).
 	for placement in traverse.own_members(struct):
@@ -880,7 +893,10 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 		chosen = traverse.enclosing_arm(struct, placement)
 		if (chosen is None or chosen[1].member in carried) \
 				and (required_pattern(resolved, struct, placement)
-				     or any(required_run(placement) or b"")):
+				     or any(required_run(placement) or b"")
+				     # Digits, which zeros are not (26.1420).
+				     or placement.radix is not None
+				     and not placement.delimiters):
 			return True
 	return False
 
