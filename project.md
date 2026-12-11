@@ -10255,6 +10255,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1436 The dissector reads a measured struct's fields from where it starts
+
+A nested struct after a run has no constant offset, and its fields'
+`offset_bits` are from its own start. The dissector read them from the
+struct's: zip's `directory at end.cd_offset` took bytes 16 to 19 of the
+archive for the offset -- the local file header's CRC, in a real archive --
+and showed the central directory there, and `entry_counts`, the rule over the
+end record's two counts, was declined. The read of byte 16 predates
+26.1434, which only made the body around it sized. The walker reads `end.*`
+through `FIELD_AT` (26.1178); the dissector had no counterpart.
+
+The body records where such a struct starts, `local end__start = at`, and
+`_base_of` says what a nested field is measured from: the struct's start
+where every holder is at a constant offset, the recorded start otherwise,
+nothing where none was recorded -- and 26.916's refusal of a field under a
+placed struct stands only in that last case. A start is recorded only where
+something reads a field of the member: unconditional, it added a local
+nobody read to fourteen other dissectors, against Lua's two hundred
+(26.518). zip's is the one of the 166 that changes. zip's directory is dissected
+at 86 as `central_directory` with its count handed in, both entries shown,
+and the rule's expert fires on a changed count.
+
 ### 26.1435 The dissector reads pcapng's blocks, their trailer and their rule
 
 pcapng's enhanced packet sizes its options `max(body_length - 20 -

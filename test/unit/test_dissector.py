@@ -2472,3 +2472,31 @@ def test_a_pcapng_block_reads_its_body_trailer_and_rule(tmp_path: Path) -> None:
 	broken = block[:16] + bytes.fromhex("18000000")
 	assert [abbrev for abbrev, _, _ in read_back_experts(
 		lua, "block", broken)] == ["block.length_echo"]
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_a_field_of_a_measured_struct_is_read_where_it_starts(
+		tmp_path: Path) -> None:
+	"""zip's `end.cd_offset` is read from where `end` starts (26.1436).
+
+	`end` follows a run, so its fields' offsets are from its own start, and
+	the dissector read them from the archive's: `directory at end.cd_offset`
+	took byte 16 of the archive for the offset, and the rule comparing the
+	end record's two entry counts was declined. `archive stored` from the
+	vectors: 210 bytes, the end record at 188 says the directory is at 86,
+	and its two entries are at 86 and 137; no expert, and with the end
+	record's `disk_entries` made 3, `entry_counts`."""
+	line = next(one for one in (ROOT / "example" / "zip" /
+	                            "zip.vectors").read_text().splitlines()
+	            if one.startswith("archive stored "))
+	packet = bytes.fromhex("".join(line.split()[2:]))
+	source, resolved, _ = analyse(ROOT / "example" / "zip" / "zip.situ")
+	lua = tmp_path / "zip.lua"
+	lua.write_text(generate(parse(source), resolved, "zip"), encoding="ascii")
+	_, rows = read_back(lua, "archive", packet)
+	assert [offset for field, offset, _, _ in rows
+	        if field == "cd_entry.signature"] == [86, 137], rows
+	assert read_back_experts(lua, "archive", packet) == []
+	broken = packet[:196] + bytes([3, 0]) + packet[198:]
+	assert [abbrev for abbrev, _, _ in read_back_experts(
+		lua, "archive", broken)] == ["archive.entry_counts"]

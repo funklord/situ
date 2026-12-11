@@ -2369,6 +2369,7 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 	lost = False
 	capturable = {held.path for held in _capturable(struct, members)}
 	_captured.clear()
+	_starts.clear()
 	checked = _CHECKED.get(struct.name, [])
 	for placement in members:
 		if not lost:
@@ -2401,6 +2402,7 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 	lines.extend(_message_calls(struct, lost))
 	lines.extend(["", "\treturn at", "end"])
 	_captured.clear()
+	_starts.clear()
 	return lines
 
 
@@ -3138,7 +3140,11 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if little is None:
 		return [f"\t-- {placement.path}: placed by `{placement.located}`, "
 		        f"whose byte order this dissector cannot read"]
-	where  = (f"situ_uint(tvb, {driver.offset_bits // BITS_PER_BYTE}, "
+	base = _base_of(struct, driver)
+	if base is None:
+		return [f"\t-- {placement.path}: placed by `{placement.located}`, "
+		        f"which this dissector cannot read at a constant offset"]
+	where  = (f"situ_uint(tvb, {_at(base, driver.offset_bits // BITS_PER_BYTE)}, "
 	          f"{driver.size_bits // BITS_PER_BYTE}, {little})")
 
 	local  = _lua(name)
@@ -3340,6 +3346,13 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			size = "size"
 
 		lines = [f"\t-- {placement.path}", *seek]
+		# Where it starts, for a field of it read later -- a member placed
+		# by one, a rule over one -- whose offset is from here (26.1436).
+		if placement.offset_bits is None \
+				and _fields_named(struct, placement.name):
+			begins = f"{_lua(_local(struct, placement))}_start"
+			lines.append(f"\tlocal {begins} = at")
+			_starts[placement.path] = begins
 		dissect = (f"Dissector.get(\"{placement.type_name}\"):call("
 		           f"tvb(at, {size}):tvb(), pinfo, subtree)")
 		measure = f"{_extent_name(nested)}(tvb, at)"
@@ -3672,6 +3685,49 @@ def _at(base: str, offset: int) -> str:
 #: Length fields the body being written has read at the cursor: path -> local.
 #: Empty outside `_dissector`, because only its walk has a cursor (26.900).
 _captured: dict[str, str] = {}
+
+#: Where a nested struct the body passed at a measured offset starts: member
+#: path -> local. Its fields' `offset_bits` are from that start (26.1436).
+_starts: dict[str, str] = {}
+
+
+def _fields_named(struct: ResolvedStruct, member: str) -> bool:
+	"""Whether anything in `struct` reads a field of its member `member` --
+	a size, a discriminant, an argument, an `at` or a `when` -- so that the
+	body has a reason to record where it starts. A local nobody reads is a
+	slot of the two hundred Lua gives a function (26.518)."""
+	said = " ".join([
+		*(held.sized_by or held.size_expr or held.discriminant
+		  or held.located or "" for held in (entry.placement
+		                                      for entry in struct.entries)),
+		*(source for entry in struct.entries
+		  for _, source in entry.placement.arguments),
+		*(expr_to_source(when.expr)
+		  for when in _MESSAGES.get(struct.name, []))])
+	return re.search(rf"\b{re.escape(member)}\.", said) is not None
+
+
+def _base_of(struct: ResolvedStruct, placement: Placement) -> str | None:
+	"""What a nested field's `offset_bits` is measured from: `"0"`, the
+	struct's own start, where every member holding it has a constant
+	offset; the local holding where the innermost one that does not
+	starts, where the body recorded it; None where nothing did.
+
+	`zip`'s `archive.end` follows a run, so `end.cd_offset`'s 16 is from
+	`end` -- and the dissector read byte 16 of the archive for it, placing
+	the central directory wherever that pointed (26.1436)."""
+	parts = placement.path.split(".")
+	base = "0"
+	for depth in range(2, len(parts)):
+		holder = ".".join(parts[:depth])
+		held = next((entry.placement for entry in struct.entries
+		             if entry.placement.path == holder), None)
+		if held is not None and held.offset_bits is None:
+			got = _starts.get(holder)
+			if got is None:
+				return None
+			base = got
+	return base
 
 
 def _capturable(struct: ResolvedStruct,
@@ -4236,16 +4292,24 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 		held = entry.placement
 		if held.scalar is None and _varint_value(held) is None:
 			continue
-		# Counted from a struct the message places, and `_read` takes the
-		# number as a place in the frame. Left out, so an expression naming
-		# it is declined rather than read wrong (26.916).
-		if nest_of(struct, local_name(struct, held)) is not None:
-			continue
 		# Nested scalars too: a cpio entry's padding is an expression over
 		# `header.namesize`, and stopping at the dot left the dotted path in
 		# the emitted Lua as a global that does not exist.
 		local = held.path[len(struct.name) + 1:]
 		if "." in local and held.offset_bits is None:
+			continue
+		# From where the struct holding it starts, where that is measured
+		# (26.1436); unread where nothing recorded it.
+		holder_base = _base_of(struct, held) if "." in local else "0"
+		if holder_base is None:
+			continue
+		# Counted from a struct the message places, and `_read` takes the
+		# number as a place in the frame. Left out, so an expression naming
+		# it is declined rather than read wrong (26.916) -- unless the body
+		# recorded where that struct starts, which is the place it is read
+		# from then.
+		if holder_base == "0" \
+				and nest_of(struct, local_name(struct, held)) is not None:
 			continue
 		# A `[stream]` parameter is read from the dissector's own
 		# preference rather than from the capture (0050). Nothing in a
@@ -4254,7 +4318,7 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 		if held.parameter:
 			reads[local] = f"{_lua(struct.name)}_arg.{_lua(held.name)}"
 			continue
-		one = _read(held, base)
+		one = _read(held, base if holder_base == "0" else holder_base)
 		if one is not None:
 			reads[local] = one
 
@@ -4662,12 +4726,16 @@ def _capturing() -> Iterator[None]:
 	that body, which mean nothing inside the extent function.
 	"""
 	saved = dict(_captured)
+	starts = dict(_starts)
 	_captured.clear()
+	_starts.clear()
 	try:
 		yield
 	finally:
 		_captured.clear()
 		_captured.update(saved)
+		_starts.clear()
+		_starts.update(starts)
 
 
 def _read_version(field: Placement) -> str | None:
