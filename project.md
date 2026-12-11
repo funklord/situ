@@ -10254,6 +10254,25 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1418 Mixed paradigms, drawn at random
+
+Section 1's third property had not been drawn: tagged regions, index tables and
+checksums among the members of 26.1413 and 26.1415. 96 valid schemas, in four
+languages with their tables and fuzz harnesses. One shape did not compile, and
+with it came a wrong answer:
+
+- A checksum of a struct an arm holds was taken in C for the outer struct's
+  own. `_covered` named bytes 0 to 0, `_compute` summed none of them and
+  answered OK, and `_check` called an offset nobody emits where the place
+  moves. It is the inner struct's over the arm's view now, as a plainly nested
+  one has been, and that view asks whether the arm is the one selected.
+
+And 26.1415's open item: `variant v[n] switch (n)`, one number both size and
+choice. Its builder wrote `n` from the arm's length, which is another case's,
+or the case's beside bytes it does not count, and answered OK. The reader
+states no extent for the shape, so there is nothing to hold it to, and the
+builder is declined with that reason. No known format has it.
+
 ### 26.1417 All of a pinned member's room
 
 `[size = N]` is N bytes however few the message fills (26.1380), and nothing
@@ -10306,8 +10325,8 @@ compile, from five causes.
   arm's own bytes and took the message. It is refused now, unless the variant
   states its size. No schema of the corpus or of 1.0 has one.
 
-Open: a size and a discriminant that are one varint, `variant v[n] switch (n)`,
-has a builder in C++ and Rust that does not compile.
+A size and a discriminant that are one number, `variant v[n] switch (n)`, had
+a builder that does not compile where the number is a varint (26.1418).
 
 ### 26.1414 What zeros measure
 

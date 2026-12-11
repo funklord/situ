@@ -31,6 +31,8 @@ of every file: regenerate when you take one.
   and C++. (26.1404)
 - A member placed by `at`, inside a run's element in Rust, is read from the
   message and not from the element. (26.1362, 26.1365)
+- C's `_covered`, `_compute` and `_check` for a checksum inside a variant's arm
+  are over the arm's bytes, where they were over none. (26.1418)
 - `--materialize`'s offsets no longer count a member placed by `at`. (26.1416)
 - A sealed region of a nested struct opens on the nested struct's own bytes.
   (26.1392)
@@ -68,6 +70,8 @@ of every file: regenerate when you take one.
   (26.1364); the setter of a `let` over a discriminant, or over a field
   another member is placed by (26.1335, 26.1336); C's
   for a nested length, where it wrote over another field (26.1393).
+- Gone: builders for a variant whose size is its own discriminant,
+  `variant v[n] switch (n)`, which wrote another arm's message. (26.1418)
 - C's accessors take the struct arguments they read, and only those.
   (26.1337)
 - The `edit` copy holds fixed arrays, so its C struct has more members, and

@@ -1305,10 +1305,20 @@ class Emitter:
 			return None
 		steps: list[tuple[str, str]] = []
 		owner = struct
-		for step in parts[:-1]:
+		ahead = parts[:-1]
+		while ahead:
+			step = ahead.pop(0)
 			held = next((entry.placement for entry in owner.entries
 			             if entry.placement.path == f"{owner.name}.{step}"),
 			            None)
+			# An arm is one step with its variant, and its view asks whether
+			# it is the one selected. As this struct's own, the tag covered no
+			# bytes and `compute` summed them (26.1418).
+			if held is not None and held.kind == "variant" and ahead:
+				step = f"{step}.{ahead.pop(0)}"
+				held = next((member for _arm, member in arm_members(owner, held)
+				             if member is not None
+				             and member.path == f"{owner.name}.{step}"), None)
 			inner = self.resolved.structs.get(
 				(held.type_name or "") if held is not None else "")
 			if held is None or inner is None or held.array_count is not None \

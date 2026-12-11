@@ -130,6 +130,17 @@ FOUND = {
 	"a member placed by at, ahead of what is summed":
 		"struct t0 { u8 n; u8 d[n]; }\n"
 		"struct t1 { u8 w [max = 12]; t0 far at w; u8 k; u8 d[k]; u16 e; }\n",
+	"a checksum at a moving place, in an arm":
+		"codec ones { kernel = ones_complement(width = 16, complement); }\n"
+		"impl ones derived;\n" + (SUMMED := (
+			"struct t0 { u8 n; u8 d[n]; authenticated a { u8 b; }"
+			" checksum u8 s[2] covers(a) is ones; }\n"
+			"struct t1 { u8 k; variant v switch (k) { case 1: t0 p;"
+			" default: u16 q; } }\n")),
+	"a size that is also the discriminant":
+		"struct t0 { u8 a; u8 b; }\n"
+		"struct t1 { vint n; variant v[n] switch (n) {"
+		" case 2: u8 q[remaining]; default: t0 p; } }\n",
 	"a method lifted at two depths":
 		"struct t0 { u16 n; u8 d[n]; }\n"
 		'struct t1 { u8 a[] until "\\n"; u8 k; variant v switch (k) {'
@@ -211,6 +222,59 @@ def test_a_member_named_like_a_local_compiles(name: str,
 		" t1 rr[kk]; t0 ss; u16 tt; }",
 		f'struct t3 {{ t0 aa; decimal u16 {name} until ","; t1 ee; }}', "")),
 		tmp_path)
+
+
+def test_a_checksum_in_an_arm_is_the_arms_own(tmp_path: Path) -> None:
+	"""C's `compute` for it summed no bytes and answered OK. By hand: 0x12
+	alone is the word 0x1200, whose complement is 0xEDFF."""
+	if fourway.HOST_CC is None:
+		pytest.skip("no C compiler")
+	(tmp_path / "unit.situ").write_text(
+		HEAD + "codec ones { kernel = ones_complement(width = 16, complement);"
+		" }\nimpl ones derived;\n" + SUMMED, encoding="ascii")
+	assert main(["build", str(tmp_path / "unit.situ"), "--out",
+	             str(tmp_path)]) == 0
+	assert main(["gen-derived", str(tmp_path / "unit.situ"), "--out",
+	             str(tmp_path)]) == 0
+	(tmp_path / "probe.c").write_text("""#include <stdio.h>
+#include "unit.h"
+static int said(uint8_t *raw, uint32_t n)
+{
+	situ_msg_t msg; situ_view_t view;
+	situ_msg_init(&msg, raw, n);
+	if (situ_t1_view(&msg, 0u, n, &view) != SITU_OK) return -1;
+	return (int)situ_t1_v_p_s_check(view);
+}
+int main(void)
+{
+	uint8_t right[] = {1, 0, 0x12, 0xED, 0xFF};
+	uint8_t wrong[] = {1, 0, 0x13, 0xED, 0xFF};
+	uint8_t other[] = {2, 0, 0x12, 0xED, 0xFF};
+	printf("%d %d %d\\n", said(right, 5u) == SITU_OK,
+	       said(wrong, 5u) == SITU_ERR_CHECKSUM, said(other, 5u) != SITU_OK);
+	return 0;
+}
+""", encoding="ascii")
+	built = subprocess.run(
+		[fourway.HOST_CC, "-std=c11", f"-I{RUNTIME / 'c'}", f"-I{tmp_path}",
+		 "probe.c", *(one.name for one in tmp_path.glob("unit*.c")),
+		 str(RUNTIME / "c" / "situ.c"), "-o", "probe"],
+		cwd=tmp_path, capture_output=True, text=True)
+	assert built.returncode == 0, built.stderr[-2000:]
+	assert subprocess.run([str(tmp_path / "probe")], capture_output=True,
+	                      text=True).stdout == "1 1 1\n"
+
+
+def test_a_builder_is_not_measured_by_what_it_chooses(tmp_path: Path,
+		capsys: pytest.CaptureFixture[str]) -> None:
+	"""`q` handed five bytes wrote n = 5, which is the other arm, or n = 2 and
+	three bytes of nothing. No reader states an extent to hold it to."""
+	(tmp_path / "unit.situ").write_text(
+		HEAD + FOUND["a size that is also the discriminant"], encoding="ascii")
+	assert main(["build", str(tmp_path / "unit.situ"), "--layer", "edit",
+	             "--out", str(tmp_path)]) == 0
+	said = capsys.readouterr().err
+	assert "no builder for `t1.q`" in said and "no builder for `t1.p`" in said
 
 
 def test_what_takes_the_rest_is_last() -> None:

@@ -1898,7 +1898,11 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			# written: ANY branch keyed on what a member IS has to ask
 			# whether it is also a size field, because the size-field
 			# check comes after all of them and never gets the chance.
-			if held.name in measures:
+			# Unless it also chooses the arm it measures: the case states it,
+			# or the caller gives it for the default, and the arm is held to
+			# it. Written from the arm's length it chose another (26.1418).
+			if held.name in measures and parts[-1].stated is None \
+					and not parts[-1].others:
 				parts[-1].sizes  = measures[held.name]
 				parts[-1].solved = solved.get(held.name)
 			continue
@@ -2031,7 +2035,8 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 					part.others = claimed
 				else:
 					part.stated = int(case.value)
-			if held.name in measures:
+			if held.name in measures and part.stated is None \
+					and not part.others:
 				# `ihl` is four bits AND the length of `options`, which
 				# nothing had met before: the packed branch comes first,
 				# so the member became a caller's value and the run after
@@ -2159,8 +2164,10 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			if why:
 				return [], why
 			assert body is not None
-			if body.role == SPAN and any(one is body.placement
-			                             for one in measures.values()):
+			if disc is not None and held.sized_by == disc.name:
+				body.held = True	# nothing is: the case is its length
+			elif body.role == SPAN and any(one is body.placement
+			                               for one in measures.values()):
 				body.held = False	# its field is computed from it
 			parts.append(body)
 			continue
