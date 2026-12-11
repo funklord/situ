@@ -2386,3 +2386,39 @@ def test_a_length_in_packed_decimal_is_the_number_its_digits_state(
 	assert spans["packed.m"] == (13, 2), rows
 	assert spans["packed.tail"] == (15, 1), rows
 	assert consumed == len(packet)
+
+
+SIGNED_WIDE = """target buffer;
+endian little;
+
+struct signed_wide {
+	i40 k;
+	variant v switch (k) {
+		case -3: u8 neg;
+		case 3:  u16 pos;
+		default: u8 other;
+	}
+	u8 tail;
+}
+"""
+
+#: k = -3 in five little-endian bytes, then `neg` 7 and `tail` 0xEE.
+SIGNED_WIDE_PACKET = bytes.fromhex("fdffffffff07ee")
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_a_switch_on_a_signed_wide_field_takes_its_negative_case(
+		tmp_path: Path) -> None:
+	"""`i40 k` switched on: -3 is `neg` (26.1429).
+
+	A signed field of five to eight bytes was not read at all, so the
+	variant and everything after it went undissected. Worked by hand: k
+	is 0xFFFFFFFFFD, -3; `neg` is byte 5 and `tail` byte 6."""
+	schema = tmp_path / "signed_wide.situ"
+	schema.write_text(SIGNED_WIDE, encoding="ascii")
+	consumed, rows = dissect(tmp_path, schema, "signed_wide",
+	                         SIGNED_WIDE_PACKET)
+	assert rows == [("signed_wide.k", 0, 5, "-3"),
+	                ("signed_wide.v.neg", 5, 1, "7"),
+	                ("signed_wide.tail", 6, 1, "238")]
+	assert consumed == len(SIGNED_WIDE_PACKET)

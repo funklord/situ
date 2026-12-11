@@ -261,6 +261,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = LET64_HELPER
 	if any("situ_bcd(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = BCD_HELPER
+	if any("situ_swide(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = SWIDE_HELPER
 	text = "\n".join(lines).rstrip() + "\n"
 	text = re.sub(
 		r'Dissector\.get\("([^"]+)"\)',
@@ -538,6 +540,17 @@ BCD_HELPER = [
 	"\t\tn = n * 10 + math.floor(v / 16 ^ i) % 16",
 	"\tend",
 	"\treturn n",
+	"end",
+]
+
+
+#: A signed field of five to eight bytes, from its two reads (26.1429).
+SWIDE_HELPER = [
+	"",
+	"-- A signed field wider than `uint` reads: its top part sign-extended.",
+	"local function situ_swide(high, low, half, whole)",
+	"\tif high >= half then high = high - whole end",
+	"\treturn high * 4294967296 + low",
 	"end",
 ]
 
@@ -3777,10 +3790,21 @@ def _read_bits(placement: Placement, base: str) -> str | None:
 			# float is in 5.2. Matroska's `wide_cluster` switches on a
 			# peeked u64 -- the unknown size, 0x01FFFFFFFFFFFFFF -- and was
 			# declined as reading what this cannot (26.939).
-			if count > 8 or placement.scalar is None \
-					or placement.scalar.signed:
+			if count > 8 or placement.scalar is None:
 				return None
 			rest = count - 4
+			if placement.scalar.signed:
+				# The top word sign-extended, then the low one added: exact
+				# as a Lua 5.4 integer and below 2^53 in 5.2. A switch on
+				# an `i64` was declined for it (26.1429).
+				if little == "true":
+					high = f"situ_uint(tvb, {_at(base, first + 4)}, {rest}, true)"
+					low  = f"situ_uint(tvb, {_at(base, first)}, 4, true)"
+				else:
+					high = f"situ_uint(tvb, {_at(base, first)}, {rest}, false)"
+					low  = f"situ_uint(tvb, {_at(base, first + rest)}, 4, false)"
+				return (f"situ_swide({high}, {low}, {1 << (8 * rest - 1)},"
+				        f" {1 << (8 * rest)})")
 			if little == "true":
 				return (f"situ_wide(situ_uint(tvb, {_at(base, first + 4)},"
 				        f" {rest}, true), situ_uint(tvb,"

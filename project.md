@@ -10258,6 +10258,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1429 The dissector reads a signed field wider than four bytes
+
+Wireshark's `uint` reads four bytes, and an unsigned field of five to eight
+was read as two (26.939); a signed one was not read at all, so `i64 k; variant
+v switch (k)` said its discriminant was one this dissector cannot read and left
+the variant and everything after it undissected. The top part is sign-extended
+and the low word added, `situ_swide`: exact as a Lua 5.4 integer, and below
+2^53 in 5.2. Real tshark reads `i40 k = -3` and takes the `-3` arm. No
+generated dissector of the 166 schemas changes. Found asking which shapes the
+dissector declines rather than answers wrongly.
+
 ### 26.1428 The dissector reads packed decimal as its digits
 
 26.1396 made C++, Rust and Python read a length in packed decimal as the

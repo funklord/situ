@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### A field reads as a different value
 
+- The Wireshark dissector reads a signed field of five to eight bytes, so a
+  `switch` on an `i64` and what follows it are dissected rather than left
+  out. (26.1429)
 - The Wireshark dissector reads a length in packed decimal as the number its
   digits state, as every other reader does since 26.1396. `bcd2 n; u8 d[n]`
   gave `d` the byte's value. (26.1428)
