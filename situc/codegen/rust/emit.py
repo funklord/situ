@@ -12347,16 +12347,18 @@ class Emitter:
 		            and placement.version_field is not None
 		# A value whose first byte the reader skips is refused: written, it
 		# would be passed over and the next byte read as this member
-		# (26.1432). So such a setter answers a `Result`, as a versioned
-		# one does.
+		# (26.1432). It panics, as Python's raises, rather than answering a
+		# `Result`: the setter's signature is 1.0's, and what 1.x promises
+		# about it is the holder's (0a).
 		lead = skipped_lead(placement)
-		answers = versioned or lead is not None
+		answers = versioned
 		done = "return Ok(());" if answers else "return;"
 		refuse_lead = [] if lead is None else [
 			"\t\tif " + " || ".join(
 				f"((value as u64) >> {lead[1]}) & 0xFF == {byte:#04x}"
 				for byte in lead[0]) + " {",
-			"\t\t\treturn Err(Error::Constraint);",
+			f'\t\t\tpanic!("{placement.path}: begins with a byte its reader'
+			' skips");',
 			"\t\t}"]
 		return [
 			"",
@@ -12370,8 +12372,9 @@ class Emitter:
 				"\t/// these bytes past its end, so it refuses.",
 			]),
 			*([] if lead is None else [
-				"\t/// Refuses a value whose first byte its reader skips: the",
-				"\t/// reader would pass over it and read the next byte as this.",
+				"\t/// # Panics",
+				"\t/// On a value whose first byte its reader skips: the reader",
+				"\t/// would pass over it and read the next byte as this member.",
 			]),
 			"\t/// Does nothing where the member does not fit: its offset is a",
 			"\t/// sum of lengths the message chose, and writing past the frame",

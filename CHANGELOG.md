@@ -59,9 +59,8 @@ of every file: regenerate when you take one.
 
 - The setter of a member read past leading whitespace (`skip`, a `peek`
   included) does not write a value whose first byte its reader skips: C and
-  C++ write nothing, Python raises `ConstraintError`, and Rust's returns
-  `Result` and answers `Err(Error::Constraint)` -- **an API change** for such a
-  Rust setter, which returned nothing. (26.1432)
+  C++ write nothing, Python raises `ConstraintError` and Rust panics. Every
+  signature is what it was. (26.1432)
 
 ## Since 1.0
 

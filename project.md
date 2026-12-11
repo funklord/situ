@@ -708,7 +708,7 @@ both walkers and the dissector. What a user cannot yet do is listed under
   on what 1.x promises, above. Recommended: refuse, with the remedy named.
 - **What a setter of a `skip` member does with a skipped byte: settled and
   built** (holder, 2026-12-11; 26.1432). C and C++ write nothing, Python
-  raises and Rust returns `Err`.
+  raises and Rust panics, every setter keeping its 1.0 signature.
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
   nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
@@ -10287,9 +10287,11 @@ became a byte the reader skips, so it read the next one as `open` -- and the
 next set of `open` landed on the member after it, `(AB` turning into `\t[B`.
 The holder chose what each does (2026-12-11): C's and C++'s setters, which
 have no error channel, write nothing, as they do where the member does not
-fit (26.27); Python's raises `ConstraintError`; Rust's answers
-`Err(Error::Constraint)`, so it returns `Result` as a versioned setter does
--- an API change for such a setter, which returned nothing. A `peek`
+fit (26.27); Python's raises `ConstraintError`; Rust's panics, the Rust
+form of raising that keeps the signature. A `Result`, as a versioned setter
+returns, was the first version, and `test_what_1_0_promised_still_holds`
+refused it: seven json setters 1.0 declared returning nothing no longer did,
+and what 1.x promises is still the holder's to give (0a). A `peek`
 discriminant read past whitespace is such a member too, fuzznet's
 `permit.grant.kind` among them. `traverse.skipped_lead` is the one answer
 the four setters share; the builders check the byte they wrote.

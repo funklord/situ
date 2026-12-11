@@ -5,8 +5,9 @@ written, and the reader then passed over the tab and took the next byte for
 `open` -- a message `validate` accepts and every reader reads as another.
 The builders refuse such a value (26.1430); the setters do too, as the holder
 decided (2026-12-11, 26.1432): C's and C++'s, which have no error channel,
-write nothing, and Python's raises `ConstraintError` and Rust's returns
-`Err(Error::Constraint)`.
+write nothing, Python's raises `ConstraintError` and Rust's panics -- the
+Rust form of raising that keeps the setter's 1.0 signature, which a
+`Result` would have broken (`test_what_1_0_promised_still_holds`).
 
 Over `(AB`: a tab leaves `28 41 42`, and `[` makes it `5b 41 42`.
 """
@@ -110,7 +111,7 @@ int main()
 
 
 @pytest.mark.skipif(shutil.which("rustc") is None, reason="no Rust compiler")
-def test_rust_refuses(tmp_path: Path) -> None:
+def test_rust_panics(tmp_path: Path) -> None:
 	out = _build(tmp_path, "rust")
 	shutil.copy(RUNTIME / "rust" / "situ_rt.rs", out / "situ_rt.rs")
 	(out / "main.rs").write_text(f'''mod situ_rt;
@@ -118,14 +119,18 @@ def test_rust_refuses(tmp_path: Path) -> None:
 mod opened;
 fn main() {{
 	let mut buf: Vec<u8> = vec![{", ".join(str(b) for b in MESSAGE)}];
+	std::panic::set_hook(Box::new(|_| {{}}));
 	{{
 		let mut v = opened::OpenedMut::new(&mut buf).unwrap();
-		println!("{{}}", v.set_open(9).is_err());
+		let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+			|| v.set_open(9))).is_err();
+		println!("{{}}", refused);
 	}}
 	println!("{{:02x}}{{:02x}}{{:02x}}", buf[0], buf[1], buf[2]);
 	{{
 		let mut v = opened::OpenedMut::new(&mut buf).unwrap();
-		println!("{{}}", v.set_open(0x5b).is_ok());
+		v.set_open(0x5b);
+		println!("true");
 	}}
 	println!("{{:02x}}{{:02x}}{{:02x}}", buf[0], buf[1], buf[2]);
 }}
