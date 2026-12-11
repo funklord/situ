@@ -2708,7 +2708,8 @@ def test_the_element_type_gets_an_extent_function() -> None:
 	header, _ = emit(BLOCK)
 
 	assert "static inline uint32_t situ_kv_extent(situ_view_t view)" in header
-	assert "extent = extent + (situ_kv_key_span(view));" in header
+	# Saturating, so a length past 2^32 cannot wrap the sum (26.1445).
+	assert "extent = situ_add_sat_u32(extent, (situ_kv_key_span(view)));" in header
 
 
 def test_only_a_run_element_gets_one() -> None:
@@ -3238,8 +3239,8 @@ def test_a_bit_packed_element_contributes_its_bits_to_the_extent() -> None:
 
 	# One byte for the packed pair, plus however many `rest` says.
 	assert "uint32_t extent = 1u;" in header
-	assert ("extent = extent + ((uint32_t)situ_nonneg_u32(situ_leaf_u64("
-	        "(uint8_t)situ_bits_get_msb(") in header
+	assert ("extent = situ_add_sat_u32(extent, ((uint32_t)situ_nonneg_u32("
+	        "situ_leaf_u64((uint8_t)situ_bits_get_msb(") in header
 
 
 @pytest.mark.skipif(HOST_CC is None, reason="no host compiler")
