@@ -667,7 +667,7 @@ def asks(struct: ResolvedStruct, structs: set[str],
 			# spelling of the count reached C's *scalar* branch and returned
 			# the first element with no way to ask for a second.
 			found.append(Ask(Probe.RUN_ELEMENT, local,
-			                 bits=max(8, scalar.bits)))
+			                 bits=max(8, scalar.bits), signed=scalar.signed))
 		elif kind is Member.VARIABLE and scalar is not None \
 				and scalar.bits == BITS_PER_BYTE:
 			# Whether a FIELD gives the length or arithmetic over several
@@ -2103,8 +2103,13 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		return ["\t\t\t{",
 		        f"\t\t\t\tconst uint32_t n = {call.format('count')}(view);",
 		        "",
-		        f'\t\t\t\tprintf("{ask.local} count=%u [0]=%lld\\n", n,',
-		        "\t\t\t\t\tn == 0u ? 0LL : (long long)"
+		        # Unsigned where the element is: a `u64` past 2^63 printed
+		        # negative here and in C++ and Rust, against Python's value,
+		        # as a varint's did (26.954, 26.1445).
+		        f'\t\t\t\tprintf("{ask.local} count=%u'
+		        f' [0]={"%lld" if ask.signed else "%llu"}\\n", n,',
+		        f"\t\t\t\t\tn == 0u ? 0{'LL' if ask.signed else 'ULL'} :"
+		        f" ({'long long' if ask.signed else 'unsigned long long'})"
 		        f"{call.format('get')}(view, 0u));",
 		        "\t\t\t}"]
 	if ask.probe is Probe.LOCATED_VALUE:
@@ -2685,8 +2690,10 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		return ["\t\t\t{",
 		        f"\t\t\t\tconst std::uint32_t count = view.{call}_count();",
 		        "",
-		        f'\t\t\t\tstd::printf("{ask.local} count=%u [0]=%lld\\n", count,',
-		        "\t\t\t\t\tcount == 0 ? 0LL : static_cast<long long>"
+		        f'\t\t\t\tstd::printf("{ask.local} count=%u'
+		        f' [0]={"%lld" if ask.signed else "%llu"}\\n", count,',
+		        f"\t\t\t\t\tcount == 0 ? 0{'LL' if ask.signed else 'ULL'} :"
+		        f" static_cast<{'long long' if ask.signed else 'unsigned long long'}>"
 		        f"(view.{call}(0)));",
 		        "\t\t\t}"]
 	if ask.probe is Probe.NESTED:
@@ -3128,8 +3135,9 @@ def _rust_ask(ask: Ask) -> list[str]:
 		return ["\t\t\t\t{",
 		        f"\t\t\t\t\tlet n = view.{rust_ident(ask.local + '_count')}();",
 		        f'\t\t\t\t\tprintln!("{ask.local} count={{}} [0]={{}}", n,',
-		        "\t\t\t\t\t\tif n == 0 { 0i64 } else"
-		        f" {{ view.{call}(0).map(|held| held as i64).unwrap_or(0) }});",
+		        f"\t\t\t\t\t\tif n == 0 {{ 0{'i64' if ask.signed else 'u64'} }} else"
+		        f" {{ view.{call}(0).map(|held| held as"
+		        f" {'i64' if ask.signed else 'u64'}).unwrap_or(0) }});",
 		        "\t\t\t\t}"]
 	if ask.probe is Probe.MARKER:
 		return [f'\t\t\t\tprintln!("{ask.local} little={{}}",'

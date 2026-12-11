@@ -10255,6 +10255,14 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1446 The differential prints a run's element as the value it is
+
+The drivers `situc`'s differential builds printed a run's first element as a
+signed `long long` in C, C++ and Rust, and Python printed its value, so a
+`u64` element past 2^63 disagreed -- openmlx4's `u64 guids[size / 2]` on
+random bytes. The backends were right; the drivers print unsigned where the
+element is, as a varint run's have since 26.954.
+
 ### 26.1445 An extent saturates in C and C++
 
 A computed length saturates at `UINT32_MAX` so that it reads as past any
