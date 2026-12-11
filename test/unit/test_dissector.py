@@ -363,7 +363,9 @@ def test_a_dynamic_count_is_read_from_the_field_that_drives_it() -> None:
 	struct s { h hdr; r recs[hdr.n]; }
 	""")
 
-	assert "local recs_n = math.max(0, situ_uint(tvb, 1, 2, false))" in text
+	# Clamped to one past the frame, so no product overflows (26.1442).
+	assert ("local recs_n = math.max(0, math.min(situ_uint(tvb, 1, 2, false),"
+	        " tvb:len() + 1))") in text
 	assert "tvb(1, 2):uint()" not in text
 	assert "for i = 0, recs_n - 1 do" in text
 
@@ -526,8 +528,9 @@ def test_an_operator_lua_spells_differently_is_declined() -> None:
 	computes happily and nobody meant.
 
 	`/` is spelled since 26.940, from the expression's tree: floored, which
-	is the backends' truncation because both sides are unsigned bits. A
-	quotient that could be negative is still declined, and so is `^`."""
+	is the backends' truncation because both sides are unsigned bits, and
+	truncating toward zero where they may not be (26.1435). `^` is still
+	declined."""
 	text = emit("struct s { u8 n [min = 1, max = 4];"
 	            " u8 half[n / 2 + 1]; u8 flip[(n ^ 1) + 1];"
 	            " u8 sum[n + 1]; u16 tail; }\n")
@@ -535,7 +538,8 @@ def test_an_operator_lua_spells_differently_is_declined() -> None:
 	assert "math.floor(situ_uint(tvb, 0, 1, false) / 2)" in text
 	assert "sized by `n / 2 + 1`" not in text
 	assert "sized by `(n ^ 1) + 1`" in text
-	assert "local sum_n = math.max(0, situ_uint(tvb, 0, 1, false) + 1)" in text	# and the rest still walks
+	assert ("local sum_n = math.max(0, math.min(situ_uint(tvb, 0, 1, false)"
+	        " + 1, tvb:len() + 1))") in text	# and the rest still walks
 
 
 
