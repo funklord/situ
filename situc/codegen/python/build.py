@@ -34,7 +34,7 @@ from collections.abc import Mapping
 
 from situc import ast, traverse
 from situc.codegen import plain_build
-from situc.codegen.c.build import (ARG, BETWEEN, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
+from situc.codegen.c.build import (ARG, BETWEEN, ROOM, counts_by_walk, room_of, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
                                    TAG, VARINT, WIDE, ZERO, ArmOf, Part, Shape,
                                    every_part)
@@ -100,10 +100,22 @@ def _wide(part: Part) -> list[str]:
 		   'elements")'] if part.bytes else []),
 		*_room(f"len({local}) * {each}", held.path),
 		f"\tfor {each_value} in {local}:",
+		*([] if is_float(held) else _fits(
+			each_value, held.scalar.bits, held.scalar.signed, held.path,
+			"\t\t")),
 		f"\t\tsitu_out[situ_at:situ_at + {each}] = {value}.to_bytes("
 		f"{each}, {order}, signed={held.scalar.signed})",
 		f"\t\tsitu_at += {each}",
 	]
+
+
+def _tally(structs: Mapping[str, ResolvedStruct], part: Part,
+		parts: list[Part]) -> list[str]:
+	"""Count the structs a varint or a bit field states, ahead of it, as a
+	whole-byte size field does (26.1424)."""
+	return _walk(structs, next(one for one in parts
+	                           if one.placement is part.sizes), parts) \
+		if counts_by_walk(part) else []
 
 
 def _varint(part: Part, parts: list[Part]) -> list[str]:
@@ -124,7 +136,7 @@ def _varint(part: Part, parts: list[Part]) -> list[str]:
 	elif part.sizes is not None:
 		run   = next(one.local for one in parts
 		             if one.placement is part.sizes)
-		held  = f"len({py_name(run)})"
+		held  = "situ_count" if part.inner else f"len({py_name(run)})"
 		value = held
 	elif part.minimal:
 		held  = f"{py_name(part.local)} & 0xFFFFFFFFFFFFFFFF"
@@ -386,7 +398,8 @@ def _bits(part: Part, parts: list[Part]) -> list[str]:
 	if part.sizes is not None:
 		run = next(one.local for one in parts
 		           if one.placement is part.sizes)
-		lines += _size(part, f"len({py_name(run)})")
+		lines += _size(part, "situ_count" if part.inner
+		               else f"len({py_name(run)})")
 	elif part.chooser is not None:
 		tag = f"{py_name(part.chooser.local)}.situ_tag"
 		lines += [*([f"\tif {tag} & 0xFFFFFFFFFFFFFFFF > {limit}:",
@@ -457,6 +470,17 @@ def _digits(part: Part, value: str) -> list[str]:
 	]
 
 
+def _fits(value: str, bits: int, signed: bool, path: str,
+		tabs: str = "\t") -> list[str]:
+	"""A value its field cannot hold is refused as the docstring says, and as
+	a narrower one's is: C's argument has a type, and `to_bytes` raised an
+	`OverflowError` past a caller catching `SituError` (26.1424)."""
+	low  = -(1 << (bits - 1)) if signed else 0
+	high = (1 << (bits - 1 if signed else bits)) - 1
+	return [f"{tabs}if not {low} <= {value} <= {high}:",
+	        f'{tabs}\traise ConstraintError("{path}: wider than its field")']
+
+
 def _store(part: Part, value: str) -> list[str]:
 	"""One scalar's bounds check, write and advance -- C's three steps.
 
@@ -485,6 +509,8 @@ def _store(part: Part, value: str) -> list[str]:
 	order  = (f'("little" if situ_little_{placement.marker} else "big")'
 	          if placement.marker else _byte_order(placement.endian))
 	return [
+		*(_fits(value, placement.scalar.bits, placement.scalar.signed,
+		        placement.path) if value == py_name(part.local) else []),
 		*_room(str(width), placement.path),
 		f"\tsitu_out[situ_at:situ_at + {width}] = ({value}).to_bytes("
 		f"{width}, {order}, signed={placement.scalar.signed})",
@@ -626,6 +652,19 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        f"\tsitu_at += len({local})"]
 	if part.role == SEALTAG:
 		return _seal(struct, part)
+	if part.role == ROOM:
+		# C's: zeros for what a run leaves of its `[size = N]` (26.1424).
+		run  = room_of(part, parts)
+		used = f"len({py_name(run.local)})"
+		path = part.placement.path
+		left = f"{part.bytes} - {used}" + (
+			f" * {part.bit_at}" if run.role == WIDE else "")
+		return [f"\tif {used} > {part.bytes // part.bit_at}:",
+		        f'\t\traise ConstraintError("{path}: longer than its'
+		        f' {part.bytes} bytes")',
+		        *_room(left, path),
+		        f"\tsitu_out[situ_at:situ_at + {left}] = bytes({left})",
+		        f"\tsitu_at += {left}"]
 	if part.role == BETWEEN:
 		# C's: zeros to where the reader puts the member after it, every
 		# field that offset reads being down (26.1024, 26.1026).
@@ -726,7 +765,7 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		return _chosen(struct, structs, part, parts)
 	path = part.placement.path
 	if part.role == BITS:
-		return _bits(part, parts)
+		return [*_tally(structs, part, parts), *_bits(part, parts)]
 	if part.role == NESTED:
 		return _nested(part)
 	if part.role == REPEAT:
@@ -734,7 +773,7 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 	if part.role == ENDED:
 		return _ended(part)
 	if part.role == VARINT:
-		return _varint(part, parts)
+		return [*_tally(structs, part, parts), *_varint(part, parts)]
 	if part.role == WIDE:
 		return _wide(part)
 	if part.role == PAD:
@@ -1250,7 +1289,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"",
 			"\t# The view over exactly what was written, not over `situ_out`: a",
 			"\t# longer buffer would hide a struct that came out short.",
-			f"\tsitu_view = {held}.at(Message(memoryview(situ_out)[:situ_at]), 0"
+			f"\tsitu_view = situ_schema.{held}.at(Message(memoryview(situ_out)[:situ_at]), 0"
 			+ ("" if struct.layout.is_fixed_size else ", situ_at")
 			+ "".join(f", {name}={name}" for name in (
 				traverse.argument_name(one.placement) for one in parts

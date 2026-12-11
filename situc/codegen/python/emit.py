@@ -60,7 +60,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
-	offset_unresolvable, unplaced, behind_a_length, plain_steps, read_through_its_struct,
+	offset_unresolvable, unplaced, behind_a_length, behind_a_sized_pad, plain_steps, read_through_its_struct,
 	bytes_of_a_read,
 	is_behind_a_length,
 	Check,
@@ -5174,6 +5174,17 @@ class Emitter:
 			if entry.placement.kind == "field" else []
 		lead = self._lead_methods(struct, entry.placement)
 		body = self._member_body(struct, entry)
+		# Its builder fills the pad ahead of it to here, as in C++ and Rust
+		# (26.1415), and raised `AttributeError` asking (26.1424).
+		if behind_a_sized_pad(struct, entry.placement) and body:
+			name  = py_name(local_name(struct, entry.placement))
+			start = self._offset_expression(struct, entry.placement)
+			if start is not None and not any(
+					line.startswith(f"\tdef {name}_offset(") for line in body):
+				body = [*body, "", "\t@property",
+				        f"\tdef {name}_offset(self) -> int:",
+				        '\t\t"""Where it starts, for the pad ahead of it."""',
+				        f"\t\treturn {start}"]
 		return (bounds + lead + body
 		        + self._measured_from(struct, entry.placement, body)
 		        + self._secret_erase(struct, entry))

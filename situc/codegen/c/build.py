@@ -94,6 +94,9 @@ BETWEEN = "between"	# a pad whose length the reader's offset of the member
 			# after it says, once what it reads is down (26.1024)
 FRAMED  = "framed"	# a trailing pad whose length the struct's own framing
 			# computes from what is already written (26.1004)
+ROOM    = "room"	# what a run leaves of its `[size = N]`, as zeros: the
+			# member after it starts N bytes on however few it fills
+			# (0039, 26.1424)
 INSIDE  = "inside"	# a located struct the message already holds, a run
 			# before it having taken the frame: no value, read by the
 			# closing validation (26.1191)
@@ -1395,6 +1398,55 @@ def _of_no_bytes(part: Part, structs: Mapping[str, ResolvedStruct] | None
 		and inner.layout.is_fixed_size and inner.layout.size_bits == 0
 
 
+def _counted_structs(part: Part, prefix: str,
+		structs: Mapping[str, ResolvedStruct] | None) -> None:
+	"""Have a varint or a bit field that counts structs find how many, as a
+	whole-byte one does: `vint n; pair r[n];` takes its pairs as bytes, and
+	was written their length (26.1424)."""
+	run = part.sizes
+	if run is not None and part.solved is None \
+			and run.type_name in (structs or {}) \
+			and (run.sized_by is not None or run.size_expr is not None):
+		part.inner = struct_ident(prefix, run.type_name or "")
+
+
+def counts_by_walk(part: Part) -> bool:
+	"""Whether this size field's value is what a walk over its run finds."""
+	return part.role in (SIZE, VARINT, BITS) and bool(part.inner) \
+		and part.sizes is not None
+
+
+def _tally(part: Part, parts: list[Part], run: str, struct: ResolvedStruct,
+		structs: Mapping[str, ResolvedStruct] | None) -> list[str]:
+	"""Count the run at the field that states how many. The count is not
+	known from a length the caller passed: it is what the walk finds, so the
+	walk happens here rather than at the run further down."""
+	assert part.sizes is not None
+	tally = Part(REPEAT, part.sizes, run, inner=part.inner,
+	             delimiter=(part.sizes.delimiters[0]
+	                        if part.sizes.delimiters else b""))
+	# The run's own part says what an argued element is handed.
+	tally.args = next((other.args for other in parts
+	                   if other.role == REPEAT
+	                   and other.placement is part.sizes), ())
+	return _walk(tally, traverse.local_name(struct, part.sizes), True, structs)
+
+
+def _room_left(part: Part) -> list[Part]:
+	"""The part that fills a pinned run to its `[size = N]`, if it is one."""
+	room = traverse.pinned_bytes(part.placement)
+	if room is None or part.role not in (SPAN, WIDE, REPEAT):
+		return []
+	return [Part(ROOM, part.placement, f"{part.local}_room", room,
+	             bit_at=part.bit_at if part.role == WIDE else 1)]
+
+
+def room_of(part: Part, parts: list[Part]) -> Part:
+	"""The run a ROOM part fills behind."""
+	return next(one for one in parts if one is not part
+	            and one.placement is part.placement)
+
+
 def _claimed_tag(struct: ResolvedStruct, disc: Placement,
 		claimed: tuple[int, ...]) -> Part:
 	"""The default arm's discriminant, which is the caller's to give."""
@@ -1905,6 +1957,7 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 					and not parts[-1].others:
 				parts[-1].sizes  = measures[held.name]
 				parts[-1].solved = solved.get(held.name)
+				_counted_structs(parts[-1], prefix, shape.structs)
 			continue
 
 		if held.index_table is not None:
@@ -2051,15 +2104,7 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 				# from the run, like every other size field.
 				part.sizes  = measures[held.name]
 				part.solved = solved.get(held.name)
-				measured = measures[held.name]
-				if part.solved is None and measured.type_name \
-						and not measured.element_bits:
-					return [], f"`{traverse.local_name(struct, held)}` " \
-					           f"counts `{measured.name}`, a run of " \
-					           "structs " \
-					           "whose length is what a walk finds, and " \
-					           "this writer does not walk one into a " \
-					           "packed field"
+				_counted_structs(part, prefix, shape.structs)
 			parts.append(part)
 			continue
 
@@ -2681,6 +2726,13 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 		if part.role == TAG and part.opens:
 			taken.add(f"{local}_prefix")
 			taken.add(f"{local}_prefix_len")
+
+	if any(one.part is not None
+	       and traverse.pinned_bytes(one.part.placement) is not None
+	       for part in parts if part.role == CHOSEN for one in part.arms):
+		return [], "has an arm pinned to a `[size]`, which is written by " \
+		           "the builder of that arm alone"
+	parts = [one for part in parts for one in (part, *_room_left(part))]
 
 	# Last, for the same names: an arm's value says what its discriminant
 	# holds, and a peeked one is written by the arm itself.
@@ -3660,9 +3712,9 @@ def _one(struct: ResolvedStruct, shape: Shape,
 		  if any(part.role == REPEAT
 		         and (part.digits or part.value == 1 or part.counted_by
 		              or part.inner in [other.inner for other in parts
-		                                if other.role == SIZE])
+		                                if counts_by_walk(other)])
 		         for part in parts)
-		  or any(part.role == SIZE and part.inner
+		  or any(counts_by_walk(part)
 		         and not (part.sizes is not None
 		                  and part.sizes.index_table is not None)
 		         for part in parts)
@@ -3923,21 +3975,10 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				"",
 			]
 		elif part.role == SIZE and part.inner:
-			# The count is not known from a length the caller passed: it is
-			# what the walk finds, so the walk happens HERE, at the field
-			# that states it, rather than at the run further down.
 			assert part.sizes is not None and held.scalar is not None
 			run  = _settled(parts, part.sizes, struct)
-			tally = Part(REPEAT, part.sizes, run, inner=part.inner,
-			             delimiter=(part.sizes.delimiters[0]
-			                        if part.sizes.delimiters else b""))
-			# The run's own part says what an argued element is handed.
-			tally.args = next((other.args for other in parts
-			                   if other.role == REPEAT
-			                   and other.placement is part.sizes), ())
 			lines += [
-				*_walk(tally, traverse.local_name(struct, part.sizes),
-				       True, structs),
+				*_tally(part, parts, run, struct, structs),
 				f"\t/* {local}: how many the walk found. */",
 				# Refused past what the field holds, as a length is: a
 				# 256th element under a u8 count was written as 0, and
@@ -4174,8 +4215,12 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				run = _settled(parts, part.sizes, struct)
 				held_count = _counts_elements(part.sizes)
 				value = (SOLVED if part.solved is not None
+				         else COUNT if part.inner
 				         else f"{run}_count" if held_count
 				         else f"{run}_len")
+				if part.inner:
+					held_count = True
+					lines += _tally(part, parts, run, struct, structs)
 				lines += [
 					*(_invert(part, run, local, (1 << width) - 1)
 					  if part.solved is not None else
@@ -4291,7 +4336,10 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				# otherwise, which is the measurement the size field's
 				# own branch makes.
 				run = _settled(parts, part.sizes, struct)
+				if part.inner:
+					lines += _tally(part, parts, run, struct, structs)
 				zig = (SOLVED if part.solved is not None else
+				       COUNT if part.inner else
 				       f"{run}_count" if _counts_elements(part.sizes)
 				       else f"{run}_len")
 				lines += _invert(part, run, local, most) \
@@ -4410,7 +4458,7 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 		elif part.role == REPEAT:
 			counted = part.digits > 0 or part.value == 1 \
 				or bool(part.counted_by)
-			walked  = any(other.role == SIZE and other.inner == part.inner
+			walked  = any(counts_by_walk(other) and other.inner == part.inner
 			              for other in parts)
 			lines += [
 				# Walked at the count field already, where the answer was
@@ -4628,6 +4676,22 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				"\t\t}",
 				f"\t\t{AT} = {NEED}_at + {part.local}_len;",
 				"\t}",
+				"",
+			]
+		elif part.role == ROOM:
+			ahead = room_of(part, parts)
+			taken = (f"{ahead.local}_count * {part.bit_at}u"
+			         if ahead.role == WIDE else f"{ahead.local}_len")
+			lines += [
+				f"\t/* {ahead.local}: zeros for what it leaves of the"
+				f" {part.bytes} bytes `[size]`",
+				"\t * gives it, which is where the next member starts. */",
+				f"\tif ({taken.split()[0]} > {part.bytes // part.bit_at}u) {{",
+				"\t\treturn SITU_ERR_CONSTRAINT;",
+				"\t}",
+				*_room(f"{part.bytes}u - {taken}"),
+				f"\tmemset({OUT} + {AT}, 0, {part.bytes}u - {taken});",
+				f"\t{AT} += {part.bytes}u - {taken};",
 				"",
 			]
 		elif part.role == BETWEEN:

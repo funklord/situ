@@ -702,6 +702,10 @@ both walkers and the dissector. What a user cannot yet do is listed under
   being accepted. Recommended as it stands, from the day it is given: (3) is
   the costly one, and nothing since 1.0 has needed to break it. Until then the
   test holds it and nobody has been told.
+- **Whether to refuse a schema no message satisfies** (26.1420): a nested
+  struct that takes the rest of the frame with a member behind it. All readers
+  refuse every message of it, and 1.0 accepts the schema, so refusing it waits
+  on what 1.x promises, above. Recommended: refuse, with the remedy named.
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
   nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
@@ -10253,6 +10257,29 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1424 What a builder writes of its own
+
+Every builder of 90 drawn schemas, handed the same values in C, C++, Rust and
+Python, and 3,197 of the values read back from what Python built. The four
+agreed on the first fault, and reading back is what would show it:
+
+- `u8 d[n] [size = 6]` was written as many bytes as were given, so the member
+  after it stood inside the six, where no reader looks for it. Since 26.1417
+  `validate` refuses what came out; before, it could pass. What the run leaves
+  is zeros now (`ROOM`), and a longer one is refused. It is the first time such
+  a builder works for a run that does not fill its room.
+- A varint or a bit field counting structs was written the run's length in
+  bytes: C did not compile, and the others built what `validate` refuses unless
+  every element is one byte. bitcoin's `transaction` and cbor's `array` were
+  among them. They count by the walk a `u8` count has used.
+- Python alone: no `_offset` for the member behind a pad the data sizes, which
+  26.1415 gave C++ and Rust; `OverflowError` for a number wider than its
+  field, where the docstring promises `ConstraintError`; and a struct with a
+  member of its own name.
+
+A variant taken by value whose arm is pinned is declined; the arm's own
+builder has it.
 
 ### 26.1423 A cut element's digits panicked in Rust
 

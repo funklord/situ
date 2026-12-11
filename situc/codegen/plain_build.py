@@ -12,7 +12,7 @@ from situc import traverse
 from dataclasses import dataclass
 
 from situc import ast
-from situc.codegen.c.build import (ARG, BETWEEN, FRAMED, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
+from situc.codegen.c.build import (ARG, BETWEEN, ROOM, counts_by_walk, FRAMED, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
                                    TAG, VARINT, WIDE, ZERO, ArmOf, Choice, Part,
                                    Shape, _supplies_a_value, arm_name, arms,
@@ -26,7 +26,7 @@ __all__ = ["SERVED", "MEASURED", "Unit", "parts", "shape", "units", "plain",
 
 #: The roles in C's plan these builders write. A part outside them is a
 #: struct this class declines, by name.
-SERVED = frozenset({ARG, ARMTAG, BETWEEN, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, BITS, CHOSEN, ENDED, FRAMED, LITERAL, MARKER, NESTED, PAD,
+SERVED = frozenset({ARG, ARMTAG, BETWEEN, ROOM, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, BITS, CHOSEN, ENDED, FRAMED, LITERAL, MARKER, NESTED, PAD,
                     PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN, TAG, VARINT, WIDE,
                     ZERO})
 
@@ -111,7 +111,7 @@ def _serves(part: Part, parts: list[Part]) -> bool:
 			return False		# the delimiter is not the caller's to count
 		if measured.role == WIDE and (measured.bytes or part.solved):
 			return False		# a count, with nothing to compute
-		return not part.inner or (part.role == SIZE and part.solved is None
+		return not part.inner or (part.solved is None
 		                          and measured.role == REPEAT)
 	return True
 
@@ -134,7 +134,7 @@ def walked_at_size(part: Part, parts: list[Part]) -> bool:
 	The count is what the walk finds, so the walk happens at the field that
 	states it, and a second one would be two measurements of one thing.
 	"""
-	return any(one.role == SIZE and one.inner and one.sizes is part.placement
+	return any(counts_by_walk(one) and one.sizes is part.placement
 	           for one in parts)
 
 

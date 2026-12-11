@@ -22,7 +22,7 @@ import re
 
 from situc import __version__, ast, traverse
 from situc.codegen import plain_build
-from situc.codegen.c.build import (ARG, BETWEEN, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
+from situc.codegen.c.build import (ARG, BETWEEN, ROOM, counts_by_walk, room_of, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
                                    TAG, VARINT, WIDE, ZERO, ArmOf, Part, Shape)
 from situc.codegen.plain_build import plain
@@ -218,6 +218,13 @@ def _wide(part: Part) -> list[str]:
 	]
 
 
+def _tally(part: Part, parts: list[Part]) -> list[str]:
+	"""Count the structs a varint or a bit field states, ahead of it, as a
+	whole-byte size field does (26.1424)."""
+	return _walk(next(one for one in parts if one.placement is part.sizes),
+	             parts) if counts_by_walk(part) else []
+
+
 def _varint(part: Part, parts: list[Part]) -> list[str]:
 	"""A number as wide as its own value.
 
@@ -235,7 +242,8 @@ def _varint(part: Part, parts: list[Part]) -> list[str]:
 	elif part.sizes is not None:
 		run   = next(one.local for one in parts
 		             if one.placement is part.sizes)
-		held  = f"{_ident(run)}.len() as u64"
+		held  = ("situ_count as u64" if part.inner
+		         else f"{_ident(run)}.len() as u64")
 		value = held
 	elif part.minimal:
 		held  = f"{_ident(part.local)} as u64"
@@ -490,7 +498,8 @@ def _bits(part: Part, parts: list[Part]) -> list[str]:
 	if part.sizes is not None:
 		run = next(one.local for one in parts
 		           if one.placement is part.sizes)
-		lines += _size(part, f"{_ident(run)}.len()")
+		lines += _size(part, "situ_count" if part.inner
+		               else f"{_ident(run)}.len()")
 	elif part.chooser is not None:
 		lines += [*([f"\tif {_tag(part)} > {limit} {{",
 		             "\t\treturn Err(Error::Constraint);", "\t}"]
@@ -654,6 +663,19 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		        f"\tsitu_at += {local}.len();"]
 	if part.role == SEALTAG:
 		return _seal(struct, part, parts)
+	if part.role == ROOM:
+		# C's: zeros for what a run leaves of its `[size = N]` (26.1424).
+		run  = room_of(part, parts)
+		used = f"{_ident(run.local)}.len()"
+		left = f"{part.bytes} - {used}" + (
+			f" * {part.bit_at}" if run.role == WIDE else "")
+		return [f"\tif {used} > {part.bytes // part.bit_at} {{",
+		        "\t\treturn Err(Error::Constraint);", "\t}",
+		        f"\tlet situ_to = situ_at + {left};",
+		        "\tif situ_out.len() < situ_to {",
+		        "\t\treturn Err(Error::Bounds);", "\t}",
+		        "\tsitu_out[situ_at..situ_to].fill(0);",
+		        "\tsitu_at = situ_to;"]
 	if part.role == BETWEEN:
 		# C's: zeros to where the reader puts the member after it, every
 		# field that offset reads being down (26.1024, 26.1026).
@@ -748,7 +770,7 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		        "\tsitu_out[situ_at..situ_end].fill(0);",
 		        "\tsitu_at = situ_end;"]
 	if part.role == BITS:
-		return _bits(part, parts)
+		return [*_tally(part, parts), *_bits(part, parts)]
 	if part.role == NESTED:
 		return _nested(part)
 	if part.role == REPEAT:
@@ -756,7 +778,7 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 	if part.role == ENDED:
 		return _ended(part)
 	if part.role == VARINT:
-		return _varint(part, parts)
+		return [*_tally(part, parts), *_varint(part, parts)]
 	if part.role == WIDE:
 		return _wide(part)
 	if part.role == PAD:

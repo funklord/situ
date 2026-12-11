@@ -10,6 +10,18 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.01
+
+### A builder writes a different message
+
+- `[size = N]` runs are filled with zeros to their N bytes; what followed them
+  was written inside. (26.1424)
+- A varint or a bit field that counts structs holds their number, not the run's
+  length in bytes, as bitcoin's `transaction` needs. C's did not compile.
+  (26.1424)
+- Python's builders raise `ConstraintError`, not `OverflowError`, for a number
+  wider than its field. (26.1424)
+
 ## Since 1.0
 
 ### A field reads as a different value
