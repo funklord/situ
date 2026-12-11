@@ -23,6 +23,7 @@ RUNTIME = ROOT / "runtime"
 SCHEMA = """target buffer;
 endian big;
 bit_order msb_first;
+whitespace ' ' | '\t';
 varint_type vint { encoding = leb128; max_bits = 32; }
 struct pair { u8 p; u8 q; }
 struct vary { u8 n; u8 d[n]; }
@@ -35,6 +36,7 @@ struct packed { u4 h; u4 n; vary r[n]; }
 struct padded { u8 n; reserved u8[align_up(n, 4) - n]; u8 m; u8 d[m]; }
 struct plain { u16 a; i24 b; }
 struct own { u8 own; }
+struct opened { u8 open skip; u8 d[remaining]; }
 """
 
 #: Builder, its arguments as Python and as C, and the message or None.
@@ -51,6 +53,11 @@ CASES: tuple[tuple[str, tuple[object, ...], str, str | None], ...] = (
 	("packed", (1, b"\1\2\0"), '1u, B("\\1\\2\\0"), 3u', "12" "010200"),
 	("padded", (1, b"A"), '1u, B("A"), 1u', "01" "000000" "01" "41"),
 	("own", (9,), "9u", "09"),
+	# A tab where the reader skips tabs: it would read `A` as `open` and
+	# `B` as the run, a message `validate` accepts (26.1430). A `(` is
+	# written as given.
+	("opened", (9, b"AB"), '9u, B("AB"), 2u', None),
+	("opened", (40, b"AB"), '40u, B("AB"), 2u', "284142"),
 )
 
 

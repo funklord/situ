@@ -2920,6 +2920,19 @@ def _signature(struct: ResolvedStruct, parts: list[Part], prefix: str,
 
 
 def _store(part: Part, value: str) -> list[str]:
+	"""`_store_value`, and for a member whose reader skips leading bytes
+	(`skip`), a refusal of a value that begins with one: the reader would
+	pass over it and take what follows for the member, a message `validate`
+	accepts and every reader reads otherwise (26.1430)."""
+	lines = _store_value(part, value)
+	skip = part.placement.skip
+	if not skip or part.role == BITS or part.radix:
+		return lines
+	test = " || ".join(f"{OUT}[{AT}] == 0x{one:02X}u" for one in skip)
+	return [*lines, f"\tif ({test}) {{", "\t\treturn SITU_ERR_CONSTRAINT;",
+	        "\t}"]
+
+def _store_value(part: Part, value: str) -> list[str]:
 	"""Put one whole-byte scalar at the cursor."""
 	scalar = part.placement.scalar
 	assert scalar is not None

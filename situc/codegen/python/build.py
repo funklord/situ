@@ -482,6 +482,21 @@ def _fits(value: str, bits: int, signed: bool, path: str,
 
 
 def _store(part: Part, value: str) -> list[str]:
+	"""`_store_value`, and for a member whose reader skips leading bytes
+	(`skip`), a refusal of a value that begins with one: the reader would
+	pass over it and take what follows for the member, a message `validate`
+	accepts and every reader reads otherwise (26.1430)."""
+	lines = _store_value(part, value)
+	skip = part.placement.skip
+	if not skip or part.role == BITS or part.radix:
+		return lines
+	width = (part.placement.scalar.bits if part.placement.scalar else 8) // 8
+	return [*lines,
+	        f"\tif situ_out[situ_at - {width}] in {tuple(skip)!r}:",
+	        f'\t\traise ConstraintError("{part.placement.path}: begins with '
+	        'a byte its reader skips")']
+
+def _store_value(part: Part, value: str) -> list[str]:
 	"""One scalar's bounds check, write and advance -- C's three steps.
 
 	**The byte order comes from the emitter's own helper**, not from a test

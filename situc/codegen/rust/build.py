@@ -122,6 +122,21 @@ def _digits(part: Part, value: str) -> list[str]:
 
 
 def _store(part: Part, value: str) -> list[str]:
+	"""`_store_value`, and for a member whose reader skips leading bytes
+	(`skip`), a refusal of a value that begins with one: the reader would
+	pass over it and take what follows for the member, a message `validate`
+	accepts and every reader reads otherwise (26.1430)."""
+	lines = _store_value(part, value)
+	skip = part.placement.skip
+	if not skip or part.role == BITS or part.radix:
+		return lines
+	width = (part.placement.scalar.bits if part.placement.scalar else 8) // 8
+	test = " || ".join(f"situ_out[situ_at - {width}] == 0x{one:02X}"
+	                   for one in skip)
+	return [*lines, f"\tif {test} {{", "\t\treturn Err(Error::Constraint);",
+	        "\t}"]
+
+def _store_value(part: Part, value: str) -> list[str]:
 	"""One scalar's bounds check, store and advance -- C's three steps."""
 	assert part.placement.scalar is not None
 	if part.role == BITS:

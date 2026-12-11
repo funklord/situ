@@ -37,6 +37,9 @@ of every file: regenerate when you take one.
 
 ### A builder writes a different message
 
+- A member read past leading whitespace (`skip`) refuses a value that begins
+  with whitespace, which its reader would have passed over, in all four
+  languages. (26.1430)
 - `[size = N]` runs are filled with zeros to their N bytes; what followed them
   was written inside. (26.1424)
 - A varint or a bit field that counts structs holds their number, not the run's

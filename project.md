@@ -706,6 +706,13 @@ both walkers and the dissector. What a user cannot yet do is listed under
   struct that takes the rest of the frame with a member behind it. All readers
   refuse every message of it, and 1.0 accepts the schema, so refusing it waits
   on what 1.x promises, above. Recommended: refuse, with the remedy named.
+- **What a setter of a `skip` member does with a skipped byte** (26.1430).
+  `text.open = '\t'` writes a tab the reader passes over, so the message
+  reads as another, and `validate` accepts it. The builders refuse it now;
+  C's and C++'s setters return nothing, so refusing there changes their
+  signature, which is what 1.x promises, above. Recommended: such a setter
+  writes nothing for that value and Python's and Rust's raise as their
+  builders do, until the signature can carry a status.
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
   nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
@@ -10257,6 +10264,28 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1430 A builder refuses a value its reader would skip
+
+`u8 open skip` is read past any leading whitespace, and every builder wrote
+what it was handed: `open = '\t'` in sexpr's `text`, or in hull's
+`readable.situ`, came out as a tab that the reader passes over, taking the next
+byte for `open` and the rest for what follows -- a message `validate` accepts
+and every reader reads as something else. Where nothing follows to absorb the
+shift, `validate` refused it; with a `remaining` run, nothing did. The four
+builders refuse a value whose first byte is one the member's reader skips
+(`ConstraintError`, `SITU_ERR_CONSTRAINT`, `Error::Constraint`).
+Of the 166 schemas of situ, fuzznet, openmlx4 and hull, four builders change,
+each by a check after each `skip` member: json and sexpr here, fuzznet's
+`media/json` and hull's `sexpr/readable`.
+
+Found by building with Python's builders and reading back what they wrote,
+over every schema in this tree and its consumers: 2,818 builds, 2,501
+validated and 5,476 fields compared, and this the one fault. A field with
+`[escape]` or `coded` reads back as its wire bytes, which 8.6.1 makes the
+reader's. Not asked: builders taking a variant's arm, and views taking
+arguments, which the harness could not draw. A setter of a `skip` member writes
+the same; what it should do is open (0a).
 
 ### 26.1429 The dissector reads a signed field wider than four bytes
 
