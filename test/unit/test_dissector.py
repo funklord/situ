@@ -2540,3 +2540,25 @@ def test_a_run_and_a_switch_read_a_nested_field_behind_a_run(
 	result = compare(schema)
 	assert not result.differ, result.differ
 	assert result.compared > 0
+
+
+def test_a_conversation_key_under_a_moving_struct_is_declined(
+		tmp_path: Path) -> None:
+	"""`reply.h.id`, with `h` after a run, is no key a capture can read
+	before the walk (26.1438).
+
+	Its offset is from `h`, and the key was read as a place in the frame,
+	so every frame was keyed on its first two bytes -- `k` and the run --
+	and replies matched requests they did not answer. Declined, as a key
+	at a moving offset already was."""
+	schema = tmp_path / "keyed.situ"
+	schema.write_text(
+		"target buffer;\nendian big;\nstruct hdr { u16 id; u8 op; }\n"
+		"struct frame { u8 k; u8 r[k]; hdr h; }\n"
+		"relation reply_to(query: frame, reply: frame) "
+		"[timeout_ms = 5000, retries = 2] {\n"
+		"\tmust reply.h.id == query.h.id;\n}\n", encoding="ascii")
+	source, resolved, _ = analyse(schema)
+	text = generate(parse(source), resolved, "keyed")
+	assert "relation reply_to: a key field has no constant" in text
+	assert "situ_conv_reply_to_record" not in text

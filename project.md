@@ -10255,6 +10255,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1438 A conversation key under a struct that moves is declined
+
+The same shape in the conversation key: `_key_read` asked only whether the
+key field's own offset was known, and a field of a struct after a run has
+one -- from that struct. So `must reply.h.id == query.h.id`, with `h` behind
+`u8 r[k]`, keyed every frame on its first two bytes, and replies matched
+requests they did not answer. The key is read before the walk, so no
+recorded start (26.1436) can serve it; it is declined, as a key at a moving
+offset already was, and the relation says so in the script. No dissector of
+the 166 changes.
+
 ### 26.1437 A run and a switch read a nested field behind a run
 
 26.1436's start, asked by the two readers it did not reach: a run sized by

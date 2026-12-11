@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### A field reads as a different value
 
+- The Wireshark dissector no longer tracks a conversation keyed on a field
+  of a struct that follows a run: it read the key from the frame's first
+  bytes and paired replies with the wrong requests. (26.1438)
 - The Wireshark dissector reads a field of a struct that follows a run from
   where that struct starts: zip's central directory was placed by bytes 16 to
   19 of the archive rather than the end record's `cd_offset`. A run sized

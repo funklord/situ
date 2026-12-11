@@ -3003,6 +3003,17 @@ def _key_read(resolved: ResolvedSchema, struct_name: str,
 			continue
 		if placement.offset_bits is None or placement.size_bits is None:
 			return None
+		# Its offset is from the struct holding it, and where that struct
+		# follows a run it is from wherever the run ended: read as a place
+		# in the frame, `reply.h.id` behind `u8 r[k]` keyed every frame on
+		# its first two bytes (26.1438). The key is read before the walk,
+		# so no recorded start can serve it; declined, as a moving key is.
+		parts = placement.path.split(".")
+		if any(held.offset_bits is None
+		       for held in (entry.placement for entry in struct.entries)
+		       if held.path in {".".join(parts[:depth])
+		                        for depth in range(2, len(parts))}):
+			return None
 		if placement.offset_bits % 8 or placement.size_bits % 8:
 			return None
 		width = placement.size_bits // 8
