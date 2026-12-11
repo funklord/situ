@@ -259,6 +259,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	lines.extend(_registration(resolved, roots))
 	if any(_LET64_CALL.search(line) for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = LET64_HELPER
+	if any("situ_bcd(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = BCD_HELPER
 	text = "\n".join(lines).rstrip() + "\n"
 	text = re.sub(
 		r'Dissector\.get\("([^"]+)"\)',
@@ -522,6 +524,30 @@ SKIP_HELPER = [
 	"end",
 	"",
 ]
+
+
+#: Packed decimal as the number its digits state (26.1428), as the walkers'
+#: and the runtimes' `bcd_decode` read it: a nibble over nine is taken as it
+#: stands, since `validate` is what refuses one. Arithmetic, for Lua 5.2.
+BCD_HELPER = [
+	"",
+	"-- Packed decimal: the number its digits state.",
+	"local function situ_bcd(v, digits)",
+	"\tlocal n = 0",
+	"\tfor i = digits - 1, 0, -1 do",
+	"\t\tn = n * 10 + math.floor(v / 16 ^ i) % 16",
+	"\tend",
+	"\treturn n",
+	"end",
+]
+
+
+def _as_number(placement: Placement, read: str) -> str:
+	"""`read`, the field's bits, as the number the field holds: its digits,
+	for packed decimal (26.1396 in the backends, 26.1428 here)."""
+	if placement.scalar is None or not placement.scalar.is_bcd:
+		return read
+	return f"situ_bcd({read}, {placement.scalar.bits // 4})"
 
 
 #: A name LET64_HELPER defines, as the finished script would call it.
@@ -3666,12 +3692,23 @@ def _capture_line(placement: Placement, spot: str) -> str:
 	little = "true" if placement.endian is ast.Endian.LITTLE else "false"
 	if placement.from_end is not None:
 		spot = f"tvb:len() - {placement.from_end}"
-	return (f"local {name} = situ_uint(tvb, {spot}, "
-	        f"{placement.size_bits // BITS_PER_BYTE}, {little})")
+	return (f"local {name} = " + _as_number(placement,
+	        f"situ_uint(tvb, {spot}, "
+	        f"{placement.size_bits // BITS_PER_BYTE}, {little})"))
 
 
 def _read(placement: Placement, base: str) -> str | None:
-	"""Reading one field's value in Lua, from `base`.
+	"""Reading one field's value in Lua, from `base`: the number it holds,
+	so packed decimal's digits (26.1428). A captured local holds that
+	already."""
+	if placement.path in _captured:
+		return _captured[placement.path]
+	bits = _read_bits(placement, base)
+	return None if bits is None else _as_number(placement, bits)
+
+
+def _read_bits(placement: Placement, base: str) -> str | None:
+	"""Reading one field's bits in Lua, from `base`.
 
 	Arithmetic rather than a bit library. Wireshark ships Lua BitOp in most
 	builds and not in all of them, and a dissector that fails to load is worse
@@ -4587,7 +4624,8 @@ def _read_version(field: Placement) -> str | None:
 	little = _little(field, "at")
 	if little is None:
 		return None
-	return f"situ_uint(tvb, at + {first}, {count}, {little})"
+	return _as_number(field,
+	                  f"situ_uint(tvb, at + {first}, {count}, {little})")
 
 
 def _versioned_constant(struct: ResolvedStruct, constant: int) -> str:
@@ -5147,8 +5185,8 @@ def _condition_reads(element: ResolvedStruct) -> dict[str, str]:
 		# field starts that far back from the element's end.
 		reads.setdefault(
 			held.name,
-			f"situ_uint(tvb, at - {behind}, "
-			f"{held.size_bits // BITS_PER_BYTE}, {little})")
+			_as_number(held, f"situ_uint(tvb, at - {behind}, "
+			           f"{held.size_bits // BITS_PER_BYTE}, {little})"))
 		if lead:
 			break
 	return reads

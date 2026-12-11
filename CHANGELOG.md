@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### A field reads as a different value
 
+- The Wireshark dissector reads a length in packed decimal as the number its
+  digits state, as every other reader does since 26.1396. `bcd2 n; u8 d[n]`
+  gave `d` the byte's value. (26.1428)
 - A `let` that another expression names is read there as its getter reads it,
   held to its declared width: `let u8 n = a * b; u8 p[n];` sized `p` by the
   whole product. Only a value that can leave its width is affected, and no

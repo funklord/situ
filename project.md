@@ -10258,6 +10258,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1428 The dissector reads packed decimal as its digits
+
+26.1396 made C++, Rust and Python read a length in packed decimal as the
+number its digits state, as C and both walkers did, and the dissector was left
+reading the byte: `bcd2 n; u8 d[n]` over 0x12 gave `d` eighteen bytes and every
+member after it the wrong place. Every read the dissector uses as a number --
+`_read`, a captured length, a version, a `while` condition's -- goes through
+`_as_number` now, and `situ_bcd` decodes as the runtimes' `bcd_decode` does. A
+row still shows the field's byte in hex, which reads as the digits (26.222).
+
+None of the 166 schemas of situ, fuzznet, openmlx4 and hull changes: `rtc`
+holds the corpus's packed decimal, in registers, which are not dissected.
+Found from 26.1396's list of readers, which named three and not the fifth.
+
 ### 26.1427 The dissector defines the arithmetic it calls
 
 Which dissectors needed the `UInt64` helpers of 26.1112 was decided before

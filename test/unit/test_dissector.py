@@ -2363,3 +2363,26 @@ def test_a_member_after_an_arm_is_found(packet: str, at: int,
 	path.write_text(RUN_IN_AN_ARM, encoding="ascii")
 	_, rows = dissect(tmp_path, path, "s", bytes.fromhex(packet))
 	assert [row[1] for row in rows if row[0] == "s.after"] == [at], rows
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_a_length_in_packed_decimal_is_the_number_its_digits_state(
+		tmp_path: Path) -> None:
+	"""`bcd2 n; u8 d[n]` over 0x12 is twelve bytes (26.1428).
+
+	26.1396 made C++, Rust and Python read such a length as its digits,
+	as C and both walkers did; the dissector took the byte's eighteen, so
+	the run swallowed what followed it. The row for `n` still shows the
+	byte in hex, which reads as the digits (26.222). Worked by hand: `d`
+	is bytes 1 to 12, `m` 0x6102 at 13, `tail` 0xEE at 15."""
+	schema = tmp_path / "packed.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct packed { bcd2 n; u8 d[n]; bcd4 m; u8 tail; }\n",
+	                  encoding="ascii")
+	packet = bytes([0x12]) + bytes(12) + bytes([0x61, 0x02, 0xEE])
+	consumed, rows = dissect(tmp_path, schema, "packed", packet)
+	spans = {field: (offset, length) for field, offset, length, _ in rows}
+	assert spans["packed.d"] == (1, 12), rows
+	assert spans["packed.m"] == (13, 2), rows
+	assert spans["packed.tail"] == (15, 1), rows
+	assert consumed == len(packet)
