@@ -117,12 +117,6 @@ CLAIMS: tuple[tuple[str, Claim], ...] = (
 	("is the discriminant of a variant", lambda pl, res: True),
 	("packs into a group", lambda pl, res: build.packed(pl)),
 	("is a packed", lambda pl, res: build.packed(pl)),
-	# A packed member that counts a run of structs, which no corpus
-	# schema has and the composition space produces 36 times: the
-	# writer walks a struct run to count it, and a walk cannot put its
-	# answer into bits that share a byte.
-	("a run of structs whose length is what a walk finds",
-	 lambda pl, res: build.packed(pl)),
 	("does not consume its delimiter",
 	 lambda pl, res: pl.radix is not None),
 	("which is a digit at radix", lambda pl, res: pl.radix is not None),
