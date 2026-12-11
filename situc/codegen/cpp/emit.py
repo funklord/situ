@@ -59,7 +59,7 @@ from situc import traverse
 from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link,
 	LetSpelling,
-	let_source,
+	let_source, skipped_lead,
 	let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
@@ -10056,6 +10056,17 @@ class Emitter:
 				f" {entry.vector.get(Axis.MUTATE).render()}. */",
 			])
 			return lines
+
+		# From here `fits` guards the setters alone. A value whose first byte
+		# the reader skips is not written, as where it does not fit: the
+		# reader would pass over it and take the next byte for this member,
+		# and these setters have no error channel (26.1432).
+		lead = skipped_lead(placement)
+		if lead is not None:
+			kept = " && ".join(
+				f"((static_cast<std::uint64_t>(value) >> {lead[1]}) & 0xFFu)"
+				f" != 0x{byte:02X}u" for byte in lead[0])
+			fits = kept if fits is None else f"{fits} && {kept}"
 
 		stored = "value"
 		if placement.type_name in self.enums:

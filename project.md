@@ -706,13 +706,9 @@ both walkers and the dissector. What a user cannot yet do is listed under
   struct that takes the rest of the frame with a member behind it. All readers
   refuse every message of it, and 1.0 accepts the schema, so refusing it waits
   on what 1.x promises, above. Recommended: refuse, with the remedy named.
-- **What a setter of a `skip` member does with a skipped byte** (26.1430).
-  `text.open = '\t'` writes a tab the reader passes over, so the message
-  reads as another, and `validate` accepts it. The builders refuse it now;
-  C's and C++'s setters return nothing, so refusing there changes their
-  signature, which is what 1.x promises, above. Recommended: such a setter
-  writes nothing for that value and Python's and Rust's raise as their
-  builders do, until the signature can carry a status.
+- **What a setter of a `skip` member does with a skipped byte: settled and
+  built** (holder, 2026-12-11; 26.1432). C and C++ write nothing, Python
+  raises and Rust returns `Err`.
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
   nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
@@ -777,8 +773,9 @@ both walkers and the dissector. What a user cannot yet do is listed under
   pointer, invalidate the old) is **open again** (holder via openmlx4,
   inbox 20261208T0032Z, superseding 20261206T1541Z's "the power-cut
   sweep holds it": one hand wrote the sweep and the burn). Bindings and
-  conditions are built (26.1314); ordering over whole transactions is
-  the next step, and its design is in 26.1314.
+  conditions are built (26.1314), and so is the order over whole
+  transactions, as a use's conditions and a root spanning lock sessions
+  (26.1315), held to openmlx4's real burn; adopting it is openmlx4's.
 - **A named value's comparison orders as its operands are: settled and
   built** (holder, 2026-12-11, asking why the comparisons were not cast;
   26.1431). Signed where an operand may be negative, unsigned where neither
@@ -10257,6 +10254,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1432 A setter of a `skip` member does not write a skipped byte
+
+26.1430 made the builders refuse a value whose first byte a `skip` member's
+reader passes over; the setters wrote it. Set to a tab, sexpr's `text.open`
+became a byte the reader skips, so it read the next one as `open` -- and the
+next set of `open` landed on the member after it, `(AB` turning into `\t[B`.
+The holder chose what each does (2026-12-11): C's and C++'s setters, which
+have no error channel, write nothing, as they do where the member does not
+fit (26.27); Python's raises `ConstraintError`; Rust's answers
+`Err(Error::Constraint)`, so it returns `Result` as a versioned setter does
+-- an API change for such a setter, which returned nothing. A `peek`
+discriminant read past whitespace is such a member too, fuzznet's
+`permit.grant.kind` among them. `traverse.skipped_lead` is the one answer
+the four setters share; the builders check the byte they wrote.
+
+The generated views of five schemas change: json and sexpr here, fuzznet's
+`media/json` and `node/permit`, and hull's `sexpr/readable`. Nothing in
+those trees calls one of the setters. `test_a_skip_member_setter_refuses.py`
+holds each language to `(AB`, a tab and a `[`.
+
 ### 26.1431 A named value's comparison is cast to the order its operands need
 
 The holder asked why a `let`'s comparisons use no explicit cast. They did:
@@ -10310,8 +10327,8 @@ over every schema in this tree and its consumers: 2,818 builds, 2,501
 validated and 5,476 fields compared, and this the one fault. A field with
 `[escape]` or `coded` reads back as its wire bytes, which 8.6.1 makes the
 reader's. Not asked: builders taking a variant's arm, and views taking
-arguments, which the harness could not draw. A setter of a `skip` member writes
-the same; what it should do is open (0a).
+arguments, which the harness could not draw. A setter of a `skip` member wrote
+the same; 26.1432 has what it does now.
 
 ### 26.1429 The dissector reads a signed field wider than four bytes
 

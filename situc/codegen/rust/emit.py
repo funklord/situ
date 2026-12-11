@@ -55,7 +55,7 @@ from situc import traverse
 from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link, invalidating_members,
 	LetSpelling,
-	let_source,
+	let_source, skipped_lead,
 	let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
@@ -12345,7 +12345,19 @@ class Emitter:
 		# static one asks it, and then the 26.27 guard.
 		versioned = placement.since is not None \
 		            and placement.version_field is not None
-		done = "return Ok(());" if versioned else "return;"
+		# A value whose first byte the reader skips is refused: written, it
+		# would be passed over and the next byte read as this member
+		# (26.1432). So such a setter answers a `Result`, as a versioned
+		# one does.
+		lead = skipped_lead(placement)
+		answers = versioned or lead is not None
+		done = "return Ok(());" if answers else "return;"
+		refuse_lead = [] if lead is None else [
+			"\t\tif " + " || ".join(
+				f"((value as u64) >> {lead[1]}) & 0xFF == {byte:#04x}"
+				for byte in lead[0]) + " {",
+			"\t\t\treturn Err(Error::Constraint);",
+			"\t\t}"]
 		return [
 			"",
 			*([] if not covered else [
@@ -12357,13 +12369,18 @@ class Emitter:
 				f" {placement.since} would put",
 				"\t/// these bytes past its end, so it refuses.",
 			]),
+			*([] if lead is None else [
+				"\t/// Refuses a value whose first byte its reader skips: the",
+				"\t/// reader would pass over it and read the next byte as this.",
+			]),
 			"\t/// Does nothing where the member does not fit: its offset is a",
 			"\t/// sum of lengths the message chose, and writing past the frame",
 			"\t/// is somebody else's data. `validate` reports such a message.",
 			f"\tpub fn {setter}(&mut self,"
 			+ (" dirty: &mut Dirty," if covered else "")
 			+ f" value: {rtype})"
-			+ (" -> Result<()>" if versioned else "") + " {",
+			+ (" -> Result<()>" if answers else "") + " {",
+			*refuse_lead,
 			*([] if not versioned else [
 				f"\t\tif self.as_ref()."
 				f"{_ident(c_name(placement.version_field or ''))}()"
@@ -12378,7 +12395,7 @@ class Emitter:
 			*([] if not covered else [
 				f"\t\tdirty.mark({self._dirty_bits(struct, placement)});",
 			]),
-			*(["\t\tOk(())"] if versioned else []),
+			*(["\t\tOk(())"] if answers else []),
 			"\t}",
 		]
 

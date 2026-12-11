@@ -56,7 +56,7 @@ from situc import traverse
 from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link,
 	LetSpelling,
-	let_source,
+	let_source, skipped_lead,
 	let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
@@ -5704,11 +5704,21 @@ class Emitter:
 		touch = ["\t\tself._msg.touch()\t# 12.3: this moves what follows"] \
 			if moves else []
 
+		# A value whose first byte the reader skips is refused rather than
+		# written: the reader would pass over it and take the next byte for
+		# this member (26.1432), as a builder refuses it (26.1430).
+		lead = skipped_lead(placement)
+		skipped = [] if lead is None else [
+			f"\t\tif (value >> {lead[1]}) & 0xFF in {lead[0]!r}:",
+			f'\t\t\traise ConstraintError("{placement.path}: begins with a '
+			'byte its reader skips")']
+
 		lines.extend([
 			"",
 			f"\t@{name}.setter",
 			f"\tdef {name}(self, value: {hint}) -> None:",
 			*gate,
+			*skipped,
 			*([f"\t\t{self._store(placement, scalar, offset)}", *touch]
 			  if fits is None else [
 				f"\t\tif not ({fits}):",

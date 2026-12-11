@@ -6468,3 +6468,23 @@ def _reads_the_frame(expr: object) -> bool:
 		           for held in dataclasses.fields(expr)
 		           if held.name != "span")
 	return False
+
+
+def skipped_lead(placement: "Placement") -> "tuple[tuple[int, ...], int] | None":
+	"""For a whole-byte scalar its reader finds past leading bytes (`skip`):
+	the bytes skipped, and the shift that brings the value's first byte in
+	the message to the bottom -- or None where there is no such member, or
+	where the byte order is the message's to say (a marker), which no
+	setter can know ahead of the write.
+
+	A value whose first byte is one the reader skips is written and then
+	passed over: the reader takes the next byte for the member, and the
+	message reads as another one `validate` accepts. The builders refuse
+	such a value (26.1430); the setters do too (26.1432)."""
+	if not placement.skip or placement.scalar is None \
+			or placement.marker or placement.radix is not None \
+			or placement.size_bits is None or placement.size_bits % 8:
+		return None
+	width = placement.size_bits // 8
+	little = placement.endian is ast.Endian.LITTLE
+	return tuple(placement.skip), 0 if little else 8 * (width - 1)

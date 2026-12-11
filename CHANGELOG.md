@@ -52,6 +52,14 @@ of every file: regenerate when you take one.
 - Python's builders raise `ConstraintError`, not `OverflowError`, for a number
   wider than its field. (26.1424)
 
+### Accessors that came or went
+
+- The setter of a member read past leading whitespace (`skip`, a `peek`
+  included) does not write a value whose first byte its reader skips: C and
+  C++ write nothing, Python raises `ConstraintError`, and Rust's returns
+  `Result` and answers `Err(Error::Constraint)` -- **an API change** for such a
+  Rust setter, which returned nothing. (26.1432)
+
 ## Since 1.0
 
 ### A field reads as a different value

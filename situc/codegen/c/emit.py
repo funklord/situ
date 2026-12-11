@@ -57,7 +57,7 @@ from situc import traverse
 from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link,
 	LetSpelling,
-	let_source,
+	let_source, skipped_lead,
 	let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
@@ -14322,8 +14322,21 @@ class Emitter:
 		# it is somebody else's data. The setter has no error channel, so it
 		# does nothing -- and `validate` is where the caller learns why.
 		fits = self._fits(struct, placement, self._scalar_bytes(scalar))
+		# A value whose first byte the reader skips is not written: the
+		# reader would pass over it and take the next byte for this member,
+		# and a setter with no error channel can only decline (26.1432).
+		lead = skipped_lead(placement)
+		kept = None if lead is None else " && ".join(
+			f"(((uint64_t)value >> {lead[1]}) & 0xFFu) != 0x{byte:02X}u"
+			for byte in lead[0])
+		skip_note = [] if kept is None else [
+			"/* Writes nothing for a value whose first byte its reader skips:",
+			" * the reader would pass over it and read the next byte as this",
+			" * member (26.1432). */"]
+		if fits is not None and kept is not None:
+			fits = f"{fits} && {kept}"
 		if fits is not None:
-			return [
+			return [*skip_note,
 				"/* Does nothing where the member does not fit the view: its"
 				" offset is a",
 				" * sum of lengths the message chose, and writing past the"
@@ -14338,6 +14351,10 @@ class Emitter:
 				"}",
 			]
 
+		if kept is not None:
+			return [*skip_note,
+			        f"static inline void {setter}({taken}, {ctype} value)",
+			        "{", f"\tif ({kept}) {{", f"\t\t{store}", "\t}", "}"]
 		return [
 			f"static inline void {setter}({taken}, {ctype} value)",
 			"{",
