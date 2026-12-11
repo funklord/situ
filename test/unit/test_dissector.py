@@ -2445,3 +2445,30 @@ def test_a_size_over_remaining_shows_the_trailer_after_it(
 	assert spans["member.deflated"][:2] == (10, len(packet) - 18), rows
 	assert spans["member.crc32"] == (len(packet) - 8, 4, str(0x1AC712D3))
 	assert spans["member.isize"] == (len(packet) - 4, 4, "12")
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_a_pcapng_block_reads_its_body_trailer_and_rule(tmp_path: Path) -> None:
+	"""pcapng's block body, its trailing length, and the rule comparing the
+	two lengths (26.1435).
+
+	The enhanced packet's options are `max(body_length - 20 - ((captured_
+	length + 3) / 4) * 4, 0)`: a `/` over a sum and a `max` around it, and
+	the dissector spelled neither, so every block's body and trailer went
+	undissected and `length_echo` was declined. The interface block from
+	`pcapng.vectors`: its trailer at 16, 20 as at 4, and no expert; with the
+	trailer changed to 24, `length_echo`."""
+	schema = ROOT / "example" / "pcapng" / "pcapng.situ"
+	block = bytes.fromhex("01000000 14000000 01000000 ffff0000 14000000")
+	source, resolved, _ = analyse(schema)
+	lua = tmp_path / "pcapng.lua"
+	lua.write_text(generate(parse(source), resolved, "pcapng"),
+	               encoding="ascii")
+	_, rows = read_back(lua, "block", block)
+	spans = {field: (offset, length, value)
+	         for field, offset, length, value in rows}
+	assert spans["block.trailing_length"] == (16, 4, "20"), rows
+	assert read_back_experts(lua, "block", block) == []
+	broken = block[:16] + bytes.fromhex("18000000")
+	assert [abbrev for abbrev, _, _ in read_back_experts(
+		lua, "block", broken)] == ["block.length_echo"]

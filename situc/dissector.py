@@ -1159,6 +1159,14 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 	if isinstance(node, ast.Unary) and node.op == "-":
 		inner = _lua_expr(node.operand, names, widths)
 		return None if inner is None else f"(-{inner})"
+	# `min` and `max` are Lua's own; pcapng's options are `max(... , 0)`
+	# around a quotient, which is what sends them here (26.1435).
+	if isinstance(node, ast.Call) and node.name in ("min", "max") \
+			and len(node.args) == 2:
+		args = [_lua_expr(arg, names, widths) for arg in node.args]
+		if any(arg is None for arg in args):
+			return None
+		return f"math.{node.name}({args[0]}, {args[1]})"
 	if not isinstance(node, ast.Binary):
 		return None
 	left = _lua_expr(node.left, names, widths)
@@ -1199,6 +1207,15 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 	if node.op == "/" and _bit_range(node.left, widths) is not None \
 			and _bit_range(node.right, widths) is not None:
 		return f"math.floor({left} / {right})"
+	# Anything else truncates as the backends' `/` does, rounding toward
+	# zero either side: pcapng's `((captured_length + 3) / 4) * 4` has a
+	# sum no bit range describes, and its packet's options -- and every
+	# block's trailer after them -- went undissected (26.1435). Exact while
+	# both are below 2^53, which a length here is; section 10 has already
+	# refused a divisor that may be zero.
+	if node.op == "/":
+		return (f"(function (q) if q < 0 then return math.ceil(q) end"
+		        f" return math.floor(q) end)({left} / {right})")
 	return None
 
 
@@ -3671,10 +3688,15 @@ def _capturable(struct: ResolvedStruct,
 	# And what a member hands its child (0068): DNS hands every `rdata`
 	# arm `size = rdlength`, past an owner name only the walk measures, and
 	# the variant was declined as having an arm of no length.
+	# And what a `when` reads: pcapng's `trailing_length` sits behind the
+	# block's body, and the rule comparing it with `total_length` was
+	# declined as reading what this cannot (26.1435).
 	named = " ".join([*(held.sized_by or held.size_expr or held.discriminant
 	                    or "" for held in members),
 	                  *(source for entry in struct.entries
-	                    for _, source in entry.placement.arguments)])
+	                    for _, source in entry.placement.arguments),
+	                  *(expr_to_source(when.expr)
+	                    for when in _MESSAGES.get(struct.name, []))])
 	return [held for held in members
 	        if _varint_value(held) is not None and held.offset_bits is None
 	        and re.search(rf"\b{re.escape(held.name)}\b", named)

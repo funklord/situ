@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### A field reads as a different value
 
+- The Wireshark dissector reads pcapng's blocks: a size dividing a sum, or
+  calling `max`, was not spelled, so every block's body and trailer went
+  undissected and its length rule was not checked. A field a `when` reads
+  behind a variable member is read where it stands. (26.1435)
 - The Wireshark dissector sizes a run by an expression over `remaining`:
   gzip's `deflated[max(remaining, 8) - 8]` ran to the frame's end and its
   `crc32` and `isize` were not shown. (26.1434)

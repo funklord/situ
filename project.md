@@ -10255,6 +10255,31 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1435 The dissector reads pcapng's blocks, their trailer and their rule
+
+pcapng's enhanced packet sizes its options `max(body_length - 20 -
+((captured_length + 3) / 4) * 4, 0)`. Decision 0021 keeps `/` out of this
+file's text, so the size went to `_lua_expr`, which spelled `/` only where
+it could prove both sides unsigned bits -- a sum is not -- and spelled no
+call at all. The packet had no extent, so neither did the block's variant,
+and every block showed its type and length and nothing else: no body, no
+trailing length, and `length_echo`, the rule comparing the two lengths,
+declined. 26.37 had noted that no schema had a bare `/`; pcapng is the
+first.
+
+`/` is spelled truncating toward zero, as the backends' is, where it cannot
+be proved unsigned -- exact below 2^53, and section 10 has refused a divisor
+that may be zero -- and `min` and `max` as Lua's. A field a `when` reads is
+captured where the body passes it, as a length's driver is, so the rule
+reads `trailing_length` behind the body. The interface block from the
+vectors shows its trailer and no expert, and with the trailer changed, the
+rule's expert. Over pcapng's vectors the dissector compares 6 members with
+the walker, where 4. Of the 166 schemas of situ and its consumers three
+dissectors change: pcapng's; fuzznet's `spool/sidecar`, whose `present[(leaves
++ 7) / 8]` was shown raw; and fuzznet's `state/setting_record`, whose
+`clear_with_value` rule is checked now, agreeing with the walker on its 33
+vector members.
+
 ### 26.1434 The dissector sizes a run by an expression over `remaining`
 
 gzip's `u8 deflated[max(remaining, 8) - 8]` and zip's `body` were declined as
