@@ -54,3 +54,33 @@ def test_a_u64_run_element_past_2_to_the_63_prints_its_value(
 	        for name, argv in command.items()}
 	assert len(set(said.values())) == 1, said
 	assert f"[0]={0x9b8f0a0b0c0d0e0f}" in said["c"], said["c"]
+
+
+SHORT = ("target buffer;\nendian big;\n"
+         "struct absent { }\nstruct d { u8 a; u8 b; }\n"
+         "struct k { u8 n; u8 body[n]; u8 pad[20]; }\n"
+         "struct e { preamble u8[8] = \"(5:entry\"; peek u32 first;"
+         " variant dv switch (first) { case 1: d has; default: absent no; }"
+         " k kind; }\n"
+         "struct r { e items[] until \")\"; }\n")
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+def test_an_extent_too_short_to_measure_is_the_least_it_can_be(
+		tmp_path: Path) -> None:
+	"""Nine bytes, no `)`, and an element that is 29 bytes at least
+	(26.1447).
+
+	Where the bytes its lengths are read from are not in the view, C's and
+	C++'s extent returned the fixed bytes in front -- eight -- which a walk
+	reads as an element that fits: hull's manifest counted one `entry` in
+	nine bytes that Rust, Python and both walkers held empty. It returns
+	the least the struct can be, which no frame that short holds."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text(SHORT, encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+	packet = bytes.fromhex("39380d39310d383935")
+	said = {name: fourway.answers(argv, packet, tmp_path)
+	        for name, argv in command.items()}
+	assert len(set(said.values())) == 1, said
+	assert "items count=0" in said["c"], said["c"]

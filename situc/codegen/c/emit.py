@@ -6983,10 +6983,13 @@ class Emitter:
 			# `base[8]` to a constant 10, read seven bytes past a five-byte
 			# element. libFuzzer found it in a second (26.322).
 			#
-			# Zero, because that is already the walk's stop signal: every
-			# caller reads it as "not an element" and breaks. Refusing would
-			# need a second return channel in eleven callers to say what a
-			# short tail already means.
+			# The LEAST the struct can be, which no frame shorter than the
+			# prefix holds, so a walk reads it as "not here" and breaks;
+			# refusing would need a second return channel in eleven callers.
+			# This said zero and returned the fixed prefix, which is no lower
+			# bound a walk can use: hull's `entry` is 55 bytes at least and
+			# eight in front, so a run of them counted one in nine bytes that
+			# Rust, Python and both walkers held empty (26.1447).
 			#
 			# Only where a term reads the bytes: a length that is the
 			# caller's argument alone -- HTTP/2's prioritized field block,
@@ -7001,8 +7004,9 @@ class Emitter:
 					f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{",
 					(f"\t\treturn view.limit < {least}u ? {least}u"
 					 " : view.limit;" if rest else
-					 f"\t\treturn {constant}u;\t/* the lengths below are not"
-					 " here to read */"),
+					 f"\t\treturn {max(constant, struct.layout.size_bytes)}u;"
+					 "\t/* the lengths below"
+					 " are not here to read: the least it can be (26.1447) */"),
 					"\t}",
 					"",
 				])
@@ -7097,8 +7101,9 @@ class Emitter:
 			reach = self._prefix_reach(struct, "\n".join(deep), constant)
 			lines.extend([
 				f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{",
-				f"\t\treturn {constant}u;\t/* the lengths below are not"
-				" here to read */",
+				f"\t\treturn {max(constant, struct.layout.size_bytes)}u;"
+				"\t/* the lengths below are not here to read: the least"
+				" it can be (26.1447) */",
 				"\t}"])
 		lines.extend(f"\textent = situ_add_sat_u32(extent, ({term}));" for term in deep)
 		lines.extend(ending)
@@ -7142,8 +7147,9 @@ class Emitter:
 		if constant and variable:
 			body.extend([
 				f"\tif (!situ_in_bounds(view, 0u, {constant}u)) {{",
-				f"\t\treturn {constant}u;\t/* the lengths below are not"
-				" here to read */",
+				f"\t\treturn {max(constant, struct.layout.size_bytes)}u;"
+				"\t/* the lengths below are not here to read: the least"
+				" it can be (26.1447) */",
 				"\t}"])
 		for step in steps:
 			if step.kind == "advance":

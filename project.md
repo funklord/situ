@@ -10255,6 +10255,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1447 An extent too short to measure is the least the struct can be
+
+Where the bytes a struct's lengths are read from are not in the view, C's
+and C++'s extent returned the fixed bytes in front of them. Its comment said
+zero, "the walk's stop signal"; it returned the prefix, which is no lower
+bound a walk can use: hull's `entry` is 55 bytes at least and eight in
+front, so `entry items[] until ")"` counted one element in nine bytes that
+Rust, Python and both walkers held empty. It returns the struct's least
+size now, which no frame that short holds, so a walk stops and a framing
+caller is told a true lower bound. Over hull's manifest the four agree on
+every buffer, where three of sixteen differed.
+
 ### 26.1444 `[self_as]` is a byte everywhere
 
 26.1440 made the Python walker read a wide `[self_as]` by its low byte; the

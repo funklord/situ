@@ -280,6 +280,17 @@ def _int64_literal(value: int | None) -> str:
 
 
 
+def _least(struct: ResolvedStruct, constant: object) -> object:
+	"""What an extent answers where the lengths it reads are not in the
+	view: the least the struct can be, which no frame that short holds, so
+	a walk stops. The fixed prefix it answered is no lower bound: hull's
+	`entry` is 55 bytes at least and eight in front, and a run of them
+	counted one in nine bytes (26.1447)."""
+	if str(constant).isdigit():
+		return max(int(str(constant)), struct.layout.size_bytes)
+	return constant
+
+
 def _saturating_sum(terms: list[str]) -> str:
 	"""An extent's terms added without wrapping (26.1445).
 
@@ -4478,7 +4489,7 @@ class Emitter:
 			floor = ([f"\t\tif (!situ_in_bounds(raw_, 0u, {max(reach, 1)}u)) {{"
 			          if terms[0].isdigit() else
 			          f"\t\tif (!situ_in_bounds(raw_, 0u, {terms[0]}u)) {{",
-			          f"\t\t\treturn {terms[0]}u;",
+			          f"\t\t\treturn {_least(struct, terms[0])}u;",
 			          "\t\t}",
 			          ""]
 			         if len(terms) > 1 and terms[0] != "0"
@@ -4533,7 +4544,7 @@ class Emitter:
 		# remains of the frame, and `validate` reached past a one-byte
 		# message through `all_fits` here (26.901).
 		floor = ([f"\t\tif (!situ_in_bounds(raw_, 0u, {sums[0]}u)) {{",
-		          f"\t\t\treturn {sums[0]}u;",
+		          f"\t\t\treturn {_least(struct, sums[0])}u;",
 		          "\t\t}"]
 		         if len(sums) > 1 and sums[0] != "0" else [])
 		return [*head,
@@ -4594,7 +4605,7 @@ class Emitter:
 		             "\t\t}"])
 		if parts[0] and parts[1]:
 			body.extend([f"\t\tif (!situ_in_bounds(raw_, 0u, {parts[0]}u)) {{",
-			             f"\t\t\treturn {parts[0]}u;",
+			             f"\t\t\treturn {_least(struct, parts[0])}u;",
 			             "\t\t}"])
 		body.extend([f"\t\tstd::uint32_t extent = {parts[0]}u;",
 		             "\t\tstd::uint32_t at = 0u;"])
