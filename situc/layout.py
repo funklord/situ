@@ -2443,6 +2443,20 @@ class Solver:
 			if arm.member is None:
 				# `error` rejects the message and `opaque` consumes the rest;
 				# neither contributes a fixed extent of its own.
+				if arm.is_opaque and not last_in_frame \
+						and variant.size is None:
+					# `u8 rest[remaining]` in an arm is refused here, and
+					# this is that without a name: the walkers read the
+					# member after it out of the arm's own bytes (26.1415).
+					raise error(
+						"`default: opaque` must be the last member of its"
+						" frame",
+						arm.span,
+						label = "takes everything to the end of the frame",
+						notes = ["a member after this one would have no bytes "
+						         "to occupy (project.md section 8.5)",
+						         "a size on the variant, `variant v[n] switch "
+						         "...`, says where it ends"])
 				if arm.is_opaque:
 					# The rest may be nothing: with the named arms' sizes
 					# alone, a message whose discriminant names none and

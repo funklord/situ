@@ -46,6 +46,12 @@ of every file: regenerate when you take one.
 - `required` asks for all of a variant that states its size, and for more
   than 2 GiB where the message says so. (26.1346, 26.1355)
 
+### A schema is refused that was accepted
+
+- One with a member behind a variant's `default: opaque`, which takes all that
+  is left; the walkers read that member from the arm's own bytes. Give the
+  variant a size, `variant v[n] switch ...`. (26.1415)
+
 ### A message is accepted that was refused
 
 - One whose discriminant no `case` names and which ends there, under

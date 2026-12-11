@@ -56,10 +56,10 @@ from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link, invalidating_members,
 	LetSpelling,
 	let_source,
-	let_split,
+	let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
-	behind_a_length, plain_steps, read_through_its_struct,
+	offset_unresolvable, unplaced, behind_a_length, behind_a_sized_pad, plain_steps, read_through_its_struct,
 	bytes_of_a_read,
 	is_behind_a_length,
 	Check,
@@ -974,7 +974,8 @@ class Emitter:
 			if entry.placement.parameter:
 				lines.extend(self._no_parameter_accessor(struct, entry))
 				continue
-			lines.extend(self._getter(struct, entry))
+			got = self._getter(struct, entry)
+			lines.extend([*got, *self._pad_ends_at(struct, entry.placement, got)])
 			lines.extend(self._holds_view(struct, entry.placement))
 
 		lines.extend(self._region_runs(struct))
@@ -2389,7 +2390,7 @@ class Emitter:
 			token = token)
 		consts = dict(self.resolved.layout.env.consts)
 		lines: list[str] = []
-		for let in decl.lets:
+		for let in read_lets(self.resolved.structs, struct, decl):
 			scalar = let.type_ref.scalar
 			assert scalar is not None
 			rtype = f"{'i' if scalar.signed else 'u'}{scalar.bits}"
@@ -4009,6 +4010,11 @@ class Emitter:
 		lines: list[str] = []
 		for variant in own_members(struct):
 			if variant.kind != "variant":
+				continue
+			if offset_unresolvable(self.resolved.structs, struct, variant):
+				lines.extend(["", f"\t// No accessors for the arms of"
+				              f" `{variant.name}`: it stands behind",
+				              "\t// a member nobody can measure."])
 				continue
 			for arm, member in arm_members(struct, variant):
 				if member is not None:
@@ -12537,6 +12543,9 @@ class Emitter:
 		"""
 		groups: list[tuple[str, list[str]]] = []
 		for entry in own_entries(struct):
+			if unplaced(struct, entry.placement,
+			            self._offset_expression(struct, entry.placement)):
+				continue
 			lines = [*self._member_checks(struct, entry),
 			         *self._sized_token_check(struct, entry.placement),
 			         *self._chars_check(struct, entry.placement),
@@ -13781,6 +13790,19 @@ class Emitter:
 			return f"f{scalar.bits}"
 		width = _storage_width(scalar.bits)
 		return f"i{width}" if scalar.signed else f"u{width}"
+
+	def _pad_ends_at(self, struct: ResolvedStruct, placement: Placement,
+			got: list[str]) -> list[str]:
+		"""Where a member behind a pad the data sizes starts, for the builder
+		filling the pad; where it has no `_offset` already (26.1415)."""
+		name  = _ident(c_name(local_name(struct, placement)) + "_offset")
+		start = self._offset_expression(struct, placement) \
+			if got and behind_a_sized_pad(struct, placement) else None
+		if start is None or any(f"fn {name}(&self)" in line for line in got):
+			return []
+		return ["", "\t/// Where it starts, for the pad ahead of it.",
+		        f"\tpub fn {name}(&self) -> usize {{",
+		        f"\t\t{self._unparen(start)}", "\t}"]
 
 	def _holds_view(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:

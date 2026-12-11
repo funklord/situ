@@ -60,10 +60,10 @@ from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link,
 	LetSpelling,
 	let_source,
-	let_split,
+	let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
-	behind_a_length, plain_steps, read_through_its_struct,
+	offset_unresolvable, unplaced, behind_a_length, behind_a_sized_pad, plain_steps, read_through_its_struct,
 	bytes_of_a_read,
 	is_behind_a_length,
 	Check,
@@ -8559,6 +8559,11 @@ class Emitter:
 		for variant in own_members(struct):
 			if variant.kind != "variant":
 				continue
+			if offset_unresolvable(self.resolved.structs, struct, variant):
+				lines.extend(["", f"\t/* No accessors for the arms of"
+				              f" `{variant.name}`: it stands behind",
+				              "\t * a member nobody can measure. */"])
+				continue
 			for arm, member in arm_members(struct, variant):
 				if member is None:
 					continue
@@ -9199,6 +9204,16 @@ class Emitter:
 			if entry.placement.kind == "field" else []
 		lead = self._lead_methods(struct, entry.placement)
 		body = self._member_body(struct, entry)
+		if behind_a_sized_pad(struct, entry.placement) and body:
+			name  = bare_name(local_name(struct, entry.placement))
+			start = self._offset_expression(struct, entry.placement)
+			if start is not None and not any(
+					f" {name}_offset() const" in line for line in body):
+				body = [*body, "",
+				        "\t/** Where it starts, for the pad ahead of it. */",
+				        f"\t[[nodiscard]] std::uint32_t {name}_offset()"
+				        " const noexcept",
+				        "\t{", f"\t\treturn {start};", "\t}"]
 		return (bounds + lead + body
 		        + self._measured_from(struct, entry.placement, body)
 		        + self._reached(struct, entry.placement)
@@ -11736,7 +11751,7 @@ class Emitter:
 			token = token)
 		consts = dict(self.resolved.layout.env.consts)
 		lines: list[str] = []
-		for let in decl.lets:
+		for let in read_lets(self.resolved.structs, struct, decl):
 			scalar = let.type_ref.scalar
 			assert scalar is not None
 			ctype = f"std::{'int' if scalar.signed else 'uint'}{scalar.bits}_t"
@@ -13445,6 +13460,9 @@ class Emitter:
 		# refused every whole message older than the member: `u8 n; u8
 		# d[n]; u16 x [since = 2];` at version 1 has no `x` to hold, and C
 		# has asked it inside the version guard all along (26.768).
+		if unplaced(struct, entry.placement,
+		            self._offset_expression(struct, entry.placement)):
+			return []
 		return [*([] if entry.placement.since
 		          else self._fits_check(struct, entry.placement)),
 		        *self._arm_checks(struct, entry.placement),

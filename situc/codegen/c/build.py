@@ -2711,7 +2711,8 @@ def _chooses(part: Part, name: str) -> list[str]:
 	elif part.stated is not None:
 		test = f"(uint64_t){name} != {part.stated}u"
 	elif part.others:
-		test = " || ".join(f"(uint64_t){name} == {v}u" for v in part.others)
+		test = " || ".join(traverse.is_case(name, v, part.placement,
+		                   plain = "(uint64_t){} == {}u") for v in part.others)
 	else:
 		return []
 	return [
@@ -3817,8 +3818,10 @@ def _chosen(struct: ResolvedStruct, part: Part, parts: list[Part],
 		body  = [f"\t{one} = {part.local}.situ_as.arm_{at}."
 		         f"{_field_name(one)};" for one in bound]
 		if arm.tag is not None:
-			claimed = " || ".join(f"{part.local}.situ_tag == {value}u"
-			                      for value in arm.tag.others)
+			claimed = " || ".join(
+				traverse.is_case(f"{part.local}.situ_tag", value,
+				                 arm.tag.placement)
+				for value in arm.tag.others)
 			body += [f"\tif ({claimed}) {{",
 			         "\t\treturn SITU_ERR_CONSTRAINT;", "\t}"]
 		if arm.lead is not None:
@@ -3964,7 +3967,7 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				# A value a named arm claims would make the message read as
 				# that arm instead, so the default builder refuses it. The
 				# named builders are where those values are written.
-				*([f"\tif ({' || '.join(f'{part.local} == {v}u' for v in part.others)}) {{",
+				*([f"\tif ({' || '.join(traverse.is_case(part.local, v, part.placement) for v in part.others)}) {{",
 				   "\t\treturn SITU_ERR_CONSTRAINT;",
 				   "\t}"] if part.others else []),
 				*_value(part, part.local, local),
@@ -4118,7 +4121,7 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				   *_room(f"{part.bytes}u"),
 				   f"\tmemset({OUT} + {AT}, 0, {part.bytes}u);"]
 				  if part.opens else []),
-				*([f"\tif ({' || '.join(f'{part.local} == {v}u' for v in part.others)}) {{",
+				*([f"\tif ({' || '.join(traverse.is_case(part.local, v, part.placement) for v in part.others)}) {{",
 				   "\t\treturn SITU_ERR_CONSTRAINT;",
 				   "\t}"] if part.others else []),
 			]
@@ -4271,7 +4274,7 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				zig = f"(uint64_t){part.stated}u"
 			if part.others:
 				lines += [
-					f"\tif ({' || '.join(f'(uint64_t){part.local} == {v}u' for v in part.others)}) {{",
+					f"\tif ({' || '.join(traverse.is_case(part.local, v, part.placement, plain='(uint64_t){} == {}u') for v in part.others)}) {{",
 					"\t\treturn SITU_ERR_CONSTRAINT;",
 					"\t}",
 				]
@@ -4393,7 +4396,8 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				f"\t/* {local}: {part.value}, which is this arm's case. The",
 				"\t * arm is chosen by which builder was called, so the",
 				"\t * discriminant cannot disagree with the body. */",
-				*_value(part, f"{part.value}u", local),
+				*_value(part, f"{part.value}u" if part.value >= 0
+				        else str(part.value), local),
 				"",
 			]
 		elif part.role == REPEAT:

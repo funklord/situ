@@ -10254,6 +10254,33 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1415 More kinds, drawn at random
+
+26.1413 again with `at`, `let`, enums, floats, fixed point, packed decimal,
+byte-order markers, signed discriminants, pads the data sizes and the `edit`
+layer's copies and builders, in four languages: a third of 120 schemas did not
+compile, from five causes.
+
+- A builder fills `reserved u8[align_up(n, 4) - n]` to where the reader puts
+  the member behind it, and C++ and Rust give a scalar no `_offset` to ask. The
+  member behind such a pad has one now.
+- A negative `case` was written `-1u` and `-1 as u64`: no C++ under `-Werror`,
+  no Rust, and in C a default builder let the claimed value through.
+- `hex u8 n until ";"` was copied as a run of bytes.
+- A member behind one nobody can measure, a region whose codec has no length,
+  is declined, and its check, its setter, the arms behind it and a `let` over
+  it called what it has not. `offset_unresolvable` covers a nested struct and a
+  variant with no length, and all of those ask. An arm that pads to where it
+  stands is no such variant: framing cannot measure it and placing can, which
+  is radiotap.
+- `default: opaque` with a member behind it was accepted, where the same arm
+  written `u8 r[remaining]` is refused: both walkers read the member out of the
+  arm's own bytes and took the message. It is refused now, unless the variant
+  states its size. No schema of the corpus or of 1.0 has one.
+
+Open: a size and a discriminant that are one varint, `variant v[n] switch (n)`,
+has a builder in C++ and Rust that does not compile.
+
 ### 26.1414 What zeros measure
 
 `gen-checks` over the drawn schemas of 26.1413 failed, or did not compile, over

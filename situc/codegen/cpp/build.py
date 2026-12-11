@@ -277,7 +277,7 @@ def _varint(part: Part, parts: list[Part]) -> list[str]:
 		value = held
 	return [
 		*(["\tif ("
-		   + " || ".join(f"{part.local} == {v}u" for v in part.others)
+		   + " || ".join(traverse.is_case(part.local, v, part.placement) for v in part.others)
 		   + ") {", CONSTRAINT, "\t}"] if part.others else []),
 		# Not where `held` is a run's 32-bit length and the varint holds at
 		# least that: matroska's 56-bit size made `data_len > ...u` a test
@@ -590,7 +590,7 @@ def _bits(part: Part, parts: list[Part]) -> list[str]:
 	elif part.stated is not None:
 		lines += _bit_store(part, f"{part.stated}u")
 	elif plain_build.takes_value(part):
-		lines += [*([f"\tif ({' || '.join(f'{part.local} == {v}u' for v in part.others)}) {{",
+		lines += [*([f"\tif ({' || '.join(traverse.is_case(part.local, v, part.placement) for v in part.others)}) {{",
 		             CONSTRAINT, "\t}"] if part.others else []),
 		          f"\tif (static_cast<std::uint64_t>({part.local}) > "
 		          f"{_bcd_max(part, limit)}u) {{",
@@ -677,8 +677,10 @@ def _chosen(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		body  = [f"\t{one} = {part.local}.situ_as.arm_{at}."
 		         f"{_field_name(one)};" for one in bound]
 		if arm.tag is not None:
-			claimed = " || ".join(f"{part.local}.situ_tag == {value}u"
-			                      for value in arm.tag.others)
+			claimed = " || ".join(
+				traverse.is_case(f"{part.local}.situ_tag", value,
+				                 arm.tag.placement)
+				for value in arm.tag.others)
 			body += [f"\tif ({claimed}) {{", CONSTRAINT, "\t}"]
 		if arm.lead is not None:
 			body += _write(struct, structs, arm.lead, parts)
@@ -885,13 +887,14 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        f"\tsitu_at += {part.bytes}u;"]
 	if part.role == ARMTAG:
 		return _store(part, f"{part.chooser.local}.situ_tag" if part.chooser
-		              else f"{part.value}u")
+		              else f"{part.value}u" if part.value >= 0
+		              else str(part.value))
 	if part.role == PEEKED:
 		return []		# the bytes it reads belong to what follows
 	if part.role == SCALAR:
 		# A value a named arm claims would make the message read as that
 		# arm, so the default builder refuses it.
-		return [*([f"\tif ({' || '.join(f'{part.local} == {v}u' for v in part.others)}) {{",
+		return [*([f"\tif ({' || '.join(traverse.is_case(part.local, v, part.placement) for v in part.others)}) {{",
 		           CONSTRAINT, "\t}"] if part.others else []),
 		        *([f"\tif (static_cast<std::uint64_t>({part.local}) > "
 		           f"{_bcd_max(part, 0)}u) {{", CONSTRAINT, "\t}"]

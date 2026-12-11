@@ -104,6 +104,26 @@ FOUND = {
 	"a helper for a check that is dropped":
 		"struct t0 { vint a; }\n"
 		"struct t1 { t0 b; hex u8 n[2]; t0 r[n]; }\n",
+	"a pad the data sizes, and what stands behind it":
+		"struct t0 { u16 n; reserved u8[align_up(n, 4) - n]; u16 a[2];"
+		" u8 b; }\n"
+		"struct t1 { u8 n; reserved u8[align_up(n, 4) - n]; u8 k [max = 9];"
+		" u8 d[k]; }\n",
+	"a number in digits up to a delimiter, copied":
+		'struct t0 { hex u8 n until ";"; u8 d[n]; }\n',
+	"a negative case, built":
+		"struct t0 { u8 n; }\n"
+		"struct t1 { i8 k; variant v switch (k) { case -1: t0 a;"
+		" default: u16 b; } }\n"
+		"struct t2 { i8 k; variant v switch (k) { case -2: t0 a;"
+		" case 3: u8 c; default: opaque; } }\n",
+	"behind a region with no length":
+		"codec apart { expansion = ratio_bounded(2, 1); }\n"
+		'impl apart extern "my_apart";\n'
+		"struct t0 { u8 k; coded body(apart) { u8 q[k]; } }\n"
+		"struct t1 { t0 a[1]; u8 x [max = 9]; u8 d[x]; let u16 y = x + 1;"
+		" variant v switch (x) { case 1: u8 p; default: u16 q; } }\n"
+		"struct t2 { t0 a; u8 x [max = 9]; u8 d[x]; }\n",
 	"a method lifted at two depths":
 		"struct t0 { u16 n; u8 d[n]; }\n"
 		'struct t1 { u8 a[] until "\\n"; u8 k; variant v switch (k) {'
@@ -117,8 +137,9 @@ def _compiles(text: str, where: Path) -> None:
 	schema = where / "unit.situ"
 	schema.write_text(text, encoding="ascii")
 	for target in ("c", "cpp", "rust"):
-		assert main(["build", str(schema), "--target", target, "--out",
-		             str(where)]) == 0
+		assert main(["build", str(schema), "--target", target, "--layer",
+		             "edit", "--out", str(where)]) == 0
+	layers = [f"unit{one}" for one in ("", "_edit", "_build")]
 	parsed = parse_text(text, "unit.situ")
 	runtime = types.ModuleType("situ_runtime")
 	exec(runtime_source(), runtime.__dict__)
@@ -126,14 +147,21 @@ def _compiles(text: str, where: Path) -> None:
 		patch.setitem(sys.modules, "situ_runtime", runtime)
 		exec(generate_python(parsed, resolve(parsed, solve(parsed)),
 		                     "unit").module, {"__name__": "unit"})
-	(where / "unit.cpp").write_text('#include "unit.hpp"\n')
-	(where / "lib.rs").write_text("mod situ_rt;\npub mod unit;\n")
+	(where / "all.cpp").write_text("".join(
+		f'#include "{one}.hpp"\n' for one in layers
+		if (where / f"{one}.hpp").exists()))
+	(where / "all.c").write_text("".join(
+		f'#include "{one}.h"\n' for one in layers
+		if (where / f"{one}.h").exists()) + "int unit_used;\n")
+	(where / "lib.rs").write_text("mod situ_rt;\n" + "".join(
+		f"pub mod {one};\n" for one in layers
+		if (where / f"{one}.rs").exists()))
 	shutil.copy(RUNTIME / "rust" / "situ_rt.rs", where)
 	strict = ["-Wall", "-Wextra", "-Werror", "-fsyntax-only",
 	          f"-I{RUNTIME / 'c'}", f"-I{RUNTIME / 'cpp'}"]
 	for command in (
-			[str(fourway.HOST_CC), "-std=c11", *strict, "unit.c"],
-			[str(fourway.HOST_CXX), "-std=c++17", *strict, "unit.cpp"],
+			[str(fourway.HOST_CC), "-std=c11", *strict, "unit.c", "all.c"],
+			[str(fourway.HOST_CXX), "-std=c++17", *strict, "all.cpp"],
 			[str(fourway.RUSTC), "--edition", "2021", "-A", "warnings",
 			 "--crate-type", "lib", "--emit", "metadata", "lib.rs"]):
 		done = subprocess.run(command, cwd=where, capture_output=True,
@@ -172,6 +200,22 @@ def test_a_member_named_like_a_local_compiles(name: str,
 		" t1 rr[kk]; t0 ss; u16 tt; }",
 		f'struct t3 {{ t0 aa; decimal u16 {name} until ","; t1 ee; }}', "")),
 		tmp_path)
+
+
+def test_what_takes_the_rest_is_last() -> None:
+	"""`default: opaque` is `u8 rest[remaining]` without a name. With a
+	member behind it both walkers read that out of the arm's own bytes."""
+	for arm, behind in (("opaque", "u8 x;"), ("u8 r[remaining]", "u8 x;")):
+		schema = parse_text(HEAD + "struct t0 { u8 k; variant v switch (k)"
+		                    f" {{ case 1: u8 a; default: {arm}; }} {behind} }}\n",
+		                    "unit.situ")
+		with pytest.raises(SituError, match="must be the last member"):
+			solve(schema)
+	for text in ("struct t0 { u8 k; variant v switch (k) { case 1: u8 a;"
+	             " default: opaque; } }\n",
+	             "struct t0 { u8 k; u8 n; variant v[n] switch (k) {"
+	             " case 1: u8 a; default: opaque; } u8 x; }\n"):
+		solve(parse_text(HEAD + text, "unit.situ"))
 
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")

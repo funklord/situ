@@ -58,7 +58,7 @@ from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link,
 	LetSpelling,
 	let_source,
-	let_split,
+	let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
 	behind_a_length, plain_steps, read_through_its_struct,
@@ -1249,7 +1249,7 @@ class Emitter:
 			token = token)
 		consts = dict(self.resolved.layout.env.consts)
 		bodies = [(let, let_source(let.expr, spell, consts, held_tokens))
-		          for let in decl.lets]
+		          for let in read_lets(self.resolved.structs, struct, decl)]
 		lines: list[str] = []
 		for name in texts:
 			held = fields[name]
@@ -2558,7 +2558,8 @@ class Emitter:
 
 		for path in drivers:
 			target = self.resolved.find(f"{struct.name}.{path}")
-			if target is None or target.placement.scalar is None:
+			if target is None or target.placement.scalar is None \
+					or self._unplaced(struct, target.placement):
 				continue
 
 			local = c_name(path)
@@ -15771,7 +15772,7 @@ class Emitter:
 		# argument the caller supplies, and no backend checks it -- Python
 		# and Rust never did, and this read it through a getter nobody
 		# emits, so the header did not compile (26.805).
-		if entry.placement.parameter:
+		if entry.placement.parameter or self._unplaced(struct, entry.placement):
 			return []
 		# A versioned member's fit is asked *inside* its version gate, not
 		# ahead of it. Asked ahead, a version 1 message was rejected as
@@ -15789,6 +15790,14 @@ class Emitter:
 		        *self._tlv_check(struct, entry.placement),
 		        *self._member_checks(struct, entry),
 		        *self._own_chars_check(struct, entry.placement)]
+
+	def _unplaced(self, struct: ResolvedStruct, placement: Placement) -> bool:
+		"""Whether a member of this struct stands behind one nobody can
+		measure. It has no accessor and says so, and its check and its setter
+		called the ones it has not (26.1415)."""
+		return placement.offset_bits is None and placement.located is None \
+			and is_own_member(struct, placement) \
+			and self._offset_blocker(struct, placement) is not None
 
 	def _tlv_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:

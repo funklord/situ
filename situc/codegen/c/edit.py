@@ -33,7 +33,8 @@ from situc.codegen.c.names import bare_name, header_guard, ident, is_linked, mac
 from situc.codegen.c.owned import owned_structs
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
-from situc.traverse import argument_name, is_own_member, local_name
+from situc.traverse import (argument_name, is_own_member, local_name,
+                            offset_unresolvable)
 from situc.types import ScalarKind, ScalarType
 from situc import __version__
 
@@ -67,6 +68,10 @@ def _runs(struct: ResolvedStruct) -> list[Placement]:
 		if not is_own_member(struct, placement) or not _holds_value(placement):
 			continue
 		if placement.scalar is None or placement.scalar.bits != 8:
+			continue
+		# `hex u8 n until ";"` is a number, and its accessor answers one
+		# (26.1415).
+		if placement.radix is not None:
 			continue
 		# A length an expression gives -- `u8 data[length - 1 - pad]` --
 		# is a run as much as one a field gives, with the same `_ptr` and
@@ -153,6 +158,8 @@ def editable(resolved: ResolvedSchema) -> list[ResolvedStruct]:
 		                                "coded", "sealed", "authenticated")
 		       or entry.placement.located is not None
 		       or _wide_run(entry.placement)
+		       or offset_unresolvable(resolved.structs, struct,
+		                              entry.placement)
 		       for entry in struct.entries
 		       if is_own_member(struct, entry.placement)):
 			continue
@@ -190,6 +197,15 @@ def refusals(resolved: ResolvedSchema) -> list[tuple[str, str]]:
 			found.append((name, f"`{located[0].name}` is placed by `at`, "
 			                    f"from the message rather than this view, "
 			                    f"and the owned copy reads only the view"))
+			continue
+		lost = [entry.placement for entry in struct.entries
+		        if is_own_member(struct, entry.placement)
+		        and offset_unresolvable(resolved.structs, struct,
+		                                entry.placement)]
+		if lost and _runs(struct):
+			found.append((name, f"`{lost[0].name}` stands behind a member "
+			                    f"nobody can measure, so no accessor reads it "
+			                    f"to copy"))
 			continue
 		wide = [entry.placement for entry in struct.entries
 		        if is_own_member(struct, entry.placement)

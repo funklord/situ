@@ -303,7 +303,7 @@ def _nested(part: Part) -> list[str]:
 		   ".is_err() {",
 		   *refuse] if part.tail else [
 		f"\tmatch {inner}::required({local}) {{",
-		f"\t\tsitu_rt::Framing::Complete(n) if n == {local}.len() => {{}}",
+		f"\t\tsitu_rt::Framing::Complete(situ_n) if situ_n == {local}.len() => {{}}",
 		"\t\t_ => return Err(Error::Constraint),",
 		"\t}"]),
 		*_room(f"{local}.len()"),
@@ -339,7 +339,7 @@ def _walk(part: Part, parts: list[Part]) -> list[str]:
 		   "\t\t\t}"] if part.delimiter else []),
 		f"\t\t\tlet (situ_need, situ_tail) = match {inner}::required("
 		f"&{local}[situ_scan..]{given}) {{",
-		"\t\t\t\tsitu_rt::Framing::Complete(n) => (n, false),",
+		"\t\t\t\tsitu_rt::Framing::Complete(situ_n) => (situ_n, false),",
 		f"\t\t\t\t_ => ({local}.len() - situ_scan, true),",
 		"\t\t\t};",
 		"\t\t\tif situ_need == 0 {",
@@ -500,7 +500,7 @@ def _bits(part: Part, parts: list[Part]) -> list[str]:
 		lines += _bit_store(part, str(part.stated))
 	elif plain_build.takes_value(part):
 		local = _ident(part.local)
-		lines += [*([f"\tif {' || '.join(f'{local} as u64 == {v}' for v in part.others)} {{",
+		lines += [*([f"\tif {' || '.join(traverse.is_case(local, v, part.placement, plain='{} as u64 == {}', signed='{} as i64') for v in part.others)} {{",
 		             "\t\treturn Err(Error::Constraint);", "\t}"]
 		            if part.others else []),
 		          f"\tif {local} as u64 > {_bcd_max(part, limit)} {{",
@@ -602,8 +602,11 @@ def _chosen(struct: ResolvedStruct, part: Part, parts: list[Part]
 		lines.append(f"\t\t{held}::{arm_variant(arm.name)}"
 		             + (f"({', '.join(bound)})" if bound else "") + " => {")
 		if arm.tag is not None:
-			claimed = " || ".join(f"situ_given as u64 == {value}"
-			                      for value in arm.tag.others)
+			claimed = " || ".join(
+				traverse.is_case("situ_given", value, arm.tag.placement,
+				                 plain  = "{} as u64 == {}",
+				                 signed = "{} as i64")
+				for value in arm.tag.others)
 			lines.extend([f"\t\t\tif {claimed} {{",
 			              "\t\t\t\treturn Err(Error::Constraint);",
 			              "\t\t\t}"])
@@ -778,7 +781,8 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		        f"\tsitu_out[situ_at..situ_at + {part.bytes}].fill(0);",
 		        f"\tsitu_at += {part.bytes};"]
 	if part.role == ARMTAG:
-		return _store(part, _tag(part) if part.chooser else str(part.value))
+		return _store(part, _tag(part) if part.chooser else str(part.value)
+		              if part.value >= 0 else f"({part.value}i64)")
 	if part.role == CHOSEN:
 		return _chosen(struct, part, parts)
 	if part.role == PEEKED:
@@ -787,7 +791,7 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		# A value a named arm claims would make the message read as that
 		# arm, so the default builder refuses it.
 		local = _ident(part.local)
-		return [*([f"\tif {' || '.join(f'{local} as u64 == {v}' for v in part.others)} {{",
+		return [*([f"\tif {' || '.join(traverse.is_case(local, v, part.placement, plain='{} as u64 == {}', signed='{} as i64') for v in part.others)} {{",
 		           "\t\treturn Err(Error::Constraint);", "\t}"]
 		          if part.others else []),
 		        *([f"\tif {local} as u64 > {_bcd_max(part, 0)} {{",
@@ -908,7 +912,7 @@ def _indexed(part: Part) -> list[str]:
 		"\tlet mut situ_taken = 0usize;",
 		f"\tfor situ_one in {local}_offsets {{",
 		f"\t\tlet situ_need = match {element}::required(&{local}[situ_taken..]) {{",
-		"\t\t\tsitu_rt::Framing::Complete(n) if n > 0 => n,",
+		"\t\t\tsitu_rt::Framing::Complete(situ_n) if situ_n > 0 => situ_n,",
 		"\t\t\t_ => return Err(Error::Constraint),",
 		"\t\t};",
 		f"\t\tlet situ_to = usize::try_from(*situ_one).map_err(|_| Error::Bounds)? + {base};",
@@ -926,7 +930,7 @@ def _indexed(part: Part) -> list[str]:
 		"\t\tlet mut situ_from = 0usize;",
 		f"\t\tfor situ_one in {local}_offsets {{",
 		f"\t\t\tlet situ_need = match {element}::required(&{local}[situ_from..]) {{",
-		"\t\t\t\tsitu_rt::Framing::Complete(n) => n,",
+		"\t\t\t\tsitu_rt::Framing::Complete(situ_n) => situ_n,",
 		"\t\t\t\t_ => return Err(Error::Constraint),",
 		"\t\t\t};",
 		f"\t\t\tlet situ_to = *situ_one as usize + {base};",

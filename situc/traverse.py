@@ -2005,6 +2005,16 @@ def signed_discriminant(struct: "ResolvedStruct",
 	           for one in fields_named(struct, variant.discriminant or ""))
 
 
+def is_case(name: str, value: int, placement: Placement,
+		signed: str = "{}", plain: str = "{} == {}u") -> str:
+	"""Whether a builder's value is one of a variant's cases, in C or a
+	language like it. `-1u` is no `i8`, and `-1 as u64` no Rust: a claimed
+	negative case was let through in C and did not compile in the other two
+	(26.1415). `signed` is how the language widens one."""
+	return f"{signed.format(name)} == {value}" if _is_signed(placement) \
+		else plain.format(name, value)
+
+
 def _is_signed(placement: Placement) -> bool:
 	return placement.varint_signed or (
 		placement.scalar is not None and placement.scalar.signed)
@@ -3220,6 +3230,14 @@ def _variant_is_measurable(structs: dict[str, ResolvedStruct],
 	# is the answer here until framing carries the cursor in (26.889).
 	if arm_alignments(struct, variant) is not None:
 		return False
+	return _arms_are_measurable(structs, struct, variant, seen)
+
+
+def _arms_are_measurable(structs: dict[str, ResolvedStruct],
+		struct: ResolvedStruct, variant: Placement,
+		seen: frozenset[str] = frozenset()) -> bool:
+	"""What placing the member behind a variant asks: it knows where the
+	variant starts, so an arm's pad is no obstacle as it is to framing."""
 	for arm, member in arm_members(struct, variant):
 		if member is None:
 			# `default: error` selects nothing, so there is no length to
@@ -4331,6 +4349,18 @@ def offset_unresolvable(structs: dict[str, ResolvedStruct],
 				and any(member is not None
 				        and is_unmeasured_run(structs, member)
 				        for _arm, member in arm_members(struct, other)):
+			return True
+		# And one struct, or a variant with an arm, that has no length of its
+		# own: `default: opaque` takes what is left (26.1415).
+		if other.kind == "variant" and other.size_expr is None \
+				and other.sized_by is None \
+				and not placement.path.startswith(other.path + ".") \
+				and not _arms_are_measurable(structs, struct, other):
+			return True
+		held = structs.get(other.type_name or "")
+		if held is not None and other.kind == "field" \
+				and not placement.path.startswith(other.path + ".") \
+				and not has_computable_extent(structs, held):
 			return True
 	return False
 
@@ -5753,6 +5783,25 @@ def measured_from_a_moving_base(placement: Placement) -> bool:
 	return placement.frame_relative and placement.frame_base_dynamic
 
 
+def unplaced(struct: ResolvedStruct, placement: Placement,
+		start: object) -> bool:
+	"""Whether a member of this struct has nowhere a backend can read it,
+	`start` being that backend's offset for it: it stands behind one nobody can
+	measure, has no accessor, and so nothing to check through (26.1415)."""
+	return start is None and placement.offset_bits is None \
+		and placement.located is None and is_own_member(struct, placement)
+
+
+def behind_a_sized_pad(struct: ResolvedStruct, placement: Placement) -> bool:
+	"""Whether the member ahead is `reserved u8[align_up(n, 4) - n]`. A
+	builder fills that pad to where the reader puts this member, so it has an
+	`_offset` whatever else it has (26.1024, 26.1415)."""
+	own = own_members(struct)
+	at  = next((at for at, one in enumerate(own) if one is placement), 0)
+	return at > 0 and own[at - 1].kind == "reserved" \
+		and own[at - 1].size_ast is not None and placement.offset_bits is None
+
+
 def at_no_one_offset(placement: Placement) -> bool:
 	"""Whether `offset_bits` is no place in a buffer a check could write.
 
@@ -6185,6 +6234,17 @@ def let_tokens(schema: "ast.Schema",
 	        for member in decl.members
 	        if isinstance(member, ast.Field)
 	        and member.type_ref.name in sets}
+
+
+def read_lets(structs: dict[str, "ResolvedStruct"], struct: "ResolvedStruct",
+		decl: "ast.StructDecl") -> list["ast.Let"]:
+	"""The named values a backend can read: not one over a member behind one
+	nobody can measure, which has no getter to read it by (26.1415)."""
+	from situc.unparse import expr_to_source
+	return [let for let in decl.lets
+	        if not any(offset_unresolvable(structs, struct, named)
+	                   for named in fields_named(struct,
+	                                             expr_to_source(let.expr)))]
 
 
 def let_split(decl: "ast.StructDecl", let: "ast.Let",
