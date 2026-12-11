@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### A field reads as a different value
 
+- A `let` that another expression names is read there as its getter reads it,
+  held to its declared width: `let u8 n = a * b; u8 p[n];` sized `p` by the
+  whole product. Only a value that can leave its width is affected, and no
+  schema in situ, fuzznet, openmlx4 or hull has one. (26.1426)
 - A run an arm ends in, `u8 p[remaining]`, stops where a variant that states its
   size does, `variant v[n]`. It went on through the members behind the variant,
   in every language and both walkers. An arm that is a struct was right.

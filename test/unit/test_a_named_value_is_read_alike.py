@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from situc import ast
 from situc.cli import main
 from situc.diagnostics import SituError
 from situc.parser import parse_text
@@ -174,3 +175,61 @@ for x in (v.offset, v.diff, v.quotient, v.shifted, v.wrapped, v.m, v.tail[0]):
 	                        str(out / "lets.py")], capture_output=True,
 	                       text=True, cwd=out)
 	assert typed.returncode == 0, typed.stdout
+
+
+HELD = ("target buffer;\nendian big;\n"
+        "struct held {\n"
+        "\tu8 a;\n\tu8 b;\n\tu8 c;\n"
+        "\tlet u8 n = a * b;\n"
+        "\tu8 p[n];\n"
+        "\tu8 tail;\n"
+        "\tlet u8 seventh = n / 7;\n"
+        "\tlet i8 s = a * c;\n"
+        "\tlet i16 back = s + 200;\n"
+        "}\n")
+
+#: a 3, b 90, c 50. Worked by hand: n = 270 held to u8, 14, so `p` is 14
+#: bytes and `tail` the byte after; n / 7 is 2, where 270 / 7 was 38; s =
+#: 150 held to i8, -106, and s + 200 is 94, where 150 + 200 was 350.
+HELD_MESSAGE = bytes([3, 90, 50]) + bytes(range(14)) + b"\xee"
+HELD_WANT = ["14", "14", "238", "2", "-106", "94"]
+
+
+def test_a_use_of_a_named_value_reads_it_held_to_its_width(
+		tmp_path: Path) -> None:
+	"""A later expression reads the value a getter gives (26.1426).
+
+	The parser substituted a `let`'s definition bare, so the getter said
+	14 and the run it sized was 270 bytes, in every reader alike -- six
+	readers agreeing on the wrong extent. Python is asked here; the C
+	walker, the dissector and the four backends read the same parsed
+	expression, and the dissector's own test asks it with Lua.
+	"""
+	schema = tmp_path / "held.situ"
+	schema.write_text(HELD, encoding="ascii")
+	out = tmp_path / "python"
+	assert main(["build", str(schema), "--target", "python",
+	             "--out", str(out)]) == 0
+	shutil.copy(RUNTIME / "python" / "situ_runtime.py",
+	            out / "situ_runtime.py")
+	(out / "main.py").write_text(f'''import situ_runtime as rt
+import held
+v = held.held.at(rt.Message(bytearray({HELD_MESSAGE!r})), 0, {len(HELD_MESSAGE)})
+for x in (v.n, len(v.p), v.tail, v.seventh, v.s, v.back):
+	print(x)
+''', encoding="ascii")
+	ran = subprocess.run([sys.executable, str(out / "main.py")],
+	                     capture_output=True, text=True, cwd=out)
+	assert ran.stdout.split() == HELD_WANT, ran.stdout + ran.stderr
+
+
+def test_a_value_that_fits_is_substituted_as_written() -> None:
+	"""No hold where the definition cannot leave the width: `b & 3` in a
+	`u8` stays `b & 3`, so a schema that was right reads exactly as it
+	did, in every generated file."""
+	parsed = parse_text("target buffer;\nendian big;\nstruct s { u8 a; "
+	                    "u8 b; let u8 m = b & 3; let u8 t = a == b; "
+	                    "u8 d[m + t]; }\n", path="s.situ")
+	run = parsed.structs()[0].members[-1]
+	assert isinstance(run, ast.Field)
+	assert "&" in repr(run.array) and "255" not in repr(run.array)

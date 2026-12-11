@@ -10258,6 +10258,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1426 A named value is held to its width where it is used
+
+26.1056 says two things of a `let`: a later expression naming it "reads as
+its definition", and the result "is held to the declared width". The getters
+held it; the parser substituted the definition bare. So `let u8 n = a * b;
+u8 p[n];` gave `n` as 14 and sized `p` at 270 bytes for a 3 and 90, and `let
+u16 m = n / 7` was 38 where `n / 7` is 2 -- in the four languages, both
+walkers and the dissector alike, since all read the one parsed expression.
+Found by the dissector, whose row for `n` said 14 beside a run that ran on.
+
+The reading taken is the getter's: a use is the value, held. Where the
+definition's interval over the integer fields ahead of it fits the width,
+the hold gives the definition back, and it is substituted as written; only
+a value that can leave its width is masked, and a signed one sign-extended,
+`((v & m) ^ s) - s`. A comparison counts as 0 or 1. So no schema that was
+right changes: `dump-ast` of all 166 schemas in this tree, fuzznet, openmlx4
+and hull is identical before and after. The corpus's two `let`s named later,
+edges' `b & 3` and fuzznet's 0-or-1 `value`, both fit. A 64-bit value is the
+arithmetic's own width and is not held.
+
+`test_a_named_value_is_read_alike.py` holds the values by hand in Python.
+
 ### 26.1425 An arm's run stops with its variant
 
 `variant v[n]` is its arms' frame (26.1040): `remaining` in one ends where the

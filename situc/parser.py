@@ -19,9 +19,9 @@ from collections.abc import Callable
 from typing import Any, TypeVar, cast
 
 from situc import ast, kernels, namespaces, wellformed
-from situc.expr import Env, evaluate
+from situc.expr import Env, Interval, evaluate, interval_of, scalar_interval
 from situc.invariant import paths_in
-from situc.types import BITS_PER_BYTE
+from situc.types import BITS_PER_BYTE, ScalarKind
 from situc.diagnostics import (SituError, Source, Span, error,
                                not_yet_implemented)
 from situc.lexer import Token, TokenKind, tokenize
@@ -388,16 +388,89 @@ def _names_in(node: object) -> set[str]:
 	return set()
 
 
-def _lets_expanded(lets: tuple["ast.Let", ...]) -> tuple["ast.Let", ...]:
-	"""Each value's definition with the values before it substituted."""
+def _lets_expanded(lets: tuple["ast.Let", ...],
+		members: tuple["ast.Member", ...] = ()) -> tuple["ast.Let", ...]:
+	"""Each value's definition with the values before it substituted, each
+	held to its width where it is named (26.1426)."""
 	done: list[ast.Let] = []
 	names: dict[str, ast.Expr] = {}
 	for let in lets:
 		expr = _substitute(let.expr, names)
 		assert isinstance(expr, ast.Expr)
 		done.append(dataclasses.replace(let, expr=expr))
-		names[let.name] = expr
+		names[let.name] = _held(let, expr, members[:let.after])
 	return tuple(done)
+
+
+#: What an expression's interval is asked with in place of a comparison or
+#: a logical operator, each of which is 1 or 0 whatever its operands are.
+_TRUTH = ("==", "!=", "<", "<=", ">", ">=", "&&", "||")
+
+
+def _held(let: "ast.Let", expr: "ast.Expr",
+		before: tuple["ast.Member", ...]) -> "ast.Expr":
+	"""`expr` as a use of `let` reads it: held to the declared width.
+
+	A getter holds a value to its width (26.1056), and a use of the name
+	substituted the definition bare -- so `let u8 n = a * b; u8 p[n];`
+	gave `n` as 14 and `p` 270 bytes, in every reader alike, and a later
+	`let` over `n` computed from 270 too. Where the definition's interval,
+	over the integer fields ahead of it, fits the width, it is what a hold
+	would give and is substituted as it stands: no schema that was right
+	changes. Elsewhere unsigned is masked, and signed is masked and
+	sign-extended, `((v & m) ^ s) - s`. A 64-bit value is the arithmetic's
+	own width and is never held.
+	"""
+	scalar = let.type_ref.scalar
+	if scalar is None or scalar.bits >= 64:
+		return expr
+	bits   = scalar.bits
+	signed = scalar.kind is ScalarKind.SINT
+	fields: dict[str, Interval] = {}
+	for member in before:
+		if isinstance(member, ast.Field) and member.array is None \
+				and member.type_ref.scalar is not None \
+				and member.type_ref.scalar.kind in (ScalarKind.UINT,
+				                                    ScalarKind.SINT):
+			held = member.type_ref.scalar
+			fields[member.name] = scalar_interval(
+				held.bits, held.kind is ScalarKind.SINT)
+	truths = 0
+
+	def asked(node: "ast.Expr") -> "ast.Expr":
+		nonlocal truths
+		if isinstance(node, ast.Binary) and node.op in _TRUTH \
+				or isinstance(node, ast.Unary) and node.op == "!":
+			truths += 1
+			name = f" truth{truths}"
+			fields[name] = Interval(0, 1)
+			return ast.NameRef(node.span, name)
+		if isinstance(node, ast.Binary):
+			return dataclasses.replace(node, left=asked(node.left),
+			                           right=asked(node.right))
+		if isinstance(node, ast.Unary):
+			return dataclasses.replace(node, operand=asked(node.operand))
+		return node
+
+	room = scalar_interval(bits, signed)
+	try:
+		got = interval_of(asked(expr), Env(fields=fields))
+	except SituError:
+		got = None
+	if got is not None and got.lo_known and got.hi is not None \
+			and room.hi is not None \
+			and room.lo <= got.lo and got.hi <= room.hi:
+		return expr
+	span = expr.span
+
+	def number(value: int) -> "ast.Expr":
+		return ast.IntLiteral(span, value, str(value))
+
+	masked = ast.Binary(span, "&", expr, number((1 << bits) - 1))
+	if not signed:
+		return masked
+	sign = number(1 << (bits - 1))
+	return ast.Binary(span, "-", ast.Binary(span, "^", masked, sign), sign)
 
 
 def _regions_win(members: tuple["ast.Member", ...]
@@ -449,7 +522,7 @@ def _expand_lets(members: tuple["ast.Member", ...],
 		lets: tuple["ast.Let", ...]) -> tuple["ast.Member", ...]:
 	"""Every member's expressions with the struct's values substituted, and a
 	use before the value's declaration refused (26.1056)."""
-	expanded = _lets_expanded(lets)
+	expanded = _lets_expanded(lets, members)
 	for let in lets:
 		for member in members[:let.after]:
 			if let.name in _names_in(member):
@@ -460,7 +533,8 @@ def _expand_lets(members: tuple["ast.Member", ...],
 					notes = ["a value reads the fields before it, so a member "
 					         "ahead of it cannot name it; move the `let` up "
 					         "(26.1056)"])
-	names = {let.name: let.expr for let in expanded}
+	names = {let.name: _held(let, let.expr, members[:let.after])
+	         for let in expanded}
 	out = _substitute(members, names)
 	assert isinstance(out, tuple)
 	return out
@@ -1996,11 +2070,12 @@ class Parser:
 		members = self.parse_members(lets)
 
 		self.expect_symbol("}", "to close the struct body")
+		written = members
 		if lets:
 			members = _expand_lets(members, tuple(lets))
 		members = _regions_win(members)
 		return ast.StructDecl(self.span_from(start), name.text, members, attrs,
-		                      lets=_lets_expanded(tuple(lets)))
+		                      lets=_lets_expanded(tuple(lets), written))
 
 	def parse_members(self, lets: list[ast.Let] | None = None
 			) -> tuple[ast.Member, ...]:
