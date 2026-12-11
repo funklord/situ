@@ -11992,11 +11992,16 @@ class Emitter:
 
 		declared = self._raw_length_expression(struct, placement)
 		base     = self._base_expression(struct, placement)
+		pinned   = pinned_bytes(placement)
+		# All of a pinned member's room has to be there, not only as much of
+		# it as the message fills: behind a member the data sizes nothing
+		# else asked, and the next one began past the frame (26.1417).
+		room = declared if pinned is None else f"{pinned}u"
 		lines = [
 			f"\t/* {placement.path}: the length the message declares has to fit",
 			"\t * the frame it is in. The accessor clamps; this is where a",
 			"\t * message that does not fit is called malformed. */",
-			f"\tif (situ_remaining_u32(view.limit, {base}) < ({declared})) {{",
+			f"\tif (situ_remaining_u32(view.limit, {base}) < ({room})) {{",
 			"\t\treturn SITU_ERR_BOUNDS;",
 			"\t}",
 		]
@@ -12006,7 +12011,6 @@ class Emitter:
 		# And against the pin, which the frame check does not cover: it
 		# compares with what is left in the *view*, and anything after this
 		# member makes that larger than the member itself (0039).
-		pinned = pinned_bytes(placement)
 		if pinned is not None:
 			lines += [
 				f"\t/* {placement.path}: and within the {pinned} bytes"

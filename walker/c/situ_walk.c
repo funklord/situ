@@ -2897,7 +2897,8 @@ static int absent_tail(const situ_walk_image *image, const uint8_t *message,
 #define KIND_REGION 3u
 
 /* BOUNDS where the length a message declares is past the `[size = N]` its
- * member is pinned to: `walk.within_pin` (26.1380). */
+ * member is pinned to, and where the frame does not hold all N, filled or
+ * not: `walk.within_pin` (26.1380, 26.1417). */
 static situ_walk_err within_pin(const situ_walk_image *image,
                                 const uint8_t *message, uint32_t len,
                                 uint32_t shape, uint32_t index,
@@ -2905,6 +2906,7 @@ static situ_walk_err within_pin(const situ_walk_image *image,
                                 const situ_walk_placement *held)
 {
 	uint32_t      rows  = 0u;
+	uint32_t      at    = 0u;
 	int64_t       count = 0;
 	situ_walk_err err;
 
@@ -2916,6 +2918,17 @@ static situ_walk_err within_pin(const situ_walk_image *image,
 	                || arm_rows(image, index, &rows) != NULL
 	                || size_code_is_bytes(image, held->size_code)) {
 		return SITU_WALK_OK;
+	}
+
+	if (held->located_code == SITU_WALK_NONE) {
+		err = offset_bits_deep(image, message, len, shape, index, depth,
+		                       &at);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		if (((uint64_t)at + held->size_max_bits + 7u) / 8u > len) {
+			return SITU_WALK_BOUNDS;
+		}
 	}
 
 	walk_ctx  ctx    = {image, message, len, shape, depth};

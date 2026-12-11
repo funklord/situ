@@ -39,6 +39,8 @@ of every file: regenerate when you take one.
 
 - A count, a length or an index entry reaching past the frame or past its
   `[size = N]`. (26.1376, 26.1380, 26.1382)
+- One that ends inside a member's `[size = N]` bytes, behind a member of
+  varying length. (26.1417)
 - A nested struct ending in `[remaining]`, or read through a field of its own,
   of which the frame holds less than its minimum. C and C++ read past the
   message in some of these. (26.1374, 26.1395)

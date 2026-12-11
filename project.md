@@ -10254,6 +10254,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1417 All of a pinned member's room
+
+`[size = N]` is N bytes however few the message fills (26.1380), and nothing
+asked whether the frame holds them. At a static offset `SIZE_MIN` does; behind
+a member the data sizes, a message ending inside the N bytes was taken by the
+four backends and both walkers, and `[remaining]` behind it began past the end,
+which `_offset` hid by clamping. `required` had it right.
+
+All six agreed, so no comparison of readers could show it. 26.1416's did: the
+offsets table does not clamp, and said 13 of a message 12 long. The check that
+the declared length fits the frame asks for N where there is an N, and the
+dissector marks such a message malformed.
+
 ### 26.1416 Every other command over the drawn schemas
 
 Fifteen invocations over 90 drawn schemas, and their C compiled. Besides

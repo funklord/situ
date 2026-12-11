@@ -3,7 +3,9 @@
 - `[size = N]` gives a member N bytes whatever its length field says
   (0039). The four backends refuse a longer length and both walkers took
   it, its reads being clamped; and behind a member the data sizes both
-  placed what follows a SHORTER one inside the N bytes (26.1380).
+  placed what follows a SHORTER one inside the N bytes (26.1380). And all N
+  have to be there: a message ending inside them, behind a member the data
+  sizes, was taken by all six, and `rest` began past its end (26.1417).
 - An index table's entry pointing past the frame was refused where its
   element had a constraint and clean where it had none (26.1380).
 - A struct holding a region with such a table was framed at the table, and
@@ -36,6 +38,8 @@ endian little;
 struct pair { u8 x; u8 y; }
 struct plain { u8 n; u8 d[n] [size = 3]; u8 z; }
 struct moved { u8 n; u8 pre[n]; u8 k; u8 d[k] [size = 2]; u8 z; }
+struct kept { u8 n; u8 pre[n]; u8 k; u8 d[k] [size = 4]; u8 rest[remaining]; }
+struct bare { u8 n; u8 pre[n]; u8 k; pair d[k] [size = 4]; }
 struct armed {
 	u8 n;
 	u8 pre[n];
@@ -63,6 +67,11 @@ SAID = [
 	("moved", "01aa" "01" "0102" "09", ["d len=1 first=1", "z 9", "validate 0"]),
 	("moved", "01aa" "02" "0102" "09", ["d len=2 first=1", "z 9", "validate 0"]),
 	("moved", "01aa" "03" "0102" "09ff", ["validate 1"]),
+	("kept", "01aa" "01" "01000000", ["d len=1 first=1", "validate 0"]),
+	("kept", "01aa" "01" "010000", ["validate 1"]),
+	("kept", "03aabbcc" "00" "0000", ["validate 1"]),
+	("bare", "01aa" "01" "01020000", ["validate 0"]),
+	("bare", "01aa" "01" "010200", ["validate 1"]),
 	("armed", "01aa" "0102" "09", ["z 9", "validate 0"]),
 	("summed", "01aa" "01" "0102" "0000", ["s.covered 2+3", "validate 0"]),
 	("summed", "01aa" "03" "0102" "0000ff", ["s.covered refused",

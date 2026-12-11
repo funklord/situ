@@ -10450,10 +10450,15 @@ class Emitter:
 		start    = self._offset_expression(struct, placement)
 		if declared is None or start is None:
 			return run_fits
+		pinned = pinned_bytes(placement)
+		# All of a pinned member's room has to be there, not only as much of
+		# it as the message fills: behind a member the data sizes nothing
+		# else asked, and the next one began past the frame (26.1417).
+		room = f"({declared})" if pinned is None else f"{pinned}"
 		lines = [
 			f"\t\t// {placement.path}: the length the message declares has to",
 			"\t\t// fit the frame it is in.",
-			f"\t\tif self.bytes.len().saturating_sub({start}) < ({declared}) {{",
+			f"\t\tif self.bytes.len().saturating_sub({start}) < {room} {{",
 			"\t\t\treturn Err(Error::Bounds);",
 			"\t\t}",
 		]
@@ -10488,7 +10493,6 @@ class Emitter:
 				"\t\t\treturn Err(Error::Bounds);",
 				"\t\t}",
 			]
-		pinned = pinned_bytes(placement)
 		if pinned is not None:
 			lines += [
 				f"\t\t// and within the {pinned} bytes `[size]` pins it to,"

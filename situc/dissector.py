@@ -5377,8 +5377,8 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			# anyway. A dissector returns what it consumed, so an eight-byte
 			# UDP header declaring a length of 24 reported consuming 24 --
 			# and the run walking it is the same shape.
-			*([f"\tif at + {name}_len > tvb:len() then{_bump()} end"]
-			  if _CHECKED else []),
+			*([f"\tif at + {footprint or name + '_len'} > tvb:len()"
+			   f" then{_bump()} end"] if _CHECKED else []),
 			(f"\tat = math.min(at + {footprint}, tvb:len())"
 			 if footprint is not None else
 			 f"\tat = math.min(at + {name}_len, tvb:len())"),

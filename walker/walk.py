@@ -1457,13 +1457,19 @@ def _stored_at(view: View, index: int, start: int, width: int) -> int:
 def within_pin(view: View, index: int) -> bool:
 	"""Whether the length a message declares fits the `[size = N]` its member
 	is pinned to. The reads are clamped to the pin (0039), so only a check
-	can see one that is longer; the four backends made it (26.1380)."""
+	can see one that is longer; the four backends made it (26.1380). And
+	whether the frame holds all N bytes, filled or not: what follows begins
+	behind them (26.1417)."""
 	placement = view.image.placements[index]
 	if not placement.pinned or placement.size_max_bits == NONE \
 			or placement.size_code == NONE or index in view.image.arms \
 			or _sizes_in_bytes(view.image, placement.size_code) \
 			or placement.element_bits == NONE:
 		return True
+	if placement.located_code == NONE and view.at * BITS_PER_BYTE \
+			+ offset_bits(view, index) + placement.size_max_bits \
+			> view.limit * BITS_PER_BYTE:
+		return False
 	count = _evaluate(view, placement.size_code,
 	                  lambda: offset_bits(view, index) // BITS_PER_BYTE)
 	return count * placement.element_bits <= placement.size_max_bits
