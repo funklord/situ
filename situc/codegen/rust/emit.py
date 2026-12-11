@@ -6628,7 +6628,18 @@ class Emitter:
 		start = self._offset_expression(struct, placement)
 		if start is None:
 			return None
-		return {"remaining": f"situ_rt::remaining(self.bytes.len(), {start})"}
+		return {"remaining": self._framed(
+			struct, placement,
+			f"situ_rt::remaining(self.bytes.len(), {start})")}
+
+	def _framed(self, struct: ResolvedStruct, placement: Placement,
+			room: str) -> str:
+		"""`remaining` for a member: an arm's ends where its variant does."""
+		variant = traverse.framing_variant(struct, placement)
+		if variant is None:
+			return room
+		size = self._length_expression(struct, variant)
+		return f"core::cmp::min({room}, {self._unparen(size or '0')})"
 
 	def _over_fields(self, struct: ResolvedStruct, source: str,
 			held: str, cast: str = "usize", bounded: bool = False,
@@ -11141,15 +11152,16 @@ class Emitter:
 			         else self._offset_expression(struct, placement))
 			if start is None:
 				return None
+			room = self._framed(struct, placement,
+			                    f"self.bytes.len().saturating_sub({start})")
 			if placement.tail_source is not None:
 				left = self._over_fields(struct, placement.tail_source, "self")
-				return (f"self.bytes.len().saturating_sub({start})"
+				return (f"{room}"
 				        f".saturating_sub({placement.tail_bytes})"
 				        f".saturating_sub(({left}) as usize)")
-			return (f"self.bytes.len().saturating_sub({start})"
-			        f".saturating_sub({placement.tail_bytes})"
+			return (f"{room}.saturating_sub({placement.tail_bytes})"
 			        if placement.tail_bytes
-			        else f"self.bytes.len().saturating_sub({start})")
+			        else room)
 		if placement.sized_by is None:
 			return None
 

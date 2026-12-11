@@ -28,8 +28,15 @@ from pathlib import Path
 import pytest
 
 import fourway
+from situc import pack as packer
 from situc.cli import main
-from test_walker_c import c_verdict, image_for, python_verdict, shape_named
+from situc.layout import solve
+from situc.parser import parse_text
+from situc.resolve import resolve
+from test_walker_c import (COMPILER, WIDTHS, _build_driver, _run_driver,
+                           c_verdict, image_for, python_verdict, shape_named)
+from walker import report
+from walker.image import load
 
 SCHEMA = """target buffer;
 endian big;
@@ -123,3 +130,61 @@ def test_both_walkers_refuse_by_hand_computed_truth(schema: Path,
 		assert c_said == py_said, (name, data, c_said, py_said)
 		assert (py_said != "0") is refused, (name, data, py_said)
 
+
+
+#: What the arm's accessor hands out, by hand: the variant is four bytes and
+#: four more stand behind it. Six readers read on through those (26.1425),
+#: every verdict above being right, since a verdict reads no arm's bytes.
+WINDOW = """target buffer;
+endian big;
+struct octets { u8 k; u8 n; variant v[n] switch (k) {
+	case 1: u8 p[remaining]; default: u8 q; } u32 z; }
+struct words { u8 k; u8 n; variant v[n] switch (k) {
+	case 1: u16 p[remaining]; default: u8 q; } u32 z; }
+struct halves { u8 k; u8 n; variant v[n] switch (k) {
+	case 1: u16 p[remaining / 2]; default: u8 q; } u32 z; }
+struct moved { u8 c; u8 g[c]; u8 k; u8 n; variant v[n] switch (k) {
+	case 1: u8 p[remaining]; default: u8 q; } u32 z; }
+"""
+READS = [
+	("octets", "01 04 01020304 0a0b0c0d", "v_p ok=1 len=4", 32),
+	("octets", "01 00 0a0b0c0d", "v_p ok=1 len=0", 0),
+	("words", "01 04 01020304 0a0b0c0d", "v_p ok=1 count=2 [0]=258", 32),
+	("halves", "01 04 01020304 0a0b0c0d", "v_p ok=1 count=2 [0]=258", 32),
+	("moved", "01 ff 01 04 01020304 0a0b0c0d", "v_p ok=1 len=4", 32),
+]
+
+
+def test_the_arm_reads_no_further(tmp_path: Path) -> None:
+	path = tmp_path / "window.situ"
+	path.write_text(WINDOW, encoding="ascii")
+	command = fourway.build(tmp_path, path)
+	parsed  = parse_text(WINDOW)
+	image   = load(packer.pack(parsed, resolve(parsed, solve(parsed)),
+	                           metadata=True)[0])
+	for name, data, said, _ in READS:
+		raw = bytes.fromhex(data)
+		heard = {one: fourway.answers(run, raw, tmp_path)
+		         for one, run in command.items()}
+		heard["walker"] = report.listing(image, raw)
+		for reader, text in heard.items():
+			part = text.split(f"-- {name}\n", 1)[1].split("\n-- ", 1)[0]
+			assert said in part.splitlines(), (reader, name, data, part)
+
+
+@pytest.mark.skipif(COMPILER is None, reason="needs a C compiler")
+def test_the_c_walker_measures_it_so(tmp_path: Path) -> None:
+	path = tmp_path / "window.situ"
+	path.write_text(WINDOW, encoding="ascii")
+	blob  = image_for(path)
+	image = load(blob)
+	for name, data, _, bits in READS:
+		shape = shape_named(path, name)
+		own   = image.members(image.structs[shape])
+		arm   = next(arms[0][1] for variant, (_, arms) in image.arms.items()
+		             if variant in own)
+		drive = _build_driver(tmp_path, blob, WIDTHS.replace(
+			"first + i", f"{arm}u"))
+		said  = _run_driver(drive, tmp_path, bytes.fromhex(data), shape,
+		                    by_line=True)
+		assert set(said) == {str(bits // 8)}, (name, said)

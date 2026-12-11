@@ -5833,7 +5833,17 @@ class Emitter:
 		if held != "view" or "remaining" not in (placement.size_expr or ""):
 			return None
 		start = self._base_expression(struct, placement)
-		return {"remaining": f"situ_remaining_u32(view.limit, {start})"}
+		return {"remaining": self._framed(
+			struct, placement, "view",
+			f"situ_remaining_u32(view.limit, {start})")}
+
+	def _framed(self, struct: ResolvedStruct, placement: Placement,
+			held: str, room: str) -> str:
+		"""`remaining` for a member: an arm's ends where its variant does."""
+		variant = traverse.framing_variant(struct, placement)
+		return room if variant is None else \
+			f"situ_min_u32({room}, " \
+			f"{self._length_expression(struct, variant, held)})"
 
 	def _base_expression(self, struct: ResolvedStruct, placement: Placement,
 			gated: bool = False) -> str:
@@ -12526,7 +12536,8 @@ class Emitter:
 			# chooses rather than one the schema does.
 			start = (running if running is not None and depth is not None
 			         else self._base_expression(struct, placement, gated))
-			room = f"situ_remaining_u32({held}.limit, {start})"
+			room = self._framed(struct, placement, held,
+			                    f"situ_remaining_u32({held}.limit, {start})")
 			if placement.tail_source is not None:
 				left = self._over_fields(struct, placement.tail_source, held)
 				room = f"situ_remaining_u32({room}, (uint32_t)({left}))"

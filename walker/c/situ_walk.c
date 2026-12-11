@@ -4079,6 +4079,12 @@ static situ_walk_err content_bits_deep(const situ_walk_image *image,
 		}
 	}
 
+	/* A bare `x[remaining]` counts bytes, whatever its elements are: times
+	 * a wider element it passed the end, and the frame cut it back to the
+	 * right answer until the variant was what ended it (26.1425). */
+	if (size_code_is_bytes(image, held.size_code)) {
+		held.element_bits = 8u;
+	}
 	if (held.element_bits != 0u
 	    && (uint64_t)count > 0xffffffffu / held.element_bits) {
 		return SITU_WALK_BOUNDS;
@@ -9764,20 +9770,69 @@ static situ_walk_err eval_parted(const situ_walk_image *image, uint32_t at,
 
 
 /* The offset asked for only if the program names `remaining`. */
+/* Where an arm's `remaining` ends: with its variant, where that states its
+ * size and the frame goes further (26.1040, 26.1425). `walk._remaining_start`
+ * is this. */
+static situ_walk_err sized_variant_end(const walk_from *held, uint32_t from,
+                                       uint32_t *end)
+{
+	const situ_walk_image *image = held->image;
+	uint32_t first = 0u, count = 0u;
+
+	if (situ_walk_members(image, held->shape, &first, &count)
+	                != SITU_WALK_OK) {
+		return SITU_WALK_OK;
+	}
+	for (uint32_t i = first; i < first + count; i++) {
+		uint32_t            arms = 0u;
+		uint32_t            wide = 0u;
+		const uint8_t      *rows = arm_rows(image, i, &arms);
+		situ_walk_placement variant;
+
+		if (rows == NULL
+		                || situ_walk_placement_at(image, i, &variant)
+		                   != SITU_WALK_OK
+		                || variant.size_code == SITU_WALK_NONE) {
+			continue;
+		}
+		for (uint32_t a = 0u; a < arms; a++) {
+			if (u32_at(rows + a * image->arm_stride + 4u) != held->index) {
+				continue;
+			}
+			const situ_walk_err err = size_bits_deep(image, held->message,
+			                                         held->len, held->shape,
+			                                         i, held->depth, &wide);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			if ((uint64_t)from + wide / 8u < *end) {
+				*end = from + wide / 8u;
+			}
+			return SITU_WALK_OK;
+		}
+	}
+	return SITU_WALK_OK;
+}
+
 static situ_walk_err remaining_from_member(void *raw, int64_t *out)
 {
 	const walk_from *held = (const walk_from *)raw;
 	uint32_t         from = 0u;
-	const situ_walk_err err = offset_bits_deep(held->image, held->message,
-	                                           held->len, held->shape,
-	                                           held->index, held->depth,
-	                                           &from);
+	situ_walk_err    err  = offset_bits_deep(held->image, held->message,
+	                                         held->len, held->shape,
+	                                         held->index, held->depth,
+	                                         &from);
 
 	if (err != SITU_WALK_OK) {
 		return err;
 	}
 	from /= 8u;
-	*out = (int64_t)(held->len > from ? held->len - from : 0u);
+	uint32_t end = held->len;
+	err = sized_variant_end(held, from, &end);
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	*out = (int64_t)(end > from ? end - from : 0u);
 	return SITU_WALK_OK;
 }
 

@@ -10258,6 +10258,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1425 An arm's run stops with its variant
+
+`variant v[n]` is its arms' frame (26.1040): `remaining` in one ends where the
+variant does, whatever follows (26.1110). A struct in an arm was handed that
+frame. A run written there was not: `u8 p[remaining]` in a two-byte variant
+handed out the members behind it as its own, in the four languages and both
+walkers alike, where `validate` had the verdict right. Six readers agreed, and
+the test of 26.1109 asks verdicts. Found by reading back what a builder wrote.
+`traverse.framing_variant` is asked wherever `remaining` becomes a length.
+
+The C walker also took `u16 p[remaining]` for as many words as there are
+bytes, cut to the frame's end, which is 26.649 in the Python one.
+
+MQTT's bodies and the MFA sections are structs, so they were right; the corpus
+has one such run, `edges.opaque_arm_section`.
+
 ### 26.1424 What a builder writes of its own
 
 Every builder of 90 drawn schemas, handed the same values in C, C++, Rust and

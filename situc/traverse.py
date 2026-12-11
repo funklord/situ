@@ -5960,6 +5960,18 @@ def within_a_region_arm(struct: ResolvedStruct,
 	return placement.path.startswith(_region_arms(struct))
 
 
+def framing_variant(struct: ResolvedStruct,
+		placement: Placement) -> Placement | None:
+	"""The variant whose stated size ends this arm's `remaining`, if one does.
+
+	`variant v[n]` is its arms' frame (26.1040). A struct in an arm was handed
+	it and a run written there was not: `u8 p[remaining]` read on through the
+	members behind the variant, in six readers alike (26.1425)."""
+	found = arm_of(struct, placement)
+	return found[0] if found is not None \
+		and found[0].size_expr is not None else None
+
+
 def arm_of(struct: ResolvedStruct,
 		placement: Placement) -> tuple[Placement, Arm] | None:
 	"""The variant this member is an arm of, and which arm, or None.

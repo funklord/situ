@@ -469,7 +469,7 @@ def content_bits(view: View, index: int, depth: int = 0) -> int:
 			raise Unplaceable(f"placement {index} is an index table this "
 			                  "image does not size")
 		count = _evaluate(view, count_code,
-		                  lambda: offset_bits(view, index) // BITS_PER_BYTE)
+		                  lambda: _remaining_start(view, index))
 		return min(max(count, 0), 0xFFFFFFFF) * entry_bits
 	if placement.repeat_code != NONE and placement.type_struct != NONE:
 		# A `while` run's extent is however far the walk got. Falling
@@ -560,7 +560,7 @@ def content_bits(view: View, index: int, depth: int = 0) -> int:
 	if placement.size_code != NONE:
 		count = _evaluate(
 			view, placement.size_code,
-			lambda: offset_bits(view, index) // BITS_PER_BYTE)
+			lambda: _remaining_start(view, index))
 		# Negative reads as zero and an overflow saturates high (14.2b).
 		# The walker evaluates in Python, which does not overflow, so the
 		# bound is here to *agree* with the three backends that do rather
@@ -984,6 +984,21 @@ def _value_of(view: View, index: int) -> int:
 	return read_scalar(view, index)
 
 
+def _remaining_start(view: View, index: int) -> int:
+	"""Where `remaining` counts from for a member, in bytes from the view.
+
+	Its own start, and for an arm of a variant that states its size as much
+	further on as the frame goes past the variant, which is where such an
+	arm's `remaining` ends (26.1040, 26.1425)."""
+	start = offset_bits(view, index) // BITS_PER_BYTE
+	for variant, (_selects, arms) in view.image.arms.items():
+		if view.image.placements[variant].size_code != NONE \
+				and any(arm == index for _case, arm, _flags in arms):
+			ends = start + size_bits(view, variant) // BITS_PER_BYTE
+			return start + max(0, view.limit - view.at - ends)
+	return start
+
+
 def _evaluate(view: View, code_at: int,
 		from_byte: int | Callable[[], int] = 0) -> int:
 	"""Run one program, with `remaining` measured from `from_byte`.
@@ -1082,7 +1097,7 @@ def _count(view: View, index: int) -> int:
 	if placement.size_code != NONE:
 		return _evaluate(
 			view, placement.size_code,
-			lambda: offset_bits(view, index) // BITS_PER_BYTE)
+			lambda: _remaining_start(view, index))
 	raise Refused(f"placement {index} has no count this image carries")
 
 
@@ -1471,7 +1486,7 @@ def within_pin(view: View, index: int) -> bool:
 			> view.limit * BITS_PER_BYTE:
 		return False
 	count = _evaluate(view, placement.size_code,
-	                  lambda: offset_bits(view, index) // BITS_PER_BYTE)
+	                  lambda: _remaining_start(view, index))
 	return count * placement.element_bits <= placement.size_max_bits
 
 

@@ -4958,7 +4958,15 @@ class Emitter:
 		start = self._offset_expression(struct, placement)
 		if start is None:
 			return None
-		return {"remaining": f"situ_remaining_u32(raw_.limit, {start})"}
+		return {"remaining": self._framed(
+			struct, placement, f"situ_remaining_u32(raw_.limit, {start})")}
+
+	def _framed(self, struct: ResolvedStruct, placement: Placement,
+			room: str) -> str:
+		"""`remaining` for a member: an arm's ends where its variant does."""
+		variant = traverse.framing_variant(struct, placement)
+		return room if variant is None else \
+			f"situ_min_u32({room}, {self._length_expression(struct, variant)})"
 
 	def _let_reads(self, struct: ResolvedStruct) -> dict[str, str]:
 		"""Each `let` of the struct as its getter, for a `when` that reads one
@@ -6288,7 +6296,8 @@ class Emitter:
 			         else self._offset_expression(struct, placement))
 			if start is None:
 				return None
-			room = f"situ_remaining_u32(raw_.limit, {start})"
+			room = self._framed(struct, placement,
+			                    f"situ_remaining_u32(raw_.limit, {start})")
 			return f"({self._frame_less(struct, placement, room)})"
 		if placement.sized_by is None:
 			return None

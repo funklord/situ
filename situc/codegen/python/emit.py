@@ -6974,7 +6974,15 @@ class Emitter:
 		start = self._offset_expression(struct, placement)
 		if start is None:
 			return None
-		return {"remaining": f"max(0, self._len - ({start}))"}
+		room = self._framed(struct, placement, f"self._len - ({start})")
+		return {"remaining": f"max(0, {room})"}
+
+	def _framed(self, struct: ResolvedStruct, placement: Placement,
+			room: str) -> str:
+		"""`remaining` for a member: an arm's ends where its variant does."""
+		variant = traverse.framing_variant(struct, placement)
+		return room if variant is None else \
+			f"min({room}, {self._length_expression(struct, variant)})"
 
 	def _let_reads(self, struct: ResolvedStruct) -> dict[str, str]:
 		"""Each `let` of the struct as its getter, for a `when` that reads one
@@ -10652,18 +10660,20 @@ class Emitter:
 			         else self._offset_expression(struct, placement))
 			if start is None:
 				return None
+			room = self._framed(struct, placement,
+			                    f"self._len - ({start})")
 			if placement.tail_source is not None:
 				left = self._over_fields(struct, placement.tail_source, "self")
-				return (f"max(0, self._len - ({start}) - {placement.tail_bytes}"
+				return (f"max(0, {room} - {placement.tail_bytes}"
 				        f" - ({left}))")
 			# Held at zero, as C's `situ_remaining_u32` and Rust's
 			# `situ_rt::remaining` hold it: a view shorter than the bytes in
 			# front of the run read a negative length, so a four-byte buffer
 			# held an eight-byte ISO-BMFF box that "fitted" in Python alone
 			# (26.1180).
-			return (f"max(0, self._len - ({start}) - {placement.tail_bytes})"
+			return (f"max(0, {room} - {placement.tail_bytes})"
 			        if placement.tail_bytes
-			        else f"max(0, self._len - ({start}))")
+			        else f"max(0, {room})")
 		if placement.sized_by is None:
 			return None
 

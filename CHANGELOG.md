@@ -12,6 +12,13 @@ of every file: regenerate when you take one.
 
 ## Since 1.01
 
+### A field reads as a different value
+
+- A run an arm ends in, `u8 p[remaining]`, stops where a variant that states its
+  size does, `variant v[n]`. It went on through the members behind the variant,
+  in every language and both walkers. An arm that is a struct was right.
+  (26.1425)
+
 ### A builder writes a different message
 
 - `[size = N]` runs are filled with zeros to their N bytes; what followed them
