@@ -166,7 +166,11 @@ def _filled(covered: bytes, hole: tuple[int, int], fill: int) -> bytes:
 	if at < 0 or span < 0 or at + span > len(covered):
 		raise Uncomputable(f"its own bytes ({span} at {at}) do not sit "
 		                   f"inside the {len(covered)} it covers")
-	return covered[:at] + bytes([fill]) * span + covered[at + span:]
+	# Each byte is the fill's low one, as every backend's `situ_span_byte`
+	# (a `uint8_t` fill) and the C walker's `fill & 0xFF` read it: openmlx4's
+	# `[self_as = 0xFFFF]` over two bytes is two 0xFF, and this raised on
+	# it, so its whole struct went unwalked (26.1440).
+	return covered[:at] + bytes([fill & 0xFF]) * span + covered[at + span:]
 
 
 def _polynomial(image: Image, kernel: Kernel, covered: bytes) -> int:

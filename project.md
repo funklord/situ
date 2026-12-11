@@ -10255,6 +10255,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1440 The Python walker fills a wide `[self_as]` by its low byte
+
+openmlx4's `checksum u8 image_crc[2] covers(message) is mlx_crc16 [self_as =
+0xFFFF]` read its own two bytes as `bytes([0xFFFF])` while summing, which
+raises, so the Python walker could not walk `fs2_header` at all. Every
+backend's `situ_span_byte` takes the fill as a `uint8_t` and the C walker
+reads `fill & 0xFF`: each hole byte is the fill's low byte, here 0xFF. The
+Python walker does the same. Found with 26.1439, running the dissector
+comparison over the consumers' schemas.
+
 ### 26.1439 A delimited `decimal u64` packs
 
 `situc pack` died on fuzznet's `node/permit.situ` -- `struct.error: 'q'
