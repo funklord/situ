@@ -354,6 +354,9 @@ end
 
 ProtoField = {
 	bytes = field("bytes"), string = field("string"), none = field("none"),
+	-- A conversation's "request in frame" (26.95): Wireshark has it, and a
+	-- schema with a relation failed here on its first line of fields.
+	framenum = field("framenum"),
 }
 
 expert = {
