@@ -284,6 +284,40 @@ def test_a_builder_is_not_measured_by_what_it_chooses(tmp_path: Path,
 	assert "no builder for `t1.q`" in said and "no builder for `t1.p`" in said
 
 
+@pytest.mark.skipif(fourway.RUSTC is None, reason="needs rustc")
+def test_a_cut_element_does_not_stop_the_program(tmp_path: Path) -> None:
+	"""Six bytes panicked in `validate`: the digits of an element's length
+	were sliced from past the end of what the frame had left for it."""
+	(tmp_path / "unit.situ").write_text(
+		HEAD + 'struct i { u16 a; decimal u16 n until ","; u8 d[n]; }\n'
+		"struct r { u8 c; i e[c]; u8 z; }\n"
+		'struct s { u8 c; i e[] until ";"; u8 z; }\n'
+		"struct x { i e; i f; }\n", encoding="ascii")
+	assert main(["build", str(tmp_path / "unit.situ"), "--target", "rust",
+	             "--out", str(tmp_path)]) == 0
+	shutil.copy(RUNTIME / "rust" / "situ_rt.rs", tmp_path)
+	(tmp_path / "main.rs").write_text("""mod situ_rt;
+mod unit;
+fn main() {
+	let found: [&[u8]; 4] = [&[255, 49, 0, 59, 44, 2],
+		&[1, 255, 2, 255, 44, 0], &[0, 0, 44, 1], &[2, 0, 0, 44, 7]];
+	for whole in found {
+		for end in 0..=whole.len() {
+			let cut = &whole[..end];
+			if let Ok(v) = unit::R::new(cut) { let _ = v.validate(); }
+			if let Ok(v) = unit::S::new(cut) { let _ = v.validate(); }
+			if let Ok(v) = unit::X::new(cut) { let _ = v.validate(); }
+		}
+	}
+}
+""", encoding="ascii")
+	for command in ([str(fourway.RUSTC), "--edition", "2021", "-A",
+	                 "warnings", "main.rs", "-o", "run"], ["./run"]):
+		done = subprocess.run(command, cwd=tmp_path, capture_output=True,
+		                      text=True, timeout=300)
+		assert done.returncode == 0, done.stderr[-2000:]
+
+
 def test_what_takes_the_rest_is_last() -> None:
 	"""`default: opaque` is `u8 rest[remaining]` without a name. With a
 	member behind it both walkers read that out of the arm's own bytes."""

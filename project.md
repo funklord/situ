@@ -10254,6 +10254,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1423 A cut element's digits panicked in Rust
+
+`struct i { u16 a; decimal u16 n until ","; u8 d[n]; }` in a run, or twice in a
+row: `validate` measures an element the frame cuts ahead of `n`, the scan for
+the comma is clamped to the bytes there are, and `n_raw` sliced from where `n`
+would start. Six bytes ended the process, in 1.0 as now; every other length
+read answers 0 there. It is clamped as the scan is.
+
+Found by comparing readers over a mixed schema. Asked since with `validate`
+and `required` alone under `catch_unwind`: 23 kinds of length by 4 of run in
+eight holders, and 136 drawn schemas, with the one panic and none after.
+
 ### 26.1422 A covered write reads its offset through the reader
 
 Rust's writer has no accessors, and an ordinary setter reads what its offset

@@ -6225,7 +6225,12 @@ class Emitter:
 			"",
 			"\t/// The member's bytes, before anything is trimmed.",
 			f"\tpub fn {_ident(f'{base}_raw')}(&self) -> &[u8] {{",
-			f"\t\tlet at = self.{_ident(f'{base}_offset')}();",
+			# Clamped, as the scan is: a run of cut elements, or an arm past
+			# the frame, reads one shorter than where its digits start, and
+			# the slice panicked where every other length read answers 0
+			# (26.1423).
+			f"\t\tlet at = self.{_ident(f'{base}_offset')}()"
+			".min(self.bytes.len());",
 			f"\t\t&self.bytes[at..at + self.{scan}()]",
 			"\t}",
 		]

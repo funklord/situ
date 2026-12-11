@@ -42,6 +42,12 @@ of every file: regenerate when you take one.
 - A sealed region of a nested struct opens on the nested struct's own bytes.
   (26.1392)
 
+### A message that stopped the program
+
+- Rust's `validate` panicked on a run of structs, or two in a row, whose length
+  is digits up to a delimiter behind another member, where the message ends
+  ahead of the digits. Regenerate. (26.1423)
+
 ### A message is refused that was accepted
 
 - A count, a length or an index entry reaching past the frame or past its
