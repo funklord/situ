@@ -5534,8 +5534,15 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# Never below zero, as above: TCP's `(data_offset - 5) * 4` with a
 	# data offset of two showed the frame's last 22 bytes as options and
 	# walked the cursor back twelve (26.1073).
+	# And never past one more than the frame holds: every element is a byte
+	# at least, so no count above that fits, and the clamp keeps the
+	# product below 2^63. fuzznet's `leaf_len[count]` with a `u64` count
+	# drawn as 8e18 overflowed Lua 5.4's integers to a negative length and
+	# walked the cursor to -4e18, where `payload` was shown (26.1442).
+	# One more, so an overrun still reads as one.
 	lines = [f"\t-- {placement.path}", *seek,
-	         f"\tlocal {name}_n = math.max(0, {count})"]
+	         f"\tlocal {name}_n = math.max(0, math.min({count},"
+	         f" tvb:len() + 1))"]
 
 	if element is None:
 		# Scalar elements: one range, shown as bytes.

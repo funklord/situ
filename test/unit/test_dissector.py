@@ -2578,3 +2578,24 @@ def test_an_opaque_member_has_a_field(tmp_path: Path) -> None:
 	                  "struct s { opaque u [4]; u8 y; }\n", encoding="ascii")
 	_, rows = dissect(tmp_path, schema, "s", bytes.fromhex("0102030405"))
 	assert rows == [("s.u", 0, 4, "01020304"), ("s.y", 4, 1, "5")], rows
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_a_huge_count_does_not_overflow_the_cursor(tmp_path: Path) -> None:
+	"""`u32 d[count]` with a `u64` count of 0x7200000000000000 (26.1442).
+
+	Four bytes an element made a length past 2^63, which Lua 5.4's integers
+	wrapped negative, and the cursor went to minus four quintillion, where
+	the run after it was shown -- fuzznet's `leaf_len[count]` and `payload`.
+	Clamped, `d` overruns the frame and `rest` starts no earlier than where
+	`d` began."""
+	schema = tmp_path / "huge.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct huge { u64 count; u32 d[count]; "
+	                  "u8 rest[remaining]; }\n", encoding="ascii")
+	packet = bytes.fromhex("7200000000000000" "aabbccdd")
+	_, rows = dissect(tmp_path, schema, "huge", packet)
+	assert all(offset >= 0 and offset + length <= len(packet)
+	           for _, offset, length, _ in rows), rows
+	result = compare(schema)
+	assert not result.differ, result.differ

@@ -10255,6 +10255,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1442 A run's count is clamped to the frame before it is multiplied
+
+fuzznet's `u32 leaf_len[count]`, its `count` a `u64`, with a count drawn as
+8e18: four bytes an element is a length past 2^63, Lua 5.4's integers
+wrapped it negative, and `at = math.min(at + len, tvb:len())` took the
+negative -- `payload` was shown at offset minus four quintillion, where the
+walker read it empty. A run's count is clamped to one more than the frame
+holds, since every element is a byte at least: nothing that fits changes,
+an overrun still reads as one, and the product stays small. A loop over
+elements of no size, which a count of that order would have run forever,
+stops there too. Every dissector with a counted run spells its count with
+the clamp now; over fuzznet's `message_wire` the comparison agrees on 90
+members.
+
 ### 26.1441 An `opaque` member has a `ProtoField`
 
 `opaque undescribed [4]` has no scalar, so `_field` declared nothing for it
