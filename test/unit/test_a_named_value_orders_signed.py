@@ -33,19 +33,29 @@ RUNTIME = ROOT / "runtime"
 
 SCHEMA = ("target buffer;\nendian big;\n"
           "struct ordered {\n"
-          "\ti32 x;\n\tu8 b;\n\ti16 y;\n"
+          "\ti32 x;\n\tu8 b;\n\ti16 y;\n\ti8 z;\n"
           "\tlet u8 neg = x < 0;\n"
           "\tlet u8 gt = x > 5;\n"
           "\tlet u8 lt = x < b;\n"
           "\tlet u8 le = y <= x;\n"
           "\tlet u8 un = b >= 3;\n"
           "\tlet u8 diff = b - 4 < 0;\n"
+          "\tlet i16 half = z / 2;\n"
+          "\tlet i16 rest = z % 2;\n"
+          "\tlet i16 by_b = z / b;\n"
+          "\tlet i16 shifted = z >> 1;\n"
+          "\tlet i64 far = z >> 70;\n"
+          "\tlet u8 small = z / 2 < -2;\n"
           "}\n")
 
-MESSAGE = bytes.fromhex("ffffffff 03 fffe")
-NAMES = ("neg", "gt", "lt", "le", "un", "diff")
-#: -1 < 0, -1 > 5, -1 < 3, -2 <= -1, 3 >= 3, 3 - 4 < 0.
-WANT = ["1", "0", "1", "1", "1", "1"]
+MESSAGE = bytes.fromhex("ffffffff 03 fffe f9")
+NAMES = ("neg", "gt", "lt", "le", "un", "diff", "half", "rest", "by_b",
+         "shifted", "far", "small")
+#: -1 < 0, -1 > 5, -1 < 3, -2 <= -1, 3 >= 3, 3 - 4 < 0; then with z = -7,
+#: truncating as C does (26.1433): -7 / 2 = -3, -7 % 2 = -1, -7 / 3 = -2,
+#: -7 >> 1 = -4 (the sign kept), -7 >> 70 = -1 (the sign itself), and
+#: -3 < -2.
+WANT = ["1", "0", "1", "1", "1", "1", "-3", "-1", "-2", "-4", "-1", "1"]
 
 
 def _build(tmp_path: Path, target: str) -> Path:
@@ -60,7 +70,7 @@ def _build(tmp_path: Path, target: str) -> Path:
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="no C compiler")
 def test_c(tmp_path: Path) -> None:
 	out = _build(tmp_path, "c")
-	gets = ", ".join(f"(unsigned)situ_ordered_{name}_get(v)" for name in NAMES)
+	gets = ", ".join(f"(long long)situ_ordered_{name}_get(v)" for name in NAMES)
 	(out / "main.c").write_text(f'''#include <stdio.h>
 #include "ordered.h"
 int main(void)
@@ -70,7 +80,7 @@ int main(void)
 	situ_view_t v;
 	situ_msg_init(&msg, buf, sizeof buf);
 	if (situ_ordered_view(&msg, 0u, &v) != SITU_OK) return 1;
-	printf("{"%u " * len(NAMES)}\\n", {gets});
+	printf("{"%lld " * len(NAMES)}\\n", {gets});
 	return 0;
 }}
 ''', encoding="ascii")
@@ -87,7 +97,7 @@ int main(void)
 @pytest.mark.skipif(shutil.which("g++") is None, reason="no C++ compiler")
 def test_cpp(tmp_path: Path) -> None:
 	out = _build(tmp_path, "cpp")
-	gets = ", ".join(f"(unsigned)v.{name}()" for name in NAMES)
+	gets = ", ".join(f"(long long)v.{name}()" for name in NAMES)
 	(out / "main.cpp").write_text(f'''#include <cstdio>
 #include "ordered.hpp"
 int main()
@@ -98,7 +108,7 @@ int main()
 	situ_msg_init(&msg, buf, sizeof buf);
 	if (situ_view_at(&msg, 0u, sizeof buf, &raw) != SITU_OK) return 1;
 	const ::situ::ordered v(raw);
-	std::printf("{"%u " * len(NAMES)}\\n", {gets});
+	std::printf("{"%lld " * len(NAMES)}\\n", {gets});
 	return 0;
 }}
 ''', encoding="ascii")

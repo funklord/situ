@@ -779,7 +779,8 @@ both walkers and the dissector. What a user cannot yet do is listed under
 - **A named value's comparison orders as its operands are: settled and
   built** (holder, 2026-12-11, asking why the comparisons were not cast;
   26.1431). Signed where an operand may be negative, unsigned where neither
-  may, refused where one may be negative and the other may reach 2^63.
+  may, refused where one may be negative and the other may reach 2^63; and
+  `/`, `%` and `>>` by the same rule (26.1433).
 - **CoAP as RFC 7252 sends it: built** (26.1260-26.1264). The payload
   marker is `end = 0xFF` on a `tlv` region; the extended option header is
   `tag_extend`, read by the four backends, both walkers and the
@@ -10253,6 +10254,30 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1433 A named value divides and shifts signed where it may be negative
+
+26.1431's fault, in three more operators: a named value divided, took a
+remainder and shifted right over unsigned 64-bit bits (26.1059 wrote down
+what the backends did), so for `i8 z` = -7, `let i16 q = z / 3;` was 21843,
+`z / 2` -4, `z % 2` 1 and `z >> 70` 0, where they are -2, -3, -1 and -1. By the rule of 26.1431 -- signed where an
+operand, for `>>` the shifted one, may be negative and none may reach 2^63,
+refused where one may be negative and another may reach 2^63 -- these are
+signed now: `/` and `%` truncate as C's do, the most negative value divided
+by -1 wraps as Rust's `wrapping_div` does, and `>>` keeps the sign, so a
+shift of 64 or more is the sign itself, 0 or -1. Chosen from what C and the
+walkers' section 10 arithmetic already do (`/` truncates there), not asked.
+
+Built from the unsigned operators every reader has, so no opcode and no
+image format change: `s = 0 - (x >> 63)` is the sign mask, `(x ^ s) - s`
+the magnitude, the quotient the magnitudes' with `s(a) ^ s(b)` put back,
+the remainder with a's sign, and `>>` is `((a ^ s) >> n) ^ s`.
+`expr.signed_formula` builds it in each reader's own terms: an AST for the
+packer, the backends' and the dissector's spellings through `let_source`.
+
+No schema of situ, fuzznet or openmlx4 divides or shifts a value that may be
+negative: the three with `let`s generate what they did. The test of 26.1431
+holds six more values by hand in every reader.
 
 ### 26.1432 A setter of a `skip` member does not write a skipped byte
 

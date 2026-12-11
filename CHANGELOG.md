@@ -24,6 +24,9 @@ of every file: regenerate when you take one.
   `i32 x; let u8 neg = x < 0;` is 1 for x = -1, where every reader said 0.
   One that may be negative against one that may reach 2^63 is refused. Both
   walkers read a `let` that compares, which they left out. (26.1431)
+- A `let`'s `/`, `%` and `>>` over a value that may be negative are signed:
+  `i8 z; let i16 q = z / 3;` is -2 for z = -7, where every reader said
+  21843; `/` and `%` truncate as C's do and `>>` keeps the sign. (26.1433)
 - A `let` that another expression names is read there as its getter reads it,
   held to its declared width: `let u8 n = a * b; u8 p[n];` sized `p` by the
   whole product. Only a value that can leave its width is affected, and no

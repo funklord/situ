@@ -31,7 +31,8 @@ from situc.diagnostics import error
 from situc.types import ScalarKind, ScalarType, pinned_shown, literal_bytes
 from math import lcm
 
-from situc.expr import Env, Interval, comparison_order
+from situc.expr import (Env, Interval, comparison_order, signed_formula,
+                        signed_operation)
 from situc.layout import (BITS_PER_BYTE, Arm, Placement,
                           expansion_is_closed_form, regions_covered_by,
                           transform_covers)
@@ -6422,6 +6423,16 @@ def let_source(expr: "ast.Expr", spell: LetSpelling,
 					"a backend that cannot order signed"
 				return spell.compare_signed(expr.op, left, right)
 			return spell.compare(expr.op, left, right)
+		if expr.op in ("/", "%", ">>") and fields is not None \
+				and signed_operation(expr.op, expr.left, expr.right, fields,
+				                     consts) == "signed":
+			# Signed, from the language's own unsigned operators: the
+			# formula every reader builds alike (26.1433).
+			built = signed_formula(
+				expr.op, left, right,
+				lambda op, one, two: spell.binary(op, str(one), str(two)),
+				lambda value: spell.literal(value))
+			return str(built)
 		return spell.binary(expr.op, left, right)
 	raise ValueError(f"not a named value's arithmetic: {expr!r}")
 

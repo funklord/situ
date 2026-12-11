@@ -21,7 +21,7 @@ import re
 from situc import ast
 from situc.diagnostics import Diagnostic, Label, Severity, SituError, Span, error
 from situc.expr import (Interval, build_env, comparison_order, evaluate,
-                        let_field_intervals)
+                        let_field_intervals, signed_operation)
 from situc.invariant import BUILTINS, paths_in
 from situc.traverse import ARGUMENT_PREFIX
 from situc.types import (MAX_WIDTH, NUMERIC_BOUNDS, TEXT_ENCODINGS, ScalarKind,
@@ -7644,14 +7644,19 @@ def _check_let_order(let: ast.Let, expr: ast.Expr,
 	_check_let_order(let, expr.left, fields)
 	_check_let_order(let, expr.right, fields)
 	if expr.op in ("<", "<=", ">", ">=") \
-			and comparison_order(expr.left, expr.right, fields) is None:
+			and comparison_order(expr.left, expr.right, fields) is None \
+			or expr.op in ("/", "%", ">>") and signed_operation(
+				expr.op, expr.left, expr.right, fields) is None:
+		verb = "orders" if expr.op in ("<", "<=", ">", ">=") \
+			else "divides or shifts"
 		raise error(
-			f"`let {let.name}` orders a value that may be negative against "
+			f"`let {let.name}` {verb} a value that may be negative against "
 			"one that may be 2^63 or more", expr.span,
 			label = "no 64-bit order holds both",
 			notes = ["a named value is 64 bits, and the comparison is signed "
 			         "where an operand may be negative, unsigned where "
-			         "neither may (26.1431); narrow the wide side, for "
+			         "neither may, and so are `/` `%` `>>` (26.1431, "
+			         "26.1433); narrow the wide side, for "
 			         "example `big & 0x7FFFFFFFFFFFFFFF`"])
 
 

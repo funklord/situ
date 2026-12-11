@@ -1280,11 +1280,68 @@ def comparison_order(left: ast.Expr, right: ast.Expr,
 	return None if huge else "signed"
 
 
+def signed_operation(op: str, left: ast.Expr, right: ast.Expr,
+		fields: dict[str, Interval],
+		consts: dict[str, int] | None = None) -> str | None:
+	"""How a named value's `/`, `%` or `>>` treats its operands (26.1433):
+	`"unsigned"`, `"signed"`, or None where no 64-bit reading holds them.
+
+	The same rule as `comparison_order`, for the same reason: a named value
+	is 64 bits, and every reader divided and shifted those bits unsigned, so
+	`i8 a; let i16 q = a / 3;` was 21843 for a = -6. Signed where an operand
+	-- for `>>`, the shifted one -- may be negative and none may reach 2^63:
+	`/` and `%` truncate as C's do and `>>` keeps the sign."""
+	if op == ">>":
+		held = let_interval(left, fields, consts)
+		if held is None or (held.lo >= 0 and held.lo_known):
+			return "unsigned"
+		return None if held.hi is None or held.hi >= SIGNED_LIMIT else "signed"
+	return comparison_order(left, right, fields, consts)
+
+
+def signed_formula(op: str, left: object, right: object,
+		binary: "Callable[[str, object, object], object]",
+		literal: "Callable[[int], object]") -> object:
+	"""A signed `/`, `%` or `>>` over 64-bit values, built from the unsigned
+	operators every reader has (26.1433): `binary` and `literal` make the
+	reader's own terms, an AST for the packer or text for a backend.
+
+	`s = 0 - (x >> 63)` is all ones for a negative x and zero otherwise, and
+	`(x ^ s) - s` is x's magnitude. The quotient is the magnitudes' with
+	the sign of `s(a) ^ s(b)` put back, truncating as C does; the remainder
+	the magnitudes' with a's sign. Both by zero are 0, as the unsigned ones
+	are, and the most negative value divided by -1 wraps to itself, as
+	Rust's `wrapping_div` does. `>>` is `((a ^ s) >> n) ^ s`, which fills
+	with the sign, and by 64 or more is the sign itself, 0 or -1."""
+	zero = literal(0)
+
+	def sign(x: object) -> object:
+		return binary("-", zero, binary(">>", x, literal(63)))
+
+	def flipped(x: object, mask: object) -> object:
+		return binary("-", binary("^", x, mask), mask)
+
+	sign_left = sign(left)
+	if op == ">>":
+		return binary("^", binary(">>", binary("^", left, sign_left), right),
+		              sign_left)
+	sign_right = sign(right)
+	magnitude_left  = flipped(left, sign_left)
+	magnitude_right = flipped(right, sign_right)
+	if op == "/":
+		return flipped(binary("/", magnitude_left, magnitude_right),
+		               binary("^", sign_left, sign_right))
+	return flipped(binary("%", magnitude_left, magnitude_right), sign_left)
+
+
 def ordered_unsigned(expr: ast.Expr, fields: dict[str, Interval],
 		consts: dict[str, int] | None = None) -> ast.Expr:
 	"""`expr` with each signed comparison spelled as an unsigned one, both
-	operands' sign bit flipped -- the same order over 64-bit values, for a
-	reader that has only the unsigned one: the walkers' programs (26.1431)."""
+	operands' sign bit flipped -- the same order over 64-bit values -- and
+	each signed `/`, `%` and `>>` as `signed_formula`, for a reader that has
+	only the unsigned operators: the walkers' programs (26.1431, 26.1433).
+	Each decision is made on the node as written; the formulas it builds are
+	not visited again."""
 	if isinstance(expr, ast.Unary):
 		return ast.Unary(expr.span, expr.op,
 		                 ordered_unsigned(expr.operand, fields, consts))
@@ -1292,9 +1349,23 @@ def ordered_unsigned(expr: ast.Expr, fields: dict[str, Interval],
 		return expr
 	left  = ordered_unsigned(expr.left, fields, consts)
 	right = ordered_unsigned(expr.right, fields, consts)
+	span = expr.span
+
+	def number(value: int) -> ast.Expr:
+		return ast.IntLiteral(span, value, str(value))
+
+	def binary(op: str, one: object, two: object) -> object:
+		assert isinstance(one, ast.Expr) and isinstance(two, ast.Expr)
+		return ast.Binary(span, op, one, two)
+
 	if expr.op in ("<", "<=", ">", ">=") and comparison_order(
 			expr.left, expr.right, fields, consts) == "signed":
-		sign = ast.IntLiteral(expr.span, SIGNED_LIMIT, str(SIGNED_LIMIT))
-		left  = ast.Binary(expr.span, "^", left, sign)
-		right = ast.Binary(expr.span, "^", right, sign)
-	return ast.Binary(expr.span, expr.op, left, right)
+		sign = number(SIGNED_LIMIT)
+		left  = ast.Binary(span, "^", left, sign)
+		right = ast.Binary(span, "^", right, sign)
+	elif expr.op in ("/", "%", ">>") and signed_operation(
+			expr.op, expr.left, expr.right, fields, consts) == "signed":
+		built = signed_formula(expr.op, left, right, binary, number)
+		assert isinstance(built, ast.Expr)
+		return built
+	return ast.Binary(span, expr.op, left, right)
