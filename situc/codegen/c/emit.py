@@ -37,7 +37,7 @@ from situc.codegen import reserved_want
 from situc.codegen.doc import extractable
 from situc.codegen.c.names import (
 	Entity, check_deferred_collisions,
-	RUNTIME_GUARD, c_name, check_collisions, check_runtime_collisions,
+	RUNTIME_GUARD, bare_name, c_name, check_collisions, check_runtime_collisions,
 	PROVIDED, UNITS, entities, header_guard, ident, is_linked, macro)
 from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
@@ -10879,6 +10879,8 @@ class Emitter:
 			if step.kind == "record":
 				assert step.placement is not None
 				local = c_name(self._local(struct, step.placement))
+				# A member may be called `struct` (26.1416).
+				slot  = bare_name(self._local(struct, step.placement))
 				if step.placement.skip:
 					# The recorded offset is where the MEMBER starts, which
 					# is past its lead -- `at` is where the whitespace does.
@@ -10886,9 +10888,9 @@ class Emitter:
 					# stride rather than consuming it here, so that `at`
 					# stays the value every other term is measured from.
 					lead = ident(self.prefix, struct.name, local, "lead_from")
-					steps.append(f"\tout->{local} = at + {lead}(view, at);")
+					steps.append(f"\tout->{slot} = at + {lead}(view, at);")
 				else:
-					steps.append(f"\tout->{local} = at;")
+					steps.append(f"\tout->{slot} = at;")
 			elif step.placement is None:
 				steps.append(f"\tat = at + {step.size}u;")
 			else:
@@ -10898,7 +10900,7 @@ class Emitter:
 
 		kind    = ident(self.prefix, struct.name, "offsets_t")
 		build   = ident(self.prefix, struct.name, "offsets")
-		fields  = [f"\tuint32_t {c_name(self._local(struct, held))};"
+		fields  = [f"\tuint32_t {bare_name(self._local(struct, held))};"
 		           for held in dynamic]
 
 		return [

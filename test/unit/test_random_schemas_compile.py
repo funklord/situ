@@ -124,6 +124,12 @@ FOUND = {
 		"struct t1 { t0 a[1]; u8 x [max = 9]; u8 d[x]; let u16 y = x + 1;"
 		" variant v switch (x) { case 1: u8 p; default: u16 q; } }\n"
 		"struct t2 { t0 a; u8 x [max = 9]; u8 d[x]; }\n",
+	"what a fuzz harness holds a value in":
+		"struct t0 { u8 k; variant v switch (k) { case 1: i24 a; case 2: f32 b;"
+		" case 3: f64 c; default: error; } vint two[2]; }\n",
+	"a member placed by at, ahead of what is summed":
+		"struct t0 { u8 n; u8 d[n]; }\n"
+		"struct t1 { u8 w [max = 12]; t0 far at w; u8 k; u8 d[k]; u16 e; }\n",
 	"a method lifted at two depths":
 		"struct t0 { u16 n; u8 d[n]; }\n"
 		'struct t1 { u8 a[] until "\\n"; u8 k; variant v switch (k) {'
@@ -139,6 +145,10 @@ def _compiles(text: str, where: Path) -> None:
 	for target in ("c", "cpp", "rust"):
 		assert main(["build", str(schema), "--target", target, "--layer",
 		             "edit", "--out", str(where)]) == 0
+	assert main(["gen-fuzz", str(schema), "--out", str(where)]) == 0
+	table = where / "table"
+	assert main(["build", str(schema), "--materialize", "--out",
+	             str(table)]) == 0
 	layers = [f"unit{one}" for one in ("", "_edit", "_build")]
 	parsed = parse_text(text, "unit.situ")
 	runtime = types.ModuleType("situ_runtime")
@@ -160,7 +170,8 @@ def _compiles(text: str, where: Path) -> None:
 	strict = ["-Wall", "-Wextra", "-Werror", "-fsyntax-only",
 	          f"-I{RUNTIME / 'c'}", f"-I{RUNTIME / 'cpp'}"]
 	for command in (
-			[str(fourway.HOST_CC), "-std=c11", *strict, "unit.c", "all.c"],
+			[str(fourway.HOST_CC), "-std=c11", *strict, "unit.c", "all.c",
+			 "unit_fuzz.c", "table/unit.c"],
 			[str(fourway.HOST_CXX), "-std=c++17", *strict, "all.cpp"],
 			[str(fourway.RUSTC), "--edition", "2021", "-A", "warnings",
 			 "--crate-type", "lib", "--emit", "metadata", "lib.rs"]):

@@ -31,6 +31,7 @@ of every file: regenerate when you take one.
   and C++. (26.1404)
 - A member placed by `at`, inside a run's element in Rust, is read from the
   message and not from the element. (26.1362, 26.1365)
+- `--materialize`'s offsets no longer count a member placed by `at`. (26.1416)
 - A sealed region of a nested struct opens on the nested struct's own bytes.
   (26.1392)
 

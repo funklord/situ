@@ -1815,6 +1815,10 @@ def offset_plan(struct: "ResolvedStruct", members: Sequence[Placement],
 			pending = 0
 
 	for held in members:
+		# One placed by `at` stands elsewhere and takes no room here: its
+		# length was added to every offset behind it (26.1416).
+		if held.located is not None:
+			continue
 		if held.path in dynamic:
 			flush()
 			steps.append(OffsetStep("record", held))

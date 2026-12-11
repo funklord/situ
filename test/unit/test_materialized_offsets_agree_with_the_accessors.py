@@ -91,6 +91,33 @@ def test_python_caches_the_offset_its_accessor_gives(tmp_path: Path) -> None:
 	assert ran.stdout == "10 10\n", ran.stderr[-1500:]
 
 
+def test_a_member_placed_by_at_takes_no_room(tmp_path: Path) -> None:
+	"""Its length was added to every offset behind it, in all four: the plan
+	is one. Worked by hand: `far` is at seven, so `e` follows `dd` at four."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text(
+		"target buffer;\nendian big;\nstruct some { u8 n; u8 d[n]; }\n"
+		"struct t { u8 w [max = 12]; some far at w; u8 x; u8 k; u8 dd[k];"
+		" u8 e; u16 f; }\n", encoding="ascii")
+	done = subprocess.run(
+		[sys.executable, "-m", "situc", "build", str(schema), "--target",
+		 "python", "--materialize", "--out", str(tmp_path)],
+		capture_output=True, text=True, cwd=ROOT, timeout=120)
+	assert done.returncode == 0, done.stderr[-700:]
+	ran = subprocess.run(
+		[sys.executable, "-I", "-c",
+		 "import sys; sys.path[:0] = sys.argv[1:3]\n"
+		 "import unit\n"
+		 "from situ_runtime import Message\n"
+		 "buf = bytearray([7, 1, 1, 9, 5, 0, 6, 2, 1, 1])\n"
+		 "v = unit.t.at(Message(buf), 0, len(buf))\n"
+		 "o = v.resolve_offsets()\n"
+		 "print(o['e'], o['f'], v.e, v.f)",
+		 str(tmp_path), str(RUNTIME / "python")],
+		capture_output=True, text=True, timeout=120)
+	assert ran.stdout == "4 5 5 6\n", ran.stderr[-1500:]
+
+
 CPP_PROBE = """#include <cstdio>
 #include "radiotap.hpp"
 int main()

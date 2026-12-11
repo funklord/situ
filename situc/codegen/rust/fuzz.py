@@ -63,6 +63,7 @@ def _one(basename: str, enums: set[str],
 			passed += 1
 			continue
 		if (placement.array_count is not None
+				or placement.located is not None
 				or data_sized(placement)
 				or placement.radix is not None
 				or placement.type_name in enums

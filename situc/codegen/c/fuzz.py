@@ -26,7 +26,9 @@ from situc.traverse import (
 	arm_members, data_sized, has_computable_extent,
 	indexed_elements, own_entries,
 	is_varint_run,
+	offset_unresolvable,
 )
+from situc.types import ScalarKind
 
 
 def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
@@ -600,6 +602,10 @@ def _arm_reads(struct: ResolvedStruct, placement: Placement, prefix: str,
 	declined to emit is a build failure across every schema, which is a
 	loud way to learn the dispatch has a fifth branch.
 	"""
+	# An arm behind a member nobody can measure has no accessor (26.1415).
+	if offset_unresolvable(resolved.structs, struct, placement):
+		return []
+
 	lines: list[str] = []
 	for _arm, member in arm_members(struct, placement):
 		if member is None:
@@ -797,7 +803,9 @@ def _reads(struct: ResolvedStruct, prefix: str,
 		# `data_sized` rather than `sized_by`, which is the same question with
 		# one spelling missing: a length written as arithmetic reached the
 		# scalar branch below and asked for a `_get` that takes no index.
-		if placement.array_count is None \
+		# A run of varints is walked whoever states its count: two of them
+		# are no array of structs with a `_COUNT` (26.1416).
+		if is_varint_run(placement) or placement.array_count is None \
 				and (placement.delimiters
 				     or data_sized(placement)):
 			lines.extend(_variable_read(frozenset(resolved.structs), struct,
@@ -1239,10 +1247,16 @@ def _ctype_of(placement: Placement) -> str:
 	number could be: the getter takes `int16_t *` for `decimal i16`, and a
 	`uint16_t` handed to it is `-Werror=pointer-sign` rather than a wrong
 	number -- so the harness for any schema carrying one did not compile.
+
+	And the type C has for it: `i24` is read into an `int32_t`, an `f32` into
+	a `float`, and the harness named an `int24_t` (26.1416).
 	"""
 	scalar = placement.scalar
 	assert scalar is not None
-	return f"{'int' if scalar.signed else 'uint'}{max(8, scalar.bits)}_t"
+	if scalar.kind is ScalarKind.FLOAT:
+		return {16: "uint16_t", 32: "float", 64: "double"}[scalar.bits]
+	width = next(one for one in (8, 16, 32, 64) if scalar.bits <= one)
+	return f"{'int' if scalar.signed else 'uint'}{width}_t"
 
 
 def _key_bytes(resolved: ResolvedSchema, struct_name: str,

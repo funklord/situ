@@ -10254,6 +10254,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1416 Every other command over the drawn schemas
+
+Fifteen invocations over 90 drawn schemas, and their C compiled. Besides
+`gen-checks`, which 26.1414 covers, two had faults:
+
+- `--materialize`'s offsets table added the length of a member placed by `at`
+  to every offset behind it, in all four languages: such a member stands
+  elsewhere. In C it seldom compiled, and answered wrongly where it did. The
+  table equals `_offset` for 354 members over 665,551 messages `validate`
+  takes; nothing had held it to anything but radiotap. C's did not compile
+  for a member called `struct` or `int`, either.
+- `gen-fuzz` in C named an `int24_t`, read an `f32` into a `uint32_t`, took
+  `vint x[2]` for an array of structs, and asked for the arms 26.1415
+  declines; in Rust it read a member placed by `at` without its message.
+
 ### 26.1415 More kinds, drawn at random
 
 26.1413 again with `at`, `let`, enums, floats, fixed point, packed decimal,
