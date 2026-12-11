@@ -10255,6 +10255,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1441 An `opaque` member has a `ProtoField`
+
+`opaque undescribed [4]` has no scalar, so `_field` declared nothing for it
+while the body added its row: `subtree:add(fs2_boot2.fields.undescribed,
+...)`, a Lua error on the first packet, and openmlx4's `fs2` and `mfa` could
+not be dissected at all. It is declared bytes, as a coded or sealed region's
+are. Over random buffers the two now agree with the walker on 116 and 88
+members. No corpus schema here has an opaque member, which is why nothing
+failed; of the 166 dissectors those two change.
+
 ### 26.1440 The Python walker fills a wide `[self_as]` by its low byte
 
 openmlx4's `checksum u8 image_crc[2] covers(message) is mlx_crc16 [self_as =

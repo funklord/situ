@@ -1754,8 +1754,11 @@ def _field(resolved: ResolvedSchema, struct: ResolvedStruct,
 		        f"ProtoField.{kind}(\"{abbrev}\", \"{name}\", base.DEC)")
 	#
 	# A tlv region too, whose items are each a row of it (26.937).
+	# And an `opaque` member, whose bytes are all the schema says of it: no
+	# scalar, so it fell through to "" while the body added its row, and
+	# openmlx4's `fs2` and `mfa` failed on their first packet (26.1441).
 	if placement.varint is not None \
-			or placement.kind in ("coded", "sealed", "tlv") \
+			or placement.kind in ("coded", "sealed", "tlv", "opaque") \
 			or (placement.located is not None
 			    and placement.type_name in resolved.structs):
 		return (f"{_lua(struct.name)}.fields.{_lua(name)} = "

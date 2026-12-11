@@ -2562,3 +2562,19 @@ def test_a_conversation_key_under_a_moving_struct_is_declined(
 	text = generate(parse(source), resolved, "keyed")
 	assert "relation reply_to: a key field has no constant" in text
 	assert "situ_conv_reply_to_record" not in text
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_an_opaque_member_has_a_field(tmp_path: Path) -> None:
+	"""`opaque u [4]` is declared a `ProtoField` before its row is added
+	(26.1441).
+
+	It has no scalar, so no field was declared, and the body's
+	`subtree:add(s.fields.u, ...)` was a Lua error on the first packet:
+	openmlx4's `fs2` and `mfa` could not be dissected at all. No corpus
+	schema has an opaque member, which is why nothing here failed."""
+	schema = tmp_path / "opaque.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct s { opaque u [4]; u8 y; }\n", encoding="ascii")
+	_, rows = dissect(tmp_path, schema, "s", bytes.fromhex("0102030405"))
+	assert rows == [("s.u", 0, 4, "01020304"), ("s.y", 4, 1, "5")], rows

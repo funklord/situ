@@ -53,6 +53,9 @@ of every file: regenerate when you take one.
 
 ### A message that stopped the program
 
+- The Wireshark dissector of a schema with an `opaque` member failed with a
+  Lua error on the first packet, openmlx4's `fs2` and `mfa` among them.
+  (26.1441)
 - The Python walker failed on a checksum whose `[self_as]` is wider than a
   byte, such as openmlx4's `0xFFFF`; each of its bytes reads as the low byte,
   as every other reader has it. (26.1440)
