@@ -10255,17 +10255,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
-### 26.1447 An extent too short to measure is the least the struct can be
+### 26.1447 Withdrawn: an extent too short to measure stays its prefix
 
-Where the bytes a struct's lengths are read from are not in the view, C's
-and C++'s extent returned the fixed bytes in front of them. Its comment said
-zero, "the walk's stop signal"; it returned the prefix, which is no lower
-bound a walk can use: hull's `entry` is 55 bytes at least and eight in
-front, so `entry items[] until ")"` counted one element in nine bytes that
-Rust, Python and both walkers held empty. It returns the struct's least
-size now, which no frame that short holds, so a walk stops and a framing
-caller is told a true lower bound. Over hull's manifest the four agree on
-every buffer, where three of sixteen differed.
+Over hull's `manifest`, `entry items[] until ")"` in nine bytes counts one
+element in C and C++ and none in Rust, Python and both walkers. C's extent,
+with the bytes its lengths are read from missing, returns the fixed prefix
+(8), which fits nine; returning the struct's least size (55) made the four
+agree there, and gate g172 refused it: websocket's `frame frames[remaining]`
+over one byte counts the cut frame in all six readers (26.907), and the
+least size made C and C++ count none. So the size is not what separates the
+two: `entry` opens with a fixed preamble the bytes do not hold, and the
+readers that count none seem to refuse an element whose preamble is wrong
+while C and C++ measure it. Open: reproduced only over hull's schema, on
+`39380d39310d383935`; small schemas with a preamble did not show it.
 
 ### 26.1444 `[self_as]` is a byte everywhere
 
