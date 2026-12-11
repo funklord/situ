@@ -10258,6 +10258,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1427 The dissector defines the arithmetic it calls
+
+Which dissectors needed the `UInt64` helpers of 26.1112 was decided before
+the body was written, by asking `_let_wide` of every `let`. For a `let` over
+fields behind a run, or beside a varint, that answer depends on the locals the
+body takes those fields into, so it was no before the body and yes in it: the
+script called `situ_w64` and never defined it, and declared no `ProtoField`
+for the value its row then added. Either is a Lua error on the first packet
+of a message `validate` accepts. Found by a random-schema draw.
+
+The helper goes in where the finished script calls one of its names, and every
+`let` gets its field: one no row fills costs Wireshark nothing.
+`test_a_dissector_computes_every_named_value.py` reads a `u8` product behind a
+run, worked by hand. Over the 166 schemas of situ, fuzznet, openmlx4 and hull,
+three scripts change: edges and fuzznet's settings registry declare a field for
+a text-number value still marked not shown, and openmlx4's `mfa` loses the
+helper it carried and never called.
+
 ### 26.1426 A named value is held to its width where it is used
 
 26.1056 says two things of a `let`: a later expression naming it "reads as

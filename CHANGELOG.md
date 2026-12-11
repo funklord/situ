@@ -23,6 +23,12 @@ of every file: regenerate when you take one.
   in every language and both walkers. An arm that is a struct was right.
   (26.1425)
 
+### A message that stopped the program
+
+- The Wireshark dissector of a `let` over fields behind a run or beside a
+  varint failed with a Lua error on the first packet: it called arithmetic it
+  had not defined, and showed a value it had declared no field for. (26.1427)
+
 ### A builder writes a different message
 
 - `[size = N]` runs are filled with zeros to their N bytes; what followed them

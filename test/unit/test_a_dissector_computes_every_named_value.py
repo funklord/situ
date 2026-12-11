@@ -185,3 +185,49 @@ def test_wireshark_computes_the_wide_ones_too(tmp_path: Path) -> None:
 	assert "Lua: Error" not in shown.stderr, shown.stderr
 	assert shown.stdout.strip().split("\t") == list(WIDE_WANT.values()), \
 		shown.stdout
+
+
+BEHIND = """target buffer;
+endian big;
+
+struct behind {
+	u8 k;
+	u8 r[k];
+	u8 a;
+	u8 b;
+	let u8 n = a * b;
+	u8 p[n];
+	u8 tail;
+}
+"""
+
+#: k 1, r [9], a 3, b 90: n = 270 held to eight bits, 14 (by hand).
+BEHIND_PACKET = bytes([1, 9, 3, 90]) + bytes(range(14)) + b"\xee"
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_a_named_value_behind_a_run_brings_its_arithmetic(
+		tmp_path: Path) -> None:
+	"""A wrapping `let` over fields behind a run is spelled in `UInt64`,
+	and the script defines what it calls (26.1427).
+
+	Which scripts needed `situ_w64` was decided before the body was
+	written, by asking `_let_wide` -- and that answered None for a field
+	whose offset needs a walk the body had not yet set up. The script
+	then called a function it never defined: a Lua error on the first
+	packet, in a message that `validate` accepts. The helper goes in
+	where the finished script calls it now.
+	"""
+	schema = tmp_path / "behind.situ"
+	schema.write_text(BEHIND, encoding="ascii")
+	source, resolved, _ = analyse(schema)
+	text = generate(parse(source), resolved, "behind")
+	assert "situ_w64(" in text
+	assert "local function situ_w64" in text
+	lua = tmp_path / "behind.lua"
+	lua.write_text(text, encoding="ascii")
+	consumed, rows = read_back(lua, "behind", BEHIND_PACKET)
+	shown = {field.rpartition(".")[2]: value
+	         for field, _, _, value in rows if field.startswith("behind.")}
+	assert shown.get("n") == "14", rows
+	assert consumed == len(BEHIND_PACKET)

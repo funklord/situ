@@ -187,14 +187,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			       for name, lets in _LETS.items()
 			       if name in resolved.structs for let in lets):
 		lines.extend(U64_HELPER)
-	# And for a rule spelled in `UInt64` over a 64-bit let (26.1151),
-	# whatever spelling the let's own row takes.
-	if any((_let_value(resolved.structs[name], let) is None
-	        or _let_bits(let)[0] == 64)
-	       and _let_wide(resolved.structs[name], let) is not None
-	       for name, lets in _LETS.items()
-	       if name in resolved.structs for let in lets):
-		lines.extend(LET64_HELPER)
+	# And 64-bit arithmetic, where the finished script calls it: a size over a
+	# narrow let does too, and a list of who might went without (26.1427).
+	let64_at = len(lines)
 	# After the varints, which an extent reads: an answer cached before them
 	# would be one that could not read a varint.
 	_TERMS.clear()
@@ -262,6 +257,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		              "appears on a wire."])
 
 	lines.extend(_registration(resolved, roots))
+	if any(_LET64_CALL.search(line) for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = LET64_HELPER
 	text = "\n".join(lines).rstrip() + "\n"
 	text = re.sub(
 		r'Dissector\.get\("([^"]+)"\)',
@@ -526,6 +523,9 @@ SKIP_HELPER = [
 	"",
 ]
 
+
+#: A name LET64_HELPER defines, as the finished script would call it.
+_LET64_CALL = re.compile(r"\bsitu_(?:zero64|w64|div64|mod64|shl64|shr64|b64)\b")
 
 #: A named value's arithmetic in Wireshark's `UInt64`, which every
 #: Wireshark's Lua has and which computes modulo 2^64 as the backends do
@@ -4028,14 +4028,18 @@ def _let_wide(struct: ResolvedStruct, let: "ast.Let",
 
 
 def _let_fields(struct: ResolvedStruct) -> list[str]:
-	"""A `ProtoField` for each named value the body can show (26.1060)."""
+	"""A `ProtoField` for each named value (26.1060).
+
+	Every one, and not each the body can show: whether it can is answered
+	while the body is written, where a field behind a run has been taken
+	into a local, and asked here, before that, it said no for a value the
+	row then showed -- `tree:add` of a nil field, on the first packet
+	(26.1427). A field no row fills costs Wireshark nothing.
+	"""
 	proto = _lua(struct.name)
 	owner = re.sub(r"\W", "_", struct.name)
 	lines: list[str] = []
 	for let in _LETS.get(struct.name, []):
-		if _let_value(struct, let) is None \
-				and _let_wide(struct, let) is None:
-			continue
 		bits, signed = _let_bits(let)
 		kind = f"{'int' if signed else 'uint'}{bits}"
 		lines.append(f"{proto}.fields.{_lua(let.name)} = ProtoField.{kind}("
