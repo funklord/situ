@@ -10255,6 +10255,14 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1444 `[self_as]` is a byte everywhere
+
+26.1440 made the Python walker read a wide `[self_as]` by its low byte; the
+Rust backend declared it a `u8` constant of the whole value -- `pub const
+SELF_AS_IMAGE_CRC: u8 = 0xffff;` -- which does not compile, so openmlx4's
+`fs2` had no Rust. `traverse.self_as`, which every backend asks, returns the
+low byte now: what `situ_span_byte` and both walkers use.
+
 ### 26.1446 The differential prints a run's element as the value it is
 
 The drivers `situc`'s differential builds printed a run's first element as a

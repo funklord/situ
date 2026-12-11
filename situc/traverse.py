@@ -5696,9 +5696,14 @@ def self_as(attrs: tuple[ast.Attr, ...]) -> int | None:
 	backend, and the packer was about to be a fifth (26.579). Four copies
 	of a predicate agree until one of them learns something.
 	"""
+	# The byte each of those bytes reads as: every backend's `situ_span_byte`
+	# takes a `uint8_t` fill and the C walker its low byte, so openmlx4's
+	# `[self_as = 0xFFFF]` over two bytes is two 0xFF. Taken here, once:
+	# Rust declared it a `u8` constant of 0xffff, which does not compile,
+	# and the Python walker raised on it (26.1440, 26.1444).
 	for attr in attrs:
 		if attr.name == "self_as" and isinstance(attr.value, ast.IntLiteral):
-			return int(attr.value.value)
+			return int(attr.value.value) & 0xFF
 	return None
 
 

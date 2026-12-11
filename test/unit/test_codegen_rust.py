@@ -201,6 +201,12 @@ def test_a_covered_write_takes_the_dirty_word() -> None:
 	# `op` enum has one, and its Rust did not compile (26.1443).
 	"enum op : u8 { self = 1, other = 2 }\nstruct s { op o; }",
 	"struct self { u8 a; }\nstruct s { self x; }",
+	# A `[self_as]` wider than a byte, as openmlx4's `0xFFFF`: each hole byte
+	# is its low byte, and Rust declared it a `u8` constant of the whole
+	# value, which does not compile (26.1444).
+	"codec s8 { kernel = byte_sum(width = 8); }\nimpl s8 derived;\n"
+	"struct m { u8 a; checksum u8 c[1] covers(message) is s8"
+	" [self_as = 0x1FF]; }",
 	# A covered write emits two statements where there used to be one, and the
 	# first had no semicolon: it was a function's last expression until it
 	# stopped being the last thing in the function.
