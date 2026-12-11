@@ -7007,7 +7007,7 @@ class Emitter:
 					"",
 				])
 			body.append(f"\tuint32_t extent = {constant}u;")
-			body.extend(f"\textent = extent + ({term});" for term in terms)
+			body.extend(f"\textent = situ_add_sat_u32(extent, ({term}));" for term in terms)
 			# What stands in front of a tail that takes the rest: the view
 			# is the extent wherever it holds that much.
 			if rest:
@@ -7100,7 +7100,7 @@ class Emitter:
 				f"\t\treturn {constant}u;\t/* the lengths below are not"
 				" here to read */",
 				"\t}"])
-		lines.extend(f"\textent = extent + ({term});" for term in deep)
+		lines.extend(f"\textent = situ_add_sat_u32(extent, ({term}));" for term in deep)
 		lines.extend(ending)
 		if not re.search(r"\bview\b", "\n".join(lines[len(head) + 2:])):
 			lines.append("\t(void)view;")
@@ -7168,7 +7168,7 @@ class Emitter:
 			# the padding out of the sum `at` had just moved past.
 			if step.kind == "pad":
 				body.extend([f"\tterm = situ_pad_to_u32(at, {step.size}u);",
-				             "\textent = extent + term;",
+				             "\textent = situ_add_sat_u32(extent, term);",
 				             f"\tat = situ_align_up_u32(at, {step.size}u,"
 				             " view.limit);"])
 				continue
@@ -7182,9 +7182,9 @@ class Emitter:
 				length = length.replace(self._base_expression(struct, member),
 				                        "at")
 			if step.kind == "loose":
-				body.append(f"\textent = extent + ({length});")
+				body.append(f"\textent = situ_add_sat_u32(extent, ({length}));")
 				continue
-			body.extend([f"\tterm = {length};", "\textent = extent + term;",
+			body.extend([f"\tterm = {length};", "\textent = situ_add_sat_u32(extent, term);",
 			             "\tat = situ_advance_u32(at, term, view.limit);"])
 		# The prefix guard by what the lengths below it read, as the plain
 		# extent's (26.1220).

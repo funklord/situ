@@ -10255,6 +10255,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1445 An extent saturates in C and C++
+
+A computed length saturates at `UINT32_MAX` so that it reads as past any
+frame (`situ_nonneg_u32`), and C and C++ then added it to a struct's other
+terms in 32 bits: `6 + UINT32_MAX` is 5. A nested struct of six fixed bytes
+and `u8 d[size * 4]`, whose product passes 2^32, measured five bytes and
+fitted in C and C++, where Rust, Python and both walkers, summing wider,
+said it did not. openmlx4's `gph_chain` disagreed on random bytes for it.
+Every extent sum in both emitters goes through `situ_add_sat_u32` now, a
+runtime function added for it (and to `RUNTIME_SYMBOLS`). Found running the
+four backends over the consumers' schemas. The generated C and C++ of every
+schema with a variable-length struct changes in text.
+
 ### 26.1443 A Rust name that comes out `Self` is `Self0`
 
 fuzznet's `node/members_local.situ` has an enum member `self`, and the Rust

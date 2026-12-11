@@ -26,6 +26,8 @@ of every file: regenerate when you take one.
   calling `max`, was not spelled, so every block's body and trailer went
   undissected and its length rule was not checked. A field a `when` reads
   behind a variable member is read where it stands. (26.1435)
+- C and C++ measured a struct whose length passes 2^32 as a few bytes, and
+  called it present: the extent's sum wrapped. (26.1445)
 - The Wireshark dissector of a run whose count is past 2^61 showed what
   follows it at a negative offset: the length overflowed Lua's integers.
   (26.1442)

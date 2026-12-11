@@ -280,6 +280,20 @@ def _int64_literal(value: int | None) -> str:
 
 
 
+def _saturating_sum(terms: list[str]) -> str:
+	"""An extent's terms added without wrapping (26.1445).
+
+	A length saturates at `UINT32_MAX` so it reads as past any frame, and
+	`6 + nonneg(...)` then wrapped it to 5: a nested struct whose run is
+	`size * 4` with a huge `size` measured five bytes and fitted, where
+	Rust and Python, summing wider, said it did not. A lone term needs no
+	call."""
+	total = terms[0]
+	for term in terms[1:]:
+		total = f"situ_add_sat_u32({total}, {term})"
+	return total
+
+
 def _reads_bytes(term: str) -> bool:
 	"""Whether an extent term reads the message, rather than only the
 	caller's arguments and constants: what is left once the runtime's
@@ -4482,14 +4496,14 @@ class Emitter:
 				        "\t{",
 				        *floor,
 				        "\t\tconst std::uint32_t front ="
-				        f" {' + '.join(terms)};",
+				        f" {_saturating_sum(terms)};",
 				        "\t\treturn front < raw_.limit ? raw_.limit : front;",
 				        "\t}"]
 			return [*head,
 			        "\t[[nodiscard]] std::uint32_t extent() const noexcept",
 			        "\t{",
 			        *floor,
-			        f"\t\treturn {' + '.join(terms)};",
+			        f"\t\treturn {_saturating_sum(terms)};",
 			        "\t}"]
 
 		# A struct that names itself (0054). The body carries the depth so
@@ -4530,7 +4544,7 @@ class Emitter:
 		        "\t\t\treturn raw_.limit;\t/* `[depth]`/`[limit]`: the rest (26.1127) */",
 		        "\t\t}",
 		        *floor,
-		        f"\t\treturn {' + '.join(sums)};",
+		        f"\t\treturn {_saturating_sum(sums)};",
 		        "\t}",
 		        "",
 		        "\t[[nodiscard]] std::uint32_t extent() const noexcept",
@@ -4606,7 +4620,7 @@ class Emitter:
 			# the padding out of the sum `at` had just moved past.
 			if step.kind == "pad":
 				body.extend([f"\t\tterm = situ_pad_to_u32(at, {step.size}u);",
-				             "\t\textent = extent + term;",
+				             "\t\textent = situ_add_sat_u32(extent, term);",
 				             f"\t\tat = situ_align_up_u32(at, {step.size}u,"
 				             " raw_.limit);"])
 				continue
@@ -4622,10 +4636,10 @@ class Emitter:
 				length = length.replace(
 					self._offset_expression(struct, member) or "\0", "at")
 			if step.kind == "loose":
-				body.append(f"\t\textent = extent + ({length});")
+				body.append(f"\t\textent = situ_add_sat_u32(extent, ({length}));")
 				continue
 			body.extend([f"\t\tterm = {length};",
-			             "\t\textent = extent + term;",
+			             "\t\textent = situ_add_sat_u32(extent, term);",
 			             f"\t\tat = situ_align_up_u32(at, {step.size}u,"
 			             " raw_.limit);" if step.kind == "pad" else
 			             "\t\tat = situ_advance_u32(at, term, raw_.limit);"])
