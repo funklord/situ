@@ -696,6 +696,14 @@ def _instance_checks(suite: Suite, resolved: ResolvedSchema,
 		return
 	chosen, offsets, unpinned, total = (held.chosen, held.offsets,
 	                                    held.unpinned, held.total)
+	# As the other three ask of their classes: a number written in digits
+	# behind a member of no fixed size has no setter (26.1414).
+	unset = next((path for path in held.drivers if suite.declared
+	              and ident(prefix, struct.name, c_name(path), "set")
+	              not in suite.declared), None)
+	if unset is not None:
+		suite.skip(struct.name, f"`{unset}` sizes a member and has no setter")
+		return
 	setters = [f"\t{ident(prefix, struct.name, c_name(path), 'set')}"
 	           f"(&msg, view, {INSTANCE_COUNT});" for path in held.drivers]
 
@@ -1552,6 +1560,10 @@ def _nested_placement_check(suite: Suite, resolved: ResolvedSchema,
 		suite.skip(placement.path,
 		           "its type cannot be measured from its own bytes, so there "
 		           "is no sub-view accessor to check")
+		return
+
+	if nested is not None and instance.zeros_overrun(resolved, nested):
+		suite.skip(placement.path, "zero bytes hold no whole one to view")
 		return
 
 	local  = c_name(placement.path[len(struct.name) + 1:])

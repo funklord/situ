@@ -1619,6 +1619,8 @@ def _nested_start(basename: str, resolved: ResolvedSchema,
 			and not has_computable_extent(resolved.structs, nested):
 		reason = ("its type cannot be measured from its own bytes, so there"
 		          " is no sub-view accessor")
+	elif instance.zeros_overrun(resolved, nested):
+		reason = "zero bytes hold no whole one to view"
 	if reason is not None:
 		return [f"	# Not located: `{placement.path}`, because {reason}.",
 		        ""]

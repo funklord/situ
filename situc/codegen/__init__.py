@@ -858,6 +858,20 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if not any(delimiter and not any(delimiter)
 		           for delimiter in placement.delimiters):
 			return True
+	# And one inside an element of a run that holds an element whatever the
+	# bytes say: `line x[n + 1]` over zeros is a line with no end (26.1414).
+	for placement in traverse.own_members(struct):
+		element = resolved.structs.get(placement.type_name or "")
+		if element is None or placement.array_count in (None, 0) \
+				and (placement.size_ast is None
+				     or _at_zero(placement.size_ast, resolved, struct) == 0):
+			continue
+		if any(held.delimiters and not held.delimiter_or_end and not any(
+				delimiter and not any(delimiter)
+				for delimiter in held.delimiters)
+				for one in traverse.reached(resolved.structs, element)
+				for held in traverse.own_members(one)):
+			return True
 	for entry in struct.entries:
 		placement = entry.placement
 		if placement.offset_bits is not None or not placement.size_bits \
@@ -1026,6 +1040,8 @@ def digit_pattern(resolved: ResolvedSchema, struct: ResolvedStruct,
 	"""
 	if placement.radix is None or placement.offset_bits is None:
 		return None
+	if "[]" in placement.path:
+		return None		# its offset is in the element, and the run is empty
 	if placement.offset_bits % BITS_PER_BYTE or placement.size_bits % BITS_PER_BYTE:
 		return None
 	if placement.delimiters:

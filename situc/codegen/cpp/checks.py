@@ -1444,6 +1444,8 @@ def _nested_start(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if not nested.layout.is_fixed_size \
 			and not has_computable_extent(resolved.structs, nested):
 		return []
+	if instance.zeros_overrun(resolved, nested):
+		return []		# zero bytes hold no whole one to view
 
 	# Wide enough for a child an argument sizes, which the minimum has not got.
 	extent = buffer_size(struct.layout) or struct.layout.size_bytes

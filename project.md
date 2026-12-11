@@ -10254,6 +10254,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1414 What zeros measure
+
+`gen-checks` over the drawn schemas of 26.1413 failed, or did not compile, over
+correct code for half of them. One check lays out an instance of a struct with
+no worst case and asks each member where it starts, against sizes added up by
+`instance.plan`; a nested struct was added as its minimum, where a line whose
+newline zeros never spell runs to the end, and `T x[n + 1]` as one element.
+`zero_bytes` measures what zeros are, or says they do not say, and
+`zeros_overrun` whether anything stands behind a line that never ends, of which
+no reader gives a view. And C set a length written in digits through a setter
+nobody emits, where the other three had asked.
+
 ### 26.1413 Schemas drawn at random
 
 Every sweep so far put one construct inside one other. Structs three to five
