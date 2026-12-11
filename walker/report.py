@@ -2462,6 +2462,10 @@ def _arm_constraints(image: Image, view: View, chosen: int) -> int:
 		except Refused:
 			return ERR_CONSTRAINT
 		floor = -(against + 1) if placement.signed else 0
+		# Read unsigned for an unsigned member, as the member path does:
+		# an arm's `decimal u64` row is its two's complement (26.1439).
+		if not placement.signed:
+			against &= (1 << 64) - 1
 		if value > against or value < floor:
 			return ERR_CONSTRAINT
 
@@ -3075,6 +3079,8 @@ def _members(image: Image, view: View, struct_index: int,
 			# number of digits, and `4` is not a `hex u2` (26.1072).
 			for check, against in image.constraints.get(index, ()):
 				floor = -(against + 1) if placement.signed else 0
+				if not placement.signed:
+					against &= (1 << 64) - 1	# 26.1439
 				if check == DIGITS_VALID \
 						and not floor <= value <= against:
 					raise Refused("a number outside the member's range")

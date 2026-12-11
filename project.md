@@ -10255,6 +10255,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1439 A delimited `decimal u64` packs
+
+`situc pack` died on fuzznet's `node/permit.situ` -- `struct.error: 'q'
+format requires ...` -- so neither walker, nor situ-edit, nor anything built
+on the image could open it. `decimal u64 id until "="` has the `u64`'s
+2**64 - 1 for its ceiling, and of the four places the packer writes a digits
+row, only the member's held such a ceiling as its two's complement, as
+26.1083 says the walkers read it; the delimited member's packed the raw
+number, and the two arms' deferred the struct. `pack.digits_ceiling` is the
+one answer now, and the Python walker reads the ceiling unsigned on an
+arm and in the listing as it already did on a member (the C walker's
+`uint64_t` compare did all three). Found running the dissector comparison
+over the consumers' schemas, which no test of this tree packs. Of the 166
+images only `permit`'s changes: it exists.
+
 ### 26.1438 A conversation key under a struct that moves is declined
 
 The same shape in the conversation key: `_key_read` asked only whether the

@@ -53,6 +53,9 @@ of every file: regenerate when you take one.
 
 ### A message that stopped the program
 
+- `situc pack` failed on a schema with a delimited `decimal u64`, such as
+  fuzznet's `node/permit.situ`, so no walker or situ-edit could open it.
+  (26.1439)
 - The Wireshark dissector of a `let` over fields behind a run or beside a
   varint failed with a Lua error on the first packet: it called arithmetic it
   had not defined, and showed a value it had declared no field for. (26.1427)

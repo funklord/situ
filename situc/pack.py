@@ -136,6 +136,23 @@ PINNED_OCTETS	= 27
 Q_MIN, Q_MAX = -(1 << 63), (1 << 63) - 1
 
 
+def digits_ceiling(placement: "Placement") -> int | None:
+	"""A text number's `radix_max` as its row holds it, or None where no
+	row can. An unsigned ceiling past `q` -- `decimal u64`'s 2**64 - 1 --
+	is its two's complement, which both walkers read unsigned for an
+	unsigned member (26.1083). One answer for the four places a row is
+	packed: the member's, the delimited one's and two arms'. The
+	delimited one packed the raw number, and `situc pack` died on
+	fuzznet's `permit` (26.1439); the arms deferred the struct."""
+	ceiling = placement.radix_max
+	if ceiling is not None and not fits_q(ceiling) \
+			and not (placement.scalar is not None
+			         and placement.scalar.signed) \
+			and ceiling < 1 << 64:
+		ceiling -= 1 << 64
+	return ceiling if ceiling is not None and fits_q(ceiling) else None
+
+
 def fits_q(value: int) -> bool:
 	"""Whether a constraint value fits the image's signed 64-bit slot."""
 	return Q_MIN <= value <= Q_MAX
@@ -2535,13 +2552,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				# complement, and both walkers read the row unsigned for an
 				# unsigned member. It deferred every such struct, and a
 				# registry's plainest count is one (26.1083).
-				ceiling = placement.radix_max
-				if ceiling is not None and not fits_q(ceiling) \
-						and not (placement.scalar is not None
-						         and placement.scalar.signed) \
-						and ceiling < 1 << 64:
-					ceiling -= 1 << 64
-				if ceiling is None or not fits_q(ceiling):
+				ceiling = digits_ceiling(placement)
+				if ceiling is None:
 					whole = False
 					continue
 				constraints_blob += _struct.pack(
@@ -2949,8 +2961,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					# walkers derive the floor from this where the placement
 					# says signed, which is exact in two's complement and
 					# costs the row no second field.
+					ceiling = digits_ceiling(placement)
+					if ceiling is None:
+						whole = False
+						continue
 					constraints_blob += _struct.pack(
-						"<IqBxxx", at, placement.radix_max, 9)
+						"<IqBxxx", at, ceiling, 9)
 					# ...and then whatever the schema declared about the
 					# number. Every backend emits these after the parse now,
 					# and none of them did before: a delimited text number's
@@ -3124,12 +3140,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				if traverse.spelling_check(placement):
 					arm_checks.append((at, _struct.pack(
 						"<IqBxxx", at, _spelled(placement), 10)))
-				if placement.radix_max is None \
-						or not fits_q(placement.radix_max):
+				ceiling = digits_ceiling(placement)
+				if ceiling is None:
 					whole = False
 					continue
 				arm_checks.append((at, _struct.pack(
-					"<IqBxxx", at, placement.radix_max, 9)))
+					"<IqBxxx", at, ceiling, 9)))
 
 			if placement.delimiters and placement.scalar is not None \
 					and placement.type_name not in resolved.structs:
@@ -3268,12 +3284,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				# member path's measured reason: `decimal u16 code[3]`
 				# holds 0..999, and an image carrying 65535 made the
 				# walker accept a value C refuses.
-				if placement.radix_max is None \
-						or not fits_q(placement.radix_max):
+				ceiling = digits_ceiling(placement)
+				if ceiling is None:
 					whole = False
 					continue
 				arm_checks.append((at, _struct.pack(
-					"<IqBxxx", at, placement.radix_max, 9)))
+					"<IqBxxx", at, ceiling, 9)))
 
 			# A scalar arm's value comparisons, and its enum membership.
 			#
