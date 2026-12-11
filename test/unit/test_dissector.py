@@ -2422,3 +2422,26 @@ def test_a_switch_on_a_signed_wide_field_takes_its_negative_case(
 	                ("signed_wide.v.neg", 5, 1, "7"),
 	                ("signed_wide.tail", 6, 1, "238")]
 	assert consumed == len(SIGNED_WIDE_PACKET)
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_a_size_over_remaining_shows_the_trailer_after_it(
+		tmp_path: Path) -> None:
+	"""gzip's `u8 deflated[max(remaining, 8) - 8]` and the trailer behind it
+	(26.1434).
+
+	A size naming `remaining` was declined as a driver this dissector
+	"cannot locate", so the deflated stream ran raw to the frame's end and
+	`crc32` and `isize` were never shown. `remaining` is what the frame
+	holds from the member on. `gzip -n -9` of "hello, world\\n" by GNU gzip
+	1.13: ten header bytes, the stream, then 0x1AC712D3 and 12, read
+	little-endian."""
+	packet = bytes.fromhex("1f8b0800000000000203cb48cdc9c9d75128ce2c29e50200"
+	                       "d312c71a0c000000")
+	_, rows = dissect(tmp_path, ROOT / "example" / "gzip" / "gzip.situ",
+	                  "member", packet)
+	spans = {field: (offset, length, value)
+	         for field, offset, length, value in rows}
+	assert spans["member.deflated"][:2] == (10, len(packet) - 18), rows
+	assert spans["member.crc32"] == (len(packet) - 8, 4, str(0x1AC712D3))
+	assert spans["member.isize"] == (len(packet) - 4, 4, "12")

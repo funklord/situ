@@ -5498,8 +5498,12 @@ def _count_expression(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# length field precedes the member it sizes, so it is at a constant
 		# offset from the struct, and the struct a dissector dissects starts
 		# at the frame.
+		# `remaining` too: what the frame holds from here, `at` being where
+		# this member starts. gzip's `deflated` and zip's `body` are `max(
+		# remaining, N) - N` and were shown raw to the end, their trailers
+		# not at all, as a driver this dissector "cannot locate" (26.1434).
 		return _over_fields(struct, placement.size_expr, "0",
-		                    tree=placement.size_ast)
+		                    extra=RUN_EXTRA, tree=placement.size_ast)
 
 	driver = resolved.find(f"{struct.name}.{placement.sized_by}")
 	if driver is None:

@@ -10255,6 +10255,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1434 The dissector sizes a run by an expression over `remaining`
+
+gzip's `u8 deflated[max(remaining, 8) - 8]` and zip's `body` were declined as
+"sized by `max(remaining, 8) - 8`, which this dissector cannot locate":
+`remaining` is no field, and the run's size was read over fields alone. So
+the stream was shown raw to the frame's end and the trailer after it --
+gzip's `crc32` and `isize` -- not at all. `remaining` is now what the frame
+holds from the member's start, as a `while` condition already had it
+(`RUN_EXTRA`). Over the committed vectors the dissector agrees with the
+walker on 53 of gzip's members, where it compared 41, and on 30 of zip's,
+where 28. Of the 166 schemas of situ and its consumers, those two
+dissectors change. Found tallying what the corpus's dissectors decline.
+
 ### 26.1433 A named value divides and shifts signed where it may be negative
 
 26.1431's fault, in three more operators: a named value divided, took a

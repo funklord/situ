@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### A field reads as a different value
 
+- The Wireshark dissector sizes a run by an expression over `remaining`:
+  gzip's `deflated[max(remaining, 8) - 8]` ran to the frame's end and its
+  `crc32` and `isize` were not shown. (26.1434)
 - The Wireshark dissector reads a signed field of five to eight bytes, so a
   `switch` on an `i64` and what follows it are dissected rather than left
   out. (26.1429)
