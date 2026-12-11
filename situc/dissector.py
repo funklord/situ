@@ -5627,7 +5627,12 @@ def _count_expression(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# Counted from a struct the message places, and `_read` takes the number
 	# as a place in the frame: declined rather than read wrong (26.916).
 	if nest_of(struct, local_name(struct, driver.placement)) is not None:
-		return None
+		# ...unless the body recorded where that struct starts, which is
+		# where the driver is read from then (26.1436).
+		begins = _base_of(struct, driver.placement)
+		if begins is None or begins == "0":
+			return None
+		return _read(driver.placement, begins)
 	return _read(driver.placement, "0")
 
 

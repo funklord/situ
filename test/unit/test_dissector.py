@@ -2500,3 +2500,43 @@ def test_a_field_of_a_measured_struct_is_read_where_it_starts(
 	broken = packet[:196] + bytes([3, 0]) + packet[198:]
 	assert [abbrev for abbrev, _, _ in read_back_experts(
 		lua, "archive", broken)] == ["archive.entry_counts"]
+
+
+NESTED_BEHIND = """target buffer;
+endian big;
+struct hdr { u8 kind; u8 n; }
+struct nested_behind {
+	u8 k;
+	u8 r[k];
+	hdr h;
+	u8 d[h.n];
+	variant v switch (h.kind) {
+		case 1: u8 one;
+		default: u16 other;
+	}
+	u8 tail;
+}
+"""
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_a_run_and_a_switch_read_a_nested_field_behind_a_run(
+		tmp_path: Path) -> None:
+	"""`u8 d[h.n]` and `switch (h.kind)` with `h` after a run (26.1437).
+
+	26.916 declined a field of a struct the message places, since it was
+	read as a place in the frame; with the struct's start recorded (26.1436)
+	it is read from there. k 2, r `aabb`, h kind 1 and n 3: `d` is 5 to 7,
+	`one` at 8 and `tail` at 9, worked by hand; and the walker agrees over
+	the shared buffers."""
+	schema = tmp_path / "nested_behind.situ"
+	schema.write_text(NESTED_BEHIND, encoding="ascii")
+	_, rows = dissect(tmp_path, schema, "nested_behind",
+	                  bytes.fromhex("02aabb0103112233" "77" "ee"))
+	spans = {field: (offset, length) for field, offset, length, _ in rows}
+	assert spans["nested_behind.d"] == (5, 3), rows
+	assert spans["nested_behind.v.one"] == (8, 1), rows
+	assert spans["nested_behind.tail"] == (9, 1), rows
+	result = compare(schema)
+	assert not result.differ, result.differ
+	assert result.compared > 0

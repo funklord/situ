@@ -10255,6 +10255,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1437 A run and a switch read a nested field behind a run
+
+26.1436's start, asked by the two readers it did not reach: a run sized by
+a field of a struct that follows a run, `u8 d[h.n]`, was declined by 26.916
+-- correctly, while the field could only be read as a place in the frame --
+and a `switch (h.kind)` with it. Both read from the recorded start now, and
+over a schema of that shape every member agrees with the walker, where
+everything from `d` on was declined. No schema of the 166 has the shape;
+the test holds it by hand and against the walker.
+
 ### 26.1436 The dissector reads a measured struct's fields from where it starts
 
 A nested struct after a run has no constant offset, and its fields'

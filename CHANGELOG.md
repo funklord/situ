@@ -16,7 +16,9 @@ of every file: regenerate when you take one.
 
 - The Wireshark dissector reads a field of a struct that follows a run from
   where that struct starts: zip's central directory was placed by bytes 16 to
-  19 of the archive rather than the end record's `cd_offset`. (26.1436)
+  19 of the archive rather than the end record's `cd_offset`. A run sized
+  by such a field, and a `switch` on one, are dissected rather than left
+  out. (26.1436, 26.1437)
 - The Wireshark dissector reads pcapng's blocks: a size dividing a sum, or
   calling `max`, was not spelled, so every block's body and trailer went
   undissected and its length rule was not checked. A field a `when` reads
