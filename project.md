@@ -10255,6 +10255,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1443 A Rust name that comes out `Self` is `Self0`
+
+fuzznet's `node/members_local.situ` has an enum member `self`, and the Rust
+backend's PascalCase made it `Self = 150,` -- the keyword `r#` cannot rescue,
+so the module did not compile. `_ident` already gave a `self` field `self_`;
+a type name gets `Self0` rather than `Self_`, because a type takes suffixes
+and `Self_Mut` is refused under `-D warnings` as `Signed_Mut` was (26.1002).
+`test_it_compiles` holds an enum member and a struct of that name. Found by
+running the four backends over the consumers' schemas, which only C had
+built before.
+
 ### 26.1442 A run's count is clamped to the frame before it is multiplied
 
 fuzznet's `u32 leaf_len[count]`, its `count` a `u64`, with a count drawn as

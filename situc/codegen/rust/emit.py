@@ -555,7 +555,12 @@ def _pascal(name: str) -> str:
 	# compiler's to report, as 0013 says of collisions.
 	stem = c_name(name)
 	stem = stem.rstrip("_") or stem
-	return "".join(part.capitalize() or "_" for part in stem.split("_"))
+	pascal = "".join(part.capitalize() or "_" for part in stem.split("_"))
+	# `self` comes out `Self`, the one keyword the casing can produce and
+	# `r#` cannot rescue: fuzznet's `op` enum has a `self` member, and its
+	# Rust did not compile (26.1443). `Self0` rather than `Self_`: a type
+	# takes suffixes, and `Self_Mut` is refused as `Signed_Mut` was.
+	return "Self0" if pascal == "Self" else pascal
 
 
 def _byte_string(run: bytes) -> str:

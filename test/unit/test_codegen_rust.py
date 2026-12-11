@@ -197,6 +197,10 @@ def test_a_covered_write_takes_the_dirty_word() -> None:
 	"struct s { u8 name[8] [nul_terminated, encoding = utf8]; }",
 	"struct s { u8 v [must_eq = 1]; reserved u8 [must_be_zero]; }",
 	"struct s { u8 type; u8 match; u8 move; }",
+	# `self` in PascalCase is `Self`, which `r#` cannot rescue: fuzznet's
+	# `op` enum has one, and its Rust did not compile (26.1443).
+	"enum op : u8 { self = 1, other = 2 }\nstruct s { op o; }",
+	"struct self { u8 a; }\nstruct s { self x; }",
 	# A covered write emits two statements where there used to be one, and the
 	# first had no semicolon: it was a function's last expression until it
 	# stopped being the last thing in the function.

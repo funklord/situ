@@ -54,6 +54,11 @@ of every file: regenerate when you take one.
   in every language and both walkers. An arm that is a struct was right.
   (26.1425)
 
+### A schema that did not build
+
+- Rust: an enum member or struct named `self` became `Self`, which no Rust
+  identifier may be; it is `Self0`. (26.1443)
+
 ### A message that stopped the program
 
 - The Wireshark dissector of a schema with an `opaque` member failed with a
