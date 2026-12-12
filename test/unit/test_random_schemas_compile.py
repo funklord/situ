@@ -205,14 +205,16 @@ def test_what_was_found_compiles(what: str, tmp_path: Path) -> None:
 
 
 #: What generated code calls its own locals, a member may be called too: `e`
-#: is RSA's exponent, and its `e_offset` was taken for the fast check's. Not
-#: what a generated class has for itself, `at` or `extent`, which 0062 settled.
+#: is RSA's exponent, and its `e_offset` was taken for the fast check's.
+#: What a generated class has for itself -- `at`, `extent`, `validate` --
+#: which renames the member in the language that has it (26.1448, 26.1451).
 #: And the languages' own words: DNS and TLS have a `type`.
 LOCALS = ("e", "o", "marks", "view", "depth", "term", "arm", "ok",
           "offset", "parsed", "raw", "value", "n", "need", "which",
           "span", "narrow", "inner", "rest", "sel", "total", "self_", "count",
           "type", "match", "struct", "class", "int", "property", "into",
-          "classmethod", "bytes", "list", "self", "from", "async")
+          "classmethod", "bytes", "list", "self", "from", "async",
+          "at", "extent", "validate", "required", "size_bytes", "new")
 
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
