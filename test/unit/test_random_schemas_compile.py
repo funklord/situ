@@ -374,6 +374,15 @@ CHECKED = (
 	"struct t1 { u8 n; f32 a [endian = little]; f32 r[3]; f64 s[2]; }\n"
 	"struct t2 { authenticated w { f32 a; f64 b; } checksum u8 s[2] covers(w)"
 	" is ones; }\nstruct t3 { u8 n; f32 d[n]; f64 z; }\n",
+	# 26.1453: a zero discriminant picks a default arm bigger than the
+	# smallest, and a pad zeros measured as nothing; and zero meaning
+	# `error`, whose replacement arm no zero buffer holds.
+	'struct t1 { u8 a; pad_to(2); u8 b; u8 s[] until "\\0"; }\n'
+	"struct t2 { t1 f20; u8 k; variant v switch (k) { case 1: u8 x;"
+	" default: t1 c; } }\n",
+	'struct t2 { u8 c[] until "\\0"; u8 a[12]; }\n'
+	"struct t3 { u8 f; pad_to(4); u8 g; u8 k; variant v switch (k) {"
+	" case 1: t2 x; case 2: u16 y; default: error; } }\n",
 )
 
 

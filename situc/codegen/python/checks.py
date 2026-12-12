@@ -25,7 +25,8 @@ from typing import Literal
 
 from situc import __version__, ast
 from situc.capability import Axis
-from situc.codegen import (class_run, CHECK_KINDS, PROBE_BYTES, arguments,
+from situc.codegen import (checked_extent, class_run, CHECK_KINDS,
+                           PROBE_BYTES, arguments,
                            enum_round_trip_member,
                            buffer_size,
                            digit_pattern, passes_unknown, placed_bytes,
@@ -202,7 +203,7 @@ def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
 	`ihl >= 5` and puts the options' end before their start. A span that
 	collapsed or started past the first covered byte fails."""
 	from situc.traverse import obligations
-	extent = buffer_size(struct.layout) or struct.layout.size_bytes
+	extent = checked_extent(resolved, struct)
 	body   = _class_text(module, struct)
 	cls    = f"{basename}.{py_name(struct.name)}"
 	acquire = (f"{cls}.at(msg, 0" + ("" if struct.layout.is_fixed_size
@@ -271,7 +272,7 @@ def _covered_writes(basename: str, schema: ast.Schema,
 	found = instance.tag_writes(schema, resolved, struct)
 	body  = _class_text(module, struct)
 	cls   = f"{basename}.{py_name(struct.name)}"
-	size  = buffer_size(struct.layout) or struct.layout.size_bytes
+	size  = checked_extent(resolved, struct)
 	acquire = (f"{cls}.at(msg, 0" + ("" if struct.layout.is_fixed_size
 	                                 else f", {size}") + ")")
 	lines: list[str] = []
@@ -1020,7 +1021,7 @@ def _enum_checks(basename: str, schema: ast.Schema,
 	# 51 to 46 and the enum kind from 39 to 36. A wider buffer is an
 	# improvement where one can be had and the narrow one was never wrong,
 	# only sometimes too small -- so the fallback keeps what worked.
-	extent = buffer_size(struct.layout) or struct.layout.size_bytes
+	extent = checked_extent(resolved, struct)
 	lines: list[str] = []
 	for entry in struct.entries:
 		lines.extend(_one_enum(basename, schema, resolved, struct,
@@ -1144,7 +1145,7 @@ def _must_eq_checks(basename: str, resolved: ResolvedSchema,
 	# 51 to 46 and the enum kind from 39 to 36. A wider buffer is an
 	# improvement where one can be had and the narrow one was never wrong,
 	# only sometimes too small -- so the fallback keeps what worked.
-	extent = buffer_size(struct.layout) or struct.layout.size_bytes
+	extent = checked_extent(resolved, struct)
 	lines: list[str] = []
 	for entry in struct.entries:
 		lines.extend(_one_must_eq(basename, resolved, struct,
@@ -1386,7 +1387,7 @@ def _reserved_checks(basename: str, resolved: ResolvedSchema,
 	# 51 to 46 and the enum kind from 39 to 36. A wider buffer is an
 	# improvement where one can be had and the narrow one was never wrong,
 	# only sometimes too small -- so the fallback keeps what worked.
-	extent = buffer_size(struct.layout) or struct.layout.size_bytes
+	extent = checked_extent(resolved, struct)
 	lines: list[str] = []
 	for entry in struct.entries:
 		lines.extend(_one_reserved(basename, resolved, struct,
@@ -1632,7 +1633,7 @@ def _nested_start(basename: str, resolved: ResolvedSchema,
 	assert offset_bits is not None, "the None case is named above"
 
 	# Wide enough for a child an argument sizes, which the minimum has not got.
-	size   = buffer_size(struct.layout) or struct.layout.size_bytes
+	size   = checked_extent(resolved, struct)
 	offset = offset_bits // BITS_PER_BYTE
 	member = py_name(placement.name)
 	name   = py_composed(f"{struct.name}_{placement.name}")

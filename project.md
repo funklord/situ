@@ -10264,6 +10264,31 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1453 A check's baseline is sized for the arm zeros select
+
+Also from the drawer, with the sealed region and relation incidental: two
+`gen-checks` baselines that `validate` refused before anything was broken,
+so the check failed over correct code in all four languages. Where a
+struct has no maximum, the buffer was its minimum, which measures a
+variant's smallest arm -- and a zero discriminant selects `default`, here a
+`t1` of four bytes behind a minimum of six. It is now `checked_extent`: the
+maximum where there is one, else the larger of the minimum and what an
+all-zero message takes (`instance.zero_bytes`, which now steps a
+`pad_to` to its alignment from the struct's start rather than giving up).
+And where zero is `default: error` the fixture writes the first case
+(`traverse.selected_arm`, 26.1186), but `no_baseline_stands` measured the
+error arm it replaced, which holds nothing, so a fifteen-byte arm behind an
+eight-byte fixture went unmeasured; it measures the replacement now, and
+such a check is declined. The corpus's 8493 C and Python check names are
+the same before and after.
+
+Not changed, and the rest of the drawer's yield: a fixed run of elements
+that each take the rest of the frame, `t0 x[3]` with `t0 { u8 a; u8
+r[remaining]; }`, is a schema no message satisfies -- 26.1420's class,
+whose refusal waits on what 1.x promises -- and its generated checks fail
+because no baseline exists. And a C suite with a relation links the relate
+layer's `.c` beside the struct's.
+
 ### 26.1452 C reached a struct inside a sealed region around the gate
 
 Found by drawing a sealed region, and a relation, into the random schemas

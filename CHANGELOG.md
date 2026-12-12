@@ -132,6 +132,10 @@ of every file: regenerate when you take one.
 - The generated checks no longer break a reserved bit inside a sealed
   region and expect `validate` to refuse it, which it does not read; they
   failed over correct code in all four languages. (26.1452)
+- The generated checks of a struct with no maximum build their baseline
+  big enough for the arm a zero discriminant selects, and decline where
+  zero means `error` and the case written instead does not fit; their
+  baseline was refused before anything was broken. (26.1453)
 
 ## Since 1.0
 

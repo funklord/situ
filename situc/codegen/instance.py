@@ -174,6 +174,11 @@ def zero_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 				or any(bytes(one)[:1] != b"\0"
 				       for one in placement.delimiters):
 			return None
+		# A pad reaches the next multiple of its n from the struct's own
+		# start (0043), which is where `total` counts from (26.1453).
+		if placement.pad_to:
+			total += -total % placement.pad_to
+			continue
 		size = member_bytes(resolved, placement, drivers,
 		                    held | {struct.name}, struct)
 		if size is None:

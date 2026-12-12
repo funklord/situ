@@ -555,6 +555,28 @@ def buffer_size(layout: object) -> int | None:
 	return None
 
 
+def checked_extent(resolved: object, struct: object) -> int:
+	"""The buffer a check builds its baseline in: `buffer_size`, or where
+	there is no maximum the larger of the minimum and what an all-zero
+	message of the struct takes.
+
+	The minimum alone was too small wherever zeros select something bigger
+	than the smallest choice: `u8 k; variant v switch (k) { case 1: u8 x;
+	default: t1 c; }` measures its smallest arm, and the zero baseline's
+	discriminant picks `default`, so its `validate` refused the baseline
+	with "the arm it selects is outside the frame" and the check failed
+	before anything was broken, in C and Python (26.1453)."""
+	from situc.codegen.instance import zero_bytes
+
+	layout = getattr(struct, "layout")
+	size = buffer_size(layout)
+	if size is not None:
+		return size
+	minimum = int(getattr(layout, "size_bytes", 0))
+	zeros = zero_bytes(resolved, struct)  # type: ignore[arg-type]
+	return max(minimum, zeros or 0)
+
+
 def passes_unknown(schema: ast.Schema, name: str | None) -> bool:
 	"""Whether this enum admits values no member names (section 8.7).
 
@@ -868,6 +890,16 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 		arm  = next((held for case, held in arms if case.member in carried),
 		            None) or next((held for case, held in arms
 		                           if case.value is None), None)
+		# Where zero is `default: error`, the fixture writes the first
+		# case instead (`traverse.selected_arm`), so that is the arm to
+		# measure: a struct of fifteen bytes behind an eight-byte fixture
+		# went unmeasured because the default it replaced holds nothing
+		# (26.1453).
+		if arm is None and not any(case.value == 0 for case, _ in arms) \
+				and any(case.value is None and case.member is None
+				        for case, _ in arms):
+			arm = next((held for case, held in arms
+			            if case.value is not None), None)
 		if arm is not None and variant.offset_bits + arm.size_bits \
 				> extent * BITS_PER_BYTE:
 			return True

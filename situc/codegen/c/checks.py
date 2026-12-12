@@ -26,7 +26,8 @@ from __future__ import annotations
 
 import struct as _struct
 
-from situc.codegen import (class_run, INSTANCE_CEILING, PROBE_BYTES, argued_sides,
+from situc.codegen import (checked_extent, class_run, INSTANCE_CEILING,
+	PROBE_BYTES, argued_sides,
 	enum_round_trip_member,
 	arguments, buffer_size, digit_pattern, passes_unknown, placed_bytes,
 	no_baseline_stands, refuse_parameters, required_pattern, required_run,
@@ -599,7 +600,7 @@ def _struct_checks(suite: Suite, schema: ast.Schema, resolved: ResolvedSchema,
 		_prefix_checks(suite, resolved, struct, prefix)
 		if struct.layout.size_bytes:
 			_validate_checks(suite, schema, resolved, struct, prefix,
-			                 struct.layout.size_bytes)
+			                 checked_extent(resolved, struct))
 		return
 
 	_view_checks(suite, struct, prefix, extent)

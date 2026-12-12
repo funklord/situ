@@ -20,7 +20,8 @@ account; what is written here is only what C++ does differently.
 from __future__ import annotations
 
 from situc import __version__, ast, traverse
-from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
+from situc.codegen import (checked_extent, class_run, CHECK_KINDS,
+                           INSTANCE_CEILING,
                            enum_round_trip_member,
                            PROBE_BYTES, arguments, register_action,
                            buffer_size,
@@ -1456,7 +1457,7 @@ def _nested_start(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return []		# zero bytes hold no whole one to view
 
 	# Wide enough for a child an argument sizes, which the minimum has not got.
-	extent = buffer_size(struct.layout) or struct.layout.size_bytes
+	extent = checked_extent(resolved, struct)
 	offset = placement.offset_bits // BITS_PER_BYTE
 	label  = placement.path
 	name   = c_name(placement.path)
@@ -1531,7 +1532,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		# its minimum to none at all. A wider buffer is an improvement
 		# where one can be had and the narrow one was never wrong, only
 		# sometimes too small.
-		extent = buffer_size(struct.layout) or struct.layout.size_bytes
+		extent = checked_extent(resolved, struct)
 
 		take(_short_buffer(struct))
 		for entry in own_entries(struct):

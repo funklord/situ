@@ -23,7 +23,8 @@ import re
 
 from situc import __version__, ast, traverse
 from situc.capability import Axis
-from situc.codegen import (class_run, CHECK_KINDS, INSTANCE_CEILING,
+from situc.codegen import (checked_extent, class_run, CHECK_KINDS,
+                           INSTANCE_CEILING,
                            enum_round_trip_member,
                            PROBE_BYTES, buffer_size, register_action,
                            digit_pattern,
@@ -1347,7 +1348,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		# its minimum to none at all. A wider buffer is an improvement
 		# where one can be had and the narrow one was never wrong, only
 		# sometimes too small.
-		extent = buffer_size(struct.layout) or struct.layout.size_bytes
+		extent = checked_extent(resolved, struct)
 
 		bodies.extend(_short_buffer(basename, struct))
 		for entry in own_entries(struct):
