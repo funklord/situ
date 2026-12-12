@@ -18,8 +18,10 @@ run of bytes, which has no count accessor -- keeps its spelling.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,6 +29,7 @@ import pytest
 import fourway
 from situc.cli import main
 from situc.codegen.cpp import generate as generate_cpp
+from situc.codegen.python import generate as generate_py
 from situc.codegen.rust import generate as generate_rust
 from situc.layout import solve
 from situc.parser import parse_text
@@ -39,34 +42,46 @@ HEAD    = ("target buffer;\nendian big;\n"
 MMIO    = "target mmio;\nendian little;\nbit_order lsb_first;\n"
 
 #: One per shape the sweep found renaming something, and what each language
-#: renames: the member of the name, never the backend's method.
+#: renames -- C++, Rust, Python -- the member of the name, never the
+#: backend's method.
 CASES = {
 	"validate":        (HEAD + "struct s { u8 validate; u16 t; }",
-	                    {"validate"}, {"validate"}),
+	                    {"validate"}, {"validate"},
+	                    {"validate"}),
 	"required":        (HEAD + "struct s { u8 n; u8 d[n]; u8 required; }",
-	                    set(), {"required"}),
+	                    set(), {"required"},
+	                    {"required"}),
 	"size_bytes":      (HEAD + "struct s { u8 size_bytes; u16 t; }",
-	                    {"size_bytes"}, set()),
+	                    {"size_bytes"}, set(),
+	                    set()),
 	"no_check":        (HEAD + "struct s { u8 n; u8 d[n]; u8 no_check; }",
-	                    {"no_check"}, set()),
+	                    {"no_check"}, set(),
+	                    set()),
 	"driver":          (HEAD + "struct s { u8 x_count; inner x[x_count]; }",
-	                    {"x_count"}, {"x_count"}),
+	                    {"x_count"}, {"x_count"},
+	                    {"x_count"}),
 	"beside_a_run":    (HEAD + "struct s { u8 n; inner x[n]; u8 x_offset; }",
-	                    {"x_offset"}, {"x_offset"}),
+	                    {"x_offset"}, {"x_offset"},
+	                    {"x_offset"}),
 	"terminated":      (HEAD + 'struct s { u8 x[] until "\\n";'
 	                    " u8 x_terminated; }",
-	                    {"x_terminated"}, {"x_terminated"}),
+	                    {"x_terminated"}, {"x_terminated"},
+	                    {"x_terminated"}),
 	"check_prefix":    (HEAD + "struct s { inner x; u8 check_x; }",
-	                    {"check_x"}, set()),
+	                    {"check_x"}, set(),
+	                    set()),
 	"let":             (HEAD + "struct s { u8 n; inner x[n];"
 	                    " let u8 x_count = n; }",
-	                    {"x_count"}, {"x_count"}),
+	                    {"x_count"}, {"x_count"},
+	                    {"x_count"}),
 	"constructor":     (HEAD + "struct s { u8 new; u16 t; }",
-	                    set(), {"new"}),
+	                    set(), {"new"},
+	                    set()),
 	"register_field":  (MMIO + "register r @ 0x00 {\n\twidth = 32;\n"
 	                    "\taccess_width = 32;\n\tbit word [rw];\n"
 	                    "\tu31 rest [rw];\n}",
-	                    {"word"}, set()),
+	                    {"word"}, set(),
+	                    set()),
 }
 
 
@@ -77,11 +92,13 @@ def _resolved(text: str):  # type: ignore[no-untyped-def]
 
 @pytest.mark.parametrize("case", sorted(CASES))
 def test_the_colliding_member_is_the_one_renamed(case: str) -> None:
-	text, cpp, rust = CASES[case]
+	text, cpp, rust, python = CASES[case]
 	schema, resolved = _resolved(text)
 	generate_cpp(schema, resolved, "unit")
 	generate_rust(schema, resolved, "unit")
-	assert getattr(resolved, "_mangled") == {"cpp": cpp, "rust": rust}
+	generate_py(schema, resolved, "unit")
+	assert getattr(resolved, "_mangled") == {"cpp": cpp, "rust": rust,
+	                                         "python": python}
 
 
 def test_a_name_that_does_not_collide_keeps_its_spelling() -> None:
@@ -92,9 +109,12 @@ def test_a_name_that_does_not_collide_keeps_its_spelling() -> None:
 		HEAD + "struct s { u8 n; u8 x[n]; u8 x_count; }")
 	header = generate_cpp(schema, resolved, "unit").header
 	module = generate_rust(schema, resolved, "unit").module
-	assert getattr(resolved, "_mangled") == {"cpp": set(), "rust": set()}
+	python = generate_py(schema, resolved, "unit").module
+	assert getattr(resolved, "_mangled") == {"cpp": set(), "rust": set(),
+	                                         "python": set()}
 	assert "x_count()" in header and "x_count_" not in header
 	assert "fn x_count(" in module and "x_count_" not in module
+	assert "def x_count(" in python and "x_count_" not in python
 
 
 def test_the_backend_keeps_its_own_names() -> None:
@@ -106,6 +126,9 @@ def test_the_backend_keeps_its_own_names() -> None:
 	assert "std::uint32_t x_count() const" in header
 	assert "fn x_count_(&self) -> u8" in module
 	assert "fn x_count(&self) -> usize" in module
+	python = generate_py(schema, resolved, "unit").module
+	assert "def x_count_(self) -> int" in python
+	assert "def x_count(self) -> int" in python
 	schema, resolved = _resolved(CASES["required"][0])
 	assert "required_" not in generate_cpp(schema, resolved, "unit").header
 	assert "fn required_(&self)" in \
@@ -119,6 +142,18 @@ def _run(command: list[str], where: Path) -> str:
 	return done.stdout
 
 
+def _python(where: Path, *arguments: str) -> str:
+	"""Python run beside the generated modules, the runtime on its path."""
+	done = subprocess.run(
+		[sys.executable, *(["-c"] if arguments[0].startswith("import")
+		                   else []), *arguments],
+		cwd=where, capture_output=True, text=True, timeout=600,
+		env={**os.environ,
+		     "PYTHONPATH": f"{RUNTIME / 'python'}:{where}"})
+	assert done.returncode == 0, (done.stdout + done.stderr)[-3000:]
+	return done.stdout + done.stderr
+
+
 def _situc(where: Path, *arguments: str) -> None:
 	assert main([arguments[0], str(where / "unit.situ"), *arguments[1:],
 	             "--out", str(where)]) == 0
@@ -129,8 +164,11 @@ def _situc(where: Path, *arguments: str) -> None:
 def test_every_layer_compiles(case: str, tmp_path: Path) -> None:
 	(tmp_path / "unit.situ").write_text(CASES[case][0] + "\n",
 	                                    encoding="ascii")
-	for target in ("cpp", "rust"):
+	for target in ("cpp", "rust", "python"):
 		_situc(tmp_path, "build", "--target", target, "--layer", "edit")
+	_python(tmp_path, "import " + ", ".join(
+		one for one in ("unit", "unit_edit", "unit_build")
+		if (tmp_path / f"{one}.py").exists()))
 	(tmp_path / "all.cpp").write_text("".join(
 		f'#include "{one}"\n' for one in ("unit.hpp", "unit_edit.hpp",
 		                                  "unit_build.hpp")
@@ -154,9 +192,10 @@ def test_the_generated_checks_pass(case: str, tmp_path: Path) -> None:
 	member through it."""
 	(tmp_path / "unit.situ").write_text(CASES[case][0] + "\n",
 	                                    encoding="ascii")
-	for target in ("cpp", "rust"):
+	for target in ("cpp", "rust", "python"):
 		_situc(tmp_path, "build", "--target", target, "--layer", "frame")
 		_situc(tmp_path, "gen-checks", "--target", target)
+	assert "\nOK" in _python(tmp_path, "unit_checks.py")
 	_run([str(fourway.HOST_CC), "-std=c11", "-c", f"-I{RUNTIME / 'c'}",
 	      str(RUNTIME / "c" / "situ.c"), "-o", "situ.o"], tmp_path)
 	_run([str(fourway.HOST_CXX), "-std=c++17", "-Wall", "-Wextra",
@@ -181,18 +220,12 @@ MESSAGES = [bytes(range(size)) for size in range(0, 12)] \
 @pytest.mark.parametrize("case", ["driver", "validate", "beside_a_run",
                                   "size_bytes", "check_prefix"])
 def test_the_renamed_accessor_reads_what_c_reads(case: str,
-		tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-	"""C, which never renames, is the reference. Python refuses most of
-	these (0062's guard stays), so it is held out of the comparison rather
-	than the case."""
-	from situc.codegen.python.emit import Emitter
-	monkeypatch.setattr(Emitter, "_refuse_collisions",
-	                    lambda self, module: module)
+		tmp_path: Path) -> None:
+	"""C, which never renames, is the reference."""
 	(tmp_path / "unit.situ").write_text(CASES[case][0] + "\n",
 	                                    encoding="ascii")
 	command = fourway.build(tmp_path, tmp_path / "unit.situ")
-	command.pop("python")
-	assert sorted(command) == ["c", "cpp", "rust"]
+	assert sorted(command) == ["c", "cpp", "python", "rust"]
 	for message in MESSAGES:
 		answers = {name: fourway.answers(argv, message, tmp_path)
 		           for name, argv in command.items()}
@@ -224,7 +257,7 @@ def test_the_vector_suites_read_the_renamed_member(tmp_path: Path) -> None:
 		HEAD + "struct s { u8 x_count; inner x[x_count]; }\n"
 		"struct r { u8 validate; u8 required; u16 t; }\n", encoding="ascii")
 	(tmp_path / "unit.vectors").write_text(VECTORS, encoding="ascii")
-	for target in ("cpp", "rust"):
+	for target in ("cpp", "rust", "python"):
 		assert main(["gen-tests", str(tmp_path / "unit.situ"),
 		             str(tmp_path / "unit.vectors"), "--target", target,
 		             "--out", str(tmp_path)]) == 0
@@ -240,3 +273,4 @@ def test_the_vector_suites_read_the_renamed_member(tmp_path: Path) -> None:
 	_run([str(fourway.RUSTC), "--edition", "2021", "-D", "warnings", "--test",
 	      "unit_vectors.rs", "-o", "vectors_rust"], tmp_path)
 	assert "2 passed" in _run([str(tmp_path / "vectors_rust")], tmp_path)
+	assert "Ran 2 tests" in _python(tmp_path, "unit_vectors.py")

@@ -431,6 +431,17 @@ def py_name(path: str) -> str:
 	would rename a member for nothing.
 	"""
 	name = c_name(path)
+	if keyword.iskeyword(name):
+		return f"{name}_"
+	from situc.codegen import mangle
+	return f"{name}_" if mangle.mangled(name, "python") else name
+
+
+def py_composed(path: str) -> str:
+	"""`py_name` for a name this backend composed rather than a member's: a
+	test's `s_x` built from struct `s` and member `x`, which is not a member
+	and keeps its spelling when one of that name moves (`mangle`)."""
+	name = c_name(path)
 	return f"{name}_" if keyword.iskeyword(name) else name
 
 
@@ -449,11 +460,24 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 
 	# An accessor asks a repeated measure once (26.1211), after the one-pass
 	# checks, which read the methods as written.
+	#
+	# A member named like something the class binds for itself -- `at`,
+	# `validate`, a run's `x_count` -- takes a trailing `_`, as in C++ and
+	# Rust: found by reading the module back (`mangle`, 0062 amended). What
+	# no rename mends is still refused, by the same reading.
+	from situc.codegen import mangle
 	from situc.codegen.python.offset_once import rewrite
-	return Generated(module=rewrite(Emitter(schema, resolved, basename,
-	                                materialize, messages,
-	                                one_pass).module()),
-	                 basename=basename)
+
+	def emit() -> str:
+		return rewrite(Emitter(schema, resolved, basename, materialize,
+		                       messages, one_pass).module())
+
+	module = mangle.generated(schema, resolved, "python", emit,
+	                          lambda text: text)
+	if mangle.python_twice(module):
+		Emitter(schema, resolved, basename, materialize, messages,
+		        one_pass)._refuse_collisions(module)
+	return Generated(module=module, basename=basename)
 
 
 class Emitter:
@@ -578,8 +602,8 @@ class Emitter:
 		lines.extend(["]", ""])
 		lines.extend(body)
 
-		return self._unshadow_classes(self._refuse_collisions(
-			self._unshadow_runtime(self._unshadow("\n".join(lines) + "\n"))))
+		return self._unshadow_classes(
+			self._unshadow_runtime(self._unshadow("\n".join(lines) + "\n")))
 
 	def _unshadow_runtime(self, text: str) -> str:
 		"""Point what means the runtime past a struct of its name.
@@ -1045,7 +1069,8 @@ class Emitter:
 			and pyast.unparse(call.args[0]).endswith("._msg")
 
 	def _refuse_collisions(self, module: str) -> str:
-		"""Refuse a class that binds one name twice (0062).
+		"""Refuse a class that binds one name twice (0062), after the
+		rename (26.1451) has moved every member it can.
 
 		A class scope is one namespace, and this backend puts its own
 		names in it beside every member's: `at` acquires a view,
@@ -1165,9 +1190,10 @@ class Emitter:
 						   f"backend calls one of `{other}`'s accessors, "
 						   f"so renaming either member resolves it"]
 						  if other else []),
-						"C suffixes every accessor and keeps the "
-						"name; C++ and Rust give such a member's "
-						"accessor a trailing `_` (26.1448)",
+						"a member named like an accessor its class "
+						"has takes a trailing `_` (26.1451), but "
+						"not one that is also a type's or an enum "
+						"value's name, which would move with it",
 					])
 			break
 		raise AssertionError(

@@ -145,5 +145,9 @@ twice where that language refuses it is traced to the member responsible,
 and that member's accessors take the `_` (`situc/codegen/mangle.py`,
 26.1448). A schema that compiled has no such name and emits what it did.
 
-Python keeps its refusal: the holder's word was for C++ and Rust, and
-whether Python should follow is open in 0a.
+Python followed the same day, on the holder's word (26.1451): `at`,
+`validate` and a run's `x_count` take the `_` there too, found by the guard's
+own reading of the module. The guard stays behind the rename for what it
+cannot mend -- a member sharing its word with a type or an enum value,
+which `py_name` also spells, so moving one would move a class name or what
+a reader prints for an enum.

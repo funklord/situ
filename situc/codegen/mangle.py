@@ -28,8 +28,12 @@ static `required(data, len, need)` is an overload C++ accepts and a duplicate
 Rust does not, so such a member is `required()` in C++ and `required_()` in
 Rust -- as a keyword is `type_()` in C++ and `r#type()` in Rust.
 
-Not Python: it refuses such a member (0062's guard), and the holder's word
-was for C++ and Rust. Not C, whose accessors all carry a suffix.
+Python too, by the holder's word of the same day (26.1451): a class scope is
+one namespace, so `at`, `validate` and a run's `x_count` move to `at_`,
+`validate_` and `x_count_`, read back by 0062's own guard, which stays for
+what no rename mends -- a member sharing a word with a type or an enum
+value, which `py_name` spells as well. Not C, whose accessors all carry a
+suffix.
 """
 
 from __future__ import annotations
@@ -95,6 +99,9 @@ def mangled(name: str, target: str) -> bool:
 			if target == "cpp":
 				from situc.codegen.cpp import generate as generate_cpp
 				generate_cpp(schema, resolved, "probe")
+			elif target == "python":
+				from situc.codegen.python import generate as generate_py
+				generate_py(schema, resolved, "probe")
 			else:
 				from situc.codegen.rust import generate as generate_rust
 				generate_rust(schema, resolved, "probe")
@@ -150,15 +157,23 @@ def _generated(schema: ast.Schema, resolved: ResolvedSchema, target: str,
 		emit: Callable[[], Emitted],
 		text: Callable[[Emitted], str]) -> Emitted:
 	sets = _known(resolved)
-	if target in sets:
-		with _probe(target, sets[target]):
-			return emit()
-	names: frozenset[str] = frozenset()
-	if not _candidates(schema, resolved):
+	# A set already known is where the reading starts, not its answer: the
+	# flags change what a class binds -- `--materialize` gives a Rust or
+	# Python view `resolve_offsets` -- so one generation's set can be short
+	# for the next. It only grows, and a name spelled before it grew was
+	# spelled for output that did not bind the name.
+	names: frozenset[str] = sets.get(target, frozenset())
+	# C++'s alone is asked: Rust's and Python's classes bind names of their
+	# own C++'s affixes do not know -- a terminated run's `x_raw` and
+	# `x_len_from`, Python's `at` and `nesting_at` -- and reading their
+	# output back is a line scan for Rust and, for Python, one parse its
+	# generator made anyway for 0062.
+	if target == "cpp" and not _candidates(schema, resolved):
 		sets[target] = names
 		with _probe(target, names):
 			return emit()
-	scan = _cpp_twice if target == "cpp" else _rust_twice
+	scan = {"cpp": _cpp_twice, "rust": _rust_twice,
+	        "python": python_twice}[target]
 	for _ in range(_ROUNDS):
 		with _probe(target, names):
 			done = emit()
@@ -226,11 +241,13 @@ def _candidates(schema: ast.Schema, resolved: ResolvedSchema) -> bool:
 	every class has, or a sibling's name under an affix the C++ emitter
 	derives.
 
-	An over-approximation that decides whether the emission is read back at
-	all. Both paths ask it -- `generated` and the drivers' `mangled` -- so
-	they reach one answer; a collision outside it is left to the compiler,
-	as every one was before. The sweeps in `test_a_member_named_like_an_
-	accessor_compiles` hold it to what they find."""
+	An over-approximation that decides whether C++'s emission is read back
+	at all, which is the one reading that costs: its scan follows each
+	class's overloads. A collision outside it is left to the compiler, as
+	every one was before. The sweeps in `test_a_member_named_like_an_
+	accessor_compiles` hold it to what they find. Rust and Python are read
+	back always: built for C++'s names, this missed Rust's `x_raw` beside a
+	terminated run (26.1451)."""
 	from situc.codegen.cpp.names import STRUCTURAL
 
 	lets = _lets(schema)
@@ -253,6 +270,7 @@ def _responsible(schema: ast.Schema, resolved: ResolvedSchema,
 	explains is the backend binding its own name twice, a defect this cannot
 	mend, and it is left to the compiler as before."""
 	from situc.codegen.cpp.names import class_name
+	from situc.codegen.python.emit import py_composed
 	from situc.codegen.rust.emit import _pascal
 
 	found: set[str] = set()
@@ -261,6 +279,7 @@ def _responsible(schema: ast.Schema, resolved: ResolvedSchema,
 	lets = _lets(schema)
 	for struct in resolved.structs.values():
 		held = (_pascal(struct.name) if target == "rust"
+		        else py_composed(struct.name) if target == "python"
 		        else class_name(struct))
 		names = twice.get(held, set())
 		if target == "rust":
@@ -278,6 +297,44 @@ def _responsible(schema: ast.Schema, resolved: ResolvedSchema,
 			other = _affixed(bare, members)
 			if other is not None:
 				found.add(other)
+	if target == "python":
+		found -= _python_kept(schema)
+	return found
+
+
+def _python_kept(schema: ast.Schema) -> set[str]:
+	"""Names Python spells for something other than a member: a type, an
+	enum's value. `py_name` spells them too, and one renamed beside the
+	member it shares a word with would rename a class or change what a
+	reader prints for an enum, so a member of such a name is left to 0062's
+	refusal rather than moved."""
+	from situc.codegen.c.names import c_name
+
+	kept = {c_name(name) for name in (getattr(decl, "name", None)
+	                                  for decl in schema.decls)
+	        if isinstance(name, str)}
+	for decl in schema.enums():
+		kept.update(c_name(member.name) for member in decl.members)
+	return kept
+
+
+def python_twice(text: str) -> dict[str, set[str]]:
+	"""Each class's names bound more than once, as 0062's guard reads them:
+	a class scope is one namespace and the later binding wins silently."""
+	import ast as pyast
+
+	from situc.codegen.python.emit import Emitter
+
+	found: dict[str, set[str]] = {}
+	for node in pyast.parse(text).body:
+		if not isinstance(node, pyast.ClassDef):
+			continue
+		seen: set[str] = set()
+		for item in node.body:
+			for name in Emitter._bound_by(item):
+				if name in seen:
+					found.setdefault(node.name, set()).add(name)
+				seen.add(name)
 	return found
 
 

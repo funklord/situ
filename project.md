@@ -709,16 +709,15 @@ both walkers and the dissector. What a user cannot yet do is listed under
 - **What a setter of a `skip` member does with a skipped byte: settled and
   built** (holder, 2026-12-11; 26.1432). C and C++ write nothing, Python
   raises and Rust panics, every setter keeping its 1.0 signature.
-- **A member named like an accessor its class has: settled and built in C++
-  and Rust** (holder, 2026-12-12; 26.1448). `u8 x_count; T x[x_count]`, or a
-  member called `validate`, gives that member's accessors a trailing `_` in
-  the language that has the name, read from the emitted code, so a schema
-  that compiled keeps every spelling. Open: **Python still refuses such a
-  member** (0062's guard), so fuzznet's `persist_wire` and
-  `provision_record` build in three languages of four and stay out of the
-  differential. Recommended: the same rule in Python. And for 1.x: a method
-  a later release adds can now rename a member that took its name, where
-  before the schema stopped compiling -- (3) above should say which.
+- **A member named like an accessor its class has: settled and built in C++,
+  Rust and Python** (holder, 2026-12-12; 26.1448, 26.1451). `u8 x_count; T
+  x[x_count]`, or a member called `validate`, gives that member's accessors
+  a trailing `_` in the language that has the name, read from the emitted
+  code, so a schema that built keeps every spelling. Python still refuses a
+  member sharing its name with a type or an enum value, which no rename of
+  the member alone mends. Open for 1.x: a method a later release adds can
+  now rename a member that took its name, where before the schema stopped
+  building -- (3) above should say which.
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
   nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
@@ -10264,6 +10263,39 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1451 Python renames a member named like an accessor too
+
+The holder extended 26.1448 to Python (2026-12-12): same trailing `_`. The
+module is read back by 0062's guard's own test -- a class-scope name bound
+twice -- and the responsible member is found as for C++ and Rust, so `struct
+record { u8 at; ... }` has `record.at(msg, 0)` and `view.at_`, and
+fuzznet's `persist_wire` has `asked_count_`. `py_name` spells the rename;
+the five sites that composed a test's name and then escaped it compose
+through `py_composed`, which does not. The guard runs after the rename and
+refuses only what it cannot mend: a member named like a type or an enum
+value, since `py_name` spells those too and the rename would move a class
+or change what a reader prints. The refusal is no longer inside the
+emission, which the read-back repeats.
+
+Two faults of 26.1448's in Rust, found by sweeping Python's own affixes in
+all four languages. A known set was taken as the answer, so a later
+generation with other flags read nothing back: `resolve_offsets` under
+`--materialize`, after a plain generation had cached an empty set, met the
+member again. A known set is now where the reading starts. And Rust's
+emission was read back only when C++'s affixes found a candidate, so a
+member `x_raw` or `x_len_from` beside a terminated run `x` -- Rust's own
+derived names -- never was. Rust and Python are read back always (a line
+scan and one parse); only C++'s costlier reading keeps the filter.
+
+Swept: 661 names and shapes in Python, 30 renamed, each through `build
+--layer drive`, an import, its generated checks, `gen-fuzz` and `gen-tamper`;
+the 30 through the four-way differential, all agree, and 130 shapes of
+Rust's and Python's own affixes the same. The five consumer schemas Python
+refused -- fuzznet's `group_act_record`, `settings_local` and `time_local`
+(a member `at`), `persist_wire` and `provision_record` -- read alike in all
+four, so 93 of the 94 do; the last, openmlx4's `crspace`, has no struct a
+driver can acquire.
 
 ### 26.1450 Every generator spells a member as its accessor does
 

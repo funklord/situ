@@ -73,8 +73,14 @@ of every file: regenerate when you take one.
   member's accessors take a trailing `_` now, `x_count_()` and
   `set_x_count_()`, in the language that has the name; the class's own keep
   theirs, and a schema that compiled is generated as before. fuzznet's
-  `persist_wire` and `provision_record` and hull's `disc` build. Python still
-  refuses such a member. (26.1448)
+  `persist_wire` and `provision_record` and hull's `disc` build. (26.1448)
+- Python: such a member was refused, "are one name in `class s`"; it takes
+  the trailing `_` too, `view.x_count_` and `view.at_`, so those schemas
+  build in all four languages. Still refused where the member shares its
+  name with a type or an enum value. Rust: a member `x_raw` or `x_len_from`
+  beside a terminated run `x`, and a member `resolve_offsets` under
+  `--materialize`, still gave two methods of one name; they are renamed
+  too. (26.1451)
 - C++: the vector suite, and the conversation, driver, relation and
   reassembly layers, called a member named like a keyword (`type`) or
   renamed by 26.1448 under the wrong name; the vector suite read a member

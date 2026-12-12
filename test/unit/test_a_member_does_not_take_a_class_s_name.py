@@ -19,10 +19,13 @@ suffixes every accessor (`situ_record_at_get` beside `situ_record_view`)
 and is unaffected, while C++ and Rust refused `validate`, `size_bytes`
 and `required` loudly, at compile time, which is why this one was the
 fault worth a guard. Since 26.1448 they give such a member's accessor a
-trailing `_` instead; Python keeps the guard.
+trailing `_` instead, and since 26.1451 so does Python: `record.at_` is the
+member and `record.at` the factory (`situc/codegen/mangle.py`).
 
-The guard asks the finished module rather than a list of reserved names,
-so it cannot be short by one the next time a class learns a method.
+The guard stays behind the rename, for what no rename mends -- a member
+sharing its name with a type or an enum value, which `py_name` spells too
+-- and still asks the finished module rather than a list of reserved
+names, so it cannot be short by one the next time a class learns a method.
 """
 
 from __future__ import annotations
@@ -71,7 +74,56 @@ def _generate(name: str, backend: str = "python"):  # type: ignore[no-untyped-de
 	return make(schema, resolved, "record")
 
 
+def _bound(module: str, held: str = "record") -> list[str]:
+	classes = [node for node in pyast.parse(module).body
+	           if isinstance(node, pyast.ClassDef) and node.name == held]
+	assert len(classes) == 1, f"one class named `{held}`"
+	return [one for item in classes[0].body
+	        for one in Emitter._bound_by(item)]
+
+
+@pytest.fixture
+def unmangled(monkeypatch: pytest.MonkeyPatch) -> None:
+	"""Python as it was before 26.1451: nothing renamed, so the guard
+	meets every collision."""
+	from situc.codegen import mangle
+	monkeypatch.setattr(mangle, "_responsible",
+	                    lambda *args, **kwargs: set())
+
+
 @pytest.mark.parametrize("name", COLLIDING)
+def test_a_member_taking_a_class_s_own_name_takes_an_underscore(
+		name: str) -> None:
+	"""The member moves and the backend's method keeps the name every
+	caller writes, once each, and the accessor reads the member."""
+	import sys
+	sys.path.insert(0, str(Path(__file__).resolve().parents[2]
+	                       / "runtime" / "python"))
+	from situ_runtime import Message  # type: ignore[import-not-found]
+
+	module = _generate(name).module
+	bound  = _bound(module)
+	assert bound.count(name) == 1 and bound.count(f"{name}_") == 1, bound
+	space: dict[str, object] = {}
+	exec(compile(module, "record.py", "exec"), space)
+	record = space["record"]
+	view   = record.at(Message(bytes([7, 0, 9])), 0)  # type: ignore[attr-defined]
+	assert getattr(view, f"{name}_") == 7
+	assert view.tail == 9
+
+
+def test_what_no_rename_mends_is_still_refused() -> None:
+	"""A member named like a type is left to the guard: `py_name` spells
+	the class too, and renaming one would rename the other."""
+	text = PREAMBLE + ("struct validate { u8 a; }\n"
+	                   "struct record { u8 validate; u16 tail; }\n")
+	schema = parse_text(text, path="record.situ")
+	with pytest.raises(SituError, match="are one name in `class record`"):
+		generate_py(schema, resolve(schema, solve(schema)), "record")
+
+
+@pytest.mark.parametrize("name", COLLIDING)
+@pytest.mark.usefixtures("unmangled")
 def test_a_member_taking_a_class_s_own_name_is_refused(name: str) -> None:
 	"""Named, spanned, and with the thing to change."""
 	with pytest.raises(SituError, match="are one name in `class record`") as why:
@@ -89,6 +141,7 @@ def test_a_member_taking_a_class_s_own_name_is_refused(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", COLLIDING)
+@pytest.mark.usefixtures("unmangled")
 def test_the_collision_is_real_and_not_the_guard_s_idea(name: str) -> None:
 	"""The positive control, and it has to go through the guard's seam.
 
@@ -97,9 +150,8 @@ def test_the_collision_is_real_and_not_the_guard_s_idea(name: str) -> None:
 	well. So the guard is replaced by one that does nothing, the module is
 	generated, and the duplicate binding is read out of the text.
 
-	That is also what fails if the mangling answer is ever taken instead:
-	a backend that renamed the member would bind two names here, this
-	assertion would go red, and whoever changed it would have to say so.
+	Without the rename, which is what the fixture takes away: with it the
+	member is `at_` and nothing is bound twice.
 	"""
 	held = Emitter._refuse_collisions
 	try:
@@ -109,11 +161,7 @@ def test_the_collision_is_real_and_not_the_guard_s_idea(name: str) -> None:
 	finally:
 		Emitter._refuse_collisions = held  # type: ignore[method-assign]
 
-	classes = [node for node in pyast.parse(built.module).body
-	           if isinstance(node, pyast.ClassDef) and node.name == "record"]
-	assert len(classes) == 1, "one class named `record`"
-	bound = [one for item in classes[0].body
-	         for one in Emitter._bound_by(item)]
+	bound = _bound(built.module)
 	assert bound.count(name) == 2, f"{name} bound {bound.count(name)} times"
 
 
@@ -187,6 +235,7 @@ DRIVEN = (PREAMBLE + "struct logical_drive {\n"
 	      "\tu16 tail;\n}\n")
 
 
+@pytest.mark.usefixtures("unmangled")
 def test_the_diagnostic_names_the_other_member() -> None:
 	"""Not "this backend's own", which is the wrong reason for a right fix.
 
@@ -209,6 +258,7 @@ def test_the_diagnostic_names_the_other_member() -> None:
 	                [said.message, *said.notes]), said.message
 
 
+@pytest.mark.usefixtures("unmangled")
 def test_a_backend_owned_name_is_still_said_to_be_one() -> None:
 	"""The control, and the reason the clause is conditional.
 

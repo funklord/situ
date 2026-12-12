@@ -37,7 +37,7 @@ from situc.codegen.c.checks import (Subject, conversation_subjects,
                                     relation_subjects)
 from situc.codegen.c.frame import framed_structs
 from situc.codegen import instance, register_action
-from situc.codegen.python.emit import py_name
+from situc.codegen.python.emit import py_composed, py_name
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -381,7 +381,7 @@ def _decodes_bits(basename: str, struct: ResolvedStruct,
 		return []
 	value = _signed_value(raw, scalar.bits) if scalar.signed else raw
 	size  = struct.layout.size_bytes
-	name  = py_name(f"{struct.name}_{placement.name}")
+	name  = py_composed(f"{struct.name}_{placement.name}")
 	acquire = (f"{basename}.{py_name(struct.name)}.at(msg, 0"
 	           + ("" if struct.layout.is_fixed_size else f", {size}") + ")")
 	return [
@@ -1630,7 +1630,7 @@ def _nested_start(basename: str, resolved: ResolvedSchema,
 	size   = buffer_size(struct.layout) or struct.layout.size_bytes
 	offset = offset_bits // BITS_PER_BYTE
 	member = py_name(placement.name)
-	name   = py_name(f"{struct.name}_{placement.name}")
+	name   = py_composed(f"{struct.name}_{placement.name}")
 	return [
 		f'	def test_{name}_starts_where_the_map_says(self) -> None:',
 		f'		"""`{placement.path}` starts {offset} byte(s) into'
@@ -1759,7 +1759,7 @@ def _decodes(basename: str, enums: set[str], struct: ResolvedStruct,
 	expected = int.from_bytes(pattern, order,
 			signed=placement.scalar.signed)
 
-	name    = py_name(f"{struct.name}_{placement.name}")
+	name    = py_composed(f"{struct.name}_{placement.name}")
 	acquire = (f"{basename}.{py_name(struct.name)}.at(msg, 0"
 	           + ("" if struct.layout.is_fixed_size else f", {size}") + ")")
 	return [
@@ -1845,7 +1845,7 @@ def _round_trip(basename: str, resolved: ResolvedSchema, enums: set[str],
 	if last >= size:
 		return []
 
-	name    = py_name(f"{struct.name}_{placement.name}")
+	name    = py_composed(f"{struct.name}_{placement.name}")
 	acquire = (f"{basename}.{py_name(struct.name)}.at(msg, 0"
 	           + ("" if struct.layout.is_fixed_size else f", {size}") + ")")
 	return [
@@ -1938,7 +1938,7 @@ def _occupies(basename: str, struct: ResolvedStruct,
 	elif placement.array_count is not None:
 		read = f"bytes({read})"
 
-	name = py_name(f"{struct.name}_{placement.name}")
+	name = py_composed(f"{struct.name}_{placement.name}")
 	return [
 		f"	def test_{name}_occupies_its_claimed_bytes(self) -> None:",
 		f'		"""The map claims bytes {first}..{last} of'
