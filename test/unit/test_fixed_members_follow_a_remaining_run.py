@@ -158,3 +158,34 @@ def test_the_four_find_the_tail_from_the_end(tmp_path: Path) -> None:
 	assert "ciphertext len=5 first=5" in said
 	assert "tag len=2 first=10" in said
 	assert "sequence 3085" in said
+
+
+@pytest.mark.parametrize("apart", ["u8 g at 0;", "peek u8 k at end - 1;",
+                                   "u8 g at 0; u8 t;"])
+def test_what_takes_no_bytes_at_the_cursor_takes_none_off_the_run(
+		apart: str) -> None:
+	"""A member placed by `at` joins no offset chain (9.8) and a `peek` at
+	the end is not spent: they took their bytes off the run, whose last
+	byte was then nobody's, and `validate` took the frame (26.1456)."""
+	assert run_of(f"struct s {{ u8 a; u8 r[remaining]; {apart} }}",
+	              "r") == apart.count("u8 t;")
+
+
+APART = HEAD + ("struct s { u8 a; u8 r[remaining]; u8 g at 0;"
+                " peek u8 k at end - 1; u8 t; }\n")
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_the_four_leave_the_run_what_takes_no_bytes(tmp_path: Path) -> None:
+	source = tmp_path / "unit.situ"
+	source.write_text(APART, encoding="ascii")
+	command = fourway.build(tmp_path, source)
+	assert len(command) == 4
+	whole = bytes(range(1, 8))
+	for packet in (whole, *(whole[:length] for length in range(len(whole)))):
+		given = {name: fourway.answers(argv, packet, tmp_path)
+		         for name, argv in command.items()}
+		assert len(set(given.values())) == 1, (packet.hex(), given)
+	said = fourway.answers(command["c"], whole, tmp_path)
+	assert "r len=5 first=2" in said, said
+	assert "validate 0" in said, said

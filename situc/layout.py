@@ -4823,6 +4823,15 @@ def _leave_the_tail(layout: StructLayout, state: Walk,
 	after  = [held for held in layout.placements[at + 1:]
 	          if f"{parent}.".startswith(f"{held.path.rpartition('.')[0]}.")
 	          and not held.path.startswith((f"{run.path}.", f"{run.path}["))]
+	# A member placed by `at` joins no offset chain (9.8), and a `peek` at
+	# the end is not spent: neither stands behind the run, and counting
+	# them took their bytes off it, so the run's last byte was nobody's
+	# and `validate` took the frame (26.1456).
+	apart  = {held.path for held in after
+	          if held.located is not None or held.from_end is not None}
+	inside = tuple(f"{path}{mark}" for path in apart for mark in ".[")
+	after  = [held for held in after
+	          if held.path not in apart and not held.path.startswith(inside)]
 	if not after:
 		return
 	movable = [held for held in after if not held.is_fixed_size

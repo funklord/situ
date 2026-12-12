@@ -10264,6 +10264,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1456 A run leaves nothing to a member that takes no bytes behind it
+
+From 26.1455's probes: in place, `u8 a; u8 r[remaining]; u8 g at 0;` gave
+`r` the frame less one byte, in all six readers, and `validate` took a
+frame whose last byte no member held. `_leave_the_tail` counted every
+member after the run, and a member placed by `at` joins no offset chain
+(9.8) while a `peek` at the end is not spent: neither stands behind the
+run. Both are left out of the tail now, with what they hold. Generated
+code for every schema in the tree is the same before and after, none
+having the shape.
+
 ### 26.1455 A struct that takes the rest of the frame closes it
 
 The holder settled 26.1420's question on 2026-12-12: a schema no message

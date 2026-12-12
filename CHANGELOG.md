@@ -14,6 +14,11 @@ of every file: regenerate when you take one.
 
 ### A field reads as a different value
 
+- A `[remaining]` run followed by a member placed by `at`, or by a `peek`
+  at the frame's end, left that member's bytes off its end: `u8
+  r[remaining]; u8 g at 0;` read one byte short, and the last byte of the
+  frame belonged to no member. The run reaches the end now. (26.1456)
+
 - C and C++ counted an element cut short by the end of the frame where
   Rust and Python did not, when its nested struct's own size depended on
   bytes not there: hull's `manifest` over nine bytes held one `entry` in C.
