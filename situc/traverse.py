@@ -1752,6 +1752,40 @@ def _may_be_empty(structs: dict[str, "ResolvedStruct"], name: str,
 	return True
 
 
+#: The most bytes a short view is copied into for its extent (26.1449): a
+#: stack buffer, so bounded. Past it the extent answers its prefix, as before.
+PADDED_MOST = 256
+
+
+def padded_reach(struct: "ResolvedStruct", reach: int) -> int | None:
+	"""How many bytes a short view is copied into, zero past its frame, so
+	that C and C++ measure its extent as Rust and Python do -- or None,
+	where the copy could not stand in for the view (26.1449).
+
+	Every field of the struct's own at a static offset, peeks included: the
+	extent and the offsets it calls read those without a bounds check, which
+	the guard in front of it was there for (26.322). A field at a dynamic
+	offset is read through a bounds check against the view's limit, which
+	the copy keeps, and a nested struct guards its own. None where the
+	struct takes an argument, which a copy of the bytes does not carry, and
+	past `PADDED_MOST`."""
+	own = f"{struct.name}."
+	size = reach
+	for placement in struct.layout.placements:
+		if placement.parameter:
+			return None
+		if placement.offset_bits is None or placement.size_bits is None \
+				or not placement.path.startswith(own) \
+				or "." in placement.path[len(own):]:
+			continue
+		width = placement.size_bits
+		if placement.scalar is not None:
+			width = max(width, placement.scalar.bits,
+			            fixed_span_bits(placement))
+		size = max(size, -(-(placement.offset_bits + width) // 8))
+	return size if size <= PADDED_MOST else None
+
+
 def fixed_span_bits(placement: Placement) -> int:
 	"""How many bits this member adds to an offset chain.
 

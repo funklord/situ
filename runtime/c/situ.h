@@ -337,6 +337,29 @@ static inline situ_err_t situ_bounds_check(situ_view_t view, uint32_t off, uint3
 
 #endif /* SITU_CHECKED */
 
+/* A short view's bytes copied into `bytes`, zero past its limit, and the
+ * view moved onto them with its limit kept.
+ *
+ * An extent sums lengths read out of its struct's fixed fields, and a walk
+ * hands it whatever remains of the frame, which may hold fewer of them
+ * than those reads reach (26.322). Rust and Python read a byte past the
+ * frame as zero and go on measuring; over this copy every read the extent
+ * makes is in memory and reads the same zero, so C and C++ measure as they
+ * do rather than stopping at the prefix (26.1449). `size` covers every
+ * fixed field, and is at least `view.limit`. */
+static inline situ_view_t situ_view_padded(situ_view_t view, uint8_t *bytes,
+                                           uint32_t size)
+{
+	const uint8_t *from = situ_base(view);
+	uint32_t at;
+
+	for (at = 0u; at < size; at++) {
+		bytes[at] = at < view.limit ? from[at] : 0u;
+	}
+	view.base = bytes;
+	return view;
+}
+
 /* ------------------------------------------------------------------------
  * Host byte order
  *

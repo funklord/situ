@@ -5220,6 +5220,22 @@ class Emitter:
 			        arm.source or str(arm.value))
 		return f"{held} != {traverse.case_label(arm.value)}", arm.source or str(arm.value)
 
+	def _reads_nested(self, struct: ResolvedStruct, text: str) -> bool:
+		"""Whether an extent's lengths read a field inside an arm or a
+		nested struct, at an offset of that frame's rather than this
+		struct's -- which `traverse.padded_reach` does not size its copy
+		for, so such an extent keeps answering its prefix when short."""
+		own = f"{struct.name}."
+		for one in struct.layout.placements:
+			if one.scalar is None or not one.path.startswith(own) \
+					or "." not in one.path[len(own):]:
+				continue
+			getter = ident(self.prefix, struct.name,
+			               c_name(self._local(struct, one)), "get")
+			if re.search(rf"\b{getter}\(view\b", text):
+				return True
+		return False
+
 	def _prefix_reach(self, struct: ResolvedStruct, text: str,
 			constant: int) -> int:
 		"""How many bytes the guard on an extent's lengths has to see: the
@@ -6995,17 +7011,33 @@ class Emitter:
 			# where Rust and Python answered the length (26.1182).
 			body: list[str] = []
 			if constant and any(re.search(r"\bview\b", str(term)) for term in terms):
-				reach = self._prefix_reach(struct, "\n".join(map(str, terms)),
-				                           constant)
-				body.extend([
-					f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{",
-					(f"\t\treturn view.limit < {least}u ? {least}u"
-					 " : view.limit;" if rest else
-					 f"\t\treturn {constant}u;\t/* the lengths below are not"
-					 " here to read */"),
-					"\t}",
-					"",
-				])
+				said  = "\n".join(map(str, terms))
+				reach = self._prefix_reach(struct, said, constant)
+				# Short of those bytes, the extent is measured over a copy
+				# reading zero past the frame, as Rust's and Python's
+				# getters read: answering the prefix counted hull's cut
+				# `entry` where they did not (26.1449).
+				padded = (None if rest or self._reads_nested(struct, said)
+				          else traverse.padded_reach(struct, reach))
+				if padded is not None:
+					body.extend([
+						f"\tuint8_t padded[{padded}];",
+						"",
+						f"\tif (!situ_in_bounds(view, 0u, {padded}u)) {{",
+						f"\t\tview = situ_view_padded(view, padded, {padded}u);",
+						"\t}",
+						"",
+					])
+				else:
+					body.extend([
+						f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{",
+						(f"\t\treturn view.limit < {least}u ? {least}u"
+						 " : view.limit;" if rest else
+						 f"\t\treturn {constant}u;\t/* the lengths below are"
+						 " not here to read */"),
+						"\t}",
+						"",
+					])
 			body.append(f"\tuint32_t extent = {constant}u;")
 			body.extend(f"\textent = situ_add_sat_u32(extent, ({term}));" for term in terms)
 			# What stands in front of a tail that takes the rest: the view
@@ -7094,12 +7126,26 @@ class Emitter:
 		# the lengths are read out of the fixed prefix. `validate` reached
 		# past a one-byte message through `all_fits` here (26.901).
 		if constant and any(re.search(r"\bview\b", term) for term in deep):
-			reach = self._prefix_reach(struct, "\n".join(deep), constant)
-			lines.extend([
-				f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{",
-				f"\t\treturn {constant}u;\t/* the lengths below are not"
-				" here to read */",
-				"\t}"])
+			said   = "\n".join(deep)
+			reach  = self._prefix_reach(struct, said, constant)
+			# Over a copy reading zero past the frame, for the plain
+			# branch's reason: C++ guards only the prefix here and reads its
+			# peeks as zero, and C alone counted a cut node (26.1449).
+			padded = (None if self._reads_nested(struct, said)
+			          else traverse.padded_reach(struct, reach))
+			if padded is not None:
+				lines.extend([
+					f"\tuint8_t padded[{padded}];",
+					"",
+					f"\tif (!situ_in_bounds(view, 0u, {padded}u)) {{",
+					f"\t\tview = situ_view_padded(view, padded, {padded}u);",
+					"\t}"])
+			else:
+				lines.extend([
+					f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{",
+					f"\t\treturn {constant}u;\t/* the lengths below are not"
+					" here to read */",
+					"\t}"])
 		lines.extend(f"\textent = situ_add_sat_u32(extent, ({term}));" for term in deep)
 		lines.extend(ending)
 		if not re.search(r"\bview\b", "\n".join(lines[len(head) + 2:])):

@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### A field reads as a different value
 
+- C and C++ counted an element cut short by the end of the frame where
+  Rust and Python did not, when its nested struct's own size depended on
+  bytes not there: hull's `manifest` over nine bytes held one `entry` in C.
+  They measure it as Rust and Python do now. (26.1449)
 - The Wireshark dissector no longer tracks a conversation keyed on a field
   of a struct that follows a run: it read the key from the frame's first
   bytes and paired replies with the wrong requests. (26.1438)

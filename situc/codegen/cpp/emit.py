@@ -4507,6 +4507,26 @@ class Emitter:
 				        f" {_saturating_sum(terms)};",
 				        "\t\treturn front < raw_.limit ? raw_.limit : front;",
 				        "\t}"]
+			# Short of those bytes, measured over a copy reading zero past
+			# the frame, as Rust and Python read, and as C does (26.1449).
+			padded = (traverse.padded_reach(struct, max(reach, 1))
+			          if floor and terms[0].isdigit()
+			          and not self._reads_nested(struct, said) else None)
+			if padded is not None:
+				return [*head,
+				        "\t[[nodiscard]] std::uint32_t extent() const noexcept",
+				        "\t{",
+				        f"\t\tif (!situ_in_bounds(raw_, 0u, {padded}u)) {{",
+				        f"\t\t\tstd::uint8_t padded[{padded}];",
+				        f"\t\t\treturn {class_name(struct)}(situ_view_padded("
+				        f"raw_, padded, {padded}u)).extent_padded_();",
+				        "\t\t}",
+				        "\t\treturn extent_padded_();",
+				        "\t}",
+				        "\t[[nodiscard]] std::uint32_t extent_padded_() const noexcept",
+				        "\t{",
+				        f"\t\treturn {_saturating_sum(terms)};",
+				        "\t}"]
 			return [*head,
 			        "\t[[nodiscard]] std::uint32_t extent() const noexcept",
 			        "\t{",
@@ -4560,6 +4580,19 @@ class Emitter:
 		        "\t\treturn extent_at(0);",
 		        "\t}"]
 
+	def _reads_nested(self, struct: ResolvedStruct, said: str) -> bool:
+		"""Whether an extent's lengths read a field inside an arm or a
+		nested struct: C's `_reads_nested`, for its reason."""
+		own = f"{struct.name}."
+		for one in struct.layout.placements:
+			if one.scalar is None or not one.path.startswith(own) \
+					or "." not in one.path[len(own):]:
+				continue
+			if re.search(rf"(?:\bthis->|(?<![\w.>]))"
+			             rf"{bare_name(local_name(struct, one))}\(\)", said):
+				return True
+		return False
+
 	def _peek_guarded(self, struct: ResolvedStruct,
 			lines: list[str]) -> list[str]:
 		"""An extent's lines with each read of this struct's own peeks
@@ -4574,7 +4607,7 @@ class Emitter:
 			        and "." not in held.path[len(own):]):
 				continue
 			reach  = -(-(held.offset_bits + held.size_bits) // BITS_PER_BYTE)
-			getter = f"this->{c_name(held.name)}()"
+			getter = f"this->{bare_name(held.name)}()"
 			safe   = (f"(situ_in_bounds(raw_, 0u, {reach}u) ? {getter}"
 			          " : 0u)")
 			lines  = [line.replace(getter, safe) for line in lines]

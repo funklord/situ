@@ -10265,6 +10265,35 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1449 A cut element is measured in C and C++ as Rust and Python measure it
+
+26.1447's disagreement, reduced: `entry { preamble u8[8]; peek u32 first;
+variant dev switch (first) {...}; kind_entry kind; }` where `kind_entry`'s
+own variant has arms of two sizes. Over nine bytes C's and C++'s extent
+stopped at its guard -- the lengths below read fixed fields the view does
+not hold (26.322) -- and answered the prefix, 8, which fits; Rust and
+Python read a byte past the frame as zero and go on, `kind` adding its own
+8, and 16 does not. The preamble was never it, and either half alone
+agreed, which is why small schemas did not show it.
+
+Guarding each read instead, as the extent's own peeks are (`_peek_guarded`),
+would put a test in every offset a hot accessor
+computes. So the guard stays, and what it answers changes: short of the
+bytes, the view is copied into a buffer covering every fixed field of the
+struct, zero past the frame, its limit kept (`situ_view_padded`), and the
+extent is measured over that -- every unchecked read lands in the copy and
+reads Rust's zero, and every checked one is checked against the same limit.
+C reassigns its view and falls through; C++ measures a copy of itself
+through `extent_padded_()`. Not where the struct takes an argument, which
+the copy would not carry, nor where a length reads a field inside an arm or
+nested struct, at that frame's offset, nor past 256 bytes: those answer the
+prefix, as before. Below the prefix itself a nested member starts past the
+frame, C adds nothing for it and Python measures it; both exceed the bytes
+there, so every walk decides alike.
+
+hull's `manifest` reads alike in all four now
+(`test_a_cut_element_is_measured_as_rust_measures_it`, under ASan).
+
 ### 26.1448 A member named like an accessor of its class is renamed in C++ and Rust
 
 Decision 0062 kept C++'s and Rust's compile-time refusal of a member whose
@@ -10312,8 +10341,8 @@ over one byte counts the cut frame in all six readers (26.907), and the
 least size made C and C++ count none. So the size is not what separates the
 two: `entry` opens with a fixed preamble the bytes do not hold, and the
 readers that count none seem to refuse an element whose preamble is wrong
-while C and C++ measure it. Open: reproduced only over hull's schema, on
-`39380d39310d383935`; small schemas with a preamble did not show it.
+while C and C++ measure it. Closed by 26.1449, which found the preamble
+was not it.
 
 ### 26.1444 `[self_as]` is a byte everywhere
 
