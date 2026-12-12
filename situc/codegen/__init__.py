@@ -926,9 +926,12 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 				and (placement.size_ast is None
 				     or _at_zero(placement.size_ast, resolved, struct) == 0):
 			continue
+		# Or digits, which zeros are not (26.1420): `t0 x[m + 1]` with a
+		# `hex u8 n[2]` in `t0` (26.1458).
 		if any(held.delimiters and not held.delimiter_or_end and not any(
 				delimiter and not any(delimiter)
 				for delimiter in held.delimiters)
+				or held.radix is not None and not held.delimiters
 				for one in traverse.reached(resolved.structs, element)
 				for held in traverse.own_members(one)):
 			return True

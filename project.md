@@ -10294,7 +10294,9 @@ and C and Python run all of edges' checks as before.
 And a fixture whose zero discriminant selects an arm that takes the rest
 of the frame, with a member after the variant, is no message, though
 another arm's is: such a check is declined, as `no_baseline_stands`
-declines the others.
+declines the others. So is one whose run holds an element at zero, `t0
+x[m + 1]`, where `t0` has digits zeros do not spell: the rule asked such
+an element for delimiters only, and its own members for digits too.
 
 ### 26.1457 A bound no value meets is refused
 

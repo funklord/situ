@@ -400,6 +400,9 @@ CHECKED = (
 	"struct t0 { u8 a[3]; }\nstruct t2 { u8 b; t0 r[remaining]; }\n"
 	"struct t4 { u8 a; pad_to(4); u8 b; u8 k; variant v switch (k) {"
 	" case 2: u16 c; default: t2 d; } t0 f; }\n",
+	# And an element zeros hold whatever `m` is, with digits in it.
+	"struct t0 { hex u8 a[2]; u8 d[a]; }\n"
+	"struct t2 { u8 f; pad_to(4); u8 g; u8 m; t0 x[m + 1]; }\n",
 )
 
 
