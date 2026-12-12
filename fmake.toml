@@ -4,6 +4,14 @@
 # deliverable is a library rather than a program. fmake discovers programs
 # by finding main(); everything below is what that cannot see.
 
+# The window, gui/, is qmake's and `make gui`'s: it includes the
+# version_stamp.h gui.pro writes into qmake's build directory, so a bare
+# fmake found two files it could not compile and exited 1 after building
+# everything it should (from fmake, situ inbox 20261212T1428Z). hull keeps
+# its window out the same way.
+[project]
+exclude = ["gui"]
+
 # The C runtime, which is what `make` builds and what every generated codec
 # links against. runtime/c/situ.c has no main and nothing in this tree links
 # it, so without this stanza fmake correctly concludes nothing reaches it and
