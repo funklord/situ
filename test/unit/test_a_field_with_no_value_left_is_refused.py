@@ -70,3 +70,27 @@ def test_a_variant_no_value_selects_is_refused(body: str) -> None:
 ])
 def test_a_variant_with_a_reachable_arm_is_accepted(body: str) -> None:
 	solve(parse_text(HEAD + f"struct s {{ {body} }}\n"))
+
+
+CLOSED = "enum e : u8 { x = 1, y = 5, default = error }\n"
+
+
+@pytest.mark.parametrize("member", ["e a [must_eq = 2];", "e a [max = 0];",
+                                    "e a [min = 2, max = 4];"])
+def test_a_closed_enum_bound_no_member_meets_is_refused(member: str) -> None:
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(HEAD + CLOSED + f"struct s {{ {member} }}\n"))
+	shown = caught.value.diagnostic.render()
+	assert "no member of `e` meets `a`'s bounds" in shown, shown
+	assert "26.1457" in shown, shown
+
+
+@pytest.mark.parametrize("member", ["e a [max = 4];", "e a [min = 2];",
+                                    "e a [must_eq = 5];"])
+def test_a_closed_enum_bound_a_member_meets_is_accepted(member: str) -> None:
+	solve(parse_text(HEAD + CLOSED + f"struct s {{ {member} }}\n"))
+
+
+def test_an_open_enum_takes_any_value() -> None:
+	solve(parse_text(HEAD + "enum f : u8 { x = 1, default = pass }\n"
+	                 "struct s { f a [must_eq = 2]; }\n"))

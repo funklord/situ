@@ -129,8 +129,9 @@ of every file: regenerate when you take one.
   still leaves `x` its byte. (26.1455)
 - A field whose own bounds leave it no value -- `u8 a [must_eq = 300]`,
   `[min = 5, max = 3]` -- is refused, and so is a variant whose
-  discriminant can hold none of its cases where the default is `error`:
-  `validate` refused every message of either. (26.1457)
+  discriminant can hold none of its cases where the default is `error`,
+  or a closed enum's field whose bounds admit none of its members:
+  `validate` refused every message of each. (26.1457)
 
 ### Accessors that came or went
 

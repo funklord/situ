@@ -10309,6 +10309,12 @@ whose discriminant can hold none of its cases where the default is
 `error`: `u8 k [max = 3]; variant v switch (k) { case 7: ... default:
 error; }`. No schema in the tree or its consumers changes verdict.
 
+And a closed enum's field whose bounds admit none of its members, `e a
+[must_eq = 2]` where `e` names 1 and 5 and is `default = error`, which
+`validate` refuses on either count. An open enum takes any value. Not
+read: a bound naming another field, `[must_eq = a + 300]`, whose range is
+an expression's.
+
 ### 26.1456 A run leaves nothing to a member that takes no bytes behind it
 
 From 26.1455's probes: in place, `u8 a; u8 r[remaining]; u8 g at 0;` gave

@@ -3306,7 +3306,7 @@ class Solver:
 		if scalar.kind is not ScalarKind.FLOAT and not member.scaled:
 			self.refuse_no_value(member,
 			                     scalar_interval(scalar.bits, scalar.signed),
-			                     f"`{scalar.name}`")
+			                     f"`{scalar.name}`", self.closed_values(member))
 		state.fields[name] = self.constrain(
 			scalar_interval(scalar.bits, scalar.signed), member.attrs)
 		self.record_relations(member, state, name)
@@ -3488,7 +3488,7 @@ class Solver:
 			interval_of(attr.value, env)
 
 	def refuse_no_value(self, member: ast.Field, held: Interval,
-			what: str) -> None:
+			what: str, allowed: list[int] | None = None) -> None:
 		"""A field whose own bounds leave it no value makes every message wrong.
 
 		`u8 a [must_eq = 300]` and `u8 a [min = 5, max = 3]` were accepted,
@@ -3517,6 +3517,7 @@ class Solver:
 		if "must_eq" in bounds:
 			value, attr = bounds["must_eq"]
 			if lo <= value and (hi is None or value <= hi):
+				self.refuse_no_member(member, allowed, value, value, attr)
 				return
 			typed    = held.lo <= value and (held.hi is None
 			                                 or value <= held.hi)
@@ -3533,6 +3534,34 @@ class Solver:
 				f"{hi}", attr.span, label = "no value meets this",
 				notes = [f"{what} holds {held.lo} to {held.hi}",
 				         *_no_value_notes(member.name)])
+		said = bounds.get("min") or bounds.get("max")
+		if said is not None:
+			self.refuse_no_member(member, allowed, lo, hi, said[1])
+
+	def closed_values(self, member: ast.Field) -> list[int] | None:
+		"""The values a field of a closed enum may hold, or None."""
+		enum = self.enums.get(member.type_ref.name)
+		if enum is None or enum.width is not None \
+				or enum.effective_default is not ast.EnumDefault.ERROR:
+			return None
+		try:
+			return [int(evaluate(one.value, self.result.env))
+			        for one in enum.members]
+		except SituError:
+			return None
+
+	def refuse_no_member(self, member: ast.Field, allowed: list[int] | None,
+			lo: int, hi: int | None, attr: ast.Attr) -> None:
+		"""A closed enum's field whose bounds admit none of its members:
+		`e a [must_eq = 2]` where `e` names only 1 and refuses the rest."""
+		if allowed is None or any(lo <= value and (hi is None or value <= hi)
+		                          for value in allowed):
+			return
+		raise error(
+			f"no member of `{member.type_ref.name}` meets `{member.name}`'s "
+			"bounds", attr.span, label = "no member meets this",
+			notes = [f"`{member.type_ref.name}` refuses every other value "
+			         "(`default = error`)", *_no_value_notes(member.name)])
 
 	def constrain(self, base: Interval, attrs: tuple[ast.Attr, ...]) -> Interval:
 		"""Narrow a field's range by the constraints it declares.

@@ -1985,14 +1985,15 @@ file and nothing beyond the Python standard library; from a clone of it:
 
     python3 ../fmake/fmake    # libsitu.a and situ-walk-c
 
-**Check which `fmake` you have**, because both copies call themselves
-`1.0` and only the content hash tells them apart:
+**Check which `fmake` you have**: the version says which build, and the
+`content hash` line under it whether two copies are the same source --
+from 1.01-004 on, an installed copy and its own clone print the same one:
 
     fmake --version                      # the installed one
     python3 ../fmake/fmake --version     # a clone's
 
-The installed one has been behind what this tree needs; whether it still
-is, the two hashes answer and nothing else does.
+The installed one has been behind what this tree needs; 1.01-004 builds
+it.
 
 `fmake.toml` says only what finding `main()` cannot: that runtime/c is a
 static archive and is the deliverable, since nothing in the tree links it,
