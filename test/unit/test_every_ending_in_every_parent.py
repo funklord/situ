@@ -30,6 +30,7 @@ import pytest							# noqa: E402
 
 import fourway							# noqa: E402
 from situc import pack as packer				# noqa: E402
+from situc.diagnostics import SituError			# noqa: E402
 from situc.layout import solve					# noqa: E402
 from situc.parser import parse_text				# noqa: E402
 from situc.resolve import resolve				# noqa: E402
@@ -73,14 +74,39 @@ PARENTS = {
 }
 
 
+#: An ending whose struct takes the rest of the frame, with bytes declared
+#: after it or a second of it declared: every reader refused every message,
+#: and the schema is refused now (26.1455).
+NO_MESSAGE = {(parent, ending) for parent in ("two", "literal")
+              for ending in ("rest", "late", "records", "scanned", "numbers")}
+
+
+def _shape(parent: str, ending: str) -> str:
+	shape = PARENTS[parent].replace("X ", ending + " ")
+	return f"struct {parent}_{ending} {shape}\n"
+
+
 def _schema() -> str:
 	made = HEAD
 	for ending, body in ENDINGS.items():
 		made += f"struct {ending} {body}\n"
-		made += "".join(
-			f"struct {parent}_{ending} {shape.replace('X ', ending + ' ')}\n"
-			for parent, shape in PARENTS.items())
+		made += "".join(_shape(parent, ending) for parent in PARENTS
+		                if (parent, ending) not in NO_MESSAGE)
 	return made
+
+
+@pytest.mark.parametrize("parent", sorted(PARENTS))
+@pytest.mark.parametrize("ending", sorted(ENDINGS))
+def test_what_no_message_satisfies_is_refused(parent: str,
+		ending: str) -> None:
+	text = HEAD + f"struct {ending} {ENDINGS[ending]}\n" \
+		+ _shape(parent, ending)
+	if (parent, ending) not in NO_MESSAGE:
+		solve(parse_text(text))
+		return
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(text))
+	assert "26.1455" in caught.value.diagnostic.render()
 
 
 def _messages(per_length: int = 4) -> list[bytes]:
@@ -143,7 +169,6 @@ def test_six_readers_say_the_same_of_every_one(tmp_path: Path) -> None:
 	("first_records", "010101" "020a",   False),
 	# Two elements declared, the first taking the rest.
 	("run_rest",      "02" "0101010a",   False),
-	("literal_rest",  "02" "0101010a",   False),
 	("to_end_rest",   "02" "0101010a",   True),
 	("to_end_rest",   "02" "0101",       False),
 ))

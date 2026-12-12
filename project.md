@@ -10301,6 +10301,15 @@ consumers changes verdict. 26.1413's drawn fixture held `t0 p[3]; u8 x`,
 which no message satisfied, for the code behind it; it is `t0 p[n]` now,
 which keeps that code reached.
 
+Not handed up through a region: a struct that closes the frame inside
+one reaches the region's end, and what follows it there may be empty --
+`t i; u8 d[n];` behind a gate is a message wherever `n` is zero. The first
+version handed the closed frame up, and the parent's tail rule refused 23
+of 100 drawn schemas with the in-place message; the drawer's sealed
+region is where it showed. 26.1374's endings test held `X held; u8 last;`
+and `X held[2]` for the five endings that take the rest; those ten pairs
+are refused now, and the test says so of each.
+
 ### 26.1454 What follows a struct in a sealed region is placed alike
 
 26.1452's open shape: `sealed(...) { t2 i; u8 d[m]; }` with `t2 { u8 n;

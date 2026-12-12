@@ -1652,9 +1652,14 @@ class Solver:
 		# rest of the region and what follows is not behind it (13.6). A codec
 		# that changes the length has the run in decoded bytes and the frame
 		# in wire bytes, so nothing can be taken off it (26.894).
+		# A struct that closes the frame inside the region is not handed up:
+		# the region's own end, and not the frame's, is what such a struct
+		# reaches, and what follows it in the region may be empty -- `t i;
+		# u8 d[n];` behind a gate is a message wherever `n` is zero
+		# (26.1455).
 		if (getattr(region, "until", None) is None
 				and codec.expansion is ast.Expansion.PRESERVING
-				and state.closed_span is None):
+				and state.closed_span is None and inner.closed_by is None):
 			state.closed_span = inner.closed_span
 			state.closed_path = inner.closed_path
 
