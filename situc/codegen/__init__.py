@@ -573,7 +573,8 @@ def checked_extent(resolved: object, struct: object) -> int:
 	if size is not None:
 		return size
 	minimum = int(getattr(layout, "size_bytes", 0))
-	zeros = zero_bytes(resolved, struct)  # type: ignore[arg-type]
+	zeros = zero_bytes(resolved, struct,  # type: ignore[arg-type]
+	                   outermost=True)
 	return max(minimum, zeros or 0)
 
 
@@ -883,8 +884,9 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# An arm the fixture has no room for: `kind.a`, the smallest value the
 	# discriminant admits, chose a struct of seven bytes where the shortest
 	# arm is a `u16` (26.1420).
-	for variant in traverse.own_members(struct):
-		if variant.kind != "variant" or variant.offset_bits is None:
+	members = list(traverse.own_members(struct))
+	for variant in members:
+		if variant.kind != "variant":
 			continue
 		arms = traverse.arm_members(struct, variant)
 		arm  = next((held for case, held in arms if case.member in carried),
@@ -900,8 +902,21 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 				        for case, _ in arms):
 			arm = next((held for case, held in arms
 			            if case.value is not None), None)
-		if arm is not None and variant.offset_bits + arm.size_bits \
+		if arm is not None and variant.offset_bits is not None \
+				and variant.offset_bits + arm.size_bits \
 				> extent * BITS_PER_BYTE:
+			return True
+		# An arm whose struct ends in a `[remaining]` run takes the rest of
+		# the frame, so a member with bytes after the variant has none:
+		# zeros choosing `default: t2 c` before `t0 f;` is no message,
+		# though another arm's is (26.1455, 26.1458).
+		closing = resolved.structs.get(arm.type_name or "") \
+			if arm is not None else None
+		if closing is not None \
+				and closing.layout.closes_the_frame is not None \
+				and any(after.size_bits and after.located is None
+				        and not after.peek and after.from_end is None
+				        for after in members[members.index(variant) + 1:]):
 			return True
 	# And one inside an element of a run that holds an element whatever the
 	# bytes say: `line x[n + 1]` over zeros is a line with no end (26.1414).

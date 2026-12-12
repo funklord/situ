@@ -128,7 +128,7 @@ def _at_zero_count(struct: ResolvedStruct, placement: Placement) -> int:
 
 def _variant_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 		variant: Placement, chosen: dict[str, int],
-		held: frozenset[str]) -> int | None:
+		held: frozenset[str], first_case: bool = False) -> int | None:
 	"""The arm the instance's discriminant selects: a driver's value, or zero.
 	None of them is no bytes, as every reader measures it."""
 	if variant.size_expr is not None or variant.sized_by is not None:
@@ -141,6 +141,14 @@ def _variant_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 	arms  = arm_members(struct, variant)
 	taken = next((one for one in arms if one[0].value == value), None) \
 		or next((one for one in arms if one[0].value is None), None)
+	# Where zero is `default: error` a check's fixture writes the first
+	# case (`selected_arm`, 26.1186), so that is what its buffer holds:
+	# measured as the error arm, it was a five-byte arm short (26.1458).
+	# Only there: an instance's nested struct is zeros, and holds no arm.
+	if first_case and taken is not None and taken[1] is None \
+			and not taken[0].opaque and taken[0].value is None and value == 0:
+		taken = next((one for one in arms if one[0].value is not None),
+		             taken)
 	if taken is None:
 		return 0
 	arm, member = taken
@@ -150,7 +158,8 @@ def _variant_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 
 def zero_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
-		held: frozenset[str] = frozenset()) -> int | None:
+		held: frozenset[str] = frozenset(), outermost: bool = False
+		) -> int | None:
 	"""How many bytes one `struct` takes where every byte is zero, which is
 	what stands in the instance for a nested one; None where zeros do not say.
 
@@ -158,17 +167,45 @@ def zero_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 	running to the end of the buffer, a `[remaining]` tail takes the rest, and
 	`T x[n + 1]` holds one at `n` of zero: what followed such a member was
 	asserted where no reader puts it (26.1414).
+
+	`outermost` measures the message itself, whose frame is the buffer: a
+	`[remaining]` run of its own is empty there, and what follows the run
+	is counted as ever. Unmeasured, a check's buffer fell back to the
+	minimum, and a member behind a run zeros size at one element was
+	outside it before anything was broken (26.1458).
 	"""
 	if struct.layout.is_fixed_size:
 		return int(struct.layout.size_bytes) if struct.layout.is_byte_sized \
 			else None
 	if struct.name in held:
 		return None
-	drivers = {placement.sized_by: 0 for placement in own_members(struct)
-	           if placement.sized_by and placement.sized_by != "remaining"}
+	# Every field is zero, so a count over fields, `t x[n + 1]`, is what
+	# it comes to at zero: only a bare `[n]` was given its zero, and the
+	# measure gave up at the sum (26.1458).
+	drivers = {placement.name: 0 for placement in own_members(struct)
+	           if placement.scalar is not None and not placement.parameter}
+	drivers.update({placement.sized_by: 0
+	                for placement in own_members(struct)
+	                if placement.sized_by and placement.sized_by != "remaining"})
 	total = 0
+	bits  = 0
 	for placement in own_members(struct):
 		if placement.located is not None or placement.peek:
+			continue
+		# Fields narrower than a byte are counted in bits, and whole bytes
+		# of them join the total: `u4 h; u4 l;` is one (26.1458).
+		if placement.kind == "field" and placement.scalar is not None \
+				and placement.array_count is None \
+				and placement.size_expr is None and placement.sized_by is None \
+				and placement.size_bits % BITS_PER_BYTE:
+			bits += placement.size_bits
+			continue
+		if bits % BITS_PER_BYTE:
+			return None
+		total += bits // BITS_PER_BYTE
+		bits   = 0
+		if outermost and placement.sized_by == "remaining" \
+				and not placement.parameter:
 			continue
 		if placement.parameter or placement.sized_by == "remaining" \
 				or any(bytes(one)[:1] != b"\0"
@@ -179,12 +216,50 @@ def zero_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if placement.pad_to:
 			total += -total % placement.pad_to
 			continue
-		size = member_bytes(resolved, placement, drivers,
-		                    held | {struct.name}, struct)
+		if outermost and placement.kind == "variant" \
+				and not placement.is_fixed_size:
+			size = _variant_bytes(resolved, struct, placement, drivers,
+			                      held | {struct.name}, first_case = True)
+		elif _counted_frames(resolved, placement) is not None:
+			size = _zero_run(resolved, placement, drivers, held | {struct.name})
+		else:
+			size = member_bytes(resolved, placement, drivers,
+			                    held | {struct.name}, struct)
 		if size is None:
 			return None
 		total += size
-	return total
+	if bits % BITS_PER_BYTE:
+		return None
+	return total + bits // BITS_PER_BYTE
+
+
+def _counted_frames(resolved: ResolvedSchema,
+		placement: Placement) -> ResolvedStruct | None:
+	"""The element of a counted run of structs of no fixed size."""
+	nested = resolved.structs.get(placement.type_name or "")
+	if nested is None or nested.layout.is_fixed_size \
+			or placement.kind != "field" or placement.delimiters \
+			or placement.repeat_while is not None \
+			or placement.sized_by == "remaining" \
+			or (placement.sized_by is None and placement.size_expr is None):
+		return None
+	return nested
+
+
+def _zero_run(resolved: ResolvedSchema, placement: Placement,
+		chosen: dict[str, int], held: frozenset[str]) -> int | None:
+	"""`t0 x[n + 1]` over zeros: one `t0` of zeros, where `t0` has no fixed
+	size and `element_bytes` none to give (26.1458)."""
+	nested = _counted_frames(resolved, placement)
+	assert nested is not None, "asked by zero_bytes"
+	count = chosen.get(placement.sized_by, None) \
+		if placement.sized_by is not None else _count_stated(placement, chosen)
+	if count is None:
+		return None
+	if count == 0:
+		return 0
+	each = zero_bytes(resolved, nested, held)
+	return None if each is None else each * count
 
 
 def _count_stated(placement: Placement, chosen: dict[str, int]) -> int | None:

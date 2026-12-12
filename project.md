@@ -10264,6 +10264,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1458 A check's baseline measures more of what zeros hold
+
+The drawer's next hundred schemas found four checks whose baseline
+`validate` refused before anything was broken, each because
+`checked_extent` (26.1453) could not measure the all-zero message and
+fell back to the minimum: `zero_bytes` gave up at a `[remaining]` run --
+right for a nested struct, which takes the rest of its parent's frame,
+but the message's own run is empty in its fixture -- at fields narrower
+than a byte, and at a run `t0 x[m + 1]` of a struct with no fixed size,
+where only a bare `[n]` had its zero and `element_bytes` measures fixed
+elements only. Measured now, outermost only where only the fixture
+differs: there a zero meaning `default: error` is measured as the first
+case the fixture writes (26.1186). A first version did that for every
+variant, and broke the instance plans, whose nested structs are zeros
+and hold no arm. One schema in the tree changes: `edges.unbounded_nests`
+is three bytes at zero, where its check had given up at `root` with 32,
+and C and Python run all of edges' checks as before.
+
+And a fixture whose zero discriminant selects an arm that takes the rest
+of the frame, with a member after the variant, is no message, though
+another arm's is: such a check is declined, as `no_baseline_stands`
+declines the others.
+
 ### 26.1457 A bound no value meets is refused
 
 26.1455's rule, asked of a field: `u8 a [must_eq = 300]`, `[min = 5, max =

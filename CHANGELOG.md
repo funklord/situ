@@ -157,6 +157,11 @@ of every file: regenerate when you take one.
   big enough for the arm a zero discriminant selects, and decline where
   zero means `error` and the case written instead does not fit; their
   baseline was refused before anything was broken. (26.1453)
+- More such baselines are measured rather than left at the minimum: a
+  message ending in a `[remaining]` run, fields narrower than a byte, a
+  run `t x[n + 1]` of a struct with no fixed size, and the first case
+  written where zero means `error`. A check is declined where zeros select
+  an arm that takes the rest of the frame before a member. (26.1458)
 
 ## Since 1.0
 

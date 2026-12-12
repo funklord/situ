@@ -383,6 +383,20 @@ CHECKED = (
 	'struct t2 { u8 c[] until "\\0"; u8 a[12]; }\n'
 	"struct t3 { u8 f; pad_to(4); u8 g; u8 k; variant v switch (k) {"
 	" case 1: t2 x; case 2: u16 y; default: error; } }\n",
+	# 26.1458: a `[remaining]` run of the message's own, empty at zero;
+	# halves of a byte, a run `m + 1` of a struct with no fixed size, and
+	# zero's `error` replaced by the first case; and a default arm that
+	# takes the rest of the frame before a member, which no zeros satisfy.
+	"struct t0 { u16 a; u16 d[a]; }\n"
+	"struct t2 { u8 a; pad_to(2); u8 b; u16 c; u8 d[c];"
+	' t0 e[] until "\\0"; u8 f; pad_to(4); u8 g; u8 r[remaining]; }\n',
+	"struct t0 { u8 a[2]; u4 h; u4 n; u16 d[n]; }\n"
+	"struct t1 { u8 a; pad_to(4); u8 b; }\n"
+	"struct t3 { u8 k; variant v switch (k) { case 1: t1 a; case 2: u16 b;"
+	" default: error; } u8 m; t0 x[m + 1]; u8 r[remaining]; }\n",
+	"struct t0 { u8 a[3]; }\nstruct t2 { u8 b; t0 r[remaining]; }\n"
+	"struct t4 { u8 a; pad_to(4); u8 b; u8 k; variant v switch (k) {"
+	" case 2: u16 c; default: t2 d; } t0 f; }\n",
 )
 
 
