@@ -40,7 +40,8 @@ from situc.codegen.cpp.names import class_name
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
-from situc.traverse import (data_sized, enclosing_arm, selected_arm,
+from situc.traverse import (behind_the_gate,
+                            data_sized, enclosing_arm, selected_arm,
                             has_computable_extent,
                             inside_an_unresolved_arm,
                             at_no_one_offset, own_entries,
@@ -902,6 +903,9 @@ def _reserved(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if policy is None or placement.offset_bits is None:
 		return []
 	if not placement.size_bits or "[]" in placement.path:
+		return []
+	# `validate` does not read a sealed interior (26.564, 26.1452).
+	if behind_the_gate(placement):
 		return []
 	if placement.pinned_runs:
 		# A preamble: a reserved run pinned to its bytes, held by the pin

@@ -49,7 +49,8 @@ from situc.propagate import Resolved
 from situc.relation import Refused, conversation_key, key_layout
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind, ScalarType
-from situc.traverse import (Obligation, covered_run, data_sized,
+from situc.traverse import (behind_the_gate,
+	Obligation, covered_run, data_sized,
 	declared_value_bounds,
 	enclosing_arm, selected_arm, has_computable_extent, indexed_elements,
 	inside_an_unresolved_arm, invalidating_members,
@@ -2724,6 +2725,14 @@ def _reserved_checks(suite: Suite, resolved: ResolvedSchema, struct: ResolvedStr
 			suite.skip(placement.path,
 			           "it is inside a variant arm this build cannot name, "
 			           "so no message can be built that carries it")
+			continue
+		# `validate` does not read a sealed interior (26.564), so breaking
+		# a reserved bit there and asking for a refusal failed over correct
+		# code, in all four languages (26.1452).
+		if behind_the_gate(placement):
+			suite.skip(placement.path,
+			           "it is inside a sealed region, which validate does "
+			           "not read before the tag verifies")
 			continue
 
 		prelude = _prelude(resolved, struct, placement, extent)

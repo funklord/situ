@@ -83,6 +83,13 @@ def by_local_name(struct: ResolvedStruct) -> Mapping[str, Placement]:
 	        for entry in struct.entries}
 
 
+def behind_the_gate(placement: Placement) -> bool:
+	"""Whether `validate` leaves this member alone: inside a sealed region,
+	whose interior is ciphertext until its tag verifies (26.564), and not
+	declared readable before that (`unverified_ok`)."""
+	return placement.sealed_by is not None and not placement.unverified_ok
+
+
 @_once
 def readable_by_name(struct: ResolvedStruct) -> Mapping[str, Placement]:
 	"""`readable_names`, each under the name an expression gives it."""

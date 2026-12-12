@@ -121,6 +121,17 @@ of every file: regenerate when you take one.
   included) does not write a value whose first byte its reader skips: C and
   C++ write nothing, Python raises `ConstraintError` and Rust panics. Every
   signature is what it was. (26.1432)
+- Gone: C's view of a struct inside a sealed region, and of a run of
+  them, `<region>_<member>_view`, `_at` and `_count`: each took the plain
+  view and so reached the sealed plaintext without the token, and the
+  run's count was a constant zero. C++ and Rust never had them; a scalar
+  of such a struct at a fixed offset stays on the gate. A run counted by
+  an expression there, `t1 x[c + 1]`, stopped situc in every language's
+  `--layer drive`. C's gated getters for the members of such a struct of no
+  fixed size went too: they called functions nothing defined. (26.1452)
+- The generated checks no longer break a reserved bit inside a sealed
+  region and expect `validate` to refuse it, which it does not read; they
+  failed over correct code in all four languages. (26.1452)
 
 ## Since 1.0
 

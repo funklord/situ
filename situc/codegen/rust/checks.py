@@ -41,7 +41,8 @@ from situc.codegen.rust.emit import (_composed, _ident, _pascal, clippy_allowed,
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
-from situc.traverse import (data_sized, enclosing_arm, selected_arm,
+from situc.traverse import (behind_the_gate,
+                            data_sized, enclosing_arm, selected_arm,
                             inside_an_unresolved_arm,
                             at_no_one_offset, own_entries,
                             recursion_is_not_in_the_minimum,
@@ -1162,6 +1163,9 @@ def _reserved(basename: str, resolved: ResolvedSchema,
 	if policy is None or placement.offset_bits is None:
 		return []
 	if not placement.size_bits or "[]" in placement.path:
+		return []
+	# `validate` does not read a sealed interior (26.564, 26.1452).
+	if behind_the_gate(placement):
 		return []
 	if placement.pinned_runs:
 		# A preamble: a reserved run pinned to its bytes, held by the pin

@@ -41,7 +41,8 @@ from situc.codegen.python.emit import py_composed, py_name
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
-from situc.traverse import (data_sized, enclosing_arm, selected_arm,
+from situc.traverse import (behind_the_gate,
+                            data_sized, enclosing_arm, selected_arm,
                             has_computable_extent, indexed_elements,
                             inside_an_unresolved_arm,
                             at_no_one_offset, own_entries,
@@ -1425,6 +1426,10 @@ def _one_reserved(basename: str, resolved: ResolvedSchema,
 	elif at_no_one_offset(placement):
 		reason = ("it is measured from a nested struct at an offset the"
 		          " message chooses, not from the message")
+	elif behind_the_gate(placement):
+		# `validate` does not read a sealed interior (26.564, 26.1452).
+		reason = ("it is inside a sealed region, which validate does not"
+		          " read before the tag verifies")
 	elif placement.pinned_runs:
 		# A preamble: a reserved run pinned to its bytes, held by the pin
 		# (26.1310). This said the pin checked it, and the pin path skips

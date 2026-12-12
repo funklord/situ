@@ -10264,6 +10264,55 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1452 C reached a struct inside a sealed region around the gate
+
+Found by drawing a sealed region, and a relation, into the random schemas
+(the kinds the drawer had never drawn). `sealed(aead, nonce = nonce) { u8 c;
+t1 x[c + 1]; }` stopped situc with an unknown name `c` -- an internal
+error, not a diagnostic -- in C, and in every language's `--layer drive`,
+which builds C's. Reduced, it was three faults of one shape in C's
+emitter: a struct member inside a gated region was emitted as any nested
+struct is, from the plain `situ_view_t`. So `situ_sx_sealed_i_view(view,
+&out)` handed out the sealed plaintext with no verification token, the
+bypass 26.571 closed for scanned members; a run of them counted by a field
+beside it read the count where the field is not readable from outside the
+region and answered a constant zero; and counted by an expression it named
+the region's members by their unqualified names, which the struct's name
+table holds as `sealed.c`.
+
+C++ and Rust have declined such a member all along ("not reachable through
+the gate"), so C declines it too, with a note; a scalar of the nested
+struct at a fixed offset keeps its gated getter, `situ_sx_sealed_i_a_get
+(gate)`, which the differential's nested-member comparison (26.761) reads.
+Reaching a nested struct through the gate -- a gated sub-view -- would be
+new API in every backend, and no schema here or in a consumer has one.
+
+Two more of the family, from the next seeds. C kept a gated getter for a
+member of such a struct where the struct has no fixed size, and its offset
+summed `_span_from` and `_extent_from` functions of members nobody emits, so
+the header did not compile; it is declined where its offset is dynamic and
+`inside_a_nested_member` says the region's struct cannot address it, as C++
+and Rust decline it -- a `piece`'s `p.len` at a constant offset keeps its
+gated getter, which 26.761's comparison reads. And
+`gen-checks` broke a reserved bit or a pad inside a sealed region and
+asserted `validate` refused the message -- which by 26.564 it never reads
+-- so the generated checks failed over correct code in all four languages.
+A reserved member `behind_the_gate` (`traverse`, one predicate for the
+four) is skipped there with its reason.
+
+**Open**: a member of the region after a nested struct that holds a run of
+structs, `sealed(...) { t2 i; u8 d[m]; }` with `t2 { u8 n; t0 r[n]; ...}`,
+does not compile in C, C++ or Rust: each sums `d`'s offset over `i` and
+over `i`'s own members (`walk_order` takes every member the region seals),
+through extent functions none emits inside a gate. Restricting the walk to
+the region's own members made the byte-run form, `t3 { u8 n; u8 r[n]; }`,
+which all four decline today, break the same way, because the backends
+place a gated member by their own offset plans rather than through
+`preceding_parts` or `offset_unresolvable`; so it was left as it was. The
+fix is a gated extent for a nested struct, or one decline all four share.
+
+Corpus C headers are byte-identical: none had any of these shapes.
+
 ### 26.1451 Python renames a member named like an accessor too
 
 The holder extended 26.1448 to Python (2026-12-12): same trailing `_`. The

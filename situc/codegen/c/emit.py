@@ -2907,6 +2907,18 @@ class Emitter:
 			        " (26.1392). */"]
 
 		nested = "." in placement.path[len(struct.name) + 1 :]
+		# A member of a nested struct inside a sealed region at an offset
+		# that moves: it counts past runs of the nested struct's own, and the
+		# sum called `_span_from` and `_extent_from` functions of members
+		# nobody emits here (26.1452). Where it sits at a constant offset it
+		# stays on the gate, as `p.len` of a `piece` does (26.761).
+		if nested and placement.sealed_by is not None \
+				and placement.offset_bits is None \
+				and inside_a_nested_member(struct, self.resolved.structs,
+				                           placement):
+			return ["", f"/* No accessor for `{placement.path}`: it is inside"
+			        " a nested struct of", " * a sealed region at an offset"
+			        " the region's own struct cannot", " * compute. */"]
 		if nested and placement.sealed_by is None:
 			# One exception, and it is the read an expression needs. A member
 			# of a nested struct that is a *text number* can drive a length --
@@ -3134,6 +3146,24 @@ class Emitter:
 		if placement.kind == "coded" and not placement.delimiters:
 			lines.extend(self._coded_region(struct, placement))
 			return lines
+
+		# A struct inside a sealed region. Its view was cut from the plain
+		# `situ_view_t`, so `<region>_<member>_view` handed out the sealed
+		# plaintext with no token, the bypass 26.571 closed for scanned
+		# members -- and a run of them counted by a field beside it read
+		# that field from outside the region, so its count was a constant
+		# zero, or, for `x[c + 1]`, situc stopped on the unknown name `c`
+		# in every language's drive layer (26.1452). Declined, as C++ and
+		# Rust decline it; its scalars at fixed offsets stay on the gate.
+		if placement.type_name in self.structs \
+				and self._gate_type(struct, placement) is not None:
+			return lines + [
+				f"/* No accessor for `{placement.name}`: a {placement.type_name}"
+				" inside a sealed region,",
+				" * whose view would be cut from the plain view rather than the",
+				" * gate, so reaching it would skip the token section 14.3",
+				" * requires. */",
+			]
 
 		if placement.type_name in self.structs:
 			if self._is_array(placement):
