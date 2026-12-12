@@ -108,3 +108,11 @@ def test_a_variant_on_a_closed_enum_with_a_member_case_is_accepted() -> None:
 	solve(parse_text(HEAD + "enum k : u8 { a = 1, b = 2, default = error }\n"
 	                 "struct s { k t; variant v switch (t) { case k.a: u8 x;"
 	                 " default: error; } }\n"))
+
+
+
+def test_an_arm_another_arm_satisfies_is_accepted() -> None:
+	"""The arm is one of several, so a message of another arm satisfies the
+	schema: the rule is about schemas, as 26.1455's is."""
+	solve(parse_text(HEAD + "struct s { u8 k; variant v switch (k) {"
+	                 " case 1: u8 a [must_eq = 300]; default: u8 b; } }\n"))

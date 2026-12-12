@@ -10346,7 +10346,9 @@ And a closed enum's field whose bounds admit none of its members, `e a
 `validate` refuses on either count; likewise a variant switched on a
 closed enum none of whose cases is a member. An open enum takes any value. Not
 read: a bound naming another field, `[must_eq = a + 300]`, whose range is
-an expression's.
+an expression's. Nor a field or variant written in an arm: another arm's
+message satisfies the schema, as 26.1455 left arms alone for. A first
+version refused those too.
 
 ### 26.1456 A run leaves nothing to a member that takes no bytes behind it
 

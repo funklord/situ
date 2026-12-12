@@ -2430,7 +2430,8 @@ class Solver:
 		present.
 		"""
 		self.check_discriminant(variant, state)
-		self.refuse_no_arm(variant, state, decl)
+		if not state.nested:
+			self.refuse_no_arm(variant, state, decl)
 
 		cursor = state.cursor
 		if cursor.is_exact and cursor.lo % BITS_PER_BYTE != 0:
@@ -3305,7 +3306,8 @@ class Solver:
 				limit = min((1 << scalar.bits) - 1,
 				            int(member.radix ** digits) - 1)
 				self.check_bound_arithmetic(member.attrs, state)
-				if not member.scaled:
+				# Not in an arm: another arm's message satisfies the schema.
+				if not member.scaled and not state.nested:
 					self.refuse_no_value(member, Interval(0, limit),
 					                     f"{digits} digits")
 				state.fields[name] = self.constrain(Interval(0, limit),
@@ -3313,7 +3315,8 @@ class Solver:
 				return
 
 		self.check_bound_arithmetic(member.attrs, state)
-		if scalar.kind is not ScalarKind.FLOAT and not member.scaled:
+		if scalar.kind is not ScalarKind.FLOAT and not member.scaled \
+				and not state.nested:
 			self.refuse_no_value(member,
 			                     scalar_interval(scalar.bits, scalar.signed),
 			                     f"`{scalar.name}`", self.closed_values(member))
