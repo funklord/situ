@@ -189,6 +189,8 @@ def zero_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 	                if placement.sized_by and placement.sized_by != "remaining"})
 	total = 0
 	bits  = 0
+	final = next((placement for placement in reversed(own_members(struct))
+	              if placement.located is None and not placement.peek), None)
 	for placement in own_members(struct):
 		if placement.located is not None or placement.peek:
 			continue
@@ -216,6 +218,15 @@ def zero_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if placement.pad_to:
 			total += -total % placement.pad_to
 			continue
+		if outermost and placement is final:
+			# The message's last member, so its own `[remaining]` run ends
+			# where the fixture does and is empty too, where one of it is
+			# there: `t2 x[m + 1]` at `m` of zero (26.1460).
+			whole = _one_at_the_end(resolved, placement, drivers,
+			                        held | {struct.name})
+			if whole is not None:
+				total += whole
+				continue
 		if outermost and placement.kind == "variant" \
 				and not placement.is_fixed_size:
 			size = _variant_bytes(resolved, struct, placement, drivers,
@@ -231,6 +242,27 @@ def zero_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if bits % BITS_PER_BYTE:
 		return None
 	return total + bits // BITS_PER_BYTE
+
+
+def _one_at_the_end(resolved: ResolvedSchema, placement: Placement,
+		chosen: dict[str, int], held: frozenset[str]) -> int | None:
+	"""A struct the message ends in, one of it, measured as a message."""
+	nested = resolved.structs.get(placement.type_name or "")
+	if nested is None or nested.layout.is_fixed_size \
+			or placement.kind != "field" or placement.delimiters \
+			or placement.repeat_while is not None:
+		return None
+	if placement.sized_by is not None or placement.size_expr is not None:
+		if _counted_frames(resolved, placement) is None:
+			return None
+		count = chosen.get(placement.sized_by, None) \
+			if placement.sized_by is not None \
+			else _count_stated(placement, chosen)
+		if count != 1:
+			return None
+	elif placement.array_count is not None:
+		return None
+	return zero_bytes(resolved, nested, held, outermost = True)
 
 
 def _counted_frames(resolved: ResolvedSchema,

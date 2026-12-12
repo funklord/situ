@@ -415,6 +415,11 @@ CHECKED = (
 	'struct t0 { u8 a; u8 b[] until "\\n"; }\n'
 	"struct t1 { u8 f; pad_to(2); u8 g; u8 m; t0 x[m + 1]; }\n"
 	"struct t3 { t1 a; }\n",
+	# And a struct the message ends in, its own run empty there too.
+	"struct t0 { u8 a; u8 b[2]; }\nstruct t1 { u8 a; u16 b; }\n"
+	"struct t2 { u8 k; variant v switch (k) { case 1: t0 a; case 2: u16 b;"
+	" default: t1 c; } t0 r[remaining]; }\n"
+	"struct t3 { u8 f; pad_to(4); u8 g; u8 m; t2 x[m + 1]; }\n",
 )
 
 

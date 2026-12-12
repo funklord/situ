@@ -10287,10 +10287,12 @@ and one declined:
   struct the zeros hold now.
 
 The checks of every schema in the tree are byte-identical before and
-after. Open, and the drawer's one remaining yield in 200: an element run
-`t2 x[m + 1]` last in the message, where `t2` ends in a `[remaining]`
-run, measures nothing (`zero_bytes` cannot take a nested run as empty),
-so the buffer is the minimum and the element's arm falls outside it.
+after. And the drawer's one remaining yield in 200: an element run `t2
+x[m + 1]` last in the message, where `t2` ends in a `[remaining]` run,
+measured nothing, a nested run not being empty in general, so the buffer
+was the minimum and the element's arm fell outside it. The message's last
+member, one of it, ends where the fixture does, and is measured as the
+message is.
 
 ### 26.1459 C's builder declared a count a solved field never used
 
