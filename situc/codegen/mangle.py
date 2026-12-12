@@ -176,8 +176,9 @@ def _generated(schema: ast.Schema, resolved: ResolvedSchema, target: str,
 
 #: Names a class binds for itself beyond `STRUCTURAL`, which is C++'s list
 #: for renaming a CLASS and so cannot grow without renaming classes: a
-#: register's word type has `raw()` in Rust.
-_ALSO = frozenset({"raw"})
+#: register's word type has `raw()`, and Rust's views `new`, `as_ref`,
+#: `check_which` and, materialized, `resolve_offsets` (26.1450).
+_ALSO = frozenset({"raw", "new", "as_ref", "check_which", "resolve_offsets"})
 
 
 def _lets(schema: ast.Schema) -> dict[str, list[str]]:

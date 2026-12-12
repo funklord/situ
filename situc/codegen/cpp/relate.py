@@ -11,7 +11,7 @@ section 26 calls out what each language can enforce rather than document.
 from __future__ import annotations
 
 from situc import ast
-from situc.codegen.c.names import c_name
+from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.names import class_name
 from situc.relation import (Constraint, Read, ReadBytes, SubView, plans,
                             refusals, render)
@@ -48,7 +48,7 @@ def _binding(bind: SubView | Read | ReadBytes, cast: str,
 		return [
 			f"\t::situ::{class_name(resolved.structs[bind.into])} {held};"
 			f"\t/* {bind.path} */",
-			f"\tif (const ::situ::rt::err e = {source}.{c_name(bind.member)}"
+			f"\tif (const ::situ::rt::err e = {source}.{bare_name(bind.member)}"
 			f"({held}); e != ::situ::rt::err::ok) {{",
 			"\t\treturn e;",
 			"\t}",
@@ -60,10 +60,10 @@ def _binding(bind: SubView | Read | ReadBytes, cast: str,
 		# The accessor already returns a span; the comparison is over what it
 		# points at rather than over the span object.
 		return [f"\tconst ::situ::rt::bytes {target} = "
-		        f"{source}.{c_name(bind.member)}();\t/* {bind.path} */"]
+		        f"{source}.{bare_name(bind.member)}();\t/* {bind.path} */"]
 
 	return [f"\tconst {cast} {target} = static_cast<{cast}>"
-	        f"({source}.{c_name(bind.member)}());\t/* {bind.path} */"]
+	        f"({source}.{bare_name(bind.member)}());\t/* {bind.path} */"]
 
 
 def _body(constraints: list[Constraint],

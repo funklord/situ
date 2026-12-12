@@ -27,7 +27,7 @@ from situc import __version__, ast
 from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters,
                            tally)
-from situc.codegen.c.names import c_name
+from situc.codegen.c.names import bare_name
 from situc.codegen.c.vectors import Case, _check, _symbol, an_arm, vector_steps
 from situc.codegen.cpp.emit import ctype
 from situc.resolve import ResolvedSchema
@@ -212,7 +212,7 @@ def _reach(resolved: ResolvedSchema, case: Case,
 
 		lines.extend([
 			f"\t\t::situ::{inner} {sub};",
-			f"\t\tif ({holder}.{c_name(step)}({sub})"
+			f"\t\tif ({holder}.{bare_name(step)}({sub})"
 			" != ::situ::rt::err::ok) {",
 			f"\t\t\tstd::printf(\"FAIL {case.struct} {case.name}:"
 			f" {step} is not reachable\\n\");",
@@ -254,7 +254,7 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 			lines.extend([
 				"\t{",
 				*reach,
-				f"\t\tconst auto got = {holder}.{c_name(leaf)}();",
+				f"\t\tconst auto got = {holder}.{bare_name(leaf)}();",
 				f"\t\tstatic const std::uint8_t want[] = {{{body}}};",
 				"",
 				"\t\tif (got.size() != sizeof want",
@@ -305,7 +305,7 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 				*reach,
 				f"\t\t{kind} got = 0;",
 				"",
-				f"\t\tif ({holder}.{c_name(leaf)}(got)"
+				f"\t\tif ({holder}.{bare_name(leaf)}(got)"
 				" != ::situ::rt::err::ok) {",
 				f"\t\t\tstd::printf(\"FAIL {case.struct} {case.name}:"
 				f" {path} does not parse\\n\");",
@@ -323,7 +323,7 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 			])
 			continue
 
-		got = f"static_cast<unsigned long long>({holder}.{c_name(leaf)}())"
+		got = f"static_cast<unsigned long long>({holder}.{bare_name(leaf)}())"
 		want = f"static_cast<unsigned long long>({literal})"
 		if reach:
 			# A scope, because the sub-view is a declaration and the flat

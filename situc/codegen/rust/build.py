@@ -841,7 +841,7 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 	if part.role == SIZE:
 		measured = next(one for one in parts if one.placement is part.sizes)
 		if measured.role == INDEXED:
-			return _size(part, f"{_ident(measured.local)}_offsets.len()")
+			return _size(part, f"{_composed(measured.local)}_offsets.len()")
 		if part.inner:
 			return [*_walk(measured, parts), *_size(part, "situ_count")]
 		return _size(part, f"{_ident(measured.local)}.len()")

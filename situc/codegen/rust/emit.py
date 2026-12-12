@@ -453,7 +453,7 @@ def numeric_accessor(resolved: ResolvedSchema, struct: str, member: str) -> str:
 	if entry is None:
 		return _ident(member)
 	if entry.placement.type_name in resolved.layout.env.enums:
-		return f"{_ident(member)}_bits"
+		return f"{_composed(member)}_bits"
 	return _ident(member)
 
 
@@ -1779,7 +1779,7 @@ class Emitter:
 		"""
 		leaves = {one.name: _part_value(grammar, one)
 		          for one in grammar.tag_decode}
-		leaves["previous"] = f"{_ident(part.name)}_in"
+		leaves["previous"] = f"{_composed(part.name)}_in"
 		return "situ_rt::nonneg(" + self._over_fields(
 			struct, part.source, "self", cast="i64", bounded=True,
 			extra=leaves) + ")"
@@ -1821,7 +1821,7 @@ class Emitter:
 		decoded = [f"\t\t\t{_ident(part.name)}: {_part_value(grammar, part)}"
 		           f"{'' if grammar.extend else ' as u32'},"
 		           for part in grammar.tag_decode]
-		carried = "".join(f", {_ident(part.name)}_in: u32"
+		carried = "".join(f", {_composed(part.name)}_in: u32"
 		                  for part in grammar.tag_running)
 		decoded += [f"\t\t\t{_ident(part.name)}: "
 		            f"{self._tlv_carried(struct, grammar, part)} as u32,"
@@ -6780,7 +6780,7 @@ class Emitter:
 				         + ".unwrap_or(&[]) }")
 				if "." not in rest and (held_at.varint is not None
 				                        or held_at.radix is not None):
-					one += f".{_ident(rest)}_value()"
+					one += f".{_composed(rest)}_value()"
 				else:
 					# As that struct reads it, over its own view (26.1393).
 					value = self._over_fields(
@@ -6820,7 +6820,7 @@ class Emitter:
 			# where it sits parses ASCII as a binary integer, which is a
 			# plausible number nobody wrote.
 			if "." in name and held_at.radix is not None:
-				return leaf(f"{held}.{_ident(c_name(name))}_value()",
+				return leaf(f"{held}.{_composed(c_name(name))}_value()",
 				            held_at.scalar is not None and held_at.scalar.signed)
 			# A nested member has no accessor of this struct's own -- `at
 			# file.pixel_offset` in `example/bmp` -- and its offset is a
@@ -7658,7 +7658,7 @@ class Emitter:
 		if placement.delimiters:
 			lines.extend(self._attr_checks(
 				struct, placement,
-				f"self.{_ident(local_name(struct, placement))}_value()"))
+				f"self.{_composed(local_name(struct, placement))}_value()"))
 		return lines
 
 	def _element_guard(self, struct: ResolvedStruct,
@@ -14137,7 +14137,7 @@ class Emitter:
 		if placement.located is not None:
 			if not traverse.located_raw(placement):
 				return out
-			held   = f"{_ident(local_name(struct, placement))}_located"
+			held   = f"{_composed(local_name(struct, placement))}_located"
 			bounds = self._attr_checks(struct, placement, held)
 			enum   = self.enums.get(placement.type_name or "")
 			# An enum that refuses an unknown value is a check too, read as
@@ -14183,7 +14183,7 @@ class Emitter:
 		if check is Check.TEXT_NUMBER:
 			mine.extend(self._text_number_checks(
 				struct, placement, _ident(local_name(struct, placement))))
-			read = f"self.{_ident(local_name(struct, placement))}_value()"
+			read = f"self.{_composed(local_name(struct, placement))}_value()"
 		elif scalar.is_bcd:
 			# The same bits-versus-values fault as the text number above,
 			# in the other conversion, and it was not carried across when

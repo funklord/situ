@@ -75,6 +75,11 @@ of every file: regenerate when you take one.
   theirs, and a schema that compiled is generated as before. fuzznet's
   `persist_wire` and `provision_record` and hull's `disc` build. Python still
   refuses such a member. (26.1448)
+- C++: the vector suite, and the conversation, driver, relation and
+  reassembly layers, called a member named like a keyword (`type`) or
+  renamed by 26.1448 under the wrong name; the vector suite read a member
+  `validate` as the class's own check and reported it wrong. Rust: a member
+  named `new` met the view's constructor. (26.1450)
 
 ### A message that stopped the program
 

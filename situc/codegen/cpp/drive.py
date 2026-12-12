@@ -12,7 +12,7 @@ of an exchange cannot be passed the wrong way round.
 from __future__ import annotations
 
 from situc import ast
-from situc.codegen.c.names import c_name
+from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.names import class_name
 from situc.codegen.cpp.converse import _opened, key_function, reply_type
 from situc.relation import (Read, KeyLayout, ReadBytes, Refused, Side,
@@ -45,16 +45,16 @@ def _key(sides: Side, view: str, resolved: ResolvedSchema,
 			if isinstance(step, Read):
 				lines.append(f"\t\tkey = (key << {width}u) | "
 				             f"static_cast<std::uint64_t>("
-				             f"{source}.{c_name(step.member)}());")
+				             f"{source}.{bare_name(step.member)}());")
 			elif isinstance(step, SubView):
 				held  = class_name(resolved.structs[step.into])
 				# Named after the binding, not the member: two key parts
 				# through one nested struct (`h.msg`, `h.sender`) declared
 				# `held_h` twice and the header did not compile.
-				local = f"held_{c_name(step.member)}{step.target}"
+				local = f"held_{bare_name(step.member)}{step.target}"
 				lines += [
 					f"\t\t::situ::{held} {local};",
-					f"\t\tif ({source}.{c_name(step.member)}({local}) != "
+					f"\t\tif ({source}.{bare_name(step.member)}({local}) != "
 					"::situ::rt::err::ok) {",
 					"\t\t\treturn ::situ::rt::err::bounds;",
 					"\t\t}",
@@ -79,7 +79,7 @@ def _key_bytes(sides: Side, view: str, resolved: ResolvedSchema,
 				count = width // 8
 				lines += [
 					f"\t\tconst ::situ::rt::const_bytes b_{step.target} = "
-					f"{source}.{c_name(step.member)}();",
+					f"{source}.{bare_name(step.member)}();",
 					f"\t\tfor (std::uint32_t b = 0u; b < {count}u; b++) {{",
 					f"\t\t\tkey[at + b] = b_{step.target}[b];",
 					"\t\t}",
@@ -90,7 +90,7 @@ def _key_bytes(sides: Side, view: str, resolved: ResolvedSchema,
 				lines += [
 					f"\t\tconst std::uint64_t v_{step.target} = "
 					f"static_cast<std::uint64_t>("
-					f"{source}.{c_name(step.member)}());",
+					f"{source}.{bare_name(step.member)}());",
 					f"\t\tfor (std::uint32_t b = 0u; b < {count}u; b++) {{",
 					f"\t\t\tkey[at + b] = static_cast<std::uint8_t>("
 					f"v_{step.target} >> (8u * ({count}u - 1u - b)));",
@@ -102,10 +102,10 @@ def _key_bytes(sides: Side, view: str, resolved: ResolvedSchema,
 				# Named after the binding, not the member: two key parts
 				# through one nested struct (`h.msg`, `h.sender`) declared
 				# `held_h` twice and the header did not compile.
-				local = f"held_{c_name(step.member)}{step.target}"
+				local = f"held_{bare_name(step.member)}{step.target}"
 				lines += [
 					f"\t\t::situ::{held} {local};",
-					f"\t\tif ({source}.{c_name(step.member)}({local}) != "
+					f"\t\tif ({source}.{bare_name(step.member)}({local}) != "
 					"::situ::rt::err::ok) {",
 					"\t\t\treturn ::situ::rt::err::bounds;",
 					"\t\t}",

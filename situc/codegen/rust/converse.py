@@ -17,7 +17,8 @@ into it, and the design would have had to change rather than be translated.
 from __future__ import annotations
 
 from situc import ast
-from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, numeric_accessor
+from situc.codegen.rust.emit import (clippy_allowed, _composed, _ident,
+                                     _pascal, numeric_accessor)
 from situc.relation import (Read, KeyLayout, KeyStep, ReadBytes, Refused,
                             Side, SubView, after_region, key_layout)
 from situc.resolve import ResolvedSchema
@@ -43,7 +44,7 @@ def _gated(resolved: ResolvedSchema, step: Read | ReadBytes) -> str:
 	entry = resolved.find(f"{step.struct}.{step.region}.{step.member}")
 	enum = (isinstance(step, Read) and entry is not None
 	        and entry.placement.type_name in resolved.layout.env.enums)
-	return f"{_ident(step.member)}_bits" if enum else _ident(step.member)
+	return f"{_composed(step.member)}_bits" if enum else _ident(step.member)
 
 
 def _opened(sides: Side, view: str, gated: bool) -> tuple[list[str], str]:

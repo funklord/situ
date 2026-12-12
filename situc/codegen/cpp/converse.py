@@ -9,7 +9,7 @@ passed the wrong way round. C cannot do that -- every view there is a
 from __future__ import annotations
 
 from situc import ast
-from situc.codegen.c.names import c_name
+from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.names import class_name
 from situc.relation import (Read, KeyLayout, KeyStep, ReadBytes, Refused,
                             Side, SubView, after_region, key_layout)
@@ -57,17 +57,17 @@ def _key(sides: Side, view: str, resolved: ResolvedSchema,
 			if isinstance(step, Read):
 				lines.append(f"\t\tkey = (key << {width}u) | "
 				             f"static_cast<std::uint64_t>("
-				             f"{source}.{c_name(step.member)}());"
+				             f"{source}.{bare_name(step.member)}());"
 				             f"\t/* {step.path} */")
 			elif isinstance(step, SubView):
 				held  = class_name(resolved.structs[step.into])
 				# Named after the binding, not the member: two key parts
 				# through one nested struct (`h.msg`, `h.sender`) declared
 				# `held_h` twice and the header did not compile.
-				local = f"held_{c_name(step.member)}{step.target}"
+				local = f"held_{bare_name(step.member)}{step.target}"
 				lines += [
 					f"\t\t::situ::{held} {local};",
-					f"\t\tif ({source}.{c_name(step.member)}({local}) != "
+					f"\t\tif ({source}.{bare_name(step.member)}({local}) != "
 					"::situ::rt::err::ok) {",
 					"\t\t\treturn ::situ::rt::err::bounds;",
 					"\t\t}",
@@ -93,7 +93,7 @@ def _key_bytes(sides: Side, view: str, resolved: ResolvedSchema,
 				count = width // 8
 				lines += [
 					f"\t\tconst ::situ::rt::bytes b_{step.target} = "
-					f"{source}.{c_name(step.member)}();\t/* {step.path} */",
+					f"{source}.{bare_name(step.member)}();\t/* {step.path} */",
 					f"\t\tfor (std::uint32_t b = 0u; b < {count}u; b++) {{",
 					f"\t\t\tkey[at + b] = b_{step.target}[b];",
 					"\t\t}",
@@ -104,7 +104,7 @@ def _key_bytes(sides: Side, view: str, resolved: ResolvedSchema,
 				lines += [
 					f"\t\tconst std::uint64_t v_{step.target} = "
 					f"static_cast<std::uint64_t>("
-					f"{source}.{c_name(step.member)}());\t/* {step.path} */",
+					f"{source}.{bare_name(step.member)}());\t/* {step.path} */",
 					f"\t\tfor (std::uint32_t b = 0u; b < {count}u; b++) {{",
 					f"\t\t\tkey[at + b] = static_cast<std::uint8_t>("
 					f"v_{step.target} >> (8u * ({count}u - 1u - b)));",
@@ -116,10 +116,10 @@ def _key_bytes(sides: Side, view: str, resolved: ResolvedSchema,
 				# Named after the binding, not the member: two key parts
 				# through one nested struct (`h.msg`, `h.sender`) declared
 				# `held_h` twice and the header did not compile.
-				local = f"held_{c_name(step.member)}{step.target}"
+				local = f"held_{bare_name(step.member)}{step.target}"
 				lines += [
 					f"\t\t::situ::{held} {local};",
-					f"\t\tif ({source}.{c_name(step.member)}({local}) != "
+					f"\t\tif ({source}.{bare_name(step.member)}({local}) != "
 					"::situ::rt::err::ok) {",
 					"\t\t\treturn ::situ::rt::err::bounds;",
 					"\t\t}",
@@ -142,7 +142,7 @@ def key_function(request: Side, layout: KeyLayout) -> list[str]:
 	C's `_key`; a part is named by its path below the request. An
 	exact-bytes key is written to `out`, `total_bytes` long."""
 	def part(chain: list[KeyStep]) -> str:
-		return c_name(chain[-1].path.split(".", 1)[1])
+		return bare_name(chain[-1].path.split(".", 1)[1])
 	if layout.packed:
 		joined = ", ".join(f"std::uint64_t {part(chain)}" for chain, _ in request)
 		body = ["\t\tstd::uint64_t key = 0u;"]

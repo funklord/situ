@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from situc.timespec import clock_unit
 from situc import __version__, ast
-from situc.codegen.c.names import c_name
+from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.c.reassemble import (WHY, _attr, _number, _path,
                                         count_most, marks_per,
                                         _relation, per_cap,
@@ -38,12 +38,12 @@ def _reach(resolved: ResolvedSchema, type_name: str, root: str, path: str,
 		held = f"{local}{depth}"
 		lines += [
 			f"\t\t::situ::{class_name(inner)} {held};",
-			f"\t\tif ({source}.{c_name(step)}({held}) != ::situ::rt::err::ok) {{",
+			f"\t\tif ({source}.{bare_name(step)}({held}) != ::situ::rt::err::ok) {{",
 			"\t\t\treturn ::situ::rt::err::bounds;",
 			"\t\t}",
 		]
 		source, struct = held, inner
-	return lines, f"{source}.{c_name(parts[-1])}()"
+	return lines, f"{source}.{bare_name(parts[-1])}()"
 
 
 def _per_lines(schema: ast.Schema, held: ast.Reassemble,
@@ -104,7 +104,7 @@ def _table(schema: ast.Schema, held: ast.Reassemble,
 		head  = ([] if any(f"{param}_view" in line for line in keyed)
 		         else [f"\t\tconst ::situ::{view_cls} {root} = {param}.view();"])
 		walk: list[str] = []
-		data = f"{param}.{c_name(piece[2])}()"
+		data = f"{param}.{bare_name(piece[2])}()"
 	else:
 		kind  = f"::situ::{view_cls}"
 		root  = param

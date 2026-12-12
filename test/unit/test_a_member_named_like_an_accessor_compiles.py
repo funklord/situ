@@ -61,6 +61,8 @@ CASES = {
 	"let":             (HEAD + "struct s { u8 n; inner x[n];"
 	                    " let u8 x_count = n; }",
 	                    {"x_count"}, {"x_count"}),
+	"constructor":     (HEAD + "struct s { u8 new; u16 t; }",
+	                    set(), {"new"}),
 	"register_field":  (MMIO + "register r @ 0x00 {\n\twidth = 32;\n"
 	                    "\taccess_width = 32;\n\tbit word [rw];\n"
 	                    "\tu31 rest [rw];\n}",
@@ -200,3 +202,41 @@ def test_the_renamed_accessor_reads_what_c_reads(case: str,
 	          "check_prefix": "check_x"}[case]
 	assert f"\n{member} " in answers["c"], answers["c"]
 
+
+
+#: A renamed member named in golden vectors: C++'s suite read `validate`
+#: through `view.validate()`, the class's own check, and expected 7 of
+#: `ok` -- a wrong answer rather than a compile error, which is why the
+#: vectors are run and not only built.
+VECTORS = """s  two  02 01 02 03 04
+	x_count = 2
+
+r  basic  07 09 00 05
+	validate = 7
+	required = 9
+	t = 5
+"""
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+def test_the_vector_suites_read_the_renamed_member(tmp_path: Path) -> None:
+	(tmp_path / "unit.situ").write_text(
+		HEAD + "struct s { u8 x_count; inner x[x_count]; }\n"
+		"struct r { u8 validate; u8 required; u16 t; }\n", encoding="ascii")
+	(tmp_path / "unit.vectors").write_text(VECTORS, encoding="ascii")
+	for target in ("cpp", "rust"):
+		assert main(["gen-tests", str(tmp_path / "unit.situ"),
+		             str(tmp_path / "unit.vectors"), "--target", target,
+		             "--out", str(tmp_path)]) == 0
+		_situc(tmp_path, "build", "--target", target)
+	_run([str(fourway.HOST_CXX), "-std=c++17", "-O1", "-I.",
+	      f"-I{RUNTIME / 'c'}", f"-I{RUNTIME / 'cpp'}", "unit_vectors.cpp",
+	      str(RUNTIME / "c" / "situ.c"), "-o", "vectors_cpp"], tmp_path)
+	assert "0 of 2 vector(s) failed" in _run([str(tmp_path / "vectors_cpp")],
+	                                         tmp_path)
+	(tmp_path / "situ_rt.rs").write_text(
+		(RUNTIME / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	_run([str(fourway.RUSTC), "--edition", "2021", "-D", "warnings", "--test",
+	      "unit_vectors.rs", "-o", "vectors_rust"], tmp_path)
+	assert "2 passed" in _run([str(tmp_path / "vectors_rust")], tmp_path)

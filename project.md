@@ -10265,6 +10265,31 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1450 Every generator spells a member as its accessor does
+
+26.1448 renamed a colliding member's accessors where `bare_name` and
+`_ident` spell them, and asking every command over the renamed shapes found
+the generators that spell a member some other way. C++'s vector suite read
+`validate` through `c_name` -- `view.validate()`, the class's own check --
+and expected 7 of `ok`: a wrong answer, not a compile error. C++'s
+`converse`, `drive`, `relate` and `reassemble` called member accessors the
+same way, and a key's parameters were named so; a member named `type` or
+`class` broke all of them, as it would have before. They spell through
+`bare_name` now. Rust escaped a member and then appended a suffix in ten
+places -- `{_ident(x)}_bits` -- where the emitter composes and then escapes,
+so a renamed `x` was `x__bits` at the call and `x_bits` at the definition;
+those compose first too (`_composed`), which spells a keyword's `r#type_bits`
+as before.
+
+And Rust's own methods that C++'s list does not hold -- `new`, `as_ref`,
+`check_which`, `resolve_offsets` -- join the names a member is looked for
+under: a member called `new` met the view's constructor, as `validate` met
+its check.
+
+Swept: the renamed shapes through `build --layer drive`, `gen-fuzz`,
+`gen-tamper` and vector suites in both languages, and 45 keyword-named
+members the same way; all compile and their vectors pass.
+
 ### 26.1449 A cut element is measured in C and C++ as Rust and Python measure it
 
 26.1447's disagreement, reduced: `entry { preamble u8[8]; peek u32 first;
