@@ -83,6 +83,17 @@ def by_local_name(struct: ResolvedStruct) -> Mapping[str, Placement]:
 	        for entry in struct.entries}
 
 
+def a_struct_behind_the_gate(placement: Placement) -> bool:
+	"""A struct member of no fixed size inside a sealed region, which no
+	backend measures through the gate: what follows it in the region has no
+	start (26.1454). Not a varint or a text number, which have no scalar
+	either and are measured there."""
+	return placement.sealed_by is not None and placement.kind == "field" \
+		and not placement.is_fixed_size and placement.scalar is None \
+		and placement.varint is None and placement.radix is None \
+		and not placement.delimiters
+
+
 def behind_the_gate(placement: Placement) -> bool:
 	"""Whether `validate` leaves this member alone: inside a sealed region,
 	whose interior is ciphertext until its tag verifies (26.564), and not
@@ -4062,6 +4073,16 @@ def walk_order(struct: ResolvedStruct,
 			            if entry.placement.sealed_by == container.name
 			            and entry.placement.kind == "field"
 			            and entry.placement.path != container.path]
+			# A member of the region itself is preceded by the region's
+			# members, not by theirs: a nested struct's interior is sealed
+			# by the region too, and listed beside the struct it was summed
+			# twice, through span functions no backend emits under a gate
+			# (26.1454).
+			depth = container.path.count(".") + 1
+			if placement.path.count(".") == depth:
+				interior = [held for held in interior
+				            if held.path.count(".") == depth
+				            and "[" not in held.path]
 	else:
 		found = arm_of(struct, placement)
 		if found is not None:
@@ -4148,6 +4169,11 @@ def preceding_parts(struct: ResolvedStruct,
 		if occupies_fixed_bytes(other):
 			bits += fixed_span_bits(other)
 			continue
+		# A struct of no fixed size inside a sealed region: no backend
+		# measures one through the gate, so nothing after it in the region
+		# has a start (26.1454).
+		if a_struct_behind_the_gate(other):
+			return None
 		if bits % BITS_PER_BYTE:
 			return None
 		parts.append(bits // BITS_PER_BYTE)

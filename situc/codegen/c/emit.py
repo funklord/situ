@@ -55,7 +55,8 @@ from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
 from situc import traverse
 from situc.unparse import expr_to_source
-from situc.traverse import (arm_remaining_strides, chain_link,
+from situc.traverse import (a_struct_behind_the_gate,
+	arm_remaining_strides, chain_link,
 	LetSpelling,
 	let_source, skipped_lead,
 	let_split, read_lets,
@@ -11412,6 +11413,10 @@ class Emitter:
 				return None
 			if other.is_fixed_size:
 				continue
+			# A struct of no fixed size under a gate, which `preceding_parts`
+			# also stops at: nothing measures one through it (26.1454).
+			if a_struct_behind_the_gate(other):
+				return other
 			if not self._has_length(struct, other):
 				return other
 		return None
@@ -11461,6 +11466,20 @@ class Emitter:
 				" * A fixed-size element gives the run a stride, and a"
 				" delimiter or a",
 				" * `while` condition gives it a span function. */",
+			]
+
+		# A struct of no fixed size under a gate (26.1454): it reached the
+		# codec sentence below with its own type for the codec's name.
+		if a_struct_behind_the_gate(blocker):
+			return [
+				f"/* No accessor for `{placement.name}`: it starts after "
+				f"`{blocker.name}`, a",
+				f" * `{blocker.type_name}` of no fixed size inside a sealed"
+				" region, and no",
+				" * backend measures a struct through the gate. A fixed-size"
+				" struct, or",
+				" * a length field before it, keeps what follows"
+				" addressable. */",
 			]
 
 		# A LENGTH ONLY THE DECODER CAN PRODUCE, which is not a length

@@ -10264,6 +10264,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1454 What follows a struct in a sealed region is placed alike
+
+26.1452's open shape: `sealed(...) { t2 i; u8 d[m]; }` with `t2 { u8 n;
+t0 r[n]; ... }` did not compile in C, C++ or Rust. `walk_order` gave a
+member of the region every member the region seals -- the nested struct's
+own among them -- so `d`'s offset summed `i` and then `i`'s interior again,
+through `sealed_i_extent` and `sealed_i_r_span`, which no backend emits
+under a gate. The byte-run form, `t3 { u8 n; u8 r[n]; }`, was declined in
+all four only by accident of that same list, `i.r` having no length; and
+the C note blamed "codec `t3`".
+
+Now a member of the region is preceded by the region's own members, and a
+struct of no fixed size inside one (`a_struct_behind_the_gate`) ends the
+walk: `preceding_parts` stops there, which C++, Rust and Python place by,
+and C's offset blocker asks the same predicate, with a note that says
+why. A fixed-size struct keeps what follows it placed. The first attempt,
+recorded in 26.1452, restricted the walk alone and broke the byte-run form
+in three languages; the missing half was that nothing declined a gated
+struct. Corpus output of all four backends is byte-identical.
+
 ### 26.1453 A check's baseline is sized for the arm zeros select
 
 Also from the drawer, with the sealed region and relation incidental: two
@@ -10325,16 +10345,9 @@ asserted `validate` refused the message -- which by 26.564 it never reads
 A reserved member `behind_the_gate` (`traverse`, one predicate for the
 four) is skipped there with its reason.
 
-**Open**: a member of the region after a nested struct that holds a run of
-structs, `sealed(...) { t2 i; u8 d[m]; }` with `t2 { u8 n; t0 r[n]; ...}`,
-does not compile in C, C++ or Rust: each sums `d`'s offset over `i` and
-over `i`'s own members (`walk_order` takes every member the region seals),
-through extent functions none emits inside a gate. Restricting the walk to
-the region's own members made the byte-run form, `t3 { u8 n; u8 r[n]; }`,
-which all four decline today, break the same way, because the backends
-place a gated member by their own offset plans rather than through
-`preceding_parts` or `offset_unresolvable`; so it was left as it was. The
-fix is a gated extent for a nested struct, or one decline all four share.
+A member of the region after a nested struct holding a run of structs
+still did not compile in C, C++ or Rust; recorded open here and closed by
+26.1454.
 
 Corpus C headers are byte-identical: none had any of these shapes.
 

@@ -168,3 +168,70 @@ def test_the_checks_leave_reserved_bits_behind_the_gate(form: str,
 	# The struct's own pad is still checked where it is plaintext.
 	assert "t2_pad_must_be_zero_is_enforced" in \
 		(tmp_path / "unit_checks.c").read_text(encoding="ascii")
+
+
+#: A member of the region after a struct in it: placed where the struct has
+#: a fixed size, declined where it has none -- the four agree, and every
+#: one compiles. Before 26.1454 the walk summed the struct and its own
+#: members, and C, C++ and Rust called extent functions nobody emits.
+AFTER = {
+	"behind_a_run_of_structs": ("t2 i; u8 d[m];", False),
+	"behind_a_byte_run":       ("t3 i; u8 d[m];", False),
+	"behind_a_fixed_struct":   ("t4 i; u8 d[m];", True),
+}
+TYPES = ("struct t0 { u8 k; u8 r[remaining]; }\n"
+         "struct t2 { u8 n [max = 9]; t0 r[n]; u8 after[3]; }\n"
+         "struct t3 { u8 n [max = 9]; u8 r[n]; }\n"
+         "struct t4 { u8 a; u16 b; }\n")
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+@pytest.mark.parametrize("form", sorted(AFTER))
+def test_a_member_after_a_struct_in_the_region(form: str,
+		tmp_path: Path) -> None:
+	import os
+	import subprocess
+	import sys
+
+	body, placed = AFTER[form]
+	schema = tmp_path / "unit.situ"
+	schema.write_text(HEAD + TYPES + "struct sx { u8 m [max = 40];"
+	                  " u8 nonce[12]; sealed(aead, nonce = nonce) { "
+	                  + body + " } tag u8[16]; }\n", encoding="ascii")
+	for target in ("c", "cpp", "rust", "python"):
+		assert main(["build", str(schema), "--target", target, "--layer",
+		             "drive", "--out", str(tmp_path)]) == 0
+	headers = sorted(one.name for one in tmp_path.glob("unit*.h"))
+	(tmp_path / "all.c").write_text("".join(f'#include "{one}"\n'
+	                                        for one in headers)
+	                                + "int unit_used;\n", encoding="ascii")
+	(tmp_path / "all.cpp").write_text("".join(
+		f'#include "{one.name}"\n' for one in sorted(tmp_path.glob("unit*.hpp"))),
+		encoding="ascii")
+	(tmp_path / "situ_rt.rs").write_text(
+		(RUNTIME / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(tmp_path / "lib.rs").write_text("mod situ_rt;\n" + "".join(
+		f"pub mod {one.stem};\n" for one in sorted(tmp_path.glob("unit*.rs"))),
+		encoding="ascii")
+	modules = ", ".join(one.stem for one in sorted(tmp_path.glob("unit*.py")))
+	for command in (
+			[str(fourway.HOST_CC), "-std=c11", "-Wall", "-Wextra", "-Werror",
+			 "-fsyntax-only", f"-I{RUNTIME / 'c'}", "-I.", "all.c", "unit.c"],
+			[str(fourway.HOST_CXX), "-std=c++17", "-fsyntax-only",
+			 f"-I{RUNTIME / 'c'}", f"-I{RUNTIME / 'cpp'}", "-I.", "all.cpp"],
+			[str(fourway.RUSTC), "--edition", "2021", "-A", "warnings",
+			 "--crate-type", "lib", "--emit", "metadata", "lib.rs"],
+			[sys.executable, "-c", f"import {modules}"]):
+		done = subprocess.run(command, cwd=tmp_path, capture_output=True,
+		                      text=True, timeout=300,
+		                      env={**os.environ, "PYTHONPATH":
+		                           f"{RUNTIME / 'python'}:."})
+		assert done.returncode == 0, f"{command}\n{done.stderr[-2000:]}"
+	emitted = {
+		"c":      "situ_sx_sealed_d_ptr" in (tmp_path / "unit.h").read_text(),
+		"cpp":    " d() const" in (tmp_path / "unit.hpp").read_text(),
+		"rust":   "pub fn d(" in (tmp_path / "unit.rs").read_text(),
+		"python": "def d(" in (tmp_path / "unit.py").read_text(),
+	}
+	assert set(emitted.values()) == {placed}, emitted

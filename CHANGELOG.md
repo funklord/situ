@@ -129,6 +129,10 @@ of every file: regenerate when you take one.
   an expression there, `t1 x[c + 1]`, stopped situc in every language's
   `--layer drive`. C's gated getters for the members of such a struct of no
   fixed size went too: they called functions nothing defined. (26.1452)
+- C, C++ and Rust: a member of a sealed region after a struct of no fixed
+  size in it did not compile; it has no accessor in any language now, as
+  Python already declined it, and one after a fixed-size struct is placed as
+  before. (26.1454)
 - The generated checks no longer break a reserved bit inside a sealed
   region and expect `validate` to refuse it, which it does not read; they
   failed over correct code in all four languages. (26.1452)
