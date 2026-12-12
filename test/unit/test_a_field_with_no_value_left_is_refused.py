@@ -1,0 +1,72 @@
+"""`u8 a [must_eq = 300]`: a bound no value meets is refused (26.1457).
+
+`validate` checks a field's bounds, so a field whose own bounds leave it no
+value made every message wrong, and the schema was accepted. A schema no
+message satisfies is refused (26.1455).
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from situc.diagnostics import SituError
+from situc.layout import solve
+from situc.parser import parse_text
+
+HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
+
+
+@pytest.mark.parametrize("member, said", [
+	("u8 a [must_eq = 300];", "`a` must equal 300, and `u8` holds 0 to 255"),
+	("u8 a [must_eq = -1];", "`a` must equal -1, and `u8` holds 0 to 255"),
+	("i8 a [must_eq = 200];", "and `i8` holds -128 to 127"),
+	("u16 a [must_eq = 70000];", "and `u16` holds 0 to 65535"),
+	("u8 a [must_eq = 1, max = 0];", "its bounds allow 0 to 0"),
+	("u8 a [min = 5, max = 3];", "at least 5 and at most 3"),
+	("u8 a [min = 300];", "at least 300 and at most 255"),
+	("bit a [must_eq = 2]; u7 b;", "and `bit` holds 0 to 1"),
+	("decimal u16 a[3] [must_eq = 1000];", "and 3 digits holds 0 to 999"),
+])
+def test_no_value_is_refused(member: str, said: str) -> None:
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(HEAD + f"struct s {{ {member} }}\n"))
+	shown = caught.value.diagnostic.render()
+	assert said in shown and "26.1457" in shown, shown
+
+
+@pytest.mark.parametrize("member", [
+	"u8 a [must_eq = 255];",
+	"i8 a [must_eq = -128];",
+	"u8 a [min = 3, max = 3];",
+	# BCD is bounded in the decoded number, which the raw range holds.
+	"bcd2 a [must_eq = 99];",
+	# Fixed point in raw units (8.1).
+	"q8_8 a [max = 25600];",
+	# A bound naming a field is the data's to meet.
+	"u8 n; u8 a [max = n];",
+	"f32 a;",
+])
+def test_a_value_left_is_accepted(member: str) -> None:
+	solve(parse_text(HEAD + f"struct s {{ {member} }}\n"))
+
+
+@pytest.mark.parametrize("body", [
+	"u8 a; variant v switch (a) { default: error; }",
+	"u8 a [must_eq = 1]; variant v switch (a) { case 2: u8 b;"
+	" default: error; }",
+	"u8 a [max = 3]; variant v switch (a) { case 7: u8 b; default: error; }",
+])
+def test_a_variant_no_value_selects_is_refused(body: str) -> None:
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(HEAD + f"struct s {{ {body} }}\n"))
+	shown = caught.value.diagnostic.render()
+	assert "no case of variant `v`" in shown and "26.1457" in shown, shown
+
+
+@pytest.mark.parametrize("body", [
+	"u8 a [max = 3]; variant v switch (a) { case 3: u8 b; default: error; }",
+	"u8 a [max = 3]; variant v switch (a) { case 7: u8 b; default: u16 c; }",
+	"u8 a [max = 3]; variant v switch (a) { case 7: u8 b; default: opaque; }",
+])
+def test_a_variant_with_a_reachable_arm_is_accepted(body: str) -> None:
+	solve(parse_text(HEAD + f"struct s {{ {body} }}\n"))

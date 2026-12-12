@@ -26,8 +26,8 @@ from situc.diagnostics import SituError, Span, error
 from situc.expr import (Env, Interval, Relations, build_env, evaluate,
                         interval_of, relational_floor, scalar_interval)
 from situc.invariant import paths_in
-from situc.types import (BITS_PER_DIGIT, NUMERIC_BOUNDS, ScalarType,
-                         lookup)
+from situc.types import (BITS_PER_DIGIT, NUMERIC_BOUNDS, ScalarKind,
+                         ScalarType, lookup)
 
 # Re-exported so that every `from situc.layout import BITS_PER_BYTE` in
 # the tree keeps working; `types` is the home because `unparse` needs it
@@ -2430,6 +2430,7 @@ class Solver:
 		present.
 		"""
 		self.check_discriminant(variant, state)
+		self.refuse_no_arm(variant, state)
 
 		cursor = state.cursor
 		if cursor.is_exact and cursor.lo % BITS_PER_BYTE != 0:
@@ -2701,6 +2702,38 @@ class Solver:
 				"something outside it",
 			],
 		)
+
+	def refuse_no_arm(self, variant: ast.Variant, state: Walk) -> None:
+		"""A variant whose discriminant can hold no case, and whose default
+		is `error`, refuses every message: `u8 k [max = 3]; variant v switch
+		(k) { case 7: ...; default: error; }` was accepted (26.1457)."""
+		from situc.expr import path_text
+
+		path = path_text(variant.discriminant)
+		held = state.fields.get(path) if path is not None else None
+		default = variant.default_arm
+		if held is None or default is not None and (
+				default.member is not None or default.is_opaque):
+			return
+		values = []
+		for arm in variant.arms:
+			if arm.value is None:
+				continue
+			try:
+				values.append(int(evaluate(arm.value, self.result.env)))
+			except SituError:
+				return
+		if any(held.lo <= value and (held.hi is None or value <= held.hi)
+		       for value in values):
+			return
+		hi = "any" if held.hi is None else held.hi
+		raise error(
+			f"no case of variant `{variant.name}` is a value `{path}` can hold",
+			variant.discriminant.span,
+			label = f"holds {held.lo} to {hi}",
+			notes = [f"every other value is `default: error`, so `validate` "
+			         "would refuse every message: no message satisfies this "
+			         "schema (26.1457)"])
 
 	def check_discriminant(self, variant: ast.Variant, state: Walk) -> None:
 		"""The discriminant must be parsed strictly before the variant.
@@ -3262,11 +3295,18 @@ class Solver:
 				limit = min((1 << scalar.bits) - 1,
 				            int(member.radix ** digits) - 1)
 				self.check_bound_arithmetic(member.attrs, state)
+				if not member.scaled:
+					self.refuse_no_value(member, Interval(0, limit),
+					                     f"{digits} digits")
 				state.fields[name] = self.constrain(Interval(0, limit),
 				                                    member.attrs)
 				return
 
 		self.check_bound_arithmetic(member.attrs, state)
+		if scalar.kind is not ScalarKind.FLOAT and not member.scaled:
+			self.refuse_no_value(member,
+			                     scalar_interval(scalar.bits, scalar.signed),
+			                     f"`{scalar.name}`")
 		state.fields[name] = self.constrain(
 			scalar_interval(scalar.bits, scalar.signed), member.attrs)
 		self.record_relations(member, state, name)
@@ -3446,6 +3486,53 @@ class Solver:
 			       for name in paths_in(attr.value)):
 				continue
 			interval_of(attr.value, env)
+
+	def refuse_no_value(self, member: ast.Field, held: Interval,
+			what: str) -> None:
+		"""A field whose own bounds leave it no value makes every message wrong.
+
+		`u8 a [must_eq = 300]` and `u8 a [min = 5, max = 3]` were accepted,
+		and every reader's `validate` refused every message (26.1457): a
+		schema no message satisfies is refused (26.1455). Only constant
+		bounds are read, in the domain they are written in -- the raw
+		integer, or for BCD the decoded number, whose range the raw one
+		holds, so nothing that can be met is refused for it.
+		"""
+		lo, hi = held.lo, held.hi
+		bounds: dict[str, tuple[int, ast.Attr]] = {}
+		for attr in member.attrs:
+			if attr.name not in ("min", "max", "must_eq") \
+					or attr.value is None \
+					or isinstance(attr.value, ast.StringLiteral):
+				continue
+			try:
+				value = evaluate(attr.value, self.result.env)
+			except SituError:
+				continue
+			bounds[attr.name] = (int(value), attr)
+		if "min" in bounds:
+			lo = max(lo, bounds["min"][0])
+		if "max" in bounds:
+			hi = bounds["max"][0] if hi is None else min(hi, bounds["max"][0])
+		if "must_eq" in bounds:
+			value, attr = bounds["must_eq"]
+			if lo <= value and (hi is None or value <= hi):
+				return
+			typed    = held.lo <= value and (held.hi is None
+			                                 or value <= held.hi)
+			range_of = (f"its bounds allow {lo} to {hi}" if typed
+			            else f"{what} holds {held.lo} to {held.hi}")
+			raise error(
+				f"`{member.name}` must equal {value}, and {range_of}",
+				attr.span, label = "no value meets this",
+				notes = _no_value_notes(member.name))
+		if hi is not None and lo > hi:
+			attr = (bounds.get("min") or bounds["max"])[1]
+			raise error(
+				f"no value of `{member.name}` is at least {lo} and at most "
+				f"{hi}", attr.span, label = "no value meets this",
+				notes = [f"{what} holds {held.lo} to {held.hi}",
+				         *_no_value_notes(member.name)])
 
 	def constrain(self, base: Interval, attrs: tuple[ast.Attr, ...]) -> Interval:
 		"""Narrow a field's range by the constraints it declares.
@@ -4892,6 +4979,12 @@ def _leave_the_tail(layout: StructLayout, state: Walk,
 		                         for held in sized) or None,
 		tail_bytes  = sum(held.size_bits for held in after
 		                  if held not in sized) // BITS_PER_BYTE)
+
+
+def _no_value_notes(name: str) -> list[str]:
+	"""Why a field with no value left is refused."""
+	return [f"`validate` checks `{name}`'s bounds, so it would refuse every "
+	        "message: no message satisfies this schema (26.1457)"]
 
 
 def _closing_notes(name: str, run: Span | None) -> list[str]:

@@ -10264,6 +10264,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1457 A bound no value meets is refused
+
+26.1455's rule, asked of a field: `u8 a [must_eq = 300]`, `[min = 5, max =
+3]`, `i8 [must_eq = 200]` and `decimal u16 c[3] [must_eq = 1000]` were
+accepted, and `validate` refuses every message of each. Refused now,
+reading constant bounds only and in the domain they are written in: the
+raw integer, the digits' range for a text number, and for BCD the decoded
+number, which the raw range holds, so nothing that can be met is refused
+for it. A float or a scaled decimal is not read. The same for a variant
+whose discriminant can hold none of its cases where the default is
+`error`: `u8 k [max = 3]; variant v switch (k) { case 7: ... default:
+error; }`. No schema in the tree or its consumers changes verdict.
+
 ### 26.1456 A run leaves nothing to a member that takes no bytes behind it
 
 From 26.1455's probes: in place, `u8 a; u8 r[remaining]; u8 g at 0;` gave
