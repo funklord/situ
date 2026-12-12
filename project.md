@@ -10311,7 +10311,8 @@ error; }`. No schema in the tree or its consumers changes verdict.
 
 And a closed enum's field whose bounds admit none of its members, `e a
 [must_eq = 2]` where `e` names 1 and 5 and is `default = error`, which
-`validate` refuses on either count. An open enum takes any value. Not
+`validate` refuses on either count; likewise a variant switched on a
+closed enum none of whose cases is a member. An open enum takes any value. Not
 read: a bound naming another field, `[must_eq = a + 300]`, whose range is
 an expression's.
 

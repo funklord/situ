@@ -2430,7 +2430,7 @@ class Solver:
 		present.
 		"""
 		self.check_discriminant(variant, state)
-		self.refuse_no_arm(variant, state)
+		self.refuse_no_arm(variant, state, decl)
 
 		cursor = state.cursor
 		if cursor.is_exact and cursor.lo % BITS_PER_BYTE != 0:
@@ -2703,7 +2703,8 @@ class Solver:
 			],
 		)
 
-	def refuse_no_arm(self, variant: ast.Variant, state: Walk) -> None:
+	def refuse_no_arm(self, variant: ast.Variant, state: Walk,
+			decl: ast.StructDecl | None = None) -> None:
 		"""A variant whose discriminant can hold no case, and whose default
 		is `error`, refuses every message: `u8 k [max = 3]; variant v switch
 		(k) { case 7: ...; default: error; }` was accepted (26.1457)."""
@@ -2723,14 +2724,23 @@ class Solver:
 				values.append(int(evaluate(arm.value, self.result.env)))
 			except SituError:
 				return
+		# A closed enum holds its members only (26.1457).
+		field = next((one for one in getattr(decl, "members", ())
+		              if isinstance(one, ast.Field) and one.name == path),
+		             None)
+		closed = self.closed_values(field) if field is not None else None
 		if any(held.lo <= value and (held.hi is None or value <= held.hi)
-		       for value in values):
+		       and (closed is None or value in closed) for value in values):
 			return
 		hi = "any" if held.hi is None else held.hi
+		holds = f"holds {held.lo} to {hi}" if closed is None else \
+			"holds " + ", ".join(str(one) for one in sorted(closed)
+			                     if held.lo <= one
+			                     and (held.hi is None or one <= held.hi))
 		raise error(
 			f"no case of variant `{variant.name}` is a value `{path}` can hold",
 			variant.discriminant.span,
-			label = f"holds {held.lo} to {hi}",
+			label = holds,
 			notes = [f"every other value is `default: error`, so `validate` "
 			         "would refuse every message: no message satisfies this "
 			         "schema (26.1457)"])

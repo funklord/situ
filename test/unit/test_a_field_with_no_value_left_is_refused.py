@@ -94,3 +94,17 @@ def test_a_closed_enum_bound_a_member_meets_is_accepted(member: str) -> None:
 def test_an_open_enum_takes_any_value() -> None:
 	solve(parse_text(HEAD + "enum f : u8 { x = 1, default = pass }\n"
 	                 "struct s { f a [must_eq = 2]; }\n"))
+
+
+def test_a_variant_on_a_closed_enum_with_no_member_case_is_refused() -> None:
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(HEAD + "enum k : u8 { a = 1, b = 2, default = error }\n"
+		                 "struct s { k t; variant v switch (t) { case 7: u8 x;"
+		                 " default: error; } }\n"))
+	assert "holds 1, 2" in caught.value.diagnostic.render()
+
+
+def test_a_variant_on_a_closed_enum_with_a_member_case_is_accepted() -> None:
+	solve(parse_text(HEAD + "enum k : u8 { a = 1, b = 2, default = error }\n"
+	                 "struct s { k t; variant v switch (t) { case k.a: u8 x;"
+	                 " default: error; } }\n"))
