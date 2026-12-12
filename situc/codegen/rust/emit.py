@@ -250,8 +250,15 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# An accessor asks a repeated measure once (26.1211), after the one-pass
 	# checks, which read the methods as written.
 	from situc.codegen.rust.offset_once import rewrite
-	module = bind_unused_arguments(rewrite(Emitter(
-		schema, resolved, basename, materialize, messages, one_pass).module()))
+	# A member named like an accessor its type already has takes a trailing
+	# `_`, found by reading the emission back (`mangle`).
+	from situc.codegen import mangle
+	module = mangle.generated(
+		schema, resolved, "rust",
+		lambda: bind_unused_arguments(rewrite(Emitter(
+			schema, resolved, basename, materialize, messages,
+			one_pass).module())),
+		lambda done: done)
 	# `probe` is a value and the methods take a reference, so a member named
 	# for the prelude's conversions lost to them: `Into::into` (26.1413).
 	for name in ("into", "try_into"):
@@ -404,6 +411,19 @@ def _ident(name: str) -> str:
 	`r#type` is a field called `type`, and decision 0013 says the casing and
 	the naming are the author's rather than the backend's to negotiate.
 	"""
+	safe = c_name(name)
+	if safe in UNESCAPABLE:
+		return f"{safe}_"
+	if safe in KEYWORDS:
+		return f"r#{safe}"
+	from situc.codegen import mangle
+	return f"{safe}_" if mangle.mangled(safe, "rust") else safe
+
+
+def _composed(name: str) -> str:
+	"""`_ident` for a name this backend composed from a member's: `x_count`
+	built from `x`, which is not the member `x_count` and keeps its spelling
+	when that member's moves (`mangle`)."""
 	safe = c_name(name)
 	if safe in UNESCAPABLE:
 		return f"{safe}_"
@@ -1188,7 +1208,7 @@ class Emitter:
 				])
 				continue
 
-			name  = _ident(f"set_{c_name(local_name(struct, placement))}")
+			name  = _composed(f"set_{c_name(local_name(struct, placement))}")
 			what  = ", ".join(placement.covered_by)
 			rtype = self._field_type(placement, writing=True)
 
@@ -1307,18 +1327,18 @@ class Emitter:
 			"\t///",
 			"\t/// Insertion is not an operation here: every offset after the",
 			"\t/// insertion point would have to move.",
-			f"\tpub fn {_ident(f'{name}_count')}(&self) -> usize {{",
+			f"\tpub fn {_composed(f'{name}_count')}(&self) -> usize {{",
 			f"\t\t{count}",
 			"\t}",
 			"",
 			"\t/// The offset held in entry `index`, as written -- measured"
 			" from",
 			f"\t/// {self._index_base_noun(table)}.",
-			f"\tpub fn {_ident(f'{name}_offset')}(&self, index: usize)"
+			f"\tpub fn {_composed(f'{name}_offset')}(&self, index: usize)"
 			f" -> Result<usize> {{",
 			f"\t\tlet at = {start} + index * {width};",
 			"",
-			f"\t\tif index >= self.{_ident(f'{name}_count')}() {{",
+			f"\t\tif index >= self.{_composed(f'{name}_count')}() {{",
 			"\t\t\treturn Err(Error::Bounds);",
 			"\t\t}",
 			f"\t\tif at + {width} > self.bytes.len() {{",
@@ -1369,9 +1389,9 @@ class Emitter:
 			"",
 			"\t/// Element `index`, whose offset is measured from",
 			f"\t/// {self._index_base_noun(table)}.",
-			f"\tpub fn {_ident(f'{name}_at')}(&self, index: usize)"
+			f"\tpub fn {_composed(f'{name}_at')}(&self, index: usize)"
 			f" -> Result<{inner}<'_>> {{",
-			f"\t\tlet start = {origin} + self.{_ident(f'{name}_offset')}(index)?;",
+			f"\t\tlet start = {origin} + self.{_composed(f'{name}_offset')}(index)?;",
 			"",
 			"\t\tif start > self.bytes.len() {",
 			"\t\t\treturn Err(Error::Bounds);",
@@ -2230,7 +2250,7 @@ class Emitter:
 					# the member starts after it. The stride below re-reads
 					# the lead rather than consuming it here, so `at` stays
 					# the value every other term is measured from.
-					lead = _ident(c_name(local_name(struct, step.placement))
+					lead = _composed(c_name(local_name(struct, step.placement))
 					              + "_lead")
 					body.append(f"\t\tlet {local} = at"
 					            f" + self.{lead}(at);")
@@ -3309,10 +3329,10 @@ class Emitter:
 		`_at` walks because an element's offset is the sum of the lengths
 		before it.
 		"""
-		count = _ident(name + "_count")
-		span  = _ident(name + "_span")
-		least = _ident(name + "_span_min")
-		at_fn = _ident(name + "_at")
+		count = _composed(name + "_count")
+		span  = _composed(name + "_span")
+		least = _composed(name + "_span_min")
+		at_fn = _composed(name + "_at")
 
 		def walk(bind: str) -> list[str]:
 			return [
@@ -3443,7 +3463,7 @@ class Emitter:
 			"\t/// element is padded and `minimal` is declared.",
 			f"\tpub fn {at_fn}(&self, index: usize) -> Result<{rtype}> {{",
 			*at_body,
-			*self._varint_cursor_of(_ident(name + "_next"),
+			*self._varint_cursor_of(_composed(name + "_next"),
 			                        rtype, at_body,
 			                        walks_to_the_frame_end(placement)),
 		]
@@ -3574,7 +3594,7 @@ class Emitter:
 			f"\t/// How many bytes `{placement.path}` occupies. Zero where it",
 			"\t/// cannot be read at all, which keeps every offset derived from",
 			"\t/// it inside the frame.",
-			f"\tpub fn {_ident(name + '_len')}(&self) -> usize {{",
+			f"\tpub fn {_composed(name + '_len')}(&self) -> usize {{",
 			f"\t\tlet at = {start};",
 			"",
 			"\t\tif at >= self.bytes.len() {",
@@ -3588,7 +3608,7 @@ class Emitter:
 			"",
 			"\t/// The same value where an error cannot be returned: the length",
 			"\t/// arithmetic downstream is not fallible.",
-			f"\tpub fn {_ident(name + '_value')}(&self) -> {rtype} {{",
+			f"\tpub fn {_composed(name + '_value')}(&self) -> {rtype} {{",
 			f"\t\tself.{_ident(name)}().unwrap_or(0)",
 			"\t}",
 		]
@@ -4425,7 +4445,7 @@ class Emitter:
 				                          f" + index * {width}")
 				return [
 					*head,
-					f"\tpub fn {_ident(name + '_count')}(&self)"
+					f"\tpub fn {_composed(name + '_count')}(&self)"
 					" -> Result<usize> {",
 					*refuse,
 					f"\t\tlet at = {self._unparen(start)};",
@@ -4439,7 +4459,7 @@ class Emitter:
 					"\t/// handed back whole would not be the values.",
 					f"\tpub fn {name}(&self, index: usize)"
 					f" -> Result<{rtype}> {{",
-					f"\t\tif index >= self.{_ident(name + '_count')}()? {{",
+					f"\t\tif index >= self.{_composed(name + '_count')}()? {{",
 					"\t\t\treturn Err(Error::Bounds);",
 					"\t\t}",
 					f"\t\tOk({self._unparen(load)})",
@@ -4496,14 +4516,14 @@ class Emitter:
 			                          cast="i64", bounded=True)
 			return [
 				*head,
-				f"\tpub fn {_ident(base + '_extent')}(&self) -> usize {{",
+				f"\tpub fn {_composed(base + '_extent')}(&self) -> usize {{",
 				f"\t\tsitu_rt::nonneg({size})",
 				"\t}",
 				"",
 				f"\tpub fn {name}(&self) -> Result<{inner}<'_>> {{",
 				*refuse,
 				f"\t\tlet at   = {self._unparen(start)};",
-				f"\t\tlet size = self.{_ident(base + '_extent')}();",
+				f"\t\tlet size = self.{_composed(base + '_extent')}();",
 				"\t\tif self.bytes.len() < at || self.bytes.len().saturating_sub(at) < size"
 				f"{self._below(inner, 'SIZE' if nested.layout.is_fixed_size else 'SIZE_MIN', 'size')} {{",
 				"\t\t\treturn Err(Error::Bounds);",
@@ -4534,7 +4554,7 @@ class Emitter:
 				# defines -- MQTT's CONNECT, three times over.
 				*self._extent_from_at(struct, placement, base, inner, deep),
 				*([] if not deep else [
-					f"\tpub fn {_ident(base + '_extent_at')}"
+					f"\tpub fn {_composed(base + '_extent_at')}"
 					"(&self, depth: usize) -> usize {",
 					f"\t\tlet at = {self._unparen(start)};",
 					"\t\tif self.bytes.len() < at {",
@@ -4552,7 +4572,7 @@ class Emitter:
 					"\t/// `_extent` re-derived its own start and so did every",
 					"\t/// earlier member, which cost 2^k for one access",
 					"\t/// (26.555).",
-					f"\tpub fn {_ident(base + '_extent_from')}(&self, at: usize)"
+					f"\tpub fn {_composed(base + '_extent_from')}(&self, at: usize)"
 					" -> usize {",
 					# Past the bytes, an empty slice rather than 0: the arm's
 					# length may be its arguments' alone, read from bytes that
@@ -4564,17 +4584,17 @@ class Emitter:
 					"",
 				]),
 				*self._marked_from(struct, placement, base, inner, deep),
-				f"\tpub fn {_ident(base + '_extent')}(&self) -> usize {{",
-				*([f"\t\tself.{_ident(base + '_extent_at')}(0)"] if deep else
+				f"\tpub fn {_composed(base + '_extent')}(&self) -> usize {{",
+				*([f"\t\tself.{_composed(base + '_extent_at')}(0)"] if deep else
 				  # The accumulating chain as statements, for `_chain_body`'s
 				  # own reason: an expression cannot hold a running total, so
 				  # every term in `_offset_expression` re-derives its start.
 				  ((chain[:-1]
-				    + [f"\t\tself.{_ident(base + '_extent_from')}(at)"])
+				    + [f"\t\tself.{_composed(base + '_extent_from')}(at)"])
 				   if (chain := self._chain_body(struct, placement)) is not None
 				   else [
 					f"\t\tlet at = {self._unparen(start)};",
-					f"\t\tself.{_ident(base + '_extent_from')}(at)",
+					f"\t\tself.{_composed(base + '_extent_from')}(at)",
 				  ])),
 				"\t}",
 				"",
@@ -4665,7 +4685,7 @@ class Emitter:
 			"\t/// whether or not this arm is the one present -- ask the",
 			"\t/// discriminant first. The members inside are at fixed",
 			"\t/// offsets from here, which is what this is for.",
-			f"\tpub fn {_ident(name + '_offset')}(&self) -> usize {{",
+			f"\tpub fn {_composed(name + '_offset')}(&self) -> usize {{",
 			f"\t\t{start}",
 			"\t}",
 		]
@@ -4825,12 +4845,12 @@ class Emitter:
 
 		set_   = ", ".join(str(byte) for byte in placement.skip)
 		shown  = " ".join(placement.skip_shown) or "the declared set"
-		lead   = _ident(name + "_lead")
-		start  = _ident(name + "_start")
+		lead   = _composed(name + "_lead")
+		start  = _composed(name + "_start")
 		suffix = "_at" if deep else ""
 		carry  = ", depth: usize" if deep else ""
-		stride = _ident(name + "_stride" + suffix)
-		from_  = _ident(name + "_stride_from" + suffix)
+		stride = _composed(name + "_stride" + suffix)
+		from_  = _composed(name + "_stride_from" + suffix)
 		reach  = [f"\tpub fn {from_}(&self, at: usize{carry}) -> usize {{",
 		          f"\t\tlet lead = self.{lead}(at);",
 		          f"\t\tlead + ({content})",
@@ -4878,7 +4898,7 @@ class Emitter:
 		of it again (26.909)."""
 		if not deep or self._cursor(struct) is None:
 			return []
-		held = [f"\tpub fn {_ident(base + '_extent_from_at')}"
+		held = [f"\tpub fn {_composed(base + '_extent_from_at')}"
 		        "(&self, at: usize, depth: usize) -> usize {",
 		        "\t\tif self.bytes.len() < at {",
 		        "\t\t\treturn 0;",
@@ -4897,7 +4917,7 @@ class Emitter:
 		if deep:
 			return []
 		return self._marked_copy(struct, [
-			f"\tpub fn {_ident(base + '_extent_from')}(&self, at: usize)"
+			f"\tpub fn {_composed(base + '_extent_from')}(&self, at: usize)"
 			" -> usize {",
 			"\t\tlet at = at.min(self.bytes.len());",
 			f"\t\t{inner} {{ bytes: &self.bytes[at..]"
@@ -5030,7 +5050,7 @@ class Emitter:
 					"\t/// from its own contents.",
 					*self._extent_from_at(struct, placement, base, nested, deep),
 					*([] if not deep else [
-						f"\tpub fn {_ident(f'{base}_extent_at')}"
+						f"\tpub fn {_composed(f'{base}_extent_at')}"
 						"(&self, depth: usize) -> usize {",
 						f"\t\t{nested} {{ bytes: &self.bytes[({at})..]"
 						f"{self._child_fields(struct, placement)} }}"
@@ -5043,7 +5063,7 @@ class Emitter:
 					# member: asking the other one for a `_from` nobody wrote
 					# is what `mqtt` found at once (26.555).
 					*([] if deep else [
-						f"\tpub fn {_ident(f'{base}_extent_from')}"
+						f"\tpub fn {_composed(f'{base}_extent_from')}"
 						"(&self, at: usize) -> usize {",
 						"\t\tif self.bytes.len() < at {",
 						"\t\t\treturn 0;",
@@ -5054,8 +5074,8 @@ class Emitter:
 						"",
 					]),
 					*self._marked_from(struct, placement, base, nested, deep),
-					f"\tpub fn {_ident(f'{base}_extent')}(&self) -> usize {{",
-					*([f"\t\tself.{_ident(f'{base}_extent_at')}(0)"] if deep
+					f"\tpub fn {_composed(f'{base}_extent')}(&self) -> usize {{",
+					*([f"\t\tself.{_composed(f'{base}_extent_at')}(0)"] if deep
 					  # The accumulating chain, not `{at}`: that is
 					  # `_offset_expression`, and every term in it re-derives
 					  # its own start. Emitting `_extent_from` and then handing
@@ -5063,11 +5083,11 @@ class Emitter:
 					  # and unused (26.555).
 					  else ((chain[:-1]
 					         + [f"\t\tself."
-					            f"{_ident(f'{base}_extent_from')}(at)"])
+					            f"{_composed(f'{base}_extent_from')}(at)"])
 					        if (chain := self._chain_body(struct, placement))
 					           is not None
 					        else [f"\t\tself."
-					              f"{_ident(f'{base}_extent_from')}({at})"])),
+					              f"{_composed(f'{base}_extent_from')}({at})"])),
 					"\t}",
 					"",
 					f"\t/// {placement.path}, sized from its own contents.",
@@ -5079,7 +5099,7 @@ class Emitter:
 					"\t/// 4 and the other three could not (26.31).",
 					f"\tpub fn {name}(&self) -> Result<{nested}<'_>> {{",
 					f"\t\tlet at = {at};",
-					f"\t\tlet n  = self.{_ident(f'{base}_extent')}();",
+					f"\t\tlet n  = self.{_composed(f'{base}_extent')}();",
 					"\t\tif self.bytes.len() < at || self.bytes.len() - at < n {",
 					"\t\t\treturn Err(Error::Bounds);",
 					"\t\t}",
@@ -5241,7 +5261,7 @@ class Emitter:
 		known = [] if offset is None or not any(
 			placement.path == held.path for held in self._reads(struct)) else [
 			"",
-			f"\tpub fn {_ident(c_name(local_name(struct, placement)) + '_from')}"
+			f"\tpub fn {_composed(c_name(local_name(struct, placement)) + '_from')}"
 			f"(&self, at: usize) -> {self._field_type(placement)} {{",
 			*(one.replace(offset, "at") for one in body),
 		]
@@ -5470,7 +5490,7 @@ class Emitter:
 
 		if mode.writable and mode.is_assignment:
 			lines.extend([
-				f"\tpub const fn {_ident('with_' + base)}(self, value: {word})"
+				f"\tpub const fn {_composed('with_' + base)}(self, value: {word})"
 				f" -> Self {{",
 				# A field that is the whole word is the value: clearing it
 				# first is `self.0 & 0`, which clippy's deny-by-default
@@ -5516,8 +5536,8 @@ class Emitter:
 				f"\t/// Assign {placement.path} and leave every other field as it",
 				"\t/// is: `write(read().with_x(v))` would write each pending",
 				"\t/// write-one-to-clear flag back, and clear it (26.1271).",
-				f"\tpub fn {_ident('update_' + name)}(&self, value: {word}) {{",
-				f"\t\tself.write({owner}Word({start}).{_ident('with_' + name)}(value))",
+				f"\tpub fn {_composed('update_' + name)}(&self, value: {word}) {{",
+				f"\t\tself.write({owner}Word({start}).{_composed('with_' + name)}(value))",
 				"\t}",
 			]
 		if placement.on_write is not ast.SideEffect.NONE:
@@ -5543,7 +5563,7 @@ class Emitter:
 			"",
 			f"\t/// {placement.path} {what}",
 			*(f"\t/// {line}" for line in register_action.note(held)),
-			f"\tpub fn {_ident(verb + '_' + name)}(&self) {{",
+			f"\tpub fn {_composed(verb + '_' + name)}(&self) {{",
 			*body,
 			"\t}",
 		]
@@ -5631,7 +5651,7 @@ class Emitter:
 				f"\t/// `{gate}` has a private field, so nothing outside this",
 				"\t/// module can construct one and this is the only function",
 				"\t/// that does. Section 14.3, as a type rather than a rule.",
-				f"\tpub fn {_ident('open_' + name)}(&self, verified: bool)"
+				f"\tpub fn {_composed('open_' + name)}(&self, verified: bool)"
 				f" -> Result<{gate}<'_>> {{",
 				"\t\tif !verified {",
 				"\t\t\treturn Err(Error::Tag);",
@@ -5656,7 +5676,7 @@ class Emitter:
 		name = c_name(local_name(struct, region))
 		return ["",
 		        f"\t/// Where {region.path} lies: its offset and length.",
-		        f"\tpub fn {_ident(name + '_range')}(&self) "
+		        f"\tpub fn {_composed(name + '_range')}(&self) "
 		        "-> Result<(usize, usize)> {",
 		        f"\t\tlet at: usize = {base};",
 		        f"\t\tlet n: usize = {length};",
@@ -5862,7 +5882,7 @@ class Emitter:
 		                   f"{self._unparen(start)} + index * {width}")
 		return [
 			"",
-			f"\tpub fn {_ident(name + '_count')}(&self) -> usize {{",
+			f"\tpub fn {_composed(name + '_count')}(&self) -> usize {{",
 			f"\t\tlet at = {self._unparen(start)};",
 			f"\t\tcore::cmp::min({self._unparen(length)},",
 			f"\t\t\tself.bytes.len().saturating_sub(at)) / {width}",
@@ -5872,7 +5892,7 @@ class Emitter:
 			"\t/// ValueConverted, so bytes handed back whole would not be",
 			"\t/// the values.",
 			f"\tpub fn {name}(&self, index: usize) -> Result<{rtype}> {{",
-			f"\t\tif index >= self.{_ident(name + '_count')}() {{",
+			f"\t\tif index >= self.{_composed(name + '_count')}() {{",
 			"\t\t\treturn Err(Error::Bounds);",
 			"\t\t}",
 			f"\t\tOk({self._unparen(load)})",
@@ -6151,7 +6171,7 @@ class Emitter:
 		             else f"core::cmp::min({placement.delimiter_cap}, {room_at})")
 
 		# With `[trim]` the framing and the value are different numbers.
-		scan = _ident(f"{base}_raw_len" if placement.trimmed else f"{base}_len")
+		scan = _composed(f"{base}_raw_len" if placement.trimmed else f"{base}_len")
 
 		many     = len(placement.delimiters) > 1
 		consumed = placement.delimiter_consumed
@@ -6160,7 +6180,7 @@ class Emitter:
 			f"\t/// `{placement.path}` runs to the first "
 			+ " or ".join(render_delimiter(one)
 			              for one in placement.delimiters) + ".",
-			f"\tpub fn {_ident(f'{base}_offset')}(&self) -> usize {{",
+			f"\tpub fn {_composed(f'{base}_offset')}(&self) -> usize {{",
 			*(self._offset_body(struct, placement)
 			  or [f"\t\t{self._unparen(start)}"]),
 			"\t}",
@@ -6178,22 +6198,22 @@ class Emitter:
 			"\t/// the span's delimiter is a property of the message rather",
 			"\t/// than of the schema, so it is read rather than written as",
 			"\t/// a constant.",
-			f"\tpub fn {_ident(f'{base}_took_from')}(&self, at: usize)"
+			f"\tpub fn {_composed(f'{base}_took_from')}(&self, at: usize)"
 			" -> usize {",
 			f"\t\t{self._scan_call(placement, sliced_at)}.1",
 			"\t}",
 			"",
 		] if many else []) + [
 			f"\tpub fn {scan}(&self) -> usize {{",
-			f"\t\tself.{scan}_from(self.{_ident(f'{base}_offset')}())",
+			f"\t\tself.{scan}_from(self.{_composed(f'{base}_offset')}())",
 			"\t}",
 			"",
-			f"\tpub fn {_ident(f'{base}_terminated_from')}(&self, at: usize)"
+			f"\tpub fn {_composed(f'{base}_terminated_from')}(&self, at: usize)"
 			" -> bool {",
 			f"\t\tself.{scan}_from(at) < {limit_at}",
 			"\t}",
 			"",
-			f"\tpub fn {_ident(f'{base}_span_from')}(&self, at: usize)"
+			f"\tpub fn {_composed(f'{base}_span_from')}(&self, at: usize)"
 			" -> usize {",
 			# `before` adds nothing; see the C backend.
 			# One scan for both halves: C's 26.1232.
@@ -6213,13 +6233,13 @@ class Emitter:
 			"\t/// cut short, and the content cannot contain the delimiter --",
 			"\t/// the scan stops at the first one -- so this is all there is",
 			"\t/// for it to answer.",
-			f"\tpub fn {_ident(f'{base}_terminated')}(&self) -> bool {{",
-			f"\t\tself.{_ident(f'{base}_terminated_from')}"
-			f"(self.{_ident(f'{base}_offset')}())",
+			f"\tpub fn {_composed(f'{base}_terminated')}(&self) -> bool {{",
+			f"\t\tself.{_composed(f'{base}_terminated_from')}"
+			f"(self.{_composed(f'{base}_offset')}())",
 			"\t}",
 			"",
 			"\t/// Content plus delimiter: where the next member starts.",
-			f"\tpub fn {_ident(f'{base}_span')}(&self) -> usize {{",
+			f"\tpub fn {_composed(f'{base}_span')}(&self) -> usize {{",
 			# Through `_span_from`, so the two forms cannot disagree. They
 			# did: `_span_from` learned the matched length and this one kept
 			# adding the FIRST alternative's, so an HTTP field ending in a
@@ -6227,17 +6247,17 @@ class Emitter:
 			# the run over those fields then took one element fewer than the
 			# other three backends. Found by the four-way differential over
 			# random bytes, which is what it is for.
-			f"\t\tself.{_ident(f'{base}_span_from')}"
-			f"(self.{_ident(f'{base}_offset')}())",
+			f"\t\tself.{_composed(f'{base}_span_from')}"
+			f"(self.{_composed(f'{base}_offset')}())",
 			"\t}",
 			"",
 			"\t/// The member's bytes, before anything is trimmed.",
-			f"\tpub fn {_ident(f'{base}_raw')}(&self) -> &[u8] {{",
+			f"\tpub fn {_composed(f'{base}_raw')}(&self) -> &[u8] {{",
 			# Clamped, as the scan is: a run of cut elements, or an arm past
 			# the frame, reads one shorter than where its digits start, and
 			# the slice panicked where every other length read answers 0
 			# (26.1423).
-			f"\t\tlet at = self.{_ident(f'{base}_offset')}()"
+			f"\t\tlet at = self.{_composed(f'{base}_offset')}()"
 			".min(self.bytes.len());",
 			f"\t\t&self.bytes[at..at + self.{scan}()]",
 			"\t}",
@@ -6248,15 +6268,15 @@ class Emitter:
 				"",
 				"\t/// `[trim]`: the whitespace at either end is framing rather",
 				"\t/// than value, so the span above is unchanged.",
-				f"\tpub fn {_ident(f'{base}_len')}(&self) -> usize {{",
-				f"\t\tsitu_rt::trim(self.{_ident(f'{base}_raw')}(),"
+				f"\tpub fn {_composed(f'{base}_len')}(&self) -> usize {{",
+				f"\t\tsitu_rt::trim(self.{_composed(f'{base}_raw')}(),"
 				f" {self._trim_set(placement)}).len()",
 				"\t}",
 			])
 
-		value = (f"situ_rt::trim(self.{_ident(f'{base}_raw')}(),"
+		value = (f"situ_rt::trim(self.{_composed(f'{base}_raw')}(),"
 		         f" {self._trim_set(placement)})"
-		         if placement.trimmed else f"self.{_ident(f'{base}_raw')}()")
+		         if placement.trimmed else f"self.{_composed(f'{base}_raw')}()")
 
 		if placement.radix is not None:
 			return lines + self._text_number(struct, placement, value)
@@ -6273,7 +6293,7 @@ class Emitter:
 			"\t///",
 			"\t/// The length is part of the comparison, so a prefix is not a",
 			"\t/// match.",
-			f"\tpub fn {_ident(f'{base}_eq')}(&self, other: &[u8]) -> bool {{",
+			f"\tpub fn {_composed(f'{base}_eq')}(&self, other: &[u8]) -> bool {{",
 			(f"\t\t{fold}({value}, other)" if fold
 			 else f"\t\t{value} == other"),
 			"\t}",
@@ -6331,14 +6351,14 @@ class Emitter:
 				"\t/// bargain every infallible accessor here makes:"
 				" `validate`",
 				"\t/// refuses a frame these cannot parse.",
-				f"\tpub fn {_ident(f'{base}_significand')}(&self)"
+				f"\tpub fn {_composed(f'{base}_significand')}(&self)"
 				f" -> {rtype} {{",
 				f"\t\tself.{name}().map(|held| held.0).unwrap_or(0)",
 				"\t}",
 				"",
 				f"\t/// The power of ten `{placement.name}`'s significand"
 				" carries.",
-				f"\tpub fn {_ident(f'{base}_exponent')}(&self) -> i32 {{",
+				f"\tpub fn {_composed(f'{base}_exponent')}(&self) -> i32 {{",
 				f"\t\tself.{name}().map(|held| held.1).unwrap_or(0)",
 				"\t}",
 			]
@@ -6368,7 +6388,7 @@ class Emitter:
 			"\t/// arithmetic after this field is not fallible. `validate`",
 			"\t/// refuses a frame whose digits are not digits, so a validated",
 			"\t/// one always parses here.",
-			f"\tpub fn {_ident(f'{base}_value')}(&self) -> {rtype} {{",
+			f"\tpub fn {_composed(f'{base}_value')}(&self) -> {rtype} {{",
 			f"\t\tself.{name}().unwrap_or(0)",
 			"\t}",
 		]
@@ -6837,7 +6857,7 @@ class Emitter:
 			# and a text number's does too, which only the nested branch
 			# above knew.
 			if held_at.varint is not None or held_at.radix is not None:
-				return leaf(f"{held}.{_ident(c_name(name) + '_value')}()",
+				return leaf(f"{held}.{_composed(c_name(name) + '_value')}()",
 				            held_at.scalar is not None and held_at.scalar.signed)
 			return leaf(f"{held}.{_ident(c_name(name))}()",
 			            held_at.scalar is not None and held_at.scalar.signed)
@@ -6960,7 +6980,7 @@ class Emitter:
 			"\t/// element N means reading the N-1 before it, so the indexed",
 			"\t/// accessor above walks from the base on every call. Building",
 			"\t/// this is one pass; every lookup after it is arithmetic.",
-			f"\tpub fn {_ident(name + '_indexed')}(&self) -> {kind} {{",
+			f"\tpub fn {_composed(name + '_indexed')}(&self) -> {kind} {{",
 			f"\t\tlet mut out = {kind} {{ count: 0, start: [0; {cap} + 1] }};",
 			"",
 			*walk,
@@ -6983,7 +7003,7 @@ class Emitter:
 			"\t/// Element `index`, in constant time: arithmetic rather than a",
 			"\t/// walk. Calling the walking accessor here would build an index",
 			"\t/// and then ignore it.",
-			f"\tpub fn {_ident(name + '_at')}(&self, idx: &{kind},"
+			f"\tpub fn {_composed(name + '_at')}(&self, idx: &{kind},"
 			" index: usize)",
 			f"\t\t\t-> Result<{inner}<'_>> {{",
 			"\t\tif index >= idx.count {",
@@ -7083,14 +7103,14 @@ class Emitter:
 			element, placement, "self.bytes.len()", True)) for one in tail] \
 			if found else tail
 		spans = [
-			f"\tpub fn {_ident(f'{base}_span_from_at')}(&self,"
+			f"\tpub fn {_composed(f'{base}_span_from_at')}(&self,"
 			" start: usize, depth: usize) -> usize {",
 			*walk_from("start", "depth"), *asked,
 			"\t\tlet _ = n;",
 			"\t\tat - start",
 			"\t}",
 		] if deep else [
-			f"\tpub fn {_ident(f'{base}_span_from')}(&self, start: usize)"
+			f"\tpub fn {_composed(f'{base}_span_from')}(&self, start: usize)"
 			" -> usize {",
 			*walk_from("start"), *tail,
 			"\t\tlet _ = n;",
@@ -7102,7 +7122,7 @@ class Emitter:
 			"",
 			"\t/// Whether the last element read says the run is over: a frame",
 			"\t/// that stops first cut it short.",
-			f"\tfn {_ident(f'{base}_ended')}(&self) -> bool {{",
+			f"\tfn {_composed(f'{base}_ended')}(&self) -> bool {{",
 			*[line.replace("break;", "return false;") for line in walk],
 			"\t\t\tat += size;",
 			"\t\t\tn  += 1;",
@@ -7125,7 +7145,7 @@ class Emitter:
 			f"\t/// the element for which `{placement.repeat_while}` is false.",
 			"\t/// That element is part of the run: the condition is asked",
 			"\t/// about it once it has been read.",
-			f"\tpub fn {_ident(f'{base}_count')}(&self) -> usize {{",
+			f"\tpub fn {_composed(f'{base}_count')}(&self) -> usize {{",
 			*walk, *tail,
 			"\t\tn",
 			"\t}",
@@ -7140,7 +7160,7 @@ class Emitter:
 				"\t\tErr(Error::Bounds)",
 				"\t}",
 			]),
-			*self._cursor_of(_ident(f"{base}_next"), inner, while_body),
+			*self._cursor_of(_composed(f"{base}_next"), inner, while_body),
 			"",
 			"\t/// The walk, from a base the caller already knows: the same",
 			"\t/// helper every delimited member has, for the same reason.",
@@ -7148,24 +7168,24 @@ class Emitter:
 			*self._marked_copy(struct, spans),
 			"",
 			*( [
-				f"\tpub fn {_ident(f'{base}_span')}(&self) -> usize {{",
-				f"\t\tself.{_ident(f'{base}_span_from')}({start})",
+				f"\tpub fn {_composed(f'{base}_span')}(&self) -> usize {{",
+				f"\t\tself.{_composed(f'{base}_span_from')}({start})",
 				"\t}",
 			] if not descends(self.resolved.structs, struct, placement.type_name or "") else [
 				# The element names itself, so the walk descends and the
 				# depth travels with it.
-				f"\tpub fn {_ident(f'{base}_span_from')}(&self,"
+				f"\tpub fn {_composed(f'{base}_span_from')}(&self,"
 				" start: usize) -> usize {",
-				f"\t\tself.{_ident(f'{base}_span_from_at')}(start, 0)",
+				f"\t\tself.{_composed(f'{base}_span_from_at')}(start, 0)",
 				"\t}",
 				"",
-				f"\tpub fn {_ident(f'{base}_span_at')}(&self,"
+				f"\tpub fn {_composed(f'{base}_span_at')}(&self,"
 				" depth: usize) -> usize {",
-				f"\t\tself.{_ident(f'{base}_span_from_at')}({start}, depth)",
+				f"\t\tself.{_composed(f'{base}_span_from_at')}({start}, depth)",
 				"\t}",
 				"",
-				f"\tpub fn {_ident(f'{base}_span')}(&self) -> usize {{",
-				f"\t\tself.{_ident(f'{base}_span_from_at')}({start}, 0)",
+				f"\tpub fn {_composed(f'{base}_span')}(&self) -> usize {{",
+				f"\t\tself.{_composed(f'{base}_span_from_at')}({start}, 0)",
 				"\t}",
 			] ),
 			*self._run_index(struct, placement, walk, cond, inner),
@@ -7283,9 +7303,9 @@ class Emitter:
 
 		walk = walk_from(start)
 		spans = [
-			(f"\tpub fn {_ident(f'{base}_span_from')}(&self, start: usize)"
+			(f"\tpub fn {_composed(f'{base}_span_from')}(&self, start: usize)"
 			 " -> usize {" if not deep else
-			 f"\tpub fn {_ident(f'{base}_span_from_at')}(&self,"
+			 f"\tpub fn {_composed(f'{base}_span_from_at')}(&self,"
 			 " start: usize, depth: usize) -> usize {"),
 			*walk_from("start", "depth" if deep else None),
 			"\t\t\tat += size;",
@@ -7302,7 +7322,7 @@ class Emitter:
 			"",
 			"\t/// Whether the terminator stands where the walk ends: a frame",
 			"\t/// that runs out first was cut short.",
-			f"\tfn {_ident(f'{base}_ended')}(&self) -> bool {{",
+			f"\tfn {_composed(f'{base}_ended')}(&self) -> bool {{",
 			*[line.replace("break;", "return true;", 1) if index == plain.index(
 				"\t\t\t\tbreak;") else line.replace("break;", "return false;")
 			  for index, line in enumerate(plain)],
@@ -7323,7 +7343,7 @@ class Emitter:
 			" indexed: a view",
 			"\t/// borrows the caller's slice and nothing here allocates, so",
 			"\t/// there is nowhere to keep a table of offsets.",
-			f"\tpub fn {_ident(f'{base}_count')}(&self) -> usize {{",
+			f"\tpub fn {_composed(f'{base}_count')}(&self) -> usize {{",
 			*walk,
 			"\t\t\tat += size;",
 			"\t\t\tn  += 1;",
@@ -7343,7 +7363,7 @@ class Emitter:
 				"\t\tErr(Error::Bounds)",
 				"\t}",
 			]),
-			*self._cursor_of(_ident(f"{base}_next"), inner, record_body),
+			*self._cursor_of(_composed(f"{base}_next"), inner, record_body),
 			"",
 			"\t/// Every element plus the terminator: where the next member",
 			"\t/// starts. Where the run ran out of buffer there is none to add.",
@@ -7351,26 +7371,26 @@ class Emitter:
 			*self._marked_copy(struct, spans),
 			"",
 			*( [
-				f"\tpub fn {_ident(f'{base}_span')}(&self) -> usize {{",
-				f"\t\tself.{_ident(f'{base}_span_from')}({start})",
+				f"\tpub fn {_composed(f'{base}_span')}(&self) -> usize {{",
+				f"\t\tself.{_composed(f'{base}_span_from')}({start})",
 				"\t}",
 			] if not deep else [
 				# The element names itself, so the walk descends and the
 				# depth travels with it (26.428). Four entry points, as the
 				# other two run emitters already have: the `_at` forms carry
 				# the counter and the plain ones start it at zero.
-				f"\tpub fn {_ident(f'{base}_span_from')}(&self, start: usize)"
+				f"\tpub fn {_composed(f'{base}_span_from')}(&self, start: usize)"
 				" -> usize {",
-				f"\t\tself.{_ident(f'{base}_span_from_at')}(start, 0)",
+				f"\t\tself.{_composed(f'{base}_span_from_at')}(start, 0)",
 				"\t}",
 				"",
-				f"\tpub fn {_ident(f'{base}_span_at')}(&self, depth: usize)"
+				f"\tpub fn {_composed(f'{base}_span_at')}(&self, depth: usize)"
 				" -> usize {",
-				f"\t\tself.{_ident(f'{base}_span_from_at')}({start}, depth)",
+				f"\t\tself.{_composed(f'{base}_span_from_at')}({start}, depth)",
 				"\t}",
 				"",
-				f"\tpub fn {_ident(f'{base}_span')}(&self) -> usize {{",
-				f"\t\tself.{_ident(f'{base}_span_from_at')}({start}, 0)",
+				f"\tpub fn {_composed(f'{base}_span')}(&self) -> usize {{",
+				f"\t\tself.{_composed(f'{base}_span_from_at')}({start}, 0)",
 				"\t}",
 			]),
 		]
@@ -7394,7 +7414,7 @@ class Emitter:
 		base  = c_name(local_name(struct, placement))
 		# `before` asks for nothing here; see `traverse.must_be_terminated`.
 		lines = [
-			f"\t\tif !self.{_ident(f'{base}_terminated')}() {{",
+			f"\t\tif !self.{_composed(f'{base}_terminated')}() {{",
 			"\t\t\treturn Err(Error::Constraint);",
 			"\t\t}",
 		] if must_be_terminated(placement) else []
@@ -7407,14 +7427,14 @@ class Emitter:
 		if spelling in ("ascii", "utf8", "utf16le", "utf16be"):
 			lines.extend([
 				f"\t\tif !situ_rt::{spelling}_valid("
-				f"self.{_ident(f'{base}_raw')}()) {{",
+				f"self.{_composed(f'{base}_raw')}()) {{",
 				"\t\t\treturn Err(Error::Constraint);",
 				"\t\t}",
 			])
 		else:
 			lines.extend(self._declared_encoding_checks(
 				struct, placement, named,
-				f"self.{_ident(f'{base}_raw')}()"))
+				f"self.{_composed(f'{base}_raw')}()"))
 
 		# A TEXT NUMBER on an ARM is checked now, and 26.423's reason for
 		# leaving it was real: these read the member's parsed value, and an
@@ -7446,7 +7466,7 @@ class Emitter:
 		if placement.radix is None:
 			return []
 		limit = placement.radix_max or 0
-		held  = _ident(f"{base}_parsed")
+		held  = _composed(f"{base}_parsed")
 		span  = f"self.{_ident(base)}()"
 		spell = ([f"\t\t// `[minimal]`: one spelling per value.",
 		          f"\t\tif let Ok(_digits) = {span} {{",
@@ -7500,7 +7520,7 @@ class Emitter:
 			return []
 
 		picked = (f"{decl.name}::which(self."
-		          f"{_ident(f'{source}_raw')}())")
+		          f"{_composed(f'{source}_raw')}())")
 		lines = [
 			f"\t\t// `{source}` says which check this is (0058).",
 			f"\t\tmatch {picked} {{",
@@ -7592,7 +7612,7 @@ class Emitter:
 
 		return [
 			f"\t\tif {decl.name}::which(self."
-			f"{_ident(f'{base}_raw')}()) == {decl.name}::UNKNOWN {{",
+			f"{_composed(f'{base}_raw')}()) == {decl.name}::UNKNOWN {{",
 			"\t\t\treturn Err(Error::Constraint);",
 			"\t\t}",
 		]
@@ -7614,9 +7634,9 @@ class Emitter:
 			return []
 
 		lines: list[str] = []
-		digits = (f"self.{_ident(f'{base}_raw')}()"
+		digits = (f"self.{_composed(f'{base}_raw')}()"
 		          if placement.delimiters
-		          else f"self.{_ident(f'{base}_digits')}()")
+		          else f"self.{_composed(f'{base}_digits')}()")
 
 		if spelling_check(placement):
 			value = (f"situ_rt::trim({digits}, {self._trim_set(placement)})"
@@ -7973,7 +7993,7 @@ class Emitter:
 			# of them is its own case, `_span_min`.
 			if placement.varint is not None \
 					and not is_varint_run(placement):
-				width = _ident(c_name(local_name(struct, placement))
+				width = _composed(c_name(local_name(struct, placement))
 				               + "_len")
 				steps.extend([
 					f"\t\tif probe.{width}() == 0 {{",
@@ -7998,7 +8018,7 @@ class Emitter:
 			if length is None:
 				return self._unframeable(struct)
 
-			local = _ident(c_name(local_name(struct, placement)) + "_terminated")
+			local = _composed(c_name(local_name(struct, placement)) + "_terminated")
 			if placement.delimiters:
 				steps.extend([
 					f"\t\tif !probe.{local}() {{",
@@ -8452,7 +8472,7 @@ class Emitter:
 		# The count once, at the head of the walk: read in the loop, a count
 		# placed behind another run -- bitcoin's outputs, behind the inputs
 		# -- walked that run for every element (26.1218).
-		asked   = f"probe.{_ident(base + '_count')}()"
+		asked   = f"probe.{_composed(base + '_count')}()"
 		count   = "total"
 		body: list[str] = []
 
@@ -8751,7 +8771,7 @@ class Emitter:
 				index = [held.path for held in reads].index(member.path)
 				where = "at"
 				if member.skip:
-					lead  = _ident(c_name(local_name(struct, member)) + "_lead")
+					lead  = _composed(c_name(local_name(struct, member)) + "_lead")
 					where = (f"situ_rt::advance(at, self.{lead}(at),"
 					         " self.bytes.len())")
 				body.append(f"\t\tmarks[{index}] = {where};")
@@ -8871,7 +8891,7 @@ class Emitter:
 				index = [held.path for held in reads].index(member.path)
 				where = "at"
 				if member.skip:
-					lead  = _ident(c_name(local_name(struct, member)) + "_lead")
+					lead  = _composed(c_name(local_name(struct, member)) + "_lead")
 					where = (f"situ_rt::advance(at, self.{lead}(at),"
 					         " self.bytes.len())")
 				body.append(f"\t\tmarks[{index}] = {where};")
@@ -8915,7 +8935,7 @@ class Emitter:
 				text = re.sub(rf"\b{held}\.{one}\(\)",
 				              f"{held}.{one}_from({marks}[{index}])", text)
 			text = re.sub(rf"\b{held}\.{re.escape(_ident(name))}\(\)",
-			              f"{held}.{_ident(name + '_from')}({marks}[{index}])",
+			              f"{held}.{_composed(name + '_from')}({marks}[{index}])",
 			              text)
 			# A count reads its field where it sits rather than through the
 			# accessor, so what it names is the offset -- and a run's
@@ -8954,7 +8974,7 @@ class Emitter:
 		if base is None:
 			return []
 		base = self._unparen(base)
-		call = f"self.{_ident(c_name(local_name(struct, placement)) + '_offset')}()"
+		call = f"self.{_composed(c_name(local_name(struct, placement)) + '_offset')}()"
 		held = {found.group(1): found.group(0).replace(call, base)
 		        for found in re.finditer(
 		            r"^\tpub fn (\w+)\(&self\) -> [^\n]*\{\n.*?^\t\}$",
@@ -9173,7 +9193,7 @@ class Emitter:
 		if chain is None or not placement.skip:
 			return chain
 
-		name = _ident(c_name(local_name(struct, placement)) + "_lead")
+		name = _composed(c_name(local_name(struct, placement)) + "_lead")
 		# Through `advance` rather than `saturating_add`, and not only for
 		# the saturation the other terms get: a chain that is the constant
 		# `0` is an ambiguous integer literal with a method called on it,
@@ -9746,7 +9766,7 @@ class Emitter:
 		room  = f"self.bytes.len().saturating_sub({self._unparen(base)})"
 		count = (str(placement.array_count)
 		         if placement.array_count is not None
-		         else f"self.{_ident(c_name(local) + '_count')}()")
+		         else f"self.{_composed(c_name(local) + '_count')}()")
 		test  = (f"{room} != 0 && {room} < {least}"
 		         if placement.sized_by == "remaining"
 		         else f"{room} / {least} < {count}")
@@ -9777,7 +9797,7 @@ class Emitter:
 		# `subscription filters[remaining]` -- and this asks no further: the
 		# definition walks one to the end of the frame (26.736). It used to
 		# decline it, as having no count to fall short of.
-		member = _ident(local_name(struct, placement) + "_fits")
+		member = _composed(local_name(struct, placement) + "_fits")
 		return [
 			f"\t\t// {placement.path}: every element the count declares is",
 			"\t\t// in the frame. No span check can see this -- a span is"
@@ -9803,7 +9823,7 @@ class Emitter:
 		if placement.varint is None or is_varint_run(placement) \
 				or not self._reads_varint(placement):
 			return []
-		width = "self." + _ident(c_name(local_name(struct, placement)) + "_len") + "()"
+		width = "self." + _composed(c_name(local_name(struct, placement)) + "_len") + "()"
 		return [
 			f"\t\t// {placement.path}: a varint whose bytes run out before",
 			"\t\t// it ends is not one (26.778).",
@@ -10027,7 +10047,7 @@ class Emitter:
 				or self._offset_expression(struct, placement) is None:
 			return []
 		base = c_name(local_name(struct, placement))
-		return [f"\t\tif !self.{_ident(f'{base}_ended')}() {{",
+		return [f"\t\tif !self.{_composed(f'{base}_ended')}() {{",
 		        "\t\t\treturn Err(Error::Constraint);",
 		        "\t\t}"]
 
@@ -10052,8 +10072,8 @@ class Emitter:
 			f"\t\t// {placement.path}: each `{element.name}` its table"
 			" reaches,",
 			"\t\t// through its own validator (26.792).",
-			f"\t\tfor i in 0..self.{_ident(f'{name}_count')}() {{",
-			*([f"\t\t\tlet one = match self.{_ident(f'{name}_at')}(i) {{",
+			f"\t\tfor i in 0..self.{_composed(f'{name}_count')}() {{",
+			*([f"\t\t\tlet one = match self.{_composed(f'{name}_at')}(i) {{",
 			   "\t\t\t\tOk(one) => one,",
 			   "\t\t\t\tErr(_) => return Err(Error::Bounds),",
 			   "\t\t\t};",
@@ -10061,7 +10081,7 @@ class Emitter:
 			   f"{self._element_validate(struct, element.name)} {{",
 			   "\t\t\t\treturn Err(e);",
 			   "\t\t\t}"] if asks else
-			  [f"\t\t\tif self.{_ident(f'{name}_at')}(i).is_err() {{",
+			  [f"\t\t\tif self.{_composed(f'{name}_at')}(i).is_err() {{",
 			   "\t\t\t\treturn Err(Error::Bounds);",
 			   "\t\t\t}"]),
 			"\t\t}",
@@ -10443,7 +10463,7 @@ class Emitter:
 		# below cannot fail, and what can be wrong is the last element, cut
 		# short (26.742).
 		if walks_to_the_frame_end(placement) and at is not None:
-			span = _ident(c_name(local_name(struct, placement)) + "_span")
+			span = _composed(c_name(local_name(struct, placement)) + "_span")
 			run_fits = run_fits + [
 				f"\t\t// {placement.path}: whole varints, the last not cut"
 				" short (26.742).",
@@ -10516,7 +10536,7 @@ class Emitter:
 		# the walk stops at the frame. `_span_min` is more than the frame
 		# holds exactly where the walk stopped early (26.735).
 		if is_varint_run(placement) and not walks_to_the_frame_end(placement):
-			least = _ident(c_name(local_name(struct, placement)) + "_span_min")
+			least = _composed(c_name(local_name(struct, placement)) + "_span_min")
 			lines += [
 				f"\t\t// {placement.path}: and every varint the count declares",
 				"\t\t// is in the frame (26.735).",
@@ -10532,7 +10552,7 @@ class Emitter:
 		if (element is not None
 				and is_counted_run(self.resolved.structs, placement)
 				and steps_over(self.resolved.structs, placement, element)):
-			member = _ident(local_name(struct, placement) + "_fits")
+			member = _composed(local_name(struct, placement) + "_fits")
 			lines += [
 				f"\t\t// {placement.path}: and every element the count",
 				"\t\t// declares is in the frame, which the comparison above",
@@ -10822,7 +10842,7 @@ class Emitter:
 
 		name = c_name(local_name(struct, placement))
 		return chain[:-1] + [
-			f"\t\tat = situ_rt::advance(at, self.{_ident(name + '_lead')}(at),"
+			f"\t\tat = situ_rt::advance(at, self.{_composed(name + '_lead')}(at),"
 			" self.bytes.len());",
 			"\t\tat",
 		]
@@ -10997,9 +11017,9 @@ class Emitter:
 			                          placement.type_name or "") else ""
 			carry = (depth or "0") if deep else ""
 			if running is not None:
-				return (f"self.{_ident(name + '_stride_from' + deep)}"
+				return (f"self.{_composed(name + '_stride_from' + deep)}"
 				        f"({running}{', ' + carry if deep else ''})")
-			return f"self.{_ident(name + '_stride' + deep)}({carry})"
+			return f"self.{_composed(name + '_stride' + deep)}({carry})"
 		return self._content_length_expression(struct, placement, running,
 		                                       depth, leaf_bounded)
 
@@ -11064,11 +11084,11 @@ class Emitter:
 			# `_at` only where the ELEMENT recurses; see the C backend.
 			deep = depth is not None and descends(self.resolved.structs, struct, placement.type_name or "")
 			if running is not None:
-				return (f"self.{_ident(name + '_span_from_at')}"
+				return (f"self.{_composed(name + '_span_from_at')}"
 				        f"({running}, {depth})" if deep else
-				        f"self.{_ident(name + '_span_from')}({running})")
-			return (f"self.{_ident(name + '_span_at')}({depth})" if deep
-			        else f"self.{_ident(name + '_span')}()")
+				        f"self.{_composed(name + '_span_from')}({running})")
+			return (f"self.{_composed(name + '_span_at')}({depth})" if deep
+			        else f"self.{_composed(name + '_span')}()")
 
 		# Arithmetic over a field rather than a reference to one. Without this
 		# the member fell through to the scalar case and this backend read one
@@ -11085,11 +11105,11 @@ class Emitter:
 			# `_at` only where the ELEMENT recurses; see the C backend.
 			deep = depth is not None and descends(self.resolved.structs, struct, placement.type_name or "")
 			if running is not None:
-				return (f"self.{_ident(base + '_span_from_at')}"
+				return (f"self.{_composed(base + '_span_from_at')}"
 				        f"({running}, {depth})" if deep else
-				        f"self.{_ident(base + '_span_from')}({running})")
-			return (f"self.{_ident(base + '_span_at')}({depth})" if deep
-			        else f"self.{_ident(base + '_span')}()")
+				        f"self.{_composed(base + '_span_from')}({running})")
+			return (f"self.{_composed(base + '_span_at')}({depth})" if deep
+			        else f"self.{_composed(base + '_span')}()")
 
 		if placement.size_expr is not None:
 			# Bounded leaves, signed arithmetic, one clamp (14.2b).
@@ -11123,12 +11143,12 @@ class Emitter:
 				# non-recursive because that is when `_extent_from` is
 				# emitted (26.555).
 				if running is not None and not descends(self.resolved.structs, struct, placement.type_name or ""):
-					return f"self.{_ident(base + '_extent_from')}({running})"
-				return f"self.{_ident(base + '_extent')}()"
+					return f"self.{_composed(base + '_extent_from')}({running})"
+				return f"self.{_composed(base + '_extent')}()"
 			if running is not None:
-				return (f"self.{_ident(base + '_extent_from_at')}"
+				return (f"self.{_composed(base + '_extent_from_at')}"
 				        f"({running}, {depth})")
-			return f"self.{_ident(base + '_extent_at')}({depth})"
+			return f"self.{_composed(base + '_extent_at')}({depth})"
 		if placement.kind in ("coded", "sealed"):
 			return self._region_length(struct, placement)
 
@@ -11145,7 +11165,7 @@ class Emitter:
 				which = "_span"
 			else:
 				which = "_span_min"
-			return f"self.{_ident(name + which)}()"
+			return f"self.{_composed(name + which)}()"
 
 		# An opaque region's size expression is already a byte count: there are
 		# no elements to multiply by, and asking for an element width finds no
@@ -11276,7 +11296,7 @@ class Emitter:
 			inner = self.resolved.structs.get(placement.type_name)
 			if (inner is not None and inner.layout.is_fixed_size
 					and placement.array_count is None):
-				at = _ident(f"{local_name(struct, placement)}_offset")
+				at = _composed(f"{local_name(struct, placement)}_offset")
 				# Derived from the frame rather than from a leaf, and
 				# `saturating_sub` already holds the low end. Nothing
 				# for the clamp to do.
@@ -11318,7 +11338,7 @@ class Emitter:
 		if driver.placement.varint is not None:
 			if not self._reads_varint(driver.placement):
 				return (None, False)
-			name = _ident(c_name(local_name(struct, driver.placement)) + "_value")
+			name = _composed(c_name(local_name(struct, driver.placement)) + "_value")
 			return (leaf(f"self.{name}() as u64"), True)
 
 		if driver.placement.scalar is None:
@@ -11327,7 +11347,7 @@ class Emitter:
 		# Digits, not bits, and behind the scans of everything before it --
 		# so neither the offset check nor the raw load below applies.
 		if driver.placement.radix is not None:
-			name = _ident(c_name(local_name(struct, driver.placement)) + "_value")
+			name = _composed(c_name(local_name(struct, driver.placement)) + "_value")
 			return (leaf(f"self.{name}() as u64"), True)
 
 		if driver.placement.offset_bits is None:
@@ -11379,7 +11399,7 @@ class Emitter:
 		lines  = [
 			"",
 			f"\t/// {placement.path}: offset and extent both from the data.",
-			f"\tpub fn {_ident(base + '_offset')}(&self) -> usize {{",
+			f"\tpub fn {_composed(base + '_offset')}(&self) -> usize {{",
 			# Accumulating, like the delimited members' own offset above.
 			# This summed instead, and every term in the sum re-derived its
 			# base by rescanning the members before it -- so the fix of 26.30
@@ -11411,7 +11431,7 @@ class Emitter:
 			lines.extend([
 				"",
 				f"\tpub fn {name}(&self) -> &[u8] {{",
-				f"\t\tlet at = self.{_ident(base + '_offset')}();",
+				f"\t\tlet at = self.{_composed(base + '_offset')}();",
 				f"\t\tlet n  = core::cmp::min({self._unparen(length)},",
 				"\t\t\tself.bytes.len().saturating_sub(at));",
 				"\t\t&self.bytes[at..at + n]",
@@ -11439,7 +11459,7 @@ class Emitter:
 		if count is None and not walked:
 			return lines + [
 				"",
-				f"\t// No {_ident(base + '_count')}(): one"
+				f"\t// No {_composed(base + '_count')}(): one"
 				f" `{placement.type_name}` cannot be measured",
 				"\t// from its own bytes, so a run of them can neither be"
 				" counted nor walked.",
@@ -11448,8 +11468,8 @@ class Emitter:
 		# ...and where the count *is* the walk, the walks below stop at the
 		# frame rather than calling it. A stopping rule that walks would make
 		# every step of a walk a walk of its own.
-		bound = "" if count is None else f"n < self.{_ident(base + '_count')}() && "
-		told  = [f"\tpub fn {_ident(base + '_count')}(&self) -> usize {{",
+		bound = "" if count is None else f"n < self.{_composed(base + '_count')}() && "
+		told  = [f"\tpub fn {_composed(base + '_count')}(&self) -> usize {{",
 		         f"\t\t{count}",
 		         "\t}"]
 
@@ -11468,8 +11488,8 @@ class Emitter:
 			*([f"\t/// How many elements are here: `{placement.sized_by}` gives",
 			   "\t/// the bytes that are left, and only the walk says how many",
 			   "\t/// elements fit in them.",
-			   f"\tpub fn {_ident(base + '_count')}(&self) -> usize {{",
-			   f"\t\tlet mut at = self.{_ident(base + '_offset')}();",
+			   f"\tpub fn {_composed(base + '_count')}(&self) -> usize {{",
+			   f"\t\tlet mut at = self.{_composed(base + '_offset')}();",
 			   "\t\tlet mut n  = 0usize;",
 			   "",
 			   "\t\twhile at < self.bytes.len() {",
@@ -11506,16 +11526,16 @@ class Emitter:
 				"\t///",
 				"\t/// O(index). A loop calling this for every element is",
 				"\t/// O(n^2); walk the run with the cursor below instead",
-				f"\t/// (`{_ident(base + '_next')}`, 0060).",
+				f"\t/// (`{_composed(base + '_next')}`, 0060).",
 			  ]),
 			*(counted_body := [
 				f"\tpub fn {name}(&self, index: usize) -> Result<{inner}<'_>> {{",
 				*([] if count is None else [
-					f"\t\tif index >= self.{_ident(base + '_count')}() {{",
+					f"\t\tif index >= self.{_composed(base + '_count')}() {{",
 					"\t\t\treturn Err(Error::Bounds);",
 					"\t\t}",
 				]),
-				*([f"\t\tlet at = self.{_ident(base + '_offset')}()"
+				*([f"\t\tlet at = self.{_composed(base + '_offset')}()"
 				   f" + index * {inner}::SIZE;",
 				   # The parent's arguments, as the walked form below hands
 				   # them: a fixed element that takes one -- a TIFF directory
@@ -11526,7 +11546,7 @@ class Emitter:
 				  if nested.layout.is_fixed_size else [
 					# No stride to index by, so the run is walked -- the
 					# terminated run's walk with the count as its stopping rule.
-					f"\t\tlet mut at = self.{_ident(base + '_offset')}();",
+					f"\t\tlet mut at = self.{_composed(base + '_offset')}();",
 					"\t\tlet mut n  = 0usize;",
 					"",
 					"\t\twhile at < self.bytes.len() {",
@@ -11549,7 +11569,7 @@ class Emitter:
 				  ]),
 				"\t}",
 			]),
-			*self._cursor_of(_ident(base + "_next"), inner, counted_body),
+			*self._cursor_of(_composed(base + "_next"), inner, counted_body),
 		])
 
 		if not nested.layout.is_fixed_size:
@@ -11562,10 +11582,10 @@ class Emitter:
 				"\t/// resolve, which was true only because this was missing.",
 			])
 			spanning = [
-				(f"\tpub fn {_ident(base + '_span_from')}(&self,"
+				(f"\tpub fn {_composed(base + '_span_from')}(&self,"
 				 " start: usize) -> usize {"
 				 if not descends(self.resolved.structs, struct, placement.type_name or "") else
-				 f"\tpub fn {_ident(base + '_span_from_at')}(&self,"
+				 f"\tpub fn {_composed(base + '_span_from_at')}(&self,"
 				 " start: usize, depth: usize) -> usize {"),
 				"\t\tlet mut at = start;",
 				# The counter only where the stopping rule reads it. A run the
@@ -11577,7 +11597,7 @@ class Emitter:
 				  # The count once: asked in the loop's condition it was read
 				  # for every element, and bitcoin's outputs' count, behind
 				  # the inputs, walked them each time (26.1218).
-				  f"\t\tlet total = self.{_ident(base + '_count')}();"]),
+				  f"\t\tlet total = self.{_composed(base + '_count')}();"]),
 				"",
 				f"\t\twhile {'n < total && ' if bound else ''}at < self.bytes.len() {{",
 				f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement)} }};",
@@ -11621,15 +11641,15 @@ class Emitter:
 					"\t/// frame, so stopping there answers yes and leaves"
 					" it to the",
 					"\t/// nesting guard.",
-					f"\tpub fn {_ident(base + '_fits')}"
+					f"\tpub fn {_composed(base + '_fits')}"
 					+ ("_at(&self, depth: usize) -> bool {"
 					   if descends(self.resolved.structs, struct, placement.type_name or "")
 					   else "(&self) -> bool {"),
-					*([f"\t\tlet mut at = self.{_ident(base + '_offset')}();",
+					*([f"\t\tlet mut at = self.{_composed(base + '_offset')}();",
 					   "",
 					   "\t\twhile at < self.bytes.len() {"] if not bound else
-					  [f"\t\tlet total = self.{_ident(base + '_count')}();",
-					   f"\t\tlet mut at = self.{_ident(base + '_offset')}();",
+					  [f"\t\tlet total = self.{_composed(base + '_count')}();",
+					   f"\t\tlet mut at = self.{_composed(base + '_offset')}();",
 					   "\t\tlet mut n  = 0usize;",
 					   "",
 					   "\t\twhile n < total {",
@@ -11659,34 +11679,34 @@ class Emitter:
 					"\t}",
 					*([] if not descends(self.resolved.structs, struct, placement.type_name or "") else [
 						"",
-						f"\tpub fn {_ident(base + '_fits')}(&self) -> bool {{",
-						f"\t\tself.{_ident(base + '_fits_at')}(0)",
+						f"\tpub fn {_composed(base + '_fits')}(&self) -> bool {{",
+						f"\t\tself.{_composed(base + '_fits_at')}(0)",
 						"\t}",
 					]),
 				]),
 				*( ["",
-				    f"\tpub fn {_ident(base + '_span')}(&self) -> usize {{",
-				    f"\t\tself.{_ident(base + '_span_from')}"
-				    f"(self.{_ident(base + '_offset')}())",
+				    f"\tpub fn {_composed(base + '_span')}(&self) -> usize {{",
+				    f"\t\tself.{_composed(base + '_span_from')}"
+				    f"(self.{_composed(base + '_offset')}())",
 				    "\t}"]
 				   if not descends(self.resolved.structs, struct, placement.type_name or "") else
 				   # The element names itself: the depth travels with the
 				   # walk, and the plain forms start it at zero.
 				   ["",
-				    f"\tpub fn {_ident(base + '_span_from')}(&self,"
+				    f"\tpub fn {_composed(base + '_span_from')}(&self,"
 				    " start: usize) -> usize {",
-				    f"\t\tself.{_ident(base + '_span_from_at')}(start, 0)",
+				    f"\t\tself.{_composed(base + '_span_from_at')}(start, 0)",
 				    "\t}",
 				    "",
-				    f"\tpub fn {_ident(base + '_span_at')}(&self,"
+				    f"\tpub fn {_composed(base + '_span_at')}(&self,"
 				    " depth: usize) -> usize {",
-				    f"\t\tself.{_ident(base + '_span_from_at')}"
-				    f"(self.{_ident(base + '_offset')}(), depth)",
+				    f"\t\tself.{_composed(base + '_span_from_at')}"
+				    f"(self.{_composed(base + '_offset')}(), depth)",
 				    "\t}",
 				    "",
-				    f"\tpub fn {_ident(base + '_span')}(&self) -> usize {{",
-				    f"\t\tself.{_ident(base + '_span_from_at')}"
-				    f"(self.{_ident(base + '_offset')}(), 0)",
+				    f"\tpub fn {_composed(base + '_span')}(&self) -> usize {{",
+				    f"\t\tself.{_composed(base + '_span_from_at')}"
+				    f"(self.{_composed(base + '_offset')}(), 0)",
 				    "\t}"] ),
 			])
 		return lines
@@ -11710,7 +11730,7 @@ class Emitter:
 		# getter that did not compile (26.1013).
 		rtype = self._field_type(placement)
 		load   = self._load(placement, scalar,
-		                    offset=f"self.{_ident(base + '_offset')}()"
+		                    offset=f"self.{_composed(base + '_offset')}()"
 		                           f" + index * {width}")
 
 		return [
@@ -11720,8 +11740,8 @@ class Emitter:
 			"\t///",
 			"\t/// The message says how many there are; this says how many the",
 			"\t/// frame holds, which is the one a caller may loop to.",
-			f"\tpub fn {_ident(base + '_count')}(&self) -> usize {{",
-			f"\t\tlet at = self.{_ident(base + '_offset')}();",
+			f"\tpub fn {_composed(base + '_count')}(&self) -> usize {{",
+			f"\t\tlet at = self.{_composed(base + '_offset')}();",
 			f"\t\tcore::cmp::min({self._unparen(length)},",
 			"\t\t\tself.bytes.len().saturating_sub(at))"
 			f" / {width}",
@@ -11732,7 +11752,7 @@ class Emitter:
 			"\t/// No slice accessor: the element is ValueConverted, so bytes",
 			"\t/// handed back whole would not be the values.",
 			f"\tpub fn {name}(&self, index: usize) -> Result<{rtype}> {{",
-			f"\t\tif index >= self.{_ident(base + '_count')}() {{",
+			f"\t\tif index >= self.{_composed(base + '_count')}() {{",
 			"\t\t\treturn Err(Error::Bounds);",
 			"\t\t}",
 			f"\t\tOk({load})",
@@ -11914,7 +11934,7 @@ class Emitter:
 			f"\t\tsitu_rt::read_be(self.bytes, {placement.offset_bytes},"
 			f" {width // 8}) as u{width}",
 			"\t}",
-			f"\tpub fn {_ident(name + '_is_little')}(&self) -> bool {{",
+			f"\tpub fn {_composed(name + '_is_little')}(&self) -> bool {{",
 			f"\t\tlet held = situ_rt::read_be(self.bytes, {placement.offset_bytes},"
 			f" {width // 8}) as u{width};",
 			"\t\t" + " || ".join(
@@ -11941,7 +11961,7 @@ class Emitter:
 				traverse.marker_literals(marker, "little",
 				                         self.resolved.layout.env))
 		name = c_name(placement.marker or "")
-		return f"self.{_ident(name + '_is_little')}()"
+		return f"self.{_composed(name + '_is_little')}()"
 
 	def _load(self, placement: Placement, scalar: ScalarType,
 			offset: str | None = None) -> str:
@@ -12109,7 +12129,7 @@ class Emitter:
 				f"\t/// Writing anything the right side reads sets `{bit}`, and",
 				"\t/// the buffer is not transmittable until this recomputes",
 				"\t/// (section 16.1).",
-				f"\tpub fn {_ident(f'recompute_{base}')}(&mut self,"
+				f"\tpub fn {_composed(f'recompute_{base}')}(&mut self,"
 				" dirty: &mut Dirty) {",
 				f"\t\tlet value = ({value}) as {rtype};",
 				f"\t\t{self._store(entry.placement, scalar)}",
@@ -12197,7 +12217,7 @@ class Emitter:
 			if scalar is None or mutate.base in ("InPlaceFixed",
 			                                     "InPlaceSlack"):
 				return []
-			name = _ident(f"set_{c_name(local_name(struct, placement))}")
+			name = _composed(f"set_{c_name(local_name(struct, placement))}")
 			return ["",
 			        f"\t// No {name}(): mutate is {mutate.render()}. The slice",
 			        "\t// above is where the bytes are; making room for more of",
@@ -12211,7 +12231,7 @@ class Emitter:
 		# sat there -- where C, C++ and Python emit none (26.1364).
 		if placement.located is not None:
 			return ["",
-			        f"	// No {_ident('set_' + c_name(local_name(struct, placement)))}"
+			        f"	// No {_composed('set_' + c_name(local_name(struct, placement)))}"
 			        "(): placed by `at` in the message, which this view does",
 			        "	// not hold."]
 
@@ -12229,7 +12249,7 @@ class Emitter:
 		# the getter.
 		base = c_name(local_name(struct, placement))
 		name = _ident(local_name(struct, placement))
-		setter = _ident(f"set_{base}")
+		setter = _composed(f"set_{base}")
 
 		if entry.vector.get(Axis.MUTATE).base != "InPlaceFixed":
 			return ["",
@@ -12317,7 +12337,7 @@ class Emitter:
 		assert scalar is not None
 
 		base   = c_name(local_name(struct, placement))
-		setter = _ident(f"set_{base}")
+		setter = _composed(f"set_{base}")
 
 		if entry.vector.get(Axis.MUTATE).base != "InPlaceFixed":
 			return ["",
@@ -13120,7 +13140,7 @@ class Emitter:
 			base  = c_name(local_name(struct, placement))
 			inner = _pascal(target)
 			# A varint cut short ahead of it leaves it unplaced (26.1135).
-			cut = ["self." + _ident(c_name(local_name(struct, held)) + "_len")
+			cut = ["self." + _composed(c_name(local_name(struct, held)) + "_len")
 			       + "() == 0"
 			       for held in traverse.cut_short_ahead(struct, placement)
 			       if self._reads_varint(held)]
@@ -13133,7 +13153,7 @@ class Emitter:
 				# no guard is needed beside it -- and `if let ... &&` is not
 				# stable in edition 2021.
 				lines.extend([
-					f"\t\tif let Ok(element) = self.{_ident(base + '_view')}(msg) {{",
+					f"\t\tif let Ok(element) = self.{_composed(base + '_view')}(msg) {{",
 					f"\t\t\tlet found = element.{descend(target)};",
 					"\t\t\tif found > deepest {",
 					"\t\t\t\tdeepest = found;",
@@ -13143,7 +13163,7 @@ class Emitter:
 				continue
 			if holds_of(placement) in cycle:
 				lines.extend([
-					f"\t\tif let Ok(element) = self.{_ident(base + '_view')}() {{",
+					f"\t\tif let Ok(element) = self.{_composed(base + '_view')}() {{",
 					f"\t\t\tlet found = element.{descend(holds_of(placement) or '')};",
 					"\t\t\tif found > deepest {",
 					"\t\t\t\tdeepest = found;",
@@ -13179,7 +13199,7 @@ class Emitter:
 				"\t\t{",
 				f"\t\t\tlet mut at = {at};",
 				"",
-				f"\t\t\tfor _ in 0..self.{_ident(base + '_count')}() {{",
+				f"\t\t\tfor _ in 0..self.{_composed(base + '_count')}() {{",
 				"\t\t\t\tif at >= self.bytes.len() {",
 				"\t\t\t\t\tbreak;",
 				"\t\t\t\t}",
@@ -13248,7 +13268,7 @@ class Emitter:
 			return []
 		link = chain_link(self.resolved.structs, self.schema, struct.name)
 		assert link is not None
-		step = _ident(c_name(local_name(struct, link)) + "_view")
+		step = _composed(c_name(local_name(struct, link)) + "_view")
 		own  = _pascal(struct.name)
 		return [
 			"",
@@ -13845,7 +13865,7 @@ class Emitter:
 			got: list[str]) -> list[str]:
 		"""Where a member behind a pad the data sizes starts, for the builder
 		filling the pad; where it has no `_offset` already (26.1415)."""
-		name  = _ident(c_name(local_name(struct, placement)) + "_offset")
+		name  = _composed(c_name(local_name(struct, placement)) + "_offset")
 		start = self._offset_expression(struct, placement) \
 			if got and behind_a_sized_pad(struct, placement) else None
 		if start is None or any(f"fn {name}(&self)" in line for line in got):
@@ -14059,7 +14079,7 @@ class Emitter:
 				*[f"\t\t{one}" for one in bounds],
 				"\t\t\t}",
 				"\t\t\tErr(e) => {",
-				f"\t\t\t\t*which = Self::{_ident(f'check_{reads}').upper()};",
+				f"\t\t\t\t*which = Self::{_composed(f'check_{reads}').upper()};",
 				"\t\t\t\treturn Err(e);",
 				"\t\t\t}",
 				"\t\t}",

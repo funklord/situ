@@ -63,6 +63,14 @@ of every file: regenerate when you take one.
 - Rust: a checksum's `[self_as]` wider than a byte was a `u8` constant that
   did not fit, so openmlx4's `fs2` did not compile; it is the low byte, as
   every reader uses. (26.1444)
+- C++ and Rust: a member named like an accessor its class already has --
+  `u8 x_count` beside `inner x[x_count]`, or a member called `validate` or
+  `extent` -- gave two methods of one name and did not compile. That
+  member's accessors take a trailing `_` now, `x_count_()` and
+  `set_x_count_()`, in the language that has the name; the class's own keep
+  theirs, and a schema that compiled is generated as before. fuzznet's
+  `persist_wire` and `provision_record` and hull's `disc` build. Python still
+  refuses such a member. (26.1448)
 
 ### A message that stopped the program
 

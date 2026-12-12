@@ -29,7 +29,8 @@ import re
 from situc import ast
 from situc.codegen import arguments
 from situc.codegen.c.emit import Emitter
-from situc.codegen.c.names import bare_name, header_guard, ident, is_linked, macro
+from situc.codegen.c.names import header_guard, ident, is_linked, macro
+from situc.codegen.c.names import keyword_safe as bare_name
 from situc.codegen.c.owned import owned_structs
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct

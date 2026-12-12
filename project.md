@@ -709,6 +709,16 @@ both walkers and the dissector. What a user cannot yet do is listed under
 - **What a setter of a `skip` member does with a skipped byte: settled and
   built** (holder, 2026-12-11; 26.1432). C and C++ write nothing, Python
   raises and Rust panics, every setter keeping its 1.0 signature.
+- **A member named like an accessor its class has: settled and built in C++
+  and Rust** (holder, 2026-12-12; 26.1448). `u8 x_count; T x[x_count]`, or a
+  member called `validate`, gives that member's accessors a trailing `_` in
+  the language that has the name, read from the emitted code, so a schema
+  that compiled keeps every spelling. Open: **Python still refuses such a
+  member** (0062's guard), so fuzznet's `persist_wire` and
+  `provision_record` build in three languages of four and stay out of the
+  differential. Recommended: the same rule in Python. And for 1.x: a method
+  a later release adds can now rename a member that took its name, where
+  before the schema stopped compiling -- (3) above should say which.
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
   nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
@@ -10254,6 +10264,42 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1448 A member named like an accessor of its class is renamed in C++ and Rust
+
+Decision 0062 kept C++'s and Rust's compile-time refusal of a member whose
+accessor lands on a name the class already binds: `u8 x_count; T
+x[x_count]` emitted two `x_count()`, a member called `validate` met the
+backend's own. Three consumer schemas met it -- fuzznet's `persist_wire`
+(`asked_count`) and `provision_record` (`proof_count`), hull's `disc`
+(`extent`) -- and the holder settled it the other way (2026-12-12): rename
+rather than refuse, mangling where that suffices.
+
+The member's accessors take a trailing `_` -- `x_count_()`, `set_x_count_`
+-- in the language whose class binds the name, as a keyword's do; the
+backend's methods keep theirs, being what every caller and generated test
+writes. Which members is read back from the emitted code
+(`situc/codegen/mangle.py`) rather than listed: whether `x_count` beside `x`
+collides depends on what `x` is (a run of bytes has no count), so a list
+would rename members of schemas that compile. Per language: `required`
+beside C++'s static `required(data, len, need)` is an overload, and only
+Rust renames it. A schema that compiled emits what it did: over 226
+schemas (corpus, examples, fuzznet, openmlx4, hull) the C++ and Rust
+accessors, `--materialize` and the differential drivers hash as before
+but for the three above, which now compile.
+
+Found on the way: Rust composed a derived name before escaping it, 231
+sites, so the escape could not tell the run's `x_count` from the member's
+-- those use `_composed` now; C++ read a `must_eq` sibling and a `let`
+without the escape, and a register's field in its word type.
+
+Swept: each name C++ calls structural and each affix beside five kinds of
+sibling (454 shapes), and registers, lets and parameters (70): all compile
+in both languages with their edit and build layers, the 29 renamed ones
+pass their `gen-checks`, and C, C++ and Rust read them alike
+(`test_a_member_named_like_an_accessor_compiles`). Not mended: a register
+field named `raw` in C++, whose `raw_` is the word type's own; and Python,
+which keeps 0062's refusal (0a).
 
 ### 26.1447 Withdrawn: an extent too short to measure stays its prefix
 

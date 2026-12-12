@@ -1166,8 +1166,8 @@ class Emitter:
 						   f"so renaming either member resolves it"]
 						  if other else []),
 						"C suffixes every accessor and keeps the "
-						"name; C++ and Rust refuse some of these at "
-						"compile time rather than silently (26.569)",
+						"name; C++ and Rust give such a member's "
+						"accessor a trailing `_` (26.1448)",
 					])
 			break
 		raise AssertionError(

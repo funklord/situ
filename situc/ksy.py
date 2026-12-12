@@ -1201,10 +1201,10 @@ class _Importer:
 	@staticmethod
 	def _names_an_accessor(kind: _Type, name: str) -> bool:
 		"""Whether `name` is what a backend calls an accessor of a sibling:
-		Kaitai's `attributes_count` beside `attributes`, which C++ and Rust
-		emit as two `attributes_count()` and refuse at compile time
-		(26.569), and Python refuses outright (0062). java_class has
-		several; the member takes a trailing `_` (26.1357)."""
+		Kaitai's `attributes_count` beside `attributes`, which Python
+		refuses (0062) and C++ and Rust spell `attributes_count_()`
+		(26.1448). java_class has several; the member takes a trailing `_`
+		in the schema itself (26.1357), so all four spell it alike."""
 		from situc.codegen.cpp.names import PREFIXES, SUFFIXES
 		siblings = {_name(str(one.get("id")))
 		            for one in (kind.spec.get("seq") or [])

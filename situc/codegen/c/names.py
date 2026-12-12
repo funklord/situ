@@ -339,6 +339,18 @@ def bare_name(path: str) -> str:
 	the day it was written.
 	"""
 	name = c_name(path)
+	if name in KEYWORDS or name in CPP_BASE_MEMBERS:
+		return f"{name}_"
+	from situc.codegen import mangle
+	return f"{name}_" if mangle.mangled(name, "cpp") else name
+
+
+def keyword_safe(path: str) -> str:
+	"""`bare_name` without the C++ and Rust collision set (`mangle`).
+
+	C's owned struct spells its fields with this: C never meets the
+	collision `mangle` answers, and its fields keep the schema's names."""
+	name = c_name(path)
 	return (f"{name}_" if name in KEYWORDS or name in CPP_BASE_MEMBERS
 	        else name)
 

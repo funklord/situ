@@ -30,7 +30,8 @@ from situc.codegen.c.build import (every_part as _every, is_float, peeked_byte,
                                    wide_peek)
 from situc.codegen.varint import varint_put_tail, varint_stem
 from situc.codegen.rust.edit import _scalar
-from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, _writer
+from situc.codegen.rust.emit import (clippy_allowed, _composed, _ident, _pascal,
+                                     _writer)
 from situc.codegen.c.names import c_name
 from situc.layout import BITS_PER_BYTE
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -1030,7 +1031,7 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		"situ_key) = {",
 		f"\t\tlet situ_view = {held}::new(&situ_buf[..])?;",
 		f"\t\tlet (situ_cover, situ_span) = situ_view.{tag}_covered()?;",
-		f"\t\tlet (situ_at, situ_n) = situ_view.{_ident(name + '_range')}()?;",
+		f"\t\tlet (situ_at, situ_n) = situ_view.{_composed(name + '_range')}()?;",
 		"\t\tif situ_cover > situ_at || situ_cover + situ_span != "
 		"situ_at + situ_n {",
 		"\t\t\treturn Err(Error::Bounds);",
@@ -1061,7 +1062,7 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		"\t\t}",
 		"\t}",
 		f"\tlet situ_view = {held}::new(&situ_buf[..])?;",
-		f"\tOk(situ_then(situ_view.{_ident('open_' + name)}(true)?))",
+		f"\tOk(situ_then(situ_view.{_composed('open_' + name)}(true)?))",
 		"}",
 	]
 

@@ -36,7 +36,7 @@ from situc.codegen.c.checks import (Subject, conversation_subjects,
 from situc.codegen.c.frame import framed_structs
 from situc.codegen.c.names import c_name
 from situc.codegen import instance
-from situc.codegen.rust.emit import (_ident, _pascal, clippy_allowed,
+from situc.codegen.rust.emit import (_composed, _ident, _pascal, clippy_allowed,
                                      schema_module)
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.propagate import Resolved
@@ -266,11 +266,11 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 				f"\t\t// `{check.path}` placed at its bits, read back, and",
 				"\t\t// cleared without touching another.",
 				f"\t\tlet word = {owner}Word::new(0)"
-				f".{_ident('with_' + base)}({check.mask:#x});",
+				f".{_composed('with_' + base)}({check.mask:#x});",
 				f"\t\tassert_eq!(word.raw(), {placed:#x});",
 				f"\t\tassert_eq!(word.{_ident(base)}(), {check.mask:#x});",
 				f"\t\tlet word = {owner}Word::new({check.full:#x})"
-				f".{_ident('with_' + base)}(0);",
+				f".{_composed('with_' + base)}(0);",
 				f"\t\tassert_eq!(word.raw(), {check.cleared:#x});",
 				"\t}",
 				"",
@@ -293,9 +293,9 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 			"\t\t// register's address from `base` lands in it.",
 			f"\t\tlet register = unsafe {{ {owner}::new(base) }};",
 			f"\t\tregister.write({owner}Word::new({check.full:#x}));",
-			(f"\t\tregister.{_ident('update_' + base)}(0);"
+			(f"\t\tregister.{_composed('update_' + base)}(0);"
 			 if check.kind == "update"
-			 else f"\t\tregister.{_ident(check.verb + '_' + base)}();"),
+			 else f"\t\tregister.{_composed(check.verb + '_' + base)}();"),
 			f"\t\tassert_eq!(register.read().raw(), {check.expected:#x});",
 			"\t}",
 			"",
@@ -317,7 +317,7 @@ def _gates(basename: str, struct: ResolvedStruct, module: str,
 				or "." in placement.path[len(struct.name) + 1:]):
 			continue
 		local  = c_name(placement.path[len(struct.name) + 1:])
-		opener = _ident(f"open_{local}")
+		opener = _composed(f"open_{local}")
 		if f"fn {opener}(&self, verified: bool)" not in reader:
 			continue
 		label = placement.path
@@ -352,7 +352,7 @@ def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
 	lines: list[str] = []
 	for one in obligations(schema, struct):
 		span = instance.covered_span(resolved, struct, one.local) if one.kind == "tag" else None
-		getter = _ident(f"{c_name(one.local)}_covered")
+		getter = _composed(f"{c_name(one.local)}_covered")
 		if span is None or f"fn {getter}(&self)" not in reader:
 			continue
 		begins, ends = span
@@ -422,7 +422,7 @@ def _covered_writes(basename: str, schema: ast.Schema,
 	writer = _impl_text(module, f"{kind}Mut")
 	lines: list[str] = []
 	for tag, member, marks in instance.tag_writes(schema, resolved, struct):
-		setter = _ident(f"set_{c_name(member)}")
+		setter = _composed(f"set_{c_name(member)}")
 		if (f"fn {setter}(&mut self, dirty: &mut Dirty, value:" not in writer
 				or any(f"fn {c_name(mark)}_is_dirty(dirty: &Dirty)" not in reader
 				       or f"fn {c_name(mark)}_finalize(dirty: &mut Dirty)"
@@ -523,7 +523,8 @@ def _decodes_bits(basename: str, struct: ResolvedStruct,
 	value  = _signed_value(raw, scalar.bits) if scalar.signed else raw
 	extent = struct.layout.size_bytes
 	label  = placement.path
-	getter = _ident(f"{placement.name}_bits" if enum else placement.name)
+	getter = (_composed(f"{placement.name}_bits") if enum
+	          else _ident(placement.name))
 	return [
 		"\t#[test]",
 		f"\tfn {c_name(placement.path)}_decodes_a_known_encoding() {{",
@@ -565,8 +566,8 @@ def _delimited(basename: str, struct: ResolvedStruct,
 		f"\t\tlet mut raw = [0x2eu8; {room}];",
 		*planted,
 		*take,
-		f"\t\tassert_eq!(view.{_ident(base + '_len')}(), 3);",
-		f"\t\tassert!(view.{_ident(base + '_terminated')}());",
+		f"\t\tassert_eq!(view.{_composed(base + '_len')}(), 3);",
+		f"\t\tassert!(view.{_composed(base + '_terminated')}());",
 		"\t}",
 		"",
 		"\t#[test]",
@@ -574,7 +575,7 @@ def _delimited(basename: str, struct: ResolvedStruct,
 		f"\t\t// `{placement.path}` says when its delimiter is not there.",
 		f"\t\tlet raw = [0x2eu8; {room}];",
 		*take,
-		f"\t\tassert!(!view.{_ident(base + '_terminated')}());",
+		f"\t\tassert!(!view.{_composed(base + '_terminated')}());",
 		"\t}",
 		"",
 	]
@@ -603,7 +604,7 @@ def _instance(basename: str, resolved: ResolvedSchema,
 	kind    = _pascal(struct.name)
 	reader  = _impl_text(module, kind)
 	writer  = _impl_text(module, f"{kind}Mut")
-	setters = [_ident(f"set_{c_name(path)}") for path in held.drivers]
+	setters = [_composed(f"set_{c_name(path)}") for path in held.drivers]
 	# The plain setter only: one under a checksum takes the `Dirty` its
 	# write marks, which this instance has no place for (ogg's
 	# `segment_count`).
@@ -615,7 +616,7 @@ def _instance(basename: str, resolved: ResolvedSchema,
 		local = placement.path[len(struct.name) + 1:]
 		if placement.kind != "field" or "." in local or local in held.drivers:
 			continue
-		getter = _ident(f"{c_name(local)}_offset")
+		getter = _composed(f"{c_name(local)}_offset")
 		if f"fn {getter}(&self)" in reader:
 			asks.append(f"\t\tassert_eq!(view.{getter}(), {offset},"
 			            f' "{placement.path} does not start at {offset}");')
@@ -720,7 +721,8 @@ def _decodes(basename: str, enums: set[str], struct: ResolvedStruct,
 	                          signed=placement.scalar.signed)
 	label  = placement.path
 	name   = c_name(placement.path)
-	getter = _ident(f"{placement.name}_bits" if enum else placement.name)
+	getter = (_composed(f"{placement.name}_bits") if enum
+	          else _ident(placement.name))
 	return [
 		"\t#[test]",
 		f"\tfn {name}_decodes_a_known_encoding() {{",
@@ -777,7 +779,8 @@ def _occupies(basename: str, enums: set[str], struct: ResolvedStruct,
 
 	label  = placement.path
 	name   = c_name(placement.path)
-	getter = _ident(f"{placement.name}_bits" if enum else placement.name)
+	getter = (_composed(f"{placement.name}_bits") if enum
+	          else _ident(placement.name))
 	kind   = _pascal(struct.name)
 	# A float by its bits (26.1421).
 	bits   = ".to_bits()" if traverse.float_bits(placement) else ""
@@ -868,13 +871,13 @@ def _round_trip(basename: str, resolved: ResolvedSchema, enums: set[str],
 	# front of the name it escapes, and `set_type` is not a keyword so it
 	# needs none. The vectors port made the mirror of this mistake, using
 	# `c_name` where `_ident` was wanted (26.829).
-	setter = _ident(f"set_{c_name(placement.name)}")
+	setter = _composed(f"set_{c_name(placement.name)}")
 	kind   = _pascal(struct.name)
 	value  = 1 if member is None else member[1]
 	if member is not None:
 		written = (f"crate::{basename}::{_pascal(placement.type_name or '')}"
 		           f"::{_pascal(member[0])}")
-		getter  = _ident(f"{c_name(placement.name)}_bits")
+		getter  = _composed(f"{c_name(placement.name)}_bits")
 	else:
 		written = "1"
 	# A float is written as one and read as its bits (26.1421).

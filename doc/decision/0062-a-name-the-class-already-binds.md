@@ -119,3 +119,31 @@ change what a class body holds, which the guard's own sweep asserts.
 The guard is exact, so it also catches the collisions nobody has met --
 a member against `nesting`, `messages`, `resolve_offsets` or another
 member's `set_` form -- without anybody adding them to anything.
+
+## Amendment, 2026-12-12: C++ and Rust rename the member instead
+
+"The two other backends keep their compile-time refusals for now" did not
+hold. fuzznet's `persist_wire` and `provision_record` (`asked_count` beside
+`asked[asked_count]`) and hull's `disc` (a member `extent`) met them, and
+the holder settled it: rename in C++ and Rust, mangling where that
+suffices. A refusal that names the member was the right answer for a
+schema author choosing names; it is the wrong one for a schema describing a
+format whose names somebody else chose, which is most of them.
+
+Mangling the member's accessor is what was rejected above for Python,
+and the two reasons read differently here. "The member has a name the
+author can choose again" -- not where the format chose it. "The member's
+name would differ between Python and the three backends that keep it" --
+it already differs between the languages, by their keywords (`type_()` in
+C++, `r#type()` in Rust), and the rename is the same trailing `_`. The
+backend's own method is not the one renamed, for the reason given against
+`_situ_at`: it is what every caller writes.
+
+The guard's principle carries over unchanged: **the emitted code is asked,
+not a list**. Each language's emission is read back, a name a class binds
+twice where that language refuses it is traced to the member responsible,
+and that member's accessors take the `_` (`situc/codegen/mangle.py`,
+26.1448). A schema that compiled has no such name and emits what it did.
+
+Python keeps its refusal: the holder's word was for C++ and Rust, and
+whether Python should follow is open in 0a.

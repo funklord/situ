@@ -636,6 +636,10 @@ def analyse(path: Path, defines: Sequence[str] | None = None,
 	source   = apply_defines(read_source(path), defines)
 	schema   = parse(source, read)
 	resolved = resolve(schema, solve(schema))
+	# What C++ and Rust spell with a trailing `_`, computed when one of
+	# them first spells a name (`mangle`).
+	from situc.codegen import mangle
+	mangle.use(schema, resolved)
 	# A registry's defaults, each a cell of its type (0070).
 	from situc import registry_defaults
 	registry_defaults.check(schema, resolved)

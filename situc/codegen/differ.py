@@ -103,6 +103,7 @@ from situc import ast
 from situc.codegen import arguments
 from situc.codegen.c.frame import framed_structs
 from situc.codegen.c.names import bare_name, c_name, ident, macro
+from situc.codegen.rust.emit import _composed as rust_composed
 from situc.codegen.rust.emit import _ident as rust_ident
 from situc.codegen.python.emit import py_name
 from situc.codegen.rust.emit import _pascal
@@ -1637,6 +1638,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, target: str,
 	it declines -- so what it did NOT compare is in the same output as what
 	it did.
 	"""
+	# The C++ and Rust drivers spell a member as their accessors do.
+	from situc.codegen import mangle
+	mangle.use(schema, resolved)
 	# A struct taking a `parameter` is SKIPPED rather than the schema
 	# declined: `structs_of` holds it out, each driver prints a line saying
 	# which, and a schema whose every acquirable struct takes one is refused
@@ -2997,17 +3001,17 @@ def _rust_writes(resolved: ResolvedSchema) -> list[str]:
 		for ask in asked:
 			if ask.probe is Probe.COVERED:
 				lines.extend([
-					f"\t\t\tview.{rust_ident('set_' + ask.local)}"
+					f"\t\t\tview.{rust_composed('set_' + ask.local)}"
 					f"(&mut dirty, {ask.count});",
 					f'\t\t\tprintln!("{ask.local} <- {ask.count}'
 					' dirty={}",',
 					f"\t\t\t\tif unit::{_pascal(struct.name)}::"
-					f"{rust_ident(ask.inside[0] + '_is_dirty')}(&dirty)"
+					f"{rust_composed(ask.inside[0] + '_is_dirty')}(&dirty)"
 					" { 1 } else { 0 });",
 				])
 				continue
 			lines.extend([
-				f"\t\t\tview.{rust_ident('set_' + ask.local)}({ask.count});",
+				f"\t\t\tview.{rust_composed('set_' + ask.local)}({ask.count});",
 				f'\t\t\tprintln!("{ask.local} <- {{}}",'
 				f" view.as_ref().{rust_ident(ask.local)}());",
 			])
@@ -3027,7 +3031,7 @@ def _rust_ask(ask: Ask) -> list[str]:
 	if ask.probe is Probe.ENUM:
 		held = "i64" if (ask.signed or ask.bits < 64) else "u64"
 		return [f'\t\t\t\tprintln!("{ask.local} {{}}",'
-		        f" view.{rust_ident(ask.local + '_bits')}() as {held});"]
+		        f" view.{rust_composed(ask.local + '_bits')}() as {held});"]
 	if ask.probe is Probe.FLOAT:
 		return [f'\t\t\t\tprintln!("{ask.local} {{}}",'
 		        f' view.{call}().to_bits());']
@@ -3037,8 +3041,8 @@ def _rust_ask(ask: Ask) -> list[str]:
 		        f' view.{call}() as {held});']
 	if ask.probe is Probe.DELIMITED:
 		return [f'\t\t\t\tprintln!("{ask.local} len={{}} term={{}}",'
-		        f" view.{rust_ident(ask.local + '_len')}(),"
-		        f" if view.{rust_ident(ask.local + '_terminated')}()"
+		        f" view.{rust_composed(ask.local + '_len')}(),"
+		        f" if view.{rust_composed(ask.local + '_terminated')}()"
 		        " { 1 } else { 0 });"]
 	if ask.probe is Probe.LOCATED_VALUE:
 		return ["\t\t\t\tmatch view." + call + "_value(&raw) {",
@@ -3065,10 +3069,10 @@ def _rust_ask(ask: Ask) -> list[str]:
 		        "\t\t\t\t}"]
 	if ask.probe is Probe.COUNT:
 		return [f'\t\t\t\tprintln!("{ask.local} count={{}}",'
-		        f" view.{rust_ident(ask.local + '_count')}());"]
+		        f" view.{rust_composed(ask.local + '_count')}());"]
 	if ask.probe is Probe.IDENTITIES:
-		first = rust_ident(ask.local + "_first")
-		nxt   = rust_ident(ask.local + "_next")
+		first = rust_composed(ask.local + "_first")
+		nxt   = rust_composed(ask.local + "_next")
 		return ["\t\t\t\t{",
 		        f"\t\t\t\t\tlet mut held = view.{first}();",
 		        f'\t\t\t\t\tprint!("{ask.local}:{ask.inner} numbers=");',
@@ -3133,7 +3137,7 @@ def _rust_ask(ask: Ask) -> list[str]:
 		# Rust says that with `Err(Bounds)` where C returns zero, and the
 		# count is what makes the two comparable.
 		return ["\t\t\t\t{",
-		        f"\t\t\t\t\tlet n = view.{rust_ident(ask.local + '_count')}();",
+		        f"\t\t\t\t\tlet n = view.{rust_composed(ask.local + '_count')}();",
 		        f'\t\t\t\t\tprintln!("{ask.local} count={{}} [0]={{}}", n,',
 		        f"\t\t\t\t\t\tif n == 0 {{ 0{'i64' if ask.signed else 'u64'} }} else"
 		        f" {{ view.{call}(0).map(|held| held as"
@@ -3141,10 +3145,10 @@ def _rust_ask(ask: Ask) -> list[str]:
 		        "\t\t\t\t}"]
 	if ask.probe is Probe.MARKER:
 		return [f'\t\t\t\tprintln!("{ask.local} little={{}}",'
-		        f" if view.{rust_ident(ask.local + '_is_little')}()"
+		        f" if view.{rust_composed(ask.local + '_is_little')}()"
 		        " { 1 } else { 0 });"]
 	if ask.probe is Probe.SEALED:
-		opener = rust_ident(f"open_{ask.local}")
+		opener = rust_composed(f"open_{ask.local}")
 		return [f'\t\t\t\tprintln!("{ask.local} refused={{}} opened={{}}",',
 		        f"\t\t\t\t\tif view.{opener}(false).is_err()"
 		        " { 1 } else { 0 },",
@@ -3180,17 +3184,17 @@ def _rust_ask(ask: Ask) -> list[str]:
 		        ])]
 	if ask.probe is Probe.VARINT:
 		return [f'\t\t\t\tprintln!("{ask.local} len={{}} value={{}}",'
-		        f" view.{rust_ident(ask.local + '_len')}(),"
-		        f" view.{rust_ident(ask.local + '_value')}());"]
+		        f" view.{rust_composed(ask.local + '_len')}(),"
+		        f" view.{rust_composed(ask.local + '_value')}());"]
 	if ask.probe is Probe.VARINT_RUN:
 		return ["\t\t\t\t{",
 		        f"\t\t\t\t\tlet n = view"
-		        f".{rust_ident(ask.local + '_count')}();",
+		        f".{rust_composed(ask.local + '_count')}();",
 		        f'\t\t\t\t\tprintln!("{ask.local} count={{}} span={{}}'
 		        ' [0]={}", n,',
-		        f"\t\t\t\t\t\tview.{rust_ident(ask.local + '_span')}(),",
+		        f"\t\t\t\t\t\tview.{rust_composed(ask.local + '_span')}(),",
 		        f"\t\t\t\t\t\tif n == 0 {{ 0{'i64' if ask.signed else 'u64'} }} else {{",
-		        f"\t\t\t\t\t\t\tview.{rust_ident(ask.local + '_at')}(0)",
+		        f"\t\t\t\t\t\t\tview.{rust_composed(ask.local + '_at')}(0)",
 		        f"\t\t\t\t\t\t\t\t.map(|held| held as {'i64' if ask.signed else 'u64'})"
 		        ".unwrap_or(0)",
 		        "\t\t\t\t\t\t});",
@@ -3202,7 +3206,7 @@ def _rust_ask(ask: Ask) -> list[str]:
 		        f'\t\t\t\t\tErr(_)   => println!("{ask.local} ok=0 len=0"),',
 		        "\t\t\t\t}"]
 	if ask.probe is Probe.ARM_ELEMENT:
-		return [f"\t\t\t\tmatch view.{rust_ident(ask.local + '_count')}() {{",
+		return [f"\t\t\t\tmatch view.{rust_composed(ask.local + '_count')}() {{",
 		        "\t\t\t\t\tOk(n) => println!(",
 		        f'\t\t\t\t\t\t"{ask.local} ok=1 count={{}} [0]={{}}", n,',
 		        "\t\t\t\t\t\tif n == 0 { 0i64 } else"
@@ -3221,7 +3225,7 @@ def _rust_ask(ask: Ask) -> list[str]:
 			        ' value=0 exp=0"),',
 			        "\t\t\t\t}"]
 		# An enum's getter hands back `Option<K>`; its number is `_bits`.
-		getter = (rust_ident(ask.local + "_bits") if ask.inner else call)
+		getter = (rust_composed(ask.local + "_bits") if ask.inner else call)
 		return [f"\t\t\t\tmatch view.{getter}() {{",
 		        f'\t\t\t\t\tOk(held) => println!("{ask.local} ok=1'
 		        ' value={}", held as u64),',

@@ -330,16 +330,23 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# Before anything is emitted: a class a member has taken the name of is
 	# renamed and aliased, and the one case where that rename has nowhere to go
 	# is a diagnostic rather than a header no compiler accepts.
-	check_collisions(schema, resolved)
+	# A member named like an accessor its class already has takes a
+	# trailing `_`, found by reading the emission back (`mangle`).
+	from situc.codegen import mangle
+	with mangle.ahead("cpp"):
+		check_collisions(schema, resolved)
 
 	# An accessor asks a repeated measure once (26.1211), after the one-pass
 	# checks, which read the methods as written.
 	from situc.codegen.cpp.offset_once import rewrite
-	return Generated(
-		header   = rewrite(Emitter(schema, resolved, basename, namespace,
-		                           materialize, messages, one_pass).header()),
-		basename = basename,
-	)
+	return mangle.generated(
+		schema, resolved, "cpp",
+		lambda: Generated(
+			header   = rewrite(Emitter(schema, resolved, basename, namespace,
+			                           materialize, messages,
+			                           one_pass).header()),
+			basename = basename),
+		lambda done: done.header)
 
 
 class Emitter:
@@ -1095,7 +1102,7 @@ class Emitter:
 		if scalar is None:
 			return []
 
-		name  = c_name(placement.path.rsplit(".", 1)[-1])
+		name  = bare_name(placement.path.rsplit(".", 1)[-1])
 		mode  = placement.access_mode or ast.AccessMode.RW
 		shift = placement.offset_bits or 0
 		mask  = (1 << scalar.bits) - 1
@@ -1270,7 +1277,8 @@ class Emitter:
 		if placement.parameter:
 			return (f"static_cast<std::int64_t>("
 			        f"this->{self._argument_member(struct, placement)})")
-		return f"static_cast<std::int64_t>(this->{local_name(struct, placement)}())"
+		return (f"static_cast<std::int64_t>("
+		        f"this->{bare_name(local_name(struct, placement))}())")
 
 	def element_value(self, struct: ResolvedStruct, run: Placement,
 			index: int, member: Placement) -> str | None:
@@ -4988,7 +4996,7 @@ class Emitter:
 		2^64 and held to its width by that getter alone."""
 		decl = next((one for one in self.schema.structs()
 		             if one.name == struct.name), None)
-		return {let.name: f"this->{c_name(let.name)}()"
+		return {let.name: f"this->{bare_name(let.name)}()"
 		        for let in (decl.lets if decl is not None else ())}
 
 	def _over_fields(self, struct: ResolvedStruct, source: str,

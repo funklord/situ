@@ -1,0 +1,202 @@
+"""A member named like an accessor its class has compiles in C++ and Rust.
+
+`u8 x_count; inner x[x_count]` gave C++ and Rust two `x_count()` -- the
+member's and the run's count -- and neither compiler took it; a member called
+`validate`, `required`, `size_min` or `extent` met the backend's own method
+the same way. Decision 0062 kept those refusals, fuzznet's `asked_count` and
+`proof_count` and hull's `extent` met them, and the holder settled it the
+other way (2026-12-12): such a member's accessors take a trailing `_` in the
+language whose class already binds the name, as a keyword's do, and the
+backend's names stay what every caller writes (`situc/codegen/mangle.py`).
+
+Which members move is read from the emitted code, so these hold three
+things: that the shapes compile, generated checks included, that the
+renamed accessor reads the member (C, which never renames, is the
+reference), and that a name which does NOT collide -- `x_count` beside a
+run of bytes, which has no count accessor -- keeps its spelling.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+import fourway
+from situc.cli import main
+from situc.codegen.cpp import generate as generate_cpp
+from situc.codegen.rust import generate as generate_rust
+from situc.layout import solve
+from situc.parser import parse_text
+from situc.resolve import resolve
+
+ROOT    = Path(__file__).resolve().parents[2]
+RUNTIME = ROOT / "runtime"
+HEAD    = ("target buffer;\nendian big;\n"
+           "struct inner { u8 a; u8 b; }\n")
+MMIO    = "target mmio;\nendian little;\nbit_order lsb_first;\n"
+
+#: One per shape the sweep found renaming something, and what each language
+#: renames: the member of the name, never the backend's method.
+CASES = {
+	"validate":        (HEAD + "struct s { u8 validate; u16 t; }",
+	                    {"validate"}, {"validate"}),
+	"required":        (HEAD + "struct s { u8 n; u8 d[n]; u8 required; }",
+	                    set(), {"required"}),
+	"size_bytes":      (HEAD + "struct s { u8 size_bytes; u16 t; }",
+	                    {"size_bytes"}, set()),
+	"no_check":        (HEAD + "struct s { u8 n; u8 d[n]; u8 no_check; }",
+	                    {"no_check"}, set()),
+	"driver":          (HEAD + "struct s { u8 x_count; inner x[x_count]; }",
+	                    {"x_count"}, {"x_count"}),
+	"beside_a_run":    (HEAD + "struct s { u8 n; inner x[n]; u8 x_offset; }",
+	                    {"x_offset"}, {"x_offset"}),
+	"terminated":      (HEAD + 'struct s { u8 x[] until "\\n";'
+	                    " u8 x_terminated; }",
+	                    {"x_terminated"}, {"x_terminated"}),
+	"check_prefix":    (HEAD + "struct s { inner x; u8 check_x; }",
+	                    {"check_x"}, set()),
+	"let":             (HEAD + "struct s { u8 n; inner x[n];"
+	                    " let u8 x_count = n; }",
+	                    {"x_count"}, {"x_count"}),
+	"register_field":  (MMIO + "register r @ 0x00 {\n\twidth = 32;\n"
+	                    "\taccess_width = 32;\n\tbit word [rw];\n"
+	                    "\tu31 rest [rw];\n}",
+	                    {"word"}, set()),
+}
+
+
+def _resolved(text: str):  # type: ignore[no-untyped-def]
+	schema = parse_text(text + "\n", "unit.situ")
+	return schema, resolve(schema, solve(schema))
+
+
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_the_colliding_member_is_the_one_renamed(case: str) -> None:
+	text, cpp, rust = CASES[case]
+	schema, resolved = _resolved(text)
+	generate_cpp(schema, resolved, "unit")
+	generate_rust(schema, resolved, "unit")
+	assert getattr(resolved, "_mangled") == {"cpp": cpp, "rust": rust}
+
+
+def test_a_name_that_does_not_collide_keeps_its_spelling() -> None:
+	"""A run of bytes has no `_count`, so `x_count` beside one is free and
+	nothing moves -- the output is what it was. A list of affixes would have
+	renamed it, which is why the emitted code is asked instead."""
+	schema, resolved = _resolved(
+		HEAD + "struct s { u8 n; u8 x[n]; u8 x_count; }")
+	header = generate_cpp(schema, resolved, "unit").header
+	module = generate_rust(schema, resolved, "unit").module
+	assert getattr(resolved, "_mangled") == {"cpp": set(), "rust": set()}
+	assert "x_count()" in header and "x_count_" not in header
+	assert "fn x_count(" in module and "x_count_" not in module
+
+
+def test_the_backend_keeps_its_own_names() -> None:
+	"""The member moves, not the method every caller writes."""
+	schema, resolved = _resolved(CASES["driver"][0])
+	header = generate_cpp(schema, resolved, "unit").header
+	module = generate_rust(schema, resolved, "unit").module
+	assert "std::uint8_t x_count_() const" in header
+	assert "std::uint32_t x_count() const" in header
+	assert "fn x_count_(&self) -> u8" in module
+	assert "fn x_count(&self) -> usize" in module
+	schema, resolved = _resolved(CASES["required"][0])
+	assert "required_" not in generate_cpp(schema, resolved, "unit").header
+	assert "fn required_(&self)" in \
+		generate_rust(schema, resolved, "unit").module
+
+
+def _run(command: list[str], where: Path) -> str:
+	done = subprocess.run(command, cwd=where, capture_output=True, text=True,
+	                      timeout=600)
+	assert done.returncode == 0, (done.stdout + done.stderr)[-3000:]
+	return done.stdout
+
+
+def _situc(where: Path, *arguments: str) -> None:
+	assert main([arguments[0], str(where / "unit.situ"), *arguments[1:],
+	             "--out", str(where)]) == 0
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_every_layer_compiles(case: str, tmp_path: Path) -> None:
+	(tmp_path / "unit.situ").write_text(CASES[case][0] + "\n",
+	                                    encoding="ascii")
+	for target in ("cpp", "rust"):
+		_situc(tmp_path, "build", "--target", target, "--layer", "edit")
+	(tmp_path / "all.cpp").write_text("".join(
+		f'#include "{one}"\n' for one in ("unit.hpp", "unit_edit.hpp",
+		                                  "unit_build.hpp")
+		if (tmp_path / one).exists()))
+	(tmp_path / "lib.rs").write_text("mod situ_rt;\n" + "".join(
+		f"pub mod {one};\n" for one in ("unit", "unit_edit", "unit_build")
+		if (tmp_path / f"{one}.rs").exists()))
+	shutil.copy(RUNTIME / "rust" / "situ_rt.rs", tmp_path)
+	_run([str(fourway.HOST_CXX), "-std=c++17", "-Wall", "-Wextra", "-Werror",
+	      "-fsyntax-only", f"-I{RUNTIME / 'c'}", f"-I{RUNTIME / 'cpp'}",
+	      "all.cpp"], tmp_path)
+	_run([str(fourway.RUSTC), "--edition", "2021", "-A", "warnings",
+	      "--crate-type", "lib", "--emit", "metadata", "lib.rs"], tmp_path)
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+@pytest.mark.parametrize("case", ["driver", "validate", "let"])
+def test_the_generated_checks_pass(case: str, tmp_path: Path) -> None:
+	"""`gen-checks` is generated in a process of its own, so it learns the
+	renamed spelling the way any driver does, and its asserts read the
+	member through it."""
+	(tmp_path / "unit.situ").write_text(CASES[case][0] + "\n",
+	                                    encoding="ascii")
+	for target in ("cpp", "rust"):
+		_situc(tmp_path, "build", "--target", target, "--layer", "frame")
+		_situc(tmp_path, "gen-checks", "--target", target)
+	_run([str(fourway.HOST_CC), "-std=c11", "-c", f"-I{RUNTIME / 'c'}",
+	      str(RUNTIME / "c" / "situ.c"), "-o", "situ.o"], tmp_path)
+	_run([str(fourway.HOST_CXX), "-std=c++17", "-Wall", "-Wextra",
+	      f"-I{RUNTIME / 'c'}", f"-I{RUNTIME / 'cpp'}", f"-I{tmp_path}",
+	      "unit_checks.cpp", "situ.o", "-o", "run_cpp"], tmp_path)
+	_run([str(tmp_path / "run_cpp")], tmp_path)
+	(tmp_path / "situ_rt.rs").write_text(
+		(RUNTIME / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	_run([str(fourway.RUSTC), "--edition", "2021", "--test", "-A", "warnings",
+	      "unit_checks.rs", "-o", "run_rust"], tmp_path)
+	_run([str(tmp_path / "run_rust")], tmp_path)
+
+
+#: Twelve messages, short and long, so a renamed accessor that read the
+#: wrong member, or the run's count in place of the field, says so.
+MESSAGES = [bytes(range(size)) for size in range(0, 12)] \
+	+ [bytes([2, 7, 9, 4, 5, 1]), bytes([0xFF] * 9)]
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+@pytest.mark.parametrize("case", ["driver", "validate", "beside_a_run",
+                                  "size_bytes", "check_prefix"])
+def test_the_renamed_accessor_reads_what_c_reads(case: str,
+		tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	"""C, which never renames, is the reference. Python refuses most of
+	these (0062's guard stays), so it is held out of the comparison rather
+	than the case."""
+	from situc.codegen.python.emit import Emitter
+	monkeypatch.setattr(Emitter, "_refuse_collisions",
+	                    lambda self, module: module)
+	(tmp_path / "unit.situ").write_text(CASES[case][0] + "\n",
+	                                    encoding="ascii")
+	command = fourway.build(tmp_path, tmp_path / "unit.situ")
+	command.pop("python")
+	assert sorted(command) == ["c", "cpp", "rust"]
+	for message in MESSAGES:
+		answers = {name: fourway.answers(argv, message, tmp_path)
+		           for name, argv in command.items()}
+		assert len(set(answers.values())) == 1, (message.hex(), answers)
+	member = {"driver": "x_count", "validate": "validate",
+	          "beside_a_run": "x_offset", "size_bytes": "size_bytes",
+	          "check_prefix": "check_x"}[case]
+	assert f"\n{member} " in answers["c"], answers["c"]
+

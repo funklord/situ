@@ -16,9 +16,10 @@ depends on emission order, and nothing says a word:
 The module imports and cannot be used. The three other backends are not
 in the same position and are not in the same position as each other: C
 suffixes every accessor (`situ_record_at_get` beside `situ_record_view`)
-and is unaffected, while C++ refuses `validate` and `size_bytes` and
-Rust refuses `validate` and `required` -- loudly, at compile time, which
-is why this one is the fault worth a guard.
+and is unaffected, while C++ and Rust refused `validate`, `size_bytes`
+and `required` loudly, at compile time, which is why this one was the
+fault worth a guard. Since 26.1448 they give such a member's accessor a
+trailing `_` instead; Python keeps the guard.
 
 The guard asks the finished module rather than a list of reserved names,
 so it cannot be short by one the next time a class learns a method.
