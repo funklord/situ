@@ -702,10 +702,10 @@ both walkers and the dissector. What a user cannot yet do is listed under
   being accepted. Recommended as it stands, from the day it is given: (3) is
   the costly one, and nothing since 1.0 has needed to break it. Until then the
   test holds it and nobody has been told.
-- **Whether to refuse a schema no message satisfies** (26.1420): a nested
-  struct that takes the rest of the frame with a member behind it. All readers
-  refuse every message of it, and 1.0 accepts the schema, so refusing it waits
-  on what 1.x promises, above. Recommended: refuse, with the remedy named.
+- **A schema no message satisfies: settled and built** (holder, 2026-12-12;
+  26.1455). A nested struct that takes the rest of the frame with bytes
+  declared behind it is refused, with the remedy named, though 1.0 accepted
+  it: every reader refused every message of it.
 - **What a setter of a `skip` member does with a skipped byte: settled and
   built** (holder, 2026-12-11; 26.1432). C and C++ write nothing, Python
   raises and Rust panics, every setter keeping its 1.0 signature.
@@ -10264,6 +10264,32 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1455 A struct that takes the rest of the frame closes it
+
+The holder settled 26.1420's question on 2026-12-12: a schema no message
+satisfies is refused. A struct whose own level ends in a `[remaining]` run,
+`rest { u8 a; u8 r[remaining]; }`, reaches the end of whatever frame holds
+it, so in `rest r; u8 x;` the member `x` never has a byte, and in `rest
+r[3]` the second element has none. Every reader refused every message of
+both, and of the shape one struct further out; a `max` on the run refuses a
+longer frame rather than stopping short, so it closes the frame too. In
+place the run takes the frame less what follows (26.894); through a struct
+it cannot, since the struct is laid out once for every place it is used.
+
+`StructLayout.closes_the_frame` records the run, and a member of such a
+type closes its parent's frame as a run of the parent's own would: the
+tail rule then refuses whatever after it has bytes, naming the struct, its
+run's line, and the two ways out -- a length on the run, or what follows
+moved into the struct behind it. A fixed count of at least two refuses at
+once. Not refused, each because some message satisfies it, the readers
+agreeing on one: a run that may hold no element (`u8 n; rest r[n]; u8
+x;`), a member placed by `at` or a `peek` at the end, which take no bytes
+at the cursor, and the shape inside one arm of a variant, whose other arms
+have messages. None of the 214 schemas in this tree or the 313 in its
+consumers changes verdict. 26.1413's drawn fixture held `t0 p[3]; u8 x`,
+which no message satisfied, for the code behind it; it is `t0 p[n]` now,
+which keeps that code reached.
+
 ### 26.1454 What follows a struct in a sealed region is placed alike
 
 26.1452's open shape: `sealed(...) { t2 i; u8 d[m]; }` with `t2 { u8 n;
@@ -10305,8 +10331,8 @@ the same before and after.
 Not changed, and the rest of the drawer's yield: a fixed run of elements
 that each take the rest of the frame, `t0 x[3]` with `t0 { u8 a; u8
 r[remaining]; }`, is a schema no message satisfies -- 26.1420's class,
-whose refusal waits on what 1.x promises -- and its generated checks fail
-because no baseline exists. And a C suite with a relation links the relate
+refused since 26.1455 -- and its generated checks fail because no baseline
+exists. And a C suite with a relation links the relate
 layer's `.c` beside the struct's.
 
 ### 26.1452 C reached a struct inside a sealed region around the gate
@@ -10914,8 +10940,8 @@ spell. `no_baseline_stands` is told the fixture's size. The corpus keeps all
 Still failing, and left: schemas no message satisfies. A nested struct that
 takes the rest of the frame with a member behind it, `rest r; u8 x;`, is
 accepted, and all six readers refuse every message; the same run written in
-place, `u8 r[remaining]; u8 x;`, leaves room for what follows (26.894). Whether
-to refuse the first is open: it would refuse a schema 1.0 took.
+place, `u8 r[remaining]; u8 x;`, leaves room for what follows (26.894). Refused
+since 26.1455, on the holder's word.
 
 ### 26.1419 A region summed to its ends
 

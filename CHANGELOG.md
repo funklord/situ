@@ -115,6 +115,14 @@ of every file: regenerate when you take one.
 - Python's builders raise `ConstraintError`, not `OverflowError`, for a number
   wider than its field. (26.1424)
 
+### A schema is refused that was accepted
+
+- A member whose struct ends in a `[remaining]` run, with bytes declared
+  after it in the same frame -- `rest r; u8 x;`, or `rest r[3];` -- is
+  refused: the run takes the rest of the frame, and every reader refused
+  every message of it. Written in place, `u8 r[remaining]; u8 x;`, the run
+  still leaves `x` its byte. (26.1455)
+
 ### Accessors that came or went
 
 - The setter of a member read past leading whitespace (`skip`, a `peek`

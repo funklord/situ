@@ -97,7 +97,7 @@ FOUND = {
 		'struct t1 { t0 p[] until "\\0"; u8 x [max = 9]; u8 y[x]; }\n'
 		'struct t2 { t0 p[] while (k != 0); u8 x [max = 9]; u8 y[x]; }\n'
 		'struct t3 { t0 p[] until "\\0"; t0 q[remaining]; }\n'
-		'struct t4 { t0 p[3]; u8 x [max = 9]; }\n'
+		'struct t4 { u8 n [max = 3]; t0 p[n]; u8 x [max = 9]; }\n'
 		'struct t5 { t4 q; u8 x [max = 9]; u8 y[] until "\\n"; }\n'
 		'struct t6 { u8 k; variant v switch (k) { case 1: t4 a;'
 		' default: u16 b; } u8 x [max = 9]; }\n',

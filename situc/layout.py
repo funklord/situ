@@ -828,6 +828,10 @@ class StructLayout:
 	#: expression inside the struct would use. The `when` rules read the
 	#: same fields and are checked against these (26.956).
 	value_ranges: dict[str, Interval] = field(default_factory=dict)
+	#: Where a `[remaining]` run at this struct's own level carries it to
+	#: the end of whatever frame holds it, so that a member of this type
+	#: closes its parent's frame as the run would in place (26.1455).
+	closes_the_frame: Span | None = None
 
 	@property
 	def is_frame(self) -> bool:
@@ -1178,6 +1182,11 @@ class Walk:
 	closed_path: str | None = None
 	#: Inside an arm, whose run is one arm's.
 	nested: bool = False
+	#: The struct type that closed the frame, where a member of a struct
+	#: ending in a run did rather than a run of this struct's own (26.1455).
+	closed_by: str | None = None
+	#: And that struct's own run, for the note.
+	closed_run: Span | None = None
 	# The first member whose size was not fixed, which is what every later
 	# member's Dynamic offset traces back to.
 	cause: tuple[str, Span, str] | None = None
@@ -1395,6 +1404,7 @@ class Solver:
 		state  = Walk(fields={}, cursor=Extent(0, 0))
 		self.place_members(decl, decl.members, scope, layout, name, state)
 		_leave_the_tail(layout, state, set(self.tokens))
+		layout.closes_the_frame = state.closed_span
 		# Kept for the `when` rules, which read the same fields by the same
 		# ranges and were checked against none of them (26.956).
 		layout.value_ranges = dict(state.fields)
@@ -2812,6 +2822,7 @@ class Solver:
 		element = self.element_extent(member, local)
 		count   = self.array_extent(member, state, last)
 		total   = _multiply(element, count)
+		self.close_by_a_struct(member, state, count)
 		if state.closed_span is not None and state.closed_path is None:
 			state.closed_path = path
 
@@ -3790,6 +3801,46 @@ class Solver:
 			)
 
 		return replace(scalar, bits=bits)
+
+	def close_by_a_struct(self, member: ast.Field | ast.Reserved,
+			state: Walk, count: Interval) -> None:
+		"""A member whose struct ends in a `[remaining]` run closes this frame.
+
+		The run takes the rest of whatever frame holds the struct, so the
+		struct does too, and what follows it here has no bytes: every reader
+		refused every message of `rest r; u8 x;` while the schema was
+		accepted (26.1420). In place, `u8 r[remaining]; u8 x;` leaves the
+		tail its bytes (26.894); through a struct nothing can, since the
+		struct's own layout is solved once for every place it is used. So
+		such a member closes the frame as a run of this struct's would, and
+		`_leave_the_tail` judges what follows (26.1455).
+		"""
+		name = getattr(member.type_ref, "name", None)
+		if name not in self.structs or member.until is not None \
+				or getattr(member, "repeat", None) is not None:
+			return
+		# In an arm, the arm is one of several: a message of another arm
+		# satisfies the schema, so nothing here makes every message wrong.
+		if state.nested:
+			return
+		nested = self.layout_of(name)
+		if nested.closes_the_frame is None or (member.array is not None
+				and isinstance(member.array.size, ast.Remaining)):
+			return
+		if count.lo >= 2 and nested.size_bits > 0:
+			raise error(
+				f"each `{name}` takes the rest of the frame, so the second "
+				"has no bytes",
+				member.array.span if member.array is not None else member.span,
+				label = f"at least {count.lo} of them",
+				notes = _closing_notes(name, nested.closes_the_frame),
+			)
+		# A run that may hold no element leaves the frame to what follows:
+		# `u8 n; rest r[n]; u8 x;` is a message wherever `n` is zero.
+		if state.closed_span is None and count.lo >= 1:
+			state.closed_span = member.type_ref.span
+			state.closed_by   = name
+			state.closed_run  = nested.closes_the_frame
 
 	def element_extent(self, member: ast.Field | ast.Reserved,
 			scope: Scope) -> Interval:
@@ -4786,6 +4837,23 @@ def _leave_the_tail(layout: StructLayout, state: Walk,
 	bytes_run = run.element_bits == BITS_PER_BYTE and (
 		run.type_name == "u8" or run.radix is not None
 		or run.type_name in tokens)
+	if state.closed_by is not None:
+		# A member placed by `at`, or a `peek` at the frame's end, takes no
+		# bytes at the cursor, and one that may be empty leaves a message
+		# that is all struct: only what has bytes after the struct is
+		# refused, as it alone makes every message wrong.
+		held = next((held for held in after if held.size_bits
+		             and held.located is None and not held.peek
+		             and held.from_end is None), None)
+		if held is None:
+			return
+		raise error(
+			f"a `{state.closed_by}` takes the rest of the frame, so "
+			f"`{held.name}` has no bytes",
+			state.closed_span,
+			label = "runs to the end of the frame",
+			notes = _closing_notes(state.closed_by, state.closed_run),
+		)
 	if movable or not bytes_run:
 		raise error(
 			"`[remaining]` must be the last member of its frame",
@@ -4810,6 +4878,17 @@ def _leave_the_tail(layout: StructLayout, state: Walk,
 		                         for held in sized) or None,
 		tail_bytes  = sum(held.size_bits for held in after
 		                  if held not in sized) // BITS_PER_BYTE)
+
+
+def _closing_notes(name: str, run: Span | None) -> list[str]:
+	"""What to do instead, for a struct that takes the rest of the frame."""
+	where = "" if run is None else f" on line {run.line}"
+	return [f"`{name}` ends in a `[remaining]` run{where}, which reaches the "
+	        "end of whatever frame holds it, so no message satisfies this "
+	        "schema (26.1455)",
+	        f"give that run a length, or move what follows into `{name}` "
+	        "after the run, where a run of bytes leaves fixed members their "
+	        "bytes (26.894)"]
 
 
 def _sized_before(held: Placement, before: list[Placement],
