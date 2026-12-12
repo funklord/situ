@@ -10355,6 +10355,13 @@ pass their `gen-checks`, and C, C++ and Rust read them alike
 field named `raw` in C++, whose `raw_` is the word type's own; and Python,
 which keeps 0062's refusal (0a).
 
+C keeps every spelling, and its builder's plan -- whose names every
+language's builder uses for parameters -- and its owned form spell through
+`keyword_safe`, the escape without the rename: through `bare_name` they
+asked for the C++ set, and computing it emitted the whole C++ module inside
+every language's edit build, which gate g175 measured as cbor's build
+costing twice the calls 1.0's did.
+
 ### 26.1447 Withdrawn: an extent too short to measure stays its prefix
 
 Over hull's `manifest`, `entry items[] until ")"` in nine bytes counts one

@@ -40,7 +40,8 @@ from collections.abc import Callable, Mapping
 from situc import ast
 from situc.types import ScalarKind
 from situc.codegen.c.names import (
-	RUNTIME_GUARD, bare_name, c_name, header_guard, ident, macro)
+	RUNTIME_GUARD, c_name, header_guard, ident, macro)
+from situc.codegen.c.names import keyword_safe as bare_name
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import (RESERVED_OPEN, bit_extractor, own_entries,

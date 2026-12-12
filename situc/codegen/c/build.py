@@ -35,7 +35,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from situc import ast, invariant, traverse
-from situc.codegen.c.names import (UNITS, bare_name, header_guard, ident,
+from situc.codegen.c.names import (UNITS, header_guard, ident,
+                                    keyword_safe as bare_name,
                                     is_linked, macro)
 from situc.codegen.varint import varint_put_tail, varint_stem
 from situc.codegen.c.owned import _ctype, order_suffix, storage_width
