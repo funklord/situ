@@ -101,6 +101,9 @@ FOUND = {
 		'struct t5 { t4 q; u8 x [max = 9]; u8 y[] until "\\n"; }\n'
 		'struct t6 { u8 k; variant v switch (k) { case 1: t4 a;'
 		' default: u16 b; } u8 x [max = 9]; }\n',
+	"a count solved from its run's length":
+		"struct t0 { u8 a [max = 9]; }\n"
+		"struct t1 { u8 n; t0 x[n + 1]; }\n",
 	"a helper for a check that is dropped":
 		"struct t0 { vint a; }\n"
 		"struct t1 { t0 b; hex u8 n[2]; t0 r[n]; }\n",

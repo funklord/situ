@@ -3722,13 +3722,17 @@ def _one(struct: ResolvedStruct, shape: Shape,
 		# walk counts whether or not the run's own part names the element,
 		# and a run of a FIXED struct names none, so `u8 n; inner y[n];`
 		# counted into a variable it never declared.
+		# Not where the field is solved from the run's length instead,
+		# `u8 n; t x[n + 1];`, which walks nothing: the variable stood
+		# unused, and `-Werror` refused the header (26.1459).
 		*([f"\tuint32_t    {COUNT} = 0u;"]
 		  if any(part.role == REPEAT
 		         and (part.digits or part.value == 1 or part.counted_by
 		              or part.inner in [other.inner for other in parts
-		                                if counts_by_walk(other)])
+		                                if counts_by_walk(other)
+		                                and other.solved is None])
 		         for part in parts)
-		  or any(counts_by_walk(part)
+		  or any(counts_by_walk(part) and part.solved is None
 		         and not (part.sizes is not None
 		                  and part.sizes.index_table is not None)
 		         for part in parts)

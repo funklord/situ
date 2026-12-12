@@ -10264,6 +10264,15 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1459 C's builder declared a count a solved field never used
+
+Drawn once 26.1455 refused the schema seed 130 had drawn before: in
+`u8 n; t x[n + 1];` the builder solves `n` from the length of the run the
+caller hands it, and walks nothing, but C declared `situ_count` for any
+size field over a run of structs, and `-Werror` refused the header. The
+declaration asks what the emission asks now: a size field solved from
+its run's length counts nothing. C++ and Rust had no such variable.
+
 ### 26.1458 A check's baseline measures more of what zeros hold
 
 The drawer's next hundred schemas found four checks whose baseline
