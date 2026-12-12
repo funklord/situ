@@ -34,7 +34,7 @@ from situc.codegen.c.checks import _outside as inside_claim
 from situc.codegen.c.checks import (Subject, conversation_subjects,
                                     relation_subjects)
 from situc.codegen.c.frame import framed_structs
-from situc.codegen import instance
+from situc.codegen import instance, message_offset
 from situc.capability import Axis
 from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.names import class_name
@@ -672,8 +672,9 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	for entry in struct.entries:
 		placement = entry.placement
-		if placement.offset_bits is None or not placement.size_bits:
+		if message_offset(placement) is None or not placement.size_bits:
 			continue
+		assert placement.offset_bits is not None, "message_offset asked"
 
 		digits = digit_pattern(resolved, struct, placement)
 		if digits is not None:

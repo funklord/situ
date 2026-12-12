@@ -10264,6 +10264,34 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1460 A baseline asks what its zeros hold, at every depth
+
+From the drawer's next two hundred schemas, four checks whose baseline
+`validate` refused before anything was broken, three of them now built
+and one declined:
+
+- The baselines wrote a nested struct's digits at its member's offset,
+  which is its own struct's when that struct's start is not known
+  (`frame_relative`):
+  `t1 { ...; t0 b; t0 c; }` got `c`'s digits over byte 0 of the message,
+  the pad's neighbour. `message_offset` says None for such a member, in
+  the four backends' baselines and in `no_baseline_stands`, which then
+  declines rather than leaving digits zeros do not spell.
+- A struct the fixture holds below the one it builds, with a variant
+  whose zero is `default: error`: the fixture writes the first case for
+  its own variants only, so the nested one refused. Declined, asking only
+  what zeros put in the message -- an empty run or an arm they do not
+  select holds nothing -- through `_held_at_zero`.
+- 26.1414's rule for a run that holds an element at zero, `t0 x[m + 1]`
+  over a line with no end, asked the struct's own members; it asks every
+  struct the zeros hold now.
+
+The checks of every schema in the tree are byte-identical before and
+after. Open, and the drawer's one remaining yield in 200: an element run
+`t2 x[m + 1]` last in the message, where `t2` ends in a `[remaining]`
+run, measures nothing (`zero_bytes` cannot take a nested run as empty),
+so the buffer is the minimum and the element's arm falls outside it.
+
 ### 26.1459 C's builder declared a count a solved field never used
 
 Drawn once 26.1455 refused the schema seed 130 had drawn before: in

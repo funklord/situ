@@ -555,6 +555,14 @@ def buffer_size(layout: object) -> int | None:
 	return None
 
 
+def message_offset(placement: Placement) -> int | None:
+	"""Where a member starts in the message a check builds, in bits: its
+	offset, unless that offset is its own struct's and the struct's start is
+	not known. `t1.f12.f00` behind a run reads 0 from `f12`, and the
+	baselines wrote its digits over byte 0 of the message (26.1460)."""
+	return None if placement.frame_relative else placement.offset_bits
+
+
 def checked_extent(resolved: object, struct: object) -> int:
 	"""The buffer a check builds its baseline in: `buffer_size`, or where
 	there is no maximum the larger of the minimum and what an all-zero
@@ -846,7 +854,8 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 	"""
 	if held_struct_goes_short(resolved, struct, carried) \
 			or zero_is_no_message(resolved, struct) \
-			or rule_refuses_zeros(resolved, struct):
+			or rule_refuses_zeros(resolved, struct) \
+			or _held_zero_rejects(resolved, struct, carried):
 		return True
 	# A struct placed by `at`, which `validate` reads where the message puts
 	# it (26.967): a zeroed offset puts it over the bytes before it, which
@@ -920,11 +929,14 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 			return True
 	# And one inside an element of a run that holds an element whatever the
 	# bytes say: `line x[n + 1]` over zeros is a line with no end (26.1414).
-	for placement in traverse.own_members(struct):
+	# At any depth the zeros reach (26.1460).
+	for owner, placement in ((one, placement) for one in
+	                         _held_at_zero(resolved, struct, carried)
+	                         for placement in traverse.own_members(one)):
 		element = resolved.structs.get(placement.type_name or "")
 		if element is None or placement.array_count in (None, 0) \
 				and (placement.size_ast is None
-				     or _at_zero(placement.size_ast, resolved, struct) == 0):
+				     or _at_zero(placement.size_ast, resolved, owner) == 0):
 			continue
 		# Or digits, which zeros are not (26.1420): `t0 x[m + 1]` with a
 		# `hex u8 n[2]` in `t0` (26.1458).
@@ -937,8 +949,8 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 			return True
 	for entry in struct.entries:
 		placement = entry.placement
-		if placement.offset_bits is not None or not placement.size_bits \
-				or "[]" in placement.path:
+		if message_offset(placement) is not None \
+				or not placement.size_bits or "[]" in placement.path:
 			continue
 		chosen = traverse.enclosing_arm(struct, placement)
 		if (chosen is None or chosen[1].member in carried) \
@@ -949,6 +961,79 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 				     and not placement.delimiters):
 			return True
 	return False
+
+
+def _held_zero_rejects(resolved: ResolvedSchema, struct: ResolvedStruct,
+		carried: set[str]) -> bool:
+	"""Whether a struct the zeroed fixture holds, below the one it builds,
+	has a variant whose zero is `default: error`.
+
+	The fixture writes the first case for its own struct's variants
+	(`traverse.selected_arm`, 26.1186), and nothing for a nested one's:
+	`t1 { t0 a; u8 k; variant v switch (k) { case 1: ... default: error; } }`
+	held in the arm the fixture chose refused the baseline (26.1460).
+	"""
+	return any(_zero_rejects(one, placement)
+	           for one in _held_at_zero(resolved, struct, carried)[1:]
+	           for placement in traverse.own_members(one)
+	           if placement.kind == "variant")
+
+
+def _held_at_zero(resolved: ResolvedSchema, struct: ResolvedStruct,
+		carried: set[str]) -> list[ResolvedStruct]:
+	"""`struct`, then each struct its zeroed fixture holds, each once. A run
+	zeros leave empty, or an arm they do not select, holds nothing."""
+	found = [struct]
+	queue: list[tuple[ResolvedStruct, bool]] = [(struct, True)]
+	seen: set[str] = set()
+	while queue:
+		one, top = queue.pop()
+		for placement in traverse.own_members(one):
+			if placement.kind == "variant":
+				arms = traverse.arm_members(one, placement)
+				held = [member for case, member in arms
+				        if case.member in carried] if top else []
+				# Where its zero is `error` the fixture writes the first
+				# case instead, as `selected_arm` says.
+				if top and not held and _zero_rejects(one, placement):
+					held = [next((member for case, member in arms
+					              if case.value is not None), None)]
+				held = held or [member for case, member in arms
+				                if case.value == 0] \
+					or [member for case, member in arms if case.value is None]
+				inner = [resolved.structs[member.type_name] for member in held
+				         if member is not None
+				         and member.type_name in resolved.structs]
+			else:
+				nested = resolved.structs.get(placement.type_name or "")
+				if nested is None or placement.delimiters \
+						or placement.repeat_while is not None \
+						or placement.sized_by is not None \
+						or placement.array_count == 0 \
+						or placement.size_ast is not None and not _at_zero(
+							placement.size_ast, resolved, one):
+					continue
+				inner = [nested]
+			for nested in inner:
+				if nested.name not in seen:
+					seen.add(nested.name)
+					found.append(nested)
+					queue.append((nested, False))
+	return found
+
+
+def _zero_rejects(struct: ResolvedStruct, variant: Placement) -> bool:
+	"""Whether zeros send this variant's own discriminant to `error`."""
+	if variant.discriminant is None:
+		return False
+	chooser = next((held for held in traverse.own_members(struct)
+	                if held.name == variant.discriminant), None)
+	if chooser is None or chooser.parameter or chooser.pinned_bits is not None:
+		return False
+	cases = variant.arm_cases
+	return not any(arm.value == 0 for arm in cases) and any(
+		arm.value is None and arm.member is None and not arm.opaque
+		for arm in cases)
 
 
 #: The operators `_at_zero` can answer, all of them total over integers.

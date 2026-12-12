@@ -163,6 +163,10 @@ of every file: regenerate when you take one.
   run `t x[n + 1]` of a struct with no fixed size, and the first case
   written where zero means `error`. A check is declined where zeros select
   an arm that takes the rest of the frame before a member. (26.1458)
+- A check's baseline no longer writes a nested struct's digits where its
+  member's offset counts from a struct whose start is not known, and is
+  declined where zeros hold a nested variant whose zero is `error`, or a
+  run with an element zeros cannot spell at any depth. (26.1460)
 - C's `--layer build` declared `situ_count` and left it unused where a
   count field is solved from its run's length, `u8 n; t x[n + 1];`, which
   `-Werror` refused. (26.1459)

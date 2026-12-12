@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 
 from situc import ast, traverse
 from situc.capability import Axis
-from situc.codegen import instance
+from situc.codegen import instance, message_offset
 from situc.codegen.c import frame
 from situc.codegen.instance import INSTANCE_CONTENT, INSTANCE_COUNT
 from situc.codegen.c.names import c_name, ident, macro
@@ -2197,8 +2197,9 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	for entry in struct.entries:
 		placement = entry.placement
-		if placement.offset_bits is None or not placement.size_bits:
+		if message_offset(placement) is None or not placement.size_bits:
 			continue
+		assert placement.offset_bits is not None, "message_offset asked"
 		# A TEXT NUMBER's bytes are digits, and a zeroed buffer holds none:
 		# `hex u32 ino[8]` reads eight NULs, which is not a number in any
 		# radix, so `validate` refuses a fixture nothing had broken yet.

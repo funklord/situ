@@ -403,6 +403,18 @@ CHECKED = (
 	# And an element zeros hold whatever `m` is, with digits in it.
 	"struct t0 { hex u8 a[2]; u8 d[a]; }\n"
 	"struct t2 { u8 f; pad_to(4); u8 g; u8 m; t0 x[m + 1]; }\n",
+	# 26.1460: digits in a struct whose start is not known; a nested
+	# variant whose zero is `error`; and such an element one level down.
+	"struct t0 { hex u8 a[2]; u8 n; u8 d[n]; }\n"
+	"struct t1 { u8 f; pad_to(2); u8 g; t0 b; t0 c; }\n",
+	"struct t0 { u8 a; u8 n; u8 d[n]; }\n"
+	"struct t1 { t0 a; u8 k; variant v switch (k) { case 1: t0 b;"
+	" case 2: u16 c; default: error; } }\n"
+	"struct t2 { u8 f; pad_to(4); u8 g; u8 k; variant v switch (k) {"
+	" case 1: t1 a; case 2: u16 b; default: error; } }\n",
+	'struct t0 { u8 a; u8 b[] until "\\n"; }\n'
+	"struct t1 { u8 f; pad_to(2); u8 g; u8 m; t0 x[m + 1]; }\n"
+	"struct t3 { t1 a; }\n",
 )
 
 

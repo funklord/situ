@@ -37,7 +37,7 @@ from situc.codegen import (checked_extent, class_run, CHECK_KINDS,
 from situc.codegen.c.checks import (Subject, conversation_subjects,
                                     relation_subjects)
 from situc.codegen.c.frame import framed_structs
-from situc.codegen import instance, register_action
+from situc.codegen import instance, message_offset, register_action
 from situc.codegen.python.emit import py_composed, py_name
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.propagate import Resolved
@@ -1515,8 +1515,9 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	for entry in struct.entries:
 		placement = entry.placement
-		if placement.offset_bits is None or not placement.size_bits:
+		if message_offset(placement) is None or not placement.size_bits:
 			continue
+		assert placement.offset_bits is not None, "message_offset asked"
 
 		# A TEXT NUMBER's bytes are digits and a zeroed buffer holds none:
 		# `hex u32 ino[8]` reads eight NULs, which is not a number in any
