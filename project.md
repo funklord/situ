@@ -688,20 +688,24 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 **Open, and what each waits for**:
 
-- **What 1.x promises, in writing, is the holder's to give** (2026-12-10). The
-  README promises one thing, that the C ABI may change. Proposed, every line of
-  it held by 26.1409's test for the schemas 1.0 shipped with:
-  within 1.x (1) a schema one release accepts, every later one accepts, and the
-  same bytes mean the same; (2) `situc wire` states the same contract; (3) what
-  the generated code declares in C, C++, Rust and Python stays, under its name
-  and signature, while more may be added and a copy may gain members; (4) an
-  accessor's answer changes only where it was wrong, and `CHANGELOG.md` says
-  so. Not promised: the text of a generated file, of a diagnostic or of the
-  map; the C ABI, so generated code and runtime come from one `situc`; a packed
-  image read by a walker of another format version; a malformed message still
-  being accepted. Recommended as it stands, from the day it is given: (3) is
-  the costly one, and nothing since 1.0 has needed to break it. Until then the
-  test holds it and nobody has been told.
+- **What 1.x promises: an aim, not yet a promise -- settled** (holder,
+  2026-12-13). The four lines below are what 1.x aims to keep, and the
+  README says so under *Distribution and the packed image*; the project is
+  too young to rule out breaking them even in a minor release, and hopes to
+  stabilize soon. Within 1.x: (1) a schema one release accepts, every later
+  one accepts, and the same bytes mean the same; (2) `situc wire` states the
+  same contract; (3) what the generated code declares in C, C++, Rust and
+  Python stays, under its name and signature, while more may be added and a
+  copy may gain members; (4) an accessor's answer changes only where it was
+  wrong. A break is allowed and is named in `CHANGELOG.md` and in `CHANGED`
+  of 26.1409's test, which keeps holding the 1.0 schemas to all four so that
+  none is silent. A member renamed with a trailing `_` because a later
+  release added a method of its name is such a break, and allowed (26.1448,
+  26.1451). Never aimed at: the text of a generated file, of a diagnostic or
+  of the map; the C ABI, so generated code and runtime come from one `situc`;
+  a packed image read by a walker of another format version; a malformed
+  message still being accepted. Rejected: giving the four as a promise from
+  1.02 on, recommended 2026-12-10 -- the holder judged it too early.
 - **A schema no message satisfies: settled and built** (holder, 2026-12-12;
   26.1455). A nested struct that takes the rest of the frame with bytes
   declared behind it is refused, with the remedy named, though 1.0 accepted
@@ -715,9 +719,9 @@ both walkers and the dissector. What a user cannot yet do is listed under
   a trailing `_` in the language that has the name, read from the emitted
   code, so a schema that built keeps every spelling. Python still refuses a
   member sharing its name with a type or an enum value, which no rename of
-  the member alone mends. Open for 1.x: a method a later release adds can
-  now rename a member that took its name, where before the schema stopped
-  building -- (3) above should say which.
+  the member alone mends. A method a later release adds can now rename a
+  member that took its name, where before the schema stopped building; the
+  1.x aim above allows it, named in `CHANGELOG.md` (holder, 2026-12-13).
 - **Validation as one pass, for deep recursion** (run 28, 2026-11-26;
   the holder asked for it 2026-11-30, C first). Done in C (26.1196,
   nested JSON 0.71 to 24.9 MB/s), C++ (26.1198, 0.47 to 20.4), Rust
@@ -10907,7 +10911,7 @@ fit (26.27); Python's raises `ConstraintError`; Rust's panics, the Rust
 form of raising that keeps the signature. A `Result`, as a versioned setter
 returns, was the first version, and `test_what_1_0_promised_still_holds`
 refused it: seven json setters 1.0 declared returning nothing no longer did,
-and what 1.x promises is still the holder's to give (0a). A `peek`
+and 1.x keeps it as an aim, not a promise (0a, holder 2026-12-13). A `peek`
 discriminant read past whitespace is such a member too, fuzznet's
 `permit.grant.kind` among them. `traverse.skipped_lead` is the one answer
 the four setters share; the builders check the byte they wrote.

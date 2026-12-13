@@ -10,8 +10,10 @@ to build (`test/compat/cost.json`, which `record.py --cost` writes).
 The other languages' answers are held through Python's: that the four and the
 walkers agree today is what the differential suites are for.
 
-A difference is either a fault here or a promise changed on purpose. The
-second goes in `CHANGELOG.md`, and is named in `CHANGED` below with its record.
+A difference is either a fault here or a break of what 1.x aims to keep,
+made on purpose: README, *Distribution and the packed image*, which says the
+four are an aim and not yet a promise (holder, 2026-12-13). A break goes in
+`CHANGELOG.md`, and is named in `CHANGED` below with its record.
 """
 
 from __future__ import annotations

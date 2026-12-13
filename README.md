@@ -2119,6 +2119,27 @@ it, so the three cannot disagree -- and `make deb` builds `situc` and
 `libsitu-dev` with debhelper. The packages are unsigned and the C ABI is not
 promised stable.
 
+**What 1.x aims to keep -- an aim, not yet a promise.** Within 1.x:
+
+1. a schema one release accepts, every later one accepts, and the same bytes
+   mean the same;
+2. `situc wire` states the same contract for it;
+3. what the generated code declares in C, C++, Rust and Python stays, under
+   its name and signature, while more may be added and a copy may gain
+   members;
+4. an accessor's answer changes only where it was wrong.
+
+The project is too young to rule out breaking any of these, even in a minor
+release, and we hope to stabilize soon. Every break is named in
+`CHANGELOG.md`, and a test holds the schemas 1.0 shipped with to all four, so
+none happens unnoticed. One kind is already expected: a member named like an
+accessor its class has takes a trailing `_` in the language that has the
+name, so a method a later release adds can rename a member that took its
+name. Never aimed at: the text of a generated file, a diagnostic or the map;
+the C ABI, so generated code and its runtime come from one `situc`; a packed
+image read by a walker of another format version; a malformed message staying
+accepted.
+
 `situc pack` emits a packed layout image, for a device whose framing has to
 change without a firmware rebuild: ship a description of the new format, load
 it, parse. The format is itself a situ schema (`std/image.situ`), read through
