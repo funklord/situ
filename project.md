@@ -10317,7 +10317,19 @@ consumers' -- generate byte-identical C++, Rust and Python views and edit
 layers before and after (3261 files). Held in
 `test_a_member_named_like_an_accessor_compiles.py` (`register_raw`,
 `register_raw_2`, `register_word_methods`, their generated checks run in
-all four languages), whose eight new tests fail without the change. A
+all four languages), whose eight new tests fail without the change.
+
+0062's own refusal asked the old question after the read-back learned the
+new one. A field that shares its word with an enum value is left to that
+refusal rather than moved -- the value is spelled by `py_name` too and
+would move with it (26.1451) -- and a register field `raw` beside an enum
+value `raw` reached it, which read top-level classes and no slots, passed
+it, and the module raised at import. The refusal now asks `python_twice`,
+the read-back's predicate, so the two cannot drift apart again, and the
+schema is refused with 0062's message. Drawing enum-typed fields and
+namespaces as well found it on 24 of 200 seeds; afterwards those 24 are
+that refusal and nothing else
+(`test_a_word_field_sharing_an_enum_value_s_name_is_refused`). A
 register drawer -- one to three registers of random widths, modes,
 reserved policies, resets and names drawn from the words the classes bind
 -- found 23 of 100 seeds wrong before, every one one of these two shapes,

@@ -1094,16 +1094,15 @@ class Emitter:
 		a second time legitimately and is the only such shape, so it is
 		recognised rather than counted.
 		"""
-		for node in pyast.parse(module).body:
-			if not isinstance(node, pyast.ClassDef):
-				continue
-			seen: set[str] = set()
-			for item in node.body:
-				for name in self._bound_by(item):
-					if name not in seen:
-						seen.add(name)
-						continue
-					raise self._collision(node.name, name)
+		from situc.codegen.mangle import python_twice
+
+		# The read-back's own question, not a second copy of it: this
+		# guard read top-level classes and no slots after the read-back had
+		# learned both, so a register field sharing `raw` with an enum
+		# value -- which the rename leaves to this refusal -- imported as a
+		# ValueError instead of being refused (26.1461).
+		for held, names in python_twice(module).items():
+			raise self._collision(held, sorted(names)[0])
 		return module
 
 	@staticmethod

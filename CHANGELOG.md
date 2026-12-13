@@ -98,7 +98,9 @@ of every file: regenerate when you take one.
   did not compile in C++ and raised on import in Python. It is `raw_` now,
   as in Rust, and the word keeps `raw`. Python: a field named `unchanged`,
   or `clear_x` beside a write-one-to-clear `x`, replaced the word's method
-  of that name; it takes the `_` too. (26.1461)
+  of that name; it takes the `_` too. Where the field shares its name with
+  an enum value, the module raised on import; it is refused, as such a
+  member elsewhere already was. (26.1461)
 - C++: the vector suite, and the conversation, driver, relation and
   reassembly layers, called a member named like a keyword (`type`) or
   renamed by 26.1448 under the wrong name; the vector suite read a member

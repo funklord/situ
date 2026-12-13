@@ -298,3 +298,23 @@ def test_the_vector_suites_read_the_renamed_member(tmp_path: Path) -> None:
 	      "unit_vectors.rs", "-o", "vectors_rust"], tmp_path)
 	assert "2 passed" in _run([str(tmp_path / "vectors_rust")], tmp_path)
 	assert "Ran 2 tests" in _python(tmp_path, "unit_vectors.py")
+
+
+def test_a_word_field_sharing_an_enum_value_s_name_is_refused() -> None:
+	"""A register field `raw` beside an enum value `raw` is not moved in
+	Python -- the enum value is spelled by `py_name` too and would move
+	with it (26.1451) -- so it is left to 0062's refusal. That refusal read
+	top-level classes only, after the read-back had learned the nested
+	word and its slot, and the module raised *'raw' in __slots__
+	conflicts with class variable* at import instead (26.1461)."""
+	from situc.diagnostics import SituError
+
+	text = (MMIO + "enum e : u2 { off = 0, raw = 1 }\n"
+	        "register r @ 0x00 {\n\twidth = 32;\n\taccess_width = 32;\n"
+	        "\te raw [rc];\n\tu30 rest [rw];\n}")
+	schema, resolved = _resolved(text)
+	generate_cpp(schema, resolved, "unit")
+	with pytest.raises(SituError) as refused:
+		generate_py(schema, resolved, "unit")
+	assert "`r.raw` and this backend's own `raw` are one name in `class r`" \
+		in str(refused.value)
