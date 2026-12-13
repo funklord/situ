@@ -116,3 +116,19 @@ def test_an_arm_another_arm_satisfies_is_accepted() -> None:
 	schema: the rule is about schemas, as 26.1455's is."""
 	solve(parse_text(HEAD + "struct s { u8 k; variant v switch (k) {"
 	                 " case 1: u8 a [must_eq = 300]; default: u8 b; } }\n"))
+
+
+@pytest.mark.parametrize("body, said", [
+	("u8 a [must_eq = 1]; u8 b [must_eq = a + 300];", "`b` must equal 301"),
+	("u8 a; u8 c [must_eq = a - 300];", "from -300 to -45"),
+])
+def test_a_bound_over_fields_no_value_reaches_is_refused(body: str,
+		said: str) -> None:
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(HEAD + f"struct s {{ {body} }}\n"))
+	shown = caught.value.diagnostic.render()
+	assert said in shown and "26.1457" in shown, shown
+
+
+def test_a_bound_over_fields_some_value_reaches_is_accepted() -> None:
+	solve(parse_text(HEAD + "struct s { u8 a; u8 b [must_eq = a + 200]; }\n"))

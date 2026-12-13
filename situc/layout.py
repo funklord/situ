@@ -3319,7 +3319,8 @@ class Solver:
 				and not state.nested:
 			self.refuse_no_value(member,
 			                     scalar_interval(scalar.bits, scalar.signed),
-			                     f"`{scalar.name}`", self.closed_values(member))
+			                     f"`{scalar.name}`", self.closed_values(member),
+			                     state.fields)
 		state.fields[name] = self.constrain(
 			scalar_interval(scalar.bits, scalar.signed), member.attrs)
 		self.record_relations(member, state, name)
@@ -3501,7 +3502,8 @@ class Solver:
 			interval_of(attr.value, env)
 
 	def refuse_no_value(self, member: ast.Field, held: Interval,
-			what: str, allowed: list[int] | None = None) -> None:
+			what: str, allowed: list[int] | None = None,
+			fields: dict[str, Interval] | None = None) -> None:
 		"""A field whose own bounds leave it no value makes every message wrong.
 
 		`u8 a [must_eq = 300]` and `u8 a [min = 5, max = 3]` were accepted,
@@ -3521,6 +3523,7 @@ class Solver:
 			try:
 				value = evaluate(attr.value, self.result.env)
 			except SituError:
+				self.refuse_no_reach(member, held, what, attr, fields)
 				continue
 			bounds[attr.name] = (int(value), attr)
 		if "min" in bounds:
@@ -3550,6 +3553,30 @@ class Solver:
 		said = bounds.get("min") or bounds.get("max")
 		if said is not None:
 			self.refuse_no_member(member, allowed, lo, hi, said[1])
+
+	def refuse_no_reach(self, member: ast.Field, held: Interval, what: str,
+			attr: ast.Attr, fields: dict[str, Interval] | None) -> None:
+		"""`u8 b [must_eq = a + 300]`: a bound over fields whose every value
+		lies outside what the field holds, which `validate` refuses always."""
+		if attr.name != "must_eq" or fields is None or attr.value is None:
+			return
+		env = self.result.env.with_layout(
+			self.result.lookup, self.result.explain).with_fields(fields)
+		try:
+			reach = interval_of(attr.value, env)
+		except SituError:
+			return
+		if not reach.lo_known or reach.hi is None:
+			return
+		if reach.lo > (held.hi if held.hi is not None else reach.lo) \
+				or reach.hi < held.lo:
+			values = (f"{reach.lo}" if reach.lo == reach.hi
+			          else f"a value from {reach.lo} to {reach.hi}")
+			raise error(
+				f"`{member.name}` must equal {values}, and {what} holds "
+				f"{held.lo} to {held.hi}",
+				attr.span, label = "no value meets this",
+				notes = _no_value_notes(member.name))
 
 	def closed_values(self, member: ast.Field) -> list[int] | None:
 		"""The values a field of a closed enum may hold, or None."""

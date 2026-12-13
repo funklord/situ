@@ -10344,11 +10344,12 @@ error; }`. No schema in the tree or its consumers changes verdict.
 And a closed enum's field whose bounds admit none of its members, `e a
 [must_eq = 2]` where `e` names 1 and 5 and is `default = error`, which
 `validate` refuses on either count; likewise a variant switched on a
-closed enum none of whose cases is a member. An open enum takes any value. Not
-read: a bound naming another field, `[must_eq = a + 300]`, whose range is
-an expression's. Nor a field or variant written in an arm: another arm's
-message satisfies the schema, as 26.1455 left arms alone for. A first
-version refused those too.
+closed enum none of whose cases is a member. An open enum takes any value.
+A `[must_eq]` over other fields is read by its range, `interval_of` with
+the fields before it: `u8 b [must_eq = a + 300]` can equal nothing a `u8`
+holds, and is refused where `a + 200` is not. Not read: a field or variant
+written in an arm, since another arm's message satisfies the schema, as
+26.1455 left arms alone for; a first version refused those too.
 
 ### 26.1456 A run leaves nothing to a member that takes no bytes behind it
 

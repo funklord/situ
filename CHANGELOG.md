@@ -128,7 +128,7 @@ of every file: regenerate when you take one.
   every message of it. Written in place, `u8 r[remaining]; u8 x;`, the run
   still leaves `x` its byte. (26.1455)
 - A field whose own bounds leave it no value -- `u8 a [must_eq = 300]`,
-  `[min = 5, max = 3]` -- is refused, and so is a variant whose
+  `[min = 5, max = 3]`, `[must_eq = a + 300]` -- is refused, and so is a variant whose
   discriminant can hold none of its cases where the default is `error`,
   or a closed enum's field whose bounds admit none of its members:
   `validate` refused every message of each. (26.1457)
