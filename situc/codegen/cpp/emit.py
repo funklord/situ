@@ -928,6 +928,7 @@ class Emitter:
 
 		name  = class_name(struct)
 		word  = self._ctype_for_bits(info.width)
+		held_as = _word_storage(struct)
 		lines = [
 			"",
 			f"/* register {struct.name}"
@@ -954,17 +955,18 @@ class Emitter:
 			"\t * costs no bus transaction; writing it costs exactly one. */",
 			"\tclass word {",
 			"\tpublic:",
-			f"\t\tconstexpr explicit word({word} raw) noexcept : raw_(raw) {{}}",
-			f"\t\tconstexpr {word} raw() const noexcept {{ return raw_; }}",
+			f"\t\tconstexpr explicit word({word} raw) noexcept"
+			f" : {held_as}(raw) {{}}",
+			f"\t\tconstexpr {word} raw() const noexcept {{ return {held_as}; }}",
 		])
 
 		for entry in own_entries(struct):
-			lines.extend(self._register_field(entry, word))
+			lines.extend(self._register_field(entry, word, held_as))
 
 		lines.extend([
 			"",
 			"\tprivate:",
-			f"\t\t{word} raw_;",
+			f"\t\t{word} {held_as};",
 			"\t};",
 			"",
 			f"\texplicit constexpr {name}(volatile std::uint8_t *block) noexcept",
@@ -1090,7 +1092,8 @@ class Emitter:
 			"\t}",
 		]
 
-	def _register_field(self, entry: Resolved, word: str) -> list[str]:
+	def _register_field(self, entry: Resolved, word: str,
+	                    held_as: str) -> list[str]:
 		"""A field's getter and composer, if its access mode admits them."""
 		placement = entry.placement
 		scalar    = placement.scalar
@@ -1111,7 +1114,7 @@ class Emitter:
 		         f" bits {shift}..{shift + scalar.bits - 1} */"]
 
 		if mode.readable:
-			raw = f"(raw_ >> {shift}u) & {mask:#x}u"
+			raw = f"({held_as} >> {shift}u) & {mask:#x}u"
 			cast = (f"static_cast<{ctype}>({raw})" if placement.type_name in self.enums
 			        else f"static_cast<{ctype}>({raw})")
 			lines.extend([
@@ -1132,7 +1135,7 @@ class Emitter:
 				f" const noexcept",
 				"\t\t{",
 				f"\t\t\treturn word(static_cast<{word}>(",
-				f"\t\t\t\t(raw_ & ~static_cast<{word}>({mask:#x}u << {shift}u))",
+				f"\t\t\t\t({held_as} & ~static_cast<{word}>({mask:#x}u << {shift}u))",
 				f"\t\t\t\t| ((static_cast<{word}>({value}) & {mask:#x}u)"
 				f" << {shift}u)));",
 				"\t\t}",
@@ -15185,6 +15188,30 @@ def _storage_width(bits: int) -> int:
 		if bits <= width:
 			return width
 	return 64
+
+
+def _word_storage(struct: ResolvedStruct) -> str:
+	"""What a register's word calls the bits it holds: `raw_`, unless a field has it.
+
+	A field is spelled through `bare_name`, which gives `raw` -- the word's own
+	getter -- a trailing underscore, and that landed on the storage: a field
+	named `raw` emitted `raw_()` beside `uint32_t raw_` and g++ refused the
+	header (26.1448 left it open). Every name a field makes in the word is a
+	getter or a `with_` composer, so the storage counts up -- `raw_2`, `raw_3`
+	-- until it is free of them. Not another underscore, as `class_name` adds:
+	`raw__` holds two, and C++ reserves every such name to the implementation.
+	"""
+	taken: set[str] = set()
+	for entry in own_entries(struct):
+		field = bare_name(entry.placement.path.rsplit(".", 1)[-1])
+		taken.update({field, f"with_{field}"})
+	held_as, count = "raw_", 1
+	while held_as in taken:
+		count += 1
+		# Concatenated, not interpolated: `test_the_affixes_match_the_emitter`
+		# reads `raw_{...}` as a prefix on a member's name, and a count is not.
+		held_as = "raw_" + str(count)
+	return held_as
 
 
 #: One definition, in `traverse`, because this file held one of four

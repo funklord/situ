@@ -82,6 +82,28 @@ CASES = {
 	                    "\tu31 rest [rw];\n}",
 	                    {"word"}, set(),
 	                    set()),
+	# The word's own `raw()` renames the field to `raw_`, which was the
+	# word's storage until the storage learned to move (26.1461).
+	"register_raw":    (MMIO + "register r @ 0x00 {\n\twidth = 32;\n"
+	                    "\taccess_width = 32;\n\tbit raw [rw];\n"
+	                    "\tu31 rest [rw];\n}",
+	                    {"raw"}, {"raw"},
+	                    {"raw"}),
+	# And a field already spelled like the storage's first escape.
+	"register_raw_2":  (MMIO + "register r @ 0x00 {\n\twidth = 32;\n"
+	                    "\taccess_width = 32;\n\tbit raw [rw];\n"
+	                    "\tbit raw_2 [rw];\n\tu30 rest [rw];\n}",
+	                    {"raw"}, {"raw"},
+	                    {"raw"}),
+	# Python's word has `unchanged()` and a `clear_` per write-one-to-clear
+	# field, which C++ and Rust put elsewhere; a property of either name
+	# replaced the method, and the generated checks called an int.
+	"register_word_methods": (MMIO + "register r @ 0x00 {\n\twidth = 32;\n"
+	                    "\taccess_width = 32;\n\tbit unchanged [rw];\n"
+	                    "\tbit en [w1c];\n\tbit clear_en [rw];\n"
+	                    "\tu29 rest [rw];\n}",
+	                    set(), set(),
+	                    {"unchanged", "clear_en"}),
 }
 
 
@@ -185,7 +207,9 @@ def test_every_layer_compiles(case: str, tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
-@pytest.mark.parametrize("case", ["driver", "validate", "let"])
+@pytest.mark.parametrize("case", ["driver", "validate", "let",
+                                  "register_raw", "register_raw_2",
+                                  "register_word_methods"])
 def test_the_generated_checks_pass(case: str, tmp_path: Path) -> None:
 	"""`gen-checks` is generated in a process of its own, so it learns the
 	renamed spelling the way any driver does, and its asserts read the

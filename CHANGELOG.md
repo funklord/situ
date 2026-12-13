@@ -86,6 +86,11 @@ of every file: regenerate when you take one.
   beside a terminated run `x`, and a member `resolve_offsets` under
   `--materialize`, still gave two methods of one name; they are renamed
   too. (26.1451)
+- C++ and Python: a register field named `raw` met the word's own `raw`; it
+  did not compile in C++ and raised on import in Python. It is `raw_` now,
+  as in Rust, and the word keeps `raw`. Python: a field named `unchanged`,
+  or `clear_x` beside a write-one-to-clear `x`, replaced the word's method
+  of that name; it takes the `_` too. (26.1461)
 - C++: the vector suite, and the conversation, driver, relation and
   reassembly layers, called a member named like a keyword (`type`) or
   renamed by 26.1448 under the wrong name; the vector suite read a member

@@ -320,21 +320,44 @@ def _python_kept(schema: ast.Schema) -> set[str]:
 
 def python_twice(text: str) -> dict[str, set[str]]:
 	"""Each class's names bound more than once, as 0062's guard reads them:
-	a class scope is one namespace and the later binding wins silently."""
+	a class scope is one namespace and the later binding wins silently.
+
+	A class nested in one -- a register's `word` -- is read too, and its
+	names are filed under the class it is in, which is the one `_responsible`
+	knows; and a name `__slots__` lists is a binding, since Python refuses a
+	class attribute of a slot's name. A register field named `raw` made a
+	property beside the word's `__slots__ = ("raw",)`, and importing the
+	module raised (26.1461)."""
 	import ast as pyast
 
 	from situc.codegen.python.emit import Emitter
 
+	def slots(item: pyast.stmt) -> list[str]:
+		if not (isinstance(item, pyast.Assign) and any(
+				isinstance(target, pyast.Name) and target.id == "__slots__"
+				for target in item.targets)):
+			return []
+		listed = item.value.elts if isinstance(
+			item.value, (pyast.Tuple, pyast.List)) else []
+		return [one.value for one in listed
+		        if isinstance(one, pyast.Constant)
+		        and isinstance(one.value, str)]
+
 	found: dict[str, set[str]] = {}
-	for node in pyast.parse(text).body:
-		if not isinstance(node, pyast.ClassDef):
-			continue
+
+	def read(node: pyast.ClassDef, owner: str) -> None:
 		seen: set[str] = set()
 		for item in node.body:
-			for name in Emitter._bound_by(item):
+			if isinstance(item, pyast.ClassDef):
+				read(item, owner)
+			for name in [*Emitter._bound_by(item), *slots(item)]:
 				if name in seen:
-					found.setdefault(node.name, set()).add(name)
+					found.setdefault(owner, set()).add(name)
 				seen.add(name)
+
+	for node in pyast.parse(text).body:
+		if isinstance(node, pyast.ClassDef):
+			read(node, node.name)
 	return found
 
 

@@ -10264,6 +10264,46 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1461 A register field named `raw` builds in C++ and Python
+
+26.1448 left one shape open: a register field named `raw`. The word type's
+getter of the whole word is `raw()`, so the field's accessor took the
+trailing `_` -- and `raw_` was the word's storage, so C++ declared a
+`raw_()` beside a `uint32_t raw_` and refused the header. Python failed at
+import instead: its word is `__slots__ = ("raw",)`, the field became a
+property `raw` beside the slot, and the class raised. 0062's read-back never
+saw it, because it read top-level classes only and did not count a slot as
+a binding.
+
+C++'s storage is now chosen per register: `raw_`, or `raw_2`, `raw_3` and
+so on while a field's getter or `with_` composer holds the name. Counted
+rather than given another underscore, as `class_name` does, because `raw__`
+holds two and C++ reserves every such name. Python's read-back now reads a
+class nested in a view -- filing its names under the class it is in, which
+is the one that knows the members -- and counts `__slots__` entries as
+bindings, so the field moves to `raw_` there as in C++ and Rust, and the
+word keeps `raw`, which `validate` and every caller writing a word back
+use. The same read-back moves a field named `unchanged`, or `clear_en`
+beside a write-one-to-clear `en`: Python's word has those methods, a
+property of the name replaced them, and the generated checks called an
+int. C++ and Rust keep such fields' names, having no such method on the
+word.
+
+Measured: C++, Rust and Python build and import for `raw` alone and for
+`raw` beside `raw_2`, and a word holding 7 reads `raw_` 1 and `rest` 3, and
+`with_raw_(0)` gives 6 in both C++ and Python; C compiles, its accessors
+carrying the register's prefix. 308 schemas -- the tree's and the
+consumers' -- generate byte-identical C++, Rust and Python views and edit
+layers before and after (3261 files). Held in
+`test_a_member_named_like_an_accessor_compiles.py` (`register_raw`,
+`register_raw_2`, `register_word_methods`, their generated checks run in
+all four languages), whose eight new tests fail without the change. A
+register drawer -- one to three registers of random widths, modes,
+reserved policies, resets and names drawn from the words the classes bind
+-- found 23 of 100 seeds wrong before, every one one of these two shapes,
+and none of 400 after, each built, compiled, imported and its checks run
+in C, C++, Rust and Python.
+
 ### 26.1460 A baseline asks what its zeros hold, at every depth
 
 From the drawer's next two hundred schemas, four checks whose baseline
@@ -10603,9 +10643,10 @@ Swept: each name C++ calls structural and each affix beside five kinds of
 sibling (454 shapes), and registers, lets and parameters (70): all compile
 in both languages with their edit and build layers, the 29 renamed ones
 pass their `gen-checks`, and C, C++ and Rust read them alike
-(`test_a_member_named_like_an_accessor_compiles`). Not mended: a register
-field named `raw` in C++, whose `raw_` is the word type's own; and Python,
-which keeps 0062's refusal (0a).
+(`test_a_member_named_like_an_accessor_compiles`). Not mended here: a
+register field named `raw` in C++, whose `raw_` was the word type's own
+(mended by 26.1461); and Python, which kept 0062's refusal (moved by
+26.1451).
 
 C keeps every spelling, and its builder's plan -- whose names every
 language's builder uses for parameters -- and its owned form spell through
