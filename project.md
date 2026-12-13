@@ -10268,6 +10268,63 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1463 How much of a format's CVE history a generated parser takes
+
+Asked by the holder: has situ mostly removed the security faults of parsers
+for the formats it has examples of, or are most left to the implementor?
+Measured, not argued: every CVE the NVD keyword search returns for one
+widely used implementation of six example formats -- c-ares (dns), libpng,
+libzip with minizip, Mbed TLS, Eclipse Mosquitto (mqtt), nghttp2 -- 264 in
+all, each sorted against README *What it will not do* and the example
+schema into one of: *prevents* (a fault in reading structure situ
+expresses; a generated reader refuses or bounds it), *narrows* (the parse
+half is gone, the fault needs caller code too), *caller* (an area situ
+hands back), *out* (another product, a writer, a build). Six agents
+classified to one written rubric; every prevents verdict and a sample of
+sixteen caller verdicts were read against the NVD text by hand.
+
+| format | CVEs | out | prevents | narrows | caller |
+|---|---|---|---|---|---|
+| dns (c-ares) | 20 | 3 | 3 | 0 | 14 |
+| png (libpng) | 82 | 18 | 6 | 12 | 46 |
+| zip (libzip, minizip) | 13 | 4 | 2 | 2 | 5 |
+| tls (Mbed TLS) | 85 | 16 | 6 | 5 | 58 |
+| mqtt (Mosquitto) | 44 | 17 | 2 | 3 | 22 |
+| http2 (nghttp2) | 20 | 11 | 1 | 0 | 8 |
+| all | 264 | 69 | 20 | 22 | 153 |
+
+Of the 195 in scope, 20 (10%) are prevented and 22 (11%) narrowed; 153
+(78%) stay the implementor's. Roughly, by keyword over the verdicts:
+cryptography and side channels 50, the caller's own object lifetimes
+(use after free, double free) 24, decompression and the pixel path after it
+22, text inside a field (PEM, hostnames, topics, config) 21, protocol state
+and authorization 14, resource policy (many valid frames, many
+connections) 13, other 9. So the answer is the second: the fault class a
+generated reader removes -- a trusted length, count or offset, size
+arithmetic, unbounded nesting -- is a minority of these libraries' CVE
+history, because mature implementations spend most of it elsewhere.
+
+**And the examples do not reach even that minority.** Of the 42 prevents
+and narrows, the example schema describes the structure fully for 5 and in
+part for 11. What is missing, per format: dns.situ is the 12-byte header
+only (example/dnsname has the sections; neither types SOA or NAPTR rdata,
+CVE-2020-22217, CVE-2017-1000381); png.situ has chunk framing and CRC but no
+chunk bodies (IHDR ranges, PLTE 1..256 entries, tRNS/sBIT/hIST bounds,
+`until '\0' max 79` keywords: CVE-2004-0597, CVE-2007-5269, CVE-2011-2692,
+CVE-2015-7981); zip.situ has no ZIP64 (CVE-2017-14107); tls.situ leaves the
+handshake bodies that Mbed TLS's over-reads were in (key exchange, PSK
+identity: CVE-2018-9988, CVE-2018-9989, CVE-2017-18187). Two of the
+boundary cases are worth their own question: a DNS compression pointer is
+describable but not followed, so CVE-2026-69184 (quadratic pointer chasing)
+is the caller's by design; and PLTE's entry count against IHDR's bit depth
+is a constraint across chunks the classifier could not place.
+
+Not measured: whether a schema the holder's own projects write moves these
+figures -- a protocol designed in situ has no decades of CVEs to sort. The
+inputs and verdicts were in session scratch, not kept; the method is
+reproducible from this text (NVD API 2.0, `keywordSearch`, one request per
+implementation, 2026-12-13).
+
 ### 26.1462 `gen-svd` names what a register says and SVD cannot
 
 26.1269 promised that what SVD has no word for is named on stderr rather
