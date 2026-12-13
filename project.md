@@ -688,6 +688,11 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 **Open, and what each waits for**:
 
+- **Four extensions planned, none started** (holder, 2026-12-13; 26.1464):
+  rules across a run's elements, grammar checking of a field's text,
+  bounded following of a backward pointer, and decompression into a
+  caller's bounded buffer. Order A, D, B, C; each amends a boundary
+  (except A) and says why the invariant behind it still holds.
 - **What 1.x promises: an aim, not yet a promise -- settled** (holder,
   2026-12-13). The four lines below are what 1.x aims to keep, and the
   README says so under *Distribution and the packed image*; the project is
@@ -10267,6 +10272,163 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1464 Plans: four extensions 26.1463 asks for
+
+Asked by the holder (2026-12-13) after 26.1463: plans to build rules
+across chunks, bounded following of compression pointers, decompression,
+and grammar checking of text inside a field. Three of them amend a
+boundary this document drew on purpose, and each part below says which and
+why the amendment keeps the invariant the boundary protected. Every step
+lands with an example that uses it, vectors a real implementation wrote,
+the six readers agreeing, and 26.1463's classification run again over the
+CVEs it names, so the plan is judged by the figure that asked for it.
+
+Order, cheapest first and each standing alone: A, then D, then B, then C.
+
+#### A. Rules across the elements of a run (cross-chunk)
+
+What it moves: libpng's PLTE-against-IHDR faults (CVE-2015-8126,
+CVE-2015-8472, CVE-2013-6954), from narrows to prevents, and any format
+whose first record governs the rest -- a TIFF IFD, an ELF header over its
+sections, a pcapng section header over its blocks.
+
+What exists: 26.1170's `any`, `all`, `count`, `unique` over a run, each
+element over its own view. What PNG needs and that cannot say: "the IHDR
+chunk is first", "PLTE comes before IDAT", "PLTE has at most 2^bit_depth
+entries, bit_depth read from IHDR", "PLTE is present when colour type is 3".
+
+1. Write PNG's chunk bodies first (IHDR, PLTE, tRNS, sBIT, hIST, tIME,
+   tEXt/zTXt/iTXt keywords `until '\0' max 79`) as a `variant body switch
+   (kind)`: it closes the coverage gap 26.1463 found and is the probe --
+   write every rule above with what exists, and record which fail and how.
+2. `run[i]` for a constant `i`, and `index(x)` for an element's position:
+   "IHDR first" and "PLTE before the first IDAT" are these.
+3. `first(x in run: pred)`: the first element meeting `pred`, as a view.
+   An absent one makes every predicate reading it false, never a read
+   past anything, and `exists(x in run: pred)` is `any` under its other
+   name. The PLTE rule is then `all(p in chunks: p.kind != plte ||
+   count(p.body.plte.entries) <= 1 << first(h in chunks: h.kind ==
+   ihdr).body.ihdr.bit_depth)`, with `first` walked once per rule and
+   kept, not once per element.
+4. A quantifier inside a quantifier walks the run once per element:
+   allowed only where the run states a `max`, as `unique` is now, so the
+   cost is a number the capability map can show.
+5. All four backends, both walkers, the dissector; asked against every
+   context the 26.1170 lens asked (fifteen); vectors libpng wrote, and the
+   three CVEs' inputs refused.
+
+No boundary amended: this is 26.1170 reaching an element by position.
+
+#### D. Grammar checking of the text inside a field
+
+What it moves: about 21 of 26.1463's caller CVEs are text inside a field --
+c-ares hostnames and escapes, Mosquitto topics, HTTP field values carrying
+CR, LF or NUL into a proxy, PEM armour -- and with them every format that
+carries names, paths or tokens.
+
+What it amends: 8.6.5 and decision 0020 keep "a grammar: alternation,
+repetition and rule references" out, because a parse tree has no offsets
+to be static about. That reason holds for a *parse*; it does not hold for a
+*check*. So the amendment is exactly this wide: a **regular** grammar,
+compiled by situc to a DFA, run over a field's bytes as a predicate --
+accepted or refused, no tree, no captures, no offsets inside. Linear time,
+no backtracking, a constant table and one state word: no allocation, no
+recursion, nothing the capability map cannot state.
+
+1. `grammar NAME = <regular expression over bytes>;` at top level, with
+   classes, alternation, `?`, `*`, `+`, `{m,n}` and references to grammars
+   declared earlier (no recursion: a reference is inlined, so a cycle is a
+   refusal). A field takes `[matches = NAME]`; a rule reads
+   `matches(field, NAME)`.
+2. situc builds the DFA (subset construction, then minimised) and refuses
+   a grammar whose DFA passes a state bound, naming the bound: state
+   explosion is the regular-language way to hide a cost, and refusing it
+   at build time is this project's way with costs.
+3. A library of grammars in `std/`: hostname (RFC 1123 labels, 63 and 253
+   octets), an MQTT topic name and filter, an HTTP token and field value
+   (RFC 9110 5.5), base64 and PEM armour, a dotted IPv4 address, a path
+   segment that is not `..`. `[encoding = utf8]` stays as it is.
+4. Generated as a table and a loop in the four backends and both walkers;
+   held against Python's `re.fullmatch` on random strings drawn from each
+   grammar's own alphabet and its complement, and timed at two lengths to
+   show it linear.
+5. Used in mqtt (topics), http2 (field values beside hpack), dnsname
+   (labels), zip (an entry name with no `..` segment, CVE-2014-9485).
+
+What stays out: context-free grammars -- nesting, matched brackets, a
+parse tree. A JSON value inside a field is still a schema of its own
+(example/json), not a grammar.
+
+#### B. Following a compression pointer, bounded
+
+What it moves: c-ares's quadratic pointer chasing (CVE-2026-69184) and the
+name half of its NAPTR and SOA faults, and gives every DNS-shaped format a
+reader that hands back a whole name.
+
+What it amends: section 2's "no object graphs, no cyclic references", and
+example/dnsname's sentence that following a pointer is a graph. A graph it
+is in general; a pointer that may only go **strictly backwards** within one
+message is not -- each hop lowers the offset, so the chain ends, and with a
+stated bound on hops and on the assembled length it ends within a number
+the schema states. That is the same move 0054 made for recursion: not a
+prohibition, a stated bound.
+
+1. On a variant arm holding an offset: `follow at (offset) [backward,
+   hops = N, total = M]`, the target a place where the same struct (the
+   name) starts. A forward or self pointer, a target that is not such a
+   start, a chain past N hops or past M assembled bytes: refused, each with
+   its own error class.
+2. Generated as a cursor -- the current offset and a hop count, nothing
+   else -- that yields the labels of the whole name across pointers; and
+   `_eq` against a name, and a copy into a caller's buffer of M bytes. No
+   allocation; the cursor is what 26.1172's run cursor already is, with a
+   jump in it.
+3. DNS states `hops = 127, total = 255` from RFC 1035: a name is at most
+   255 octets, so the work per name is bounded whatever the message holds,
+   which is exactly what CVE-2026-69184's loop lacked.
+4. Walkers and dissector follow the same bound. Tests: a loop, a forward
+   pointer, a self pointer, a chain one past each bound, and the
+   many-names-each-chasing-a-long-chain message timed at two sizes.
+5. Then type the record data dnsname leaves opaque -- SOA, NAPTR, SRV,
+   TXT -- now that a name inside rdata can be read whole.
+
+#### C. Decompression
+
+What it moves: the decompression half of libpng's, libzip's and zlib-based
+CVEs (bombs, a stated size the output does not match), and -- larger --
+the row and pixel faults after inflate, once the decoded bytes have a
+schema too.
+
+What it amends: decision 0031's row E (a `coded` region with `expansion =
+unbounded` has no non-allocating form) and 13.4's line that compression is
+tier 1. Neither needs the no-allocation rule broken: the output goes into a
+buffer the caller supplies, sized by a bound the schema states.
+
+1. **The contract first, around the caller's decoder.** A `coded` region
+   whose codec compresses must state its output bound -- a `max`, or an
+   expression such as PNG's `height * (1 + stride)` or ZIP's
+   `uncompressed_size`. The generated wrapper hands the tier-1 decoder the
+   caller's buffer of that size, refuses output that would pass it (the
+   bomb), and refuses output that stops short of a size the message states
+   (the mismatch). Row E becomes row C: bounded, caller-supplied.
+2. **A schema over the decoded bytes.** PNG's scanlines -- `u8 filter;
+   u8 row[stride]` times `height`, the filter a closed enum -- placed over
+   the wrapper's output, so the row-length and filter faults libpng had
+   after inflate become a refusal of the decoded layout. This is where
+   most of 26.1463's 22 decompression and pixel CVEs sit.
+3. **A generated inflate**, as a tier-2 kernel family (LZ77 with Huffman
+   coding, RFC 1951): the window is the caller's output buffer, the code
+   tables fixed arrays, so it allocates nothing. Held to zlib byte for byte
+   over the corpus and a fuzzed stream set, and to zlib's own test inputs.
+   Not for a sealed region: it is table driven (13.1). Then gzip and zlib
+   framing over it, and LZ4 block format as the second member of the
+   family.
+4. Examples: png and zip use 1 and 2 at once; gzip gains 3.
+
+What stays out: a codec whose window is larger than the output it is
+asked for (zstd's long-distance mode, a solid 7z stream) -- tier 1 with
+the contract of step 1, which is still the bomb answered.
 
 ### 26.1463 How much of a format's CVE history a generated parser takes
 
