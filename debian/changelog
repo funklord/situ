@@ -1,3 +1,15 @@
+situ (1.02-001) unstable; urgency=medium
+
+  * A schema no message can satisfy is refused: a field whose bounds or
+    closed enum leave it no value, a variant no case selects, a must_eq
+    no value reaches.
+  * A register field named raw, unchanged or clear_ builds in C++ and
+    Python; C keeps a sealed region's structs behind its gate.
+  * gen-svd names what SVD cannot carry: no_rmw, a narrow bus, held
+    reserved bits. Fixes to generated checks; CHANGELOG.md has the rest.
+
+ -- situ maintainers <noreply@example.invalid>  Sun, 13 Dec 2026 17:50:14 +0100
+
 situ (1.02) unstable; urgency=medium
 
   * A member named like an accessor its class has -- a run's count, or a
