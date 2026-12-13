@@ -485,6 +485,8 @@ class Emitter:
 			basename: str, materialize: bool = False,
 			messages: bool = False, one_pass: bool = True) -> None:
 		self._refuses_memo: dict[str, bool] = {}
+		#: The sealed region whose open check is being written (26.1465).
+		self._opening: str | None = None
 		#: Leave the one-pass checks out (`--no-one-pass`, 26.1201): they make
 		#: a recursive struct's check O(n) and cost code, and which of the two
 		#: matters is the deployment's choice, not the schema's.
@@ -11229,7 +11231,7 @@ class Emitter:
 		# are checked under the element's own struct", which is true -- and
 		# an arm is not an element. `_arm_validation` asks for the lines and
 		# gates them, the way it already does for a pinned span and a run.
-		if not for_arm and "." in placement.path[len(struct.name) + 1:]:
+		if not for_arm and self._dotted(struct, placement):
 			return []		# checked under the element's own struct
 
 		name  = py_name(local_name(struct, placement))
@@ -11569,6 +11571,29 @@ class Emitter:
 		return [f"\t\tself.{name}_view."
 		        f"{self._child_validate(struct, held_here(struct, placement))}"]
 
+	def _dotted(self, struct: ResolvedStruct, placement: Placement) -> bool:
+		"""Whether a member is another type's to check, not this struct's.
+
+		C's copy says why: a sealed region's own member is this struct's,
+		on the view when the region waives its gate and in the gate's
+		check (`self._opening`) when it does not (26.1465)."""
+		if "." not in placement.path[len(struct.name) + 1:]:
+			return False
+		region = traverse.region_of(struct, placement)
+		if region is None:
+			return True
+		if placement.unverified_ok:
+			return False
+		return self._opening != region.path
+
+	def _checked_entries(self, struct: ResolvedStruct) -> list[Resolved]:
+		"""The members `validate` asks about: the struct's own, and a
+		waived sealed region's, which nobody else checks (26.1465)."""
+		return [entry for entry in struct.entries
+		        if traverse.is_own_member(struct, entry.placement)
+		        or (traverse.region_of(struct, entry.placement) is not None
+		            and entry.placement.unverified_ok)]
+
 	def _check_groups(self, struct: ResolvedStruct) -> list[tuple[str, list[str]]]:
 		"""One group per member that `validate` says anything about.
 
@@ -11579,7 +11604,7 @@ class Emitter:
 		publish.
 		"""
 		groups: list[tuple[str, list[str]]] = []
-		for entry in own_entries(struct):
+		for entry in self._checked_entries(struct):
 			lines = [*self._check(struct, entry),
 			         *self._holds_check(struct, entry.placement),
 			         *self._ordering_check(struct, entry.placement)]
@@ -11662,7 +11687,7 @@ class Emitter:
 		if held is None:
 			return []
 		arm = arm_of(struct, placement) is not None
-		if not arm and "." in placement.path[len(struct.name) + 1:]:
+		if not arm and self._dotted(struct, placement):
 			return []
 		name  = py_name(local_name(struct, placement))
 		table = chars.table(held)
@@ -11688,7 +11713,7 @@ class Emitter:
 		"""A SIZED token member holds one of its arms (0070): the span its
 		length says, compared as a delimited one's is. C's carries it."""
 		if placement.type_name not in self.tokens or placement.delimiters \
-				or "." in placement.path[len(struct.name) + 1:]:
+				or self._dotted(struct, placement):
 			return []
 		decl = self.tokens[placement.type_name]
 		if decl.effective_default is not ast.EnumDefault.ERROR:
@@ -12145,7 +12170,7 @@ class Emitter:
 		# A marker states one of its two orders; anything else is a header
 		# that names none, which every read would take as big (26.964).
 		if check is Check.MARKER:
-			if "." in placement.path[len(struct.name) + 1:]:
+			if self._dotted(struct, placement):
 				return []
 			return [
 				f"\t\tif self.{name} not in ("
@@ -12170,13 +12195,13 @@ class Emitter:
 		# C's `_element_validation` says why (26.789).
 		if is_struct_run(self.resolved.structs, placement) \
 				and arm_of(struct, placement) is None \
-				and "." not in placement.path[len(struct.name) + 1:]:
+				and not self._dotted(struct, placement):
 			return [*self._run_ended_check(struct, placement),
 			        *self._element_validation(struct, placement)]
 		# An `indexed` region's elements, through the region's `_at`
 		# (26.792).
 		if placement.kind == "indexed" \
-				and "." not in placement.path[len(struct.name) + 1:]:
+				and not self._dotted(struct, placement):
 			return self._indexed_elements(struct, placement)
 
 		if check is Check.DISCRIMINANT:

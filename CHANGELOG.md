@@ -122,6 +122,14 @@ of every file: regenerate when you take one.
   varint failed with a Lua error on the first packet: it called arithmetic it
   had not defined, and showed a value it had declared no field for. (26.1427)
 
+### A message is refused that was accepted
+
+- A member of a `sealed` region marked `[allow_unverified_read]` whose
+  `[must_eq]`, `[max]`, closed enum, sized run's bound, encoding or
+  terminator it breaks: `validate` asked none of them in C++, Rust and
+  Python, and only the encoding and terminator in C. Both walkers now decline
+  `validate` for such a struct rather than answer OK. (26.1465)
+
 ### A builder writes a different message
 
 - A member read past leading whitespace (`skip`) refuses a value that begins

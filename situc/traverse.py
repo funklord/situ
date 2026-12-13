@@ -205,6 +205,29 @@ def is_own_member(struct: ResolvedStruct, placement: Placement) -> bool:
 	        and "." not in local_name(struct, placement))
 
 
+def region_of(struct: ResolvedStruct, placement: Placement) -> Placement | None:
+	"""The sealed region this member sits in directly, if one does.
+
+	Such a member is dotted -- `pkt.body.kind` -- and `is_own_member` says
+	no, but no type of its own checks it either: a nested struct's member is
+	its struct's to validate, a region's member has nobody but the struct
+	that declares the region. So a constraint on one was enforced by no
+	backend, opened or waived (26.1465). A variant is left out, its
+	discriminant being named inside the region, which the struct's own
+	expressions do not resolve; and so is a member that is a struct, which
+	one backend flattens there and another delegates -- both wait for the
+	region to be a scope of its own.
+	"""
+	rest = placement.path[len(struct.name) + 1:].split(".")
+	if len(rest) != 2 or placement.kind in NOT_A_MEMBER \
+			or placement.kind == "variant" or placement.scalar is None:
+		return None
+	for entry in struct.entries:
+		if entry.placement.path == f"{struct.name}.{rest[0]}":
+			return entry.placement if entry.placement.kind == "sealed" else None
+	return None
+
+
 def own_entries(struct: ResolvedStruct) -> list[Resolved]:
 	"""The struct's own members, in declaration order, with their vectors."""
 	return list(_own_entries(struct))

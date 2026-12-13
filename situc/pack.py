@@ -3377,7 +3377,19 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		# cannot make, and `validate` is the one probe that cannot be
 		# rendered by halves -- a partial one answers OK where the schema
 		# says no.
-		validatable[name] = whole and name not in refusal_lost
+		# A waived sealed region's own members are checked by `validate`
+		# in all four backends (26.1465), and this image has no rows for
+		# them: their checks are this struct's while their placements are
+		# the region's. A walker that walked on would answer OK where the
+		# four refuse, so it declines instead.
+		waived = any(
+			traverse.region_of(rstruct, entry.placement) is not None
+			and entry.placement.unverified_ok
+			and (entry.placement.attrs
+			     or entry.placement.type_name in schema_enums)
+			for entry in rstruct.entries)
+		validatable[name] = whole and name not in refusal_lost \
+			and not waived
 
 	# Merge the arms' rows into both tables in placement order. A STABLE
 	# sort, so that the rows a placement already had keep the order they

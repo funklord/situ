@@ -1,0 +1,91 @@
+"""A constraint on a member of a waived sealed region is checked (26.1465).
+
+`sealed body [allow_unverified_read] { u8 k [must_eq = 7]; }` puts `k` on
+the plain view, and `validate` checked it in no backend: a dotted member
+was taken for a nested struct's, which its own type checks, and a region's
+member has no type of its own. C alone checked the region's `utf8` and
+`nul_terminated` members, by another route, so the four already disagreed
+about a message nothing in the corpus carried.
+
+Now each backend's `validate` asks a waived region's scalar members what
+it asks the struct's own: `[must_eq]`, `[max]`, a closed enum, a sized run's
+bound, an encoding, a terminator. The walkers' image has no rows for them,
+so the packer marks such a struct not validatable and both walkers decline
+rather than answer OK. A gated region, a struct-typed member and a variant
+inside a region are 26.1465's open part.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+import fourway
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from situc.cli import analyse		# noqa: E402
+from situc.pack import pack			# noqa: E402
+from situc.parser import parse		# noqa: E402
+from walker.image import load		# noqa: E402
+
+from test_a_tag_after_a_run_sized_inside_its_region import HEAD	# noqa: E402
+
+MAC = bytes(16)
+
+#: name -> (interior, a conforming interior, one that breaks the check)
+SHAPES = {
+	"must_eq": ("u8 k [must_eq = 7];", "07", "08"),
+	"max":     ("u8 k [max = 3];", "03", "09"),
+	"enum":    ("u8 pad; e8 c;", "0002", "0005"),
+	"run":     ("u8 n [max = 4]; u8 data[n];", "0441424344",
+	            "09" + "00" * 9),
+	"utf8":    ("u8 name[4] [encoding = utf8];", "41424344", "ffffffff"),
+	"nul":     ("u8 name[4] [nul_terminated];", "41420000", "41414141"),
+}
+
+
+def _schema(body: str) -> str:
+	return (HEAD + "enum e8 : u8 { a = 1, b = 2 }\n"
+	        "struct inside {\n\tu8 kind;\n"
+	        f"\tsealed body(sealing_aead) [allow_unverified_read] {{ {body} }}\n"
+	        "\ttag u8 mac[16] covers(body);\n}\n")
+
+
+def _verdict(output: str) -> str:
+	"""`inside`'s validate line: the driver prints every struct in turn."""
+	section = output.split("-- inside\n", 1)[1].split("\n-- ", 1)[0]
+	return next(line for line in section.splitlines()
+	            if line.startswith("validate "))
+
+
+@pytest.mark.parametrize("name", sorted(SHAPES))
+def test_all_four_check_the_member(name: str, tmp_path: Path) -> None:
+	body, good, bad = SHAPES[name]
+	schema = tmp_path / "unit.situ"
+	schema.write_text(_schema(body), encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+	for interior, expected in ((good, "validate 0"), (bad, "validate 2")):
+		packet = bytes([0]) + bytes.fromhex(interior) + MAC
+		given = {lang: _verdict(fourway.answers(argv, packet, tmp_path))
+		         for lang, argv in command.items()}
+		assert set(given.values()) == {expected}, (name, interior, given)
+
+
+def _validatable(tmp_path: Path, text: str) -> bool:
+	schema = tmp_path / "unit.situ"
+	schema.write_text(text, encoding="ascii")
+	source, resolved, _ = analyse(schema)
+	loaded = load(pack(parse(source), resolved)[0])
+	# `inside` is the schema's one struct.
+	return bool(loaded.structs[-1].validatable)
+
+
+def test_the_walkers_decline_rather_than_pass(tmp_path: Path) -> None:
+	"""The image cannot carry the region's checks, so it says so -- and
+	only for a struct that has such a check."""
+	assert not _validatable(tmp_path, _schema("u8 k [must_eq = 7];"))
+	assert _validatable(tmp_path, _schema("u8 k;"))

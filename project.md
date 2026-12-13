@@ -688,11 +688,20 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 **Open, and what each waits for**:
 
-- **Four extensions planned, none started** (holder, 2026-12-13; 26.1464):
+- **A gated sealed region's own constraints are checked by no reader**
+  (26.1465). The waived half is built; the open's check is designed and
+  measured in C, and waits for Python's gate to expose runs, then C++, Rust
+  and the walkers. Structured interiors (a struct, a run of structs, a
+  variant inside a region) wait with it.
+- **An arena allocator, opt-in, needs the holder's yes** (26.1464 H): it
+  amends section 2's no-allocation invariant for a layer asked for by
+  name; the default stays allocation-free. Blocks H only.
+- **Eight extensions planned (A-H)** (holder, 2026-12-13; 26.1464):
   rules across a run's elements, grammar checking of a field's text,
-  bounded following of a backward pointer, and decompression into a
-  caller's bounded buffer. Order A, D, B, C; each amends a boundary
-  (except A) and says why the invariant behind it still holds.
+  bounded following of a backward pointer, decompression into a
+  caller's bounded buffer (A-D); rules over an opened interior, across a
+  handshake, generated calls into the caller's crypto, an arena (E-H).
+  Each that amends a boundary says why the invariant behind it holds.
 - **What 1.x promises: an aim, not yet a promise -- settled** (holder,
   2026-12-13). The four lines below are what 1.x aims to keep, and the
   README says so under *Distribution and the packed image*; the project is
@@ -10273,6 +10282,53 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1465 A waived sealed region's members are checked
+
+Found asking whether situ has rules for what a sealed region holds, by
+building one: `sealed body { u16 k [must_eq = 7]; }` gave every backend a
+`k` that no reader checked -- not `validate`, which holds the plain view and
+must not read behind a gate (26.564), and not the gate's open, which checks
+the verdict and nothing else. Waived, `[allow_unverified_read]`, the member
+is on the plain view and `validate` still skipped it: each backend reads a
+dotted member as a nested struct's, which its own type checks, and a
+region's member has no type of its own. C alone checked an encoding or a
+terminator there, by another route, so the four disagreed about a message
+nothing in the corpus carried.
+
+Measured over eleven interior shapes, gated and waived, in four backends
+(a conforming and a breaking interior each): before, the gated column
+opened on every break and the waived one passed every break but C's two.
+
+**Built here, the waived half.** `traverse.region_of` names the sealed
+region a member sits in directly, and each backend's `_dotted` lets such a
+member through where the region is waived: C, C++, Rust and Python now
+refuse a broken `[must_eq]`, `[max]`, closed enum, sized run's bound,
+encoding and terminator, the four agreeing (test
+`test_a_constraint_inside_a_waived_region_is_checked.py`, which fails all
+seven cases without it). Rust's terminator check reads `nul_len` of the
+slice, the `_len` accessor not being emitted for a region's member. The
+walkers' image has no rows for these checks, the placements being the
+region's and the checks the struct's, so `pack` marks such a struct not
+validatable and both walkers decline `validate` instead of answering OK.
+
+**Open, and next: the gated half.** A gated region's constraints are still
+asked by nobody. The design measured in C: the open, after the verdict,
+calls a generated `<region>_check(gate, &which)` holding the same checks
+through the gate, and refuses as `validate` would; every scalar shape above
+refused in C that way. Python's gate exposes the interior's scalars only, no
+runs, so its check needs those first; C++ and Rust follow C. The walkers'
+`opened=1` (walker/report.py) must then become a verdict or a decline.
+
+**Open with it: an interior that is not scalars.** In both forms a member
+that is a struct (C delegates, Python flattens it to `body_one_x` and has
+no sub-view to delegate to), a run of structs (C's waived count accessor
+returns the constant 0, Python's element reads at offset 0, a gated run has
+no accessor at all) and a variant (its discriminant is named inside the
+region, which the struct's expressions do not resolve; C's gated check does
+not compile, and C alone checks an arm's bound when waived) are left out of
+`region_of`, so each backend does what it did. They need the region to be a
+scope of its own, which is 26.1464 E's ground.
+
 ### 26.1464 Plans: four extensions 26.1463 asks for
 
 Asked by the holder (2026-12-13) after 26.1463: plans to build rules
@@ -10285,6 +10341,9 @@ the six readers agreeing, and 26.1463's classification run again over the
 CVEs it names, so the plan is judged by the figure that asked for it.
 
 Order, cheapest first and each standing alone: A, then D, then B, then C.
+E to H were added the same day (holder: "yes", after 26.1465 found the
+interior unchecked): E follows 26.1465, F and G after C, and H waits on
+the holder.
 
 #### A. Rules across the elements of a run (cross-chunk)
 
@@ -10429,6 +10488,55 @@ buffer the caller supplies, sized by a bound the schema states.
 What stays out: a codec whose window is larger than the output it is
 asked for (zstd's long-distance mode, a solid 7z stream) -- tier 1 with
 the contract of step 1, which is still the bomb answered.
+
+#### E. Rules and constraints over an opened interior
+
+What it moves: everything a sealed or coded region holds is attacker bytes
+the moment it is decrypted or decompressed, and that is where situ checks
+least. A `when` reading an interior field is refused ("not one nested
+struct"), and a constraint declared on one was enforced by no backend
+(26.1465 found it, mends the waived half and states the rest). The plan: a rule whose
+fields are inside one region is evaluated where that region opens --
+the gate's open for a sealed region, the wrapper of C.1 for a coded one --
+and refuses there, as `validate` refuses outside; a rule reading both the
+envelope and the interior is evaluated at the open, which has both. The
+walkers take the verdict the same way: open, then check.
+
+#### F. Rules across the messages of a handshake
+
+What it moves: about ten of Mbed TLS's caller CVEs are a conversation
+broken, not a message -- a server selecting a group the client never
+offered (CVE-2026-25832), a version downgrade (CVE-2026-25834), a
+ClientHello without extensions reaching a state that assumed them
+(CVE-2024-23744). Relations already say `must reply.id == query.id`
+(0030), over one exchange. The plan: rules over a relation's two messages
+that read runs -- `any(g in hello.groups: g == reply.group)` -- which is
+26.1170 over a relation, then tls.situ's ServerHello and
+HelloRetryRequest, and the drive layer refusing the reply that breaks one.
+
+#### G. Generated calls into the caller's cryptography
+
+What it moves: the glue faults -- a CCM tag length that did not match the
+message (CVE-2026-34876), algorithm parameters read as NULL where empty
+was meant (CVE-2020-36478) -- and 14.8's gap, that a declared nonce or tag
+width produces nothing in the code. The plan: the `_unseal` and `_seal`
+paths of 26.1192/26.1194 pass the caller's primitive a typed call whose
+widths come from the schema (`tag_bytes`, `nonce_bytes`, the key field's
+width), so a primitive cannot be handed a width the message does not
+have; and gen-tamper drives it. No primitive is written: 13.1's rule that
+only tier 1 seals stands.
+
+#### H. An arena, opt-in, for what is copied out of a message
+
+What it moves: about a third of the 24 lifetime CVEs -- the ones in
+objects a library builds from parsed data (libpng's text chunks, libzip's
+directory entries, Mbed TLS's names) -- by making every copy out of one
+message come from one arena the caller supplies and frees whole, so there
+is no individual free to get wrong. And 0031's row E, decompression with
+no stated bound, gets a home. **Waits on the holder:** it amends section 2's
+no-allocation invariant (C, C++, Rust allocate nothing), which the
+default keeps; the arena is a layer asked for by name, like `--layer
+edit`.
 
 ### 26.1463 How much of a format's CVE history a generated parser takes
 

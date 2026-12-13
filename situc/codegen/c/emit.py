@@ -395,6 +395,9 @@ class Emitter:
 		#: holds the order is
 		#: `test_a_versioned_constraint_is_actually_checked`.
 		self._emitted: set[str] = set()
+		#: The sealed region whose open check is being written, whose gated
+		#: members are then this struct's to check (26.1465).
+		self._opening: str | None = None
 		#: Which structs arrived by `import`, keyed by name and computed once.
 		#: Filled on first use rather than here, because it needs
 		#: `schema.root` and reads every declaration's span (26.559).
@@ -2010,6 +2013,26 @@ class Emitter:
 			"\treturn SITU_OK;",
 			"}",
 		]
+
+	def _region_member(self, struct: ResolvedStruct,
+			placement: Placement) -> Placement | None:
+		"""The sealed region this member sits in directly (26.1465)."""
+		return traverse.region_of(struct, placement)
+
+	def _dotted(self, struct: ResolvedStruct, placement: Placement) -> bool:
+		"""Whether a member is another type's to check, not this struct's.
+
+		A sealed region's own member is this struct's, where it may be
+		read: on the view when the region waives its gate, and in the
+		region's open check (`self._opening`) when it does not."""
+		if "." not in placement.path[len(struct.name) + 1:]:
+			return False
+		region = self._region_member(struct, placement)
+		if region is None:
+			return True
+		if placement.unverified_ok:
+			return False
+		return self._opening != region.path
 
 	def _gate_type(self, struct: ResolvedStruct, placement: Placement) -> str | None:
 		"""The gated view type an interior field's accessors take, if gated."""
@@ -16180,18 +16203,18 @@ class Emitter:
 		# has, and a fixed one left at the array test unchecked (26.1013).
 		# Its own members only; a nested struct's is checked under it.
 		if self._enum_run(placement) \
-				and "." not in placement.path[len(struct.name) + 1:]:
+				and not self._dotted(struct, placement):
 			return self._enum_run_check(
 				struct, placement, c_name(self._local(struct, placement)))
 		if traverse.is_bcd_run(placement) \
-				and "." not in placement.path[len(struct.name) + 1:]:
+				and not self._dotted(struct, placement):
 			return self._bcd_run_check(struct, placement)
 
 		# A marker states one of its two orders; anything else is a header
 		# that names none, which every read below would take as big
 		# (26.964).
 		if placement.kind == "marker" \
-				and "." not in placement.path[len(struct.name) + 1:]:
+				and not self._dotted(struct, placement):
 			held  = (f"{ident(self.prefix, struct.name, c_name(self._local(struct, placement)), 'get')}"
 			         "(view)")
 			marker = self.markers[placement.name]
@@ -16207,7 +16230,7 @@ class Emitter:
 		# A SIZED token member (0070): the span its length says, compared
 		# against the arms as a delimited one's is. Its fit is `_fits_check`'s.
 		if placement.type_name in self.tokens and not placement.delimiters \
-				and "." not in placement.path[len(struct.name) + 1:]:
+				and not self._dotted(struct, placement):
 			return self._token_check(struct, placement,
 			                         fixed = placement.array_count)
 
@@ -16217,7 +16240,7 @@ class Emitter:
 		# holding a run of them, so this emitted a comparison against a name
 		# that is not in scope.
 		if placement.kind == "variant":
-			if "." in placement.path[len(struct.name) + 1:]:
+			if self._dotted(struct, placement):
 				return []
 			return self._discriminant_check(struct, placement)
 
@@ -16242,7 +16265,7 @@ class Emitter:
 			# it: the two say different things, and both can fail. A frame
 			# with no delimiter is truncated, and a complete frame holding a
 			# word nobody declared is a constraint (0055).
-			if "." not in placement.path[len(struct.name) + 1:]:
+			if not self._dotted(struct, placement):
 				return [*self._delimiter_check(struct, placement),
 				        *self._token_check(struct, placement)]
 
@@ -16358,7 +16381,7 @@ class Emitter:
 		# that test exists to find.
 		pinned = pinned_runs(placement)
 		if pinned is not None:
-			dotted = "." in placement.path[len(struct.name) + 1:]
+			dotted = self._dotted(struct, placement)
 			if not dotted:
 				return self._pinned_run_check(struct, placement, pinned)
 			# A pinned SPAN inside a variant arm -- a byte-run enum's
@@ -16416,7 +16439,7 @@ class Emitter:
 			]
 
 		if scalar is not None and placement.kind == "reserved" \
-				and "." not in placement.path[len(struct.name) + 1:] \
+				and not self._dotted(struct, placement) \
 				and (placement.array_count is not None
 				     or data_sized(placement)
 				     or (placement.offset_bits is None
@@ -16473,7 +16496,8 @@ class Emitter:
 			# `unverified_ok` is the schema saying a member may be read
 			# before verification, and `_gate_type` already answers for both
 			# -- so a member the author exempted keeps its checks.
-			if self._gate_type(struct, placement) is not None:
+			if self._gate_type(struct, placement) is not None \
+					and self._opening is None:
 				return []
 			attributed = [
 				*(self._nul_check(struct, placement, scalar)
@@ -16588,7 +16612,7 @@ class Emitter:
 		# conditionally, and the arm's own getter already refuses
 		# `SITU_ERR_VERSION` for the arm that is not present -- which is
 		# exactly what `_arm_validation` leans on for a STRUCT arm.
-		if "." in placement.path[len(struct.name) + 1 :]:
+		if self._dotted(struct, placement):
 			if arm_of(struct, placement) is None:
 				return []
 			return self._arm_member_checks(struct, entry)
@@ -18326,7 +18350,7 @@ class Emitter:
 		constraints inside is worth saying out loud rather than quietly paying
 		for.
 		"""
-		if "." in placement.path[len(struct.name) + 1 :]:
+		if self._dotted(struct, placement):
 			return []		# reached through its parent, not directly
 		if placement.kind == "indexed":
 			return self._indexed_elements(struct, placement)
