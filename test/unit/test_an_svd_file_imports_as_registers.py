@@ -244,3 +244,28 @@ def test_what_svd_cannot_say_is_named_on_the_way_out(tmp_path: Path) -> None:
 		cwd=ROOT, capture_output=True, text=True, timeout=300)
 	assert buffer.returncode == 1
 	assert "has no register with an address" in buffer.stderr
+
+
+def test_a_register_s_own_terms_are_named_on_the_way_out() -> None:
+	"""`no_rmw`, a bus narrower than the register and reserved bits held
+	at a policy have no SVD word, and were dropped without one (26.1462):
+	imported back, the register could be read-modify-written, and its
+	reserved bits held nothing. `volatile` is not named -- it is implicit
+	under `target mmio` -- nor a `[preserve]` run, which is what a gap
+	says."""
+	text = ("target mmio;\nendian little;\nbit_order lsb_first;\n"
+	        "register r @ 0x0 {\n\twidth = 64;\n\taccess_width = 32;\n"
+	        "\tvolatile;\n\tno_rmw;\n\tu8 a [rw];\n"
+	        "\treserved u8 [must_be_one];\n\treserved u8 [preserve];\n"
+	        "\treserved u8 [must_be_zero];\n\tu32 b [rw];\n}\n")
+	schema   = parse_text(text)
+	resolved = resolve(schema, solve(schema))
+	_, left = svd.export(schema, resolved, "dev")
+	assert left == [
+		"dev.r: `no_rmw` has no SVD word, so a reader may "
+		"read-modify-write it",
+		"dev.r: a 64-bit register accessed 32 bits at a time; SVD's "
+		"`size` says only the first",
+		"dev.r: reserved bits 0xff00ff00 held at 0xff00; SVD's gaps "
+		"hold no value",
+	]

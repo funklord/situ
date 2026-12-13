@@ -65,6 +65,14 @@ of every file: regenerate when you take one.
   in every language and both walkers. An arm that is a struct was right.
   (26.1425)
 
+### A command says what it left out
+
+- `gen-svd` dropped a register's `no_rmw`, a bus access narrower than the
+  register, and reserved bits held at a policy without a word, so the
+  register imported back had lost them silently. Each is a warning on
+  stderr now, as the field side effects SVD cannot say already were.
+  (26.1462)
+
 ### A schema that did not build
 
 - Rust: an enum member or struct named `self` became `Self`, which no Rust

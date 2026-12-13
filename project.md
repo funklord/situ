@@ -10264,6 +10264,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1462 `gen-svd` names what a register says and SVD cannot
+
+26.1269 promised that what SVD has no word for is named on stderr rather
+than dropped quietly, and it named a field's side effects, a `rsvd` field
+and an unaddressed register. Three register terms went without a word: a
+register's `no_rmw`, a bus `access_width` narrower than its `width`, and
+reserved bits held at `must_be_zero` or `must_be_one`. Imported back, such
+a register could be read-modify-written, was accessed at its full width,
+and its reserved bits held nothing; nothing said so. Each is a warning
+now. Not `volatile`, which is implicit under `target mmio` and what an SVD
+register is anyway, nor a `[preserve]` run, which is what a gap means.
+
+Found by drawing registers -- random widths, modes, reserved policies,
+resets and names -- and asking every command about them rather than only
+`build`. The round trip itself holds: 400 drawn schemas, exported and
+imported, keep every field's place, width and name (a word `import-svd`
+escapes apart) and every reset. Held in
+`test_a_register_s_own_terms_are_named_on_the_way_out`, which fails
+without the change.
+
 ### 26.1461 A register field named `raw` builds in C++ and Python
 
 26.1448 left one shape open: a register field named `raw`. The word type's

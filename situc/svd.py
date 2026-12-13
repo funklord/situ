@@ -531,11 +531,37 @@ def export(schema: "ast.Schema", resolved: "ResolvedSchema",
 				     f"{(1 << info.width) - 1:#0{info.width // 4 + 2}x}")
 			fields = _sub(register, "fields")
 			where = f"{group}.{short}"
+			left.extend(_register_left(where, info, struct))
 			for entry in struct.entries:
 				_export_field(fields, entry.placement, enums, where, left)
 	ElementTree.indent(device, space="  ")
 	text = ElementTree.tostring(device, encoding="unicode")
 	return '<?xml version="1.0" encoding="utf-8"?>\n' + text + "\n", left
+
+
+def _register_left(where: str, info: "ast.RegisterInfo",
+		struct: "ResolvedStruct") -> list[str]:
+	"""What a register says that its SVD `<register>` cannot (26.1462).
+
+	`volatile` is not among them: it is implicit under `target mmio`, and
+	an SVD register is a device's. `no_rmw`, a bus access narrower than the
+	register, and reserved bits held at a policy were dropped without a
+	word, so a register imported back lost them and nothing said so."""
+	from situc.codegen.register_action import reserved_masks
+
+	left: list[str] = []
+	if info.no_rmw:
+		left.append(f"{where}: `no_rmw` has no SVD word, so a reader may "
+		            f"read-modify-write it")
+	if info.access_width != info.width:
+		left.append(f"{where}: a {info.width}-bit register accessed "
+		            f"{info.access_width} bits at a time; SVD's `size` says "
+		            f"only the first")
+	held, ones = reserved_masks(struct)
+	if held:
+		left.append(f"{where}: reserved bits {held:#x} held at "
+		            f"{ones:#x}; SVD's gaps hold no value")
+	return left
 
 
 def _sub(parent: ElementTree.Element, tag: str,
