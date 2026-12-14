@@ -2592,10 +2592,23 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# the walk, where the dissection has passed it: a member after
 		# the run has no value yet, and the rule is left untallied.
 		before = [one.path for one in own_members(struct)]
+		tally = _lua(rule.helper)
 		outer: list[str] = []
-		for read in rule.outer:
+		found_flags: list[str] = []
+		for k, read in enumerate(rule.outer):
 			if not isinstance(read, ast.Access):
 				break
+			# One element's member by position (26.1488), walked to over
+			# the run just dissected.
+			positioned = traverse.positional(read, struct, resolved.structs)
+			if positioned is not None:
+				walked = _positional_read(resolved, struct, placement,
+				                          positioned, f"{tally}_outer{k}")
+				if walked is None:
+					break
+				outer.extend(walked)
+				found_flags.append(f"{tally}_outer{k}_found")
+				continue
 			held = next((one for one in struct.layout.placements
 			             if one.path == f"{struct.name}.{read.name}"), None)
 			value = (_over_fields(struct, read.name, "0")
@@ -2604,20 +2617,25 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 			         < before.index(placement.path) else None)
 			if value is None:
 				break
-			outer.append(value)
-		if len(outer) != len(rule.outer):
+			outer.append(f"\tlocal {tally}_outer{k} = {value}")
+		else:
+			outer.append("")
+		if not outer or outer[-1] != "":
 			continue
-		tally = _lua(rule.helper)
+		outer.pop()
 		shown = _over_fields(element, expr_to_source(rule.body, explicit=True),
 		                     "at", extra = {f"{traverse.OUTER}{k}":
 		                                    f"{tally}_outer{k}"
-		                                    for k in range(len(outer))})
+		                                    for k in range(len(rule.outer))})
 		if shown is None:
 			continue
-		outers.extend(f"\tlocal {tally}_outer{k} = {value}"
-		              for k, value in enumerate(outer))
+		outers.extend(outer)
 		shown = translate_operators(shown, conj=" and ", disj=" or ",
 		                            ne=" ~= ", neg="not ")
+		# A read by position that is not there makes the body false for
+		# every element (26.1488).
+		if found_flags:
+			shown = f"{' and '.join(found_flags)} and ({shown})"
 		# `at` asks the element at its position alone (26.1484): `_n` is
 		# counted before the body is asked.
 		if rule.kind == "at":
@@ -2703,6 +2721,75 @@ def _byte_checked(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if grammar.of(placement.attrs, resolved.layout.env.grammars) is not None:
 		found.append("matches")
 	return tuple(found)
+
+
+def _positional_read(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, found: "traverse.Positional",
+		name: str) -> list[str] | None:
+	"""Element N's member, read before a rule's tally walks the run just
+	dissected (26.1488), into `name` and `name_found`: the run walked to
+	the element by the stride the tally walks it by, and the member read
+	through the arm only where the discriminant chooses it, the variant's
+	stated size holds the arm's struct and the element holds the arm --
+	what each backend's arm accessor asks. None for a shape this cannot
+	read: another run, an arm at no static offset or of no fixed size."""
+	element = found.element
+	stride = _element_stride(resolved, element)
+	if found.run.path != placement.path or stride is None:
+		return None
+	run = _lua(_local(struct, placement))
+	walk = f"{name}_q"
+	if found.arm is None:
+		value = _over_fields(element, found.member.name, "at")
+		if value is None:
+			return None
+		taken = [f"\t\t\t{name} = {value}", f"\t\t\t{name}_found = true"]
+	else:
+		variant = next((one for one in element.layout.placements
+		                if one.path == found.arm.path.rsplit(".", 1)[0]), None)
+		case = next((arm.value for arm, member in
+		             arm_members(element, variant)
+		             if member is not None and member.path == found.arm.path),
+		            None) if variant is not None else None
+		holder = found.holder.layout
+		if variant is None or case is None or found.arm.offset_bits is None \
+				or found.arm.offset_bits % 8 or not holder.is_fixed_size:
+			return None
+		start = found.arm.offset_bits // 8
+		chosen = _over_fields(element, variant.discriminant or "", "at",
+		                      extra=RUN_EXTRA)
+		stated = (_over_fields(element, variant.size_expr, "at")
+		          if variant.size_expr is not None else str(holder.size_bytes))
+		value = _over_fields(found.holder, found.member.name,
+		                     f"(at + {start})")
+		if chosen is None or stated is None or value is None:
+			return None
+		taken = [
+			f"\t\t\tif ({chosen}) == {case} and ({stated}) >= "
+			f"{holder.size_bytes} and size >= {start + holder.size_bytes} then",
+			f"\t\t\t\t{name} = {value}",
+			f"\t\t\t\t{name}_found = true",
+			"\t\t\tend",
+		]
+	return [
+		f"\t-- {found.run.path}[{found.index}].{found.member.name}, before"
+		" the walk (26.1488)",
+		f"\tlocal {name}, {name}_found = 0, false",
+		f"\tlocal {walk}, {walk}_n, {walk}_end = {run}_first, 0, at",
+		f"\twhile {walk} < {walk}_end do",
+		f"\t\tlocal at = {walk}",
+		f"\t\tlocal size = {stride}",
+		f"\t\tif size == nil or size <= 0 or at + size > {walk}_end then",
+		"\t\t\tbreak",
+		"\t\tend",
+		f"\t\tif {walk}_n == {found.index} then",
+		*taken,
+		"\t\t\tbreak",
+		"\t\tend",
+		f"\t\t{walk} = at + size",
+		f"\t\t{walk}_n = {walk}_n + 1",
+		"\tend",
+	]
 
 
 def _asked_grammars(resolved: ResolvedSchema, struct: ResolvedStruct,

@@ -181,3 +181,52 @@ def test_six_readers_bound_a_png_palette_by_its_bit_depth(
 			assert got == want, (label, name, got)
 		assert python_verdict(blob, raw, shape) == want, label
 		assert c_verdict(tmp_path, blob, raw, shape) == want, label
+
+
+def _tshark(tmp_path: Path, source: Path, proto: str,
+		frames: list[bytes]) -> list[str]:
+	"""Each frame as tshark shows it under the schema's dissector."""
+	import shutil
+	import subprocess
+	if shutil.which("tshark") is None or shutil.which("text2pcap") is None:
+		pytest.skip("needs tshark and text2pcap")
+	subprocess.run([sys.executable, "-m", "situc", "gen-dissector",
+	                "--out", str(tmp_path), str(source)],
+	               check=True, capture_output=True, cwd=ROOT)
+	script = tmp_path / "unit.lua"
+	script.write_text((tmp_path / f"{source.stem}.lua").read_text("ascii")
+	                  + 'DissectorTable.get("wtap_encap")'
+	                  f":add(wtap.USER0, {proto})\n", encoding="ascii")
+	dump = tmp_path / "frames.hex"
+	dump.write_text("".join(f"0000 {raw.hex(' ')}\n\n" for raw in frames),
+	                encoding="ascii")
+	capture = tmp_path / "frames.pcap"
+	subprocess.run(["text2pcap", "-q", "-l", "147", str(dump), str(capture)],
+	               check=True, capture_output=True)
+	shown = subprocess.run(["tshark", "-r", str(capture),
+	                        "-X", f"lua_script:{script}", "-V"],
+	                       capture_output=True, text=True, timeout=120)
+	assert "Lua: Error" not in shown.stderr, shown.stderr
+	said = shown.stdout.split("\nFrame ")
+	assert len(said) == len(frames), shown.stdout
+	return said
+
+
+def test_tshark_reads_an_element_by_position(tmp_path: Path) -> None:
+	"""The dissector walks to the element before the tally (26.1488)."""
+	source = tmp_path / "pos.situ"
+	source.write_text(SCHEMA, encoding="ascii")
+	whole = [(raw, want) for _, raw, want in CASES if want != "1" and raw]
+	said = _tshark(tmp_path, source, "file", [raw for raw, _ in whole])
+	refused = ["head's depth" in frame for frame in said]
+	assert refused == [want == "2" for _, want in whole]
+
+
+def test_tshark_bounds_a_png_palette_by_its_bit_depth(tmp_path: Path) -> None:
+	said = _tshark(tmp_path, ROOT / "example" / "png" / "png.situ",
+	               "png_file", [raw for _, raw, _ in PNGS])
+	refused = ["more entries than the bit depth" in frame
+	           or "has a PLTE chunk" in frame
+	           or "at least one entry" in frame for frame in said]
+	assert refused == [want == "2" for _, _, want in PNGS], \
+		[label for (label, _, _), one in zip(PNGS, refused) if one]

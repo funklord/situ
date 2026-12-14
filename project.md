@@ -10392,9 +10392,12 @@ way -- a rule body escaped the arithmetic refusals (fixed with this, in
 in `int` against an unsigned field, which `-Wextra -Werror` refuses and
 which overflows past 31; that one is open (26.1490).
 
-The dissector declines such a rule: a positional read is not one of the
-outer reads it renders, so the rule is left untallied and the `when`
-unshown, as for any body it cannot read.
+The dissector walks to element N of the run it has just dissected, before
+the rule's tally walks it, by the same stride, and reads the member through
+the arm only where the discriminant chooses it, the variant's stated size
+holds the arm's struct and the element holds the arm. A positional read of
+another run, or through an arm at no static offset or of no fixed size, is
+declined. tshark shows PNG's palette and no-palette refusals.
 
 Held by `test_a_rule_body_reads_an_element_by_position.py`: six readers
 over a small schema's present and absent cases, and over PNGs whose
