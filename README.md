@@ -1570,6 +1570,28 @@ against one 256-bit table, and the wire signature carries it in one
 canonical spelling, so two ways of typing a class are one contract and a
 narrower one is reported as the tightening it is.
 
+Where a class is not enough -- a host name is labels of letters, digits
+and inner hyphens, joined by dots -- a **grammar** says which byte strings
+a run may be:
+
+```situ
+grammar label    = "[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
+grammar hostname = "<label>(\\.<label>)*";
+
+struct named {
+	u8 n;
+	u8 host[n] [matches = hostname];
+}
+```
+
+It is a regular language over bytes -- alternation, grouping, `? * + {m,n}`,
+classes, `.` for any byte and `<name>` for a grammar declared before it --
+and it checks rather than parses: accepted or refused, with no tree and no
+offsets inside, which is what keeps it on this side of the line drawn
+below. situc compiles it to its minimal DFA and refuses one past 1024
+states, so the check is one table step a byte with the table's size
+stated; every reader runs that same table.
+
 String literals know `\n \t \r \0 \\ \"` and `\xNN`, so a frame delimiter
 outside ASCII -- SLIP's 0xC0 -- can be written.
 
@@ -1607,11 +1629,13 @@ time and looks them up in a dict -- and all four compare the length, which
 is what a `strncmp`, a `starts_with` or a `startswith` would not
 (decision 0055).
 
-**Where situ stops is a grammar.** A field whose *text* contains an expression
+**Where situ stops is a parse.** A field whose *text* contains an expression
 language is not a layout, and situ describes the layout around it rather than
 generating a parser for it. Section 8.6.5 is where that line is drawn --
-"what stays out is a grammar: alternation, repetition and rule
-references" -- and `doc/decision/0020-delimited-data.md` argues it.
+"what stays out is a parse: nesting, matched brackets and a tree" -- and
+`doc/decision/0020-delimited-data.md` argues it. A `grammar` stays on this
+side because it is a check: a regular language decides a run's bytes in one
+pass with no tree to build (26.1473).
 
 ### Registers
 
@@ -1957,8 +1981,9 @@ text files a reviewer can read.
   (decision 0054). A format that sets no maximum, such as a list that ends
   on a sentinel, states `[limit]` alone, and no nesting of it is ever
   called malformed (26.1047).
-- No grammar inside a field. A field whose text holds an expression language
-  is not a layout; situ describes the layout around it (section 8.6.5).
+- No parser inside a field. A field whose text holds an expression language
+  is not a layout; situ describes the layout around it (section 8.6.5). A
+  regular `grammar` checks a field's bytes and builds nothing.
 - **No transform that has to allocate.** A codec whose output is not a view
   over its input -- deflate, LZ4, anything with overlapping copies into a
   second buffer -- stays tier 1: situ checks the contract and the caller

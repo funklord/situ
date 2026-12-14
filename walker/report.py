@@ -20,6 +20,7 @@ while rendering nothing is the failure mode that has to be impossible.
 
 from __future__ import annotations
 
+import struct as _struct
 import threading
 from collections.abc import Mapping, Sequence
 
@@ -1003,6 +1004,8 @@ ASCENDING = 22
 ENUM_EACH = 23
 #: `[chars]` (26.1099): four rows, each 64 bits of the class's table.
 CHARS = (24, 25, 26, 27)
+#: `[matches]` (26.1473): the value is a grammar's offset in its section.
+MATCHES = 28
 #: `pack.ORDER_*`, which `walk` cannot import from the packer.
 ORDER_BYTES, ORDER_UNSIGNED, ORDER_SIGNED = 0, 1, 2
 #: `[encoding = from(f)]` (0058), and the mapping it reads. ENCODED_FROM sits
@@ -1978,6 +1981,17 @@ def _validate_here(image: Image, view: View, struct_index: int,
 			if any(not (admitted[b >> 3] >> (b & 7)) & 1 for b in data):
 				return fail(ERR_CONSTRAINT, index, CHARS[0])
 
+		# A grammar's DFA over the same span (26.1473).
+		for check, against in held:
+			if check != MATCHES:
+				continue
+			try:
+				data = _span_bytes(image, view, index)
+			except Refused:
+				return fail(ERR_BOUNDS, index)
+			if not grammar_accepts(image, against, data):
+				return fail(ERR_CONSTRAINT, index, MATCHES)
+
 		span = [pair for pair in held
 		        if pair[0] in (NUL_TERMINATED, ENCODED_AS, ZERO_RUN,
 		                       PINNED_RUN, ENCODED_FROM)]
@@ -2050,7 +2064,8 @@ def _validate_here(image: Image, view: View, struct_index: int,
 		                                   ENCODED_AS, ZERO_RUN,
 		                                   PINNED_RUN, ENCODED_FROM,
 		                                   ENCODING_ARM, PAD_LENGTH_MIN,
-		                                   PAD_LENGTH_MAX, ENUM_EACH, *CHARS)]
+		                                   PAD_LENGTH_MAX, ENUM_EACH, *CHARS,
+		                                   MATCHES)]
 		if not value_checks:
 			continue
 		try:
@@ -2214,7 +2229,34 @@ CHECK_NAMES = {
 	ASCENDING: "ascending",
 	ENUM_EACH: "enum_each",
 	**{one: "chars" for one in CHARS},
+	MATCHES: "matches",
 }
+
+
+def grammar_accepts(image: Image, at: int, data: bytes) -> bool:
+	"""Whether `data` is a word of the grammar recorded at `at` in the
+	image's grammar section (26.1473): the DFA run byte by byte, as every
+	backend runs the same table."""
+	blob = image.grammars
+	if at < 0 or at + 264 > len(blob):
+		raise Refused(f"no grammar at {at} in a section of {len(blob)}")
+	states, classes, dead = _struct.unpack_from("<HHi", blob, at)
+	klass = blob[at + 8:at + 264]
+	bits_at = at + 264
+	bits = (states + 7) // 8
+	table_at = bits_at + bits + bits % 2
+	if states == 0 or classes == 0 \
+			or table_at + 2 * states * classes > len(blob):
+		raise Refused(f"the grammar at {at} runs past its section")
+	state = 0
+	for byte in data:
+		state = _struct.unpack_from(
+			"<H", blob, table_at + 2 * (state * classes + klass[byte]))[0]
+		if state >= states:
+			raise Refused(f"the grammar at {at} names state {state}")
+		if state == dead:
+			return False
+	return bool((blob[bits_at + (state >> 3)] >> (state & 7)) & 1)
 
 
 #: Every `image_check` kind this module knows, so a kind added without a name
@@ -2224,7 +2266,7 @@ ALL_CHECKS = frozenset({
 	FITS_FRAME, TERMINATED, ARM_SELECTED, DIGITS_VALID, DIGITS_MINIMAL,
 	NUL_TERMINATED, ENCODED_AS, ZERO_RUN, PINNED_RUN, ENCODED_FROM,
 	ENCODING_ARM, PAD_LENGTH_MIN, PAD_LENGTH_MAX, *BOUND_BY, ASCENDING,
-	ENUM_EACH, *CHARS,
+	ENUM_EACH, *CHARS, MATCHES,
 })
 
 
@@ -2391,6 +2433,17 @@ def _arm_constraints(image: Image, view: View, chosen: int) -> int:
 		except Refused:
 			return ERR_BOUNDS
 		if any(not (table[b >> 3] >> (b & 7)) & 1 for b in data):
+			return ERR_CONSTRAINT
+
+	# And its `[matches]` (26.1473).
+	for check, against in held:
+		if check != MATCHES:
+			continue
+		try:
+			data = _span_bytes(image, view, chosen)
+		except Refused:
+			return ERR_BOUNDS
+		if not grammar_accepts(image, against, data):
 			return ERR_CONSTRAINT
 
 	# The member path's list, kept whole rather than trimmed to what the

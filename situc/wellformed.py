@@ -88,6 +88,7 @@ def check(schema: ast.Schema) -> None:
 	check_parameter_nesting(schema)
 	check_holds(schema)
 	check_chars(schema)
+	check_matches(schema)
 	check_varint_arms(schema)
 	check_checksum_codecs(schema)
 	check_region_arguments(schema)
@@ -3779,6 +3780,21 @@ def _attribute_place(struct: ast.StructDecl, member: ast.Member,
 		        "a text number's digits are already its radix's class "
 		        "(26.1099)")
 
+	# 26.1473: a grammar is read a byte at a time as a class is, so it
+	# goes where `[chars]` goes; `check_matches` finds the grammar.
+	if attr.name == "matches":
+		if isinstance(member, ast.Field) and member.type_ref.name == "u8" \
+				and (member.array is not None or member.until is not None) \
+				and member.radix is None:
+			if not isinstance(attr.value, ast.NameRef):
+				raise error("`[matches]` names a grammar", attr.span,
+				            label = "such as `hostname`",
+				            notes = ['declare it at the top level: `grammar '
+				                     'hostname = "...";` (26.1473)'])
+			return None
+		return ("a run of `u8` -- a grammar is a language of bytes, and a "
+		        "text number's digits are already its radix's (26.1473)")
+
 	if attr.name == "must_be_zero":
 		if isinstance(member, ast.Reserved):
 			return None
@@ -3935,7 +3951,7 @@ PLACED_ATTRS = (ACCESS_MODE_ATTRS | frozenset(STRUCT_ONLY_ATTRS) | frozenset({
 	"on_read", "on_write", "bit_order", "endian", "min", "max", "must_eq",
 	"no_rmw", "truncated", "size", "trim", "case_insensitive",
 	"nul_terminated", "must_be_zero", "holds", "ascending", "chars",
-	"time", "duration", "epoch", *SPELLING_ATTRS,
+	"matches", "time", "duration", "epoch", *SPELLING_ATTRS,
 }))
 
 #: Attributes whose place is not yet settled, so that the hole is a list here
@@ -5555,6 +5571,37 @@ def check_chars(schema: ast.Schema) -> None:
 				label = "inside a sealed or coded region",
 				notes = ["a struct holding the run carries its class to "
 				         "wherever the struct is placed; nest one (26.1099)"])
+
+
+def check_matches(schema: ast.Schema) -> None:
+	"""`[matches = g]` names a grammar, on a member every reader reaches
+	as it reaches `[chars]`'s: the struct's own, or an arm's (26.1473)."""
+	declared = {decl.name for decl in schema.grammars()}
+	for struct in schema.structs():
+		own = _own_members(struct.members)
+		own = own + [arm.member for variant in own
+		             if isinstance(variant, ast.Variant)
+		             for arm in variant.arms if arm.member is not None]
+		for member in _walk_members(struct.members):
+			attr = next((one for one in getattr(member, "attrs", ())
+			             if one.name == "matches"), None)
+			if attr is None:
+				continue
+			name = getattr(attr.value, "name", "")
+			if name not in declared:
+				known = ", ".join(sorted(declared)) or "none"
+				raise error(f"no grammar `{name}`", attr.span,
+				            label = "not declared",
+				            notes = [f"the grammars declared: {known}",
+				                     'declare one at the top level: `grammar '
+				                     f'{name} = "...";` (26.1473)'])
+			if member not in own:
+				raise error(
+					"`[matches]` is on a member of the struct itself",
+					attr.span, label = "inside a sealed or coded region",
+					notes = ["a struct holding the run carries its grammar "
+					         "to wherever the struct is placed; nest one "
+					         "(26.1473)"])
 
 
 def check_holds(schema: ast.Schema) -> None:

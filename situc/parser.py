@@ -158,7 +158,7 @@ DECLARATION_KEYWORDS = frozenset({
 	"impl", "require", "assert", "invariant", "when", "relation", "replay",
 	"reassemble",
 	"identify",
-	"policy", "registry", "sequence",
+	"policy", "registry", "sequence", "grammar",
 })
 
 # The settings a register or a register block may declare, from section 15.2.
@@ -230,8 +230,8 @@ ATTRIBUTE_NAMES = frozenset({
 	"endian", "bit_order", "size",
 	# 26.898: the struct a run of bytes holds
 	"holds",
-	# 26.1099: the bytes a run may hold
-	"chars",
+	# 26.1099: the bytes a run may hold; 26.1473: the grammar it is in
+	"chars", "matches",
 	# doc/decision/0054: what makes a recursive type describable. `depth` is
 	# the format's own limit and `limit` is this build's cap, and they are two
 	# names because a message deeper than the first is malformed while one
@@ -324,7 +324,7 @@ VALUE_ATTRIBUTES = frozenset({
 	*IDENTIFY_ATTRIBUTES,
 	"size", "version", "since", "max", "min", "limit", "depth", "bits", "align",
 	"retries", "timeout_ms", "resend_ms", "resend_part_ms", "retries_part", "after", "must_eq", "encoding", "endian", "bit_order",
-	"self_as", "tag_order", "on_read", "on_write", "holds", "chars",
+	"self_as", "tag_order", "on_read", "on_write", "holds", "chars", "matches",
 	"time", "duration", "epoch", "leading_zeros", "hex_case",
 })
 
@@ -756,6 +756,7 @@ class Parser:
 			"policy":	self.parse_policy,
 			"registry":	self.parse_registry,
 			"sequence":	self.parse_sequence,
+			"grammar":	self.parse_grammar,
 		}
 
 		handler = handlers.get(token.text)
@@ -1214,6 +1215,21 @@ class Parser:
 		value = self.parse_expr()
 		self.expect_symbol(";", "after the constant value")
 		return ast.ConstDecl(self.span_from(start), name.text, value)
+
+	def parse_grammar(self) -> ast.GrammarDecl:
+		"""`grammar NAME = "pattern";` -- a regular language over bytes
+		(26.1473). The pattern is compiled with the schema's environment,
+		where a `<name>` it names is found."""
+		start = self.advance()
+		name  = self.expect_ident("a grammar name")
+		self.expect_symbol("=", "after the grammar name")
+		value = self.parse_expr()
+		if not isinstance(value, ast.StringLiteral):
+			raise error("a grammar is a pattern in a string literal",
+			            value.span, label = "expected a string here",
+			            notes = ['`grammar label = "[a-z]([a-z0-9-]*[a-z0-9])?";`'])
+		self.expect_symbol(";", "after the grammar's pattern")
+		return ast.GrammarDecl(self.span_from(start), name.text, value)
 
 	def parse_enum(self) -> ast.EnumDecl:
 		start = self.advance()

@@ -1314,7 +1314,8 @@ decl          = namespace_decl | const_decl | enum_decl | tokens_decl
               | reassemble_decl
               | identify_decl
               | impl_decl | varint_decl | pipeline_decl
-              | policy_decl | registry_decl | sequence_decl ;
+              | policy_decl | registry_decl | sequence_decl
+              | grammar_decl ;
 
 (* One level; nesting is rejected naming its phase. A declaration inside is
    named `outer::header`, and an unqualified reference within the same
@@ -1333,6 +1334,10 @@ reg_setting    = ( "width" | "access_width" | "reset" ) "=" number ";"
 qualified     = [ ident "::" ] ident ;
 
 const_decl    = "const" ident "=" expr ";" ;
+
+(* 26.1473: a regular language over bytes, in situc/grammar.py's syntax
+   inside the string; a run's `[matches = ident]` is held to it. *)
+grammar_decl  = "grammar" ident "=" string ";" ;
 
 enum_decl     = "enum" ident ":" scalar_type [ "[" expr "]" ]
                 "{" enum_body "}" ;
@@ -2334,10 +2339,17 @@ transform's output would compare stuffed text, or ciphertext, against a
 literal somebody wrote in the clear; the header says instead that the pointer
 is the encoded form and the decode is the caller's.
 
-What stays out is a grammar: alternation, repetition and rule references.
-A parse tree has no offsets to be static about, and the capability map would
-have nothing to say about one. See
-`doc/decision/0020-delimited-data.md`.
+What stays out is a parse: nesting, matched brackets and a tree. A parse
+tree has no offsets to be static about, and the capability map would have
+nothing to say about one. See `doc/decision/0020-delimited-data.md`.
+
+**A regular grammar is not a parse, and is in** (26.1473, amending this
+line as 26.1464's plan D proposed). `grammar name = "..."` and a run's
+`[matches = name]` hold the run's bytes to a regular language: accepted or
+refused, no tree, no captures, no offsets inside. situc compiles it to its
+minimal DFA and refuses one past `grammar.STATES_MOST` states, so the check
+is a constant table and one state word, linear in the run, with its cost
+stated -- which is what the reason above protects.
 
 ### 8.6.6 A run that ends on a condition
 
@@ -6301,6 +6313,9 @@ situ/
     chars.py                  `[chars]`: a class's bytes, its canonical
                               spelling and the table every reader checks;
                               26.1099
+    grammar.py                `grammar`: a pattern over bytes, its minimal
+                              DFA under a state bound, and the table every
+                              reader runs for `[matches]`; 26.1473
     diagnostics.py            diagnostic construction, blame chains, rendering
     dump.py, unparse.py       `dump-ast` and round-tripping
     advise.py                 suggestion catalog and cost model; phase 9
@@ -10284,6 +10299,59 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1473 A run matches a grammar {#regular-grammar}
+
+Status:  settled 2026-12-14
+Decides: regular-grammar
+
+Plan D of 26.1464, its first step: about 21 of 26.1463's caller CVEs are
+text inside a field -- c-ares host names, Mosquitto topics, an HTTP field
+value carrying CR, LF or NUL. `[chars]` (26.1099) says which bytes a run
+may hold, and none of those is a class: a host name's hyphen may not open
+or close a label, a topic's `#` only ends one.
+
+**The construct.** `grammar name = "pattern";` at the top level and
+`[matches = name]` on a run of `u8` wherever `[chars]` may stand (the
+struct's own member or an arm's). The pattern is a string literal's bytes
+in `situc/grammar.py`'s syntax -- `|`, juxtaposition, `( )`, `? * +
+{m} {m,} {m,n}`, `[a-z]` and `[^...]`, `.` for any byte, `<earlier>`, and
+`\c` for a metacharacter -- which is, with `re.VERBOSE | re.DOTALL`, also a
+Python pattern of the same meaning. 8.6.5 and decision 0020 are amended
+from "a grammar" to "a parse".
+
+**The cost is stated.** situc builds the minimal DFA (Thompson, subset
+construction over byte equivalence classes, Moore's refinement) and
+refuses one past `STATES_MOST`, 1024 states, naming the count:
+`(a|b)*a(a|b){n}` needs 2^n. A repeat count past 255 is refused as a size
+nobody meant. The check is one table step a byte and one state word,
+stopping at the dead state; `test_grammar_dfa.py` counts the steps at two
+sizes rather than timing them.
+
+**Every reader runs the one table.** C, C++, Rust and Python emit the
+class map, transitions and accepting bits as constants beside the check
+in `validate`, through the run's own accessor -- an arm's where it is
+selected, VERSION meaning nothing to check, as for `[chars]`. The image
+gains section 39, a blob of grammar records, and check kind 28, whose
+value is the record's offset; critical, so a walker that predates it
+refuses the image rather than passing what it cannot check. Both walkers
+run it (`report.grammar_accepts`, `grammar_accepts` in `situ_walk.c`). The
+wire signature lists each pattern and a member's `matches=` fact, and the
+round trip keeps both. Like `[chars]`, the dissector and gen-checks do not
+check it yet.
+
+Held by `test_grammar_dfa.py` (eighteen patterns against `re.fullmatch`
+on 3000 strings each, half generated by walking the DFA so the accepted
+side is asked; references, minimality, the bound, eight refusals) and
+`test_a_run_matches_a_grammar.py` (four backends and both walkers on ten
+messages, a NUL inside a host name among them; eight refusals). Without
+pack's rows the walkers fail 7 of 10; without C's check the four-backend
+test fails; parsing `+` as `*` fails 2 patterns.
+
+**Next in plan D:** the library of grammars in `std/` (hostname, MQTT
+topic name and filter, HTTP token and field value, base64, PEM armour,
+dotted IPv4, a path segment that is not `..`), their use in mqtt, http2,
+dnsname and zip, and `matches(field, g)` in a rule.
 
 ### 26.1472 A covered setter for an arm's member asks the frame
 

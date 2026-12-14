@@ -73,9 +73,12 @@ decl		= namespace_decl
 	| pipeline_decl
 	| policy_decl
 	| registry_decl
-	| sequence_decl ;
+	| sequence_decl
+	| grammar_decl ;
 
 const_decl	= "const" ident "=" expr ";" ;
+
+grammar_decl	= "grammar" ident "=" string ";" ;
 
 enum_decl	= "enum" ident ":" scalar_type [ "[" expr "]" ]
 		  "{" enum_body "}" ;

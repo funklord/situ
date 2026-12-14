@@ -13699,7 +13699,72 @@ class Emitter:
 		        *self._tlv_check(struct, entry.placement),
 		        *self._member_check(struct, entry),
 		        *self._sized_token_check(struct, entry.placement),
-		        *self._chars_check(struct, entry.placement)]
+		        *self._chars_check(struct, entry.placement),
+		        *self._matches_check(struct, entry.placement)]
+
+	def _matches_check(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""`[matches = g]`: the run is a word of the grammar (26.1473),
+		through the DFA table `situc.grammar` builds -- C's check, through
+		the run's own accessor; an arm's where it is selected."""
+		from situc import grammar
+
+		held = grammar.of(placement.attrs, self.resolved.layout.env.grammars)
+		if held is None:
+			return []
+		arm = arm_of(struct, placement) is not None
+		if not arm and self._dotted(struct, placement):
+			return []
+		gname, dfa = held
+		name = bare_name(local_name(struct, placement))
+		kind = "std::uint8_t" if dfa.states <= 256 else "std::uint16_t"
+
+		def rows(values: "tuple[int, ...] | bytes") -> list[str]:
+			return [f"\t\t\t\t{', '.join(f'{one}u' for one in values[at:at + 16])},"
+			        for at in range(0, len(values), 16)]
+
+		stop = ([] if dfa.dead < 0 else [
+			f"\t\t\t\tif (matches_state == {dfa.dead}u) {{",
+			"\t\t\t\t\treturn ::situ::rt::err::constraint;",
+			"\t\t\t\t}",
+		])
+		return [
+			f"\t\t/* {placement.path} [matches = {gname}] */",
+			"\t\t{",
+			"\t\t\tstatic constexpr std::uint8_t matches_classes[256] = {",
+			*rows(dfa.classes),
+			"\t\t\t};",
+			f"\t\t\tstatic constexpr {kind} matches_table[{len(dfa.table)}] = {{",
+			*rows(dfa.table),
+			"\t\t\t};",
+			f"\t\t\tstatic constexpr std::uint8_t matches_accepting[{len(dfa.accepting)}] = {{",
+			*rows(dfa.accepting),
+			"\t\t\t};",
+			# Another arm selected is nothing to check (26.1105).
+			*([f"\t\t\t::situ::rt::bytes matches_run{{}};",
+			   f"\t\t\tconst ::situ::rt::err got = this->{name}(matches_run);",
+			   "\t\t\tif (got != ::situ::rt::err::ok"
+			   " && got != ::situ::rt::err::version) {",
+			   "\t\t\t\treturn got;",
+			   "\t\t\t}",
+			   "\t\t\tif (got == ::situ::rt::err::ok) {"] if arm else
+			  [f"\t\t\tconst auto matches_run = this->{name}();",
+			   "\t\t\t{"]),
+			f"\t\t\t\t{kind} matches_state = 0u;",
+			"\t\t\t\tfor (std::size_t matches_i = 0;"
+			" matches_i < matches_run.size(); matches_i++) {",
+			f"\t\t\t\t\tmatches_state = matches_table[matches_state"
+			f" * {dfa.class_count}u",
+			"\t\t\t\t\t\t+ matches_classes[matches_run.data()[matches_i]]];",
+			*["\t" + line for line in stop],
+			"\t\t\t\t}",
+			"\t\t\t\tif (((matches_accepting[matches_state >> 3]"
+			" >> (matches_state & 7u)) & 1u) == 0u) {",
+			"\t\t\t\t\treturn ::situ::rt::err::constraint;",
+			"\t\t\t\t}",
+			"\t\t\t}",
+			"\t\t}",
+		]
 
 	def _chars_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
@@ -13811,6 +13876,7 @@ class Emitter:
 				found.extend(self._arm_member_checks(struct, member))
 				found.extend(self._arm_pinned_check(struct, member))
 				found.extend(self._chars_check(struct, member))
+				found.extend(self._matches_check(struct, member))
 		return found
 
 	def _arm_member_checks(self, struct: ResolvedStruct,

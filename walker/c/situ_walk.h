@@ -88,6 +88,10 @@ typedef struct {
 	const uint8_t *code;
 	uint32_t       code_len;
 
+	/* `[matches]`'s DFAs, a blob a check row names by offset (26.1473). */
+	const uint8_t *grammars;
+	uint32_t       grammars_len;
+
 	const uint8_t *varints;
 	uint32_t       varint_count;
 	uint32_t       varint_stride;

@@ -55,6 +55,10 @@ def _decl(decl: ast.Decl, depth: int) -> list[str]:
 	if isinstance(decl, ast.ConstDecl):
 		return [_indent(depth, f"const {decl.name} = {expr_to_source(decl.value)}")]
 
+	if isinstance(decl, ast.GrammarDecl):
+		return [_indent(depth, f"grammar {decl.name} = "
+		                       f"{expr_to_source(decl.pattern)}")]
+
 	if isinstance(decl, ast.EnumDecl):
 		return _enum(decl, depth)
 

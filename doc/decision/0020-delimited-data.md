@@ -122,3 +122,12 @@ rejected as a blanket rule because it would refuse formats that are genuinely
 unbounded and force a fiction. It is available where a caller wants it --
 `until D max N` bounds the scan and turns a runaway into a diagnostic -- and
 the map records which of the two a field is.
+
+## Amended by 26.1473
+
+"A full grammar (alternation, repetition, rule references) stays out" is
+narrowed to a *parse*: a regular grammar that only checks a run's bytes --
+`grammar name = "..."` with `[matches = name]` -- is in, because it builds
+no tree and so leaves no offset to be static about. It compiles to a
+minimal DFA under a stated state bound; a context-free grammar, nesting and
+captures stay out for the reason above. See project.md 8.6.5 and 26.1473.

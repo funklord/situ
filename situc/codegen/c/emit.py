@@ -17656,10 +17656,91 @@ class Emitter:
 		nested struct's member is checked by that struct's `validate`, and
 		`check_chars` refuses one in an arm or a sealed or coded region."""
 		if arm_of(struct, placement) is not None:
-			return self._arm_chars_check(struct, placement)
+			return [*self._arm_chars_check(struct, placement),
+			        *self._matches_check(struct, placement, arm=True)]
 		if "." in placement.path[len(struct.name) + 1:]:
 			return []
-		return self._chars_check(struct, placement)
+		return [*self._chars_check(struct, placement),
+		        *self._matches_check(struct, placement, arm=False)]
+
+	def _matches_check(self, struct: ResolvedStruct, placement: Placement,
+			arm: bool) -> list[str]:
+		"""`[matches = g]`: the run's bytes are a word of the grammar
+		(26.1473). One table step per byte through the minimal DFA
+		`situc.grammar` builds -- the table the image carries -- and a stop
+		at the dead state, where nothing can match any more. An arm's
+		member is read behind its accessor's gate, as its class is."""
+		from situc import grammar
+
+		held = grammar.of(placement.attrs, self.resolved.layout.env.grammars)
+		if held is None:
+			return []
+		name, dfa = held
+		local = c_name(self._local(struct, placement))
+		args  = self._member_args(struct, placement)
+		kind  = "uint8_t" if dfa.states <= 256 else "uint16_t"
+
+		def rows(values: "tuple[int, ...] | bytes", per: int) -> list[str]:
+			return [f"\t\t\t{', '.join(f'{one}u' for one in values[at:at + per])},"
+			        for at in range(0, len(values), per)]
+
+		ptr = ident(self.prefix, struct.name, local, "ptr")
+		if arm:
+			reach = [
+				"\t\tconst uint8_t *matches_at = NULL;",
+				"\t\tuint32_t matches_n = 0u;",
+				f"\t\tconst situ_err_t got = {ptr}(view, &matches_at,"
+				f" &matches_n{args});",
+				"",
+				"\t\tif (got == SITU_ERR_VERSION) {",
+				"\t\t\tmatches_n = 0u;	/* another arm: nothing to check */",
+				"\t\t} else if (got != SITU_OK) {",
+				"\t\t\treturn got;",
+				"\t\t}",
+			]
+		else:
+			reach = [
+				f"\t\tconst uint8_t *matches_at = {ptr}(view{args});",
+				"\t\tconst uint32_t matches_n = " + (
+					f"{placement.array_count}u;" if placement.array_count
+					else f"{ident(self.prefix, struct.name, local, 'len')}"
+					f"(view{args});"),
+			]
+		stop = ([] if dfa.dead < 0 else [
+			f"\t\t\tif (matches_state == {dfa.dead}u) {{",
+			"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t\t\t}",
+		])
+		check = [
+			f"\t/* {placement.path} [matches = {name}]"
+			f"{', where selected' if arm else ''} */",
+			"\t{",
+			"\t\tstatic const uint8_t matches_classes[256] = {",
+			*rows(dfa.classes, 16),
+			"\t\t};",
+			f"\t\tstatic const {kind} matches_table[{len(dfa.table)}] = {{",
+			*rows(dfa.table, dfa.class_count if dfa.class_count <= 16 else 16),
+			"\t\t};",
+			f"\t\tstatic const uint8_t matches_accepting[{len(dfa.accepting)}] = {{",
+			*rows(dfa.accepting, 16),
+			"\t\t};",
+			*reach,
+			f"\t\t{kind} matches_state = 0u;",
+			"\t\tuint32_t matches_i;",
+			"",
+			"\t\tfor (matches_i = 0; matches_i < matches_n; matches_i++) {",
+			f"\t\t\tmatches_state = matches_table[matches_state * {dfa.class_count}u",
+			"\t\t\t\t+ matches_classes[matches_at[matches_i]]];",
+			*stop,
+			"\t\t}",
+			"\t\tif (" + ("got == SITU_OK && " if arm else "")
+			+ "((matches_accepting[matches_state >> 3]"
+			" >> (matches_state & 7u)) & 1u) == 0u) {",
+			"\t\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t\t}",
+			"\t}",
+		]
+		return check
 
 	def _arm_chars_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:

@@ -1264,6 +1264,20 @@ class ConstDecl(Decl):
 	value: Expr
 
 
+@dataclass(frozen=True)
+class GrammarDecl(Decl):
+	"""`grammar label = "[a-z]([a-z0-9-]*[a-z0-9])?";` (26.1473).
+
+	A regular language over bytes, which a field's `[matches = label]`
+	holds its bytes to. The pattern is the literal's bytes, in
+	`situc.grammar`'s syntax; it checks, and builds nothing (8.6.5).
+	"""
+
+	span: Span
+	name: str
+	pattern: StringLiteral
+
+
 class EnumDefault(Enum):
 	ERROR	= "error"
 	PASS	= "pass"
@@ -2360,6 +2374,9 @@ class Schema(Node):
 
 	def consts(self) -> list[ConstDecl]:
 		return [decl for decl in self.decls if isinstance(decl, ConstDecl)]
+
+	def grammars(self) -> list[GrammarDecl]:
+		return [decl for decl in self.decls if isinstance(decl, GrammarDecl)]
 
 	def invariants(self) -> list[Invariant]:
 		return [decl for decl in self.decls if isinstance(decl, Invariant)]

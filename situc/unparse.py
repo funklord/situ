@@ -190,6 +190,9 @@ def decl_lines(decl: ast.Decl) -> list[str]:
 	if isinstance(decl, ast.ConstDecl):
 		return [f"const {decl.name} = {expr_to_source(decl.value)};"]
 
+	if isinstance(decl, ast.GrammarDecl):
+		return [f"grammar {decl.name} = {expr_to_source(decl.pattern)};"]
+
 	if isinstance(decl, ast.EnumDecl):
 		return _enum_lines(decl)
 

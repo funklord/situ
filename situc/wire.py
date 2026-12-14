@@ -104,6 +104,7 @@ def render(schema: ast.Schema, resolved: ResolvedSchema, path: str) -> str:
 	lines.extend(_varints(schema))
 	lines.extend(_kernels(schema, resolved))
 	lines.extend(_enums(schema, resolved))
+	lines.extend(_grammars(schema))
 
 	for name in sorted(resolved.structs):
 		lines.append("")
@@ -277,6 +278,18 @@ def _varints(schema: ast.Schema) -> list[str]:
 			"",
 			f"varint {decl.name} : {decl.encoding.value} {' '.join(facts)}",
 		])
+	return lines
+
+
+def _grammars(schema: ast.Schema) -> list[str]:
+	"""Each grammar's pattern as written (26.1473): what `[matches]` admits
+	is the language, so a changed pattern is a changed contract and shows
+	here as one line."""
+	lines = []
+	for decl in schema.grammars():
+		shown = decl.pattern.value.encode("latin-1").decode("ascii",
+		                                                    "backslashreplace")
+		lines.extend(["", f"grammar {decl.name}", f'  "{shown}"'])
 	return lines
 
 
@@ -718,6 +731,9 @@ WIRE_ATTRS = (
 	# The bytes a run may hold (26.1099), in one canonical spelling so two
 	# ways of typing a class are one fact.
 	"chars",
+	# The grammar a run is a word of (26.1473), by name; the grammar's
+	# pattern is listed with the enums.
+	"matches",
 )
 
 

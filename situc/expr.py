@@ -16,10 +16,14 @@ not a dynamic one.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 from dataclasses import dataclass, field
 
 from situc import ast
 from situc.types import literal_bytes
+
+if TYPE_CHECKING:
+	from situc.grammar import Dfa, Node as GrammarNode
 from situc.diagnostics import SituError, error
 
 # Builtins whose arguments are values rather than paths.
@@ -736,6 +740,9 @@ class Env:
 	#: different questions: a byte-run enum's arms all size the member, and
 	#: these are compared against a span the delimiter sized.
 	token_sets: dict[str, dict[str, bytes]]	= field(default_factory=dict)
+	#: `grammar label = "..."` -- each compiled to its minimal DFA, in
+	#: declaration order, which `[matches = label]` holds a run to (26.1473).
+	grammars: "dict[str, Dfa]"		= field(default_factory=dict)
 	layout: Callable[[str, str], int | None] | None = None
 	# Fields whose interval is known, keyed by the path an expression would use
 	# to name them. Populated by the solver as it walks a struct, so a size
@@ -788,13 +795,13 @@ class Env:
 		# these silently, and a dataclass with six of them is a shape
 		# nobody should have to count.
 		return Env(consts = self.consts, enums = self.enums,
-		           byte_enums = self.byte_enums, layout = resolver,
+		           byte_enums = self.byte_enums, grammars = self.grammars, layout = resolver,
 		           fields = self.fields, explain = explain,
 		           remaining_max = self.remaining_max)
 
 	def with_fields(self, fields: dict[str, Interval]) -> Env:
 		return Env(consts = self.consts, enums = self.enums,
-		           byte_enums = self.byte_enums, layout = self.layout,
+		           byte_enums = self.byte_enums, grammars = self.grammars, layout = self.layout,
 		           fields = fields, explain = self.explain,
 		           remaining_max = self.remaining_max)
 
@@ -1115,6 +1122,7 @@ def build_env(schema: ast.Schema) -> Env:
 	the two cannot be resolved in separate passes.
 	"""
 	env = Env()
+	nodes: "dict[str, GrammarNode]" = {}
 
 	for decl in schema.decls:
 		if isinstance(decl, ast.EnumDecl):
@@ -1142,8 +1150,46 @@ def build_env(schema: ast.Schema) -> Env:
 				for member in decl.members}
 		elif isinstance(decl, ast.ConstDecl):
 			env.consts[decl.name] = _const_value(decl, env)
+		elif isinstance(decl, ast.GrammarDecl):
+			nodes[decl.name] = _grammar(decl, nodes, env)
 
 	return env
+
+
+def _grammar(decl: ast.GrammarDecl, nodes: "dict[str, GrammarNode]",
+		env: Env) -> "GrammarNode":
+	"""One `grammar`, compiled into `env.grammars`; its tree, for a later
+	grammar's `<name>` (26.1473)."""
+	from situc import grammar
+
+	span = decl.pattern.span
+	text = literal_bytes(decl.pattern.value)
+	if text is None:
+		raise error(f"grammar `{decl.name}` is not bytes", span,
+		            label = "a character past 0xFF",
+		            notes = ["a pattern names bytes: write a UTF-8 "
+		                     "character as its bytes, `\\xC3\\xA9`"])
+	if decl.name in nodes:
+		raise error(f"grammar `{decl.name}` is declared twice", decl.span,
+		            label = "a second declaration")
+	try:
+		node = grammar.parse(text, nodes)
+		env.grammars[decl.name] = grammar.compile_node(node)
+	except grammar.GrammarError as why:
+		raise error(f"grammar `{decl.name}`: {why}", span,
+		            label = f"at byte {why.at} of the pattern",
+		            notes = ["the syntax: `a|b`, `(a)`, `a? a* a+ a{m,n}`, "
+		                     "`[a-z]`, `[^...]`, `.`, `<earlier>` and "
+		                     "`\\c` for a metacharacter (26.1473)"]) from None
+	except grammar.TooManyStates as why:
+		raise error(f"grammar `{decl.name}` needs more than "
+		            f"{grammar.STATES_MOST} states", span,
+		            label = f"{why.states} states",
+		            notes = ["a regular language hides its cost in its "
+		                     "table, and situc states the bound rather than "
+		                     "emitting it: `(a|b)*a(a|b){n}` needs 2^n "
+		                     "(26.1473)"]) from None
+	return node
 
 
 def _enum_bytes(member: ast.EnumMember, width: int) -> bytes:

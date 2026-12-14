@@ -25,6 +25,10 @@
  * bias. */
 #define TAG_TLV_PARTS   37u
 #define TAG_TLV_EXTENDS 38u
+/* The DFAs `[matches]` holds a run to, as records in a blob (26.1473):
+ * `u16 states, u16 classes, i32 dead`, the 256-byte class map, the
+ * accepting bits padded to two bytes, and a `u16` table, row-major. */
+#define TAG_GRAMMARS    39u
 #define TLV_PART_READS   12u
 #define TLV_EXTEND_READS 24u
 /* The most decoded parts a region may have for this walk to hold them. */
@@ -215,6 +219,9 @@ static situ_walk_err read_sections(situ_walk_image *out,
 		} else if (kind == TAG_CODE) {
 			out->code     = image + offset;
 			out->code_len = items * stride;
+		} else if (kind == TAG_GRAMMARS) {
+			out->grammars     = image + offset;
+			out->grammars_len = items * stride;
 		} else if (kind == TAG_VARINTS) {
 			if (stride < VARINT_READS) {
 				return SITU_WALK_MALFORMED;
@@ -5817,6 +5824,51 @@ static int compare_value(uint64_t value, int is_signed, int64_t bound)
  * is CHECK_CHARS + b / 64. */
 #define CHECK_CHARS          24u
 #define CHECK_CHARS_LAST     27u
+/* `[matches]` (26.1473): the value is the grammar's offset in its section. */
+#define CHECK_MATCHES        28u
+
+/* Whether `data` is a word of the grammar recorded at `at` in the image's
+ * grammar section: 1 or 0, or -1 where the record runs past its section
+ * or names a state it lacks. The DFA one table step a byte, as every
+ * backend runs it, stopping at the dead state. `report.grammar_accepts`. */
+static int grammar_accepts(const situ_walk_image *image, int64_t at,
+                           const uint8_t *data, uint32_t len)
+{
+	const uint8_t *blob = image->grammars;
+	uint32_t       states, classes, state = 0u;
+	int32_t        dead;
+	uint64_t       bits_at, table_at;
+
+	if (blob == NULL || at < 0
+	    || (uint64_t)at + 264u > (uint64_t)image->grammars_len) {
+		return -1;
+	}
+	blob   += (uint32_t)at;
+	states  = (uint32_t)blob[0] | (uint32_t)blob[1] << 8;
+	classes = (uint32_t)blob[2] | (uint32_t)blob[3] << 8;
+	dead    = (int32_t)u32_at(blob + 4);
+	bits_at = 264u;
+	table_at = bits_at + (states + 7u) / 8u + ((states + 7u) / 8u) % 2u;
+	if (states == 0u || classes == 0u
+	    || (uint64_t)at + table_at + 2u * (uint64_t)states * classes
+	       > (uint64_t)image->grammars_len) {
+		return -1;
+	}
+	for (uint32_t i = 0u; i < len; i++) {
+		const uint8_t *cell = blob + table_at
+		                      + 2u * ((uint64_t)state * classes
+		                              + blob[8u + data[i]]);
+
+		state = (uint32_t)cell[0] | (uint32_t)cell[1] << 8;
+		if (state >= states) {
+			return -1;
+		}
+		if ((int32_t)state == dead) {
+			return 0;
+		}
+	}
+	return (blob[bits_at + (state >> 3)] >> (state & 7u)) & 1u;
+}
 
 /* `text_flags` bit 2: the member compares case-insensitively (0055). */
 #define TEXT_CASE_INSENSITIVE 4u
@@ -6219,7 +6271,8 @@ static situ_walk_err arm_constraints(const situ_walk_image *image,
 		                || kind == CHECK_ENCODED_AS
 		                || kind == CHECK_ZERO_RUN
 		                || kind == CHECK_TERMINATED
-		                || kind == CHECK_CHARS) {
+		                || kind == CHECK_CHARS
+		                || kind == CHECK_MATCHES) {
 			pinned += 1u;
 		} else if (kind == CHECK_MUST_EQ || kind == CHECK_MINIMUM
 		                || kind == CHECK_MAXIMUM
@@ -6379,6 +6432,21 @@ static situ_walk_err arm_constraints(const situ_walk_image *image,
 						*verdict = SITU_WALK_CONSTRAINT;
 						return SITU_WALK_OK;
 					}
+				}
+				continue;
+			}
+			/* And its `[matches]` (26.1473). */
+			if (row[12] == CHECK_MATCHES) {
+				const int ok = grammar_accepts(image, i64_at(row + 4), data,
+				                               content);
+
+				if (ok < 0) {
+					return SITU_WALK_MALFORMED;
+				}
+				if (!ok) {
+					record(why, chosen, CHECK_MATCHES);
+					*verdict = SITU_WALK_CONSTRAINT;
+					return SITU_WALK_OK;
 				}
 				continue;
 			}
@@ -8285,6 +8353,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			                && kind != CHECK_PAD_LENGTH_MIN
 			                && kind != CHECK_PAD_LENGTH_MAX
 			                && kind != CHECK_ENUM_EACH
+			                && kind != CHECK_MATCHES
 			                && (kind < CHECK_CHARS
 			                    || kind > CHECK_CHARS_LAST)) {
 				return SITU_WALK_UNSUPPORTED;
@@ -9123,7 +9192,8 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 				                || kind == CHECK_ZERO_RUN
 				                || kind == CHECK_PINNED_RUN
 				                || kind == CHECK_ENCODED_FROM
-				                || kind == CHECK_CHARS) {
+				                || kind == CHECK_CHARS
+				                || kind == CHECK_MATCHES) {
 					span += 1u;
 				}
 			}
@@ -9225,6 +9295,15 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 
 							bad = ((quarter[b >> 6] >> (b & 63u)) & 1u) == 0u;
 						}
+					} else if (kind == CHECK_MATCHES) {
+						const int ok = grammar_accepts(image,
+						                               i64_at(row + 4),
+						                               data, content);
+
+						if (ok < 0) {
+							return SITU_WALK_MALFORMED;
+						}
+						bad = !ok;
 					} else if (kind == CHECK_ENCODED_AS) {
 						const int ok = encoded_ok(data, content,
 						                          i64_at(row + 4));
@@ -9314,6 +9393,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			                || kind == CHECK_PAD_LENGTH_MIN
 			                || kind == CHECK_PAD_LENGTH_MAX
 			                || kind == CHECK_ENUM_EACH
+			                || kind == CHECK_MATCHES
 			                || (kind >= CHECK_CHARS
 			                    && kind <= CHECK_CHARS_LAST)) {
 				continue;	/* asked above, over the span rather than a value */

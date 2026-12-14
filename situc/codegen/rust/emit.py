@@ -7659,6 +7659,68 @@ class Emitter:
 			"\t\t}",
 		]
 
+	def _matches_check(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""`[matches = g]`: the run is a word of the grammar (26.1473),
+		through the DFA table `situc.grammar` builds and the run's own
+		accessor; an arm's only where it is selected."""
+		from situc import grammar
+
+		held = grammar.of(placement.attrs, self.resolved.layout.env.grammars)
+		if held is None:
+			return []
+		arm = arm_of(struct, placement) is not None
+		if not arm and self._dotted(struct, placement):
+			return []
+		gname, dfa = held
+		name = _ident(c_name(local_name(struct, placement)))
+		kind = "u8" if dfa.states <= 256 else "u16"
+
+		def rows(values: "tuple[int, ...] | bytes") -> list[str]:
+			return [f"\t\t\t\t{', '.join(str(one) for one in values[at:at + 16])},"
+			        for at in range(0, len(values), 16)]
+
+		walk = [
+			"\t\t\tlet mut matches_state: usize = 0;",
+			"\t\t\tfor &b in matches_run {",
+			"\t\t\t\tmatches_state = usize::from(MATCHES_TABLE[matches_state"
+			f" * {dfa.class_count}",
+			"\t\t\t\t\t+ usize::from(MATCHES_CLASSES[usize::from(b)])]);",
+			*([] if dfa.dead < 0 else [
+				f"\t\t\t\tif matches_state == {dfa.dead} {{",
+				"\t\t\t\t\treturn Err(Error::Constraint);",
+				"\t\t\t\t}"]),
+			"\t\t\t}",
+			"\t\t\tif (MATCHES_ACCEPTING[matches_state >> 3]"
+			" >> (matches_state & 7)) & 1 == 0 {",
+			"\t\t\t\treturn Err(Error::Constraint);",
+			"\t\t\t}",
+		]
+		# Another arm selected is nothing to check (26.1105).
+		reach = ([f"\t\t\tif let Ok(matches_run) = match self.{name}() {{",
+		          "\t\t\t\tErr(Error::Version) => Err(()),",
+		          "\t\t\t\tErr(other) => return Err(other),",
+		          "\t\t\t\tOk(run) => Ok(run),",
+		          "\t\t\t} {",
+		          *["\t" + line for line in walk],
+		          "\t\t\t}"] if arm else
+		         [f"\t\t\tlet matches_run: &[u8] = self.{name}();", *walk])
+		return [
+			f"\t\t// {placement.path} [matches = {gname}]",
+			"\t\t{",
+			"\t\t\tconst MATCHES_CLASSES: [u8; 256] = [",
+			*rows(dfa.classes),
+			"\t\t\t];",
+			f"\t\t\tconst MATCHES_TABLE: [{kind}; {len(dfa.table)}] = [",
+			*rows(dfa.table),
+			"\t\t\t];",
+			f"\t\t\tconst MATCHES_ACCEPTING: [u8; {len(dfa.accepting)}] = [",
+			*rows(dfa.accepting),
+			"\t\t\t];",
+			*reach,
+			"\t\t}",
+		]
+
 	def _sized_token_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""A SIZED token member holds one of its arms (0070): the span its
@@ -12724,6 +12786,7 @@ class Emitter:
 			lines = [*self._member_checks(struct, entry),
 			         *self._sized_token_check(struct, entry.placement),
 			         *self._chars_check(struct, entry.placement),
+			         *self._matches_check(struct, entry.placement),
 			         *self._holds_check(struct, entry.placement),
 			         *self._ordering_check(struct, entry.placement)]
 			if not any(_REFUSES.match(one) for one in lines):
@@ -14097,6 +14160,7 @@ class Emitter:
 					out.extend(self._arm_member_checks(
 						struct, placement, arm, member))
 					out.extend(self._chars_check(struct, member))
+					out.extend(self._matches_check(struct, member))
 			return out
 
 		# A RUN of structs: each element through its own validator, which

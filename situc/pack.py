@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 
 from situc import ast, chars, traverse
+from situc.grammar import Flat as GrammarFlat, of as grammar_of
 from situc.capability import DOMAINS, Axis
 from situc.diagnostics import SituError
 from situc.expr import evaluate, let_field_intervals, ordered_unsigned
@@ -205,6 +206,8 @@ SECTION_PINNED_RUNS	= 20
 #: `image_check`'s first of four `[chars]` rows (26.1099): kind 24 holds bytes
 #: 0-63 of the class, 25 bytes 64-127, 26 and 27 the rest.
 CHECK_CHARS		= 24
+#: `[matches]` (26.1473): the value is the grammar's offset in its section.
+CHECK_MATCHES		= 28
 SECTION_NAMES		= 12
 SECTION_VECTORS		= 13
 #: A value a struct's fields assemble (26.1059): `image_let`, one row per
@@ -232,6 +235,13 @@ SECTION_RUN_RULES	= 36
 #: the region's selector and declines the region, as before they existed.
 SECTION_TLV_PARTS	= 37
 SECTION_TLV_EXTENDS	= 38
+#: `[matches]` (26.1473): each grammar's DFA as one record in a byte blob,
+#: which an `image_check` row of kind `CHECK_MATCHES` names by offset. A
+#: record is `u16 states, u16 classes, i32 dead (-1: none)`, the 256-byte
+#: class map, the accepting states one bit each (low bit first) padded to
+#: two bytes, and the table, `u16` little-endian, row-major. Critical: a
+#: walker without it cannot hold a run to its grammar.
+SECTION_GRAMMARS	= 39
 TLV_PART_BYTES		= 12
 TLV_EXTEND_BYTES	= 24
 CHOICE_BYTES		= 24
@@ -1747,6 +1757,22 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	                in resolved.layout.env.named_constants.items()
 	                if name not in consts}
 
+	# `[matches]` (26.1473): each grammar written once, where a row first
+	# names it, and named by its offset.
+	grammars_blob = bytearray()
+	grammar_offsets: dict[str, int] = {}
+
+	def grammar_at(matched: "tuple[str, GrammarFlat]") -> int:
+		name, dfa = matched
+		if name not in grammar_offsets:
+			grammar_offsets[name] = len(grammars_blob)
+			bits = dfa.accepting + bytes(len(dfa.accepting) % 2)
+			grammars_blob.extend(
+				_struct.pack("<HHi", dfa.states, dfa.class_count, dfa.dead)
+				+ dfa.classes + bits
+				+ _struct.pack(f"<{len(dfa.table)}H", *dfa.table))
+		return grammar_offsets[name]
+
 	# -- the bytecode, first, because a placement record points into it --
 	program = Program()
 	program.fourccs = {name: dict(arms) for name, arms
@@ -2507,6 +2533,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 						"<IqBxxx", at, int.from_bytes(
 							bits[quarter * 8:quarter * 8 + 8], "little",
 							signed=True), CHECK_CHARS + quarter)
+			matched = grammar_of(placement.attrs,
+			                     resolved.layout.env.grammars)
+			if matched is not None \
+					and "." not in placement.path[len(rstruct.name) + 1:]:
+				constraints_blob += _struct.pack(
+					"<IqBxxx", at, grammar_at(matched), CHECK_MATCHES)
 			if kind is traverse.Check.NOTHING and placement.kind != "variant":
 				continue
 			# A marker states one of its two literals (26.964): membership
@@ -3120,6 +3152,14 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 						"<IqBxxx", at, int.from_bytes(
 							bits[quarter * 8:quarter * 8 + 8], "little",
 							signed=True), CHECK_CHARS + quarter)))
+
+			# And its `[matches]`, by the same gate (26.1473).
+			matched = grammar_of(placement.attrs,
+			                     resolved.layout.env.grammars)
+			if matched is not None \
+					and traverse.arm_of(rstruct, placement) is not None:
+				arm_checks.append((at, _struct.pack(
+					"<IqBxxx", at, grammar_at(matched), CHECK_MATCHES)))
 
 			# A run a terminator ends, as for one outside an arm (26.926),
 			# and a `| end` run's row carrying 1, as there (26.927).
@@ -4087,6 +4127,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			(SECTION_PINNED_RUNS, pinned_blob, PINNED_BYTES),
 			(SECTION_MESSAGES, messages_blob, MESSAGE_BYTES),
 			(SECTION_LETS, lets_blob, LET_BYTES),
+			(SECTION_GRAMMARS, grammars_blob, 1),
 			*_registry_sections(schema, strings, shape_of, let_row,
 			                    placement_index)):
 		if blob:

@@ -11718,7 +11718,54 @@ class Emitter:
 		        *self._tlv_check(struct, entry.placement),
 		        *self._member_check(struct, entry),
 		        *self._sized_token_check(struct, entry.placement),
-		        *self._chars_check(struct, entry.placement)]
+		        *self._chars_check(struct, entry.placement),
+		        *self._matches_check(struct, entry.placement)]
+
+	def _matches_check(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""`[matches = g]`: the run is a word of the grammar (26.1473),
+		through the DFA table `situc.grammar` builds -- literals, so the
+		interpreter folds them into constants -- and the run's own
+		accessor; an arm's only where it is selected."""
+		from situc import grammar
+
+		held = grammar.of(placement.attrs, self.resolved.layout.env.grammars)
+		if held is None:
+			return []
+		arm = arm_of(struct, placement) is not None
+		if not arm and self._dotted(struct, placement):
+			return []
+		gname, dfa = held
+		name = py_name(local_name(struct, placement))
+		inner = "\t\t\t" if arm else "\t\t"
+		walk = [
+			f"{inner}matches_state = 0",
+			f"{inner}for b in matches_run:",
+			f"{inner}\tmatches_state = matches_table[matches_state"
+			f" * {dfa.class_count} + matches_classes[b]]",
+			*([] if dfa.dead < 0 else [
+				f"{inner}\tif matches_state == {dfa.dead}:",
+				f"{inner}\t\tbreak"]),
+			f"{inner}if not (matches_accepting[matches_state >> 3]"
+			" >> (matches_state & 7)) & 1:",
+			f"{inner}\traise ConstraintError(",
+			f'{inner}\t\t"{placement.path} is not a word of grammar {gname}")',
+		]
+		# Another arm selected is nothing to check (26.1105).
+		read = (["\t\ttry:",
+		         f"\t\t\tmatches_run: bytes | None = bytes(self.{name})",
+		         "\t\texcept VersionError:",
+		         "\t\t\tmatches_run = None",
+		         "\t\tif matches_run is not None:"] if arm else
+		        [f"\t\tmatches_run = bytes(self.{name})"])
+		return [
+			f"\t\t# {placement.path} [matches = {gname}]",
+			f"\t\tmatches_classes = {dfa.classes!r}",
+			f"\t\tmatches_table = {dfa.table!r}",
+			f"\t\tmatches_accepting = {dfa.accepting!r}",
+			*read,
+			*walk,
+		]
 
 	def _chars_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
@@ -11809,6 +11856,7 @@ class Emitter:
 				found.extend(self._arm_member_checks(struct, placement,
 				                                     arm, member))
 				found.extend(self._chars_check(struct, member))
+				found.extend(self._matches_check(struct, member))
 		return found
 
 	def _arm_validation(self, struct: ResolvedStruct,
