@@ -258,6 +258,15 @@ when png_file.chunks[0].kind == chunk_type.ihdr
 	        || png_file.chunks[0].body.ihdr.bit_depth == 2 && p.length <= 12
 	        || png_file.chunks[0].body.ihdr.bit_depth == 1 && p.length <= 6)
 	refuse palette_too_long "PLTE has more entries than the bit depth allows";
+
+// An indexed image has a palette (11.2.3) -- its pixels are indices into
+// nothing otherwise, which is CVE-2013-6954's other half: libpng expanding
+// an indexed image whose palette is NULL. Read from the first chunk's IHDR,
+// as the bit depth above is.
+when png_file.chunks[0].kind == chunk_type.ihdr
+	&& !any(p in png_file.chunks: p.kind == chunk_type.plte
+	        || png_file.chunks[0].body.ihdr.colour != colour_type.indexed)
+	refuse no_palette "an indexed image has a PLTE chunk";
 when chunk.kind == chunk_type.iend && chunk.length != 0
 	refuse long_end "IEND holds no data";
 

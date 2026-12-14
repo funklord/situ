@@ -6708,14 +6708,18 @@ class Emitter:
 		          if found.run.offset_bits is not None
 		          else f"self.{run}_offset()")
 		name   = f"{traverse.OUTER}{at}"
-		getter = _ident(c_name(found.member.name))
+		# As a `when` reads it: an enum's backing bytes, where its getter
+		# hands back an `Option` of the enum.
+		read   = self._over_fields(found.holder, found.member.name,
+		                           "arm" if found.arm is not None
+		                           else "element", cast="i128")[1:-1]
 		taken  = ([f"\t\t\t\t\tif let Ok(arm) = element."
 		           f"{_ident(c_name(local_name(found.element, found.arm)))}() {{",
-		           f"\t\t\t\t\t\t{name} = arm.{getter}() as i128;",
+		           f"\t\t\t\t\t\t{name} = {read};",
 		           "\t\t\t\t\t\tfound = true;",
 		           "\t\t\t\t\t}"]
 		          if found.arm is not None else
-		          [f"\t\t\t\t\t{name} = element.{getter}() as i128;",
+		          [f"\t\t\t\t\t{name} = {read};",
 		           "\t\t\t\t\tfound = true;"])
 		return [
 			f"\t\tlet mut {name}: i128 = 0;",

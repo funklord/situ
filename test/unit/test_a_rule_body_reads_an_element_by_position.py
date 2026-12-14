@@ -109,20 +109,27 @@ def test_an_arm_read_by_position_outside_a_rule_is_refused() -> None:
 		in caught.value.diagnostic.render()
 
 
-@pytest.mark.parametrize("rule", [
-	# An enum's member, which C++ and Rust hand back typed.
-	"all(r in f.rs: r.v <= f.rs[0].k)",
+@pytest.mark.parametrize("rule, said", [
 	# A position on what is no run.
-	"all(r in f.rs: r.v <= f.n[0].v)",
-	# Two arms deep, or an arm that is not there.
-	"all(r in f.rs: r.v <= f.rs[0].v.nope)",
+	("all(r in f.rs: r.v <= f.n[0].v)", "which is not a member of `r`"),
+	# A path through no arm, and two arms deep.
+	("all(r in f.rs: r.v <= f.rs[0].v.nope)", "which is not a member of `r`"),
+	("all(r in f.rs: r.v <= f.rs[0].b.x.y.z)",
+	 "which is not a member of `r`"),
 ])
-def test_what_a_position_cannot_read_is_refused(rule: str) -> None:
-	text = ("target buffer;\nendian big;\nenum e : u8 { a = 1; }\n"
-	        "struct r { u8 v; e k; }\nstruct f { u8 n; r rs[n]; }\n"
-	        f"when !{rule} refuse q \"q\";\n")
-	with pytest.raises(SituError):
-		solve(parse_text(text))
+def test_what_a_position_cannot_read_is_refused(rule: str, said: str
+		) -> None:
+	"""Each for its own reason: the header parses, and an enum's member
+	read by position is admitted (PNG's colour type)."""
+	text = ("target buffer;\nendian big;\nenum e : u8 { a = 1, }\n"
+	        "struct h { u8 y; }\n"
+	        "struct r { u8 v; e k; variant b switch (v) { case 1: h x; "
+	        "default: error; } }\nstruct f { u8 n; r rs[n]; }\n")
+	solve(parse_text(text + "when !all(r in f.rs: r.v <= f.rs[0].k) "
+	                 "refuse q \"q\";\n"))
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(text + f"when !{rule} refuse q \"q\";\n"))
+	assert said in caught.value.diagnostic.render()
 
 
 def _chunk(kind: bytes, body: bytes) -> bytes:
@@ -131,10 +138,13 @@ def _chunk(kind: bytes, body: bytes) -> bytes:
 	        + zlib.crc32(kind + body).to_bytes(4, "big"))
 
 
-def _png(depth: int, colour: int, entries: int) -> bytes:
+def _png(depth: int, colour: int, entries: int | None) -> bytes:
+	"""A PNG of one IHDR, a PLTE of `entries` or none at all, and IEND."""
 	header = (1).to_bytes(4, "big") * 2 + bytes([depth, colour, 0, 0, 0])
-	return (b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", header)
-	        + _chunk(b"PLTE", bytes(3 * entries)) + _chunk(b"IEND", b""))
+	palette = (b"" if entries is None
+	           else _chunk(b"PLTE", bytes(3 * entries)))
+	return (b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", header) + palette
+	        + _chunk(b"IEND", b""))
 
 
 #: CVE-2015-8126's shape: a palette longer than the bit depth allows.
@@ -147,8 +157,13 @@ PNGS = [
 	("4-bit, 17 entries", _png(4, 3, 17), "2"),
 	("8-bit, 256 entries", _png(8, 3, 256), "0"),
 	("8-bit truecolour, a suggested palette", _png(8, 2, 200), "0"),
-	# CVE-2013-6954's shape, which a chunk's own rule refuses.
+	# CVE-2013-6954's shapes: an empty palette, which a chunk's own rule
+	# refuses, and an indexed image with none, which IHDR's colour type
+	# read by position does -- an enum's member, read as its number.
 	("an empty palette", _png(8, 3, 0), "2"),
+	("indexed, no palette", _png(8, 3, None), "2"),
+	("truecolour, no palette", _png(8, 2, None), "0"),
+	("greyscale, no palette", _png(1, 0, None), "0"),
 ]
 
 

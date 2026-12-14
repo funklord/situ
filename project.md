@@ -10343,8 +10343,11 @@ tally of kind 5.
 Where the run is shorter, the arm is another or it does not hold one of
 its struct, the value is ABSENT and the body is false for every element:
 never a read past anything, and a rule over a file with no head says so
-rather than reading zero. The member is a number, not an enum's member,
-which C++ and Rust hand back typed; that waits for a use.
+rather than reading zero. An enum's member is read as its number, as a
+`when` compares one: C++ casts the enum class, Rust reads its backing
+bytes where its getter would hand back an `Option`. PNG uses it for "an
+indexed image has a PLTE", CVE-2013-6954's other half, beside an empty
+PLTE refused by a chunk's own rule.
 
 `example/png` states the rule with the bit depth's five values written
 out: `3 << bit_depth` is the natural spelling, and two faults stood in its

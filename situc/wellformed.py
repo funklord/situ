@@ -2745,11 +2745,11 @@ def _outer_scalar(owner: ast.StructDecl, name: str,
 
 
 def _outer_positional(owner: ast.StructDecl, rest: str,
-		structs: dict[str, ast.StructDecl], enums: set[str]) -> bool:
+		structs: dict[str, ast.StructDecl]) -> bool:
 	"""Whether `rest` is `run[N].member` of `owner` a rule's body may read
 	(26.1488): a run of structs, a literal position, and a scalar of the
-	element or of a struct arm one variant of the element selects -- a
-	number, not an enum's member, which C++ and Rust hand back typed."""
+	element or of a struct arm one variant of the element selects -- an
+	enum's member read as its number, as a `when` compares one."""
 	spelled = re.fullmatch(r"(\w+)\[(\d+)\]\.([\w.]+)", rest)
 	if spelled is None:
 		return False
@@ -2761,11 +2761,7 @@ def _outer_positional(owner: ast.StructDecl, rest: str,
 		return False
 	steps = spelled.group(3).split(".")
 	def number(holder: ast.StructDecl, name: str) -> bool:
-		member = next((one for one in holder.members
-		               if isinstance(one, ast.Field) and one.name == name),
-		              None)
-		return _outer_scalar(holder, name, structs) and member is not None \
-			and member.type_ref.name not in enums
+		return _outer_scalar(holder, name, structs)
 
 	if len(steps) == 1:
 		return number(element, steps[0])
@@ -2806,8 +2802,7 @@ def check_quantifiers(schema: ast.Schema) -> None:
 				# once, before the walk, over the enclosing view (26.1487).
 				if dot and owner is not None and head == owner.name \
 						and (_outer_scalar(owner, rest, structs)
-						     or _outer_positional(owner, rest, structs,
-						                          named)):
+						     or _outer_positional(owner, rest, structs)):
 					continue
 				if dot and head != rule.var and head not in named:
 					raise error(
