@@ -24,6 +24,14 @@ struct archive size=22..
   ~         0..12887523285 central_directory directory  args count=end.total_entries at=end.cd_offset
   archive refuses: entry_counts when archive.end.disk_entries != archive.end.total_entries
 
+struct archive64 size=98..
+  @0x0000   0..       u8         body  sized-by=max(remaining,98)-98
+  ~         56        zip64_end  end64  little
+  ~         20        zip64_locator locator  little
+  ~         22        end_record end  little
+  ~         0..3627570668839057034641365 central_directory64 directory  args count=end64.total_entries at=end64.cd_offset
+  archive64 refuses: entry_counts64 when archive64.end64.disk_entries != archive64.end64.total_entries
+
 struct cd_entry size=46..196651
   @0x0000   4         u32        signature  little must_eq=33639248
   @0x0004   2         u16        made_by  little
@@ -50,6 +58,10 @@ struct central_directory size=0..12887523285
   parameter -         u16        count [stream]
   @0x0000   0..12887523285 cd_entry   entries  sized-by=count
 
+struct central_directory64 size=0..3627570668839057034641365
+  parameter -         u64        count [stream]
+  @0x0000   0..3627570668839057034641365 cd_entry   entries  sized-by=count
+
 struct end_record size=22
   @0x0000   4         u32        signature  little must_eq=101010256
   @0x0004   2         u16        disk  little
@@ -59,3 +71,21 @@ struct end_record size=22
   @0x000c   4         u32        cd_size  little
   @0x0010   4         u32        cd_offset  little
   @0x0014   2         u16        comment_len  little must_eq=0
+
+struct zip64_end size=56
+  @0x0000   4         u32        signature  little must_eq=101075792
+  @0x0004   8         u64        record_size  little must_eq=44
+  @0x000c   2         u16        made_by  little
+  @0x000e   2         u16        needed  little
+  @0x0010   4         u32        disk  little
+  @0x0014   4         u32        cd_disk  little
+  @0x0018   8         u64        disk_entries  little
+  @0x0020   8         u64        total_entries  little
+  @0x0028   8         u64        cd_size  little
+  @0x0030   8         u64        cd_offset  little
+
+struct zip64_locator size=20
+  @0x0000   4         u32        signature  little must_eq=117853008
+  @0x0004   4         u32        end_disk  little
+  @0x0008   8         u64        end_offset  little
+  @0x0010   4         u32        disks  little

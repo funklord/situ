@@ -40,3 +40,17 @@ cd_entry first 50 4B 01 02 1E 03 0A 00 00 00 00 00 00 08 21 5C AA 71 1B DF 05 00
 	name_len     = 5
 	extra_len    = 0
 	local_offset = 0
+
+# ZIP64, laid out by the same zip 3.0 with -fz from 'hello' and 'world!'
+# (zip -q -X -fz fz.zip a.txt b.txt, 345 bytes): the end record keeps its
+# counts and escapes the directory's offset as 0xFFFFFFFF, and the ZIP64
+# end record and locator before it hold the real ones. CPython's zipfile
+# reads two members from it, and unzip -l lists both.
+archive64 forced 50 4B 03 04 2D 00 00 00 00 00 5B 3F 8E 5D 86 A6 10 36 FF FF FF FF FF FF FF FF 05 00 14 00 61 2E 74 78 74 01 00 10 00 05 00 00 00 00 00 00 00 05 00 00 00 00 00 00 00 68 65 6C 6C 6F 50 4B 03 04 2D 00 00 00 00 00 5B 3F 8E 5D E8 98 84 71 FF FF FF FF FF FF FF FF 05 00 14 00 62 2E 74 78 74 01 00 10 00 06 00 00 00 00 00 00 00 06 00 00 00 00 00 00 00 77 6F 72 6C 64 21 50 4B 01 02 1E 03 2D 00 00 00 00 00 5B 3F 8E 5D 86 A6 10 36 05 00 00 00 FF FF FF FF 05 00 0C 00 00 00 00 00 01 00 00 00 B4 81 00 00 00 00 61 2E 74 78 74 01 00 08 00 05 00 00 00 00 00 00 00 50 4B 01 02 1E 03 2D 00 00 00 00 00 5B 3F 8E 5D E8 98 84 71 06 00 00 00 FF FF FF FF 05 00 0C 00 00 00 00 00 01 00 00 00 B4 81 3C 00 00 00 62 2E 74 78 74 01 00 08 00 06 00 00 00 00 00 00 00 50 4B 06 06 2C 00 00 00 00 00 00 00 1E 03 2D 00 00 00 00 00 00 00 00 00 02 00 00 00 00 00 00 00 02 00 00 00 00 00 00 00 7E 00 00 00 00 00 00 00 79 00 00 00 00 00 00 00 50 4B 06 07 00 00 00 00 F7 00 00 00 00 00 00 00 01 00 00 00 50 4B 05 06 00 00 00 00 02 00 02 00 7E 00 00 00 FF FF FF FF 00 00
+	end64.record_size   = 44
+	end64.total_entries = 2
+	end64.disk_entries  = 2
+	end64.cd_size       = 126
+	end64.cd_offset     = 121
+	locator.end_offset  = 247
+	end.cd_offset       = 4294967295

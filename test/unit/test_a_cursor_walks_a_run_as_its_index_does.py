@@ -89,7 +89,8 @@ CURSORS = {
 	"example/radiotap/radiotap.situ": 1, "example/riff/riff.situ": 1,
 	"example/sexpr/sexpr.situ": 1, "example/tcp/tcp.situ": 1,
 	"example/tls/tls.situ": 1, "example/wasm/wasm.situ": 7,
-	"example/zip/zip.situ": 1,
+	# And the ZIP64 directory's entries beside the classic one's (2026-12-14).
+	"example/zip/zip.situ": 2,
 	"test/schema/edges.situ": 22,
 }
 

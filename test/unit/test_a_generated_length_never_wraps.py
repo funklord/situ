@@ -167,7 +167,8 @@ RUST_CENSUS = {
 	# `end`'s bounds behind `len() < at`, and each located table's
 	# `msg.len() - n` behind `n > msg.len()` -- ELF has two tables, ZIP one.
 	"elf.situ": 3,
-	"zip.situ": 2,
+	# 2 -> 6 with ZIP64's archive64 (the emitter unchanged; read 2026-12-14).
+	"zip.situ": 6,
 	# Read 2026-11-27 (26.1181): the masking key's `len() - at` behind
 	# `len() < at`, and the payload's the same.
 	"websocket.situ": 1,

@@ -16,8 +16,9 @@
 //     and a reader scans backwards for its signature, which no member can
 //     express; `comment_len` is held to 0 so such an archive is refused
 //     rather than misread.
-//   - ZIP64, split archives, encryption: the record's 0xFFFF and
-//     0xFFFFFFFF escapes and the disk numbers say where those begin.
+//   - Split archives and encryption: the disk numbers and the flags say
+//     where those begin. ZIP64 is `archive64` below, as far as a ZIP64 end
+//     record with no extensible data.
 //   - The local file headers and the data. Each is at its central entry's
 //     `local_offset`, a place per element that a run cannot hand out; a
 //     reader goes there with the offset this hands back.
@@ -66,6 +67,50 @@ struct end_record {
 	u32 cd_offset;           // from the start of the archive
 	u16 comment_len   [must_eq = 0];
 }
+
+// ZIP64 (4.3.14, 4.3.15): the end record's counts and offset become
+// escapes, and the true ones are 64 bits wide in a record of their own,
+// found through a locator just before the end record. Read from the end
+// as the classic archive is: the ZIP64 record is 56 bytes when it carries
+// no extensible data, which `record_size` pins, so it sits at a constant
+// distance from the end. libzip trusted this record's count to size an
+// allocation (CVE-2017-14107); here the count is held to entries the
+// frame holds, each at least 46 bytes.
+struct zip64_end {
+	u32 signature     [must_eq = 0x06064b50];
+	u64 record_size   [must_eq = 44];   // the record after this field
+	u16 made_by;
+	u16 needed;
+	u32 disk;
+	u32 cd_disk;
+	u64 disk_entries;
+	u64 total_entries;
+	u64 cd_size;
+	u64 cd_offset;
+}
+
+struct zip64_locator {
+	u32 signature     [must_eq = 0x07064b50];
+	u32 end_disk;
+	u64 end_offset;          // where the ZIP64 end record is
+	u32 disks;
+}
+
+struct central_directory64 {
+	parameter u64 count [stream];
+	cd_entry entries[count];
+}
+
+struct archive64 {
+	u8                   body[max(remaining, 98) - 98];
+	zip64_end            end64;
+	zip64_locator        locator;
+	end_record           end;
+	central_directory64(count = end64.total_entries) directory at end64.cd_offset;
+}
+
+when archive64.end64.disk_entries != archive64.end64.total_entries
+	refuse entry_counts64 "a single-disk archive states its entries once";
 
 struct archive {
 	// Everything before the end record: local headers, data, and the
