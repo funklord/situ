@@ -247,10 +247,14 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: handshake: ServerHello and an ECDHE ServerKeyExchange, each a struct of
 #: no one size, and every other message's bytes. HTTP/2's shapes, read the
 #: same day.
+#: And 99 -> 100 scalar, 139 -> 141 fixed, 106 -> 113 unmeasurable with
+#: PNG's typed chunk bodies (26.1468, 26.1483): IHDR and tIME fixed, the
+#: seven bodies `remaining` ends (PLTE, tEXt, zTXt, tRNS, sBIT, hIST,
+#: sCAL), and every other chunk's bytes. No new cell; read 2026-12-14.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                99,
-	("no-scalar", "struct", "fixed"):            139,
-	("no-scalar", "struct", "unmeasurable"):     106,
+	("scalar", "not-struct", ""):                100,
+	("no-scalar", "struct", "fixed"):            141,
+	("no-scalar", "struct", "unmeasurable"):     113,
 	("no-scalar", "not-struct", ""):              1,
 }
 
