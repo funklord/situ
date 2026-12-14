@@ -1466,6 +1466,13 @@ def discriminant_readable_from(struct: ResolvedStruct, placement: Placement,
 	"""
 	if placement.kind != "variant" or not placement.discriminant:
 		return None
+	# A variant that states its size is measured by that size alone,
+	# whichever arm it holds: PNG's `body[length]` is `length` bytes, and
+	# guarding on `kind` made `required` answer 12 for seven bytes and
+	# then twelve plus the length for eight, a need it could have stated
+	# once `length` arrived (26.1492).
+	if placement.size_expr is not None:
+		return _fields_end(struct, placement.size_expr, constants)
 	# Every expression measuring the variant, not the discriminant alone:
 	# flac's arms are sized by `length`, which ends three bytes past the
 	# type, and guarding on the type let the arm's framing read `length`

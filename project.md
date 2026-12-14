@@ -10307,6 +10307,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1492 `required` reads a stated variant size once it arrives
+
+Found by gate g7's `test_required_reads_a_length_once_it_arrives[png]`:
+PNG's `chunk_required` answered 12 for seven bytes and twelve plus the
+length for eight. The guard before a variant's size is
+`discriminant_readable_from`, which takes every expression that measures
+the variant -- the discriminant among them, `kind`, ending at 8 -- though a
+variant that states its size is measured by that size whichever arm it
+holds, and `length` ends at 4. Such a variant's guard is now its size
+expression's reach alone, in the four backends, which share it.
+
 ### 26.1491 The builders write an arm its variant's size frames
 
 26.1479 left PNG's PLTE, tEXt, zTXt, tRNS, sBIT, hIST and sCAL unbuildable:
