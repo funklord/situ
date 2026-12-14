@@ -10329,6 +10329,20 @@ once, which `test_a_run_is_walked_once` measures with the follow off.
 `resource` lost their one pass in Rust with 26.1475 (only `label` keeps
 it). Not measured; the cost is the 26.1210 gain on those three.
 
+### 26.1480 Both walkers follow the chain
+
+26.1475's second step. The image gains section 40, one row per `follow`:
+the owner struct, the run, the condition's and the offset's programs
+compiled over the element as a rule over a run compiles its body, and the
+two bounds; critical, so a walker that predates it refuses the image. A
+struct with a `follow` is wholly checked again, and both walkers walk the
+chain after the struct's other checks -- `report._follow` and
+`follow_walk` in `situ_walk.c` -- with the backends' rules: strictly
+backward from the pointer's own place in the root message, `hops` and
+`total` counted, each element behind a pointer validated, and the run
+there and ended by its own `while`. Six readers now agree on the nine
+named messages and the bare pointer.
+
 ### 26.1479 The builders write a byte-run discriminant
 
 Found by gate g2 on 26.1468: C's builder took PNG's `kind` as one `u8`
@@ -10414,12 +10428,10 @@ a pointer into the header whose 52-byte "label" ran off the message: C and
 C++ asked the run's `ended` and refused, Rust and Python saw no element
 and stopped. A name behind a pointer has to be there; all four refuse it.
 
-**The walkers abstain.** No image row carries the walk yet, so pack marks
-a struct with a `follow` as not wholly checked and both walkers answer
-cannot-say for it and for what holds it, as 26.1128 did for a byte
-comparison. The walk in both walkers is the next step, and then a copy
-of the whole name into a caller's buffer of `total` bytes, held byte for
-byte to tshark.
+**The walkers** abstained when this landed, pack marking the struct not
+wholly checked; 26.1480 gives them the walk. Next: a copy of the whole
+name into a caller's buffer of `total` bytes, held byte for byte to
+tshark.
 
 The bare `C0 0C` vector left example/dnsname's vectors: as a message of
 its own it points past its end, and is refused. The same pointer conforms

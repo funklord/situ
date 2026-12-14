@@ -29,6 +29,9 @@
  * `u16 states, u16 classes, i32 dead`, the 256-byte class map, the
  * accepting bits padded to two bytes, and a `u16` table, row-major. */
 #define TAG_GRAMMARS    39u
+/* A `follow` (26.1475): owner, run, condition, offset, hops, total. */
+#define TAG_FOLLOWS     40u
+#define FOLLOW_READS    24u
 #define TLV_PART_READS   12u
 #define TLV_EXTEND_READS 24u
 /* The most decoded parts a region may have for this walk to hold them. */
@@ -222,6 +225,13 @@ static situ_walk_err read_sections(situ_walk_image *out,
 		} else if (kind == TAG_GRAMMARS) {
 			out->grammars     = image + offset;
 			out->grammars_len = items * stride;
+		} else if (kind == TAG_FOLLOWS) {
+			if (stride < FOLLOW_READS) {
+				return SITU_WALK_MALFORMED;
+			}
+			out->follows       = image + offset;
+			out->follow_count  = items;
+			out->follow_stride = stride;
 		} else if (kind == TAG_VARINTS) {
 			if (stride < VARINT_READS) {
 				return SITU_WALK_MALFORMED;
@@ -6184,6 +6194,171 @@ static situ_walk_err validate_deep(const situ_walk_image *image,
                                    situ_walk_err *verdict,
                                    situ_walk_why *why);
 
+/* A `follow`'s chain, walked as the four backends walk it (26.1475):
+ * each pointer strictly before itself, at most `hops` of them and `total`
+ * bytes of elements behind them; behind a pointer the run has to be there
+ * and end by its own `while`, and each element is held to its own checks.
+ * The first view's run is the struct's own validation's already.
+ * `report._follow`. `*verdict` is SITU_WALK_OK where the struct has none. */
+static situ_walk_err follow_walk(const situ_walk_image *image,
+                                 const uint8_t *message, uint32_t len,
+                                 uint32_t shape, uint32_t depth,
+                                 situ_walk_err *verdict)
+{
+	const uint8_t      *row = NULL;
+	situ_walk_placement held;
+	situ_walk_err       err;
+	const uint8_t      *at_msg = message;
+	uint32_t            at_len = len;
+	uint32_t            jumps  = 0u;
+	uint32_t            behind = 0u;
+
+	*verdict = SITU_WALK_OK;
+	for (uint32_t i = 0u; i < image->follow_count; i++) {
+		const uint8_t *one = image->follows + (size_t)i * image->follow_stride;
+
+		if (u32_at(one) == shape) {
+			row = one;
+		}
+	}
+	if (row == NULL) {
+		return SITU_WALK_OK;
+	}
+	if (image->root == NULL || message < image->root) {
+		return SITU_WALK_UNSUPPORTED;	/* no message to follow into */
+	}
+	const uint32_t run   = u32_at(row + 4);
+	const uint32_t cond  = u32_at(row + 8);
+	const uint32_t where = u32_at(row + 12);
+	const uint32_t hops  = u32_at(row + 16);
+	const uint32_t total = u32_at(row + 20);
+
+	err = situ_walk_placement_at(image, run, &held);
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	const uint32_t element = held.type_struct;
+	const uint32_t cap = held.repeat_cap != 0u ? held.repeat_cap : 0xffffu;
+
+	for (;;) {
+		uint32_t       start = 0u;
+		uint32_t       pos;
+		uint32_t       n     = 0u;
+		const uint8_t *last  = NULL;
+		uint32_t       last_extent = 0u;
+		int64_t        flag  = 0;
+
+		err = offset_bits_deep(image, at_msg, at_len, shape, run, depth,
+		                       &start);
+		if (err == SITU_WALK_UNSUPPORTED) {
+			return err;
+		}
+		if (err != SITU_WALK_OK || start % 8u) {
+			*verdict = jumps ? SITU_WALK_CONSTRAINT : SITU_WALK_OK;
+			return SITU_WALK_OK;
+		}
+		for (pos = start / 8u; pos < at_len && n < cap; ) {
+			uint32_t extent = 0u;
+
+			err = struct_extent(image, at_msg + pos, at_len - pos, element,
+			                    depth + 1u, &extent);
+			if (err == SITU_WALK_UNSUPPORTED) {
+				return err;
+			}
+			if (err != SITU_WALK_OK || extent == 0u
+			    || extent > at_len - pos) {
+				break;
+			}
+			if (jumps) {
+				situ_walk_err inner = SITU_WALK_OK;
+
+				err = validate_deep(image, at_msg + pos, extent, element,
+				                    depth + 1u, &inner, NULL);
+				if (err != SITU_WALK_OK) {
+					return err;
+				}
+				if (inner != SITU_WALK_OK) {
+					*verdict = inner;
+					return SITU_WALK_OK;
+				}
+			}
+			{
+				walk_ctx ctx = {image, at_msg + pos, extent, element,
+				                depth + 1u};
+
+				err = situ_walk_eval(image, cond, ctx_load, &ctx, 0, &flag);
+				if (err != SITU_WALK_OK) {
+					return err;
+				}
+			}
+			if (!flag) {
+				behind += extent;
+				if (behind > total) {
+					*verdict = SITU_WALK_CONSTRAINT;
+					return SITU_WALK_OK;
+				}
+			}
+			last        = at_msg + pos;
+			last_extent = extent;
+			pos += extent;
+			n   += 1u;
+			if (held.repeat_code != SITU_WALK_NONE) {
+				walk_ctx ctx = {image, last, at_len - (uint32_t)(last - at_msg),
+				                element, depth + 1u};
+
+				err = situ_walk_eval(image, held.repeat_code, ctx_load, &ctx,
+				                     (int64_t)(at_len - pos), &flag);
+				if (err != SITU_WALK_OK || flag == 0) {
+					break;
+				}
+			}
+		}
+		if (last == NULL) {
+			*verdict = jumps ? SITU_WALK_CONSTRAINT : SITU_WALK_OK;
+			return SITU_WALK_OK;
+		}
+		{
+			walk_ctx ctx = {image, last, last_extent, element, depth + 1u};
+			int64_t  to  = 0;
+
+			if (jumps && held.repeat_code != SITU_WALK_NONE) {
+				walk_ctx going = {image, last,
+				                  at_len - (uint32_t)(last - at_msg),
+				                  element, depth + 1u};
+
+				err = situ_walk_eval(image, held.repeat_code, ctx_load,
+				                     &going, 0, &flag);
+				if (err != SITU_WALK_OK) {
+					return err;
+				}
+				if (flag) {
+					*verdict = SITU_WALK_CONSTRAINT;
+					return SITU_WALK_OK;
+				}
+			}
+			err = situ_walk_eval(image, cond, ctx_load, &ctx, 0, &flag);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			if (!flag) {
+				return SITU_WALK_OK;
+			}
+			err = situ_walk_eval(image, where, ctx_load, &ctx, 0, &to);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			jumps += 1u;
+			if (to < 0 || (uint64_t)to >= (uint64_t)(last - image->root)
+			    || jumps > hops) {
+				*verdict = SITU_WALK_CONSTRAINT;
+				return SITU_WALK_OK;
+			}
+			at_msg = image->root + (uint32_t)to;
+			at_len = image->root_len - (uint32_t)to;
+		}
+	}
+}
+
 /* `why` may be NULL, and one sink rather than a guard at every refusal: that
  * is the shape the generated `check` already uses for its `which`, and it is
  * what keeps each of the twenty refusals below one `record` call.
@@ -9548,8 +9723,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 		}
 	}
 
-	*verdict = SITU_WALK_OK;
-	return SITU_WALK_OK;
+	return follow_walk(image, message, len, shape, depth, verdict);
 }
 
 situ_walk_err situ_walk_bytes(const situ_walk_image *image,

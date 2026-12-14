@@ -1230,11 +1230,68 @@ def _validate(image: Image, view: View, struct_index: int,
 	walk.descent += 1
 	try:
 		verdict = _validate_here(image, view, struct_index, found)
+		if verdict == OK and struct_index in image.follows:
+			verdict = _follow(image, view, struct_index)
 	finally:
 		walk.descent -= 1
 	if verdict == OK:
 		walk.clean.add(asked)
 	return verdict
+
+
+def _follow(image: Image, view: View, struct_index: int) -> int | None:
+	"""A `follow`'s chain, walked as the four backends walk it (26.1475).
+
+	Each pointer strictly before itself, at most `hops` of them and
+	`total` bytes of elements behind them. Behind a pointer the run has to
+	be there and end by its own `while`, and each element is held to its
+	own checks; the first view's run is `_validate_here`'s already."""
+	run, condition, offset, hops, total = image.follows[struct_index]
+	element = image.placements[run].type_struct
+	going = image.placements[run].repeat_code
+	at_view = view
+	jumps = 0
+	behind = 0
+	while True:
+		try:
+			spans = _run_elements(at_view, run)
+		except Refused:
+			spans = None
+		if spans is None:
+			return None
+		last: View | None = None
+		for at, size in spans:
+			one = View(image, view.buffer, element, at, at + size)
+			if jumps:
+				said = _validate(image, one, element)
+				if said is None or said != OK:
+					return said
+			try:
+				points = _evaluate(one, condition)
+			except Refused:
+				return None
+			if not points:
+				behind += size
+				if behind > total:
+					return ERR_CONSTRAINT
+			last = one
+		if last is None:
+			return ERR_CONSTRAINT if jumps else OK
+		try:
+			if jumps and going != NONE and _evaluate(last, going):
+				return ERR_CONSTRAINT
+			if not _evaluate(last, condition):
+				return OK
+			to = _evaluate(last, offset)
+		except Refused:
+			return None
+		jumps += 1
+		if to >= last.at or jumps > hops:
+			return ERR_CONSTRAINT
+		try:
+			at_view = acquire(image, view.buffer, struct_index, at=to)
+		except Refused:
+			return ERR_BOUNDS
 
 
 def _validate_here(image: Image, view: View, struct_index: int,

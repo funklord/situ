@@ -2146,6 +2146,9 @@ class Followed:
 	offset: str
 	hops: int
 	total: int
+	#: The two as expressions, for the packer's programs.
+	condition_expr: "ast.Expr | None" = None
+	offset_expr: "ast.Expr | None" = None
 
 
 def follow_of(schema: Schema, structs: dict[str, ResolvedStruct],
@@ -2169,7 +2172,8 @@ def follow_of(schema: Schema, structs: dict[str, ResolvedStruct],
 		return Followed(run, element,
 		                expr_to_source(held.condition, explicit=True),
 		                expr_to_source(held.offset, explicit=True),
-		                int(bounds["hops"]), int(bounds["total"]))
+		                int(bounds["hops"]), int(bounds["total"]),
+		                held.condition, held.offset)
 	return None
 
 

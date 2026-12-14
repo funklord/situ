@@ -7,7 +7,7 @@ decompression loop (c-ares's CVE-2026-69184 was the quadratic kind).
 lets a pointer go only strictly backward, at most 127 of them and 255
 bytes of name behind them, and `validate` refuses a chain that breaks
 any of the three. The four backends are asked named cases and a mutation
-sweep; the walkers abstain, the image carrying no such walk yet.
+sweep, and both walkers the named cases (26.1480).
 """
 from __future__ import annotations
 
@@ -122,15 +122,23 @@ def test_four_backends_follow_within_the_bound(tmp_path: Path) -> None:
 	assert {"0", "2"} <= verdicts, verdicts
 
 
-def test_both_walkers_abstain_rather_than_answer(tmp_path: Path) -> None:
-	"""The image carries no pointer walk yet, so a walker says it cannot
-	say -- never a verdict from the rest of the checks (26.1475)."""
+@pytest.mark.parametrize("label", sorted(CASES))
+def test_both_walkers_follow_within_the_bound(tmp_path: Path,
+		label: str) -> None:
+	"""The image's `follow` rows, walked by both (26.1480): the verdicts
+	the four backends give."""
 	blob = image_for(SCHEMA)
-	for struct_name in ("name", "message"):
-		shape = shape_named(SCHEMA, struct_name)
-		raw = CASES["to itself"][0] if struct_name == "message" else b"\0"
-		assert python_verdict(blob, raw, shape) == "cannot-say"
-		assert c_verdict(tmp_path, blob, raw, shape) == "cannot-say"
+	raw, want = CASES[label]
+	shape = shape_named(SCHEMA, "message")
+	assert python_verdict(blob, raw, shape) == want
+	assert c_verdict(tmp_path, blob, raw, shape) == want
+
+
+def test_both_walkers_refuse_the_bare_pointer(tmp_path: Path) -> None:
+	blob = image_for(SCHEMA)
+	shape = shape_named(SCHEMA, "name")
+	assert python_verdict(blob, b"\xc0\x0c", shape) == "2"
+	assert c_verdict(tmp_path, blob, b"\xc0\x0c", shape) == "2"
 
 
 def test_the_follow_round_trips() -> None:

@@ -50,6 +50,8 @@ RUN_RULES                         = 36
 TLV_PARTS, TLV_EXTENDS            = 37, 38
 #: The DFAs `[matches]` holds a run to, as records in a blob (26.1473).
 GRAMMARS                          = 39
+#: A `follow`'s run, its two programs and its bounds (26.1475).
+FOLLOWS                           = 40
 SKIPS                             = 22
 WHITESPACE                        = 23
 TLV_RULES                         = 24
@@ -76,7 +78,7 @@ KNOWN_SECTIONS = frozenset({
 	ENUM_VALUES, VERSIONS, RELATIONS, RELATION_MUSTS, PINNED_RUNS, DEPTHS,
 	SKIPS, WHITESPACE, TLV_RULES, MESSAGES, TAGS, KERNEL_TABLES, ARGUMENTS,
 	HOLDS, ORDERINGS, LETS, REGISTRY, REGISTRY_WORDS, CHOICES, TLV_KNOWN,
-	RUN_RULES, TLV_PARTS, TLV_EXTENDS, GRAMMARS,
+	RUN_RULES, TLV_PARTS, TLV_EXTENDS, GRAMMARS, FOLLOWS,
 })
 SECTION_ANCILLARY = 1
 
@@ -449,6 +451,10 @@ class Image:
 	code: bytes				= b""
 	#: The grammar section's bytes; a `[matches]` row names an offset.
 	grammars: bytes				= b""
+	#: Owner struct -> (run, condition program, offset program, hops,
+	#: total), one per `follow` (26.1475).
+	follows: dict[int, tuple[int, int, int, int, int]] = field(
+		default_factory=dict)
 	#: Cross-message relations, in declaration order (26.95). Absent from
 	#: an image packed before the section existed, which is a section a
 	#: walker skips rather than a load that fails.
@@ -764,6 +770,12 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 	if GRAMMARS in found:
 		at, records, stride = found[GRAMMARS]
 		image.grammars = blob[at:at + records * stride]
+	if FOLLOWS in found:
+		at, records, stride = found[FOLLOWS]
+		for i in range(records):
+			owner, run, condition, offset, hops, total = _struct.unpack_from(
+				"<IIIIII", blob, at + i * stride)
+			image.follows[owner] = (run, condition, offset, hops, total)
 	if STRINGS in found:
 		at, records, stride = found[STRINGS]
 		image.strings = blob[at:at + records * stride]

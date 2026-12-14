@@ -242,6 +242,11 @@ SECTION_TLV_EXTENDS	= 38
 #: two bytes, and the table, `u16` little-endian, row-major. Critical: a
 #: walker without it cannot hold a run to its grammar.
 SECTION_GRAMMARS	= 39
+#: `follow` (26.1475): one row per followed run -- the owner struct, the
+#: run, the condition's and the offset's programs over the element, and
+#: the two bounds. Critical: a walker without it cannot walk the chain.
+SECTION_FOLLOWS		= 40
+FOLLOW_BYTES		= 24
 TLV_PART_BYTES		= 12
 TLV_EXTEND_BYTES	= 24
 CHOICE_BYTES		= 24
@@ -2318,6 +2323,41 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				"<IIIBBxx", strings.intern(let.name), shape_of[let_owner.name] or 0,
 				start, scalar.bits, 1 if scalar.signed else 0)
 
+	# Each `follow` (26.1475): its condition and offset compiled over the
+	# element, as a rule over a run compiles its body.
+	follows_blob = bytearray()
+	followed: set[str] = set()
+	for follow_owner, _ in order:
+		held_follow = traverse.follow_of(schema, resolved.structs,
+		                                 resolved.structs[follow_owner])
+		if held_follow is None:
+			continue
+		assert held_follow.condition_expr is not None \
+			and held_follow.offset_expr is not None
+		element_name = held_follow.element.name
+
+		def in_follow(path: str | None, element: str = element_name
+				) -> Found | None:
+			return resolve_path(path, element)
+		start = len(program.code)
+		try:
+			program.compile(held_follow.condition_expr,
+			                in_follow, consts, enum_members)
+			program.emit(Op.END)
+			offset_at = len(program.code)
+			program.compile(held_follow.offset_expr,
+			                in_follow, consts, enum_members)
+			program.emit(Op.END)
+		except PackError as why:
+			del program.code[start:]
+			coverage.unencodable[f"follow {follow_owner}"] = str(why)
+			continue
+		follows_blob += _struct.pack(
+			"<IIIIII", struct_index[follow_owner],
+			placement_index[held_follow.run.path], start, offset_at,
+			held_follow.hops, held_follow.total)
+		followed.add(follow_owner)
+
 	# The `when`s after the `let`s, so a predicate reading one has a row
 	# to name with `LET` (26.1102).
 	severities = {ast.Severity.REFUSE: 0, ast.Severity.WARN: 1,
@@ -2415,13 +2455,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	nests: dict[str, set[str]] = {}
 	for name, rstruct in order:
 		whole = True
-		# A `follow` walks the message behind a pointer (26.1475), and no
-		# image row carries that walk yet: the struct is not wholly checked,
-		# so a walker abstains on it rather than answering from the rest.
-		if traverse.follow_of(schema, resolved.structs, rstruct) is not None:
+		# A `follow` whose programs the image could not carry: the struct
+		# is not wholly checked, so a walker abstains on it rather than
+		# answering from the rest (26.1475).
+		if traverse.follow_of(schema, resolved.structs, rstruct) is not None \
+				and name not in followed:
 			whole = False
-			coverage.unencodable[f"follow {name}"] = \
-				"a pointer chain, which no image row carries yet"
 		# Which placements another member reads its encoding from, and what
 		# each of their arms names. Gathered before the loop because the
 		# source is placed BEFORE the member that reads it -- it has to be,
@@ -4135,6 +4174,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			(SECTION_MESSAGES, messages_blob, MESSAGE_BYTES),
 			(SECTION_LETS, lets_blob, LET_BYTES),
 			(SECTION_GRAMMARS, grammars_blob, 1),
+			(SECTION_FOLLOWS, follows_blob, FOLLOW_BYTES),
 			*_registry_sections(schema, strings, shape_of, let_row,
 			                    placement_index)):
 		if blob:

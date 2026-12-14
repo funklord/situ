@@ -92,6 +92,12 @@ typedef struct {
 	const uint8_t *grammars;
 	uint32_t       grammars_len;
 
+	/* A `follow`'s rows: owner, run, condition, offset, hops, total
+	 * (26.1475). */
+	const uint8_t *follows;
+	uint32_t       follow_count;
+	uint32_t       follow_stride;
+
 	const uint8_t *varints;
 	uint32_t       varint_count;
 	uint32_t       varint_stride;
