@@ -10285,6 +10285,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1470 A coverage check spans only the arm the instance holds
+
+`gen-checks`' `covers_what_it_claims` bounded a tag's span by every member
+the map says it covers -- every arm of a variant inside the covered region
+too. PNG's CRC covers the chunk body, and the check demanded IHDR's
+thirteen bytes over a zeroed buffer whose type selects the empty default
+arm: a failing check over a correct accessor. Not the byte run's doing --
+a `u32` chunk type failed the same way. `instance.covered_span` leaves a
+variant's arm members out now; the bound stays true for whichever arm the
+instance selects, and the variant's own minimum stays in. Shared by the
+four backends' checks.
+
 ### 26.1469 A `[remaining] max N` cap is N elements in every reader
 
 0059 settled that the cap counts elements, and the walkers compare a frame

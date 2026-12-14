@@ -562,12 +562,20 @@ def covered_span(resolved: ResolvedSchema, struct: ResolvedStruct,
 	absolute demanded a tag cover bytes 0..3 of a frame whose covered
 	region starts at 1."""
 	from situc.traverse import covered_run, measured_from_a_moving_base
+	# Nor a member of a variant's arm: it is in the message only where the
+	# discriminant selects it, and the instance the check builds selects
+	# whichever arm its zeros or baseline do. PNG's chunk with IHDR's body
+	# covered demanded the CRC span IHDR's 13 bytes over a zeroed type,
+	# whose arm is the empty default (26.1470).
+	arms = tuple(f"{entry.placement.path}." for entry in struct.entries
+	             if entry.placement.kind == "variant")
 	known = [entry.placement for entry in struct.entries
 	         if tag in entry.placement.covered_by
 	         and entry.placement.offset_bits is not None
 	         and not measured_from_a_moving_base(entry.placement)
 	         and entry.placement.size_bits
-	         and entry.placement.kind != "authenticated"]
+	         and entry.placement.kind != "authenticated"
+	         and not entry.placement.path.startswith(arms or ("\0",))]
 	if not known:
 		return None
 	# Nor one covering a struct that zeros leave without an end: the frame
