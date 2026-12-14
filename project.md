@@ -694,9 +694,11 @@ both walkers and the dissector. What a user cannot yet do is listed under
   region to be a scope of its own (C's waived run count is a constant 0,
   Python flattens a nested struct, a discriminant named inside does not
   resolve).
-- **An arena allocator, opt-in, needs the holder's yes** (26.1464 H): it
-  amends section 2's no-allocation invariant for a layer asked for by
-  name; the default stays allocation-free. Blocks H only.
+- **An allocator, opt-in: settled** (holder, 2026-12-14; 26.1464 H): "if
+  an allocator makes situ objectively better for certain situations, we
+  add it, but we keep it opt-in." The default layers stay allocation-free;
+  an arena is a layer asked for by name, built where a measurement shows
+  it better -- copies out of a message freed whole, and 0031's row E.
 - **Eight extensions planned (A-H)** (holder, 2026-12-13; 26.1464):
   rules across a run's elements, grammar checking of a field's text,
   bounded following of a backward pointer, decompression into a
@@ -10627,10 +10629,10 @@ objects a library builds from parsed data (libpng's text chunks, libzip's
 directory entries, Mbed TLS's names) -- by making every copy out of one
 message come from one arena the caller supplies and frees whole, so there
 is no individual free to get wrong. And 0031's row E, decompression with
-no stated bound, gets a home. **Waits on the holder:** it amends section 2's
-no-allocation invariant (C, C++, Rust allocate nothing), which the
-default keeps; the arena is a layer asked for by name, like `--layer
-edit`.
+no stated bound, gets a home. **Settled by the holder (2026-12-14):** add
+an allocator where it makes situ objectively better, opt-in; section 2's
+no-allocation invariant holds for every default layer, and the arena is a
+layer asked for by name, like `--layer edit`.
 
 ### 26.1463 How much of a format's CVE history a generated parser takes
 
