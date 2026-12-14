@@ -13366,10 +13366,23 @@ class Emitter:
 				)).replace("this->", "element.")
 				# What the body reads of this struct, each once before the
 				# walk, as the field's own getter answers it (26.1487).
-				outer = [f"\t\tconst auto {traverse.OUTER}{at} = "
-				         f"{self._over_fields(struct, read.name)};"
-				         for at, read in enumerate(rule.outer)
-				         if isinstance(read, ast.Access)]
+				outer = []
+				for at, read in enumerate(rule.outer):
+					assert isinstance(read, ast.Access)
+					found = traverse.positional(read, struct,
+					                            self.resolved.structs)
+					outer.extend(
+						self._positional_read(struct, found, at)
+						if found is not None else
+						[f"\t\tconst auto {traverse.OUTER}{at} = "
+						 f"{self._over_fields(struct, read.name)};"])
+				# An element read by position that is not there makes the
+				# body false for every element (26.1488).
+				if any(traverse.positional(read, struct,
+				                           self.resolved.structs)
+				       for read in rule.outer):
+					outer = ["\t\tbool present = true;", *outer]
+					body  = f"present && ({body})"
 				answer = {"any": "hits != 0u ? 1u : 0u",
 				          "all": "hits == n ? 1u : 0u",
 				          "count": "hits", "at": "hits"}[rule.kind]
@@ -13412,6 +13425,68 @@ class Emitter:
 					"\t}",
 				])
 		return lines
+
+	def _positional_read(self, struct: ResolvedStruct,
+			found: "traverse.Positional", at: int) -> list[str]:
+		"""One element's member by position, before the walk (26.1488): the
+		run walked to element N, the arm taken through its own checked
+		accessor, and `present` cleared where either is not there."""
+		run   = bare_name(local_name(struct, found.run))
+		inner = f"::{self.namespace}::{self._struct_class(found.element.name)}"
+		measured = (f"{found.element.layout.size_bytes}u"
+		            if found.element.layout.is_fixed_size
+		            else f"{inner}(sub).extent()")
+		start = (f"{found.run.offset_bits // 8}u"
+		         if found.run.offset_bits is not None else f"{run}_offset()")
+		name  = f"{traverse.OUTER}{at}"
+		getter = bare_name(found.member.name)
+		if found.arm is not None:
+			holder = (f"::{self.namespace}::"
+			          f"{self._struct_class(found.holder.name)}")
+			taken = [
+				f"\t\t\t\t{holder} arm;",
+				f"\t\t\t\tif (element.{bare_name(local_name(found.element, found.arm))}"
+				"(arm) == ::situ::rt::err::ok) {",
+				f"\t\t\t\t\t{name} = static_cast<std::int64_t>(arm.{getter}());",
+				"\t\t\t\t\tfound = true;",
+				"\t\t\t\t}",
+			]
+		else:
+			taken = [
+				f"\t\t\t\t{name} = static_cast<std::int64_t>(element.{getter}());",
+				"\t\t\t\tfound = true;",
+			]
+		return [
+			f"\t\tstd::int64_t {name} = 0;",
+			"\t\t{",
+			f"\t\t\tconst std::uint32_t count = {run}_count();",
+			f"\t\t\tstd::uint32_t place = {start};",
+			"\t\t\tstd::uint32_t index = 0u;",
+			"\t\t\tbool found = false;",
+			"\t\t\twhile (index < count && place < raw_.limit) {",
+			"\t\t\t\tsitu_view_t sub;",
+			"\t\t\t\tif (situ_view_sub(::situ::rt::view::raw(), place,"
+			" situ_remaining_u32(raw_.limit, place), &sub) != SITU_OK) {",
+			"\t\t\t\t\tbreak;",
+			"\t\t\t\t}",
+			f"\t\t\t\tconst std::uint32_t size = {measured};",
+			"\t\t\t\tif (size == 0u || size > situ_remaining_u32(raw_.limit,"
+			" place)",
+			"\t\t\t\t    || situ_view_sub(::situ::rt::view::raw(), place,"
+			" size, &sub) != SITU_OK) {",
+			"\t\t\t\t\tbreak;",
+			"\t\t\t\t}",
+			f"\t\t\t\tif (index == {found.index}u) {{",
+			f"\t\t\t\t\tconst {inner} element(sub);",
+			*("\t" + line for line in taken),
+			"\t\t\t\t\tbreak;",
+			"\t\t\t\t}",
+			"\t\t\t\tplace += size;",
+			"\t\t\t\tindex += 1u;",
+			"\t\t\t}",
+			"\t\t\tpresent = present && found;",
+			"\t\t}",
+		]
 
 	def _same_reads(self, struct: ResolvedStruct,
 			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength]"

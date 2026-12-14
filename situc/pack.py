@@ -249,12 +249,16 @@ SECTION_GRAMMARS	= 39
 SECTION_FOLLOWS		= 40
 FOLLOW_BYTES		= 24
 #: What a rule's body reads of the struct its run is in (26.1487): one row
-#: per read, `u32 rule row, u32 slot, u32 program` -- the program over the
-#: enclosing struct, its value what `arg_field 1, slot` loads in the body.
-#: Ancillary: a walker without it meets `arg_field` outside a relation in
-#: the body and declines the rule, as for any instruction it lacks.
+#: per read, `u32 rule row, u32 slot, u32 program, u32 run, u32 index,
+#: u32 variant, u32 arm` -- the program over the enclosing struct, its
+#: value what `arg_field 1, slot` loads in the body. One element's member
+#: by position (26.1488) names the run and the index, the program reading
+#: over that element, and the arm it reads through with its variant, or
+#: NONE; absent, the body is false for every element. Ancillary: a walker
+#: without it meets `arg_field` outside a relation in the body and
+#: declines the rule, as for any instruction it lacks.
 SECTION_RULE_OUTERS	= 41
-RULE_OUTER_BYTES	= 12
+RULE_OUTER_BYTES	= 28
 TLV_PART_BYTES		= 12
 TLV_EXTEND_BYTES	= 24
 CHOICE_BYTES		= 24
@@ -2419,6 +2423,25 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			# Each outer read, a program over the enclosing struct (26.1487).
 			for slot, read in enumerate(run_rule.outer):
 				read_start = len(program.code)
+				positioned = traverse.positional(
+					read, resolved.structs[owner], resolved.structs)
+				outer_row: tuple[int, int, int, int] = (NONE, NONE, NONE,
+				                                        NONE)
+				if positioned is not None:
+					# Over the struct holding the member: the arm's own,
+					# where it is read through one, which a walker views at
+					# the arm (26.1488).
+					read = ast.NameRef(
+						read.span,
+						f"{positioned.holder.name}.{positioned.member.name}")
+					arm_path = positioned.arm.path \
+						if positioned.arm is not None else None
+					outer_row = (
+						placement_index[positioned.run.path], positioned.index,
+						placement_index[arm_path.rsplit(".", 1)[0]]
+						if arm_path is not None else NONE,
+						placement_index[arm_path]
+						if arm_path is not None else NONE)
 				try:
 					program.compile(read, resolve_path, consts,
 					                enum_members)
@@ -2428,8 +2451,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					rules_ok = False
 					break
 				program.emit(Op.END)
-				rule_outers_blob += _struct.pack("<III", row, slot,
-				                                 read_start)
+				rule_outers_blob += _struct.pack("<IIIIIII", row, slot,
+				                                 read_start, *outer_row)
 			if not rules_ok:
 				break
 			program.rules[lifted_name] = row

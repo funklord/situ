@@ -6633,10 +6633,21 @@ class Emitter:
 				# What the body reads of this struct, each once before the
 				# walk (26.1487). Held as `i128`, which no field is, so the
 				# body's own cast is never one of a type to itself.
-				outer = [f"\t\tlet {traverse.OUTER}{at} = "
-				         f"{self._over_fields(struct, read.name, 'self', cast='i128')[1:-1]};"
-				         for at, read in enumerate(rule.outer)
-				         if isinstance(read, ast.Access)]
+				outer = []
+				for at, read in enumerate(rule.outer):
+					assert isinstance(read, ast.Access)
+					found = traverse.positional(read, struct,
+					                            self.resolved.structs)
+					outer.extend(
+						self._positional_read(struct, found, at)
+						if found is not None else
+						[f"\t\tlet {traverse.OUTER}{at} = "
+						 f"{self._over_fields(struct, read.name, 'self', cast='i128')[1:-1]};"])
+				positioned = any(traverse.positional(read, struct,
+				                                     self.resolved.structs)
+				                 for read in rule.outer)
+				if positioned:
+					outer = ["\t\tlet mut present = true;", *outer]
 				# `if` takes a `bool`: a body that is a number -- `count(s.gs)`
 				# is `1`, a flag mask is a value -- is held against zero.
 				truth = isinstance(rule.body, ast.Binary) and rule.body.op in (
@@ -6650,6 +6661,10 @@ class Emitter:
 				# `at` asks element `index` alone (26.1484).
 				if rule.kind == "at":
 					body = f"n == {rule.index} && {body}"
+				# An element read by position that is not there makes the
+				# body false for every element (26.1488).
+				if positioned:
+					body = f"present && ({body})"
 				lines.extend([
 					"",
 					f"\t/// `{rule.kind}` over `{rule.run.path}`, for"
@@ -6676,6 +6691,57 @@ class Emitter:
 					"\t}",
 				])
 		return lines
+
+	def _positional_read(self, struct: ResolvedStruct,
+			found: "traverse.Positional", at: int) -> list[str]:
+		"""One element's member by position, before the walk (26.1488): the
+		run walked to element N, the arm through its own checked accessor,
+		and `present` cleared where either is not there. Held as `i128`,
+		as an outer read is."""
+		run    = _ident(c_name(local_name(struct, found.run)))
+		inner  = _pascal(found.element.name)
+		fixed  = (found.element.layout.size_bytes
+		          if found.element.layout.is_fixed_size else None)
+		size   = (f"{fixed}usize" if fixed is not None
+		          else f"{inner} {{ bytes: &self.bytes[place..] }}.extent()")
+		start  = (f"{found.run.offset_bits // 8}usize"
+		          if found.run.offset_bits is not None
+		          else f"self.{run}_offset()")
+		name   = f"{traverse.OUTER}{at}"
+		getter = _ident(c_name(found.member.name))
+		taken  = ([f"\t\t\t\t\tif let Ok(arm) = element."
+		           f"{_ident(c_name(local_name(found.element, found.arm)))}() {{",
+		           f"\t\t\t\t\t\t{name} = arm.{getter}() as i128;",
+		           "\t\t\t\t\t\tfound = true;",
+		           "\t\t\t\t\t}"]
+		          if found.arm is not None else
+		          [f"\t\t\t\t\t{name} = element.{getter}() as i128;",
+		           "\t\t\t\t\tfound = true;"])
+		return [
+			f"\t\tlet mut {name}: i128 = 0;",
+			"\t\t{",
+			f"\t\t\tlet count = self.{run}_count();",
+			f"\t\t\tlet mut place = {start};",
+			"\t\t\tlet mut index = 0usize;",
+			"\t\t\tlet mut found = false;",
+			"\t\t\twhile index < count && place < self.bytes.len() {",
+			f"\t\t\t\tlet size = {size};",
+			"\t\t\t\tif size == 0 || size > situ_rt::remaining("
+			"self.bytes.len(), place) {",
+			"\t\t\t\t\tbreak;",
+			"\t\t\t\t}",
+			f"\t\t\t\tif index == {found.index} {{",
+			f"\t\t\t\t\tlet element = {inner} {{ bytes: "
+			"&self.bytes[place..place + size] };",
+			*taken,
+			"\t\t\t\t\tbreak;",
+			"\t\t\t\t}",
+			"\t\t\t\tplace += size;",
+			"\t\t\t\tindex += 1;",
+			"\t\t\t}",
+			"\t\t\tpresent = present && found;",
+			"\t\t}",
+		]
 
 	def _same_reads(self, struct: ResolvedStruct,
 			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength]"

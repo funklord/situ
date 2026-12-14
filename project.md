@@ -10307,6 +10307,64 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1488 A rule's body reads one element's member by position
+
+Plan A's PLTE rule, CVE-2015-8126's shape: a palette has at most
+2^bit_depth entries, and the bit depth is IHDR's, in the FIRST chunk's
+IHDR arm -- read inside a rule over every chunk. 26.1484 makes IHDR the
+first chunk, so `first(h in chunks: h.kind == ihdr)` is `chunks[0]` on
+any file that validates, and plan A step 3's `first` is not needed for
+it. A body may now read `s.run[N].member` or `s.run[N].variant.arm.member`
+through a struct arm: lifted as an outer read (26.1487) that each reader
+takes once before the rule's own walk -- the run walked to element N, the
+arm through its own checked accessor (C's `_view`, C++'s `body_ihdr(out)`,
+Rust's `Result`, Python's raising property), and in both walkers through
+the chosen arm, held whole inside the element and no shorter than its
+struct, as those accessors hold it. Image section 41's row grows to name
+the run, the index, the variant and the arm (28 bytes), the program
+reading over the arm's own struct; the C walker finds element N with a
+tally of kind 5.
+
+Where the run is shorter, the arm is another or it does not hold one of
+its struct, the value is ABSENT and the body is false for every element:
+never a read past anything, and a rule over a file with no head says so
+rather than reading zero. The member is a number, not an enum's member,
+which C++ and Rust hand back typed; that waits for a use.
+
+`example/png` states the rule with the bit depth's five values written
+out: `3 << bit_depth` is the natural spelling, and two faults stood in its
+way -- a rule body escaped the arithmetic refusals (fixed with this, in
+`resolve`, recorded in its commit), and C and C++ render a `when`'s shift
+in `int` against an unsigned field, which `-Wextra -Werror` refuses and
+which overflows past 31; that one is open (26.1490).
+
+The dissector declines such a rule: a positional read is not one of the
+outer reads it renders, so the rule is left untallied and the `when`
+unshown, as for any body it cannot read.
+
+Held by `test_a_rule_body_reads_an_element_by_position.py`: six readers
+over a small schema's present and absent cases, and over PNGs whose
+palette is one entry within and one past the bound at each bit depth.
+Without C's presence flag, or with the Python walker taking every value as
+present, it fails.
+
+### 26.1490 A shift in a `when` is rendered in `int` by C and C++
+
+Status:  open
+Decides: when-shift-width
+
+`when s.n > 3 << s.d` over `u32 n; u8 d [max = 16]` renders in C as
+`situ_s_n_get(view) > (3 << situ_s_d_get(view))`: the shift is in `int`,
+compared with a `uint32_t`, which gcc refuses under `-Wextra -Werror`
+(`-Wsign-compare`), and `1 << 31` overflows `int` -- undefined -- though
+`expr.py`'s range check admits any amount below 64 on the ground that
+"the generated C widens every operand ... to 64 bits", which holds for
+layout expressions and not for a `when`. Rust casts every read to `usize`
+and Python has no width, so the four agree only below 31. No committed
+schema shifts in a `when`, which is why no gate has seen it. The fix is
+to widen a `when`'s arithmetic as a layout expression's is; how far that
+moves every committed schema's generated C is what needs measuring first.
+
 ### 26.1489 A covered variant's declared size is held to the frame
 
 Found by `test_the_walker_agrees_with_the_compiled_backends` over PNG:

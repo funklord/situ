@@ -11247,10 +11247,23 @@ class Emitter:
 				                          extra = traverse.outer_names(rule))
 				# What the body reads of this struct, each once before the
 				# walk (26.1487).
-				outer = [f"\t\t{traverse.OUTER}{at} = "
-				         f"{self._over_fields(struct, read.name, 'self')}"
-				         for at, read in enumerate(rule.outer)
-				         if isinstance(read, ast.Access)]
+				outer: list[str] = []
+				for at, outer_read in enumerate(rule.outer):
+					assert isinstance(outer_read, ast.Access)
+					positioned = traverse.positional(outer_read, struct,
+					                                 self.resolved.structs)
+					outer.extend(
+						self._positional_read(struct, positioned, at)
+						if positioned is not None else
+						[f"\t\t{traverse.OUTER}{at} = "
+						 f"{self._over_fields(struct, outer_read.name, 'self')}"])
+				# An element read by position that is not there makes the
+				# body false for every element (26.1488).
+				if any(traverse.positional(one, struct,
+				                           self.resolved.structs)
+				       for one in rule.outer):
+					outer = ["\t\tpresent = True", *outer]
+					body  = f"present and ({body})"
 				answer = {"any": "1 if hits else 0",
 				          "all": "1 if hits == n else 0",
 				          "count": "hits", "at": "hits"}[rule.kind]
@@ -11281,6 +11294,47 @@ class Emitter:
 					f"\t\treturn {answer}",
 				])
 		return lines
+
+	def _positional_read(self, struct: ResolvedStruct,
+			found: "traverse.Positional", at: int) -> list[str]:
+		"""One element's member by position, before the walk (26.1488): the
+		run walked to element N, the arm through its own accessor, which
+		raises where it is not the one selected or does not fit, and
+		`present` cleared where either is not there."""
+		run   = py_name(local_name(struct, found.run))
+		inner = self._made(struct, found.run, py_name(found.element.name))
+		size  = (f"{found.element.layout.size_bytes}"
+		         if found.element.layout.is_fixed_size else "_item._extent")
+		start = (f"{found.run.offset_bits // 8}"
+		         if found.run.offset_bits is not None
+		         else f"self.{run}_offset")
+		name  = f"{traverse.OUTER}{at}"
+		field = py_name(found.member.name)
+		read  = (f"_item.{py_name(local_name(found.element, found.arm))}"
+		         f".{field}" if found.arm is not None else f"_item.{field}")
+		return [
+			f"\t\t{name} = 0",
+			"\t\tfound = False",
+			f"\t\tplace = {start}",
+			"\t\tindex = 0",
+			f"\t\twhile index < self.{run}_count and place < self._len:",
+			f"\t\t\t_item = {inner}(self._msg, self._at + place,"
+			" self._len - place)",
+			f"\t\t\tsize = {size}",
+			"\t\t\tif size == 0 or size > self._len - place:",
+			"\t\t\t\tbreak",
+			f"\t\t\tif index == {found.index}:",
+			f"\t\t\t\t_item = {inner}(self._msg, self._at + place, size)",
+			"\t\t\t\ttry:",
+			f"\t\t\t\t\t{name} = int({read})",
+			"\t\t\t\t\tfound = True",
+			"\t\t\t\texcept (VersionError, BoundsError):",
+			"\t\t\t\t\tpass",
+			"\t\t\t\tbreak",
+			"\t\t\tplace += size",
+			"\t\t\tindex += 1",
+			"\t\tpresent = present and found",
+		]
 
 	def _same_reads(self, struct: ResolvedStruct,
 			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength]"

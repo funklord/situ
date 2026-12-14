@@ -1152,6 +1152,19 @@ when log.recs[0].kind != 1
 `log.recs[0]` asks element 0 alone, and a log with no records says nothing
 about it.
 
+A body may read one element's member too, through a struct arm its variant
+chooses -- PNG bounds every palette by the first chunk's bit depth:
+
+```situ
+when !all(p in png_file.chunks: p.kind != chunk_type.plte
+          || png_file.chunks[0].body.ihdr.bit_depth >= 8
+          || p.length <= 6)
+	refuse palette_too_long "PLTE has more entries than the bit depth allows";
+```
+
+Where that element or its arm is not there, the body is false for every
+element: nothing is read past it.
+
 `count(key)` of a run of bytes is its bytes with no terminator among them,
 where `size(key)` counts a terminator that is there: a key of exactly 64
 digits, ended by a space or by the value's end, is `count(key) == 64`, and

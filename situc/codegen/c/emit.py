@@ -15750,6 +15750,13 @@ class Emitter:
 				                            "element",
 				                            extra = traverse.outer_names(rule))
 				outer   = self._outer_reads(struct, rule)
+				# An element read by position that is not there makes the
+				# body false for every element (26.1488).
+				if any(traverse.positional(read, struct,
+				                           self.resolved.structs)
+				       for read in rule.outer):
+					outer = ["\tint present = 1;", *outer]
+					body  = f"present && ({body})"
 				if rule.kind == "unique":
 					lines.extend(self._unique_helper(struct, when, rule,
 					                                 linkage))
@@ -15811,6 +15818,10 @@ class Emitter:
 		lines: list[str] = []
 		for at, read in enumerate(rule.outer):
 			assert isinstance(read, ast.Access)
+			found = traverse.positional(read, struct, self.resolved.structs)
+			if found is not None:
+				lines.extend(self._positional_read(struct, found, at))
+				continue
 			held = next(one for one in struct.layout.placements
 			            if one.path == f"{struct.name}.{read.name}")
 			assert held.scalar is not None
@@ -15818,6 +15829,66 @@ class Emitter:
 				f"\tconst {self._ctype(held.scalar)} {traverse.OUTER}{at} = "
 				f"{self._over_fields(struct, read.name, 'view')};")
 		return lines
+
+	def _positional_read(self, struct: ResolvedStruct,
+			found: "traverse.Positional", at: int) -> list[str]:
+		"""One element's member by position, before the walk (26.1488): the
+		run walked to element N as the rule's own walk measures it, the arm
+		taken through its own checked view, and `situ_present` cleared where
+		either is not there -- which makes the body false for every element."""
+		assert found.member.scalar is not None
+		extent = self._element_extent_call(found.element)
+		assert extent is not None, "rule_run_fault: the element measures itself"
+		local  = c_name(self._local(struct, found.run))
+		name   = f"{traverse.OUTER}{at}"
+		item   = f"{name}_element"
+		read   = (self._over_fields(found.holder, found.member.name,
+		                            f"{name}_arm")
+		          if found.arm is not None else
+		          self._over_fields(found.element, found.member.name, item))
+		taken  = ([f"\t\t\tif ({ident(self.prefix, found.element.name, c_name(self._local(found.element, found.arm)), 'view')}"
+		           f"({item}, &{name}_arm) == SITU_OK) {{",
+		           f"\t\t\t\t{name} = {read};",
+		           "\t\t\t\tfound = 1;",
+		           "\t\t\t}"]
+		          if found.arm is not None else
+		          [f"\t\t\t{name} = {read};", "\t\t\tfound = 1;"])
+		return [
+			f"\t{self._ctype(found.member.scalar)} {name} = 0;",
+			"\t{",
+			f"\t\tconst uint32_t count = (uint32_t)"
+			f"{ident(self.prefix, struct.name, local, 'count')}(view);",
+			f"\t\tuint32_t place = {self._base_expression(struct, found.run)};",
+			"\t\tuint32_t index = 0u;",
+			"\t\tint      found = 0;",
+			"",
+			"\t\twhile (index < count && place < view.limit) {",
+			f"\t\t\tsitu_view_t {item};",
+			*([f"\t\t\tsitu_view_t {name}_arm;"] if found.arm is not None
+			  else []),
+			"\t\t\tuint32_t    size;",
+			"",
+			f"\t\t\tif (situ_view_sub(view, place, situ_remaining_u32("
+			f"view.limit, place), &{item}) != SITU_OK) {{",
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+			f"\t\t\tsize = {extent.replace('(element', f'({item}')};",
+			"\t\t\tif (size == 0u || size > situ_remaining_u32(view.limit,"
+			" place)",
+			f"\t\t\t    || situ_view_sub(view, place, size, &{item})"
+			" != SITU_OK) {",
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+			f"\t\t\tif (index == {found.index}u) {{",
+			*("\t" + line for line in taken),
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+			"\t\t\tplace = place + size;",
+			"\t\t\tindex = index + 1u;",
+			"\t\t}",
+			"\t\tpresent = present && found;",
+			"\t}",
+		]
 
 	def _unique_helper(self, struct: ResolvedStruct, when: ast.When,
 			rule: "traverse.RunRule", linkage: str) -> list[str]:

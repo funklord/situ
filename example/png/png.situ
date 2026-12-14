@@ -236,15 +236,28 @@ struct png_file {
 
 // The rules across chunks that a chunk's type can state (26.1471): one
 // IHDR, first (26.1484), and an IEND with nothing in it (5.6, 4.1.4).
-// "PLTE before IDAT" needs an element's position as a value, and "PLTE
-// has at most 2^bit_depth entries" a rule reading into two arms: 26.1468
-// records how each is refused today.
+// "PLTE before IDAT" needs an element's position as a value: 26.1468
+// records how it is refused today.
 when png_file.chunks[0].kind != chunk_type.ihdr
 	refuse header_not_first "IHDR is the first chunk";
 when !any(c in png_file.chunks: c.kind == chunk_type.ihdr)
 	refuse no_header "a PNG has an IHDR chunk";
 when count(c in png_file.chunks: c.kind == chunk_type.ihdr) > 1
 	refuse two_headers "a PNG has one IHDR chunk";
+
+// A palette has at most 2^bit_depth entries (11.2.3), PLTE's length being
+// three bytes an entry -- CVE-2015-8126, libpng copying a palette longer
+// than its bit depth allows. The bit depth is IHDR's, the first chunk's,
+// read inside a rule over every chunk (26.1488). At 8 and 16 the cap of
+// 256 entries already holds; truecolour images, whose depth is 8 or 16,
+// are bounded by it alone, as the specification says.
+when png_file.chunks[0].kind == chunk_type.ihdr
+	&& !all(p in png_file.chunks: p.kind != chunk_type.plte
+	        || png_file.chunks[0].body.ihdr.bit_depth >= 8
+	        || png_file.chunks[0].body.ihdr.bit_depth == 4 && p.length <= 48
+	        || png_file.chunks[0].body.ihdr.bit_depth == 2 && p.length <= 12
+	        || png_file.chunks[0].body.ihdr.bit_depth == 1 && p.length <= 6)
+	refuse palette_too_long "PLTE has more entries than the bit depth allows";
 when chunk.kind == chunk_type.iend && chunk.length != 0
 	refuse long_end "IEND holds no data";
 

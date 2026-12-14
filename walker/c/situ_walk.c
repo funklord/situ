@@ -33,7 +33,7 @@
 #define TAG_FOLLOWS     40u
 #define FOLLOW_READS    24u
 #define TAG_RULE_OUTERS 41u
-#define RULE_OUTER_READS 12u
+#define RULE_OUTER_READS 28u
 #define TLV_PART_READS   12u
 #define TLV_EXTEND_READS 24u
 /* The most decoded parts a region may have for this walk to hold them. */
@@ -1815,6 +1815,15 @@ typedef struct {
 	/* What the body reads of the enclosing struct, by slot (26.1487). */
 	int64_t  outer[RULE_OUTER_MOST];
 	uint32_t outers;
+	/* An element's member read by position that is not there (26.1488):
+	 * the body is false for every element. */
+	int      absent;
+	/* Kind 5, one element's member by position: the arm it is read
+	 * through and that arm's variant, or NONE, and what was found. */
+	uint32_t arm;
+	uint32_t variant;
+	int64_t  value;
+	int      found;
 } rule_tally;
 
 static situ_walk_err run_elements_walk(const situ_walk_image *image,
@@ -2170,6 +2179,7 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		tally.repeated = 0;
 		tally.kept     = 0u;
 		tally.outers   = 0u;
+		tally.absent   = 0;
 		/* Each read of the enclosing struct, once, over its view, in slot
 		 * order (26.1487). */
 		for (uint32_t o = 0u; o < ctx->image->rule_outer_count; o++) {
@@ -2186,9 +2196,40 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 				return SITU_WALK_UNSUPPORTED;
 			}
 			int64_t             read_value = 0;
-			const situ_walk_err read_err   = situ_walk_eval(
-			                ctx->image, u32_at(read + 8u), ctx_load, ctx,
-			                (int64_t)ctx->len, &read_value);
+			situ_walk_err       read_err   = SITU_WALK_OK;
+
+			if (u32_at(read + 12u) == SITU_WALK_NONE) {
+				read_err = situ_walk_eval(ctx->image, u32_at(read + 8u),
+				                          ctx_load, ctx, (int64_t)ctx->len,
+				                          &read_value);
+			} else {
+				/* One element's member by position (26.1488): the run
+				 * walked to it as the rule's own walk is. */
+				rule_tally    item;
+				situ_walk_err item_verdict = SITU_WALK_OK;
+
+				item.kind     = 5u;
+				item.body     = u32_at(read + 8u);
+				item.key      = u32_at(read + 16u);
+				item.variant  = u32_at(read + 20u);
+				item.arm      = u32_at(read + 24u);
+				item.n        = 0u;
+				item.hits     = 0u;
+				item.found    = 0;
+				item.value    = 0;
+				item.outers   = 0u;
+				item.absent   = 0;
+				read_err = run_elements_walk(ctx->image, ctx->message,
+				                             ctx->len, ctx->shape,
+				                             u32_at(read + 12u), ctx->depth,
+				                             SITU_WALK_NONE,
+				                             u32_at(read + 12u),
+				                             &item_verdict, NULL, &item);
+				read_value = item.value;
+				if (!item.found) {
+					tally.absent = 1;
+				}
+			}
 			if (read_err != SITU_WALK_OK) {
 				return read_err;
 			}
@@ -7978,6 +8019,70 @@ static situ_walk_err rule_load(void *raw, situ_walk_ask what, uint32_t index,
 	return ctx_load(&held->ctx, what, index, base, out);
 }
 
+/* Kind 5 (26.1488): element `key`'s member, read by `body` over the
+ * element or, through `arm`, over the arm -- where the variant chooses that
+ * arm, it is whole bytes inside the element and no shorter than its
+ * struct, as each backend's arm accessor asks. `found` stays 0 otherwise. */
+static situ_walk_err rule_position(const situ_walk_image *elements,
+                                   const uint8_t *message, uint32_t at,
+                                   uint32_t extent, uint32_t element,
+                                   uint32_t depth, rule_tally *tally)
+{
+	const uint8_t *base  = message + at;
+	uint32_t       shape = element;
+	uint32_t       len   = extent;
+
+	if (tally->n != tally->key + 1u) {
+		return SITU_WALK_OK;
+	}
+	if (tally->arm != SITU_WALK_NONE) {
+		uint32_t            chosen = SITU_WALK_NONE;
+		uint32_t            off    = 0u;
+		uint32_t            wide   = 0u;
+		situ_walk_placement held;
+
+		if (variant_arm(elements, base, extent, element, tally->variant,
+		                depth + 1u, &chosen) != SITU_WALK_OK
+		    || chosen != tally->arm
+		    || situ_walk_offset_bits(elements, base, extent, element,
+		                             tally->arm, &off) != SITU_WALK_OK
+		    || situ_walk_size_bits(elements, base, extent, element,
+		                           tally->arm, &wide) != SITU_WALK_OK
+		    || off % 8u != 0u || wide % 8u != 0u
+		    || (uint64_t)off + wide > (uint64_t)extent * 8u
+		    || situ_walk_placement_at(elements, tally->arm, &held)
+		       != SITU_WALK_OK
+		    || held.type_struct >= elements->struct_count) {
+			return SITU_WALK_OK;
+		}
+		if (elements->struct_stride >= 20u) {
+			const uint32_t floor = u32_at(elements->structs
+			                              + held.type_struct
+			                                * elements->struct_stride
+			                              + 16u);
+
+			if (floor != SITU_WALK_NONE && wide < floor) {
+				return SITU_WALK_OK;
+			}
+		}
+		base  = base + off / 8u;
+		len   = wide / 8u;
+		shape = held.type_struct;
+	}
+	{
+		walk_ctx            ctx = {elements, base, len, shape, depth + 2u};
+		const situ_walk_err err = situ_walk_eval(elements, tally->body,
+		                                         ctx_load, &ctx,
+		                                         (int64_t)len,
+		                                         &tally->value);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+	}
+	tally->found = 1;
+	return SITU_WALK_OK;
+}
+
 static situ_walk_err rule_element(const situ_walk_image *elements,
                                   const situ_walk_image *image,
                                   const uint8_t *message, uint32_t len,
@@ -7990,6 +8095,13 @@ static situ_walk_err rule_element(const situ_walk_image *elements,
 	/* `at` (26.1484) asks the element whose position its key word holds,
 	 * and no other; `n` is one past the element in hand. */
 	if (tally->kind == 4u && tally->n != tally->key + 1u) {
+		return SITU_WALK_OK;
+	}
+	if (tally->kind == 5u) {
+		return rule_position(elements, message, at, extent, element, depth,
+		                     tally);
+	}
+	if (tally->absent) {
 		return SITU_WALK_OK;
 	}
 	if (tally->kind == 3u) {

@@ -2864,6 +2864,56 @@ def unique_key_fault(structs: dict[str, ResolvedStruct], run: Placement,
 OUTER = "situ_outer"
 
 
+@dataclass(frozen=True)
+class Positional:
+	"""An outer read of one element's member by position (26.1488):
+	`s.run[N].member`, or through a struct arm, `s.run[N].v.arm.member`.
+	Absent where the run is shorter or the arm is not the one selected."""
+
+	run: Placement
+	index: int
+	element: ResolvedStruct
+	#: The arm's placement in the element, None for the element's own.
+	arm: Placement | None
+	#: The struct the member is in: the arm's, or the element.
+	holder: ResolvedStruct
+	member: Placement
+
+
+def positional(read: ast.Expr, struct: ResolvedStruct,
+		structs: dict[str, ResolvedStruct]) -> Positional | None:
+	"""`read` as a positional outer read of `struct`, or None for a plain
+	scalar of it."""
+	steps: list[str] = []
+	node: ast.Expr = read
+	while isinstance(node, ast.Access):
+		steps.insert(0, node.name)
+		node = node.base
+	if not isinstance(node, ast.Index) or not isinstance(node.index,
+	                                                     ast.IntLiteral) \
+			or not isinstance(node.base, ast.Access):
+		return None
+	run = next((one for one in struct.layout.placements
+	            if one.path == f"{struct.name}.{node.base.name}"), None)
+	element = structs.get(run.type_name or "") if run is not None else None
+	if run is None or element is None:
+		return None
+	arm = None
+	holder = element
+	if len(steps) == 3:
+		arm = next((one for one in element.layout.placements
+		            if one.name == steps[1] and one.type_name in structs
+		            and one.path.rsplit(".", 2)[-2:] == steps[:2]), None)
+		if arm is None:
+			return None
+		holder = structs[arm.type_name or ""]
+	member = next((one for one in holder.layout.placements
+	               if one.path == f"{holder.name}.{steps[-1]}"), None)
+	if member is None or len(steps) not in (1, 3):
+		return None
+	return Positional(run, node.index.value, element, arm, holder, member)
+
+
 def outer_names(rule: "RunRule") -> dict[str, str]:
 	"""Each outer read's name as itself, for a renderer's map of the names
 	a body may hold beside its element's members (26.1487)."""
@@ -2875,8 +2925,11 @@ def _outer_reads(body: ast.Expr, owner: str,
 	"""`body` with each `owner.member` it reads named `situ_outer<k>`, and
 	the reads themselves appended to `outer`, one per distinct path."""
 	from situc.invariant import paths_in
-	if isinstance(body, ast.Access) and isinstance(body.base, ast.NameRef) \
-			and body.base.name == owner:
+	root: ast.Expr = body
+	while isinstance(root, (ast.Access, ast.Index)):
+		root = root.base
+	if isinstance(body, ast.Access) and isinstance(root, ast.NameRef) \
+			and root.name == owner:
 		spelled = [paths_in(one) for one in outer]
 		at = next((k for k, one in enumerate(spelled)
 		           if one == paths_in(body)), None)

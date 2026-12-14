@@ -2744,6 +2744,45 @@ def _outer_scalar(owner: ast.StructDecl, name: str,
 		and member.type_ref.name not in structs
 
 
+def _outer_positional(owner: ast.StructDecl, rest: str,
+		structs: dict[str, ast.StructDecl], enums: set[str]) -> bool:
+	"""Whether `rest` is `run[N].member` of `owner` a rule's body may read
+	(26.1488): a run of structs, a literal position, and a scalar of the
+	element or of a struct arm one variant of the element selects -- a
+	number, not an enum's member, which C++ and Rust hand back typed."""
+	spelled = re.fullmatch(r"(\w+)\[(\d+)\]\.([\w.]+)", rest)
+	if spelled is None:
+		return False
+	run = next((one for one in owner.members if isinstance(one, ast.Field)
+	            and one.name == spelled.group(1)), None)
+	element = structs.get(run.type_ref.name) if run is not None \
+		and (run.array is not None or run.repeat is not None) else None
+	if element is None:
+		return False
+	steps = spelled.group(3).split(".")
+	def number(holder: ast.StructDecl, name: str) -> bool:
+		member = next((one for one in holder.members
+		               if isinstance(one, ast.Field) and one.name == name),
+		              None)
+		return _outer_scalar(holder, name, structs) and member is not None \
+			and member.type_ref.name not in enums
+
+	if len(steps) == 1:
+		return number(element, steps[0])
+	if len(steps) != 3:
+		return False
+	# Through a region too: PNG's variant is inside its `authenticated`.
+	variant = _find_member(element, steps[0])
+	if not isinstance(variant, ast.Variant):
+		return False
+	arm = next((case.member for case in variant.arms
+	            if isinstance(case.member, ast.Field)
+	            and case.member.name == steps[1]), None)
+	held = structs.get(arm.type_ref.name) \
+		if isinstance(arm, ast.Field) and arm.array is None else None
+	return held is not None and number(held, steps[2])
+
+
 def check_quantifiers(schema: ast.Schema) -> None:
 	"""A rule over a run's elements reads the element and nothing else.
 
@@ -2766,7 +2805,9 @@ def check_quantifiers(schema: ast.Schema) -> None:
 				# A scalar of the struct the run is in, `s.limit`: read
 				# once, before the walk, over the enclosing view (26.1487).
 				if dot and owner is not None and head == owner.name \
-						and _outer_scalar(owner, rest, structs):
+						and (_outer_scalar(owner, rest, structs)
+						     or _outer_positional(owner, rest, structs,
+						                          named)):
 					continue
 				if dot and head != rule.var and head not in named:
 					raise error(
@@ -2823,7 +2864,9 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 	# One element of a run of structs by its position, `run[N].member`
 	# (26.1484): the member of that element, which the readers ask as a
 	# rule of kind `at` over the run.
-	positioned = re.fullmatch(r"(\w+)\[(\d+)\]\.(\w+)", field)
+	# Or a member of a struct arm one of its variants selects, where a rule
+	# body reads it (26.1488): `run[N].variant.arm.member`.
+	positioned = re.fullmatch(r"(\w+)\[(\d+)\]\.([\w.]+)", field)
 	if positioned is not None:
 		run = _find_member(struct, positioned.group(1))
 		element = structs.get(run.type_ref.name) \
@@ -2835,7 +2878,24 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 				held.span, label = "nothing to take an element of",
 				notes = ["`s.run[N].member` reads element N of a run of "
 				         "structs (26.1484)"])
-		return element, positioned.group(3)
+		steps = positioned.group(3).split(".")
+		if len(steps) == 1:
+			return element, steps[0]
+		variant = _find_member(element, steps[0])
+		arm = next((case.member for case in variant.arms
+		            if isinstance(case.member, ast.Field)
+		            and case.member.name == steps[1]), None) \
+			if isinstance(variant, ast.Variant) and len(steps) == 3 else None
+		inner = structs.get(arm.type_ref.name) \
+			if isinstance(arm, ast.Field) else None
+		if inner is None:
+			raise error(
+				f"`{struct.name}` has no field `{field}`", held.span,
+				label = "no such field",
+				notes = ["one element's member is `s.run[N].member`, or "
+				         "`s.run[N].variant.arm.member` through a struct arm "
+				         "(26.1488)"])
+		return inner, steps[2]
 
 	# A subscript names an element, and the whole path is what was written.
 	if "[" in field:

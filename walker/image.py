@@ -593,9 +593,12 @@ class Image:
 	#: program, `unique`'s key placement or NONE).
 	run_rules: list[tuple[int, int, int, int, int]] = field(
 		default_factory=list)
-	#: A rule row -> the programs over the enclosing struct its body reads
-	#: by `arg_field 1, slot`, in slot order (26.1487).
-	rule_outers: dict[int, list[int]] = field(default_factory=dict)
+	#: A rule row -> what its body reads by `arg_field 1, slot`, in slot
+	#: order (26.1487): (program, run, index, variant, arm) -- the program
+	#: over the enclosing struct where `run` is NONE, else over element
+	#: `index` of `run`, through `arm` where that is not NONE (26.1488).
+	rule_outers: dict[int, list[tuple[int, int, int, int, int]]] = field(
+		default_factory=dict)
 	#: placement index -> (policy bits 0-3 of the row's flags, identity
 	#: program, {known tag: (bit 0 admitted and bit 1 once, typed form,
 	#: element bytes, element struct)}) for a region whose policies a walk
@@ -985,11 +988,12 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 	if RULE_OUTERS in found:
 		at, records, stride = found[RULE_OUTERS]
 		for i in range(records):
-			row, slot, code = _struct.unpack_from("<III", blob, at + i * stride)
+			row, slot, code, run, index, variant, arm = _struct.unpack_from(
+				"<IIIIIII", blob, at + i * stride)
 			slots = image.rule_outers.setdefault(row, [])
 			if slot != len(slots):
 				raise ImageError(f"rule {row}'s outer reads out of order")
-			slots.append(code)
+			slots.append((code, run, index, variant, arm))
 
 	if TLV_KNOWN in found:
 		at, records, stride = found[TLV_KNOWN]
