@@ -32,3 +32,10 @@ question localhost    09 6C 6F 63 61 6C 68 6F 73 74 00 00 01 00 01
 # Held to tshark, which decodes all of it without a complaint:
 # `test_a_dns_message_reads_as_tshark_reads_it.py`.
 message  every_arm  03 07 81 80 00 01 00 03 00 01 00 01 03 77 77 77 07 65 78 61 6D 70 6C 65 03 63 6F 6D 00 00 01 00 01 C0 0C 00 05 00 01 00 00 0E 10 00 06 03 63 64 6E C0 10 C0 2D 00 01 00 01 00 00 0E 10 00 04 C0 00 02 01 C0 2D 00 1C 00 01 00 00 0E 10 00 10 20 01 0D B8 00 00 00 00 00 00 00 00 00 00 00 01 C0 10 00 0F 00 01 00 00 0E 10 00 09 00 0A 04 6D 61 69 6C C0 10 C0 10 00 10 00 01 00 00 0E 10 00 06 05 68 65 6C 6C 6F
+
+# An SOA and a NAPTR reply as a resolver sent them (10.0.0.1, 2026-12-14):
+# example.com's SOA, two compressed names and five counters, and
+# sip2sip.info's three NAPTR records, each a character-string triple and a
+# replacement name. dig reads the same records out of the same queries.
+message  soa_reply    12 34 81 80 00 01 00 01 00 00 00 00 07 65 78 61 6D 70 6C 65 03 63 6F 6D 00 00 06 00 01 C0 0C 00 06 00 01 00 00 06 E1 00 32 07 65 6C 6C 69 6F 74 74 02 6E 73 0A 63 6C 6F 75 64 66 6C 61 72 65 C0 14 03 64 6E 73 C0 34 90 5F 18 95 00 00 27 10 00 00 09 60 00 09 3A 80 00 00 07 08
+message  naptr_reply  12 34 81 80 00 01 00 03 00 00 00 00 07 73 69 70 32 73 69 70 04 69 6E 66 6F 00 00 23 00 01 C0 0C 00 23 00 01 00 00 00 96 00 27 00 14 00 64 01 73 07 53 49 50 2B 44 32 55 00 04 5F 73 69 70 04 5F 75 64 70 07 73 69 70 32 73 69 70 04 69 6E 66 6F 00 C0 0C 00 23 00 01 00 00 0D 7A 00 27 00 0A 00 64 01 73 07 53 49 50 2B 44 32 54 00 04 5F 73 69 70 04 5F 74 63 70 07 73 69 70 32 73 69 70 04 69 6E 66 6F 00 C0 0C 00 23 00 01 00 00 01 C2 00 29 00 05 00 64 01 73 08 53 49 50 53 2B 44 32 54 00 05 5F 73 69 70 73 04 5F 74 63 70 07 73 69 70 32 73 69 70 04 69 6E 66 6F 00

@@ -76,8 +76,10 @@ struct message size=12..15034187757
   answers[].rdata case 1: a a_data
   answers[].rdata case 2: ns name_data
   answers[].rdata case 5: cname name_data
+  answers[].rdata case 6: soa soa_data
   answers[].rdata case 15: mx mx_data
   answers[].rdata case 28: aaaa aaaa_data
+  answers[].rdata case 35: naptr naptr_data
   answers[].rdata case default: other other_data
   authority[].owner.labels[].body switch: form
   authority[].owner.labels[].body case 0: text u8
@@ -87,8 +89,10 @@ struct message size=12..15034187757
   authority[].rdata case 1: a a_data
   authority[].rdata case 2: ns name_data
   authority[].rdata case 5: cname name_data
+  authority[].rdata case 6: soa soa_data
   authority[].rdata case 15: mx mx_data
   authority[].rdata case 28: aaaa aaaa_data
+  authority[].rdata case 35: naptr naptr_data
   authority[].rdata case default: other other_data
   additional[].owner.labels[].body switch: form
   additional[].owner.labels[].body case 0: text u8
@@ -98,8 +102,10 @@ struct message size=12..15034187757
   additional[].rdata case 1: a a_data
   additional[].rdata case 2: ns name_data
   additional[].rdata case 5: cname name_data
+  additional[].rdata case 6: soa soa_data
   additional[].rdata case 15: mx mx_data
   additional[].rdata case 28: aaaa aaaa_data
+  additional[].rdata case 35: naptr naptr_data
   additional[].rdata case default: other other_data
 
 struct mx_data size=0..65535
@@ -116,6 +122,25 @@ struct name size=1..8192
 struct name_data size=0..65535
   parameter -         u16        size [stream]
   @0x0000   0..65535  u8         data  sized-by=size holds=name
+
+struct naming_authority size=8..8964
+  @0x0000   2         u16        order  big
+  @0x0002   2         u16        preference  big
+  @0x0004   1         u8         flags_length
+  @0x0005   0..255    u8         flags  sized-by=flags_length
+  ~         1         u8         services_length
+  ~         0..255    u8         services  sized-by=services_length
+  ~         1         u8         regexp_length
+  ~         0..255    u8         regexp  sized-by=regexp_length
+  ~         1..8192   name       replacement
+  replacement.labels[].body switch: form
+  replacement.labels[].body case 0: text u8
+  replacement.labels[].body case 3: pointer_low u8
+  replacement.labels[].body case default: error
+
+struct naptr_data size=0..65535
+  parameter -         u16        size [stream]
+  @0x0000   0..65535  u8         data  sized-by=size holds=naming_authority
 
 struct other_data size=0..65535
   parameter -         u16        size [stream]
@@ -145,6 +170,29 @@ struct resource size=11..73737
   rdata case 1: a a_data
   rdata case 2: ns name_data
   rdata case 5: cname name_data
+  rdata case 6: soa soa_data
   rdata case 15: mx mx_data
   rdata case 28: aaaa aaaa_data
+  rdata case 35: naptr naptr_data
   rdata case default: other other_data
+
+struct soa_data size=0..65535
+  parameter -         u16        size [stream]
+  @0x0000   0..65535  u8         data  sized-by=size holds=start_of_authority
+
+struct start_of_authority size=22..16404
+  @0x0000   1..8192   name       mname
+  ~         1..8192   name       rname
+  ~         4         u32        serial  big
+  ~         4         u32        refresh  big
+  ~         4         u32        retry  big
+  ~         4         u32        expire  big
+  ~         4         u32        minimum  big
+  mname.labels[].body switch: form
+  mname.labels[].body case 0: text u8
+  mname.labels[].body case 3: pointer_low u8
+  mname.labels[].body case default: error
+  rname.labels[].body switch: form
+  rname.labels[].body case 0: text u8
+  rname.labels[].body case 3: pointer_low u8
+  rname.labels[].body case default: error

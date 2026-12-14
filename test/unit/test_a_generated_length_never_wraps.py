@@ -107,7 +107,9 @@ RUST_CENSUS = {
 	"tiff.situ": 1,
 	# Read 2026-12-01 (26.1210): the flat one-pass walk lifts an arm's view
 	# into a helper, a copy of its body, `len() - at` behind `len() < at`.
-	"dnsname.situ": 6,
+	# 6 -> 11 with SOA and NAPTR record data (the old schema still counts 6
+	# under the same emitter, measured 2026-12-14).
+	"dnsname.situ": 11,
 	"hpack.situ": 4,
 	# Read rather than added too: each is a nested or an arm member's own
 	# bound, behind `len() < at`, in all four (26.925).
