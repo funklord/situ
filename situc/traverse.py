@@ -2793,6 +2793,9 @@ class RunRule:
 	helper: str
 	#: `unique`'s key: the element member compared between every pair.
 	key: Placement | None = None
+	#: `at`'s element: `run[i].m == v` is the body asked of element `i`
+	#: alone, false where the run is shorter (26.1484).
+	index: int | None = None
 
 
 #: The most elements `unique` compares pairwise: half of this squared is
@@ -2944,6 +2947,42 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 			return None
 		return held
 
+	def element_at(node: ast.Expr) -> tuple[ast.Expr, int, str] | None:
+		"""`s.run[i].m`: the run, `i` and `m`, where `node` is one."""
+		if isinstance(node, ast.Access) and isinstance(node.base, ast.Index) \
+				and isinstance(node.base.index, ast.IntLiteral):
+			return node.base.base, node.base.index.value, node.name
+		return None
+
+	def indexed(node: ast.Binary) -> ast.Expr | None:
+		"""A comparison reading one element of a run by its position
+		(26.1484): lifted whole as a rule of kind `at`, its body the same
+		comparison over that element."""
+		if node.op not in ("==", "!=", "<", "<=", ">", ">="):
+			return None
+		sides = [element_at(node.left), element_at(node.right)]
+		if (sides[0] is None) == (sides[1] is None):
+			return None
+		run_expr, position, field = sides[0] or sides[1]  # type: ignore[misc]
+		other = node.right if sides[0] is not None else node.left
+		if any("." in path and path.split(".")[0] in structs_named
+		       for path in paths_in(other)):
+			return None
+		local = ast.NameRef(node.span, field)
+		body = (dataclasses.replace(node, left=local) if sides[0] is not None
+		        else dataclasses.replace(node, right=local))
+		got = lifted("at", run_expr, "situ_element", body, node.span)
+		if got is None:
+			return None
+		name = got.left.name if isinstance(got, ast.Binary) \
+			and isinstance(got.left, ast.NameRef) else None
+		rule = found.get(name or "")
+		if name is not None and isinstance(rule, RunRule):
+			found[name] = dataclasses.replace(rule, index=int(position))
+		return got
+
+	structs_named = set(structs or {})
+
 	def rewrite(node: ast.Expr) -> ast.Expr:
 		if isinstance(node, ast.Quantified):
 			got = lifted(node.kind, node.run, node.var, node.body, node.span)
@@ -2959,6 +2998,9 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 			             ast.IntLiteral(node.span, 1, "1"), node.span)
 			return got if got is not None else node
 		if isinstance(node, ast.Binary):
+			at = indexed(node)
+			if at is not None:
+				return at
 			left, right = run(node.left), run(node.right)
 			if node.op in ("==", "!=") and left is not None \
 					and right is not None:

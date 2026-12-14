@@ -2799,6 +2799,23 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 			)
 		return member
 
+	# One element of a run of structs by its position, `run[N].member`
+	# (26.1484): the member of that element, which the readers ask as a
+	# rule of kind `at` over the run.
+	positioned = re.fullmatch(r"(\w+)\[(\d+)\]\.(\w+)", field)
+	if positioned is not None:
+		run = _find_member(struct, positioned.group(1))
+		element = structs.get(run.type_ref.name) \
+			if isinstance(run, ast.Field) \
+			and (run.array is not None or run.repeat is not None) else None
+		if element is None:
+			raise error(
+				f"`{struct.name}.{positioned.group(1)}` is no run of structs",
+				held.span, label = "nothing to take an element of",
+				notes = ["`s.run[N].member` reads element N of a run of "
+				         "structs (26.1484)"])
+		return element, positioned.group(3)
+
 	# A subscript names an element, and the whole path is what was written.
 	if "[" in field:
 		raise error(
@@ -5093,7 +5110,15 @@ def check_when_fourccs(schema: ast.Schema) -> None:
 
 	def typed(expr: ast.Expr, scope: dict[str, ast.StructDecl]) -> str | None:
 		"""The type of the field this operand reads, at its struct's own
-		level or a quantifier element's, or None."""
+		level, a quantifier element's or one element's by position, or
+		None."""
+		if isinstance(expr, ast.Access) and isinstance(expr.base, ast.Index) \
+				and isinstance(expr.base.index, ast.IntLiteral):
+			holder = element(expr.base.base)
+			found = _find_member(holder, expr.name) \
+				if holder is not None else None
+			return found.type_ref.name if isinstance(found, ast.Field) \
+				else None
 		if not isinstance(expr, ast.Access) \
 				or not isinstance(expr.base, ast.NameRef):
 			return None

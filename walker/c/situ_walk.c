@@ -2166,7 +2166,7 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		}
 		*out = tally.kind == 0u ? (tally.hits != 0u)
 		       : tally.kind == 1u ? (tally.hits == tally.n)
-		       : tally.kind == 2u ? (int64_t)tally.hits
+		       : tally.kind == 2u || tally.kind == 4u ? (int64_t)tally.hits
 		       : !tally.repeated;
 		return SITU_WALK_OK;
 	}
@@ -7922,6 +7922,11 @@ static situ_walk_err rule_element(const situ_walk_image *elements,
 {
 	(void)image;
 	tally->n += 1u;
+	/* `at` (26.1484) asks the element whose position its key word holds,
+	 * and no other; `n` is one past the element in hand. */
+	if (tally->kind == 4u && tally->n != tally->key + 1u) {
+		return SITU_WALK_OK;
+	}
 	if (tally->kind == 3u) {
 		uint32_t off  = 0u;
 		uint32_t size = 0u;

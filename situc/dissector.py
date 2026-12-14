@@ -2571,6 +2571,10 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 			continue
 		shown = translate_operators(shown, conj=" and ", disj=" or ",
 		                            ne=" ~= ", neg="not ")
+		# `at` asks the element at its position alone (26.1484): `_n` is
+		# counted before the body is asked.
+		if rule.kind == "at":
+			shown = f"{_lua(rule.helper)}_n == {(rule.index or 0) + 1} and ({shown})"
 		bodies.append((_lua(rule.helper), shown))
 	if not bodies and not keys:
 		return []
@@ -2747,7 +2751,8 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 			extra[lifted] = {
 				"any":   f"({tally}_hits > 0 and 1 or 0)",
 				"all":   f"({tally}_hits == {tally}_n and 1 or 0)",
-				"count": f"{tally}_hits"}[rule.kind]
+				"count": f"{tally}_hits",
+				"at":    f"{tally}_hits"}[rule.kind]
 			guards += f"{tally}_hits ~= nil and "
 		if not lost:
 			local = re.sub(rf"\bsize\(\s*{re.escape(struct.name)}\s*\)",

@@ -15783,7 +15783,9 @@ class Emitter:
 					" != SITU_OK) {",
 					"\t\t\tbreak;",
 					"\t\t}",
-					f"\t\tif ({body}) {{",
+					# `at` asks element `index` alone (26.1484).
+					(f"\t\tif (n == {rule.index}u && ({body})) {{"
+					 if rule.kind == "at" else f"\t\tif ({body}) {{"),
 					"\t\t\thits = hits + 1u;",
 					"\t\t}",
 					"\t\tat = at + size;",
@@ -15791,7 +15793,8 @@ class Emitter:
 					"\t}",
 					{"any": "\treturn hits != 0u ? 1u : 0u;",
 					 "all": "\treturn hits == n ? 1u : 0u;",
-					 "count": "\treturn hits;"}[rule.kind],
+					 "count": "\treturn hits;",
+					 "at": "\treturn hits;"}[rule.kind],
 					"}",
 					"",
 				])

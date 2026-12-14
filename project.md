@@ -10307,6 +10307,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1484 A rule reads one element of a run by its position
+
+Plan A's second step, `run[i]` for a constant `i`. `s.run[N].member` in
+a `when` was refused as no field; a comparison reading one element by
+position is now lifted, by `traverse.run_equalities`, as a rule over the
+run of kind `at` -- 26.1170's machinery, so every reader that walks a
+rule's run walks this one: the body asked of element N alone, false where
+the run is shorter. The four backends count a hit only at position N;
+pack writes kind 4 with N in the row's key word; both walkers and the
+dissector tally the same way. `example/png` states "IHDR is the first
+chunk", and the 200 real files keep their verdicts.
+
+Not yet: `index(x)` as a value, which "PLTE before the first IDAT" needs,
+and `first(...)`; a position that is not a literal.
+
+Held by `test_a_rule_reads_one_element_by_position.py`: an empty log, a
+first record of the wrong kind, a third record that exists and one that
+does not, in four backends, both walkers and tshark. Without the position
+in C's helper, or in the Python walker's tally, it fails.
+
 ### 26.1483 PNG's tRNS, sBIT, hIST and sCAL bodies, and what moved
 
 The rest of 26.1463's PNG coverage gap that a chunk can state alone:
@@ -10672,7 +10692,8 @@ bodies; the two refused carry a second signature after IEND.
 - `c.kind == chunk_type.ihdr` in a `when`: "`chunk_type` is an enum of
   bytes, and a `when` reads numbers". Every PNG rule needs it; settled by
   26.1471 with the fold above, the comparison a case makes.
-- `png_file.chunks[0].kind`: no field `chunks[0].kind`; plan A step 2.
+- `png_file.chunks[0].kind`: no field `chunks[0].kind`; plan A step 2,
+  settled by 26.1484.
 - `c.body.ihdr.colour` inside `any`: "`body` is not one nested struct" --
   a rule cannot read into an arm, which PLTE-against-IHDR needs.
 - `count(c.body.plte.entries)` inside `any`: "`count` cannot be read in a

@@ -3504,7 +3504,11 @@ def _rule_value(view: View, row: int) -> int:
 		raise vm.VmError("a rule over a run this walker does not walk")
 	hits = 0
 	seen: list[object] = []
-	for at, size in elements:
+	for position, (at, size) in enumerate(elements):
+		# `at` (26.1484) asks the element whose position its key word
+		# holds, and no other.
+		if kind == 4 and position != key:
+			continue
 		inner = View(image, view.buffer, element, at, at + size, {})
 		if kind == 3:
 			# The C walker keeps 256 keys and declines past them, having
@@ -3534,7 +3538,7 @@ def _rule_value(view: View, row: int) -> int:
 		return 1 if hits else 0
 	if kind == 1:
 		return 1 if hits == len(elements) else 0
-	if kind == 2:
+	if kind in (2, 4):
 		return hits
 	return 1
 

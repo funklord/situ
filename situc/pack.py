@@ -2402,8 +2402,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			run_rules_blob += _struct.pack(
 				"<IIBxxxII", placement_index[run_rule.run.path],
 				struct_index[run_rule.element.name],
-				{"any": 0, "all": 1, "count": 2, "unique": 3}[run_rule.kind],
+				{"any": 0, "all": 1, "count": 2, "unique": 3,
+				 "at": 4}[run_rule.kind],
 				body_start,
+				# `at`'s element index where `unique`'s key goes (26.1484).
+				run_rule.index if run_rule.kind == "at" and run_rule.index
+				is not None else
 				_u32(placement_index.get(run_rule.key.path)
 				     if run_rule.key is not None else None))
 		if not rules_ok:

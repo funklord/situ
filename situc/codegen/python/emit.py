@@ -11241,7 +11241,10 @@ class Emitter:
 				                          "_element")
 				answer = {"any": "1 if hits else 0",
 				          "all": "1 if hits == n else 0",
-				          "count": "hits"}[rule.kind]
+				          "count": "hits", "at": "hits"}[rule.kind]
+				# `at` asks element `index` alone (26.1484).
+				if rule.kind == "at":
+					body = f"n == {rule.index} and ({body})"
 				lines.extend([
 					"",
 					f"\tdef _{py_name(rule.helper)}(self) -> int:",

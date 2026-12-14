@@ -235,10 +235,12 @@ struct png_file {
 }
 
 // The rules across chunks that a chunk's type can state (26.1471): one
-// IHDR, and an IEND with nothing in it (5.6, 4.1.4). "IHDR first" and
-// "PLTE before IDAT" need an element's position, and "PLTE has at most
-// 2^bit_depth entries" a rule reading into two arms: 26.1468 records how
-// each is refused today.
+// IHDR, first (26.1484), and an IEND with nothing in it (5.6, 4.1.4).
+// "PLTE before IDAT" needs an element's position as a value, and "PLTE
+// has at most 2^bit_depth entries" a rule reading into two arms: 26.1468
+// records how each is refused today.
+when png_file.chunks[0].kind != chunk_type.ihdr
+	refuse header_not_first "IHDR is the first chunk";
 when !any(c in png_file.chunks: c.kind == chunk_type.ihdr)
 	refuse no_header "a PNG has an IHDR chunk";
 when count(c in png_file.chunks: c.kind == chunk_type.ihdr) > 1

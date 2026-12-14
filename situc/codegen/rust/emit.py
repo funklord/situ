@@ -6638,7 +6638,10 @@ class Emitter:
 					body = f"(({body}) != 0)"
 				answer = {"any": "if hits != 0 { 1 } else { 0 }",
 				          "all": "if hits == n { 1 } else { 0 }",
-				          "count": "hits"}[rule.kind]
+				          "count": "hits", "at": "hits"}[rule.kind]
+				# `at` asks element `index` alone (26.1484).
+				if rule.kind == "at":
+					body = f"n == {rule.index} && {body}"
 				lines.extend([
 					"",
 					f"\t/// `{rule.kind}` over `{rule.run.path}`, for"
