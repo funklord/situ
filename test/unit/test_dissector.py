@@ -1525,9 +1525,9 @@ def test_the_comparison_covers_enough_to_be_a_differential() -> None:
 	# THE POPULATION, so the floors cannot decay as the corpus grows. A
 	# new schema fails here, and the message says to re-measure -- which is
 	# the only moment anybody does.
-	assert len(SCHEMAS) == 72, (
+	assert len(SCHEMAS) == 73, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 72. Re-measure and re-pin all three: a floor left "
+		f"measured over 73. Re-measure and re-pin all three: a floor left "
 		f"at an older total goes slack by exactly what the new schemas "
 		f"contribute, which is how this one came to permit a 40% loss")
 
@@ -1566,16 +1566,19 @@ def test_the_comparison_covers_enough_to_be_a_differential() -> None:
 	# `example/gzip` (26.1183) 69: 8378 of 10226, 13219 walked;
 	# `example/pcapng` (26.1184) 70: 8404 of 10285, 13281 walked;
 	# `example/mpegts` (26.1186) 71: 8473 of 10362, 13375 walked;
-	# `example/ogg` (26.1187) 72: 8522 of 10418, 13453 walked.
-	assert compared >= 8450, (
+	# `example/ogg` (26.1187) 72: 8522 of 10418, 13453 walked;
+	# `std/grammars.situ` (26.1474) 73, measured 2026-12-14 with the
+	# variants on byte runs (26.1468) and PNG's typed bodies: 9037 of
+	# 10842, 14513 walked, 83%.
+	assert compared >= 8950, (
 		f"the two descriptions are compared over {compared} member-answers, "
-		f"down from 8522; the dissector shows {shown} rows and the walker "
+		f"down from 9037; the dissector shows {shown} rows and the walker "
 		f"renders {walked} member lines")
-	assert compared * 100 >= shown * 81, (
+	assert compared * 100 >= shown * 82, (
 		f"{compared} of the dissector's {shown} rows are compared against "
-		f"the walker, down from 82%")
-	assert walked >= 13330, (
-		f"the walker renders {walked} member lines, down from 13453; the "
+		f"the walker, down from 83%")
+	assert walked >= 14370, (
+		f"the walker renders {walked} member lines, down from 14513; the "
 		"share above can be met by the dissector showing less")
 
 
