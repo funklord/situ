@@ -33,10 +33,16 @@ rather than a gate, and its members' constraints are checked by all four.
 `example/usb` is that shape. What separates the two is `_gate_type`, which is
 also what `unverified_ok` opts a member out of -- so a member the author
 declared readable before verification keeps its checks.
+
+**The interior is checked once the tag has verified** (26.1465): each
+backend's open asks the region's own constraints before handing the gate
+out. So the call is in the emitted code now, in that one place, and the test
+holds it out of every other.
 """
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -122,11 +128,39 @@ def _emitted(backend: str, text: str) -> str:
 	return "".join(one for _, one in sorted(built.files().items()))
 
 
+#: The check each backend's open asks of the interior once the tag has
+#: verified (26.1465): the one place the interior's checks may be, cut out
+#: before asking whether they appear anywhere else.
+OPENED = {
+	"c":      re.compile(r"static inline situ_err_t situ_held_\w+_check"
+	                     r"\(situ_held_\w+_t gate, uint32_t \*which\)\n"
+	                     r"\{.*?\n\}\n", re.S),
+	"cpp":    re.compile(r"\[\[nodiscard\]\] ::situ::rt::err check_\("
+	                     r"std::uint32_t \*which_\) const noexcept\n"
+	                     r"\t\t\{.*?\n\t\t\}\n", re.S),
+	"python": re.compile(r"\t\tdef _check\(self\) -> None:\n"
+	                     r"(?:\t\t\t.*\n|\n)*"),
+	"rust":   re.compile(r"\tfn check_\(&self, which: &mut u32\) "
+	                     r"-> Result<\(\)> \{\n.*?\n\t\}\n", re.S),
+}
+
+
+def _outside_the_open(backend: str, text: str) -> str:
+	emitted = _emitted(backend, text)
+	cut, found = OPENED[backend].subn("", emitted)
+	assert found == 1, (backend, found)
+	return cut
+
+
 @pytest.mark.parametrize("backend", sorted(BACKENDS))
 def test_no_backend_checks_the_interior_of_a_sealed_region(
 		backend: str) -> None:
-	"""Because no backend may read it before the tag has verified."""
-	assert CALLS[backend] not in _emitted(backend, SEALED), (
+	"""Because no backend may read it before the tag has verified -- only
+	the open's own check, which runs after (26.1465), asks it."""
+	assert CALLS[backend] in _emitted(backend, SEALED), (
+		f"the {backend} backend's open does not ask the interior's"
+		" `[encoding]` once verified")
+	assert CALLS[backend] not in _outside_the_open(backend, SEALED), (
 		f"the {backend} backend validates the interior of a `sealed` region, "
 		"whose bytes nothing has authenticated")
 

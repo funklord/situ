@@ -1714,12 +1714,14 @@ class Emitter:
 				"\t\t}",
 			])
 
+		checked = self._gate_check(struct, region)
 		lines.extend([
 			"",
 			"\tprivate:",
 			f"\t\tfriend class {class_name(struct)};",
 			f"\t\texplicit constexpr {holder}(situ_view_t raw) noexcept"
 			f" : raw_(raw) {{}}",
+			*checked,
 			"",
 			"\t\tsitu_view_t raw_;",
 			"\t};",
@@ -1738,10 +1740,68 @@ class Emitter:
 			"\t\t\treturn ::situ::rt::err::tag;",
 			"\t\t}",
 			"",
+			*([
+				"\t\t/* What the interior declares, asked before the callback",
+				"\t\t * sees it: the tag says who sent it, not that it is well",
+				"\t\t * formed (26.1465). */",
+				f"\t\tif (const ::situ::rt::err err = {holder}(raw()).check_(nullptr);",
+				"\t\t\t\terr != ::situ::rt::err::ok) {",
+				"\t\t\treturn err;",
+				"\t\t}",
+			] if checked else []),
 			f"\t\tfn({holder}(raw()));",
 			"\t\treturn ::situ::rt::err::ok;",
 			"\t}",
 		])
+		return lines
+
+	def _gate_check(self, struct: ResolvedStruct,
+			region: Placement) -> list[str]:
+		"""The interior's own constraints, asked through the gate (26.1465).
+
+		C's `<region>_check` is the model: the checks a waived region's
+		members get, written against this gate's members, each id numbered
+		after `check`'s. Private, and the view is its friend, so the only
+		caller is `with_<region>` -- and no member of the interior can take
+		the name, as a public `check` could collide with one (0062).
+		"""
+		taken = len([member for member, _ in self._check_groups(struct)
+		             if member])
+		prefix = c_name(local_name(struct, region)) + "_"
+		self._opening = region.path
+		try:
+			groups = [
+				(member, group) for member, group in self._check_groups(struct)
+				if member and any(
+					c_name(local_name(struct, entry.placement)) == member
+					and traverse.region_of(struct, entry.placement) is not None
+					and entry.placement.sealed_by == region.name
+					for entry in struct.entries)]
+		finally:
+			self._opening = None
+		if not groups:
+			return []
+		calls = re.compile(rf"\b(this->)?{re.escape(prefix)}(\w+)\(")
+		lines = [""]
+		for member, _ in groups:
+			lines.append(f"\t\tstatic constexpr std::uint32_t check_{member}"
+			             f" = {taken}u;")
+			taken += 1
+		lines.extend([
+			"",
+			"\t\t[[nodiscard]] ::situ::rt::err check_(std::uint32_t *which_)"
+			" const noexcept",
+			"\t\t{",
+			"\t\t\tstd::uint32_t sink;",
+			"",
+			"\t\t\tif (which_ == nullptr) {",
+			"\t\t\t\twhich_ = &sink;",
+			"\t\t\t}",
+			f"\t\t\t*which_ = {_NO_CHECK_CPP};",
+		])
+		for _, group in groups:
+			lines.extend("\t" + calls.sub(r"\1\2(", line) for line in group)
+		lines.extend(["\t\t\treturn ::situ::rt::err::ok;", "\t\t}"])
 		return lines
 
 	def _waived_region(self, struct: ResolvedStruct,
@@ -12421,11 +12481,12 @@ class Emitter:
 
 	def _checked_entries(self, struct: ResolvedStruct) -> list[Resolved]:
 		"""The members `validate` asks about: the struct's own, and a
-		waived sealed region's, which nobody else checks (26.1465)."""
+		waived sealed region's, which nobody else checks -- or, while the
+		open's check is written, the opened region's (26.1465)."""
 		return [entry for entry in struct.entries
 		        if traverse.is_own_member(struct, entry.placement)
-		        or (traverse.region_of(struct, entry.placement) is not None
-		            and entry.placement.unverified_ok)]
+		        or not self._dotted(struct, entry.placement)
+		        and traverse.region_of(struct, entry.placement) is not None]
 
 	def _check_groups(self, struct: ResolvedStruct) -> list[tuple[str, list[str]]]:
 		"""One group per member that `validate` says anything about.

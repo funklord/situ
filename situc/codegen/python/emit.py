@@ -11588,11 +11588,12 @@ class Emitter:
 
 	def _checked_entries(self, struct: ResolvedStruct) -> list[Resolved]:
 		"""The members `validate` asks about: the struct's own, and a
-		waived sealed region's, which nobody else checks (26.1465)."""
+		waived sealed region's, which nobody else checks -- or, while the
+		open's check is written, the opened region's (26.1465)."""
 		return [entry for entry in struct.entries
 		        if traverse.is_own_member(struct, entry.placement)
-		        or (traverse.region_of(struct, entry.placement) is not None
-		            and entry.placement.unverified_ok)]
+		        or not self._dotted(struct, entry.placement)
+		        and traverse.region_of(struct, entry.placement) is not None]
 
 	def _check_groups(self, struct: ResolvedStruct) -> list[tuple[str, list[str]]]:
 		"""One group per member that `validate` says anything about.
@@ -12965,6 +12966,16 @@ class Emitter:
 					"\t\t\tat = self._view._at + start",
 					"\t\t\treturn self._view._msg.buffer[at:at + span]",
 				])
+				# The content length the plain view gives a terminated run,
+				# which the open's check reads (26.1465).
+				if any(attr.name == "nul_terminated" for attr in placement.attrs):
+					lines.extend([
+						"", "\t\t@property",
+						f"\t\tdef {field_name}_len(self) -> int:",
+						f'\t\t\t"""{placement.path}: to the first zero byte."""',
+						f"\t\t\treturn nul_len(self.{field_name},"
+						f" {through_gate(length)})",
+					])
 				continue
 
 			# A run of values wider than a byte, inside the gate. It has no
@@ -13033,16 +13044,71 @@ class Emitter:
 			              f"\t\t# {path}: this backend cannot resolve where it",
 			              "\t\t# sits, so it has no accessor here."])
 
-		if not inside and not secret and not unplaced:
+		checks = self._gate_check(struct, region, inside)
+		if checks:
+			lines.extend(checks)
+		elif not inside and not secret and not unplaced:
 			lines.append("\t\tpass")
 
 		lines.extend([
 			"",
 			f"\tdef open_{name}(self, verified: bool) -> \"{py_name(struct.name)}"
 			f".{holder}\":",
-			f'\t\t"""Hand out the sealed interior, and only if `verified`."""',
-			f"\t\treturn open_gate(type(self).{holder}, self, verified)"
-			f"  # type: ignore[return-value]",
+		])
+		if not checks:
+			lines.extend([
+				f'\t\t"""Hand out the sealed interior, and only if `verified`."""',
+				f"\t\treturn open_gate(type(self).{holder}, self, verified)"
+				f"  # type: ignore[return-value]",
+			])
+			return lines
+		lines.extend([
+			f'\t\t"""Hand out the sealed interior, and only if `verified`, and',
+			"\t\tonly if it keeps the constraints it declares (26.1465).\"\"\"",
+			f"\t\tgate = open_gate(type(self).{holder}, self, verified)",
+			"\t\tgate._check()  # type: ignore[attr-defined]",
+			"\t\treturn gate  # type: ignore[return-value]",
+		])
+		return lines
+
+	def _gate_check(self, struct: ResolvedStruct, region: Placement,
+			inside: list[Resolved]) -> list[str]:
+		"""The interior's own constraints, asked through the gate (26.1465).
+
+		`validate` holds the plain view and must not read behind the gate
+		(26.564), so these were asked by nobody. C's `<region>_check` is
+		the model: the same checks a waived region's members get, written
+		against this gate's properties, each id numbered after `validate`'s.
+		"""
+		taken  = len([member for member, _ in self._check_groups(struct)
+		              if member])
+		reach  = {entry.placement.path for entry in inside}
+		prefix = "self." + py_name(local_name(struct, region)) + "_"
+		self._opening = region.path
+		try:
+			groups = [
+				(member, group) for member, group in self._check_groups(struct)
+				if member and any(
+					entry.placement.path in reach
+					and c_name(local_name(struct, entry.placement)) == member
+					and traverse.region_of(struct, entry.placement) is not None
+					for entry in struct.entries)]
+		finally:
+			self._opening = None
+		if not groups:
+			return []
+		lines = ["", "\t\t# The ids of the checks below, after `validate`'s (0051)."]
+		body: list[str] = []
+		for member, group in groups:
+			lines.append(f"\t\tCHECK_{member.upper()} = {taken}")
+			taken += 1
+			for line in _name_the_member(group, f"self.CHECK_{member.upper()}"):
+				body.append("\t" + line.replace(prefix, "self."))
+		lines.extend([
+			"",
+			"\t\tdef _check(self) -> None:",
+			'\t\t\t"""What the interior declares, once the tag has verified."""',
+			*(body or ["\t\t\tpass"]),
 		])
 		return lines
 

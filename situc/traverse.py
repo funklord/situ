@@ -214,13 +214,15 @@ def region_of(struct: ResolvedStruct, placement: Placement) -> Placement | None:
 	that declares the region. So a constraint on one was enforced by no
 	backend, opened or waived (26.1465). A variant is left out, its
 	discriminant being named inside the region, which the struct's own
-	expressions do not resolve; and so is a member that is a struct, which
-	one backend flattens there and another delegates -- both wait for the
-	region to be a scope of its own.
+	expressions do not resolve; a member that is a struct, which one
+	backend flattens there and another delegates; and a delimited one,
+	whose scan no gate has -- all wait for the region to be a scope of its
+	own.
 	"""
 	rest = placement.path[len(struct.name) + 1:].split(".")
 	if len(rest) != 2 or placement.kind in NOT_A_MEMBER \
-			or placement.kind == "variant" or placement.scalar is None:
+			or placement.kind == "variant" or placement.scalar is None \
+			or placement.delimiters:
 		return None
 	for entry in struct.entries:
 		if entry.placement.path == f"{struct.name}.{rest[0]}":

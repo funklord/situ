@@ -129,6 +129,11 @@ of every file: regenerate when you take one.
   terminator it breaks: `validate` asked none of them in C++, Rust and
   Python, and only the encoding and terminator in C. Both walkers now decline
   `validate` for such a struct rather than answer OK. (26.1465)
+- A sealed region whose member breaks its `[must_eq]`, `[max]`, closed
+  enum, sized run's bound, encoding or terminator: the region's open now
+  refuses it once the tag has verified, in all four languages, where it
+  handed the interior out. `validate` still reads nothing behind the gate,
+  and both walkers decline such a gate's verdict. (26.1465)
 
 ### A builder writes a different message
 

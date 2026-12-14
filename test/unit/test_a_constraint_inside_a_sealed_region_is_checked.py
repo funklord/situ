@@ -1,4 +1,4 @@
-"""A constraint on a member of a waived sealed region is checked (26.1465).
+"""A constraint on a member of a sealed region is checked (26.1465).
 
 `sealed body [allow_unverified_read] { u8 k [must_eq = 7]; }` puts `k` on
 the plain view, and `validate` checked it in no backend: a dotted member
@@ -11,8 +11,16 @@ Now each backend's `validate` asks a waived region's scalar members what
 it asks the struct's own: `[must_eq]`, `[max]`, a closed enum, a sized run's
 bound, an encoding, a terminator. The walkers' image has no rows for them,
 so the packer marks such a struct not validatable and both walkers decline
-rather than answer OK. A gated region, a struct-typed member and a variant
-inside a region are 26.1465's open part.
+rather than answer OK.
+
+A gated region's members were asked by nobody either: `validate` must not
+read behind the gate (26.564) and the open checked the verdict alone. Now
+each backend's open asks them once the tag has verified -- C's
+`<region>_check`, C++'s and Rust's private `check_`, Python's gate
+`_check` -- and refuses as `validate` would. The walkers' gate probe
+printed `opened=1` as a constant; a region whose interior declares checks
+is flagged in the image and both decline it. A struct, a delimited member
+or a variant inside a region is 26.1465's open part.
 """
 
 from __future__ import annotations
@@ -48,10 +56,11 @@ SHAPES = {
 }
 
 
-def _schema(body: str) -> str:
+def _schema(body: str, waived: bool = True) -> str:
+	waiver = " [allow_unverified_read]" if waived else ""
 	return (HEAD + "enum e8 : u8 { a = 1, b = 2 }\n"
 	        "struct inside {\n\tu8 kind;\n"
-	        f"\tsealed body(sealing_aead) [allow_unverified_read] {{ {body} }}\n"
+	        f"\tsealed body(sealing_aead){waiver} {{ {body} }}\n"
 	        "\ttag u8 mac[16] covers(body);\n}\n")
 
 
@@ -73,6 +82,49 @@ def test_all_four_check_the_member(name: str, tmp_path: Path) -> None:
 		given = {lang: _verdict(fourway.answers(argv, packet, tmp_path))
 		         for lang, argv in command.items()}
 		assert set(given.values()) == {expected}, (name, interior, given)
+
+
+def _gate(output: str) -> str:
+	"""`inside`'s gate line: refused unverified, and opened once verified."""
+	section = output.split("-- inside\n", 1)[1].split("\n-- ", 1)[0]
+	return next(line for line in section.splitlines()
+	            if line.startswith("body refused="))
+
+
+@pytest.mark.parametrize("name", sorted(SHAPES))
+def test_all_four_refuse_at_the_open(name: str, tmp_path: Path) -> None:
+	body, good, bad = SHAPES[name]
+	schema = tmp_path / "unit.situ"
+	schema.write_text(_schema(body, waived=False), encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+	for interior, expected in ((good, "body refused=1 opened=1"),
+	                           (bad, "body refused=1 opened=0")):
+		packet = bytes([0]) + bytes.fromhex(interior) + MAC
+		said  = {lang: fourway.answers(argv, packet, tmp_path)
+		         for lang, argv in command.items()}
+		given = {lang: _gate(answer) for lang, answer in said.items()}
+		assert set(given.values()) == {expected}, (name, interior, given)
+		# And `validate` passes it: it holds the plain view and may not
+		# read behind the gate (26.564), whatever the interior holds.
+		plain = {lang: _verdict(answer) for lang, answer in said.items()}
+		assert set(plain.values()) == {"validate 0"}, (name, interior, plain)
+
+
+def _image(tmp_path: Path, text: str) -> object:
+	schema = tmp_path / "unit.situ"
+	schema.write_text(text, encoding="ascii")
+	source, resolved, _ = analyse(schema)
+	return load(pack(parse(source), resolved)[0])
+
+
+def test_the_walkers_decline_the_gate(tmp_path: Path) -> None:
+	"""Bit 2 of the region's flags: its interior declares checks the image
+	does not carry, so the open's verdict is not the walker's to give."""
+	from walker import report
+	checked = _image(tmp_path, _schema("u8 k [must_eq = 7];", waived=False))
+	plain   = _image(tmp_path, _schema("u8 k;", waived=False))
+	assert report._gates(checked, 0) == []	# type: ignore[arg-type]
+	assert report._gates(plain, 0) != []	# type: ignore[arg-type]
 
 
 def _validatable(tmp_path: Path, text: str) -> bool:

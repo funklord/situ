@@ -372,7 +372,9 @@ struct image_region {
 	                                  // under the gate that guards it
 	u32  codec;                       // index into the codec table, or `none`
 	u8   region_flags;                // bit 0: sealed  bit 1: read allowed
-	                                  // unverified
+	                                  // unverified  bit 2: the interior
+	                                  // declares checks the image does not
+	                                  // carry (26.1465)
 	u8   region_pad[3];
 }
 

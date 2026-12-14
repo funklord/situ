@@ -9610,9 +9610,11 @@ situ_walk_err situ_walk_gate(const situ_walk_image *image, uint32_t index,
 	}
 	/* Bit 0 sealed, bit 1 `[allow_unverified_read]`. An `authenticated`
 	 * region is not a gate, and a waived one has no gate to open -- both are
-	 * refused rather than answered, which is what `report._gates` does. */
+	 * refused rather than answered, which is what `report._gates` does.
+	 * Bit 2: the interior declares checks this image does not carry, so
+	 * the open's verdict depends on bytes it cannot judge (26.1465). */
 	const uint8_t flags = row[12];
-	if ((flags & 1u) == 0u || (flags & 2u) != 0u) {
+	if ((flags & 1u) == 0u || (flags & 2u) != 0u || (flags & 4u) != 0u) {
 		return SITU_WALK_UNSUPPORTED;
 	}
 

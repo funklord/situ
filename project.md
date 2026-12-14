@@ -688,11 +688,12 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 **Open, and what each waits for**:
 
-- **A gated sealed region's own constraints are checked by no reader**
-  (26.1465). The waived half is built; the open's check is designed and
-  measured in C, and waits for Python's gate to expose runs, then C++, Rust
-  and the walkers. Structured interiors (a struct, a run of structs, a
-  variant inside a region) wait with it.
+- **A struct, a run of structs, a delimited member or a variant inside a
+  sealed region is checked by no reader** (26.1465). Scalars, enums, byte
+  runs, encodings and terminators are, waived and gated; these need the
+  region to be a scope of its own (C's waived run count is a constant 0,
+  Python flattens a nested struct, a discriminant named inside does not
+  resolve).
 - **An arena allocator, opt-in, needs the holder's yes** (26.1464 H): it
   amends section 2's no-allocation invariant for a layer asked for by
   name; the default stays allocation-free. Blocks H only.
@@ -10282,7 +10283,7 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
-### 26.1465 A waived sealed region's members are checked
+### 26.1465 A sealed region's own members are checked
 
 Found asking whether situ has rules for what a sealed region holds, by
 building one: `sealed body { u16 k [must_eq = 7]; }` gave every backend a
@@ -10311,13 +10312,22 @@ walkers' image has no rows for these checks, the placements being the
 region's and the checks the struct's, so `pack` marks such a struct not
 validatable and both walkers decline `validate` instead of answering OK.
 
-**Open, and next: the gated half.** A gated region's constraints are still
-asked by nobody. The design measured in C: the open, after the verdict,
-calls a generated `<region>_check(gate, &which)` holding the same checks
-through the gate, and refuses as `validate` would; every scalar shape above
-refused in C that way. Python's gate exposes the interior's scalars only, no
-runs, so its check needs those first; C++ and Rust follow C. The walkers'
-`opened=1` (walker/report.py) must then become a verdict or a decline.
+**Built after it, the gated half.** Each open asks the region's own
+members once the verdict is in, and refuses as `validate` would: C's
+`<region>_open` calls a generated `<region>_check(gate, &which)`, C++'s
+`with_<region>` a private `check_` its friend may call, Rust's `open_` a
+private `check_` on the gate, Python's `open_<region>` the gate's `_check`.
+Each is written by the backend's own check machinery in an "opening" mode
+(`_opening`) and moved into the gate's names; each id is numbered after
+`validate`'s. Emitted only where the interior declares something to check,
+so every corpus schema's code is unchanged (308 schemas, old against new;
+fuzznet's sealed frame among them). Python's gate gained `<run>_len` for a
+terminated run, which the check reads. The walkers' gate probe printed
+`opened=1` as a constant; bit 2 of the region's flags (`std/image.situ`)
+now says its interior declares checks the image does not carry, and both
+walkers decline that gate. `test_a_sealed_interior_is_not_validated.py`
+asserted the encoding call was emitted nowhere; it now asserts nowhere but
+the open's check, which is the rule it was written for.
 
 **Open with it: an interior that is not scalars.** In both forms a member
 that is a struct (C delegates, Python flattens it to `body_one_x` and has
@@ -10498,7 +10508,8 @@ struct"), and a constraint declared on one was enforced by no backend
 (26.1465 found it, mends the waived half and states the rest). The plan: a rule whose
 fields are inside one region is evaluated where that region opens --
 the gate's open for a sealed region, the wrapper of C.1 for a coded one --
-and refuses there, as `validate` refuses outside; a rule reading both the
+and refuses there, as `validate` refuses outside -- the constraints already
+do, 26.1465; a rule reading both the
 envelope and the interior is evaluated at the open, which has both. The
 walkers take the verdict the same way: open, then check.
 

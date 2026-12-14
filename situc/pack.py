@@ -1453,6 +1453,21 @@ def _spelled(placement: Placement) -> int:
 		else placement.radix | (check[1] << 8)
 
 
+#: The attributes a region's own member is checked for (26.1465): what
+#: each backend's `validate` or open asks of a scalar or a byte run.
+_REGION_CHECKS = frozenset({"must_eq", "min", "max", "encoding",
+                            "nul_terminated", "chars"})
+
+
+def _checks_something(placement: Placement,
+		enums: dict[str, ast.EnumDecl]) -> bool:
+	"""Whether a sealed region's own member carries a check -- an attribute
+	that is one, or a closed enum -- rather than `[secret]` and the like."""
+	held = enums.get(placement.type_name or "")
+	return any(attr.name in _REGION_CHECKS for attr in placement.attrs) \
+		or (held is not None and held.default is not ast.EnumDefault.PASS)
+
+
 def pack(schema: ast.Schema, resolved: ResolvedSchema,
          metadata: bool = False) -> tuple[bytes, Coverage]:
 	"""Emit the image for one resolved schema.
@@ -2338,6 +2353,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		coverage.messages += 1
 
 	validatable: dict[str, bool] = {name: True for name, _ in order}
+	checked_regions: set[str] = set()
 	nests: dict[str, set[str]] = {}
 	for name, rstruct in order:
 		whole = True
@@ -3385,11 +3401,19 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		waived = any(
 			traverse.region_of(rstruct, entry.placement) is not None
 			and entry.placement.unverified_ok
-			and (entry.placement.attrs
-			     or entry.placement.type_name in schema_enums)
+			and _checks_something(entry.placement, schema_enums)
 			for entry in rstruct.entries)
 		validatable[name] = whole and name not in refusal_lost \
 			and not waived
+		# And a gated region's: its open now refuses a message whose
+		# interior breaks one of them (26.1465), so `opened=1` is no longer
+		# the constant a walker can print. Bit 2 of the region's flags says
+		# so, and both walkers decline that gate's probe.
+		for entry in rstruct.entries:
+			sealing = traverse.region_of(rstruct, entry.placement)
+			if sealing is not None and not entry.placement.unverified_ok \
+					and _checks_something(entry.placement, schema_enums):
+				checked_regions.add(sealing.path)
 
 	# Merge the arms' rows into both tables in placement order. A STABLE
 	# sort, so that the rows a placement already had keep the order they
@@ -3678,7 +3702,9 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 
 		if placement.regions:
 			flags = (1 if placement.sealed_by else 0) \
-				| (2 if placement.unverified_ok else 0)
+				| (2 if placement.unverified_ok else 0) \
+				| (4 if placement.kind == "sealed"
+				   and placement.path in checked_regions else 0)
 			# `region_at`, not `owner`: this loop already binds `owner` to
 			# the struct's name, and the shadow made the index a string to
 			# every reader including mypy.

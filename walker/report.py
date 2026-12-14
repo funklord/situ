@@ -78,8 +78,9 @@ KIND_SAYS = {
 	OPAQUE:  "opaque: the schema places it and describes no interior",
 }
 
-#: `image_region.region_flags`
-SEALED, UNVERIFIED_OK = 1, 2
+#: `image_region.region_flags`; the third, that the interior carries checks
+#: the image does not, so the gate's verdict is not the constant (26.1465).
+SEALED, UNVERIFIED_OK, INTERIOR_CHECKED = 1, 2, 4
 
 
 def _local(image: Image, index: int) -> str:
@@ -661,7 +662,8 @@ def _gates(image: Image, struct_index: int) -> list[int]:
 		if image.placements[index].kind != REGION:
 			continue
 		flags = image.region_flags.get(index, 0)
-		if not flags & SEALED or flags & UNVERIFIED_OK:
+		if not flags & SEALED or flags & UNVERIFIED_OK \
+				or flags & INTERIOR_CHECKED:
 			continue
 		found.append(index)
 	return found

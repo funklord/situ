@@ -785,6 +785,7 @@ class Emitter:
 		lines.extend(self._covered_setters(struct))
 		lines.extend(self._invariants(struct))
 		lines.extend(self._validate_decl(struct))
+		lines.extend(self._region_checks(struct))
 		lines.extend(self._messages_decl(struct))
 		return lines
 
@@ -1958,14 +1959,46 @@ class Emitter:
 			"\tsitu_view_t view;",
 			f"}} {gate};",
 			"",
+			*(self._checked_open(struct, placement, local, gate)
+			  if self._opened_groups(struct, placement) else [
+				f"static inline situ_err_t {ident(self.prefix, struct.name, local, 'open')}"
+				f"(situ_view_t view, int verified, {gate} *out)",
+				"{",
+				"\tif (!verified) {",
+				"\t\treturn SITU_ERR_TAG;",
+				"\t}",
+				"",
+				"\tout->view = view;",
+				"\treturn SITU_OK;",
+				"}",
+			]),
+		]
+
+	def _checked_open(self, struct: ResolvedStruct, placement: Placement,
+			local: str, gate: str) -> list[str]:
+		"""The open of a region whose interior declares checks (26.1465)."""
+		return [
+			f"/* Every constraint declared inside `{placement.name}`, asked once",
+			" * the tag has verified: the interior is attacker bytes until then",
+			" * and the message's own constraints after (26.1465). */",
+			f"static inline situ_err_t {ident(self.prefix, struct.name, local, 'check')}"
+			f"({gate} gate, uint32_t *which);",
+			"",
 			f"static inline situ_err_t {ident(self.prefix, struct.name, local, 'open')}"
 			f"(situ_view_t view, int verified, {gate} *out)",
 			"{",
+			f"\t{gate} held;",
+			"\tsitu_err_t err;",
+			"",
 			"\tif (!verified) {",
 			"\t\treturn SITU_ERR_TAG;",
 			"\t}",
-			"",
-			"\tout->view = view;",
+			"\theld.view = view;",
+			f"\terr = {ident(self.prefix, struct.name, local, 'check')}(held, NULL);",
+			"\tif (err != SITU_OK) {",
+			"\t\treturn err;",
+			"\t}",
+			"\t*out = held;",
 			"\treturn SITU_OK;",
 			"}",
 		]
@@ -14940,6 +14973,91 @@ class Emitter:
 			self._from_import = {decl.name: decl.span.source.path != root
 			                     for decl in self.schema.structs()}
 		return self._from_import.get(name, False)
+
+	def _region_checks(self, struct: ResolvedStruct) -> list[str]:
+		"""The check a sealed region's open asks of its interior (26.1465).
+
+		`validate` holds the plain view and must not read behind a gate
+		(26.564), so the interior's own constraints were asked by nobody:
+		a `[must_eq]` on a sealed member was enforced by no backend. They
+		are asked here, through the gate, and the open refuses a message
+		whose interior breaks one -- after the tag, before any accessor.
+		Each member gets an id past `validate`'s, so `*which` names it.
+		"""
+		lines: list[str] = []
+		taken = len([member for member, _ in self._check_groups(struct)
+		             if member])
+		for entry in struct.entries:
+			region = entry.placement
+			if region.kind != "sealed" or region.unverified_ok \
+					or "." in region.path[len(struct.name) + 1:]:
+				continue
+			local = c_name(self._local(struct, region))
+			gate  = ident(self.prefix, struct.name, local, "t")
+			groups = self._opened_groups(struct, region)
+			if not groups:
+				continue
+			# The interior's accessors take the gate, and every check
+			# below was written against `view`: hand them the gate.
+			inside = re.escape(ident(self.prefix, struct.name, local)) + "_"
+			calls  = re.compile(rf"\b({inside}\w+)\(view\b")
+			body: list[str] = []
+			for member, group in groups:
+				if member:
+					lines.append(
+						f"#define {macro(self.prefix, struct.name, member, 'CHECK')}"
+						f" {taken}u")
+					taken += 1
+				for one in group:
+					if member and _REFUSES.match(one):
+						indent = one[:len(one) - len(one.lstrip("\t"))]
+						body.append(f"{indent}*which = "
+						            f"{macro(self.prefix, struct.name, member, 'CHECK')};")
+					body.append(calls.sub(r"\1(gate", one))
+			reads = any(line.strip() and not line.strip().startswith(("/*", "*", "//"))
+			            for line in body)
+			lines.extend([
+				"",
+				f"static inline situ_err_t {ident(self.prefix, struct.name, local, 'check')}"
+				f"({gate} gate, uint32_t *which)",
+				"{",
+				"\tconst situ_view_t view = gate.view;",
+				"\tuint32_t sink;",
+				"",
+				"\tif (which == NULL) {",
+				"\t\twhich = &sink;",
+				"\t}",
+				f"\t*which = {_NO_CHECK};",
+				*([] if reads else ["\t(void)view;", "\t(void)gate;"]),
+				*body,
+				"\treturn SITU_OK;",
+				"}",
+			])
+		return lines
+
+	def _opened_groups(self, struct: ResolvedStruct,
+			region: Placement) -> list[tuple[str, list[str]]]:
+		"""The check groups of `region`'s own members, as its open asks
+		them -- none where the interior declares nothing, and then the open
+		is the verdict alone, as before (26.1465)."""
+		self._opening = region.path
+		try:
+			return [(member, group) for member, group
+			        in self._check_groups(struct)
+			        if self._is_inside(struct, member, region)]
+		finally:
+			self._opening = None
+
+	def _is_inside(self, struct: ResolvedStruct, member: str,
+			region: Placement) -> bool:
+		"""Whether a check group's member is one of `region`'s own."""
+		if not member:
+			return False
+		for entry in struct.entries:
+			if c_name(self._local(struct, entry.placement)) == member:
+				found = self._region_member(struct, entry.placement)
+				return found is not None and found.path == region.path
+		return False
 
 	def _validate_decl(self, struct: ResolvedStruct) -> list[str]:
 		ids = [member for member, _ in self._check_groups(struct) if member]
