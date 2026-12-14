@@ -10307,6 +10307,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1482 A followed name is copied out whole
+
+26.1475's second deliverable. Each backend gives the struct holding a
+followed run a `<run>_copy`: the run's elements across every pointer,
+the pointers left out, into the caller's buffer -- a DNS name in its
+uncompressed wire form. The walk is `validate`'s, with its bounds and
+refusals, so a buffer of the follow's `total` bytes always suffices; a
+shorter one is BOUNDS. C's is a `static inline` beside `validate`, C++'s
+and Python's a method, Rust's takes `msg` as its `validate_in` does.
+
+Held by `test_a_name_is_copied_as_tshark_reads_it.py`: the eight names of
+dnsname's real reply -- the question, five owners, and the names inside
+the CNAME and MX data, compressed four different ways -- copied by all
+four and compared with what tshark decodes from the same bytes over UDP.
+With C's copy keeping the pointer elements, it fails.
+
 ### 26.1481 A held struct's follow reads the message, and the one passes
 
 Found by gate g3 on 26.1475. Rust validated a struct behind `[holds = T]`

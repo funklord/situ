@@ -1246,6 +1246,7 @@ class Emitter:
 			              '\t\t"""The chain a pointer starts, walked through the '
 			              'message (26.1475)."""',
 			              *follow])
+		lines.extend(self._follow_copy(struct))
 		lines.extend(self._rule_methods(struct))
 		lines.extend(self._messages(struct))
 		lines.extend(self._gates(struct))
@@ -11026,6 +11027,43 @@ class Emitter:
 		lines.extend(checks)
 		lines.extend(refusals)
 		return self._probed_once(struct, lines)
+
+	def _follow_copy(self, struct: ResolvedStruct) -> list[str]:
+		"""C's `_copy` (26.1482): the run's elements across its pointers,
+		the pointers left out; `validate`'s walk, raising as it does."""
+		held = traverse.follow_of(self.schema, self.resolved.structs, struct)
+		if held is None:
+			return []
+		body = self._follow_check(struct)
+		run  = py_name(local_name(struct, held.run))
+		# The check's walk, keeping each element's bytes as it counts them,
+		# and handing them back where it stops.
+		kept = []
+		for line in body:
+			kept.append(line)
+			if line.strip() == "follow_total += follow_e._extent":
+				indent = line[:len(line) - len(line.lstrip())]
+				kept.append(f"{indent}follow_out += bytes(follow_e._span)")
+		text = "\n".join(kept)
+		text = text.replace("\t\tfollow_total = 0\n",
+		                    "\t\tfollow_total = 0\n\t\tfollow_out = b\"\"\n", 1)
+		text = text.replace("\t\t\t\tbreak\n\t\t\tfollow_last = follow_seen",
+		                    "\t\t\t\treturn follow_out\n\t\t\tfollow_last = follow_seen", 1)
+		text = text.replace("\t\t\tif not (", "\t\t\tif not (", 1)
+		lines = text.split("\n")
+		# The check's last `break`, where the last element is no pointer.
+		for at in range(len(lines) - 1, -1, -1):
+			if lines[at] == "\t\t\t\tbreak" and lines[at - 1].startswith(
+					"\t\t\tif not ("):
+				lines[at] = "\t\t\t\treturn follow_out"
+				break
+		return ["",
+		        f"\tdef {run}_copy(self) -> bytes:",
+		        f'\t\t"""`{held.run.path}` across its pointers, the pointers'
+		        f' left out:',
+		        f"\t\tat most {held.total} bytes (26.1482)."
+		        '"""',
+		        *lines]
 
 	def _follow_check(self, struct: ResolvedStruct) -> list[str]:
 		"""The chain a pointer starts, as C walks it (26.1475): through the

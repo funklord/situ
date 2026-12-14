@@ -859,6 +859,7 @@ class Emitter:
 		lines.extend(self._invariants(struct))
 		lines.extend(self._validate(struct))
 		lines.extend(self._follow_methods(struct))
+		lines.extend(self._follow_copy(struct))
 		lines.extend(self._rule_methods(struct))
 		lines.extend(self._messages(struct))
 		lines.extend(self._gates(struct))
@@ -13085,6 +13086,89 @@ class Emitter:
 			"\t{",
 			f"\t\treturn static_cast<std::uint64_t>("
 			f"{self._over_fields(struct, held.offset)});",
+			"\t}",
+		]
+
+	def _follow_copy(self, struct: ResolvedStruct) -> list[str]:
+		"""C's `_copy` (26.1482): the run's elements across its pointers,
+		the pointers left out, into `out`; `validate`'s walk and bounds."""
+		held = traverse.follow_of(self.schema, self.resolved.structs, struct)
+		if held is None:
+			return []
+		run     = bare_name(local_name(struct, held.run))
+		element = f"::{self.namespace}::{class_name(held.element)}"
+		owner   = f"::{self.namespace}::{class_name(struct)}"
+		return [
+			"",
+			f"\t/* {held.run.path} across its pointers into `out`, the pointers"
+			f" left out: at most {held.total} bytes (26.1482). */",
+			f"\t[[nodiscard]] ::situ::rt::err {run}_copy(std::uint8_t *out,"
+			" std::uint32_t cap,",
+			"\t\t\tstd::uint32_t &len) const noexcept",
+			"\t{",
+			"\t\tconst situ_msg_t *follow_msg = raw_.owner;",
+			f"\t\t{owner} follow_at = *this;",
+			"\t\tstd::uint32_t follow_hops = 0u;",
+			"\t\tstd::uint32_t follow_total = 0u;",
+			"\t\tif (out == nullptr) {",
+			"\t\t\treturn ::situ::rt::err::bounds;",
+			"\t\t}",
+			"\t\tfor (;;) {",
+			"\t\t\t::situ::rt::cursor follow_cur{};",
+			f"\t\t\t{element} follow_e{{situ_view_t{{}}}};",
+			f"\t\t\t{element} follow_last{{situ_view_t{{}}}};",
+			"\t\t\tbool follow_any = false;",
+			f"\t\t\tif (follow_hops > 0u && !follow_at.{run}_ended()) {{",
+			"\t\t\t\treturn ::situ::rt::err::constraint;",
+			"\t\t\t}",
+			f"\t\t\twhile (follow_at.{run}_next(follow_cur, follow_e)"
+			" == ::situ::rt::err::ok) {",
+			"\t\t\t\tfollow_last = follow_e;",
+			"\t\t\t\tfollow_any = true;",
+			"\t\t\t\tif (follow_hops > 0u) {",
+			"\t\t\t\t\tconst ::situ::rt::err follow_err = follow_e.validate();",
+			"\t\t\t\t\tif (follow_err != ::situ::rt::err::ok) {",
+			"\t\t\t\t\t\treturn follow_err;",
+			"\t\t\t\t\t}",
+			"\t\t\t\t}",
+			"\t\t\t\tif (!follow_e.follow_points()) {",
+			"\t\t\t\t\tconst std::uint32_t follow_n = follow_e.extent();",
+			f"\t\t\t\t\tif (follow_total + follow_n > {held.total}u) {{",
+			"\t\t\t\t\t\treturn ::situ::rt::err::constraint;",
+			"\t\t\t\t\t}",
+			"\t\t\t\t\tif (follow_total + follow_n > cap) {",
+			"\t\t\t\t\t\treturn ::situ::rt::err::bounds;",
+			"\t\t\t\t\t}",
+			"\t\t\t\t\tfor (std::uint32_t follow_i = 0u; follow_i < follow_n;"
+			" follow_i++) {",
+			"\t\t\t\t\t\tout[follow_total + follow_i] ="
+			" situ_base(follow_e.raw())[follow_i];",
+			"\t\t\t\t\t}",
+			"\t\t\t\t\tfollow_total += follow_n;",
+			"\t\t\t\t}",
+			"\t\t\t}",
+			"\t\t\tif (!follow_any || !follow_last.follow_points()) {",
+			"\t\t\t\tif (follow_hops > 0u && !follow_any) {",
+			"\t\t\t\t\treturn ::situ::rt::err::constraint;",
+			"\t\t\t\t}",
+			"\t\t\t\tlen = follow_total;",
+			"\t\t\t\treturn ::situ::rt::err::ok;",
+			"\t\t\t}",
+			"\t\t\tif (follow_msg == nullptr) {",
+			"\t\t\t\treturn ::situ::rt::err::bounds;",
+			"\t\t\t}",
+			"\t\t\tconst std::uint64_t follow_to = follow_last.follow_to();",
+			"\t\t\tconst std::uint32_t follow_here = static_cast<std::uint32_t>(",
+			"\t\t\t\tsitu_base(follow_last.raw()) - follow_msg->base);",
+			"\t\t\tif (follow_to >= follow_here"
+			f" || ++follow_hops > {held.hops}u) {{",
+			"\t\t\t\treturn ::situ::rt::err::constraint;",
+			"\t\t\t}",
+			f"\t\t\tfollow_at = {owner}{{situ_view_t{{",
+			"\t\t\t\tfollow_msg->base + follow_to,",
+			"\t\t\t\tfollow_msg->size - static_cast<std::uint32_t>(follow_to),",
+			"\t\t\t\traw_.generation, follow_msg}};",
+			"\t\t}",
 			"\t}",
 		]
 

@@ -1037,6 +1037,7 @@ class Emitter:
 		lines.extend(self._extent_method(struct))
 		lines.extend(self._required(struct))
 		lines.extend(self._validate(struct))
+		lines.extend(self._follow_copy(struct))
 		lines.extend(self._rule_methods(struct))
 		lines.extend(self._messages(struct))
 		lines.extend(self._gate_opens(struct))
@@ -13079,6 +13080,79 @@ class Emitter:
 		return any(traverse.with_offset_self(
 		               unparse_expr(when.expr, explicit=True), struct.name)[1]
 		           for when in traverse.messages(self.schema, struct.name))
+
+	def _follow_copy(self, struct: ResolvedStruct) -> list[str]:
+		"""C's `_copy` (26.1482), from `msg`: the run's elements across its
+		pointers, the pointers left out, into `out`; `validate`'s walk."""
+		held = traverse.follow_of(self.schema, self.resolved.structs, struct)
+		if held is None:
+			return []
+		run     = _ident(c_name(local_name(struct, held.run)))
+		owner   = _pascal(struct.name)
+		element = _pascal(held.element.name)
+		cond    = self._over_fields(held.element, held.condition, "follow_e")
+		last    = self._over_fields(held.element, held.condition, "follow_last")
+		where   = self._over_fields(held.element, held.offset, "follow_last",
+		                            "u64")
+		going   = self._over_fields(held.element,
+		                            held.run.repeat_while or "0 != 0",
+		                            "follow_last")
+		return [
+			"",
+			f"\t/// `{held.run.path}` across its pointers into `out`, the",
+			f"\t/// pointers left out: at most {held.total} bytes, its length",
+			"\t/// returned (26.1482). `msg` is the message the pointers name.",
+			f"\tpub fn {run}_copy(&self, msg: &[u8], out: &mut [u8])"
+			" -> Result<usize> {",
+			f"\t\tlet mut follow_at = {owner} {{ bytes: self.bytes }};",
+			"\t\tlet mut follow_hops: u32 = 0;",
+			"\t\tlet mut follow_total: usize = 0;",
+			"\t\tloop {",
+			"\t\t\tlet mut follow_cur = situ_rt::Cursor::default();",
+			f"\t\t\tlet mut follow_seen: Option<{element}<'_>> = None;",
+			f"\t\t\twhile let Ok(follow_e) = follow_at.{run}_next(&mut follow_cur) {{",
+			"\t\t\t\tif follow_hops > 0 {",
+			"\t\t\t\t\tfollow_e.validate()?;",
+			"\t\t\t\t}",
+			f"\t\t\t\tif !({cond}) {{",
+			"\t\t\t\t\tlet follow_n = follow_e.extent();",
+			f"\t\t\t\t\tif follow_total + follow_n > {held.total} {{",
+			"\t\t\t\t\t\treturn Err(situ_rt::Error::Constraint);",
+			"\t\t\t\t\t}",
+			"\t\t\t\t\tlet follow_to = out",
+			"\t\t\t\t\t\t.get_mut(follow_total..follow_total + follow_n)",
+			"\t\t\t\t\t\t.ok_or(situ_rt::Error::Bounds)?;",
+			"\t\t\t\t\tfollow_to.copy_from_slice(",
+			"\t\t\t\t\t\tfollow_e.bytes.get(..follow_n).ok_or(situ_rt::Error::Bounds)?);",
+			"\t\t\t\t\tfollow_total += follow_n;",
+			"\t\t\t\t}",
+			"\t\t\t\tfollow_seen = Some(follow_e);",
+			"\t\t\t}",
+			"\t\t\tlet Some(follow_last) = follow_seen else {",
+			"\t\t\t\tif follow_hops > 0 {",
+			"\t\t\t\t\treturn Err(situ_rt::Error::Constraint);",
+			"\t\t\t\t}",
+			"\t\t\t\treturn Ok(follow_total);",
+			"\t\t\t};",
+			f"\t\t\tif follow_hops > 0 && ({going}) {{",
+			"\t\t\t\treturn Err(situ_rt::Error::Constraint);",
+			"\t\t\t}",
+			f"\t\t\tif !({last}) {{",
+			"\t\t\t\treturn Ok(follow_total);",
+			"\t\t\t}",
+			f"\t\t\tlet follow_to = ({where}) as usize;",
+			"\t\t\tlet follow_here = (follow_last.bytes.as_ptr() as usize)",
+			"\t\t\t\t.wrapping_sub(msg.as_ptr() as usize);",
+			"\t\t\tfollow_hops += 1;",
+			f"\t\t\tif follow_to >= follow_here || follow_hops > {held.hops} {{",
+			"\t\t\t\treturn Err(situ_rt::Error::Constraint);",
+			"\t\t\t}",
+			f"\t\t\tfollow_at = {owner} {{",
+			"\t\t\t\tbytes: msg.get(follow_to..).ok_or(situ_rt::Error::Bounds)?,",
+			"\t\t\t};",
+			"\t\t}",
+			"\t}",
+		]
 
 	def _follow_check(self, struct: ResolvedStruct) -> list[str]:
 		"""The chain a pointer starts, as C walks it (26.1475), from `msg`,

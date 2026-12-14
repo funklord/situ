@@ -841,7 +841,9 @@ A pointer may only go strictly backward, so the chain ends; `hops` and
 `total` bound how many pointers and how many bytes of name lie behind it,
 so a hostile message buys a stated amount of work and no more. `validate`
 refuses a pointer forward or to itself, a chain past either bound, and a
-name behind a pointer that breaks the label rules.
+name behind a pointer that breaks the label rules. And the struct gains a
+`_copy` that writes the name out whole, uncompressed, into a buffer of
+`total` bytes -- which always suffices.
 
 **The field may be a FourCC.** PNG's chunk type, RIFF's chunk id and MP4's
 box type are a byte-run enum, and a variant switches on one the same way --

@@ -15190,6 +15190,7 @@ class Emitter:
 			# checking a different message.
 			f"situ_err_t {ident(self.prefix, struct.name, 'validate')}"
 			f"(situ_view_t view{self._argument_tail(struct)});",
+			*self._follow_copy(struct),
 		]
 		# `check` whether or not a member has an id: the source defines it
 		# for every struct, and a struct with no member checks still has
@@ -16002,6 +16003,108 @@ class Emitter:
 			"}", "",
 		])
 		return self._probed_once(struct, lines, linkage)
+
+	def _follow_copy(self, struct: ResolvedStruct) -> list[str]:
+		"""`follow`'s copy (26.1482): the run's elements across every
+		pointer, the pointers left out, into the caller's buffer -- a DNS
+		name uncompressed. The walk is `validate`'s, with its bounds, so it
+		ends where `validate` would; a run behind a pointer that `validate`
+		would refuse is refused here too, and `cap` short of the bytes is
+		SITU_ERR_BOUNDS with nothing promised in `out`."""
+		held = traverse.follow_of(self.schema, self.resolved.structs, struct)
+		if held is None:
+			return []
+		run   = c_name(self._local(struct, held.run))
+		nxt   = ident(self.prefix, struct.name, run, "next")
+		ended = ident(self.prefix, struct.name, run, "ended")
+		again = ident(self.prefix, struct.name, "view")
+		check = ident(self.prefix, held.element.name, "validate")
+		size  = ident(self.prefix, held.element.name, "extent")
+		cond  = self._over_fields(held.element, held.condition, "follow_e")
+		last  = self._over_fields(held.element, held.condition, "follow_last")
+		where = self._over_fields(held.element, held.offset, "follow_last")
+		name  = ident(self.prefix, struct.name, run, "copy")
+		return [
+			"",
+			f"/** {held.run.path}, every element across its pointers and the",
+			" * pointers left out, into `out`: at most "
+			f"{held.total} bytes, which is the",
+			" * `follow`'s own bound, so a buffer that large always suffices",
+			f" * (26.1482). SITU_ERR_CONSTRAINT where `validate` would refuse the",
+			" * chain, SITU_ERR_BOUNDS where `cap` is short. */",
+			f"static inline situ_err_t {name}(situ_view_t view, uint8_t *out,",
+			"\t\tuint32_t cap, uint32_t *len)",
+			"{",
+			"\tconst situ_msg_t *follow_msg = view.owner;",
+			"\tsitu_view_t follow_at = view;",
+			"\tuint32_t follow_hops = 0u;",
+			"\tuint32_t follow_total = 0u;",
+			"",
+			"\tif (out == NULL || len == NULL) {",
+			"\t\treturn SITU_ERR_BOUNDS;",
+			"\t}",
+			"\tfor (;;) {",
+			"\t\tsitu_cursor_t follow_cur = {0u, 0u, 0u};",
+			"\t\tsitu_view_t follow_e;",
+			"\t\tsitu_view_t follow_last = follow_at;",
+			"\t\tint follow_any = 0;",
+			"",
+			f"\t\tif (follow_hops > 0u && !{ended}(follow_at)) {{",
+			"\t\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t\t}",
+			f"\t\twhile ({nxt}(follow_at, &follow_cur, &follow_e) == SITU_OK) {{",
+			"\t\t\tfollow_last = follow_e;",
+			"\t\t\tfollow_any = 1;",
+			"\t\t\tif (follow_hops > 0u) {",
+			f"\t\t\t\tconst situ_err_t follow_err = {check}(follow_e);",
+			"",
+			"\t\t\t\tif (follow_err != SITU_OK) {",
+			"\t\t\t\t\treturn follow_err;",
+			"\t\t\t\t}",
+			"\t\t\t}",
+			f"\t\t\tif (!({cond})) {{",
+			f"\t\t\t\tconst uint32_t follow_n = {size}(follow_e);",
+			"",
+			f"\t\t\t\tif (follow_total + follow_n > {held.total}u) {{",
+			"\t\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t\t\t\t}",
+			"\t\t\t\tif (follow_total + follow_n > cap) {",
+			"\t\t\t\t\treturn SITU_ERR_BOUNDS;",
+			"\t\t\t\t}",
+			"\t\t\t\tfor (uint32_t follow_i = 0u; follow_i < follow_n; follow_i++) {",
+			"\t\t\t\t\tout[follow_total + follow_i] = situ_base(follow_e)[follow_i];",
+			"\t\t\t\t}",
+			"\t\t\t\tfollow_total += follow_n;",
+			"\t\t\t}",
+			"\t\t}",
+			f"\t\tif (!follow_any || !({last})) {{",
+			"\t\t\tif (follow_hops > 0u && !follow_any) {",
+			"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t\t\t}",
+			"\t\t\t*len = follow_total;",
+			"\t\t\treturn SITU_OK;",
+			"\t\t}",
+			"\t\tif (follow_msg == NULL) {",
+			"\t\t\treturn SITU_ERR_BOUNDS;	/* no message to follow into */",
+			"\t\t}",
+			"\t\t{",
+			f"\t\t\tconst uint64_t follow_to = (uint64_t)({where});",
+			"\t\t\tconst uint32_t follow_here ="
+			" (uint32_t)(situ_base(follow_last) - follow_msg->base);",
+			"",
+			"\t\t\tif (follow_to >= follow_here"
+			f" || ++follow_hops > {held.hops}u) {{",
+			"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t\t\t}",
+			f"\t\t\tif ({again}(follow_msg, (uint32_t)follow_to,",
+			"\t\t\t\t\tfollow_msg->size - (uint32_t)follow_to,"
+			" &follow_at) != SITU_OK) {",
+			"\t\t\t\treturn SITU_ERR_BOUNDS;",
+			"\t\t\t}",
+			"\t\t}",
+			"\t}",
+			"}",
+		]
 
 	def _follow_check(self, struct: ResolvedStruct) -> list[str]:
 		"""`follow` (26.1475): the chain a pointer starts, walked here.
