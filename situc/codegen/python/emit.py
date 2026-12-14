@@ -1239,6 +1239,13 @@ class Emitter:
 		lines.extend(self._required(struct))
 		lines.extend(self._invariants(struct))
 		lines.extend(self._validate(struct))
+		follow = self._follow_check(struct)
+		if follow:
+			lines.extend(["",
+			              "\tdef _follow(self) -> None:",
+			              '\t\t"""The chain a pointer starts, walked through the '
+			              'message (26.1475)."""',
+			              *follow])
 		lines.extend(self._rule_methods(struct))
 		lines.extend(self._messages(struct))
 		lines.extend(self._gates(struct))
@@ -11008,7 +11015,9 @@ class Emitter:
 				'\t\t\t\tf"{self._len} given")',
 			])
 		lines.extend(self._depth_checks(struct))
-		refusals = [*self._refuse_checks(struct), *self._follow_check(struct)]
+		refusals = [*self._refuse_checks(struct),
+		            *(["\t\tself._follow()"]
+		              if self._follow_check(struct) else [])]
 		if not checks and not refusals and not self._depth_checks(struct) \
 				and not (struct.layout.size_bytes
 				         and struct.layout.register is None):

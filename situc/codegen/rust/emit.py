@@ -13217,6 +13217,15 @@ class Emitter:
 			if inner is not None and self._run_of_structs(held) \
 					and self._reaches_located(inner, seen):
 				return True
+			# And a struct a run of bytes holds (26.898), which a `follow`
+			# inside reads against the message rather than the run: a DNS
+			# record's name behind `[holds = name]` took its pointer to the
+			# message's offset 12 as a pointer past its own rdata (26.1481).
+			holds = held_here(struct, held)
+			if holds is not None and holds in self.resolved.structs \
+					and self._reaches_located(self.resolved.structs[holds],
+					                          seen):
+				return True
 		return False
 
 	def _run_of_structs(self, held: Placement) -> bool:
@@ -14137,6 +14146,10 @@ class Emitter:
 		if held_here(struct, placement) is None:
 			return []
 		name = _ident(local_name(struct, placement))
+		inner = self.resolved.structs.get(held_here(struct, placement) or "")
+		# Handed the message where the held struct reads it (26.1481).
+		if inner is not None and self._reaches_located(inner):
+			return [f"\t\tself.{name}_view()?.validate_in(msg)?;"]
 		return [f"\t\tself.{name}_view()?."
 		        f"{self._child_validate(struct, held_here(struct, placement))}?;"]
 

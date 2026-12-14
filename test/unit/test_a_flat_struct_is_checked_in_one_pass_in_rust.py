@@ -43,8 +43,10 @@ STEMS = sorted(path.parent.name
                for path in ROOT.glob("example/*/*.vectors"))
 
 #: Where the measurement was taken: `check_which` tries it there.
-EXPECTED = {"dnsname": {"message", "resource", "question"},
-            "gzip": {"member"}, "matroska": {"document"}}
+#: dnsname's message, question and resource left the set with 26.1475: a
+#: `follow` makes them take the message (`check_which_in`), and the one-pass
+#: derivation does not carry it yet (26.1481, open).
+EXPECTED = {"gzip": {"member"}, "matroska": {"document"}}
 
 
 def _module(stem: str, fast: bool) -> str:

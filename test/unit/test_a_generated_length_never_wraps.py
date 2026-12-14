@@ -108,8 +108,10 @@ RUST_CENSUS = {
 	# Read 2026-12-01 (26.1210): the flat one-pass walk lifts an arm's view
 	# into a helper, a copy of its body, `len() - at` behind `len() < at`.
 	# 6 -> 11 with SOA and NAPTR record data (the old schema still counts 6
-	# under the same emitter, measured 2026-12-14).
-	"dnsname.situ": 11,
+	# under the same emitter, measured 2026-12-14). 11 -> 7 the same day:
+	# the `follow` (26.1475) took dnsname's message, question and resource
+	# out of Rust's one pass, and with them its lifted copies (26.1481).
+	"dnsname.situ": 7,
 	"hpack.situ": 4,
 	# Read rather than added too: each is a nested or an arm member's own
 	# bound, behind `len() < at`, in all four (26.925).

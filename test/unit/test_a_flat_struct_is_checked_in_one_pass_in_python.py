@@ -126,6 +126,9 @@ def test_a_run_is_walked_once(tmp_path: Path) -> None:
 	counted(module.label, "validate")
 	counted(module.resource, "_check_fast")
 	counted(module.name, "_labels_check_fast")
+	# The walk itself, without the `follow` (26.1475): each label once.
+	following = module.name._follow
+	module.name._follow = lambda self: None
 	module.message(module.Message(bytearray(data)), 0, len(data)).validate()
 	labels = [key for key in asked if key[0] == "label.validate"]
 	assert len(labels) == 13, sorted(asked)
@@ -133,6 +136,14 @@ def test_a_run_is_walked_once(tmp_path: Path) -> None:
 	                                     "name._labels_check_fast"}
 	assert set(asked.values()) == {1}, \
 		[key for key, times in asked.items() if times > 1]
+
+	# And the follow adds label checks behind pointers, and no second walk
+	# of any run: what it re-asks is the labels a pointer reaches.
+	module.name._follow = following
+	asked.clear()
+	module.message(module.Message(bytearray(data)), 0, len(data)).validate()
+	again = {key for key, times in asked.items() if times > 1}
+	assert again and {key[0] for key in again} == {"label.validate"}, again
 
 
 def test_a_leaf_places_its_members_once(tmp_path: Path) -> None:

@@ -10307,6 +10307,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1481 A held struct's follow reads the message, and the one passes
+
+Found by gate g3 on 26.1475. Rust validated a struct behind `[holds = T]`
+with its own `validate()`, so a DNS record's name inside its rdata took
+the rdata slice for the message, and its pointer to offset 12 read as one
+past itself: Rust alone refused a real reply that tshark and the other
+five readers accept. A `[holds]` member whose struct reaches the message
+now makes its owner reach it too, and hands `msg` on through
+`validate_in(msg)`; `test_a_dns_message_reads_as_tshark_reads_it` is
+what caught it.
+
+Python's one pass keeps dnsname's `name`: the slow `validate` calls a
+`_follow` method, which the one pass's lifted remainder calls too, so the
+fast path is fast and still follows. Labels behind a pointer are now
+validated again, as the follow's own check; the run's own walk is still
+once, which `test_a_run_is_walked_once` measures with the follow off.
+
+**Open:** Rust's one-pass derivation does not carry the message a
+`check_which_in` takes, so dnsname's `message`, `question` and
+`resource` lost their one pass in Rust with 26.1475 (only `label` keeps
+it). Not measured; the cost is the 26.1210 gain on those three.
+
 ### 26.1479 The builders write a byte-run discriminant
 
 Found by gate g2 on 26.1468: C's builder took PNG's `kind` as one `u8`

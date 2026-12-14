@@ -236,10 +236,6 @@ class OnePass:
 		below = _without_docstring(below)
 		if emitter._arguments(struct):
 			raise Refused("a struct that takes arguments")
-		# A `follow` walks the message behind a pointer (26.1475), which the
-		# one pass over this frame does not.
-		if traverse.follow_of(emitter.schema, self.structs, struct) is not None:
-			raise Refused("a struct with a `follow`")
 		own = traverse.own_members(struct)
 		first = next((at for at, member in enumerate(own)
 		              if self._recurses(struct, member)), None)
