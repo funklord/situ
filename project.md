@@ -10285,6 +10285,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1469 A `[remaining] max N` cap is N elements in every reader
+
+0059 settled that the cap counts elements, and the walkers compare a frame
+against the run's maximum in bytes. The four backends' per-run guard
+(26.681) compared the bytes left against N itself, the same number only
+for a `u8` run: PNG's `palette_entry entries[remaining] max 256` refused
+every palette over 85 colours, seventeen of two hundred PNG files under
+`/usr/share` on the ml350, in all four while both walkers accepted them.
+`traverse.cap_bytes` is the run's maximum in bytes, as the walkers read
+it, and the four guards ask it. `test_a_cap_counts_elements.py` holds six
+readers to a capped run of three-byte structs; reverting C's guard fails
+it.
+
 ### 26.1467 A count named inside a region is looked for there
 
 26.1465's structured-interior list began with C's waived `items_count`

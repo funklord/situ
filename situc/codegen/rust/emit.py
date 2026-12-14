@@ -10495,14 +10495,14 @@ class Emitter:
 		# precedes it, so `u8 n; u8 d[n]; u8 t[remaining] max 2` accepted a
 		# six-byte frame with `t` four bytes long (26.681). 0059 is explicit
 		# that a cap refuses rather than truncates.
-		if placement.remaining_cap is not None \
-				and placement.sized_by == "remaining":
+		run_cap = traverse.cap_bytes(placement)
+		if run_cap is not None:
 			at = self._offset_expression(struct, placement)
 			if at is not None:
 				run_fits = run_fits + [
 					f"\t\t// {placement.path}: its declared cap (26.681).",
 					f"\t\tif situ_rt::remaining(self.bytes.len(), {at})"
-					f" > {placement.remaining_cap} {{",
+					f" > {run_cap} {{",
 					"\t\t\treturn Err(Error::Bounds);",
 					"\t\t}",
 				]

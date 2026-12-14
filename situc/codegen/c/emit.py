@@ -12083,15 +12083,15 @@ class Emitter:
 		# guarantees, so a message exceeding it is malformed". The
 		# struct-level guard was read as discharging that, and it does for a
 		# run at a static offset, where the two numbers coincide.
-		if placement.remaining_cap is not None \
-				and placement.sized_by == "remaining":
+		run_cap = traverse.cap_bytes(placement)
+		if run_cap is not None:
 			at = self._base_expression(struct, placement)
 			run_fits = run_fits + [
 				f"\t/* {placement.path}: its declared cap. The struct's own",
 				"\t * maximum bounds this run only where nothing variable",
 				"\t * precedes it (26.681, decision 0059). */",
 				f"\tif (situ_remaining_u32(view.limit, {at})"
-				f" > {placement.remaining_cap}u) {{",
+				f" > {run_cap}u) {{",
 				"\t\treturn SITU_ERR_BOUNDS;",
 				"\t}",
 			]

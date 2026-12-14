@@ -2007,6 +2007,22 @@ def frame_cap(struct: "ResolvedStruct") -> Placement | None:
 	return None
 
 
+def cap_bytes(placement: Placement) -> int | None:
+	"""How many bytes a `[remaining] max N` run may take, or None.
+
+	The cap counts ELEMENTS (0059), so this is the run's own maximum in
+	bytes, which the walkers compare a frame against: a palette of `max
+	256` three-byte entries is 768 bytes, and the four backends compared
+	the 256 itself, refusing every PNG palette of more than 85 colours
+	(26.1469). None where no cap was declared, or where the elements have
+	no maximum to multiply it by -- which the walkers skip too.
+	"""
+	if placement.remaining_cap is None or placement.sized_by != "remaining" \
+			or placement.size_max_bits is None:
+		return None
+	return (placement.size_max_bits + BITS_PER_BYTE - 1) // BITS_PER_BYTE
+
+
 #: The longest frame generated code can describe. Every length in the C and
 #: C++ APIs is a `uint32_t` -- `view.limit`, the `have` a framer passes, the
 #: `*need` it gets back -- so this is not a budget anybody chose but the
