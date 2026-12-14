@@ -23,7 +23,7 @@ directive	= "target" target_kind [ "append" ] ";"
 	| "strictness" "=" strictness ";"
 	| "encoding" ident { "|" ident } ";"
 	| "whitespace" byte_set ";"
-	| "import" string ";" ;
+	| "import" [ "std" ] string ";" ;
 (* Section 8.6.7. What a character literal is worth. A list rather than one
  * name because that is what a text format actually offers, and it is a check
  * rather than a hedge: a literal is accepted only where every listed encoding

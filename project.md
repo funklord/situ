@@ -1300,7 +1300,7 @@ directive     = "target"     target_kind [ "append" ] ";"
               | "strictness" "=" strictness ";"
               | "encoding"   ident { "|" ident } ";"     (* section 8.6.7 *)
               | "whitespace" byte_set ";"                (* section 8.6.8 *)
-              | "import"     string ";" ;
+              | "import"     [ "std" ] string ";" ;
 
 target_kind   = "buffer" | "mmio" | "file" ;
 endian        = "big" | "little" | "native" ;
