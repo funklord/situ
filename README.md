@@ -827,6 +827,22 @@ variant body switch (type) {
 `default:` takes `error`, `opaque` or a member -- three different positions
 on an unknown discriminant, stated rather than implied.
 
+**A run may end in a pointer.** A DNS name is labels, and may end in a
+pointer to an earlier offset of its message where the rest of it is
+spelled. A `follow` says so, and how far a reader may go:
+
+```situ
+// example/dnsname/dnsname.situ, verbatim.
+follow name.labels when (form == 3) at ((rest << 8) | body.pointer_low)
+	[hops = 127, total = 255];
+```
+
+A pointer may only go strictly backward, so the chain ends; `hops` and
+`total` bound how many pointers and how many bytes of name lie behind it,
+so a hostile message buys a stated amount of work and no more. `validate`
+refuses a pointer forward or to itself, a chain past either bound, and a
+name behind a pointer that breaks the label rules.
+
 **The field may be a FourCC.** PNG's chunk type, RIFF's chunk id and MP4's
 box type are a byte-run enum, and a variant switches on one the same way --
 by its members, or by a literal of its width. A `when` compares one with a

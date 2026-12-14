@@ -2415,6 +2415,13 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	nests: dict[str, set[str]] = {}
 	for name, rstruct in order:
 		whole = True
+		# A `follow` walks the message behind a pointer (26.1475), and no
+		# image row carries that walk yet: the struct is not wholly checked,
+		# so a walker abstains on it rather than answering from the rest.
+		if traverse.follow_of(schema, resolved.structs, rstruct) is not None:
+			whole = False
+			coverage.unencodable[f"follow {name}"] = \
+				"a pointer chain, which no image row carries yet"
 		# Which placements another member reads its encoding from, and what
 		# each of their arms names. Gathered before the loop because the
 		# source is placed BEFORE the member that reads it -- it has to be,

@@ -1,14 +1,15 @@
 // DNS name compression (RFC 1035 section 4.1.4).
 //
 // Here for the boundary. A compressed name is the one shape in this directory
-// that situ describes completely, walks, and cannot follow -- and the
-// difference between the last two is worth a whole example.
+// that situ describes, walks, and follows only within a bound the schema
+// states -- and the difference between the last two is worth a whole example.
 //
 // Walking it needs a label's length, and a label is a variant, so this is also
 // where a variant's extent stopped being "unknowable" and became a switch on
-// the discriminant (section 11.6). Following the pointer is the part that
-// stays out: it means re-entering the parser at an earlier offset with a cycle
-// check and a budget, which is control flow rather than layout.
+// the discriminant (section 11.6). Following the pointer means re-entering
+// the parser at an earlier offset, which is a graph in general and is not
+// one here: the `follow` below allows only a pointer strictly backward, at
+// most 127 of them and 255 bytes of name behind them (26.1475).
 
 target buffer;
 endian big;
@@ -64,21 +65,21 @@ struct header {
 require size(header) == 12;
 require absolute_static(header.id);
 
-// What situ does not do here, said where a reader meets it.
-//
-// It describes a name completely: every label, both forms of the first byte,
-// the two terminators, and the pointer's value. What it does not do is
-// *follow* the pointer, and that is the view model rather than a gap. A view
-// is a base and a limit (section 12), and a pointer is an offset from the
-// start of the message -- so following one means addressing outside the view
-// that found it, which is the property the bounds discipline is built on.
-//
-// So a caller gets the labels up to the pointer and the offset it names, and
-// resolves it themselves against the whole message. That is a small loop and
-// a real security decision: RFC 1035 permits a pointer to any earlier offset,
-// nothing stops one pointing at another pointer, and a resolver that follows
-// them without a bound has a decompression loop. Situ handing over the offset
-// rather than the bytes puts that decision where somebody has to make it.
+// The pointer, followed (26.1475, plan B of 26.1464). RFC 1035 permits a
+// pointer to any earlier offset, nothing stops one pointing at another
+// pointer, and a resolver that follows them without a bound has a
+// decompression loop -- c-ares's CVE-2026-69184 was the quadratic version
+// of it. A pointer here goes strictly backward, so a chain ends; at most
+// 127 of them (a 255-byte name has no room for more) and 255 bytes of name
+// behind them, RFC 1035's own limit, so the work per name is a number this
+// file states. `validate` refuses a name that breaks any of the three, and
+// a name reached through a pointer is held to the label rules too.
+follow name.labels when (form == 3) at ((rest << 8) | body.pointer_low)
+	[hops = 127, total = 255];
+
+// A view is a base and a limit (section 12), and the pointer is an offset
+// from the start of the MESSAGE, so the follow reads through the view's
+// message rather than its own bytes.
 //
 // The declaration above is the other half. Compression means one name has
 // many encodings, which is exactly what `canonical` is for -- and nothing in

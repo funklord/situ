@@ -11008,7 +11008,7 @@ class Emitter:
 				'\t\t\t\tf"{self._len} given")',
 			])
 		lines.extend(self._depth_checks(struct))
-		refusals = self._refuse_checks(struct)
+		refusals = [*self._refuse_checks(struct), *self._follow_check(struct)]
 		if not checks and not refusals and not self._depth_checks(struct) \
 				and not (struct.layout.size_bytes
 				         and struct.layout.register is None):
@@ -11017,6 +11017,68 @@ class Emitter:
 		lines.extend(checks)
 		lines.extend(refusals)
 		return self._probed_once(struct, lines)
+
+	def _follow_check(self, struct: ResolvedStruct) -> list[str]:
+		"""The chain a pointer starts, as C walks it (26.1475): through the
+		view's message, each pointer strictly backward, `hops` and `total`
+		bounding it. A run reached through a pointer has ended where its
+		last element fails its own `while`."""
+		held = traverse.follow_of(self.schema, self.resolved.structs, struct)
+		if held is None:
+			return []
+		run     = py_name(local_name(struct, held.run))
+		owner   = py_name(struct.name)
+		cond    = self._over_fields(held.element, held.condition, "follow_e")
+		last    = self._over_fields(held.element, held.condition, "follow_last")
+		where   = self._over_fields(held.element, held.offset, "follow_last")
+		going   = self._over_fields(held.element,
+		                            held.run.repeat_while or "0 != 0",
+		                            "follow_last")
+		return [
+			f"\t\t# {held.run.path} is followed (26.1475): a pointer strictly",
+			f"\t\t# backward, at most {held.hops} of them and {held.total}"
+			" bytes behind them.",
+			"\t\tfollow_at = self",
+			"\t\tfollow_hops = 0",
+			"\t\tfollow_total = 0",
+			"\t\twhile True:",
+			"\t\t\tfollow_cur = _situ_cursor()",
+			"\t\t\tfollow_seen = None",
+			"\t\t\twhile True:",
+			"\t\t\t\ttry:",
+			f"\t\t\t\t\tfollow_e = follow_at.{run}_next(follow_cur)",
+			"\t\t\t\texcept IndexError:",
+			"\t\t\t\t\tbreak",
+			"\t\t\t\tif follow_hops > 0:",
+			"\t\t\t\t\tfollow_e.validate()",
+			f"\t\t\t\tif not ({cond}):",
+			"\t\t\t\t\tfollow_total += follow_e._extent",
+			f"\t\t\t\t\tif follow_total > {held.total}:",
+			"\t\t\t\t\t\traise ConstraintError(",
+			f'\t\t\t\t\t\t\t"{held.run.path}: more than {held.total} bytes'
+			' behind its pointers")',
+			"\t\t\t\tfollow_seen = follow_e",
+			# Behind a pointer the run has to be there and end.
+			"\t\t\tif follow_seen is None:",
+			"\t\t\t\tif follow_hops > 0:",
+			"\t\t\t\t\traise ConstraintError(",
+			f'\t\t\t\t\t\t"{held.run.path} behind a pointer is not there")',
+			"\t\t\t\tbreak",
+			"\t\t\tfollow_last = follow_seen",
+			f"\t\t\tif follow_hops > 0 and ({going}):",
+			"\t\t\t\traise ConstraintError(",
+			f'\t\t\t\t\t"{held.run.path} behind a pointer does not end")',
+			f"\t\t\tif not ({last}):",
+			"\t\t\t\tbreak",
+			f"\t\t\tfollow_to = int({where})",
+			"\t\t\tfollow_hops += 1",
+			f"\t\t\tif follow_to >= follow_last._at or follow_hops > {held.hops}:",
+			"\t\t\t\traise ConstraintError(",
+			f'\t\t\t\t\t"{held.run.path}: a pointer forward, to itself or'
+			f' past {held.hops} hops")',
+			f"\t\t\tfollow_at = {owner}(self._msg, follow_to,",
+			"\t\t\t\tlen(self._msg.buffer) - follow_to)",
+		]
 
 	def _probes_once(self, struct: ResolvedStruct) -> bool:
 		"""C's `_probes_once` (26.1175): a recursive struct whose cycle

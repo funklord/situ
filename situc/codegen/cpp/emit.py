@@ -858,6 +858,7 @@ class Emitter:
 		lines.extend(self._required(struct))
 		lines.extend(self._invariants(struct))
 		lines.extend(self._validate(struct))
+		lines.extend(self._follow_methods(struct))
 		lines.extend(self._rule_methods(struct))
 		lines.extend(self._messages(struct))
 		lines.extend(self._gates(struct))
@@ -12741,6 +12742,7 @@ class Emitter:
 			lines.append("\t\t/* Nothing in this struct is constrained. */")
 		lines.extend(checks)
 		lines.extend(self._refuse_checks(struct, bool(ids)))
+		lines.extend(self._follow_check(struct))
 		lines.extend(["\t\treturn ::situ::rt::err::ok;", "\t}"])
 		if ids:
 			lines.extend([
@@ -13055,6 +13057,97 @@ class Emitter:
 			f"\t\treturn {called};",
 			"\t}",
 			*lines[end:],
+		]
+
+	def _followed_by(self, struct: ResolvedStruct) -> "traverse.Followed | None":
+		"""The `follow` whose run's element is `struct`, if any."""
+		for owner in self.resolved.structs.values():
+			held = traverse.follow_of(self.schema, self.resolved.structs, owner)
+			if held is not None and held.element.name == struct.name:
+				return held
+		return None
+
+	def _follow_methods(self, struct: ResolvedStruct) -> list[str]:
+		"""An element's half of a `follow` (26.1475): whether it is the
+		pointer, and the message offset it names, over its own view."""
+		held = self._followed_by(struct)
+		if held is None:
+			return []
+		return [
+			"",
+			"\t/* Whether this element is the pointer a `follow` follows, and",
+			"\t * the message offset it names (26.1475). */",
+			"\t[[nodiscard]] bool follow_points() const noexcept",
+			"\t{",
+			f"\t\treturn ({self._over_fields(struct, held.condition)}) != 0;",
+			"\t}",
+			"\t[[nodiscard]] std::uint64_t follow_to() const noexcept",
+			"\t{",
+			f"\t\treturn static_cast<std::uint64_t>("
+			f"{self._over_fields(struct, held.offset)});",
+			"\t}",
+		]
+
+	def _follow_check(self, struct: ResolvedStruct) -> list[str]:
+		"""The chain a pointer starts, as C walks it (26.1475)."""
+		held = traverse.follow_of(self.schema, self.resolved.structs, struct)
+		if held is None:
+			return []
+		run     = bare_name(local_name(struct, held.run))
+		element = f"::{self.namespace}::{class_name(held.element)}"
+		owner   = f"::{self.namespace}::{class_name(struct)}"
+		return [
+			f"\t\t/* {held.run.path} is followed (26.1475): a pointer strictly",
+			f"\t\t * backward, at most {held.hops} of them and {held.total}"
+			" bytes behind them. */",
+			"\t\tif (raw_.owner != nullptr) {",
+			"\t\t\tconst situ_msg_t *follow_msg = raw_.owner;",
+			f"\t\t\t{owner} follow_at = *this;",
+			"\t\t\tstd::uint32_t follow_hops = 0u;",
+			"\t\t\tstd::uint32_t follow_total = 0u;",
+			"",
+			"\t\t\tfor (;;) {",
+			"\t\t\t\t::situ::rt::cursor follow_cur{};",
+			f"\t\t\t\t{element} follow_e{{situ_view_t{{}}}};",
+			f"\t\t\t\t{element} follow_last{{situ_view_t{{}}}};",
+			"\t\t\t\tbool follow_any = false;",
+			"",
+			f"\t\t\t\tif (follow_hops > 0u && !follow_at.{run}_ended()) {{",
+			"\t\t\t\t\treturn ::situ::rt::err::constraint;",
+			"\t\t\t\t}",
+			f"\t\t\t\twhile (follow_at.{run}_next(follow_cur, follow_e)"
+			" == ::situ::rt::err::ok) {",
+			"\t\t\t\t\tfollow_last = follow_e;",
+			"\t\t\t\t\tfollow_any = true;",
+			"\t\t\t\t\tif (follow_hops > 0u) {",
+			"\t\t\t\t\t\tconst ::situ::rt::err follow_err = follow_e.validate();",
+			"\t\t\t\t\t\tif (follow_err != ::situ::rt::err::ok) {",
+			"\t\t\t\t\t\t\treturn follow_err;",
+			"\t\t\t\t\t\t}",
+			"\t\t\t\t\t}",
+			"\t\t\t\t\tif (!follow_e.follow_points()) {",
+			"\t\t\t\t\t\tfollow_total += follow_e.extent();",
+			f"\t\t\t\t\t\tif (follow_total > {held.total}u) {{",
+			"\t\t\t\t\t\t\treturn ::situ::rt::err::constraint;",
+			"\t\t\t\t\t\t}",
+			"\t\t\t\t\t}",
+			"\t\t\t\t}",
+			"\t\t\t\tif (!follow_any || !follow_last.follow_points()) {",
+			"\t\t\t\t\tbreak;",
+			"\t\t\t\t}",
+			"\t\t\t\tconst std::uint64_t follow_to = follow_last.follow_to();",
+			"\t\t\t\tconst std::uint32_t follow_here = static_cast<std::uint32_t>(",
+			"\t\t\t\t\tsitu_base(follow_last.raw()) - follow_msg->base);",
+			"\t\t\t\tif (follow_to >= follow_here"
+			f" || ++follow_hops > {held.hops}u) {{",
+			"\t\t\t\t\treturn ::situ::rt::err::constraint;",
+			"\t\t\t\t}",
+			f"\t\t\t\tfollow_at = {owner}{{situ_view_t{{",
+			"\t\t\t\t\tfollow_msg->base + follow_to,",
+			"\t\t\t\t\tfollow_msg->size - static_cast<std::uint32_t>(follow_to),",
+			"\t\t\t\t\traw_.generation, follow_msg}};",
+			"\t\t\t}",
+			"\t\t}",
 		]
 
 	def _refuse_checks(self, struct: ResolvedStruct,

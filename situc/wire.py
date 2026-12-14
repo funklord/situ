@@ -105,6 +105,7 @@ def render(schema: ast.Schema, resolved: ResolvedSchema, path: str) -> str:
 	lines.extend(_kernels(schema, resolved))
 	lines.extend(_enums(schema, resolved))
 	lines.extend(_grammars(schema))
+	lines.extend(_follows(schema))
 
 	for name in sorted(resolved.structs):
 		lines.append("")
@@ -278,6 +279,20 @@ def _varints(schema: ast.Schema) -> list[str]:
 			"",
 			f"varint {decl.name} : {decl.encoding.value} {' '.join(facts)}",
 		])
+	return lines
+
+
+def _follows(schema: ast.Schema) -> list[str]:
+	"""Each `follow` (26.1475): which run a pointer continues, on what
+	condition, to which offset, and the bounds a receiver relies on."""
+	lines = []
+	for decl in schema.follows():
+		bounds = " ".join(f"{attr.name}={expr_to_source(attr.value)}"
+		                  for attr in decl.attrs if attr.value is not None)
+		lines.extend(["", f"follow {expr_to_source(decl.run)}",
+		              f"  when {expr_to_source(decl.condition)}",
+		              f"  at {expr_to_source(decl.offset)}",
+		              f"  {bounds} backward"])
 	return lines
 
 

@@ -108,6 +108,14 @@ def _decl(decl: ast.Decl, depth: int) -> list[str]:
 		return [_indent(depth,
 		                f"invariant {decl.derived} == {expr_to_source(decl.expr)}")]
 
+	if isinstance(decl, ast.Follow):
+		bounds = ", ".join(f"{attr.name} = {expr_to_source(attr.value)}"
+		                   for attr in decl.attrs if attr.value is not None)
+		return [_indent(depth, f"follow {expr_to_source(decl.run)}"),
+		        _indent(depth + 1, f"when {expr_to_source(decl.condition)}"),
+		        _indent(depth + 1, f"at {expr_to_source(decl.offset)}"),
+		        _indent(depth + 1, f"[{bounds}]")]
+
 	if isinstance(decl, ast.When):
 		# The severity and the name before the text, which is the order the
 		# source reads in and the order a consumer cares about: the identity

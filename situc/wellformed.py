@@ -89,6 +89,7 @@ def check(schema: ast.Schema) -> None:
 	check_holds(schema)
 	check_chars(schema)
 	check_matches(schema)
+	check_follows(schema)
 	check_varint_arms(schema)
 	check_checksum_codecs(schema)
 	check_region_arguments(schema)
@@ -5571,6 +5572,77 @@ def check_chars(schema: ast.Schema) -> None:
 				label = "inside a sealed or coded region",
 				notes = ["a struct holding the run carries its class to "
 				         "wherever the struct is placed; nest one (26.1099)"])
+
+
+#: The most pointers and bytes a `follow` may state: past these the bound
+#: is no bound a reader can afford per name (26.1475).
+FOLLOW_HOPS_MOST  = 1024
+FOLLOW_TOTAL_MOST = 65535
+
+
+def check_follows(schema: ast.Schema) -> None:
+	"""`follow s.run when (c) at (o) [hops = N, total = M];` (26.1475).
+
+	The run is a run of structs of `s`'s own; the condition and the offset
+	read that element's members, an arm's by its path; `hops` and `total`
+	are stated, as numbers, and bounded; one `follow` a run.
+	"""
+	structs = {decl.name: decl for decl in schema.structs()}
+	seen: set[str] = set()
+	for held in schema.follows():
+		paths = paths_in(held.run)
+		owner_name, _, run_name = paths[0].partition(".") if len(paths) == 1 \
+			else ("", "", "")
+		owner = structs.get(owner_name)
+		run = _find_member(owner, run_name) if owner is not None \
+			and run_name and "." not in run_name else None
+		element = structs.get(run.type_ref.name) \
+			if isinstance(run, ast.Field) else None
+		if element is None or not isinstance(run, ast.Field) \
+				or (run.array is None and run.repeat is None):
+			raise error("a `follow` names a run of structs, `s.run`",
+			            held.run.span, label = "not one",
+			            notes = ["the run's last element is the pointer, and "
+			                     "the struct holding the run is what it "
+			                     "continues (26.1475)"])
+		if paths[0] in seen:
+			raise error(f"`{paths[0]}` is followed twice", held.span,
+			            label = "a second `follow`")
+		seen.add(paths[0])
+		readable = {member.name for member in _own_members(element.members)
+		            if isinstance(member, ast.Field)}
+		for variant in _own_members(element.members):
+			if isinstance(variant, ast.Variant):
+				readable.update(f"{variant.name}.{arm.member.name}"
+				                for arm in variant.arms
+				                if isinstance(arm.member, ast.Field))
+		for part, said in ((held.condition, "condition"),
+		                   (held.offset, "offset")):
+			for path in paths_in(part):
+				if path not in readable:
+					raise error(
+						f"the {said} reads `{path}`, which is not a member "
+						f"of `{element.name}`", part.span, label = "here",
+						notes = [f"a `follow`'s {said} is read over the "
+						         f"run's element, `{element.name}`: name its "
+						         "members, an arm's by its path (26.1475)"])
+		bounds = {attr.name: attr for attr in held.attrs}
+		for name, most in (("hops", FOLLOW_HOPS_MOST),
+		                   ("total", FOLLOW_TOTAL_MOST)):
+			attr = bounds.pop(name, None)
+			value = getattr(getattr(attr, "value", None), "value", None)
+			if attr is None or not isinstance(value, int) \
+					or not 1 <= value <= most:
+				raise error(f"a `follow` states `[{name} = N]`, 1 to {most}",
+				            (attr or held).span, label = "missing or out of range",
+				            notes = ["the bound is what makes the chain end "
+				                     "within a number the schema states: "
+				                     "RFC 1035's names are `hops = 127, total "
+				                     "= 255` (26.1475)"])
+		for attr in bounds.values():
+			raise error(f"`{attr.name}` is not a `follow` attribute",
+			            attr.span, label = "not read here",
+			            notes = ["a `follow` takes `hops` and `total`"])
 
 
 def check_matches(schema: ast.Schema) -> None:

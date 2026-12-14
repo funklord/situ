@@ -158,7 +158,7 @@ DECLARATION_KEYWORDS = frozenset({
 	"impl", "require", "assert", "invariant", "when", "relation", "replay",
 	"reassemble",
 	"identify",
-	"policy", "registry", "sequence", "grammar",
+	"policy", "registry", "sequence", "grammar", "follow",
 })
 
 # The settings a register or a register block may declare, from section 15.2.
@@ -232,6 +232,8 @@ ATTRIBUTE_NAMES = frozenset({
 	"holds",
 	# 26.1099: the bytes a run may hold; 26.1473: the grammar it is in
 	"chars", "matches",
+	# 26.1475: a `follow`'s bounds on the pointers and the bytes behind them
+	"hops", "total",
 	# doc/decision/0054: what makes a recursive type describable. `depth` is
 	# the format's own limit and `limit` is this build's cap, and they are two
 	# names because a message deeper than the first is malformed while one
@@ -325,6 +327,7 @@ VALUE_ATTRIBUTES = frozenset({
 	"size", "version", "since", "max", "min", "limit", "depth", "bits", "align",
 	"retries", "timeout_ms", "resend_ms", "resend_part_ms", "retries_part", "after", "must_eq", "encoding", "endian", "bit_order",
 	"self_as", "tag_order", "on_read", "on_write", "holds", "chars", "matches",
+	"hops", "total",
 	"time", "duration", "epoch", "leading_zeros", "hex_case",
 })
 
@@ -757,6 +760,7 @@ class Parser:
 			"registry":	self.parse_registry,
 			"sequence":	self.parse_sequence,
 			"grammar":	self.parse_grammar,
+			"follow":	self.parse_follow,
 		}
 
 		handler = handlers.get(token.text)
@@ -1215,6 +1219,33 @@ class Parser:
 		value = self.parse_expr()
 		self.expect_symbol(";", "after the constant value")
 		return ast.ConstDecl(self.span_from(start), name.text, value)
+
+	def parse_follow(self) -> ast.Follow:
+		"""`follow s.run when (cond) at (offset) [hops = N, total = M];`
+		(26.1475). The condition and the offset are read over the run's
+		element, as a rule over a run reads its element."""
+		start = self.advance()
+		run = self.parse_expr()
+		if not self.current.is_ident("when"):
+			raise error("expected `when` after the run a `follow` follows",
+			            self.current.span, label = "here",
+			            notes = ["`follow name.labels when (form == 3) at "
+			                     "((rest << 8) | pointer_low) [hops = 127, "
+			                     "total = 255];`"])
+		self.advance()
+		self.expect_symbol("(", "before the pointer's condition")
+		condition = self.parse_expr()
+		self.expect_symbol(")", "after the pointer's condition")
+		if not self.current.is_ident("at"):
+			raise error("expected `at` and the offset the pointer names",
+			            self.current.span, label = "here")
+		self.advance()
+		self.expect_symbol("(", "before the pointer's offset")
+		offset = self.parse_expr()
+		self.expect_symbol(")", "after the pointer's offset")
+		attrs = tuple(self.parse_attrs())
+		self.expect_symbol(";", "after the `follow`")
+		return ast.Follow(self.span_from(start), run, condition, offset, attrs)
 
 	def parse_grammar(self) -> ast.GrammarDecl:
 		"""`grammar NAME = "pattern";` -- a regular language over bytes

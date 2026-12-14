@@ -12901,7 +12901,7 @@ class Emitter:
 				"\t\t\treturn Err(situ_rt::Error::Bounds);",
 				"\t\t}"]
 
-		refusals = self._refuse_checks(struct)
+		refusals = [*self._refuse_checks(struct), *self._follow_check(struct)]
 
 		body = [
 			*floor,
@@ -13080,6 +13080,75 @@ class Emitter:
 		               unparse_expr(when.expr, explicit=True), struct.name)[1]
 		           for when in traverse.messages(self.schema, struct.name))
 
+	def _follow_check(self, struct: ResolvedStruct) -> list[str]:
+		"""The chain a pointer starts, as C walks it (26.1475), from `msg`,
+		which `validate_in` carries because a `follow` reaches it. A run
+		reached through a pointer has ended where its last element fails
+		its own `while`, which is the cursor's own stopping rule."""
+		held = traverse.follow_of(self.schema, self.resolved.structs, struct)
+		if held is None:
+			return []
+		run     = _ident(c_name(local_name(struct, held.run)))
+		owner   = _pascal(struct.name)
+		element = _pascal(held.element.name)
+		cond    = self._over_fields(held.element, held.condition, "follow_e")
+		last    = self._over_fields(held.element, held.condition, "follow_last")
+		where   = self._over_fields(held.element, held.offset, "follow_last",
+		                            "u64")
+		going   = self._over_fields(held.element,
+		                            held.run.repeat_while or "0 != 0",
+		                            "follow_last")
+		return [
+			f"\t\t// {held.run.path} is followed (26.1475): a pointer strictly",
+			f"\t\t// backward, at most {held.hops} of them and {held.total}"
+			" bytes behind them.",
+			"\t\t{",
+			f"\t\t\tlet mut follow_at = {owner} {{ bytes: self.bytes }};",
+			"\t\t\tlet mut follow_hops: u32 = 0;",
+			"\t\t\tlet mut follow_total: usize = 0;",
+			"\t\t\tloop {",
+			"\t\t\t\tlet mut follow_cur = situ_rt::Cursor::default();",
+			f"\t\t\t\tlet mut follow_seen: Option<{element}<'_>> = None;",
+			f"\t\t\t\twhile let Ok(follow_e) = follow_at.{run}_next(&mut follow_cur) {{",
+			"\t\t\t\t\tif follow_hops > 0 {",
+			"\t\t\t\t\t\tfollow_e.validate()?;",
+			"\t\t\t\t\t}",
+			f"\t\t\t\t\tif !({cond}) {{",
+			"\t\t\t\t\t\tfollow_total += follow_e.extent();",
+			f"\t\t\t\t\t\tif follow_total > {held.total} {{",
+			"\t\t\t\t\t\t\treturn Err(situ_rt::Error::Constraint);",
+			"\t\t\t\t\t\t}",
+			"\t\t\t\t\t}",
+			"\t\t\t\t\tfollow_seen = Some(follow_e);",
+			"\t\t\t\t}",
+			# Behind a pointer the run has to be there and end: no element
+			# at all is a name the message does not hold.
+			"\t\t\t\tlet Some(follow_last) = follow_seen else {",
+			"\t\t\t\t\tif follow_hops > 0 {",
+			"\t\t\t\t\t\treturn Err(situ_rt::Error::Constraint);",
+			"\t\t\t\t\t}",
+			"\t\t\t\t\tbreak;",
+			"\t\t\t\t};",
+			f"\t\t\t\tif follow_hops > 0 && ({going}) {{",
+			"\t\t\t\t\treturn Err(situ_rt::Error::Constraint);",
+			"\t\t\t\t}",
+			f"\t\t\t\tif !({last}) {{",
+			"\t\t\t\t\tbreak;",
+			"\t\t\t\t}",
+			f"\t\t\t\tlet follow_to = ({where}) as usize;",
+			"\t\t\t\tlet follow_here = (follow_last.bytes.as_ptr() as usize)",
+			"\t\t\t\t\t.wrapping_sub(msg.as_ptr() as usize);",
+			"\t\t\t\tfollow_hops += 1;",
+			f"\t\t\t\tif follow_to >= follow_here || follow_hops > {held.hops} {{",
+			"\t\t\t\t\treturn Err(situ_rt::Error::Constraint);",
+			"\t\t\t\t}",
+			f"\t\t\t\tfollow_at = {owner} {{",
+			"\t\t\t\t\tbytes: msg.get(follow_to..).ok_or(situ_rt::Error::Bounds)?,",
+			"\t\t\t\t};",
+			"\t\t\t}",
+			"\t\t}",
+		]
+
 	def _reaches_located(self, struct: ResolvedStruct,
 			seen: set[str] | None = None) -> bool:
 		"""Whether `validate` reads a member `at` places, here or below.
@@ -13095,8 +13164,10 @@ class Emitter:
 		if struct.name in seen:
 			return False
 		seen.add(struct.name)
-		# `offset(s)` in its own `when` is a read of the message too.
-		if self._reads_its_offset(struct):
+		# `offset(s)` in its own `when` is a read of the message too, and a
+		# `follow` reads where its pointer leads (26.1475).
+		if self._reads_its_offset(struct) or traverse.follow_of(
+				self.schema, self.resolved.structs, struct) is not None:
 			return True
 		# A STRUCT ARM placed by `at` is reached from the message too, and its
 		# check passes the message on (26.1044).

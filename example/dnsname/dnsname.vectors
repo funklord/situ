@@ -16,14 +16,16 @@
 # name may be spelled either way, and here are both, for one name, from one
 # exchange.
 #
-# What situ does not do is FOLLOW the pointer -- 11.5 says so, and nothing
-# here needs it to: the vector exercises the label, its two forms, and where
-# the run stops.
+# The bare pointer was a vector here, `name compressed C0 0C`, while situ
+# did not follow pointers. It does now (26.1475), and a name whose message is
+# the name alone points twelve bytes past its own end -- forward of itself,
+# which `validate` refuses, so it is held as a refusal in
+# test_a_name_is_followed_backward.py instead. The same pointer conforms in
+# its message: the replies below carry it, and C0 10, C0 14 and C0 2D.
 
 header   query        03 07 01 20 00 01 00 00 00 00 00 00
 header   reply        03 07 85 80 00 01 00 01 00 00 00 00
 name     uncompressed 09 6C 6F 63 61 6C 68 6F 73 74 00
-name     compressed   C0 0C
 question localhost    09 6C 6F 63 61 6C 68 6F 73 74 00 00 01 00 01
 
 # A reply assembled here rather than captured, because a local resolver answers

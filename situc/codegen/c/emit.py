@@ -15981,7 +15981,7 @@ class Emitter:
 			line.strip() and not line.strip().startswith(("/*", "*", "//"))
 			for line in checks)
 
-		refusals = self._refuse_checks(struct)
+		refusals = [*self._refuse_checks(struct), *self._follow_check(struct)]
 		if not reads_view and not refusals:
 			lines.append("\t(void)view;")
 		# And the same for an argument no check happens to read: the tail is
@@ -16002,6 +16002,84 @@ class Emitter:
 			"}", "",
 		])
 		return self._probed_once(struct, lines, linkage)
+
+	def _follow_check(self, struct: ResolvedStruct) -> list[str]:
+		"""`follow` (26.1475): the chain a pointer starts, walked here.
+
+		Each pointer strictly before itself, at most `hops` of them, and at
+		most `total` bytes of elements behind them, so the walk ends within
+		a number the schema states -- what c-ares's quadratic chase lacked.
+		The first view's run is this `validate`'s own; one reached through a
+		pointer is not, so its run's end and each element are asked here."""
+		held = traverse.follow_of(self.schema, self.resolved.structs, struct)
+		if held is None:
+			return []
+		run   = c_name(self._local(struct, held.run))
+		nxt   = ident(self.prefix, struct.name, run, "next")
+		ended = ident(self.prefix, struct.name, run, "ended")
+		again = ident(self.prefix, struct.name, "view")
+		check = ident(self.prefix, held.element.name, "validate")
+		size  = ident(self.prefix, held.element.name, "extent")
+		cond  = self._over_fields(held.element, held.condition, "follow_e")
+		last  = self._over_fields(held.element, held.condition, "follow_last")
+		where = self._over_fields(held.element, held.offset, "follow_last")
+		return [
+			f"\t/* {held.run.path} is followed (26.1475): a pointer strictly",
+			f"\t * backward, at most {held.hops} of them and {held.total} bytes"
+			" behind them. */",
+			"\tif (view.owner != NULL) {",
+			"\t\tconst situ_msg_t *follow_msg = view.owner;",
+			"\t\tsitu_view_t follow_at = view;",
+			"\t\tuint32_t follow_hops = 0u;",
+			"\t\tuint32_t follow_total = 0u;",
+			"",
+			"\t\tfor (;;) {",
+			"\t\t\tsitu_cursor_t follow_cur = {0u, 0u, 0u};",
+			"\t\t\tsitu_view_t follow_e;",
+			"\t\t\tsitu_view_t follow_last = follow_at;",
+			"\t\t\tint follow_any = 0;",
+			"",
+			f"\t\t\tif (follow_hops > 0u && !{ended}(follow_at)) {{",
+			"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t\t\t}",
+			f"\t\t\twhile ({nxt}(follow_at, &follow_cur, &follow_e) == SITU_OK) {{",
+			"\t\t\t\tfollow_last = follow_e;",
+			"\t\t\t\tfollow_any = 1;",
+			"\t\t\t\tif (follow_hops > 0u) {",
+			f"\t\t\t\t\tconst situ_err_t follow_err = {check}(follow_e);",
+			"",
+			"\t\t\t\t\tif (follow_err != SITU_OK) {",
+			"\t\t\t\t\t\treturn follow_err;",
+			"\t\t\t\t\t}",
+			"\t\t\t\t}",
+			f"\t\t\t\tif (!({cond})) {{",
+			f"\t\t\t\t\tfollow_total += {size}(follow_e);",
+			f"\t\t\t\t\tif (follow_total > {held.total}u) {{",
+			"\t\t\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t\t\t\t\t}",
+			"\t\t\t\t}",
+			"\t\t\t}",
+			f"\t\t\tif (!follow_any || !({last})) {{",
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+			"\t\t\t{",
+			f"\t\t\t\tconst uint64_t follow_to = (uint64_t)({where});",
+			"\t\t\t\tconst uint32_t follow_here ="
+			" (uint32_t)(situ_base(follow_last) - follow_msg->base);",
+			"",
+			"\t\t\t\tif (follow_to >= follow_here"
+			f" || ++follow_hops > {held.hops}u) {{",
+			"\t\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t\t\t\t}",
+			f"\t\t\t\tif ({again}(follow_msg, (uint32_t)follow_to,",
+			"\t\t\t\t\t\tfollow_msg->size - (uint32_t)follow_to,"
+			" &follow_at) != SITU_OK) {",
+			"\t\t\t\t\treturn SITU_ERR_BOUNDS;",
+			"\t\t\t\t}",
+			"\t\t\t}",
+			"\t\t}",
+			"\t}",
+		]
 
 	def _probes_once(self, struct: ResolvedStruct) -> bool:
 		"""Whether `check` splits into a probe and a `_check_below` (26.1175).

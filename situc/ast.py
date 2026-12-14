@@ -1986,6 +1986,26 @@ class Severity(Enum):
 
 
 @dataclass(frozen=True)
+class Follow(Decl):
+	"""`follow name.labels when (form == 3) at ((rest << 8) | pointer_low)
+	[hops = 127, total = 255];` (26.1475, plan B of 26.1464).
+
+	A run whose last element is a pointer: where that element meets
+	`condition`, the struct holding the run continues at message offset
+	`offset`, both read over the element. Strictly backward, at most `hops`
+	pointers and `total` bytes of elements, so the chain ends and its cost
+	is a number the schema states. `validate` refuses a chain that breaks
+	any of the three, and each backend copies the whole of it out.
+	"""
+
+	span: Span
+	run: Expr
+	condition: Expr
+	offset: Expr
+	attrs: tuple["Attr", ...]
+
+
+@dataclass(frozen=True)
 class When(Decl):
 	"""`when p.mode == 3 note legacy_framing "the length counts the header";`
 
@@ -2374,6 +2394,9 @@ class Schema(Node):
 
 	def consts(self) -> list[ConstDecl]:
 		return [decl for decl in self.decls if isinstance(decl, ConstDecl)]
+
+	def follows(self) -> list[Follow]:
+		return [decl for decl in self.decls if isinstance(decl, Follow)]
 
 	def grammars(self) -> list[GrammarDecl]:
 		return [decl for decl in self.decls if isinstance(decl, GrammarDecl)]

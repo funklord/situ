@@ -19,6 +19,11 @@ bit_order msb_first
 endian big
 target buffer
 
+follow name.labels
+  when form == 3
+  at rest << 8 | body.pointer_low
+  hops=127 total=255 backward
+
 struct a_data size=0..65535
   parameter -         u16        size [stream]
   @0x0000   0..65535  u8         data  sized-by=size holds=ipv4_address

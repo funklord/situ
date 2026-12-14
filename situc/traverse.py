@@ -2135,6 +2135,44 @@ def case_label(value: object) -> str:
 	return f"{value}u"
 
 
+@dataclass(frozen=True)
+class Followed:
+	"""A `follow` as a backend renders it (26.1475): the run, its element,
+	the condition and the offset as source over the element, the bounds."""
+
+	run: Placement
+	element: ResolvedStruct
+	condition: str
+	offset: str
+	hops: int
+	total: int
+
+
+def follow_of(schema: Schema, structs: dict[str, ResolvedStruct],
+		struct: ResolvedStruct) -> Followed | None:
+	"""The `follow` on a run of `struct`'s own, or None."""
+	from situc.invariant import paths_in
+	from situc.unparse import expr_to_source
+
+	for held in schema.follows():
+		path = paths_in(held.run)[0]
+		owner, _, name = path.partition(".")
+		if owner != struct.name:
+			continue
+		run = next((entry.placement for entry in struct.entries
+		            if entry.placement.path == path), None)
+		element = structs.get(run.type_name or "") if run is not None else None
+		if run is None or element is None:
+			return None
+		bounds = {attr.name: getattr(attr.value, "value", 0)
+		          for attr in held.attrs}
+		return Followed(run, element,
+		                expr_to_source(held.condition, explicit=True),
+		                expr_to_source(held.offset, explicit=True),
+		                int(bounds["hops"]), int(bounds["total"]))
+	return None
+
+
 def past_the_minimum(struct: ResolvedStruct, placement: Placement) -> bool:
 	"""Whether a member at a constant offset ends past its struct's
 	minimum, so a view of the struct is not known to hold it: an arm's

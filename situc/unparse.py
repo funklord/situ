@@ -254,6 +254,12 @@ def decl_lines(decl: ast.Decl) -> list[str]:
 	if isinstance(decl, ast.Invariant):
 		return [f"invariant {decl.derived} == {expr_to_source(decl.expr)};"]
 
+	if isinstance(decl, ast.Follow):
+		return [f"follow {expr_to_source(decl.run)} when "
+		        f"({expr_to_source(decl.condition)}) at "
+		        f"({expr_to_source(decl.offset)})"
+		        f"{_attrs_to_source(decl.attrs)};"]
+
 	if isinstance(decl, ast.When):
 		# The text back in quotes, escaped the way the lexer reads it: a
 		# message carrying a quote of its own round-trips or the schema this

@@ -906,7 +906,10 @@ protocol *less dynamic* is a supported workflow with tooling behind it.
   generating *codec implementations* (Section 13.4) does not violate this: those
   implement someone else's standard code, chosen by the schema author.
 - **Not a serialization library for language-native objects.** No reflection,
-  no object graphs, no cyclic references, no interning.
+  no object graphs, no cyclic references, no interning. A pointer inside a
+  message that may only go strictly backward, within bounds the schema
+  states, is not a graph -- each hop lowers the offset, so the chain ends --
+  and `follow` describes one (26.1475).
 - **No automatic schema evolution.** Compatibility across versions is explicit
   (Section 19), not implicit. Situ never preserves unknown fields *silently*:
   they are rejected by default, and Section 14.5 says why that is a security
@@ -1315,7 +1318,7 @@ decl          = namespace_decl | const_decl | enum_decl | tokens_decl
               | identify_decl
               | impl_decl | varint_decl | pipeline_decl
               | policy_decl | registry_decl | sequence_decl
-              | grammar_decl ;
+              | grammar_decl | follow_decl ;
 
 (* One level; nesting is rejected naming its phase. A declaration inside is
    named `outer::header`, and an unqualified reference within the same
@@ -1338,6 +1341,10 @@ const_decl    = "const" ident "=" expr ";" ;
 (* 26.1473: a regular language over bytes, in situc/grammar.py's syntax
    inside the string; a run's `[matches = ident]` is held to it. *)
 grammar_decl  = "grammar" ident "=" string ";" ;
+
+(* 26.1475: a run whose last element may be a pointer, followed backward
+   within the message, at most `hops` pointers and `total` bytes. *)
+follow_decl   = "follow" expr "when" "(" expr ")" "at" "(" expr ")" attrs ";" ;
 
 enum_decl     = "enum" ident ":" scalar_type [ "[" expr "]" ]
                 "{" enum_body "}" ;
@@ -10299,6 +10306,57 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1475 A pointer is followed backward, within a bound {#bounded-follow}
+
+Status:  settled 2026-12-14
+Decides: bounded-follow
+
+Plan B of 26.1464, its first step. A DNS name may end in a pointer to an
+earlier offset of its message; c-ares chased them quadratically
+(CVE-2026-69184), and a resolver that follows them without a bound has a
+loop. example/dnsname described the pointer and declined to follow it.
+
+**The construct.** `follow s.run when (cond) at (offset) [hops = N,
+total = M];` at the top level: where the run's last element meets
+`cond`, the struct holding the run continues at message offset `offset`,
+both read over the element (an arm's member by its path, read once the
+condition has selected the arm). A pointer must be strictly before
+itself, so the chain ends; at most `hops` of them (1 to 1024) and `total`
+bytes of elements behind them (1 to 65535). DNS states RFC 1035's
+`hops = 127, total = 255`. Section 2's "no object graphs" gains the
+sentence saying why a backward pointer is not one.
+
+**What `validate` does.** Walks the chain with the run's own cursor:
+each element behind a pointer gets its own `validate`, and the run behind
+a pointer has to be there and end by its own `while`. A pointer forward or
+to itself, past `hops` or past `total` bytes is CONSTRAINT. The four
+backends do it in `validate` through the view's message: C and C++ through
+the view's owner, Rust through `validate_in(msg)`, which a `follow` now
+counts as reaching the message, Python through the view's buffer. Python's
+one-pass derivation declines a struct with a `follow`.
+
+**Found on the way:** the first mutation sweep split two against two over
+a pointer into the header whose 52-byte "label" ran off the message: C and
+C++ asked the run's `ended` and refused, Rust and Python saw no element
+and stopped. A name behind a pointer has to be there; all four refuse it.
+
+**The walkers abstain.** No image row carries the walk yet, so pack marks
+a struct with a `follow` as not wholly checked and both walkers answer
+cannot-say for it and for what holds it, as 26.1128 did for a byte
+comparison. The walk in both walkers is the next step, and then a copy
+of the whole name into a caller's buffer of `total` bytes, held byte for
+byte to tshark.
+
+The bare `C0 0C` vector left example/dnsname's vectors: as a message of
+its own it points past its end, and is refused. The same pointer conforms
+in the three replies there.
+
+Held by `test_a_name_is_followed_backward.py`: nine named messages (127
+and 128 hops, 254 and 256 bytes, forward, to itself, off the end, a
+reserved form behind a pointer) in four backends, 250 mutants with no
+disagreement, the walkers' abstention, six refusals of the declaration.
+Without C's check the four-backend test fails.
 
 ### 26.1474 The grammars every format keeps needing, and three formats using them
 
