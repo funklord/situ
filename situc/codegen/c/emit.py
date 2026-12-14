@@ -16004,7 +16004,18 @@ class Emitter:
 			line.strip() and not line.strip().startswith(("/*", "*", "//"))
 			for line in checks)
 
-		refusals = [*self._refuse_checks(struct), *self._follow_check(struct)]
+		# A refused chain is named by the run followed, as both walkers
+		# name it (26.1486).
+		followed = traverse.follow_of(self.schema, self.resolved.structs,
+		                              struct)
+		chain: list[str] = []
+		for one in self._follow_check(struct):
+			if followed is not None and _REFUSES.match(one):
+				indent = one[:len(one) - len(one.lstrip("\t"))]
+				chain.append(f"{indent}*which = "
+				             f"{macro(self.prefix, struct.name, c_name(self._local(struct, followed.run)), 'CHECK')};")
+			chain.append(one)
+		refusals = [*self._refuse_checks(struct), *chain]
 		if not reads_view and not refusals:
 			lines.append("\t(void)view;")
 		# And the same for an argument no check happens to read: the tail is
