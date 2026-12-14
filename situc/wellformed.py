@@ -2881,6 +2881,21 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 		steps = positioned.group(3).split(".")
 		if len(steps) == 1:
 			return element, steps[0]
+		# Through an arm only inside a rule over a run, where it is read
+		# through the arm's own checks before the walk (26.1488); at the
+		# top of a `when` the element's member is read as one of its own,
+		# which an arm is not.
+		in_rule = any(path in paths_in(rule.body)
+		              for rule in quantifiers_in(held.expr))
+		if not in_rule:
+			raise error(
+				f"`{struct.name}.{field}` reads into an arm of one element",
+				held.span, label = "outside a rule over a run",
+				notes = ["one element's member through an arm is read inside "
+				         "`any`, `all` or `count` over a run, where an arm "
+				         "that is not there makes the body false (26.1488)",
+				         "at the top of a `when`, name the element's own "
+				         "member, `s.run[N].member`"])
 		variant = _find_member(element, steps[0])
 		arm = next((case.member for case in variant.arms
 		            if isinstance(case.member, ast.Field)

@@ -98,6 +98,17 @@ def test_both_walkers_read_an_element_by_position(tmp_path: Path,
 	assert c_verdict(tmp_path, blob, raw, shape) == want, label
 
 
+def test_an_arm_read_by_position_outside_a_rule_is_refused() -> None:
+	"""At the top of a `when` an element's member is read as its own, with
+	no arm check, so a read into an arm stays inside a rule: situc crashed
+	on it with an unknown name before this said so."""
+	text = SCHEMA + "when file.recs[0].body.h.depth > 7 refuse deep \"d\";\n"
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(text))
+	assert "reads into an arm of one element" \
+		in caught.value.diagnostic.render()
+
+
 @pytest.mark.parametrize("rule", [
 	# An enum's member, which C++ and Rust hand back typed.
 	"all(r in f.rs: r.v <= f.rs[0].k)",
