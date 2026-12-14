@@ -1410,6 +1410,9 @@ UNORACLED = {
 	"kernels":   "as codecs -- and the codecs it derives are exactly what the "
 	             "CRC and base-N oracles above compare against zlib, "
 	             "binascii and base64",
+	"grammars":  "grammars, not a message format -- and each DFA is held to "
+	             "Python's re.fullmatch in test_grammar_dfa and to its "
+	             "standard's own examples in test_std_grammars",
 
 	# A third-party implementation exists and nothing on this machine can
 	# produce a corpus for it. `randpkt` writes eighteen packet types and none
