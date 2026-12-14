@@ -5041,7 +5041,23 @@ class Emitter:
 					f"\tconst uint32_t size = "
 					f"{ident(self.prefix, nested.name, 'extent')}"
 					f"(whole{self._child_args(struct, placement)});",
+					# An arm at the frame's end measures 0, and fewer bytes
+					# than one can take is none (26.1466).
+					*([f"\tif (size < {floor}u) {{",
+					   "\t\treturn SITU_ERR_BOUNDS;",
+					   "\t}"] if (floor := traverse.size_floor(
+					       self.resolved.structs, nested.name)) else []),
 				])
+			# The variant's window is the arm's too, and a window
+			# narrower than the struct can be is no struct: Rust asked
+			# its minimum and the other three handed out the window
+			# (mqtt's SUBSCRIBE in a one-byte body, 26.1466).
+			floor = traverse.size_floor(self.resolved.structs, nested.name)
+			if size not in ("size", macro(self.prefix, nested.name, "SIZE_FIXED")) \
+					and floor:
+				body.extend([f"\tif ({size} < {floor}u) {{",
+				             "\t\treturn SITU_ERR_BOUNDS;",
+				             "\t}"])
 			body.append(f"\treturn situ_view_sub(view, {base}, {size}, out);")
 			# The tail is the struct's, and one arm may read only some of
 			# it: `variant f[hlen]` beside a `u8 data[bsize]` took `bsize`
@@ -13968,10 +13984,20 @@ class Emitter:
 				# so past `[depth]` C alone read a view of 20 bytes where
 				# the rest read 12, and called it malformed where they
 				# called it short (26.904).
-				(f"\treturn situ_view_sub(view, base, {site}(view"
-				 f"{self._reaching_call(struct, placement)}), out);" if deep
-				 else f"\treturn situ_view_sub(view, base, {extent}(whole{args}),"
-				      " out);"),
+				# Fewer bytes than the struct can ever take is no struct:
+				# after a run the frame cut, `base` is the frame's end and
+				# the extent of nothing came back as an empty view all
+				# four backends handed out (26.1466).
+				(f"\tconst uint32_t size = {site}(view"
+				 f"{self._reaching_call(struct, placement)});" if deep
+				 else f"\tconst uint32_t size = {extent}(whole{args});"),
+				# The number, not `SIZE_MIN`: a struct that can contain
+				# itself declares no such macro (cbor's `item`).
+				*([f"\tif (size < {floor}u) {{",
+				   "\t\treturn SITU_ERR_BOUNDS;",
+				   "\t}"] if (floor := traverse.size_floor(
+				       self.resolved.structs, nested)) else []),
+				"\treturn situ_view_sub(view, base, size, out);",
 				"}",
 			]
 

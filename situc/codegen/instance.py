@@ -88,6 +88,11 @@ def _over_zeros(resolved: ResolvedSchema, struct: ResolvedStruct,
 	for placement in own_members(struct):
 		if placement.located is not None or placement.peek:
 			continue
+		# A zero byte is no number in this encoding (26.925): EBML's width
+		# is its first set bit, so zeros measure nothing, a view of one is
+		# refused below its minimum (26.1466), and no check may ask it.
+		if placement.varint_needs_a_mark:
+			return True, True
 		if ran and placement.size_bits and not placement.delimiters:
 			return True, True
 		nested = resolved.structs.get(placement.type_name or "")

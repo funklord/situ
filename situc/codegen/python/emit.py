@@ -4966,6 +4966,12 @@ class Emitter:
 				"\t\tif self._len - start < size:",
 				f'\t\t\traise BoundsError("{placement.path}: the frame does'
 				' not reach it")',
+				# A window narrower than the struct can be is no struct
+				# (26.1466): Rust asked its minimum, as C does now.
+				*([f"\t\tif size < {floor}:",
+				   f'\t\t\traise BoundsError("{placement.path}: shorter than'
+				   f' any {nested.name}")'] if (floor := traverse.size_floor(
+				       self.resolved.structs, nested.name)) else []),
 				f"\t\treturn {made}(self._msg, self._at + start, size{args})",
 			]
 
@@ -5016,6 +5022,12 @@ class Emitter:
 				f"\t\tif self._len - ({start}) < size:",
 				f'\t\t\traise BoundsError("{placement.path}: the frame does'
 				' not reach it")',
+				# An arm at the frame's end measures 0, and fewer bytes than
+				# one can take is none (26.1466).
+				*([f"\t\tif size < {floor}:",
+				   f'\t\t\traise BoundsError("{placement.path}: shorter than'
+				   f' any {nested.name}")'] if (floor := traverse.size_floor(
+				       self.resolved.structs, nested.name)) else []),
 				f"\t\treturn {self._child(struct, placement)[0] if placement.arguments else inner}(self._msg, self._at + ({start}), size{self._child(struct, placement)[1]})",
 			]
 
@@ -6182,6 +6194,12 @@ class Emitter:
 				f"\t\tif self._len - ({start}) < self.{name}_extent:",
 				f'\t\t\traise BoundsError("{placement.path}: the frame does'
 				' not reach it")',
+				# Fewer bytes than one can take is none: after a run the
+				# frame cut, the extent of nothing is 0 (26.1466).
+				*([f"\t\tif self.{name}_extent < {floor}:",
+				   f'\t\t\traise BoundsError("{placement.path}: shorter than'
+				   f' any {placement.type_name}")']
+				  if (floor := self._nested_floor(placement)) else []),
 				f"\t\treturn {make}(self._msg, self._at + ({start}),",
 				f"\t\t\tself.{name}_extent{args})",
 			]
@@ -11570,6 +11588,10 @@ class Emitter:
 		name = py_name(local_name(struct, placement))
 		return [f"\t\tself.{name}_view."
 		        f"{self._child_validate(struct, held_here(struct, placement))}"]
+
+	def _nested_floor(self, placement: Placement) -> int:
+		"""The fewest bytes one of a nested member's struct takes."""
+		return traverse.size_floor(self.resolved.structs, placement.type_name)
 
 	def _dotted(self, struct: ResolvedStruct, placement: Placement) -> bool:
 		"""Whether a member is another type's to check, not this struct's.

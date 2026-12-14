@@ -9102,6 +9102,12 @@ class Emitter:
 				f"(::{self.namespace}::{inner} &out) const noexcept",
 				"\t{",
 				*refuse,
+				# A window narrower than the struct can be is no struct
+				# (26.1466): Rust asked its minimum, as C does now.
+				*([f"\t\tif ({name}_extent() < {floor}u) {{",
+				   "\t\t\treturn ::situ::rt::err::bounds;",
+				   "\t\t}"] if (floor := traverse.size_floor(
+				       self.resolved.structs, nested.name)) else []),
 				"\t\tsitu_view_t whole;",
 				f"\t\tconst situ_err_t e = situ_view_sub(::situ::rt::view::raw(), {start},",
 				f"\t\t\t{name}_extent(), &whole);",
@@ -9197,8 +9203,16 @@ class Emitter:
 				"",
 				"\t\t/* Twice: once over what is left, to give the extent",
 				"\t\t * something to measure, and once at the size it says. */",
+				f"\t\tconst std::uint32_t size = ::{self.namespace}::{inner}"
+				f"(whole{self._child_args(struct, placement)}).extent();",
+				# An arm at the frame's end measures 0, and fewer bytes than
+				# one can take is none (26.1466).
+				*([f"\t\tif (size < {floor}u) {{",
+				   "\t\t\treturn ::situ::rt::err::bounds;",
+				   "\t\t}"] if (floor := traverse.size_floor(
+				       self.resolved.structs, nested.name)) else []),
 				f"\t\te = situ_view_sub(::situ::rt::view::raw(), {start},",
-				f"\t\t\t::{self.namespace}::{inner}(whole{self._child_args(struct, placement)}).extent(), &whole);",
+				"\t\t\tsize, &whole);",
 				"\t\tif (e == SITU_OK) {",
 				f"\t\t\tout = ::{self.namespace}::{inner}(whole{self._child_args(struct, placement)});",
 				"\t\t}",
@@ -10715,7 +10729,8 @@ class Emitter:
 				"\t}",
 				*self._nested_accessor(name, nested, f"({start})",
 				                       f"{name}_extent()",
-				                       self._child_args(struct, placement)),
+				                       self._child_args(struct, placement),
+				                       floor=self._nested_floor(placement)),
 			]
 
 		# A fixed-size nested struct at whatever offset the members before it
@@ -10741,8 +10756,12 @@ class Emitter:
 			                       self._child_args(struct, placement)),
 		]
 
+	def _nested_floor(self, placement: Placement) -> int:
+		"""The fewest bytes one of a nested member's struct takes."""
+		return traverse.size_floor(self.resolved.structs, placement.type_name)
+
 	def _nested_accessor(self, name: str, nested: str, start: str,
-			extent: str, args: str = "") -> list[str]:
+			extent: str, args: str = "", floor: int = 0) -> list[str]:
 		"""A sub-view, refused where the parent does not contain it.
 
 		It handed one back unchecked: a view claiming the nested struct's size
@@ -10761,6 +10780,11 @@ class Emitter:
 			f"\t[[nodiscard]] ::situ::rt::err {name}({nested} &out)"
 			" const noexcept",
 			"\t{",
+			# Fewer bytes than one can take is none: after a run the frame
+			# cut, the extent of nothing is 0 (26.1466).
+			*([f"\t\tif ({extent} < {floor}u) {{",
+			   "\t\t\treturn ::situ::rt::err::bounds;",
+			   "\t\t}"] if floor else []),
 			"\t\tsitu_view_t raw;",
 			f"\t\tconst situ_err_t e = situ_view_sub(::situ::rt::view::raw(), {start},"
 			f" {extent}, &raw);",

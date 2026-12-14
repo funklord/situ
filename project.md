@@ -10283,6 +10283,73 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1466 A nested struct shorter than its minimum is refused
+
+Found by example/dnsname's NAPTR record (26.1463's coverage gap, closed
+with it): `naming_authority` is three character-strings and then a
+`replacement` name, and on a random buffer whose first length claimed 48
+bytes of a 42-byte frame the walker said `replacement ok=0` and all four
+backends `ok=1 extent=0`. Reduced to `struct s { u8 n; u8 a[n]; t r; }`
+with `t` ending at a NUL: `a` is clamped to the frame, `r` starts at its
+end, and the extent of nothing is 0 -- handed back as a whole `t` of no
+bytes, where a `t` is at least its terminator. Four backends agreeing is
+not evidence when they share the step; the walker was the witness.
+
+Each backend's accessor for a variable-size nested member now refuses a
+sub-view shorter than the struct's minimum (C's `_view`, C++'s and
+Rust's accessor, Python's property). The walker was no better witness than
+half of one: it refused past the frame and answered `ok=1 extent=0` at the
+frame's end (SOA's `rname` on the same buffer), and takes the same floor
+now. This is the VIEW's rule that test_walker_c already pins for a fixed
+arm -- a measurement says how far a member would reach, a view holds its
+bytes -- and not 26.27's, which saturates offsets and is unchanged. Held in
+`test_a_nested_struct_shorter_than_its_minimum_is_refused.py`, two of
+whose three cases fail without it.
+
+**And a struct arm, the next shape over.** A variant arm whose struct has
+no one size is measured the same way, and C, C++ and Python handed out the
+same empty view at the frame's end; Rust's arm accessor already asked the
+minimum ("an `r` arm of one byte was walked where C, C++ and Python
+refused it"), so the four disagreed and nothing saw it -- the differential
+probes no struct arm. The three take the floor now, and the test asks the
+arm of C and Python directly, both failing without it.
+
+**Then a probe, and what it found first.** Asked of every struct arm of no
+one size the nested probe's `ok= extent=`, by a harness over 22 corpus
+schemas with struct arms, random and cut packets, the four split once at
+once: mqtt's SUBSCRIBE arm in a body of `remaining_length = 1`, which Rust
+refused -- its minimum is two -- and the other three handed out as the
+variant's one-byte window. The window is held to the arm's minimum in C,
+C++ and Python now; the sweep then finds no split. The probe is not kept
+in the differ: the walker answers no struct arm, and
+`test_the_walker_answers_what_the_backends_do` rightly refuses a question
+only the backends answer. Teaching the walker an arm's extent -- a sized
+variant's window included -- is the open half.
+
+**Where the minimum is no floor.** A struct that takes a `parameter` is
+measured with its arguments, and its layout's minimum is not one: edges'
+`negotiated` with `block = 0` is shorter than its `size_bytes`, and a floor
+there refused a whole one (gate g191's test_c). `traverse.size_floor` is
+0 for such a struct, in every backend and the walker. And a zero byte is no
+EBML number (26.925), so matroska's generated check that opened a zeroed
+`document.header` asked for a view no reader should give; `zeros_overrun`
+reads `varint_needs_a_mark` and that one check -- the only one any corpus
+schema loses -- is skipped with the reason.
+
+**Open: a recursive arm.** Asked of an arm whose struct can contain itself,
+the same probe found the backends disagreeing about its extent -- 15
+against 20 and 21 over `test_nesting_costs_no_more_than_its_length`'s
+shapes, C among the 15s, the rest not yet attributed. It waits for the
+walker's arm answer, which would say which reader measures the depth
+differently.
+
+**And a tag's coverage.** Each backend's `_covered` asks a nested member's
+view (26.1071), so the floor reached it: flac's frame-header CRC was
+`refused` by C where the Python walker summed it, on a random buffer. The
+walkers' span checks take the same floor now, from the struct row's fifth
+word (26.577), which `test_a_walker_checks_a_checksum` holds them to
+alike.
+
 ### 26.1465 A sealed region's own members are checked
 
 Found asking whether situ has rules for what a sealed region holds, by

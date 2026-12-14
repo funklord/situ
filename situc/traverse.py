@@ -205,6 +205,20 @@ def is_own_member(struct: ResolvedStruct, placement: Placement) -> bool:
 	        and "." not in local_name(struct, placement))
 
 
+def size_floor(structs: Mapping[str, ResolvedStruct], name: str | None) -> int:
+	"""The fewest bytes one `name` can take, where that is a floor a view
+	may be held to (26.1466) -- and 0 where it is not.
+
+	A struct that takes a `parameter` is measured with its arguments, and
+	its layout's minimum is not one: edges' `negotiated` with `block = 0`
+	is shorter than its `size_bytes`, so a floor there refused a whole one.
+	"""
+	held = structs.get(name or "")
+	if held is None or any(one.parameter for one in held.layout.placements):
+		return 0
+	return held.layout.size_bytes
+
+
 def region_of(struct: ResolvedStruct, placement: Placement) -> Placement | None:
 	"""The sealed region this member sits in directly, if one does.
 

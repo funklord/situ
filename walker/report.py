@@ -505,13 +505,36 @@ def _covered_overruns(view: View, first: int, last: int) -> bool:
 		if index in own and index > tail:
 			continue
 		try:
-			end = offset_bits(view, index) + size_bits(view, index)
+			width = size_bits(view, index)
+			end = offset_bits(view, index) + width
 		except Refused:
 			continue
 		if view.at + (end + BITS_PER_BYTE - 1) // BITS_PER_BYTE > view.limit \
 				or not within_pin(view, index):
 			return True
+		# A nested struct shorter than any of its type is no view, and each
+		# backend's `_covered` asks for the view (26.1071): the floor the
+		# nested probe holds it to (26.1466).
+		if _short_of_its_type(view, index, width):
+			return True
 	return False
+
+
+def _short_of_its_type(view: View, index: int, width: int) -> bool:
+	"""Whether a nested member measures fewer bits than one of its struct
+	can take -- not where the struct takes arguments, whose minimum is no
+	floor (26.1466)."""
+	image = view.image
+	placement = image.placements[index]
+	if placement.type_struct in (NONE, None) or placement.kind != FIELD \
+			or placement.array_count != NONE or placement.size_code != NONE \
+			or placement.repeat_code != NONE or index in image.delimiters \
+			or child_args(view, index):
+		return False
+	nested_shape = image.structs[placement.type_struct]
+	floor = nested_shape.size_bits if nested_shape.size_bits != NONE \
+		else nested_shape.size_min_bits
+	return floor != NONE and width < floor
 
 
 def _while_runs(image: Image, struct_index: int) -> list[int]:
@@ -2932,6 +2955,16 @@ def _members(image: Image, view: View, struct_index: int,
 			extent = struct_extent(sub)
 			if extent < 0 or sub.at + extent > view.limit:
 				raise Refused("the frame does not hold the nested struct")
+			# Fewer bytes than one can take is none: the view a backend
+			# hands out holds the struct's bytes, and a struct at the
+			# frame's end measures 0 (26.1466).
+			# Not where it takes arguments: its minimum is not a floor
+			# then (edges' `negotiated` with `block = 0`).
+			nested_shape = image.structs[image.placements[index].type_struct]
+			floor = nested_shape.size_bits if nested_shape.size_bits != NONE \
+				else nested_shape.size_min_bits
+			if floor != NONE and not sub.args and extent * 8 < floor:
+				raise Refused("shorter than any of the nested struct")
 			lines.append(f"{local} ok=1 extent={extent}")
 		except TooDeep:
 			# This walker's ceiling, not the message's: no line, which is

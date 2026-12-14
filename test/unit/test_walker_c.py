@@ -2761,10 +2761,11 @@ def test_they_agree_that_an_offset_stops_at_a_short_frame(
 	and disagreed with all four backends -- they produced 30 and 31, refused
 	the reads behind them, and `held` came back `ok=0`.
 
-	The generated C for this schema, measured, answers `0 29 29 29` and takes
-	a zero-length sub-view for `held` (`ok=1 extent=0`), because every term
-	goes through `situ_advance_u32(offset, term, view.limit)` and
-	`situ_in_bounds(view, limit, 0)` is true. 26.27 argues the rule: a term
+	The generated C for this schema, measured, answers `0 29 29 29`, because
+	every term goes through `situ_advance_u32(offset, term, view.limit)`.
+	`held` sits at the frame's end; its sub-view was handed out empty
+	(`ok=1 extent=0`) until 26.1466, and is refused now, an `inner` being
+	at least its terminator -- the view's question, not the offset's. 26.27 argues the rule: a term
 	is a length the message chose, and an offset past a short frame is a
 	pointer nothing downstream can check. Calling such a message malformed
 	is `validate`'s job, not a measurement's.

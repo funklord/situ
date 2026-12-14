@@ -124,6 +124,13 @@ of every file: regenerate when you take one.
 
 ### A message is refused that was accepted
 
+- A nested struct or variant arm of varying size placed after a run the
+  frame cuts short: its accessor handed back a struct of no bytes, where
+  the struct needs at least its minimum. Rust already refused the arm.
+  (26.1466)
+- A struct arm of a variant that states its size, where that size is less
+  than the arm's struct can be -- mqtt's SUBSCRIBE in a one-byte body: C,
+  C++ and Python handed out the window, Rust refused it. (26.1466)
 - A member of a `sealed` region marked `[allow_unverified_read]` whose
   `[must_eq]`, `[max]`, closed enum, sized run's bound, encoding or
   terminator it breaks: `validate` asked none of them in C++, Rust and

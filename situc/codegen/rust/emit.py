@@ -5105,6 +5105,12 @@ class Emitter:
 					"\t\tif self.bytes.len() < at || self.bytes.len() - at < n {",
 					"\t\t\treturn Err(Error::Bounds);",
 					"\t\t}",
+					# Fewer bytes than one can take is none: after a run the
+					# frame cut, the extent of nothing is 0 (26.1466).
+					*([f"\t\tif n < {floor} {{",
+					   "\t\t\treturn Err(Error::Bounds);",
+					   "\t\t}"]
+					  if (floor := self._nested_floor(placement)) else []),
 					f"\t\tOk({nested} {{ bytes: &self.bytes[at..at + n]"
 					f"{self._child_fields(struct, placement)} }})",
 					"\t}",
@@ -12656,6 +12662,10 @@ class Emitter:
 		return "".join(f", {self._argument_ident(one)}:"
 		               f" self.{self._argument_ident(one)}"
 		               for one in self._arguments(struct))
+
+	def _nested_floor(self, placement: Placement) -> int:
+		"""The fewest bytes one of a nested member's struct takes."""
+		return traverse.size_floor(self.resolved.structs, placement.type_name)
 
 	def _dotted(self, struct: ResolvedStruct, placement: Placement) -> bool:
 		"""Whether a member is another type's to check, not this struct's.

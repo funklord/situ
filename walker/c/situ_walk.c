@@ -10774,6 +10774,36 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 		if (((uint64_t)at_bits + wide_bits + 7u) / 8u > len) {
 			return SITU_WALK_BOUNDS;
 		}
+		/* A nested struct shorter than any of its type is no view, and each
+		 * backend's `_covered` asks for the view (26.1071): the floor the
+		 * row's fifth word carries (26.577, 26.1466) -- not where the
+		 * struct takes arguments, whose minimum is no floor. */
+		{
+			situ_walk_placement nested_member;
+			uint32_t            params = 0u;
+
+			if (situ_walk_placement_at(image, i, &nested_member) == SITU_WALK_OK
+			                && nested_member.kind == 0u
+			                && nested_member.type_struct != SITU_WALK_NONE
+			                && nested_member.type_struct < image->struct_count
+			                && nested_member.array_count == SITU_WALK_NONE
+			                && nested_member.size_code == SITU_WALK_NONE
+			                && nested_member.repeat_code == SITU_WALK_NONE
+			                && delimiter_rules(image, i) == NULL
+			                && image->struct_stride >= 20u
+			                && parameters_of(image, nested_member.type_struct,
+			                                 SITU_WALK_NONE, &params, NULL)
+			                   == SITU_WALK_OK
+			                && params == 0u) {
+				const uint8_t *inner = image->structs
+				                       + nested_member.type_struct * image->struct_stride;
+				const uint32_t floor = u32_at(inner + 16);
+
+				if (floor != SITU_WALK_NONE && wide_bits < floor) {
+					return SITU_WALK_BOUNDS;
+				}
+			}
+		}
 		situ_walk_placement within;
 		if (situ_walk_placement_at(image, i, &within) == SITU_WALK_OK
 		                && within_pin(image, message, len, shape, i, 0u,
