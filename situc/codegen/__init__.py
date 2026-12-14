@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable, Collection
 from typing import TYPE_CHECKING
 
-from situc import ast, traverse
+from situc import ast, grammar, traverse
 from situc.diagnostics import SituError, not_yet_implemented
 from situc.expr import Env, evaluate
 from situc.layout import BITS_PER_BYTE, Placement
@@ -865,6 +865,25 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 	       and entry.placement.type_name in resolved.structs
 	       for entry in struct.entries):
 		return True
+	# A run held to a grammar (26.1473) that refuses what zeros leave in it:
+	# an empty run where its length is a field, its count of NULs where the
+	# schema states one. zip's `cd_entry.name [matches = relative_path]`
+	# is empty under a zeroed `name_len`, and a relative path is not.
+	for entry in struct.entries:
+		matched = grammar.of(entry.placement.attrs,
+		                     resolved.layout.env.grammars)
+		if matched is None:
+			continue
+		chosen = traverse.enclosing_arm(struct, entry.placement)
+		if chosen is not None and chosen[1].member not in carried:
+			continue
+		zeros = bytes(entry.placement.array_count or 0)
+		dfa = matched[1]
+		state = 0
+		for byte in zeros:
+			state = dfa.table[state * dfa.class_count + dfa.classes[byte]]
+		if not (dfa.accepting[state >> 3] >> (state & 7)) & 1:
+			return True
 	# A variant stating its size (26.1040) holds its arm to the bytes a
 	# field says, and a zeroed buffer says none: MQTT's CONNECT baseline
 	# put twelve bytes of arm behind a length of four.
