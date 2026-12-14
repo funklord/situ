@@ -10307,6 +10307,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1485 The dissector checks a run's class and grammar
+
+`[chars]` (26.1099) and `[matches]` (26.1473) were checked by six readers
+and not by the dissector, so Wireshark showed a host name holding a space,
+or `a..b`, as well formed. A run of the struct's own that is counted,
+sized or to the end -- its bytes from where it starts to where the
+dissection stands after it -- is held to its class (a 256-entry table)
+and its grammar (the DFA's tables, the one every reader runs), with
+MALFORMED expert info where it fails. A delimited run, whose `at` is past
+its delimiter, and an arm's member are not checked yet. Held by
+`test_a_dissector_checks_a_runs_bytes.py` in tshark.
+
 ### 26.1484 A rule reads one element of a run by its position
 
 Plan A's second step, `run[i]` for a constant `i`. `s.run[N].member` in
@@ -10558,8 +10570,8 @@ value is the record's offset; critical, so a walker that predates it
 refuses the image rather than passing what it cannot check. Both walkers
 run it (`report.grammar_accepts`, `grammar_accepts` in `situ_walk.c`). The
 wire signature lists each pattern and a member's `matches=` fact, and the
-round trip keeps both. Like `[chars]`, the dissector and gen-checks do not
-check it yet; gen-checks builds no baseline for a struct whose grammar
+round trip keeps both. The dissector checks it since 26.1485; gen-checks
+does not yet, and gen-checks builds no baseline for a struct whose grammar
 refuses what zeros leave in a run (zip's empty entry name), as for any
 baseline that cannot stand.
 
@@ -10572,7 +10584,8 @@ pack's rows the walkers fail 7 of 10; without C's check the four-backend
 test fails; parsing `+` as `*` fails 2 patterns.
 
 **Next in plan D:** the library and its first users are 26.1474; then
-`matches(field, g)` in a rule, and the dissector's and gen-checks' share.
+`matches(field, g)` in a rule, and gen-checks' share (the dissector's is
+26.1485).
 
 ### 26.1472 A covered setter for an arm's member asks the frame
 

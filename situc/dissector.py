@@ -125,6 +125,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	_ENUMS.update(resolved.layout.env.enums)
 	_BYTE_ENUMS.clear()
 	_BYTE_ENUMS.update(resolved.layout.env.byte_enums)
+	_RESOLVED.clear()
+	_RESOLVED.append(resolved)
 	_STRUCTS.clear()
 	_STRUCTS.update(resolved.structs)
 	_MARKERS.clear()
@@ -2390,12 +2392,15 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 		body = _member(resolved, struct, placement)
 		order = _ORDERED.get(struct.name, {}).get(placement.path)
 		rules = _run_rules(struct).get(placement.path, [])
-		if (order is not None or rules) and _LOST not in body:
+		spelled = _byte_checks(resolved, struct, placement)
+		if (order is not None or rules or spelled) and _LOST not in body:
 			lines.append(f"\tlocal {_lua(_local(struct, placement))}_first = at")
 		lines.extend(line for line in body if line != _LOST)
 		lost = _LOST in body
 		if order is not None and not lost:
 			lines.extend(_order_check(struct, placement, order))
+		if spelled and not lost:
+			lines.extend(spelled)
 		if rules and not lost:
 			lines.extend(_rule_tallies(resolved, struct, placement, rules))
 		if not lost:
@@ -2492,7 +2497,10 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 	held    = _MESSAGES.get(struct.name, [])
 	ordered = _ORDERED.get(struct.name, {})
 	checked = _CHECKED.get(struct.name, [])
-	if not held and not ordered and not checked:
+	spelled = [(entry.placement, kind) for entry in struct.entries
+	           for kind in _byte_checked(_RESOLVED[0], struct, entry.placement)] \
+		if _RESOLVED else []
+	if not held and not ordered and not checked and not spelled:
 		return []
 
 	proto = _lua(struct.name)
@@ -2515,6 +2523,15 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 			f'"{struct.name}.{run}_out_of_order", '
 			f'"`{run}` is not in ascending order", '
 			"expert.group.MALFORMED, expert.severity.ERROR)")
+	# A run's bytes outside its class or its grammar (26.1485).
+	for placement, kind in spelled:
+		run = _lua(_local(struct, placement))
+		said = ("holds a byte outside its class" if kind == "chars"
+		        else "is not a word of its grammar")
+		lines.append(
+			f"{proto}_e.{run}_{kind} = ProtoExpert.new("
+			f'"{struct.name}.{run}_{kind}", "`{_local(struct, placement)}` '
+			f'{said}", expert.group.MALFORMED, expert.severity.ERROR)')
 	for when in held:
 		group, severity = _EXPERT[when.severity]
 		lines.append(
@@ -2637,6 +2654,79 @@ def _unique_key(element: ResolvedStruct, key: Placement) -> str | None:
 def _placement_at(struct: ResolvedStruct, path: str) -> Placement:
 	return next(entry.placement for entry in struct.entries
 	            if entry.placement.path == path)
+
+
+def _byte_checked(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement) -> tuple[str, ...]:
+	"""Which of `[chars]` and `[matches]` this member carries and this
+	dissector checks (26.1485): a run of the struct's own, counted, sized
+	or to the end -- its bytes are from where it starts to `at` -- and not
+	a delimited one, whose `at` is past its delimiter."""
+	from situc import chars, grammar
+	if "." in _local(struct, placement) or placement.delimiters \
+			or placement.scalar is None or placement.scalar.bits != 8:
+		return ()
+	found = []
+	if chars.of(placement.attrs) is not None:
+		found.append("chars")
+	if grammar.of(placement.attrs, resolved.layout.env.grammars) is not None:
+		found.append("matches")
+	return tuple(found)
+
+
+def _byte_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""The run's bytes against its class and its grammar, as the six other
+	readers check them, and expert info where they are not (26.1485).
+
+	A `while` and no `for`: a dissector's blocks are counted by their
+	opening keyword, as `_order_check` says."""
+	from situc import chars, grammar
+	kinds = _byte_checked(resolved, struct, placement)
+	if not kinds:
+		return []
+	run   = _lua(_local(struct, placement))
+	proto = _lua(struct.name)
+	lines = [f"\t-- {placement.path}: its bytes' class and grammar (26.1485)"]
+	if "chars" in kinds:
+		held = chars.of(placement.attrs)
+		assert held is not None
+		table = ", ".join("true" if one in held else "false"
+		                  for one in range(256))
+		lines.extend([
+			f"\tlocal {run}_class = {{{table}}}",
+			f"\tlocal {run}_ci = {run}_first",
+			f"\twhile {run}_ci < at and {run}_ci < tvb:len() do",
+			f"\t\tif not {run}_class[tvb({run}_ci, 1):uint() + 1] then",
+			f"\t\t\tsubtree:add_proto_expert_info({proto}_e.{run}_chars)",
+			"\t\t\tbreak",
+			"\t\tend",
+			f"\t\t{run}_ci = {run}_ci + 1",
+			"\tend",
+		])
+	if "matches" in kinds:
+		matched = grammar.of(placement.attrs, resolved.layout.env.grammars)
+		assert matched is not None
+		dfa = matched[1]
+		accepting = ", ".join(
+			"true" if (dfa.accepting[state >> 3] >> (state & 7)) & 1
+			else "false" for state in range(dfa.states))
+		lines.extend([
+			f"\tlocal {run}_classes = {{{', '.join(map(str, dfa.classes))}}}",
+			f"\tlocal {run}_table = {{{', '.join(map(str, dfa.table))}}}",
+			f"\tlocal {run}_accepts = {{{accepting}}}",
+			f"\tlocal {run}_state = 0",
+			f"\tlocal {run}_mi = {run}_first",
+			f"\twhile {run}_mi < at and {run}_mi < tvb:len() do",
+			f"\t\t{run}_state = {run}_table[{run}_state * {dfa.class_count}"
+			f" + {run}_classes[tvb({run}_mi, 1):uint() + 1] + 1]",
+			f"\t\t{run}_mi = {run}_mi + 1",
+			"\tend",
+			f"\tif not {run}_accepts[{run}_state + 1] then",
+			f"\t\tsubtree:add_proto_expert_info({proto}_e.{run}_matches)",
+			"\tend",
+		])
+	return lines
 
 
 def _order_check(struct: ResolvedStruct, placement: Placement,
@@ -3943,6 +4033,10 @@ _ENUMS: dict[str, dict[str, int]] = {}
 
 #: Each byte-run enum's arms, for a variant switching on one (26.1468).
 _BYTE_ENUMS: dict[str, dict[str, bytes]] = {}
+
+#: The schema being rendered, for `_experts`, which is handed a struct
+#: alone (26.1485).
+_RESOLVED: list[ResolvedSchema] = []
 
 #: Every struct, for what a member hands its type, set beside `_CONSTS`.
 _STRUCTS: dict[str, ResolvedStruct] = {}
