@@ -1,3 +1,15 @@
+situ (1.02-002) unstable; urgency=medium
+
+  * A constraint inside a sealed region is checked: by validate where the
+    region is waived, by the region's open once the tag verifies.
+  * A nested struct or arm the frame leaves too short for its type is
+    refused rather than handed out empty; a count named inside a region is
+    read there.
+  * Examples: DNS SOA and NAPTR records, ZIP64, the TLS server's hello and
+    key exchange. CHANGELOG.md has the rest.
+
+ -- situ maintainers <noreply@example.invalid>  Mon, 14 Dec 2026 14:05:21 +0100
+
 situ (1.02-001) unstable; urgency=medium
 
   * A schema no message can satisfy is refused: a field whose bounds or
