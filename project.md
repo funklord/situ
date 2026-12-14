@@ -10300,6 +10300,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1474 The grammars every format keeps needing, and three formats using them
+
+Plan D's second step. `std/grammars.situ` holds an RFC 1123 host name
+(and its label), a dotted IPv4 address with no octal or leading zero,
+RFC 9110's token, field value and request target, MQTT 3.1.1's topic name
+and topic filter, RFC 4648 base64, and a relative path whose segments are
+none of them `..` or empty. Each comment cites its standard, and
+`test_std_grammars.py` holds each to strings that standard calls valid
+and invalid, written by hand. The largest is the host name, 127 states.
+PEM armour is left out: its END label has to repeat its BEGIN label,
+which is not regular.
+
+Used where the format's standard requires the syntax: MQTT's PUBLISH
+topic and SUBSCRIBE filter, ZIP's central-directory entry name (minizip's
+CVE-2014-9485 and every zip-slip), and HTTP's field name, field value --
+a CR or NUL inside one is request smuggling -- request target and reason
+phrase. Not DNS: a label on the wire may hold any byte, and service labels
+carry underscores. Every committed vector of the three still conforms.
+Over 299 ZIP, JAR and wheel files under `/usr/share` and `/usr/lib` on
+the ml350, none of 78,844 entry names is refused; over 60 real PNG
+files, both walkers agree with the four backends after 26.1471's rules.
+
 ### 26.1473 A run matches a grammar {#regular-grammar}
 
 Status:  settled 2026-12-14
@@ -10348,10 +10370,8 @@ messages, a NUL inside a host name among them; eight refusals). Without
 pack's rows the walkers fail 7 of 10; without C's check the four-backend
 test fails; parsing `+` as `*` fails 2 patterns.
 
-**Next in plan D:** the library of grammars in `std/` (hostname, MQTT
-topic name and filter, HTTP token and field value, base64, PEM armour,
-dotted IPv4, a path segment that is not `..`), their use in mqtt, http2,
-dnsname and zip, and `matches(field, g)` in a rule.
+**Next in plan D:** the library and its first users are 26.1474; then
+`matches(field, g)` in a rule, and the dissector's and gen-checks' share.
 
 ### 26.1472 A covered setter for an arm's member asks the frame
 

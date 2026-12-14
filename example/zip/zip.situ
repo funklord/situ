@@ -24,6 +24,8 @@
 //     reader goes there with the offset this hands back.
 
 target buffer;
+// An entry's name as a relative path with no `..` (26.1473).
+import std "std/grammars.situ";
 endian little;
 
 // One central directory entry (4.3.12): 46 bytes and the three runs.
@@ -45,7 +47,10 @@ struct cd_entry {
 	u16 internal_attrs;
 	u32 external_attrs;
 	u32 local_offset;        // where its local file header is
-	u8  name[name_len];
+	// Joined to a directory by whoever extracts it, so a `..` segment or a
+	// leading `/` writes outside it: CVE-2014-9485 in minizip, and every
+	// zip-slip since.
+	u8  name[name_len] [matches = relative_path];
 	u8  extra[extra_len];
 	u8  comment[comment_len];
 }

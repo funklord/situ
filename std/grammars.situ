@@ -1,0 +1,60 @@
+// The grammars a format's text fields keep needing (26.1473, plan D of
+// 26.1464). `import std "std/grammars.situ";` and name one in a run's
+// `[matches = ...]`.
+//
+// Each says which byte strings a field may be, from the standard that
+// defines the field, and nothing about what they mean: a host name that
+// matches is not a host that exists. The length bounds a standard states
+// beside the syntax -- 253 octets for a host name, 65535 for an MQTT
+// topic -- belong to the field's own size, where every reader already
+// checks them, and are left out here so a grammar stays small.
+
+// RFC 1123 2.1: a host name's label is letters, digits and hyphens, at
+// most 63 octets, and neither starts nor ends with a hyphen.
+grammar dns_label = "[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
+
+// RFC 1123 2.1 and RFC 1034 3.1: labels joined by dots, and the root's
+// trailing dot allowed. The 253-octet limit is the field's to state.
+grammar hostname = "<dns_label>(\\.<dns_label>)*\\.?";
+
+// RFC 791 and every `inet_aton` that refuses the octal and hex forms:
+// four decimal octets, none above 255 and none with a leading zero.
+grammar octet = "25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9]";
+grammar ipv4_dotted = "<octet>\\.<octet>\\.<octet>\\.<octet>";
+
+// RFC 9110 5.6.2: a token, which is what a field name and a method are.
+grammar http_token = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+
+// RFC 9110 5.5: a field value is visible characters, obs-text, space and
+// horizontal tab -- and no other control. A CR, an LF or a NUL inside one
+// is how a request is smuggled past a proxy that reads it differently.
+// Leading and trailing whitespace are admitted, for a value read before
+// its `[trim]`.
+grammar http_field_value = "[\t \x21-\x7E\x80-\xFF]*";
+
+// RFC 9112 3.2: a request target, origin or absolute form: visible ASCII
+// and nothing else -- a space would end it, and a control has no business
+// in one.
+grammar http_target = "[\x21-\x7E]+";
+
+// MQTT 3.1.1 4.7: a topic NAME, which a PUBLISH carries, is at least one
+// character and has no wildcard; no character is NUL (1.5.3).
+grammar mqtt_topic_name = "[^+#\x00]+";
+
+// MQTT 3.1.1 4.7.1: a topic FILTER, which a SUBSCRIBE carries. `+` stands
+// for one whole level and `#` for the rest, so `#` is last and alone in
+// its level; at least one character.
+grammar mqtt_level = "[^/+#\x00]*|\\+";
+grammar mqtt_filter_root = "\\#|([^/+#\x00]+|\\+)(/<mqtt_level>)*(/\\#)?";
+grammar mqtt_topic_filter =
+	"<mqtt_filter_root>|(/<mqtt_level>)+(/\\#)?|(/<mqtt_level>)*/\\#";
+
+// RFC 4648 4: base64 with its padding, in whole four-character groups.
+grammar base64 = "([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?";
+
+// A relative path of `/`-separated segments, none of them `..` and none
+// empty, which is what an archive's entry name has to be before it is
+// joined to a directory: CVE-2014-9485 (minizip) and every zip-slip after
+// it. Not a NUL either, which would end the name in C.
+grammar path_segment = "[^/\x00.][^/\x00]*|\\.[^/\x00.][^/\x00]*|\\.\\.[^/\x00]+|\\.";
+grammar relative_path = "<path_segment>(/<path_segment>)*/?";

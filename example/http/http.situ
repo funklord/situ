@@ -12,6 +12,8 @@
 // protocol's rules and belong in the code that uses these accessors.
 
 target buffer;
+// RFC 9110's syntax for a token, a field value and a target (26.1473).
+import std "std/grammars.situ";
 endian big;
 
 // What a character literal here is worth. Two, because a header field's
@@ -29,8 +31,11 @@ encoding ascii | latin1;
 // Both are `canonical = NonCanonical`, and the map says so: two byte
 // sequences carry the same meaning, which is exactly what that axis is for.
 struct header_field {
-	u8  name[]   until ':'              [case_insensitive, encoding = ascii];
-	u8  value[]  until "\r\n" | '\n'    [trim];
+	u8  name[]   until ':'              [case_insensitive, encoding = ascii,
+	                                     matches = http_token];
+	// A CR or a NUL inside a value is how a request is smuggled past a
+	// proxy that reads it differently (RFC 9110 5.5).
+	u8  value[]  until "\r\n" | '\n'    [trim, matches = http_field_value];
 }
 
 // `until "\r\n" | '\n'` is the second thing a real request made this file
@@ -109,7 +114,7 @@ tokens protocol_version {
 // reason at a length real servers accept.
 struct request_line {
 	request_method    method   until " "     max 16   [encoding = ascii];
-	u8                target[] until " "     max 8192;
+	u8                target[] until " "     max 8192 [matches = http_target];
 	protocol_version  version  until "\r\n"  max 16   [encoding = ascii];
 }
 
@@ -137,7 +142,7 @@ struct request_head {
 struct status_line {
 	protocol_version  version  until " "     max 16  [encoding = ascii];
 	decimal  u16              code until " " max 4   [minimal];
-	u8       reason[]         until "\r\n"  max 256;
+	u8       reason[]         until "\r\n"  max 256 [matches = http_field_value];
 }
 
 struct response_head {
