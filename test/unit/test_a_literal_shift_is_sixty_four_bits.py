@@ -63,8 +63,8 @@ def test_four_backends_shift_a_literal_alike(tmp_path: Path) -> None:
 		assert len(set(said.values())) == 1, (struct, raw.hex(), said)
 	# And the rule's own answer: 3 << 16 is 196608, and one past it is
 	# refused.
-	said = _said(fourway.answers(command["c"], CASES[-1][1], tmp_path), "w")
-	assert "validate 2" in said
+	last = _said(fourway.answers(command["c"], CASES[-1][1], tmp_path), "w")
+	assert "validate 2" in last
 
 
 @pytest.mark.skipif(shutil.which("gcc") is None or shutil.which("g++") is None,
