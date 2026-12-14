@@ -118,6 +118,11 @@ def magics(parsed: object, resolved: object,
 	orders = {decl.name: decl for decl in parsed.markers()}  # type: ignore[attr-defined]
 	planted: list[tuple[int, bytes]] = []
 	chosen: dict[str, str] = {}
+	# Discriminants first and the magics after, so a magic wins where the
+	# two overlap: every struct is planted into the one buffer by offset,
+	# and PNG's chunk `kind`, a discriminant at 4 since 26.1468, wrote over
+	# the signature's last four bytes, so no draw carried the signature.
+	chosen_arms: list[tuple[int, bytes]] = []
 
 	# A variant names its discriminant by the member's own name, so the
 	# placement has to be looked up rather than carried.
@@ -201,7 +206,7 @@ def magics(parsed: object, resolved: object,
 					         if chose.endian is not None else "big")
 					if order == "native":
 						order = sys.byteorder
-					planted.append((
+					chosen_arms.append((
 						chose.offset_bits // 8,
 						int(rng.choice(cases)).to_bytes(
 							chose.size_bits // 8,
@@ -234,7 +239,7 @@ def magics(parsed: object, resolved: object,
 						width, "little" if little else "big")))
 				break
 
-	return planted
+	return [*chosen_arms, *planted]
 
 
 def planted(rng: random.Random, parsed: object, resolved: object,
