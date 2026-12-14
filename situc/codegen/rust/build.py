@@ -859,7 +859,17 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		        f"\tsitu_at += {part.bytes};"]
 	local = _ident(part.local)
 	if part.role == RUN:
-		return [*_room(str(part.bytes)),
+		# A byte-run discriminant in the default arm must not spell a named
+		# arm's case, read as the readers read it (26.1468).
+		spelled = ([] if not part.others else [
+			f"\tlet situ_word = {local}.iter()"
+			".fold(0u64, |word, &byte| (word << 8) | u64::from(byte));",
+			"\tif " + " || ".join(f"situ_word == {v}" for v in part.others)
+			+ " {",
+			"\t\treturn Err(Error::Constraint);",
+			"\t}"])
+		return [*spelled,
+		        *_room(str(part.bytes)),
 		        f"\tsitu_out[situ_at..situ_at + {part.bytes}]"
 		        f".copy_from_slice({local});",
 		        f"\tsitu_at += {part.bytes};"]

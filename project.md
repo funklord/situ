@@ -10307,6 +10307,25 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1479 The builders write a byte-run discriminant
+
+Found by gate g2 on 26.1468: C's builder took PNG's `kind` as one `u8`
+and compared it with the folded words (`-Wtype-limits`: "always false").
+A named arm now writes its case's run as a literal; the default arm takes
+the caller's run and refuses one spelling a named arm, read as the
+readers read it; C++, Rust and Python's builders the same, which let
+`chunk.data` back into the four-builder set. IEND built through the data
+arm is PNG's own bytes in all four, and "IHDR" through it is refused over
+a valid IHDR body, so the builders' closing validation cannot be what
+refuses it; without C's or Python's check, that case fails.
+
+**Open:** a sized variant's struct arm -- `variant body[length]` holding
+`ihdr_body` -- is read by C's header-driven planner as a run of structs,
+so its `length` part writes the element count (1) instead of 13 bytes and
+the builder's closing validation refuses the result; the plain builders
+decline the arm for the same reason. Nothing wrong is emitted, and IHDR
+cannot be built yet.
+
 ### 26.1475 A pointer is followed backward, within a bound {#bounded-follow}
 
 Status:  settled 2026-12-14

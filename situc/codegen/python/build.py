@@ -844,9 +844,15 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        f"\tsitu_at += {part.bytes}"]
 	local = py_name(part.local)
 	if part.role == RUN:
+		# A byte-run discriminant in the default arm must not spell a named
+		# arm's case, read as the readers read it (26.1468).
+		spelled = ([] if not part.others else [
+			f"\tif int.from_bytes({local}, 'big') in {tuple(part.others)!r}:",
+			f'\t\traise ConstraintError("{path}: another arm\'s spelling")'])
 		return [f"\tif len({local}) != {part.bytes}:",
 		        f'\t\traise BoundsError("{path}: {part.bytes} byte(s) are '
 		        'wanted")',
+		        *spelled,
 		        *_room(str(part.bytes), path),
 		        f"\tsitu_out[situ_at:situ_at + {part.bytes}] = {local}",
 		        f"\tsitu_at += {part.bytes}"]

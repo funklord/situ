@@ -2218,6 +2218,27 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			parts.append(body)
 			continue
 
+		if held.name in tags and held.array_count is not None:
+			# A byte-run enum selecting the arm (26.1468): a run, not a
+			# value. A named arm writes its case's bytes, the run read first
+			# byte most significant being the word the case was folded to;
+			# the default arm takes the caller's run and refuses one that
+			# spells a named arm, which would read as that arm instead.
+			if arm is None:
+				return [], "is the discriminant of a variant"
+			case, claimed = tags[held.name]
+			if case is None:
+				return [], (f"`{traverse.local_name(struct, held)}` is a "
+				            "byte run another part chooses")
+			if case.value is not None:
+				parts.append(Part(LITERAL, held, local, held.array_count,
+				                  int(case.value).to_bytes(held.array_count,
+				                                           "big")))
+				continue
+			part = Part(RUN, held, local, held.array_count)
+			part.others = claimed
+			parts.append(part)
+			continue
 		if held.name in tags:
 			if arm is None:
 				return [], "is the discriminant of a variant"
@@ -3010,6 +3031,28 @@ def _store_bytes(bits: int, end: str, value: str, at: str,
 	        *(f"\t({at})[{i}] = (uint8_t)((uint64_t)({value}) >> "
 	          f"{8 * (count - 1 - i) if end == 'be' else 8 * i}u);"
 	          for i in range(count))]
+
+
+def _spelled_arm(part: Part) -> list[str]:
+	"""A default arm's byte-run discriminant must not spell a named arm's
+	case (26.1468): read as the readers read it, first byte most
+	significant, and compared with each case's word."""
+	if part.role != RUN or not part.others:
+		return []
+	test = " || ".join(f"situ_word == {value}u" for value in part.others)
+	return [
+		f"\t/* {part.local}: another arm's spelling would read as that arm. */",
+		"\t{",
+		"\t\tuint64_t situ_word = 0u;",
+		"",
+		f"\t\tfor (uint32_t situ_i = 0u; situ_i < {part.bytes}u; situ_i++) {{",
+		f"\t\t\tsitu_word = (situ_word << 8) | {part.local}[situ_i];",
+		"\t\t}",
+		f"\t\tif ({test}) {{",
+		"\t\t\treturn SITU_ERR_CONSTRAINT;",
+		"\t\t}",
+		"\t}",
+	]
 
 
 def _value(part: Part, value: str, local: str) -> list[str]:
@@ -4169,6 +4212,7 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				f"\tif ({part.local} == NULL) {{",
 				"\t\treturn SITU_ERR_BOUNDS;",
 				"\t}",
+				*_spelled_arm(part),
 				*_room(f"{part.bytes}u"),
 				f"\tsitu_put({OUT} + {AT}, {part.local}, {part.bytes}u);",
 				f"\t{AT} += {part.bytes}u;",

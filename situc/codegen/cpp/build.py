@@ -961,7 +961,21 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        "\t}",
 		        f"\tsitu_at += {part.bytes}u;"]
 	if part.role == RUN:
+		# A byte-run discriminant in the default arm must not spell a named
+		# arm's case, read as the readers read it (26.1468).
+		spelled = ([] if not part.others else [
+			"\t{",
+			"\t\tstd::uint64_t situ_word = 0u;",
+			f"\t\tfor (std::uint32_t situ_i = 0u; situ_i < {part.bytes}u; situ_i++) {{",
+			f"\t\t\tsitu_word = (situ_word << 8) | {part.local}[situ_i];",
+			"\t\t}",
+			"\t\tif (" + " || ".join(f"situ_word == {v}u" for v in part.others)
+			+ ") {",
+			"\t" + CONSTRAINT,
+			"\t\t}",
+			"\t}"])
 		return [f"\tif ({part.local} == nullptr) {{", BOUNDS, "\t}",
+		        *spelled,
 		        *_room(f"{part.bytes}u"),
 		        f"\tstd::memcpy(situ_out + situ_at, {part.local}, {part.bytes}u);",
 		        f"\tsitu_at += {part.bytes}u;"]

@@ -221,8 +221,11 @@ def test_a_trailing_tag_does_not_make_a_layout_unwritable() -> None:
 	# reason -- that nothing computed a checksum -- and this test asserted
 	# that refusal; the refusal is gone and the property it was standing
 	# in for is the one left.
+	# Each arm, since the chunk's body is a variant over its type
+	# (26.1468): the default arm is the one IEND and IDAT are built with.
 	header = _header(parsed, resolved, "png")
-	parts, why = _only(resolved, "chunk", header)
+	cases  = {build.arm_name(one): one for one in build.arms(chunk)}
+	parts, why = _only(resolved, "chunk", header, cases["data"])
 	assert why is None, why
 	assert any(part.role == build.TAG for part in parts), [
 		(part.placement.name, part.role) for part in parts]
@@ -1803,16 +1806,23 @@ int main(void)
 	const uint8_t iend[4] = { 'I', 'E', 'N', 'D' };
 	const uint8_t idat[4] = { 'I', 'D', 'A', 'T' };
 	const uint8_t data[3] = { 1, 2, 3 };
+	const uint8_t ihdr[4] = { 'I', 'H', 'D', 'R' };
+	const uint8_t header[13] = { 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0 };
 
-	err = situ_chunk_build(out, sizeof out, iend, NULL, 0, &n);
+	err = situ_chunk_build_data(out, sizeof out, iend, NULL, 0, &n);
 	printf("%d ", (int)err);
 	for (i = 0; i < n; i++) printf("%02X", out[i]);
 	printf("\\n");
 
-	err = situ_chunk_build(out, sizeof out, idat, data, 3, &n);
+	err = situ_chunk_build_data(out, sizeof out, idat, data, 3, &n);
 	printf("%d ", (int)err);
 	for (i = 0; i < n; i++) printf("%02X", out[i]);
 	printf("\\n");
+
+	/* The default arm refuses a type that spells a named arm (26.1468). */
+	n = 0;
+	err = situ_chunk_build_data(out, sizeof out, ihdr, header, 13, &n);
+	printf("%d %u\\n", (int)err, (unsigned)n);
 	return 0;
 }
 """, encoding="ascii")
@@ -1843,6 +1853,9 @@ int main(void)
 	want = zlib.crc32(b"IDAT\x01\x02\x03")
 	assert lines[1] == f"0 0000000349444154010203{want:08X}", (
 		f"{lines[1]} against zlib's {want:08X}")
+
+	# Through the default arm "IHDR" would read as the IHDR arm: refused.
+	assert lines[2] == "2 0", lines[2]
 
 
 @pytest.mark.skipif(HOST_CC is None, reason="no host C compiler")

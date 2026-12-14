@@ -318,9 +318,15 @@ def test_a_tag_is_computed_once_the_message_is_whole(tmp_path: Path) -> None:
 	schema = ROOT / "example" / "png" / "png.situ"
 	units  = _units(schema)
 	said   = four_say(schema, tmp_path, list(units.values()), [
-		_with(units["chunk."], b"IEND", b""),
+		# The default arm: IEND is no arm of its own (26.1468).
+		_with(units["chunk.data"], b"IEND", b""),
+		# And "IHDR" through it would read as the IHDR arm: refused, and
+		# over a valid IHDR body, so the builder's own closing validation
+		# cannot be what refuses it.
+		_with(units["chunk.data"], b"IHDR",
+		      bytes.fromhex("00000001000000010802000000")),
 	])
-	assert _extra(said, 1) == ["00000000" "49454e44" "ae426082"]
+	assert _extra(said, 2) == ["00000000" "49454e44" "ae426082", "refused"]
 
 
 # -- a varint (26.869) ------------------------------------------------------
