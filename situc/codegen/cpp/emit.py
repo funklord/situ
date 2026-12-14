@@ -354,6 +354,8 @@ class Emitter:
 			basename: str, namespace: str, materialize: bool = False,
 			messages: bool = False, one_pass: bool = True) -> None:
 		self._refuses_memo: dict[str, bool] = {}
+		#: Each followed run's element, by name: `_followed_by` (26.1475).
+		self._follows: "dict[str, traverse.Followed] | None" = None
 		#: The sealed region whose open check is being written (26.1465).
 		self._opening: str | None = None
 		#: Leave the one-pass checks out (`--no-one-pass`, 26.1201): they make
@@ -13066,12 +13068,20 @@ class Emitter:
 		]
 
 	def _followed_by(self, struct: ResolvedStruct) -> "traverse.Followed | None":
-		"""The `follow` whose run's element is `struct`, if any."""
-		for owner in self.resolved.structs.values():
-			held = traverse.follow_of(self.schema, self.resolved.structs, owner)
-			if held is not None and held.element.name == struct.name:
-				return held
-		return None
+		"""The `follow` whose run's element is `struct`, if any.
+
+		Asked of every struct, so the owners are found once: each struct
+		asking every owner, and each owner scanning every declaration, was
+		a build of `edges`, which follows nothing, 56% dearer (gate g7)."""
+		if self._follows is None:
+			self._follows = {}
+			if self.schema.follows():
+				for owner in self.resolved.structs.values():
+					held = traverse.follow_of(self.schema,
+					                          self.resolved.structs, owner)
+					if held is not None:
+						self._follows.setdefault(held.element.name, held)
+		return self._follows.get(struct.name)
 
 	def _follow_methods(self, struct: ResolvedStruct) -> list[str]:
 		"""An element's half of a `follow` (26.1475): whether it is the
