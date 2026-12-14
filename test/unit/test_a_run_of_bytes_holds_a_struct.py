@@ -143,7 +143,8 @@ def test_a_client_hello_reads_as_tshark_reads_it(tmp_path: Path) -> None:
 		tls = importlib.import_module("tls")
 		seen = {}
 		for line in (root / "example/tls/tls.vectors").read_text().splitlines():
-			if line.startswith("#"):
+			# The ClientHello records; the file holds the server's too.
+			if not line.startswith("record "):
 				continue
 			_, name, text = line.split()
 			data  = bytearray.fromhex(text)

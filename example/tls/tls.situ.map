@@ -23,6 +23,15 @@ struct client_hello size=43..131396 mutate=Shifting address=Unstable repr=ValueC
   client_hello.extensions_length         offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
   client_hello.extensions                offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
 
+struct ecdhe_key_exchange size=9..65798 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  ecdhe_key_exchange.curve_type          offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  ecdhe_key_exchange.named_curve         offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  ecdhe_key_exchange.point_length        offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  ecdhe_key_exchange.point               offset=AbsoluteStatic(0x04) size=Bounded(1, 255) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  ecdhe_key_exchange.signature_algorithm offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  ecdhe_key_exchange.signature_length    offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  ecdhe_key_exchange.signature           offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
 struct extension size=4..65539 mutate=Shifting repr=ValueConverted
   extension.kind                         offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   extension.length                       offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
@@ -45,3 +54,42 @@ struct record size=5..16389 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   record.legacy_version                  offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   record.length                          offset=AbsoluteStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   record.fragment                        offset=AbsoluteStatic(0x05) size=Bounded(0, 16384) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct server_handshake size=4..16777219 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  server_handshake.kind                  offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  server_handshake.length                offset=AbsoluteStatic(0x01) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_handshake.body                  offset=AbsoluteStatic(0x04) size=Bounded(0, 16777215) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  server_handshake.body.hello            offset=AbsoluteStatic(0x04) size=Bounded(40, 65607) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  server_handshake.body.hello.legacy_version offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  server_handshake.body.hello.random     offset=AbsoluteStatic(0x06) size=Fixed(32) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  server_handshake.body.hello.session_id_length offset=AbsoluteStatic(0x26) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  server_handshake.body.hello.session_id offset=AbsoluteStatic(0x27) size=Bounded(0, 32) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  server_handshake.body.hello.cipher_suite offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  server_handshake.body.hello.compression offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  server_handshake.body.hello.extensions_length offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  server_handshake.body.hello.extensions offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  server_handshake.body.key_exchange     offset=AbsoluteStatic(0x04) size=Bounded(9, 65798) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  server_handshake.body.key_exchange.curve_type offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  server_handshake.body.key_exchange.named_curve offset=AbsoluteStatic(0x05) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_handshake.body.key_exchange.point_length offset=AbsoluteStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  server_handshake.body.key_exchange.point offset=AbsoluteStatic(0x08) size=Bounded(1, 255) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  server_handshake.body.key_exchange.signature_algorithm offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  server_handshake.body.key_exchange.signature_length offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  server_handshake.body.key_exchange.signature offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  server_handshake.body.other            offset=AbsoluteStatic(0x04) size=Bounded(0, 16777215) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct server_hello size=40..65607 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  server_hello.legacy_version            offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  server_hello.random                    offset=AbsoluteStatic(0x02) size=Fixed(32) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  server_hello.session_id_length         offset=AbsoluteStatic(0x22) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  server_hello.session_id                offset=AbsoluteStatic(0x23) size=Bounded(0, 32) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  server_hello.cipher_suite              offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  server_hello.compression               offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  server_hello.extensions_length         offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  server_hello.extensions                offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct server_record size=5..16389 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  server_record.kind                     offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  server_record.legacy_version           offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_record.length                   offset=AbsoluteStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_record.fragment                 offset=AbsoluteStatic(0x05) size=Bounded(0, 16384) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting

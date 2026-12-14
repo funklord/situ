@@ -243,10 +243,14 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: And 102 -> 104 with dnsname's SOA and NAPTR record data (26.1466's
 #: example): two more `*_data(size = rdlength)` arms beside MX's, the shape
 #: the record arms already had. Read 2026-12-14.
+#: And 98 -> 99 scalar, 104 -> 106 unmeasurable with TLS's server
+#: handshake: ServerHello and an ECDHE ServerKeyExchange, each a struct of
+#: no one size, and every other message's bytes. HTTP/2's shapes, read the
+#: same day.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                98,
+	("scalar", "not-struct", ""):                99,
 	("no-scalar", "struct", "fixed"):            139,
-	("no-scalar", "struct", "unmeasurable"):     104,
+	("no-scalar", "struct", "unmeasurable"):     106,
 	("no-scalar", "not-struct", ""):              1,
 }
 

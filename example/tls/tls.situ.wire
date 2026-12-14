@@ -22,7 +22,7 @@ enum content_type : u8 unknown=error
   change_cipher_spec=20 alert=21 handshake=22 application_data=23
 
 enum handshake_type : u8 unknown=error
-  client_hello=1 server_hello=2
+  client_hello=1 server_hello=2 new_session_ticket=4 encrypted_extensions=8 certificate=11 server_key_exchange=12 certificate_request=13 server_hello_done=14 certificate_verify=15 client_key_exchange=16 finished=20
 
 struct client_hello size=43..131396
   @0x0000   2         u16        legacy_version  big min=768 max=771
@@ -35,6 +35,15 @@ struct client_hello size=43..131396
   ~         1..255    u8         compression  sized-by=compression_length
   ~         2         u16        extensions_length  big
   ~         0..65535  u8         extensions  sized-by=extensions_length holds=extension_list
+
+struct ecdhe_key_exchange size=9..65798
+  @0x0000   1         u8         curve_type  must_eq=3
+  @0x0001   2         u16        named_curve  big
+  @0x0003   1         u8         point_length  min=1
+  @0x0004   1..255    u8         point  sized-by=point_length
+  ~         2         u16        signature_algorithm  big
+  ~         2         u16        signature_length  big
+  ~         0..65535  u8         signature  sized-by=signature_length
 
 struct extension size=4..65539
   @0x0000   2         u16        kind  big
@@ -54,3 +63,28 @@ struct record size=5..16389
   @0x0001   2         u16        legacy_version  big min=768 max=771
   @0x0003   2         u16        length  big max=16384
   @0x0005   0..16384  u8         fragment  sized-by=length holds=handshake
+
+struct server_handshake size=4..16777219
+  @0x0000   1         handshake_type kind
+  @0x0001   3         u24        length  big
+  @0x0004   0..16777215 variant    body  sized-by=length
+  body switch: kind
+  body case 2: hello server_hello
+  body case 12: key_exchange ecdhe_key_exchange
+  body case default: other u8
+
+struct server_hello size=40..65607
+  @0x0000   2         u16        legacy_version  big min=768 max=771
+  @0x0002   32        u8         random  big
+  @0x0022   1         u8         session_id_length  max=32
+  @0x0023   0..32     u8         session_id  sized-by=session_id_length
+  ~         2         u16        cipher_suite  big
+  ~         1         u8         compression  must_eq=0
+  ~         2         u16        extensions_length  big
+  ~         0..65535  u8         extensions  sized-by=extensions_length holds=extension_list
+
+struct server_record size=5..16389
+  @0x0000   1         content_type kind  must_eq=22
+  @0x0001   2         u16        legacy_version  big min=768 max=771
+  @0x0003   2         u16        length  big max=16384
+  @0x0005   0..16384  u8         fragment  sized-by=length holds=server_handshake
