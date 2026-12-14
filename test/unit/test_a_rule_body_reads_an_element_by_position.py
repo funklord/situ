@@ -230,3 +230,30 @@ def test_tshark_bounds_a_png_palette_by_its_bit_depth(tmp_path: Path) -> None:
 	           or "at least one entry" in frame for frame in said]
 	assert refused == [want == "2" for _, _, want in PNGS], \
 		[label for (label, _, _), one in zip(PNGS, refused) if one]
+
+
+#: PngSuite's basic images, where a distribution ships them: every colour
+#: type at every bit depth it allows, the indexed ones at 1, 2, 4 and 8
+#: bits with the palette each depth holds -- the population the palette
+#: rules above must accept, written by somebody else.
+SUITE = Path("/usr/lib/python3/dist-packages/matplotlib/tests"
+             "/baseline_images/pngsuite")
+
+
+@pytest.mark.skipif(not fourway.COMPLETE or not SUITE.is_dir(),
+                    reason="needs all four toolchains and PngSuite")
+def test_six_readers_accept_pngsuites_basic_images(tmp_path: Path) -> None:
+	files = sorted(SUITE.glob("basn*.png"))
+	assert len(files) >= 15, files
+	schema = ROOT / "example" / "png" / "png.situ"
+	command = fourway.build(tmp_path, schema)
+	text  = schema.read_text(encoding="ascii")
+	blob  = packed_text(text)
+	shape = shape_named_text(text, "png_file")
+	for one in files:
+		raw = one.read_bytes()
+		for name, argv in command.items():
+			got = _validate(fourway.answers(argv, raw, tmp_path), "png_file")
+			assert got == "0", (one.name, name, got)
+		assert python_verdict(blob, raw, shape) == "0", one.name
+		assert c_verdict(tmp_path, blob, raw, shape) == "0", one.name
