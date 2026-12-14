@@ -171,17 +171,24 @@ def with_sums(source: str, sum_of: Callable[[str], str | None],
 CALL_ARITY = {"min": 2, "max": 2, "align_up": 2, "popcount": 1}
 
 
-def wide_shifts(text: str, spelled: str) -> str:
+def wide_shifts(text: str, spelled: str, cast: str) -> str:
 	"""`text` with each integer literal a shift takes as its LEFT operand
-	spelled 64 bits wide, `spelled` naming how (26.1490).
+	spelled 64 bits wide, `spelled` naming how, and each field read so
+	through `cast` (26.1490).
 
 	C and C++ type a shift by its promoted left operand, so `1 << e` is an
 	`int` whatever `e` is: past 31 it is undefined, while the range check
 	admits any amount below 64 -- `[max = 40]` -- and Rust and Python shift
 	in 64 bits. `u8 d[(1 << e) - 1]` at `e = 33` was a message C and C++
 	accepted and the other two refused."""
-	return re.sub(r"(?<![\w.])(\d+)(?= << )",
+	text = re.sub(r"(?<![\w.])(\d+)(?= << )",
 	              lambda held: spelled.format(held.group(1)), text)
+	# And a field read by its getter, through `cast`, which a `when` reads plainly where a
+	# layout expression's leaf is already 64 bits: `s.a << s.d` over a
+	# `u8 a` was an `int` too. A getter's arguments hold no parentheses.
+	return re.sub(r"(?<![\w.>])((?:situ_\w+_get|(?:this->|element\.|arm\.)"
+	              r"\w+)\([^()]*\))(?= << )",
+	              lambda held: cast.format(held.group(1)), text)
 
 
 def expand_calls(source: str, spell: Callable[[str, list[str]], str]) -> str:

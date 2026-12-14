@@ -9791,7 +9791,7 @@ class Emitter:
 
 		return wide_shifts(expand_calls(
 			over_fields([*by_local, *consts, *(extra or {})], source, read),
-			c_spelling), "INT64_C({})")
+			c_spelling), "INT64_C({})", "((int64_t){})")
 
 	def _record_prologue(self, base: str, delims: tuple[bytes, ...],
 			syms: list[str], extent: str, open_end: bool,

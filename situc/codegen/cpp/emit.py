@@ -5304,7 +5304,7 @@ class Emitter:
 
 		return wide_shifts(expand_calls(
 			over_fields([*by_name, *consts, *(extra or {})], source, read),
-			c_spelling), "std::int64_t{{{}}}")
+			c_spelling), "std::int64_t{{{}}}", "static_cast<std::int64_t>({})")
 
 	def _nested_text_values(self, struct: ResolvedStruct) -> list[str]:
 		"""The non-failing read of a *nested* text number.

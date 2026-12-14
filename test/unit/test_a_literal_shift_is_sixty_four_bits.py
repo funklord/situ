@@ -1,4 +1,4 @@
-"""A literal shifted left is 64 bits wide in C and C++ (26.1490).
+"""A shift's left operand is 64 bits wide in C and C++ (26.1490).
 
 The range check admits a shift amount below 64 on the ground that every
 operand is widened to 64 bits first; a FIELD is, through
@@ -29,6 +29,8 @@ endian big;
 struct s { u8 e [max = 40]; u8 d[(1 << e) - 1]; }
 struct w { u8 d [max = 16]; u32 n; }
 when w.n > 3 << w.d refuse big "too big";
+struct v { u8 a; u8 d [max = 40]; u32 n; }
+when v.n > v.a << v.d refuse wide "too wide";
 """
 
 #: (struct, bytes): every backend must say the same of each.
@@ -39,6 +41,10 @@ CASES = [
 	("s", bytes([40]) + bytes(3)),
 	("w", bytes([16, 0, 3, 0, 0])),
 	("w", bytes([16, 0, 3, 0, 1])),
+	# A field shifted left in a `when`, read through its getter: at 33
+	# an `int` shift is undefined, and on x86 is 1 << 1.
+	("v", bytes([1, 33, 0, 0, 0, 5])),
+	("v", bytes([1, 2, 0, 0, 0, 5])),
 ]
 
 

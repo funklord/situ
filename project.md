@@ -10394,13 +10394,14 @@ not compile under `-Wextra -Werror`. A literal shifted left is now spelled
 `test_a_literal_shift_is_sixty_four_bits.py` holds the four to one answer
 and the strict compile. No committed schema shifts a literal.
 
-**Still open:** a FIELD shifted left in a `when` -- `s.a << s.d` -- reads
-through the plain getter, promoted to `int` in C and C++, with the same
-two faults; and `uint64_t` compared with the `int64_t` a literal shift now
-makes is a sign-compare. Widening a `when`'s operands as a layout
-expression's are would close both, and moves the generated code of every
-`when` with arithmetic: 17 operators across the corpus, none a shift
-(measured 2026-12-14).
+A field shifted left in a `when`, `s.a << s.d`, read through its plain
+getter and promoted to `int`, is cast to 64 bits there too.
+
+**Still open:** a `uint64_t` field compared with the `int64_t` a shift now
+makes is a sign-compare under `-Wextra -Werror`. Widening a `when`'s
+operands as a layout expression's are would close it, and moves the
+generated code of every `when` with arithmetic: 17 operators across the
+corpus, none a shift (measured 2026-12-14).
 
 ### 26.1489 A covered variant's declared size is held to the frame
 
