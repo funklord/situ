@@ -14026,8 +14026,10 @@ class Emitter:
 			"\t\t\t\t\t\t+ matches_classes[matches_run.data()[matches_i]]];",
 			*["\t" + line for line in stop],
 			"\t\t\t\t}",
-			"\t\t\t\tif (((matches_accepting[matches_state >> 3]"
-			" >> (matches_state & 7u)) & 1u) == 0u) {",
+			# The byte promoted to `int` and shifted by an unsigned amount
+			# stays signed, which `-Wsign-conversion` refuses beside `1u`.
+			"\t\t\t\tif (((static_cast<unsigned>(matches_accepting["
+			"matches_state >> 3]) >> (matches_state & 7u)) & 1u) == 0u) {",
 			"\t\t\t\t\treturn ::situ::rt::err::constraint;",
 			"\t\t\t\t}",
 			"\t\t\t}",
