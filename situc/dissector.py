@@ -2091,13 +2091,12 @@ def _checkable(struct: ResolvedStruct) -> list[Checked]:
 			found.append(Checked(tag, codec, "", "",
 			                     traverse.self_as(tag.attrs)))
 			continue
-		# A variant of THIS struct; one inside a nested member is measured
-		# with that member, as FLAC's frame fields are.
-		if any(entry.placement.kind == "variant"
-		       and entry.placement.path.rsplit(".", 1)[0] == struct.name
-		       and set(entry.placement.regions) & set(tag.tag_covers)
-		       for entry in struct.entries):
-			continue
+		# A variant of THIS struct is one of `members` and its arms are
+		# not, so the span ends where the variant does -- the end of the
+		# arm the packet selected, which `at` holds once the variant is
+		# dissected. Excluded until PNG's chunk bodies (26.1468) found it
+		# could be measured: the fault it stood against (26.579) was an
+		# arm's member taken for the span's end.
 		covered = [index for index, held in enumerate(members)
 		           if set(held.regions) & set(tag.tag_covers)]
 		if not covered or covered != list(range(covered[0],

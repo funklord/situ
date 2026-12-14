@@ -10307,6 +10307,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1478 A dissector checks a checksum whose region holds a variant
+
+90f10e03 skipped any tag whose region held a variant of the struct, after
+26.579's fault, an arm's member taken for the span's end. `own_members`
+leaves arms out, so the span ends where the variant does -- the selected
+arm's end. With the skip, PNG lost its CRC status the moment its bodies
+were typed; without it, an IHDR and a tIME chunk (arms that are not
+last) and ICMP echo, redirect and destination-unreachable messages read
+Good in tshark, and Bad with the right value when one bit changes. The
+four new rows of `test_a_dissector_checks_a_checksum.py` fail with the
+skip restored.
+
 ### 26.1479 The builders write a byte-run discriminant
 
 Found by gate g2 on 26.1468: C's builder took PNG's `kind` as one `u8`

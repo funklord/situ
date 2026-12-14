@@ -39,6 +39,14 @@ CASES = [
 	("ipv4", "ipv4_header",
 	 "45000073000040004011b862c0a80001c0a800c7",
 	 "Bad, should be 0xb861", True),
+	# An arm that is not the last one selected: the span ends where the
+	# variant does, not at the last arm's member (26.1468, 26.579).
+	("png", "chunk", "0000000d494844520000002000000020080300000044a48ac6", "Good", False),
+	("png", "chunk", "0000000d494844520000002000000020080300000044a48ac7",
+	 "Bad, should be 0x44a48ac6", True),
+	("icmp", "icmp_message", "0800a1f81234000168656c6c6f", "Good", False),
+	("icmp", "icmp_message", "0800a1f81234000168656c6c6e",
+	 "Bad, should be 0xa2f8", True),
 	("flac", "frame_header", "fff86408000fce", "Good", False),
 	("flac", "frame_header", "fff86408000fcf", "Bad, should be 0xce", True),
 ]
