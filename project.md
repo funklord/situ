@@ -10322,11 +10322,15 @@ grammar's offset in section 39), which both walkers answer with the runner
 lifts: a declared grammar over the struct's own `u8` run, counted, sized
 or delimited. `paths_in` no longer reports the grammar's name as a path.
 
-The dissector declines such a `when`: the DFA it runs for `[matches]`
-reads a run where its dissection left it, and a `when` is asked at the
-end of the struct. Held by `test_a_when_asks_a_grammar.py`, four backends
-and both walkers; without C's helper refusing, or with the Python walker
-accepting everything, it fails.
+The dissector runs the grammar where it dissected the run, into a local
+the `when` reads at the end of the struct, as 26.1485's check runs it; a
+delimited run, whose dissection stands past its delimiter, is left
+declined. Held by `test_a_when_asks_a_grammar.py`, four backends, both
+walkers and tshark; without C's helper refusing, with the Python walker
+accepting everything, or with the Lua answer always 1, it fails. Swept
+over six contexts -- a counted, fixed, delimited, expression-sized and
+`remaining` run, and the struct nested in a parent -- 900 mutated
+messages, every verdict seen and none disagreeing.
 
 ### 26.1492 `required` reads a stated variant size once it arrives
 

@@ -6,11 +6,13 @@ field value's grammar depending on the field's name, a value of one kind
 digits and of another a token. Each backend renders the grammar check
 `[matches]` makes as a helper answering 1 or 0; the image carries a
 `MATCHES` instruction, a placement and a grammar's offset, which both
-walkers answer with the runner `[matches]` already uses. The dissector
-declines such a `when`.
+walkers answer with the runner `[matches]` already uses, and the
+dissector runs it where it dissected the run.
 """
 from __future__ import annotations
 
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -79,6 +81,38 @@ def test_both_walkers_ask_a_grammar_in_a_when(tmp_path: Path, raw: bytes,
 	shape = shape_named_text(SCHEMA, "field")
 	assert python_verdict(blob, raw, shape) == want
 	assert c_verdict(tmp_path, blob, raw, shape) == want
+
+
+@pytest.mark.skipif(shutil.which("tshark") is None
+                    or shutil.which("text2pcap") is None,
+                    reason="needs tshark and text2pcap")
+def test_tshark_asks_a_grammar_in_a_when(tmp_path: Path) -> None:
+	"""The dissector answers the grammar where it dissected the run."""
+	source = tmp_path / "field.situ"
+	source.write_text(SCHEMA, encoding="ascii")
+	subprocess.run([sys.executable, "-m", "situc", "gen-dissector",
+	                "--out", str(tmp_path), str(source)],
+	               check=True, capture_output=True, cwd=ROOT)
+	script = tmp_path / "unit.lua"
+	script.write_text((tmp_path / "field.lua").read_text("ascii")
+	                  + 'DissectorTable.get("wtap_encap")'
+	                  ":add(wtap.USER0, field)\n", encoding="ascii")
+	whole = [(raw, want) for raw, want in CASES if want != "1"]
+	dump = tmp_path / "field.hex"
+	dump.write_text("".join(f"0000 {raw.hex(' ')}\n\n" for raw, _ in whole),
+	                encoding="ascii")
+	capture = tmp_path / "field.pcap"
+	subprocess.run(["text2pcap", "-q", "-l", "147", str(dump), str(capture)],
+	               check=True, capture_output=True)
+	shown = subprocess.run(["tshark", "-r", str(capture),
+	                        "-X", f"lua_script:{script}", "-V"],
+	                       capture_output=True, text=True, timeout=120)
+	assert "Lua: Error" not in shown.stderr, shown.stderr
+	said = shown.stdout.split("\nFrame ")
+	assert len(said) == len(whole), shown.stdout
+	refused = ["is digits" in frame or "is a token" in frame
+	           for frame in said]
+	assert refused == [want == "2" for _, want in whole], shown.stdout
 
 
 @pytest.mark.parametrize("call, said", [

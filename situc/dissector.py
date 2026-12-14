@@ -127,6 +127,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	_BYTE_ENUMS.update(resolved.layout.env.byte_enums)
 	_RESOLVED.clear()
 	_RESOLVED.append(resolved)
+	_ANSWERED.clear()
 	_STRUCTS.clear()
 	_STRUCTS.update(resolved.structs)
 	_MARKERS.clear()
@@ -2393,7 +2394,9 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 		order = _ORDERED.get(struct.name, {}).get(placement.path)
 		rules = _run_rules(struct).get(placement.path, [])
 		spelled = _byte_checks(resolved, struct, placement)
-		if (order is not None or rules or spelled) and _LOST not in body:
+		asked = _asked_grammars(resolved, struct, placement)
+		if (order is not None or rules or spelled or asked) \
+				and _LOST not in body:
 			lines.append(f"\tlocal {_lua(_local(struct, placement))}_first = at")
 		lines.extend(line for line in body if line != _LOST)
 		lost = _LOST in body
@@ -2401,6 +2404,8 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 			lines.extend(_order_check(struct, placement, order))
 		if spelled and not lost:
 			lines.extend(spelled)
+		if asked and not lost:
+			lines.extend(_grammar_answers(resolved, struct, placement, asked))
 		if rules and not lost:
 			lines.extend(_rule_tallies(resolved, struct, placement, rules))
 		if not lost:
@@ -2698,6 +2703,59 @@ def _byte_checked(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if grammar.of(placement.attrs, resolved.layout.env.grammars) is not None:
 		found.append("matches")
 	return tuple(found)
+
+
+def _asked_grammars(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""The grammars this struct's `when`s ask of this run, `matches(s.f,
+	g)` (26.1493) -- where its bytes are from where it starts to `at`, as
+	`_byte_checked` holds a run to its own: not a delimited one."""
+	if "." in _local(struct, placement) or placement.delimiters \
+			or placement.scalar is None or placement.scalar.bits != 8:
+		return []
+	asked: list[str] = []
+	for when in _MESSAGES.get(struct.name, []):
+		_expr, held = traverse.run_equalities(
+			when.expr, struct, resolved.structs, when.name)
+		for one in held.values():
+			if isinstance(one, traverse.RunMatches) \
+					and one.run.path == placement.path \
+					and one.grammar not in asked:
+				asked.append(one.grammar)
+	return asked
+
+
+def _grammar_answers(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, asked: list[str]) -> list[str]:
+	"""Each grammar a `when` asks of the run just dissected, run over its
+	bytes into `<run>_is_<grammar>`, 1 or 0, as `[matches]`'s check runs
+	it (26.1485, 26.1493)."""
+	from situc import grammar
+	run = _lua(_local(struct, placement))
+	lines: list[str] = []
+	for name in asked:
+		dfa = grammar.flat(resolved.layout.env.grammars[name])
+		accepting = ", ".join(
+			"true" if (dfa.accepting[state >> 3] >> (state & 7)) & 1
+			else "false" for state in range(dfa.states))
+		held = f"{run}_{_lua(name)}"
+		lines.extend([
+			f"\t-- {placement.path}: matches it {name}? (26.1493)",
+			f"\tlocal {held}_classes = {{{', '.join(map(str, dfa.classes))}}}",
+			f"\tlocal {held}_table = {{{', '.join(map(str, dfa.table))}}}",
+			f"\tlocal {held}_accepts = {{{accepting}}}",
+			f"\tlocal {held}_state = 0",
+			f"\tlocal {held}_i = {run}_first",
+			f"\twhile {held}_i < at and {held}_i < tvb:len() do",
+			f"\t\t{held}_state = {held}_table[{held}_state * {dfa.class_count}"
+			f" + {held}_classes[tvb({held}_i, 1):uint() + 1] + 1]",
+			f"\t\t{held}_i = {held}_i + 1",
+			"\tend",
+			f"\tlocal {run}_is_{_lua(name)} = "
+			f"{held}_accepts[{held}_state + 1] and 1 or 0",
+		])
+	_ANSWERED.update(f"{placement.path} {name}" for name in asked)
+	return lines
 
 
 def _byte_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
@@ -3093,11 +3151,14 @@ def _same_reads(same: "dict[str, traverse.RunEquality | traverse.RunRule | trave
 				# pins a footprint, when `_len` is that and not the count.
 				reads[name] = f"{_lua(_local(struct, run))}_len"
 			continue
-		# A run against a grammar (26.1493) is not read here yet: the DFA
-		# the dissector runs for `[matches]` needs the run's bytes where
-		# its dissection left them, and a `when` is asked at the end of
-		# the struct. Left unread, so the caller declines the `when`.
+		# A run against a grammar (26.1493), answered where the run was
+		# dissected; a run that answer was not made for -- a delimited one
+		# -- is left unread, and the caller declines the `when`.
 		if isinstance(held, traverse.RunMatches):
+			if struct is not None \
+					and f"{held.run.path} {held.grammar}" in _ANSWERED:
+				reads[name] = (f"{_lua(_local(struct, held.run))}_is_"
+				               f"{_lua(held.grammar)}")
 			continue
 		# A rule over a run's elements is not read here (26.1170): left
 		# unread, the caller declines the `when` beside its expert.
@@ -4069,6 +4130,10 @@ _BYTE_ENUMS: dict[str, dict[str, bytes]] = {}
 #: The schema being rendered, for `_experts`, which is handed a struct
 #: alone (26.1485).
 _RESOLVED: list[ResolvedSchema] = []
+
+#: `run.path grammar` for each `matches(s.f, g)` the struct body answered
+#: (26.1493), which `_same_reads` names.
+_ANSWERED: set[str] = set()
 
 #: Every struct, for what a member hands its type, set beside `_CONSTS`.
 _STRUCTS: dict[str, ResolvedStruct] = {}
