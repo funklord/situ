@@ -20,7 +20,7 @@ account; what is written here is only what C++ does differently.
 from __future__ import annotations
 
 from situc import __version__, ast, traverse
-from situc.codegen import (checked_extent, class_run, CHECK_KINDS,
+from situc.codegen import (checked_extent, class_break, class_run, CHECK_KINDS,
                            INSTANCE_CEILING,
                            enum_round_trip_member,
                            PROBE_BYTES, arguments, register_action,
@@ -980,6 +980,27 @@ def _pinned_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 		broken=[f"\traw[{at}u] = {wrong:#04x}u;"]) or []
 
 
+def _class_run(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, extent: int) -> list[str]:
+	"""A fixed `[chars]` run, broken by a byte outside its class at its
+	start (26.1495) -- `--target c` writes the same check."""
+	wrong = class_break(placement)
+	if wrong is None or placement.offset_bits is None \
+			or placement.offset_bits % BITS_PER_BYTE \
+			or inside_an_unresolved_arm(struct, placement) \
+			or at_no_one_offset(placement):
+		return []
+	at = placement.offset_bits // BITS_PER_BYTE
+	if at >= extent:
+		return []
+	return _constraint(
+		resolved, struct, placement, extent, "class_is_enforced",
+		[f"/* {placement.path} holds bytes of its `[chars]` class, and a",
+		 " * byte outside it is refused (26.1099, 26.1495). */"],
+		0, f"{placement.path}: the byte below is outside its class.",
+		broken=[f"\traw[{at}u] = {wrong:#04x}u;"]) or []
+
+
 def _must_eq(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement, extent: int) -> list[str]:
 	"""A pinned value, broken by adding one inside its own width."""
@@ -992,6 +1013,9 @@ def _must_eq(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# `[must_eq = "BM"]`, which the solver folds into the same field. A
 	# reserved run is the third and belongs to `_reserved`.
 	run = bool(required_run(placement, every=True))
+	# A fixed run's class, broken as a pin is (26.1495).
+	if must is None and not run and class_break(placement) is not None:
+		return _class_run(resolved, struct, placement, extent)
 	if must is None and not (run and placement.kind != "reserved"):
 		return []
 	if must is not None and must.value is None:

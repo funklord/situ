@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import struct as _struct
 
-from situc.codegen import (checked_extent, class_run, INSTANCE_CEILING,
+from situc.codegen import (checked_extent, class_break, class_run, INSTANCE_CEILING,
 	PROBE_BYTES, argued_sides,
 	enum_round_trip_member,
 	arguments, buffer_size, digit_pattern, passes_unknown, placed_bytes,
@@ -2293,7 +2293,12 @@ def _validate_checks(suite: Suite, schema: ast.Schema,
 		# the solver folds into the same field. A reserved run is the third
 		# and belongs to `_reserved_checks`, which names it a preamble.
 		pinned = bool(required_run(placement, every=True))
-		if must_eq is None and not (pinned and placement.kind != "reserved"):
+		# A fixed run's class is broken as a pin is, by a byte it does not
+		# admit (26.1495).
+		classed = class_break(placement) if must_eq is None \
+			and not pinned else None
+		if must_eq is None and classed is None \
+				and not (pinned and placement.kind != "reserved"):
 			continue
 		if must_eq is not None and must_eq.value is None:
 			continue
@@ -2328,6 +2333,25 @@ def _validate_checks(suite: Suite, schema: ast.Schema,
 		if prelude is None:
 			suite.skip(placement.path,
 			           "the arm holding it cannot be selected from here")
+			continue
+
+		if classed is not None:
+			assert placement.offset_bits is not None
+			if placement.offset_bits % BITS_PER_BYTE:
+				suite.skip(placement.path, "its class's run does not start on"
+				           " a byte")
+				continue
+			at = placement.offset_bits // BITS_PER_BYTE
+			class_body = [
+				*_acquire(struct, prefix, extent), "", *prelude,
+				f"\tsitu_check_eq({validate}(view), SITU_OK);", "",
+				f"\t/* {placement.path}'s first byte, outside its class. */",
+				f"\tbuf[{at}u] = {classed:#04x}u;",
+				f"\tsitu_check_eq({validate}(view), SITU_ERR_CONSTRAINT);"]
+			suite.add(
+				f"check_{c_name(placement.path)}_class_is_enforced", class_body,
+				[f"/* {placement.path} holds bytes of its `[chars]` class, and",
+				 " * a byte outside it is refused (26.1099, 26.1495). */"])
 			continue
 
 		# A run pinned to BYTES is broken by the byte the pin does not admit,

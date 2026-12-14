@@ -518,6 +518,9 @@ CHECK_KINDS = (
 	"refuses one that does not",
 	"a conversation table matches a reply to its request, forgets it "
 	"once matched, and refuses a reply nobody asked for",
+	# Since 26.1495, in all four. Last, as each is: the backends name a
+	# kind by its place here.
+	"a fixed `[chars]` run refuses a byte outside its class",
 )
 
 
@@ -694,6 +697,19 @@ def class_run(placement: Placement) -> bytes | None:
 			or placement.element_bits != 8:
 		return None
 	return bytes([min(held)]) * placement.array_count
+
+
+def class_break(placement: Placement) -> int | None:
+	"""A byte outside a fixed `[chars]` run's class -- the lowest -- which a
+	check writes into the run's first byte to see it refused (26.1495).
+	None where the run has no baseline (`class_run`) or the class admits
+	every byte, where nothing could break it."""
+	from situc import chars
+
+	held = chars.of(placement.attrs)
+	if held is None or class_run(placement) is None:
+		return None
+	return next((one for one in range(256) if one not in held), None)
 
 
 def required_pattern(resolved: ResolvedSchema, struct: ResolvedStruct,

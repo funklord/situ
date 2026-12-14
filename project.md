@@ -10307,6 +10307,25 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1495 Generated checks hold a fixed run to its class
+
+`[chars]` (26.1099) is held by every reader's `validate`, and `gen-checks`
+asked nothing of it: a pinned run was broken by a byte no pin begins
+with, and a class by nothing. A fixed `[chars]` run now gets a check in
+all four languages, the pinned run's shape: the baseline already writes
+the class's lowest byte (`class_run`), `validate` must accept it, the
+run's first byte becomes the lowest byte outside the class
+(`codegen.class_break`), and `validate` must refuse. A thirteenth kind in
+`CHECK_KINDS`, appended because Python's suite names kinds by place and
+counts them in words. A run of no fixed count, or a struct whose baseline
+cannot be built -- `edges.classed`, whose delimited run defeats one --
+gets none. `[matches]` is not checked yet: a baseline needs a word of the
+grammar of the run's exact length, which nothing builds.
+
+Held by `test_a_class_is_checked_in_every_language.py`: each language's
+suite passes as generated and fails with its poke turned into a byte the
+class admits.
+
 ### 26.1493 `matches(s.f, g)` in a `when`
 
 Plan D's third step. `[matches = g]` holds a run to a grammar always;
@@ -10577,10 +10596,19 @@ fast path is fast and still follows. Labels behind a pointer are now
 validated again, as the follow's own check; the run's own walk is still
 once, which `test_a_run_is_walked_once` measures with the follow off.
 
-**Open:** Rust's one-pass derivation does not carry the message a
-`check_which_in` takes, so dnsname's `message`, `question` and
-`resource` lost their one pass in Rust with 26.1475 (only `label` keeps
-it). Not measured; the cost is the 26.1210 gain on those three.
+Rust's one-pass derivation does not carry the message a `check_which_in`
+takes, so dnsname's `message`, `question` and `resource` lost their one
+pass in Rust with 26.1475. **Measured 2026-12-14, and nothing is lost:**
+threading `msg` through `check_fast`, `check_fast_rest` and the lifted
+span walks put the message back in the set, taken fast for every
+accepted case, and validating the 134-byte message cost 21,680
+instructions against 20,950 without it (callgrind, 20,000 messages, the
+driver's own 804 a message subtracted). The slow path has fallen from
+26.1210's 166,914 to that since, so the one pass had nothing left to
+save, and the change was reverted rather than kept for a loss. Reopen
+only with a measurement that says otherwise. (`name`'s `follow` check is
+a block the derivation cannot lift, which kept question and resource out
+even then.)
 
 ### 26.1480 Both walkers follow the chain
 

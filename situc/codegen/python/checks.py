@@ -25,7 +25,7 @@ from typing import Literal
 
 from situc import __version__, ast
 from situc.capability import Axis
-from situc.codegen import (checked_extent, class_run, CHECK_KINDS,
+from situc.codegen import (checked_extent, class_break, class_run, CHECK_KINDS,
                            PROBE_BYTES, arguments,
                            enum_round_trip_member,
                            buffer_size,
@@ -542,12 +542,13 @@ def _has_a_minimum(struct: ResolvedStruct) -> bool:
 #: derived from `DONE` now, and `test_the_preamble_counts_its_own_kinds`
 #: holds the two together.
 _COUNT_WORD = ("no", "One", "Two", "Three", "Four", "Five",
-               "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve")
+               "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
+               "Thirteen")
 
 #: The kinds this backend emits: the first `DONE` of `C_KINDS`. One number,
 #: so adding a kind moves the sentence, the emitted list and the declined
 #: list together.
-DONE = 12
+DONE = 13
 
 
 def _tests_in(lines: list[str]) -> bool:
@@ -731,6 +732,10 @@ def _preamble(basename: str, structs: int, framed: bool,
 		"    answers, forgets it once matched, and refuses a reply nobody",
 		"    asked for -- three checks that fail in different directions",
 		"    (26.1313).",
+		"  - a fixed `[chars]` run refuses a byte outside its class: the",
+		"    baseline holds the class's lowest byte, `validate` accepts",
+		"    it, and the run's first byte made one the class does not",
+		"    admit is refused (26.1495).",
 		"",
 		# **The zero case reads differently, and it is the one that now
 		# applies.** "The no `--target c` also emits" is what a count word
@@ -1111,6 +1116,47 @@ def _one_enum(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
 	]
 
 
+def _class_run(basename: str, resolved: ResolvedSchema,
+		struct: ResolvedStruct, placement: Placement,
+		extent: int) -> list[str]:
+	"""A fixed `[chars]` run, broken by a byte outside its class at its
+	start (26.1495) -- `--target c` writes the same check."""
+	wrong = class_break(placement)
+	if wrong is None or placement.offset_bits is None \
+			or placement.offset_bits % BITS_PER_BYTE \
+			or inside_an_unresolved_arm(struct, placement) \
+			or at_no_one_offset(placement):
+		return []
+	at = placement.offset_bits // BITS_PER_BYTE
+	if at >= extent:
+		return []
+	prelude = _prelude(resolved, struct, placement, extent)
+	if prelude is None:
+		return [f"\t# Not enforced here: `{placement.path}`'s class, because"
+		        " no buffer carrying it with every other constraint",
+		        "\t# satisfied can be built, so breaking it would prove"
+		        " nothing.", ""]
+	name = py_name(placement.path)
+	return [
+		f"\tdef test_{name}_class_is_enforced(self) -> None:",
+		f'\t\t"""`{placement.path}` holds bytes of its `[chars]` class, and',
+		'\t\ta byte outside it is refused (26.1099, 26.1495)."""',
+		f"\t\traw = bytearray({extent})",
+		"\t\tmsg = situ_runtime.Message(raw)",
+		f"\t\tview = {basename}.{py_name(struct.name)}.at(msg, 0"
+		+ ("" if struct.layout.is_fixed_size else f", {extent}") + ")",
+		"",
+		*prelude,
+		"\t\tview.validate()",
+		"",
+		f"\t\t# {placement.path}'s first byte, outside its class.",
+		f"\t\traw[{at}] = {wrong:#04x}",
+		"\t\twith self.assertRaises(situ_runtime.ConstraintError):",
+		"\t\t\tview.validate()",
+		"",
+	]
+
+
 def _must_eq_checks(basename: str, resolved: ResolvedSchema,
 		struct: ResolvedStruct) -> list[str]:
 	"""Every pinned value in this struct, held to its pin.
@@ -1166,6 +1212,9 @@ def _one_must_eq(basename: str, resolved: ResolvedSchema,
 	# `[must_eq = "BM"]`, which the solver folds into the same field. A
 	# reserved run is the third and belongs to `_reserved_checks`.
 	run = bool(required_run(placement, every=True))
+	# A fixed run's class, broken as a pin is (26.1495).
+	if must is None and not run and class_break(placement) is not None:
+		return _class_run(basename, resolved, struct, placement, extent)
 	if must is None and not (run and placement.kind != "reserved"):
 		return []
 	if must is not None and must.value is None:
