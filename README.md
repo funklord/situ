@@ -827,6 +827,22 @@ variant body switch (type) {
 `default:` takes `error`, `opaque` or a member -- three different positions
 on an unknown discriminant, stated rather than implied.
 
+**The field may be a FourCC.** PNG's chunk type, RIFF's chunk id and MP4's
+box type are a byte-run enum, and a variant switches on one the same way --
+by its members, or by a literal of its width:
+
+```situ
+// example/png/png.situ, verbatim.
+variant body[length] switch (kind) {
+	case chunk_type.ihdr: ihdr_body                     ihdr;
+	case chunk_type.plte: plte_body                     plte;
+	case chunk_type.text: text_body                     text;
+	case chunk_type.ztxt: text_body                     ztxt;
+	case chunk_type.time: time_body                     time;
+	default:              u8 data[length];
+}
+```
+
 **Or the frame's length chooses.** Some formats say which shape follows only
 by how long they are: NTP appends no authenticator, an MD5 one or a SHA-1 one,
 and the datagram's length is the only witness. `switch (remaining)` reads the

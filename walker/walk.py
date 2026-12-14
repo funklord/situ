@@ -710,6 +710,22 @@ def remaining_at(view: View, index: int) -> int:
 	           - offset_bits(view, index) // BITS_PER_BYTE)
 
 
+def run_word(view: View, index: int) -> int:
+	"""A byte-run enum selecting an arm, as the word its cases were folded
+	to: first byte most significant (26.1468). The one run the solver lets
+	select an arm, and at most eight bytes; `chosen_arm` and
+	`report._arm_selects` both read it here, as the backends' `_word`."""
+	return int.from_bytes(read_bytes(view, index), "big")
+
+
+def discriminant(view: View, selects: int) -> int:
+	"""The value a variant's discriminant holds, strictly: a run as its
+	word, anything else as `read_scalar` reads it."""
+	if selects & PROGRAM == 0 and is_run(view.image, selects):
+		return run_word(view, selects)
+	return read_scalar(view, selects)
+
+
 def chosen_arm(view: View, index: int) -> int | None:
 	"""Which arm this variant's discriminant selects, or None for no arm.
 
@@ -749,6 +765,8 @@ def chosen_arm(view: View, index: int) -> int | None:
 		if view.at * BITS_PER_BYTE + start + width \
 				> view.limit * BITS_PER_BYTE:
 			value = 0
+		elif is_run(view.image, selects):
+			value = run_word(view, selects)
 		else:
 			# As an expression reads it: digits that are none are zero here
 			# and `validate`'s to refuse, where the strict reader left a

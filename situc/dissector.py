@@ -123,6 +123,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	_CONSTS.update(resolved.layout.env.consts)
 	_ENUMS.clear()
 	_ENUMS.update(resolved.layout.env.enums)
+	_BYTE_ENUMS.clear()
+	_BYTE_ENUMS.update(resolved.layout.env.byte_enums)
 	_STRUCTS.clear()
 	_STRUCTS.update(resolved.structs)
 	_MARKERS.clear()
@@ -3935,6 +3937,9 @@ _CONSTS: dict[str, int] = {}
 #: Each enum's members by name, for an expression that names one.
 _ENUMS: dict[str, dict[str, int]] = {}
 
+#: Each byte-run enum's arms, for a variant switching on one (26.1468).
+_BYTE_ENUMS: dict[str, dict[str, bytes]] = {}
+
 #: Every struct, for what a member hands its type, set beside `_CONSTS`.
 _STRUCTS: dict[str, ResolvedStruct] = {}
 
@@ -4303,7 +4308,11 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 
 	reads: dict[str, str] = {}
 	for entry in struct.entries:
-		held = entry.placement
+		# A byte-run enum is read whole, first byte most significant,
+		# whatever the schema's byte order: the word its cases were folded
+		# to (26.1468). Read as itself it was its declared order's number.
+		held = traverse.run_word_placement(_BYTE_ENUMS, entry.placement) \
+			or entry.placement
 		if held.scalar is None and _varint_value(held) is None:
 			continue
 		# Nested scalars too: a cpio entry's padding is an expression over

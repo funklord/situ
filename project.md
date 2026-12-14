@@ -10310,6 +10310,62 @@ it, and the four guards ask it. `test_a_cap_counts_elements.py` holds six
 readers to a capped run of three-byte structs; reverting C's guard fails
 it.
 
+### 26.1468 A variant switches on a byte-run enum {#fourcc-discriminant}
+
+Status:  settled 2026-12-14
+Decides: fourcc-discriminant
+
+Plan A's first step (26.1464) is PNG's chunk bodies as a `variant body
+switch (kind)`, and the solver refused it: `kind` is `enum chunk_type :
+u8[4]`, a run, and a run has no number (0052), so it was "not readable
+before variant". Every FourCC format switches on one -- PNG, RIFF, MP4,
+IFF.
+
+**The rule.** A field typed by a byte-run enum of at most eight bytes, at
+the variant's own level, may be its discriminant. A case names a member
+of that enum or is a literal of its width; the solver folds it to the run
+read first byte most significant, and each reader compares the run read
+the same way. Equality is all a case asks, so the fold is a private
+convention with no byte order anyone sees; the committed `.situ.wire`
+prints the cases as the runs (`case "IHDR"`), as it prints the enum. A
+run that is no enum, a nested `hdr.kind` and a run past eight bytes stay
+refused.
+
+**How each reader does it.** C and C++ give the field a `_word` accessor
+beside `_ptr`/the span (zero where the frame holds no run) and the
+expression renderers call it where a scalar's `_get` would be called;
+Rust and Python read `traverse.run_word_placement`, the placement as a
+big-endian scalar of the run's width, where they would read the field's
+first byte; the dissector reads the same placement, so a little-endian
+schema still folds big-endian. C declines a shifting setter for the run
+(write it through `_ptr` and touch the message), as for a text number.
+The walkers need no image change: the run is the only kind the solver lets
+select an arm, so `walk.discriminant` and `run_word` in `situ_walk.c` read
+a run that selects as its word, and `walk.chosen_arm`, `report._arm_selects`
+and both C paths ask them.
+
+Held by `test_a_variant_switches_on_a_byte_run.py`: a little-endian
+RIFF-shaped schema where `" tmf"`, `"fmt "` reversed, is what a reader
+folding in the schema's order takes for the `fmt` arm; four backends,
+both walkers and tshark; the four refusals. Folding the cases
+little-endian fails 8 of its 15.
+
+**PNG's bodies.** `example/png` types IHDR, PLTE, tEXt, zTXt and tIME, and
+holds IHDR's bit depth to 4.1.1's table per colour type. Over 200 PNG
+files under `/usr/share` the four backends accept 198, as before the
+bodies; the two refused carry a second signature after IEND.
+
+**What plan A's rules hit next**, each tried against this schema:
+
+- `c.kind == chunk_type.ihdr` in a `when`: "`chunk_type` is an enum of
+  bytes, and a `when` reads numbers". Every PNG rule needs it, and the
+  fold above is the answer -- the same comparison a case makes.
+- `png_file.chunks[0].kind`: no field `chunks[0].kind`; plan A step 2.
+- `c.body.ihdr.colour` inside `any`: "`body` is not one nested struct" --
+  a rule cannot read into an arm, which PLTE-against-IHDR needs.
+- `count(c.body.plte.entries)` inside `any`: "`count` cannot be read in a
+  `when`".
+
 ### 26.1467 A count named inside a region is looked for there
 
 26.1465's structured-interior list began with C's waived `items_count`

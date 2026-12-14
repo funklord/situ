@@ -2657,6 +2657,21 @@ class Emitter:
 				])
 				continue
 
+			# A byte-run enum a variant switches on (26.1468) is bytes, and
+			# its setter wrote one of them as a `situ_chunk_type_t` nothing
+			# declares. The run is written through `_ptr`, and the caller
+			# touches the message as this setter would have.
+			if traverse.run_word(self.resolved.layout.env.byte_enums,
+			                     target.placement) is not None:
+				lines.extend([
+					f"/* No {ident(self.prefix, struct.name, local, 'set')}():"
+					f" `{path}` is a run of bytes. Write it",
+					f" * through {ident(self.prefix, struct.name, local, 'ptr')}()"
+					" and call situ_msg_touch(msg), since it",
+					" * chooses the arm that follows. */",
+				])
+				continue
+
 			ctype = self._field_ctype(target.placement)
 			within = None
 			if traverse.out_of_the_parents_reach(
@@ -9712,7 +9727,11 @@ class Emitter:
 				# 26.46: two spellings, one of them asked (invariant 69).
 				which = ("value"
 				         if placement.varint is not None
-				         or placement.radix is not None else "get")
+				         or placement.radix is not None
+				         else "word" if traverse.run_word(
+					         self.resolved.layout.env.byte_enums,
+					         placement) is not None
+				         else "get")
 				# The member's own tail (0050). This read renders a call
 				# to an accessor whose arity moves with whether ITS
 				# arithmetic reaches an argument, and the call was written
@@ -14029,6 +14048,38 @@ class Emitter:
 			"}",
 		]
 
+	def _run_word(self, struct: ResolvedStruct, placement: Placement,
+			local: str, taken: str) -> list[str]:
+		"""A byte-run enum's bytes as one word, for a variant switching on
+		it (26.1468): first byte most significant, as each case is folded,
+		and zero where `_ptr` has no bytes to give."""
+		width = traverse.run_word(self.resolved.layout.env.byte_enums,
+		                          placement)
+		if width is None:
+			return []
+		kind = "uint32_t" if width <= 4 else "uint64_t"
+		ptr  = ident(self.prefix, struct.name, local, "ptr")
+		held = taken.split(",")[0].split()[-1]
+		args = self._member_args(struct, placement)
+		return [
+			f"/* `{placement.name}` as the word a variant compares its cases"
+			" with: the",
+			" * bytes first to last, the first most significant. */",
+			f"static inline {kind} "
+			f"{ident(self.prefix, struct.name, local, 'word')}({taken})",
+			"{",
+			f"	const uint8_t *p = {ptr}({held}{args});",
+			f"	{kind} word = 0u;",
+			"	if (p == NULL) {",
+			"		return 0u;",
+			"	}",
+			f"	for (uint32_t i = 0u; i < {width}u; i++) {{",
+			f"		word = ({kind})(word << 8) | p[i];",
+			"	}",
+			"	return word;",
+			"}",
+		]
+
 	def _array(self, struct: ResolvedStruct, entry: Resolved) -> list[str]:
 		placement = entry.placement
 		local     = c_name(self._local(struct, placement))
@@ -14133,6 +14184,7 @@ class Emitter:
 			])
 			lines.extend(self._nul_length(struct, placement, local, taken, held,
 			                              gate is not None))
+			lines.extend(self._run_word(struct, placement, local, taken))
 			return lines
 
 		lines.extend([

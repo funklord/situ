@@ -189,7 +189,22 @@ ARMS = """uint32_t arm_count = 0;
 			situ_walk_placement sel;
 			uint64_t            which  = 0;
 			int                 picked = 0;
+			const uint8_t      *run    = NULL;
+			uint32_t            bytes  = 0;
 			if (situ_walk_placement_at(&image, arm.selects, &sel)
+					== SITU_WALK_OK
+					&& (sel.array_count != SITU_WALK_NONE
+					    || sel.size_code != SITU_WALK_NONE)
+					&& situ_walk_bytes(&image, msg, len, shape, arm.selects,
+					                   &run, &bytes) == SITU_WALK_OK
+					&& bytes <= 8u) {
+				/* A byte-run enum selects as its word, first byte most
+				 * significant (26.1468); `walk.discriminant`. */
+				for (uint32_t b = 0; b < bytes; b++) {
+					which = (which << 8) | run[b];
+				}
+				picked = which == (uint64_t)arm.when;
+			} else if (situ_walk_placement_at(&image, arm.selects, &sel)
 					== SITU_WALK_OK
 					&& situ_walk_read(&image, msg, len, shape, arm.selects,
 					                  &which) == SITU_WALK_OK) {
@@ -615,7 +630,7 @@ def python_arms(blob: bytes, message: bytes, shape: int = 0) -> list[str]:
 			# table, raising IndexError on every NTP message.
 			if selects != NONE and selects < len(image.placements):
 				try:
-					picked = read_scalar(view, selects) == case
+					picked = walk.discriminant(view, selects) == case
 				except (Refused, Unplaceable, Unsupplied):
 					picked = False
 			if not picked:

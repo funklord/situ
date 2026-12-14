@@ -2670,6 +2670,48 @@ static situ_walk_err remaining_at(const situ_walk_image *image,
  * with nothing in it and for no arm at all: both measure zero. `walk.chosen_arm`,
  * and one loop for its reason: two would be two answers to which arm a message
  * selects. */
+/* A byte-run enum selecting an arm, as the word its cases were folded to:
+ * first byte most significant (26.1468). The one run the solver lets
+ * select an arm, and at most eight bytes. `*run` says whether `selects` was
+ * a run at all; where it was not, nothing is read. `walk.run_word`. */
+static situ_walk_err run_word(const situ_walk_image *image,
+                              const uint8_t *message, uint32_t len,
+                              uint32_t shape, uint32_t selects,
+                              uint64_t *value, int *run)
+{
+	situ_walk_placement disc;
+	const uint8_t      *bytes = NULL;
+	uint32_t            count = 0u;
+	situ_walk_err       err;
+
+	*run = 0;
+	if ((selects & SITU_WALK_PROGRAM) != 0u) {
+		return SITU_WALK_OK;
+	}
+	err = situ_walk_placement_at(image, selects, &disc);
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	if (disc.array_count == SITU_WALK_NONE
+	    && disc.size_code == SITU_WALK_NONE) {
+		return SITU_WALK_OK;
+	}
+	*run = 1;
+	err  = situ_walk_bytes(image, message, len, shape, selects, &bytes,
+	                       &count);
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	if (count > 8u) {
+		return SITU_WALK_UNSUPPORTED;
+	}
+	*value = 0u;
+	for (uint32_t i = 0u; i < count; i++) {
+		*value = (*value << 8) | bytes[i];
+	}
+	return SITU_WALK_OK;
+}
+
 static situ_walk_err variant_arm(const situ_walk_image *image,
                                  const uint8_t *message, uint32_t len,
                                  uint32_t shape, uint32_t index,
@@ -2720,14 +2762,23 @@ static situ_walk_err variant_arm(const situ_walk_image *image,
 		err = read_deep(image, message, len, shape, selects, depth + 1u,
 		                &value);
 	} else {
-		/* As an expression reads it: digits that are none are zero here
-		 * and `validate`'s to refuse, where the strict reader left a
-		 * chunk with a broken size line no extent at all (26.1404). */
-		walk_ctx ctx  = {image, message, len, shape, depth + 1u};
-		int64_t  held = 0;
+		int run = 0;
 
-		err   = ctx_load(&ctx, SITU_WALK_ASK_VALUE, selects, 0, &held);
-		value = (uint64_t)held;
+		err = run_word(image, message, len, shape, selects, &value, &run);
+		if (err == SITU_WALK_UNSUPPORTED) {
+			return err;
+		}
+		if (!run) {
+			/* As an expression reads it: digits that are none are zero
+			 * here and `validate`'s to refuse, where the strict reader
+			 * left a chunk with a broken size line no extent at all
+			 * (26.1404). */
+			walk_ctx ctx  = {image, message, len, shape, depth + 1u};
+			int64_t  held = 0;
+
+			err   = ctx_load(&ctx, SITU_WALK_ASK_VALUE, selects, 0, &held);
+			value = (uint64_t)held;
+		}
 	}
 	if (err == SITU_WALK_BOUNDS) {
 		value = 0u;
@@ -7017,8 +7068,13 @@ static situ_walk_err arm_selects(const situ_walk_image *image,
 	if (selects == SITU_WALK_REMAINING) {
 		err = remaining_at(image, message, len, shape, index, depth, &value);
 	} else {
-		err = read_deep(image, message, len, shape, selects, depth + 1u,
-		                &value);
+		int run = 0;
+
+		err = run_word(image, message, len, shape, selects, &value, &run);
+		if (!run) {
+			err = read_deep(image, message, len, shape, selects,
+			                depth + 1u, &value);
+		}
 	}
 	if (err == SITU_WALK_UNSUPPORTED) {
 		return err;

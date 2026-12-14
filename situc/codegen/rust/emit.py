@@ -6878,6 +6878,21 @@ class Emitter:
 				if held != "self":
 					gated = re.sub(r"\bself\.", f"{held}.", gated)
 				return leaf(gated, held_at.scalar.signed)
+			# A byte-run enum a variant switches on is its whole run, read
+			# as the word each case was folded to (26.1468): its scalar is
+			# `u8`, and the branch below read the first byte alone.
+			word = traverse.run_word_placement(
+				self.resolved.layout.env.byte_enums, held_at)
+			if word is not None and word.scalar is not None:
+				at = (None if word.offset_bits is not None
+				      else self._offset_expression(struct, word))
+				if word.offset_bits is None and at is None:
+					raise UnknownName(name)
+				raw = self._number(word, word.scalar,
+				                   at and self._unparen(at))
+				if held != "self":
+					raw = re.sub(r"\bself\.", f"{held}.", raw)
+				return leaf(self._unparen(raw), False)
 			# A text number is digits, not bytes of an integer: reading it
 			# where it sits parses ASCII as a binary integer, which is a
 			# plausible number nobody wrote.

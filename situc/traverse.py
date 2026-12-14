@@ -2135,6 +2135,41 @@ def case_label(value: object) -> str:
 	return f"{value}u"
 
 
+def run_word(byte_enums: Mapping[str, Mapping[str, bytes]],
+		placement: Placement) -> int | None:
+	"""The width in bytes of a byte-run enum field a variant may switch on.
+
+	Such a field has no number (0052), so each backend reads it for a
+	discriminant as a `_word`: the run folded first byte most
+	significant, which is how the solver folds each case (26.1468).
+	None for anything else, and for a run wider than a 64-bit word.
+	"""
+	arms = byte_enums.get(placement.type_name or "")
+	if arms is None or placement.scalar is None \
+			or placement.scalar.bits != 8:
+		return None
+	width = len(next(iter(arms.values()), b""))
+	if width == 0 or width > 8 or placement.array_count != width:
+		return None
+	return width
+
+
+def run_word_placement(byte_enums: Mapping[str, Mapping[str, bytes]],
+		placement: Placement) -> Placement | None:
+	"""`placement` as the scalar its `run_word` is: unsigned, big-endian,
+	as wide as the run, so a backend that reads a field inline reads the
+	whole run where it would have read its first byte (26.1468)."""
+	from situc.types import lookup
+
+	width = run_word(byte_enums, placement)
+	if width is None:
+		return None
+	word = f"u{width * BITS_PER_BYTE}"
+	return dataclasses.replace(
+		placement, scalar=lookup(word), endian=ast.Endian.BIG,
+		array_count=None, type_name=word)
+
+
 def signed_discriminant(struct: "ResolvedStruct",
 		variant: Placement) -> bool:
 	"""Whether a variant is switched on a number that can be negative."""

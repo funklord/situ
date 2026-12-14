@@ -13,6 +13,11 @@
 // literal was being encoded as UTF-8, so PNG's own signature could not be
 // written -- eight bytes counted as nine. Every earlier test used ASCII
 // magics and passed.
+//
+// The chunk bodies are typed since 26.1468, when a variant could first
+// switch on a byte-run enum: the type is four bytes, and the bodies are
+// where libpng's CVEs were (26.1463) -- a keyword read past its chunk, a
+// 13th month, a palette longer than the chunk says.
 
 target file append;
 
@@ -26,7 +31,8 @@ codec crc32 {
 }
 impl crc32 derived;
 
-// The four critical chunk types, and `default = pass` because the rest are
+// The four critical chunk types and the ancillary ones with a body typed
+// below, and `default = pass` because the rest are
 // the point of PNG's design: a decoder that does not recognise a chunk skips
 // it, and the fifth bit of the first byte says whether that is safe. Naming
 // them exhaustively would refuse every ancillary chunk a valid file may
@@ -37,7 +43,85 @@ enum chunk_type : u8[4] {
 	plte = "PLTE",
 	idat = "IDAT",
 	iend = "IEND",
+	text = "tEXt",
+	ztxt = "zTXt",
+	itxt = "iTXt",
+	time = "tIME",
 	default = pass,
+}
+
+// IHDR's closed vocabularies (RFC 2083 section 4.1.1): a colour type and a
+// bit depth outside these lists is a malformed image, not a new one.
+enum colour_type : u8 {
+	greyscale       = 0,
+	truecolour      = 2,
+	indexed         = 3,
+	greyscale_alpha = 4,
+	truecolour_alpha = 6,
+}
+
+enum interlace_method : u8 {
+	none  = 0,
+	adam7 = 1,
+}
+
+// The image header, first in every file (4.1.1). Zero is no width and no
+// height, and more than 2^31 - 1 is no PNG; deflate and adaptive filtering
+// are the only methods the format defines.
+struct ihdr_body {
+	u32               width        [min = 1, max = 2147483647];
+	u32               height       [min = 1, max = 2147483647];
+	u8                bit_depth;
+	colour_type       colour;
+	u8                compression  [must_eq = 0];
+	u8                filter       [must_eq = 0];
+	interlace_method  interlace;
+}
+
+// Which bit depths each colour type allows (4.1.1's table): 1, 2, 4, 8 or
+// 16 for greyscale, 1 to 8 for a palette, 8 or 16 for the rest. A depth
+// outside the table is the row arithmetic libpng then did with it.
+when ihdr_body.bit_depth != 1 && ihdr_body.bit_depth != 2
+		&& ihdr_body.bit_depth != 4 && ihdr_body.bit_depth != 8
+		&& ihdr_body.bit_depth != 16
+	refuse bad_bit_depth "a bit depth is 1, 2, 4, 8 or 16";
+when ihdr_body.colour == colour_type.indexed && ihdr_body.bit_depth == 16
+	refuse deep_palette "a palette index is at most 8 bits";
+when ihdr_body.colour != colour_type.greyscale
+		&& ihdr_body.colour != colour_type.indexed
+		&& ihdr_body.bit_depth < 8
+	refuse shallow_colour "only greyscale and a palette go below 8 bits";
+
+// A palette entry is three bytes, and a palette whole entries: what is
+// left over is a malformed chunk (4.1.2), refused below by length.
+struct palette_entry {
+	u8  red;
+	u8  green;
+	u8  blue;
+}
+
+struct plte_body {
+	palette_entry entries[remaining] max 256;
+}
+
+// tEXt and zTXt start with a keyword of 1 to 79 Latin-1 bytes ended by a
+// NUL (4.2.3): libpng read past the chunk looking for that NUL
+// (CVE-2007-5269), which a terminator searched for within its own bound
+// cannot do.
+struct text_body {
+	u8  keyword[] until "\0" max 80;
+	u8  text[remaining];
+}
+
+// tIME's fields have the calendar's ranges (4.2.8); a 13th month is how
+// libpng's RFC 1123 formatter read past its month table (CVE-2015-7981).
+struct time_body {
+	u16  year;
+	u8   month   [min = 1, max = 12];
+	u8   day     [min = 1, max = 31];
+	u8   hour    [max = 23];
+	u8   minute  [max = 59];
+	u8   second  [max = 60];
 }
 
 // The signature, which a reader checks and then never looks at again --
@@ -64,7 +148,14 @@ struct chunk {
 
 	authenticated summed {
 		chunk_type  kind;
-		u8          data[length];
+		variant body[length] switch (kind) {
+			case chunk_type.ihdr: ihdr_body                     ihdr;
+			case chunk_type.plte: plte_body                     plte;
+			case chunk_type.text: text_body                     text;
+			case chunk_type.ztxt: text_body                     ztxt;
+			case chunk_type.time: time_body                     time;
+			default:              u8 data[length];
+		}
 	}
 
 	// `is crc32` names the codec that computes it, so all four backends
@@ -80,6 +171,12 @@ struct chunk {
 }
 
 require absolute_static(chunk.length);
+
+// A keyword is at least one byte (4.2.3). IHDR's thirteen bytes, tIME's
+// seven and a palette's whole entries are the arms' own sizes held to the
+// chunk's length, and a palette's 256 entries the run's `max`.
+when count(text_body.keyword) == 0
+	refuse empty_keyword "a keyword is at least one byte";
 
 // A chunk is deliberately NOT canonical, and `require canonical(chunk)` was
 // tried here and refused, which is the solver saying so rather than a

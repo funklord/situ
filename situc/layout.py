@@ -26,7 +26,7 @@ from situc.diagnostics import SituError, Span, error
 from situc.expr import (Env, Interval, Relations, build_env, evaluate,
                         interval_of, relational_floor, scalar_interval)
 from situc.invariant import paths_in
-from situc.types import (BITS_PER_DIGIT, NUMERIC_BOUNDS, ScalarKind,
+from situc.types import (BITS_PER_DIGIT, literal_bytes, NUMERIC_BOUNDS, ScalarKind,
                          ScalarType, lookup)
 
 # Re-exported so that every `from situc.layout import BITS_PER_BYTE` in
@@ -1214,6 +1214,10 @@ class Walk:
 	# stage gate.
 	sealed_by: str | None = None
 	unverified_ok: bool   = False
+	#: Fields typed by a byte-run enum, and that enum's name: no interval,
+	#: a run having no number (0052), but a variant may switch on one
+	#: (26.1468).
+	byte_runs: dict[str, str] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -1644,6 +1648,7 @@ class Solver:
 		# decoded bytes look like, which is what a caller addresses.
 		inner = Walk(fields=dict(state.fields), cursor=cursor,
 		             relations=dict(state.relations),
+		             byte_runs=dict(state.byte_runs),
 		             cause=state.cause, decode_cause=state.decode_cause)
 		self.place_members(decl, region.members, scope, layout,
 		                   f"{prefix}.{region.name}", inner)
@@ -2452,10 +2457,12 @@ class Solver:
 		arm_sizes: list[tuple[str, int]] = []
 		arm_cases: list[Arm] = []
 
+		runs = self.discriminant_runs(variant, state)
 		for arm in variant.arms:
 			source = None if arm.value is None else expr_to_source(arm.value)
 			value  = (None if arm.value is None
-			          else evaluate(arm.value, self.result.env))
+			          else evaluate(arm.value, self.result.env) if runs is None
+			          else self.fold_run_case(variant, arm.value, runs))
 
 			if arm.member is None:
 				# `error` rejects the message and `opaque` consumes the rest;
@@ -2659,6 +2666,7 @@ class Solver:
 
 		arm_state = Walk(fields=dict(state.fields), cursor=state.cursor,
 		                 relations=dict(state.relations),
+		                 byte_runs=dict(state.byte_runs),
 		                 cause=state.cause, decode_cause=state.decode_cause,
 		                 nested=True)
 		before    = state.cursor
@@ -2746,6 +2754,44 @@ class Solver:
 			         "would refuse every message: no message satisfies this "
 			         "schema (26.1457)"])
 
+	def discriminant_runs(self, variant: ast.Variant,
+			state: Walk) -> dict[str, bytes] | None:
+		"""The arms of the byte-run enum a variant switches on, if it does.
+
+		Keyed by member name, as `env.byte_enums` holds them."""
+		from situc.expr import path_text
+
+		path = path_text(variant.discriminant)
+		held_by = state.byte_runs.get(path) if path is not None else None
+		return (None if held_by is None
+		        else self.result.env.byte_enums.get(held_by))
+
+	def fold_run_case(self, variant: ast.Variant, value: ast.Expr,
+			arms: dict[str, bytes]) -> int:
+		"""A case over a byte-run enum, as the number every backend compares.
+
+		Equality is all a case asks, so the fold needs only to be the one
+		the readers use: the run read first byte most significant, which
+		is the order the bytes stand in and so no byte order at all. A
+		case names a member of the discriminant's own enum, or a literal
+		of its width (26.1468)."""
+		width = len(next(iter(arms.values())))
+		held: bytes | None = None
+		if isinstance(value, ast.Access) \
+				and isinstance(value.base, ast.NameRef):
+			held = arms.get(value.name)
+		elif isinstance(value, ast.StringLiteral):
+			held = literal_bytes(value.value)
+		if held is None or len(held) != width:
+			raise error(
+				f"a case of variant `{variant.name}` is not one of its "
+				f"discriminant's {width}-byte runs",
+				value.span,
+				label = "expected a member of the enum, or a literal of "
+				        f"{width} bytes",
+				notes = ["the variant switches on a byte-run enum (26.1468)"])
+		return int.from_bytes(held, "big")
+
 	def check_discriminant(self, variant: ast.Variant, state: Walk) -> None:
 		"""The discriminant must be parsed strictly before the variant.
 
@@ -2765,6 +2811,20 @@ class Solver:
 				variant.discriminant.span,
 				label = "expected a name such as `kind` or `hdr.type`",
 			)
+
+		held_by = state.byte_runs.get(path) if path is not None else None
+		if held_by is not None:
+			width = self.enums[held_by].width or 0
+			if width > 8:
+				raise error(
+					f"variant `{variant.name}` switches on `{path}`, a run of "
+					f"{width} bytes",
+					variant.discriminant.span,
+					label = "at most eight bytes",
+					notes = ["a byte-run enum is compared as one word of at "
+					         "most 64 bits, its first byte the most "
+					         "significant (26.1468)"])
+			return
 
 		if path not in state.fields:
 			known = ", ".join(sorted(state.fields)[:6]) or "none"
@@ -3253,6 +3313,18 @@ class Solver:
 		elements are not addressable from an expression.
 		"""
 		if not isinstance(member, ast.Field):
+			return
+
+		# A byte-run enum has no value either, but it is what a FourCC
+		# format switches on -- PNG's chunk type, RIFF's and MP4's ids --
+		# so its width is kept for `check_discriminant` (26.1468).
+		# The parser widened it to `u8[width]` (`_widen_byte_enum_fields`),
+		# and that span is the type's own.
+		enum = self.enums.get(member.type_ref.name)
+		if enum is not None and enum.width is not None \
+				and member.array is not None \
+				and member.array.span == member.type_ref.span:
+			state.byte_runs[name] = enum.name
 			return
 
 		# An array has no single value, so nothing about it is nameable --

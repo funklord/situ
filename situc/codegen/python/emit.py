@@ -7114,6 +7114,15 @@ class Emitter:
 			# parameter occupies nothing.
 			if placement.parameter:
 				return leaf(f"{held}.{self._argument_ident(placement)}")
+			# A byte-run enum a variant switches on is the word each case
+			# was folded to (26.1468): its property is a memoryview, which
+			# equals no number, so every arm read as absent.
+			width = traverse.run_word(self.resolved.layout.env.byte_enums,
+			                          placement)
+			if "." not in local and width is not None:
+				run = f"{held}.{py_name(local)}"
+				return leaf(f"(int.from_bytes({run}, 'big')"
+				            f" if len({run}) == {width} else 0)")
 			if "." not in local:
 				# A varint's own property raises on a truncated encoding;
 				# `_value` is the read that cannot, which is what the count
@@ -7177,6 +7186,9 @@ class Emitter:
 			# offset is a constant here, so it is read where it sits.
 			# Through the view the caller names: `required` is static and
 			# asks a probe, and `self` there is no name at all (26.1394).
+			assert placement.scalar is not None
+			placement = traverse.run_word_placement(
+				self.resolved.layout.env.byte_enums, placement) or placement
 			assert placement.scalar is not None
 			loaded = f"({self._number(placement, placement.scalar)})"
 			return (loaded if held == "self"

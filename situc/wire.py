@@ -28,7 +28,7 @@ from dataclasses import dataclass
 import re
 from pathlib import PurePath
 
-from situc import ast, chars
+from situc import ast, chars, traverse
 from situc.types import pinned_shown
 from situc.layout import (
 	Arm, BITS_PER_BYTE, IndexTable, KnownTag, Placement, ValueRule)
@@ -335,7 +335,7 @@ def _struct(struct: ResolvedStruct, env: Env) -> list[str]:
 	             for held in layout.material)
 	lines.extend(f"  {_member(placement, env)}"
 	             for placement in own_members(struct))
-	lines.extend(_composites(struct))
+	lines.extend(_composites(struct, env))
 	lines.extend(_coverage(struct))
 	return lines
 
@@ -910,7 +910,7 @@ def _attribute_facts(placement: Placement, env: Env) -> list[str]:
 	return facts
 
 
-def _composites(struct: ResolvedStruct) -> list[str]:
+def _composites(struct: ResolvedStruct, env: Env) -> list[str]:
 	"""The constructs whose contract is a list rather than an extent.
 
 	A variant, a tlv region and an `indexed` one each get one member line, and
@@ -933,7 +933,7 @@ def _composites(struct: ResolvedStruct) -> list[str]:
 	for entry in struct.entries:
 		held = entry.placement
 		if held.kind == "variant":
-			lines.extend(_arms(struct, held))
+			lines.extend(_arms(struct, held, env))
 		elif held.kind == "tlv":
 			lines.extend(_tlv(held, struct))
 		elif held.kind == "indexed":
@@ -941,7 +941,8 @@ def _composites(struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
-def _arms(struct: ResolvedStruct, placement: Placement) -> list[str]:
+def _arms(struct: ResolvedStruct, placement: Placement,
+		env: Env) -> list[str]:
 	"""Which discriminant value selects which arm, and what that arm is.
 
 	The mapping is the variant, and none of it survives into the member line:
@@ -966,8 +967,17 @@ def _arms(struct: ResolvedStruct, placement: Placement) -> list[str]:
 	# last. Reordering the `case` clauses changes nothing a peer can observe,
 	# and a signature that churns for it teaches people to skim the diff --
 	# which is the one thing this file cannot survive.
+	# A byte-run enum's cases are the runs, as its signature prints them:
+	# the number each is folded to is the readers' own, with no byte order
+	# a reader of this file could check it against (26.1468, 0052).
+	selector = by_path.get(f"{placement.path.rpartition('.')[0]}."
+	                       f"{placement.discriminant}")
+	width    = (None if selector is None
+	            else traverse.run_word(env.byte_enums, selector))
 	for arm in sorted(placement.arm_cases, key=_arm_order):
-		value = "default" if arm.value is None else str(arm.value)
+		value = ("default" if arm.value is None
+		         else str(arm.value) if width is None
+		         else f'"{pinned_shown(arm.value.to_bytes(width, "big"))}"')
 		if arm.member is None:
 			# `default: error` selects nothing, and that is a wire fact in its
 			# own right: a discriminant with no arm is a message this build

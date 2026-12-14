@@ -34,7 +34,7 @@ from walker.walk import (BITS_PER_BYTE, Refused, TooDeep, Unplaceable,
                          Unsupplied, View, child_args, frame_end,
                          acquire, digits_of,
                          parse_digits, parse_scaled_digits,
-                         read_bytes, read_scalar, _value_of,
+                         read_bytes, read_scalar, discriminant, _value_of,
                          _arm_predates, _ceiling, _evaluate, _read_at,
                          _sizes_in_bytes,
                          counted_run_fits,
@@ -2253,7 +2253,7 @@ def _arm_selects(image: Image, view: View, index: int,
 		return OK
 	try:
 		value = (remaining_at(view, index) if selects == REMAINING
-		         else read_scalar(view, selects))
+		         else discriminant(view, selects))
 	except Refused:
 		return ERR_BOUNDS
 	fallback = next((chosen for case, chosen, flags in arms if flags & 1),

@@ -22,19 +22,72 @@ target file
 kernel crc32 : polynomial(width = 32, poly = 0x04C11DB7, init = 0xFFFFFFFF, xorout = 0xFFFFFFFF, reflect)
 
 enum chunk_type : u8[4] unknown=pass
-  ihdr="IHDR" plte="PLTE" idat="IDAT" iend="IEND"
+  ihdr="IHDR" plte="PLTE" idat="IDAT" iend="IEND" text="tEXt" ztxt="zTXt" itxt="iTXt" time="tIME"
+
+enum colour_type : u8 unknown=error
+  greyscale=0 truecolour=2 indexed=3 greyscale_alpha=4 truecolour_alpha=6
+
+enum interlace_method : u8 unknown=error
+  none=0 adam7=1
 
 struct chunk size=12..2147483659
   @0x0000   4         u32        length  big max=2147483647
   @0x0004   4         chunk_type kind  big
-  @0x0008   0..2147483647 u8         data  sized-by=length
+  @0x0008   0..2147483647 variant    body  sized-by=length
   ~         4         u8         crc  codec=crc32
-  crc covers: data kind summed
+  body switch: kind
+  body case "IHDR": ihdr ihdr_body
+  body case "PLTE": plte plte_body
+  body case "tEXt": text text_body
+  body case "tIME": time time_body
+  body case "zTXt": ztxt text_body
+  body case default: data u8
+  crc covers: body body.data body.ihdr body.ihdr.bit_depth body.ihdr.colour body.ihdr.compression body.ihdr.filter body.ihdr.height body.ihdr.interlace body.ihdr.width body.plte body.plte.entries body.plte.entries[] body.plte.entries[].blue body.plte.entries[].green body.plte.entries[].red body.text body.text.keyword body.text.text body.time body.time.day body.time.hour body.time.minute body.time.month body.time.second body.time.year body.ztxt body.ztxt.keyword body.ztxt.text kind summed
+
+struct ihdr_body size=13
+  @0x0000   4         u32        width  big min=1 max=2147483647
+  @0x0004   4         u32        height  big min=1 max=2147483647
+  @0x0008   1         u8         bit_depth
+  @0x0009   1         colour_type colour
+  @0x000a   1         u8         compression  must_eq=0
+  @0x000b   1         u8         filter  must_eq=0
+  @0x000c   1         interlace_method interlace
+  ihdr_body refuses: bad_bit_depth when ihdr_body.bit_depth != 1 && ihdr_body.bit_depth != 2 && ihdr_body.bit_depth != 4 && ihdr_body.bit_depth != 8 && ihdr_body.bit_depth != 16
+  ihdr_body refuses: deep_palette when ihdr_body.colour == colour_type.indexed && ihdr_body.bit_depth == 16
+  ihdr_body refuses: shallow_colour when ihdr_body.colour != colour_type.greyscale && ihdr_body.colour != colour_type.indexed && ihdr_body.bit_depth < 8
+
+struct palette_entry size=3
+  @0x0000   1         u8         red
+  @0x0001   1         u8         green
+  @0x0002   1         u8         blue
+
+struct plte_body size=0..768
+  @0x0000   0..768    palette_entry entries  sized-by=remaining
 
 struct png_file size=8..
   @0x0000   8         png_signature signature  big
   @0x0008   0..       chunk      chunks  sized-by=remaining
-  chunks[].crc covers: chunks[].data chunks[].kind chunks[].summed
+  chunks[].body switch: kind
+  chunks[].body case "IHDR": ihdr ihdr_body
+  chunks[].body case "PLTE": plte plte_body
+  chunks[].body case "tEXt": text text_body
+  chunks[].body case "tIME": time time_body
+  chunks[].body case "zTXt": ztxt text_body
+  chunks[].body case default: data u8
+  chunks[].crc covers: chunks[].body chunks[].body.data chunks[].body.ihdr chunks[].body.ihdr.bit_depth chunks[].body.ihdr.colour chunks[].body.ihdr.compression chunks[].body.ihdr.filter chunks[].body.ihdr.height chunks[].body.ihdr.interlace chunks[].body.ihdr.width chunks[].body.plte chunks[].body.plte.entries chunks[].body.plte.entries[] chunks[].body.plte.entries[].blue chunks[].body.plte.entries[].green chunks[].body.plte.entries[].red chunks[].body.text chunks[].body.text.keyword chunks[].body.text.text chunks[].body.time chunks[].body.time.day chunks[].body.time.hour chunks[].body.time.minute chunks[].body.time.month chunks[].body.time.second chunks[].body.time.year chunks[].body.ztxt chunks[].body.ztxt.keyword chunks[].body.ztxt.text chunks[].kind chunks[].summed
 
 struct png_signature size=8
   @0x0000   8         u8         <reserved0>  big
+
+struct text_body size=1..
+  @0x0000   until:00  u8         keyword  cap=80
+  ~         0..       u8         text  sized-by=remaining
+  text_body refuses: empty_keyword when count(text_body.keyword) == 0
+
+struct time_body size=7
+  @0x0000   2         u16        year  big
+  @0x0002   1         u8         month  min=1 max=12
+  @0x0003   1         u8         day  min=1 max=31
+  @0x0004   1         u8         hour  max=23
+  @0x0005   1         u8         minute  max=59
+  @0x0006   1         u8         second  max=60

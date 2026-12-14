@@ -5250,6 +5250,12 @@ class Emitter:
 				assert held.scalar is not None
 				return leaf(f"({self._load(held.scalar, held, None)})",
 				            held.scalar.signed)
+			# A byte-run enum a variant switches on: its whole run, as the
+			# word each case was folded to (26.1468). Its scalar is `u8`,
+			# and the branch below read the first byte alone.
+			if traverse.run_word(self.resolved.layout.env.byte_enums,
+			                     held) is not None:
+				return leaf(f"this->{bare_name(name)}_word()")
 			if held.type_name in self.enums and held.scalar is not None:
 				# The backing bytes, because the getter hands back an `enum
 				# class` and nothing compares that to a number. At a dynamic
@@ -12034,6 +12040,28 @@ class Emitter:
 			f"\t\treturn {body};",
 			"\t}",
 		]
+
+		width = traverse.run_word(self.resolved.layout.env.byte_enums,
+		                          placement)
+		if width is not None:
+			# What a variant switching on this run compares (26.1468),
+			# through the span above so a short frame reads zero.
+			kind = "std::uint32_t" if width <= 4 else "std::uint64_t"
+			lines.extend([
+				"",
+				f"\t/* {placement.path} as the word a variant compares its"
+				" cases with:",
+				"\t * the bytes first to last, the first most significant. */",
+				f"\t[[nodiscard]] {kind} {name}_word() const noexcept",
+				"\t{",
+				f"\t\tconst ::situ::rt::bytes run = {name}();",
+				f"\t\t{kind} word = 0u;",
+				f"\t\tfor (std::size_t i = 0; i < run.size(); i++) {{",
+				f"\t\t\tword = static_cast<{kind}>(word << 8) | run[i];",
+				"\t\t}",
+				"\t\treturn word;",
+				"\t}",
+			])
 
 		if any(attr.name == "nul_terminated" for attr in placement.attrs):
 			lines.extend([
