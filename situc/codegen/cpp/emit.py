@@ -8664,9 +8664,15 @@ class Emitter:
 			# ...and the offset is the message's, so the frame is not known
 			# to hold it. Every other dynamic setter says this; the covered
 			# one wrote whatever the sum came to.
+			# And so is a constant one past the struct's minimum -- an arm's
+			# member -- which stored past a frame too short for its arm
+			# (26.1472).
 			width = max(1, scalar.bits // BITS_PER_BYTE)
-			guard = ([] if at is None else [
-				f"\t\tif (!situ_in_bounds(::situ::rt::view::raw(), {at}, {width})) {{",
+			reach = at if at is not None else (
+				str(placement.offset_bytes)
+				if traverse.past_the_minimum(struct, placement) else None)
+			guard = ([] if reach is None else [
+				f"\t\tif (!situ_in_bounds(::situ::rt::view::raw(), {reach}, {width})) {{",
 				"\t\t\treturn;",
 				"\t\t}",
 			])

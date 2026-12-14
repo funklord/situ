@@ -2135,6 +2135,17 @@ def case_label(value: object) -> str:
 	return f"{value}u"
 
 
+def past_the_minimum(struct: ResolvedStruct, placement: Placement) -> bool:
+	"""Whether a member at a constant offset ends past its struct's
+	minimum, so a view of the struct is not known to hold it: an arm's
+	member, wherever the arm is longer than the struct's shortest message.
+	A setter writing it has to ask the frame first (26.1472)."""
+	if placement.offset_bits is None:
+		return False
+	return placement.offset_bits + placement.size_bits \
+		> struct.layout.size_bits
+
+
 def run_word(byte_enums: Mapping[str, Mapping[str, bytes]],
 		placement: Placement) -> int | None:
 	"""The width in bytes of a byte-run enum field a variant may switch on.

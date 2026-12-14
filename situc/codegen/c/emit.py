@@ -2236,6 +2236,17 @@ class Emitter:
 				                  gate is not None)
 				if fits is not None:
 					guard = [f"\tif (!({fits})) {{", "\t\treturn;", "\t}"]
+			elif traverse.past_the_minimum(struct, placement):
+				# A constant offset the struct's minimum does not reach: an
+				# arm's member, which is there only in a message long enough
+				# to hold its arm. PNG's IHDR height is at 12 in a chunk of
+				# twelve bytes, and this wrote four bytes past it (26.1472).
+				guard = [
+					f"\tif (!situ_in_bounds({held}, {placement.offset_bytes}u,"
+					f" {self._scalar_bytes(scalar)}u)) {{",
+					"\t\treturn;",
+					"\t}",
+				]
 
 			# A member present from a VERSION is not there to write in an
 			# older message, and this wrote it anyway -- past the end of a

@@ -10285,6 +10285,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1472 A covered setter for an arm's member asks the frame
+
+A tag covering a variant puts setters for the arm's members on the parent,
+so that a write marks the tag stale. Each is at a constant offset, and C,
+C++ and Python stored there unguarded, on the reasoning that a view holds
+its struct's minimum -- which an arm's member is past. Found the moment
+example/png typed its chunk bodies (26.1468): IHDR's `height` is at 12,
+and over a twelve-byte IEND chunk C and C++ stored four bytes past the
+frame (ASan, heap-buffer-overflow) and Python's memoryview raised; Rust's
+`write_be` already did nothing there. `traverse.past_the_minimum` names
+the shape, and the three setters guard it as they guard a dynamic offset.
+`test_a_covered_arm_setter_stays_in_the_frame.py`, over an exactly-sized
+frame under ASan, fails all three without it.
+
 ### 26.1470 A coverage check spans only the arm the instance holds
 
 `gen-checks`' `covers_what_it_claims` bounded a tag's span by every member

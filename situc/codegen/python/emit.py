@@ -1389,6 +1389,15 @@ class Emitter:
 				"\t\t\t# the frame does not reach it.",
 				"\t\t\treturn",
 			])
+			# A constant offset past the struct's minimum, an arm's member:
+			# the memoryview raised over a frame too short for its arm
+			# (26.1472).
+			if start is None and traverse.past_the_minimum(struct, placement):
+				guard = [
+					f"\t\tif not (self._len - {placement.offset_bytes}"
+					f" >= {width}):",
+					"\t\t\treturn",
+				]
 			lines.extend([
 				"",
 				f"\tdef set_{name}(self, msg: Message, value: {hint}) -> None:",
