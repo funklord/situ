@@ -104,7 +104,7 @@ SCHEMAS		:= test/schema/header.situ test/schema/edges.situ \
 		   example/telemetry/telemetry.situ example/tiff/tiff.situ \
 		   example/tls/tls.situ \
 		   example/udp/udp.situ example/usb/usb.situ \
-		   std/kernels.situ std/image.situ
+		   std/kernels.situ std/image.situ std/grammars.situ
 GEN_NAMES	:= $(notdir $(basename $(SCHEMAS)))
 GEN_HEADERS	:= $(GEN_NAMES:%=$(GEN_DIR)/%.h)
 GEN_OBJS	:= $(GEN_NAMES:%=$(GEN_DIR)/%.o)

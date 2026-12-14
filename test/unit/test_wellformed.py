@@ -713,7 +713,10 @@ def test_a_when_predicate_may_not_reach_a_field_through_a_subscript() -> None:
 	                   "struct s { u8 n; u8 a[4]; }\n"
 	                   "when s.a[0].b == 1 refuse bad_a \"wrong\";")
 
-	assert "`s` has no field `a[0].b`" in message
+	# A run of bytes has no element to take a member of; the refusal says
+	# that since `s.run[N].member` reads one of a run of structs (26.1484),
+	# and still names `s`, not `b`.
+	assert "`s.a` is no run of structs" in message
 
 
 def test_an_invariant_may_not_name_a_field_through_a_subscript() -> None:
@@ -991,7 +994,10 @@ def test_every_attribute_is_accounted_for() -> None:
 	#                    (26.1122).
 	from situc.parser import (IDENTIFY_ATTRIBUTES, REASSEMBLE_ATTRIBUTES,
 	                          REPLAY_ATTRIBUTES)
-	elsewhere = {"quoted", "escape", "timeout_ms", "retries", "resend_ms",
+	#   hops total       `check_follows` -- a `follow`'s two bounds, held
+	#                    to that declaration and refused elsewhere (26.1475).
+	elsewhere = {"hops", "total", "quoted", "escape", "timeout_ms", "retries",
+	             "resend_ms",
 	             "resend_part_ms", "retries_part", "after", "align",
 	             "bits", "since", "require_aligned", "stream", "tag_order",
 	             *REPLAY_ATTRIBUTES, *REASSEMBLE_ATTRIBUTES,
@@ -3721,7 +3727,8 @@ def test_every_ast_node_that_carries_attributes_is_one_the_walk_reaches()\
 	# whose only words are `time`, `duration` and `epoch` -- `check_lets`
 	# refuses any other as meaning nothing on a value of no bytes (26.1165).
 	assert bearing == {
-		"Authenticated", "Coded", "Field", "Let", "MarkerField", "Opaque",
+		"Authenticated", "Coded", "Field", "Follow", "Let", "MarkerField",
+		"Opaque",
 		"Pad", "Identify", "Reassemble", "RegistryEntry", "Relation", "Replay",
 		"Reserved",
 		"Sealed", "StructDecl", "TagField", "Tlv", "Variant",
