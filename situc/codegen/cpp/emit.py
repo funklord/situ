@@ -50,6 +50,7 @@ from situc.layout import (
 )
 from situc.names import (
 	with_sums, UnknownName, c_spelling, expand_calls, over_fields, render_delimiter,
+	wide_shifts,
 )
 from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -5301,9 +5302,9 @@ class Emitter:
 			return leaf(f"this->{bare_name(name)}()",
 			            held.scalar is not None and held.scalar.signed)
 
-		return expand_calls(over_fields([*by_name, *consts, *(extra or {})],
-		                                source, read),
-		                    c_spelling)
+		return wide_shifts(expand_calls(
+			over_fields([*by_name, *consts, *(extra or {})], source, read),
+			c_spelling), "std::int64_t{{{}}}")
 
 	def _nested_text_values(self, struct: ResolvedStruct) -> list[str]:
 		"""The non-failing read of a *nested* text number.

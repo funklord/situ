@@ -10377,22 +10377,30 @@ palette is one entry within and one past the bound at each bit depth.
 Without C's presence flag, or with the Python walker taking every value as
 present, it fails.
 
-### 26.1490 A shift in a `when` is rendered in `int` by C and C++
+### 26.1490 A shift is rendered in `int` by C and C++
 
 Status:  open
 Decides: when-shift-width
 
-`when s.n > 3 << s.d` over `u32 n; u8 d [max = 16]` renders in C as
-`situ_s_n_get(view) > (3 << situ_s_d_get(view))`: the shift is in `int`,
-compared with a `uint32_t`, which gcc refuses under `-Wextra -Werror`
-(`-Wsign-compare`), and `1 << 31` overflows `int` -- undefined -- though
-`expr.py`'s range check admits any amount below 64 on the ground that
-"the generated C widens every operand ... to 64 bits", which holds for
-layout expressions and not for a `when`. Rust casts every read to `usize`
-and Python has no width, so the four agree only below 31. No committed
-schema shifts in a `when`, which is why no gate has seen it. The fix is
-to widen a `when`'s arithmetic as a layout expression's is; how far that
-moves every committed schema's generated C is what needs measuring first.
+`expr.py`'s range check admits a shift amount below 64 on the ground that
+"the generated C widens every operand ... to 64 bits". A FIELD is, through
+`situ_leaf_u64`, in a layout expression; a literal was not. C and C++ type
+a shift by its promoted left operand, so `1 << e` was an `int`, undefined
+past 31: `u8 d[(1 << e) - 1]` with `e [max = 40]` was, at `e = 33`, a
+message C and C++ accepted and Rust and Python refused, and at 32 they
+read different lengths. In a `when`, `s.n > 3 << s.d` over a `u32 n` did
+not compile under `-Wextra -Werror`. A literal shifted left is now spelled
+64 bits wide in both (`names.wide_shifts`), in layout and `when` alike;
+`test_a_literal_shift_is_sixty_four_bits.py` holds the four to one answer
+and the strict compile. No committed schema shifts a literal.
+
+**Still open:** a FIELD shifted left in a `when` -- `s.a << s.d` -- reads
+through the plain getter, promoted to `int` in C and C++, with the same
+two faults; and `uint64_t` compared with the `int64_t` a literal shift now
+makes is a sign-compare. Widening a `when`'s operands as a layout
+expression's are would close both, and moves the generated code of every
+`when` with arithmetic: 17 operators across the corpus, none a shift
+(measured 2026-12-14).
 
 ### 26.1489 A covered variant's declared size is held to the frame
 
