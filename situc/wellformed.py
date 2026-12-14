@@ -113,6 +113,7 @@ def check(schema: ast.Schema) -> None:
 	check_repeats(schema)
 	check_versions(schema)
 	check_invariants(schema)
+	check_when_fourccs(schema)
 	check_whens(schema)
 	check_when_sums(schema)
 	check_when_runs(schema)
@@ -1830,7 +1831,6 @@ def check_whens(schema: ast.Schema) -> None:
 	# only spelling left was the bare number. Reported by bbq-predictor.
 	enums = {decl.name: {member.name for member in decl.members}
 	         for decl in schema.enums()}
-	byte_enums = {decl.name: decl.width for decl in schema.enums()}
 	seen: dict[str, ast.When] = {}
 
 	for held in schema.whens():
@@ -1888,15 +1888,8 @@ def check_whens(schema: ast.Schema) -> None:
 					)
 				# A byte enum's member is a spelling, with no number for an
 				# expression to read: it was a traceback here (26.917).
-				if byte_enums.get(struct_name) is not None:
-					raise error(
-						f"`{struct_name}` is an enum of bytes, and a `when` "
-						"reads numbers",
-						held.span,
-						label = "no number to compare",
-						notes = ["its members are spellings rather than values "
-						         "(0052), so nothing can evaluate this"],
-					)
+				# `check_when_fourccs` has refused every use but a
+				# comparison with a field of the enum (26.1471).
 				continue
 
 			if owner is None:
@@ -5057,6 +5050,91 @@ def check_when_sums(schema: ast.Schema) -> None:
 			)
 
 
+def check_when_fourccs(schema: ast.Schema) -> None:
+	"""A byte-run enum's member in a `when` is compared with its field
+	(26.1471).
+
+	`c.kind == chunk_type.ihdr` is the case a variant switching on `kind`
+	makes (26.1468), and every rule PNG states needs it. So it is read as
+	the variant reads it: both sides the run folded first byte most
+	significant, equality only. A member anywhere else -- in arithmetic,
+	ordered, against a field of another type -- still has no number
+	(0052), and is refused here rather than folded.
+	"""
+	structs = {decl.name: decl for decl in schema.structs()}
+	widths  = {decl.name: decl.width for decl in schema.enums()
+	           if decl.width is not None}
+	if not widths:
+		return
+
+	def member(expr: ast.Expr) -> str | None:
+		"""The byte-run enum this operand names a member of, or None."""
+		if isinstance(expr, ast.Access) and isinstance(expr.base, ast.NameRef) \
+				and expr.base.name in widths and expr.base.name not in structs:
+			return expr.base.name
+		return None
+
+	def typed(expr: ast.Expr, scope: dict[str, ast.StructDecl]) -> str | None:
+		"""The type of the field this operand reads, at its struct's own
+		level or a quantifier element's, or None."""
+		if not isinstance(expr, ast.Access) \
+				or not isinstance(expr.base, ast.NameRef):
+			return None
+		holder = scope.get(expr.base.name) or structs.get(expr.base.name)
+		found = _find_member(holder, expr.name) if holder is not None else None
+		return found.type_ref.name if isinstance(found, ast.Field) else None
+
+	def element(run: ast.Expr) -> ast.StructDecl | None:
+		paths = paths_in(run)
+		if len(paths) != 1:
+			return None
+		head, _, rest = paths[0].partition(".")
+		holder = structs.get(head)
+		found = _find_member(holder, rest) if holder is not None \
+			and "." not in rest else None
+		return structs.get(found.type_ref.name) \
+			if isinstance(found, ast.Field) else None
+
+	def walk(expr: ast.Expr, scope: dict[str, ast.StructDecl],
+			held: ast.When) -> None:
+		if isinstance(expr, ast.Binary) and expr.op in ("==", "!="):
+			for one, other in ((expr.left, expr.right),
+			                   (expr.right, expr.left)):
+				enum = member(one)
+				if enum is None:
+					continue
+				if widths[enum] > 8 or typed(other, scope) != enum:
+					break
+				return
+		enum = member(expr)
+		if enum is not None:
+			raise error(
+				f"`{enum}` is an enum of bytes, and a `when` reads numbers",
+				held.span,
+				label = "no number to compare",
+				notes = ["its members are spellings rather than values "
+				         "(0052): one is compared only with a field of "
+				         f"`{enum}` itself, `s.kind == {enum}.member`, at "
+				         "most eight bytes wide (26.1471)"],
+			)
+		if isinstance(expr, ast.Quantified):
+			inner = element(expr.run)
+			walk(expr.body, {**scope, expr.var: inner} if inner is not None
+			     else scope, held)
+			return
+		if isinstance(expr, ast.Binary):
+			walk(expr.left, scope, held)
+			walk(expr.right, scope, held)
+		elif isinstance(expr, ast.Unary):
+			walk(expr.operand, scope, held)
+		elif isinstance(expr, ast.Call):
+			for arg in expr.args:
+				walk(arg, scope, held)
+
+	for held in schema.whens():
+		walk(held.expr, {}, held)
+
+
 def check_when_runs(schema: ast.Schema) -> None:
 	"""A run in a `when` is compared with a run, or measured (26.1128).
 
@@ -5134,6 +5212,15 @@ def check_when_runs(schema: ast.Schema) -> None:
 			return		# a measure: `size`, `sum`, `offset`, `count`
 		if isinstance(expr, ast.Binary):
 			left, right = run_of(expr.left), run_of(expr.right)
+			# A byte-run enum's field against a member of its enum, which
+			# `check_when_fourccs` admitted: read as a variant's case is
+			# (26.1471).
+			for one, other in ((left, expr.right), (right, expr.left)):
+				if one is not None and expr.op in ("==", "!=") \
+						and isinstance(other, ast.Access) \
+						and isinstance(other.base, ast.NameRef) \
+						and other.base.name == one[1].type_ref.name:
+					return
 			if expr.op in ("==", "!=") and (left or right):
 				if left is None or right is None:
 					one = left or right

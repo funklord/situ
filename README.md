@@ -829,7 +829,8 @@ on an unknown discriminant, stated rather than implied.
 
 **The field may be a FourCC.** PNG's chunk type, RIFF's chunk id and MP4's
 box type are a byte-run enum, and a variant switches on one the same way --
-by its members, or by a literal of its width:
+by its members, or by a literal of its width. A `when` compares one with a
+member too, `c.kind == chunk_type.ihdr`, and nothing else:
 
 ```situ
 // example/png/png.situ, verbatim.

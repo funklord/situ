@@ -772,6 +772,14 @@ class Env:
 		for enum, members in self.enums.items():
 			for member, value in members.items():
 				named[f"{enum}.{member}"] = value
+		# A byte-run enum's member too, folded as a variant's case is
+		# (26.1468): `wellformed.check_when_fourccs` admits one only
+		# compared with a field of its enum, which every reader reads as
+		# the same word (26.1471).
+		for enum, runs in self.byte_enums.items():
+			for member, run in runs.items():
+				if len(run) <= 8:
+					named[f"{enum}.{member}"] = int.from_bytes(run, "big")
 		return named
 
 	def with_layout(self, resolver: Callable[[str, str], int | None],

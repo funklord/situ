@@ -10299,6 +10299,35 @@ the shape, and the three setters guard it as they guard a dynamic offset.
 `test_a_covered_arm_setter_stays_in_the_frame.py`, over an exactly-sized
 frame under ASan, fails all three without it.
 
+### 26.1471 A `when` compares a byte-run enum's field with a member
+
+The first of the refusals 26.1468 recorded: `c.kind == chunk_type.ihdr`,
+which every PNG rule needs. Equality with a member is the comparison a
+variant's case makes, so it is read the same way.
+
+**The rule.** `==` and `!=` between a field typed by a byte-run enum of
+at most eight bytes -- the struct's own, or a quantifier element's -- and
+a member of that enum. A member anywhere else (arithmetic, an ordering,
+against a field of another type, against a number) is still refused, by
+`wellformed.check_when_fourccs`, which moved the refusal from a loop over
+path strings to the expression's nodes so the one admitted shape could be
+told from the rest.
+
+**How each reader does it.** The four backends already read such a field
+as its word (26.1468); `Env.named_constants` folds the members the same
+way, so `chunk_type.ihdr` is a number to them and to nothing else. The
+image carries no run on a walker's stack, so pack compiles the comparison
+to the token test's `SPELLS` op (26.1082): the run against the member's
+bytes, compared whole -- no image change, and both walkers already read
+it. The dissector folds the members beside its other enum constants.
+
+`example/png` states the three rules a type can: an IHDR, one IHDR, an
+empty IEND. Over the same 200 files all six readers accept 198, and the
+two refused are the two with a second signature. Held by
+`test_a_when_compares_a_fourcc.py`, little-endian as 26.1468's: four
+backends, both walkers, tshark, four refusals; without pack's change the
+walkers fail 7, without the dissector's tshark fails.
+
 ### 26.1470 A coverage check spans only the arm the instance holds
 
 `gen-checks`' `covers_what_it_claims` bounded a tag's span by every member
@@ -10372,8 +10401,8 @@ bodies; the two refused carry a second signature after IEND.
 **What plan A's rules hit next**, each tried against this schema:
 
 - `c.kind == chunk_type.ihdr` in a `when`: "`chunk_type` is an enum of
-  bytes, and a `when` reads numbers". Every PNG rule needs it, and the
-  fold above is the answer -- the same comparison a case makes.
+  bytes, and a `when` reads numbers". Every PNG rule needs it; settled by
+  26.1471 with the fold above, the comparison a case makes.
 - `png_file.chunks[0].kind`: no field `chunks[0].kind`; plan A step 2.
 - `c.body.ihdr.colour` inside `any`: "`body` is not one nested struct" --
   a rule cannot read into an arm, which PLTE-against-IHDR needs.

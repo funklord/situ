@@ -4353,6 +4353,13 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 	for enum, members in _ENUMS.items():
 		for member, value in members.items():
 			reads.setdefault(f"{enum}.{member}", str(value))
+	# And a byte-run enum's, as its field is read above: the run first
+	# byte most significant (26.1471).
+	for enum, runs in _BYTE_ENUMS.items():
+		for member, run in runs.items():
+			if len(run) <= 8:
+				reads.setdefault(f"{enum}.{member}",
+				                 str(int.from_bytes(run, "big")))
 	if extra is not None:
 		reads.update(extra)
 

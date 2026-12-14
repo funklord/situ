@@ -509,6 +509,9 @@ class Program:
 		self.rules: dict[str, int] = {}
 		#: Each struct with one size, which `size(name)` is (26.1317).
 		self.struct_sizes: dict[str, int] = {}
+		#: Each byte-run enum's arms: `s.kind == chunk_type.ihdr` is the
+		#: run spelled against the arm's bytes (26.1471).
+		self.fourccs: dict[str, dict[str, bytes]] = {}
 
 	def character(self, expr: "ast.CharLiteral") -> int:
 		"""A character literal, as the number the parser resolved it to.
@@ -567,6 +570,33 @@ class Program:
 		known: dict[str, int] = consts or {}
 		folded: dict[str, int] = enum_members or {}
 		spelled = spellings or {}
+		if isinstance(expr, ast.Binary) and expr.op in ("==", "!=") \
+				and self.fourccs:
+			# A byte-run enum's field against a member of its enum, which
+			# `wellformed.check_when_fourccs` admits: the token test's op,
+			# the run against the arm's bytes, compared whole (26.1471). A
+			# walker's stack holds no run, and its byte test is this.
+			for side, other in ((expr.left, expr.right),
+			                    (expr.right, expr.left)):
+				if not isinstance(other, ast.Access) \
+						or not isinstance(other.base, ast.NameRef):
+					continue
+				arms = self.fourccs.get(other.base.name)
+				if arms is None or other.name not in arms:
+					continue
+				path = _path_of(side)
+				spot = resolve_path(path) if path else None
+				if spot is None or len(spot) != 2 or spot[1]:
+					raise PackError(f"no placement to spell `{path}` from")
+				run = arms[other.name]
+				self.emit(Op.SPELLS, spot[0])
+				self.code.append(0)
+				self.code.append(len(run))
+				self.code += run
+				if expr.op == "!=":
+					self.emit(Op.PUSH, 1, "<q")
+					self.emit(Op.XOR)
+				return
 		if isinstance(expr, ast.Binary) and expr.op in ("==", "!=") \
 				and spelled:
 			pair = _token_test(expr, spelled)
@@ -1719,6 +1749,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 
 	# -- the bytecode, first, because a placement record points into it --
 	program = Program()
+	program.fourccs = {name: dict(arms) for name, arms
+	                   in resolved.layout.env.byte_enums.items()}
 	program.struct_sizes = {
 		name: struct.layout.size_bytes
 		for name, struct in resolved.structs.items()
