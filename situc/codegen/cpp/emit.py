@@ -13356,8 +13356,15 @@ class Emitter:
 				# element's view. Swapping only `this->` read every
 				# element's first byte from the ENCLOSING struct.
 				body  = re.sub(r"\braw_\b", "sub", self._over_fields(
-					rule.element, unparse_expr(rule.body, explicit=True)
+					rule.element, unparse_expr(rule.body, explicit=True),
+					extra = traverse.outer_names(rule)
 				)).replace("this->", "element.")
+				# What the body reads of this struct, each once before the
+				# walk, as the field's own getter answers it (26.1487).
+				outer = [f"\t\tconst auto {traverse.OUTER}{at} = "
+				         f"{self._over_fields(struct, read.name)};"
+				         for at, read in enumerate(rule.outer)
+				         if isinstance(read, ast.Access)]
 				answer = {"any": "hits != 0u ? 1u : 0u",
 				          "all": "hits == n ? 1u : 0u",
 				          "count": "hits", "at": "hits"}[rule.kind]
@@ -13375,6 +13382,7 @@ class Emitter:
 					f"\t\tstd::uint32_t at = {start};",
 					"\t\tstd::uint32_t n = 0u;",
 					"\t\tstd::uint32_t hits = 0u;",
+					*outer,
 					"",
 					"\t\twhile (n < total && at < raw_.limit) {",
 					"\t\t\tsitu_view_t sub;",

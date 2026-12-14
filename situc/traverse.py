@@ -2796,6 +2796,10 @@ class RunRule:
 	#: `at`'s element: `run[i].m == v` is the body asked of element `i`
 	#: alone, false where the run is shorter (26.1484).
 	index: int | None = None
+	#: What the body reads of the struct the run is in, `s.limit`: each
+	#: read once over the enclosing view before the walk, and named
+	#: `situ_outer<k>` in `body` (26.1487).
+	outer: tuple[ast.Expr, ...] = ()
 
 
 #: The most elements `unique` compares pairwise: half of this squared is
@@ -2835,6 +2839,43 @@ def unique_key_fault(structs: dict[str, ResolvedStruct], run: Placement,
 		              f"compares every pair of at most {UNIQUE_MOST}: bound "
 		              "it tighter")
 	return key, None
+
+
+#: The name an outer read takes in a rule's body (26.1487).
+OUTER = "situ_outer"
+
+
+def outer_names(rule: "RunRule") -> dict[str, str]:
+	"""Each outer read's name as itself, for a renderer's map of the names
+	a body may hold beside its element's members (26.1487)."""
+	return {f"{OUTER}{at}": f"{OUTER}{at}" for at in range(len(rule.outer))}
+
+
+def _outer_reads(body: ast.Expr, owner: str,
+		outer: list[ast.Expr]) -> ast.Expr:
+	"""`body` with each `owner.member` it reads named `situ_outer<k>`, and
+	the reads themselves appended to `outer`, one per distinct path."""
+	from situc.invariant import paths_in
+	if isinstance(body, ast.Access) and isinstance(body.base, ast.NameRef) \
+			and body.base.name == owner:
+		spelled = [paths_in(one) for one in outer]
+		at = next((k for k, one in enumerate(spelled)
+		           if one == paths_in(body)), None)
+		if at is None:
+			at = len(outer)
+			outer.append(body)
+		return ast.NameRef(body.span, f"{OUTER}{at}")
+	if isinstance(body, ast.Binary):
+		return dataclasses.replace(
+			body, left = _outer_reads(body.left, owner, outer),
+			right = _outer_reads(body.right, owner, outer))
+	if isinstance(body, ast.Unary):
+		return dataclasses.replace(
+			body, operand = _outer_reads(body.operand, owner, outer))
+	if isinstance(body, ast.Call):
+		return dataclasses.replace(body, args = tuple(
+			_outer_reads(arg, owner, outer) for arg in body.args))
+	return body
 
 
 def _over_element(body: ast.Expr, var: str) -> ast.Expr:
@@ -2905,13 +2946,15 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 		if held is None or rule_run_fault(structs, held) is not None:
 			return None
 		name = f"{SAME}rule{len(found)}"
-		local = _over_element(body, var)
+		outer: list[ast.Expr] = []
+		local = _over_element(_outer_reads(body, struct.name, outer), var)
 		key = (unique_key_fault(structs, held, local)[0]
 		       if kind == "unique" else None)
 		if kind == "unique" and key is None:
 			return None
 		found[name] = RunRule(kind, held, structs[held.type_name or ""],
-		                      local, f"{named}_rule{rules}", key)
+		                      local, f"{named}_rule{rules}", key,
+		                      outer = tuple(outer))
 		rules += 1
 		held_name = ast.NameRef(span, name)  # type: ignore[arg-type]
 		if kind == "count":

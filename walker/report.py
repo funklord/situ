@@ -3512,6 +3512,10 @@ def _rule_value(view: View, row: int) -> int:
 		raise vm.VmError("a rule over a run this walker does not walk")
 	hits = 0
 	seen: list[object] = []
+	# What the body reads of the enclosing struct, once, over its view
+	# (26.1487).
+	outer = [walk._evaluate(view, code)
+	         for code in image.rule_outers.get(row, [])]
 	for position, (at, size) in enumerate(elements):
 		# `at` (26.1484) asks the element whose position its key word
 		# holds, and no other.
@@ -3540,7 +3544,7 @@ def _rule_value(view: View, row: int) -> int:
 				return 0
 			seen.append(held)
 			continue
-		if walk._evaluate(inner, body):
+		if walk._evaluate(inner, body, outer = outer):
 			hits += 1
 	if kind == 0:
 		return 1 if hits else 0

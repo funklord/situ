@@ -10307,6 +10307,31 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1487 A rule's body reads the struct its run is in
+
+`all(r in log.recs: r.v <= log.limit)` was refused: "a comparison with the
+enclosing struct is not built yet". Plan A's later steps all need it --
+the PLTE rule asks each chunk against IHDR's bit depth, a value outside
+the chunk being asked. A body may now read a plain scalar of the struct
+the run is in: `traverse.run_equalities` lifts each such read as
+`situ_outer<k>` and keeps it on the `RunRule`, and every reader reads it
+once over the enclosing view before the walk -- a local in the four
+backends (Rust's held as `i128`, a type no field has, so the body's own
+cast is never one of a type to itself), a program over the enclosing
+struct in image section 41 that both walkers evaluate and hand the body
+as `arg_field 1, slot`, and a Lua local in the dissector, which reads a
+member only where its dissection has passed it. Section 41 is ancillary:
+a walker without it meets `arg_field` outside a relation and declines.
+
+Not yet: a run, a struct or an arm's member of the enclosing struct, and
+one element's member by position (`chunks[0].body.ihdr.bit_depth`), which
+the PLTE rule is waiting on.
+
+Held by `test_a_rule_reads_the_enclosing_struct.py`: two bounds and a
+`count` against a field, in four backends, both walkers and tshark.
+Without the C backend's outer read, or with pack loading a constant for
+it, the test fails.
+
 ### 26.1486 Both walkers name a refused `follow`; `matches` joins `image_check`
 
 Found by gate g5: the corpus sweep of `test_a_walker_names_a_nested_refusal`

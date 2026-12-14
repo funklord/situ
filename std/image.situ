@@ -82,6 +82,7 @@ enum image_section_tag : u16 {
 	run_rules    = 36,     // the rules over a run's elements a `when` asks
 	grammars     = 39,     // the DFAs `[matches]` holds a run to (26.1473)
 	follows      = 40,     // a `follow`'s run, programs and bounds (26.1480)
+	rule_outers  = 41,     // what a rule body reads of its run's struct (26.1487)
 	names        = 12,     // tail: struct and placement names, for printing
 	vectors      = 13,     // tail: capability vectors, for printing
 	default      = pass,

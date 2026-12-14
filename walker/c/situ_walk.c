@@ -32,6 +32,8 @@
 /* A `follow` (26.1475): owner, run, condition, offset, hops, total. */
 #define TAG_FOLLOWS     40u
 #define FOLLOW_READS    24u
+#define TAG_RULE_OUTERS 41u
+#define RULE_OUTER_READS 12u
 #define TLV_PART_READS   12u
 #define TLV_EXTEND_READS 24u
 /* The most decoded parts a region may have for this walk to hold them. */
@@ -40,6 +42,8 @@
 /* The most keys `unique` keeps: this walker allocates nothing, and the
  * Python walker declines at the same count so the two agree. */
 #define RULE_UNIQUE_MOST 256u
+/* The most reads of its enclosing struct one rule body makes (26.1487). */
+#define RULE_OUTER_MOST  16u
 #define TAG_INDEXES    11u
 #define TAG_DEPTHS     21u
 #define TAG_PINNED_RUNS 20u
@@ -296,6 +300,13 @@ static situ_walk_err read_sections(situ_walk_image *out,
 			out->tlvs       = image + offset;
 			out->tlv_count_ = items;
 			out->tlv_stride = stride;
+		} else if (kind == TAG_RULE_OUTERS) {
+			if (stride < RULE_OUTER_READS) {
+				return SITU_WALK_MALFORMED;
+			}
+			out->rule_outers       = image + offset;
+			out->rule_outer_count  = items;
+			out->rule_outer_stride = stride;
 		} else if (kind == TAG_RUN_RULES) {
 			if (stride < RUN_RULE_READS) {
 				return SITU_WALK_MALFORMED;
@@ -1801,6 +1812,9 @@ typedef struct {
 	uint32_t key_at[RULE_UNIQUE_MOST];
 	uint32_t key_len[RULE_UNIQUE_MOST];	/* UINT32_MAX: a value, below */
 	int64_t  key_value[RULE_UNIQUE_MOST];
+	/* What the body reads of the enclosing struct, by slot (26.1487). */
+	int64_t  outer[RULE_OUTER_MOST];
+	uint32_t outers;
 } rule_tally;
 
 static situ_walk_err run_elements_walk(const situ_walk_image *image,
@@ -2155,6 +2169,32 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		tally.n        = 0u;
 		tally.repeated = 0;
 		tally.kept     = 0u;
+		tally.outers   = 0u;
+		/* Each read of the enclosing struct, once, over its view, in slot
+		 * order (26.1487). */
+		for (uint32_t o = 0u; o < ctx->image->rule_outer_count; o++) {
+			const uint8_t *read = ctx->image->rule_outers
+			                      + (size_t)o * ctx->image->rule_outer_stride;
+
+			if (u32_at(read) != index) {
+				continue;
+			}
+			if (u32_at(read + 4u) != tally.outers) {
+				return SITU_WALK_MALFORMED;
+			}
+			if (tally.outers >= RULE_OUTER_MOST) {
+				return SITU_WALK_UNSUPPORTED;
+			}
+			int64_t             read_value = 0;
+			const situ_walk_err read_err   = situ_walk_eval(
+			                ctx->image, u32_at(read + 8u), ctx_load, ctx,
+			                (int64_t)ctx->len, &read_value);
+			if (read_err != SITU_WALK_OK) {
+				return read_err;
+			}
+			tally.outer[tally.outers] = read_value;
+			tally.outers += 1u;
+		}
 		const situ_walk_err err = run_elements_walk(ctx->image, ctx->message,
 		                                            ctx->len, ctx->shape,
 		                                            u32_at(row), ctx->depth,
@@ -7916,6 +7956,28 @@ static situ_walk_err run_elements_validate(const situ_walk_image *image,
  * frame, or for `unique` its key's bytes compared with each kept before
  * it -- exact for a number as for a run of bytes, both sides of one width
  * and one encoding. */
+/* An element's view, and the tally whose outer reads its body loads as
+ * `arg_field 1, slot` (26.1487). */
+typedef struct {
+	walk_ctx          ctx;
+	const rule_tally *tally;
+} rule_ctx;
+
+static situ_walk_err rule_load(void *raw, situ_walk_ask what, uint32_t index,
+                               int32_t base, int64_t *out)
+{
+	rule_ctx *held = (rule_ctx *)raw;
+
+	if (what == SITU_WALK_ASK_ARG_RESPONSE) {
+		if (index >= held->tally->outers) {
+			return SITU_WALK_MALFORMED;
+		}
+		*out = held->tally->outer[index];
+		return SITU_WALK_OK;
+	}
+	return ctx_load(&held->ctx, what, index, base, out);
+}
+
 static situ_walk_err rule_element(const situ_walk_image *elements,
                                   const situ_walk_image *image,
                                   const uint8_t *message, uint32_t len,
@@ -8006,11 +8068,12 @@ static situ_walk_err rule_element(const situ_walk_image *elements,
 		return SITU_WALK_OK;
 	}
 	{
-		walk_ctx ctx   = {elements, message + at, extent, element,
+		walk_ctx inner = {elements, message + at, extent, element,
 		                  depth + 1u};
+		rule_ctx ctx   = {inner, tally};
 		int64_t  value = 0;
 		const situ_walk_err err = situ_walk_eval(elements, tally->body,
-		                                         ctx_load, &ctx,
+		                                         rule_load, &ctx,
 		                                         (int64_t)extent, &value);
 		if (err != SITU_WALK_OK) {
 			return err;

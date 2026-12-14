@@ -1018,7 +1018,8 @@ def _remaining_start(view: View, index: int) -> int:
 
 
 def _evaluate(view: View, code_at: int,
-		from_byte: int | Callable[[], int] = 0) -> int:
+		from_byte: int | Callable[[], int] = 0,
+		outer: Sequence[int] = ()) -> int:
 	"""Run one program, with `remaining` measured from `from_byte`.
 
 	`remaining` is "to the end of the enclosing frame" *from here*, not the
@@ -1056,7 +1057,19 @@ def _evaluate(view: View, code_at: int,
 		here       = view.at,
 		rule_of    = (None if RULE_VALUE is None
 		              else lambda row: RULE_VALUE(view, row)),
+		# A rule body's reads of its enclosing struct, by slot (26.1487);
+		# an ordinary program has none and loads no argument.
+		load_arg   = ((lambda arg, slot: _outer(outer, arg, slot))
+		              if outer else None),
 	)
+
+
+def _outer(outer: Sequence[int], arg: int, slot: int) -> int:
+	"""`arg_field 1, slot` in a rule's body: the enclosing struct's read."""
+	if arg != 1 or slot >= len(outer):
+		raise vm.VmError(f"a rule body reads argument {arg}, slot {slot}, "
+		                 "which nothing handed it")
+	return outer[slot]
 
 
 #: How a rule over a run's elements is valued (26.1170). `report` walks the

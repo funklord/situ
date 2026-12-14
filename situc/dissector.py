@@ -2576,16 +2576,41 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return []
 	bodies = []
 	keys = []
+	outers: list[str] = []
 	for rule in rules:
 		if rule.kind == "unique":
 			key = None if rule.key is None else _unique_key(element, rule.key)
 			if key is not None:
 				keys.append((_lua(rule.helper), key))
 			continue
+		# What the body reads of this struct (26.1487), read once before
+		# the walk, where the dissection has passed it: a member after
+		# the run has no value yet, and the rule is left untallied.
+		before = [one.path for one in own_members(struct)]
+		outer: list[str] = []
+		for read in rule.outer:
+			if not isinstance(read, ast.Access):
+				break
+			held = next((one for one in struct.layout.placements
+			             if one.path == f"{struct.name}.{read.name}"), None)
+			value = (_over_fields(struct, read.name, "0")
+			         if held is not None and held.path in before
+			         and before.index(held.path)
+			         < before.index(placement.path) else None)
+			if value is None:
+				break
+			outer.append(value)
+		if len(outer) != len(rule.outer):
+			continue
+		tally = _lua(rule.helper)
 		shown = _over_fields(element, expr_to_source(rule.body, explicit=True),
-		                     "at")
+		                     "at", extra = {f"{traverse.OUTER}{k}":
+		                                    f"{tally}_outer{k}"
+		                                    for k in range(len(outer))})
 		if shown is None:
 			continue
+		outers.extend(f"\tlocal {tally}_outer{k} = {value}"
+		              for k, value in enumerate(outer))
 		shown = translate_operators(shown, conj=" and ", disj=" or ",
 		                            ne=" ~= ", neg="not ")
 		# `at` asks the element at its position alone (26.1484): `_n` is
@@ -2596,7 +2621,8 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if not bodies and not keys:
 		return []
 	run = _lua(_local(struct, placement))
-	lines = [f"\t-- {placement.path}: each element asked its rules (26.1170)"]
+	lines = [f"\t-- {placement.path}: each element asked its rules (26.1170)",
+	         *outers]
 	for tally, _ in bodies:
 		lines.append(f"\tlocal {tally}_hits, {tally}_n = 0, 0")
 	for tally, _ in keys:

@@ -215,6 +215,12 @@ typedef struct {
 	uint32_t       run_rule_count;
 	uint32_t       run_rule_stride;
 
+	/* What a rule's body reads of its enclosing struct: rule row, slot,
+	 * program (26.1487). */
+	const uint8_t *rule_outers;
+	uint32_t       rule_outer_count;
+	uint32_t       rule_outer_stride;
+
 	const uint8_t *tlv_known;
 	uint32_t       tlv_known_count;
 	uint32_t       tlv_known_stride;

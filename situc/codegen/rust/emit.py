@@ -6628,7 +6628,15 @@ class Emitter:
 					continue
 				body  = self._over_fields(rule.element,
 				                          unparse_expr(rule.body, explicit=True),
-				                          "element")
+				                          "element",
+				                          extra = traverse.outer_names(rule))
+				# What the body reads of this struct, each once before the
+				# walk (26.1487). Held as `i128`, which no field is, so the
+				# body's own cast is never one of a type to itself.
+				outer = [f"\t\tlet {traverse.OUTER}{at} = "
+				         f"{self._over_fields(struct, read.name, 'self', cast='i128')[1:-1]};"
+				         for at, read in enumerate(rule.outer)
+				         if isinstance(read, ast.Access)]
 				# `if` takes a `bool`: a body that is a number -- `count(s.gs)`
 				# is `1`, a flag mask is a value -- is held against zero.
 				truth = isinstance(rule.body, ast.Binary) and rule.body.op in (
@@ -6651,6 +6659,7 @@ class Emitter:
 					f"\t\tlet mut at = {start};",
 					"\t\tlet mut n = 0usize;",
 					"\t\tlet mut hits = 0usize;",
+					*outer,
 					"\t\twhile n < total && at < self.bytes.len() {",
 					f"\t\t\tlet size = {measured('at')};",
 					"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",

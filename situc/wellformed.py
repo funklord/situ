@@ -2732,6 +2732,18 @@ def quantifiers_in(expr: ast.Expr) -> list[ast.Quantified]:
 	return []
 
 
+def _outer_scalar(owner: ast.StructDecl, name: str,
+		structs: dict[str, ast.StructDecl]) -> bool:
+	"""Whether `name` is a plain scalar member of `owner` a rule's body may
+	read from outside its element (26.1487): one value, not a run, a struct
+	or an arm's."""
+	member = next((one for one in owner.members
+	               if isinstance(one, ast.Field) and one.name == name), None)
+	return member is not None and member.array is None \
+		and member.repeat is None and member.until is None \
+		and member.type_ref.name not in structs
+
+
 def check_quantifiers(schema: ast.Schema) -> None:
 	"""A rule over a run's elements reads the element and nothing else.
 
@@ -2742,12 +2754,20 @@ def check_quantifiers(schema: ast.Schema) -> None:
 	# An enum's or a token set's member, `rights_word.rw`, is a value.
 	named = {decl.name for decl in schema.enums()} \
 		| {decl.name for decl in schema.token_sets()}
+	structs = {decl.name: decl for decl in schema.structs()}
 	for when in schema.whens():
 		for rule in quantifiers_in(when.expr):
+			runs = paths_in(rule.run)
+			owner = structs.get(runs[0].partition(".")[0]) if runs else None
 			for path in paths_in(rule.body):
 				# A bare name is a constant, an enum's or a token set's
 				# member; a struct's member is always `s.m` in a `when`.
-				head, dot, _rest = path.partition(".")
+				head, dot, rest = path.partition(".")
+				# A scalar of the struct the run is in, `s.limit`: read
+				# once, before the walk, over the enclosing view (26.1487).
+				if dot and owner is not None and head == owner.name \
+						and _outer_scalar(owner, rest, structs):
+					continue
 				if dot and head != rule.var and head not in named:
 					raise error(
 						f"`{rule.kind}` reads `{path}`, which is not a "
@@ -2756,8 +2776,9 @@ def check_quantifiers(schema: ast.Schema) -> None:
 						notes = ["the rule is asked of each element over its "
 						         "own view: name its members, "
 						         f"`{rule.var}.field`, and constants",
-						         "a comparison with the enclosing struct is "
-						         "not built yet"])
+						         "or a scalar of the struct the run is in, "
+						         "`s.field`, which is read once before the "
+						         "walk (26.1487)"])
 			if not isinstance(rule.run, (ast.NameRef, ast.Access)) \
 					or len(paths_in(rule.run)) != 1:
 				raise error(f"`{rule.kind}` takes one run, `s.member`",

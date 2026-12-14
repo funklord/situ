@@ -1139,6 +1139,19 @@ when any(r in permit.rules: r.kind == none) && count(permit.rules) > 1
 `unique(r in run: r.name)` says no two elements share a key, over a run
 whose size bounds how many pairs that is.
 
+A body may also read a scalar of the struct the run is in, read once
+before the walk, and a comparison may name one element by its position:
+
+```situ
+when !all(r in log.recs: r.value <= log.limit)
+	refuse over_limit "a value over the log's own limit";
+when log.recs[0].kind != 1
+	refuse not_first "a log opens with a kind-1 record";
+```
+
+`log.recs[0]` asks element 0 alone, and a log with no records says nothing
+about it.
+
 `count(key)` of a run of bytes is its bytes with no terminator among them,
 where `size(key)` counts a terminator that is there: a key of exactly 64
 digits, ended by a space or by the value's end, is `count(key) == 64`, and

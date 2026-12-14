@@ -52,6 +52,8 @@ TLV_PARTS, TLV_EXTENDS            = 37, 38
 GRAMMARS                          = 39
 #: A `follow`'s run, its two programs and its bounds (26.1475).
 FOLLOWS                           = 40
+#: What a rule's body reads of its enclosing struct (26.1487).
+RULE_OUTERS                       = 41
 SKIPS                             = 22
 WHITESPACE                        = 23
 TLV_RULES                         = 24
@@ -78,7 +80,7 @@ KNOWN_SECTIONS = frozenset({
 	ENUM_VALUES, VERSIONS, RELATIONS, RELATION_MUSTS, PINNED_RUNS, DEPTHS,
 	SKIPS, WHITESPACE, TLV_RULES, MESSAGES, TAGS, KERNEL_TABLES, ARGUMENTS,
 	HOLDS, ORDERINGS, LETS, REGISTRY, REGISTRY_WORDS, CHOICES, TLV_KNOWN,
-	RUN_RULES, TLV_PARTS, TLV_EXTENDS, GRAMMARS, FOLLOWS,
+	RUN_RULES, TLV_PARTS, TLV_EXTENDS, GRAMMARS, FOLLOWS, RULE_OUTERS,
 })
 SECTION_ANCILLARY = 1
 
@@ -591,6 +593,9 @@ class Image:
 	#: program, `unique`'s key placement or NONE).
 	run_rules: list[tuple[int, int, int, int, int]] = field(
 		default_factory=list)
+	#: A rule row -> the programs over the enclosing struct its body reads
+	#: by `arg_field 1, slot`, in slot order (26.1487).
+	rule_outers: dict[int, list[int]] = field(default_factory=dict)
 	#: placement index -> (policy bits 0-3 of the row's flags, identity
 	#: program, {known tag: (bit 0 admitted and bit 1 once, typed form,
 	#: element bytes, element struct)}) for a region whose policies a walk
@@ -976,6 +981,15 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 		for i in range(records):
 			image.run_rules.append(_struct.unpack_from(
 				"<IIBxxxII", blob, at + i * stride))
+
+	if RULE_OUTERS in found:
+		at, records, stride = found[RULE_OUTERS]
+		for i in range(records):
+			row, slot, code = _struct.unpack_from("<III", blob, at + i * stride)
+			slots = image.rule_outers.setdefault(row, [])
+			if slot != len(slots):
+				raise ImageError(f"rule {row}'s outer reads out of order")
+			slots.append(code)
 
 	if TLV_KNOWN in found:
 		at, records, stride = found[TLV_KNOWN]

@@ -74,7 +74,9 @@ def test_all_four_hold_the_rules(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(("rule", "said"), [
-	("any(x in s.gs: x.kind == s.c)", "which is not a member of `x`"),
+	# A scalar of `s` is read once before the walk (26.1487); a run of it
+	# is not.
+	("any(x in s.gs: x.kind == s.gs)", "which is not a member of `x`"),
 	("any(x in s.c: x == 1)", "is not a run of structs"),
 	("any(x in s.gs: x.nope == 1)", "has no field `nope`"),
 	("any(x in s.gs: any(y in s.gs: y.kind == 1))",

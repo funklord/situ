@@ -26,6 +26,7 @@ put a second parser in the one component decision 0026 wants checked.
 
 from __future__ import annotations
 
+import re
 import struct as _struct
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -247,6 +248,13 @@ SECTION_GRAMMARS	= 39
 #: the two bounds. Critical: a walker without it cannot walk the chain.
 SECTION_FOLLOWS		= 40
 FOLLOW_BYTES		= 24
+#: What a rule's body reads of the struct its run is in (26.1487): one row
+#: per read, `u32 rule row, u32 slot, u32 program` -- the program over the
+#: enclosing struct, its value what `arg_field 1, slot` loads in the body.
+#: Ancillary: a walker without it meets `arg_field` outside a relation in
+#: the body and declines the rule, as for any instruction it lacks.
+SECTION_RULE_OUTERS	= 41
+RULE_OUTER_BYTES	= 12
 TLV_PART_BYTES		= 12
 TLV_EXTEND_BYTES	= 24
 CHOICE_BYTES		= 24
@@ -262,7 +270,7 @@ ANCILLARY_SECTIONS = frozenset({SECTION_NAMES, SECTION_VECTORS, SECTION_LETS,
                                 SECTION_REGISTRY, SECTION_REGISTRY_WORDS,
                                 SECTION_CHOICES, SECTION_TLV_KNOWN,
                                 SECTION_RUN_RULES, SECTION_TLV_PARTS,
-                                SECTION_TLV_EXTENDS})
+                                SECTION_TLV_EXTENDS, SECTION_RULE_OUTERS})
 #: A tag and what computes it (26.579), and the kernel tables a polynomial
 #: codec needs. Both are additive: a reader that does not know them reads
 #: every other section exactly as before.
@@ -652,6 +660,14 @@ class Program:
 			path = _path_of(expr)
 			if path is not None and path in known:
 				self.emit(Op.PUSH, known[path], "<q")
+				return
+			# A rule body's read of its enclosing struct (26.1487): the
+			# walker hands it in as the second argument, by slot.
+			outer = re.fullmatch(rf"{traverse.OUTER}(\d+)", path or "")
+			if outer is not None:
+				self.code.append(Op.ARG_FIELD)
+				self.code.append(1)
+				self.code += _struct.pack("<I", int(outer.group(1)))
 				return
 			found = resolve_path(path) if path else None
 			if found is None:
@@ -2365,6 +2381,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	#: Structs with a `refuse` this image could not encode.
 	refusal_lost: set[str] = set()
 	run_rules_blob = bytearray()
+	rule_outers_blob = bytearray()
 	for when in schema.whens():
 		owners = [path.partition(".")[0] for path in paths_in(when.expr)
 		          if path.partition(".")[0] in shape_of]
@@ -2398,7 +2415,24 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				rules_ok = False
 				break
 			program.emit(Op.END)
-			program.rules[lifted_name] = len(run_rules_blob) // RUN_RULE_BYTES
+			row = len(run_rules_blob) // RUN_RULE_BYTES
+			# Each outer read, a program over the enclosing struct (26.1487).
+			for slot, read in enumerate(run_rule.outer):
+				read_start = len(program.code)
+				try:
+					program.compile(read, resolve_path, consts,
+					                enum_members)
+				except PackError as why:
+					del program.code[read_start:]
+					coverage.unencodable[f"when {when.name}"] = str(why)
+					rules_ok = False
+					break
+				program.emit(Op.END)
+				rule_outers_blob += _struct.pack("<III", row, slot,
+				                                 read_start)
+			if not rules_ok:
+				break
+			program.rules[lifted_name] = row
 			run_rules_blob += _struct.pack(
 				"<IIBxxxII", placement_index[run_rule.run.path],
 				struct_index[run_rule.element.name],
@@ -4179,6 +4213,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			(SECTION_LETS, lets_blob, LET_BYTES),
 			(SECTION_GRAMMARS, grammars_blob, 1),
 			(SECTION_FOLLOWS, follows_blob, FOLLOW_BYTES),
+			(SECTION_RULE_OUTERS, rule_outers_blob, RULE_OUTER_BYTES),
 			*_registry_sections(schema, strings, shape_of, let_row,
 			                    placement_index)):
 		if blob:

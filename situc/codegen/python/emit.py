@@ -11238,7 +11238,14 @@ class Emitter:
 					continue
 				body  = self._over_fields(rule.element,
 				                          unparse_expr(rule.body, explicit=True),
-				                          "_element")
+				                          "_element",
+				                          extra = traverse.outer_names(rule))
+				# What the body reads of this struct, each once before the
+				# walk (26.1487).
+				outer = [f"\t\t{traverse.OUTER}{at} = "
+				         f"{self._over_fields(struct, read.name, 'self')}"
+				         for at, read in enumerate(rule.outer)
+				         if isinstance(read, ast.Access)]
 				answer = {"any": "1 if hits else 0",
 				          "all": "1 if hits == n else 0",
 				          "count": "hits", "at": "hits"}[rule.kind]
@@ -11254,6 +11261,7 @@ class Emitter:
 					f"\t\tat    = {start}",
 					"\t\tn     = 0",
 					"\t\thits  = 0",
+					*outer,
 					"\t\twhile n < total and at < self._len:",
 					f"\t\t\t_element = {inner}(self._msg, self._at + at,"
 					" self._len - at)",

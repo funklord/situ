@@ -15747,7 +15747,9 @@ class Emitter:
 				body    = self._over_fields(element,
 				                            unparse_expr(rule.body,
 				                                         explicit=True),
-				                            "element")
+				                            "element",
+				                            extra = traverse.outer_names(rule))
+				outer   = self._outer_reads(struct, rule)
 				if rule.kind == "unique":
 					lines.extend(self._unique_helper(struct, when, rule,
 					                                 linkage))
@@ -15767,6 +15769,7 @@ class Emitter:
 					f"\tuint32_t at = {self._base_expression(struct, rule.run)};",
 					"\tuint32_t n = 0u;",
 					"\tuint32_t hits = 0u;",
+					*outer,
 					"",
 					"\twhile (n < total && at < view.limit) {",
 					"\t\tsitu_view_t element;",
@@ -15798,6 +15801,22 @@ class Emitter:
 					"}",
 					"",
 				])
+		return lines
+
+	def _outer_reads(self, struct: ResolvedStruct,
+			rule: "traverse.RunRule") -> list[str]:
+		"""What a rule's body reads of the struct its run is in, each read
+		once over the enclosing view before the walk and held in a local of
+		the field's own type, which the body names (26.1487)."""
+		lines: list[str] = []
+		for at, read in enumerate(rule.outer):
+			assert isinstance(read, ast.Access)
+			held = next(one for one in struct.layout.placements
+			            if one.path == f"{struct.name}.{read.name}")
+			assert held.scalar is not None
+			lines.append(
+				f"\tconst {self._ctype(held.scalar)} {traverse.OUTER}{at} = "
+				f"{self._over_fields(struct, read.name, 'view')};")
 		return lines
 
 	def _unique_helper(self, struct: ResolvedStruct, when: ast.When,
