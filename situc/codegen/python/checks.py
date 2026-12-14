@@ -25,7 +25,8 @@ from typing import Literal
 
 from situc import __version__, ast
 from situc.capability import Axis
-from situc.codegen import (checked_extent, class_break, class_run, CHECK_KINDS,
+from situc.codegen import (checked_extent, class_break, class_run,
+                           grammar_break, grammar_run, CHECK_KINDS,
                            PROBE_BYTES, arguments,
                            enum_round_trip_member,
                            buffer_size,
@@ -543,12 +544,12 @@ def _has_a_minimum(struct: ResolvedStruct) -> bool:
 #: holds the two together.
 _COUNT_WORD = ("no", "One", "Two", "Three", "Four", "Five",
                "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
-               "Thirteen")
+               "Thirteen", "Fourteen")
 
 #: The kinds this backend emits: the first `DONE` of `C_KINDS`. One number,
 #: so adding a kind moves the sentence, the emitted list and the declined
 #: list together.
-DONE = 13
+DONE = 14
 
 
 def _tests_in(lines: list[str]) -> bool:
@@ -736,6 +737,10 @@ def _preamble(basename: str, structs: int, framed: bool,
 		"    baseline holds the class's lowest byte, `validate` accepts",
 		"    it, and the run's first byte made one the class does not",
 		"    admit is refused (26.1495).",
+		"  - a fixed `[matches]` run refuses one that is no word of its",
+		"    grammar: the baseline holds the grammar's smallest word of",
+		"    the run's length, and a first byte no such word begins with",
+		"    is refused (26.1497).",
 		"",
 		# **The zero case reads differently, and it is the one that now
 		# applies.** "The no `--target c` also emits" is what a count word
@@ -1120,8 +1125,12 @@ def _class_run(basename: str, resolved: ResolvedSchema,
 		struct: ResolvedStruct, placement: Placement,
 		extent: int) -> list[str]:
 	"""A fixed `[chars]` run, broken by a byte outside its class at its
-	start (26.1495) -- `--target c` writes the same check."""
-	wrong = class_break(placement)
+	start (26.1495), or a fixed `[matches]` run by a first byte no word
+	of its length begins with (26.1497) -- `--target c` writes the same."""
+	classed = class_break(placement)
+	wrong = classed if classed is not None else \
+		grammar_break(placement, resolved.layout.env.grammars)
+	kind = "class" if classed is not None else "matches"
 	if wrong is None or placement.offset_bits is None \
 			or placement.offset_bits % BITS_PER_BYTE \
 			or inside_an_unresolved_arm(struct, placement) \
@@ -1138,9 +1147,12 @@ def _class_run(basename: str, resolved: ResolvedSchema,
 		        " nothing.", ""]
 	name = py_name(placement.path)
 	return [
-		f"\tdef test_{name}_class_is_enforced(self) -> None:",
-		f'\t\t"""`{placement.path}` holds bytes of its `[chars]` class, and',
-		'\t\ta byte outside it is refused (26.1099, 26.1495)."""',
+		f"\tdef test_{name}_{kind}_is_enforced(self) -> None:",
+		*([f'\t\t"""`{placement.path}` holds bytes of its `[chars]` class, and',
+		   '\t\ta byte outside it is refused (26.1099, 26.1495)."""']
+		  if kind == "class" else
+		  [f'\t\t"""`{placement.path}` holds a word of its `[matches]` grammar,',
+		   '\t\tand a run that cannot be one is refused (26.1497)."""']),
 		f"\t\traw = bytearray({extent})",
 		"\t\tmsg = situ_runtime.Message(raw)",
 		f"\t\tview = {basename}.{py_name(struct.name)}.at(msg, 0"
@@ -1149,7 +1161,9 @@ def _class_run(basename: str, resolved: ResolvedSchema,
 		*prelude,
 		"\t\tview.validate()",
 		"",
-		f"\t\t# {placement.path}'s first byte, outside its class.",
+		f"\t\t# {placement.path}'s first byte, " + (
+			"outside its class." if kind == "class"
+			else "which begins no word of its grammar this long."),
 		f"\t\traw[{at}] = {wrong:#04x}",
 		"\t\twith self.assertRaises(situ_runtime.ConstraintError):",
 		"\t\t\tview.validate()",
@@ -1213,7 +1227,10 @@ def _one_must_eq(basename: str, resolved: ResolvedSchema,
 	# reserved run is the third and belongs to `_reserved_checks`.
 	run = bool(required_run(placement, every=True))
 	# A fixed run's class, broken as a pin is (26.1495).
-	if must is None and not run and class_break(placement) is not None:
+	if must is None and not run and (
+			class_break(placement) is not None
+			or grammar_break(placement, resolved.layout.env.grammars)
+			is not None):
 		return _class_run(basename, resolved, struct, placement, extent)
 	if must is None and not (run and placement.kind != "reserved"):
 		return []
@@ -1586,7 +1603,8 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# spellings of one are arrays and the skip takes every one of them.
 		# `edges.sig` is `u8 sig[4] [must_eq = "WOZ2"]`, and skipping it
 		# left the baseline claiming a validity it did not have.
-		run = required_run(placement) or class_run(placement)
+		run = required_run(placement) or class_run(placement) \
+			or grammar_run(placement, resolved.layout.env.grammars)
 		if run is not None:
 			if placement.offset_bits % BITS_PER_BYTE:
 				return None

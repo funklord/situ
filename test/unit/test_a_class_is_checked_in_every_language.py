@@ -1,4 +1,5 @@
-"""A fixed `[chars]` run's class is checked in every language (26.1495).
+"""A fixed run's class and grammar are checked in every language (26.1495,
+26.1497).
 
 `[chars]` (26.1099) is held by every reader's `validate`, and no
 generated check asked that it was: `gen-checks` broke a pinned run by a
@@ -25,23 +26,30 @@ CXX   = shutil.which("g++") or shutil.which("clang++")
 RUSTC = shutil.which("rustc")
 
 SCHEMA = """endian big;
+grammar digits = "[0-9]+";
 struct tagged {
 	u8 tag[2] [chars = "A-Z"];
+	u8 code[3] [matches = digits];
 	u8 z;
 }
 """
 
-#: Each language's poke, and the in-class byte that defeats it.
+#: Each language's pokes -- the class's at 0, the grammar's at 2 -- and
+#: the bytes that defeat them: one the class admits, a digit.
 POKES = {
-	"c":      ("\tbuf[0u] = 0x00u;", "\tbuf[0u] = 0x41u;"),
-	"cpp":    ("\traw[0u] = 0x00u;", "\traw[0u] = 0x41u;"),
-	"rust":   ("\t\traw[0] = 0x00;", "\t\traw[0] = 0x41;"),
-	"python": ("\t\traw[0] = 0x00", "\t\traw[0] = 0x41"),
+	"c":      [("\tbuf[0u] = 0x00u;", "\tbuf[0u] = 0x41u;"),
+	           ("\tbuf[2u] = 0x00u;", "\tbuf[2u] = 0x31u;")],
+	"cpp":    [("\traw[0u] = 0x00u;", "\traw[0u] = 0x41u;"),
+	           ("\traw[2u] = 0x00u;", "\traw[2u] = 0x31u;")],
+	"rust":   [("\t\traw[0] = 0x00;", "\t\traw[0] = 0x41;"),
+	           ("\t\traw[2] = 0x00;", "\t\traw[2] = 0x31;")],
+	"python": [("\t\traw[0] = 0x00", "\t\traw[0] = 0x41"),
+	           ("\t\traw[2] = 0x00", "\t\traw[2] = 0x31")],
 }
 SUFFIX = {"c": "c", "cpp": "cpp", "rust": "rs", "python": "py"}
 
 
-def _generate(target: str, out: Path, broken: bool) -> None:
+def _generate(target: str, out: Path, broken: int) -> None:
 	(out / "cl.situ").write_text(SCHEMA, encoding="ascii")
 	for command in (["build", "--layer", "frame"], ["gen-checks"]):
 		done = subprocess.run(
@@ -52,15 +60,17 @@ def _generate(target: str, out: Path, broken: bool) -> None:
 	checks = out / f"cl_checks.{SUFFIX[target]}"
 	text = checks.read_text(encoding="ascii")
 	assert "class_is_enforced" in text, "no class check was generated"
+	assert "matches_is_enforced" in text, "no grammar check was generated"
 	if broken:
-		old, new = POKES[target]
-		assert text.count(old) == 1, (target, old)
-		checks.write_text(text.replace(old, new), encoding="ascii")
+		for old, new in POKES[target][broken - 1:broken]:
+			assert text.count(old) == 1, (target, old)
+			text = text.replace(old, new)
+		checks.write_text(text, encoding="ascii")
 
 
 @pytest.mark.skipif(CC is None, reason="no C compiler")
-@pytest.mark.parametrize("broken", [False, True])
-def test_c(broken: bool, tmp_path: Path) -> None:
+@pytest.mark.parametrize("broken", [0, 1, 2])
+def test_c(broken: int, tmp_path: Path) -> None:
 	_generate("c", tmp_path, broken)
 	runtime = ROOT / "runtime" / "c"
 	built = subprocess.run(
@@ -71,12 +81,12 @@ def test_c(broken: bool, tmp_path: Path) -> None:
 	assert built.returncode == 0, built.stderr[-3000:]
 	ran = subprocess.run([str(tmp_path / "run")], capture_output=True,
 	                     text=True, timeout=60)
-	assert (ran.returncode != 0) == broken, ran.stdout[-2000:]
+	assert (ran.returncode != 0) == bool(broken), ran.stdout[-2000:]
 
 
 @pytest.mark.skipif(CC is None or CXX is None, reason="no C and C++ compiler")
-@pytest.mark.parametrize("broken", [False, True])
-def test_cpp(broken: bool, tmp_path: Path) -> None:
+@pytest.mark.parametrize("broken", [0, 1, 2])
+def test_cpp(broken: int, tmp_path: Path) -> None:
 	_generate("cpp", tmp_path, broken)
 	runtime = ROOT / "runtime"
 	for command in (
@@ -90,12 +100,12 @@ def test_cpp(broken: bool, tmp_path: Path) -> None:
 		assert done.returncode == 0, done.stderr[-3000:]
 	ran = subprocess.run([str(tmp_path / "run")], capture_output=True,
 	                     text=True, timeout=60)
-	assert (ran.returncode != 0) == broken, ran.stdout[-2000:]
+	assert (ran.returncode != 0) == bool(broken), ran.stdout[-2000:]
 
 
 @pytest.mark.skipif(RUSTC is None, reason="no rustc")
-@pytest.mark.parametrize("broken", [False, True])
-def test_rust(broken: bool, tmp_path: Path) -> None:
+@pytest.mark.parametrize("broken", [0, 1, 2])
+def test_rust(broken: int, tmp_path: Path) -> None:
 	_generate("rust", tmp_path, broken)
 	(tmp_path / "situ_rt.rs").write_text(
 		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
@@ -107,20 +117,21 @@ def test_rust(broken: bool, tmp_path: Path) -> None:
 	assert built.returncode == 0, built.stderr[-3000:]
 	ran = subprocess.run([str(tmp_path / "run")], capture_output=True,
 	                     text=True, timeout=60)
-	verdict = "FAILED" if broken else "ok"
-	assert f"tagged_tag_class_is_enforced ... {verdict}" in ran.stdout, \
-		ran.stdout
+	for at, name in ((1, "tagged_tag_class_is_enforced"),
+	                 (2, "tagged_code_matches_is_enforced")):
+		verdict = "FAILED" if broken == at else "ok"
+		assert f"{name} ... {verdict}" in ran.stdout, ran.stdout
 
 
-@pytest.mark.parametrize("broken", [False, True])
-def test_python(broken: bool, tmp_path: Path) -> None:
+@pytest.mark.parametrize("broken", [0, 1, 2])
+def test_python(broken: int, tmp_path: Path) -> None:
 	_generate("python", tmp_path, broken)
 	shutil.copy(ROOT / "runtime" / "python" / "situ_runtime.py", tmp_path)
 	ran = subprocess.run([sys.executable, "cl_checks.py", "-v"], cwd=tmp_path,
 	                     capture_output=True, text=True, timeout=120)
-	name = "test_tagged_tag_class_is_enforced"
-	assert name in ran.stderr, ran.stderr
-	if broken:
-		assert ran.returncode != 0 and f"FAIL: {name}" in ran.stderr, ran.stderr
-	else:
-		assert ran.returncode == 0, ran.stderr
+	for at, name in ((1, "test_tagged_tag_class_is_enforced"),
+	                 (2, "test_tagged_code_matches_is_enforced")):
+		assert name in ran.stderr, ran.stderr
+		if broken == at:
+			assert f"FAIL: {name}" in ran.stderr, ran.stderr
+	assert (ran.returncode != 0) == bool(broken), ran.stderr

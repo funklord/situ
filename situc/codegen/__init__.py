@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import operator
 import re
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from typing import TYPE_CHECKING
 
 from situc import ast, grammar, traverse
@@ -521,6 +521,8 @@ CHECK_KINDS = (
 	# Since 26.1495, in all four. Last, as each is: the backends name a
 	# kind by its place here.
 	"a fixed `[chars]` run refuses a byte outside its class",
+	# Since 26.1497, in all four.
+	"a fixed `[matches]` run refuses one that is no word of its grammar",
 )
 
 
@@ -697,6 +699,37 @@ def class_run(placement: Placement) -> bytes | None:
 			or placement.element_bits != 8:
 		return None
 	return bytes([min(held)]) * placement.array_count
+
+
+def grammar_run(placement: Placement,
+		grammars: "Mapping[str, object]") -> bytes | None:
+	"""Bytes a fixed-count `[matches]` run validates with, for a baseline:
+	the grammar's smallest word of the run's length (26.1497). None where
+	the run is not counted by the schema, carries a class as well -- whose
+	own baseline then stands, or none does -- or the grammar has no word
+	that long."""
+	from situc import chars, grammar
+
+	matched = grammar.of(placement.attrs, grammars)  # type: ignore[arg-type]
+	if matched is None or not placement.array_count \
+			or placement.element_bits != 8 \
+			or chars.of(placement.attrs) is not None:
+		return None
+	return grammar.word_of_length(matched[1], placement.array_count)
+
+
+def grammar_break(placement: Placement,
+		grammars: "Mapping[str, object]") -> int | None:
+	"""A first byte after which no word of the grammar has the run's
+	length, for a check to see a fixed `[matches]` run refused (26.1497);
+	None where the run has no baseline or every first byte leaves one."""
+	from situc import grammar
+
+	if grammar_run(placement, grammars) is None:
+		return None
+	matched = grammar.of(placement.attrs, grammars)  # type: ignore[arg-type]
+	assert matched is not None and placement.array_count
+	return grammar.breaking_byte(matched[1], placement.array_count)
 
 
 def class_break(placement: Placement) -> int | None:
@@ -892,6 +925,11 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 			continue
 		chosen = traverse.enclosing_arm(struct, entry.placement)
 		if chosen is not None and chosen[1].member not in carried:
+			continue
+		# A fixed run with a word of its length has a baseline of it
+		# (26.1497).
+		if grammar_run(entry.placement, resolved.layout.env.grammars) \
+				is not None:
 			continue
 		zeros = bytes(entry.placement.array_count or 0)
 		dfa = matched[1]

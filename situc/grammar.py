@@ -468,6 +468,50 @@ def flat(dfa: Dfa) -> Flat:
 	            bytes(bits), -1 if dfa.dead is None else dfa.dead)
 
 
+def _can_finish(dfa: Flat, length: int) -> list[set[int]]:
+	"""`[k]`: the states from which some word of exactly `k` more bytes
+	ends accepting, for every `k` up to `length`."""
+	accepting = {state for state in range(dfa.states)
+	             if (dfa.accepting[state >> 3] >> (state & 7)) & 1}
+	finish = [accepting]
+	for _ in range(length):
+		after = finish[-1]
+		finish.append({state for state in range(dfa.states)
+		               if any(dfa.table[state * dfa.class_count + one]
+		                      in after for one in range(dfa.class_count))})
+	return finish
+
+
+def word_of_length(dfa: Flat, length: int) -> bytes | None:
+	"""The smallest word of the grammar exactly `length` bytes long, or
+	None where it has none: a generated check's baseline for a fixed run
+	held to a grammar (26.1497)."""
+	finish = _can_finish(dfa, length)
+	if 0 not in finish[length]:
+		return None
+	word = bytearray()
+	state = 0
+	for left in range(length, 0, -1):
+		byte = next(one for one in range(256)
+		            if dfa.table[state * dfa.class_count + dfa.classes[one]]
+		            in finish[left - 1])
+		word.append(byte)
+		state = dfa.table[state * dfa.class_count + dfa.classes[byte]]
+	return bytes(word)
+
+
+def breaking_byte(dfa: Flat, length: int) -> int | None:
+	"""The smallest first byte after which no word of the grammar is
+	exactly `length` bytes long, or None where every first byte leaves one:
+	what a generated check writes to see a fixed run refused (26.1497)."""
+	if length < 1:
+		return None
+	finish = _can_finish(dfa, length)
+	return next((one for one in range(256)
+	             if dfa.table[dfa.classes[one]] not in finish[length - 1]),
+	            None)
+
+
 def of(attrs: "tuple[object, ...]", grammars: "dict[str, Dfa]"
 		) -> tuple[str, Flat] | None:
 	"""The grammar `[matches = name]` names among `attrs`, or None."""

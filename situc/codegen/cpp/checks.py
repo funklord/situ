@@ -20,7 +20,8 @@ account; what is written here is only what C++ does differently.
 from __future__ import annotations
 
 from situc import __version__, ast, traverse
-from situc.codegen import (checked_extent, class_break, class_run, CHECK_KINDS,
+from situc.codegen import (checked_extent, class_break, class_run,
+                           grammar_break, grammar_run, CHECK_KINDS,
                            INSTANCE_CEILING,
                            enum_round_trip_member,
                            PROBE_BYTES, arguments, register_action,
@@ -687,7 +688,8 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 			              for i, byte in enumerate(digits))
 			continue
 
-		run = required_run(placement) or class_run(placement)
+		run = required_run(placement) or class_run(placement) \
+			or grammar_run(placement, resolved.layout.env.grammars)
 		if run is not None:
 			if placement.offset_bits % BITS_PER_BYTE:
 				return None
@@ -983,8 +985,12 @@ def _pinned_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 def _class_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement, extent: int) -> list[str]:
 	"""A fixed `[chars]` run, broken by a byte outside its class at its
-	start (26.1495) -- `--target c` writes the same check."""
-	wrong = class_break(placement)
+	start (26.1495), or a fixed `[matches]` run by a first byte no word
+	of its length begins with (26.1497) -- `--target c` writes the same."""
+	classed = class_break(placement)
+	wrong = classed if classed is not None else \
+		grammar_break(placement, resolved.layout.env.grammars)
+	kind = "class" if classed is not None else "matches"
 	if wrong is None or placement.offset_bits is None \
 			or placement.offset_bits % BITS_PER_BYTE \
 			or inside_an_unresolved_arm(struct, placement) \
@@ -994,10 +1000,15 @@ def _class_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if at >= extent:
 		return []
 	return _constraint(
-		resolved, struct, placement, extent, "class_is_enforced",
+		resolved, struct, placement, extent, f"{kind}_is_enforced",
 		[f"/* {placement.path} holds bytes of its `[chars]` class, and a",
-		 " * byte outside it is refused (26.1099, 26.1495). */"],
-		0, f"{placement.path}: the byte below is outside its class.",
+		 " * byte outside it is refused (26.1099, 26.1495). */"]
+		if kind == "class" else
+		[f"/* {placement.path} holds a word of its `[matches]` grammar, and",
+		 " * a run that cannot be one is refused (26.1473, 26.1497). */"],
+		0, f"{placement.path}: the byte below "
+		+ ("is outside its class." if kind == "class"
+		   else "begins no word of its grammar this long."),
 		broken=[f"\traw[{at}u] = {wrong:#04x}u;"]) or []
 
 
@@ -1014,7 +1025,10 @@ def _must_eq(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# reserved run is the third and belongs to `_reserved`.
 	run = bool(required_run(placement, every=True))
 	# A fixed run's class, broken as a pin is (26.1495).
-	if must is None and not run and class_break(placement) is not None:
+	if must is None and not run and (
+			class_break(placement) is not None
+			or grammar_break(placement, resolved.layout.env.grammars)
+			is not None):
 		return _class_run(resolved, struct, placement, extent)
 	if must is None and not (run and placement.kind != "reserved"):
 		return []

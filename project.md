@@ -10307,6 +10307,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1497 Generated checks hold a fixed run to its grammar
+
+26.1495's other half. A fixed `[matches]` run had no baseline -- zeros are
+no word of most grammars, so `no_baseline_stands` declined the whole
+struct -- and so no check. `grammar.word_of_length` finds the grammar's
+smallest word of the run's exact length, and `grammar.breaking_byte` the
+smallest first byte after which no word of that length exists, each by
+walking back from the accepting states one byte at a time over the DFA
+every reader runs. The baseline writes the word, `validate` must accept
+it, the run's first byte becomes the breaking byte, and `validate` must
+refuse: `matches_is_enforced`, a fourteenth kind, in all four languages. A
+run carrying `[chars]` as well keeps the class's baseline and check; a
+grammar with no word of the run's length leaves the struct with none.
+
+`test_a_class_is_checked_in_every_language.py` holds both, each suite
+passing as generated and failing with either poke defeated.
+
 ### 26.1496 A loop in a limited chain is found however late it starts
 
 Found by gate g8: `test_backends_agree_under_random_bytes[edges]`, over
@@ -10336,8 +10353,7 @@ run's first byte becomes the lowest byte outside the class
 `CHECK_KINDS`, appended because Python's suite names kinds by place and
 counts them in words. A run of no fixed count, or a struct whose baseline
 cannot be built -- `edges.classed`, whose delimited run defeats one --
-gets none. `[matches]` is not checked yet: a baseline needs a word of the
-grammar of the run's exact length, which nothing builds.
+gets none. `[matches]` followed in 26.1497.
 
 Held by `test_a_class_is_checked_in_every_language.py`: each language's
 suite passes as generated and fails with its poke turned into a byte the

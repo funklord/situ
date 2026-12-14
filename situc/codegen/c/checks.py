@@ -26,7 +26,8 @@ from __future__ import annotations
 
 import struct as _struct
 
-from situc.codegen import (checked_extent, class_break, class_run, INSTANCE_CEILING,
+from situc.codegen import (checked_extent, class_break, class_run,
+	grammar_break, grammar_run, INSTANCE_CEILING,
 	PROBE_BYTES, argued_sides,
 	enum_round_trip_member,
 	arguments, buffer_size, digit_pattern, passes_unknown, placed_bytes,
@@ -2223,7 +2224,8 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# builds failed `validate` before any check had broken anything --
 		# and every check built on it asserted `SITU_OK` about a buffer that
 		# was already refused.
-		run = required_run(placement) or class_run(placement)
+		run = required_run(placement) or class_run(placement) \
+			or grammar_run(placement, resolved.layout.env.grammars)
 		if run is not None:
 			if placement.offset_bits % BITS_PER_BYTE:
 				return None
@@ -2297,6 +2299,12 @@ def _validate_checks(suite: Suite, schema: ast.Schema,
 		# admit (26.1495).
 		classed = class_break(placement) if must_eq is None \
 			and not pinned else None
+		# And a fixed run's grammar, broken by a first byte no word of its
+		# length begins with (26.1497).
+		worded = grammar_break(placement, resolved.layout.env.grammars) \
+			if must_eq is None and not pinned and classed is None else None
+		kind = "class" if classed is not None else "matches"
+		classed = classed if classed is not None else worded
 		if must_eq is None and classed is None \
 				and not (pinned and placement.kind != "reserved"):
 			continue
@@ -2345,13 +2353,19 @@ def _validate_checks(suite: Suite, schema: ast.Schema,
 			class_body = [
 				*_acquire(struct, prefix, extent), "", *prelude,
 				f"\tsitu_check_eq({validate}(view), SITU_OK);", "",
-				f"\t/* {placement.path}'s first byte, outside its class. */",
+				f"\t/* {placement.path}'s first byte, "
+				+ ("outside its class. */" if kind == "class"
+				   else "which begins no word of its grammar this long. */"),
 				f"\tbuf[{at}u] = {classed:#04x}u;",
 				f"\tsitu_check_eq({validate}(view), SITU_ERR_CONSTRAINT);"]
 			suite.add(
-				f"check_{c_name(placement.path)}_class_is_enforced", class_body,
+				f"check_{c_name(placement.path)}_{kind}_is_enforced", class_body,
 				[f"/* {placement.path} holds bytes of its `[chars]` class, and",
-				 " * a byte outside it is refused (26.1099, 26.1495). */"])
+				 " * a byte outside it is refused (26.1099, 26.1495). */"]
+				if kind == "class" else
+				[f"/* {placement.path} holds a word of its `[matches]` grammar,",
+				 " * and a run that cannot be one is refused (26.1473,",
+				 " * 26.1497). */"])
 			continue
 
 		# A run pinned to BYTES is broken by the byte the pin does not admit,
