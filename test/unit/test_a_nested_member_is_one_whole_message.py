@@ -10,6 +10,7 @@ has also to be this arm's.
 from __future__ import annotations
 
 import sys
+import zlib
 from pathlib import Path
 
 import pytest
@@ -325,8 +326,18 @@ def test_a_tag_is_computed_once_the_message_is_whole(tmp_path: Path) -> None:
 		# cannot be what refuses it.
 		_with(units["chunk.data"], b"IHDR",
 		      bytes.fromhex("00000001000000010802000000")),
+		# Through its own arm, one struct whose 13 bytes `length` states;
+		# it was written 1, the count of one element (26.1479).
+		_with(units["chunk.ihdr"],
+		      bytes.fromhex("00000001000000010802000000")),
+		# A body of another length than IHDR's is refused, not stretched.
+		_with(units["chunk.ihdr"], bytes.fromhex("000000010000000108")),
 	])
-	assert _extra(said, 2) == ["00000000" "49454e44" "ae426082", "refused"]
+	body = bytes.fromhex("00000001000000010802000000")
+	crc  = zlib.crc32(b"IHDR" + body)
+	assert _extra(said, 4) == ["00000000" "49454e44" "ae426082", "refused",
+	                           f"0000000d49484452{body.hex()}{crc:08x}",
+	                           "refused"]
 
 
 # -- a varint (26.869) ------------------------------------------------------

@@ -10423,12 +10423,17 @@ arm is PNG's own bytes in all four, and "IHDR" through it is refused over
 a valid IHDR body, so the builders' closing validation cannot be what
 refuses it; without C's or Python's check, that case fails.
 
-**Open:** a sized variant's struct arm -- `variant body[length]` holding
-`ihdr_body` -- is read by C's header-driven planner as a run of structs,
-so its `length` part writes the element count (1) instead of 13 bytes and
-the builder's closing validation refuses the result; the plain builders
-decline the arm for the same reason. Nothing wrong is emitted, and IHDR
-cannot be built yet.
+A sized variant's struct arm -- `variant body[length]` holding
+`ihdr_body` -- was read by C's planner as a run of structs, so `length`
+was written the element count (1) instead of 13 bytes, the closing
+validation refused the result, and the plain builders, which share the
+plan, declined the arm. An arm is no run: it carries no count and no size
+of its own. The planner now writes such a field the arm's bytes, so IHDR
+and tIME build in all four, against zlib's CRC; a body of another length
+is refused. **Open:** an arm whose own extent is `remaining` -- PNG's
+PLTE, tEXt, tRNS and the rest -- is still declined: the variant's size
+frames it, so the caller's bytes are the whole arm, but the planner asks
+the arm for a `_required` it does not have.
 
 ### 26.1478 A dissector checks a checksum whose region holds a variant
 

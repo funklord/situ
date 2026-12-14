@@ -2482,9 +2482,21 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			# FIXED struct's run has one -- TIFF's `ifd_entry` is 96 bits
 			# -- and its count field was written as the byte length
 			# (26.1017).
+			# AN ARM a sized variant selects is one struct, and the field
+			# states its bytes, not a count of it: PNG's `length` over
+			# `ihdr_body` was written 1 for 13 bytes (26.1479). An arm is
+			# no run -- no count, no size of its own -- where a run of
+			# structs always carries one.
+			arm_struct = run.path.startswith(f"{struct.name}.") \
+				and run.array_count is None and run.sized_by is None \
+				and run.size_expr is None and run.repeat_while is None \
+				and any(one.kind == "variant"
+				        and run.path.startswith(f"{one.path}.")
+				        for one in members)
 			if run.type_name and (not run.element_bits
 			                      or run.type_name in (structs or {})) \
-					and not traverse.is_varint_run(run):
+					and not traverse.is_varint_run(run) \
+					and not arm_struct:
 				# ble's `num` and edges' `count` are documented element
 				# counts -- "a LITERAL count of elements that have no
 				# single size" -- so a struct run's size field is not the

@@ -1823,6 +1823,14 @@ int main(void)
 	n = 0;
 	err = situ_chunk_build_data(out, sizeof out, ihdr, header, 13, &n);
 	printf("%d %u\\n", (int)err, (unsigned)n);
+
+	/* The IHDR arm, one struct the variant's size states in bytes:
+	 * `length` is 13, not the one element it was written (26.1479). */
+	n = 0;
+	err = situ_chunk_build_ihdr(out, sizeof out, header, 13, &n);
+	printf("%d ", (int)err);
+	for (i = 0; i < n; i++) printf("%02X", out[i]);
+	printf("\\n");
 	return 0;
 }
 """, encoding="ascii")
@@ -1856,6 +1864,12 @@ int main(void)
 
 	# Through the default arm "IHDR" would read as the IHDR arm: refused.
 	assert lines[2] == "2 0", lines[2]
+
+	# Through its own arm it is built, its length 13 and its CRC zlib's.
+	body = bytes([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])
+	crc = zlib.crc32(b"IHDR" + body)
+	assert lines[3] == f"0 0000000D49484452{body.hex().upper()}{crc:08X}", (
+		f"{lines[3]} against zlib's {crc:08X}")
 
 
 @pytest.mark.skipif(HOST_CC is None, reason="no host C compiler")
