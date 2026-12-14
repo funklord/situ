@@ -18235,7 +18235,8 @@ class Emitter:
 		were the message's. `validate` calls such a message malformed with
 		these same checks; the span refuses it for the same reason.
 		"""
-		from situc.traverse import covered_members, covered_regions
+		from situc.traverse import (covered_members, covered_regions,
+		                             covered_variants)
 		lines: list[str] = []
 		for member in covered_members(struct, placement):
 			# Every covered member asked to fit: a declared length is what the
@@ -18263,6 +18264,10 @@ class Emitter:
 			lines.extend(self._fits_check(struct, member))
 		# And a coded or sealed region's extent, which is the codec's and
 		# declared by no member above (26.1071).
+		# And a variant whose size the message declares, which no member
+		# above declares (26.1489).
+		for variant in covered_variants(struct, placement):
+			lines.extend(self._fits_check(struct, variant))
 		for region in covered_regions(struct, placement):
 			lines.extend(self._region_fits(struct, region))
 		return lines

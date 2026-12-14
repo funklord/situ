@@ -10307,6 +10307,25 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1489 A covered variant's declared size is held to the frame
+
+Found by `test_the_walker_agrees_with_the_compiled_backends` over PNG:
+the walker said `crc.sum refused` where all four backends summed. Each
+backend's `_covered` asks every length a covered member declares to fit
+the frame before it answers (26.1058), and `traverse.covered_members`
+takes fields and leaves arms out -- so once PNG's body became `variant
+body[length]` (26.1468), the variant's declared size was asked by nobody.
+A chunk claiming 1.4 GB in a 776-byte buffer had its CRC summed over the
+bytes there, in all four alike; `u8 data[length]` before it was refused
+by every backend. The walker was right.
+
+`traverse.covered_variants` names the covered variants with a declared
+size, and each backend's `_covered_fits` holds them to the frame with the
+check `validate` already makes. Held by
+`test_a_covered_variant_declares_its_size.py`: a whole chunk and one
+running past the buffer, through an arm and through the default; without
+the change the four-backend half fails and the walker's passes.
+
 ### 26.1487 A rule's body reads the struct its run is in
 
 `all(r in log.recs: r.v <= log.limit)` was refused: "a comparison with the
