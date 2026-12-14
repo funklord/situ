@@ -11870,7 +11870,7 @@ class Emitter:
 		         "\t\t\tmatches_run = None",
 		         "\t\tif matches_run is not None:"] if arm else
 		        [f"\t\tmatches_run = bytes(self.{name})"])
-		return [
+		lines = [
 			f"\t\t# {placement.path} [matches = {gname}]",
 			f"\t\tmatches_classes = {dfa.classes!r}",
 			f"\t\tmatches_table = {dfa.table!r}",
@@ -11878,6 +11878,11 @@ class Emitter:
 			*read,
 			*walk,
 		]
+		# Locals of the member's own: a second grammar in the same check
+		# gave `matches_table` a tuple of another length, which mypy
+		# refuses (http's `name` and `value`).
+		return [re.sub(r"\bmatches_(run|state|table|classes|accepting)\b",
+		               rf"matches_{name}_\1", line) for line in lines]
 
 	def _chars_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
