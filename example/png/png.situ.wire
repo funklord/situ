@@ -47,6 +47,7 @@ struct chunk size=12..2147483659
   body case "zTXt": ztxt text_body
   body case default: data u8
   crc covers: body body.data body.hist body.hist.frequency body.ihdr body.ihdr.bit_depth body.ihdr.colour body.ihdr.compression body.ihdr.filter body.ihdr.height body.ihdr.interlace body.ihdr.width body.plte body.plte.entries body.plte.entries[] body.plte.entries[].blue body.plte.entries[].green body.plte.entries[].red body.sbit body.sbit.bits body.scal body.scal.height body.scal.unit body.scal.width body.text body.text.keyword body.text.text body.time body.time.day body.time.hour body.time.minute body.time.month body.time.second body.time.year body.trns body.trns.values body.ztxt body.ztxt.keyword body.ztxt.text kind summed
+  chunk refuses: empty_palette when chunk.kind == chunk_type.plte && chunk.length == 0
   chunk refuses: long_end when chunk.kind == chunk_type.iend && chunk.length != 0
 
 struct hist_body size=0..512

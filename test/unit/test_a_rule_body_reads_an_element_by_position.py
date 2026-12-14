@@ -147,6 +147,8 @@ PNGS = [
 	("4-bit, 17 entries", _png(4, 3, 17), "2"),
 	("8-bit, 256 entries", _png(8, 3, 256), "0"),
 	("8-bit truecolour, a suggested palette", _png(8, 2, 200), "0"),
+	# CVE-2013-6954's shape, which a chunk's own rule refuses.
+	("an empty palette", _png(8, 3, 0), "2"),
 ]
 
 
