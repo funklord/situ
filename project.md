@@ -10307,6 +10307,21 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1491 The builders write an arm its variant's size frames
+
+26.1479 left PNG's PLTE, tEXt, zTXt, tRNS, sBIT, hIST and sCAL unbuildable:
+each is a struct `remaining` ends, so situ emits no `_required` for it, and
+a builder handed its bytes "cannot tell one from a longer blob". Inside
+`variant body[length]` that question does not arise: the variant's size is
+written from the bytes handed over, so they are the arm by construction,
+as MQTT's PUBLISH already relies on (26.1040). `_arm_body` takes such an
+arm as a deferred nested part -- its bytes copied, its content the closing
+validation's -- where it has no `_required` of its own; one that has one,
+IHDR, keeps asking it. All four builders now write every PNG chunk type:
+two palette entries and a keyword with its text come out byte for byte
+with zlib's CRC, and five bytes of palette, no whole number of entries,
+are refused. Without the change the test's plain builders decline PLTE.
+
 ### 26.1488 A rule's body reads one element's member by position
 
 Plan A's PLTE rule, CVE-2015-8126's shape: a palette has at most
@@ -10549,10 +10564,9 @@ validation refused the result, and the plain builders, which share the
 plan, declined the arm. An arm is no run: it carries no count and no size
 of its own. The planner now writes such a field the arm's bytes, so IHDR
 and tIME build in all four, against zlib's CRC; a body of another length
-is refused. **Open:** an arm whose own extent is `remaining` -- PNG's
-PLTE, tEXt, tRNS and the rest -- is still declined: the variant's size
-frames it, so the caller's bytes are the whole arm, but the planner asks
-the arm for a `_required` it does not have.
+is refused. An arm whose own extent is `remaining` -- PNG's PLTE, tEXt, tRNS and the
+rest -- was still declined, the planner asking it for a `_required` it
+does not have; 26.1491 builds it.
 
 ### 26.1478 A dissector checks a checksum whose region holds a variant
 

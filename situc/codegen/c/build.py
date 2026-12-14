@@ -222,6 +222,9 @@ class Part:
 		self.argued: tuple[Placement, int, int] | None = None
 		self.stated: int | None = None	# a packed tag the arm decides
 		self.peeked: Placement | None = None
+		#: An arm its variant's stated size frames, which has no
+		#: `_required` of its own: its bytes are the arm (26.1491).
+		self.framed = False
 		# A NESTED arm that ends the message: its extent is the caller's
 		# bytes, so they are checked by validating the struct over all of
 		# them rather than by its `_required`, which it has none of (26.973).
@@ -1218,6 +1221,18 @@ def _arm_body(struct: ResolvedStruct, case: Arm, claimed: tuple[int, ...],
 	handed = not tail and argued is None and nested is not None \
 		and bool(inner.arguments) \
 		and not ends_before_a_byte_it_does_not_own(nested)
+	# Framed by a variant that states its size, and no `_required` of its
+	# own: PNG's PLTE, a `plte_body` that `remaining` ends. The variant's
+	# size is computed from the bytes handed over, so they are the whole
+	# arm, and its content is the closing validation's (26.1491).
+	enclosing = traverse.enclosing_arm(struct, inner)
+	framed = not tail and argued is None and not handed \
+		and nested is not None and enclosing is not None \
+		and enclosing[0].size_expr is not None \
+		and not frames_itself(shape.header,
+		                      struct_ident(shape.prefix, inner.type_name or "")) \
+		and not ends_before_a_byte_it_does_not_own(nested)
+	handed = handed or framed
 	why = None if tail or argued or handed else _arm_refusal(
 		inner, shape.header, shape.prefix, shape.structs)
 	if why:
@@ -1230,6 +1245,7 @@ def _arm_body(struct: ResolvedStruct, case: Arm, claimed: tuple[int, ...],
 	        if tail or argued or handed else
 	        _arm_part(struct, inner, shape.header, shape.prefix, shape.structs))
 	part.tail = tail
+	part.framed = framed
 	held = (shape.structs or {}).get(inner.type_name or "")
 	part.deferred = handed or (tail and held is not None and bool(
 		traverse.arguments(held)))
@@ -1351,6 +1367,16 @@ def _tail_check(part: Part, local: str, held: Placement) -> list[str]:
 	receiver makes of the datagram's end (26.973) -- except where it takes
 	arguments, which only the whole message supplies (26.1022).
 	"""
+	if part.framed:
+		return [
+			f"\t/* {local}: one whole `{held.type_name}`, which its",
+			"\t * variant's stated size frames: that size is written from",
+			"\t * these bytes, so they are the arm, and the closing",
+			"\t * validation checks its content (26.1491). */",
+			f"\tif ({part.local}_len != 0u && {part.local} == NULL) {{",
+			"\t\treturn SITU_ERR_BOUNDS;",
+			"\t}",
+		]
 	if part.deferred:
 		return [
 			f"\t/* {local}: one whole `{held.type_name}`, which takes",

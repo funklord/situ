@@ -332,12 +332,25 @@ def test_a_tag_is_computed_once_the_message_is_whole(tmp_path: Path) -> None:
 		      bytes.fromhex("00000001000000010802000000")),
 		# A body of another length than IHDR's is refused, not stretched.
 		_with(units["chunk.ihdr"], bytes.fromhex("000000010000000108")),
+		# An arm `remaining` ends, which its variant's size frames: the
+		# bytes handed over are the arm (26.1491). Two palette entries; a
+		# keyword and its text; and five bytes, no whole number of
+		# entries, which the closing validation refuses.
+		_with(units["chunk.plte"], bytes.fromhex("ff000000ff00")),
+		_with(units["chunk.text"], b"Title\x00hi"),
+		_with(units["chunk.plte"], bytes.fromhex("ff000000ff")),
 	])
 	body = bytes.fromhex("00000001000000010802000000")
 	crc  = zlib.crc32(b"IHDR" + body)
-	assert _extra(said, 4) == ["00000000" "49454e44" "ae426082", "refused",
-	                           f"0000000d49484452{body.hex()}{crc:08x}",
-	                           "refused"]
+	palette = bytes.fromhex("ff000000ff00")
+	text = b"Title\x00hi"
+	assert _extra(said, 7) == [
+		"00000000" "49454e44" "ae426082", "refused",
+		f"0000000d49484452{body.hex()}{crc:08x}", "refused",
+		f"00000006504c5445{palette.hex()}"
+		f"{zlib.crc32(b'PLTE' + palette):08x}",
+		f"0000000874455874{text.hex()}{zlib.crc32(b'tEXt' + text):08x}",
+		"refused"]
 
 
 # -- a varint (26.869) ------------------------------------------------------
