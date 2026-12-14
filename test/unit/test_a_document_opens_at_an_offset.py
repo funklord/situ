@@ -147,7 +147,11 @@ def test_a_recompute_at_an_offset_sums_the_right_bytes(png: bytes) -> None:
 	nothing downstream could tell from a right one.
 	"""
 	held  = open_document(png, PNG, "chunk", 8, len(IHDR))
-	notes = held.set("data", bytes.fromhex("00000016000000160806000001"))
+	# The body is IHDR's arm since 26.1468, a struct of its own with no
+	# tag: the CRC is the chunk's, recomputed from the arm's window
+	# (26.1476).
+	arm   = held.open_nested([one.name for one in held.fields()].index("body"))
+	notes = arm.set("width", 23)
 
 	assert any("recomputed over 17 bytes" in note for note in notes), notes
 

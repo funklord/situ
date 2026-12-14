@@ -10307,6 +10307,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1477 The editor writes the live arm's field
+
+PNG's chunk data became the default arm of a variant (26.1468), and the
+editor reached no arm member by name, so `data` could not be written. The
+live arm's field -- the one `walk.chosen_arm` selects, never another --
+is a member a write can name now (an own member of the same name wins),
+and a covered one recomputes its tags as a write to the variant would,
+an arm's placement lying outside the tag's covered range. A size change
+is refused: the window chain (26.1141) cannot yet place an arm member.
+The window-chain tests use the flat chunk inline for that reason.
+
+### 26.1476 A window's write recomputes its parents' tags
+
+A document opened on a member (an arm's struct, a nested struct, an
+element) is a struct of its own, and the tags covering it are its
+parents'. Writing IHDR's width through its arm's window left the chunk's
+CRC stale under no note at all -- a corrupt file. `set` now walks the
+parent chain and asks each parent's `_recompute` of the placement the
+window is, where that placement is covered.
+
 ### 26.1478 A dissector checks a checksum whose region holds a variant
 
 90f10e03 skipped any tag whose region held a variant of the struct, after

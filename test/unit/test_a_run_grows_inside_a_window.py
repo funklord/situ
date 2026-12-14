@@ -31,6 +31,33 @@ from walker.walk import Refused					# noqa: E402
 
 SIGNATURE = bytes.fromhex("89504e470d0a1a0a")
 
+#: PNG's chunk as example/png had it before its bodies were typed (26.1468):
+#: a length, a type, the data and a CRC. These tests are about a window
+#: whose run grows inside its parents, and a flat chunk is that shape; the
+#: typed chunk's arm is not yet one the window chain resizes (26.1477).
+FLAT_PNG = """target file append;
+endian big;
+codec crc32 {
+	kernel = polynomial(width = 32, poly = 0x04C11DB7, init = 0xFFFFFFFF,
+	                    xorout = 0xFFFFFFFF, reflect);
+}
+impl crc32 derived;
+enum chunk_type : u8[4] { ihdr = "IHDR", iend = "IEND", default = pass, }
+struct png_signature { preamble u8[8] = "\\x89PNG\\r\\n\\x1a\\n"; }
+struct chunk {
+	u32 length [max = 2147483647];
+	authenticated summed {
+		chunk_type kind;
+		u8         data[length];
+	}
+	checksum u8 crc[4] covers(summed) is crc32;
+}
+struct png_file {
+	png_signature signature;
+	chunk         chunks[remaining];
+}
+"""
+
 
 def _image(text: str) -> bytes:
 	schema = parse_text(text)
@@ -48,8 +75,7 @@ def _png(text: bytes) -> bytes:
 
 
 def test_a_text_chunk_grows_inside_the_whole_file() -> None:
-	image = _image((ROOT / "example" / "png" / "png.situ")
-	               .read_text(encoding="utf-8"))
+	image = _image(FLAT_PNG)
 	document = open_document(image, bytearray(_png(b"Comment\x00hi")),
 	                         "png_file")
 	chunk = document.open_element(1, 1)
@@ -103,7 +129,8 @@ def test_the_command_line_follows_the_windows_it_is_given(
 	before = _png(b"Comment\x00hi")
 	(tmp_path / "f.png").write_bytes(before)
 	at = len(SIGNATURE) + 12 + 13
-	done = _cli(str(ROOT / "example" / "png" / "png.situ"),
+	(tmp_path / "png.situ").write_text(FLAT_PNG, encoding="ascii")
+	done = _cli(str(tmp_path / "png.situ"),
 	            str(tmp_path / "f.png"), "--struct", "chunk",
 	            "--offset", str(at), "--length", str(12 + 10),
 	            "--within", "png_file:0:",
@@ -121,7 +148,8 @@ def test_without_the_chain_the_command_line_still_refuses(
 		tmp_path: Path) -> None:
 	(tmp_path / "f.png").write_bytes(_png(b"Comment\x00hi"))
 	at = len(SIGNATURE) + 12 + 13
-	done = _cli(str(ROOT / "example" / "png" / "png.situ"),
+	(tmp_path / "png.situ").write_text(FLAT_PNG, encoding="ascii")
+	done = _cli(str(tmp_path / "png.situ"),
 	            str(tmp_path / "f.png"), "--struct", "chunk",
 	            "--offset", str(at), "--length", str(22),
 	            "--set-bytes", "data=" + b"Comment\x00hello".hex())
@@ -158,8 +186,7 @@ def test_a_run_of_structs_lists_where_each_element_is() -> None:
 	"""The field and its JSON name each element by offset and length, so a
 	frontend can open the one it wants (26.1144)."""
 	from editor.text import as_json
-	image = _image((ROOT / "example" / "png" / "png.situ")
-	               .read_text(encoding="utf-8"))
+	image = _image(FLAT_PNG)
 	document = open_document(image, bytearray(_png(b"Comment\x00hi")),
 	                         "png_file")
 	chunks = {f.name: f for f in document.fields()}["chunks"]

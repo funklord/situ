@@ -1115,13 +1115,45 @@ def test_a_grown_png_chunk_keeps_its_length_and_crc() -> None:
 	                    .read_text(encoding="utf-8"))
 	packed = pack(schema, resolve(schema, solve(schema)), metadata=True)[0]
 	document = open_document(packed, bytearray(chunk), "chunk")
-	document.set("data", b"Comment\x00hello world")
+	# A tEXt chunk's body is its typed arm since 26.1468: the text grows
+	# through the arm's window, which moves the chunk's length (26.1141).
+	arm = document.open_nested([one.name for one in document.fields()]
+	                           .index("body"))
+	arm.set("text", b"hello world")
 
 	written = bytes(document.buffer)
 	length = struct.unpack(">I", written[:4])[0]
 	assert length == 19 and len(written) == 12 + length
 	assert struct.unpack(">I", written[8 + length:])[0] == \
 		zlib.crc32(written[4:8 + length])
+
+
+def test_the_live_arm_s_field_is_written_by_its_name() -> None:
+	"""PNG's chunk body is a variant since 26.1468, and an unnamed chunk's
+	bytes are its default arm, `data` -- written by that name here, the
+	CRC recomputed, as `data` was before (26.1477). Not an arm the chunk is
+	not in; and not a size change yet, which the window chain cannot place
+	in an arm."""
+	import struct
+	import zlib
+
+	body = b"prVt" + b"hello"
+	chunk = struct.pack(">I", 5) + body + struct.pack(">I", zlib.crc32(body))
+	schema = parse_text((ROOT / "example" / "png" / "png.situ")
+	                    .read_text(encoding="utf-8"))
+	packed = pack(schema, resolve(schema, solve(schema)), metadata=True)[0]
+	document = open_document(packed, bytearray(chunk), "chunk")
+	notes = document.set("data", b"world")
+	assert any("crc` recomputed" in note for note in notes), notes
+	written = bytes(document.buffer)
+	assert written[8:13] == b"world"
+	assert struct.unpack(">I", written[13:])[0] == zlib.crc32(written[4:13])
+
+	with pytest.raises(Refused):
+		document.set("data", b"a longer world")
+	assert bytes(document.buffer) == written
+	with pytest.raises(Refused, match="no member named `width`"):
+		document.set("width", 1)
 
 
 def test_a_window_inside_a_larger_message_does_not_resize() -> None:

@@ -43,7 +43,10 @@ def _chunk(kind: bytes, data: bytes, crc: int | None = None) -> bytes:
 
 
 def _png(*middle: bytes) -> bytes:
-	return bytes.fromhex("89504e470d0a1a0a") + _chunk(b"IHDR", bytes(13)) \
+	# A 1x1 truecolour IHDR: its fields are checked since 26.1468, and
+	# thirteen zeros are no image's header.
+	return bytes.fromhex("89504e470d0a1a0a") \
+		+ _chunk(b"IHDR", bytes.fromhex("00000001000000010802000000")) \
 		+ b"".join(middle) + _chunk(b"IEND", b"")
 
 

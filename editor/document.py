@@ -691,9 +691,26 @@ class Document:
 		image = self.image
 		found: dict[str, int] = {}
 		for index in image.members(image.structs[self.struct]):
+			# The live arm's field, by its own name (26.1477): PNG's chunk
+			# body is a variant since 26.1468, and an unnamed chunk's data
+			# is its default arm -- writable here as `data` was before. The
+			# arm `walk.chosen_arm` selects, and no other: a write to an arm
+			# the message is not in would be a write into another arm's
+			# bytes.
+			if index in image.arms:
+				try:
+					arm = chosen_arm(self.view(), index)
+				except (Refused, Unsupplied):
+					arm = None
+				if arm is not None and arm != NONE \
+						and image.placements[arm].kind == FIELD:
+					name = image.name_of(arm)
+					found.setdefault(name.rpartition(".")[2] or name, arm)
+				continue
 			if image.placements[index].kind not in (FIELD, RESERVED):
 				continue
 			name = image.name_of(index)
+			# An own member wins over an arm's of the same name.
 			found[name.rpartition(".")[2] or name] = index
 		return found
 
@@ -768,6 +785,15 @@ class Document:
 		# second model of what drives what.
 		if isinstance(value, bytes):
 			held = self._extents().get(self.image.name_of(index))
+			# The live arm's field is no member of the struct's own, and
+			# `_extents` measures those (26.1477): measured where it is.
+			if held is None and index not in self.image.members(
+					self.image.structs[self.struct]):
+				try:
+					held = (offset_bits(self.view(), index),
+					        size_bits(self.view(), index))
+				except Refused:
+					held = None
 			if held is not None and held[1] != len(value) * BITS_PER_BYTE:
 				return self._resize(name, index, value, held, elements)
 
@@ -789,9 +815,34 @@ class Document:
 
 		self.buffer[:] = candidate.buffer
 
-		if self.image.capability_of(index, "auth") == "Covered":
-			return self._recompute(name, index)
-		return []
+		# A live arm's field is placed after the struct's own members, so a
+		# tag's covered range is asked of the variant holding it (26.1477).
+		held_by = next((variant for variant, (_selects, rows)
+		                in self.image.arms.items()
+		                if any(arm == index for _case, arm, _flags in rows)),
+		               index)
+		notes = (self._recompute(name, held_by)
+		         if self.image.capability_of(index, "auth") == "Covered"
+		         else [])
+		return notes + self._recompute_above(name)
+
+	def _recompute_above(self, name: str) -> list[str]:
+		"""The tags of the documents this one was opened from, where they
+		cover the member holding it (26.1476).
+
+		A window on a PNG chunk's IHDR arm is a struct of its own, with no
+		tag; the CRC covering it is the chunk's. Writing the width through
+		the arm left that CRC stale and said nothing -- a corrupt file
+		under no note at all. Each parent asks its own `_recompute` of the
+		placement this document is, as a write to that member would."""
+		notes: list[str] = []
+		held: Document = self
+		while held.parent is not None and held.slot >= 0:
+			parent = held.parent
+			if parent.image.capability_of(held.slot, "auth") == "Covered":
+				notes += parent._recompute(name, held.slot)
+			held = parent
+		return notes
 
 	def _resize(self, name: str, index: int, value: bytes,
 			held: tuple[int, int], elements: int = 0) -> list[str]:
