@@ -11365,7 +11365,7 @@ class Emitter:
 				return (f"self.bytes.len().saturating_sub(self.{at}())"
 				        f" / {_pascal(placement.type_name)}::SIZE", False)
 
-		driver = self.resolved.find(f"{struct.name}.{placement.sized_by}")
+		driver = traverse.driver_of(self.resolved, struct, placement)
 		if driver is None:
 			return (None, False)
 

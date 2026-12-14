@@ -6553,7 +6553,7 @@ class Emitter:
 				        f" ? (situ_remaining_u32(raw_.limit, {at}_offset())) / "
 				        f"{placement.type_name}::size_bytes : 0u)", False)
 
-		driver = self.resolved.find(f"{struct.name}.{placement.sized_by}")
+		driver = traverse.driver_of(self.resolved, struct, placement)
 		if driver is None:
 			return (None, False)
 

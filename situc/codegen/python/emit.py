@@ -10838,7 +10838,7 @@ class Emitter:
 				return (f"max(self._len - self.{name}_offset, 0)"
 				        f" // {placement.type_name}.SIZE_BYTES", False)
 
-		driver = self.resolved.find(f"{struct.name}.{placement.sized_by}")
+		driver = traverse.driver_of(self.resolved, struct, placement)
 		if driver is None:
 			return (None, False)
 

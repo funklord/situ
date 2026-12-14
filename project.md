@@ -10283,6 +10283,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1467 A count named inside a region is looked for there
+
+26.1465's structured-interior list began with C's waived `items_count`
+returning the constant 0. Its cause was not the region's alone: every
+backend, and the dissector, found a `sized_by` field from the struct's
+root -- `inside.n` -- and a `sealed` or `coded` region is a namespace of
+its own, so `u8 n; item items[n];` inside one names `inside.body.n`. The
+lookup found nothing and C fell back to the schema's count, none, so 0: a
+run that always read empty. C++ reached the byte by another route.
+`traverse.driver_of` now looks from the member's own region when the root
+has nothing, at all five sites. No corpus schema's code changes (308,
+old against new); `test_c_counts_a_run_sized_inside_a_region` fails
+without it. Python still flattens such a run into the parent and reads
+its first element at offset 0, and Rust gives it no accessor: both wait
+with the rest of 26.1465's open part.
+
 ### 26.1466 A nested struct shorter than its minimum is refused
 
 Found by example/dnsname's NAPTR record (26.1463's coverage gap, closed

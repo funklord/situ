@@ -141,3 +141,45 @@ def test_the_walkers_decline_rather_than_pass(tmp_path: Path) -> None:
 	only for a struct that has such a check."""
 	assert not _validatable(tmp_path, _schema("u8 k [must_eq = 7];"))
 	assert _validatable(tmp_path, _schema("u8 k;"))
+
+
+def test_c_counts_a_run_sized_inside_a_region(tmp_path: Path) -> None:
+	"""`u8 n; item items[n];` inside a region counts by `body.n`, which a
+	lookup from the struct's root did not find: C's `items_count` was the
+	constant 0, the run always empty, where C++ read the byte (26.1467)."""
+	import shutil
+	import subprocess
+	cc = shutil.which("gcc") or shutil.which("cc")
+	if cc is None:
+		pytest.skip("no C compiler")
+	schema = tmp_path / "unit.situ"
+	schema.write_text(_schema("u8 n [max = 4]; item items[n];")
+	                  .replace("enum e8", "struct item { u8 x [max = 9]; }\nenum e8"),
+	                  encoding="ascii")
+	subprocess.run([sys.executable, "-m", "situc", "build", "--target", "c",
+	                "--prefix", "unit", "--out", str(tmp_path), str(schema)],
+	               cwd=ROOT, check=True, capture_output=True)
+	(tmp_path / "probe.c").write_text("""
+#include "unit.h"
+#include <stdio.h>
+
+int main(void)
+{
+	uint8_t     raw[1 + 3 + 16] = { 0, 2, 7, 8 };
+	situ_msg_t  msg;
+	situ_view_t view;
+
+	situ_msg_init(&msg, raw, sizeof raw);
+	if (situ_inside_view(&msg, 0, sizeof raw, &view) != SITU_OK) return 1;
+	printf("%u\\n", unit_inside_body_items_count(view));
+	return 0;
+}
+""".replace("situ_inside_view", "unit_inside_view"), encoding="ascii")
+	subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror",
+	                f"-I{ROOT / 'runtime' / 'c'}", f"-I{tmp_path}",
+	                str(tmp_path / "probe.c"), str(tmp_path / "unit.c"),
+	                str(ROOT / "runtime" / "c" / "situ.c"),
+	                "-o", str(tmp_path / "probe")], check=True)
+	ran = subprocess.run([str(tmp_path / "probe")], capture_output=True,
+	                     text=True, check=True)
+	assert ran.stdout.split() == ["2"]

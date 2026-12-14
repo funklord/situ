@@ -205,6 +205,31 @@ def is_own_member(struct: ResolvedStruct, placement: Placement) -> bool:
 	        and "." not in local_name(struct, placement))
 
 
+def driver_of(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement) -> Resolved | None:
+	"""The member a `sized_by` names, looked for where the member is.
+
+	From the struct's root first, which is where nearly every count lives.
+	A `sealed` or `coded` region is a namespace of its own, though, and
+	`u8 n; item items[n];` inside one names `body.n`: asked from the root
+	alone it found nothing, and the count fell back to a constant 0 -- a
+	run that always read empty (26.1467).
+	"""
+	name = placement.sized_by
+	if name is None:
+		return None
+	held = resolved.find(f"{struct.name}.{name}")
+	if held is not None:
+		return held
+	parent = placement.path.rsplit(".", 1)[0]
+	while parent != struct.name and "." in parent:
+		owner = resolved.find(parent)
+		if owner is not None and owner.placement.kind in ("sealed", "coded"):
+			return resolved.find(f"{parent}.{name}")
+		parent = parent.rsplit(".", 1)[0]
+	return None
+
+
 def size_floor(structs: Mapping[str, ResolvedStruct], name: str | None) -> int:
 	"""The fewest bytes one `name` can take, where that is a floor a view
 	may be held to (26.1466) -- and 0 where it is not.

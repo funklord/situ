@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### A field reads as a different value
 
+- A run of structs inside a `sealed` or `coded` region, counted by a member
+  of the region: C read its count as 0, so the run was always empty.
+  (26.1467)
 - A `[remaining]` run followed by a member placed by `at`, or by a `peek`
   at the frame's end, left that member's bytes off its end: `u8
   r[remaining]; u8 g at 0;` read one byte short, and the last byte of the

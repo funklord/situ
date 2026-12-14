@@ -13094,7 +13094,7 @@ class Emitter:
 		if placement.sized_by is None:
 			return (f"{placement.array_count or 0}u", False)
 
-		target = self.resolved.find(f"{struct.name}.{placement.sized_by}")
+		target = traverse.driver_of(self.resolved, struct, placement)
 		if target is None:
 			return (f"{placement.array_count or 0}u", False)
 

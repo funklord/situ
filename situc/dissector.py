@@ -5616,7 +5616,7 @@ def _count_expression(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return _over_fields(struct, placement.size_expr, "0",
 		                    extra=RUN_EXTRA, tree=placement.size_ast)
 
-	driver = resolved.find(f"{struct.name}.{placement.sized_by}")
+	driver = traverse.driver_of(resolved, struct, placement)
 	if driver is None:
 		return None
 
