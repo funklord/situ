@@ -15848,13 +15848,16 @@ class Emitter:
 		                            f"{name}_arm")
 		          if found.arm is not None else
 		          self._over_fields(found.element, found.member.name, item))
+		# Cast where it is read: an enum's getter hands back the enum,
+		# which clang will not narrow to its width implicitly.
+		kind   = self._ctype(found.member.scalar)
 		taken  = ([f"\t\t\tif ({ident(self.prefix, found.element.name, c_name(self._local(found.element, found.arm)), 'view')}"
 		           f"({item}, &{name}_arm) == SITU_OK) {{",
-		           f"\t\t\t\t{name} = {read};",
+		           f"\t\t\t\t{name} = ({kind}){read};",
 		           "\t\t\t\tfound = 1;",
 		           "\t\t\t}"]
 		          if found.arm is not None else
-		          [f"\t\t\t{name} = {read};", "\t\t\tfound = 1;"])
+		          [f"\t\t\t{name} = ({kind}){read};", "\t\t\tfound = 1;"])
 		return [
 			f"\t{self._ctype(found.member.scalar)} {name} = 0;",
 			"\t{",
