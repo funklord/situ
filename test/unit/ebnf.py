@@ -314,10 +314,15 @@ def expression_spans(source: Source, tokens: list[Token]) -> dict[int, int]:
 		if tokens[at].kind is TokenKind.EOF:
 			continue
 		parser.pos = at
+		# A rule over a run is an expression only in a `when` (26.1170),
+		# as the parser holds it; example/png's are the corpus's first.
+		parser.in_when = at > 0 and tokens[at - 1].text == "when"
 		try:
 			parser.parse_expr()
 		except (SituError, IndexError, RecursionError):
 			continue
+		finally:
+			parser.in_when = False
 		if parser.pos > at:
 			out[at] = parser.pos
 	return out
