@@ -10307,6 +10307,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1486 Both walkers name a refused `follow`; `matches` joins `image_check`
+
+Found by gate g5: the corpus sweep of `test_a_walker_names_a_nested_refusal`
+had three dnsname refusals CANNOT_SAY -- a name whose first byte, flipped
+to `f6`, is a pointer forward. A `follow`'s chain (26.1480) is walked
+after the struct's own checks and recorded no identity, in either walker.
+Both now name it `follow`, on the run followed: kind 29 of `image_check`,
+which no row carries -- section 40 does -- and which exists to be the
+identity, as `encoding_arm` exists as a row that is no check.
+
+The same gate found `matches` (28, 26.1473) in `report.ALL_CHECKS` and not
+in `std/image.situ`'s `image_check`, which
+`test_every_check_kind_the_image_declares_has_a_name` refuses; it is
+declared now. Held by `test_both_walkers_name_a_refused_follow` (a forward
+pointer, a pointer to itself, a clean name; without the C walker's record
+it fails).
+
 ### 26.1485 The dissector checks a run's class and grammar
 
 `[chars]` (26.1099) and `[matches]` (26.1473) were checked by six readers

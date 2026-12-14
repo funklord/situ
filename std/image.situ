@@ -590,6 +590,12 @@ enum image_check : u8 {
 	chars_mid      = 25,  // its class. Four rows, `value` holding 64 bits of
 	chars_high     = 26,  // the class's 256-bit table each, low bit first:
 	chars_top      = 27,  // byte b is bit b % 64 of row 24 + b / 64
+	matches        = 28,  // `[matches]` (26.1473): the run is a word of the
+	                      // grammar `value` is the offset of in section 39
+	follow         = 29,  // a `follow`'s chain refused (26.1475): no row
+	                      // carries it -- section 40 does -- and it is the
+	                      // identity a walker names that refusal by, on the
+	                      // run followed (26.1486)
 	encoding_arm = 16,    // one per arm of the token set a member holds, in
 	                      // declaration order, `value` being the encoding
 	                      // code an `encoded_as` would carry. Rows on the

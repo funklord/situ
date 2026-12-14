@@ -104,3 +104,36 @@ def test_both_walkers_name_the_pad_inside_pcapng_s_packet(
 	assert said == (f"placement[{pad}]", "zero_run")
 	drive = _build_driver(tmp_path, blob, WHY)
 	assert c_why(tmp_path, blob, data, which, drive) == said
+
+
+@pytest.mark.skipif(COMPILER is None, reason="no C compiler")
+def test_both_walkers_name_a_refused_follow(tmp_path: Path) -> None:
+	"""26.1486: a `follow`'s chain refused was CANNOT_SAY in this walker
+	and named nothing in the C walker -- no check row carries it, so the
+	walk recorded none. Both name it now, `follow` on the run followed.
+
+	The corpus sweep above found it: dnsname's name with its first byte
+	flipped to `f6` is a pointer to 0x366c, past itself."""
+	schema = ROOT / "example" / "dnsname" / "dnsname.situ"
+	blob   = image_for(schema)
+	image  = load(blob)
+	names  = [struct.name for struct in parse(Source(
+		str(schema), schema.read_text(encoding="ascii"))).structs()]
+	which  = names.index("name")
+	from situc.layout import solve
+	from situc.pack import pack
+	from situc.resolve import resolve
+	parsed = parse(Source(str(schema), schema.read_text(encoding="ascii")))
+	run    = load(pack(parsed, resolve(parsed, solve(parsed)),
+	                   metadata=True)[0]).placement_names.index("name.labels")
+	drive  = _build_driver(tmp_path, blob, WHY)
+	for data in (bytes.fromhex("f66c6f63616c686f737400"),	# forward
+	             bytes.fromhex("c000")):			# itself
+		said = report.failed_check(image, acquire(image, data, which, []),
+		                           which)
+		assert said == (f"placement[{run}]", "follow"), (data.hex(), said)
+		assert c_why(tmp_path, blob, data, which, drive) == said
+	# And a name that is whole is clean in both.
+	data = bytes.fromhex("096c6f63616c686f737400")
+	assert report.failed_check(image, acquire(image, data, which, []),
+	                           which) == report.CLEAN

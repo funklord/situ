@@ -5836,6 +5836,9 @@ static int compare_value(uint64_t value, int is_signed, int64_t bound)
 #define CHECK_CHARS_LAST     27u
 /* `[matches]` (26.1473): the value is the grammar's offset in its section. */
 #define CHECK_MATCHES        28u
+/* No row: the identity a refused `follow` is named by, on its run
+ * (26.1486). */
+#define CHECK_FOLLOW         29u
 
 /* Whether `data` is a word of the grammar recorded at `at` in the image's
  * grammar section: 1 or 0, or -1 where the record runs past its section
@@ -9728,7 +9731,24 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 		}
 	}
 
-	return follow_walk(image, message, len, shape, depth, verdict);
+	{
+		situ_walk_err followed = follow_walk(image, message, len, shape,
+		                                     depth, verdict);
+
+		/* Named on the run followed, as `report` names it: the chain is
+		 * that run's, and nothing else recorded it (26.1486). */
+		if (followed == SITU_WALK_OK && *verdict != SITU_WALK_OK) {
+			for (uint32_t i = 0u; i < image->follow_count; i++) {
+				const uint8_t *one = image->follows
+				                     + (size_t)i * image->follow_stride;
+
+				if (u32_at(one) == shape) {
+					record(why, u32_at(one + 4), CHECK_FOLLOW);
+				}
+			}
+		}
+		return followed;
+	}
 }
 
 situ_walk_err situ_walk_bytes(const situ_walk_image *image,

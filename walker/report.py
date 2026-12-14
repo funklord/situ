@@ -1006,6 +1006,9 @@ ENUM_EACH = 23
 CHARS = (24, 25, 26, 27)
 #: `[matches]` (26.1473): the value is a grammar's offset in its section.
 MATCHES = 28
+#: A `follow`'s chain refused (26.1475): no check row, the identity a
+#: walker names the refusal by, on the run followed (26.1486).
+FOLLOW = 29
 #: `pack.ORDER_*`, which `walk` cannot import from the packer.
 ORDER_BYTES, ORDER_UNSIGNED, ORDER_SIGNED = 0, 1, 2
 #: `[encoding = from(f)]` (0058), and the mapping it reads. ENCODED_FROM sits
@@ -1232,6 +1235,10 @@ def _validate(image: Image, view: View, struct_index: int,
 		verdict = _validate_here(image, view, struct_index, found)
 		if verdict == OK and struct_index in image.follows:
 			verdict = _follow(image, view, struct_index)
+			# Named on the run followed, as the C walker names it: the
+			# chain is that run's, and nothing else recorded it (26.1486).
+			if verdict not in (OK, None) and found is not None:
+				found.append((image.follows[struct_index][0], FOLLOW))
 	finally:
 		walk.descent -= 1
 	if verdict == OK:
@@ -2287,6 +2294,7 @@ CHECK_NAMES = {
 	ENUM_EACH: "enum_each",
 	**{one: "chars" for one in CHARS},
 	MATCHES: "matches",
+	FOLLOW: "follow",
 }
 
 
@@ -2323,7 +2331,7 @@ ALL_CHECKS = frozenset({
 	FITS_FRAME, TERMINATED, ARM_SELECTED, DIGITS_VALID, DIGITS_MINIMAL,
 	NUL_TERMINATED, ENCODED_AS, ZERO_RUN, PINNED_RUN, ENCODED_FROM,
 	ENCODING_ARM, PAD_LENGTH_MIN, PAD_LENGTH_MAX, *BOUND_BY, ASCENDING,
-	ENUM_EACH, *CHARS, MATCHES,
+	ENUM_EACH, *CHARS, MATCHES, FOLLOW,
 })
 
 
