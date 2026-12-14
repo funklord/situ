@@ -1926,6 +1926,10 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		# never going to come from arithmetic.
 		if placement.delimiters:
 			continue
+		# A size the message states (26.1498) is the region's size program
+		# as it is any sized member's, compiled with theirs.
+		if traverse.stated_region(placement) is not None:
+			continue
 		rule = traverse.region_extent(resolved.structs[owner], placement,
 		                              codec_decls.get(placement.codec or ""),
 		                              resolved.structs)

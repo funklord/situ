@@ -76,8 +76,13 @@ def allocating(schema: ast.Schema) -> set[str]:
 	found: set[str] = set()
 	for struct in schema.structs():
 		for member in _walk(struct.members):
+			# A region whose encoded size the message states is measurable,
+			# its interior's own bound the caller's buffer: 0031's case C,
+			# not E (26.1498).
 			if (isinstance(member, (ast.Coded, ast.Sealed))
-					and member.codec in unbounded):
+					and member.codec in unbounded
+					and not any(attr.name == "size"
+					            for attr in member.attrs)):
 				name = getattr(member, "name", None) or member.codec
 				found.add(f"{struct.name}.{name}")
 	return found

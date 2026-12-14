@@ -10307,6 +10307,42 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1498 A compressed region states its sizes, and decoding is held to them
+
+Plan C's first step (26.1464). A `coded` region over a codec whose output
+says nothing of its input -- deflate, lz4, xz, zstd in `std/codecs.situ` --
+had no accessor at all: its encoded extent was "the codec's to report",
+nothing after it could be placed, and `--layer view` refused it as 0031's
+case E. `coded body(deflate) [size = n] { u8 content[size]; }` now states
+the bytes it occupies on the wire, as ZIP's compressed size and a PNG
+chunk's length do; `[size]` meant nothing on a region before, and is
+refused where the codec's expansion already gives the extent. The region
+measures as a run of those bytes (`traverse.stated_region`, beside the
+expansion rule in `region_extent`, so all four backends and both walkers'
+size program place what follows it), and leaves `layers.allocating`:
+0031's case C, not E.
+
+The interior's own extent, read from fields outside it, is what decoding
+must give (`traverse.decoded_extent`), and its maximum the
+`DECODED_MAX` a caller sizes a buffer by. The decode wrapper, in C, C++
+and Rust, refuses a caller's buffer smaller than the stated size, hands
+the bound tier-1 decoder exactly that much room -- so an output longer
+than the message says is the decoder's refusal under 13.2a, the bomb --
+and refuses an output that stops short as a constraint, the mismatch.
+An interior whose size cannot be read before decoding gets no decode, and
+says why. Python has no tier-1 decode to wrap; the walkers and the
+dissector cannot run a codec and say nothing of the interior.
+
+Not yet: plan C step 2, a schema over the decoded bytes, and the examples
+(PNG's zTXt and IDAT, ZIP's members) using it -- their decoded sizes come
+from another chunk or a header the region does not sit beside.
+
+Held by `test_a_compressed_region_states_its_sizes.py`: a whole decode,
+the bomb, the mismatch and a short caller's buffer in C, C++ and Rust
+against a stand-in decoder; the trailer after the region placed alike in
+four backends; `[size]` refused on a closed-form codec. Without C's
+mismatch check the C case fails.
+
 ### 26.1497 Generated checks hold a fixed run to its grammar
 
 26.1495's other half. A fixed `[matches]` run had no baseline -- zeros are

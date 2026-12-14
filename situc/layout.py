@@ -1705,6 +1705,32 @@ class Solver:
 		if until is not None:
 			extent = self.delimited_extent(region, until, state)
 
+		# A size the message states for the encoded bytes (26.1498): a
+		# compressing codec's output says nothing of its input, so the wire
+		# extent is the field's and the interior is what decoding must fill.
+		wire = next((attr.value for attr in region.attrs
+		             if attr.name == "size" and attr.value is not None), None)
+		if wire is not None:
+			if codec.expansion is not ast.Expansion.UNBOUNDED or sealed \
+					or until is not None:
+				raise error(
+					"`[size]` on a region is for a codec whose output says "
+					"nothing of its input",
+					region.span, label = "its extent is already known",
+					notes = [f"`{region.codec}` expands by "
+					         f"`{codec.expansion.value}`, so the region's bytes "
+					         "follow from its interior; `[size]` states them "
+					         "for a compressing codec (26.1498)"])
+			env  = self.result.env.with_layout(
+				self.result.lookup, self.result.explain).with_fields(state.fields)
+			size = interval_of(wire, env)
+			if size.lo < 0:
+				raise error("a region may not have a negative size",
+				            wire.span, label = f"range is {size.render()}")
+			extent = Interval(size.lo * BITS_PER_BYTE,
+			                  None if size.hi is None
+			                  else size.hi * BITS_PER_BYTE)
+
 		layout.placements.insert(slot, Placement(
 			path          = f"{prefix}.{region.name}",
 			name          = region.name,
@@ -1736,8 +1762,15 @@ class Solver:
 			dynamic_cause_span = state.cause[1] if state.cause else None,
 			dynamic_cause_size = state.cause[2] if state.cause else None,
 			dynamic_cause_codec = state.decode_cause,
-			expansion_open     = (until is None
+			expansion_open     = (until is None and wire is None
 			                      and not expansion_is_closed_form(codec)),
+			sized_by      = _path_of(wire) if wire is not None else None,
+			size_expr     = (_expression_source(wire) if wire is not None
+			                 else None),
+			size_shown    = (_expression_source(wire, explicit=False)
+			                 if wire is not None else None),
+			size_ast      = (_expression_tree(wire) if wire is not None
+			                 else None),
 		))
 
 		# Everything the region contains carries the codec, so the propagation
@@ -1783,7 +1816,8 @@ class Solver:
 		# never recorded that nothing after it can be placed, and the
 		# differential's driver asked for a setter all four decline (26.966).
 		if state.decode_cause is None and extent.hi != extent.lo \
-				and until is None and not expansion_is_closed_form(codec):
+				and until is None and wire is None \
+				and not expansion_is_closed_form(codec):
 			state.decode_cause = region.codec
 
 		state.cursor = cursor.advance(extent)

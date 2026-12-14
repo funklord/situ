@@ -3944,6 +3944,70 @@ class Emitter:
 				f"\t// `{name}_decode_spans` on the `Mut` view.",
 			]
 
+		# A region whose encoded size the message states (26.1498): C's
+		# contract -- the caller's buffer holds the interior's stated size,
+		# the decoder is given exactly that, and a shorter output is the
+		# mismatch.
+		if traverse.stated_region(placement) is not None:
+			rule = traverse.decoded_extent(struct, placement, codec,
+			                               self.resolved.structs)
+			lengths = ([self._length_expression(struct, one)
+			            for one in rule.variable] if rule is not None else [None])
+			if rule is None or any(one is None for one in lengths):
+				return ["",
+				        f"\t// No decode for `{placement.path}`: its interior's"
+				        " size is not one",
+				        "\t// this can read before decoding (26.1498)."]
+			want = " + ".join([f"{rule.constant}i64"]
+			                  + [f"(({one}) as i64)" for one in lengths])
+			most = traverse.decoded_max(struct, placement)
+			return [
+				"",
+				f"\t/// How many bytes decoding `{placement.path}` must give:"
+				" its",
+				"\t/// interior's own extent, from fields outside it"
+				" (26.1498).",
+				*([f"\tpub const {name.upper()}_DECODED_MAX: usize = {most};",
+				   ""] if most is not None else []),
+				f"\tpub fn {name}_decoded_len(&self) -> usize {{",
+				f"\t\tsitu_rt::nonneg({want})",
+				"\t}",
+				"",
+				f"\t/// The decoded bytes of `{placement.path}`, into a buffer"
+				" the caller",
+				"\t/// owns and of at least the size the message states for"
+				" them.",
+				f"\t/// `{placement.codec}` is a tier-1 codec: `{symbol}_decode`"
+				" is handed",
+				"\t/// exactly that size, so longer output is its refusal and"
+				" shorter",
+				"\t/// is a constraint (26.1498).",
+				f"\tpub fn {name}_decode(&self, out: &mut [u8]) -> Result<usize> {{",
+				f"\t\tlet want = self.{name}_decoded_len();",
+				"\t\tif out.len() < want {",
+				"\t\t\treturn Err(situ_rt::Error::Bounds);",
+				"\t\t}",
+				"\t\tlet mut written: u32 = 0;",
+				"\t\t// SAFETY: the implementation is the one this schema binds",
+				"\t\t// and this is the one call that crosses to it. The input",
+				"\t\t// is this region's own bytes and the output the caller's,",
+				"\t\t// passed with no more room than the message states.",
+				"\t\tlet code = unsafe {",
+				f"\t\t\t{symbol}_decode({start},"
+				f" ({encoded}) as u32,",
+				"\t\t\t\tout.as_mut_ptr(), want as u32, &mut written)",
+				"\t\t};",
+				"",
+				"\t\tif code != 0 {",
+				"\t\t\treturn Err(situ_rt::Error::from_code(code));",
+				"\t\t}",
+				"\t\tif written as usize != want {",
+				"\t\t\treturn Err(situ_rt::Error::Constraint);",
+				"\t\t}",
+				"\t\tOk(want)",
+				"\t}",
+			]
+
 		return [
 			"",
 			f"\t/// The decoded bytes of `{placement.path}`, into a buffer the",

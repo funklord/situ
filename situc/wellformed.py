@@ -3762,6 +3762,11 @@ def _attribute_place(struct: ast.StructDecl, member: ast.Member,
 	# the answer after the brackets rather than inside them. Two things saying
 	# one thing is the ambiguity 17.0 refuses, not a redundancy to tolerate.
 	if attr.name == "size":
+		# On a region a codec decodes, the bytes it occupies on the wire,
+		# which a compressing codec cannot say and the message does
+		# (26.1498): ZIP's compressed size, a chunk's length.
+		if isinstance(member, ast.Coded):
+			return None
 		array = getattr(member, "array", None)
 		if array is None:
 			return ("an array member -- a scalar's footprint is its type's, "

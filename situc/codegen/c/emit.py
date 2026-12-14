@@ -10934,6 +10934,68 @@ class Emitter:
 			" and a",
 			" * generated accessor can both assume. */",
 		]
+		# A region whose encoded size the message states (26.1498): the
+		# decoded size is its interior's, which the caller's buffer must
+		# hold, the decoder is handed exactly that as its capacity -- so an
+		# output longer than the message says is the decoder's refusal, the
+		# bomb -- and one shorter is this function's, the mismatch.
+		rule = traverse.decoded_extent(struct, placement, codec,
+		                               self.resolved.structs)
+		if traverse.stated_region(placement) is not None:
+			if rule is None or any(not self._length_is_readable(struct, one)
+			                       for one in rule.variable):
+				return ["",
+				        f"/* No decode for `{placement.name}`: its interior's"
+				        " size is not one this",
+				        " * can read before decoding, so neither the bound"
+				        " nor the mismatch can be",
+				        " * stated (26.1498). */"]
+			want = " + ".join(
+				[f"{rule.constant}u"]
+				+ [f"({self._length_expression(struct, one, 'view')})"
+				   for one in rule.variable])
+			most = traverse.decoded_max(struct, placement)
+			if most is not None:
+				out.append(f"#define {decoded} {most}u")
+			out.extend([
+				f"extern situ_err_t {symbol}_decode(const uint8_t *in,"
+				" uint32_t in_len,",
+				"		uint8_t *out, uint32_t out_cap, uint32_t *out_len);",
+				"",
+				f"/** How many bytes decoding `{placement.name}` must give: its"
+				" interior's",
+				" * own extent, from fields outside it (26.1498). */",
+				f"static inline uint32_t "
+				f"{ident(self.prefix, struct.name, local, 'decoded_len')}"
+				"(situ_view_t view)",
+				"{",
+				f"\treturn situ_nonneg_u32((int64_t)({want}));",
+				"}",
+				"",
+				f"static inline situ_err_t "
+				f"{ident(self.prefix, struct.name, local, 'decode')}"
+				"(situ_view_t view, uint8_t *out, uint32_t cap, uint32_t *len)",
+				"{",
+				"\tconst uint32_t want = "
+				f"{ident(self.prefix, struct.name, local, 'decoded_len')}(view);",
+				"\tsitu_err_t     err;",
+				"",
+				"\tif (cap < want) {",
+				"\t\treturn SITU_ERR_BOUNDS;",
+				"\t}",
+				"\t/* Exactly as much room as the message says: more output is",
+				"\t * the decoder's to refuse, which 13.2a's ABI makes it. */",
+				f"\terr = {symbol}_decode({start}, {span}, out, want, len);",
+				"\tif (err != SITU_OK) {",
+				"\t\treturn err;",
+				"\t}",
+				"\tif (*len != want) {",
+				"\t\treturn SITU_ERR_CONSTRAINT;",
+				"\t}",
+				"\treturn SITU_OK;",
+				"}",
+			])
+			return out
 		if bound is not None:
 			out.append(f"#define {decoded} {bound}u")
 		out.extend([

@@ -1049,6 +1049,54 @@ def length_read_inside(struct: "ResolvedStruct", region: Placement,
 	        and not nested.layout.is_fixed_size)
 
 
+def stated_region(region: Placement) -> Placement | None:
+	"""A coded region whose encoded size the message states, `[size =
+	n]` (26.1498), as the byte run that size measures -- or None. The
+	run is the region's bytes on the wire; its interior is what decoding
+	them must give."""
+	from situc.types import lookup
+	if region.kind != "coded" \
+			or (region.size_expr is None and region.sized_by is None):
+		return None
+	return dataclasses.replace(
+		region, kind = "field", type_name = "u8",
+		scalar = lookup("u8"), element_bits = 8, codec = None)
+
+
+def decoded_extent(struct: "ResolvedStruct", region: Placement,
+		codec: object,
+		structs: dict[str, "ResolvedStruct"] | None = None
+		) -> RegionExtent | None:
+	"""How many bytes decoding a stated region must give (26.1498): its
+	interior's own extent, measured as a length-preserving codec's region
+	would be -- from fields outside it, never by reading what the codec has
+	not yet produced -- or None where the interior cannot say."""
+	if stated_region(region) is None or codec is None:
+		return None
+	preserving = dataclasses.replace(
+		codec, expansion = ast.Expansion.PRESERVING)  # type: ignore[type-var]
+	plain = dataclasses.replace(region, size_expr = None, sized_by = None)
+	return region_extent(struct, plain, preserving, structs)
+
+
+def decoded_max(struct: "ResolvedStruct", region: Placement) -> int | None:
+	"""The most bytes a stated region's interior can hold, for the buffer a
+	caller sizes (26.1498): its direct members' maxima summed, or None
+	where one has none or the sum fits no 32-bit length."""
+	prefix = region.path + "."
+	total = 0
+	for entry in struct.entries:
+		held = entry.placement
+		if not held.path.startswith(prefix) \
+				or "." in held.path[len(prefix):] or held.kind == "element":
+			continue
+		if held.size_max_bits is None:
+			return None
+		total += held.size_max_bits
+	bound = -(-total // BITS_PER_BYTE)
+	return None if bound >= 1 << 32 else bound
+
+
 def region_extent(struct: "ResolvedStruct", region: Placement,
 		codec: object,
 		structs: dict[str, "ResolvedStruct"] | None = None) -> RegionExtent | None:
@@ -1075,6 +1123,13 @@ def region_extent(struct: "ResolvedStruct", region: Placement,
 	"""
 	if codec is None:
 		return None
+
+	# A size the message states for the encoded bytes (26.1498): the
+	# region measures as a run of that many bytes, which every backend
+	# already reads, whatever the codec's expansion.
+	stated = stated_region(region)
+	if stated is not None:
+		return RegionExtent(0, (stated,), "preserving")
 
 	# One authority for "the expansion has no closed form", because the
 	# diagnostic for everything AFTER such a region asks the same question

@@ -8527,6 +8527,60 @@ class Emitter:
 			return self._scattered_transform(struct, placement, symbol,
 			                                 runs, encoded)
 
+		# A region whose encoded size the message states (26.1498): C's
+		# contract -- the caller's buffer holds the interior's stated size,
+		# the decoder is given exactly that, and a shorter output is the
+		# mismatch.
+		if traverse.stated_region(placement) is not None:
+			rule = traverse.decoded_extent(struct, placement, codec,
+			                               self.resolved.structs)
+			lengths = ([self._length_expression(struct, one)
+			            for one in rule.variable] if rule is not None else [None])
+			if rule is None or any(one is None for one in lengths):
+				return ["",
+				        f"\t/* No decode for {placement.path}: its interior's"
+				        " size is not one",
+				        "\t * this can read before decoding (26.1498). */"]
+			want = " + ".join(
+				[f"static_cast<std::int64_t>({rule.constant})"]
+				+ [f"static_cast<std::int64_t>({one})" for one in lengths])
+			most = traverse.decoded_max(struct, placement)
+			return [
+				"",
+				f"\t/* The decoded bytes of {placement.path}, into a buffer"
+				" the caller",
+				"\t * owns and of at least the size the message states for"
+				" them (26.1498).",
+				f"\t * `{placement.codec}` is a tier-1 codec: `{symbol}_decode`"
+				" is handed",
+				"\t * exactly that size, so longer output is its refusal and"
+				" shorter is",
+				"\t * a constraint. */",
+				*([f"\tstatic constexpr std::uint32_t {name}_decoded_max ="
+				   f" {most}u;"] if most is not None else []),
+				f"\t[[nodiscard]] std::uint32_t {name}_decoded_len() const"
+				" noexcept",
+				"\t{",
+				f"\t\treturn ::situ::rt::nonneg({want});",
+				"\t}",
+				f"\t[[nodiscard]] ::situ::rt::err {name}_decode(std::uint8_t"
+				" *out,",
+				"\t\t\tstd::uint32_t cap, std::uint32_t &len) const noexcept",
+				"\t{",
+				f"\t\tconst std::uint32_t want = {name}_decoded_len();",
+				"\t\tif (cap < want) {",
+				"\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t}",
+				"\t\tconst ::situ::rt::err got = static_cast<::situ::rt::err>(",
+				f"\t\t\t{symbol}_decode({start}, {encoded}, out, want, &len));",
+				"\t\tif (got != ::situ::rt::err::ok) {",
+				"\t\t\treturn got;",
+				"\t\t}",
+				"\t\treturn len == want ? ::situ::rt::err::ok"
+				" : ::situ::rt::err::constraint;",
+				"\t}",
+			]
+
 		return [
 			"",
 			f"\t/* The decoded bytes of {placement.path}, into a buffer the",
