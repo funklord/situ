@@ -26,6 +26,10 @@ from pathlib import Path
 import pytest
 
 from every_schema import ROOT
+# PNG's chunk as it was before its bodies were typed (26.1468): these tests
+# grow a chunk's text inside windows, and a typed arm is not yet one the
+# window chain resizes (26.1477).
+from test_a_run_grows_inside_a_window import FLAT_PNG
 
 SCHEMA = """target buffer;
 endian big;
@@ -390,10 +394,16 @@ def test_an_element_of_a_run_opens_and_grows(window_binary: Path,
 	                 "--open", "chunks:1",
 	                 "--set-bytes", "data=" + b"Comment\x00hello".hex(),
 	                 "--out", str(tmp_path / "g.png"),
-	                 str(ROOT / "example" / "png" / "png.situ"),
+	                 str(_flat_png(tmp_path)),
 	                 str(tmp_path / "f.png"))
 	assert window.returncode == 0, window.stderr
 	assert (tmp_path / "g.png").read_bytes() == png(b"Comment\x00hello")
+
+
+def _flat_png(tmp_path: Path) -> Path:
+	held = tmp_path / "png.situ"
+	held.write_text(FLAT_PNG, encoding="ascii")
+	return held
 
 
 @pytest.mark.parametrize("first", [
@@ -426,7 +436,7 @@ def test_a_window_follows_a_resize_made_in_another(window_binary: Path,
 	                 "--set-bytes", "@2:data=" + b"A\x00eleven".hex(),
 	                 "--set-bytes", "@1:data=" + b"Z\x00twelve".hex(),
 	                 "--out", str(tmp_path / "g.png"),
-	                 str(ROOT / "example" / "png" / "png.situ"),
+	                 str(_flat_png(tmp_path)),
 	                 str(tmp_path / "f.png"))
 	assert window.returncode == 0, window.stderr
 	want = (png(b"A\x00eleven", b"Z\x00twelve") if first == "chunks:2"
@@ -459,7 +469,7 @@ def test_the_window_inserts_and_removes_an_element(window_binary: Path,
 	                 + _png_chunk(b"tEXt", b"N\x00new", crc=0).hex(),
 	                 "--set-bytes", "@1:data=" + b"A\x00again".hex(),
 	                 "--out", str(tmp_path / "g.png"),
-	                 str(ROOT / "example" / "png" / "png.situ"),
+	                 str(_flat_png(tmp_path)),
 	                 str(tmp_path / "f.png"))
 	assert window.returncode == 0, window.stderr
 	assert (tmp_path / "g.png").read_bytes() == _png_of(
@@ -469,7 +479,7 @@ def test_the_window_inserts_and_removes_an_element(window_binary: Path,
 	                 "--open", "chunks:2", "--remove", "@0:chunks:1",
 	                 "--set-bytes", "@1:data=" + b"B\x00b".hex(),
 	                 "--out", str(tmp_path / "h.png"),
-	                 str(ROOT / "example" / "png" / "png.situ"),
+	                 str(_flat_png(tmp_path)),
 	                 str(tmp_path / "g.png"))
 	assert window.returncode == 0, window.stderr
 	assert (tmp_path / "h.png").read_bytes() \
@@ -486,7 +496,7 @@ def test_a_window_on_a_removed_element_refuses(window_binary: Path,
 	window = _window(window_binary, "--struct", "png_file",
 	                 "--open", "chunks:1", "--remove", "@0:chunks:1",
 	                 "--set-bytes", "@1:data=" + b"C\x00c".hex(),
-	                 str(ROOT / "example" / "png" / "png.situ"),
+	                 str(_flat_png(tmp_path)),
 	                 str(tmp_path / "f.png"))
 	assert window.returncode != 0
 	assert "reopen it" in window.stderr
