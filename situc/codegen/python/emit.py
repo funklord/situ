@@ -12739,7 +12739,8 @@ class Emitter:
 		"""
 		sealed = [entry.placement for entry in struct.entries
 		          if entry.placement.sealed_by == region.name
-		          and entry.placement.kind == "field"]
+		          and entry.placement.kind == "field"
+		          and "[]" not in entry.placement.path]
 		# Not `offset_bits is not None`: a scalar behind a variable-length
 		# member *inside* the region has an offset the message decides, and
 		# dropping it left the member unreachable in three backends while C
@@ -12748,6 +12749,11 @@ class Emitter:
 		inside = [entry for entry in struct.entries
 		          if entry.placement.sealed_by == region.name
 		          and entry.placement.kind == "field"
+		          # Not a field of an element of a run: the element type has
+		          # its own accessors, as Rust and C++ leave it. Taken here it
+		          # read element zero's field at the frame's offset 0, the
+		          # struct's own first byte (26.1467).
+		          and "[]" not in entry.placement.path
 		          and entry.placement.scalar is not None
 		          # No filter on what *kind* of run it is. Admitting only
 		          # `indexed_elements` let a run of values through and kept a

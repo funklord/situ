@@ -183,3 +183,21 @@ int main(void)
 	ran = subprocess.run([str(tmp_path / "probe")], capture_output=True,
 	                     text=True, check=True)
 	assert ran.stdout.split() == ["2"]
+
+
+def test_python_does_not_read_a_run_element_at_the_frame_start(
+		tmp_path: Path) -> None:
+	"""Python flattened `item items[n]` inside a region into `body_items_x`,
+	read at the struct's offset 0 -- the message's first byte, not the first
+	element's. It declines the run now, as Rust does (26.1467)."""
+	import subprocess
+	schema = tmp_path / "unit.situ"
+	schema.write_text(_schema("u8 n [max = 4]; item items[n];")
+	                  .replace("enum e8", "struct item { u8 x [max = 9]; }\nenum e8"),
+	                  encoding="ascii")
+	subprocess.run([sys.executable, "-m", "situc", "build", "--target",
+	                "python", "--out", str(tmp_path), str(schema)], cwd=ROOT,
+	               check=True, capture_output=True)
+	text = (tmp_path / "unit.py").read_text(encoding="ascii")
+	assert "def body_items_x" not in text
+	assert "inside.body.items: this backend cannot resolve" in text

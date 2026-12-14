@@ -10297,9 +10297,10 @@ run that always read empty. C++ reached the byte by another route.
 `traverse.driver_of` now looks from the member's own region when the root
 has nothing, at all five sites. No corpus schema's code changes (308,
 old against new); `test_c_counts_a_run_sized_inside_a_region` fails
-without it. Python still flattens such a run into the parent and reads
-its first element at offset 0, and Rust gives it no accessor: both wait
-with the rest of 26.1465's open part.
+without it. Python flattened such a run into the parent and read its
+first element's field at the struct's offset 0, the message's first byte;
+it declines the run now, as Rust does, rather than answer wrong -- the
+accessor itself waits with the rest of 26.1465's open part.
 
 ### 26.1466 A nested struct shorter than its minimum is refused
 
