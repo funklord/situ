@@ -81,6 +81,11 @@ def test_all_four_hold_the_rules(tmp_path: Path) -> None:
 	("any(x in s.gs: x.nope == 1)", "has no field `nope`"),
 	("any(x in s.gs: any(y in s.gs: y.kind == 1))",
 	 "inside another rule over a run"),
+	# A body is held to the arithmetic a `when` is (26.1488): at a shift
+	# of 32, C and C++ refused what Rust and Python accepted.
+	("any(x in s.gs: x.n > 3 << x.kind)", "is not provably below 64"),
+	("any(x in s.gs: x.kind == 1 || x.n > 3 << x.kind)",
+	 "is not provably below 64"),
 ])
 def test_what_a_rule_cannot_read_is_refused(rule: str, said: str) -> None:
 	text = ("target buffer;\nendian big;\n"

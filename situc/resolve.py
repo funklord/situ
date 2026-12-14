@@ -1033,6 +1033,23 @@ def _measures_itself(expr: ast.Expr, name: str) -> bool:
 	return False
 
 
+def _arithmetic_in(expr: ast.Expr) -> list[ast.Expr]:
+	"""Every `/`, `%`, `<<` and `>>` in `expr`, innermost first: the nodes
+	the arithmetic refusals are about (26.1488)."""
+	found: list[ast.Expr] = []
+	if isinstance(expr, ast.Binary):
+		found.extend(_arithmetic_in(expr.left))
+		found.extend(_arithmetic_in(expr.right))
+		if expr.op in ("/", "%", "<<", ">>"):
+			found.append(expr)
+	elif isinstance(expr, ast.Unary):
+		found.extend(_arithmetic_in(expr.operand))
+	elif isinstance(expr, ast.Call):
+		for arg in expr.args:
+			found.extend(_arithmetic_in(arg))
+	return found
+
+
 def _check_when_arithmetic(schema: ast.Schema, layout: SchemaLayout,
 		result: ResolvedSchema) -> None:
 	"""A `when` rule's arithmetic, held to what a size's is (26.956).
@@ -1053,6 +1070,7 @@ def _check_when_arithmetic(schema: ast.Schema, layout: SchemaLayout,
 	from situc.expr import interval_of, scalar_interval
 	from situc.invariant import paths_in
 	from situc.traverse import messages
+	from situc.wellformed import quantifiers_in
 
 	for name, struct in layout.structs.items():
 		fields = {f"{name}.{path}": held
@@ -1066,9 +1084,12 @@ def _check_when_arithmetic(schema: ast.Schema, layout: SchemaLayout,
 				scalar = found.placement.scalar if found is not None else None
 				if scalar is not None:
 					named[path] = scalar_interval(scalar.bits, scalar.signed)
-			if any(path not in named and path.partition(".")[0] == name
-			       for path in paths_in(when.expr)):
-				continue	# a member with no scalar value to reason about
+			# A member with no scalar value to reason about leaves the
+			# `when` itself unasked -- a rule names its run, which is one --
+			# and its rules' bodies still asked, below.
+			whole = not any(path not in named
+			                and path.partition(".")[0] == name
+			                for path in paths_in(when.expr))
 			env = _replace(layout.env, fields={**layout.env.fields, **named},
 			               layout=layout.lookup)
 			# Only the arithmetic refusals are this check's to raise. A
@@ -1077,7 +1098,69 @@ def _check_when_arithmetic(schema: ast.Schema, layout: SchemaLayout,
 			# and `interval_of` reports that as an unknown path, which is
 			# true of the solver and nothing a `when` did wrong.
 			try:
-				interval_of(when.expr, env)
+				if whole:
+					interval_of(when.expr, env)
 			except SituError as refused:
 				if refused.diagnostic.message.startswith(_ARITHMETIC_REFUSALS):
 					raise
+			# And each rule's body over a run's elements, which the walk
+			# above does not enter: `x.n > 3 << x.d` over a `u8 d` was
+			# refused nowhere, and at 32 C and C++ refused what Rust and
+			# Python accepted (26.1488). Its element's members take the
+			# element's ranges, under the rule's own name for it.
+			for rule in quantifiers_in(when.expr):
+				runs = paths_in(rule.run)
+				run = result.find(runs[0]) if len(runs) == 1 else None
+				element = layout.structs.get(run.placement.type_name or "") \
+					if run is not None else None
+				if element is None:
+					continue
+				inner = dict(named)
+				inner.update({f"{rule.var}.{path}": held for path, held
+				              in element.value_ranges.items()})
+				for path in paths_in(rule.body):
+					head, _, rest = path.partition(".")
+					if path in inner:
+						continue
+					# One element's member by position (26.1488), as the
+					# element's own member.
+					spelled = re.fullmatch(r"(\w+\.\w+)\[\d+\]\.(.+)", path)
+					held_run = result.find(spelled.group(1)) \
+						if spelled is not None else None
+					if held_run is not None:
+						holder = layout.structs.get(
+							held_run.placement.type_name or "")
+						if holder is not None and spelled is not None:
+							ranged = holder.value_ranges.get(spelled.group(2))
+							if ranged is not None:
+								inner[path] = ranged
+								continue
+							head, rest = rule.var, spelled.group(2)
+							found = result.find(f"{holder.name}.{rest}")
+							scalar = found.placement.scalar \
+								if found is not None else None
+							if scalar is not None:
+								inner[path] = scalar_interval(scalar.bits,
+								                              scalar.signed)
+							continue
+					found = result.find(f"{element.name}.{rest}"
+					                    if head == rule.var else path)
+					scalar = found.placement.scalar \
+						if found is not None else None
+					if scalar is not None:
+						inner[path] = scalar_interval(scalar.bits,
+						                              scalar.signed)
+				env = _replace(layout.env,
+				               fields={**layout.env.fields, **inner},
+				               layout=layout.lookup)
+				# Each arithmetic node on its own: a comparison with a
+				# byte-run enum's member beside it, `p.kind != plte ||`, is
+				# nothing `interval_of` resolves, and its complaint ended
+				# the asking before the shift it sat beside was reached.
+				for node in _arithmetic_in(rule.body):
+					try:
+						interval_of(node, env)
+					except SituError as refused:
+						if refused.diagnostic.message.startswith(
+								_ARITHMETIC_REFUSALS):
+							raise
