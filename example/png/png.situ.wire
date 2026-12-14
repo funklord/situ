@@ -22,7 +22,7 @@ target file
 kernel crc32 : polynomial(width = 32, poly = 0x04C11DB7, init = 0xFFFFFFFF, xorout = 0xFFFFFFFF, reflect)
 
 enum chunk_type : u8[4] unknown=pass
-  ihdr="IHDR" plte="PLTE" idat="IDAT" iend="IEND" text="tEXt" ztxt="zTXt" itxt="iTXt" time="tIME"
+  ihdr="IHDR" plte="PLTE" idat="IDAT" iend="IEND" text="tEXt" ztxt="zTXt" itxt="iTXt" time="tIME" trns="tRNS" sbit="sBIT" hist="hIST" scal="sCAL"
 
 enum colour_type : u8 unknown=error
   greyscale=0 truecolour=2 indexed=3 greyscale_alpha=4 truecolour_alpha=6
@@ -38,12 +38,19 @@ struct chunk size=12..2147483659
   body switch: kind
   body case "IHDR": ihdr ihdr_body
   body case "PLTE": plte plte_body
+  body case "hIST": hist hist_body
+  body case "sBIT": sbit sbit_body
+  body case "sCAL": scal scal_body
   body case "tEXt": text text_body
   body case "tIME": time time_body
+  body case "tRNS": trns trns_body
   body case "zTXt": ztxt text_body
   body case default: data u8
-  crc covers: body body.data body.ihdr body.ihdr.bit_depth body.ihdr.colour body.ihdr.compression body.ihdr.filter body.ihdr.height body.ihdr.interlace body.ihdr.width body.plte body.plte.entries body.plte.entries[] body.plte.entries[].blue body.plte.entries[].green body.plte.entries[].red body.text body.text.keyword body.text.text body.time body.time.day body.time.hour body.time.minute body.time.month body.time.second body.time.year body.ztxt body.ztxt.keyword body.ztxt.text kind summed
+  crc covers: body body.data body.hist body.hist.frequency body.ihdr body.ihdr.bit_depth body.ihdr.colour body.ihdr.compression body.ihdr.filter body.ihdr.height body.ihdr.interlace body.ihdr.width body.plte body.plte.entries body.plte.entries[] body.plte.entries[].blue body.plte.entries[].green body.plte.entries[].red body.sbit body.sbit.bits body.scal body.scal.height body.scal.unit body.scal.width body.text body.text.keyword body.text.text body.time body.time.day body.time.hour body.time.minute body.time.month body.time.second body.time.year body.trns body.trns.values body.ztxt body.ztxt.keyword body.ztxt.text kind summed
   chunk refuses: long_end when chunk.kind == chunk_type.iend && chunk.length != 0
+
+struct hist_body size=0..512
+  @0x0000   0..512    u16        frequency  sized-by=remaining
 
 struct ihdr_body size=13
   @0x0000   4         u32        width  big min=1 max=2147483647
@@ -71,16 +78,28 @@ struct png_file size=8..
   chunks[].body switch: kind
   chunks[].body case "IHDR": ihdr ihdr_body
   chunks[].body case "PLTE": plte plte_body
+  chunks[].body case "hIST": hist hist_body
+  chunks[].body case "sBIT": sbit sbit_body
+  chunks[].body case "sCAL": scal scal_body
   chunks[].body case "tEXt": text text_body
   chunks[].body case "tIME": time time_body
+  chunks[].body case "tRNS": trns trns_body
   chunks[].body case "zTXt": ztxt text_body
   chunks[].body case default: data u8
-  chunks[].crc covers: chunks[].body chunks[].body.data chunks[].body.ihdr chunks[].body.ihdr.bit_depth chunks[].body.ihdr.colour chunks[].body.ihdr.compression chunks[].body.ihdr.filter chunks[].body.ihdr.height chunks[].body.ihdr.interlace chunks[].body.ihdr.width chunks[].body.plte chunks[].body.plte.entries chunks[].body.plte.entries[] chunks[].body.plte.entries[].blue chunks[].body.plte.entries[].green chunks[].body.plte.entries[].red chunks[].body.text chunks[].body.text.keyword chunks[].body.text.text chunks[].body.time chunks[].body.time.day chunks[].body.time.hour chunks[].body.time.minute chunks[].body.time.month chunks[].body.time.second chunks[].body.time.year chunks[].body.ztxt chunks[].body.ztxt.keyword chunks[].body.ztxt.text chunks[].kind chunks[].summed
+  chunks[].crc covers: chunks[].body chunks[].body.data chunks[].body.hist chunks[].body.hist.frequency chunks[].body.ihdr chunks[].body.ihdr.bit_depth chunks[].body.ihdr.colour chunks[].body.ihdr.compression chunks[].body.ihdr.filter chunks[].body.ihdr.height chunks[].body.ihdr.interlace chunks[].body.ihdr.width chunks[].body.plte chunks[].body.plte.entries chunks[].body.plte.entries[] chunks[].body.plte.entries[].blue chunks[].body.plte.entries[].green chunks[].body.plte.entries[].red chunks[].body.sbit chunks[].body.sbit.bits chunks[].body.scal chunks[].body.scal.height chunks[].body.scal.unit chunks[].body.scal.width chunks[].body.text chunks[].body.text.keyword chunks[].body.text.text chunks[].body.time chunks[].body.time.day chunks[].body.time.hour chunks[].body.time.minute chunks[].body.time.month chunks[].body.time.second chunks[].body.time.year chunks[].body.trns chunks[].body.trns.values chunks[].body.ztxt chunks[].body.ztxt.keyword chunks[].body.ztxt.text chunks[].kind chunks[].summed
   png_file refuses: no_header when !any(c in png_file.chunks: c.kind == chunk_type.ihdr)
   png_file refuses: two_headers when count(c in png_file.chunks: c.kind == chunk_type.ihdr) > 1
 
 struct png_signature size=8
   @0x0000   8         u8         <reserved0>  big
+
+struct sbit_body size=0..4
+  @0x0000   0..4      u8         bits  sized-by=remaining
+
+struct scal_body size=2..161
+  @0x0000   1         u8         unit  min=1 max=2
+  @0x0001   until:00  u8         width  cap=80
+  ~         0..80     u8         height  sized-by=remaining
 
 struct text_body size=1..
   @0x0000   until:00  u8         keyword  cap=80
@@ -94,3 +113,6 @@ struct time_body size=7
   @0x0004   1         u8         hour  max=23
   @0x0005   1         u8         minute  max=59
   @0x0006   1         u8         second  max=60
+
+struct trns_body size=0..256
+  @0x0000   0..256    u8         values  sized-by=remaining

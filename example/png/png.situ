@@ -47,6 +47,10 @@ enum chunk_type : u8[4] {
 	ztxt = "zTXt",
 	itxt = "iTXt",
 	time = "tIME",
+	trns = "tRNS",
+	sbit = "sBIT",
+	hist = "hIST",
+	scal = "sCAL",
 	default = pass,
 }
 
@@ -115,6 +119,35 @@ struct text_body {
 
 // tIME's fields have the calendar's ranges (4.2.8); a 13th month is how
 // libpng's RFC 1123 formatter read past its month table (CVE-2015-7981).
+// tRNS (4.2.1): a palette's alphas, one byte an entry, or one or three
+// 16-bit samples -- which of those is IHDR's colour type, a rule across
+// chunks (26.1468 records how such a rule is refused today). What a chunk
+// can say alone is that it is no longer than a palette: libpng copied a
+// longer one over its 256-entry buffer (CVE-2004-0597).
+struct trns_body {
+	u8  values[remaining] max 256;
+}
+
+// sBIT (4.2.6): one significant-bit count a channel, at most four.
+struct sbit_body {
+	u8  bits[remaining] max 4;
+}
+
+// hIST (4.2.9): a frequency for each palette entry, two bytes each and so
+// at most 256 of them.
+struct hist_body {
+	u16 frequency[remaining] max 256;
+}
+
+// sCAL (PNG 1.2 extensions): a unit, then a width ended by a NUL and a
+// height to the end. An empty chunk is what libpng read past
+// (CVE-2011-2692): the unit and the width's NUL are both required.
+struct scal_body {
+	u8  unit    [min = 1, max = 2];
+	u8  width[] until "\0" max 80;
+	u8  height[remaining] max 80;
+}
+
 struct time_body {
 	u16  year;
 	u8   month   [min = 1, max = 12];
@@ -154,6 +187,10 @@ struct chunk {
 			case chunk_type.text: text_body                     text;
 			case chunk_type.ztxt: text_body                     ztxt;
 			case chunk_type.time: time_body                     time;
+			case chunk_type.trns: trns_body                     trns;
+			case chunk_type.sbit: sbit_body                     sbit;
+			case chunk_type.hist: hist_body                     hist;
+			case chunk_type.scal: scal_body                     scal;
 			default:              u8 data[length];
 		}
 	}

@@ -10307,6 +10307,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1483 PNG's tRNS, sBIT, hIST and sCAL bodies, and what moved
+
+The rest of 26.1463's PNG coverage gap that a chunk can state alone:
+tRNS no longer than a palette (libpng copied a longer one over its
+256-entry buffer, CVE-2004-0597), sBIT at most four counts, hIST at most
+256 two-byte frequencies, and sCAL's unit and NUL-ended width required
+(an empty sCAL was read past, CVE-2011-2692). Which form a tRNS takes is
+IHDR's colour type, a rule across chunks that waits on plan A.
+
+**Against 26.1463's named CVEs**, by the descriptions that record gives
+and not re-read from the NVD: the tIME month (CVE-2015-7981) and the
+text keyword read past its chunk (CVE-2007-5269) are refused since
+26.1468's bodies; tRNS past a palette and the empty sCAL with this entry;
+c-ares's quadratic pointer chase (CVE-2026-69184) is bounded since
+26.1475; minizip's `..` entry name (CVE-2014-9485) is refused by
+`relative_path` since 26.1474, for a caller that validates. The figure
+itself (20 prevented of 195) is not re-measured here: that wants the
+NVD classification run again, which 26.1464 asks for at the end of the
+plans.
+
 ### 26.1482 A followed name is copied out whole
 
 26.1475's second deliverable. Each backend gives the struct holding a
