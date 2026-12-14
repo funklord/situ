@@ -12429,7 +12429,11 @@ class Emitter:
 			f"\t\t{own} fast = *this;",
 			f"\t\t{own} next;",
 			"",
-			f"\t\tfor (std::uint32_t step = 0; step <= {cap}u; step++) {{",
+			# As many steps as the message has bytes (26.1496): C's
+			# reasoning.
+			"\t\tconst std::uint32_t steps = raw_.owner != nullptr"
+			" ? raw_.owner->size : 0u;",
+			"\t\tfor (std::uint32_t step = 0; step <= steps; step++) {",
 			"\t\t\tif (!fast.link(next)) {",
 			"\t\t\t\treturn false;",
 			"\t\t\t}",

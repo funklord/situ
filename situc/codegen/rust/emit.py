@@ -13736,7 +13736,9 @@ class Emitter:
 			"\t\t\tErr(_) => return false,",
 			"\t\t};",
 			f"\t\tlet mut fast = {own} {{ bytes: slow.bytes }};",
-			f"\t\tfor _ in 0..={cap} {{",
+			# As many steps as the message has bytes (26.1496): C's
+			# reasoning.
+			"\t\tfor _ in 0..=msg.len() {",
 			f"\t\t\tfast = match fast.{step}(msg).and_then(|one| one.{step}(msg)) {{",
 			"\t\t\t\tOk(one) => one,",
 			"\t\t\t\tErr(_) => return false,",

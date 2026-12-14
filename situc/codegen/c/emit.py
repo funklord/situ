@@ -6579,7 +6579,12 @@ class Emitter:
 			"\tsitu_view_t fast = view;",
 			"\tuint32_t    step;",
 			"",
-			f"\tfor (step = 0u; step <= {cap}u; step++) {{",
+			# As many steps as the message has bytes, which is at least
+			# as many elements as it can hold: two cursors meet within the
+			# chain's tail and its loop together, and `[limit]` steps
+			# missed a loop entered late (26.1496).
+			"\tfor (step = 0u; view.owner != NULL && step <= view.owner->size;"
+			" step++) {",
 			f"\t\tif (!{step}(fast, &fast) || !{step}(fast, &fast)",
 			f"\t\t\t\t|| !{step}(slow, &slow)) {{",
 			"\t\t\treturn 0;",

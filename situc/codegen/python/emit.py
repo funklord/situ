@@ -9141,7 +9141,9 @@ class Emitter:
 			'\t\tfast, meet if it loops."""',
 			f'\t\tslow: "{own} | None" = self',
 			f'\t\tfast: "{own} | None" = self',
-			f"\t\tfor _ in range({cap + 1}):",
+			# As many steps as the message has bytes (26.1496): C's
+			# reasoning.
+			"\t\tfor _ in range(len(self._msg.buffer) + 1):",
 			"\t\t\tfast = None if fast is None else fast._link()",
 			"\t\t\tfast = None if fast is None else fast._link()",
 			"\t\t\tslow = None if slow is None else slow._link()",

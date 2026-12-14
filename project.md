@@ -10307,6 +10307,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1496 A loop in a limited chain is found however late it starts
+
+Found by gate g8: `test_backends_agree_under_random_bytes[edges]`, over
+a draw 60b214e6 newly reached, had Rust say CONSTRAINT and the other
+three DEPTH for `edges.linked_list` -- a chain whose fifth element loops
+back into a cycle of four, past `[limit = 4]`. 26.1254's loop probe ran
+two cursors for as many steps as the nesting probe took levels, on the
+claim that they "meet if it loops, in as many steps as the probe took
+levels". They meet within the chain's tail and its loop together, which
+a late loop outruns; and Rust started its slow cursor one link on, so
+the cap fell elsewhere and it alone found this one. The cursors now take
+as many steps as the message has bytes, at least as many as the elements
+it can hold, in all four -- asked only past `[limit]`, so a message under
+it pays nothing. Both now say CONSTRAINT, which is the truth: the chain is
+endless. `test_a_located_chain`'s `loops_late`, ten sections and a loop of
+six whose cursors meet at the twelfth step, fails with C's old bound.
+
 ### 26.1495 Generated checks hold a fixed run to its class
 
 `[chars]` (26.1099) is held by every reader's `validate`, and `gen-checks`
@@ -15378,9 +15395,10 @@ it DEPTH reports an attack as configuration -- 0054's mistake the other
 way round. So past `[limit]`, a struct whose only way back to itself is
 one member placed by `at`, taking no parameter (`traverse.chain_link`),
 asks whether the chain loops, and says CONSTRAINT when it does: two
-cursors, one stepping twice as the other, meet if it loops, in as many
-steps as the probe took levels, with no memory and nothing asked of a
-message under the limit. The two equal views are the same element
+cursors, one stepping twice as the other, meet if it loops -- within as
+many steps as the message has bytes since 26.1496, not as many as the
+probe took levels, which a late loop outran -- with no memory and
+nothing asked of a message under the limit. The two equal views are the same element
 because a list element is known by where it starts; a tree of links, or
 one whose reading depends on what it is handed, keeps DEPTH. The rule's own name is still not the reason: openmlx4's
 `image_info_points_back` becomes ConstraintError ("links back to one it

@@ -161,10 +161,17 @@ UNBOUNDED: dict[str, tuple[bytes, str, int]] = {
 # the first cursor laps the second inside the loop, not at the start.
 UNBOUNDED["loops_after_one"] = (_sections((0, 0, 8), (8, 0, 16), (16, 0, 8)),
                                 "constraint", 10)
-# As long as the limit and then a loop: still found, since the cursors
-# take as many steps as the probe takes levels.
+# As long as the limit and then a loop: found.
 UNBOUNDED["loops_after_six"] = (
 	_sections(*((8 * i, 0, 8 * (i + 1)) for i in range(7)), (56, 0, 48)),
+	"constraint", 10)
+# Ten sections and then a loop of six: two cursors from the start meet
+# only at their twelfth step, past the cap the probe's levels allowed them,
+# so C, C++ and Python said DEPTH -- and Rust, starting one link on, met
+# sooner and said CONSTRAINT (26.1496). They take as many steps as the
+# message has bytes now.
+UNBOUNDED["loops_late"] = (
+	_sections(*((8 * i, 0, 8 * (i + 1)) for i in range(15)), (120, 0, 80)),
 	"constraint", 10)
 
 #: FS2's link sits inside the section's `authenticated body`: plaintext,
@@ -474,7 +481,8 @@ WALKED = {
 	          "ten": "cannot-say"},
 }
 WALKED["limited"] = {**WALKED["sentinel"], "loops_after_one": "cannot-say",
-                     "loops_after_six": "cannot-say"}
+                     "loops_after_six": "cannot-say",
+                     "loops_late": "cannot-say"}
 #: A link the walkers follow as the backends do; a chain looping back is
 #: past the walkers' depth, which they cannot say about (26.1043).
 WALKED["authenticated"] = {"three_then_out": "1", "first_corrupt": "1",
