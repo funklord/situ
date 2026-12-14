@@ -233,8 +233,12 @@ endef
 # Generated code depends on the generator, which make cannot see from the
 # schema alone. Without this a codegen change leaves the whole suite running
 # against stale output and passing -- which is exactly how the validator bug
-# below survived a full `make test` after it was fixed.
+# below survived a full `make test` after it was fixed. The shared codegen
+# modules too: `codegen/instance.py` decides which generated checks exist,
+# and a change there left matroska's suite running a check it no longer
+# writes (26.1466).
 SITUC_SOURCES	:= $(wildcard $(REPO_ROOT)/situc/*.py) \
+		   $(wildcard $(REPO_ROOT)/situc/codegen/*.py) \
 		   $(wildcard $(REPO_ROOT)/situc/codegen/c/*.py)
 
 $(foreach schema,$(SCHEMAS),$(eval $(call situ_generate,$(schema))))
