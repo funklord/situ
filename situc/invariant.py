@@ -349,7 +349,10 @@ def paths_in(expr: ast.Expr) -> list[str]:
 	if isinstance(expr, ast.NameRef):
 		return [expr.name]
 	if isinstance(expr, ast.Call):
-		return [path for arg in expr.args for path in paths_in(arg)]
+		# `matches(s.f, g)` names a grammar second, which is no path
+		# (26.1493).
+		args = expr.args[:1] if expr.name == "matches" else expr.args
+		return [path for arg in args for path in paths_in(arg)]
 	if isinstance(expr, ast.Quantified):
 		# The run, and each element member the body reads, as the
 		# flattened element path `s.rules[].right` -- the spelling a

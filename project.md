@@ -10307,6 +10307,27 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1493 `matches(s.f, g)` in a `when`
+
+Plan D's third step. `[matches = g]` holds a run to a grammar always;
+`matches(s.f, g)` asks it where the rest of a predicate does -- an HTTP
+field value's grammar depending on the field's name, a value of one kind
+digits and of another a token. `traverse.run_equalities` lifts it as a
+`RunMatches` beside the byte-run comparisons, and each backend renders the
+grammar check `[matches]` makes as a helper answering 1 or 0. The image
+carries a `MATCHES` instruction (0x28: the run's placement and the
+grammar's offset in section 39), which both walkers answer with the runner
+`[matches]` uses -- the C walker through a new `SITU_WALK_ASK_MATCHES`.
+`wellformed.check_matches_calls` holds the call to what every reader
+lifts: a declared grammar over the struct's own `u8` run, counted, sized
+or delimited. `paths_in` no longer reports the grammar's name as a path.
+
+The dissector declines such a `when`: the DFA it runs for `[matches]`
+reads a run where its dissection left it, and a `when` is asked at the
+end of the struct. Held by `test_a_when_asks_a_grammar.py`, four backends
+and both walkers; without C's helper refusing, or with the Python walker
+accepting everything, it fails.
+
 ### 26.1492 `required` reads a stated variant size once it arrives
 
 Found by gate g7's `test_required_reads_a_length_once_it_arrives[png]`:
@@ -10745,8 +10766,8 @@ pack's rows the walkers fail 7 of 10; without C's check the four-backend
 test fails; parsing `+` as `*` fails 2 patterns.
 
 **Next in plan D:** the library and its first users are 26.1474; then
-`matches(field, g)` in a rule, and gen-checks' share (the dissector's is
-26.1485).
+gen-checks' share (`matches(field, g)` in a rule is 26.1493; the
+dissector's check is 26.1485).
 
 ### 26.1472 A covered setter for an arm's member asks the frame
 

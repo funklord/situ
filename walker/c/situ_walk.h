@@ -914,7 +914,11 @@ typedef enum {
 	 * struct's, which the two above take to mean this one. The offset is
 	 * from this frame's start. */
 	SITU_WALK_ASK_OFFSET_IN = 11,
-	SITU_WALK_ASK_VALUE_IN  = 12
+	SITU_WALK_ASK_VALUE_IN  = 12,
+	/* `matches(s.f, g)` (26.1493): `index` is the run's placement and
+	 * `base` the grammar's offset in its section; the answer is 1 where
+	 * the run's bytes, a delimiter not among them, are a word of it. */
+	SITU_WALK_ASK_MATCHES   = 13
 } situ_walk_ask;
 
 typedef situ_walk_err (*situ_walk_load)(void *ctx, situ_walk_ask what,

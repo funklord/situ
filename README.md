@@ -1165,6 +1165,14 @@ when !all(p in png_file.chunks: p.kind != chunk_type.plte
 Where that element or its arm is not there, the body is false for every
 element: nothing is read past it.
 
+`matches(s.field, grammar)` asks a run against a grammar where the rest of
+a predicate says to, as `[matches]` asks it always:
+
+```situ
+when field.kind == 1 && !matches(field.value, digits)
+	refuse not_digits "a kind-1 value is digits";
+```
+
 `count(key)` of a run of bytes is its bytes with no terminator among them,
 where `size(key)` counts a terminator that is there: a key of exactly 64
 digits, ended by a space or by the value's end, is `count(key) == 64`, and

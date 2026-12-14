@@ -75,6 +75,8 @@ SPELLS = 0x0D
 LET = 0x0E
 #: A rule over a run's elements (26.1170): + u32 row of `image_run_rule`.
 RULE = 0x0F
+#: `matches(s.f, g)` (26.1493): + u32 placement, u32 the grammar's offset.
+MATCHES = 0x28
 _U64 = (1 << 64) - 1
 
 
@@ -182,6 +184,7 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
         spells: Callable[[int, bytes, bool], int] | None = None,
         let_of: Callable[[int], int] | None = None,
         rule_of: Callable[[int], int] | None = None,
+        matches_of: Callable[[int, int], int] | None = None,
         parts: list[int] | None = None) -> int:
 	"""Evaluate the program starting at `at` and return its one value.
 
@@ -236,6 +239,14 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
 				raise VmError("this program reads a `let` and nothing here "
 				              "computes one")
 			stack.append(let_of(row))
+			continue
+		if op == MATCHES:
+			index, grammar = _struct.unpack_from("<II", code, pc)
+			pc += 8
+			if matches_of is None:
+				raise VmError("this program asks a run against a grammar and "
+				              "nothing here runs one")
+			stack.append(matches_of(index, grammar))
 			continue
 		if op == RULE:
 			row = _struct.unpack_from("<I", code, pc)[0]

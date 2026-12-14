@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 
 from situc import ast, chars, traverse
-from situc.grammar import Flat as GrammarFlat, of as grammar_of
+from situc.grammar import Flat as GrammarFlat, flat as grammar_flat, of as grammar_of
 from situc.capability import DOMAINS, Axis
 from situc.diagnostics import SituError
 from situc.expr import evaluate, let_field_intervals, ordered_unsigned
@@ -459,6 +459,7 @@ class Op:
 	GE		= 0x25
 	LAND		= 0x26
 	LOR		= 0x27
+	MATCHES		= 0x28		# + u32 placement, u32 grammar offset
 	MIN		= 0x30
 	MAX		= 0x31
 	ALIGN_UP	= 0x32
@@ -539,6 +540,9 @@ class Program:
 		#: Each byte-run enum's arms: `s.kind == chunk_type.ihdr` is the
 		#: run spelled against the arm's bytes (26.1471).
 		self.fourccs: dict[str, dict[str, bytes]] = {}
+		#: A grammar's offset in its section, by name, for `matches(s.f, g)`
+		#: in a `when` (26.1493); None where the image carries none.
+		self.grammar_at: "Callable[[str], int] | None" = None
 
 	def character(self, expr: "ast.CharLiteral") -> int:
 		"""A character literal, as the number the parser resolved it to.
@@ -796,6 +800,20 @@ class Program:
 	def _call(self, expr: ast.Call, resolve_path: Resolver,
 	          consts: dict[str, int],
 	          enum_members: dict[str, int] | None = None) -> None:
+		# A run of bytes against a grammar (26.1493): 1 or 0, as the
+		# four backends' helpers answer it.
+		if expr.name == "matches":
+			path = _path_of(expr.args[0]) if len(expr.args) == 2 else None
+			named = expr.args[1] if len(expr.args) == 2 else None
+			found = resolve_path(path) if path else None
+			if found is None or len(found) != 2 or found[1] \
+					or not isinstance(named, ast.NameRef) \
+					or self.grammar_at is None:
+				raise PackError(f"`matches` over `{path}` has no operand form")
+			self.code.append(Op.MATCHES)
+			self.code += _struct.pack("<II", found[0],
+			                          self.grammar_at(named.name))
+			return
 		if expr.name in PATH_CALLS:
 			if len(expr.args) != 1:
 				raise PackError(f"`{expr.name}` takes one path")
@@ -1802,6 +1820,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	program = Program()
 	program.fourccs = {name: dict(arms) for name, arms
 	                   in resolved.layout.env.byte_enums.items()}
+	program.grammar_at = lambda name: grammar_at(
+		(name, grammar_flat(resolved.layout.env.grammars[name])))
 	program.struct_sizes = {
 		name: struct.layout.size_bytes
 		for name, struct in resolved.structs.items()
@@ -2486,9 +2506,10 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 
 		# A run's bytes counted (26.1171) is the image's own `COUNT`, which
 		# both walkers answer from the run's scan: the call goes back in.
+		# And a run against a grammar, the image's own `MATCHES` (26.1493).
 		lifted = _unlifted(lifted, {
 			name: held.call for name, held in lifted_held.items()
-			if isinstance(held, traverse.RunLength)})
+			if isinstance(held, (traverse.RunLength, traverse.RunMatches))})
 
 		start = len(program.code)
 		try:

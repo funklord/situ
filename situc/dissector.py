@@ -3063,7 +3063,7 @@ def _let_reads(struct: ResolvedStruct) -> dict[str, str]:
 	return reads
 
 
-def _same_reads(same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength]",
+def _same_reads(same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]",
 		struct: ResolvedStruct | None = None) -> dict[str, str]:
 	"""Each byte-run comparison of a `when` as Lua (26.1128).
 
@@ -3092,6 +3092,12 @@ def _same_reads(same: "dict[str, traverse.RunEquality | traverse.RunRule | trave
 				# A sized run's `_len` is its length unless `[size = N]`
 				# pins a footprint, when `_len` is that and not the count.
 				reads[name] = f"{_lua(_local(struct, run))}_len"
+			continue
+		# A run against a grammar (26.1493) is not read here yet: the DFA
+		# the dissector runs for `[matches]` needs the run's bytes where
+		# its dissection left them, and a `when` is asked at the end of
+		# the struct. Left unread, so the caller declines the `when`.
+		if isinstance(held, traverse.RunMatches):
 			continue
 		# A rule over a run's elements is not read here (26.1170): left
 		# unread, the caller declines the `when` beside its expert.

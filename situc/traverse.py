@@ -2785,6 +2785,17 @@ class RunEquality:
 
 
 @dataclass(frozen=True)
+class RunMatches:
+	"""`matches(s.f, g)` in a `when`, lifted for a renderer (26.1493): the
+	run's bytes are a word of grammar `g`, as `[matches = g]` holds a run
+	always and this only where the rest of the predicate asks. 1 or 0."""
+
+	run: Placement
+	grammar: str
+	call: ast.Expr
+
+
+@dataclass(frozen=True)
 class RunLength:
 	"""`count(s.key)` of a run of bytes, lifted for a renderer (26.1171).
 
@@ -3000,7 +3011,7 @@ def rule_run_fault(structs: dict[str, ResolvedStruct],
 def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 		structs: dict[str, ResolvedStruct] | None = None,
 		named: str = "rule") -> tuple[ast.Expr,
-		                              dict[str, "RunEquality | RunRule | RunLength"]]:
+		                              dict[str, "RunEquality | RunRule | RunLength | RunMatches"]]:
 	"""`expr` with each byte-run comparison replaced by a name (26.1128).
 
 	Every renderer reads a `when` by unparsing it and rewriting each name
@@ -3012,7 +3023,7 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 
 	by_path = {entry.placement.path: entry.placement
 	           for entry in struct.entries}
-	found: dict[str, RunEquality | RunRule | RunLength] = {}
+	found: dict[str, RunEquality | RunRule | RunLength | RunMatches] = {}
 	rules = 0
 
 	def lifted(kind: str, run: ast.Expr, var: str, body: ast.Expr,
@@ -3109,6 +3120,18 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 		if isinstance(node, ast.Quantified):
 			got = lifted(node.kind, node.run, node.var, node.body, node.span)
 			return got if got is not None else node
+		# A run of bytes against a grammar (26.1493), compared with zero as
+		# a byte-run equality is, for Rust's `bool`.
+		if isinstance(node, ast.Call) and node.name == "matches" \
+				and len(node.args) == 2 \
+				and isinstance(node.args[1], ast.NameRef):
+			matched_run = byte_run(node.args[0])
+			if matched_run is not None:
+				name = f"{SAME}{len(found)}"
+				found[name] = RunMatches(matched_run, node.args[1].name, node)
+				return ast.Binary(node.span, "!=",
+				                  ast.NameRef(node.span, name),
+				                  ast.IntLiteral(node.span, 0, "0"))
 		if isinstance(node, ast.Call) and node.name == "count" \
 				and len(node.args) == 1:
 			bytes_run = byte_run(node.args[0])

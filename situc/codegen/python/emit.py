@@ -1248,6 +1248,7 @@ class Emitter:
 			              *follow])
 		lines.extend(self._follow_copy(struct))
 		lines.extend(self._rule_methods(struct))
+		lines.extend(self._matches_methods(struct))
 		lines.extend(self._messages(struct))
 		lines.extend(self._gates(struct))
 		lines.append("")
@@ -11184,6 +11185,52 @@ class Emitter:
 			*lines[cut + len(depth):],
 		]
 
+	def _matches_methods(self, struct: ResolvedStruct) -> list[str]:
+		"""`matches(s.f, g)` in a `when` (26.1493): a method per run and
+		grammar, `[matches]`'s check answering 1 or 0 rather than raising."""
+		from situc import grammar
+
+		lines: list[str] = []
+		made: set[str] = set()
+		for when in traverse.messages(self.schema, struct.name):
+			_expr, held = traverse.run_equalities(
+				when.expr, struct, self.resolved.structs, when.name)
+			for one in held.values():
+				if not isinstance(one, traverse.RunMatches):
+					continue
+				method = self._matches_method(struct, one)
+				if method in made:
+					continue
+				made.add(method)
+				dfa = self.resolved.layout.env.grammars[one.grammar]
+				body: list[str] = []
+				skip = False
+				for line in self._matches_check(
+						struct, one.run, (one.grammar, grammar.flat(dfa))):
+					if skip:
+						skip = False
+						continue
+					if line.lstrip().startswith("raise ConstraintError("):
+						indent = line[:len(line) - len(line.lstrip("\t"))]
+						body.append(f"{indent}return 0")
+						skip = True
+						continue
+					body.append(line)
+				lines.extend([
+					"",
+					f"\tdef {method}(self) -> int:",
+					f'\t\t"""matches({one.run.path}, {one.grammar}): 1 where'
+					' the run is a word of the grammar (26.1493)."""',
+					*body,
+					"\t\treturn 1",
+				])
+		return lines
+
+	def _matches_method(self, struct: ResolvedStruct,
+			held: "traverse.RunMatches") -> str:
+		return (f"_{py_name(local_name(struct, held.run))}_is_"
+		        f"{py_name(held.grammar)}")
+
 	def _rule_methods(self, struct: ResolvedStruct) -> list[str]:
 		"""One method per rule over a run's elements in this struct's
 		`when`s (rules over lists, 2026-11-24): the run walked once, each
@@ -11337,7 +11384,7 @@ class Emitter:
 		]
 
 	def _same_reads(self, struct: ResolvedStruct,
-			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength]"
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
 			) -> dict[str, str]:
 		"""Each byte-run comparison of a `when` as Python (26.1128): the two
 		runs' bytes compared, where a number against a memoryview was never
@@ -11346,6 +11393,8 @@ class Emitter:
 			return f"bytes(self.{py_name(placement.name)})"
 		return {name: (f"len(self.{py_name(held.run.name)})"
 		               if isinstance(held, traverse.RunLength) else
+		               f"self.{self._matches_method(struct, held)}()"
+		               if isinstance(held, traverse.RunMatches) else
 		               f"self._{py_name(held.helper)}()"
 		               if isinstance(held, traverse.RunRule) else
 		               f"({run(held.left)} {'==' if held.equal else '!='} "
@@ -11901,20 +11950,23 @@ class Emitter:
 		        *self._matches_check(struct, entry.placement)]
 
 	def _matches_check(self, struct: ResolvedStruct,
-			placement: Placement) -> list[str]:
+			placement: Placement,
+			chosen: "tuple[str, object] | None" = None) -> list[str]:
 		"""`[matches = g]`: the run is a word of the grammar (26.1473),
 		through the DFA table `situc.grammar` builds -- literals, so the
 		interpreter folds them into constants -- and the run's own
 		accessor; an arm's only where it is selected."""
 		from situc import grammar
 
-		held = grammar.of(placement.attrs, self.resolved.layout.env.grammars)
+		held = chosen if chosen is not None else \
+			grammar.of(placement.attrs, self.resolved.layout.env.grammars)
 		if held is None:
 			return []
 		arm = arm_of(struct, placement) is not None
 		if not arm and self._dotted(struct, placement):
 			return []
 		gname, dfa = held
+		assert isinstance(dfa, grammar.Flat)
 		name = py_name(local_name(struct, placement))
 		inner = "\t\t\t" if arm else "\t\t"
 		walk = [

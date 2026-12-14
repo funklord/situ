@@ -15288,7 +15288,7 @@ class Emitter:
 		return result
 
 	def _same_reads(self, struct: ResolvedStruct,
-			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength]"
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
 			) -> dict[str, str]:
 		"""Each byte-run comparison of a `when` as C (26.1128): the
 		runtime's byte compare over the two runs' pointers, read where any
@@ -15305,6 +15305,8 @@ class Emitter:
 			        "(view)")
 		return {name: (length(held.run)
 		               if isinstance(held, traverse.RunLength) else
+		               f"{self._matches_helper(struct, held)}(view)"
+		               if isinstance(held, traverse.RunMatches) else
 		               f"{ident(self.prefix, struct.name, held.helper)}(view)"
 		               if isinstance(held, traverse.RunRule) else
 		               f"(situ_bytes_eq({run(held.left)}, {held.length}u, "
@@ -15976,6 +15978,7 @@ class Emitter:
 		named  = ident(self.prefix, struct.name, "check")
 		lines  = [
 			*self._rule_helpers(struct, linkage),
+			*self._matches_helpers(struct, linkage),
 			f"{linkage}situ_err_t {named}(situ_view_t view, uint32_t *which"
 			f"{self._argument_tail(struct)})",
 			"{",
@@ -17949,7 +17952,8 @@ class Emitter:
 		        *self._matches_check(struct, placement, arm=False)]
 
 	def _matches_check(self, struct: ResolvedStruct, placement: Placement,
-			arm: bool) -> list[str]:
+			arm: bool, chosen: "tuple[str, object] | None" = None
+			) -> list[str]:
 		"""`[matches = g]`: the run's bytes are a word of the grammar
 		(26.1473). One table step per byte through the minimal DFA
 		`situc.grammar` builds -- the table the image carries -- and a stop
@@ -17957,10 +17961,12 @@ class Emitter:
 		member is read behind its accessor's gate, as its class is."""
 		from situc import grammar
 
-		held = grammar.of(placement.attrs, self.resolved.layout.env.grammars)
+		held = chosen if chosen is not None else \
+			grammar.of(placement.attrs, self.resolved.layout.env.grammars)
 		if held is None:
 			return []
 		name, dfa = held
+		assert isinstance(dfa, grammar.Flat)
 		local = c_name(self._local(struct, placement))
 		args  = self._member_args(struct, placement)
 		kind  = "uint8_t" if dfa.states <= 256 else "uint16_t"
@@ -18026,6 +18032,49 @@ class Emitter:
 			"\t}",
 		]
 		return check
+
+	def _matches_helpers(self, struct: ResolvedStruct,
+			linkage: str) -> list[str]:
+		"""`matches(s.f, g)` in a `when` (26.1493): one function per run and
+		grammar the struct's `when`s ask, the grammar check `[matches]`
+		makes, answering 1 or 0 rather than refusing."""
+		from situc import grammar
+
+		lines: list[str] = []
+		made: set[str] = set()
+		for when in traverse.messages(self.schema, struct.name):
+			_expr, held = traverse.run_equalities(
+				when.expr, struct, self.resolved.structs, when.name)
+			for one in held.values():
+				if not isinstance(one, traverse.RunMatches):
+					continue
+				helper = self._matches_helper(struct, one)
+				if helper in made:
+					continue
+				made.add(helper)
+				dfa = self.resolved.layout.env.grammars.get(one.grammar)
+				assert dfa is not None, "wellformed: a declared grammar"
+				body = [line.replace("return SITU_ERR_CONSTRAINT;",
+				                     "return 0u;")
+				        for line in self._matches_check(
+				            struct, one.run, False,
+				            (one.grammar, grammar.flat(dfa)))]
+				lines.extend([
+					f"/* matches({one.run.path}, {one.grammar}): 1 where the"
+					" run is a word of the grammar (26.1493). */",
+					f"{linkage or 'static '}uint64_t {helper}(situ_view_t view)",
+					"{",
+					*body,
+					"\treturn 1u;",
+					"}",
+					"",
+				])
+		return lines
+
+	def _matches_helper(self, struct: ResolvedStruct,
+			held: "traverse.RunMatches") -> str:
+		return ident(self.prefix, struct.name,
+		             c_name(self._local(struct, held.run)), "is", held.grammar)
 
 	def _arm_chars_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:

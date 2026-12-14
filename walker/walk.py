@@ -1057,11 +1057,28 @@ def _evaluate(view: View, code_at: int,
 		here       = view.at,
 		rule_of    = (None if RULE_VALUE is None
 		              else lambda row: RULE_VALUE(view, row)),
+		matches_of = lambda index, grammar: _matches(view, index, grammar),
 		# A rule body's reads of its enclosing struct, by slot (26.1487);
 		# an ordinary program has none and loads no argument.
 		load_arg   = ((lambda arg, slot: _outer(outer, arg, slot))
 		              if outer else None),
 	)
+
+
+def _matches(view: View, index: int, grammar: int) -> int:
+	"""`matches(s.f, g)` (26.1493): 1 where the run's bytes -- its content,
+	a delimiter not among them -- are a word of the grammar at `grammar`,
+	as `[matches]` holds a run."""
+	from walker import report
+	start = view.at + offset_bits(view, index) // BITS_PER_BYTE
+	if index in view.image.delimiters:
+		size = scan(view, index)[0]
+	else:
+		size = size_bits(view, index) // BITS_PER_BYTE
+	if start + size > view.limit:
+		raise Refused("the run is not all in the frame")
+	return 1 if report.grammar_accepts(
+		view.image, grammar, bytes(view.buffer[start:start + size])) else 0
 
 
 def _outer(outer: Sequence[int], arg: int, slot: int) -> int:

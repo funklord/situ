@@ -864,6 +864,7 @@ class Emitter:
 		lines.extend(self._follow_methods(struct))
 		lines.extend(self._follow_copy(struct))
 		lines.extend(self._rule_methods(struct))
+		lines.extend(self._matches_methods(struct))
 		lines.extend(self._messages(struct))
 		lines.extend(self._gates(struct))
 		lines.append("};")
@@ -13278,6 +13279,44 @@ class Emitter:
 			])
 		return lines
 
+	def _matches_methods(self, struct: ResolvedStruct) -> list[str]:
+		"""`matches(s.f, g)` in a `when` (26.1493): a method per run and
+		grammar, `[matches]`'s check answering 1 or 0 rather than refusing."""
+		from situc import grammar
+
+		lines: list[str] = []
+		made: set[str] = set()
+		for when in traverse.messages(self.schema, struct.name):
+			_expr, held = traverse.run_equalities(
+				when.expr, struct, self.resolved.structs, when.name)
+			for one in held.values():
+				if not isinstance(one, traverse.RunMatches):
+					continue
+				method = self._matches_method(struct, one)
+				if method in made:
+					continue
+				made.add(method)
+				dfa = self.resolved.layout.env.grammars[one.grammar]
+				body = [line.replace("return ::situ::rt::err::constraint;",
+				                     "return 0u;")
+				        for line in self._matches_check(
+				            struct, one.run, (one.grammar, grammar.flat(dfa)))]
+				lines.extend([
+					"",
+					f"\t/** matches({one.run.path}, {one.grammar}): 1 where the"
+					" run is a word of the grammar (26.1493). */",
+					f"\t[[nodiscard]] std::uint64_t {method}() const noexcept",
+					"\t{",
+					*body,
+					"\t\treturn 1u;",
+					"\t}",
+				])
+		return lines
+
+	def _matches_method(self, struct: ResolvedStruct,
+			held: "traverse.RunMatches") -> str:
+		return f"{bare_name(local_name(struct, held.run))}_is_{held.grammar}"
+
 	def _rule_methods(self, struct: ResolvedStruct) -> list[str]:
 		"""One member function per rule over a run's elements in this
 		struct's `when`s (rules over lists, 2026-11-24): the run walked once,
@@ -13500,7 +13539,7 @@ class Emitter:
 		]
 
 	def _same_reads(self, struct: ResolvedStruct,
-			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength]"
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
 			) -> dict[str, str]:
 		"""Each byte-run comparison of a `when` as C++ (26.1128): the C
 		runtime's byte compare over the two runs' spans, which on a view too
@@ -13509,6 +13548,8 @@ class Emitter:
 			return f"this->{bare_name(placement.name)}().{part}()"
 		return {name: (f"static_cast<std::uint64_t>({run(held.run, 'size')})"
 		               if isinstance(held, traverse.RunLength) else
+		               f"this->{self._matches_method(struct, held)}()"
+		               if isinstance(held, traverse.RunMatches) else
 		               f"this->{bare_name(held.helper)}()"
 		               if isinstance(held, traverse.RunRule) else
 		               f"(situ_bytes_eq({run(held.left, 'data')}, "
@@ -13982,19 +14023,22 @@ class Emitter:
 		        *self._matches_check(struct, entry.placement)]
 
 	def _matches_check(self, struct: ResolvedStruct,
-			placement: Placement) -> list[str]:
+			placement: Placement,
+			chosen: "tuple[str, object] | None" = None) -> list[str]:
 		"""`[matches = g]`: the run is a word of the grammar (26.1473),
 		through the DFA table `situc.grammar` builds -- C's check, through
 		the run's own accessor; an arm's where it is selected."""
 		from situc import grammar
 
-		held = grammar.of(placement.attrs, self.resolved.layout.env.grammars)
+		held = chosen if chosen is not None else \
+			grammar.of(placement.attrs, self.resolved.layout.env.grammars)
 		if held is None:
 			return []
 		arm = arm_of(struct, placement) is not None
 		if not arm and self._dotted(struct, placement):
 			return []
 		gname, dfa = held
+		assert isinstance(dfa, grammar.Flat)
 		name = bare_name(local_name(struct, placement))
 		kind = "std::uint8_t" if dfa.states <= 256 else "std::uint16_t"
 

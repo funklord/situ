@@ -84,6 +84,7 @@ def check(schema: ast.Schema) -> None:
 	check_sums(schema)
 	check_when_calls(schema)
 	check_quantifiers(schema)
+	check_matches_calls(schema)
 	check_member_arguments(schema)
 	check_parameter_nesting(schema)
 	check_holds(schema)
@@ -5790,6 +5791,58 @@ def check_matches(schema: ast.Schema) -> None:
 					notes = ["a struct holding the run carries its grammar "
 					         "to wherever the struct is placed; nest one "
 					         "(26.1473)"])
+
+
+def check_matches_calls(schema: ast.Schema) -> None:
+	"""`matches(s.f, g)` in a `when` (26.1493): a declared grammar, over a
+	run of bytes of the struct the `when` is on -- the struct's own member,
+	`u8` with a count, a size or a delimiter, as each reader lifts it."""
+	declared = {decl.name for decl in schema.grammars()}
+	structs = {decl.name: decl for decl in schema.structs()}
+
+	def calls(expr: ast.Expr) -> list[ast.Call]:
+		found: list[ast.Call] = []
+		if isinstance(expr, ast.Call):
+			if expr.name == "matches":
+				found.append(expr)
+			for arg in expr.args:
+				found.extend(calls(arg))
+		elif isinstance(expr, ast.Binary):
+			found.extend(calls(expr.left) + calls(expr.right))
+		elif isinstance(expr, ast.Unary):
+			found.extend(calls(expr.operand))
+		elif isinstance(expr, ast.Quantified):
+			found.extend(calls(expr.body))
+		return found
+
+	for when in schema.whens():
+		for call in calls(when.expr):
+			named = call.args[1] if len(call.args) == 2 else None
+			if not isinstance(named, ast.NameRef):
+				raise error("`matches` takes a run and a grammar's name",
+				            call.span, label = "here",
+				            notes = ["`matches(s.field, grammar)` (26.1493)"])
+			if named.name not in declared:
+				known = ", ".join(sorted(declared)) or "none"
+				raise error(f"no grammar `{named.name}`", named.span,
+				            label = "not declared",
+				            notes = [f"the grammars declared: {known}"])
+			paths = paths_in(call.args[0])
+			head, _, rest = paths[0].partition(".") if len(paths) == 1 \
+				else ("", "", "")
+			owner = structs.get(head)
+			member = next((one for one in owner.members
+			               if isinstance(one, ast.Field)
+			               and one.name == rest), None) \
+				if owner is not None else None
+			if member is None or member.type_ref.name != "u8" \
+					or (member.array is None and member.until is None):
+				raise error(
+					"`matches` reads a run of bytes of the struct",
+					call.args[0].span, label = "not one",
+					notes = ["`matches(s.field, grammar)`, where `field` is "
+					         "the struct's own `u8` run -- counted, sized or "
+					         "delimited -- as `[matches]` holds one (26.1493)"])
 
 
 def check_holds(schema: ast.Schema) -> None:

@@ -1798,6 +1798,11 @@ static int digits_out_of_domain(const situ_walk_image *image, uint32_t index,
 static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
                               int32_t base, int64_t *out);
 
+/* Whether `data` is a word of the grammar at `at` (26.1473); -1 where the
+ * image's table is malformed. Defined with the checks that use it. */
+static int grammar_accepts(const situ_walk_image *image, int64_t at,
+                           const uint8_t *data, uint32_t len);
+
 /* A rule over a run's elements, tallied as the run is walked (26.1170):
  * `any`, `all` and `count` count the elements whose body holds; `unique`
  * keeps each key's place and length and notes a repeat. */
@@ -2159,6 +2164,48 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 	 * read back signed where the let is, as `situ_walk_let` holds it. */
 	/* A rule over a run's elements (26.1170): the run walked once with a
 	 * tally, as `report._rule_value` walks it. */
+	/* A run's bytes against a grammar (26.1493), read as `[matches]`
+	 * reads them: its content, a delimiter not among them. */
+	if (what == SITU_WALK_ASK_MATCHES) {
+		uint32_t      at_bits = 0u;
+		uint32_t      wide    = 0u;
+		uint32_t      content = 0u;
+		situ_walk_err err     = situ_walk_offset_bits(ctx->image, ctx->message,
+		                                              ctx->len, ctx->shape,
+		                                              index, &at_bits);
+		if (err == SITU_WALK_OK) {
+			err = situ_walk_size_bits(ctx->image, ctx->message, ctx->len,
+			                          ctx->shape, index, &wide);
+		}
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		content = wide / 8u;
+		if (delimiter_rules(ctx->image, index) != NULL) {
+			int      terminated = 0;
+			uint32_t took       = 0u;
+
+			err = situ_walk_scan(ctx->image, ctx->message, ctx->len, index,
+			                     at_bits / 8u, &content, &terminated, &took);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+		}
+		if (at_bits / 8u > ctx->len || content > ctx->len - at_bits / 8u) {
+			return SITU_WALK_BOUNDS;
+		}
+		{
+			const int ok = grammar_accepts(ctx->image, (int64_t)base,
+			                               ctx->message + at_bits / 8u,
+			                               content);
+			if (ok < 0) {
+				return SITU_WALK_MALFORMED;
+			}
+			*out = ok ? 1 : 0;
+		}
+		return SITU_WALK_OK;
+	}
+
 	if (what == SITU_WALK_ASK_RULE) {
 		/* On the stack, not static: a walk shares nothing between
 		 * threads (26.1137), and 2 KB is what `unique`'s keys cost. */
@@ -10205,6 +10252,7 @@ situ_walk_err situ_walk_gated(const situ_walk_image *image, uint32_t gate,
 #define OP_LET 0x0Eu
 /* A rule over a run's elements (26.1170): + u32 row. */
 #define OP_RULE 0x0Fu
+#define OP_MATCHES 0x28u	/* + u32 placement, u32 grammar offset (26.1493) */
 /* `OP_FIELD_IN` for a struct at a dynamic offset (26.1178): + u32 member,
  * u32 placement, i32 base -- the member's offset, asked now, joins the
  * base. */
@@ -10713,6 +10761,31 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			big[depth] = 0;
 			stack[depth++] = value;
 			pc += 4u;
+			continue;
+		}
+
+		if (op == OP_MATCHES) {
+			if (pc + 8u > image->code_len || depth >= STACK_DEPTH) {
+				return SITU_WALK_MALFORMED;
+			}
+			if (load == NULL) {
+				return SITU_WALK_UNSUPPORTED;
+			}
+			const uint32_t grammar = u32_at(image->code + pc + 4u);
+			int64_t        value   = 0;
+
+			if (grammar > (uint32_t)INT32_MAX) {
+				return SITU_WALK_MALFORMED;
+			}
+			const situ_walk_err err = load(ctx, SITU_WALK_ASK_MATCHES,
+			                               u32_at(image->code + pc),
+			                               (int32_t)grammar, &value);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			big[depth] = 0;
+			stack[depth++] = value;
+			pc += 8u;
 			continue;
 		}
 
