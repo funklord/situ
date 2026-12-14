@@ -29,10 +29,10 @@ CFG  = style_gate.load_config(ROOT)
 
 def test_tree_follows_conventions() -> None:
 	problems = []
-	# `discover` returns the kept list and the raw population it was
-	# filtered from; the count exists for the collapse floor and is not
-	# this test's business.
-	files, _ = style_gate.discover(ROOT, CFG)
+	# `discover` returns the kept list, the raw population it was filtered
+	# from and the files each shipped suffix leaves out; the last two exist
+	# for the collapse floor and are not this test's business.
+	files, _, _ = style_gate.discover(ROOT, CFG)
 	for path in files:
 		problems.extend(style_gate.check_file(path, ROOT, CFG))
 
