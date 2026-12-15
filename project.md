@@ -10312,6 +10312,27 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1507 PNG's inflated image data is held to its rows
+
+Plan C's second step without a new construct. PNG's image is one zlib
+stream cut over every IDAT chunk, which no single region can say (a
+generated join is proposed in the work file, not built); but once a caller
+has joined the bodies in order and inflated them, the bytes have a schema:
+`image_data(rows, stride)`, `height` rows of a filter byte and `stride`
+bytes, stride being ceil(width * channels * bit_depth / 8) from IHDR, the
+whole `[fills_frame]`. A filter is one of five (9.2), a closed enum, so a
+row with filter 5 is refused; a stream that inflates to fewer bytes than
+the header implies is refused as rows the frame does not hold, and one
+that inflates to more as bytes after the struct -- the row-size faults
+libpng's readers had after inflate. Interlaced images, seven passes of
+their own sizes, are not described.
+
+Held by `test_png_image_data_is_held_to_its_rows.py` over PngSuite's 15
+non-interlaced basic images, as matplotlib ships them: each one's IDAT
+joined and inflated by CPython's zlib validates in the generated C and
+Python, and a filter byte of 5 (CONSTRAINT), one byte short (BOUNDS) and
+one over (CONSTRAINT) are refused by both, each for its own reason.
+
 ### 26.1506 Python decodes a stated region through the caller's decoder
 
 26.1498 and 26.1503 gave C, C++ and Rust a decode bound to the tier-1

@@ -30,6 +30,9 @@ enum colour_type : u8 unknown=error
 enum interlace_method : u8 unknown=error
   none=0 adam7=1
 
+enum filter_type : u8 unknown=error
+  none=0 sub=1 up=2 average=3 paeth=4
+
 struct chunk size=12..2147483659
   @0x0000   4         u32        length  big max=2147483647
   @0x0004   4         chunk_type kind  big
@@ -75,6 +78,12 @@ struct ihdr_body size=13
   ihdr_body refuses: bad_bit_depth when ihdr_body.bit_depth != 1 && ihdr_body.bit_depth != 2 && ihdr_body.bit_depth != 4 && ihdr_body.bit_depth != 8 && ihdr_body.bit_depth != 16
   ihdr_body refuses: deep_palette when ihdr_body.colour == colour_type.indexed && ihdr_body.bit_depth == 16
   ihdr_body refuses: shallow_colour when ihdr_body.colour != colour_type.greyscale && ihdr_body.colour != colour_type.indexed && ihdr_body.bit_depth < 8
+
+struct image_data size=0..18446744069414584320
+  parameter -         u32        rows [stream]
+  parameter -         u32        stride [stream]
+  @0x0000   0..18446744069414584320 scanline   lines  args stride=stride sized-by=rows
+  image_data refuses: image_data_bytes_after when size(image_data) < remaining
 
 struct itxt_body size=5..
   @0x0000   until:00  u8         keyword  cap=80
@@ -136,6 +145,11 @@ struct scal_body size=2..161
   @0x0000   1         u8         unit  min=1 max=2
   @0x0001   until:00  u8         width  cap=80
   ~         0..80     u8         height  sized-by=remaining
+
+struct scanline size=1..4294967296
+  parameter -         u32        stride [stream]
+  @0x0000   1         filter_type filter
+  @0x0001   0..4294967295 u8         row  sized-by=stride
 
 struct text_body size=1..
   @0x0000   until:00  u8         keyword  cap=80

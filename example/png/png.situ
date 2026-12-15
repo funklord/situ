@@ -118,6 +118,34 @@ struct text_body {
 	u8  text[remaining];
 }
 
+// The image data, once the IDAT bodies are joined in order and inflated
+// (11.2.4): `height` rows of a filter byte and `stride` bytes, where stride
+// is ceil(width * channels * bit_depth / 8) and the caller, having read
+// IHDR, hands both in. A filter is one of five (9.2), and the rows fill the
+// inflated bytes exactly -- a stream decoding to more or fewer bytes than
+// the header implies is the row-size fault libpng's readers had after
+// inflate (26.1507). Not interlaced images, whose seven passes each have a
+// height and a stride of their own.
+enum filter_type : u8 {
+	none    = 0,
+	sub     = 1,
+	up      = 2,
+	average = 3,
+	paeth   = 4,
+}
+
+struct scanline {
+	parameter u32 stride [stream];
+	filter_type filter;
+	u8          row[stride];
+}
+
+struct image_data [fills_frame] {
+	parameter u32 rows   [stream];
+	parameter u32 stride [stream];
+	scanline(stride = stride) lines[rows];
+}
+
 // zTXt (4.2.3.2) and iCCP (4.2.2.4) hold a name, a method byte that is
 // 0 -- zlib's deflate, the only method -- and a zlib stream to the chunk's
 // end. Nothing states how much it inflates to, which is how libpng's

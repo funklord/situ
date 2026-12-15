@@ -97,6 +97,15 @@ struct ihdr_body size=13 address=Unstable repr=ValueConverted effect=EffectOnWri
   ihdr_body.filter                       offset=AbsoluteStatic(0x0B) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   ihdr_body.interlace                    offset=AbsoluteStatic(0x0C) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
 
+struct image_data size=0..18446744069414584320 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  image_data.rows                        parameter
+  image_data.stride                      parameter
+  image_data.lines                       offset=AbsoluteStatic(0x00) size=Bounded(0, 18446744069414584320) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  image_data.lines[]                     offset=FrameStatic(0x00) size=Bounded(1, 4294967296) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  image_data.lines[].stride              parameter
+  image_data.lines[].filter              offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  image_data.lines[].row                 offset=FrameStatic(0x01) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+
 struct itxt_body size=5.. access=Sequential mutate=Shifting address=Unstable atomic=NonAtomic canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
   itxt_body.keyword                      offset=AbsoluteStatic(0x00) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
   itxt_body.compressed                   offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable effect=EffectOnWrite
@@ -202,6 +211,11 @@ struct scal_body size=2..161 access=Sequential mutate=Shifting address=Unstable 
   scal_body.unit                         offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   scal_body.width                        offset=AbsoluteStatic(0x01) size=Bounded(1, 80) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
   scal_body.height                       offset=Scanned size=Bounded(0, 80) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct scanline size=1..4294967296 mutate=Shifting address=Unstable repr=ValueConverted effect=EffectOnWrite
+  scanline.stride                        parameter
+  scanline.filter                        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  scanline.row                           offset=AbsoluteStatic(0x01) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
 
 struct text_body size=1.. access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   text_body.keyword                      offset=AbsoluteStatic(0x00) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
