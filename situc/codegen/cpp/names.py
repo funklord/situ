@@ -61,6 +61,8 @@ STRUCTURAL = frozenset({
 #: What the emitter puts in front of a member's name.
 PREFIXES = frozenset({
 	"check", "clear", "dirty", "recompute", "set", "trigger", "with",
+	# `join_chunks_takes`, an element's half of a `join` (26.1508).
+	"join",
 	# `update_x`: assign a register field and leave the rest (26.1271).
 	"update",
 	# `seen_N`: `_whole`'s count of a tag `known` admits once (26.740). A
@@ -85,6 +87,9 @@ SUFFIXES = frozenset({
 	# What decoding a region whose size the message states must give
 	# (26.1498).
 	"decoded_len",
+	# A `join`'s copy and its element's half, `chunks_join` and
+	# `join_chunks_takes` (26.1508).
+	"join", "takes",
 	"digits", "encode_spans", "eq",
 	# `extent_from` joins `span_from` and `terminated_from`: the same "measure
 	# at an offset the caller already has" shape, which is what keeps an offset
