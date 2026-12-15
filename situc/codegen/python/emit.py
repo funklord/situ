@@ -557,6 +557,9 @@ class Emitter:
 			# warning in every linter a caller might run over this.
 			*(["from collections.abc import Iterator", ""]
 			  if self._tlv_items() else []),
+			# A stated region's decode takes the caller's decoder (26.1498).
+			*(["from collections.abc import Callable", ""]
+			  if self._takes_a_decoder() else []),
 			"from situ_runtime import (",
 			"\tBoundsError, ChecksumError, ConstraintError, Gate, Message,",
 			# Only where a recursive type can raise it, so a module that
@@ -4309,6 +4312,80 @@ class Emitter:
 				f"self.{py_name(local_name(struct, placement))}_raw"),
 		]
 
+	def _takes_a_decoder(self) -> bool:
+		"""Whether any decode here takes the caller's decoder: a stated
+		region over a tier-1 codec, outside a `covers` clause."""
+		return any(
+			traverse.stated_region(placement) is not None
+			and not placement.coded_covers
+			and extern_symbol(self.schema, placement.codec or "") is not None
+			for struct in self.resolved.structs.values()
+			for placement in struct.layout.placements)
+
+	def _stated_decode(self, struct: ResolvedStruct, placement: Placement,
+			source: str, symbol: str) -> list[str]:
+		"""A stated region's decode, through a decoder the caller hands in
+		(26.1498, 26.1503): C, C++ and Rust bind `{symbol}_decode`; Python
+		takes a callable instead, `decoder(data, room)` answering at most
+		`room` bytes and raising to refuse, and holds it to their contract.
+		It is offered one byte past what the message allows, so more output
+		than that is seen -- the bomb -- without asking it to produce all of
+		it; less than an exact size is the mismatch. Empty where neither the
+		interior's size nor a `[max]` is one this can state."""
+		name = py_name(local_name(struct, placement))
+		rule = traverse.decoded_extent(struct, placement,
+		                               self.codecs.get(placement.codec or ""),
+		                               self.resolved.structs)
+		lengths = ([self._length_expression(struct, one)
+		            for one in rule.variable] if rule is not None else [None])
+		most = traverse.stated_maximum(placement, self.resolved.layout.env)
+		head = [
+			"",
+			f"\tdef {name}_decode(self, decoder: Callable[[bytes, int],"
+			" bytes]) -> bytes:",
+			f'\t\t"""{placement.path}, decoded by the caller\'s'
+			f" `{placement.codec}`.",
+			"",
+			"\t\t`decoder(data, room)` answers at most `room` bytes and"
+			" raises",
+			f"\t\tto refuse -- what `{symbol}_decode` is to C. Offered one"
+			" byte",
+			"\t\tpast what the message allows: more is the bomb"
+			f' (26.1498)."""',
+		]
+		if rule is not None and all(one is not None for one in lengths):
+			want = " + ".join([str(rule.constant)]
+			                  + [f"({one})" for one in lengths])
+			return [
+				"", "\t@property",
+				f"\tdef {name}_decoded_len(self) -> int:",
+				'\t\t"""What decoding must give: the interior\'s own'
+				' extent (26.1498)."""',
+				f"\t\treturn nonneg({want})",
+				*head,
+				f"\t\twant = self.{name}_decoded_len",
+				f"\t\tgot  = decoder(bytes({source}), want + 1)",
+				"\t\tif len(got) > want:",
+				f'\t\t\traise BoundsError("{placement.path}: decodes past'
+				' the size the message states")',
+				"\t\tif len(got) != want:",
+				f'\t\t\traise ConstraintError("{placement.path}: decodes'
+				' short of the size the message states")',
+				"\t\treturn bytes(got)",
+			]
+		if most is not None:
+			return [
+				"",
+				f"\t{name.upper()}_DECODED_MAX = {most}",
+				*head,
+				f"\t\tgot = decoder(bytes({source}), {most} + 1)",
+				f"\t\tif len(got) > {most}:",
+				f'\t\t\traise BoundsError("{placement.path}: decodes past'
+				' its [max]")',
+				"\t\treturn bytes(got)",
+			]
+		return []
+
 	def _decode_note(self, struct: ResolvedStruct, placement: Placement,
 			source: str) -> list[str]:
 		"""The decoded bytes, or where they are.
@@ -4353,6 +4430,11 @@ class Emitter:
 		# wrote: the other three backends call it now, and a Python reader
 		# should be told what they call (26.35).
 		symbol = extern_symbol(self.schema, placement.codec or "")
+		if symbol is not None and not placement.coded_covers \
+				and traverse.stated_region(placement) is not None:
+			held = self._stated_decode(struct, placement, source, symbol)
+			if held:
+				return held
 		if symbol is not None:
 			# A `covers` clause changes which bytes go through the codec, so
 			# the note has to say so: a Python reader comparing this against

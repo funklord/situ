@@ -366,3 +366,40 @@ def test_max_is_refused_where_it_cannot_bound(change: tuple[str, str],
 	with pytest.raises(SituError) as caught:
 		solve(parse_text(text))
 	assert said in caught.value.diagnostic.render()
+
+
+@FORMS
+def test_python_holds_decoding_to_the_stated_sizes(tmp_path: Path,
+		schema: str, vectors: list) -> None:  # type: ignore[type-arg]
+	"""Python takes the caller's decoder as a callable, `decoder(data,
+	room)`, and holds it to C's contract: offered one byte past what the
+	message allows, more is the bomb (BoundsError, C's 1) and less than an
+	exact size the mismatch (ConstraintError, C's 2). The stand-in copies
+	what it is given, at most `room` of it, as C's refuses past its room.
+	A caller's buffer short of the size has no Python form: there is no
+	buffer, so that case is not asked."""
+	import importlib.util
+	_generate("python", tmp_path, schema)
+	sys.path.insert(0, str(ROOT / "runtime" / "python"))
+	spec = importlib.util.spec_from_file_location("cz_python", tmp_path / "cz.py")
+	assert spec is not None and spec.loader is not None
+	module = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(module)
+
+	def copy(data: bytes, room: int) -> bytes:
+		return data[:room]
+
+	asked = 0
+	for raw, room, (code, length) in vectors:
+		if room < 16:
+			continue
+		view = module.blob.at(module.Message(bytearray(raw)), 0, len(raw))
+		try:
+			got = f"0 {len(view.body_decode(copy))}"
+		except module.BoundsError:
+			got = "1"
+		except module.ConstraintError:
+			got = "2"
+		assert got == (f"{code} {length}" if length is not None else f"{code}")
+		asked += 1
+	assert asked >= 3

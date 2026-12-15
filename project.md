@@ -10312,6 +10312,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1506 Python decodes a stated region through the caller's decoder
+
+26.1498 and 26.1503 gave C, C++ and Rust a decode bound to the tier-1
+codec's symbol, and Python a note saying what to call: loading the
+caller's C from Python means a shared object at a path situ would have
+to invent (0017). Python takes the decoder itself instead, a callable
+`decoder(data, room)` answering at most `room` bytes and raising to
+refuse -- `zlib.decompressobj(-15).decompress(data, room)` for ZIP's
+deflate -- and holds it to the same contract. It is offered one byte past
+what the message allows, so more output is seen without asking for all
+of it: past an exact size or a `[max]` is BoundsError, the bomb; short of
+an exact size is ConstraintError, the mismatch. There is no caller's
+buffer, so no short-buffer case. `{name}_decoded_len` and
+`{NAME}_DECODED_MAX` beside it as in the others.
+
+Held by `test_python_holds_decoding_to_the_stated_sizes`, both forms,
+against the stand-in the other three use; without either check one case
+fails. A ZIP entry CPython's zipfile wrote decodes through zlib to its
+500 bytes, and the directory stating two fewer is refused.
+
 ### 26.1505 PicoLisp, the fifth target, begun
 
 Status:  open
