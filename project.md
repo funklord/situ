@@ -10309,6 +10309,53 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1500 A ZIP entry's data, inflated to the size its directory states
+
+Plan C's second step, on a real format: `example/zip` reads the local
+file header APPNOTE describes and the data after it, as `local_file`, where the
+central entry's `local_offset` puts it -- the place a reader went to with
+nothing to read it by until now. The data is placed and inflated by the
+central entry's sizes, handed in as `parameter`s, and not by the header's
+own: a writer streaming its output (flag bit 3) writes zero there and a
+descriptor after the data, ZIP64 writes 0xFFFFFFFF, and unzip and
+CPython's zipfile both read by the directory. Where the header does state
+them it must agree, or one archive has two readings. Method 8's data is a
+`deflate` region with `[size = packed]` over an interior of `unpacked`
+bytes (26.1498); methods 0, 12, 14 and 93 are the arm's bytes, unopened.
+
+The shape found a fault that predates it: a coded region whose interior
+or stated size a `parameter` reads had C accessors spelled `(view)` alone,
+so `arg_packed` was undeclared and the header compiled in no C compiler,
+for every codec, since every view took its arguments (d4468227). C++ and
+Rust hold arguments in the view and were right. The region's `_len` and
+`_ptr`, and the decode functions, now take the tail their own text names,
+and every call is derived from the same text (`_coded_calls`).
+
+And one in 26.1498 itself, which the differential found the first time a
+stated region was in the corpus: the size reached the four backends and
+not the walkers. The packer gives a size program to fields, opaque runs
+and sized variants, a region is none of them, and the comment saying the
+generic program stood had not been asked -- so both walkers measured the
+region as nothing and read what followed from its first byte, a wrong
+length rather than a declined one. The region's `[size]` is its program
+now; of the corpus images only `zip`'s changed.
+
+Held by `test_zip_inflates_by_the_directory.py`: archives written by
+Info-ZIP's zip and by CPython's zipfile streaming, never by situ, in all
+three layouts -- deflated with sizes in the header, stored, deflated
+behind a descriptor -- read at zipfile's offsets, and method 8 inflated by
+zlib's raw inflate bound as `zip_inflate` to zipfile's bytes. A directory
+stating two bytes fewer is the decoder's refusal, two more the wrapper's;
+a header disagreeing with the directory is refused by C and the generated
+Python. And `test_a_region_a_parameter_sizes_compiles_in_c`, over every
+codec std/ ships, and `test_both_walkers_measure_the_region_by_its_stated_size`.
+Without the emitter's change the probe does not compile; without the
+packer's the walker test fails.
+
+Not yet: vectors cannot hand a struct its arguments, so `zip.vectors`
+carries no `local_file`; ZIP64 entries' sizes, which are in an extra
+field; and PNG's zTXt, iCCP and IDAT, whose decoded size no field states.
+
 ### 26.1499 situc logs, beginning with what the packer declines
 
 Status:  settled 2026-12-15

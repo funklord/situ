@@ -249,3 +249,76 @@ def test_size_is_refused_where_the_codec_already_says() -> None:
 		solve(parse_text(text))
 	assert "for a codec whose output says nothing of its input" \
 		in caught.value.diagnostic.render()
+
+
+def _codecs() -> list[str]:
+	text = (ROOT / "std" / "codecs.situ").read_text(encoding="ascii")
+	return [line.split()[1] for line in text.splitlines()
+	        if line.startswith("codec ")]
+
+
+@pytest.mark.skipif(CC is None, reason="no C compiler")
+@pytest.mark.parametrize("codec", _codecs())
+def test_a_region_a_parameter_sizes_compiles_in_c(tmp_path: Path,
+		codec: str) -> None:
+	"""A ZIP entry's data is sized by the central entry's sizes, handed in
+	as arguments, and the C region accessors and decode spelled `(view)`
+	alone: `arg_packed` undeclared, in every C compiler, since every view
+	took its arguments (d4468227). Every codec std/ ships, with `[size]`
+	where its expansion is unbounded and without it where it is not."""
+	stated = " [size = m]" if codec in ("deflate", "lz4", "xz", "zstd") else ""
+	schema = tmp_path / "pz.situ"
+	schema.write_text(f"""target buffer;
+import std "std/codecs.situ";
+endian little;
+impl {codec} extern "x_{codec}";
+struct inner {{
+	parameter u16 n [stream];
+	parameter u16 m [stream];
+	coded body({codec}){stated} {{
+		u8 content[n];
+	}}
+	u8 after;
+}}
+struct outer {{
+	u16 n;
+	u16 m;
+	inner(n = n, m = m) one;
+}}
+""", encoding="ascii")
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                "--target", "c", str(schema), "--out", str(tmp_path)],
+	               check=True, capture_output=True, timeout=300)
+	runtime = ROOT / "runtime" / "c"
+	built = subprocess.run(
+		[CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
+		 "-Wsign-conversion", f"-I{runtime}", f"-I{tmp_path}", "-c", "pz.c",
+		 "-o", "pz.o"],
+		cwd=tmp_path, capture_output=True, text=True, timeout=300)
+	assert built.returncode == 0, built.stderr[-3000:]
+
+
+def test_both_walkers_measure_the_region_by_its_stated_size(
+		tmp_path: Path) -> None:
+	"""The size reached the four backends and not the walkers: the packer
+	gives a size program to fields, opaque runs and sized variants, and a
+	region is none of them, so both walkers measured `body` as nothing --
+	a wrong length rather than a declined one, and the trailer read from
+	the region's first byte. Found when ZIP's entries reached the
+	differential (26.1500)."""
+	sys.path.insert(0, str(ROOT / "test" / "unit"))
+	from test_walker_c import (COMPILER, c_answers, c_widths,	# noqa: E402
+	                           python_answers, python_widths)
+	from situc import pack as packer				# noqa: E402
+	from situc.resolve import resolve				# noqa: E402
+	parsed = parse_text(SCHEMA)
+	blob, _ = packer.pack(parsed, resolve(parsed, solve(parsed)))
+	message = CASES[0][0]
+	widths = python_widths(blob, message)
+	answers = python_answers(blob, message)
+	# In bytes: n, size, body -- the three it states -- and the trailer.
+	assert widths == ["2", "4", "3", "1"], widths
+	assert answers == ["3", "3", "refused", "9"], answers
+	if COMPILER is not None:
+		assert c_widths(tmp_path, blob, message) == widths
+		assert c_answers(tmp_path, blob, message) == answers

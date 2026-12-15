@@ -11,6 +11,30 @@
 # A struct's size is a bare number where it is fixed, `min..max` where
 # it is bounded, and `min..` where nothing bounds it.
 
+# codecs. `trusted` means the properties are declared and
+# unverified: run `situc gen-codec-tests` to falsify a lying one.
+codec aes_cbc_128 unbound length_preserving seekable=none granularity=block(16) invertible deterministic error_propagating
+codec aes_ctr_128 unbound length_preserving seekable=linear granularity=byte invertible deterministic
+codec aes_ctr_256 unbound length_preserving seekable=linear granularity=byte invertible deterministic
+codec aes_gcm_128 unbound length_preserving seekable=linear granularity=byte authenticated invertible deterministic
+codec chacha20 unbound length_preserving seekable=linear granularity=byte invertible deterministic
+codec chacha20_poly1305 unbound length_preserving seekable=linear granularity=byte authenticated invertible deterministic
+codec cobs unbound expansion=ratio_bounded(255,254)+2 seekable=none granularity=stream invertible deterministic
+codec code_4b5b unbound expansion=ratio_exact(5,4) seekable=linear granularity=symbol(4) invertible deterministic
+codec code_8b10b unbound expansion=ratio_exact(10,8) seekable=linear granularity=symbol(8) invertible deterministic
+codec crc16_ccitt unbound expansion=+2 seekable=linear granularity=block systematic deterministic
+codec crc32 unbound expansion=+4 seekable=linear granularity=block systematic deterministic
+codec deflate trusted expansion=unbounded seekable=none granularity=stream invertible
+codec hamming_7_4 unbound expansion=ratio_exact(7,4) seekable=linear granularity=bit(4) systematic invertible deterministic
+codec hdlc_bit_stuffing unbound expansion=ratio_bounded(6,5) seekable=none granularity=bit(1) invertible deterministic
+codec hmac_sha256 unbound expansion=+32 seekable=none granularity=stream deterministic
+codec lz4 unbound expansion=unbounded seekable=none granularity=stream invertible deterministic
+codec manchester unbound expansion=ratio_exact(2,1) seekable=linear granularity=bit(1) invertible deterministic
+codec nrzi unbound length_preserving seekable=none granularity=bit(1) invertible deterministic error_propagating
+codec reed_solomon_255_223 unbound expansion=+32 seekable=linear granularity=block(255) systematic invertible deterministic error_propagating
+codec xz unbound expansion=unbounded seekable=none granularity=stream invertible
+codec zstd unbound expansion=unbounded seekable=none granularity=stream invertible
+
 struct archive size=22.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
   archive.body                           offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
   archive.end                            offset=Dynamic size=Fixed(22) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
@@ -171,6 +195,12 @@ struct central_directory64 size=0..3627570668839057034641365 access=Sequential m
   central_directory64.entries[].extra    offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
   central_directory64.entries[].comment  offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
 
+struct deflated size=0..4294967295 access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical stage=TransformTime
+  deflated.packed                        parameter
+  deflated.unpacked                      parameter
+  deflated.body                          offset=AbsoluteStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  deflated.body.content                  offset=AbsoluteStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting canonical=NonCanonical stage=TransformTime
+
 struct end_record size=22 repr=ValueConverted
   end_record.signature                   offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   end_record.disk                        offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
@@ -180,6 +210,29 @@ struct end_record size=22 repr=ValueConverted
   end_record.cd_size                     offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   end_record.cd_offset                   offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   end_record.comment_len                 offset=AbsoluteStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+
+struct local_file size=30..4295098395 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical stage=TransformTime
+  local_file.packed                      parameter
+  local_file.unpacked                    parameter
+  local_file.signature                   offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  local_file.needed                      offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  local_file.flags                       offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  local_file.method                      offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  local_file.mod_time                    offset=AbsoluteStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  local_file.mod_date                    offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  local_file.crc                         offset=AbsoluteStatic(0x0E) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  local_file.compressed                  offset=AbsoluteStatic(0x12) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  local_file.uncompressed                offset=AbsoluteStatic(0x16) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  local_file.name_len                    offset=AbsoluteStatic(0x1A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  local_file.extra_len                   offset=AbsoluteStatic(0x1C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  local_file.name                        offset=AbsoluteStatic(0x1E) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  local_file.extra                       offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  local_file.data                        offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  local_file.data.deflated               offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime
+  local_file.data.deflated.packed        parameter
+  local_file.data.deflated.unpacked      parameter
+  local_file.data.deflated.body          offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
+  local_file.data.deflated.body.content  offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=FrameStable canonical=NonCanonical stage=TransformTime
 
 struct zip64_end size=56 repr=ValueConverted atomic=NonAtomic
   zip64_end.signature                    offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord

@@ -10561,6 +10561,27 @@ class Emitter:
 			*decoded,
 		]
 
+	def _coded_calls(self, struct: ResolvedStruct,
+			placement: Placement) -> tuple[str, str]:
+		"""A coded region's `_len` and `_ptr`, as calls from a function
+		holding `view`: each with the arguments its definition declares.
+
+		A region whose interior a `parameter` sizes -- `deflated(packed =
+		compressed)`, a ZIP entry's data -- reads that argument in `_len`.
+		Its definition takes the tail its own text names, and these calls
+		are derived from the same text, so the two cannot disagree; a
+		function embedding the call declares the argument in turn by naming
+		it. The calls said `(view)` alone, and such a schema compiled in no
+		C compiler.
+		"""
+		local  = c_name(self._local(struct, placement))
+		base   = self._base_expression(struct, placement)
+		length = self._region_length(struct, placement) or ""
+		return (f"{ident(self.prefix, struct.name, local, 'len')}(view"
+		        f"{self._argument_args_in(struct, length, base)})",
+		        f"{ident(self.prefix, struct.name, local, 'ptr')}(view"
+		        f"{self._argument_args_in(struct, base)})")
+
 	def _coded_region(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""The encoded bytes of a coded region, and the decode beside them."""
@@ -10598,7 +10619,8 @@ class Emitter:
 			" * the transform (13.5), which is what `stage = TransformTime`"
 			" says. */",
 			f"static inline uint32_t "
-			f"{ident(self.prefix, struct.name, local, 'len')}(situ_view_t view)",
+			f"{ident(self.prefix, struct.name, local, 'len')}(situ_view_t view"
+			f"{self._argument_tail_in(struct, length, base)})",
 			"{",
 			# A fixed interior renders to a constant, and an unused parameter
 			# is an error under this project's own flags.
@@ -10609,7 +10631,8 @@ class Emitter:
 			f"\t\tsitu_remaining_u32(view.limit, {base}));",
 			"}",
 			f"static inline const uint8_t *"
-			f"{ident(self.prefix, struct.name, local, 'ptr')}(situ_view_t view)",
+			f"{ident(self.prefix, struct.name, local, 'ptr')}(situ_view_t view"
+			f"{self._argument_tail_in(struct, base)})",
 			"{",
 			f"\treturn situ_base(view) + {base};",
 			"}",
@@ -10908,8 +10931,7 @@ class Emitter:
 		# `_len`, which clamps: the region's extent is its interior's, and the
 		# interior is sized by fields the message chose. Handing the codec a
 		# length past the frame is the one thing this accessor must not do.
-		span    = f"{ident(self.prefix, struct.name, local, 'len')}(view)"
-		start   = f"{ident(self.prefix, struct.name, local, 'ptr')}(view)"
+		span, start = self._coded_calls(struct, placement)
 		decoded = macro(self.prefix, struct.name, local, "DECODED_MAX")
 		bound   = decode_bound(codec, placement)
 
@@ -10957,6 +10979,11 @@ class Emitter:
 			most = traverse.decoded_max(struct, placement)
 			if most is not None:
 				out.append(f"#define {decoded} {most}u")
+			# The interior's size may read a `parameter`, as a ZIP entry's
+			# does; then both functions take it, named by what they hold.
+			measure = (f"{ident(self.prefix, struct.name, local, 'decoded_len')}"
+			           f"(view{self._argument_args_in(struct, want)})")
+			taken   = self._argument_tail_in(struct, want, span, start)
 			out.extend([
 				f"extern situ_err_t {symbol}_decode(const uint8_t *in,"
 				" uint32_t in_len,",
@@ -10967,17 +10994,18 @@ class Emitter:
 				" * own extent, from fields outside it (26.1498). */",
 				f"static inline uint32_t "
 				f"{ident(self.prefix, struct.name, local, 'decoded_len')}"
-				"(situ_view_t view)",
+				f"(situ_view_t view{self._argument_tail_in(struct, want)})",
 				"{",
+				*([] if re.search(r"\bview\b", want) else ["\t(void)view;"]),
 				f"\treturn situ_nonneg_u32((int64_t)({want}));",
 				"}",
 				"",
 				f"static inline situ_err_t "
 				f"{ident(self.prefix, struct.name, local, 'decode')}"
-				"(situ_view_t view, uint8_t *out, uint32_t cap, uint32_t *len)",
+				"(situ_view_t view, uint8_t *out, uint32_t cap, uint32_t *len"
+				f"{taken})",
 				"{",
-				"\tconst uint32_t want = "
-				f"{ident(self.prefix, struct.name, local, 'decoded_len')}(view);",
+				f"\tconst uint32_t want = {measure};",
 				"\tsitu_err_t     err;",
 				"",
 				"\tif (cap < want) {",
@@ -11005,7 +11033,8 @@ class Emitter:
 			"",
 			f"static inline situ_err_t "
 			f"{ident(self.prefix, struct.name, local, 'decode')}"
-			"(situ_view_t view, uint8_t *out, uint32_t cap, uint32_t *len)",
+			"(situ_view_t view, uint8_t *out, uint32_t cap, uint32_t *len"
+			f"{self._argument_tail_in(struct, span, start)})",
 			"{",
 			f"	return {symbol}_decode({start},",
 			f"		{span}, out, cap, len);",

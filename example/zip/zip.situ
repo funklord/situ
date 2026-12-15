@@ -19,13 +19,18 @@
 //   - Split archives and encryption: the disk numbers and the flags say
 //     where those begin. ZIP64 is `archive64` below, as far as a ZIP64 end
 //     record with no extensible data.
-//   - The local file headers and the data. Each is at its central entry's
+//   - Where the local file headers are. Each is at its central entry's
 //     `local_offset`, a place per element that a run cannot hand out; a
-//     reader goes there with the offset this hands back.
+//     reader goes there with the offset this hands back and reads a
+//     `local_file`, below, handing it the central entry's sizes.
+//   - A ZIP64 entry's sizes, which are in an extra field, and encrypted
+//     entries.
 
 target buffer;
 // An entry's name as a relative path with no `..` (26.1473).
 import std "std/grammars.situ";
+// Method 8's data (26.1500).
+import std "std/codecs.situ";
 endian little;
 
 // One central directory entry (4.3.12): 46 bytes and the three runs.
@@ -137,3 +142,57 @@ require in_place(end_record.cd_offset);
 // would have a reader trust one and an attacker the other.
 when archive.end.disk_entries != archive.end.total_entries
 	refuse entry_counts "a single-disk archive states its entries once";
+
+// A local file header and the data after it (4.3.7, 4.3.8), read where the
+// central entry's `local_offset` says, handed that entry's sizes (26.1500).
+//
+// Not the header's own: a writer streaming its output (flag bit 3) does
+// not know them yet, writes zero here and states them in a descriptor
+// after the data; ZIP64 writes 0xFFFFFFFF. The directory always has them,
+// and unzip and CPython's zipfile both place the data by the directory.
+// Where the header does state them they must agree, since an archive
+// whose two copies differ is read one way by a tool trusting the header
+// and another by everything else.
+//
+// The data is method 8's raw deflate stream (RFC 1951), which says nothing
+// of how much it inflates to: the region states its bytes on the wire, and
+// the central entry's `uncompressed` is what inflating must give, so a
+// decoder handed exactly that room refuses a bomb, and one that stops
+// short is a mismatch (26.1498). Methods other than 0 and 8 -- bzip2,
+// LZMA, zstd -- and method 0's stored bytes are the arm's, unopened.
+impl deflate extern "zip_inflate";
+
+struct deflated {
+	parameter u32 packed   [stream];
+	parameter u32 unpacked [stream];
+	coded body(deflate) [size = packed] {
+		u8 content[unpacked];
+	}
+}
+
+struct local_file {
+	parameter u32 packed   [stream];   // the central entry's `compressed`
+	parameter u32 unpacked [stream];   // and its `uncompressed`
+	u32 signature     [must_eq = 0x04034b50];
+	u16 needed;
+	u16 flags;
+	u16 method;
+	u16 mod_time;
+	u16 mod_date;
+	u32 crc;
+	u32 compressed;
+	u32 uncompressed;
+	u16 name_len;
+	u16 extra_len;
+	u8  name[name_len] [matches = relative_path];
+	u8  extra[extra_len];
+	variant data[packed] switch (method) {
+		case 8:  deflated(packed = packed, unpacked = unpacked) deflated;
+		default: opaque;
+	}
+}
+
+when (local_file.flags & 8) == 0 && local_file.compressed != local_file.packed
+	refuse local_sizes "the local header states the directory's compressed size";
+when (local_file.flags & 8) == 0 && local_file.uncompressed != local_file.unpacked
+	refuse local_sizes_unpacked "the local header states the directory's size";
