@@ -81,6 +81,64 @@ def _python_answers(module: object, struct: str, fields: list[str],
 	return said
 
 
+def _at_the_edge(module: object, struct: str, locals_: list[str],
+		buffers: list[bytes]) -> list[bytes]:
+	"""Each buffer whose arm Python hands out, cut to exactly where that
+	arm ends and one byte short of it: an arm's extent decides only there,
+	so a measure one byte long passed every buffer short of the edge."""
+	cls = getattr(module, struct)
+	found: list[bytes] = []
+	for data in buffers:
+		try:
+			if "length" in inspect.signature(cls.at).parameters:
+				view = cls.at(getattr(module, "Message")(bytearray(data)), 0,
+				              len(data))
+			else:
+				view = cls.at(getattr(module, "Message")(bytearray(data)), 0)
+		except Exception:				# noqa: BLE001
+			continue
+		for local in locals_:
+			try:
+				held = getattr(view, py_name(local))
+			except Exception:				# noqa: BLE001
+				continue
+			end = held._at + held._len
+			found += [data[:end], data[:max(end - 1, 0)]]
+	return found
+
+
+def _planted(struct: object, rng: random.Random, least: int) -> list[bytes]:
+	"""Buffers that select each arm: random bytes would almost never
+	carry a case value where the discriminant sits, so an arm's selection,
+	its floor and its frame were asked of nothing (26.1505). Every case of
+	every variant whose discriminant is at a static offset, at lengths
+	short of the arm, around it and past it."""
+	found: list[bytes] = []
+	layout = struct.layout					# type: ignore[attr-defined]
+	by_name = {held.name: held for held in layout.placements}
+	for variant in layout.placements:
+		if variant.kind != "variant" or not variant.arm_cases:
+			continue
+		chooser = by_name.get(variant.discriminant or "")
+		if chooser is None or chooser.offset_bits is None \
+				or chooser.offset_bits % 8 or chooser.scalar is None \
+				or chooser.scalar.bits % 8:
+			continue
+		at, width = chooser.offset_bits // 8, chooser.scalar.bits // 8
+		little = str(getattr(chooser.endian, "value", chooser.endian)) \
+			== "little"
+		for arm in variant.arm_cases:
+			if arm.value is None or not 0 <= arm.value < 1 << (8 * width):
+				continue
+			for size in (at + width, least, least + 3, least + 40):
+				data = bytearray(rng.randrange(256)
+				                 for _ in range(max(size, at + width)))
+				data[at:at + width] = arm.value.to_bytes(
+					width, "little" if little else "big")
+				found.append(bytes(data))
+	return found
+
+
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 @pytest.mark.parametrize("schema", EXAMPLES, ids=lambda p: p.parent.name)
 def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
@@ -126,6 +184,8 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 		# them: every buffer once with the pinned bytes the Python view
 		# reads back as zero, as a closed check's edge.
 		buffers += [bytes(least)]
+		buffers += _planted(resolved.structs[struct], rng, least)
+		buffers += _at_the_edge(module, struct, arms.get(struct, []), buffers)
 		lines = ["(load (opt))"]
 		for data in buffers:
 			lines.append(f"(setq Msg '({' '.join(str(b) for b in data)}))")

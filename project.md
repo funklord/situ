@@ -10401,9 +10401,22 @@ Python byte for byte over random arguments, out-of-range ones included;
 dropping the width check fails 15 schemas, the cap one, and a length one
 too many four.
 
-Open, in order of what tolk needs next: arms and runs of structs of no
-one size, which want a struct measured; building a struct with checks;
-a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
+The sixth slice measures. Beside the cursor, which clamps to the frame,
+runs what the struct declares it occupies, unclamped: a run's length as
+its field says it. A struct whose every member the cursor follows and of
+no one size gets `name:extent`, and an arm holding one is handed out where
+the frame holds that extent, as the backends hold the arm's view; their
+floor asks nothing more, a declared extent never being short of the
+struct's fixed part. 27 structs are measured and 8 arms reached by it, in
+modbus. The test plants the arms now: random bytes almost never put a
+case value where a discriminant sits, so every variant's every case is
+written at its static offset, and each buffer whose arm Python hands out
+is cut to exactly the arm's end and one byte short -- an extent one byte
+long passed every buffer until then. Without the frame check one schema
+fails, an extent one long one, an arm one byte late six.
+
+Open, in order of what tolk needs next: building a struct with checks;
+runs of structs; a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 
 ### 26.1504 PNG's iTXt, compressed when its flag says so
