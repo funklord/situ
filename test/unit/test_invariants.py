@@ -1065,11 +1065,15 @@ def test_every_backend_walks_a_while_run(target: str) -> None:
 #: `(kind & 3) == 2` there, which is true whenever the low two bits are 2.
 #: Both text-carrying fields, because they are separate code paths: a `while`
 #: predicate and a computed size. `n | 1 == 1` is `n | (1 == 1)` here and
-#: `(n | 1) == 1` in Python, and both readings are lengths a schema may have,
-#: so the compiler accepts it either way and only the grouping decides which.
+#: `(n | 1) == 1` in Python, and both readings are lengths a schema may have.
+#:
+#: Written in situ's reading, in parentheses: the flat spelling is refused
+#: since 26.1501, so a schema says which it meant. The parentheses leave no
+#: node, so what is asked below is unchanged -- that every backend puts
+#: them back where a host would regroup the text.
 REGROUPABLE = ("struct e { u8 kind; u8 len [max = 8]; u8 body[len]; }\n"
-               "struct s { u8 n [max = 32]; u8 pad[n | 1 == 1];"
-               " e items[] while (kind & 3 == 2) max 6; }\n")
+               "struct s { u8 n [max = 32]; u8 pad[n | (1 == 1)];"
+               " e items[] while (kind & (3 == 2)) max 6; }\n")
 
 
 def test_a_hosts_precedence_cannot_regroup_an_expression() -> None:
