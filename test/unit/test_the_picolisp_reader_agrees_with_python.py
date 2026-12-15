@@ -51,8 +51,8 @@ def _python(schema: Path, out: Path) -> object:
 def _python_answers(module: object, struct: str, fields: list[str],
 		validates: bool, data: bytes,
 		arms: list[str] | None = None,
-		runs: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset()
-		) -> list[str] | None:
+		runs: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
+		counted: list[str] | None = None) -> list[str] | None:
 	cls = getattr(module, struct)
 	msg = getattr(module, "Message")(bytearray(data))
 	try:
@@ -67,6 +67,16 @@ def _python_answers(module: object, struct: str, fields: list[str],
 	                       if (struct, field) in runs
 	                       else str(int(getattr(view, py_name(field)))))
 	        for field in fields]
+	for run in counted or []:
+		# A count the schema states is no accessor in Python.
+		if hasattr(view, f"{py_name(run)}_count"):
+			said.append(f"{run}:count {getattr(view, f'{py_name(run)}_count')}")
+		for index in range(6):
+			try:
+				said.append(f"{run}:at {index}"
+				            f" {getattr(view, py_name(run))(index)._at}")
+			except IndexError:
+				said.append(f"{run}:at {index} -1")
 	for local in arms or []:
 		try:
 			said.append(f"{local} {getattr(view, py_name(local))._at}")
@@ -167,6 +177,13 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 	runs = {(struct, field) for struct, fields in asked.items()
 	        for field in fields
 	        if f"(de situ_{struct}_{field}:len (Msg At)" in text}
+	# Runs of structs: a count, and each element's offset or NIL.
+	counted: dict[str, list[str]] = {}
+	for shape in resolved.structs.values():
+		for placement in shape.layout.placements:
+			if f"(de situ_{shape.name}_{placement.name}:at (Msg At I)" in text:
+				counted.setdefault(shape.name, []).append(placement.name)
+				asked.setdefault(shape.name, [])
 	if not asked:
 		pytest.skip("no member this slice reads")
 	validates = {struct for struct in asked
@@ -196,6 +213,13 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 				else:
 					lines.append(f'(prinl "{field} " (situ_{struct}_{field}'
 					             ' Msg))')
+			for run in counted.get(struct, []):
+				if hasattr(getattr(module, struct), f"{py_name(run)}_count"):
+					lines.append(f'(prinl "{run}:count " (situ_{struct}_{run}'
+					             ':count Msg))')
+				for index in range(6):
+					lines.append(f'(prinl "{run}:at {index} " (or'
+					             f' (situ_{struct}_{run}:at Msg 0 {index}) -1))')
 			for local in arms.get(struct, []):
 				lines.append(f'(prinl "{local} " (or (situ_{struct}_{local}'
 				             f' Msg) -1))')
@@ -213,7 +237,8 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 		blocks = ran.stdout.split("--\n")
 		for data, block in zip(buffers, blocks):
 			want = _python_answers(module, struct, fields, struct in validates,
-			                       data, arms.get(struct, []), runs)
+			                       data, arms.get(struct, []), runs,
+			                       counted.get(struct, []))
 			if want is None:
 				continue
 			got  = [line.rstrip() for line in block.strip().split("\n")]

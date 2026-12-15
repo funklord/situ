@@ -10422,8 +10422,17 @@ fixed and with every check one it reads. 59 builders, 52 of them
 validating, agree with Python; building without the validate fails five
 schemas.
 
-Open: runs of structs; a PicoLisp driver in the differential beside the
-four. Whose `tr()` reaches
+The eighth slice: a run of structs of one size, counted by a constant or
+by a member read here, gets `name:count` and `name:at`, element I's
+offset -- NIL outside the count, as Python's element raises -- and the
+member after it sits past `count * size`, clamped to the frame. A member
+read into a size is held to 2^31 - 1 first, as every backend's `leaf`
+holds it: gitidx's u32 count read 3 589 652 185 here and 2 147 483 647
+there until it was, and run lengths take the same clamp. Two such runs,
+in gitidx and telemetry, agree; a stride one byte long fails both, and
+the count unclamped gitidx.
+
+Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 
 ### 26.1504 PNG's iTXt, compressed when its flag says so
