@@ -760,6 +760,21 @@ PYTHON = Spelling(logical_and="and", logical_or="or", logical_not="not ",
                   divide="//")
 
 
+def bare(test: str) -> str:
+	"""`test` without the parentheses `render` puts round the whole of it.
+
+	Asked as an `if`'s whole condition, `if ((a == b))` is what clang's
+	`-Wparentheses-equality` and rustc's `unused_parens` refuse; `!(...)`
+	keeps the pair and needs it (26.1515)."""
+	depth = 0
+	for at, char in enumerate(test):
+		depth += {"(": 1, ")": -1}.get(char, 0)
+		if depth == 0:
+			return test[1:-1] if at == len(test) - 1 and test[0] == "(" \
+				else test
+	return test
+
+
 def render(expr: ast.Expr, locals_for: dict[str, str],
 		spelling: Spelling = C_LIKE) -> str:
 	"""The constraint as source, with each path replaced by its local.

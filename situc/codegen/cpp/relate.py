@@ -13,7 +13,7 @@ from __future__ import annotations
 from situc import ast
 from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.names import class_name
-from situc.relation import (Constraint, Read, ReadBytes, SubView, plans,
+from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
                             render)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
@@ -139,7 +139,7 @@ def _body(constraints: list[Constraint],
 				"\t\t\treturn e;",
 				"\t\t}",
 				*[f"\t{line}" for line in reads],
-				f"\t\tif ({test}) {{",
+				f"\t\tif ({bare(test)}) {{",
 				"\t\t\tsitu_hits++;",
 				"\t\t}",
 				"\t}",

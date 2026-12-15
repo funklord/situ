@@ -14,25 +14,13 @@ from __future__ import annotations
 
 from situc import ast
 from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, numeric_accessor
-from situc.relation import (Constraint, Read, ReadBytes, SubView, plans,
+from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
                             render)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
 from situc import __version__
 
 __all__ = ["generate", "refusals", "signature"]
-
-
-def _bare(test: str) -> str:
-	"""`test` without the parentheses `render` puts round the whole of it,
-	which rustc warns of as an `if`'s condition (`unused_parens`)."""
-	depth = 0
-	for at, char in enumerate(test):
-		depth += {"(": 1, ")": -1}.get(char, 0)
-		if depth == 0:
-			return test[1:-1] if at == len(test) - 1 and test[0] == "(" \
-				else test
-	return test
 
 
 def refusals(schema: ast.Schema,
@@ -136,7 +124,7 @@ def _body(constraints: list[Constraint],
 				   f"\t\t\tlet {_local(over.element_local)} = {run}(situ_i)?;"
 				   f"\t// {over.path}[situ_i]"]),
 				*reads,
-				f"\t\t\tif {_bare(test)} {{",
+				f"\t\t\tif {bare(test)} {{",
 				"\t\t\t\tsitu_hits += 1;",
 				"\t\t\t}",
 				"\t\t}",

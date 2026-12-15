@@ -29,7 +29,7 @@ from __future__ import annotations
 from situc import ast
 from situc.codegen import argued_refusal
 from situc.codegen.c.names import ident
-from situc.relation import (Constraint, Read, ReadBytes, SubView, plans,
+from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
                             refusals as expressible, render)
 from situc.resolve import ResolvedSchema
 from situc import __version__
@@ -173,7 +173,7 @@ def _body(constraints: list[Constraint], prefix: str) -> list[str]:
 				"\t\t\treturn err;",
 				"\t\t}",
 				*[f"\t{line}" for line in reads],
-				f"\t\tif ({test}) {{",
+				f"\t\tif ({bare(test)}) {{",
 				"\t\t\tsitu_hits++;",
 				"\t\t}",
 				"\t}",
