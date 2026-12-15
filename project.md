@@ -10309,6 +10309,42 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1502 A struct arm is asked what a nested member is, by six readers
+
+The open half of 26.1466: the backends' arm views were held to the arm's
+minimum after a probe harness found mqtt's SUBSCRIBE arm split, and the
+probe was not kept, because the walker answered no struct arm and
+`test_the_walker_answers_what_the_backends_do` rightly refuses a question
+only the backends answer. The walker answers it now, `ok= extent=` as for
+a nested member, and the differ asks every struct arm the nested probe in
+all four backends: selected, the sub-view's bytes; not selected, `ok=0`.
+
+What the walker had to learn is the window. A sized variant's arm --
+`variant body[length]` -- is a view of the variant's window whatever its
+struct measures: mqtt's SUBSCRIBE ends in `[remaining]`, and measuring
+the struct ran to the frame's end where all four refuse a `length` the
+frame does not hold. An unsized variant's arm is its struct's extent,
+held to the struct's floor as the nested probe is. And mqtt's one-u16
+`ident_body` arm had been answered `ok= value=` by the walker, a line no
+backend was asked; struct arms are sub-views only now.
+
+Left out on both sides, each for a reason: a recursive arm, where the
+four still split (26.1466); an arm taking arguments, which the probe hands
+no struct; and an empty one, mqtt's `nothing`, which holds no bytes --
+asking it asked only where a member after an overrun sits, which C
+saturates on purpose (26.27) and the walker refuses. And a run of struct
+arms, edges' `piece recs[n]`, which has no view anywhere.
+
+Which arm a message selects is `walk.chosen_arm`'s answer, once: json's
+empty value is its default number arm in all four, a discriminant past
+the frame reading as zero, and a second reading of the discriminant in
+the probe had refused it.
+
+Held by the corpus differential, `test_the_walker_agrees_with_the_compiled_backends`:
+with the walker's extent off by one, mqtt fails. PNG's chunk
+arms are asked too, but its four-byte chunk type is never drawn at a
+frame's start, so only mqtt reaches a selected arm.
+
 ### 26.1500 A ZIP entry's data, inflated to the size its directory states
 
 Plan C's second step, on a real format: `example/zip` reads the local

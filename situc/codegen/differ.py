@@ -614,7 +614,7 @@ def asks(struct: ResolvedStruct, structs: set[str],
 		# and which one is reachable is a question about a discriminant the
 		# message chose.
 		if placement.kind == "variant":
-			found.extend(_arms(struct, placement))
+			found.extend(_arms(struct, placement, structs_by_name))
 			continue
 
 		if kind is Member.SCALAR:
@@ -1133,7 +1133,8 @@ def _pattern(bits: int, signed: bool = False) -> int:
 	return raw
 
 
-def _arms(struct: ResolvedStruct, variant: Placement) -> list[Ask]:
+def _arms(struct: ResolvedStruct, variant: Placement,
+		structs_by_name: dict[str, ResolvedStruct] | None = None) -> list[Ask]:
 	"""A variant's arms: is this one the arm the discriminant selects?
 
 	The reachability is the question. Every backend refuses the arm that is
@@ -1154,7 +1155,34 @@ def _arms(struct: ResolvedStruct, variant: Placement) -> list[Ask]:
 		local  = c_name(local_name(struct, member))
 		scalar = member.scalar
 		if scalar is None:
-			continue		# a struct arm: its own accessors are its type's
+			# A struct arm, asked what a nested member is: whether a
+			# sub-view can be made, and how many bytes it holds. Asked by
+			# nobody until the walkers could answer it, so the four
+			# split on mqtt's SUBSCRIBE arm with no one to see (26.1502).
+			# Not a recursive arm, where the four still disagree and
+			# the split is not attributed (26.1466's open half); not
+			# one taking arguments, which the probe hands no struct.
+			inner = (structs_by_name or {}).get(member.type_name or "")
+			# Nor an empty one, mqtt's `nothing`: it holds no bytes, and
+			# what it was asked was where a member after an overrun
+			# sits, which C saturates on purpose (26.27).
+			# And one struct, not a run of them: edges' `piece recs[n]`
+			# has no view in any backend, and asking named one.
+			one = (member.array_count is None and member.sized_by is None
+			       and not data_sized(member) and not member.delimiters
+			       and member.repeat_while is None)
+			if inner is not None and one and not member.arguments \
+					and not (inner.layout.is_fixed_size
+					         and inner.layout.size_bytes == 0) \
+					and not arguments(inner) \
+					and _nested_is_measurable(member, structs_by_name or {}) \
+					and not is_recursive(structs_by_name or {},
+					                     member.type_name or ""):
+				fixed = (inner.layout.size_bytes
+				         if inner.layout.is_fixed_size else None)
+				found.append(Ask(Probe.NESTED, local, fixed,
+				                 inner=c_name(member.type_name or "")))
+			continue
 		# `data_sized` as well as the two spellings that name a count, or the
 		# arithmetic form of a byte run falls past this to the scalar probe --
 		# which asks a getter that takes an out-parameter of a member whose

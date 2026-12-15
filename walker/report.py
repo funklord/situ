@@ -844,6 +844,11 @@ def _arm_values(image: Image, struct_index: int) \
 			if flags & 2 or chosen == NONE:
 				continue		# `default: error`, or an arm of nothing
 			arm = image.placements[chosen]
+			# A struct arm is a sub-view, `_struct_arms`' question. mqtt's
+			# `ident_body` arm, one u16 wide, was answered `ok= value=`
+			# here: a line no backend was asked (26.1502).
+			if arm.type_struct not in (NONE, None):
+				continue
 			if arm.element_bits == NONE or arm.element_bits > 64:
 				continue
 			if arm.array_count != NONE or arm.size_code != NONE:
@@ -860,6 +865,67 @@ def _arm_values(image: Image, struct_index: int) \
 				continue
 			found.append((chosen, selects, None if flags & 1 else case,
 			              named))
+	return found
+
+
+def _takes_parameters(image: Image, struct_index: int) -> bool:
+	shape = image.structs[struct_index]
+	return any(image.placements[one].parameter for one in
+	           range(shape.first_placement,
+	                 shape.first_placement + shape.placement_count))
+
+
+def _reaches_itself(image: Image, struct_index: int) -> bool:
+	"""Whether a struct can contain itself, through any member naming a
+	struct -- `traverse.is_recursive`'s question, asked of the image."""
+	seen: set[int] = set()
+	todo = [struct_index]
+	while todo:
+		shape = image.structs[todo.pop()]
+		for one in range(shape.first_placement,
+		                 shape.first_placement + shape.placement_count):
+			inner = image.placements[one].type_struct
+			if inner in (NONE, None):
+				continue
+			if inner == struct_index:
+				return True
+			if inner not in seen:
+				seen.add(inner)
+				todo.append(inner)
+	return False
+
+
+def _struct_arms(image: Image, struct_index: int) \
+		-> list[tuple[int, int, int, int | None, frozenset[int]]]:
+	"""A variant's struct arms, as (arm, variant, discriminant, case, every
+	case), asked what a nested member is asked: whether a sub-view can be
+	made, and how many bytes it holds (26.1502).
+
+	Not a recursive one, nor one taking arguments: the differ asks neither,
+	the four backends still splitting on the first (26.1466). Nor an empty
+	one, which holds no bytes to ask about."""
+	found = []
+	for index in image.members(image.structs[struct_index]):
+		if index not in image.arms:
+			continue
+		selects, arms = image.arms[index]
+		if selects in (NONE, REMAINING):
+			continue
+		named = frozenset(case for case, _arm, flags in arms if not flags)
+		for case, chosen, flags in arms:
+			if flags & 2 or chosen == NONE:
+				continue
+			arm = image.placements[chosen]
+			if arm.type_struct in (NONE, None) or arm.kind != FIELD \
+					or image.structs[arm.type_struct].size_bits == 0 \
+					or chosen in image.arguments \
+					or _takes_parameters(image, arm.type_struct) \
+					or _reaches_itself(image, arm.type_struct) \
+					or arm.array_count != NONE or arm.size_code != NONE \
+					or arm.repeat_code != NONE or chosen in image.delimiters:
+				continue
+			found.append((chosen, index, selects,
+			              None if flags & 1 else case, named))
 	return found
 
 
@@ -3327,6 +3393,48 @@ def _members(image: Image, view: View, struct_index: int,
 		# behind a variable member now, where one is first asked (26.909).
 		lines.append(f"{local} ok={1 if chosen else 0}"
 		             f" value={value & 0xFFFFFFFFFFFFFFFF}")
+
+	for arm, variant, selects, case, named in _struct_arms(image,
+	                                                       struct_index):
+		local = _local(image, arm)
+		try:
+			# `chosen_arm`, the walk's own answer to which arm a message
+			# selects: a discriminant past the frame reads as zero there,
+			# as in the four, so json's empty value is its default number
+			# arm. Asking `_value_of` refused it, a second answer to the
+			# question `chosen_arm` exists to answer once.
+			chosen = chosen_arm(view, variant) == arm \
+				and not _arm_predates(view, arm)
+			if not chosen:
+				raise Refused("not the arm the discriminant selects")
+			arm_start = view.at + offset_bits(view, arm) // 8
+			window = image.placements[variant].size_code
+			if window != NONE:
+				# `variant body[length]`: the arm's view is the window the
+				# variant declares, whatever its struct measures -- mqtt's
+				# SUBSCRIBE ends in `[remaining]` and reached the frame's
+				# end here, where every backend refused a `length` the
+				# frame does not hold.
+				arm_extent = max(0, _evaluate(view, window))
+				if arm_start + arm_extent > view.limit:
+					raise Refused("the frame does not hold the window")
+			else:
+				arm_view = View(image, view.buffer,
+				           image.placements[arm].type_struct, arm_start,
+				           view.limit, child_args(view, arm))
+				arm_extent = struct_extent(arm_view)
+				if arm_extent < 0 or arm_view.at + arm_extent > view.limit:
+					raise Refused("the frame does not hold the arm")
+			arm_shape = image.structs[image.placements[arm].type_struct]
+			arm_floor = arm_shape.size_bits if arm_shape.size_bits != NONE \
+				else arm_shape.size_min_bits
+			if arm_floor != NONE and arm_extent * 8 < arm_floor:
+				raise Refused("shorter than any of the arm's struct")
+			lines.append(f"{local} ok=1 extent={arm_extent}")
+		except TooDeep:
+			continue			# this walker's ceiling: cannot say
+		except Refused:
+			lines.append(f"{local} ok=0 extent=0")
 
 	for arm, selects, asks, shape in _arm_runs(image, struct_index):
 		local = _local(image, arm)
