@@ -357,6 +357,8 @@ class Emitter:
 		self._refuses_memo: dict[str, bool] = {}
 		#: Each followed run's element, by name: `_followed_by` (26.1475).
 		self._follows: "dict[str, traverse.Followed] | None" = None
+		self._joins_by: ("dict[str, list[tuple[ResolvedStruct,"
+		                 " traverse.Joined]]] | None") = None
 		#: The sealed region whose open check is being written (26.1465).
 		self._opening: str | None = None
 		#: Leave the one-pass checks out (`--no-one-pass`, 26.1201): they make
@@ -13196,27 +13198,38 @@ class Emitter:
 			"\t}",
 		]
 
+	def _joined_by(self, struct: ResolvedStruct
+			) -> list[tuple[ResolvedStruct, traverse.Joined]]:
+		"""The `join`s whose run's element is `struct`, found once: each
+		struct asking every owner was `follow`'s cost before
+		`_followed_by` (gate g7), and a schema with no join pays nothing."""
+		if self._joins_by is None:
+			self._joins_by = {}
+			if self.schema.joins():
+				for owner in self.resolved.structs.values():
+					for held in traverse.join_of(
+							self.schema, self.resolved.structs, owner):
+						self._joins_by.setdefault(
+							held.element.name, []).append((owner, held))
+		return self._joins_by.get(struct.name, [])
+
 	def _join_takes(self, struct: ResolvedStruct) -> list[str]:
 		"""An element's half of a `join` (26.1508): whether it is one the
 		join takes, over its own view."""
 		lines: list[str] = []
-		for owner in self.resolved.structs.values():
-			for held in traverse.join_of(self.schema, self.resolved.structs,
-			                             owner):
-				if held.element.name != struct.name:
-					continue
-				run = bare_name(local_name(owner, held.run))
-				lines += [
-					"",
-					f"\t/* Whether `{owner.name}.{run}`'s `join` takes this"
-					" element (26.1508). */",
-					f"\t[[nodiscard]] bool join_{run}_takes() const noexcept",
-					"\t{",
-					"\t\treturn ("
-					f"{self._over_fields(struct, expr_to_source(held.condition, explicit=True))})"
-					" != 0;",
-					"\t}",
-				]
+		for owner, held in self._joined_by(struct):
+			run = bare_name(local_name(owner, held.run))
+			lines += [
+				"",
+				f"\t/* Whether `{owner.name}.{run}`'s `join` takes this"
+				" element (26.1508). */",
+				f"\t[[nodiscard]] bool join_{run}_takes() const noexcept",
+				"\t{",
+				"\t\treturn ("
+				f"{self._over_fields(struct, expr_to_source(held.condition, explicit=True))})"
+				" != 0;",
+				"\t}",
+			]
 		return lines
 
 	def _joins(self, struct: ResolvedStruct) -> list[str]:
