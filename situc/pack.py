@@ -26,6 +26,7 @@ put a second parser in the one component decision 0026 wants checked.
 
 from __future__ import annotations
 
+import logging
 import re
 import struct as _struct
 from collections.abc import Callable, Mapping, Sequence
@@ -891,6 +892,21 @@ ENCODED: frozenset[str] = frozenset({
 })
 
 
+_log = logging.getLogger("situc.pack")
+
+
+class _Declines(dict[str, str]):
+	"""What the image does not carry, by member or `when`, and why: each
+	recorded as it is decided, logged where it is written, since a decline
+	is the walkers' later "cannot say" and the reason is here."""
+
+	def __setitem__(self, key: str, value: str) -> None:
+		if __debug__:
+			_log.info("the image does not carry %s: %s; a walker will not "
+			          "say about it", key, value)
+		super().__setitem__(key, value)
+
+
 @dataclass
 class Coverage:
 	"""What the image carries, said positively.
@@ -907,7 +923,7 @@ class Coverage:
 	relations: int			= 0
 	messages: int			= 0
 	#: path -> why, for every expression that could not be encoded.
-	unencodable: dict[str, str]	= field(default_factory=dict)
+	unencodable: dict[str, str]	= field(default_factory=_Declines)
 	#: family -> how many placements carry it. Reported whether or not the
 	#: image encodes it, so the two numbers can be compared.
 	carried: dict[str, int]		= field(default_factory=dict)

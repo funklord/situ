@@ -26,3 +26,14 @@ def _read_version() -> str:
 #: `--version` prints, the packages are numbered by and a generated file names
 #: (26.1407).
 __version__ = _read_version()
+
+
+# A library never chooses where its log goes: `situc.*` loggers are silent
+# until the program that imports them attaches a handler -- `situc`'s own
+# command line does, under `--log-level`. Subsystems are the module's
+# nouns, `situc.pack`; an entry sits inside `if __debug__:`, so
+# `python3 -O` carries none of them, which is the one switch a cost can be
+# profiled against.
+import logging as _logging
+
+_logging.getLogger("situc").addHandler(_logging.NullHandler())

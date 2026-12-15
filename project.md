@@ -6033,7 +6033,7 @@ situc import-ksy <ksy> -o <schema>       Kaitai Struct (26.1320)
 situc gen-svd <schema> [--out DIR]       the registers as CMSIS-SVD (26.1269)
 ```
 
-Three global flags: `--diagnostics=text|json`; `--version`, which prints the
+Four global flags: `--diagnostics=text|json`; `--version`, which prints the
 string in `situc/__init__.py` -- the same one the Debian packaging reads, so a
 package and the binary inside it cannot claim different versions; and
 `--print-std-dir`, which prints the directory `import std "..."` reads from.
@@ -6041,7 +6041,9 @@ That last one is the answer outside a schema to the question `import std`
 answers inside one, for a build system that wants to depend on a shipped
 schema or hand it to a tool that is not situc. It exits non-zero with a
 diagnostic where the directory cannot be found, rather than printing nothing
-and exiting 0 -- which a shell would read as an empty path and use. `--out`,
+and exiting 0 -- which a shell would read as an empty path and use. And a
+fourth, `--log-level=warning|info|debug`: what the compiler decided on the
+way, to stderr (26.1499). `--out`,
 `--target` and `--prefix=NAME` belong to the subcommands that take them,
 which is not the same thing and was written here as though it were. Those
 that take `--target` do not accept the same set: `build`, `gen-tests`,
@@ -10306,6 +10308,33 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1499 situc logs, beginning with what the packer declines
+
+Status:  settled 2026-12-15
+Decides: situc-logging
+
+The holder's rule of 2026-12-15 -- code arrives with its log entries -- met
+a compiler that logged nothing. A `when` or a member the image cannot
+carry was recorded in `Coverage.unencodable` and surfaced, later and
+elsewhere, as a walker's "cannot say" with no reason beside it. situ takes
+Python's own `logging`, as the `logging` skill notes for the language:
+
+- `situc.*` loggers, named by module (`situc.pack`); `situc/__init__.py`
+  gives the package a `NullHandler`, so a program importing situc hears
+  nothing unless it asks;
+- the program owns the output: `situc --log-level {warning,info,debug}`
+  attaches one stderr handler, `situc: LEVEL: subsystem: text`, warning by
+  default;
+- each entry sits inside `if __debug__:`, so `python3 -O` carries none --
+  the one switch a cost is profiled against;
+- the packer's declines are logged where they are written, at info: a
+  fallback, nothing wrong, the reason a walker will later give none.
+
+The generated code logs nothing and chooses nothing: it is a library, and
+a caller's view has no log to be handed yet. Entries are added to the
+compiler as its code is touched, not in a sweep; message IDs wait for a
+program that needs them. Held by `test_situc_logs_what_it_declines.py`.
 
 ### 26.1498 A compressed region states its sizes, and decoding is held to them
 

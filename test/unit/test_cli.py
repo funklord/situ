@@ -2380,8 +2380,9 @@ def test_it_names_only_the_flags_that_are_global() -> None:
 
 	# `--help` is argparse's, not situ's, and the section does not list it.
 	assert globals_ - {"--help"} == {"--diagnostics", "--version",
-	                                 "--print-std-dir"}
+	                                 "--print-std-dir", "--log-level"}
 	assert "--diagnostics" in claimed
+	assert "--log-level" in claimed
 	assert "--version" in claimed
 	assert "--print-std-dir" in claimed
 	for local in ("--out", "--target", "--prefix"):

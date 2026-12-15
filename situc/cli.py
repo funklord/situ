@@ -132,6 +132,11 @@ def build_parser() -> argparse.ArgumentParser:
 	)
 	parser.add_argument("--diagnostics", choices=("text", "json"), default="text",
 	                    help="diagnostic output format")
+	# What the compiler decided on the way, to stderr: a decline at info,
+	# the finer decisions at debug. Warnings and above by default.
+	parser.add_argument("--log-level", choices=("warning", "info", "debug"),
+	                    default="warning",
+	                    help="what the compiler logs to stderr")
 
 	# A packaged tool that cannot say which version it is cannot be evaluated,
 	# and the number comes from the package rather than from a second copy
@@ -2208,8 +2213,23 @@ def _report(args: argparse.Namespace, diagnostics: list[Diagnostic]) -> None:
 			print(diagnostic.render(), file=sys.stderr)
 
 
+def _attach_log(level: str) -> None:
+	"""`situc: level: subsystem: text` to stderr, once per process."""
+	import logging
+	logger = logging.getLogger("situc")
+	logger.setLevel(level.upper())
+	if not any(getattr(one, "situc_cli", False) for one in logger.handlers):
+		handler = logging.StreamHandler()
+		handler.setFormatter(logging.Formatter(
+			"situc: %(levelname)s: %(name)s: %(message)s"))
+		handler.situc_cli = True  # type: ignore[attr-defined]
+		logger.addHandler(handler)
+
+
 def main(argv: list[str] | None = None) -> int:
 	args = build_parser().parse_args(argv)
+	# The program owns the output; the library only names its loggers.
+	_attach_log(args.log_level)
 
 	if args.command in FUTURE_COMMANDS:
 		phase = FUTURE_COMMANDS[args.command]
