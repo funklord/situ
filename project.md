@@ -10328,8 +10328,30 @@ before, by index or by cursor.
 Held by `test_a_relation_asks_a_runs_elements.py`: `must any(s in
 h.suites.all: s.id == r.cipher_suite)` over a hello offering 0x1301 and
 0x1302, a reply choosing each held and one choosing 0x1303 refused, the
-same in C, C++, Rust and Python. Next: tls.situ itself -- its suites
-become a held list, which reshapes the example and its wire.
+same in C, C++, Rust and Python.
+
+**tls.situ says it.** A ClientHello's suites are now `[holds =
+cipher_suite_list]`, a run of two-byte `cipher_suite`s, and
+`relation chose_offered(hello: client_hello, reply: server_hello) { must
+any(s in hello.suites.all: s.id == reply.cipher_suite); }` stands beside
+them. `suites` stays a byte run in every way its parent measures it, so
+`wire --check` reads the change as compatible (three additions, nothing
+breaking) and the vectors conform as before; and an odd length, which the
+schema's comment always called malformed and nothing refused, is refused
+by the list's own validate. The 23 test files that use the example pass.
+Over the ServerHello in `tls.vectors`, which selects 0xc02b: held against
+a ClientHello offering 0xc02b, refused against one offering only TLS 1.3
+suites. The old schema fails that test. Next: supported_groups, inside an
+extension's arm.
+
+**Open, the holder's: where a broken pair is refused at run time.** The
+plan said the drive layer refuses the reply that breaks such a rule. The
+conversation table holds an exchange's id and key and never the request
+(26.1511 keeps a run rule out of the key), so it has nothing to hand the
+predicate. Refusing there means the table keeping each request -- storage
+per exchange, which every default layer has so far avoided -- or taking a
+caller's check, which only moves the call the caller can already make
+after a match. Until the holder chooses, the caller asks `rel_` itself.
 
 ### 26.1514 A coded region decodes into the arena
 

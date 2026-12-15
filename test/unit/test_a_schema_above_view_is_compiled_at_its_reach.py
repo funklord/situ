@@ -40,6 +40,11 @@ from every_schema import SCHEMAS			# noqa: E402
 #: this deliberately does not match -- an inline schema is not a corpus
 #: schema and cannot cover one.
 _NAMES = re.compile(r'^SCHEMA\s*=\s*ROOT\s*/\s*(.+)$', re.M)
+#: A schema whose reach stops short of `drive` -- tls.situ's relation has no
+#: key, so it reaches `relate` -- has no driver to be built by. A test that
+#: compiles one at its reach says so with this marker, and must itself
+#: assert `layers.reach` is the rung it builds (26.1515).
+_REACHED = re.compile(r'^COMPILED_AT_REACH\s*=\s*ROOT\s*/\s*(.+)$', re.M)
 
 
 def reach_above_view() -> set[Path]:
@@ -54,10 +59,14 @@ def reach_above_view() -> set[Path]:
 
 
 def compiled_by_a_driver_test() -> set[Path]:
-	"""Corpus schemas some driver test builds at `--layer drive`."""
+	"""Corpus schemas some driver test builds at `--layer drive`, and those
+	a test marks as compiled at their reach."""
 	found = set()
-	for test in sorted((ROOT / "test" / "unit").glob("test_*driver*.py")):
-		for tail in _NAMES.findall(test.read_text(encoding="utf-8")):
+	for test in sorted((ROOT / "test" / "unit").glob("test_*.py")):
+		text = test.read_text(encoding="utf-8")
+		tails = [*(_NAMES.findall(text) if "driver" in test.name else []),
+		         *_REACHED.findall(text)]
+		for tail in tails:
 			parts = re.findall(r'"([^"]+)"', tail)
 			if parts:
 				found.add(ROOT.joinpath(*parts).resolve())

@@ -40,6 +40,17 @@ struct extension_list {
 	extension  all[remaining];
 }
 
+// A cipher suite, two bytes (RFC 8446 B.4), and the list a ClientHello
+// offers: the run of bytes its length frames holds them, so an odd length
+// is refused rather than read as half a suite.
+struct cipher_suite {
+	u16  id;
+}
+
+struct cipher_suite_list {
+	cipher_suite  all[remaining];
+}
+
 struct client_hello {
 	u16  legacy_version [min = 0x0300, max = 0x0303];
 	u8   random[32];
@@ -48,7 +59,7 @@ struct client_hello {
 	// Two bytes each, and the count is in bytes, so an odd one is malformed.
 	// RFC 8446 says at least one suite.
 	u16  suites_length [min = 2, max = 65534];
-	u8   suites[suites_length];
+	u8   suites[suites_length] [holds = cipher_suite_list];
 	u8   compression_length [min = 1];
 	u8   compression[compression_length];
 	u16  extensions_length;
@@ -114,6 +125,12 @@ struct server_record {
 	u16           legacy_version [min = 0x0300, max = 0x0303];
 	u16           length [max = 16384];
 	u8            fragment[length] [holds = server_handshake];
+}
+
+// The suite a server selects must be one the client offered: each message
+// is well formed alone, and only the pair is wrong (26.1515).
+relation chose_offered(hello: client_hello, reply: server_hello) {
+	must any(s in hello.suites.all: s.id == reply.cipher_suite);
 }
 
 // The record header is five bytes and the handshake header four: what each

@@ -24,13 +24,19 @@ enum content_type : u8 unknown=error
 enum handshake_type : u8 unknown=error
   client_hello=1 server_hello=2 new_session_ticket=4 encrypted_extensions=8 certificate=11 server_key_exchange=12 certificate_request=13 server_hello_done=14 certificate_verify=15 client_key_exchange=16 finished=20
 
+struct cipher_suite size=2
+  @0x0000   2         u16        id  big
+
+struct cipher_suite_list size=0..
+  @0x0000   0..       cipher_suite all  sized-by=remaining
+
 struct client_hello size=43..131396
   @0x0000   2         u16        legacy_version  big min=768 max=771
   @0x0002   32        u8         random  big
   @0x0022   1         u8         session_id_length  max=32
   @0x0023   0..32     u8         session_id  sized-by=session_id_length
   ~         2         u16        suites_length  big min=2 max=65534
-  ~         2..65534  u8         suites  big sized-by=suites_length
+  ~         2..65534  u8         suites  big sized-by=suites_length holds=cipher_suite_list
   ~         1         u8         compression_length  min=1
   ~         1..255    u8         compression  sized-by=compression_length
   ~         2         u16        extensions_length  big

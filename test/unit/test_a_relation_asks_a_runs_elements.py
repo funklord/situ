@@ -430,3 +430,113 @@ int main()
 	      "probe.cpp", str(ROOT / "runtime" / "c" / "situ.c"), "-o", "probe"],
 	     out)
 	assert _run([str(out / "probe")], out) == HELD_WANT
+
+
+#: tls.situ reaches `relate` with `chose_offered`, and no driver builds it:
+#: `test_a_schema_above_view_is_compiled_at_its_reach` counts it compiled
+#: here, by this name.
+COMPILED_AT_REACH = ROOT / "example" / "tls" / "tls.situ"
+
+
+@pytest.mark.parametrize("target", ["c", "cpp", "rust", "python"])
+def test_tls_compiles_at_its_reach(tmp_path: Path, target: str) -> None:
+	"""tls.situ built at its reach, `relate`, and compiled under the strict
+	flags -- the upper rung no corpus sweep reaches (26.604)."""
+	sys.path.insert(0, str(ROOT))
+	from situc import layers, parser
+	from situc.diagnostics import Source
+
+	schema = parser.parse(Source(str(COMPILED_AT_REACH),
+	                             COMPILED_AT_REACH.read_text(encoding="utf-8")))
+	assert layers.reach(schema) == "relate"
+	out = tmp_path / target
+	done = subprocess.run([*SITUC, "build", "--target", target, "--layer",
+	                       "relate", str(COMPILED_AT_REACH), "--out", str(out)],
+	                      capture_output=True, text=True, timeout=300)
+	assert done.returncode == 0, done.stderr
+	assert "no predicate" not in done.stderr, done.stderr
+	runtime = ROOT / "runtime"
+	if target == "c":
+		if CC is None:
+			pytest.skip("needs cc")
+		_run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
+		      "-Wsign-conversion", f"-I{runtime / 'c'}", "-I.", "-c",
+		      "tls_relate.c", "-o", "tls_relate.o"], out)
+	elif target == "cpp":
+		if CXX is None:
+			pytest.skip("needs c++")
+		(out / "m.cpp").write_text('#include "tls_relate.hpp"\n'
+		                           "int main() { return 0; }\n",
+		                           encoding="ascii")
+		_run([CXX, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-Wconversion",
+		      "-Wsign-conversion", "-I.", f"-I{runtime / 'cpp'}",
+		      f"-I{runtime / 'c'}", "-fsyntax-only", "m.cpp"], out)
+	elif target == "rust":
+		if RUSTC is None:
+			pytest.skip("needs rustc")
+		(out / "situ_rt.rs").write_text(
+			(runtime / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+			.replace("#![no_std]\n", ""), encoding="ascii")
+		(out / "lib.rs").write_text("pub mod situ_rt;\npub mod tls;\n"
+		                            "pub mod tls_relate;\n", encoding="ascii")
+		_run([RUSTC, "--edition", "2021", "--crate-type", "lib", "-D",
+		      "warnings", "lib.rs", "-o", "libtls.rlib"], out)
+	else:
+		env = {**os.environ, "PYTHONPATH": f"{runtime / 'python'}"}
+		_run([sys.executable, "-c", "import tls_relate"], out, env)
+
+
+#: The ServerHello `example/tls/tls.vectors` holds, out of its record and
+#: handshake headers: it selects 0xc02b.
+SERVER_RECORD = bytes.fromhex(
+	"16030300410200003d0303ed8d1339f1813f95dd07651fcc76208415fe7cdab91035dd"
+	"8c8073382b2ef9d800c02b000015ff01000100000b0004030001020023000000170000")
+
+
+def _client_hello(suites: bytes) -> bytes:
+	"""A ClientHello body offering `suites`, no session and no extensions."""
+	return (b"\x03\x03" + bytes(32) + b"\x00" + len(suites).to_bytes(2, "big")
+	        + suites + b"\x01\x00" + b"\x00\x00")
+
+
+def test_tls_server_chose_a_suite_the_client_offered(tmp_path: Path) -> None:
+	"""tls.situ's `chose_offered` over real ServerHello bytes: held when
+	the ClientHello offered 0xc02b, refused when it offered only TLS 1.3
+	suites -- each message well formed alone (26.1515). An odd suite
+	length, half a suite, is refused by the ClientHello's own validate."""
+	out = tmp_path / "py"
+	done = subprocess.run([*SITUC, "build", "--target", "python", "--layer",
+	                       "relate", str(ROOT / "example" / "tls" / "tls.situ"),
+	                       "--out", str(out)], capture_output=True, text=True,
+	                      timeout=300)
+	assert done.returncode == 0, done.stderr
+	server = SERVER_RECORD[9:]
+	assert server[35:37] == b"\xc0\x2b"	# version, random, no session id
+	offered = (bytes.fromhex("c02bc02f"), bytes.fromhex("13011302"))
+	head = _client_hello(b"")[:35]
+	odd = _client_hello(bytes.fromhex("c02b13"))
+	(out / "probe.py").write_text(f"""
+import tls, tls_relate
+from situ_runtime import ConstraintError, SituError
+reply = tls.server_hello.at(tls.Message({server!r}), 0, {len(server)})
+reply.validate()
+for suites in {offered!r}:
+	body = {head!r} + len(suites).to_bytes(2, "big") \\
+		+ suites + bytes([1, 0, 0, 0])
+	hello = tls.client_hello.at(tls.Message(body), 0, len(body))
+	hello.validate()
+	try:
+		tls_relate.rel_chose_offered(hello, reply)
+		print("held")
+	except ConstraintError:
+		print("refused")
+odd = {odd!r}
+try:
+	tls.client_hello.at(tls.Message(odd), 0, len(odd)).validate()
+	print("odd accepted")
+except SituError:
+	print("odd refused")
+""", encoding="ascii")
+	env = {**os.environ, "PYTHONPATH": f"{ROOT / 'runtime' / 'python'}"}
+	assert _run([sys.executable, "probe.py"], out, env).split("\n") == \
+		["held", "refused", "odd refused"]

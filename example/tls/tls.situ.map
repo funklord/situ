@@ -10,6 +10,16 @@
 #
 # A struct's size is a bare number where it is fixed, `min..max` where
 # it is bounded, and `min..` where nothing bounds it.
+#
+# layers: floor=view reach=relate
+
+struct cipher_suite size=2 repr=ValueConverted
+  cipher_suite.id                        offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+
+struct cipher_suite_list size=0.. mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  cipher_suite_list.all                  offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  cipher_suite_list.all[]                offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
+  cipher_suite_list.all[].id             offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
 
 struct client_hello size=43..131396 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
   client_hello.legacy_version            offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
