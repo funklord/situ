@@ -10313,6 +10313,30 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1513 An arena form owns nested structs and runs of them
+
+Plan H's second slice, in C. 26.1510's form took a struct of scalars and
+byte runs; a message of any depth -- a PNG palette, a list of named
+entries -- had none. Now a member may also be a nested struct that has a
+form, filled in place, or a run of structs that have one: an array taken
+from the arena, `situ_arena_take(arena, count, size, align)`, which aligns
+and computes the size in 64 bits so neither a count nor an alignment can
+overrun it, and is NULL -- nothing taken -- where the arena is short. The
+run's type is `<element>_arena_run_t {items, count}`. Elements of one size
+are reached by index, ones that measure themselves through the run's
+cursor, one pass. Each struct gets `<s>_fill_arena(view, arena, out)`,
+which a parent's fill calls; `_decode_arena` validates once and fills. A
+struct with no members gets no form -- an empty C struct is not ISO C --
+nor does one holding a struct without a form, in words.
+
+177 forms over the corpus and test/schema, 16 of them owning a run of
+structs, each header compiling under `-pedantic` and the strict flags.
+Held by `test_an_arena_decode_owns_its_runs.py`: a two-entry directory,
+each entry a nested head, a nested name with its text and a size, owned
+after the message is overwritten, BOUNDS where the arena is short of the
+array; PNG's PLTE as four colours. Taking element 0 for every element
+fails it. ZIP's directory has none yet: it takes arguments.
+
 ### 26.1512 A seal is handed the nonce and key the caller holds
 
 Plan G of 26.1464, its first slice, in C. 26.887 made material held outside

@@ -200,10 +200,10 @@ def build_parser() -> argparse.ArgumentParser:
 	                            "importing only the standard library "
 	                            "(python only; 26.70)")
 	build_cmd.add_argument("--arena", action="store_true",
-	                       help="also emit, per struct of scalars and byte "
-	                            "runs, an owned struct whose runs are copied "
-	                            "into an arena the caller supplies and frees "
-	                            "whole (C only; 26.1510)")
+	                       help="also emit an owned struct whose byte "
+	                            "runs, nested structs and runs of structs are "
+	                            "copied into an arena the caller supplies and "
+	                            "frees whole (C only; 26.1510, 26.1513)")
 	build_cmd.add_argument("--owned", action="store_true",
 	                       help="also emit a fixed-size C struct per layout "
 	                            "and a decode that copies into it, for callers "

@@ -3250,6 +3250,29 @@ static inline const uint8_t *situ_arena_copy(situ_arena_t *arena, const uint8_t 
 	return to;
 }
 
+/* Room for `count` items of `size` bytes, aligned to `align` (a power of
+ * two), taken from the arena: where it is, or NULL where the arena has not
+ * that much room left or the product does not fit -- and then nothing was
+ * taken. For the array an arena decode fills with a run's elements
+ * (26.1513). */
+static inline void *situ_arena_take(situ_arena_t *arena, uint32_t count, uint32_t size, uint32_t align)
+{
+	uint64_t at;
+	uint64_t total = (uint64_t)count * (uint64_t)size;
+
+	if (arena->base == NULL || align == 0u || (align & (align - 1u)) != 0u) {
+		return NULL;
+	}
+	at = ((uint64_t)(uintptr_t)(arena->base + arena->used) + (align - 1u))
+	     & ~(uint64_t)(align - 1u);
+	at -= (uint64_t)(uintptr_t)arena->base;
+	if (at > arena->cap || total > (uint64_t)arena->cap - at) {
+		return NULL;
+	}
+	arena->used = (uint32_t)(at + total);
+	return arena->base + at;
+}
+
 /* A run an arena decode copied: where it is in the arena, and how long. */
 typedef struct situ_arena_bytes {
 	const uint8_t *ptr;

@@ -165,3 +165,99 @@ def test_a_struct_this_cannot_own_is_refused_by_name(tmp_path: Path) -> None:
 	                      timeout=300)
 	assert done.returncode == 0
 	assert "situc: no arena form for `chunk`:" in done.stderr
+
+
+NESTED = """target buffer;
+endian big;
+struct name { u8 n; u8 text[n]; }
+struct head { u16 id; u8 flags; }
+struct entry { head h; name label; u32 size; }
+struct dir { u8 count; entry entries[count]; u8 tail[remaining]; }
+"""
+
+NESTED_PROBE = r"""
+#include <stdio.h>
+#include <string.h>
+#include "n_arena.h"
+int main(int argc, char **argv)
+{
+	uint8_t data[] = {2,
+	                  0x01, 0x02, 0x80, 3, 'a', 'b', 'c', 0, 0, 0, 7,
+	                  0x03, 0x04, 0x00, 0, 0, 0, 1, 0,
+	                  'z'};
+	static uint8_t room[256];
+	situ_arena_t arena;
+	situ_dir_arena_t out;
+	uint32_t cap = argc > 1 ? (uint32_t)(argv[1][0] - '0') * 10u : 255u;
+	situ_err_t err;
+
+	situ_arena_init(&arena, room, cap);
+	err = situ_dir_decode_arena(data, sizeof data, &arena, &out);
+	if (err != SITU_OK) {
+		printf("err %d\n", (int)err);
+		return 0;
+	}
+	memset(data, 0xEE, sizeof data);
+	printf("%u:", out.entries.count);
+	for (uint32_t i = 0; i < out.entries.count; i++) {
+		const situ_entry_arena_t *e = &out.entries.items[i];
+		printf(" %u/%u/%.*s/%u", e->h.id, e->h.flags, (int)e->label.text.len,
+		       (const char *)e->label.text.ptr, e->size);
+	}
+	printf(" tail=%.*s\n", (int)out.tail.len, (const char *)out.tail.ptr);
+	return 0;
+}
+"""
+
+
+@pytest.mark.skipif(CC is None, reason="needs cc")
+def test_nested_structs_and_a_run_of_them_are_owned(tmp_path: Path) -> None:
+	"""A struct holding a run of structs, each holding two nested structs
+	and a byte run: the run an array taken from the arena, walked with the
+	run's cursor since its elements measure themselves, and all of it still
+	there once the message is overwritten (26.1513). An arena too small
+	for the array part way is BOUNDS."""
+	(tmp_path / "n.situ").write_text(NESTED, encoding="ascii")
+	probe = _build(tmp_path, tmp_path / "n.situ", NESTED_PROBE)
+	whole = subprocess.run([str(probe)], capture_output=True, text=True,
+	                       timeout=60).stdout.strip()
+	assert whole == "2: 258/128/abc/7 772/0//256 tail=z", whole
+	short = subprocess.run([str(probe), "2"], capture_output=True, text=True,
+	                       timeout=60).stdout.strip()
+	assert short == "err 1", short
+
+
+PLTE_PROBE = r"""
+#include <stdio.h>
+#include <string.h>
+#include "png_arena.h"
+int main(void)
+{
+	uint8_t data[] = {255, 0, 0, 0, 255, 0, 0, 0, 255, 9, 8, 7};
+	static uint8_t room[256];
+	situ_arena_t arena;
+	situ_plte_body_arena_t out;
+	situ_err_t err;
+
+	situ_arena_init(&arena, room, sizeof room);
+	err = situ_plte_body_decode_arena(data, sizeof data, &arena, &out);
+	memset(data, 0, sizeof data);
+	printf("%d %u", (int)err, out.entries.count);
+	for (uint32_t i = 0; i < out.entries.count; i++) {
+		printf(" %u.%u.%u", out.entries.items[i].red,
+		       out.entries.items[i].green, out.entries.items[i].blue);
+	}
+	printf("\n");
+	return 0;
+}
+"""
+
+
+@pytest.mark.skipif(CC is None, reason="needs cc")
+def test_a_png_palette_is_owned(tmp_path: Path) -> None:
+	"""PNG's PLTE body, a run of palette entries: owned as an array."""
+	probe = _build(tmp_path, ROOT / "example" / "png" / "png.situ",
+	               PLTE_PROBE)
+	said = subprocess.run([str(probe)], capture_output=True, text=True,
+	                      timeout=60).stdout.strip()
+	assert said == "0 4 255.0.0 0.255.0 0.0.255 9.8.7", said

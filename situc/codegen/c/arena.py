@@ -10,12 +10,14 @@ every byte copied out of one message comes from it, and so there is no
 individual free to get wrong. It is asked for by name, `--arena`, and the
 view and the owned form are unchanged beside it.
 
-This first slice takes a struct whose every member is a scalar with a
-getter or a byte run with a pointer and a length, and which takes no
-arguments: `<s>_decode_arena(buf, len, arena, out)` validates the message
-through the view, then reads each scalar and copies each run into the
-arena. A struct with anything else -- a nested struct, a variant, a run of
-structs, a region -- is refused in words, as the owned form refuses.
+A struct gets a form where every member is one of: a scalar with a getter;
+a run of bytes, copied; a nested struct that has a form, filled in place;
+a run of structs that have one, an array taken from the arena (26.1513).
+It takes no arguments. `<s>_decode_arena(buf, len, arena, out)` validates
+the message through the view and then fills; `<s>_fill_arena(view, arena,
+out)` is the fill alone, which a parent's fill calls for its children. A
+struct with anything else -- a variant, a region, a struct with no form --
+is refused in words, as the owned form refuses.
 
 It is built from the view header's own text, so it calls exactly the
 functions the view emitted and cannot name one that is not there.
@@ -43,38 +45,180 @@ class Emitted:
 		return {f"{self.name}_arena.h": self.header}
 
 
-def _members(struct: ResolvedStruct, view: str, prefix: str
-		) -> list[tuple[str, str, str]] | str:
-	"""`(member, kind, ctype)` for each of the struct's own members, kind
-	`scalar` or `bytes` -- or why this slice takes none of it."""
-	found: list[tuple[str, str, str]] = []
-	for placement in struct.layout.placements:
-		if placement.path.count(".") != 1:
-			continue
-		if placement.parameter:
-			return "it takes arguments"
-		local = c_name(local_name(struct, placement))
-		name  = ident(prefix, struct.name, local)
-		getter = re.search(
-			rf"^static inline (\w+) {re.escape(name)}_get\(situ_view_t view\)$",
-			view, re.M)
-		if getter is not None:
-			found.append((local, "scalar", getter.group(1)))
-			continue
-		if re.search(rf"\b{re.escape(name)}_ptr\(situ_view_t view\)$", view,
-		             re.M) and re.search(
-				rf"\b{re.escape(name)}_len\(situ_view_t view\)$", view, re.M):
-			found.append((local, "bytes", ""))
-			continue
-		return (f"`{placement.name}` is neither a scalar with a getter nor a"
-		        " run of bytes")
-	return found
+@dataclass(frozen=True)
+class Member:
+	"""One member of an arena form: `scalar` (with its C type), `bytes`,
+	`nested` or `run` (with the struct it holds)."""
+
+	local: str
+	shape: str
+	ctype: str = ""
+	held: str = ""
+
+
+class Forms:
+	"""Which structs have an arena form, worked out once each, children
+	before parents (a parent's form is its children's)."""
+
+	def __init__(self, resolved: ResolvedSchema, view: str,
+			prefix: str) -> None:
+		self.resolved = resolved
+		self.view = view
+		self.prefix = prefix
+		self.found: dict[str, list[Member] | str] = {}
+		self.order: list[str] = []
+
+	def has(self, signature: str) -> bool:
+		return re.search(signature, self.view, re.M) is not None
+
+	def of(self, name: str) -> list[Member] | str:
+		if name in self.found:
+			return self.found[name]
+		self.found[name] = "it holds itself"	# a recursive struct
+		struct = self.resolved.structs[name]
+		made = self._members(struct)
+		self.found[name] = made
+		if not isinstance(made, str):
+			self.order.append(name)
+		return made
+
+	def _members(self, struct: ResolvedStruct) -> list[Member] | str:
+		found: list[Member] = []
+		seen: set[str] = set()
+		for placement in struct.layout.placements:
+			# Its own members, not the element template of a run of
+			# structs (`dir.entries[]`), which is the run's.
+			if placement.path.count(".") != 1 or "[" in placement.path \
+					or placement.path in seen:
+				continue
+			seen.add(placement.path)
+			if placement.parameter:
+				return "it takes arguments"
+			local = c_name(local_name(struct, placement))
+			name  = re.escape(ident(self.prefix, struct.name, local))
+			getter = re.search(
+				rf"^static inline (\w+) {name}_get\(situ_view_t view\)$",
+				self.view, re.M)
+			if getter is not None:
+				found.append(Member(local, "scalar", getter.group(1)))
+				continue
+			held = placement.type_name or ""
+			if held in self.resolved.structs:
+				if self.has(rf"\b{name}_view\(situ_view_t view, "
+				            r"situ_view_t \*out\)"):
+					shape = "nested"
+				elif self.has(rf"\b{name}_count\(situ_view_t view\)") \
+						and self.has(rf"\b{name}_at\(situ_view_t view, "
+						             r"uint32_t index, situ_view_t \*out\)"):
+					shape = "run"
+				else:
+					return (f"`{placement.name}` is a `{held}` its view "
+					        "hands out no way to")
+				inner = self.of(held)
+				if isinstance(inner, str):
+					return f"`{placement.name}`'s `{held}` has none: {inner}"
+				found.append(Member(local, shape, held=held))
+				continue
+			if self.has(rf"\b{name}_ptr\(situ_view_t view\)$") \
+					and self.has(rf"\b{name}_len\(situ_view_t view\)$"):
+				found.append(Member(local, "bytes"))
+				continue
+			return (f"`{placement.name}` is not a scalar with a getter, a run "
+			        "of bytes, or a struct with a form")
+		if not found:
+			# An empty C struct is not ISO C, and there is nothing to own.
+			return "it has no members to own"
+		return found
+
+
+def _fill(struct: str, members: list[Member], forms: Forms,
+		prefix: str) -> list[str]:
+	"""Each member read, copied or filled from `view` into `*out`."""
+	body: list[str] = []
+	for member in members:
+		name  = ident(prefix, struct, member.local)
+		field = bare_name(member.local)
+		if member.shape == "scalar":
+			body.append(f"\tout->{field} = {name}_get(view);")
+		elif member.shape == "bytes":
+			body += [
+				f"\tout->{field}.len = {name}_len(view);",
+				f"\tout->{field}.ptr = situ_arena_copy(arena,"
+				f" {name}_ptr(view), out->{field}.len);",
+				f"\tif (out->{field}.ptr == NULL) {{",
+				"\t\treturn SITU_ERR_BOUNDS;",
+				"\t}",
+			]
+		elif member.shape == "nested":
+			body += [
+				"\t{",
+				"\t\tsitu_view_t inner;",
+				"\t\tsitu_err_t  err;",
+				"",
+				f"\t\terr = {name}_view(view, &inner);",
+				"\t\tif (err == SITU_OK) {",
+				f"\t\t\terr = {ident(prefix, member.held, 'fill_arena')}"
+				f"(inner, arena, &out->{field});",
+				"\t\t}",
+				"\t\tif (err != SITU_OK) {",
+				"\t\t\treturn err;",
+				"\t\t}",
+				"\t}",
+			]
+		else:
+			element = ident(prefix, member.held, "arena_t")
+			cursor  = forms.has(rf"\b{re.escape(name)}_next\(situ_view_t view, "
+			                    r"situ_cursor_t \*cursor")
+			body += [
+				"\t{",
+				f"\t\tconst uint32_t count = {name}_count(view);",
+				f"\t\t{element} *items;",
+				*(["\t\tsitu_cursor_t cursor = {0u, 0u, 0u};"] if cursor
+				  else []),
+				"",
+				f"\t\titems = ({element} *)situ_arena_take(arena, count,"
+				f" (uint32_t)sizeof({element}),",
+				f"\t\t                         (uint32_t)_Alignof({element}));",
+				"\t\tif (items == NULL && count != 0u) {",
+				"\t\t\treturn SITU_ERR_BOUNDS;",
+				"\t\t}",
+				"\t\tfor (uint32_t i = 0u; i < count; i++) {",
+				"\t\t\tsitu_view_t element;",
+				(f"\t\t\tsitu_err_t  err = {name}_next(view, &cursor, &element);"
+				 if cursor else
+				 f"\t\t\tsitu_err_t  err = {name}_at(view, i, &element);"),
+				"",
+				"\t\t\tif (err == SITU_OK) {",
+				f"\t\t\t\terr = {ident(prefix, member.held, 'fill_arena')}"
+				"(element, arena, &items[i]);",
+				"\t\t\t}",
+				"\t\t\tif (err != SITU_OK) {",
+				"\t\t\t\treturn err;",
+				"\t\t\t}",
+				"\t\t}",
+				f"\t\tout->{field}.items = items;",
+				f"\t\tout->{field}.count = count;",
+				"\t}",
+			]
+	return body
 
 
 def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		prefix: str = "situ") -> Emitted:
 	view  = generate_view(schema, resolved, basename, prefix).header
 	guard = header_guard(prefix, basename, "arena")
+	forms = Forms(resolved, view, prefix)
+	declined: list[tuple[str, str]] = []
+	for name in resolved.structs:
+		made = forms.of(name)
+		if isinstance(made, str):
+			declined.append((name, made))
+	runs: set[str] = set()
+	for name in forms.order:
+		made = forms.found[name]
+		assert not isinstance(made, str)	# `order` holds forms only
+		runs |= {member.held for member in made if member.shape == "run"}
+
 	lines = [
 		f"/* Generated by situc {__version__} from {basename}.situ: owned"
 		" structs whose",
@@ -87,57 +231,65 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		f'#include "{basename}.h"',
 		"",
 	]
-	declined: list[tuple[str, str]] = []
-	for struct in resolved.structs.values():
-		members = _members(struct, view, prefix)
-		if isinstance(members, str):
-			declined.append((struct.name, members))
-			lines.append(f"/* No arena form for `{struct.name}`: {members}. */")
-			lines.append("")
-			continue
-		kind = ident(prefix, struct.name, "arena_t")
-		# A struct of one size is viewed at an offset alone; one the data
-		# sizes, at an offset and a length -- as the view emitted it.
-		sized = re.search(
-			rf"{re.escape(ident(prefix, struct.name, 'view'))}\(const situ_msg_t"
-			r" \*msg, uint32_t offset, uint32_t length", view) is not None
-		# A run is one field of `situ_arena_bytes_t`, so no companion
-		# spelling meets a member's: ZIP's `name_len` sits beside `name`.
-		# And a member named for a C keyword -- edges' `int` -- is spelled
-		# as the owned form spells it.
+	for name, why in declined:
+		lines += [f"/* No arena form for `{name}`: {why}. */", ""]
+	for name in forms.order:
+		members = forms.found[name]
+		assert not isinstance(members, str)
+		kind = ident(prefix, name, "arena_t")
 		fields = []
-		for local, shape, ctype in members:
-			field = bare_name(local)
-			fields.append(f"\t{ctype} {field};" if shape == "scalar"
-			              else f"\tsitu_arena_bytes_t {field};")
-		body = []
-		for local, shape, _ in members:
-			name  = ident(prefix, struct.name, local)
-			field = bare_name(local)
-			if shape == "scalar":
-				body.append(f"\tout->{field} = {name}_get(view);")
+		for member in members:
+			field = bare_name(member.local)
+			if member.shape == "scalar":
+				fields.append(f"\t{member.ctype} {field};")
+			elif member.shape == "bytes":
+				fields.append(f"\tsitu_arena_bytes_t {field};")
+			elif member.shape == "nested":
+				fields.append(f"\t{ident(prefix, member.held, 'arena_t')}"
+				              f" {field};")
 			else:
-				body += [
-					f"\tout->{field}.len = {name}_len(view);",
-					f"\tout->{field}.ptr = situ_arena_copy(arena,"
-					f" {name}_ptr(view), out->{field}.len);",
-					f"\tif (out->{field}.ptr == NULL) {{",
-					"\t\treturn SITU_ERR_BOUNDS;",
-					"\t}",
-				]
+				fields.append(f"\t{ident(prefix, member.held, 'arena_run_t')}"
+				              f" {field};")
 		lines += [
-			f"/** {struct.name}, owned: its runs are the arena's, which the"
-			" caller frees whole. */",
+			f"/** {name}, owned: its runs are the arena's, which the caller"
+			" frees whole. */",
 			"typedef struct {",
 			*fields,
 			f"}} {kind};",
 			"",
-			f"/** `buf` validated as a {struct.name} and copied out: SITU_OK, or",
+		]
+		if name in runs:
+			lines += [
+				f"/** A run of {name}, owned: `count` of them, in the arena. */",
+				"typedef struct {",
+				f"\tconst {kind} *items;",
+				"\tuint32_t count;",
+				f"}} {ident(prefix, name, 'arena_run_t')};",
+				"",
+			]
+		sized = re.search(
+			rf"{re.escape(ident(prefix, name, 'view'))}\(const situ_msg_t"
+			r" \*msg, uint32_t offset, uint32_t length", view) is not None
+		lines += [
+			f"/** `view`, already validated, copied out into `*out`: SITU_OK,"
+			" or SITU_ERR_BOUNDS",
+			" * where the arena is full. */",
+			f"static inline situ_err_t {ident(prefix, name, 'fill_arena')}"
+			"(situ_view_t view,",
+			f"\t\tsitu_arena_t *arena, {kind} *out)",
+			"{",
+			*_fill(name, members, forms, prefix),
+			"\t(void)view;",
+			"\t(void)arena;",
+			"\treturn SITU_OK;",
+			"}",
+			"",
+			f"/** `buf` validated as a {name} and copied out: SITU_OK, or",
 			" * the view's refusal, or SITU_ERR_BOUNDS where the arena is full"
 			" -- and",
 			" * then what this call took stays taken until the caller resets"
 			" it. */",
-			f"static inline situ_err_t {ident(prefix, struct.name, 'decode_arena')}"
+			f"static inline situ_err_t {ident(prefix, name, 'decode_arena')}"
 			"(const uint8_t *buf,",
 			f"\t\tuint32_t len, situ_arena_t *arena, {kind} *out)",
 			"{",
@@ -149,17 +301,16 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 			"\t\treturn SITU_ERR_BOUNDS;",
 			"\t}",
 			"\tsitu_msg_init(&msg, (uint8_t *)(uintptr_t)buf, len);",
-			f"\terr = {ident(prefix, struct.name, 'view')}(&msg, 0u,"
+			f"\terr = {ident(prefix, name, 'view')}(&msg, 0u,"
 			f"{' len,' if sized else ''} &view);",
 			"\tif (err != SITU_OK) {",
 			"\t\treturn err;",
 			"\t}",
-			f"\terr = {ident(prefix, struct.name, 'validate')}(view);",
+			f"\terr = {ident(prefix, name, 'validate')}(view);",
 			"\tif (err != SITU_OK) {",
 			"\t\treturn err;",
 			"\t}",
-			*body,
-			"\treturn SITU_OK;",
+			f"\treturn {ident(prefix, name, 'fill_arena')}(view, arena, out);",
 			"}",
 			"",
 		]
