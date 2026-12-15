@@ -64,9 +64,10 @@ def test_the_python_walker_finds_the_directory(image: Path, name: str,
 	                       str(image), _vectors()[name]], cwd=ROOT,
 	                      capture_output=True, text=True, timeout=120)
 	assert done.returncode == 0, done.stderr[-2000:]
-	# `archive` is the last struct, and its located member the one with an
-	# extent the directory's length.
-	archive = done.stdout.split("-- struct[")[-1]
+	# `archive`'s section, and its located member the one with an extent
+	# the directory's length.
+	archive = done.stdout.split(f"-- struct[{_archive_index()}]")[1] \
+		.split("-- struct[")[0]
 	assert re.search(rf"ok=1 extent={extent}\b", archive), archive
 	assert "validate 0" in archive, archive
 
@@ -89,10 +90,14 @@ def test_the_c_walker_finds_the_directory(image: Path, name: str,
 
 
 def _struct_index(image: Path) -> int:
-	"""Where `archive` is among the image's structs: the last one, as the
-	Python walker's listing shows."""
-	done = subprocess.run([sys.executable, str(ROOT / "bin" / "situ-walk"),
-	                       str(image), _vectors()["stored"]], cwd=ROOT,
-	                      capture_output=True, text=True, timeout=120)
-	return max(int(found) for found in
-	           re.findall(r"^-- struct\[(\d+)\]", done.stdout, re.M))
+	"""Where `archive` is among the image's structs."""
+	return _archive_index()
+
+
+def _archive_index() -> int:
+	"""`archive`'s place among the schema's structs, which is the image's
+	order. It was "the last one" until ZIP's local file came after it
+	(26.1500), and then both walkers were asked about `local_file`, which
+	takes arguments the listing does not hand it."""
+	names = re.findall(r"^struct (\w+)", SCHEMA.read_text(), re.M)
+	return names.index("archive")
