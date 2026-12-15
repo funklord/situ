@@ -590,7 +590,15 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				          " (- (length Msg) At))")
 				need = (None if need_at is None
 				        else f"(+ {need_at} ({local}:len Msg At))")
-				complete = False
+				# A run asks nothing of `validate` but to fit the frame,
+				# which the extent below asks; a check stated on one is
+				# not one this reads.
+				if placement.attrs:
+					complete = False
+				# `[remaining] max 4`: held to its cap, as `validate` holds it.
+				if placement.remaining_cap is not None:
+					checks.append(f"\t\t(<= ({local}:len Msg At)"
+					              f" {placement.remaining_cap})")
 				continue
 			reason = _readable(struct, placement) if at is not None \
 				else "its offset is one this slice cannot follow"
@@ -649,6 +657,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			           f"\t(default At 0)\n"
 			           f"\t(and\n\t\t({prefix}_{struct.name}_fits Msg At)\n"
 			           f"{body} ) )")
+		elif complete and need is not None and cursor is not None:
+			body = "\n".join(checks)
+			out.append(f"# Every constraint {struct.name} states, and its"
+			           " declared extent within the frame.\n"
+			           f"(de {prefix}_{struct.name}_validate (Msg At)\n"
+			           f"\t(default At 0)\n"
+			           f"\t(and\n\t\t(>= (- (length Msg) At) {need})"
+			           + (f"\n{body}" if body else "") + " ) )")
 		else:
 			out.append(f"# No validate for {struct.name}: it states what this"
 			           " slice does not check, or has no one size.")

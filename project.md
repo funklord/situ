@@ -10440,6 +10440,13 @@ cursor goes on past it. 32 such members in 19 schemas agree; an offset one
 late fails 18 schemas, and a missing frame check one. A `while` run of
 structs looked like one -- radiotap's `extended.words` -- and is not.
 
+The tenth slice validates a struct of no one size: where every member
+was followed and no check stated is one this cannot read, `validate`
+holds the declared extent to the frame, a `[remaining] max` run to its
+cap, and the integers to their constraints, as Python's does. 10 such,
+73 validates in all, agree; without the extent check four schemas fail,
+without the cap one.
+
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 
