@@ -1318,7 +1318,7 @@ decl          = namespace_decl | const_decl | enum_decl | tokens_decl
               | identify_decl
               | impl_decl | varint_decl | pipeline_decl
               | policy_decl | registry_decl | sequence_decl
-              | grammar_decl | follow_decl ;
+              | grammar_decl | follow_decl | join_decl ;
 
 (* One level; nesting is rejected naming its phase. A declaration inside is
    named `outer::header`, and an unqualified reference within the same
@@ -1345,6 +1345,7 @@ grammar_decl  = "grammar" ident "=" string ";" ;
 (* 26.1475: a run whose last element may be a pointer, followed backward
    within the message, at most `hops` pointers and `total` bytes. *)
 follow_decl   = "follow" expr "when" "(" expr ")" "at" "(" expr ")" attrs ";" ;
+join_decl     = "join" expr "when" "(" expr ")" "take" "(" expr ")" attrs ";" ;
 
 enum_decl     = "enum" ident ":" scalar_type [ "[" expr "]" ]
                 "{" enum_body "}" ;

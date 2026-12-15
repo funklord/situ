@@ -75,13 +75,16 @@ decl		= namespace_decl
 	| registry_decl
 	| sequence_decl
 	| grammar_decl
-	| follow_decl ;
+	| follow_decl
+	| join_decl ;
 
 const_decl	= "const" ident "=" expr ";" ;
 
 grammar_decl	= "grammar" ident "=" string ";" ;
 
 follow_decl	= "follow" expr "when" "(" expr ")" "at" "(" expr ")" attrs ";" ;
+
+join_decl	= "join" expr "when" "(" expr ")" "take" "(" expr ")" attrs ";" ;
 
 enum_decl	= "enum" ident ":" scalar_type [ "[" expr "]" ]
 		  "{" enum_body "}" ;
