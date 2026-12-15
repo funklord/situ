@@ -74,6 +74,17 @@ RUNTIME = """\
 					(pop 'L) ) ) )
 		(or Found (cons Limit 0)) ) )
 
+# N as WIDTH bytes, most significant first or last; a negative N as its
+# two's complement.
+(de {p}_write_be (N Width)
+	(let V (if (lt0 N) (+ N (>> (- (* 8 Width)) 1)) N)
+		(make
+			(for I Width
+				(link (& 255 (>> (* 8 (- Width I)) V))) ) ) ) )
+
+(de {p}_write_le (N Width)
+	(reverse ({p}_write_be N Width)) )
+
 # Two's complement of an unsigned WIDTH-byte value.
 (de {p}_signed (N Width)
 	(if (bit? (>> (- (dec (* 8 Width))) 1) N)
@@ -308,6 +319,78 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 	return lines
 
 
+def _argument(name: str) -> str:
+	"""A builder's argument for a member: capitalised, as PicoLisp's
+	locals are, and never `T`, which PicoLisp will not rebind."""
+	arg = name.capitalize()
+	return "T_" if arg == "T" else arg
+
+
+def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
+		enums: set[str]) -> str:
+	"""`<s>_build`: the arguments in schema order, the message as a list
+	of bytes -- or NIL where the Python builder raises: a value wider than
+	its field, a run longer than its length field can say. A length a run
+	states is written from the run and is no argument, as there.
+
+	Only for a struct of plain integers and byte runs sized by one of its
+	fields or running to its end, with no constraint, enum or `when` to
+	check: the Python builder validates what it wrote, and this has no
+	validate for anything more."""
+	why = f"# No builder for {struct.name}: "
+	if struct.name in ruled:
+		return why + "a `when` reads it."
+	direct = [held for held in struct.layout.placements
+	          if held.path == f"{struct.name}.{held.name}"]
+	sizing = {held.sized_by: held.name for held in direct
+	          if held.sized_by not in (None, "remaining")
+	          and held.array_count is None}
+	args: list[str] = []
+	checks: list[str] = []
+	parts: list[str] = []
+	for index, held in enumerate(direct):
+		scalar = held.scalar
+		if any(attr.name in CHECKED + ("must_be_zero", "must_be_one",
+		                               "matches", "chars", "encoding")
+		       for attr in held.attrs) or held.type_name in enums:
+			return why + f"`{held.name}` states a check."
+		arg = _argument(held.name)
+		if held.sized_by is not None and held.array_count is None \
+				and scalar is not None and scalar.bits == 8 \
+				and held.element_bits == 8 and held.size_expr is None \
+				and not held.delimiters:
+			if held.sized_by == "remaining" and index != len(direct) - 1:
+				return why + f"`{held.name}` runs to the end before a member."
+			args.append(arg)
+			checks.append(f"(lst? {arg})")
+			# `[remaining] max 256`: a run held to a cap is refused past it.
+			if held.remaining_cap is not None:
+				checks.append(f"(<= (length {arg}) {held.remaining_cap})")
+			parts.append(arg)
+			continue
+		if _readable(struct, held) is not None or scalar is None:
+			return why + f"`{held.name}` is not a member this builds."
+		width = scalar.bits // BITS_PER_BYTE
+		order = "le" if _order(held) == "little" else "be"
+		if held.name in sizing:
+			run = _argument(sizing[held.name])
+			checks.append(f"(<= (length {run}) {(1 << scalar.bits) - 1})")
+			parts.append(f"({prefix}_write_{order} (length {run}) {width})")
+			continue
+		low, high = ((-(1 << (scalar.bits - 1)), (1 << (scalar.bits - 1)) - 1)
+		             if scalar.signed else (0, (1 << scalar.bits) - 1))
+		args.append(arg)
+		checks.append(f"(num? {arg}) (>= {arg} {low}) (<= {arg} {high})")
+		parts.append(f"({prefix}_write_{order} {arg} {width})")
+	if set(sizing) - {held.name for held in direct}:
+		return why + "a run is sized by something not its own field."
+	return (f"# {struct.name}, from its members in schema order; NIL where a"
+	        " value does not fit.\n"
+	        f"(de {prefix}_{struct.name}_build ({' '.join(args)})\n"
+	        f"\t(and {' '.join(checks) or 'T'}\n"
+	        f"\t\t(append {' '.join(parts)}) ) )")
+
+
 def _ruled(schema: ast.Schema, names: set[str]) -> set[str]:
 	"""The structs some `when` reads: their `validate` would have to ask
 	it, which this slice does not."""
@@ -424,6 +507,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					and placement.path == f"{struct.name}.{placement.name}":
 				out.extend(_arms(prefix, struct, placement,
 				                 resolved.structs))
+		out.append(_builder(prefix, struct, ruled, enums))
 		if complete and layout.is_fixed_size:
 			body = "\n".join(checks) if checks else "\t\tT"
 			out.append(f"# Every constraint {struct.name} states, each a"

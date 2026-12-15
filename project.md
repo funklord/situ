@@ -10385,9 +10385,22 @@ such runs in five schemas agree with Python; not stepping over the
 delimiter fails one schema and ignoring the cap two -- few, since random
 bytes seldom hold a delimiter where it matters.
 
+The fifth slice writes. `<s>_build` takes the members in schema order
+and answers the message as a list of bytes, or NIL where the Python
+builder raises: a value wider than its field, a run longer than its
+length field can say or past its `[remaining] max` cap. A length a run
+states is written from the run and is no argument, as there; arguments
+are the members' names capitalised, and never `T`, which PicoLisp will
+not rebind. Only a struct of plain integers and such runs, with no
+constraint, enum or `when` to check, is built: Python validates what it
+wrote, and this has nothing more to validate with. 49 builders agree with
+Python byte for byte over random arguments, out-of-range ones included;
+dropping the width check fails 15 schemas, the cap one, and a length one
+too many four.
+
 Open, in order of what tolk needs next: arms and runs of structs of no
-one size, which want a struct measured; builders; a PicoLisp driver in
-the differential beside the four. Whose `tr()` reaches
+one size, which want a struct measured; building a struct with checks;
+a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 
 ### 26.1504 PNG's iTXt, compressed when its flag says so
