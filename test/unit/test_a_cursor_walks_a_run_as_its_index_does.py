@@ -84,7 +84,9 @@ CURSORS = {
 	"example/mpegts/mpegts.situ": 1, "example/ogg/ogg.situ": 1,
 	"example/json/json.situ": 2, "example/matroska/matroska.situ": 3,
 	"example/mqtt/mqtt.situ": 2, "example/netlink/netlink.situ": 1,
-	"example/pcap/pcap.situ": 1, "example/png/png.situ": 1,
+	"example/pcap/pcap.situ": 1,
+	# PNG's chunks, and its inflated image data's rows (26.1507).
+	"example/png/png.situ": 2,
 	"example/quic/quic.situ": 1,
 	"example/radiotap/radiotap.situ": 1, "example/riff/riff.situ": 1,
 	"example/sexpr/sexpr.situ": 1, "example/tcp/tcp.situ": 1,
