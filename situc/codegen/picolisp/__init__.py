@@ -463,7 +463,10 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 		# what a run holds, and a list of the ones to fear is a list that
 		# misses the next.
 		stated = {attr.name for attr in held.attrs}
-		if stated - set(CHECKED) or held.type_name in enums \
+		# An enum's membership is `validate`'s to ask, so an enum member
+		# is built where what was built is validated, as any check is.
+		if stated - set(CHECKED) \
+				or (held.type_name in enums and not validated) \
 				or (stated & set(CHECKED) and not validated):
 			return why + f"`{held.name}` states what this does not build."
 		arg = _argument(held.name)

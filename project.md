@@ -10466,7 +10466,9 @@ and the slices agree with Python over edges and the rest of test/schema.
 A closed enum's field no longer keeps a struct from `validate`: one of
 its members is asked, `default = pass` asks nothing. Nine such checks,
 106 validates in all over the corpus and test/schema, agree; dropping the
-membership check fails two schemas.
+membership check fails two schemas. And a builder takes an enum member as
+any other, where what it built is validated: three such of 78 builders,
+and without the membership check the builder test fails one schema.
 
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
