@@ -56,6 +56,24 @@ RUNTIME = """\
 			(setq N (| N (>> (- (* 8 (dec I))) ({p}_byte Msg (+ At I -1))))) )
 		N ) )
 
+# Where the first of DELIMS -- each a list of bytes -- begins within LIMIT
+# bytes of MSG from AT, and its length, as (Len . Took): the earliest, the
+# longest where two start together, and (LIMIT . 0) where none is whole
+# inside the window.
+(de {p}_scan (Msg At Limit Delims)
+	(let (L (head Limit (nth Msg (inc At)))  I 0  Found NIL)
+		(while (and L (not Found))
+			(let Best 0
+				(for D Delims
+					(when (and (> (length D) Best) (<= (+ I (length D)) Limit)
+							(= D (head (length D) L)) )
+						(setq Best (length D)) ) )
+				(if (gt0 Best)
+					(setq Found (cons I Best))
+					(inc 'I)
+					(pop 'L) ) ) )
+		(or Found (cons Limit 0)) ) )
+
 # Two's complement of an unsigned WIDTH-byte value.
 (de {p}_signed (N Width)
 	(if (bit? (>> (- (dec (* 8 Width))) 1) N)
@@ -138,6 +156,46 @@ def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t(default At 0)\n"
 	        f"\t(let O (+ At {at})\n"
 	        f"\t\t(if (>= (- (length Msg) O) {width}) {read} 0) ) )\n")
+
+
+def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
+		at: str) -> str | None:
+	"""A byte run that ends at a delimiter -- a NUL-ended keyword -- as the
+	other backends scan it: at most `min(cap, frame - start)` bytes, the
+	content to the earliest delimiter or the whole window, and the next
+	member after the delimiter where one was found. None for the shapes
+	this slice leaves: quotes, escapes, a delimiter not consumed, a scan
+	the end may stand in for, and anything trimmed or skipped."""
+	scalar = placement.scalar
+	if not placement.delimiters or placement.kind != "field" \
+			or scalar is None or scalar.bits != 8 \
+			or placement.element_bits != 8 or placement.radix is not None \
+			or placement.delimiter_quote is not None \
+			or placement.delimiter_escape is not None \
+			or not placement.delimiter_consumed or placement.delimiter_or_end \
+			or placement.skip or placement.trim_set or placement.codec \
+			or placement.located is not None:
+		return None
+	local  = f"{prefix}_{struct.name}_{placement.name}"
+	window = "(max 0 (- (length Msg) At {at}))".format(at=at)
+	if placement.delimiter_cap is not None:
+		window = f"(min {placement.delimiter_cap} {window})"
+	delims = " ".join("(" + " ".join(str(byte) for byte in one) + ")"
+	                  for one in placement.delimiters)
+	return (f"# {placement.path}: bytes at {at}, to the first of"
+	        f" {list(placement.delimiters)} or {window}\n"
+	        f"(de {local}:scan (Msg At)\n"
+	        f"\t(default At 0)\n"
+	        f"\t({prefix}_scan Msg (+ At {at}) {window} '({delims})) )\n"
+	        f"(de {local}:len (Msg At)\n"
+	        f"\t(default At 0)\n"
+	        f"\t(car ({local}:scan Msg At)) )\n"
+	        f"(de {local}:span (Msg At)\n"
+	        f"\t(default At 0)\n"
+	        f"\t(let S ({local}:scan Msg At) (+ (car S) (cdr S))) )\n"
+	        f"(de {local} (Msg At)\n"
+	        f"\t(default At 0)\n"
+	        f"\t(head ({local}:len Msg At) (nth Msg (inc (+ At {at})))) )")
 
 
 def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -302,6 +360,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				at: str | None = str(placement.offset_bits // BITS_PER_BYTE)
 			else:
 				at = cursor if direct else None
+			scanned = (_scanned(prefix, struct, placement, at)
+			           if direct and at is not None else None)
+			if scanned is not None:
+				out.append(scanned)
+				local = f"{prefix}_{struct.name}_{placement.name}"
+				cursor = f"(+ {at} ({local}:span Msg At))"
+				complete = False
+				continue
 			length = (_run_length(prefix, struct, placement, read, at)
 			          if direct and at is not None else None)
 			if length is not None:

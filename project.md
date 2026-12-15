@@ -10373,9 +10373,21 @@ fails 38 schemas and one byte long 34. Taking the element out a second way,
 by its path, is a guard no corpus shape reaches -- the frame-base check
 catches it first.
 
-Open, in order of what tolk needs next: delimited runs; arms and runs of
-structs of no one size, which want a struct measured; builders; a
-PicoLisp driver in the differential beside the four. Whose `tr()` reaches
+The fourth slice scans. A byte run ending at a delimiter -- PNG's
+NUL-ended keyword, tolk's text -- is read as the other backends read it:
+at most `min(cap, frame - start)` bytes, the content to the earliest
+delimiter whole inside that window (the longest where two start
+together) or the whole window, and the next member after the delimiter
+where one was found. `name:scan` answers both numbers, `name:len` and
+`name:span` each one. Quotes, escapes, a delimiter not consumed, a scan
+the end may stand in for, and trimmed or skipped runs are declined. 17
+such runs in five schemas agree with Python; not stepping over the
+delimiter fails one schema and ignoring the cap two -- few, since random
+bytes seldom hold a delimiter where it matters.
+
+Open, in order of what tolk needs next: arms and runs of structs of no
+one size, which want a struct measured; builders; a PicoLisp driver in
+the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 
 ### 26.1504 PNG's iTXt, compressed when its flag says so
