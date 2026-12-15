@@ -251,10 +251,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: PNG's typed chunk bodies (26.1468, 26.1483): IHDR and tIME fixed, the
 #: seven bodies `remaining` ends (PLTE, tEXt, zTXt, tRNS, sBIT, hIST,
 #: sCAL), and every other chunk's bytes. No new cell; read 2026-12-14.
+#: And 113 -> 114 with ZIP's local file (26.1500): the `deflated` arm, a
+#: struct taking the central entry's sizes; `opaque` beside it is no member.
 ARM_SHAPES = {
 	("scalar", "not-struct", ""):                100,
 	("no-scalar", "struct", "fixed"):            141,
-	("no-scalar", "struct", "unmeasurable"):     113,
+	("no-scalar", "struct", "unmeasurable"):     114,
 	("no-scalar", "not-struct", ""):              1,
 }
 
