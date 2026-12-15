@@ -196,18 +196,22 @@ class Sealing:
 	`aad` is the tag's coverage before the region, `text` the plaintext to
 	encrypt where it lies and `tag` the slot to write, both writable views
 	of the message; `key_id` is the value of the field the region's
-	`key =` names, or None. A seal that raises refuses the build with
-	`TagError`, and the region is zeroed."""
+	`key =` names, or None; `key` is the key itself where the schema names
+	one the caller holds, `parameter u8 k[32]`, at its stated width, or
+	None (26.1512). A seal that raises refuses the build with `TagError`,
+	and the region is zeroed."""
 
-	__slots__ = ("key_id", "nonce", "aad", "text", "tag")
+	__slots__ = ("key_id", "nonce", "aad", "text", "tag", "key")
 
 	def __init__(self, key_id: int | None, nonce: bytes | None, aad: bytes,
-			text: memoryview, tag: memoryview) -> None:
+			text: memoryview, tag: memoryview,
+			key: bytes | None = None) -> None:
 		self.key_id = key_id
 		self.nonce = nonce
 		self.aad = aad
 		self.text = text
 		self.tag = tag
+		self.key = key
 
 
 class Message:

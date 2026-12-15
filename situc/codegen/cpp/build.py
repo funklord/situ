@@ -1050,9 +1050,37 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		elif part.role in plain_build.MEASURED:
 			found.extend([f"const std::uint8_t *{part.local}",
 			              f"std::uint32_t {part.local}_len"])
+	found.extend(_held(parts))
 	if any(part.role == SEALTAG for part in parts):
 		found.extend(["situ_seal_fn situ_seal", "void *situ_seal_ctx"])
 	return found
+
+
+def _held(parts: list[Part]) -> list[str]:
+	"""A sealed region's nonce and key the caller holds, as parameters at
+	the schema's width (26.1512)."""
+	region = next((one for one in parts if one.role == SEALED), None)
+	if region is None:
+		return []
+	return [f"const std::uint8_t {bare_name(held.name)}[{held.size_bytes}]"
+	        for held in (region.held_nonce, region.held_key)
+	        if held is not None]
+
+
+def _given(region: Part, indent: str) -> tuple[list[str], str]:
+	"""The lines handing the seal a nonce and key the caller holds, and
+	the test refusing a null one before the primitive runs (26.1512)."""
+	lines: list[str] = []
+	missing = ""
+	for field, held in (("nonce", region.held_nonce),
+	                    ("key", region.held_key)):
+		if held is None:
+			continue
+		name = bare_name(held.name)
+		lines += [f"{indent}situ_sealing.{field} = {name};",
+		          f"{indent}situ_sealing.{field}_len = {held.size_bytes}u;"]
+		missing += f" || {name} == nullptr"
+	return lines, missing
 
 
 def _unseal(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
@@ -1070,6 +1098,7 @@ def _unseal(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 	name = bare_name(traverse.local_name(struct, region.placement))
 	tag = _member(traverse.local_name(struct, sealer.placement))
 	size = "" if struct.layout.is_fixed_size else " situ_len,"
+	given = _given(region, "\t")
 	nonce: list[str] = []
 	if region.nonce_inside is not None:
 		outer, _, inner = (region.placement.sealed_nonce or "").partition(".")
@@ -1099,7 +1128,8 @@ def _unseal(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		"template <typename F>",
 		f"[[nodiscard]] inline ::situ::rt::err {class_name(struct)}_{name}_unseal(",
 		"\t\tstd::uint8_t *situ_buf, std::uint32_t situ_len,",
-		"\t\tsitu_seal_fn situ_open, void *situ_ctx, F &&fn)",
+		"\t\tsitu_seal_fn situ_open, void *situ_ctx, "
+		+ "".join(f"{one}, " for one in _held(parts)) + "F &&fn)",
 		"{",
 		"\t::situ::rt::message situ_msg(situ_buf, situ_len);",
 		f"\t{held} situ_view;",
@@ -1125,13 +1155,14 @@ def _unseal(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		   "\tsitu_sealing.nonce_len = "
 		   "static_cast<std::uint32_t>(situ_nonce.size());"]
 		  if nonce else []),
+		*given[0],
 		"\tsitu_sealing.aad = situ_buf + situ_cover;",
 		"\tsitu_sealing.aad_len = situ_at - situ_cover;",
 		"\tsitu_sealing.text = situ_buf + situ_at;",
 		"\tsitu_sealing.text_len = situ_n;",
 		"\tsitu_sealing.tag = situ_buf + situ_at + situ_n;",
 		f"\tsitu_sealing.tag_len = {sealer.bytes}u;",
-		"\tif (situ_open == nullptr "
+		f"\tif (situ_open == nullptr{given[1]} "
 		"|| situ_open(situ_ctx, &situ_sealing) != 0) {",
 		"\t\tif (situ_n != 0u) {",
 		"\t\t\tstd::memset(situ_buf + situ_at, 0, situ_n);",
@@ -1264,6 +1295,7 @@ def _seal(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 	end   = f"situ_sealed_at + {local}_len"
 	wipe  = ["\t\t\tstd::memset(situ_out + situ_sealed_at, 0, "
 	         "situ_at - situ_sealed_at);"]
+	given = _given(region, "\t\t")
 	nonce: list[str] = []
 	if region.nonce_inside is not None:
 		outer, _, inner = (region.placement.sealed_nonce or "").partition(".")
@@ -1307,13 +1339,14 @@ def _seal(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 	           "\t\tsitu_sealing.nonce_len = "
 	           "static_cast<std::uint32_t>(situ_nonce.size());"]
 	          if nonce else []),
+	        *given[0],
 	        "\t\tsitu_sealing.aad = situ_out + situ_cover;",
 	        "\t\tsitu_sealing.aad_len = situ_sealed_at - situ_cover;",
 	        "\t\tsitu_sealing.text = situ_out + situ_sealed_at;",
 	        f"\t\tsitu_sealing.text_len = {local}_len;",
 	        f"\t\tsitu_sealing.tag = situ_out + {end};",
 	        f"\t\tsitu_sealing.tag_len = {part.bytes}u;",
-	        "\t\tif (situ_seal == nullptr "
+	        f"\t\tif (situ_seal == nullptr{given[1]} "
 	        "|| situ_seal(situ_seal_ctx, &situ_sealing) != 0) {",
 	        *wipe,
 	        "\t\t\treturn ::situ::rt::err::tag;", "\t\t}",

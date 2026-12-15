@@ -927,10 +927,33 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 			found.append(f"{name}: &[{_scalar(part.placement)}]")
 		elif part.role in plain_build.MEASURED:
 			found.append(f"{name}: &[u8]")
+	found.extend(_held(parts))
 	if any(part.role == SEALTAG for part in parts):
 		found.append("situ_seal: &mut dyn FnMut(&mut situ_rt::Sealing<'_>) "
 		             "-> bool")
 	return found
+
+
+def _held(parts: list[Part]) -> list[str]:
+	"""A sealed region's nonce and key the caller holds, as parameters
+	whose type is the schema's width (26.1512): another one does not
+	compile."""
+	region = next((one for one in parts if one.role == SEALED), None)
+	if region is None:
+		return []
+	return [f"{_ident(held.name)}: &[u8; {held.size_bytes}]"
+	        for held in (region.held_nonce, region.held_key)
+	        if held is not None]
+
+
+def _given(region: Part, nonce: str) -> tuple[str, str]:
+	"""The `nonce` and `key` fields of the `Sealing`: the caller's own
+	where it holds them (26.1512)."""
+	if region.held_nonce is not None:
+		nonce = f"{_ident(region.held_nonce.name)}"
+	key = (f"{_ident(region.held_key.name)}"
+	       if region.held_key is not None else "&[]")
+	return f"nonce: {nonce},", f"key: {key},"
 
 
 def _indexed(part: Part) -> list[str]:
@@ -1022,6 +1045,8 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		nonce = ["\t\tlet situ_nonce = &situ_buf[..0];"]
 	key = (f"Some(u64::from(situ_view.{_ident(region.key.placement.name)}()))"
 	       if region.key is not None else "None")
+	given = _given(region, "&situ_head[situ_nonce_at..situ_nonce_at + "
+	                       "situ_nonce_len]")
 	return [
 		"",
 		f"/// Open `{region.placement.name}` in place through `situ_open`, "
@@ -1035,6 +1060,7 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		f"pub fn unseal_{c_name(struct.name)}_{name}<R>(",
 		"\tsitu_buf: &mut [u8],",
 		"\tsitu_open: &mut dyn FnMut(&mut situ_rt::Sealing<'_>) -> bool,",
+		*[f"\t{one}," for one in _held(parts)],
 		f"\tsitu_then: impl FnOnce({gate}<'_>) -> R,",
 		") -> Result<R> {",
 		"\tlet (situ_cover, situ_at, situ_n, situ_nonce_at, situ_nonce_len, "
@@ -1060,8 +1086,8 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		"\t\tlet (situ_text, situ_tail) = situ_rest.split_at_mut(situ_n);",
 		"\t\tlet mut situ_sealing = situ_rt::Sealing {",
 		"\t\t\tkey_id: situ_key,",
-		"\t\t\tnonce: &situ_head[situ_nonce_at..situ_nonce_at + "
-		"situ_nonce_len],",
+		f"\t\t\t{given[0]}",
+		f"\t\t\t{given[1]}",
 		"\t\t\taad: &situ_head[situ_cover..],",
 		"\t\t\ttext: situ_text,",
 		f"\t\t\ttag: &mut situ_tail[..{sealer.bytes}],",
@@ -1110,6 +1136,7 @@ def _seal(struct: ResolvedStruct, part: Part, parts: list[Part]) -> list[str]:
 		        "\tlet mut situ_sealing = situ_rt::Sealing {",
 		        "\t\tkey_id: None,",
 		        "\t\tnonce: &[],",
+		        "\t\tkey: &[],",
 		        "\t\taad: &situ_head[situ_cover..situ_cover + situ_span],",
 		        "\t\ttext: &mut [],",
 		        f"\t\ttag: &mut situ_tail[..{part.bytes}],",
@@ -1130,6 +1157,8 @@ def _seal(struct: ResolvedStruct, part: Part, parts: list[Part]) -> list[str]:
 		nonce = ["\t\tlet situ_nonce = &situ_out[..0];"]
 	key = (f"Some(u64::from(situ_whole.{_ident(region.key.placement.name)}()))"
 	       if region.key is not None else "None")
+	given = _given(region, "&situ_head[situ_nonce_at..situ_nonce_at + "
+	                       "situ_nonce_len]")
 	wipe = "\t\tsitu_out[situ_sealed_at..situ_at].fill(0);"
 	return [f"\tif situ_out.len() - situ_at < {part.bytes} {{",
 	        "\t\treturn Err(Error::Bounds);", "\t}",
@@ -1145,8 +1174,10 @@ def _seal(struct: ResolvedStruct, part: Part, parts: list[Part]) -> list[str]:
 	        "\t\t    situ_nonce.as_ptr() as usize - situ_out.as_ptr() as usize,",
 	        f"\t\t    situ_nonce.len(), {key}))",
 	        "\t})();",
-	        "\tlet (situ_cover, situ_nonce_at, situ_nonce_len, situ_key) = "
-	        "match situ_found {",
+	        ("\tlet (situ_cover, _, _, situ_key) = "
+	         if region.held_nonce is not None else
+	         "\tlet (situ_cover, situ_nonce_at, situ_nonce_len, situ_key) = ")
+	        + "match situ_found {",
 	        "\t\tOk((situ_cover, situ_span, situ_nonce_at, situ_nonce_len, "
 	        "situ_key))",
 	        "\t\t\tif situ_cover <= situ_sealed_at "
@@ -1162,7 +1193,8 @@ def _seal(struct: ResolvedStruct, part: Part, parts: list[Part]) -> list[str]:
 	        f"\tlet (situ_text, situ_tail) = situ_rest.split_at_mut({local}.len());",
 	        "\tlet mut situ_sealing = situ_rt::Sealing {",
 	        "\t\tkey_id: situ_key,",
-	        "\t\tnonce: &situ_head[situ_nonce_at..situ_nonce_at + situ_nonce_len],",
+	        f"\t\t{given[0]}",
+	        f"\t\t{given[1]}",
 	        "\t\taad: &situ_head[situ_cover..],",
 	        "\t\ttext: situ_text,",
 	        f"\t\ttag: &mut situ_tail[..{part.bytes}],",

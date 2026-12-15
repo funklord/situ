@@ -57,10 +57,6 @@ def _serves(part: Part, parts: list[Part]) -> bool:
 		return False
 	if part.tagged:
 		return False		# a tag in bits, stored by C's reader (26.1027)
-	if part.held_nonce is not None or part.held_key is not None:
-		return False		# a nonce or key the caller holds, which
-					# C's builder takes as an argument and
-					# these do not yet (26.1512)
 	if part.role in (BETWEEN, LOCATED, SEALTAG) \
 			and any(one.role == ARG for one in parts):
 		return False		# its reader is asked without the arguments

@@ -900,9 +900,42 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		elif part.role == WIDE:
 			kind = "float" if is_float(part.placement) else "int"
 			found.append(f"{py_name(part.local)}: list[{kind}]")
+	found.extend(_held(parts))
 	if any(part.role == SEALTAG for part in parts):
 		found.append("situ_seal: Callable[[Sealing], object]")
 	return found
+
+
+def _held(parts: list[Part]) -> list[str]:
+	"""A sealed region's nonce and key the caller holds, as parameters
+	(26.1512)."""
+	region = next((one for one in parts if one.role == SEALED), None)
+	if region is None:
+		return []
+	return [f"{py_name(held.name)}: bytes"
+	        for held in (region.held_nonce, region.held_key)
+	        if held is not None]
+
+
+def _given(region: Part, path: str,
+		wipe: list[str]) -> tuple[list[str], str | None, str]:
+	"""The width checks on a held nonce and key, the nonce's expression
+	where the caller holds it, and the key's (26.1512): each refused at
+	any width but the schema's, before the seal or open sees it."""
+	checks: list[str] = []
+	for held in (region.held_nonce, region.held_key):
+		if held is None:
+			continue
+		name = py_name(held.name)
+		checks += [f"\tif len({name}) != {held.size_bytes}:",
+		           *wipe,
+		           f'\t\traise ConstraintError("{path}: `{held.name}` is '
+		           f'{held.size_bytes} bytes")']
+	nonce = (f"bytes({py_name(region.held_nonce.name)})"
+	         if region.held_nonce is not None else None)
+	key = (f"bytes({py_name(region.held_key.name)})"
+	       if region.held_key is not None else "None")
+	return checks, nonce, key
 
 
 def _indexed(part: Part) -> list[str]:
@@ -1014,7 +1047,9 @@ def _seal(struct: ResolvedStruct, part: Part) -> list[str]:
 	end = f"situ_sealed_at + len({local})"
 	wipe = [f"\t\tsitu_out[situ_sealed_at:situ_at] = "
 	        "bytes(situ_at - situ_sealed_at)"]
-	return [*_room(str(part.bytes), part.placement.path),
+	checks, held_nonce, held_key = _given(region, path, wipe)
+	nonce = held_nonce or nonce
+	return [*checks, *_room(str(part.bytes), part.placement.path),
 	        f"\tsitu_out[situ_at:situ_at + {part.bytes}] = bytes({part.bytes})",
 	        f"\tsitu_at += {part.bytes}",
 	        "\ttry:",
@@ -1036,7 +1071,7 @@ def _seal(struct: ResolvedStruct, part: Part) -> list[str]:
 	        "\t\tsitu_seal(Sealing(situ_key, situ_nonce,",
 	        "\t\t                  bytes(situ_window[situ_cover:situ_sealed_at]),",
 	        f"\t\t                  situ_window[situ_sealed_at:{end}],",
-	        f"\t\t                  situ_window[{end}:situ_at]))",
+	        f"\t\t                  situ_window[{end}:situ_at], {held_key}))",
 	        "\texcept Exception as situ_refused:",
 	        *wipe,
 	        f'\t\traise TagError("{path}: the seal refused") '
@@ -1141,12 +1176,15 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 	key = (f"int(situ_view.{py_name(region.key.placement.name)})"
 	       if region.key is not None else "None")
 	path = region.placement.path
+	checks, held_nonce, held_key = _given(region, path, [])
+	nonce = held_nonce or nonce
 	return [
 		"",
 		"",
 		f"def unseal_{held}_{name}(situ_view: situ_schema.{held},",
 		"\t\tsitu_open: Callable[[Sealing], object]"
-		f") -> \"situ_schema.{held}._{name}_gate\":",
+		+ "".join(f", {one}" for one in _held(parts))
+		+ f") -> \"situ_schema.{held}._{name}_gate\":",
 		f'\t"""Open `{region.placement.name}` in place through `situ_open`,',
 		"\tand hand out the gate only if it verified.",
 		"",
@@ -1154,6 +1192,7 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		"\ttag's coverage before the region, the ciphertext to decrypt where",
 		"\tit lies and the tag to check. Raising refuses with TagError, and",
 		'\tthe region is zeroed so no unauthenticated plaintext is left."""',
+		*checks,
 		f"\tsitu_cover, situ_span = situ_view.{tag}_covered()",
 		f"\tsitu_at, situ_len = situ_view.{name}_range()",
 		"\tif situ_cover > situ_at or situ_cover + situ_span != "
@@ -1173,7 +1212,7 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		"\t\t                  situ_text,",
 		"\t\t                  situ_window[situ_base + situ_at + situ_len:",
 		f"\t\t                              situ_base + situ_at + situ_len + "
-		f"{sealer.bytes}]))",
+		f"{sealer.bytes}], {held_key}))",
 		"\texcept Exception as situ_refused:",
 		"\t\tsitu_text[:] = bytes(situ_len)",
 		f'\t\traise TagError("{path}: the open refused") from situ_refused',

@@ -87,7 +87,9 @@ pub type Result<T> = core::result::Result<T, Error>;
 /// which: `aad` is the tag's coverage before the region, `text` the
 /// plaintext to encrypt where it lies, `tag` the slot to write, and
 /// `key_id` the value of the field the region's `key =` names. `nonce` is
-/// empty where the region names none. A seal returning `false` refuses the
+/// empty where the region names none. `key` is the key itself where the
+/// schema names one the caller holds, `parameter u8 k[32]`, and empty
+/// where it names none (26.1512). A seal returning `false` refuses the
 /// build with `Error::Tag`, and the region is zeroed.
 pub struct Sealing<'a> {
 	pub key_id: Option<u64>,
@@ -95,6 +97,7 @@ pub struct Sealing<'a> {
 	pub aad: &'a [u8],
 	pub text: &'a mut [u8],
 	pub tag: &'a mut [u8],
+	pub key: &'a [u8],
 }
 
 /// The answer to "is a whole message here yet, and if not how many bytes?"

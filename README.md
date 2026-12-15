@@ -1515,6 +1515,14 @@ unspellable. C++ gives the interior view no public constructor and Rust a
 private field, so in those two the compiler refuses; C and Python check at run
 time.
 
+**The cipher is yours; which bytes are which is situ's.** A builder seals a
+region through the caller's AEAD, and `<region>_unseal` opens one through the
+caller's open: each is handed the nonce, the additional data, the text and
+the tag's slot the reader places. A nonce or key held outside the message --
+`parameter u8 iv[12]; parameter u8 k[32] [secret];` with `sealed(aead, nonce
+= iv, key = k)` -- is an argument of both at the width the schema states,
+and is what the primitive gets (26.1512).
+
 A protocol that genuinely must read before it can verify says so, loudly:
 
 ```situ

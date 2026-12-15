@@ -192,3 +192,173 @@ def test_the_seal_gets_the_callers_key_and_nonce(tmp_path: Path) -> None:
 	assert said[3] == f"wrong {tag_error} {bytes(len(BODY)).hex()}", said
 	# A NULL key never reaches the primitive.
 	assert said[4] == f"null {tag_error} 0", said
+
+
+def _generated(tmp_path: Path, target: str) -> Path:
+	(tmp_path / "h.situ").write_text(SCHEMA, encoding="ascii")
+	out = tmp_path / target
+	done = subprocess.run([sys.executable, str(ROOT / "bin" / "situc"),
+	                       "build", "--target", target, "--layer", "edit",
+	                       str(tmp_path / "h.situ"), "--out", str(out)],
+	                      capture_output=True, text=True, timeout=300)
+	assert done.returncode == 0, done.stderr
+	assert "no builder for `held_material`" not in done.stderr, done.stderr
+	return out
+
+
+CXX = shutil.which("g++") or shutil.which("c++")
+
+
+@pytest.mark.skipif(CXX is None or AESGCM is None,
+                    reason="needs c++, OpenSSL and cryptography")
+def test_cpp(tmp_path: Path) -> None:
+	"""C++'s builder and unseal over the same OpenSSL seal as C's."""
+	out = _generated(tmp_path, "cpp")
+	head = PROBE[:PROBE.index("static int unseal(")]
+	probe = (head.replace('#include "h_build.h"', '#include "h_build.hpp"')
+	         .replace("{KEYBYTES}", "{" + _bytes(KEY) + "}")
+	         .replace("{IVBYTES}", "{" + _bytes(IV) + "}")
+	         .replace("{BODYBYTES}", "{" + _bytes(BODY) + "}")) + r"""
+static int unseal(uint8_t *buf, uint32_t len, const uint8_t *k)
+{
+	return (int)::situ_build::held_material_sealed_unseal(buf, len, open_, nullptr,
+		IV, k, [](auto) { return ::situ::rt::err::ok; });
+}
+int main()
+{
+	uint8_t out[128], copy[128], wrong[32];
+	uint32_t wrote = 0;
+	::situ::rt::err err = ::situ_build::held_material(out, sizeof out,
+		(uint8_t)sizeof body, body, (uint32_t)sizeof body, IV, KEY, seal,
+		nullptr, wrote);
+	printf("built %d %u %u %u\n", (int)err, wrote, seen_key_len, seen_nonce_len);
+	for (uint32_t i = 0; i < wrote; i++) printf("%02x", out[i]);
+	printf("\n");
+	memcpy(copy, out, wrote);
+	printf("unsealed %d\n", unseal(copy, wrote, KEY));
+	memcpy(copy, out, wrote);
+	memcpy(wrong, KEY, sizeof wrong);
+	wrong[0] ^= 1u;
+	int refused = unseal(copy, wrote, wrong);
+	printf("wrong %d %d\n", refused, copy[1] | copy[2]);
+	return 0;
+}
+"""
+	(out / "probe.cpp").write_text(probe, encoding="ascii")
+	built = subprocess.run(
+		[CXX or "c++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I.",
+		 f"-I{ROOT / 'runtime' / 'cpp'}", f"-I{ROOT / 'runtime' / 'c'}",
+		 "probe.cpp", str(ROOT / "runtime" / "c" / "situ.c"), "-lcrypto",
+		 "-o", "probe"], cwd=out, capture_output=True, text=True, timeout=300)
+	assert built.returncode == 0, built.stderr[-3000:]
+	said = subprocess.run([str(out / "probe")], capture_output=True,
+	                      text=True, timeout=60).stdout.split("\n")
+	assert said[0] == f"built 0 {1 + len(BODY) + 16} 32 12", said
+	message = bytes.fromhex(said[1])
+	assert AESGCM(KEY).decrypt(IV, message[1:], b"") == BODY
+	assert said[2] == "unsealed 0", said
+	assert said[3] == "wrong 4 0", said
+
+
+@pytest.mark.skipif(AESGCM is None, reason="needs cryptography")
+def test_python(tmp_path: Path) -> None:
+	"""Python's builder and unseal with AES-256-GCM from `cryptography`,
+	keyed from `Sealing.key`; a short IV and a wrong key refused."""
+	out = _generated(tmp_path, "python")
+	probe = '''
+import h, h_build
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from situ_runtime import ConstraintError, TagError
+KEY, IV = bytes.fromhex("%s"), bytes.fromhex("%s")
+def seal(s):
+	sealed = AESGCM(s.key).encrypt(s.nonce, bytes(s.text), bytes(s.aad))
+	s.text[:] = sealed[:-16]
+	s.tag[:] = sealed[-16:]
+def open_(s):
+	s.text[:] = AESGCM(s.key).decrypt(s.nonce, bytes(s.text) + bytes(s.tag),
+	                                  bytes(s.aad))
+out = bytearray(64)
+n = h_build.build_held_material(out, %d, bytes.fromhex("%s"), IV, KEY, seal)
+print(bytes(out[:n]).hex())
+view = h.held_material.at(h.Message(bytearray(out[:n])), 0, n)
+print(bytes(h_build.unseal_held_material_sealed(view, open_, IV, KEY).body).hex())
+try:
+	h_build.build_held_material(bytearray(64), 1, b"x", IV[:8], KEY, seal)
+	print("short accepted")
+except ConstraintError:
+	print("short refused")
+wrong = bytes([KEY[0] ^ 1]) + KEY[1:]
+view = h.held_material.at(h.Message(bytearray(out[:n])), 0, n)
+try:
+	h_build.unseal_held_material_sealed(view, open_, IV, wrong)
+	print("wrong accepted")
+except TagError:
+	print("wrong refused")
+''' % (KEY.hex(), IV.hex(), len(BODY), BODY.hex())
+	(out / "probe.py").write_text(probe, encoding="ascii")
+	env = {**__import__("os").environ,
+	       "PYTHONPATH": str(ROOT / "runtime" / "python")}
+	ran = subprocess.run([sys.executable, "probe.py"], cwd=out, env=env,
+	                     capture_output=True, text=True, timeout=60)
+	assert ran.returncode == 0, ran.stderr
+	said = ran.stdout.split("\n")
+	message = bytes.fromhex(said[0])
+	assert AESGCM(KEY).decrypt(IV, message[1:], b"") == BODY
+	assert said[1:4] == [BODY.hex(), "short refused", "wrong refused"], said
+
+
+RUSTC = shutil.which("rustc")
+
+RUST_PROBE = """pub mod situ_rt;
+pub mod h;
+pub mod h_build;
+
+fn toy(s: &mut situ_rt::Sealing<'_>, seal: bool) -> bool {
+	if s.key.len() != 32 || s.nonce.len() != 12 { return false; }
+	let mut sum: u8 = 0;
+	for (i, b) in s.text.iter_mut().enumerate() {
+		if !seal { sum = sum.wrapping_add(*b); }
+		*b ^= s.key[i % 32] ^ s.nonce[i % 12];
+		if seal { sum = sum.wrapping_add(*b); }
+	}
+	let want: Vec<u8> = (0..s.tag.len())
+		.map(|i| sum ^ s.key[i % 32] ^ s.nonce[i % 12]).collect();
+	if seal { s.tag.copy_from_slice(&want); true } else { s.tag[..] == want[..] }
+}
+
+fn main() {
+	let key = [7u8; 32];
+	let iv = [9u8; 12];
+	let mut out = [0u8; 64];
+	let n = h_build::build_held_material(&mut out, 3, b"abc", &iv, &key,
+		&mut |s| toy(s, true)).expect("built");
+	let mut wrong = key;
+	wrong[0] ^= 1;
+	let mut copy = out;
+	let bad = h_build::unseal_held_material_sealed(&mut copy[..n],
+		&mut |s| toy(s, false), &iv, &wrong, |g| g.body().to_vec());
+	let good = h_build::unseal_held_material_sealed(&mut out[..n],
+		&mut |s| toy(s, false), &iv, &key, |g| g.body().to_vec());
+	println!("{} {} {:02x?} {:?}", n, bad.is_err(), &copy[1..4],
+		good.map(|b| String::from_utf8(b).unwrap()));
+}
+"""
+
+
+@pytest.mark.skipif(RUSTC is None, reason="needs rustc")
+def test_rust(tmp_path: Path) -> None:
+	"""Rust's take the material as `&[u8; N]`, so another width does not
+	compile; a toy keyed by both opens with the right key only, and a
+	refused open zeroes the region."""
+	out = _generated(tmp_path, "rust")
+	(out / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(out / "main.rs").write_text(RUST_PROBE, encoding="ascii")
+	built = subprocess.run([RUSTC or "rustc", "--edition", "2021", "-D",
+	                        "warnings", "main.rs", "-o", "probe"], cwd=out,
+	                       capture_output=True, text=True, timeout=300)
+	assert built.returncode == 0, built.stderr[-3000:]
+	said = subprocess.run([str(out / "probe")], capture_output=True,
+	                      text=True, timeout=60).stdout.strip()
+	assert said == '20 true [00, 00, 00] Ok("abc")', said

@@ -10343,6 +10343,15 @@ nonce -- NULL, `None`, an empty slice -- where the schema says `iv`, twelve
 bytes. Caught before commit by generating all four; each now refuses such a
 struct in words until it takes the material too, the next slice.
 
+**The other three take it too.** C++ takes `const std::uint8_t iv[12]`
+as C does; Rust `&[u8; 12]`, so another width does not compile; Python
+`bytes`, refused at any other length with ConstraintError. Rust's and
+Python's `Sealing` gain `key` beside `key_id` -- the key itself, empty or
+None where the schema names none. Held by the same test: C++ over OpenSSL,
+Python over `cryptography`, Rust over a toy keyed by both, each refusing a
+wrong key and zeroing the region; dropping the nonce from Python or the
+key from Rust or C++ fails its case.
+
 ### 26.1511 A relation asks one message's run against the other's fields
 
 Plan F of 26.1464, its first slice. About ten of Mbed TLS's caller CVEs
