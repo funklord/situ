@@ -57,6 +57,9 @@ KEYWORDS = CPP_KEYWORDS | frozenset({
 #: which is the half a literal needs: a list nobody checks is a list that has
 #: drifted.
 RUNTIME_SYMBOLS = frozenset({
+	# The arena (26.1510).
+	"situ_arena_t", "situ_arena_init", "situ_arena_copy", "situ_arena_reset",
+	"situ_arena_bytes_t",
 	"SITU_ALWAYS_INLINE", "SITU_CBOR_FORM", "SITU_COMPACTSIZE_FORM",
 	"SITU_DER_FORM", "SITU_H",
 	"SITU_HOST_BIG", "SITU_LEAF_MAX", "SITU_LENENC_FORM", "SITU_WEBSOCKET_FORM",

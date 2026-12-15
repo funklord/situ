@@ -199,6 +199,11 @@ def build_parser() -> argparse.ArgumentParser:
 	                            "schema reaches, so the output is one module "
 	                            "importing only the standard library "
 	                            "(python only; 26.70)")
+	build_cmd.add_argument("--arena", action="store_true",
+	                       help="also emit, per struct of scalars and byte "
+	                            "runs, an owned struct whose runs are copied "
+	                            "into an arena the caller supplies and frees "
+	                            "whole (C only; 26.1510)")
 	build_cmd.add_argument("--owned", action="store_true",
 	                       help="also emit a fixed-size C struct per layout "
 	                            "and a decode that copies into it, for callers "
@@ -1186,6 +1191,11 @@ def _cmd_build(args: argparse.Namespace) -> int:
 			f"{args.target}. The C, C++ and Rust outputs already carry their "
 			f"runtime as a header or a module the build compiles in.")
 
+	if args.arena and args.target != "c":
+		print(f"situc: --arena is a C construct and --target is"
+		      f" {args.target}: the other backends hand back owned values"
+		      " already (26.1510).", file=sys.stderr)
+		return 2
 	if args.owned and args.target != "c":
 		raise SystemExit(
 			f"situc: --owned is a C construct and --target is {args.target}. "
@@ -1294,6 +1304,16 @@ def _cmd_build(args: argparse.Namespace) -> int:
 			# conclude the generator was broken.
 			for name, why in owned.refusals(resolved):
 				print(f"situc: no owned form for `{name}`: {why}",
+				      file=sys.stderr)
+
+		if args.arena:
+			from situc.codegen.c import arena
+
+			held = arena.generate(parsed, resolved, args.schema.stem,
+			                      args.prefix)
+			files.update(held.files())
+			for name, why in held.declined:
+				print(f"situc: no arena form for `{name}`: {why}",
 				      file=sys.stderr)
 
 	if args.layer in ("edit", "relate", "frame", "converse", "drive"):

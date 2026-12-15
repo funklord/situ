@@ -10313,6 +10313,41 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1510 An arena: what is copied out of a message, owned and freed whole
+
+Plan H of 26.1464, settled by the holder (2026-12-14): an allocator where
+it makes situ objectively better, opt-in, asked for by name. Its first
+slice, in C. The owned form (26.69) refuses any struct the data sizes: an
+owned field for a run must be a pointer, which brings back the lifetime the
+caller wanted to escape, or a worst-case array nobody asked for. An arena
+is the third answer: `situ_arena_t`, a buffer the caller supplies, from
+which `situ_arena_copy` takes and which `situ_arena_reset` gives back
+whole -- so there is no individual free to get wrong, the lifetime CVEs'
+shape. `situc build --arena` emits `<name>_arena.h`: per struct whose every
+member is a scalar with a getter or a run of bytes, and which takes no
+arguments, an owned type -- a run a `situ_arena_bytes_t {ptr, len}`, so no
+companion spelling meets a member's (ZIP's `name_len` beside `name`) -- and
+`<s>_decode_arena(buf, len, arena, out)`, which validates through the view
+and then copies. SITU_ERR_BOUNDS where the arena is full. Anything else is
+refused by name, as the owned form refuses. It is built from the view
+header's own text, so it calls only what the view emitted. Not an `--layer`
+rung: the ladder is about what the output holds to, and this is a shape,
+beside `--owned`.
+
+170 structs over the corpus and test/schema get an arena form, and every
+header compiles under the strict flags. Held by
+`test_an_arena_decode_owns_its_runs.py`: a ZIP central directory entry
+Info-ZIP wrote, its name, extra field and comment copied into the arena and
+still what CPython's zipfile reads after the message's buffer is
+overwritten; an arena one byte short refused; a reset giving it all back;
+a run in the middle and one to the end. Pointing into the message instead
+of copying fails it.
+
+Next slices: nested structs and runs of structs (an owned struct holding
+arena-owned children), `_copy` and `_join` into the arena, then C++'s,
+Rust's and Python's shapes -- where Rust and Python own already, the
+question is whether the arena buys anything there.
+
 ### 26.1509 What a decode produces is checked as the message is
 
 Plan E of 26.1464 for a coded region: what a decoder hands back is the

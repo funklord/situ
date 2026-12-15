@@ -3210,6 +3210,53 @@ void situ_zeroize(void *buf, uint32_t len);
 /* Human-readable name for a code, for tests and diagnostics. Never NULL. */
 const char *situ_err_str(situ_err_t err);
 
+/* An arena the caller supplies and frees whole (26.1510, plan H of
+ * 26.1464): what an arena decode copies out of a message comes from it,
+ * so there is no individual free to get wrong and nothing outlives the
+ * arena by accident. Nothing here allocates; `base` is the caller's. */
+typedef struct situ_arena {
+	uint8_t  *base;
+	uint32_t  cap;
+	uint32_t  used;
+} situ_arena_t;
+
+static inline void situ_arena_init(situ_arena_t *arena, uint8_t *base, uint32_t cap)
+{
+	arena->base = base;
+	arena->cap  = base != NULL ? cap : 0u;
+	arena->used = 0u;
+}
+
+/* `n` bytes from `from`, copied into the arena: where they now are, or
+ * NULL where the arena has not that much room left -- and then nothing
+ * was taken. */
+static inline const uint8_t *situ_arena_copy(situ_arena_t *arena, const uint8_t *from, uint32_t n)
+{
+	uint8_t *to;
+
+	if (arena->base == NULL || n > arena->cap - arena->used) {
+		return NULL;
+	}
+	to = arena->base + arena->used;
+	for (uint32_t i = 0u; i < n; i++) {
+		to[i] = from[i];
+	}
+	arena->used += n;
+	return to;
+}
+
+/* A run an arena decode copied: where it is in the arena, and how long. */
+typedef struct situ_arena_bytes {
+	const uint8_t *ptr;
+	uint32_t       len;
+} situ_arena_bytes_t;
+
+/* Everything copied so far given back at once. */
+static inline void situ_arena_reset(situ_arena_t *arena)
+{
+	arena->used = 0u;
+}
+
 #ifdef __cplusplus
 }
 #endif
