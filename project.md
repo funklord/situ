@@ -10351,7 +10351,10 @@ of one size at a static offset, a function answering that struct's
 offset, or NIL where the arm is not selected or the frame cannot hold it
 -- as the generated Python's arm raises. An arm whose struct has no one
 size is declined: every backend refuses one that overruns the frame, and
-this measures nothing yet. 36 arms in six schemas agree with Python on
+this measures nothing yet. So is every arm of a sized variant, `variant
+body[length]`, whose arm is the window and is refused where the window is
+shorter than its struct -- a shape none of the six schemas has, so the
+corpus could not have shown the frame check standing in for it. 36 arms in six schemas agree with Python on
 which is selected and where; an arm one byte off fails three schemas, and
 an inverted selection six.
 

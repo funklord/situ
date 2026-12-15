@@ -282,6 +282,12 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 	if chooser is None or _readable(struct, chooser) is not None:
 		return [f"# No arms for {variant.path}: its discriminant is not a"
 		        " member this slice reads."]
+	if variant.sized_by is not None or variant.size_expr is not None \
+			or variant.size_ast is not None:
+		# Every backend's arm is then the variant's window, refused where
+		# it is shorter than the arm's struct; this measures no window.
+		return [f"# No arms for {variant.path}: a sized variant's arm is"
+		        " its window, which this slice does not measure."]
 	ask   = f"({prefix}_{struct.name}_{chooser.name} Msg At)"
 	named = [arm.value for arm in variant.arm_cases if arm.value is not None]
 	lines = [f"# {variant.path}: which arm `{chooser.name}` selects."]
