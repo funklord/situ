@@ -92,8 +92,7 @@ def _readable(struct: ResolvedStruct, placement: Placement) -> str | None:
 	if placement.array_count is not None or placement.sized_by is not None \
 			or placement.size_expr is not None or placement.varint:
 		return "it is a run, or the data sizes it"
-	if any(attr.name == "parameter" for attr in placement.attrs) \
-			or getattr(placement, "parameter", False):
+	if placement.parameter:
 		return "it is an argument"
 	if placement.radix is not None or placement.scaled:
 		return "it is a number written in digits"
