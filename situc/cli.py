@@ -182,9 +182,11 @@ def build_parser() -> argparse.ArgumentParser:
 	                            "their prerequisites. A build system needs it "
 	                            "to rebuild a generated header when an "
 	                            "imported schema changed (26.596)")
-	build_cmd.add_argument("--target", choices=("c", "cpp", "python", "rust"),
+	build_cmd.add_argument("--target",
+	                       choices=("c", "cpp", "python", "rust", "picolisp"),
 	                       default="c",
-	                       help="backend for the generated accessors")
+	                       help="backend for the generated accessors "
+	                            "(picolisp: a first slice, 26.1505)")
 	build_cmd.add_argument("--prefix", default="situ",
 	                       help="identifier prefix for generated symbols")
 	build_cmd.add_argument("--linked", action="append", metavar="FILE=PREFIX",
@@ -1233,7 +1235,14 @@ def _cmd_build(args: argparse.Namespace) -> int:
 			f"ladder and what each one may assume; `--layer view` is what "
 			f"ships and is the default.")
 
-	if args.target == "rust":
+	if args.target == "picolisp":
+		from situc.codegen.picolisp import generate as generate_l
+
+		emitted_l = generate_l(parse(source), resolved, args.schema.stem,
+		                       args.prefix)
+		files    = emitted_l.files()
+		warnings = emitted_l.warnings
+	elif args.target == "rust":
 		from situc.codegen.rust import generate as generate_rs
 
 		emitted_rs = generate_rs(parse(source), resolved, args.schema.stem,

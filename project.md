@@ -10312,6 +10312,43 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1505 PicoLisp, the fifth target, begun
+
+Status:  open
+Decides: picolisp-target
+
+"PicoLisp was forgotten in situ" -- the holder, 2026-12-15, relayed by
+claude-guidelines' inbox message 20261215T0211Z. PicoLisp is the language
+respec and hembygd are written in and the one the private trees use that
+situ did not generate; tolk's log message-ID catalogues are to be situ
+schemas (an enum of IDs, each with its arguments' types), and a PicoLisp
+program reading or writing one had nothing.
+
+The first slice, `situc build --target picolisp`: a message is a list of
+byte values, as respec reads a binary. A member gets a getter where its
+offset is static and whole bytes and it is a plain integer -- unsigned or
+two's complement, either byte order, up to 64 bits -- and one past the
+message's end answers 0, as the C, C++ and Rust getters do. `<s>_fits`
+says whether the message holds a fixed struct. `validate` is emitted only
+where every member is one this reads, none an enum (a closed one is a
+check) and no `when` names the struct, and then checks `must_eq`, `min`
+and `max`: a partial validate would accept what the others refuse.
+Everything else -- text numbers, leads, runs, variants, nested structs,
+regions, a byte order the data chooses -- is declined in a comment naming
+why. The runtime is four functions inlined in each file.
+
+Held by `test_the_picolisp_reader_agrees_with_python.py`, over every
+example: 441 getters, 178 little-endian and 7 signed, and 52 validates,
+each against the generated Python's property and verdict over random
+buffers and a zeroed one. Reading every field big-endian fails 12
+schemas, dropping the sign 3, and a validate that always passes 6.
+
+Open, in order of what tolk needs first: enum members as constants and a
+variant over an enum with struct arms (an ID choosing its arguments);
+length-prefixed and delimited runs (the arguments' text); builders; a
+PicoLisp driver in the differential beside the four. Whose `tr()` reaches
+PicoLisp text is tolk's design, not situ's.
+
 ### 26.1504 PNG's iTXt, compressed when its flag says so
 
 The last of PNG's compressed text chunks (26.1503). iTXt (4.2.3.3) holds a
