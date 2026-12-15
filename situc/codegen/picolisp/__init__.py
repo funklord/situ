@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 
 from situc import ast
 from situc.diagnostics import Diagnostic, SituError
+from situc.unparse import expr_to_source
 from situc.expr import evaluate
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -759,4 +760,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	for struct, placement in variants:
 		out.extend(_arms(prefix, struct, placement, resolved.structs,
 		                 extents))
+	# A `join` (26.1508) is the other four's; said here rather than left
+	# out without a word.
+	for held in schema.joins():
+		out.append(f"# No join for {expr_to_source(held.run)}: this backend"
+		           " does not join yet (26.1508).")
 	return Emitted("\n".join(out) + "\n", name)
