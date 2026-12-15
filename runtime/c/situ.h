@@ -143,6 +143,11 @@ typedef struct situ_sealing {
 	uint32_t       text_len;
 	uint8_t       *tag;
 	uint32_t       tag_len;
+	/* The key itself, where the schema names one the caller holds --
+	 * `parameter u8 k[32] [secret]` with `key = k` -- at the width the
+	 * schema states; NULL where it names none (26.1512). */
+	const uint8_t *key;
+	uint32_t       key_len;
 } situ_sealing_t;
 
 typedef int (*situ_seal_fn)(void *ctx, const situ_sealing_t *sealing);

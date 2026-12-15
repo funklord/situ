@@ -40,7 +40,7 @@ from situc.codegen.c.names import (UNITS, header_guard, ident,
                                     is_linked, macro)
 from situc.codegen.varint import varint_put_tail, varint_stem
 from situc.codegen.c.owned import _ctype, order_suffix, storage_width
-from situc.layout import Arm, BITS_PER_BYTE, Placement
+from situc.layout import Arm, BITS_PER_BYTE, Material, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
 from situc import __version__
@@ -279,6 +279,11 @@ class Part:
 		#: A nonce inside a nested member: its view, its pointer, its
 		#: bytes (fuzznet's `head.nonce`).
 		self.nonce_inside: tuple[str, str, int] | None = None
+		#: A SEALED region's nonce or key the caller holds, `parameter u8
+		#: iv[12]`: the builder and the unseal take it as an argument and
+		#: hand it to the seal as it is (26.1512).
+		self.held_nonce: Material | None = None
+		self.held_key: Material | None = None
 		#: The struct's arguments, where a SEALTAG's reader accessors
 		#: take them (26.1193).
 		self.passed = ""
@@ -1627,6 +1632,9 @@ def _sealed_refusal(struct: ResolvedStruct, region: Placement,
 			continue
 		held = next((one for one in parts
 		             if one.placement.name == field), None)
+		if held is None and held_material(struct, field) is not None:
+			# The caller holds it: an argument of the builder (26.1512).
+			continue
 		if held is None:
 			return f"is a sealed region whose {word} `{field}` is not a " \
 			       "member this struct writes before it"
@@ -1644,6 +1652,25 @@ def _sealed_refusal(struct: ResolvedStruct, region: Placement,
 			return f"is a sealed region whose {word} `{field}` its " \
 			       "reader has no accessor for"
 	return None
+
+
+def held_material(struct: ResolvedStruct, name: str | None) -> Material | None:
+	"""The bytes the caller holds that `name` is, `parameter u8 iv[12]`
+	(26.887), or None where it is not one."""
+	return next((one for one in struct.layout.material if one.name == name),
+	            None) if name else None
+
+
+def held_arguments(parts: list[Part]) -> list[str]:
+	"""A sealed region's nonce and key the caller holds, as C parameters
+	of the builder and the unseal (26.1512), each at the width the schema
+	states, which is the width the seal is handed."""
+	region = next((one for one in parts if one.role == SEALED), None)
+	if region is None:
+		return []
+	return [f"const uint8_t {bare_name(held.name)}[{held.size_bytes}]"
+	        for held in (region.held_nonce, region.held_key)
+	        if held is not None]
 
 
 def nonce_inside(struct: ResolvedStruct, region: Placement,
@@ -2012,6 +2039,8 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			                  None)
 			part.key = next((one for one in parts
 			                 if one.placement.name == held.sealed_key), None)
+			part.held_nonce = held_material(struct, held.sealed_nonce)
+			part.held_key = held_material(struct, held.sealed_key)
 			ranges = ident(prefix, struct.name,
 			               traverse.local_name(struct, held), "range")
 			part.ranged = f"{ranges}(situ_view_t view" in header
@@ -2970,8 +2999,8 @@ def _signature(struct: ResolvedStruct, parts: list[Part], prefix: str,
 	seals = ["situ_seal_fn situ_seal", "void *situ_seal_ctx"] \
 		if any(part.role == SEALTAG for part in parts) else []
 	args = [f"uint8_t *{OUT}", f"uint32_t {CAP}",
-	        *_arguments(struct, parts, prefix, enums), *seals,
-	        f"uint32_t *{WROTE}"]
+	        *_arguments(struct, parts, prefix, enums),
+	        *held_arguments(parts), *seals, f"uint32_t *{WROTE}"]
 
 	lines = [f"static inline situ_err_t {name}("]
 	for i, arg in enumerate(args):
@@ -5061,6 +5090,7 @@ def _seal(struct: ResolvedStruct, part: Part, prefix: str) -> list[str]:
 	nonce = region.nonce if region is not None else None
 	key = region.key if region is not None else None
 	inside = region.nonce_inside if region is not None else None
+	given = _given(region)
 	text = f"{region.local}_len" if region is not None else "0u"
 	start = "situ_sealed_at" if region is not None \
 		else f"({AT} - {part.bytes}u)"
@@ -5119,8 +5149,8 @@ def _seal(struct: ResolvedStruct, part: Part, prefix: str) -> list[str]:
 		   f"\t\tsitu_sealing.nonce_len = "
 		   + (f"{nonce.bytes}u;" if nonce.role == RUN
 		      else f"{nonce.local}_len;")] if nonce is not None else
-		  ["\t\tsitu_sealing.nonce = NULL;",
-		   "\t\tsitu_sealing.nonce_len = 0u;"]),
+		  [f"\t{line}" for line in given.nonce]),
+		*(f"\t{line}" for line in given.key),
 		f"\t\tsitu_sealing.aad = {OUT} + {NEED}_at;",
 		(f"\t\tsitu_sealing.aad_len = situ_sealed_at - {NEED}_at;"
 		 if region is not None else
@@ -5130,7 +5160,7 @@ def _seal(struct: ResolvedStruct, part: Part, prefix: str) -> list[str]:
 		f"\t\tsitu_sealing.text_len = {text};",
 		f"\t\tsitu_sealing.tag = {OUT} + {start} + {text};",
 		f"\t\tsitu_sealing.tag_len = {part.bytes}u;",
-		"\t\tif (situ_seal == NULL || situ_seal(situ_seal_ctx, "
+		f"\t\tif (situ_seal == NULL{given.missing} || situ_seal(situ_seal_ctx, "
 		"&situ_sealing) != 0) {",
 		*wipe,
 		"\t\t\treturn SITU_ERR_TAG;",
@@ -5138,6 +5168,34 @@ def _seal(struct: ResolvedStruct, part: Part, prefix: str) -> list[str]:
 		"\t}",
 		"",
 	]
+
+
+class _Given:
+	"""How a seal is handed a nonce and a key the caller holds (26.1512):
+	the lines that set them, at one tab, and a test refusing a NULL one."""
+
+	def __init__(self, nonce: list[str], key: list[str], missing: str) -> None:
+		self.nonce = nonce
+		self.key = key
+		self.missing = missing
+
+
+def _given(region: Part | None) -> _Given:
+	held_nonce = region.held_nonce if region is not None else None
+	held_key = region.held_key if region is not None else None
+	nonce = ([f"\tsitu_sealing.nonce = {bare_name(held_nonce.name)};",
+	          f"\tsitu_sealing.nonce_len = {held_nonce.size_bytes}u;"]
+	         if held_nonce is not None else
+	         ["\tsitu_sealing.nonce = NULL;",
+	          "\tsitu_sealing.nonce_len = 0u;"])
+	key = ([f"\tsitu_sealing.key = {bare_name(held_key.name)};",
+	        f"\tsitu_sealing.key_len = {held_key.size_bytes}u;"]
+	       if held_key is not None else
+	       ["\tsitu_sealing.key = NULL;",
+	        "\tsitu_sealing.key_len = 0u;"])
+	missing = "".join(f" || {bare_name(held.name)} == NULL"
+	                  for held in (held_nonce, held_key) if held is not None)
+	return _Given(nonce, key, missing)
 
 
 def _unseal(struct: ResolvedStruct, shape: Shape,
@@ -5168,6 +5226,8 @@ def _unseal(struct: ResolvedStruct, shape: Shape,
 		return []
 	passed = sealer.passed
 	nonce, key, inside = region.nonce, region.key, region.nonce_inside
+	given = _given(region)
+	held = "".join(f", {arg}" for arg in held_arguments(parts))
 	name = ident(prefix, struct.name, local, "unseal")
 	return [
 		f"/** Open `{region.placement.name}` in place through the caller's "
@@ -5180,7 +5240,8 @@ def _unseal(struct: ResolvedStruct, shape: Shape,
 		" * Zero means verified. Anything else is SITU_ERR_TAG and the region",
 		" * is zeroed, so plaintext nobody authenticated is not left behind. */",
 		f"static inline situ_err_t {name}(situ_view_t view, situ_seal_fn open,",
-		f"\t\tvoid *ctx, {gate} *out{passed and ', ' + _arguments_of(struct, shape)})",
+		f"\t\tvoid *ctx, {gate} *out{held}"
+		f"{passed and ', ' + _arguments_of(struct, shape)})",
 		"{",
 		"\tsitu_sealing_t situ_sealing;",
 		*([f"\tsitu_view_t    {NEED}_nonce;"] if inside is not None else []),
@@ -5213,16 +5274,15 @@ def _unseal(struct: ResolvedStruct, shape: Shape,
 		   "\tsitu_sealing.nonce_len = "
 		   + (f"{nonce.bytes}u;" if nonce.role == RUN else
 		      f"(uint32_t){ident(prefix, struct.name, nonce.placement.name, 'len')}(view);")]
-		  if nonce is not None else
-		  ["\tsitu_sealing.nonce = NULL;",
-		   "\tsitu_sealing.nonce_len = 0u;"]),
+		  if nonce is not None else given.nonce),
+		*given.key,
 		"\tsitu_sealing.aad = situ_base(view) + situ_cover;",
 		"\tsitu_sealing.aad_len = situ_at - situ_cover;",
 		"\tsitu_sealing.text = situ_base(view) + situ_at;",
 		"\tsitu_sealing.text_len = situ_len;",
 		"\tsitu_sealing.tag = situ_base(view) + situ_at + situ_len;",
 		f"\tsitu_sealing.tag_len = {sealer.bytes}u;",
-		"\tif (open == NULL || open(ctx, &situ_sealing) != 0) {",
+		f"\tif (open == NULL{given.missing} || open(ctx, &situ_sealing) != 0) {{",
 		"\t\tif (situ_len != 0u) {",
 		"\t\t\tmemset(situ_base(view) + situ_at, 0, situ_len);",
 		"\t\t}",

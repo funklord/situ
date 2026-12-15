@@ -10313,6 +10313,36 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1512 A seal is handed the nonce and key the caller holds
+
+Plan G of 26.1464, its first slice, in C. 26.887 made material held outside
+the message sayable -- `parameter u8 iv[12]; parameter u8 k[32] [secret];
+sealed(aead, nonce = iv, key = k)` -- and 0038 holds its widths against the
+codec's `nonce_bytes` and `key_bytes`. But nothing generated used it: the C
+builder refused such a struct ("its nonce `iv` is not a member this struct
+writes before it") and so did the unseal, so its sender sealed by hand and
+could hand the primitive any width at all -- the glue fault of a CCM tag or
+nonce length that does not match the message (CVE-2026-34876).
+
+Now the builder and `<region>_unseal` take each held one as an argument,
+`const uint8_t iv[12]`, at the width the schema states, and hand it to the
+seal: `situ_sealing_t` gains `key` and `key_len` beside `nonce` and
+`nonce_len`, NULL and 0 where the schema names none. A NULL one is refused
+before the primitive is called, the region zeroed, as a NULL seal is.
+
+Held by `test_a_seal_takes_what_the_caller_holds.py`: OpenSSL's
+AES-256-GCM keyed from `s->key` seals through the builder and is handed
+32 and 12; Python's `cryptography` opens the message with the key and IV
+the test holds; the unseal gives the plaintext back with the right key and
+SITU_ERR_TAG with a zeroed region for a wrong one; a NULL key never reaches
+the primitive. Handing the seal the IV as its key fails it.
+
+The refusal this relaxes is shared: C++, Rust and Python build from C's
+plan, and with it relaxed each built this struct and handed its seal no
+nonce -- NULL, `None`, an empty slice -- where the schema says `iv`, twelve
+bytes. Caught before commit by generating all four; each now refuses such a
+struct in words until it takes the material too, the next slice.
+
 ### 26.1511 A relation asks one message's run against the other's fields
 
 Plan F of 26.1464, its first slice. About ten of Mbed TLS's caller CVEs
