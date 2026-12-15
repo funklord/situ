@@ -3111,6 +3111,9 @@ Forbidden, by construction:
 - references to the *result* of a transform (see 13.2 -- this is the
   decidability boundary)
 - floating point
+- a comparison bare beside `&`, `|` or `^`: precedence is C's, so
+  `flags & 8 == 0` would be `flags & (8 == 0)`, and is refused until
+  parentheses say which was meant (26.1501)
 
 Every expression carries a symbolic interval `[lo, hi]` derived from the
 declared bounds of its inputs. This interval is what the solver uses to compute
@@ -10344,6 +10347,31 @@ Held by the corpus differential, `test_the_walker_agrees_with_the_compiled_backe
 with the walker's extent off by one, mqtt fails. PNG's chunk
 arms are asked too, but its four-byte chunk type is never drawn at a
 frame's start, so only mqtt reaches a selected arm.
+
+### 26.1501 A comparison bare beside a bitwise operator is refused
+
+Status:  settled 2026-12-15
+Decides: bitwise-beside-comparison
+
+Writing ZIP's local header rule (26.1500), `when local_file.flags & 8 == 0
+&& ...` compiled, packed, built in four backends and never fired: situ's
+precedence is C's, so it read `flags & (8 == 0)`, which is `flags & 0`. A
+test asking it to refuse something is what showed it. gcc warns of the
+shape under `-Wparentheses`; in a schema it is a rule guarding nothing, so
+the parser refuses a comparison that is the bare operand of `&`, `|` or
+`^`, on either side, and the diagnostic gives both readings in
+parentheses. The parentheses leave no node, so the parser holds the
+expressions it closed them around, by identity: `(a) == b & c` is still
+refused, which a look at the character before a span would have passed.
+
+Rejected: changing the precedence so `&` binds tighter than `==`, as
+Python's does. It would make the ZIP rule mean what it says, and silently
+change the meaning of any schema written to C's table, with the four
+backends printing expressions for compilers that keep it (26.207). A
+refusal changes no schema's meaning; none in the tree tripped it.
+
+Held by `test_a_bitwise_operator_beside_a_comparison_is_refused.py`,
+which fails five ways without the check.
 
 ### 26.1500 A ZIP entry's data, inflated to the size its directory states
 

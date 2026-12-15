@@ -585,11 +585,19 @@ PRECEDENCE: tuple[tuple[str, ...], ...] = (
 
 UNARY_OPS = ("-", "~", "!")
 
+# The operators whose operands C's precedence makes a trap of: each binds
+# looser than a comparison, so a bare comparison beside one is its operand.
+BITWISE		= ("&", "|", "^")
+COMPARISONS	= ("==", "!=", "<", ">", "<=", ">=")
+
 
 class Parser:
 	def __init__(self, source: Source) -> None:
 		self.source = source
 		self.tokens = tokenize(source)
+		#: Expressions written in parentheses, by identity, holding each so
+		#: no id is reused while the parse runs.
+		self._parenthesised: dict[int, ast.Expr] = {}
 		#: What the `encoding` directive has said so far. A delimiter written
 		#: as a character is resolved as the parser reads it, so this is
 		#: state rather than a later pass -- and `check_encoding_place`
@@ -4146,9 +4154,35 @@ class Parser:
 		while self.current.is_symbol(*PRECEDENCE[level]):
 			op    = self.advance()
 			right = self.parse_expr(level + 1)
+			if op.text in BITWISE:
+				self._refuse_bare_comparison(op, left, right)
 			left  = ast.Binary(left.span.to(right.span), op.text, left, right)
 
 		return left
+
+	def _refuse_bare_comparison(self, op: Token, left: ast.Expr,
+			right: ast.Expr) -> None:
+		"""C's precedence, which situ keeps, binds `==` tighter than `&`:
+		`flags & 8 == 0` is `flags & (8 == 0)`, which is `flags & 0`, and
+		a `when` written so never fires. gcc warns of it (`-Wparentheses`);
+		in a schema it is a rule that silently guards nothing, so it is
+		refused, and the author says which reading was meant. Found writing
+		ZIP's local header rule (26.1501), and nothing else measured it.
+		"""
+		for side in (left, right):
+			if not isinstance(side, ast.Binary) or side.op not in COMPARISONS \
+					or id(side) in self._parenthesised:
+				continue
+			raise error(
+				f"`{op.text}` beside a comparison it does not bind: `{side.op}`"
+				f" binds tighter",
+				op.span,
+				label = f"this `{op.text}` takes the result of `{side.op}`,"
+				        " 0 or 1",
+				notes = ["`a & b == c` is `a & (b == c)`, as in C: write"
+				         " `(a & b) == c` for the bits, or the parentheses"
+				         " the other reading needs (26.1501)"],
+			)
 
 	def parse_unary(self) -> ast.Expr:
 		op = self.accept_symbol(*UNARY_OPS)
@@ -4214,6 +4248,9 @@ class Parser:
 				return ast.Call(Span(self.source, token.span.start,
 				                     close.span.end), "tuple", tuple(parts))
 			self.expect_symbol(")", "to close the parenthesised expression")
+			# The parentheses leave no node; this is what remembers them,
+			# for the one check that asks (`_refuse_bare_comparison`).
+			self._parenthesised[id(inner)] = inner
 			return inner
 
 		if token.kind is TokenKind.IDENT:
