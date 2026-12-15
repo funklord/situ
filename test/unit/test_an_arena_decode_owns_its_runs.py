@@ -13,6 +13,7 @@ is refused, and a reset gives it all back.
 from __future__ import annotations
 
 import shutil
+import struct
 import subprocess
 import sys
 import zipfile
@@ -261,3 +262,67 @@ def test_a_png_palette_is_owned(tmp_path: Path) -> None:
 	said = subprocess.run([str(probe)], capture_output=True, text=True,
 	                      timeout=60).stdout.strip()
 	assert said == "0 4 255.0.0 0.255.0 0.0.255 9.8.7", said
+
+
+DIRECTORY_PROBE = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "zip_arena.h"
+int main(int argc, char **argv)
+{
+	static uint8_t data[1 << 16], room[1 << 16];
+	situ_arena_t arena;
+	situ_central_directory_arena_t out;
+	FILE *file = fopen(argv[1], "rb");
+	size_t have = fread(data, 1, sizeof data, file);
+	uint32_t at = (uint32_t)strtoul(argv[2], NULL, 10);
+	uint32_t size = (uint32_t)strtoul(argv[3], NULL, 10);
+	uint16_t count = (uint16_t)strtoul(argv[4], NULL, 10);
+	situ_err_t err;
+
+	fclose(file);
+	(void)have;
+	(void)argc;
+	situ_arena_init(&arena, room, sizeof room);
+	err = situ_central_directory_decode_arena(data + at, size, &arena, &out,
+	                                          count);
+	printf("err %d %u\n", (int)err, err == SITU_OK ? out.entries.count : 0u);
+	if (err != SITU_OK) {
+		return 0;
+	}
+	memset(data, 0, sizeof data);
+	for (uint32_t i = 0; i < out.entries.count; i++) {
+		printf("%.*s %u\n", (int)out.entries.items[i].name.len,
+		       (const char *)out.entries.items[i].name.ptr,
+		       out.entries.items[i].uncompressed);
+	}
+	return 0;
+}
+"""
+
+
+@pytest.mark.skipif(CC is None or ZIP is None, reason="needs cc and Info-ZIP")
+def test_a_zip_directory_is_owned_in_one_call(tmp_path: Path) -> None:
+	"""ZIP's central directory takes its entry count as an argument, as
+	its view does: every entry owned in one call, names and sizes as
+	CPython's zipfile lists them after the archive's bytes are gone
+	(26.1513)."""
+	for number, name in enumerate(("one.txt", "two/b.bin", "three c.dat")):
+		path = tmp_path / name
+		path.parent.mkdir(parents=True, exist_ok=True)
+		path.write_bytes(b"x" * (number * 37 + 1))
+	subprocess.run([ZIP or "zip", "-q", "-r", "a.zip", "one.txt", "two",
+	                "three c.dat"], cwd=tmp_path, check=True, timeout=60)
+	archive = tmp_path / "a.zip"
+	data = archive.read_bytes()
+	end = data.rindex(b"PK\x05\x06")
+	count, size, offset = struct.unpack("<HII", data[end + 10:end + 20])
+	probe = _build(tmp_path / "c", ROOT / "example" / "zip" / "zip.situ",
+	               DIRECTORY_PROBE)
+	said = subprocess.run([str(probe), str(archive), str(offset), str(size),
+	                       str(count)], capture_output=True, text=True,
+	                      timeout=60).stdout.strip().split("\n")
+	listed = zipfile.ZipFile(archive).infolist()
+	assert said[0] == f"err 0 {len(listed)}", said
+	assert said[1:] == [f"{info.filename} {info.file_size}" for info in listed]

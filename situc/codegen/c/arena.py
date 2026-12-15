@@ -71,6 +71,35 @@ class Forms:
 	def has(self, signature: str) -> bool:
 		return re.search(signature, self.view, re.M) is not None
 
+	def arguments(self, name: str) -> str:
+		"""The struct's arguments as C parameters, `, uint16_t arg_count`,
+		as its `_validate` takes them (0050); empty where it takes none."""
+		found = re.search(
+			rf"\b{re.escape(ident(self.prefix, name, 'validate'))}"
+			r"\(situ_view_t view((?:, [^)]*)?)\)", self.view)
+		return found.group(1) if found else ""
+
+	def only_arguments(self, extra: str | None, struct: str) -> bool:
+		"""Whether an accessor's parameters past the view, `extra`, are
+		the struct's own arguments and nothing else -- an index makes it
+		a run's, not one value's."""
+		ours = set(self.arguments(struct).split(", ")) - {""}
+		return not extra or set(extra.split(", ")) - {""} <= ours
+
+	def call(self, function: str, first: str, struct: str) -> str:
+		"""`function(first...)`, with the struct's arguments appended where
+		the view's declaration of it takes them (26.1513)."""
+		params = self.arguments(struct)
+		if not params:
+			return f"{function}({first})"
+		ours = {one.split()[-1] for one in params.split(", ") if one}
+		declared = re.search(rf"\b{re.escape(function)}\(([^)]*)\)",
+		                     self.view)
+		taken = [one.split()[-1] for one in
+		         (declared.group(1).split(", ") if declared else [])
+		         if one.split()[-1] in ours]
+		return f"{function}({first}{''.join(f', {one}' for one in taken)})"
+
 	def of(self, name: str) -> list[Member] | str:
 		if name in self.found:
 			return self.found[name]
@@ -93,34 +122,44 @@ class Forms:
 				continue
 			seen.add(placement.path)
 			if placement.parameter:
-				return "it takes arguments"
+				if placement.scalar is None:
+					return "it takes arguments that are not numbers"
+				continue	# handed in, as the view's accessors take it
 			local = c_name(local_name(struct, placement))
 			name  = re.escape(ident(self.prefix, struct.name, local))
 			getter = re.search(
-				rf"^static inline (\w+) {name}_get\(situ_view_t view\)$",
+				rf"^static inline (\w+) {name}_get\(situ_view_t view(?:, ([^)]*))?\)$",
 				self.view, re.M)
-			if getter is not None:
+			if getter is not None and self.only_arguments(getter.group(2),
+			                                              struct.name):
 				found.append(Member(local, "scalar", getter.group(1)))
 				continue
 			held = placement.type_name or ""
 			if held in self.resolved.structs:
 				if self.has(rf"\b{name}_view\(situ_view_t view, "
-				            r"situ_view_t \*out\)"):
+				            r"situ_view_t \*out[,)]"):
 					shape = "nested"
-				elif self.has(rf"\b{name}_count\(situ_view_t view\)") \
+				elif self.has(rf"\b{name}_count\(situ_view_t view[,)]") \
 						and self.has(rf"\b{name}_at\(situ_view_t view, "
-						             r"uint32_t index, situ_view_t \*out\)"):
+						             r"uint32_t index, situ_view_t \*out[,)]"):
 					shape = "run"
 				else:
 					return (f"`{placement.name}` is a `{held}` its view "
-					        "hands out no way to")
+					        "hands out no way to reach")
 				inner = self.of(held)
+				if not isinstance(inner, str) and self.arguments(held):
+					inner = "it takes arguments its parent states"
 				if isinstance(inner, str):
 					return f"`{placement.name}`'s `{held}` has none: {inner}"
 				found.append(Member(local, shape, held=held))
 				continue
-			if self.has(rf"\b{name}_ptr\(situ_view_t view\)$") \
-					and self.has(rf"\b{name}_len\(situ_view_t view\)$"):
+			pointer = re.search(rf"\b{name}_ptr\(situ_view_t view(?:, ([^)]*))?\)$",
+			                    self.view, re.M)
+			length = re.search(rf"\b{name}_len\(situ_view_t view(?:, ([^)]*))?\)$",
+			                   self.view, re.M)
+			if pointer and length \
+					and self.only_arguments(pointer.group(1), struct.name) \
+					and self.only_arguments(length.group(1), struct.name):
 				found.append(Member(local, "bytes"))
 				continue
 			return (f"`{placement.name}` is not a scalar with a getter, a run "
@@ -138,13 +177,16 @@ def _fill(struct: str, members: list[Member], forms: Forms,
 	for member in members:
 		name  = ident(prefix, struct, member.local)
 		field = bare_name(member.local)
+		def call(suffix: str, first: str = "view") -> str:
+			return forms.call(f"{name}_{suffix}", first, struct)
+
 		if member.shape == "scalar":
-			body.append(f"\tout->{field} = {name}_get(view);")
+			body.append(f"\tout->{field} = {call('get')};")
 		elif member.shape == "bytes":
 			body += [
-				f"\tout->{field}.len = {name}_len(view);",
+				f"\tout->{field}.len = {call('len')};",
 				f"\tout->{field}.ptr = situ_arena_copy(arena,"
-				f" {name}_ptr(view), out->{field}.len);",
+				f" {call('ptr')}, out->{field}.len);",
 				f"\tif (out->{field}.ptr == NULL) {{",
 				"\t\treturn SITU_ERR_BOUNDS;",
 				"\t}",
@@ -155,7 +197,7 @@ def _fill(struct: str, members: list[Member], forms: Forms,
 				"\t\tsitu_view_t inner;",
 				"\t\tsitu_err_t  err;",
 				"",
-				f"\t\terr = {name}_view(view, &inner);",
+				f"\t\terr = {call('view', 'view, &inner')};",
 				"\t\tif (err == SITU_OK) {",
 				f"\t\t\terr = {ident(prefix, member.held, 'fill_arena')}"
 				f"(inner, arena, &out->{field});",
@@ -171,7 +213,7 @@ def _fill(struct: str, members: list[Member], forms: Forms,
 			                    r"situ_cursor_t \*cursor")
 			body += [
 				"\t{",
-				f"\t\tconst uint32_t count = {name}_count(view);",
+				f"\t\tconst uint32_t count = {call('count')};",
 				f"\t\t{element} *items;",
 				*(["\t\tsitu_cursor_t cursor = {0u, 0u, 0u};"] if cursor
 				  else []),
@@ -184,9 +226,10 @@ def _fill(struct: str, members: list[Member], forms: Forms,
 				"\t\t}",
 				"\t\tfor (uint32_t i = 0u; i < count; i++) {",
 				"\t\t\tsitu_view_t element;",
-				(f"\t\t\tsitu_err_t  err = {name}_next(view, &cursor, &element);"
+				(f"\t\t\tsitu_err_t  err = "
+				 f"{call('next', 'view, &cursor, &element')};"
 				 if cursor else
-				 f"\t\t\tsitu_err_t  err = {name}_at(view, i, &element);"),
+				 f"\t\t\tsitu_err_t  err = {call('at', 'view, i, &element')};"),
 				"",
 				"\t\t\tif (err == SITU_OK) {",
 				f"\t\t\t\terr = {ident(prefix, member.held, 'fill_arena')}"
@@ -276,11 +319,13 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 			" * where the arena is full. */",
 			f"static inline situ_err_t {ident(prefix, name, 'fill_arena')}"
 			"(situ_view_t view,",
-			f"\t\tsitu_arena_t *arena, {kind} *out)",
+			f"\t\tsitu_arena_t *arena, {kind} *out{forms.arguments(name)})",
 			"{",
 			*_fill(name, members, forms, prefix),
 			"\t(void)view;",
 			"\t(void)arena;",
+			*(f"\t(void){one.split()[-1]};"
+			  for one in forms.arguments(name).split(", ") if one),
 			"\treturn SITU_OK;",
 			"}",
 			"",
@@ -291,7 +336,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 			" it. */",
 			f"static inline situ_err_t {ident(prefix, name, 'decode_arena')}"
 			"(const uint8_t *buf,",
-			f"\t\tuint32_t len, situ_arena_t *arena, {kind} *out)",
+			f"\t\tuint32_t len, situ_arena_t *arena, {kind} *out"
+			f"{forms.arguments(name)})",
 			"{",
 			"\tsitu_msg_t  msg;",
 			"\tsitu_view_t view;",
@@ -306,11 +352,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 			"\tif (err != SITU_OK) {",
 			"\t\treturn err;",
 			"\t}",
-			f"\terr = {ident(prefix, name, 'validate')}(view);",
+			f"\terr = {forms.call(ident(prefix, name, 'validate'), 'view', name)};",
 			"\tif (err != SITU_OK) {",
 			"\t\treturn err;",
 			"\t}",
-			f"\treturn {ident(prefix, name, 'fill_arena')}(view, arena, out);",
+			f"\treturn {ident(prefix, name, 'fill_arena')}(view, arena, out"
+			+ "".join(f", {one.split()[-1]}"
+			          for one in forms.arguments(name).split(", ") if one)
+			+ ");",
 			"}",
 			"",
 		]

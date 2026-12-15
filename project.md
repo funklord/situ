@@ -10335,7 +10335,17 @@ Held by `test_an_arena_decode_owns_its_runs.py`: a two-entry directory,
 each entry a nested head, a nested name with its text and a size, owned
 after the message is overwritten, BOUNDS where the arena is short of the
 array; PNG's PLTE as four colours. Taking element 0 for every element
-fails it. ZIP's directory has none yet: it takes arguments.
+fails it.
+
+**A struct's arguments, as its view takes them.** ZIP's central directory
+states its entry count from outside (`parameter u16 count`), and the form
+refused it. Now `_fill_arena` and `_decode_arena` take the struct's
+arguments as its `_validate` declares them, and each accessor is handed
+the ones its own declaration names -- `deflated`'s `body_len` takes
+`arg_packed` alone. A child that takes arguments its parent states is
+still refused. 203 forms, 22 owning runs. A directory Info-ZIP wrote of
+three entries, one in a subdirectory and one with a space, is owned in
+one call, its names and sizes those CPython's zipfile lists.
 
 ### 26.1512 A seal is handed the nonce and key the caller holds
 
