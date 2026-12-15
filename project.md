@@ -10313,6 +10313,32 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1509 What a decode produces is checked as the message is
+
+Plan E of 26.1464 for a coded region: what a decoder hands back is the
+attacker's as much as the message was, and situ checked nothing in it.
+Where a region's interior is one struct taking no arguments
+(`traverse.decoded_struct`), the decode in C, C++, Rust and Python, having
+decoded, makes a view of that struct over the bytes it produced and
+validates it, refusing as `validate` refuses; any other interior is handed
+back as before.
+
+PNG's iCCP is the first use: its interior is an `icc_profile` now --
+the 128-byte header whose first field is the profile's length and whose
+bytes 36 to 39 are "acsp", a table of at most 100 tags (lcms's
+MAX_TABLE_TAG), each an offset and a size -- with the size held to the
+decoded length and every tag held inside the profile: the read past the
+buffer colour-management libraries have made. `wire --check` calls the
+interior's change breaking, and it is: the bytes are typed now.
+
+Held by `test_a_png_text_inflates_under_its_bound.py`: the iCCP profiles
+in PNGs under /usr/share on the build machine decode and pass; a tag one
+byte past the profile and a size field that is not its length are refused
+by C's decode and Python's, by name. And a `checked` form beside the
+stated and `[max]` ones in `test_a_compressed_region_states_its_sizes.py`
+runs C, C++, Rust and Python; without the check C's, C++'s and Rust's
+cases fail.
+
 ### 26.1508 A join: one stream cut over many records
 
 Plan C step 2's construct (26.1464, proposed in 26.1507). PNG's image is

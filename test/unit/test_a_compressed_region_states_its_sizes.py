@@ -76,8 +76,21 @@ CASES_MAX = [
 	(bytes([0, 5, 0, 0, 0, 0]) + b"abcde" + bytes([9]), 16, (1, None)),
 	(bytes([0, 3, 0, 0, 0, 0]) + b"abc" + bytes([9]), 3, (1, None)),
 ]
+#: An interior that is one struct (26.1509): what was decoded is validated
+#: as the message is, so a decode whose first byte is not the pinned 7 is
+#: a constraint, in every backend.
+SCHEMA_CHECKED = SCHEMA_MAX.replace(
+	"struct blob {",
+	"struct inner { u8 tag [must_eq = 7]; u8 rest[remaining]; }\nstruct blob {"
+).replace("u8 content[remaining];", "inner held;")
+CASES_CHECKED = [
+	(bytes([0, 3, 0, 0, 0, 0]) + b"\x07ab" + bytes([9]), 16, (0, 3)),
+	(bytes([0, 3, 0, 0, 0, 0]) + b"\x08ab" + bytes([9]), 16, (2, None)),
+	(bytes([0, 5, 0, 0, 0, 0]) + b"\x07abcd" + bytes([9]), 16, (1, None)),
+]
 FORMS = pytest.mark.parametrize("schema, vectors", [
-	(SCHEMA, CASES), (SCHEMA_MAX, CASES_MAX)], ids=["stated", "max"])
+	(SCHEMA, CASES), (SCHEMA_MAX, CASES_MAX), (SCHEMA_CHECKED, CASES_CHECKED)],
+	ids=["stated", "max", "checked"])
 
 C_DECODER = """
 situ_err_t my_inflate_decode(const uint8_t *in, uint32_t in_len,

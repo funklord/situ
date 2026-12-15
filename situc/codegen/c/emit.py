@@ -10992,9 +10992,15 @@ class Emitter:
 					f"\tif (cap < {decoded}) {{",
 					"\t\treturn SITU_ERR_BOUNDS;",
 					"\t}",
+					"\tsitu_err_t err;",
+					"",
 					"\t/* As much room as `[max]` allows and no more: longer",
 					"\t * output is the decoder's to refuse under 13.2a. */",
-					f"\treturn {symbol}_decode({start}, {span}, out, {decoded}, len);",
+					f"\terr = {symbol}_decode({start}, {span}, out, {decoded}, len);",
+					"\tif (err != SITU_OK) {",
+					"\t\treturn err;",
+					"\t}",
+					*self._decoded_check(struct, placement),
 					"}",
 				])
 				return out
@@ -11053,7 +11059,7 @@ class Emitter:
 				"\tif (*len != want) {",
 				"\t\treturn SITU_ERR_CONSTRAINT;",
 				"\t}",
-				"\treturn SITU_OK;",
+				*self._decoded_check(struct, placement),
 				"}",
 			])
 			return out
@@ -16243,6 +16249,33 @@ class Emitter:
 			"}", "",
 		])
 		return self._probed_once(struct, lines, linkage)
+
+	def _decoded_check(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""A decode's last lines: where the interior is one struct, that
+		struct validated over the bytes just decoded (26.1509) -- an ICC
+		profile's size and tags are the attacker's once inflated, as the
+		message's fields were before."""
+		inner = traverse.decoded_struct(struct, placement,
+		                                self.resolved.structs)
+		if inner is None:
+			return ["\treturn SITU_OK;"]
+		return [
+			"\t/* What was decoded is checked as the message was: the",
+			f"\t * interior is a {inner.name} (26.1509). */",
+			"\t{",
+			"\t\tsitu_msg_t  decoded_msg;",
+			"\t\tsitu_view_t decoded;",
+			"",
+			"\t\tsitu_msg_init(&decoded_msg, out, *len);",
+			f"\t\terr = {ident(self.prefix, inner.name, 'view')}"
+			"(&decoded_msg, 0u, *len, &decoded);",
+			"\t\tif (err != SITU_OK) {",
+			"\t\t\treturn err;",
+			"\t\t}",
+			f"\t\treturn {ident(self.prefix, inner.name, 'validate')}(decoded);",
+			"\t}",
+		]
 
 	def _joins(self, struct: ResolvedStruct) -> list[str]:
 		"""A `join`'s copy (26.1508): the run's elements in order, and of

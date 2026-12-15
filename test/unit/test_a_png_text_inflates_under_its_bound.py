@@ -40,7 +40,21 @@ def _chunk(kind: bytes, body: bytes) -> bytes:
 
 TEXT    = "Comment\0".encode() + b"\0" \
 	+ zlib.compress("situ reads PNG, \xe9t\xe9 1".encode("latin-1") * 40)
-PROFILE = b"sRGB built-in\0" + b"\0" + zlib.compress(bytes(range(256)) * 12)
+def _icc(tags: list[tuple[int, int, int]], data: bytes,
+		size: int | None = None) -> bytes:
+	"""An ICC profile's shape (ICC.1:2010 7.2, 7.3): a 128-byte header
+	stating its length, "acsp" at 36, a tag table, the tags' data."""
+	table = struct.pack(">I", len(tags)) + b"".join(
+		struct.pack(">III", *tag) for tag in tags)
+	whole = 128 + len(table) + len(data)
+	header = (struct.pack(">I", whole if size is None else size) + bytes(32)
+	          + b"acsp" + bytes(88))
+	return header + table + data
+
+
+#: A profile whose one tag is its 64 bytes of data, inside it.
+ICC     = _icc([(0x64657363, 128 + 16, 64)], bytes(range(64)))
+PROFILE = b"sRGB built-in\0" + b"\0" + zlib.compress(ICC)
 #: iTXt: keyword, flag, method, language, translated keyword, then text --
 #: compressed when the flag is 1.
 UTF8    = "situ lit le PNG, \u00e9t\u00e9 \u2603 ".encode() * 30
@@ -240,3 +254,80 @@ def test_four_backends_read_the_chunks_alike(tmp_path: Path) -> None:
 		assert f"{arm} ok=1 extent={len(body)}" in lines, lines[:30]
 		assert f"crc.covered 4+{4 + len(body)}" in lines, lines[:30]
 		assert f"crc.sum {zlib.crc32(kind + body)}" in lines, lines[:30]
+
+
+@pytest.mark.parametrize("profile, said", [
+	(_icc([(0x64657363, 128 + 16, 65)], bytes(range(64))), "2"),
+	(_icc([(0x64657363, 128 + 16, 64)], bytes(range(64)), size=999), "2"),
+])
+def test_an_inflated_profile_is_checked_as_the_message_is(probe: Path,
+		tmp_path: Path, profile: bytes, said: str) -> None:
+	"""What inflating gives is the attacker's as much as the chunk was
+	(26.1509): a tag reaching one byte past the profile, and a size field
+	that is not the profile's length, are refused by the decode itself --
+	CONSTRAINT, as `validate` refuses them."""
+	body = b"sRGB built-in\0" + b"\0" + zlib.compress(profile)
+	assert _ask(probe, tmp_path, _chunk(b"iCCP", body), CAP) \
+		== ["validate 0", f"decode {said}"]
+
+
+def test_real_profiles_pass_their_check(probe: Path, tmp_path: Path) -> None:
+	"""Every iCCP on the build machine whose PNG is under /usr/share: each
+	decodes and its profile passes, as lcms reads them."""
+	checked = 0
+	for path in sorted(Path("/usr/share").rglob("*.png"))[:6000]:
+		try:
+			data = path.read_bytes()
+		except OSError:
+			continue
+		if b"iCCP" not in data:
+			continue
+		at = 8
+		while at + 12 <= len(data):
+			length = struct.unpack(">I", data[at:at + 4])[0]
+			kind   = data[at + 4:at + 8]
+			if kind == b"iCCP":
+				chunk = data[at:at + 12 + length]
+				said = _ask(probe, tmp_path, chunk, CAP)
+				assert said[0] == "validate 0" and said[1].startswith(
+					"decode 0 "), (path, said)
+				checked += 1
+			if kind == b"IEND":
+				break
+			at += 12 + length
+		if checked >= 40:
+			break
+	if not checked:
+		pytest.skip("no PNG with an iCCP chunk under /usr/share")
+
+
+def test_python_checks_an_inflated_profile(tmp_path: Path) -> None:
+	"""Python's decode, given zlib as the caller's decoder, checks the
+	profile it inflated as C's does (26.1506, 26.1509)."""
+	import importlib.util
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                "--target", "python", str(SCHEMA), "--out", str(tmp_path)],
+	               check=True, capture_output=True, timeout=300)
+	sys.path.insert(0, str(ROOT / "runtime" / "python"))
+	spec = importlib.util.spec_from_file_location("png_icc", tmp_path / "png.py")
+	assert spec is not None and spec.loader is not None
+	module = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(module)
+
+	def inflate(data: bytes, room: int) -> bytes:
+		return zlib.decompressobj().decompress(data, room)
+
+	def decode(profile: bytes) -> str:
+		body = b"sRGB built-in\0" + b"\0" + zlib.compress(profile)
+		view = module.iccp_body.at(module.Message(bytearray(body)), 0,
+		                           len(body))
+		try:
+			return f"ok {len(view.profile_decode(inflate))}"
+		except module.ConstraintError as refusal:
+			return f"refused: {refusal}"
+
+	assert decode(ICC) == f"ok {len(ICC)}"
+	assert "icc_tag_outside" in decode(
+		_icc([(0x64657363, 128 + 16, 65)], bytes(range(64))))
+	assert "icc_size" in decode(
+		_icc([(0x64657363, 128 + 16, 64)], bytes(range(64)), size=999))

@@ -193,11 +193,38 @@ struct itxt_body {
 	}
 }
 
+// An ICC profile (ICC.1:2010, 7.2 and 7.3): a 128-byte header whose
+// first field states the profile's length and whose bytes 36 to 39 are
+// "acsp", then a table of tags, each an offset and a size into the profile.
+// A tag reaching past the profile is the read colour-management libraries
+// have made past their buffer; lcms refuses a table of more than 100 tags
+// (MAX_TABLE_TAG), and so does this (26.1509).
+struct icc_tag {
+	u32 signature;
+	u32 offset;
+	u32 size;
+}
+
+struct icc_profile {
+	u32     size;
+	u8      header[32];
+	u8      magic[4] [must_eq = "acsp"];
+	u8      rest_of_header[88];
+	u32     tag_count [max = 100];
+	icc_tag tags[tag_count];
+	u8      data[remaining];
+}
+
+when icc_profile.size != remaining
+	refuse icc_size "an ICC profile's size field is its length";
+when !all(t in icc_profile.tags: t.offset + t.size <= icc_profile.size)
+	refuse icc_tag_outside "an ICC tag lies inside its profile";
+
 struct iccp_body {
 	u8  name[] until "\0" max 80;
 	u8  method [must_eq = 0];
 	coded profile(zlib) [size = remaining, max = 8000000] {
-		u8 bytes[remaining];
+		icc_profile icc;
 	}
 }
 

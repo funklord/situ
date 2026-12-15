@@ -3992,6 +3992,7 @@ class Emitter:
 					"\t\tif code != 0 {",
 					"\t\t\treturn Err(situ_rt::Error::from_code(code));",
 					"\t\t}",
+					*self._decoded_check(struct, placement, "written as usize"),
 					"\t\tOk(written as usize)",
 					"\t}",
 				]
@@ -4046,6 +4047,7 @@ class Emitter:
 				"\t\tif written as usize != want {",
 				"\t\t\treturn Err(situ_rt::Error::Constraint);",
 				"\t\t}",
+				*self._decoded_check(struct, placement, "want"),
 				"\t\tOk(want)",
 				"\t}",
 			]
@@ -13317,6 +13319,20 @@ class Emitter:
 		return any(traverse.with_offset_self(
 		               unparse_expr(when.expr, explicit=True), struct.name)[1]
 		           for when in traverse.messages(self.schema, struct.name))
+
+	def _decoded_check(self, struct: ResolvedStruct, placement: Placement,
+			length: str) -> list[str]:
+		"""C's: where the interior is one struct, it is validated over the
+		bytes just decoded (26.1509)."""
+		inner = traverse.decoded_struct(struct, placement,
+		                                self.resolved.structs)
+		if inner is None:
+			return []
+		return [
+			f"\t\t// What was decoded is checked as the message was: a"
+			f" {inner.name} (26.1509).",
+			f"\t\t{_pascal(inner.name)}::new(&out[..{length}])?.validate()?;",
+		]
 
 	def _joins(self, struct: ResolvedStruct) -> list[str]:
 		"""C's `_join` (26.1508): of each element meeting the condition, its

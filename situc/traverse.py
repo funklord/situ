@@ -1058,6 +1058,24 @@ def stated_size(placement: Placement) -> "ast.Expr | None":
 	            None)
 
 
+def decoded_struct(struct: "ResolvedStruct", region: Placement,
+		structs: dict[str, "ResolvedStruct"]) -> "ResolvedStruct | None":
+	"""The struct a coded region's interior is, where it is exactly one
+	struct member taking no arguments: what the decode validates over the
+	bytes it produced (26.1509, plan E for a coded region) -- they are
+	the attacker's as much as the message is. None for any other
+	interior, which the decode hands back unchecked as before."""
+	depth = region.path.count(".") + 1
+	inside = [one for one in struct.layout.placements
+	          if one.path.startswith(region.path + ".")
+	          and one.path.count(".") == depth]
+	if len(inside) != 1 or inside[0].arguments \
+			or inside[0].array_count is not None \
+			or inside[0].sized_by is not None:
+		return None
+	return structs.get(inside[0].type_name or "")
+
+
 def stated_maximum(region: Placement, env: object) -> int | None:
 	"""A coded region's `[max]`: the most bytes decoding may give, where
 	no field states how many it must (26.1503). `layout` has held it to a

@@ -4340,6 +4340,12 @@ class Emitter:
 		lengths = ([self._length_expression(struct, one)
 		            for one in rule.variable] if rule is not None else [None])
 		most = traverse.stated_maximum(placement, self.resolved.layout.env)
+		# What was decoded is checked as the message was, where the
+		# interior is one struct (26.1509).
+		inner = traverse.decoded_struct(struct, placement,
+		                                self.resolved.structs)
+		check = ([f"\t\t{py_name(inner.name)}.at(Message(bytearray(got)), 0,"
+		          " len(got)).validate()"] if inner is not None else [])
 		head = [
 			"",
 			f"\tdef {name}_decode(self, decoder: Callable[[bytes, int],"
@@ -4372,6 +4378,7 @@ class Emitter:
 				"\t\tif len(got) != want:",
 				f'\t\t\traise ConstraintError("{placement.path}: decodes'
 				' short of the size the message states")',
+				*check,
 				"\t\treturn bytes(got)",
 			]
 		if most is not None:
@@ -4383,6 +4390,7 @@ class Emitter:
 				f"\t\tif len(got) > {most}:",
 				f'\t\t\traise BoundsError("{placement.path}: decodes past'
 				' its [max]")',
+				*check,
 				"\t\treturn bytes(got)",
 			]
 		return []

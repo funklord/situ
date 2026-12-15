@@ -8565,9 +8565,13 @@ class Emitter:
 					f"\t\tif (cap < {name}_decoded_max) {{",
 					"\t\t\treturn ::situ::rt::err::bounds;",
 					"\t\t}",
-					"\t\treturn static_cast<::situ::rt::err>(",
+					"\t\tconst ::situ::rt::err got = static_cast<::situ::rt::err>(",
 					f"\t\t\t{symbol}_decode({start}, {encoded}, out,"
 					f" {name}_decoded_max, &len));",
+					"\t\tif (got != ::situ::rt::err::ok) {",
+					"\t\t\treturn got;",
+					"\t\t}",
+					*self._decoded_check(struct, placement),
 					"\t}",
 				]
 			if rule is None or any(one is None for one in lengths):
@@ -8610,8 +8614,10 @@ class Emitter:
 				"\t\tif (got != ::situ::rt::err::ok) {",
 				"\t\t\treturn got;",
 				"\t\t}",
-				"\t\treturn len == want ? ::situ::rt::err::ok"
-				" : ::situ::rt::err::constraint;",
+				"\t\tif (len != want) {",
+				"\t\t\treturn ::situ::rt::err::constraint;",
+				"\t\t}",
+				*self._decoded_check(struct, placement),
 				"\t}",
 			]
 
@@ -13212,6 +13218,28 @@ class Emitter:
 						self._joins_by.setdefault(
 							held.element.name, []).append((owner, held))
 		return self._joins_by.get(struct.name, [])
+
+	def _decoded_check(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""C's: where the interior is one struct, it is validated over the
+		bytes just decoded (26.1509)."""
+		inner = traverse.decoded_struct(struct, placement,
+		                                self.resolved.structs)
+		if inner is None:
+			return ["\t\treturn ::situ::rt::err::ok;"]
+		kind = f"::{self.namespace}::{class_name(inner)}"
+		return [
+			f"\t\t/* What was decoded is checked as the message was: a"
+			f" {inner.name} (26.1509). */",
+			"\t\t::situ::rt::message decoded_msg(out, len);",
+			f"\t\t{kind} decoded{{situ_view_t{{}}}};",
+			f"\t\tconst ::situ::rt::err held = {kind}::at(decoded_msg, 0u, len,"
+			" decoded);",
+			"\t\tif (held != ::situ::rt::err::ok) {",
+			"\t\t\treturn held;",
+			"\t\t}",
+			"\t\treturn decoded.validate();",
+		]
 
 	def _join_takes(self, struct: ResolvedStruct) -> list[str]:
 		"""An element's half of a `join` (26.1508): whether it is one the
