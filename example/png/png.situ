@@ -143,6 +143,28 @@ struct ztxt_body {
 	}
 }
 
+// iTXt (4.2.3.3): a keyword, a compression flag and method, a language
+// tag and a translated keyword, then UTF-8 text -- compressed when the
+// flag says so, under the same cap as zTXt's.
+struct itxt_inflated {
+	coded text(zlib) [size = remaining, max = 8000000] {
+		u8 utf8[remaining];
+	}
+}
+
+struct itxt_body {
+	u8  keyword[] until "\0" max 80;
+	u8  compressed [max = 1];
+	u8  method [must_eq = 0];
+	u8  language[] until "\0" max 80;
+	u8  translated[] until "\0";
+	variant text switch (compressed) {
+		case 0:  u8             plain[remaining];
+		case 1:  itxt_inflated  inflated;
+		default: error;
+	}
+}
+
 struct iccp_body {
 	u8  name[] until "\0" max 80;
 	u8  method [must_eq = 0];
@@ -221,6 +243,7 @@ struct chunk {
 			case chunk_type.text: text_body                     text;
 			case chunk_type.ztxt: ztxt_body                     ztxt;
 			case chunk_type.iccp: iccp_body                     iccp;
+			case chunk_type.itxt: itxt_body                     itxt;
 			case chunk_type.time: time_body                     time;
 			case chunk_type.trns: trns_body                     trns;
 			case chunk_type.sbit: sbit_body                     sbit;

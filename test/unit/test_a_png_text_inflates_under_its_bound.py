@@ -41,6 +41,12 @@ def _chunk(kind: bytes, body: bytes) -> bytes:
 TEXT    = "Comment\0".encode() + b"\0" \
 	+ zlib.compress("situ reads PNG, \xe9t\xe9 1".encode("latin-1") * 40)
 PROFILE = b"sRGB built-in\0" + b"\0" + zlib.compress(bytes(range(256)) * 12)
+#: iTXt: keyword, flag, method, language, translated keyword, then text --
+#: compressed when the flag is 1.
+UTF8    = "situ lit le PNG, \u00e9t\u00e9 \u2603 ".encode() * 30
+ITXT_Z  = b"Description\0" + b"\1\0" + b"fr\0" + "Description".encode() \
+	+ b"\0" + zlib.compress(UTF8)
+ITXT    = b"Description\0" + b"\0\0" + b"fr\0" + b"\0" + UTF8
 #: One byte past the cap, all zeros: about eight kilobytes of zlib.
 BOMB    = "Comment\0".encode() + b"\0" + zlib.compress(bytes(CAP + 1), 9)
 
@@ -114,6 +120,13 @@ int main(int argc, char **argv)
 		err = situ_ztxt_body_text_decode(arm, out, cap, &len);
 	} else if (situ_chunk_body_iccp_view(view, &arm) == SITU_OK) {
 		err = situ_iccp_body_profile_decode(arm, out, cap, &len);
+	} else if (situ_chunk_body_itxt_view(view, &arm) == SITU_OK) {
+		situ_view_t inner;
+		if (situ_itxt_body_text_inflated_view(arm, &inner) != SITU_OK) {
+			printf("plain\n");
+			return 0;
+		}
+		err = situ_itxt_inflated_text_decode(inner, out, cap, &len);
 	} else {
 		printf("no arm\n");
 		return 0;
@@ -158,16 +171,28 @@ def _ask(probe: Path, tmp_path: Path, chunk: bytes, cap: int) -> list[str]:
 
 def _inflated(body: bytes) -> bytes:
 	name_end = body.index(b"\0")
+	if body is ITXT_Z:
+		# Past the flag, the method, and two more NUL-ended strings.
+		at = body.index(b"\0", body.index(b"\0", name_end + 3) + 1) + 1
+		return zlib.decompress(body[at:])
 	return zlib.decompress(body[name_end + 2:])
 
 
-@pytest.mark.parametrize("kind, body", [(b"zTXt", TEXT), (b"iCCP", PROFILE)])
+@pytest.mark.parametrize("kind, body", [(b"zTXt", TEXT), (b"iCCP", PROFILE),
+                                        (b"iTXt", ITXT_Z)])
 def test_a_chunk_inflates_to_what_zlib_reads(probe: Path, tmp_path: Path,
 		kind: bytes, body: bytes) -> None:
 	want = _inflated(body)
 	said = _ask(probe, tmp_path, _chunk(kind, body), CAP)
 	assert said == ["validate 0",
 	                f"decode 0 {len(want)} {zlib.crc32(want):08x}"], said
+
+
+def test_uncompressed_itxt_is_its_own_text(probe: Path,
+		tmp_path: Path) -> None:
+	"""The flag at 0: no stream, the arm that holds the text as it is."""
+	assert _ask(probe, tmp_path, _chunk(b"iTXt", ITXT), CAP) \
+		== ["validate 0", "plain"]
 
 
 def test_a_stream_past_the_cap_is_the_decoders_refusal(
@@ -197,7 +222,8 @@ def test_four_backends_read_the_chunks_alike(tmp_path: Path) -> None:
 	the stated window ends -- in all four, and a CRC that breaks is
 	refused by all four."""
 	command = fourway.build(tmp_path, SCHEMA)
-	for kind, body in [(b"zTXt", TEXT), (b"iCCP", PROFILE), (b"zTXt", BOMB)]:
+	for kind, body in [(b"zTXt", TEXT), (b"iCCP", PROFILE), (b"zTXt", BOMB),
+	                   (b"iTXt", ITXT_Z), (b"iTXt", ITXT)]:
 		good = _chunk(kind, body)
 		bad  = good[:-1] + bytes([good[-1] ^ 1])
 		for chunk in (good, bad):
@@ -209,7 +235,8 @@ def test_four_backends_read_the_chunks_alike(tmp_path: Path) -> None:
 		# whole window, and the CRC covers the type and the body and sums
 		# to what zlib computes -- so it is read after the stream.
 		lines = said["c"].split("-- chunk")[1].splitlines()
-		arm   = "body_ztxt" if kind == b"zTXt" else "body_iccp"
+		arm   = {b"zTXt": "body_ztxt", b"iCCP": "body_iccp",
+		         b"iTXt": "body_itxt"}[kind]
 		assert f"{arm} ok=1 extent={len(body)}" in lines, lines[:30]
 		assert f"crc.covered 4+{4 + len(body)}" in lines, lines[:30]
 		assert f"crc.sum {zlib.crc32(kind + body)}" in lines, lines[:30]

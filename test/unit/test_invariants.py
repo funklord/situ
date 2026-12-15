@@ -254,11 +254,13 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: And 113 -> 114 with ZIP's local file (26.1500): the `deflated` arm, a
 #: struct taking the central entry's sizes; `opaque` beside it is no member.
 #: And 114 -> 115 with PNG's iCCP (26.1503), its zlib stream to the chunk's
-#: end; zTXt's arm changed struct and not shape.
+#: end; zTXt's arm changed struct and not shape. And 115 -> 117, 100 -> 101
+#: with iTXt (26.1504): its chunk arm and the `inflated` arm its flag picks,
+#: and the `plain` text beside it.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                100,
+	("scalar", "not-struct", ""):                101,
 	("no-scalar", "struct", "fixed"):            141,
-	("no-scalar", "struct", "unmeasurable"):     115,
+	("no-scalar", "struct", "unmeasurable"):     117,
 	("no-scalar", "not-struct", ""):              1,
 }
 

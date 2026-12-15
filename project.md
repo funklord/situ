@@ -10312,6 +10312,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1504 PNG's iTXt, compressed when its flag says so
+
+The last of PNG's compressed text chunks (26.1503). iTXt (4.2.3.3) holds a
+keyword, a compression flag and method, a language tag and a translated
+keyword, then UTF-8 text that is a zlib stream when the flag is 1. The
+text is `variant text switch (compressed)`: 0 the bytes as they are, 1 an
+`itxt_inflated` arm whose coded region runs to the chunk's end under
+zTXt's cap -- a `[max]` region inside a variant arm, which nothing had
+built. The flag is `[max = 1]` and the arm `default: error`, as the spec
+allows no other value.
+
+Held by `test_a_png_text_inflates_under_its_bound.py`: a compressed iTXt
+written by CPython's zlib decodes through zlib to the same bytes, an
+uncompressed one is its own text, and the four backends agree on both,
+the arm being the window and the CRC after it. The 301 PNGs on the build
+machine carrying iTXt keep their verdicts; all are uncompressed (XMP), and
+the generated C reads each as plain text.
+
 ### 26.1503 A decode bounded by `[max]` where no field states the size
 
 Plan C step 1's other half. 26.1498 held a decode to an exact size read
