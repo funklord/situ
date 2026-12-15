@@ -2006,6 +2006,23 @@ class Follow(Decl):
 
 
 @dataclass(frozen=True)
+class Join(Decl):
+	"""`join png_file.chunks when (kind == chunk_type.idat) take (body.data)
+	[max = 268435456];` (26.1508, plan C step 2 of 26.1464).
+
+	One byte run of each element of a run that meets `condition`, joined in
+	order into the caller's buffer: PNG's IDAT bodies, one zlib stream cut
+	over many chunks. `max` bounds the joined bytes, so a buffer that large
+	always suffices and the caller allocates nothing more."""
+
+	span: Span
+	run: Expr
+	condition: Expr
+	take: Expr
+	attrs: tuple["Attr", ...]
+
+
+@dataclass(frozen=True)
 class When(Decl):
 	"""`when p.mode == 3 note legacy_framing "the length counts the header";`
 
@@ -2397,6 +2414,9 @@ class Schema(Node):
 
 	def follows(self) -> list[Follow]:
 		return [decl for decl in self.decls if isinstance(decl, Follow)]
+
+	def joins(self) -> list[Join]:
+		return [decl for decl in self.decls if isinstance(decl, Join)]
 
 	def grammars(self) -> list[GrammarDecl]:
 		return [decl for decl in self.decls if isinstance(decl, GrammarDecl)]

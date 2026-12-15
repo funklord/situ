@@ -370,3 +370,9 @@ identify png(f: png_file) [media = "image/png"] {
 	sufficient f.signature;
 	supporting extension "png";
 }
+
+// The image's one zlib stream, cut over every IDAT chunk (11.2.4): their
+// bodies, joined in order into the caller's buffer, at most 2^28 bytes --
+// what a reader decodes, then reads as `image_data` (26.1508).
+join png_file.chunks when (kind == chunk_type.idat) take (body.data)
+	[max = 268435456];

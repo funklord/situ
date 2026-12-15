@@ -3726,8 +3726,11 @@ def test_every_ast_node_that_carries_attributes_is_one_the_walk_reaches()\
 	# `check_reassemblies` holds to its own list (26.1123). And `Let`,
 	# whose only words are `time`, `duration` and `epoch` -- `check_lets`
 	# refuses any other as meaning nothing on a value of no bytes (26.1165).
+	# And `Join`, whose one word is `max`, which `check_joins` holds it to
+	# (26.1508).
 	assert bearing == {
-		"Authenticated", "Coded", "Field", "Follow", "Let", "MarkerField",
+		"Authenticated", "Coded", "Field", "Follow", "Join", "Let",
+		"MarkerField",
 		"Opaque",
 		"Pad", "Identify", "Reassemble", "RegistryEntry", "Relation", "Replay",
 		"Reserved",

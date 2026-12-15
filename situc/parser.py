@@ -158,7 +158,7 @@ DECLARATION_KEYWORDS = frozenset({
 	"impl", "require", "assert", "invariant", "when", "relation", "replay",
 	"reassemble",
 	"identify",
-	"policy", "registry", "sequence", "grammar", "follow",
+	"policy", "registry", "sequence", "grammar", "follow", "join",
 })
 
 # The settings a register or a register block may declare, from section 15.2.
@@ -769,6 +769,7 @@ class Parser:
 			"sequence":	self.parse_sequence,
 			"grammar":	self.parse_grammar,
 			"follow":	self.parse_follow,
+			"join":		self.parse_join,
 		}
 
 		handler = handlers.get(token.text)
@@ -1254,6 +1255,33 @@ class Parser:
 		attrs = tuple(self.parse_attrs())
 		self.expect_symbol(";", "after the `follow`")
 		return ast.Follow(self.span_from(start), run, condition, offset, attrs)
+
+	def parse_join(self) -> ast.Join:
+		"""`join s.run when (cond) take (member) [max = N];` (26.1508). The
+		condition and the member are read over the run's element, as a
+		`follow`'s are."""
+		start = self.advance()
+		run = self.parse_expr()
+		if not self.current.is_ident("when"):
+			raise error("expected `when` after the run a `join` reads",
+			            self.current.span, label = "here",
+			            notes = ["`join png_file.chunks when (kind =="
+			                     " chunk_type.idat) take (body.data)"
+			                     " [max = 268435456];`"])
+		self.advance()
+		self.expect_symbol("(", "before the elements' condition")
+		condition = self.parse_expr()
+		self.expect_symbol(")", "after the elements' condition")
+		if not self.current.is_ident("take"):
+			raise error("expected `take` and the member each element gives",
+			            self.current.span, label = "here")
+		self.advance()
+		self.expect_symbol("(", "before the member taken")
+		take = self.parse_expr()
+		self.expect_symbol(")", "after the member taken")
+		attrs = tuple(self.parse_attrs())
+		self.expect_symbol(";", "after the `join`")
+		return ast.Join(self.span_from(start), run, condition, take, attrs)
 
 	def parse_grammar(self) -> ast.GrammarDecl:
 		"""`grammar NAME = "pattern";` -- a regular language over bytes

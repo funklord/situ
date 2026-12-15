@@ -1250,6 +1250,7 @@ class Emitter:
 			              'message (26.1475)."""',
 			              *follow])
 		lines.extend(self._follow_copy(struct))
+		lines.extend(self._joins(struct))
 		lines.extend(self._rule_methods(struct))
 		lines.extend(self._matches_methods(struct))
 		lines.extend(self._messages(struct))
@@ -11120,6 +11121,42 @@ class Emitter:
 		lines.extend(checks)
 		lines.extend(refusals)
 		return self._probed_once(struct, lines)
+
+	def _joins(self, struct: ResolvedStruct) -> list[str]:
+		"""C's `_join` (26.1508): of each element meeting the condition,
+		its byte run, in order, as bytes -- ConstraintError past `[max]`.
+		The run's own `_next` walks it, so it ends where the walk does."""
+		lines: list[str] = []
+		for held in traverse.join_of(self.schema, self.resolved.structs,
+		                             struct):
+			run  = py_name(local_name(struct, held.run))
+			cond = self._over_fields(
+				held.element, expr_to_source(held.condition, explicit=True),
+				"join_e")
+			take = py_name(local_name(held.element, held.take))
+			lines.extend([
+				"",
+				f"\tdef {run}_join(self) -> bytes:",
+				f'\t\t"""Of each element of `{held.run.path}` meeting the'
+				" `join`'s condition,",
+				f"\t\tits `{held.take.name}`, in order: at most {held.most}"
+				' bytes (26.1508)."""',
+				"\t\tjoin_cur = _situ_cursor()",
+				"\t\tjoin_out = b\"\"",
+				"\t\twhile True:",
+				"\t\t\ttry:",
+				f"\t\t\t\tjoin_e = self.{run}_next(join_cur)",
+				"\t\t\texcept IndexError:",
+				"\t\t\t\treturn join_out",
+				f"\t\t\tif not ({cond}):",
+				"\t\t\t\tcontinue",
+				f"\t\t\tjoin_take = bytes(join_e.{take})",
+				f"\t\t\tif len(join_out) + len(join_take) > {held.most}:",
+				f'\t\t\t\traise ConstraintError("{held.run.path}: the join'
+				' passes its [max]")',
+				"\t\t\tjoin_out += join_take",
+			])
+		return lines
 
 	def _follow_copy(self, struct: ResolvedStruct) -> list[str]:
 		"""C's `_copy` (26.1482): the run's elements across its pointers,

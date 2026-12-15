@@ -260,6 +260,12 @@ def decl_lines(decl: ast.Decl) -> list[str]:
 		        f"({expr_to_source(decl.offset)})"
 		        f"{_attrs_to_source(decl.attrs)};"]
 
+	if isinstance(decl, ast.Join):
+		return [f"join {expr_to_source(decl.run)} when "
+		        f"({expr_to_source(decl.condition)}) take "
+		        f"({expr_to_source(decl.take)})"
+		        f"{_attrs_to_source(decl.attrs)};"]
+
 	if isinstance(decl, ast.When):
 		# The text back in quotes, escaped the way the lexer reads it: a
 		# message carrying a quote of its own round-trips or the schema this

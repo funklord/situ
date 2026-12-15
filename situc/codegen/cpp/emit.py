@@ -863,6 +863,8 @@ class Emitter:
 		lines.extend(self._validate(struct))
 		lines.extend(self._follow_methods(struct))
 		lines.extend(self._follow_copy(struct))
+		lines.extend(self._join_takes(struct))
+		lines.extend(self._joins(struct))
 		lines.extend(self._rule_methods(struct))
 		lines.extend(self._matches_methods(struct))
 		lines.extend(self._messages(struct))
@@ -13193,6 +13195,86 @@ class Emitter:
 			f"{self._over_fields(struct, held.offset)});",
 			"\t}",
 		]
+
+	def _join_takes(self, struct: ResolvedStruct) -> list[str]:
+		"""An element's half of a `join` (26.1508): whether it is one the
+		join takes, over its own view."""
+		lines: list[str] = []
+		for owner in self.resolved.structs.values():
+			for held in traverse.join_of(self.schema, self.resolved.structs,
+			                             owner):
+				if held.element.name != struct.name:
+					continue
+				run = bare_name(local_name(owner, held.run))
+				lines += [
+					"",
+					f"\t/* Whether `{owner.name}.{run}`'s `join` takes this"
+					" element (26.1508). */",
+					f"\t[[nodiscard]] bool join_{run}_takes() const noexcept",
+					"\t{",
+					"\t\treturn ("
+					f"{self._over_fields(struct, expr_to_source(held.condition, explicit=True))})"
+					" != 0;",
+					"\t}",
+				]
+		return lines
+
+	def _joins(self, struct: ResolvedStruct) -> list[str]:
+		"""C's `_join` (26.1508): of each element the join takes, its byte
+		run, in order, into `out`; past `[max]` a constraint, past `cap`
+		bounds; the run's walk ends it."""
+		lines: list[str] = []
+		for held in traverse.join_of(self.schema, self.resolved.structs,
+		                             struct):
+			run     = bare_name(local_name(struct, held.run))
+			element = f"::{self.namespace}::{class_name(held.element)}"
+			take    = bare_name(local_name(held.element, held.take))
+			get = ([f"\t\t\tif (join_e.{take}(join_take) != ::situ::rt::err::ok)"
+			        " {",
+			        "\t\t\t\treturn ::situ::rt::err::constraint;",
+			        "\t\t\t}"]
+			       if traverse.arm_of(held.element, held.take) is not None
+			       else [f"\t\t\tjoin_take = join_e.{take}();"])
+			lines += [
+				"",
+				f"\t/* Of each element of {held.run.path} the `join` takes, its"
+				f" `{held.take.name}`, in order,",
+				f"\t * into `out`: at most {held.most} bytes (26.1508). */",
+				f"\t[[nodiscard]] ::situ::rt::err {run}_join(std::uint8_t *out,"
+				" std::uint32_t cap,",
+				"\t\t\tstd::uint32_t &len) const noexcept",
+				"\t{",
+				"\t\t::situ::rt::cursor join_cur{};",
+				f"\t\t{element} join_e{{situ_view_t{{}}}};",
+				"\t\tstd::uint32_t join_total = 0u;",
+				"\t\tlen = 0u;",
+				"\t\tif (out == nullptr) {",
+				"\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t}",
+				f"\t\twhile ({run}_next(join_cur, join_e) == ::situ::rt::err::ok) {{",
+				"\t\t\t::situ::rt::bytes join_take{};",
+				f"\t\t\tif (!join_e.join_{run}_takes()) {{",
+				"\t\t\t\tcontinue;",
+				"\t\t\t}",
+				*get,
+				"\t\t\tconst std::uint32_t join_n ="
+				" static_cast<std::uint32_t>(join_take.size());",
+				f"\t\t\tif (join_n > {held.most}u - join_total) {{",
+				"\t\t\t\treturn ::situ::rt::err::constraint;",
+				"\t\t\t}",
+				"\t\t\tif (join_n > cap - join_total) {",
+				"\t\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t\t}",
+				"\t\t\tfor (std::uint32_t join_i = 0u; join_i < join_n; join_i++) {",
+				"\t\t\t\tout[join_total + join_i] = join_take[join_i];",
+				"\t\t\t}",
+				"\t\t\tjoin_total += join_n;",
+				"\t\t}",
+				"\t\tlen = join_total;",
+				"\t\treturn ::situ::rt::err::ok;",
+				"\t}",
+			]
+		return lines
 
 	def _follow_copy(self, struct: ResolvedStruct) -> list[str]:
 		"""C's `_copy` (26.1482): the run's elements across its pointers,

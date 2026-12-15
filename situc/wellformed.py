@@ -91,6 +91,7 @@ def check(schema: ast.Schema) -> None:
 	check_chars(schema)
 	check_matches(schema)
 	check_follows(schema)
+	check_joins(schema)
 	check_varint_arms(schema)
 	check_checksum_codecs(schema)
 	check_region_arguments(schema)
@@ -5774,6 +5775,64 @@ def check_follows(schema: ast.Schema) -> None:
 			raise error(f"`{attr.name}` is not a `follow` attribute",
 			            attr.span, label = "not read here",
 			            notes = ["a `follow` takes `hops` and `total`"])
+
+
+def check_joins(schema: ast.Schema) -> None:
+	"""`join s.run when (c) take (m) [max = N];` (26.1508): a run of
+	structs of `s`'s own; the condition and the taken member read that
+	element's members, an arm's by its path; `[max]` the only attribute,
+	a number from 1 to 2^32 - 1, which the caller's buffer is sized by."""
+	structs = {decl.name: decl for decl in schema.structs()}
+	values = {decl.name for decl in schema.decls
+	          if isinstance(decl, (ast.EnumDecl, ast.ConstDecl))}
+	for held in schema.joins():
+		paths = paths_in(held.run)
+		owner_name, _, run_name = paths[0].partition(".") if len(paths) == 1 \
+			else ("", "", "")
+		owner = structs.get(owner_name)
+		run = _find_member(owner, run_name) if owner is not None \
+			and run_name and "." not in run_name else None
+		element = structs.get(run.type_ref.name) \
+			if isinstance(run, ast.Field) else None
+		if element is None or not isinstance(run, ast.Field) \
+				or (run.array is None and run.repeat is None):
+			raise error("a `join` names a run of structs, `s.run`",
+			            held.run.span, label = "not one")
+		readable = {member.name for member in _own_members(element.members)
+		            if isinstance(member, ast.Field)}
+		for variant in _own_members(element.members):
+			if isinstance(variant, ast.Variant):
+				readable.update(f"{variant.name}.{arm.member.name}"
+				                for arm in variant.arms
+				                if isinstance(arm.member, ast.Field))
+		for part, said in ((held.condition, "condition"), (held.take, "take")):
+			for path in paths_in(part):
+				# `chunk_type.idat`, `MAX`: a value, not a member.
+				if path.split(".")[0] in values:
+					continue
+				if path not in readable:
+					raise error(
+						f"the {said} reads `{path}`, which is not a member "
+						f"of `{element.name}`", part.span, label = "here",
+						notes = [f"a `join`'s {said} is read over the run's "
+						         f"element, `{element.name}`: name its "
+						         "members, an arm's by its path (26.1508)"])
+		for attr in held.attrs:
+			value = getattr(attr.value, "value", None)
+			if attr.name != "max":
+				raise error(f"`{attr.name}` is not a `join` attribute",
+				            attr.span, label = "not read here",
+				            notes = ["a `join` takes `max`, the most bytes it "
+				                     "may join"])
+			if not isinstance(value, int) or not 1 <= value <= 0xFFFFFFFF:
+				raise error("a `join` states `[max = N]`, 1 to 2^32 - 1",
+				            attr.span, label = "out of range")
+		if not any(attr.name == "max" for attr in held.attrs):
+			raise error("a `join` states the most bytes it may join",
+			            held.span, label = "`[max = N]` missing",
+			            notes = ["the caller sizes the buffer by it; a bound "
+			                     "the message chose is the attacker's "
+			                     "(26.1508)"])
 
 
 def check_matches(schema: ast.Schema) -> None:

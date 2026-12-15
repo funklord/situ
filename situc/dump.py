@@ -108,6 +108,14 @@ def _decl(decl: ast.Decl, depth: int) -> list[str]:
 		return [_indent(depth,
 		                f"invariant {decl.derived} == {expr_to_source(decl.expr)}")]
 
+	if isinstance(decl, ast.Join):
+		bounds = ", ".join(f"{attr.name} = {expr_to_source(attr.value)}"
+		                   for attr in decl.attrs if attr.value is not None)
+		return [_indent(depth, f"join {expr_to_source(decl.run)}"),
+		        _indent(depth + 1, f"when {expr_to_source(decl.condition)}"),
+		        _indent(depth + 1, f"take {expr_to_source(decl.take)}"),
+		        _indent(depth + 1, f"[{bounds}]")]
+
 	if isinstance(decl, ast.Follow):
 		bounds = ", ".join(f"{attr.name} = {expr_to_source(attr.value)}"
 		                   for attr in decl.attrs if attr.value is not None)

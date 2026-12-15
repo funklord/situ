@@ -845,6 +845,20 @@ name behind a pointer that breaks the label rules. And the struct gains a
 `_copy` that writes the name out whole, uncompressed, into a buffer of
 `total` bytes -- which always suffices.
 
+**A stream may be cut over many records.** PNG's image is one zlib stream
+split across every IDAT chunk. A `join` names the run, which elements it
+takes and which member of each, and bounds the result:
+
+```situ
+// example/png/png.situ, verbatim.
+join png_file.chunks when (kind == chunk_type.idat) take (body.data)
+	[max = 268435456];
+```
+
+Each backend gains `chunks_join`, which writes the IDAT bodies in order into
+the caller's buffer -- refused past the bound, or past the buffer -- for the
+caller to inflate and read as `image_data`, the rows and their filter bytes.
+
 **The field may be a FourCC.** PNG's chunk type, RIFF's chunk id and MP4's
 box type are a byte-run enum, and a variant switches on one the same way --
 by its members, or by a literal of its width. A `when` compares one with a

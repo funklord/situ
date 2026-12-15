@@ -2261,6 +2261,58 @@ def follow_of(schema: Schema, structs: dict[str, ResolvedStruct],
 	return None
 
 
+@dataclasses.dataclass(frozen=True)
+class Joined:
+	"""A `join` as a backend renders it (26.1508): the run, its element,
+	the condition over the element, the byte run each selected element
+	gives, and the bound on the joined bytes."""
+
+	run: Placement
+	element: ResolvedStruct
+	condition: "ast.Expr"
+	take: Placement
+	most: int
+
+
+def join_of(schema: Schema, structs: dict[str, ResolvedStruct],
+		struct: ResolvedStruct) -> list[Joined]:
+	"""The `join`s over runs of `struct`'s own. A join that names no run
+	of structs, takes no byte run of the element, or states no `[max]` is
+	refused here, by name: a join a backend cannot make is not one any of
+	them may silently leave out."""
+	from situc.diagnostics import error
+	from situc.invariant import paths_in
+
+	found: list[Joined] = []
+	for held in schema.joins():
+		path = paths_in(held.run)[0]
+		owner = path.partition(".")[0]
+		if owner != struct.name:
+			continue
+		run = next((entry.placement for entry in struct.entries
+		            if entry.placement.path == path), None)
+		element = structs.get(run.type_name or "") if run is not None else None
+		if run is None or element is None:
+			raise error("a `join` reads a run of structs", held.span,
+			            label = f"`{path}` is not one")
+		taken = f"{element.name}.{'.'.join(paths_in(held.take)[0].split('.'))}"
+		take = next((one for one in element.layout.placements
+		             if one.path == taken), None)
+		if take is None or take.scalar is None or take.scalar.bits != 8 \
+				or take.element_bits != 8 or take.type_name != "u8":
+			raise error("a `join` takes a byte run of each element", held.span,
+			            label = f"`{taken}` is not one")
+		most = next((getattr(attr.value, "value", None)
+		             for attr in held.attrs if attr.name == "max"), None)
+		if not isinstance(most, int) or not 0 < most <= 0xFFFFFFFF:
+			raise error("a `join` states the most bytes it may join",
+			            held.span, label = "`[max = N]`, a constant",
+			            notes = ["the caller sizes the buffer by it; a bound "
+			                     "the message chose is the attacker's (26.1508)"])
+		found.append(Joined(run, element, held.condition, take, most))
+	return found
+
+
 def past_the_minimum(struct: ResolvedStruct, placement: Placement) -> bool:
 	"""Whether a member at a constant offset ends past its struct's
 	minimum, so a view of the struct is not known to hold it: an arm's

@@ -15320,6 +15320,7 @@ class Emitter:
 			f"situ_err_t {ident(self.prefix, struct.name, 'validate')}"
 			f"(situ_view_t view{self._argument_tail(struct)});",
 			*self._follow_copy(struct),
+			*self._joins(struct),
 		]
 		# `check` whether or not a member has an id: the source defines it
 		# for every struct, and a struct with no member checks still has
@@ -16242,6 +16243,80 @@ class Emitter:
 			"}", "",
 		])
 		return self._probed_once(struct, lines, linkage)
+
+	def _joins(self, struct: ResolvedStruct) -> list[str]:
+		"""A `join`'s copy (26.1508): the run's elements in order, and of
+		each meeting the condition its byte run, appended to `out` -- PNG's
+		IDAT bodies, one zlib stream. Past `[max]` is SITU_ERR_CONSTRAINT,
+		past `cap` SITU_ERR_BOUNDS; an element the run's walk refuses ends
+		the join, as it ends the walk, and the caller's `validate` is what
+		says whether the message was whole."""
+		lines: list[str] = []
+		for held in traverse.join_of(self.schema, self.resolved.structs,
+		                             struct):
+			run  = c_name(self._local(struct, held.run))
+			nxt  = ident(self.prefix, struct.name, run, "next")
+			cond = self._over_fields(
+				held.element, expr_to_source(held.condition, explicit=True),
+				"join_e")
+			take = c_name(self._local(held.element, held.take))
+			ptr  = ident(self.prefix, held.element.name, take, "ptr")
+			lens = ident(self.prefix, held.element.name, take, "len")
+			if traverse.arm_of(held.element, held.take) is not None:
+				get = [f"\t\tif ({ptr}(join_e, &join_ptr, &join_len)"
+				       " != SITU_OK) {",
+				       "\t\t\treturn SITU_ERR_CONSTRAINT;",
+				       "\t\t}"]
+			else:
+				get = [f"\t\tjoin_ptr = {ptr}(join_e);",
+				       f"\t\tjoin_len = {lens}(join_e);"]
+			name = ident(self.prefix, struct.name, run, "join")
+			lines.extend([
+				"",
+				f"/** {held.run.path}: of each element meeting the `join`'s"
+				" condition, its",
+				f" * `{held.take.name}`, in order, into `out` -- at most"
+				f" {held.most} bytes, the join's",
+				" * own bound, so a buffer that large always suffices"
+				" (26.1508).",
+				" * SITU_ERR_CONSTRAINT past the bound, SITU_ERR_BOUNDS"
+				" where `cap` is short. */",
+				f"static inline situ_err_t {name}(situ_view_t view,"
+				" uint8_t *out,",
+				"\t\tuint32_t cap, uint32_t *len)",
+				"{",
+				"\tsitu_cursor_t join_cur = {0u, 0u, 0u};",
+				"\tsitu_view_t join_e;",
+				"\tuint32_t join_total = 0u;",
+				"",
+				"\tif (out == NULL || len == NULL) {",
+				"\t\treturn SITU_ERR_BOUNDS;",
+				"\t}",
+				"\t*len = 0u;",
+				f"\twhile ({nxt}(view, &join_cur, &join_e) == SITU_OK) {{",
+				"\t\tconst uint8_t *join_ptr = NULL;",
+				"\t\tuint32_t join_len = 0u;",
+				"",
+				f"\t\tif (!({cond})) {{",
+				"\t\t\tcontinue;",
+				"\t\t}",
+				*get,
+				f"\t\tif (join_len > {held.most}u - join_total) {{",
+				"\t\t\treturn SITU_ERR_CONSTRAINT;",
+				"\t\t}",
+				"\t\tif (join_len > cap - join_total) {",
+				"\t\t\treturn SITU_ERR_BOUNDS;",
+				"\t\t}",
+				"\t\tfor (uint32_t join_i = 0u; join_i < join_len; join_i++) {",
+				"\t\t\tout[join_total + join_i] = join_ptr[join_i];",
+				"\t\t}",
+				"\t\tjoin_total += join_len;",
+				"\t}",
+				"\t*len = join_total;",
+				"\treturn SITU_OK;",
+				"}",
+			])
+		return lines
 
 	def _follow_copy(self, struct: ResolvedStruct) -> list[str]:
 		"""`follow`'s copy (26.1482): the run's elements across every

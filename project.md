@@ -10312,6 +10312,36 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1508 A join: one stream cut over many records
+
+Plan C step 2's construct (26.1464, proposed in 26.1507). PNG's image is
+one zlib stream split over every IDAT chunk, and no region can say that:
+
+    join png_file.chunks when (kind == chunk_type.idat) take (body.data)
+    	[max = 268435456];
+
+names the run, which elements it takes -- a condition over the element,
+read as a `follow`'s is -- and which byte run of each, and bounds the joined
+bytes by a constant, so a caller's buffer that large always suffices and
+situ allocates nothing. C, C++ and Rust gain `<run>_join(out, cap, &len)`
+walking the run's own cursor and appending the taken bytes in order:
+SITU_ERR_CONSTRAINT past `[max]`, SITU_ERR_BOUNDS past the caller's
+buffer; Python's `<run>_join()` answers bytes and raises past `[max]`. A
+join naming no run of structs, no byte run of the element, or no constant
+`[max]` is refused by name (`traverse.join_of`). The wire signature does
+not change: a join reads bytes, it places none.
+
+Then the whole step: join, inflate (the caller's zlib), and `image_data`
+(26.1507). Held by `test_png_image_data_is_held_to_its_rows.py`: over
+PngSuite's 15 basic images C and Python join exactly the IDAT bodies
+concatenated by hand, which inflate to the bytes `image_data` validates;
+C++ and Rust join the same bytes; a buffer one byte short is refused in
+all four. Taking every chunk, or the wrong ones, fails all fifteen.
+
+Not yet: the walkers and the dissector, which neither join nor decode;
+a join's decode in one call, which would want a scratch buffer beside
+the output; interlaced images.
+
 ### 26.1507 PNG's inflated image data is held to its rows
 
 Plan C's second step without a new construct. PNG's image is one zlib

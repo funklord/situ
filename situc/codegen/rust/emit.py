@@ -1038,6 +1038,7 @@ class Emitter:
 		lines.extend(self._required(struct))
 		lines.extend(self._validate(struct))
 		lines.extend(self._follow_copy(struct))
+		lines.extend(self._joins(struct))
 		lines.extend(self._rule_methods(struct))
 		lines.extend(self._matches_methods(struct))
 		lines.extend(self._messages(struct))
@@ -13316,6 +13317,49 @@ class Emitter:
 		return any(traverse.with_offset_self(
 		               unparse_expr(when.expr, explicit=True), struct.name)[1]
 		           for when in traverse.messages(self.schema, struct.name))
+
+	def _joins(self, struct: ResolvedStruct) -> list[str]:
+		"""C's `_join` (26.1508): of each element meeting the condition, its
+		byte run, in order, into `out`; past `[max]` a constraint, past the
+		buffer bounds; the run's walk ends it."""
+		lines: list[str] = []
+		for held in traverse.join_of(self.schema, self.resolved.structs,
+		                             struct):
+			run  = _ident(c_name(local_name(struct, held.run)))
+			cond = self._over_fields(
+				held.element, expr_to_source(held.condition, explicit=True),
+				"join_e")
+			take = _ident(c_name(local_name(held.element, held.take)))
+			got  = (f"join_e.{take}().map_err(|_| situ_rt::Error::Constraint)?"
+			        if traverse.arm_of(held.element, held.take) is not None
+			        else f"join_e.{take}()")
+			lines += [
+				"",
+				f"\t/// Of each element of `{held.run.path}` the `join` takes,"
+				f" its `{held.take.name}`,",
+				f"\t/// in order, into `out`: at most {held.most} bytes, its"
+				" length returned (26.1508).",
+				f"\tpub fn {run}_join(&self, out: &mut [u8]) -> Result<usize> {{",
+				"\t\tlet mut join_cur = situ_rt::Cursor::default();",
+				"\t\tlet mut join_total: usize = 0;",
+				f"\t\twhile let Ok(join_e) = self.{run}_next(&mut join_cur) {{",
+				f"\t\t\tif !({cond}) {{",
+				"\t\t\t\tcontinue;",
+				"\t\t\t}",
+				f"\t\t\tlet join_take: &[u8] = {got};",
+				f"\t\t\tif join_take.len() > {held.most} - join_total {{",
+				"\t\t\t\treturn Err(situ_rt::Error::Constraint);",
+				"\t\t\t}",
+				"\t\t\tlet join_to = out",
+				"\t\t\t\t.get_mut(join_total..join_total + join_take.len())",
+				"\t\t\t\t.ok_or(situ_rt::Error::Bounds)?;",
+				"\t\t\tjoin_to.copy_from_slice(join_take);",
+				"\t\t\tjoin_total += join_take.len();",
+				"\t\t}",
+				"\t\tOk(join_total)",
+				"\t}",
+			]
+		return lines
 
 	def _follow_copy(self, struct: ResolvedStruct) -> list[str]:
 		"""C's `_copy` (26.1482), from `msg`: the run's elements across its
