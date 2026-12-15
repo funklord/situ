@@ -4161,7 +4161,13 @@ class Parser:
 		build-time gate, and this is checked at run time against two views.
 		"""
 		start = self.expect_keyword("must", "to open a relation's constraint")
-		expr  = self.parse_expr()
+		# A rule over one message's run, asked against the other's fields,
+		# is a `must` as a `when` holds one over its own (26.1511).
+		self.in_when = True
+		try:
+			expr = self.parse_expr()
+		finally:
+			self.in_when = False
 		self.expect_symbol(";", "after the constraint")
 		return ast.Must(self.span_from(start), expr)
 

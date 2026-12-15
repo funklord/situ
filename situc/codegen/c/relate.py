@@ -55,7 +55,7 @@ def refusals(schema: ast.Schema,
 	is told which relation declined and why, not handed a file that does
 	not compile.
 	"""
-	return sorted(expressible(schema, resolved)
+	return sorted(expressible(schema, resolved, runs=True)
 	              + [(relation.name, argued_refusal(relation, resolved))
 	                 for relation in schema.relations()
 	                 if argued_refusal(relation, resolved)])
@@ -134,8 +134,37 @@ def _body(constraints: list[Constraint], prefix: str) -> list[str]:
 		assert constraint.expr is not None
 		locals_for = {path: _local(name)
 		              for path, name in constraint.locals_for.items()}
+		test = render(constraint.expr, locals_for)
+		over = constraint.over
+		if over is not None:
+			# The body asked of each element, the other message's fields
+			# read once above; `any` wants one hit, `all` every element.
+			run     = _source(over.source)
+			element = _local(over.element_local)
+			reads   = [line for read in over.reads
+			           for line in _binding(read, cast, prefix)]
+			block += [
+				"\tuint32_t situ_hits = 0u;",
+				f"\tconst uint32_t situ_total = "
+				f"{ident(prefix, over.struct, over.member, 'count')}({run});",
+				"\tfor (uint32_t situ_i = 0u; situ_i < situ_total; "
+				"situ_i++) {",
+				f"\t\tsitu_view_t {element};\t/* {over.path}[situ_i] */",
+				f"\t\terr = {ident(prefix, over.struct, over.member, 'at')}"
+				f"({run}, situ_i, &{element});",
+				"\t\tif (err != SITU_OK) {",
+				"\t\t\treturn err;",
+				"\t\t}",
+				*[f"\t{line}" for line in reads],
+				f"\t\tif ({test}) {{",
+				"\t\t\tsitu_hits++;",
+				"\t\t}",
+				"\t}",
+			]
+			test = ("(situ_hits != 0u)" if over.kind == "any"
+			        else "(situ_hits == situ_total)")
 		block += [
-			f"\tif (!{render(constraint.expr, locals_for)}) {{",
+			f"\tif (!{test}) {{",
 			"\t\treturn SITU_ERR_CONSTRAINT;",
 			"\t}",
 		]
@@ -168,7 +197,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		prefix: str = "situ") -> dict[str, str]:
 	"""The relation header and source, or nothing if none is expressible."""
 	ready = [(relation, constraints)
-	         for relation, constraints in plans(schema, resolved)
+	         for relation, constraints in plans(schema, resolved, runs=True)
 	         if not argued_refusal(relation, resolved)]
 	# Emitted for the declined ones too, and that is the point: with every
 	# relation declined this file would otherwise not exist at all, and a

@@ -2661,10 +2661,13 @@ def _check_path_members(root: str, rest: str, param: ast.RelationParam,
 	struct: ast.StructDecl | None = structs.get(param.type_name)
 	walked = root
 
-	for component in rest.split("."):
+	for step in rest.split("."):
 		if struct is None:
 			return
 
+		# `groups[]` is a rule's element of the run `groups` (26.1511):
+		# the walk goes on in the element's struct.
+		component = step.removesuffix("[]")
 		member = _find_member(struct, component)
 		if member is None:
 			raise error(

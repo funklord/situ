@@ -1,0 +1,268 @@
+"""A relation's rule over one message's run, asked against the other's
+fields (26.1511, plan F of 26.1464).
+
+`must any(g in h.groups: g.group == r.group && g.weight >= r.weight)` is
+the shape of a server selecting a group the client never offered
+(CVE-2026-25832): the reply is well formed alone and wrong only against
+the hello. Held here by verdicts worked by hand, asked of the relate
+predicate in C, C++, Rust and Python over the same bytes -- `any` false
+over an empty run and `all` true -- and by the refusals: a struct rule
+that is not `any` or `all`, elements that are not one size, and every
+other consumer of a relation, which does not walk a run yet.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT  = Path(__file__).resolve().parents[2]
+SITUC = [sys.executable, str(ROOT / "bin" / "situc")]
+CC    = shutil.which("gcc") or shutil.which("cc")
+CXX   = shutil.which("g++") or shutil.which("c++")
+RUSTC = shutil.which("rustc")
+
+SCHEMA = """target buffer;
+endian big;
+struct offer { u16 group; u8 weight; }
+struct hello { u8 n; offer groups[n]; }
+struct reply { u16 group; u8 weight; }
+relation agreed(h: hello, r: reply) {
+	must any(g in h.groups: g.group == r.group && g.weight >= r.weight);
+}
+relation bounded(h: hello, r: reply) {
+	must all(g in h.groups: g.weight <= r.weight);
+}
+"""
+
+HELLO   = [2, 0, 23, 5, 0, 29, 1]
+REPLIES = [[0, 23, 5], [0, 29, 1], [0, 29, 2], [0, 24, 0], [0, 24, 9]]
+# Worked by hand: `agreed` wants an offered group at least as heavy as the
+# reply's weight; `bounded` wants every offer no heavier than it. Then the
+# empty hello against the first reply: no element, so `any` fails and
+# `all` holds.
+WANT = "11 10 00 00 01 e01"
+
+
+def _c_array(values: list[int]) -> str:
+	return "{" + ", ".join(str(value) for value in values) + "}"
+
+
+REPLY_ROWS = ", ".join(_c_array(reply) for reply in REPLIES)
+
+C_PROBE = f"""
+#include <stdio.h>
+#include "r_relate.h"
+static int ask(int which, const uint8_t *h, uint32_t hn, const uint8_t *y)
+{{
+	situ_msg_t hm, ym;
+	situ_view_t hv, yv;
+	situ_msg_init(&hm, (uint8_t *)(uintptr_t)h, hn);
+	situ_msg_init(&ym, (uint8_t *)(uintptr_t)y, 3u);
+	if (situ_hello_view(&hm, 0u, hn, &hv) != SITU_OK
+	    || situ_reply_view(&ym, 0u, &yv) != SITU_OK) {{
+		return 7;
+	}}
+	return (which ? situ_rel_bounded(hv, yv) : situ_rel_agreed(hv, yv))
+	       == SITU_OK;
+}}
+int main(void)
+{{
+	static const uint8_t h[] = {_c_array(HELLO)}, e[] = {{0}};
+	static const uint8_t y[][3] = {{{REPLY_ROWS}}};
+	for (int i = 0; i < {len(REPLIES)}; i++) {{
+		printf("%d%d ", ask(0, h, sizeof h, y[i]), ask(1, h, sizeof h, y[i]));
+	}}
+	printf("e%d%d\\n", ask(0, e, 1u, y[0]), ask(1, e, 1u, y[0]));
+	return 0;
+}}
+"""
+
+CPP_PROBE = f"""
+#include <cstdint>
+#include <cstdio>
+#include "r_relate.hpp"
+static int ask(int which, std::uint8_t *h, std::uint32_t hn, std::uint8_t *y)
+{{
+	::situ::rt::message hm(h, hn), ym(y, 3u);
+	::situ::hello hv;
+	::situ::reply yv;
+	if (::situ::hello::at(hm, 0, hn, hv) != ::situ::rt::err::ok
+	    || ::situ::reply::at(ym, 0, yv) != ::situ::rt::err::ok) {{
+		return 7;
+	}}
+	return (which ? ::situ::rel_bounded(hv, yv) : ::situ::rel_agreed(hv, yv))
+	       == ::situ::rt::err::ok;
+}}
+int main()
+{{
+	std::uint8_t h[] = {_c_array(HELLO)}, e[] = {{0}};
+	std::uint8_t y[][3] = {{{REPLY_ROWS}}};
+	for (int i = 0; i < {len(REPLIES)}; i++) {{
+		std::printf("%d%d ", ask(0, h, sizeof h, y[i]), ask(1, h, sizeof h, y[i]));
+	}}
+	std::printf("e%d%d\\n", ask(0, e, 1u, y[0]), ask(1, e, 1u, y[0]));
+	return 0;
+}}
+"""
+
+RUST_PROBE = f"""pub mod situ_rt;
+pub mod r;
+pub mod r_relate;
+
+fn ask(which: u8, h: &[u8], y: &[u8]) -> u8 {{
+	let hv = r::Hello::new(h).expect("a hello");
+	let yv = r::Reply::new(y).expect("a reply");
+	let said = if which == 1 {{ r_relate::rel_bounded(&hv, &yv) }}
+	           else {{ r_relate::rel_agreed(&hv, &yv) }};
+	u8::from(said.is_ok())
+}}
+
+fn main() {{
+	let h: [u8; {len(HELLO)}] = {HELLO};
+	let e: [u8; 1] = [0];
+	let replies: [[u8; 3]; {len(REPLIES)}] = {REPLIES};
+	let mut out = String::new();
+	for y in replies.iter() {{
+		out += &format!("{{}}{{}} ", ask(0, &h, y), ask(1, &h, y));
+	}}
+	out += &format!("e{{}}{{}}", ask(0, &e, &replies[0]), ask(1, &e, &replies[0]));
+	println!("{{}}", out);
+}}
+"""
+
+PYTHON_PROBE = f"""
+import r, r_relate
+from situ_runtime import ConstraintError
+
+def ask(which, h, y):
+	hv = r.hello.at(r.Message(bytes(h)), 0, len(h))
+	yv = r.reply.at(r.Message(bytes(y)), 0)
+	try:
+		(r_relate.rel_bounded if which else r_relate.rel_agreed)(hv, yv)
+	except ConstraintError:
+		return 0
+	return 1
+
+replies = {REPLIES}
+said = " ".join(f"{{ask(0, {HELLO}, y)}}{{ask(1, {HELLO}, y)}}" for y in replies)
+print(f"{{said}} e{{ask(0, [0], replies[0])}}{{ask(1, [0], replies[0])}}")
+"""
+
+
+def _build(tmp_path: Path, target: str) -> Path:
+	schema = tmp_path / "r.situ"
+	schema.write_text(SCHEMA, encoding="ascii")
+	out = tmp_path / target
+	done = subprocess.run([*SITUC, "build", "--target", target, "--layer",
+	                       "relate", str(schema), "--out", str(out)],
+	                      capture_output=True, text=True, timeout=300)
+	assert done.returncode == 0, done.stderr
+	assert "no predicate" not in done.stderr, done.stderr
+	return out
+
+
+def _run(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> str:
+	ran = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
+	                     timeout=300, env=env)
+	assert ran.returncode == 0, ran.stderr[-3000:]
+	return ran.stdout.strip()
+
+
+@pytest.mark.skipif(CC is None, reason="needs cc")
+def test_c(tmp_path: Path) -> None:
+	out = _build(tmp_path, "c")
+	(out / "probe.c").write_text(C_PROBE, encoding="ascii")
+	runtime = ROOT / "runtime" / "c"
+	_run([CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
+	      "-Wsign-conversion", f"-I{runtime}", "-I.", "probe.c", "r.c",
+	      "r_relate.c", str(runtime / "situ.c"), "-o", "probe"], out)
+	assert _run([str(out / "probe")], out) == WANT
+
+
+@pytest.mark.skipif(CXX is None, reason="needs c++")
+def test_cpp(tmp_path: Path) -> None:
+	out = _build(tmp_path, "cpp")
+	(out / "probe.cpp").write_text(CPP_PROBE, encoding="ascii")
+	_run([CXX or "c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+	      "-Wconversion", "-Wsign-conversion", "-I.",
+	      f"-I{ROOT / 'runtime' / 'cpp'}", f"-I{ROOT / 'runtime' / 'c'}",
+	      "probe.cpp", str(ROOT / "runtime" / "c" / "situ.c"), "-o", "probe"],
+	     out)
+	assert _run([str(out / "probe")], out) == WANT
+
+
+@pytest.mark.skipif(RUSTC is None, reason="needs rustc")
+def test_rust(tmp_path: Path) -> None:
+	out = _build(tmp_path, "rust")
+	(out / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(out / "main.rs").write_text(RUST_PROBE, encoding="ascii")
+	_run([RUSTC or "rustc", "--edition", "2021", "-D", "warnings", "main.rs",
+	      "-o", "probe"], out)
+	assert _run([str(out / "probe")], out) == WANT
+
+
+def test_python(tmp_path: Path) -> None:
+	out = _build(tmp_path, "python")
+	(out / "probe.py").write_text(PYTHON_PROBE, encoding="ascii")
+	env = {**os.environ, "PYTHONPATH": f"{ROOT / 'runtime' / 'python'}"}
+	assert _run([sys.executable, "probe.py"], out, env) == WANT
+
+
+def _said(tmp_path: Path, schema: str, *argv: str) -> str:
+	path = tmp_path / "s.situ"
+	path.write_text(schema, encoding="ascii")
+	done = subprocess.run([*SITUC, *argv, str(path), "--out",
+	                       str(tmp_path / "out")],
+	                      capture_output=True, text=True, timeout=300)
+	return done.stderr
+
+
+def test_a_count_is_refused_by_name(tmp_path: Path) -> None:
+	"""`count` is a number inside an expression, not the whole `must`: the
+	planner takes a rule only as the whole constraint, and says so."""
+	said = _said(tmp_path, SCHEMA.replace(
+		"all(g in h.groups: g.weight <= r.weight)",
+		"count(g in h.groups: g.group == r.group) == 1"),
+		"build", "--target", "c", "--layer", "relate")
+	assert "no predicate for relation `bounded`" in said, said
+
+
+@pytest.mark.parametrize("target", ["c", "cpp", "rust", "python"])
+def test_the_conversation_table_refuses_it_in_words(tmp_path: Path,
+		target: str) -> None:
+	"""The table plans a keyed relation's constraints to match a reply;
+	until it walks a run it declines this one by name rather than
+	misreading it."""
+	schema = (SCHEMA
+	          .replace("struct hello { u8 n;", "struct hello { u8 id; u8 n;")
+	          .replace("struct reply { u16 group;",
+	                   "struct reply { u8 id; u16 group;")
+	          .replace("\tmust any(", "\tmust r.id == h.id;\n\tmust any("))
+	said = _said(tmp_path, schema, "build", "--target", target, "--layer",
+	             "converse")
+	assert ("no conversation table for `agreed`: constraint 2 of `agreed` is"
+	        " a rule over `h.groups`'s elements") in said, said
+
+
+def test_elements_of_more_than_one_size_are_refused(tmp_path: Path) -> None:
+	schema = SCHEMA.replace("struct offer { u16 group; u8 weight; }",
+	                        "struct offer { u16 group; u8 weight; "
+	                        "u8 data[weight]; }")
+	said = _said(tmp_path, schema, "build", "--target", "python", "--layer",
+	             "relate")
+	assert "`offer` is not one size" in said, said
+
+
+def test_a_rule_reading_one_message_is_refused(tmp_path: Path) -> None:
+	said = _said(tmp_path, SCHEMA.replace(
+		"all(g in h.groups: g.weight <= r.weight)",
+		"all(g in h.groups: g.weight <= h.n)"),
+		"build", "--target", "c", "--layer", "relate")
+	assert "reads one message" in said, said

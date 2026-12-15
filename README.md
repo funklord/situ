@@ -503,6 +503,19 @@ against a little-endian `u32` without the author thinking about it:
 situ_err_t situ_rel_response_to(situ_view_t request, situ_view_t response);
 ```
 
+A `must` may also ask one message's run against the other's fields -- the
+server's choice must be one the client offered:
+
+```
+relation agreed(h: hello, r: reply) {
+	must any(g in h.groups: g.group == r.group);
+}
+```
+
+`any` and `all` over a run of one-size structs, in the four relate predicates
+(26.1511); the conversation table and the packed image decline such a
+relation by name until they walk one too.
+
 **What a relation may say is decided once, not four times.** Python's integers
 are arbitrary precision and would compare a `u64` against an `i8` happily; C,
 C++ and Rust cannot. It is refused in all four, because a schema one backend

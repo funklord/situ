@@ -1297,8 +1297,10 @@ def _relation_harnesses(schema: ast.Schema, resolved: ResolvedSchema,
 	names: list[str] = []
 
 	for decl in schema.relations():
+		# `runs`: the predicate this calls is rung 3's, which walks a rule
+		# over a run's elements (26.1511), so the harness asks it too.
 		try:
-			relation.plan(decl, resolved)
+			relation.plan(decl, resolved, runs=True)
 		except relation.Refused:
 			continue
 

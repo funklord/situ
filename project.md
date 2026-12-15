@@ -10313,6 +10313,38 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1511 A relation asks one message's run against the other's fields
+
+Plan F of 26.1464, its first slice. About ten of Mbed TLS's caller CVEs
+are a conversation broken rather than a message: a server selecting a
+group the client never offered (CVE-2026-25832), a downgrade. Each reply is
+well formed alone and wrong only against the hello. `must any(g in
+h.groups: g.group == r.group && g.weight >= r.weight)` says so: the
+quantifier of 26.1170, whose body may now read the other message's fields
+beside the element's. `any` holds where one element does and `all` where
+every one does, so an empty run fails `any` and passes `all`.
+
+What it takes: the whole `must` one `any` or `all`; the run a member of
+one of the two messages; its elements structs of one size, whose number
+members the body reads. Each other shape is refused in words -- `count`
+inside a comparison, an element that measures itself (indexing one walks
+from the start each time; the cursor is the next step), a member that is
+not a number. `situc.relation.plan(runs=True)` hands the walk back as
+`Constraint.over`; only the four relate emitters and the C fuzz harness,
+which calls the C predicate, ask for it, so the conversation table, the
+packed image and anything else that plans a relation refuse such a one by
+name instead of misreading it. wellformed's walk of a relation's paths
+reads `groups[]` as the run's element.
+
+Held by `test_a_relation_asks_a_runs_elements.py`: verdicts worked by hand
+for `any` and `all` over five replies and an empty run, the same in C, C++,
+Rust and Python; the refusals; the conversation table's refusal in all
+four. C's `any` emitted as `all` fails it. A libFuzzer harness from
+`gen-fuzz` ran 3.1 million pairs through the C walk under ASan and UBSan
+clean. Next: tls.situ's ServerHello against the ClientHello's suites (a
+byte run there, so a run of u16 first), elements that measure themselves,
+and the conversation table.
+
 ### 26.1510 An arena: what is copied out of a message, owned and freed whole
 
 Plan H of 26.1464, settled by the holder (2026-12-14): an allocator where
@@ -10330,9 +10362,14 @@ companion spelling meets a member's (ZIP's `name_len` beside `name`) -- and
 `<s>_decode_arena(buf, len, arena, out)`, which validates through the view
 and then copies. SITU_ERR_BOUNDS where the arena is full. Anything else is
 refused by name, as the owned form refuses. It is built from the view
-header's own text, so it calls only what the view emitted. Not an `--layer`
-rung: the ladder is about what the output holds to, and this is a shape,
-beside `--owned`.
+header's own text, so it calls only what the view emitted.
+
+**Open, the holder's: a flag or a rung?** The holder's word (2026-12-14)
+was "a layer asked for by name, like `--layer edit`". This reads it as
+opt-in by name and makes it `--arena`, a shape beside `--owned`, because
+the ladder says what the output holds to and an arena is a home for
+copies, not a rung above `edit`. If a rung was meant, it is a rename of
+the flag and of `<name>_arena.h`, nothing more.
 
 170 structs over the corpus and test/schema get an arena form, and every
 header compiles under the strict flags. Held by

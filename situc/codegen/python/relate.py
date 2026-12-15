@@ -20,12 +20,19 @@ from __future__ import annotations
 from situc import ast
 from situc.codegen.python.emit import py_name
 from situc.relation import (PYTHON, Constraint, Read, ReadBytes, SubView,
-                            plans, refusals,
-                            render)
+                            plans, render)
+from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
 from situc import __version__
 
 __all__ = ["generate", "refusals", "signature"]
+
+
+def refusals(schema: ast.Schema,
+		resolved: ResolvedSchema) -> list[tuple[str, str]]:
+	"""`situc.relation`'s list, with a rule over a run's elements walked
+	(26.1511)."""
+	return planned_refusals(schema, resolved, runs=True)
 
 
 def _local(name: str) -> str:
@@ -73,8 +80,26 @@ def _body(constraints: list[Constraint]) -> list[str]:
 		assert constraint.expr is not None
 		locals_for = {path: _local(name)
 		              for path, name in constraint.locals_for.items()}
+		test = render(constraint.expr, locals_for, PYTHON)
+		over = constraint.over
+		if over is not None:
+			# The body asked of each element, the other message's fields
+			# read once above; `any` wants one hit, `all` every element.
+			run   = f"{_source(over.source)}.{py_name(over.member)}"
+			reads = [line for read in over.reads for line in _binding(read)]
+			lines += [
+				"\tv_hits = 0",
+				f"\tv_total = {run}_count",
+				"\tfor v_i in range(v_total):",
+				f"\t\t{_local(over.element_local)} = {run}(v_i)"
+				f"\t# {over.path}[v_i]",
+				*[f"\t{line}" for line in reads],
+				f"\t\tif {test}:",
+				"\t\t\tv_hits += 1",
+			]
+			test = "v_hits != 0" if over.kind == "any" else "v_hits == v_total"
 		lines += [
-			f"\tif not {render(constraint.expr, locals_for, PYTHON)}:",
+			f"\tif not {test}:",
 			"\t\traise ConstraintError(",
 			f"\t\t\t{_reason(constraint)!r})",
 			"",
@@ -88,14 +113,16 @@ def _reason(constraint: Constraint) -> str:
 	words rather than the generated locals nobody wrote."""
 	back = {name: path for path, name in constraint.locals_for.items()}
 	assert constraint.expr is not None
-	return render(constraint.expr, {path: path for path in back.values()},
+	said = render(constraint.expr, {path: path for path in back.values()},
 	              PYTHON)
+	over = constraint.over
+	return said if over is None else f"{over.kind} over {over.path}: {said}"
 
 
 def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		basename: str) -> dict[str, str]:
 	"""The relation module, or nothing if no relation is expressible."""
-	ready = plans(schema, resolved)
+	ready = plans(schema, resolved, runs=True)
 	if not ready:
 		return {}
 

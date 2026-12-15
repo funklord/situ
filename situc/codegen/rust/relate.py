@@ -15,11 +15,31 @@ from __future__ import annotations
 from situc import ast
 from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, numeric_accessor
 from situc.relation import (Constraint, Read, ReadBytes, SubView, plans,
-                            refusals, render)
+                            render)
+from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
 from situc import __version__
 
 __all__ = ["generate", "refusals", "signature"]
+
+
+def _bare(test: str) -> str:
+	"""`test` without the parentheses `render` puts round the whole of it,
+	which rustc warns of as an `if`'s condition (`unused_parens`)."""
+	depth = 0
+	for at, char in enumerate(test):
+		depth += {"(": 1, ")": -1}.get(char, 0)
+		if depth == 0:
+			return test[1:-1] if at == len(test) - 1 and test[0] == "(" \
+				else test
+	return test
+
+
+def refusals(schema: ast.Schema,
+		resolved: ResolvedSchema) -> list[tuple[str, str]]:
+	"""`situc.relation`'s list, with a rule over a run's elements walked
+	(26.1511)."""
+	return planned_refusals(schema, resolved, runs=True)
 
 
 def _local(name: str) -> str:
@@ -90,8 +110,30 @@ def _body(constraints: list[Constraint],
 		assert constraint.expr is not None
 		locals_for = {path: _local(name)
 		              for path, name in constraint.locals_for.items()}
+		test = render(constraint.expr, locals_for)
+		over = constraint.over
+		if over is not None:
+			# The body asked of each element, the other message's fields
+			# read once above; `any` wants one hit, `all` every element.
+			run    = f"{_source(over.source)}.{_member(over.member)}"
+			reads  = [f"\t{line}" for read in over.reads
+			          for line in _binding(read, cast, resolved)]
+			block += [
+				"\t\tlet mut situ_hits: usize = 0;",
+				f"\t\tlet situ_total = {run}_count();",
+				"\t\tfor situ_i in 0..situ_total {",
+				f"\t\t\tlet {_local(over.element_local)} = {run}(situ_i)?;"
+				f"\t// {over.path}[situ_i]",
+				*reads,
+				f"\t\t\tif {_bare(test)} {{",
+				"\t\t\t\tsitu_hits += 1;",
+				"\t\t\t}",
+				"\t\t}",
+			]
+			test = ("(situ_hits != 0)" if over.kind == "any"
+			        else "(situ_hits == situ_total)")
 		block += [
-			f"\t\tif !{render(constraint.expr, locals_for)} {{",
+			f"\t\tif !{test} {{",
 			"\t\t\treturn Err(Error::Constraint);",
 			"\t\t}",
 		]
@@ -104,7 +146,7 @@ def _body(constraints: list[Constraint],
 def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		basename: str) -> dict[str, str]:
 	"""The relation module, or nothing if no relation is expressible."""
-	ready = plans(schema, resolved)
+	ready = plans(schema, resolved, runs=True)
 	if not ready:
 		return {}
 

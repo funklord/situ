@@ -14,11 +14,19 @@ from situc import ast
 from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.names import class_name
 from situc.relation import (Constraint, Read, ReadBytes, SubView, plans,
-                            refusals, render)
+                            render)
+from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
 from situc import __version__
 
 __all__ = ["generate", "refusals", "signature"]
+
+
+def refusals(schema: ast.Schema,
+		resolved: ResolvedSchema) -> list[tuple[str, str]]:
+	"""`situc.relation`'s list, with a rule over a run's elements walked
+	(26.1511)."""
+	return planned_refusals(schema, resolved, runs=True)
 
 
 def _local(name: str) -> str:
@@ -92,8 +100,37 @@ def _body(constraints: list[Constraint],
 		assert constraint.expr is not None
 		locals_for = {path: _local(name)
 		              for path, name in constraint.locals_for.items()}
+		test = render(constraint.expr, locals_for)
+		over = constraint.over
+		if over is not None:
+			# The body asked of each element, the other message's fields
+			# read once above; `any` wants one hit, `all` every element.
+			run     = _source(over.source)
+			element = _local(over.element_local)
+			member  = bare_name(over.member)
+			reads   = [line for read in over.reads
+			           for line in _binding(read, cast, resolved)]
+			block += [
+				"\tstd::uint32_t situ_hits = 0u;",
+				f"\tconst std::uint32_t situ_total = {run}.{member}_count();",
+				"\tfor (std::uint32_t situ_i = 0u; situ_i < situ_total; "
+				"situ_i++) {",
+				f"\t\t::situ::{class_name(resolved.structs[over.element])} "
+				f"{element};\t/* {over.path}[situ_i] */",
+				f"\t\tif (const ::situ::rt::err e = {run}.{member}_at(situ_i, "
+				f"{element}); e != ::situ::rt::err::ok) {{",
+				"\t\t\treturn e;",
+				"\t\t}",
+				*[f"\t{line}" for line in reads],
+				f"\t\tif ({test}) {{",
+				"\t\t\tsitu_hits++;",
+				"\t\t}",
+				"\t}",
+			]
+			test = ("(situ_hits != 0u)" if over.kind == "any"
+			        else "(situ_hits == situ_total)")
 		block += [
-			f"\tif (!{render(constraint.expr, locals_for)}) {{",
+			f"\tif (!{test}) {{",
 			"\t\treturn ::situ::rt::err::constraint;",
 			"\t}",
 		]
@@ -106,7 +143,7 @@ def _body(constraints: list[Constraint],
 def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		basename: str) -> dict[str, str]:
 	"""The relation header, or nothing if no relation is expressible."""
-	ready = plans(schema, resolved)
+	ready = plans(schema, resolved, runs=True)
 	if not ready:
 		return {}
 

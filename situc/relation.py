@@ -112,6 +112,28 @@ Binding = SubView | Read | ReadBytes
 
 
 @dataclass(frozen=True)
+class RunOver:
+	"""`must any(g in hello.groups: g.group == reply.group)` (26.1511).
+
+	The constraint's expression is the body, asked of each element of
+	`source.member` in turn: `reads` bind the element's members, through
+	`element_local`, before each asking, and the constraint's other
+	bindings -- the other message's fields -- are read once before the
+	walk. `any` holds where one element does, `all` where every one does,
+	so an empty run makes `any` false and `all` true.
+	"""
+
+	kind: str
+	struct: str
+	member: str
+	element: str
+	source: str
+	path: str
+	element_local: str
+	reads: tuple[Read, ...]
+
+
+@dataclass(frozen=True)
 class BytesEqual:
 	"""`==` or `!=` between two equal-length fixed-size arrays.
 
@@ -140,6 +162,10 @@ class Constraint:
 	#: Whether every operand must be widened as signed. Meaningless where a
 	#: language has no fixed-width integers, and harmless to ignore there.
 	signed: bool = False
+	#: Set where the constraint is a rule over a run's elements: `expr` is
+	#: then the body, asked of each (26.1511). Only a caller that asked for
+	#: it -- `plan(runs=True)` -- is handed one.
+	over: RunOver | None = None
 	#: Set instead of `expr` where the constraint compares two arrays. A
 	#: backend that finds this emits its own byte comparison and ignores the
 	#: expression, which is still carried for the comment at the call site.
@@ -382,8 +408,61 @@ def _widen(operands: list[tuple[bool, int]], where: str) -> bool:
 	return True
 
 
+def _run_over(expr: ast.Quantified, params: dict[str, ast.RelationParam],
+		resolved: ResolvedSchema, where: str, index: int
+		) -> tuple[RunOver, list[tuple[bool, int]],
+		           dict[str, tuple[int, int | None]]]:
+	"""The walk a rule over one message's run makes, or a refusal saying
+	which part of it this cannot walk yet."""
+	from situc.traverse import rule_run_fault
+
+	if expr.kind not in ("any", "all"):
+		raise Refused(f"{where}: `{expr.kind}` over a run is a `when`'s; "
+		              f"a relation asks `any` or `all` (26.1511)")
+	run = paths_in(expr.run)
+	if len(run) != 1 or run[0].count(".") != 1:
+		raise Refused(f"{where}: the run must be a member of one of the two "
+		              f"messages, `message.run` (26.1511)")
+	root, member = run[0].split(".")
+	param = params[root]
+	struct = resolved.structs.get(param.type_name)
+	if struct is None:
+		raise Refused(f"`{param.type_name}` has no resolved layout")
+	placement = _member(struct, member)
+	fault = rule_run_fault(resolved.structs, placement)
+	if fault is not None:
+		raise Refused(f"{where}: `{run[0]}` cannot be walked: {fault}")
+	assert placement is not None
+	element = resolved.structs[placement.type_name or ""]
+	if not element.layout.is_fixed_size:
+		raise Refused(f"{where}: `{element.name}` is not one size, and a "
+		              f"relation indexes `{run[0]}`'s elements -- walking "
+		              f"ones that measure themselves is the next step "
+		              f"(26.1511)")
+
+	reads: list[Read] = []
+	operands: list[tuple[bool, int]] = []
+	ranges: dict[str, tuple[int, int | None]] = {}
+	for path in dict.fromkeys(paths_in(expr.body)):
+		head, _, rest = path.partition(".")
+		if head != expr.var:
+			continue
+		found = _member(element, rest) if "." not in rest else None
+		if found is None or found.scalar is None \
+				or found.array_count is not None:
+			raise Refused(f"{where}: `{path}` is not a number of "
+			              f"`{element.name}` (26.1511)")
+		reads.append(Read(element.name, local_name(element, found), "_e",
+		                  f"_{index + len(reads)}", path))
+		operands.append(_leaf(path, found))
+		ranges[path] = _amount_range(found)
+	over = RunOver(expr.kind, struct.name, local_name(struct, placement),
+	               element.name, root, run[0], "_e", tuple(reads))
+	return over, operands, ranges
+
+
 def plan(relation: ast.Relation, resolved: ResolvedSchema,
-		gated: bool = False) -> list[Constraint]:
+		gated: bool = False, runs: bool = False) -> list[Constraint]:
 	"""Every constraint resolved to bindings, or a refusal naming the reason.
 
 	The local names are `_0`, `_1` and so on with the path in a comment at the
@@ -394,6 +473,11 @@ def plan(relation: ast.Relation, resolved: ResolvedSchema,
 	region's gate (26.1122) -- which only the conversation table, handed the
 	gate, can do. The predicate is handed two views, and a path behind the
 	gate stays refused there.
+
+	`runs` hands back a rule over a run's elements as a constraint with
+	`over` set (26.1511); only the relate predicates walk one, so every
+	other caller is refused it in words rather than handed a shape it
+	would misread.
 	"""
 	params = {param.name: param for param in relation.params}
 	region = after_region(relation)
@@ -409,9 +493,28 @@ def plan(relation: ast.Relation, resolved: ResolvedSchema,
 		operands: list[tuple[bool, int]] = []
 		#: Path to what its value can be, for the shift rule in `_check`.
 		ranges: dict[str, tuple[int, int | None]] = {}
-		arrays     = _array_equality(must.expr, params, resolved, where, gates)
+		body  = must.expr
+		inner = ""
+		if isinstance(must.expr, ast.Quantified):
+			if not runs:
+				raise Refused(
+					f"{where} is a rule over `{paths_in(must.expr.run)[0]}`'s "
+					f"elements, which only a relate predicate walks yet "
+					f"(26.1511)")
+			over, operands, ranges = _run_over(must.expr, params, resolved,
+			                                   where, index)
+			index += len(over.reads)
+			constraint.over = over
+			constraint.expr = body = must.expr.body
+			constraint.locals_for.update(
+				{read.path: read.target for read in over.reads})
+			inner = must.expr.var
+		arrays = (None if inner else
+		          _array_equality(must.expr, params, resolved, where, gates))
 
-		for path in dict.fromkeys(paths_in(must.expr)):
+		for path in dict.fromkeys(paths_in(body)):
+			if inner and path.partition(".")[0] == inner:
+				continue
 			components = path.split(".")
 			param      = params[components[0]]
 			struct     = resolved.structs.get(param.type_name)
@@ -485,7 +588,7 @@ def plan(relation: ast.Relation, resolved: ResolvedSchema,
 				length, negated)
 		else:
 			constraint.signed = _widen(operands, where)
-			_check(must.expr, constraint.locals_for, where, constraint.signed,
+			_check(body, constraint.locals_for, where, constraint.signed,
 			       ranges)
 
 		plans.append(constraint)
@@ -668,7 +771,8 @@ def render(expr: ast.Expr, locals_for: dict[str, str],
 	                     f"should have refused it")
 
 
-def refusals(schema: ast.Schema, resolved: ResolvedSchema) -> list[tuple[str, str]]:
+def refusals(schema: ast.Schema, resolved: ResolvedSchema,
+		runs: bool = False) -> list[tuple[str, str]]:
 	"""Every relation that gets no predicate, and why.
 
 	The same list in every backend, which is the point: reported rather than
@@ -678,19 +782,19 @@ def refusals(schema: ast.Schema, resolved: ResolvedSchema) -> list[tuple[str, st
 	found = []
 	for relation in schema.relations():
 		try:
-			plan(relation, resolved)
+			plan(relation, resolved, runs=runs)
 		except Refused as why:
 			found.append((relation.name, str(why)))
 	return found
 
 
-def plans(schema: ast.Schema,
-		resolved: ResolvedSchema) -> list[tuple[ast.Relation, list[Constraint]]]:
+def plans(schema: ast.Schema, resolved: ResolvedSchema,
+		runs: bool = False) -> list[tuple[ast.Relation, list[Constraint]]]:
 	"""Every relation that can be emitted, planned. Refusals are dropped."""
 	ready = []
 	for relation in schema.relations():
 		try:
-			ready.append((relation, plan(relation, resolved)))
+			ready.append((relation, plan(relation, resolved, runs=runs)))
 		except Refused:
 			continue
 	return ready
