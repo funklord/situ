@@ -513,8 +513,8 @@ relation agreed(h: hello, r: reply) {
 ```
 
 `any` and `all` over a run of structs, walked once, in the four relate predicates
-(26.1511); the conversation table and the packed image decline such a
-relation by name until they walk one too.
+(26.1511); the conversation table keys on the relation's equalities as
+before, and the packed image declines such a relation by name.
 
 **What a relation may say is decided once, not four times.** Python's integers
 are arbitrary precision and would compare a `u64` against an `i8` happily; C,

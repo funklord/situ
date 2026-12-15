@@ -10369,23 +10369,28 @@ one of the two messages, of structs a rule can walk (26.1170's
 size are indexed; elements that measure themselves are taken through the
 run's cursor, `_next`, one pass -- indexing them would walk from the start
 for each, quadratic in a hostile message. Each other shape is refused in
-words -- `count` inside a comparison, a member that is not a number. `situc.relation.plan(runs=True)` hands the walk back as
-`Constraint.over`; only the four relate emitters and the C fuzz harness,
-which calls the C predicate, ask for it, so the conversation table, the
-packed image and anything else that plans a relation refuse such a one by
-name instead of misreading it. wellformed's walk of a relation's paths
+words -- `count` inside a comparison, a member that is not a number.
+
+`situc.relation.plan(runs=True)` hands the walk back as `Constraint.over`.
+The four relate emitters ask for it; so does the C fuzz harness, which
+calls the C predicate; and so does `key_layout`, which builds the
+conversation table's key from the relation's equalities alone -- a run rule
+is no equality, so it is no part of the key, as no other constraint that is
+not one is, and the caller's predicate asks it. The table, the drivers and
+the reassemblers are therefore built for such a relation as for any other.
+The packed image does not ask, and records the relation as one its VM
+cannot answer, with the reason. wellformed's walk of a relation's paths
 reads `groups[]` as the run's element.
 
 Held by `test_a_relation_asks_a_runs_elements.py`: verdicts worked by hand
 for `any` and `all` over five replies and an empty run, the same in C, C++,
 Rust and Python, over elements of one size and over elements each led by a
-length and that much padding; the refusals; the conversation table's refusal in all
-four. C's `any` emitted as `all` fails it. A libFuzzer harness from
+length and that much padding; the refusals; the conversation table built
+beside such a rule in all four, C's compiled. C's `any` emitted as `all` fails it. A libFuzzer harness from
 `gen-fuzz` ran 3.1 million pairs through the C walk under ASan and UBSan
 clean; a C cursor reset at each step fails the measured case. Next:
 tls.situ's ServerHello against the ClientHello's suites and groups (a byte
-run, and a run inside `extensions`' `[holds]`), and the conversation
-table.
+run, and a run inside `extensions`' `[holds]`), and the packed image.
 
 ### 26.1510 An arena: what is copied out of a message, owned and freed whole
 

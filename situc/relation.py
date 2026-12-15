@@ -939,7 +939,11 @@ def key_layout(relation: ast.Relation,
 	total = 0
 	any_bytes = False
 
-	for constraint, must in zip(plan(relation, resolved, gated=True),
+	# `runs`: a rule over a run's elements is no equality, so it is no
+	# part of a key, as any other constraint that is not one (26.1511);
+	# the table matches on the key and the caller's predicate asks the rest.
+	for constraint, must in zip(plan(relation, resolved, gated=True,
+	                                 runs=True),
 	                            relation.body):
 		if constraint.bytes_equal is not None:
 			if constraint.bytes_equal.negated:

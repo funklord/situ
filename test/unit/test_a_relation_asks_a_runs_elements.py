@@ -260,20 +260,28 @@ def test_a_count_is_refused_by_name(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("target", ["c", "cpp", "rust", "python"])
-def test_the_conversation_table_refuses_it_in_words(tmp_path: Path,
+def test_the_conversation_table_keys_beside_it(tmp_path: Path,
 		target: str) -> None:
-	"""The table plans a keyed relation's constraints to match a reply;
-	until it walks a run it declines this one by name rather than
-	misreading it."""
+	"""The table matches a reply on the relation's equalities alone and
+	the caller's predicate asks the rest, so a rule over a run is no part
+	of the key and costs the table nothing: it is built, keyed on `id`."""
 	schema = (SCHEMA
 	          .replace("struct hello { u8 n;", "struct hello { u8 id; u8 n;")
 	          .replace("struct reply { u16 group;",
 	                   "struct reply { u8 id; u16 group;")
 	          .replace("\tmust any(", "\tmust r.id == h.id;\n\tmust any("))
 	said = _said(tmp_path, schema, "build", "--target", target, "--layer",
-	             "converse")
-	assert ("no conversation table for `agreed`: constraint 2 of `agreed` is"
-	        " a rule over `h.groups`'s elements") in said, said
+	             "drive")
+	assert "no conversation table for `agreed`" not in said, said
+	out = tmp_path / "out"
+	converse = next(out.glob("s_converse.*"))
+	assert converse.stat().st_size > 0
+	if target == "c" and CC is not None:
+		built = subprocess.run(
+			[CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsyntax-only",
+			 f"-I{ROOT / 'runtime' / 'c'}", f"-I{out}", "-x", "c",
+			 str(converse)], capture_output=True, text=True, timeout=300)
+		assert built.returncode == 0, built.stderr[-2000:]
 
 
 def test_a_rule_reading_one_message_is_refused(tmp_path: Path) -> None:
