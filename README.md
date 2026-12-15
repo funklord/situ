@@ -512,7 +512,7 @@ relation agreed(h: hello, r: reply) {
 }
 ```
 
-`any` and `all` over a run of one-size structs, in the four relate predicates
+`any` and `all` over a run of structs, walked once, in the four relate predicates
 (26.1511); the conversation table and the packed image decline such a
 relation by name until they walk one too.
 

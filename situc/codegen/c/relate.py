@@ -147,11 +147,15 @@ def _body(constraints: list[Constraint], prefix: str) -> list[str]:
 				"\tuint32_t situ_hits = 0u;",
 				f"\tconst uint32_t situ_total = "
 				f"{ident(prefix, over.struct, over.member, 'count')}({run});",
+				*(["\tsitu_cursor_t situ_cursor = {0u, 0u, 0u};"]
+				  if over.cursor else []),
 				"\tfor (uint32_t situ_i = 0u; situ_i < situ_total; "
 				"situ_i++) {",
 				f"\t\tsitu_view_t {element};\t/* {over.path}[situ_i] */",
-				f"\t\terr = {ident(prefix, over.struct, over.member, 'at')}"
-				f"({run}, situ_i, &{element});",
+				(f"\t\terr = {ident(prefix, over.struct, over.member, 'next')}"
+				 f"({run}, &situ_cursor, &{element});" if over.cursor else
+				 f"\t\terr = {ident(prefix, over.struct, over.member, 'at')}"
+				 f"({run}, situ_i, &{element});"),
 				"\t\tif (err != SITU_OK) {",
 				"\t\t\treturn err;",
 				"\t\t}",

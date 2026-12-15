@@ -131,6 +131,10 @@ class RunOver:
 	path: str
 	element_local: str
 	reads: tuple[Read, ...]
+	#: Whether the elements measure themselves: then the walk takes them
+	#: through the run's cursor, one pass, rather than by index, which
+	#: would walk from the start for each (26.1511).
+	cursor: bool = False
 
 
 @dataclass(frozen=True)
@@ -434,11 +438,6 @@ def _run_over(expr: ast.Quantified, params: dict[str, ast.RelationParam],
 		raise Refused(f"{where}: `{run[0]}` cannot be walked: {fault}")
 	assert placement is not None
 	element = resolved.structs[placement.type_name or ""]
-	if not element.layout.is_fixed_size:
-		raise Refused(f"{where}: `{element.name}` is not one size, and a "
-		              f"relation indexes `{run[0]}`'s elements -- walking "
-		              f"ones that measure themselves is the next step "
-		              f"(26.1511)")
 
 	reads: list[Read] = []
 	operands: list[tuple[bool, int]] = []
@@ -457,7 +456,8 @@ def _run_over(expr: ast.Quantified, params: dict[str, ast.RelationParam],
 		operands.append(_leaf(path, found))
 		ranges[path] = _amount_range(found)
 	over = RunOver(expr.kind, struct.name, local_name(struct, placement),
-	               element.name, root, run[0], "_e", tuple(reads))
+	               element.name, root, run[0], "_e", tuple(reads),
+	               not element.layout.is_fixed_size)
 	return over, operands, ranges
 
 

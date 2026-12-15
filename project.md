@@ -10364,11 +10364,12 @@ beside the element's. `any` holds where one element does and `all` where
 every one does, so an empty run fails `any` and passes `all`.
 
 What it takes: the whole `must` one `any` or `all`; the run a member of
-one of the two messages; its elements structs of one size, whose number
-members the body reads. Each other shape is refused in words -- `count`
-inside a comparison, an element that measures itself (indexing one walks
-from the start each time; the cursor is the next step), a member that is
-not a number. `situc.relation.plan(runs=True)` hands the walk back as
+one of the two messages, of structs a rule can walk (26.1170's
+`rule_run_fault`), whose number members the body reads. Elements of one
+size are indexed; elements that measure themselves are taken through the
+run's cursor, `_next`, one pass -- indexing them would walk from the start
+for each, quadratic in a hostile message. Each other shape is refused in
+words -- `count` inside a comparison, a member that is not a number. `situc.relation.plan(runs=True)` hands the walk back as
 `Constraint.over`; only the four relate emitters and the C fuzz harness,
 which calls the C predicate, ask for it, so the conversation table, the
 packed image and anything else that plans a relation refuse such a one by
@@ -10377,12 +10378,14 @@ reads `groups[]` as the run's element.
 
 Held by `test_a_relation_asks_a_runs_elements.py`: verdicts worked by hand
 for `any` and `all` over five replies and an empty run, the same in C, C++,
-Rust and Python; the refusals; the conversation table's refusal in all
+Rust and Python, over elements of one size and over elements each led by a
+length and that much padding; the refusals; the conversation table's refusal in all
 four. C's `any` emitted as `all` fails it. A libFuzzer harness from
 `gen-fuzz` ran 3.1 million pairs through the C walk under ASan and UBSan
-clean. Next: tls.situ's ServerHello against the ClientHello's suites (a
-byte run there, so a run of u16 first), elements that measure themselves,
-and the conversation table.
+clean; a C cursor reset at each step fails the measured case. Next:
+tls.situ's ServerHello against the ClientHello's suites and groups (a byte
+run, and a run inside `extensions`' `[holds]`), and the conversation
+table.
 
 ### 26.1510 An arena: what is copied out of a message, owned and freed whole
 

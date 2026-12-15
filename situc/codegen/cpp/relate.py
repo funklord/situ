@@ -113,12 +113,17 @@ def _body(constraints: list[Constraint],
 			block += [
 				"\tstd::uint32_t situ_hits = 0u;",
 				f"\tconst std::uint32_t situ_total = {run}.{member}_count();",
+				*(["\t::situ::rt::cursor situ_cursor{};"]
+				  if over.cursor else []),
 				"\tfor (std::uint32_t situ_i = 0u; situ_i < situ_total; "
 				"situ_i++) {",
 				f"\t\t::situ::{class_name(resolved.structs[over.element])} "
 				f"{element};\t/* {over.path}[situ_i] */",
-				f"\t\tif (const ::situ::rt::err e = {run}.{member}_at(situ_i, "
-				f"{element}); e != ::situ::rt::err::ok) {{",
+				(f"\t\tif (const ::situ::rt::err e = {run}.{member}_next("
+				 f"situ_cursor, {element}); e != ::situ::rt::err::ok) {{"
+				 if over.cursor else
+				 f"\t\tif (const ::situ::rt::err e = {run}.{member}_at(situ_i, "
+				 f"{element}); e != ::situ::rt::err::ok) {{"),
 				"\t\t\treturn e;",
 				"\t\t}",
 				*[f"\t{line}" for line in reads],

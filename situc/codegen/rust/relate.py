@@ -121,9 +121,14 @@ def _body(constraints: list[Constraint],
 			block += [
 				"\t\tlet mut situ_hits: usize = 0;",
 				f"\t\tlet situ_total = {run}_count();",
-				"\t\tfor situ_i in 0..situ_total {",
-				f"\t\t\tlet {_local(over.element_local)} = {run}(situ_i)?;"
-				f"\t// {over.path}[situ_i]",
+				*(["\t\tlet mut situ_cursor = crate::situ_rt::Cursor::default();",
+				   "\t\tfor _ in 0..situ_total {",
+				   f"\t\t\tlet {_local(over.element_local)} = "
+				   f"{run}_next(&mut situ_cursor)?;\t// {over.path}[]"]
+				  if over.cursor else
+				  ["\t\tfor situ_i in 0..situ_total {",
+				   f"\t\t\tlet {_local(over.element_local)} = {run}(situ_i)?;"
+				   f"\t// {over.path}[situ_i]"]),
 				*reads,
 				f"\t\t\tif {_bare(test)} {{",
 				"\t\t\t\tsitu_hits += 1;",

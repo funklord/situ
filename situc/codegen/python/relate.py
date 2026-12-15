@@ -90,9 +90,14 @@ def _body(constraints: list[Constraint]) -> list[str]:
 			lines += [
 				"\tv_hits = 0",
 				f"\tv_total = {run}_count",
-				"\tfor v_i in range(v_total):",
-				f"\t\t{_local(over.element_local)} = {run}(v_i)"
-				f"\t# {over.path}[v_i]",
+				*(["\tv_cursor = Cursor()",
+				   "\tfor _ in range(v_total):",
+				   f"\t\t{_local(over.element_local)} = {run}_next(v_cursor)"
+				   f"\t# {over.path}[]"]
+				  if over.cursor else
+				  ["\tfor v_i in range(v_total):",
+				   f"\t\t{_local(over.element_local)} = {run}(v_i)"
+				   f"\t# {over.path}[v_i]"]),
 				*[f"\t{line}" for line in reads],
 				f"\t\tif {test}:",
 				"\t\t\tv_hits += 1",
@@ -136,7 +141,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"",
 		"from __future__ import annotations",
 		"",
-		"from situ_runtime import ConstraintError",
+		"from situ_runtime import ConstraintError"
+		+ (", Cursor" if any(one.over is not None and one.over.cursor
+		                     for _, constraints in ready
+		                     for one in constraints) else ""),
 		"",
 		f"from {basename} import *  # noqa: F403",
 		"",

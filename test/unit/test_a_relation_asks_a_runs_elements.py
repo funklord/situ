@@ -154,9 +154,30 @@ print(f"{{said}} e{{ask(0, [0], replies[0])}}{{ask(1, [0], replies[0])}}")
 """
 
 
-def _build(tmp_path: Path, target: str) -> Path:
+#: The same offers, each led by a length and that many bytes of padding: so
+#: the elements measure themselves, and the relation walks them with the
+#: run's cursor rather than by index.
+MEASURED = SCHEMA.replace("struct offer { u16 group; u8 weight; }",
+                          "struct offer { u8 len; u8 pad[len]; u16 group; "
+                          "u8 weight; }")
+HELLO_MEASURED = [2, 1, 0xAA, 0, 23, 5, 0, 0, 29, 1]
+SHAPES = ["one-size", "measured"]
+
+
+def _shaped(text: str, shape: str) -> str:
+	"""A probe asking the measured shape: the hello's bytes swapped."""
+	if shape == "one-size":
+		return text
+	said = ", ".join(str(one) for one in HELLO)
+	assert said in text
+	return (text.replace(said, ", ".join(str(one) for one in HELLO_MEASURED))
+	        .replace(f"[u8; {len(HELLO)}]", f"[u8; {len(HELLO_MEASURED)}]"))
+
+
+def _build(tmp_path: Path, target: str, shape: str = "one-size") -> Path:
 	schema = tmp_path / "r.situ"
-	schema.write_text(SCHEMA, encoding="ascii")
+	schema.write_text(SCHEMA if shape == "one-size" else MEASURED,
+	                  encoding="ascii")
 	out = tmp_path / target
 	done = subprocess.run([*SITUC, "build", "--target", target, "--layer",
 	                       "relate", str(schema), "--out", str(out)],
@@ -174,9 +195,10 @@ def _run(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> str:
 
 
 @pytest.mark.skipif(CC is None, reason="needs cc")
-def test_c(tmp_path: Path) -> None:
-	out = _build(tmp_path, "c")
-	(out / "probe.c").write_text(C_PROBE, encoding="ascii")
+@pytest.mark.parametrize("shape", SHAPES)
+def test_c(tmp_path: Path, shape: str) -> None:
+	out = _build(tmp_path, "c", shape)
+	(out / "probe.c").write_text(_shaped(C_PROBE, shape), encoding="ascii")
 	runtime = ROOT / "runtime" / "c"
 	_run([CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
 	      "-Wsign-conversion", f"-I{runtime}", "-I.", "probe.c", "r.c",
@@ -185,9 +207,10 @@ def test_c(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(CXX is None, reason="needs c++")
-def test_cpp(tmp_path: Path) -> None:
-	out = _build(tmp_path, "cpp")
-	(out / "probe.cpp").write_text(CPP_PROBE, encoding="ascii")
+@pytest.mark.parametrize("shape", SHAPES)
+def test_cpp(tmp_path: Path, shape: str) -> None:
+	out = _build(tmp_path, "cpp", shape)
+	(out / "probe.cpp").write_text(_shaped(CPP_PROBE, shape), encoding="ascii")
 	_run([CXX or "c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
 	      "-Wconversion", "-Wsign-conversion", "-I.",
 	      f"-I{ROOT / 'runtime' / 'cpp'}", f"-I{ROOT / 'runtime' / 'c'}",
@@ -197,20 +220,22 @@ def test_cpp(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(RUSTC is None, reason="needs rustc")
-def test_rust(tmp_path: Path) -> None:
-	out = _build(tmp_path, "rust")
+@pytest.mark.parametrize("shape", SHAPES)
+def test_rust(tmp_path: Path, shape: str) -> None:
+	out = _build(tmp_path, "rust", shape)
 	(out / "situ_rt.rs").write_text(
 		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
 		.replace("#![no_std]\n", ""), encoding="ascii")
-	(out / "main.rs").write_text(RUST_PROBE, encoding="ascii")
+	(out / "main.rs").write_text(_shaped(RUST_PROBE, shape), encoding="ascii")
 	_run([RUSTC or "rustc", "--edition", "2021", "-D", "warnings", "main.rs",
 	      "-o", "probe"], out)
 	assert _run([str(out / "probe")], out) == WANT
 
 
-def test_python(tmp_path: Path) -> None:
-	out = _build(tmp_path, "python")
-	(out / "probe.py").write_text(PYTHON_PROBE, encoding="ascii")
+@pytest.mark.parametrize("shape", SHAPES)
+def test_python(tmp_path: Path, shape: str) -> None:
+	out = _build(tmp_path, "python", shape)
+	(out / "probe.py").write_text(_shaped(PYTHON_PROBE, shape), encoding="ascii")
 	env = {**os.environ, "PYTHONPATH": f"{ROOT / 'runtime' / 'python'}"}
 	assert _run([sys.executable, "probe.py"], out, env) == WANT
 
@@ -249,15 +274,6 @@ def test_the_conversation_table_refuses_it_in_words(tmp_path: Path,
 	             "converse")
 	assert ("no conversation table for `agreed`: constraint 2 of `agreed` is"
 	        " a rule over `h.groups`'s elements") in said, said
-
-
-def test_elements_of_more_than_one_size_are_refused(tmp_path: Path) -> None:
-	schema = SCHEMA.replace("struct offer { u16 group; u8 weight; }",
-	                        "struct offer { u16 group; u8 weight; "
-	                        "u8 data[weight]; }")
-	said = _said(tmp_path, schema, "build", "--target", "python", "--layer",
-	             "relate")
-	assert "`offer` is not one size" in said, said
 
 
 def test_a_rule_reading_one_message_is_refused(tmp_path: Path) -> None:
