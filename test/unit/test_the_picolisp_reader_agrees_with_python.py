@@ -25,7 +25,9 @@ sys.path.insert(0, str(ROOT / "test" / "unit"))
 
 from every_schema import load_schema				# noqa: E402
 from situc.codegen.picolisp import generate			# noqa: E402
+from situc.codegen.c.names import c_name				# noqa: E402
 from situc.codegen.python.emit import py_name			# noqa: E402
+from situc.traverse import local_name				# noqa: E402
 from situc.layout import solve					# noqa: E402
 from situc.resolve import resolve				# noqa: E402
 
@@ -47,7 +49,8 @@ def _python(schema: Path, out: Path) -> object:
 
 
 def _python_answers(module: object, struct: str, fields: list[str],
-		validates: bool, data: bytes) -> list[str] | None:
+		validates: bool, data: bytes,
+		arms: list[str] | None = None) -> list[str] | None:
 	cls = getattr(module, struct)
 	msg = getattr(module, "Message")(bytearray(data))
 	try:
@@ -58,6 +61,11 @@ def _python_answers(module: object, struct: str, fields: list[str],
 	except Exception:					# noqa: BLE001
 		return None			# no view: nothing for a getter to say
 	said = [f"{field} {int(getattr(view, py_name(field)))}" for field in fields]
+	for local in arms or []:
+		try:
+			said.append(f"{local} {getattr(view, py_name(local))._at}")
+		except Exception:				# noqa: BLE001
+			said.append(f"{local} -1")
 	if validates:
 		try:
 			view.validate()
@@ -78,13 +86,23 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 	asked: dict[str, list[str]] = {}
 	for shape in resolved.structs.values():
 		for placement in shape.layout.placements:
-			if f"(de situ_{shape.name}_{placement.name} (Msg)" in text \
+			if f"(de situ_{shape.name}_{placement.name} (Msg At)" in text \
 					and placement.path == f"{shape.name}.{placement.name}":
 				asked.setdefault(shape.name, []).append(placement.name)
+	# Struct arms: an offset where selected, NIL where not.
+	arms: dict[str, list[str]] = {}
+	for shape in resolved.structs.values():
+		for placement in shape.layout.placements:
+			if placement.type_name not in resolved.structs:
+				continue
+			local = c_name(local_name(shape, placement))
+			if f"(de situ_{shape.name}_{local} (Msg At)" in text:
+				arms.setdefault(shape.name, []).append(local)
+				asked.setdefault(shape.name, [])
 	if not asked:
 		pytest.skip("no member this slice reads")
 	validates = {struct for struct in asked
-	             if f"(de situ_{struct}_validate (Msg)" in text}
+	             if f"(de situ_{struct}_validate (Msg At)" in text}
 	(tmp_path / f"{schema.stem}.l").write_text(text, encoding="ascii")
 
 	rng     = random.Random(schema.stem)
@@ -103,6 +121,9 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 			lines.append(f"(setq Msg '({' '.join(str(b) for b in data)}))")
 			for field in fields:
 				lines.append(f'(prinl "{field} " (situ_{struct}_{field} Msg))')
+			for local in arms.get(struct, []):
+				lines.append(f'(prinl "{local} " (or (situ_{struct}_{local}'
+				             f' Msg) -1))')
 			if struct in validates:
 				lines.append(f'(prinl "validate " (if (situ_{struct}_validate'
 				             f' Msg) 1 0))')
@@ -117,7 +138,7 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 		blocks = ran.stdout.split("--\n")
 		for data, block in zip(buffers, blocks):
 			want = _python_answers(module, struct, fields, struct in validates,
-			                       data)
+			                       data, arms.get(struct, []))
 			if want is None:
 				continue
 			got = block.strip().split("\n")

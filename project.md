@@ -10343,10 +10343,22 @@ each against the generated Python's property and verdict over random
 buffers and a zeroed one. Reading every field big-endian fails 12
 schemas, dropping the sign 3, and a validate that always passes 6.
 
-Open, in order of what tolk needs first: enum members as constants and a
-variant over an enum with struct arms (an ID choosing its arguments);
-length-prefixed and delimited runs (the arguments' text); builders; a
-PicoLisp driver in the differential beside the four. Whose `tr()` reaches
+The second slice: every getter takes `(Msg At)`, `At` the struct's offset
+and 0 by default, so a struct is read where something else puts it; an
+integer enum's members are constants, `(situ_control_kind_publish)`; and
+a variant whose discriminant this reads gets, per arm holding one struct
+of one size at a static offset, a function answering that struct's
+offset, or NIL where the arm is not selected or the frame cannot hold it
+-- as the generated Python's arm raises. An arm whose struct has no one
+size is declined: every backend refuses one that overruns the frame, and
+this measures nothing yet. 36 arms in six schemas agree with Python on
+which is selected and where; an arm one byte off fails three schemas, and
+an inverted selection six.
+
+Open, in order of what tolk needs next: measuring a struct of no one
+size, so its arms and runs are reached; length-prefixed and delimited
+runs (the arguments' text); builders; a PicoLisp driver in the
+differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 
 ### 26.1504 PNG's iTXt, compressed when its flag says so
