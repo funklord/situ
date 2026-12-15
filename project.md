@@ -10313,6 +10313,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1514 A coded region decodes into the arena
+
+Plan H's third slice, and 0031 row E's home. A coded region's C decode
+takes a buffer the caller sizes -- for a `[max]` region at least the
+bound, 8 000 000 bytes for PNG's text, whatever the text turns out to be;
+for one with no bound, whatever the caller guessed. The arena header now
+gives each coded member of a struct with a form
+`<s>_<member>_decode_arena(view, arena, &bytes)`: the arena's free room is
+the decode's buffer, and only what it wrote is kept, so the arena grows by
+the decoded text and no more, and the arena the caller chose is the bound
+a region without one was missing. Room short of a `[max]` is the decode's
+own SITU_ERR_BOUNDS and nothing is taken. It is a separate function, not
+part of the fill, so a caller who never asks for decoded bytes links no
+codec.
+
+Ten coded members over the corpus and test/schema get one -- PNG's zTXt,
+iTXt and iCCP, ZIP's deflated body, SLIP and SMTP's stuffing, four in
+edges -- each compiling strictly. Held by
+`test_an_arena_decode_owns_its_runs.py`: zTXt's 800 bytes of text
+inflated through zlib into an 8.2 MB arena, which grows by exactly 800;
+a 4 KB arena is BOUNDS and takes nothing. An arena that never keeps what
+was decoded fails it.
+
 ### 26.1513 An arena form owns nested structs and runs of them
 
 Plan H's second slice, in C. 26.1510's form took a struct of scalars and

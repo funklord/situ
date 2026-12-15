@@ -246,6 +246,63 @@ def _fill(struct: str, members: list[Member], forms: Forms,
 	return body
 
 
+def _decoded(struct: str, forms: Forms, prefix: str) -> list[str]:
+	"""For each coded member of `struct` the view decodes, its decoded
+	bytes into the arena (26.1514): the arena's free room handed to the
+	decode as its buffer, and only what the decode wrote kept. The arena
+	is then the bound the caller chose -- 0031's row E, a region with no
+	stated bound, gets one -- and a `[max]` larger than the room left is
+	the decode's own SITU_ERR_BOUNDS, nothing taken."""
+	lines: list[str] = []
+	held = forms.resolved.structs[struct]
+	members = {c_name(local_name(held, placement))
+	           for placement in held.layout.placements
+	           if placement.path.count(".") == 1 and "[" not in placement.path}
+	for member in sorted(members):
+		decode = ident(prefix, struct, member, "decode")
+		found = re.search(
+			rf"^static inline situ_err_t {re.escape(decode)}\(situ_view_t view,"
+			r" uint8_t \*out, uint32_t cap, uint32_t \*len((?:, [^)]*)?)\)$",
+			forms.view, re.M)
+		if found is None:
+			continue
+		params = found.group(1)
+		names = "".join(f", {one.split()[-1]}" for one in params.split(", ")
+		                if one)
+		lines += [
+			f"/** `{member}` decoded into the arena: the arena's free room is",
+			" * the decode's buffer, and only what it wrote is kept. SITU_OK,",
+			" * or the decode's refusal -- BOUNDS where the room is short of",
+			" * what the region may decode to -- and then nothing is taken. */",
+			f"static inline situ_err_t {ident(prefix, struct, member, 'decode_arena')}"
+			"(situ_view_t view,",
+			f"\t\tsitu_arena_t *arena, situ_arena_bytes_t *out{params})",
+			"{",
+			"\tuint8_t   *into;",
+			"\tuint32_t   len = 0u;",
+			"\tsitu_err_t err;",
+			"",
+			"\tif (arena == NULL || arena->base == NULL || out == NULL) {",
+			"\t\treturn SITU_ERR_BOUNDS;",
+			"\t}",
+			"\tinto = arena->base + arena->used;",
+			f"\terr = {decode}(view, into, arena->cap - arena->used, &len{names});",
+			"\tif (err != SITU_OK) {",
+			"\t\treturn err;",
+			"\t}",
+			"\tif (len > arena->cap - arena->used) {",
+			"\t\treturn SITU_ERR_BOUNDS;",
+			"\t}",
+			"\tarena->used += len;",
+			"\tout->ptr = into;",
+			"\tout->len = len;",
+			"\treturn SITU_OK;",
+			"}",
+			"",
+		]
+	return lines
+
+
 def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		prefix: str = "situ") -> Emitted:
 	view  = generate_view(schema, resolved, basename, prefix).header
@@ -363,5 +420,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 			"}",
 			"",
 		]
+	for name in forms.order:
+		lines += _decoded(name, forms, prefix)
 	lines.append(f"#endif /* {guard} */")
 	return Emitted("\n".join(lines) + "\n", basename, declined)

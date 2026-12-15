@@ -68,7 +68,8 @@ int main(int argc, char **argv)
 """
 
 
-def _build(tmp_path: Path, schema: Path, probe: str) -> Path:
+def _build(tmp_path: Path, schema: Path, probe: str,
+		link: tuple[str, ...] = ()) -> Path:
 	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
 	                "--target", "c", "--arena", str(schema), "--out",
 	                str(tmp_path)], check=True, capture_output=True,
@@ -78,7 +79,7 @@ def _build(tmp_path: Path, schema: Path, probe: str) -> Path:
 	built = subprocess.run(
 		[CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
 		 "-Wsign-conversion", f"-I{runtime}", f"-I{tmp_path}", "probe.c",
-		 f"{schema.stem}.c", str(runtime / "situ.c"), "-o", "probe"],
+		 f"{schema.stem}.c", str(runtime / "situ.c"), *link, "-o", "probe"],
 		cwd=tmp_path, capture_output=True, text=True, timeout=300)
 	assert built.returncode == 0, built.stderr[-3000:]
 	return tmp_path / "probe"
@@ -326,3 +327,107 @@ def test_a_zip_directory_is_owned_in_one_call(tmp_path: Path) -> None:
 	listed = zipfile.ZipFile(archive).infolist()
 	assert said[0] == f"err 0 {len(listed)}", said
 	assert said[1:] == [f"{info.filename} {info.file_size}" for info in listed]
+
+
+#: The caller's inflate, zlib's, as `test_a_png_text_inflates_under_its_bound`
+#: binds it.
+INFLATE = r"""
+situ_err_t png_inflate_decode(const uint8_t *in, uint32_t in_len,
+		uint8_t *out, uint32_t out_cap, uint32_t *out_len)
+{
+	z_stream z;
+	uint8_t  spare;
+	int      got;
+
+	memset(&z, 0, sizeof z);
+	*out_len = 0;
+	if (inflateInit(&z) != Z_OK) {
+		return SITU_ERR_CONSTRAINT;
+	}
+	z.next_in   = (Bytef *)(uintptr_t)in;
+	z.avail_in  = in_len;
+	z.next_out  = out_cap ? out : &spare;
+	z.avail_out = out_cap;
+	got = inflate(&z, Z_FINISH);
+	*out_len = out_cap - z.avail_out;
+	inflateEnd(&z);
+	if (got == Z_STREAM_END) {
+		return SITU_OK;
+	}
+	if (got == Z_BUF_ERROR && z.avail_out == 0) {
+		return SITU_ERR_BOUNDS;
+	}
+	return SITU_ERR_CONSTRAINT;
+}
+"""
+
+ZTXT_PROBE = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <zlib.h>
+#include "png_arena.h"
+""" + INFLATE + r"""
+int main(int argc, char **argv)
+{
+	static uint8_t data[1 << 16];
+	static uint8_t room[8200000];
+	situ_arena_t arena;
+	situ_ztxt_body_arena_t body;
+	situ_arena_bytes_t text;
+	situ_msg_t msg;
+	situ_view_t view;
+	FILE *file = fopen(argv[1], "rb");
+	uint32_t have = (uint32_t)fread(data, 1, sizeof data, file);
+	uint32_t cap = (uint32_t)strtoul(argv[2], NULL, 10);
+	uint32_t before;
+	situ_err_t err;
+
+	fclose(file);
+	(void)argc;
+	situ_arena_init(&arena, room, cap);
+	situ_msg_init(&msg, data, have);
+	if (situ_ztxt_body_view(&msg, 0u, have, &view) != SITU_OK
+	    || situ_ztxt_body_validate(view) != SITU_OK
+	    || situ_ztxt_body_fill_arena(view, &arena, &body) != SITU_OK) {
+		printf("no body\n");
+		return 0;
+	}
+	before = arena.used;
+	err = situ_ztxt_body_text_decode_arena(view, &arena, &text);
+	printf("%d %u", (int)err, arena.used - before);
+	if (err == SITU_OK) {
+		memset(data, 0, sizeof data);
+		printf(" %.*s|%.*s", (int)body.keyword.len,
+		       (const char *)body.keyword.ptr, (int)text.len,
+		       (const char *)text.ptr);
+	}
+	printf("\n");
+	return 0;
+}
+"""
+
+
+@pytest.mark.skipif(CC is None, reason="needs cc")
+def test_a_coded_region_decodes_into_the_arena(tmp_path: Path) -> None:
+	"""PNG's zTXt text inflated into the arena (26.1514): the arena's free
+	room is the decode's buffer and only what it wrote is kept, so the
+	arena grows by the text and no more. A room short of the region's
+	`[max]` is the decode's own BOUNDS, and nothing is taken."""
+	import zlib
+
+	words = b"situ owns this text " * 40
+	body = b"Comment\0" + b"\0" + zlib.compress(words)
+	(tmp_path / "body.bin").write_bytes(body)
+	out = tmp_path / "c"
+	probe = _build(out, ROOT / "example" / "png" / "png.situ",
+	               ZTXT_PROBE, ("-lz",))
+	said = subprocess.run([str(probe), str(tmp_path / "body.bin"), "8200000"],
+	                      capture_output=True, text=True,
+	                      timeout=60).stdout.strip()
+	assert said == f"0 {len(words)} Comment|{words.decode()}".strip(), \
+		said[:200]
+	short = subprocess.run([str(probe), str(tmp_path / "body.bin"), "4096"],
+	                       capture_output=True, text=True,
+	                       timeout=60).stdout.strip()
+	assert short == "1 0", short
