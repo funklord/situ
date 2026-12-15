@@ -310,6 +310,27 @@ def _constraints(struct: ResolvedStruct, placement: Placement,
 	return found
 
 
+def _closed_enums(schema: ast.Schema, env: object) -> dict[str, list[int]]:
+	"""Each integer enum's member values where it is closed, an empty list
+	where `default = pass` leaves it open; absent where a value is not a
+	number, so a field of it gets no validate here."""
+	found: dict[str, list[int]] = {}
+	for decl in schema.decls:
+		if not isinstance(decl, ast.EnumDecl) or decl.width is not None:
+			continue
+		values: list[int] = []
+		for member in decl.members:
+			try:
+				value = evaluate(member.value, env)  # type: ignore[arg-type]
+			except SituError:
+				break
+			values.append(value)
+		else:
+			found[decl.name] = ([] if decl.default is ast.EnumDefault.PASS
+			                    else values)
+	return found
+
+
 def _enums(prefix: str, schema: ast.Schema, env: object) -> list[str]:
 	"""An integer enum's members as constants: what an arm's case is
 	compared with, and what a caller names a message ID by."""
@@ -504,6 +525,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		prefix: str = "situ") -> Emitted:
 	env  = resolved.layout.env
 	enums = {decl.name for decl in schema.decls if isinstance(decl, ast.EnumDecl)}
+	closed = _closed_enums(schema, env)
 	ruled = _ruled(schema, set(resolved.structs))
 	out_enums = _enums(prefix, schema, env)
 	extents: set[str] = set()
@@ -671,10 +693,20 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			read.add(placement.name)
 			out.append(_getter(prefix, struct, placement, at))
 			stated = _constraints(struct, placement, env)
-			if stated is None or placement.type_name in enums:
+			if stated is None:
 				complete = False
 				continue
 			call = f"({prefix}_{struct.name}_{placement.name} Msg At)"
+			# A closed enum is a check: one of its members, as `validate`
+			# asks; `default = pass` is none.
+			if placement.type_name in enums:
+				members = closed.get(placement.type_name or "")
+				if members is None:
+					complete = False
+					continue
+				if members:
+					checks.append(f"\t\t(member {call}"
+					              f" '({' '.join(map(str, members))}))")
 			for kind, value in stated:
 				test = {"must_eq": f"(= {call} {value})",
 				        "min": f"(>= {call} {value})",

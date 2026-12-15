@@ -10463,6 +10463,11 @@ to the frame and one the data states only to itself; and a data-counted
 run of structs taken for one arm. Each is mended or declined in words,
 and the slices agree with Python over edges and the rest of test/schema.
 
+A closed enum's field no longer keeps a struct from `validate`: one of
+its members is asked, `default = pass` asks nothing. Nine such checks,
+106 validates in all over the corpus and test/schema, agree; dropping the
+membership check fails two schemas.
+
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 
