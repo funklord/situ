@@ -856,7 +856,7 @@ variant body[length] switch (kind) {
 	case chunk_type.ihdr: ihdr_body                     ihdr;
 	case chunk_type.plte: plte_body                     plte;
 	case chunk_type.text: text_body                     text;
-	case chunk_type.ztxt: text_body                     ztxt;
+	case chunk_type.ztxt: ztxt_body                     ztxt;
 	case chunk_type.time: time_body                     time;
 	default:              u8 data[length];
 }
