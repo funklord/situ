@@ -1738,12 +1738,18 @@ class Solver:
 		              if attr.name == "max" and attr.value is not None), None)
 		if bound is not None:
 			if codec.expansion is not ast.Expansion.UNBOUNDED or sealed:
+				# The settled rule (test_wellformed's numeric bound "where
+				# there is no value"): a bound nothing enforces is refused.
+				# A compressing codec's region is the one place `[max]` is
+				# read, by the decode.
 				raise error(
-					"`[max]` on a region bounds what a compressing codec "
-					"decodes to",
+					"`[max]` means nothing here",
 					bound.span, label = "this codec's output is already bounded",
-					notes = [f"`{region.codec}` expands by "
-					         f"`{codec.expansion.value}` (26.1503)"])
+					notes = [
+						"a bound compares an ordinary field's value; on a "
+						"region it is the most a compressing codec may "
+						f"decode to, and `{region.codec}` expands by "
+						f"`{codec.expansion.value}` (26.1503)"])
 			try:
 				most = (evaluate(bound.value, self.result.env)
 				        if bound.value is not None else None)

@@ -3626,7 +3626,8 @@ def check_times(schema: ast.Schema) -> None:
 
 def _attribute_place(struct: ast.StructDecl, member: ast.Member,
 		attr: ast.Attr, structs: frozenset[str] = frozenset(),
-		tokens: frozenset[str] = frozenset()) -> str | None:
+		tokens: frozenset[str] = frozenset(),
+		compressing: frozenset[str] = frozenset()) -> str | None:
 	"""Where `attr` would have meant something, if not here.
 
 	`None` when the placement is fine or is not one this table has settled.
@@ -3961,9 +3962,11 @@ def _attribute_place(struct: ast.StructDecl, member: ast.Member,
 	if attr.name in ("min", "max", "must_eq"):
 		# `[max]` on a region a compressing codec decodes: the most bytes
 		# decoding may give, where no field states how many it must -- a
-		# PNG zTXt's text, an iCCP profile (26.1503). `layout` holds it to
-		# such a codec and to a constant.
-		if attr.name == "max" and isinstance(member, ast.Coded):
+		# PNG zTXt's text, an iCCP profile -- and the decode enforces it
+		# (26.1503). On any other region the rule below stands: a bound
+		# nothing reads. `layout` holds it to a constant.
+		if attr.name == "max" and isinstance(member, ast.Coded) \
+				and member.codec in compressing:
 			return None
 		# A `reserved` member states its content as a *policy*, and the
 		# emitters read only that: `_reserved_policy` looks for
@@ -6250,12 +6253,15 @@ def check_attribute_places(schema: ast.Schema) -> None:
 	"""An attribute has to sit where something reads it (14.5, 17.0)."""
 	structs = frozenset(held.name for held in schema.structs())
 	tokens  = frozenset(held.name for held in schema.token_sets())
+	compressing = frozenset(
+		held.name for held in schema.codecs()
+		if held.expansion is ast.Expansion.UNBOUNDED)
 
 	for struct in schema.structs():
 		for member in _walk_members(struct.members):
 			for attr in getattr(member, "attrs", ()):
 				where = _attribute_place(struct, member, attr, structs,
-				                         tokens)
+				                         tokens, compressing)
 				if where is None:
 					continue
 

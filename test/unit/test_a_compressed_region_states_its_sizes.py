@@ -347,7 +347,7 @@ def test_both_walkers_measure_the_region_by_its_stated_size(
 
 @pytest.mark.parametrize("change, said", [
 	(("expansion = unbounded;", "expansion = ratio_exact(2, 1);"),
-	 "`[max]` on a region bounds what a compressing codec decodes to"),
+	 "`[max]` means nothing here"),
 	(("max = 4]", "max = size]"),
 	 "a region's `[max]` is a constant from 1 to 2^32 - 1"),
 	(("max = 4]", "max = 0]"),

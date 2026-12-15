@@ -10383,6 +10383,11 @@ says that. `[size = remaining]` carries the word in `sized_by` as
 place the region to the frame's end. `[max]` is a constant from 1 to
 2^32 - 1 on a codec whose output nothing else bounds -- refused anywhere
 else, since a bound read from the message is the attacker's to choose.
+This keeps the rule settled 2026-10-01 on the holder's instruction, that a
+numeric bound on a member with no value is refused ("means nothing
+here"): it was published in the wire signature while nothing enforced
+it. On a compressing codec's region the decode enforces it, which
+26.1464 named; on any other region it is still refused in those words.
 Where the interior's size can be read, 26.1498's exact path stands; where
 it cannot, the decode in C, C++ and Rust refuses a caller's buffer short of
 `[max]` and hands the decoder `[max]` of room, never the caller's whole
