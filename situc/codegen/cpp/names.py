@@ -82,6 +82,9 @@ SUFFIXES = frozenset({
 	# eleven-bit token (26.373, 26.374).
 	"at", "big", "bits", "count", "covered", "covered_bits", "decode",
 	"decode_spans", "decoded_max",
+	# What decoding a region whose size the message states must give
+	# (26.1498).
+	"decoded_len",
 	"digits", "encode_spans", "eq",
 	# `extent_from` joins `span_from` and `terminated_from`: the same "measure
 	# at an offset the caller already has" shape, which is what keeps an offset
