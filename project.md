@@ -10415,8 +10415,15 @@ is cut to exactly the arm's end and one byte short -- an extent one byte
 long passed every buffer until then. Without the frame check one schema
 fails, an extent one long one, an arm one byte late six.
 
-Open, in order of what tolk needs next: building a struct with checks;
-runs of structs; a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
+The seventh slice builds a struct with checks, as Python does: the pinned
+and bounded members are arguments, and what was built is answered only
+where its `validate` passes -- for the structs this file has one for,
+fixed and with every check one it reads. 59 builders, 52 of them
+validating, agree with Python; building without the validate fails five
+schemas.
+
+Open: runs of structs; a PicoLisp driver in the differential beside the
+four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 
 ### 26.1504 PNG's iTXt, compressed when its flag says so

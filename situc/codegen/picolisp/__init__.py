@@ -344,7 +344,7 @@ def _argument(name: str) -> str:
 
 
 def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
-		enums: set[str]) -> str:
+		enums: set[str], validated: bool = False) -> str:
 	"""`<s>_build`: the arguments in schema order, the message as a list
 	of bytes -- or NIL where the Python builder raises: a value wider than
 	its field, a run longer than its length field can say. A length a run
@@ -367,9 +367,12 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 	parts: list[str] = []
 	for index, held in enumerate(direct):
 		scalar = held.scalar
-		if any(attr.name in CHECKED + ("must_be_zero", "must_be_one",
-		                               "matches", "chars", "encoding")
-		       for attr in held.attrs) or held.type_name in enums:
+		# A check this file's `validate` asks is asked of what was built,
+		# as Python validates what it wrote; any other is not built.
+		stated = {attr.name for attr in held.attrs}
+		if (stated & {"must_be_zero", "must_be_one", "matches", "chars",
+		              "encoding"}) or held.type_name in enums \
+				or (stated & set(CHECKED) and not validated):
 			return why + f"`{held.name}` states a check."
 		arg = _argument(held.name)
 		if held.sized_by is not None and held.array_count is None \
@@ -401,11 +404,16 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 		parts.append(f"({prefix}_write_{order} {arg} {width})")
 	if set(sizing) - {held.name for held in direct}:
 		return why + "a run is sized by something not its own field."
+	built = f"(append {' '.join(parts)})"
+	if validated:
+		built = (f"(let R {built}\n"
+		         f"\t\t\t(and ({prefix}_{struct.name}_validate R) R) )")
 	return (f"# {struct.name}, from its members in schema order; NIL where a"
-	        " value does not fit.\n"
+	        " value does not fit" + (" or what was built does not validate"
+	                                 if validated else "") + ".\n"
 	        f"(de {prefix}_{struct.name}_build ({' '.join(args)})\n"
 	        f"\t(and {' '.join(checks) or 'T'}\n"
-	        f"\t\t(append {' '.join(parts)}) ) )")
+	        f"\t\t{built} ) )")
 
 
 def _ruled(schema: ast.Schema, names: set[str]) -> set[str]:
@@ -547,7 +555,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			if placement.kind == "variant" \
 					and placement.path == f"{struct.name}.{placement.name}":
 				variants.append((struct, placement))
-		out.append(_builder(prefix, struct, ruled, enums))
+		out.append(_builder(prefix, struct, ruled, enums,
+		                    complete and layout.is_fixed_size))
 		if complete and layout.is_fixed_size:
 			body = "\n".join(checks) if checks else "\t\tT"
 			out.append(f"# Every constraint {struct.name} states, each a"
