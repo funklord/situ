@@ -513,7 +513,8 @@ relation agreed(h: hello, r: reply) {
 ```
 
 `any` and `all` over a run of structs, walked once, in the four relate predicates
-(26.1511); the conversation table keys on the relation's equalities as
+(26.1511) -- or over a run inside a struct a member holds, `h.suites.all`
+(26.1515); the conversation table keys on the relation's equalities as
 before, and the packed image declines such a relation by name.
 
 **What a relation may say is decided once, not four times.** Python's integers

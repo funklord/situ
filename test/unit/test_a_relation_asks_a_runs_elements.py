@@ -290,3 +290,143 @@ def test_a_rule_reading_one_message_is_refused(tmp_path: Path) -> None:
 		"all(g in h.groups: g.weight <= h.n)"),
 		"build", "--target", "c", "--layer", "relate")
 	assert "reads one message" in said, said
+
+
+HELD = """target buffer;
+endian big;
+struct suite { u16 id; }
+struct suite_list { suite all[remaining]; }
+struct hello { u16 suites_length; u8 suites[suites_length] [holds = suite_list]; }
+struct reply { u16 cipher_suite; }
+relation offered(h: hello, r: reply) {
+	must any(s in h.suites.all: s.id == r.cipher_suite);
+}
+"""
+
+#: Two suites offered, 0x1301 and 0x1302; a reply choosing each, and one
+#: choosing 0x1303, which was not offered.
+HELD_HELLO = [0, 4, 0x13, 0x01, 0x13, 0x02]
+HELD_REPLIES = [[0x13, 0x01], [0x13, 0x02], [0x13, 0x03]]
+HELD_WANT = "1 1 0"
+HELD_ROWS = ", ".join(_c_array(reply) for reply in HELD_REPLIES)
+
+
+def _held_build(tmp_path: Path, target: str) -> Path:
+	schema = tmp_path / "t.situ"
+	schema.write_text(HELD, encoding="ascii")
+	out = tmp_path / target
+	done = subprocess.run([*SITUC, "build", "--target", target, "--layer",
+	                       "relate", str(schema), "--out", str(out)],
+	                      capture_output=True, text=True, timeout=300)
+	assert done.returncode == 0, done.stderr
+	return out
+
+
+@pytest.mark.skipif(CC is None, reason="needs cc")
+def test_c_walks_a_run_inside_a_held_struct(tmp_path: Path) -> None:
+	"""`h.suites.all`: the struct `suites` holds, viewed, then its run
+	(26.1515) -- TLS's cipher suites, a byte run framing a list."""
+	out = _held_build(tmp_path, "c")
+	(out / "probe.c").write_text(f"""
+#include <stdio.h>
+#include "t_relate.h"
+int main(void)
+{{
+	static const uint8_t h[] = {_c_array(HELD_HELLO)};
+	static const uint8_t y[][2] = {{{HELD_ROWS}}};
+	situ_msg_t hm, ym;
+	situ_view_t hv, yv;
+	situ_msg_init(&hm, (uint8_t *)(uintptr_t)h, sizeof h);
+	if (situ_hello_view(&hm, 0u, sizeof h, &hv) != SITU_OK) return 1;
+	for (int i = 0; i < {len(HELD_REPLIES)}; i++) {{
+		situ_msg_init(&ym, (uint8_t *)(uintptr_t)y[i], 2u);
+		if (situ_reply_view(&ym, 0u, &yv) != SITU_OK) return 2;
+		printf("%s%d", i ? " " : "", situ_rel_offered(hv, yv) == SITU_OK);
+	}}
+	printf("\\n");
+	return 0;
+}}
+""", encoding="ascii")
+	runtime = ROOT / "runtime" / "c"
+	_run([CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+	      f"-I{runtime}", "-I.", "probe.c", "t.c", "t_relate.c",
+	      str(runtime / "situ.c"), "-o", "probe"], out)
+	assert _run([str(out / "probe")], out) == HELD_WANT
+
+
+def test_python_walks_a_run_inside_a_held_struct(tmp_path: Path) -> None:
+	out = _held_build(tmp_path, "python")
+	(out / "probe.py").write_text(f"""
+import t, t_relate
+from situ_runtime import ConstraintError
+h = t.hello.at(t.Message(bytes({HELD_HELLO})), 0, {len(HELD_HELLO)})
+said = []
+for y in {HELD_REPLIES}:
+	try:
+		t_relate.rel_offered(h, t.reply.at(t.Message(bytes(y)), 0))
+		said.append("1")
+	except ConstraintError:
+		said.append("0")
+print(" ".join(said))
+""", encoding="ascii")
+	env = {**os.environ, "PYTHONPATH": f"{ROOT / 'runtime' / 'python'}"}
+	assert _run([sys.executable, "probe.py"], out, env) == HELD_WANT
+
+
+@pytest.mark.skipif(RUSTC is None, reason="needs rustc")
+def test_rust_walks_a_run_inside_a_held_struct(tmp_path: Path) -> None:
+	out = _held_build(tmp_path, "rust")
+	(out / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(out / "main.rs").write_text(f"""pub mod situ_rt;
+pub mod t;
+pub mod t_relate;
+
+fn main() {{
+	let h: [u8; {len(HELD_HELLO)}] = {HELD_HELLO};
+	let hv = t::Hello::new(&h).expect("a hello");
+	let replies: [[u8; 2]; {len(HELD_REPLIES)}] = {HELD_REPLIES};
+	let said: Vec<String> = replies.iter().map(|y| {{
+		let yv = t::Reply::new(y).expect("a reply");
+		u8::from(t_relate::rel_offered(&hv, &yv).is_ok()).to_string()
+	}}).collect();
+	println!("{{}}", said.join(" "));
+}}
+""", encoding="ascii")
+	_run([RUSTC or "rustc", "--edition", "2021", "-D", "warnings", "main.rs",
+	      "-o", "probe"], out)
+	assert _run([str(out / "probe")], out) == HELD_WANT
+
+
+@pytest.mark.skipif(CXX is None, reason="needs c++")
+def test_cpp_walks_a_run_inside_a_held_struct(tmp_path: Path) -> None:
+	out = _held_build(tmp_path, "cpp")
+	(out / "probe.cpp").write_text(f"""
+#include <cstdint>
+#include <cstdio>
+#include "t_relate.hpp"
+int main()
+{{
+	std::uint8_t h[] = {_c_array(HELD_HELLO)};
+	std::uint8_t y[][2] = {{{HELD_ROWS}}};
+	::situ::rt::message hm(h, sizeof h);
+	::situ::hello hv;
+	if (::situ::hello::at(hm, 0, sizeof h, hv) != ::situ::rt::err::ok) return 1;
+	for (int i = 0; i < {len(HELD_REPLIES)}; i++) {{
+		::situ::rt::message ym(y[i], 2u);
+		::situ::reply yv;
+		if (::situ::reply::at(ym, 0, yv) != ::situ::rt::err::ok) return 2;
+		std::printf("%s%d", i ? " " : "",
+			::situ::rel_offered(hv, yv) == ::situ::rt::err::ok);
+	}}
+	std::printf("\\n");
+	return 0;
+}}
+""", encoding="ascii")
+	_run([CXX or "c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+	      "-Wconversion", "-Wsign-conversion", "-I.",
+	      f"-I{ROOT / 'runtime' / 'cpp'}", f"-I{ROOT / 'runtime' / 'c'}",
+	      "probe.cpp", str(ROOT / "runtime" / "c" / "situ.c"), "-o", "probe"],
+	     out)
+	assert _run([str(out / "probe")], out) == HELD_WANT

@@ -135,6 +135,11 @@ class RunOver:
 	#: through the run's cursor, one pass, rather than by index, which
 	#: would walk from the start for each (26.1511).
 	cursor: bool = False
+	#: Where the run is inside a `[holds]` member of the message, `hello.
+	#: suites.all`: that member's struct is viewed first, through
+	#: `(struct of the message, member)`, and `struct`/`member` above are
+	#: the held struct's and its run's (26.1515).
+	through: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -423,15 +428,28 @@ def _run_over(expr: ast.Quantified, params: dict[str, ast.RelationParam],
 	if expr.kind not in ("any", "all"):
 		raise Refused(f"{where}: `{expr.kind}` over a run is a `when`'s; "
 		              f"a relation asks `any` or `all` (26.1511)")
+	from situc.traverse import holds_of
+
 	run = paths_in(expr.run)
-	if len(run) != 1 or run[0].count(".") != 1:
+	if len(run) != 1 or run[0].count(".") not in (1, 2):
 		raise Refused(f"{where}: the run must be a member of one of the two "
-		              f"messages, `message.run` (26.1511)")
-	root, member = run[0].split(".")
+		              f"messages, `message.run`, or of a struct one of its "
+		              f"members holds, `message.bytes.run` (26.1511)")
+	root, *steps = run[0].split(".")
 	param = params[root]
 	struct = resolved.structs.get(param.type_name)
 	if struct is None:
 		raise Refused(f"`{param.type_name}` has no resolved layout")
+	through: tuple[str, str] | None = None
+	if len(steps) == 2:
+		bytes_ = _member(struct, steps[0])
+		held = holds_of(bytes_) if bytes_ is not None else None
+		if bytes_ is None or held is None or held not in resolved.structs:
+			raise Refused(f"{where}: `{root}.{steps[0]}` holds no struct, so "
+			              f"`{run[0]}` reaches through nothing (26.1515)")
+		through = (struct.name, local_name(struct, bytes_))
+		struct = resolved.structs[held]
+	member = steps[-1]
 	placement = _member(struct, member)
 	fault = rule_run_fault(resolved.structs, placement)
 	if fault is not None:
@@ -457,7 +475,7 @@ def _run_over(expr: ast.Quantified, params: dict[str, ast.RelationParam],
 		ranges[path] = _amount_range(found)
 	over = RunOver(expr.kind, struct.name, local_name(struct, placement),
 	               element.name, root, run[0], "_e", tuple(reads),
-	               not element.layout.is_fixed_size)
+	               not element.layout.is_fixed_size, through)
 	return over, operands, ranges
 
 

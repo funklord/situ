@@ -115,7 +115,13 @@ def _body(constraints: list[Constraint],
 		if over is not None:
 			# The body asked of each element, the other message's fields
 			# read once above; `any` wants one hit, `all` every element.
-			run    = f"{_source(over.source)}.{_member(over.member)}"
+			source = _source(over.source)
+			if over.through is not None:
+				# The struct a `[holds]` member frames, then its run.
+				block.append(f"\t\tlet situ_held = {source}."
+				             f"{_member(over.through[1])}_view()?;")
+				source = "situ_held"
+			run    = f"{source}.{_member(over.member)}"
 			reads  = [f"\t{line}" for read in over.reads
 			          for line in _binding(read, cast, resolved)]
 			block += [

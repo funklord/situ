@@ -141,9 +141,22 @@ def _body(constraints: list[Constraint], prefix: str) -> list[str]:
 			# read once above; `any` wants one hit, `all` every element.
 			run     = _source(over.source)
 			element = _local(over.element_local)
+			held: list[str] = []
+			if over.through is not None:
+				# The struct a `[holds]` member frames, then its run.
+				held = [
+					"\tsitu_view_t situ_held;",
+					f"\terr = {ident(prefix, *over.through, 'view')}"
+					f"({run}, &situ_held);",
+					"\tif (err != SITU_OK) {",
+					"\t\treturn err;",
+					"\t}",
+				]
+				run = "situ_held"
 			reads   = [line for read in over.reads
 			           for line in _binding(read, cast, prefix)]
 			block += [
+				*held,
 				"\tuint32_t situ_hits = 0u;",
 				f"\tconst uint32_t situ_total = "
 				f"{ident(prefix, over.struct, over.member, 'count')}({run});",

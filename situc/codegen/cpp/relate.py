@@ -108,6 +108,18 @@ def _body(constraints: list[Constraint],
 			run     = _source(over.source)
 			element = _local(over.element_local)
 			member  = bare_name(over.member)
+			if over.through is not None:
+				# The struct a `[holds]` member frames, then its run.
+				held = class_name(resolved.structs[over.struct])
+				block += [
+					f"\t::situ::{held} situ_held;",
+					f"\tif (const ::situ::rt::err e = {run}."
+					f"{bare_name(over.through[1])}_view(situ_held); "
+					"e != ::situ::rt::err::ok) {",
+					"\t\treturn e;",
+					"\t}",
+				]
+				run = "situ_held"
 			reads   = [line for read in over.reads
 			           for line in _binding(read, cast, resolved)]
 			block += [

@@ -85,7 +85,13 @@ def _body(constraints: list[Constraint]) -> list[str]:
 		if over is not None:
 			# The body asked of each element, the other message's fields
 			# read once above; `any` wants one hit, `all` every element.
-			run   = f"{_source(over.source)}.{py_name(over.member)}"
+			source = _source(over.source)
+			if over.through is not None:
+				# The struct a `[holds]` member frames, then its run.
+				lines.append(f"\tv_held = {source}.{py_name(over.through[1])}"
+				             "_view")
+				source = "v_held"
+			run   = f"{source}.{py_name(over.member)}"
 			reads = [line for read in over.reads for line in _binding(read)]
 			lines += [
 				"\tv_hits = 0",

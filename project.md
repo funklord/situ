@@ -10313,6 +10313,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1515 A relation's run may be inside a struct a member holds
+
+Plan F's next step toward TLS. A ClientHello's cipher suites are a byte run
+its length frames, and its supported groups sit in an extension inside
+`extensions`' `[holds]`: neither is a member run of the message, which is
+all 26.1511 walked. A run path may now be `message.bytes.run`, where
+`bytes` holds a struct (26.898) and `run` is that struct's run of
+structs: the walk views the held struct first through the accessor each
+backend already has for it (26.898) -- C's `<s>_<m>_view`, C++'s and
+Rust's `<m>_view`, Python's `<m>_view` property -- and then walks its run as
+before, by index or by cursor.
+
+Held by `test_a_relation_asks_a_runs_elements.py`: `must any(s in
+h.suites.all: s.id == r.cipher_suite)` over a hello offering 0x1301 and
+0x1302, a reply choosing each held and one choosing 0x1303 refused, the
+same in C, C++, Rust and Python. Next: tls.situ itself -- its suites
+become a held list, which reshapes the example and its wire.
+
 ### 26.1514 A coded region decodes into the arena
 
 Plan H's third slice, and 0031 row E's home. A coded region's C decode
