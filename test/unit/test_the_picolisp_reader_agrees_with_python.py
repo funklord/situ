@@ -32,7 +32,10 @@ from situc.layout import solve					# noqa: E402
 from situc.resolve import resolve				# noqa: E402
 
 PIL      = shutil.which("pil")
-EXAMPLES = sorted((ROOT / "example").glob("*/*.situ"))
+#: The corpus, and the schemas written to break readers: edges' shapes are
+#: what a slice that reads the corpus has not yet been asked.
+EXAMPLES = sorted((ROOT / "example").glob("*/*.situ")) \
+	+ sorted((ROOT / "test" / "schema").glob("*.situ"))
 
 
 def _python(schema: Path, out: Path) -> object:
@@ -53,7 +56,7 @@ def _python_answers(module: object, struct: str, fields: list[str],
 		arms: list[str] | None = None,
 		runs: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
 		counted: list[str] | None = None) -> list[str] | None:
-	cls = getattr(module, struct)
+	cls = getattr(module, struct.replace("::", "_"))
 	msg = getattr(module, "Message")(bytearray(data))
 	try:
 		if "length" in inspect.signature(cls.at).parameters:
@@ -75,7 +78,9 @@ def _python_answers(module: object, struct: str, fields: list[str],
 			try:
 				said.append(f"{run}:at {index}"
 				            f" {getattr(view, py_name(run))(index)._at}")
-			except IndexError:
+			except Exception:				# noqa: BLE001
+				# IndexError outside the count, BoundsError where the frame
+				# does not hold the element: both are no element.
 				said.append(f"{run}:at {index} -1")
 	for local in arms or []:
 		try:
@@ -96,7 +101,7 @@ def _at_the_edge(module: object, struct: str, locals_: list[str],
 	"""Each buffer whose arm Python hands out, cut to exactly where that
 	arm ends and one byte short of it: an arm's extent decides only there,
 	so a measure one byte long passed every buffer short of the edge."""
-	cls = getattr(module, struct)
+	cls = getattr(module, struct.replace("::", "_"))
 	found: list[bytes] = []
 	for data in buffers:
 		try:
@@ -150,7 +155,7 @@ def _planted(struct: object, rng: random.Random, least: int) -> list[bytes]:
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
-@pytest.mark.parametrize("schema", EXAMPLES, ids=lambda p: p.parent.name)
+@pytest.mark.parametrize("schema", EXAMPLES, ids=lambda p: p.parent.name if p.parent.name != "schema" else p.stem)
 def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 	parsed   = load_schema(schema)
 	resolved = resolve(parsed, solve(parsed))
@@ -215,7 +220,7 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 					lines.append(f'(prinl "{field} " (situ_{struct}_{field}'
 					             ' Msg))')
 			for run in counted.get(struct, []):
-				if hasattr(getattr(module, struct), f"{py_name(run)}_count"):
+				if hasattr(getattr(module, struct.replace("::", "_")), f"{py_name(run)}_count"):
 					lines.append(f'(prinl "{run}:count " (situ_{struct}_{run}'
 					             ':count Msg))')
 				for index in range(6):

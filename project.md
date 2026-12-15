@@ -10447,6 +10447,22 @@ cap, and the integers to their constraints, as Python's does. 10 such,
 73 validates in all, agree; without the extent check four schemas fail,
 without the cap one.
 
+Then the lens that pays in this tree: the shapes written to break
+readers. The PicoLisp tests read `test/schema/` as well as the corpus,
+and edges found eight things the slices had assumed: a token set's run
+(`flag_word word[n]`) read as plain bytes, where it must be one of its
+spellings; a `pad_random` member built as an argument; a `[holds]` run
+built past -- so a builder now declines every attribute but the checks
+it validates, rather than a list of ones to fear; the cursor stepping
+over an `authenticated` region, which holds no bytes of its own, so
+`covered_tail.head` read four bytes late; a `[fills_frame]` struct
+validated as merely fitting -- a struct with any attribute of its own
+gets no validate or builder; a pinned run, `body[used] [size = 16]`, read
+to the frame; Python's two element rules, a count the schema states held
+to the frame and one the data states only to itself; and a data-counted
+run of structs taken for one arm. Each is mended or declined in words,
+and the slices agree with Python over edges and the rest of test/schema.
+
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 

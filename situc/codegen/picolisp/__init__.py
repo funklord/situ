@@ -184,6 +184,7 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 	scalar = placement.scalar
 	if not placement.delimiters or placement.kind != "field" \
 			or scalar is None or scalar.bits != 8 \
+			or placement.type_name != "u8" \
 			or placement.element_bits != 8 or placement.radix is not None \
 			or placement.delimiter_quote is not None \
 			or placement.delimiter_escape is not None \
@@ -218,7 +219,8 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		structs: dict[str, ResolvedStruct]) -> tuple[str, int] | None:
 	"""A run of structs of one size, counted by a constant or by a member
 	read here: `name:count`, and `name:at`, element I's offset -- NIL
-	outside the count, as Python's element raises -- and the element is
+	outside the count or where the frame does not hold it, as Python's
+	element raises IndexError or BoundsError -- and the element is
 	read with its own struct's getters there. The size of one element, for
 	what follows."""
 	inner = structs.get(placement.type_name or "")
@@ -240,14 +242,20 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		return None
 	size  = inner.layout.size_bytes
 	local = f"{prefix}_{struct.name}_{placement.name}"
+	# As Python's element: a count the schema states is held to the frame
+	# too, one the data states only to itself (both generated so, edges'
+	# `placed_run` and `counted_fixed`).
+	frame = (f"(>= (- (length Msg) O) {size}) "
+	         if placement.array_count is not None else "")
 	return (f"# {placement.path}: {placement.type_name}s of {size} bytes at"
 	        f" {at}, as many as {placement.sized_by or count} says\n"
 	        f"(de {local}:count (Msg At)\n"
 	        f"\t(default At 0)\n\t(max 0 {count}) )\n"
 	        f"(de {local}:at (Msg At I)\n"
 	        f"\t(default At 0)\n"
-	        f"\t(and (>= I 0) (< I ({local}:count Msg At))"
-	        f" (+ At {at} (* I {size}))) )"), size
+	        f"\t(let O (+ At {at} (* I {size}))\n"
+	        f"\t\t(and (>= I 0) (< I ({local}:count Msg At))\n"
+	        f"\t\t\t{frame}O ) ) )"), size
 
 
 def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -256,11 +264,19 @@ def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
 	or None where this slice cannot say: a constant, `remaining`, or a
 	member read here."""
 	scalar = placement.scalar
+	# `u8` itself: a token set's run (`flag_word word[n]`, edges) is bytes
+	# that must be one of its spellings, a check this does not ask.
 	if placement.kind != "field" or scalar is None or scalar.bits != 8 \
+			or placement.type_name != "u8" \
 			or placement.element_bits != 8 or placement.delimiters \
 			or placement.repeat_while is not None or placement.codec \
 			or placement.radix is not None or placement.located is not None \
 			or placement.size_expr is not None:
+		return None
+	# `body[used] [size = 16]` occupies the pin whatever `used` says and is
+	# held to it (edges' `pinned`); that, and any other attribute on a run,
+	# is not read here yet.
+	if placement.pinned_bits is not None or placement.attrs:
 		return None
 	if placement.array_count is not None:
 		return str(placement.array_count)
@@ -338,8 +354,12 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 		if member is None or member.type_name not in structs:
 			continue
 		local = c_name(local_name(struct, member))
+		# One struct, not a run of them in any spelling: edges'
+		# `unwalkable_arm` holds `piece recs[n]`, counted by the data.
 		if member.offset_bits is None or member.offset_bits % BITS_PER_BYTE \
-				or member.array_count is not None or member.arguments:
+				or member.array_count is not None or member.arguments \
+				or member.sized_by is not None or member.size_expr is not None \
+				or member.repeat_while is not None or member.delimiters:
 			lines.append(f"# No arm {local}: it is not one struct at a"
 			             " static offset.")
 			continue
@@ -386,7 +406,8 @@ def _argument(name: str) -> str:
 
 
 def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
-		enums: set[str], validated: bool = False) -> str:
+		enums: set[str], validated: bool = False,
+		attributed: bool = False) -> str:
 	"""`<s>_build`: the arguments in schema order, the message as a list
 	of bytes -- or NIL where the Python builder raises: a value wider than
 	its field, a run longer than its length field can say. A length a run
@@ -399,6 +420,8 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 	why = f"# No builder for {struct.name}: "
 	if struct.name in ruled:
 		return why + "a `when` reads it."
+	if attributed:
+		return why + "it carries an attribute of its own."
 	direct = [held for held in struct.layout.placements
 	          if held.path == f"{struct.name}.{held.name}"]
 	sizing = {held.sized_by: held.name for held in direct
@@ -409,16 +432,23 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 	parts: list[str] = []
 	for index, held in enumerate(direct):
 		scalar = held.scalar
+		# A pad, a reserved run, a region: none is an argument Python
+		# takes as bytes (edges' `pad_random(2, 6)`, refused there).
+		if held.kind != "field":
+			return why + f"`{held.name}` is not a member this builds."
 		# A check this file's `validate` asks is asked of what was built,
 		# as Python validates what it wrote; any other is not built.
+		# Any other attribute declines: `[holds]` (edges) asks a check of
+		# what a run holds, and a list of the ones to fear is a list that
+		# misses the next.
 		stated = {attr.name for attr in held.attrs}
-		if (stated & {"must_be_zero", "must_be_one", "matches", "chars",
-		              "encoding"}) or held.type_name in enums \
+		if stated - set(CHECKED) or held.type_name in enums \
 				or (stated & set(CHECKED) and not validated):
-			return why + f"`{held.name}` states a check."
+			return why + f"`{held.name}` states what this does not build."
 		arg = _argument(held.name)
 		if held.sized_by is not None and held.array_count is None \
 				and scalar is not None and scalar.bits == 8 \
+				and held.type_name == "u8" \
 				and held.element_bits == 8 and held.size_expr is None \
 				and not held.delimiters:
 			if held.sized_by == "remaining" and index != len(direct) - 1:
@@ -478,6 +508,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	out_enums = _enums(prefix, schema, env)
 	extents: set[str] = set()
 	structs_by_name = resolved.structs
+	struct_attrs = {decl.name: decl.attrs for decl in schema.decls
+	                if isinstance(decl, ast.StructDecl)}
 	variants: list[tuple[ResolvedStruct, Placement]] = []
 	out  = [f"# Generated by situc {__version__} from {name}.situ: PicoLisp"
 	        " accessors.",
@@ -496,7 +528,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		# Only where every member is one this slice reads, none of them an
 		# enum (a closed one is a check) and no `when` names the struct: a
 		# member it cannot read may carry a check it would then skip.
-		complete = struct.name not in ruled
+		# And no attribute on the struct itself: `[fills_frame]` refuses a
+		# byte after it (edges' `exact_frame`), and the next one may ask
+		# something else this does not.
+		complete = struct.name not in ruled and not struct_attrs.get(struct.name)
 		# Where the next member starts, relative to the struct: a number,
 		# or an expression once a length the data chose comes first, or
 		# None once something this slice cannot measure does.
@@ -600,6 +635,15 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					checks.append(f"\t\t(<= ({local}:len Msg At)"
 					              f" {placement.remaining_cap})")
 				continue
+			# An `authenticated` region holds no bytes of its own: its
+			# members sit where they would without it, so the cursor
+			# passes it unmoved (edges' `covered_tail` read `head` four
+			# bytes late until it did).
+			if direct and placement.kind == "authenticated":
+				out.append(f"# {placement.path}: a tag's coverage, no bytes"
+				           " of its own.")
+				complete = False
+				continue
 			reason = _readable(struct, placement) if at is not None \
 				else "its offset is one this slice cannot follow"
 			if direct:
@@ -648,7 +692,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					and placement.path == f"{struct.name}.{placement.name}":
 				variants.append((struct, placement))
 		out.append(_builder(prefix, struct, ruled, enums,
-		                    complete and layout.is_fixed_size))
+		                    complete and layout.is_fixed_size,
+		                    bool(struct_attrs.get(struct.name))))
 		if complete and layout.is_fixed_size:
 			body = "\n".join(checks) if checks else "\t\tT"
 			out.append(f"# Every constraint {struct.name} states, each a"

@@ -28,7 +28,10 @@ from situc.layout import solve					# noqa: E402
 from situc.resolve import resolve				# noqa: E402
 
 PIL      = shutil.which("pil")
-EXAMPLES = sorted((ROOT / "example").glob("*/*.situ"))
+#: The corpus, and the schemas written to break readers: edges' shapes are
+#: what a slice that reads the corpus has not yet been asked.
+EXAMPLES = sorted((ROOT / "example").glob("*/*.situ")) \
+	+ sorted((ROOT / "test" / "schema").glob("*.situ"))
 BUILDER  = re.compile(r"^\(de situ_(\w+)_build \(([^)]*)\)$", re.M)
 
 
@@ -56,7 +59,7 @@ def _lisp(value: object) -> str:
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
-@pytest.mark.parametrize("schema", EXAMPLES, ids=lambda p: p.parent.name)
+@pytest.mark.parametrize("schema", EXAMPLES, ids=lambda p: p.parent.name if p.parent.name != "schema" else p.stem)
 def test_picolisp_builds_what_python_builds(schema: Path,
 		tmp_path: Path) -> None:
 	parsed   = load_schema(schema)
