@@ -110,9 +110,8 @@ def _readable(struct: ResolvedStruct, placement: Placement) -> str | None:
 	if scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT) \
 			or scalar.is_bcd or scalar.frac_bits:
 		return f"`{placement.type_name}` is not a plain integer"
-	if placement.offset_bits is None:
-		return "its offset is not static"
-	if placement.offset_bits % BITS_PER_BYTE or scalar.bits % BITS_PER_BYTE \
+	if (placement.offset_bits or 0) % BITS_PER_BYTE \
+			or scalar.bits % BITS_PER_BYTE \
 			or scalar.bits > 64 or placement.size_bits != scalar.bits:
 		return "it is not whole bytes"
 	if scalar.bits > BITS_PER_BYTE and _order(placement) not in ("big", "little"):
@@ -120,19 +119,47 @@ def _readable(struct: ResolvedStruct, placement: Placement) -> str | None:
 	return None
 
 
-def _getter(prefix: str, struct: ResolvedStruct, placement: Placement) -> str:
+def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
+		at: str) -> str:
+	"""A getter reading at `at`, an offset in the struct -- a number, or an
+	expression over `Msg` and `At` where lengths the data chose come
+	first -- and answering 0 where the frame does not hold the whole
+	width, as every backend's getter does: never part of a value."""
 	scalar = placement.scalar
-	assert scalar is not None and placement.offset_bits is not None
-	at    = placement.offset_bits // BITS_PER_BYTE
+	assert scalar is not None
 	width = scalar.bits // BITS_PER_BYTE
 	order = "le" if _order(placement) == "little" else "be"
-	read  = f"({prefix}_read_{order} Msg (+ At {at}) {width})"
+	read  = f"({prefix}_read_{order} Msg O {width})"
 	if scalar.signed:
 		read = f"({prefix}_signed {read} {width})"
-	return (f"# {struct.name}.{placement.name}: {placement.type_name} at byte"
-	        f" {at} of the struct\n"
+	return (f"# {struct.name}.{placement.name}: {placement.type_name} at"
+	        f" {at}\n"
 	        f"(de {prefix}_{struct.name}_{placement.name} (Msg At)\n"
-	        f"\t(default At 0)\n\t{read} )\n")
+	        f"\t(default At 0)\n"
+	        f"\t(let O (+ At {at})\n"
+	        f"\t\t(if (>= (- (length Msg) O) {width}) {read} 0) ) )\n")
+
+
+def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
+		read: set[str], at: str) -> str | None:
+	"""How many bytes a byte run holds, as PicoLisp over `Msg` and `At`,
+	or None where this slice cannot say: a constant, `remaining`, or a
+	member read here."""
+	scalar = placement.scalar
+	if placement.kind != "field" or scalar is None or scalar.bits != 8 \
+			or placement.element_bits != 8 or placement.delimiters \
+			or placement.repeat_while is not None or placement.codec \
+			or placement.radix is not None or placement.located is not None \
+			or placement.size_expr is not None:
+		return None
+	if placement.array_count is not None:
+		return str(placement.array_count)
+	if placement.sized_by == "remaining" and not placement.tail_bytes \
+			and placement.tail_ast is None:
+		return f"(max 0 (- (length Msg) At {at}))"
+	if placement.sized_by is not None and placement.sized_by in read:
+		return f"({prefix}_{struct.name}_{placement.sized_by} Msg At)"
+	return None
 
 
 def _constraints(struct: ResolvedStruct, placement: Placement,
@@ -258,13 +285,64 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		# enum (a closed one is a check) and no `when` names the struct: a
 		# member it cannot read may carry a check it would then skip.
 		complete = struct.name not in ruled
+		# Where the next member starts, relative to the struct: a number,
+		# or an expression once a length the data chose comes first, or
+		# None once something this slice cannot measure does.
+		cursor: str | None = "0"
+		read: set[str] = set()
 		for placement in layout.placements:
-			reason = _readable(struct, placement)
+			# A run's element is placed in a frame of its own -- `recs[]`
+			# at 0 -- so it is no member of this struct's sequence, and an
+			# offset relative to a frame is not this struct's (26.1505).
+			direct = placement.path == f"{struct.name}.{placement.name}" \
+				and "[" not in placement.path and not placement.frame_relative
+			if direct and placement.offset_bits is not None \
+					and not placement.frame_base_dynamic \
+					and placement.offset_bits % BITS_PER_BYTE == 0:
+				at: str | None = str(placement.offset_bits // BITS_PER_BYTE)
+			else:
+				at = cursor if direct else None
+			length = (_run_length(prefix, struct, placement, read, at)
+			          if direct and at is not None else None)
+			if length is not None:
+				local = f"{prefix}_{struct.name}_{placement.name}"
+				# `:len`, a spelling no schema name can have: `name_len`
+				# beside a run `name` is ZIP's, and its getter took the
+				# name a `_len` would.
+				out.append(f"# {placement.path}: bytes at {at}, as many as"
+				           f" {placement.sized_by or placement.array_count}"
+				           " says or the message holds\n"
+				           f"(de {local}:len (Msg At)\n"
+				           f"\t(default At 0)\n\t(max 0 {length}) )\n"
+				           f"(de {local} (Msg At)\n"
+				           f"\t(default At 0)\n"
+				           f"\t(head ({local}:len Msg At)"
+				           f" (nth Msg (inc (+ At {at})))) )")
+				cursor = (f"(min (+ {at} ({local}:len Msg At))"
+				          " (- (length Msg) At))")
+				complete = False
+				continue
+			reason = _readable(struct, placement) if at is not None \
+				else "its offset is one this slice cannot follow"
+			if direct:
+				# What follows: past a whole-byte member of one size, or
+				# lost.
+				size = placement.size_bits
+				if at is not None and placement.size_max_bits == size \
+						and size is not None and size % BITS_PER_BYTE == 0 \
+						and placement.kind != "variant":
+					cursor = (str(int(at) + size // BITS_PER_BYTE)
+					          if at.isdigit()
+					          else f"(+ {at} {size // BITS_PER_BYTE})")
+				else:
+					cursor = None
 			if reason is not None:
 				out.append(f"# No getter for {placement.path}: {reason}.")
 				complete = False
 				continue
-			out.append(_getter(prefix, struct, placement))
+			assert at is not None
+			read.add(placement.name)
+			out.append(_getter(prefix, struct, placement, at))
 			stated = _constraints(struct, placement, env)
 			if stated is None or placement.type_name in enums:
 				complete = False

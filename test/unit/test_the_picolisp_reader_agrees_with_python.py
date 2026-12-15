@@ -50,7 +50,9 @@ def _python(schema: Path, out: Path) -> object:
 
 def _python_answers(module: object, struct: str, fields: list[str],
 		validates: bool, data: bytes,
-		arms: list[str] | None = None) -> list[str] | None:
+		arms: list[str] | None = None,
+		runs: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset()
+		) -> list[str] | None:
 	cls = getattr(module, struct)
 	msg = getattr(module, "Message")(bytearray(data))
 	try:
@@ -60,7 +62,11 @@ def _python_answers(module: object, struct: str, fields: list[str],
 			view = cls.at(msg, 0)
 	except Exception:					# noqa: BLE001
 		return None			# no view: nothing for a getter to say
-	said = [f"{field} {int(getattr(view, py_name(field)))}" for field in fields]
+	said = [f"{field} " + (" ".join(str(one) for one in
+	                                 bytes(getattr(view, py_name(field))))
+	                       if (struct, field) in runs
+	                       else str(int(getattr(view, py_name(field)))))
+	        for field in fields]
 	for local in arms or []:
 		try:
 			said.append(f"{local} {getattr(view, py_name(local))._at}")
@@ -99,6 +105,10 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 			if f"(de situ_{shape.name}_{local} (Msg At)" in text:
 				arms.setdefault(shape.name, []).append(local)
 				asked.setdefault(shape.name, [])
+	# Byte runs, which carry a `_len` beside them: compared as bytes.
+	runs = {(struct, field) for struct, fields in asked.items()
+	        for field in fields
+	        if f"(de situ_{struct}_{field}:len (Msg At)" in text}
 	if not asked:
 		pytest.skip("no member this slice reads")
 	validates = {struct for struct in asked
@@ -120,7 +130,12 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 		for data in buffers:
 			lines.append(f"(setq Msg '({' '.join(str(b) for b in data)}))")
 			for field in fields:
-				lines.append(f'(prinl "{field} " (situ_{struct}_{field} Msg))')
+				if (struct, field) in runs:
+					lines.append(f'(prinl "{field} " (glue " "'
+					             f' (situ_{struct}_{field} Msg)))')
+				else:
+					lines.append(f'(prinl "{field} " (situ_{struct}_{field}'
+					             ' Msg))')
 			for local in arms.get(struct, []):
 				lines.append(f'(prinl "{local} " (or (situ_{struct}_{local}'
 				             f' Msg) -1))')
@@ -138,10 +153,13 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 		blocks = ran.stdout.split("--\n")
 		for data, block in zip(buffers, blocks):
 			want = _python_answers(module, struct, fields, struct in validates,
-			                       data, arms.get(struct, []))
+			                       data, arms.get(struct, []), runs)
 			if want is None:
 				continue
-			got = block.strip().split("\n")
-			assert got == want, (struct, data.hex(), got, want)
+			got  = [line.rstrip() for line in block.strip().split("\n")]
+			want = [line.rstrip() for line in want]
+			first = next((pair for pair in zip(got, want)
+			              if pair[0] != pair[1]), (len(got), len(want)))
+			assert got == want, (struct, data.hex(), first)
 			compared += 1
 	assert compared, "no buffer reached both readers"

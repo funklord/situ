@@ -10355,10 +10355,27 @@ this measures nothing yet. 36 arms in six schemas agree with Python on
 which is selected and where; an arm one byte off fails three schemas, and
 an inverted selection six.
 
-Open, in order of what tolk needs next: measuring a struct of no one
-size, so its arms and runs are reached; length-prefixed and delimited
-runs (the arguments' text); builders; a PicoLisp driver in the
-differential beside the four. Whose `tr()` reaches
+The third slice follows lengths the data chose. A cursor walks each
+struct's members: a static offset where the layout has one and the frame
+base is static, else where the member before ended. A byte run sized by a
+constant, by `remaining` or by a member read here gets a getter -- the
+message's bytes from its start, as many as the length says or the message
+holds, as Python slices them -- and a `name:len`; `:` because no schema
+name can hold one, and ZIP's field `name_len` beside its run `name` took
+the `_len` spelling. A member after the run sits at `min(start + n, frame
+end)`, and every getter answers 0 unless the frame holds its whole width
+-- never part of a value, which reading byte by byte would have given. A
+run's element is placed in a frame of its own (`recs[]` at 0), so it is
+no member of the struct's sequence: found when `message.trailer` read
+three bytes where Python read none. 98 runs and 453 getters, 12 of them
+after a run, agree with Python over every example; a run one byte late
+fails 38 schemas and one byte long 34. Taking the element out a second way,
+by its path, is a guard no corpus shape reaches -- the frame-base check
+catches it first.
+
+Open, in order of what tolk needs next: delimited runs; arms and runs of
+structs of no one size, which want a struct measured; builders; a
+PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 
 ### 26.1504 PNG's iTXt, compressed when its flag says so
