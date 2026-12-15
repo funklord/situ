@@ -10432,6 +10432,14 @@ there until it was, and run lengths take the same clamp. Two such runs,
 in gitidx and telemetry, agree; a stride one byte long fails both, and
 the count unclamped gitidx.
 
+The ninth slice: a member that is itself a struct -- `header hdr;` -- is
+answered as that struct's offset where the frame holds it, its fixed size
+or its measured extent, and NIL where not, as Python's nested view is
+refused; its fields are read with its own struct's getters there, and the
+cursor goes on past it. 32 such members in 19 schemas agree; an offset one
+late fails 18 schemas, and a missing frame check one. A `while` run of
+structs looked like one -- radiotap's `extended.words` -- and is not.
+
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 

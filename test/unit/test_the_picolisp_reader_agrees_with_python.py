@@ -161,7 +161,8 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 	for shape in resolved.structs.values():
 		for placement in shape.layout.placements:
 			if f"(de situ_{shape.name}_{placement.name} (Msg At)" in text \
-					and placement.path == f"{shape.name}.{placement.name}":
+					and placement.path == f"{shape.name}.{placement.name}" \
+					and placement.type_name not in resolved.structs:
 				asked.setdefault(shape.name, []).append(placement.name)
 	# Struct arms: an offset where selected, NIL where not.
 	arms: dict[str, list[str]] = {}

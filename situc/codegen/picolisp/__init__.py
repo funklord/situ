@@ -530,6 +530,33 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				        else f"(+ {need_at} ({local}:span Msg At))")
 				complete = False
 				continue
+			nested = structs_by_name.get(placement.type_name or "") \
+				if direct and at is not None and placement.kind == "field" \
+				and placement.array_count is None \
+				and placement.sized_by is None and not placement.arguments \
+				and placement.located is None and placement.scalar is None \
+				and placement.repeat_while is None and not placement.delimiters \
+				and placement.size_expr is None and placement.codec is None \
+				else None
+			if nested is not None and (nested.layout.is_fixed_size
+			                           or nested.name in extents):
+				local = f"{prefix}_{struct.name}_{placement.name}"
+				occupies = (str(nested.layout.size_bytes)
+				            if nested.layout.is_fixed_size
+				            else f"({prefix}_{nested.name}:extent Msg"
+				                 f" (+ At {at}))")
+				# Where the frame holds the struct, its offset, as Python's
+				# nested view is made; NIL where it does not.
+				out.append(f"# {placement.path}: a {nested.name} at {at}\n"
+				           f"(de {local} (Msg At)\n"
+				           f"\t(default At 0)\n"
+				           f"\t(and (>= (- (length Msg) At {at}) {occupies})"
+				           f" (+ At {at})) )")
+				cursor = f"(min (+ {at} {occupies}) (- (length Msg) At))"
+				need = (None if need_at is None
+				        else f"(+ {need_at} {occupies})")
+				complete = False
+				continue
 			counted = (_struct_run(prefix, struct, placement, read, at,
 			                       structs_by_name)
 			           if direct and at is not None else None)
