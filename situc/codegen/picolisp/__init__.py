@@ -664,6 +664,13 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# members sit where they would without it, so the cursor
 			# passes it unmoved (edges' `covered_tail` read `head` four
 			# bytes late until it did).
+			# A `parameter` is in no frame and occupies nothing: the member
+			# after it starts where it did.
+			if direct and placement.parameter:
+				out.append(f"# No getter for {placement.path}: it is an"
+				           " argument, which occupies no bytes.")
+				complete = False
+				continue
 			if direct and placement.kind == "authenticated":
 				out.append(f"# {placement.path}: a tag's coverage, no bytes"
 				           " of its own.")
