@@ -369,6 +369,18 @@ def _label(unit: Unit) -> str:
 	return f"{unit.struct.name}.{picks or unit.suffix}"
 
 
+def _held(unit: Unit) -> list[bytes]:
+	"""A sealed region's nonce and key the caller holds, in the order the
+	builders take them (26.1512): a value each, as the four would be
+	handed, and the seal a no-op over them."""
+	region = next((part for part in unit.parts if part.role == SEALED), None)
+	if region is None:
+		return []
+	return [bytes(range(1, held.size_bytes + 1))
+	        for held in (region.held_nonce, region.held_key)
+	        if held is not None]
+
+
 def _seals(cases: list[tuple[Unit, Given]]) -> bool:
 	"""Whether a builder here takes a seal (26.1192, 26.1193)."""
 	return any(part.role == SEALTAG for unit, _ in cases
@@ -423,6 +435,8 @@ def _c_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 
 		values = _called(unit, spelt, arm_value)
 		seal = ["noseal", "NULL"] if _seals([(unit, given)]) else []
+		seal = [*(f"(const uint8_t[]){{{', '.join(map(str, one))}}}"
+		          for one in _held(unit)), *seal]
 		calls.append(f'\tshow("{_label(unit)}", '
 		             f'{ident("situ", unit.struct.name, "build", unit.suffix)}'
 		             f'(buf, {ROOM}u, {", ".join([*values, *seal, "&n"])}));')
@@ -431,7 +445,7 @@ def _c_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 
 
 def _cpp_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
-	lines = ["#include <cstdio>", f'#include "{stem}_build.hpp"',
+	lines = ["#include <array>", "#include <cstdio>", f'#include "{stem}_build.hpp"',
 	         f"static std::uint8_t buf[{ROOM}];", "static std::uint32_t n;",
 	         "static void show(const char *name, ::situ::rt::err e) {",
 	         '\tstd::printf("%s ", name);',
@@ -485,6 +499,9 @@ def _cpp_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 		if unit.suffix:
 			held = f"{held}_{c_name(unit.suffix)}"
 		seal = ["noseal", "nullptr"] if _seals([(unit, given)]) else []
+		seal = [*(f"std::array<std::uint8_t, {len(one)}>"
+		          f"{{{', '.join(map(str, one))}}}.data()"
+		          for one in _held(unit)), *seal]
 		calls.append(f'\tshow("{_label(unit)}", '
 		             f"::situ_build::{held}"
 		             f'(buf, {ROOM}u, {", ".join([*values, *seal, "n"])}));')
@@ -537,6 +554,8 @@ def _rust_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 			name = f"{name}_{_ident(unit.suffix).removeprefix('r#')}"
 		seal = (["&mut |_s: &mut situ_rt::Sealing<'_>| true"]
 		        if _seals([(unit, given)]) else [])
+		seal = [*(f"&[{', '.join(f'{byte}u8' for byte in one)}]"
+		          for one in _held(unit)), *seal]
 		lines.extend([f"\tlet got = {stem}_build::build_{name}"
 		              f'({", ".join(["&mut buf", *values, *seal])});',
 		              f'\tshow("{_label(unit)}", &buf, got);'])
@@ -564,6 +583,7 @@ def _build_one(module: object, base: object, unit: Unit,
 		               py_name(arm.name))
 		values.append(made(*(held[id(one)] for one in (arm.tag, arm.part)
 		                     if one is not None)))
+	values.extend(_held(unit))
 	if any(part.role == SEALTAG for part in unit.parts):
 		values.append(lambda sealing: None)
 	buf  = bytearray(ROOM)
