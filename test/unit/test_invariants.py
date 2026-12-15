@@ -27,7 +27,7 @@ from situc.codegen.c.emit import generate as generate_c
 from situc.codegen.cpp.emit import generate as generate_cpp
 from situc.codegen.python.emit import generate as generate_py
 from situc.codegen.rust.emit import generate as generate_rs
-from situc.layout import solve
+from situc.layout import Placement, solve
 from situc.parser import parse, parse_text
 from situc import ast
 from situc.capability import Axis
@@ -253,10 +253,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: sCAL), and every other chunk's bytes. No new cell; read 2026-12-14.
 #: And 113 -> 114 with ZIP's local file (26.1500): the `deflated` arm, a
 #: struct taking the central entry's sizes; `opaque` beside it is no member.
+#: And 114 -> 115 with PNG's iCCP (26.1503), its zlib stream to the chunk's
+#: end; zTXt's arm changed struct and not shape.
 ARM_SHAPES = {
 	("scalar", "not-struct", ""):                100,
 	("no-scalar", "struct", "fixed"):            141,
-	("no-scalar", "struct", "unmeasurable"):     114,
+	("no-scalar", "struct", "unmeasurable"):     115,
 	("no-scalar", "not-struct", ""):              1,
 }
 
@@ -396,12 +398,19 @@ def test_no_schema_states_a_constraint_the_classifier_silences(
 	resolved = resolve(schema, solve(schema))
 	names    = set(resolved.structs)
 
+	# `[max]` on a coded region bounds what decoding gives, and the decode
+	# enforces it -- three backends, refusing past it -- where no
+	# `validate` could, the bytes not existing until decoded (26.1503).
+	def stated(placement: Placement) -> set[str]:
+		said = {a.name for a in placement.attrs} & STATED
+		return said - {"max"} if placement.kind == "coded" else said
+
 	silenced = [
-		(placement.path, sorted({a.name for a in placement.attrs} & STATED))
+		(placement.path, sorted(stated(placement)))
 		for struct in resolved.structs.values()
 		for placement in (entry.placement for entry in struct.entries)
 		if classify_check(struct, placement, names) is Check.NOTHING
-		and {a.name for a in placement.attrs} & STATED
+		and stated(placement)
 	]
 
 	assert not silenced, (

@@ -1731,6 +1731,31 @@ class Solver:
 			                  None if size.hi is None
 			                  else size.hi * BITS_PER_BYTE)
 
+		# `[max = N]`: the most bytes decoding may give (26.1503), for the
+		# codec whose output nothing else bounds, and a number the caller
+		# can size a buffer by.
+		bound = next((attr for attr in region.attrs
+		              if attr.name == "max" and attr.value is not None), None)
+		if bound is not None:
+			if codec.expansion is not ast.Expansion.UNBOUNDED or sealed:
+				raise error(
+					"`[max]` on a region bounds what a compressing codec "
+					"decodes to",
+					bound.span, label = "this codec's output is already bounded",
+					notes = [f"`{region.codec}` expands by "
+					         f"`{codec.expansion.value}` (26.1503)"])
+			try:
+				most = (evaluate(bound.value, self.result.env)
+				        if bound.value is not None else None)
+			except SituError:
+				most = None
+			if not isinstance(most, int) or not 0 < most <= 0xFFFFFFFF:
+				raise error(
+					"a region's `[max]` is a constant from 1 to 2^32 - 1",
+					bound.span, label = "the caller's buffer is sized by it",
+					notes = ["a bound read from the message would be the "
+					         "attacker's to choose (26.1503)"])
+
 		layout.placements.insert(slot, Placement(
 			path          = f"{prefix}.{region.name}",
 			name          = region.name,
@@ -1764,7 +1789,11 @@ class Solver:
 			dynamic_cause_codec = state.decode_cause,
 			expansion_open     = (until is None and wire is None
 			                      and not expansion_is_closed_form(codec)),
-			sized_by      = _path_of(wire) if wire is not None else None,
+			# `[size = remaining]` as `x[remaining]` says it, the word in
+			# `sized_by`: a zTXt's text runs to its chunk's end (26.1503).
+			sized_by      = ("remaining" if isinstance(wire, ast.Remaining)
+			                 else _path_of(wire) if wire is not None
+			                 else None),
 			size_expr     = (_expression_source(wire) if wire is not None
 			                 else None),
 			size_shown    = (_expression_source(wire, explicit=False)

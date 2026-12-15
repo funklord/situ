@@ -8251,8 +8251,11 @@ class Emitter:
 		"""
 		name  = bare_name(local_name(struct, placement))
 		start = self._offset_expression(struct, placement)
-		if start is None or placement.size_max_bits is None \
-				or placement.size_bits % BITS_PER_BYTE:
+		# A size the message states is the extent, `remaining` included
+		# (26.1503): a PNG zTXt's text runs to its chunk's end.
+		if start is None or placement.size_bits % BITS_PER_BYTE \
+				or (placement.size_max_bits is None
+				    and traverse.stated_region(placement) is None):
 			return ["", f"\t/* No accessor for {placement.path}: its encoded",
 			        f"\t * extent is {placement.codec}'s to report.",
 			        *self._undecoded_note(placement), "\t */"]
@@ -8536,6 +8539,33 @@ class Emitter:
 			                               self.resolved.structs)
 			lengths = ([self._length_expression(struct, one)
 			            for one in rule.variable] if rule is not None else [None])
+			most_stated = traverse.stated_maximum(placement,
+			                                      self.resolved.layout.env)
+			if (rule is None or any(one is None for one in lengths)) \
+					and most_stated is not None:
+				# No field says how many bytes decoding must give, and
+				# `[max]` says how many it may: C's contract (26.1503).
+				return [
+					"",
+					f"\t/* The decoded bytes of {placement.path}, at most"
+					f" `[max]`, {most_stated},",
+					"\t * into a buffer the caller owns of at least that"
+					" size: longer",
+					f"\t * output is `{symbol}_decode`'s refusal (26.1503). */",
+					f"\tstatic constexpr std::uint32_t {name}_decoded_max ="
+					f" {most_stated}u;",
+					f"\t[[nodiscard]] ::situ::rt::err {name}_decode(std::uint8_t"
+					" *out,",
+					"\t\t\tstd::uint32_t cap, std::uint32_t &len) const noexcept",
+					"\t{",
+					f"\t\tif (cap < {name}_decoded_max) {{",
+					"\t\t\treturn ::situ::rt::err::bounds;",
+					"\t\t}",
+					"\t\treturn static_cast<::situ::rt::err>(",
+					f"\t\t\t{symbol}_decode({start}, {encoded}, out,"
+					f" {name}_decoded_max, &len));",
+					"\t}",
+				]
 			if rule is None or any(one is None for one in lengths):
 				return ["",
 				        f"\t/* No decode for {placement.path}: its interior's"

@@ -46,6 +46,7 @@ enum chunk_type : u8[4] {
 	text = "tEXt",
 	ztxt = "zTXt",
 	itxt = "iTXt",
+	iccp = "iCCP",
 	time = "tIME",
 	trns = "tRNS",
 	sbit = "sBIT",
@@ -117,6 +118,39 @@ struct text_body {
 	u8  text[remaining];
 }
 
+// zTXt (4.2.3.2) and iCCP (4.2.2.4) hold a name, a method byte that is
+// 0 -- zlib's deflate, the only method -- and a zlib stream to the chunk's
+// end. Nothing states how much it inflates to, which is how libpng's
+// decompression of these chunks overflowed (CVE-2011-3026) and why it
+// caps it: `[max]` is that cap, libpng's own default for a chunk it
+// decompresses (PNG_USER_CHUNK_MALLOC_MAX, 8 000 000 bytes), so the decoder
+// bound below is handed no more room than that and a bomb is its refusal
+// (26.1503). The text is Latin-1 and the profile an ICC profile, neither
+// checked here: they exist only once inflated.
+codec zlib {				// RFC 1950: deflate with a header and an Adler-32
+	expansion = unbounded;
+	granularity = stream;
+	not seekable;
+	invertible;
+}
+impl zlib extern "png_inflate";
+
+struct ztxt_body {
+	u8  keyword[] until "\0" max 80;
+	u8  method [must_eq = 0];
+	coded text(zlib) [size = remaining, max = 8000000] {
+		u8 latin1[remaining];
+	}
+}
+
+struct iccp_body {
+	u8  name[] until "\0" max 80;
+	u8  method [must_eq = 0];
+	coded profile(zlib) [size = remaining, max = 8000000] {
+		u8 bytes[remaining];
+	}
+}
+
 // tIME's fields have the calendar's ranges (4.2.8); a 13th month is how
 // libpng's RFC 1123 formatter read past its month table (CVE-2015-7981).
 // tRNS (4.2.1): a palette's alphas, one byte an entry, or one or three
@@ -185,7 +219,8 @@ struct chunk {
 			case chunk_type.ihdr: ihdr_body                     ihdr;
 			case chunk_type.plte: plte_body                     plte;
 			case chunk_type.text: text_body                     text;
-			case chunk_type.ztxt: text_body                     ztxt;
+			case chunk_type.ztxt: ztxt_body                     ztxt;
+			case chunk_type.iccp: iccp_body                     iccp;
 			case chunk_type.time: time_body                     time;
 			case chunk_type.trns: trns_body                     trns;
 			case chunk_type.sbit: sbit_body                     sbit;

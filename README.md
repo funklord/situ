@@ -1081,6 +1081,8 @@ The ones whose placement rule is the interesting part:
 | `[equalize]` | on a `variant`: pad every arm to the largest, which buys back a static offset for whatever follows |
 | `[allow_unverified_read]` | on a `sealed` region: waive the stage gate |
 | `[tag_order = before]` / `[tag_order = after]` | on a `coded` region a tag covers: whether the transform runs before or after the tag is computed |
+| `[size = n]` / `[size = remaining]` | on a `coded` region whose codec compresses: the bytes it occupies on the wire, which its output cannot say -- ZIP's compressed size, a PNG chunk's end. Decoding must then give the interior's own size, read from fields outside it: the decoder is handed exactly that room, so more is its refusal (the bomb) and less is refused as a mismatch (26.1498) |
+| `[max = N]` | on such a region where no field says how much it decodes to -- a PNG zTXt or iCCP: the most bytes decoding may give, a constant the caller sizes the buffer by, and all the room the decoder is handed (26.1503) |
 | `[truncated]` | on a `tag`: its width is deliberately less than the one its codec produces. Refused on a `checksum`, whose width is its code's (0067) |
 | `[self_as = 0]` | on a `tag` or `checksum` inside its own coverage: what its bytes read as while the algorithm runs |
 | `[allow_host_dependent]` | on a struct whose layout the *host* decides -- netlink's, where every field is a plain dereference |

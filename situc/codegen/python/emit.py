@@ -4250,8 +4250,11 @@ class Emitter:
 		"""
 		name  = py_name(local_name(struct, placement))
 		start = self._offset_expression(struct, placement)
-		if start is None or placement.size_max_bits is None \
-				or placement.size_bits % BITS_PER_BYTE:
+		# A size the message states is the extent, `remaining` included
+		# (26.1503): a PNG zTXt's text runs to its chunk's end.
+		if start is None or placement.size_bits % BITS_PER_BYTE \
+				or (placement.size_max_bits is None
+				    and traverse.stated_region(placement) is None):
 			return ["", f"\t# No accessor for {placement.path}: its encoded",
 			        f"\t# extent is {placement.codec}'s to report.",
 			        *self._undecoded_note(placement)]

@@ -10587,7 +10587,10 @@ class Emitter:
 		"""The encoded bytes of a coded region, and the decode beside them."""
 		local = c_name(self._local(struct, placement))
 		base  = self._base_expression(struct, placement)
-		if placement.size_max_bits is None \
+		# A size the message states is the extent, `remaining` included:
+		# a PNG zTXt's text runs to the end of its chunk (26.1503).
+		stated = traverse.stated_region(placement) is not None
+		if (placement.size_max_bits is None and not stated) \
 				or placement.size_bits % BITS_PER_BYTE:
 			return [
 				f"/* No accessor for `{placement.name}`: its encoded extent is",
@@ -10963,9 +10966,39 @@ class Emitter:
 		# bomb -- and one shorter is this function's, the mismatch.
 		rule = traverse.decoded_extent(struct, placement, codec,
 		                               self.resolved.structs)
+		most_stated = traverse.stated_maximum(placement,
+		                                      self.resolved.layout.env)
 		if traverse.stated_region(placement) is not None:
-			if rule is None or any(not self._length_is_readable(struct, one)
-			                       for one in rule.variable):
+			unreadable = rule is None or any(
+				not self._length_is_readable(struct, one)
+				for one in rule.variable)
+			if unreadable and most_stated is not None:
+				# No field says how many bytes decoding must give -- a PNG
+				# zTXt's text -- and `[max]` says how many it may: the
+				# decoder is handed that much room, so more is its refusal,
+				# the bomb; there is no mismatch to ask (26.1503).
+				taken = self._argument_tail_in(struct, span, start)
+				out.extend([
+					f"#define {decoded} {most_stated}u",
+					f"extern situ_err_t {symbol}_decode(const uint8_t *in,"
+					" uint32_t in_len,",
+					"		uint8_t *out, uint32_t out_cap, uint32_t *out_len);",
+					"",
+					f"static inline situ_err_t "
+					f"{ident(self.prefix, struct.name, local, 'decode')}"
+					"(situ_view_t view, uint8_t *out, uint32_t cap, uint32_t *len"
+					f"{taken})",
+					"{",
+					f"\tif (cap < {decoded}) {{",
+					"\t\treturn SITU_ERR_BOUNDS;",
+					"\t}",
+					"\t/* As much room as `[max]` allows and no more: longer",
+					"\t * output is the decoder's to refuse under 13.2a. */",
+					f"\treturn {symbol}_decode({start}, {span}, out, {decoded}, len);",
+					"}",
+				])
+				return out
+			if unreadable or rule is None:
 				return ["",
 				        f"/* No decode for `{placement.name}`: its interior's"
 				        " size is not one this",

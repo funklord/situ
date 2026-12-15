@@ -64,6 +64,21 @@ CASES = [
 	(bytes([0, 3, 0, 0, 0, 3]) + b"abc" + bytes([9]), 2, (1, None)),
 ]
 
+#: `[max]` where no field states the decoded size (26.1503): a PNG zTXt's
+#: shape. The decoder is handed `[max]`, four, whatever the caller offers:
+#: three bytes decode, four do, five are the bomb, and a caller's buffer of
+#: three is short of the bound.
+SCHEMA_MAX = SCHEMA.replace("coded body(deflate) [size = n] {\n\t\tu8 content[size];",
+                            "coded body(deflate) [size = n, max = 4] {\n\t\tu8 content[remaining];")
+CASES_MAX = [
+	(bytes([0, 3, 0, 0, 0, 0]) + b"abc" + bytes([9]), 16, (0, 3)),
+	(bytes([0, 4, 0, 0, 0, 0]) + b"abcd" + bytes([9]), 16, (0, 4)),
+	(bytes([0, 5, 0, 0, 0, 0]) + b"abcde" + bytes([9]), 16, (1, None)),
+	(bytes([0, 3, 0, 0, 0, 0]) + b"abc" + bytes([9]), 3, (1, None)),
+]
+FORMS = pytest.mark.parametrize("schema, vectors", [
+	(SCHEMA, CASES), (SCHEMA_MAX, CASES_MAX)], ids=["stated", "max"])
+
 C_DECODER = """
 situ_err_t my_inflate_decode(const uint8_t *in, uint32_t in_len,
                              uint8_t *out, uint32_t out_cap, uint32_t *out_len)
@@ -74,21 +89,21 @@ situ_err_t my_inflate_decode(const uint8_t *in, uint32_t in_len,
 """
 
 
-def _cases_c() -> str:
+def _cases_c(cases: list) -> str:  # type: ignore[type-arg]
 	lines = []
-	for raw, room, _ in CASES:
+	for raw, room, _ in cases:
 		data = ", ".join(str(one) for one in raw)
 		lines.append(f"\tone((const uint8_t[]){{{data}}}, {len(raw)}u, {room}u);")
 	return "\n".join(lines)
 
 
-def _expected() -> list[str]:
+def _expected(cases: list) -> list[str]:  # type: ignore[type-arg]
 	return [f"{code} {length}" if length is not None else f"{code}"
-	        for _, _, (code, length) in CASES]
+	        for _, _, (code, length) in cases]
 
 
-def _generate(target: str, out: Path) -> None:
-	(out / "cz.situ").write_text(SCHEMA, encoding="ascii")
+def _generate(target: str, out: Path, schema: str = SCHEMA) -> None:
+	(out / "cz.situ").write_text(schema, encoding="ascii")
 	done = subprocess.run(
 		[sys.executable, "-m", "situc.cli", "build", str(out / "cz.situ"),
 		 "--target", target, "--out", str(out)],
@@ -97,8 +112,10 @@ def _generate(target: str, out: Path) -> None:
 
 
 @pytest.mark.skipif(CC is None, reason="no C compiler")
-def test_c_holds_decoding_to_the_stated_sizes(tmp_path: Path) -> None:
-	_generate("c", tmp_path)
+@FORMS
+def test_c_holds_decoding_to_the_stated_sizes(tmp_path: Path,
+		schema: str, vectors: list) -> None:  # type: ignore[type-arg]
+	_generate("c", tmp_path, schema)
 	(tmp_path / "probe.c").write_text(
 		"#include <stdio.h>\n#include <string.h>\n#include \"cz.h\"\n"
 		+ C_DECODER + """
@@ -113,7 +130,7 @@ static void one(const uint8_t *m, uint32_t n, uint32_t cap)
 }
 int main(void)
 {
-""" + _cases_c() + "\n\treturn 0;\n}\n", encoding="ascii")
+""" + _cases_c(vectors) + "\n\treturn 0;\n}\n", encoding="ascii")
 	runtime = ROOT / "runtime" / "c"
 	built = subprocess.run(
 		[CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
@@ -123,14 +140,16 @@ int main(void)
 	assert built.returncode == 0, built.stderr[-3000:]
 	ran = subprocess.run([str(tmp_path / "probe")], capture_output=True,
 	                     text=True, timeout=60)
-	assert ran.stdout.split("\n")[:len(CASES)] == _expected(), ran.stdout
+	assert ran.stdout.split("\n")[:len(vectors)] == _expected(vectors), ran.stdout
 
 
 @pytest.mark.skipif(CC is None or CXX is None, reason="no C and C++ compiler")
-def test_cpp_holds_decoding_to_the_stated_sizes(tmp_path: Path) -> None:
-	_generate("cpp", tmp_path)
+@FORMS
+def test_cpp_holds_decoding_to_the_stated_sizes(tmp_path: Path,
+		schema: str, vectors: list) -> None:  # type: ignore[type-arg]
+	_generate("cpp", tmp_path, schema)
 	cases = []
-	for raw, room, _ in CASES:
+	for raw, room, _ in vectors:
 		data = ", ".join(str(one) for one in raw)
 		cases.append(f"\t{{ std::uint8_t m[] = {{{data}}}; one(m, {len(raw)}u,"
 		             f" {room}u); }}")
@@ -165,17 +184,19 @@ int main()
 		assert done.returncode == 0, done.stderr[-3000:]
 	ran = subprocess.run([str(tmp_path / "probe")], capture_output=True,
 	                     text=True, timeout=60)
-	assert ran.stdout.split("\n")[:len(CASES)] == _expected(), ran.stdout
+	assert ran.stdout.split("\n")[:len(vectors)] == _expected(vectors), ran.stdout
 
 
 @pytest.mark.skipif(RUSTC is None, reason="no rustc")
-def test_rust_holds_decoding_to_the_stated_sizes(tmp_path: Path) -> None:
-	_generate("rust", tmp_path)
+@FORMS
+def test_rust_holds_decoding_to_the_stated_sizes(tmp_path: Path,
+		schema: str, vectors: list) -> None:  # type: ignore[type-arg]
+	_generate("rust", tmp_path, schema)
 	(tmp_path / "situ_rt.rs").write_text(
 		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
 		.replace("#![no_std]\n", ""), encoding="ascii")
 	cases = []
-	for raw, room, _ in CASES:
+	for raw, room, _ in vectors:
 		data = ", ".join(str(one) for one in raw)
 		cases.append(f"\tone(&[{data}], {room});")
 	(tmp_path / "main.rs").write_text("""
@@ -220,7 +241,7 @@ fn main() {
 	assert built.returncode == 0, built.stderr[-3000:]
 	ran = subprocess.run([str(tmp_path / "probe")], capture_output=True,
 	                     text=True, timeout=60)
-	assert ran.stdout.split("\n")[:len(CASES)] == _expected(), ran.stdout
+	assert ran.stdout.split("\n")[:len(vectors)] == _expected(vectors), ran.stdout
 
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
@@ -322,3 +343,26 @@ def test_both_walkers_measure_the_region_by_its_stated_size(
 	if COMPILER is not None:
 		assert c_widths(tmp_path, blob, message) == widths
 		assert c_answers(tmp_path, blob, message) == answers
+
+
+@pytest.mark.parametrize("change, said", [
+	(("expansion = unbounded;", "expansion = ratio_exact(2, 1);"),
+	 "`[max]` on a region bounds what a compressing codec decodes to"),
+	(("max = 4]", "max = size]"),
+	 "a region's `[max]` is a constant from 1 to 2^32 - 1"),
+	(("max = 4]", "max = 0]"),
+	 "a region's `[max]` is a constant from 1 to 2^32 - 1"),
+])
+def test_max_is_refused_where_it_cannot_bound(change: tuple[str, str],
+		said: str) -> None:
+	"""A bound on a codec whose output is already bounded says nothing; one
+	read from the message is the attacker's to choose; a zero bounds
+	nothing a caller could use (26.1503)."""
+	text = SCHEMA_MAX.replace(*change)
+	if "ratio_exact" in text:
+		# No `[size]` either, whose own refusal would come first.
+		text = text.replace("[size = n, max = 4]", "[max = 4]")
+	assert text != SCHEMA_MAX
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(text))
+	assert said in caught.value.diagnostic.render()

@@ -10312,6 +10312,53 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1503 A decode bounded by `[max]` where no field states the size
+
+Plan C step 1's other half. 26.1498 held a decode to an exact size read
+from fields outside the region; 26.1464's text asks for "a `max`, or an
+expression", and PNG's compressed chunks have only the former: zTXt and
+iCCP hold a name, a method byte and a zlib stream to the chunk's end, and
+nothing says how much it inflates to. libpng's decompression of them
+overflowed (CVE-2011-3026), and libpng caps it, 8 000 000 bytes by
+default (PNG_USER_CHUNK_MALLOC_MAX).
+
+`coded text(zlib) [size = remaining, max = 8000000] { u8 latin1[remaining]; }`
+says that. `[size = remaining]` carries the word in `sized_by` as
+`x[remaining]` does, and the four backends and the walkers' size program
+place the region to the frame's end. `[max]` is a constant from 1 to
+2^32 - 1 on a codec whose output nothing else bounds -- refused anywhere
+else, since a bound read from the message is the attacker's to choose.
+Where the interior's size can be read, 26.1498's exact path stands; where
+it cannot, the decode in C, C++ and Rust refuses a caller's buffer short of
+`[max]` and hands the decoder `[max]` of room, never the caller's whole
+buffer, so a stream inflating past it is the decoder's refusal whatever
+the caller offered. There is no mismatch to ask. `traverse.stated_maximum`
+evaluates it once for all three; `traverse.stated_size`, moved out of the
+packer, is the `[size]` expression every reader asks for.
+
+`example/png` gains `ztxt_body` and `iccp_body`, the zTXt arm having read
+the compressed bytes as Latin-1 text (`wire --check`: breaking, as it
+should be), and a local `codec zlib` -- RFC 1950, not std's raw `deflate`;
+PNG declares its own codecs because std's `crc32` would collide.
+
+Held by `test_a_png_text_inflates_under_its_bound.py`: chunks written by
+CPython's zlib and inflated by zlib bound as `png_inflate` to what
+`zlib.decompress` gives; eight kilobytes inflating one byte past the cap
+refused, with the caller's buffer at the cap and past it; a buffer short
+of the cap refused; and the four backends agreeing on each chunk, the arm
+being the whole window and the CRC covering type and body. Over 192 PNGs
+on the build machine carrying iCCP or zTXt, the verdicts are unchanged,
+and the generated C decodes all 224 such chunks in them to what CPython's
+zlib gives. Of the corpus images only PNG's changed. In
+`test_a_compressed_region_states_its_sizes.py` the C, C++ and Rust probes
+run both forms, and `[max]` is refused on a bounded codec, read from the
+message, and at zero. Handing the decoder the caller's capacity instead of
+`[max]` fails the C case, and the C++ and Rust ones.
+
+Not yet: the text and profile are checked only once inflated, which is
+plan E; iTXt, whose compression is a flag; and IDAT, one stream over many
+chunks (26.1464 C.2, and the gather it needs).
+
 ### 26.1502 A struct arm is asked what a nested member is, by six readers
 
 The open half of 26.1466: the backends' arm views were held to the arm's

@@ -1049,6 +1049,28 @@ def length_read_inside(struct: "ResolvedStruct", region: Placement,
 	        and not nested.layout.is_fixed_size)
 
 
+def stated_size(placement: Placement) -> "ast.Expr | None":
+	"""A coded region's `[size]`, as written (26.1498): `size_ast` holds no
+	bare path and `sized_by` no expression, and a size program, an accessor
+	and `[size = remaining]` each want the expression itself."""
+	return next((attr.value for attr in placement.attrs
+	             if attr.name == "size" and isinstance(attr.value, ast.Expr)),
+	            None)
+
+
+def stated_maximum(region: Placement, env: object) -> int | None:
+	"""A coded region's `[max]`: the most bytes decoding may give, where
+	no field states how many it must (26.1503). `layout` has held it to a
+	constant, so evaluating it cannot fail here."""
+	from situc.expr import evaluate
+	bound = next((attr.value for attr in region.attrs
+	              if attr.name == "max" and attr.value is not None), None)
+	if region.kind != "coded" or bound is None:
+		return None
+	most = evaluate(bound, env)  # type: ignore[arg-type]
+	return most if isinstance(most, int) else None
+
+
 def stated_region(region: Placement) -> Placement | None:
 	"""A coded region whose encoded size the message states, `[size =
 	n]` (26.1498), as the byte run that size measures -- or None. The

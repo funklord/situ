@@ -3652,8 +3652,11 @@ class Emitter:
 		"""
 		name  = _ident(c_name(local_name(struct, placement)))
 		start = self._offset_expression(struct, placement)
-		if start is None or placement.size_max_bits is None \
-				or placement.size_bits % BITS_PER_BYTE:
+		# A size the message states is the extent, `remaining` included
+		# (26.1503): a PNG zTXt's text runs to its chunk's end.
+		if start is None or placement.size_bits % BITS_PER_BYTE \
+				or (placement.size_max_bits is None
+				    and traverse.stated_region(placement) is None):
 			return ["", f"\t// No accessor for {placement.path}: its encoded",
 			        f"\t// extent is {placement.codec}'s to report.",
 			        *self._undecoded_note(placement)]
@@ -3953,6 +3956,44 @@ class Emitter:
 			                               self.resolved.structs)
 			lengths = ([self._length_expression(struct, one)
 			            for one in rule.variable] if rule is not None else [None])
+			most_stated = traverse.stated_maximum(placement,
+			                                      self.resolved.layout.env)
+			if (rule is None or any(one is None for one in lengths)) \
+					and most_stated is not None:
+				# No field says how many bytes decoding must give, and
+				# `[max]` says how many it may: C's contract (26.1503).
+				return [
+					"",
+					f"\t/// The most bytes decoding `{placement.path}` may give,"
+					" its `[max]`.",
+					f"\tpub const {name.upper()}_DECODED_MAX: usize ="
+					f" {most_stated};",
+					"",
+					f"\t/// The decoded bytes of `{placement.path}`, into a"
+					" buffer the caller",
+					"\t/// owns of at least `[max]` bytes: longer output is"
+					f" `{symbol}_decode`'s",
+					"\t/// refusal (26.1503).",
+					f"\tpub fn {name}_decode(&self, out: &mut [u8]) -> Result<usize> {{",
+					f"\t\tlet most = Self::{name.upper()}_DECODED_MAX;",
+					"\t\tif out.len() < most {",
+					"\t\t\treturn Err(situ_rt::Error::Bounds);",
+					"\t\t}",
+					"\t\tlet mut written: u32 = 0;",
+					"\t\t// SAFETY: the implementation is the one this schema",
+					"\t\t// binds, handed this region's own bytes and the",
+					"\t\t// caller's buffer with no more room than `[max]`.",
+					"\t\tlet code = unsafe {",
+					f"\t\t\t{symbol}_decode({start},"
+					f" ({encoded}) as u32,",
+					"\t\t\t\tout.as_mut_ptr(), most as u32, &mut written)",
+					"\t\t};",
+					"\t\tif code != 0 {",
+					"\t\t\treturn Err(situ_rt::Error::from_code(code));",
+					"\t\t}",
+					"\t\tOk(written as usize)",
+					"\t}",
+				]
 			if rule is None or any(one is None for one in lengths):
 				return ["",
 				        f"\t// No decode for `{placement.path}`: its interior's"

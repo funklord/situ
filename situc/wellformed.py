@@ -3959,6 +3959,12 @@ def _attribute_place(struct: ast.StructDecl, member: ast.Member,
 	# delimited run's size cap is `until ... max N`, which is syntax rather
 	# than this attribute -- both measured inert.
 	if attr.name in ("min", "max", "must_eq"):
+		# `[max]` on a region a compressing codec decodes: the most bytes
+		# decoding may give, where no field states how many it must -- a
+		# PNG zTXt's text, an iCCP profile (26.1503). `layout` holds it to
+		# such a codec and to a constant.
+		if attr.name == "max" and isinstance(member, ast.Coded):
+			return None
 		# A `reserved` member states its content as a *policy*, and the
 		# emitters read only that: `_reserved_policy` looks for
 		# `must_be_zero`, `must_be_one`, `preserve` or `unknown` and defaults

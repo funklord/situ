@@ -931,14 +931,6 @@ class Coverage:
 	unencoded: dict[str, int]	= field(default_factory=dict)
 
 
-def _stated_size(placement: Placement) -> ast.Expr | None:
-	"""A coded region's `[size]`, as written: `size_ast` holds no bare path,
-	`sized_by` carries that, and a program wants the expression either way."""
-	return next((attr.value for attr in placement.attrs
-	             if attr.name == "size" and isinstance(attr.value, ast.Expr)),
-	            None)
-
-
 def _ast_members(
 		schema: ast.Schema
 		) -> dict[str, ast.Field | ast.Opaque | ast.Reserved | ast.Variant]:
@@ -1859,13 +1851,13 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		elif isinstance(field, ast.Variant) and field.size is not None:
 			expr = field.size		# `variant body[length]` (26.1040)
 		elif traverse.stated_region(placement) is not None \
-				and _stated_size(placement) is not None:
+				and traverse.stated_size(placement) is not None:
 			# `coded body(deflate) [size = n]` (26.1498): the bytes the
 			# message states, which is no field's, opaque's or variant's,
 			# so this table gave it no program and both walkers measured
 			# the region as nothing -- a wrong length, not a declined one,
 			# found when ZIP's entries reached the differential (26.1500).
-			expr = _stated_size(placement)
+			expr = traverse.stated_size(placement)
 		elif placement.kind == "tlv":
 			# A `tlv` region reaches to the end of its frame, as every
 			# backend's extent has it -- `extent + view.limit` -- and with
