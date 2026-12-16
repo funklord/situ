@@ -27,16 +27,17 @@ from __future__ import annotations
 
 from situc import ast
 from situc.codegen import argued_refusal
+from situc.codegen.c.typed import view_of
 from situc.codegen.c.names import c_name, header_guard, ident, macro
 from situc.relation import (KeyLayout, KeyStep, Read, ReadBytes, Refused,
-                            Side, after_region, key_layout)
+                            Side, SubView, after_region, key_layout)
 from situc.resolve import ResolvedSchema
 from situc import __version__
 
 __all__ = ["generate", "refusals"]
 
-def _key(sides: Side, view: str, prefix: str, gated: bool = False
-		) -> list[str]:
+def _key(sides: Side, view: str, prefix: str, gated: bool = False,
+		resolved: ResolvedSchema | None = None) -> list[str]:
 	"""Pack one side's fields into a `uint64_t`, widest shift last.
 
 	`gated`: `view` is a sealed region's gate (26.1122). A member behind it
@@ -59,9 +60,10 @@ def _key(sides: Side, view: str, prefix: str, gated: bool = False
 				             f"{getter}({source});\t/* {step.path} */")
 				lines.append(f"\tkey = (key << {width}u) | {target};")
 			else:
+				assert isinstance(step, SubView)
 				accessor = ident(prefix, step.struct, step.member, "view")
 				lines += [
-					f"\tsitu_view_t {target};",
+					f"\t{view_of(resolved, step.into, prefix)} {target};",
 					f"\tif ({accessor}({source}, &{target}) != SITU_OK) {{",
 					"\t\treturn SITU_ERR_BOUNDS;",
 					"\t}",
@@ -71,7 +73,8 @@ def _key(sides: Side, view: str, prefix: str, gated: bool = False
 
 
 def _key_bytes(sides: Side, view: str, prefix: str,
-		total: int, gated: bool = False) -> list[str]:
+		total: int, gated: bool = False,
+		resolved: ResolvedSchema | None = None) -> list[str]:
 	"""The exact-bytes key (0042): parts in declaration order, a scalar part
 	as big-endian ceil(width/8) bytes, a bytes part verbatim. The layout is
 	the language's; this is only C's spelling of it. `gated` as `_key`."""
@@ -108,9 +111,10 @@ def _key_bytes(sides: Side, view: str, prefix: str,
 					f"\tat += {count}u;",
 				]
 			else:
+				assert isinstance(step, SubView)
 				accessor = ident(prefix, step.struct, step.member, "view")
 				lines += [
-					f"\tsitu_view_t {target};",
+					f"\t{view_of(resolved, step.into, prefix)} {target};",
 					f"\tif ({accessor}({source}, &{target}) != SITU_OK) {{",
 					"\t\treturn SITU_ERR_BOUNDS;",
 					"\t}",
@@ -202,13 +206,17 @@ def _table(relation: ast.Relation, resolved: ResolvedSchema,
 	# region's gate, which only a verified open produces -- so a reply
 	# nobody verified cannot end an exchange (26.1122).
 	reply = (f"{ident(prefix, second.type_name, region, 't')} {second.name}"
-	         if region else f"situ_view_t {second.name}")
-	asked = (_key(request, first.name, prefix) if layout.packed
-	         else _key_bytes(request, first.name, prefix, layout.total_bytes))
-	heard = (_key(response, second.name, prefix, bool(region))
+	         if region else
+	         f"{view_of(resolved, second.type_name, prefix)} {second.name}")
+	whole = view_of(resolved, first.type_name, prefix)
+	asked = (_key(request, first.name, prefix, resolved=resolved)
+	         if layout.packed
+	         else _key_bytes(request, first.name, prefix, layout.total_bytes,
+	                         resolved=resolved))
+	heard = (_key(response, second.name, prefix, bool(region), resolved)
 	         if layout.packed
 	         else _key_bytes(response, second.name, prefix,
-	                         layout.total_bytes, bool(region)))
+	                         layout.total_bytes, bool(region), resolved))
 	same = ("table->slots[i].key == key" if layout.packed else
 	        f"memcmp(table->slots[i].key, key, {layout.total_bytes}u) == 0")
 
@@ -275,7 +283,7 @@ def _table(relation: ast.Relation, resolved: ResolvedSchema,
 		f"/* Remember `{first.name}` under its key and `peer`, against your",
 		" * handle for it. */",
 		f"static inline situ_err_t {name}_record_from({name}_t *table,",
-		f"                                            situ_view_t {first.name},",
+		f"                                            {whole} {first.name},",
 		"                                            uint32_t peer,",
 		"                                            uint32_t id)",
 		"{",
@@ -286,7 +294,7 @@ def _table(relation: ast.Relation, resolved: ResolvedSchema,
 		"",
 		f"/* Remember `{first.name}` under its key, against your handle for it. */",
 		f"static inline situ_err_t {name}_record({name}_t *table,",
-		f"                                       situ_view_t {first.name},",
+		f"                                       {whole} {first.name},",
 		"                                       uint32_t id)",
 		"{",
 		f"\treturn {name}_record_from(table, {first.name}, 0u, id);",
@@ -395,21 +403,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	declined = []
 	needs_string_h = False
 	for relation in schema.relations():
-		# A side that takes a `parameter` (0050). This table reads the
-		# conversation key off two bare `situ_view_t`s through the generated
-		# getters, and a getter behind an argument takes it as a trailing
-		# parameter -- which none of these functions has a signature to take
-		# or a caller to be given it by. Rung 3 declines for the same reason
-		# and in the same words; the other three backends are handed views
-		# that carry the argument, so their tables are emitted.
-		#
-		# NOT added to `refusals()`, and that is deliberate rather than an
-		# oversight: `situc build` prints THIS module's list whatever the
-		# target, so an entry here would tell a C++ caller there is no
-		# conversation table for a relation whose table was just emitted.
-		# The note below carries the reason instead, which is the copy the
-		# C caller actually reads.
-		if argued_refusal(relation, resolved):
+		# A side that takes a `parameter` (0050) is read through the view
+		# that holds it (26.1523) -- but a gate holds a plain view, so a
+		# reply behind one has nowhere to carry its own. Not in
+		# `refusals()`, which `situc build` prints whatever the target.
+		if after_region(relation) is not None \
+				and argued_refusal(relation, resolved):
 			declined.append(relation)
 			continue
 		try:
@@ -457,16 +456,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 
 	for relation in declined:
 		lines += [
-			f"/* No conversation table for `{relation.name}`: a side takes a",
-			" * `parameter`.",
-			" *",
-			" * A parameter is an argument the caller supplies. This table",
-			" * reads the conversation key off two views it is handed rather",
-			" * than off bytes it acquires, so there is no call of its own",
-			" * the argument could arrive on -- and the getters behind one",
-			" * take it as a trailing parameter (decision 0050). The other",
-			" * three backends take views that carry the argument, so their",
-			" * tables are emitted.",
+			f"/* No conversation table for `{relation.name}`: its reply takes a",
+			" * `parameter` and comes through a sealed region's gate, which",
+			" * holds a plain view and nothing of the argument (26.1523).",
 			" */",
 			"",
 		]

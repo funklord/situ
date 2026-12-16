@@ -10313,6 +10313,16 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1523 C's conversation table reads a side with arguments
+
+The table C refused for the reason its predicate was (26.1522): `_record`,
+`_match` and the rest take `<s>_view_t` where a message takes a `parameter`,
+as the other three languages' tables already did. What stays refused is a
+reply that takes one AND comes through a sealed region's gate, in the table
+and in the rules a driver asks: the gate holds a plain view, with nothing
+of the argument. Held by `test_a_relation_reads_a_side_with_arguments.py`,
+a request and a reply each behind padding its own argument measures.
+
 ### 26.1522 A relation may read a side that takes arguments, in C too
 
 C refused a relation one of whose messages takes a `parameter`: its
@@ -10329,9 +10339,8 @@ relation all the same, viewing the message without them: the generated
 file did not compile. It is left out there now, in all four. No committed
 schema has such a relation, which is why no suite said so.
 
-The conversation table and the driver still refuse one: the table's C is
-handed views it could now read, the next step, while a driver views each
-datagram itself with nothing to tell it the argument.
+A driver still refuses one, in every language: it views each datagram itself
+with nothing to tell it the argument.
 
 Held by `test_a_relation_reads_a_side_with_arguments.py`, the same verdicts
 in the four languages.

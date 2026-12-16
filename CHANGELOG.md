@@ -25,7 +25,7 @@ of every file: regenerate when you take one.
 - A relation one of whose messages takes a `parameter`: 1.03's C++, Rust and
   Python did not compile, for a `rel_<name>_bytes` that could not be handed
   the argument; it is left out there. C, which refused such a relation, has
-  its predicate. (26.1522)
+  its predicate and its conversation table. (26.1522, 26.1523)
 
 ### The examples a build may import
 

@@ -50,7 +50,7 @@ def view_of(resolved: ResolvedSchema | None, struct: str | None,
 
 #: Written against the public functions rather than the inner ones, as a
 #: caller would be: what reads two messages through the views it is handed.
-CALLERS = ("_relate.h", "_relate.c")
+CALLERS = ("_relate.h", "_relate.c", "_converse.h")
 
 
 @dataclass(frozen=True)

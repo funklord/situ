@@ -168,3 +168,55 @@ print(said)
 """, encoding="ascii")
 	env = {**os.environ, "PYTHONPATH": f"{ROOT / 'runtime' / 'python'}"}
 	assert _run([sys.executable, "probe.py"], out, env) == WANT
+
+
+KEYED = SCHEMA.replace("\tmust any(i in r.all: i.id == q.id);",
+                       "\tmust r.ref == q.id;").replace(
+	"struct list { u8 wide; u8 n;",
+	"struct list { parameter u8 lead [stream]; u8 pad[lead]; u16 ref; "
+	"u8 wide; u8 n;")
+
+
+@pytest.mark.skipif(CC is None, reason="needs cc")
+def test_cs_table_matches_two_such_messages(tmp_path: Path) -> None:
+	"""C's conversation table reads both keys through the views that hold
+	the arguments: the request's behind three bytes and the reply's behind
+	one, the wrong reply refused and the right one answering once."""
+	schema, out = tmp_path / "k.situ", tmp_path / "k"
+	schema.write_text(KEYED, encoding="ascii")
+	done = subprocess.run([*SITUC, "build", "--target", "c", "--layer",
+	                       "converse", str(schema), "--out", str(out)],
+	                      capture_output=True, text=True, timeout=600)
+	assert done.returncode == 0, done.stderr
+	(out / "probe.c").write_text("""
+#include <stdio.h>
+#include "k_converse.h"
+int main(void)
+{
+	static uint8_t q[] = {7, 7, 7, 1, 2, 2};
+	static uint8_t r[][5] = {{9, 1, 3, 0, 0}, {9, 1, 2, 0, 0}, {9, 1, 2, 0, 0}};
+	situ_conv_answers_slot_t slots[2];
+	situ_conv_answers_t table;
+	situ_msg_t m;
+	situ_ask_view_t qv;
+	situ_list_view_t rv;
+	uint32_t id = 0u;
+
+	situ_conv_answers_init(&table, slots, 2u);
+	situ_msg_init(&m, q, sizeof q);
+	if (situ_ask_view(&m, 0u, sizeof q, 3u, &qv) != SITU_OK) return 1;
+	if (situ_conv_answers_record(&table, qv, 5u) != SITU_OK) return 2;
+	for (int i = 0; i < 3; i++) {
+		situ_msg_init(&m, r[i], 5u);
+		if (situ_list_view(&m, 0u, 5u, 1u, &rv) != SITU_OK) return 3;
+		printf("%d", situ_conv_answers_match(&table, rv, &id) == SITU_OK);
+	}
+	printf(" %u", id);
+	return 0;
+}
+""", encoding="ascii")
+	runtime = ROOT / "runtime" / "c"
+	_run([CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
+	      "-Wsign-conversion", f"-I{runtime}", "-I.", "probe.c", "k.c",
+	      str(runtime / "situ.c"), "-o", "probe"], out)
+	assert _run([str(out / "probe")], out) == "010 5"

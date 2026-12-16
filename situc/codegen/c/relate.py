@@ -278,7 +278,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		prefix: str = "situ") -> dict[str, str]:
 	"""The relation header and source, or nothing if none is expressible."""
 	ready = plans(schema, resolved, runs=True)
-	gated = gated_rules(schema, resolved)
+	# A gate holds a plain view, so nothing of a reply's arguments.
+	gated = [(relation, beyond) for relation, beyond
+	         in gated_rules(schema, resolved)
+	         if not argued_sides(relation, resolved)]
 	if not ready and not gated:
 		return {}
 
