@@ -12,6 +12,14 @@ of every file: regenerate when you take one.
 
 ## Since 1.03
 
+### A C function takes other parameters
+
+- A struct with `parameter`s: its C view holds them. `<s>_view_t` is made by
+  `<s>_view`, which takes them, or handed out by a parent filled in, and every
+  accessor takes it in place of a `situ_view_t` and the arguments behind it:
+  `f(view, a, b)` becomes `f(view)`, and a child's `situ_view_t` becomes its
+  `<s>_view_t`. Schemas and messages do not change. (26.1521)
+
 ### The examples a build may import
 
 - `ipv4`, `ethernet`, `arp` and `dns` accept a protocol, EtherType,

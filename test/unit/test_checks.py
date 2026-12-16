@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from situc.codegen.c import checks, converse, frame, generate, relate
+from situc.codegen.c import checks, converse, frame, generate, relate, typed
 from situc.layout import solve
 from situc.parser import parse_text
 from situc.resolve import resolve
@@ -67,16 +67,10 @@ def build(tmp_path: Path, body: str, preamble: str = PREAMBLE,
 			source  = source.replace(before, after, 1)
 			applied = True
 
-	(tmp_path / "unit.h").write_text(header, encoding="ascii")
-	(tmp_path / "unit.c").write_text(source, encoding="ascii")
-	(tmp_path / "unit_checks.c").write_text(
-		checks.generate(schema, resolved, "unit"), encoding="ascii")
-
 	# A schema that declares a relation needs rung 3 emitted as well, because
 	# the suite calls the predicate. `corrupt` reaches these too, which is what
 	# lets a relation check be held to the same standard as an accessor one:
 	# break the predicate, and the check has to notice.
-	sources = [tmp_path / "unit.c", tmp_path / "unit_checks.c"]
 	emitted = dict(relate.generate(schema, resolved, "unit"))
 	# Rungs 4 and 5 are header-only, so they add nothing to link -- but the
 	# suite includes them, so a helper that did not write them would fail every
@@ -87,11 +81,18 @@ def build(tmp_path: Path, body: str, preamble: str = PREAMBLE,
 
 	for name, text in emitted.items():
 		if corrupt is not None and not applied and corrupt[0] in text:
-			text    = text.replace(corrupt[0], corrupt[1], 1)
+			emitted[name] = text.replace(corrupt[0], corrupt[1], 1)
 			applied = True
+
+	# Last, as `situc build` and `situc gen-checks` do: a struct's arguments
+	# move into its view (26.1521).
+	files = typed.finish({"unit.h": header, "unit.c": source, **emitted},
+		resolved, "unit")
+	files["unit_checks.c"] = typed.calls(
+		checks.generate(schema, resolved, "unit"), schema, resolved, "unit")
+	for name, text in files.items():
 		(tmp_path / name).write_text(text, encoding="ascii")
-		if name.endswith(".c"):
-			sources.append(tmp_path / name)
+	sources = [tmp_path / name for name in files if name.endswith(".c")]
 
 	# The corruption has to land somewhere. A test that silently corrupted
 	# nothing would compile a correct program and report a pass, which is the

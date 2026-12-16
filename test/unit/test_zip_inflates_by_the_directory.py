@@ -80,7 +80,8 @@ int main(int argc, char **argv)
 	static uint8_t data[1 << 16];
 	static uint8_t out[1 << 16];
 	situ_msg_t  msg;
-	situ_view_t view, arm;
+	situ_local_file_view_t view;
+	situ_deflated_view_t arm;
 	uint32_t    offset, packed, unpacked, method, len = 0;
 	situ_err_t  err;
 	size_t      have;
@@ -100,21 +101,22 @@ int main(int argc, char **argv)
 	unpacked = (uint32_t)strtoul(argv[4], NULL, 10);
 	method   = (uint32_t)strtoul(argv[5], NULL, 10);
 	situ_msg_init(&msg, data, (uint32_t)have);
-	err = situ_local_file_view(&msg, offset, (uint32_t)have - offset, &view);
+	err = situ_local_file_view(&msg, offset, (uint32_t)have - offset, packed,
+		unpacked, &view);
 	if (err != SITU_OK) {
 		printf("view %d\n", (int)err);
 		return 0;
 	}
-	printf("validate %d\n", (int)situ_local_file_validate(view, packed, unpacked));
+	printf("validate %d\n", (int)situ_local_file_validate(view));
 	if (method != 8) {
 		return 0;
 	}
-	err = situ_local_file_data_deflated_view(view, &arm, packed, unpacked);
+	err = situ_local_file_data_deflated_view(view, &arm);
 	if (err != SITU_OK) {
 		printf("arm %d\n", (int)err);
 		return 0;
 	}
-	err = situ_deflated_body_decode(arm, out, sizeof out, &len, packed, unpacked);
+	err = situ_deflated_body_decode(arm, out, sizeof out, &len);
 	printf("decode %d", (int)err);
 	if (err == SITU_OK) {
 		printf(" ");

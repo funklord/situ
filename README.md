@@ -1263,8 +1263,7 @@ rather than placing it, since it occupies no bytes.
 **Every generated view takes its arguments, and all four backends spell
 one `arg_n`**: `frame.at(msg, offset, length, *, arg_n)`,
 `Frame::new(bytes, arg_n)`, `frame::at(owner, offset, length, arg_n_, out)`
-and, in C, a trailing parameter on the accessors whose arithmetic reaches
-it -- `situ_frame_body_len(view, arg_n)`. The prefix is C's, which had it
+`situ_frame_view(&msg, offset, length, arg_n, &view)` in C. The prefix is C's, which had it
 from the start, and the other three took it so that one name serves all
 four; C++ adds a trailing underscore on the function's local, its data
 member being `arg_n`. Undefaulted everywhere, because a default would be a
@@ -1272,16 +1271,16 @@ guess about somebody else's block size. The framing
 helper takes them too -- how far a message reaches can follow an argument,
 and a framer that could not be told would answer about a different message.
 
-C takes a trailing parameter rather than a generated view type because its
-view is the runtime's `situ_view_t`, shared by every schema: wrapping it
-would mean three wrapper types, since a sealed region's interior accessors
-already take a gate in its place and the shifting setters take the message
-as well. A trailing parameter composes with all three, and `prefix(...)`
-already spells a caller's knowledge that way. The tail goes only on the
-accessors that read the argument, so the signature says which of them
-depend on the caller's fact -- and an unplumbed path names an identifier
-that is not there, so it fails at the compiler rather than reading a wrong
-byte.
+**The view holds them, in C as well** (26.1521). `situ_frame_view_t` is the
+runtime's `situ_view_t` and the struct's arguments, every function of a
+`frame` takes it and nothing loose, and a parent that says what it passes --
+`piece(lead = lead) pieces[count]` -- hands each `situ_piece_view_t` out
+filled in. Until 1.03 C took the arguments one by one behind every call, all
+of one type, so two swapped compiled and read the wrong bytes. `view.view`
+is the plain one, for a function of the runtime. A function handed bytes
+rather than a view, `_required` or a builder, still takes them by name. The
+functions ending in `_given` are what the typed ones are made of, not for
+calling.
 
 **A parameter gets no accessor of its own, in any backend.** It occupies
 no bytes, so a generated getter would read at the offset of the member

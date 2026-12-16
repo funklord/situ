@@ -37,7 +37,7 @@ int main(int argc, char **argv)
 {
 	static uint8_t data[1 << 20];
 	situ_msg_t  msg;
-	situ_view_t view;
+	situ_image_data_view_t view;
 	FILE       *file = fopen(argv[1], "rb");
 	size_t      have;
 
@@ -47,13 +47,13 @@ int main(int argc, char **argv)
 	have = fread(data, 1, sizeof data, file);
 	fclose(file);
 	situ_msg_init(&msg, data, (uint32_t)have);
-	if (situ_image_data_view(&msg, 0, (uint32_t)have, &view) != SITU_OK) {
+	if (situ_image_data_view(&msg, 0, (uint32_t)have,
+		(uint32_t)strtoul(argv[2], NULL, 10),
+		(uint32_t)strtoul(argv[3], NULL, 10), &view) != SITU_OK) {
 		printf("view\n");
 		return 0;
 	}
-	printf("%d\n", (int)situ_image_data_validate(view,
-		(uint32_t)strtoul(argv[2], NULL, 10),
-		(uint32_t)strtoul(argv[3], NULL, 10)));
+	printf("%d\n", (int)situ_image_data_validate(view));
 	return 0;
 }
 """

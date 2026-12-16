@@ -95,13 +95,13 @@ def test_the_counted_run_reads_its_elements(tmp_path: Path) -> None:
 		"int main(void) {\n"
 		"\tstatic uint8_t bytes[] = {1, 0, 2, 0, 3, 0};\n"
 		"\tsitu_msg_t msg;\n"
-		"\tsitu_view_t view;\n"
+		"\tsitu_r_view_t view;\n"
 		"\tsitu_msg_init(&msg, bytes, sizeof bytes);\n"
-		"\tif (situ_r_view(&msg, 0u, sizeof bytes, &view) != SITU_OK) return 1;\n"
-		'\tprintf("%u %u %u %u\\n", (unsigned)situ_r_values_count(view, 3u),\n'
-		"\t       (unsigned)situ_r_values_get(view, 3u, 0u),\n"
-		"\t       (unsigned)situ_r_values_get(view, 3u, 1u),\n"
-		"\t       (unsigned)situ_r_values_get(view, 3u, 2u));\n"
+		"\tif (situ_r_view(&msg, 0u, sizeof bytes, 3u, &view) != SITU_OK) return 1;\n"
+		'\tprintf("%u %u %u %u\\n", (unsigned)situ_r_values_count(view),\n'
+		"\t       (unsigned)situ_r_values_get(view, 0u),\n"
+		"\t       (unsigned)situ_r_values_get(view, 1u),\n"
+		"\t       (unsigned)situ_r_values_get(view, 2u));\n"
 		"\treturn 0;\n}\n", encoding="ascii")
 	assert CC is not None
 	built = subprocess.run(

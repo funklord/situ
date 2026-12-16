@@ -18503,23 +18503,12 @@ class Emitter:
 		"""Every argument this struct takes, as a signature's trailing
 		parameters.
 
-		**Trailing parameters rather than a generated view type.** The other
-		three backends put the value on the view object they emit; C's view
-		is `situ_view_t`, the runtime's own, shared by every schema and by
-		callers who never compile this header -- so it has nowhere to put a
-		schema's fact and growing it would cost every user of the runtime.
-		A generated `{ situ_view_t v; uint8_t n; }` per struct was the
-		obvious answer and this is not it, for three measured reasons:
-
-		  * It needs wrapping twice more. A sealed region's interior
-		    accessors take the gate type rather than a view, and the
-		    shifting and covered setters take the message as well; each
-		    would need its own parameterised form.
-		  * Every body here says `view`, so a wrapper needs a prologue
-		    rebinding it in each of the hundred-odd functions that have one.
-		  * `prefix(...)` is the precedent, and 0050 names it: C already
-		    spells "a fact the message does not carry" as a trailing
-		    parameter, in `_prefix_tail` above.
+		**Trailing here, and held by the view a caller sees.** `typed.py`
+		makes the generated `{ situ_view_t view; uint8_t arg_n; }` of it
+		as a last pass over the text (26.1521), so the bodies here go on
+		saying `view` and naming a bare argument, the gate types and the
+		message-taking setters need no form of their own, and a caller
+		never passes one loose.
 
 		**An unplumbed path is a compile error, not a wrong byte.** A read
 		of an argument renders as a bare identifier, so a function that

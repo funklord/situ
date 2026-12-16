@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import lzma
+import re
 import sys
 from pathlib import Path
 
@@ -40,6 +41,19 @@ COST    = json.loads((ROOT / "test/compat/cost.json").read_text())
 
 #: By schema: what 1.0 declared or answered that is otherwise now, and why.
 CHANGED: dict[str, dict[str, str]] = {}
+
+
+def _arguments_in_the_view(declared: set[str]) -> set[str]:
+	"""C's functions as 1.0 spelled them: a struct's arguments stand behind
+	the call and every view is a `situ_view_t`.
+
+	A break made on purpose, once, and the holder's word (26.1521): the view
+	holds them now. So a function of 1.0 is kept where the same one, its
+	arguments counted out and its view's name aside, is declared today."""
+	plain = (re.sub(r"\bsitu_\w+_view_t\b", "situ_view_t", one)
+	         for one in declared)
+	return {re.sub(r",\w+ arg_\w+", "", one).replace("static inline ", "")
+	        for one in plain}
 
 
 @pytest.fixture(scope="module")
@@ -69,8 +83,11 @@ def test_a_schema_of_1_0(name: str, shipped: Path, tmp_path: Path) -> None:
 	calls: dict[str, int] = {}
 	now   = surface.build(ROOT, shipped / name, tmp_path, calls)
 
+	held = _arguments_in_the_view(
+		{one for one in now["c"] if re.search(r"\bsitu_\w+_view_t\b", one)})
 	gone = [f"{target}: {one}" for target, names in was["declares"].items()
-	        for one in names if one not in now[target] and one not in known]
+	        for one in names if one not in now[target] and one not in known
+	        and not (target == "c" and _arguments_in_the_view({one}) <= held)]
 	assert not gone, "declared by 1.0 and not now, or not alike:\n" \
 		+ "\n".join(gone[:20])
 

@@ -1483,6 +1483,13 @@ def _cmd_build(args: argparse.Namespace) -> int:
 			f"Drop it, or fix what stops it generating -- the reason is "
 			f"printed above each.")
 
+	if args.target == "c":
+		from situc.codegen.c import typed
+
+		# Last, over every C file this build wrote: a struct's arguments
+		# move into its view, and the public names with them (26.1521).
+		files = typed.finish(files, resolved, args.schema.stem, args.prefix)
+
 	args.out.mkdir(parents=True, exist_ok=True)
 	for name, text in files.items():
 		(args.out / name).write_text(text, encoding="ascii")
@@ -1540,6 +1547,10 @@ def cmd_gen_tests(args: argparse.Namespace) -> int:
 	except ValueError as exc:
 		print(f"situc: {exc}", file=sys.stderr)
 		return 1
+	if target_name == "c":
+		from situc.codegen.c import typed
+
+		text = typed.calls(text, parse(source), resolved, name, args.prefix)
 
 	args.out.mkdir(parents=True, exist_ok=True)
 	suffix = {"rust": "rs", "python": "py", "cpp": "cpp"}.get(target_name, "c")
@@ -1568,7 +1579,11 @@ def cmd_gen_tamper(args: argparse.Namespace) -> int:
 	name     = args.schema.stem
 	target   = getattr(args, "target", "c")
 	if target == "c":
-		files = tamper.generate(schema, resolved, name, args.prefix)
+		from situc.codegen.c import typed
+
+		files = {held: typed.calls(text, schema, resolved, name, args.prefix)
+		         for held, text in tamper.generate(
+			         schema, resolved, name, args.prefix).items()}
 	else:
 		# The other three read the geometry through their own accessors,
 		# so the module is generated to ask which tags reach a `_covered`.
@@ -1836,6 +1851,10 @@ def cmd_gen_checks(args: argparse.Namespace) -> int:
 	source, resolved, outcomes = analyse(args.schema, getattr(args, "define", None))
 	name = args.schema.stem
 	text = emit(parse(source), resolved, name, args.prefix)
+	if target_name == "c":
+		from situc.codegen.c import typed
+
+		text = typed.calls(text, parse(source), resolved, name, args.prefix)
 
 	args.out.mkdir(parents=True, exist_ok=True)
 	suffix = {"python": "py", "cpp": "cpp", "rust": "rs"}.get(
@@ -1987,7 +2006,10 @@ def cmd_gen_fuzz(args: argparse.Namespace) -> int:
 		        + requirements.deferrals(outcomes))
 		return 0
 
-	text = fuzz.generate(parse(source), resolved, name, args.prefix)
+	from situc.codegen.c import typed
+
+	text = typed.calls(fuzz.generate(parse(source), resolved, name, args.prefix),
+	                   parse(source), resolved, name, args.prefix)
 
 	args.out.mkdir(parents=True, exist_ok=True)
 	target = args.out / f"{name}_fuzz.c"

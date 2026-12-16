@@ -10313,6 +10313,41 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1521 A C view holds its struct's arguments
+
+Status:  settled 2026-12-16
+Decides: c-argument-passing
+
+The holder, asked whether to change the signatures once or put a second set
+beside them: "Is this just a one time situ format change? Then we do it."
+The schema and the bytes do not change; C's calls do, once.
+
+C took a struct's `parameter`s behind every accessor, five on each of
+qtview's HEIF calls, and every one a `uint8_t`: two swapped compiled and
+read the wrong bytes. `<s>_view_t` is now a `situ_view_t` and the
+arguments. `<s>_view` takes them once and makes it; a parent's `_view`,
+`_at` and `_next` hand a child's out filled in from what the schema passes;
+every other function of the struct takes it and nothing loose. What is
+handed bytes -- `_required`, the builders, the owned decodes -- has no view
+yet and takes them as before.
+
+**A last pass over the text, `c/typed.py`.** The emitters keep writing
+trailing arguments, under `_given` names, and each public one is a `static
+inline` over it. The three reasons `_argument_tail` gave against a wrapper
+type were all costs of rewriting a hundred-odd bodies, and none is paid.
+Measured before building, callgrind over qtview's schema, 500 items of six
+extents, gcc and clang at -Os and -O2: the layer costs at most 2.2% more
+instructions and 4% more code than the trailing arguments, every function
+rewritten 5% and 6%. Rejected for that, and the second set of functions
+for leaving the swap possible.
+
+Held by `test_a_c_view_holds_its_arguments.py`: a run whose elements two
+arguments shape, walked, reached and made by hand; and every corpus schema
+with a `parameter` built at `drive` with the arena, compiled strictly, its
+header as C++ too, no function of a view taking an argument. The suites
+`make test-c` builds go through it. Next: C's relations still refuse a side
+with arguments, which a view that holds them no longer prevents.
+
 ### 26.1520 The examples refused values their registries had assigned
 
 An enum is closed unless it says otherwise, and seven examples said nothing
@@ -10641,12 +10676,11 @@ and then copies. SITU_ERR_BOUNDS where the arena is full. Anything else is
 refused by name, as the owned form refuses. It is built from the view
 header's own text, so it calls only what the view emitted.
 
-**Open, the holder's: a flag or a rung?** The holder's word (2026-12-14)
-was "a layer asked for by name, like `--layer edit`". This reads it as
-opt-in by name and makes it `--arena`, a shape beside `--owned`, because
-the ladder says what the output holds to and an arena is a home for
-copies, not a rung above `edit`. If a rung was meant, it is a rename of
-the flag and of `<name>_arena.h`, nothing more.
+**A flag, `--arena`, and not a rung** (holder, 2026-12-16: a layer where it
+fits one perfectly, separate where it does not). A rung grants a permission
+and every rung above includes it, in all four languages; the arena grants
+none, the memory being the caller's, is C's alone, and adds the same one
+file at each of the six rungs.
 
 170 structs over the corpus and test/schema get an arena form, and every
 header compiles under the strict flags. Held by
