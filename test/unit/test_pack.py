@@ -481,7 +481,13 @@ def test_the_whole_tree_encodes_every_expression_it_carries() -> None:
 	# Named rather than filtered by its reason text, so a second shape
 	# arriving under the same sentence still fails here (26.689).
 	expected = {"edges.situ:stuffed_opaque_tail.body":
-	            "the codec's expansion has no closed form"}
+	            "the codec's expansion has no closed form",
+	            # A relation's rule over a run: the image's VM has no walk
+	            # for one, and says so (26.1511).
+	            "tls.situ:relation chose_offered":
+	            "constraint 1 of `chose_offered` is a rule over "
+	            "`hello.suites.all`'s elements, which only a relate predicate "
+	            "walks yet (26.1511)"}
 	assert dropped == expected, (
 		f"expressions the image cannot carry: {dropped}")
 	assert total > 0, "no schema in the tree exercised the bytecode"
