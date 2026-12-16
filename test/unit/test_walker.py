@@ -1443,13 +1443,15 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	# of 1614; `example/pcapng` (26.1184) 70 and 1563, of 1622;
 	# `example/mpegts` (26.1186) 71 and 1576, of 1637; `example/ogg`
 	# (26.1187) 72 and 1587, of 1648; `std/grammars.situ` (26.1474) 73,
-	# measured 2026-12-14 with PNG's typed bodies (26.1468), 1758 of 1790.
-	assert len(SCHEMAS) == 73, (
+	# measured 2026-12-14 with PNG's typed bodies (26.1468), 1758 of 1790;
+	# `example/pe` (26.1516) 74, measured 2026-12-16 with PNG's ICC tags
+	# and TLS's suite list typed since, 1950 of 1986.
+	assert len(SCHEMAS) == 74, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 73; re-measure and re-pin both")
+		f"measured over 74; re-measure and re-pin both")
 
-	assert both >= 1740, (
-		f"the differential compares {both} members, down from 1758; "
+	assert both >= 1930, (
+		f"the differential compares {both} members, down from 1950; "
 		f"C asks about {asked} and the walker renders {walked}")
 	assert both * 100 >= asked * 97, (
 		f"only {100 * both // asked}% of what C asks is compared, "

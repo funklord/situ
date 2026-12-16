@@ -1,0 +1,66 @@
+# situ capability map v1
+# schema: pe.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct data_directory size=8 repr=ValueConverted
+  data_directory.rva                     offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  data_directory.size                    offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+
+struct dos_header size=64 repr=ValueConverted atomic=NonAtomic
+  dos_header.magic                       offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  dos_header.stub                        offset=AbsoluteStatic(0x02) size=Fixed(58) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  dos_header.pe_at                       offset=AbsoluteStatic(0x3C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+
+struct optional_header size=112..240 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  optional_header.magic                  offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  optional_header.linker_to_base         offset=AbsoluteStatic(0x02) size=Fixed(22) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  optional_header.image_base             offset=AbsoluteStatic(0x18) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  optional_header.alignments_to_heap     offset=AbsoluteStatic(0x20) size=Fixed(76) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  optional_header.directory_count        offset=AbsoluteStatic(0x6C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  optional_header.directories            offset=AbsoluteStatic(0x70) size=Bounded(0, 128) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  optional_header.directories[]          offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
+  optional_header.directories[].rva      offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  optional_header.directories[].size     offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+
+struct pe_header size=24..2686959 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  pe_header.signature                    offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  pe_header.machine                      offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  pe_header.section_count                offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  pe_header.timestamp                    offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  pe_header.symbols_at                   offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  pe_header.symbol_count                 offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  pe_header.optional_size                offset=AbsoluteStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  pe_header.characteristics              offset=AbsoluteStatic(0x16) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  pe_header.optional                     offset=AbsoluteStatic(0x18) size=Bounded(0, 65535) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  pe_header.sections                     offset=Dynamic size=Bounded(0, 2621400) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  pe_header.sections[]                   offset=FrameStatic(0x00) size=Fixed(40) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  pe_header.sections[].name              offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  pe_header.sections[].virtual_size      offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  pe_header.sections[].virtual_address   offset=FrameStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  pe_header.sections[].raw_size          offset=FrameStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  pe_header.sections[].raw_at            offset=FrameStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  pe_header.sections[].relocations_to_flags offset=FrameStatic(0x18) size=Fixed(12) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  pe_header.sections[].characteristics   offset=FrameStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
+
+struct runtime_function size=12 repr=ValueConverted
+  runtime_function.begin                 offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  runtime_function.end                   offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  runtime_function.unwind                offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+
+struct section_header size=40 repr=ValueConverted atomic=NonAtomic
+  section_header.name                    offset=AbsoluteStatic(0x00) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  section_header.virtual_size            offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  section_header.virtual_address         offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  section_header.raw_size                offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  section_header.raw_at                  offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  section_header.relocations_to_flags    offset=AbsoluteStatic(0x18) size=Fixed(12) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  section_header.characteristics         offset=AbsoluteStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord

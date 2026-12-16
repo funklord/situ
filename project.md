@@ -10313,6 +10313,33 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1516 example/pe: a Windows executable's headers
+
+From the holder's low-priority question, why anti-avx does not use situ:
+it reads PE by hand -- eight of its tools re-derive the header base from
+0x3C, the directory offsets (`opt + 112 + i * 8`) and the section table --
+which is exactly what a schema is for, and nobody had looked. The corpus
+had ELF and no PE, so the evaluation became the example.
+
+`dos_header` (its `pe_at` says where the PE header starts, since the DOS
+stub is a program of any length), `pe_header` with its optional header
+`[holds]`-framed by the size the file states for it, so the section table
+starts where that says rather than where a fixed header would end; the
+optional header's data directories counted by their own field, so a
+short table is no read of a fixed sixteen; and `.pdata`'s
+`runtime_function`, refused where it ends at or before it begins.
+
+Vectors from a file clang and lld-link 19 wrote, their values
+llvm-readobj's. The oracle has MinGW's gcc link a second executable and
+its objdump read it: the image base, every section's name, address, size
+and place, the exceptions directory and each function in the table, the
+same through situ; the section's address and memory size swapped is
+caught. And the schema read `Starfield-unpacked.exe`, 102 MB, the same
+as anti-avx's own `targets.py` does -- base, sections, relocation
+directory (2026-12-16). Next: base relocation blocks (a block's size
+frames its entries) and UNWIND_INFO, where most of anti-avx's hand
+parsing is.
+
 ### 26.1515 A relation's run may be inside a struct a member holds
 
 Plan F's next step toward TLS. A ClientHello's cipher suites are a byte run

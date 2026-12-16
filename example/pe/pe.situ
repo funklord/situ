@@ -1,0 +1,75 @@
+// A 64-bit Windows executable's headers: the PE32+ image (Microsoft, "PE
+// Format"). What a loader, a disassembler or a binary translator reads
+// before anything else -- and what is usually read by hand: the PE header's
+// offset from 0x3C, the optional header's fields at offsets counted from
+// there, directory `i` at `opt + 112 + i * 8`, the section table wherever
+// the optional header's stated size ends.
+//
+// Read in two steps, since the DOS stub is a program of any length: a
+// `dos_header` at 0, whose `pe_at` says where the `pe_header` begins.
+
+target buffer;
+endian little;
+
+// All a PE keeps of the DOS header: its magic, and where the PE header is.
+struct dos_header {
+	u16  magic [must_eq = 0x5A4D];          // "MZ"
+	u8   stub[58];
+	u32  pe_at;
+}
+
+// An address and a size in the loaded image; both zero where the image has
+// no such table.
+struct data_directory {
+	u32  rva;
+	u32  size;
+}
+
+// Directories by index: 0 exports, 1 imports, 3 exceptions (.pdata), 5 base
+// relocations, 9 TLS, 14 the CLR's. The count is a field, so a short table
+// is no out-of-bounds read of a fixed sixteen.
+struct optional_header {
+	u16             magic [must_eq = 0x20B];        // PE32+: 64-bit
+	u8              linker_to_base[22];
+	u64             image_base;
+	u8              alignments_to_heap[76];
+	u32             directory_count [max = 16];
+	data_directory  directories[directory_count];
+}
+
+struct section_header {
+	u8   name[8];                           // NUL-padded, not terminated
+	u32  virtual_size;
+	u32  virtual_address;
+	u32  raw_size;
+	u32  raw_at;
+	u8   relocations_to_flags[12];
+	u32  characteristics;
+}
+
+// `optional` is framed by the size the file states for it, so the section
+// table starts where that says, not where a fixed header would end.
+struct pe_header {
+	u32             signature [must_eq = 0x4550];   // "PE\0\0"
+	u16             machine;
+	u16             section_count;
+	u32             timestamp;
+	u32             symbols_at;
+	u32             symbol_count;
+	u16             optional_size;
+	u16             characteristics;
+	u8              optional[optional_size] [holds = optional_header];
+	section_header  sections[section_count];
+}
+
+// `.pdata`: one function the unwinder can step out of, its code's bounds
+// and its unwind info, all relative to the image base.
+struct runtime_function {
+	u32  begin;
+	u32  end;
+	u32  unwind;
+}
+
+// Nothing runs backwards: an end before its begin names no function.
+when runtime_function.end <= runtime_function.begin
+	refuse empty_function "a runtime function ends where it begins or before";

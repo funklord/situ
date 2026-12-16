@@ -1,0 +1,63 @@
+# situ wire signature v4
+# schema: pe.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+endian little
+target buffer
+
+struct data_directory size=8
+  @0x0000   4         u32        rva  little
+  @0x0004   4         u32        size  little
+
+struct dos_header size=64
+  @0x0000   2         u16        magic  little must_eq=23117
+  @0x0002   58        u8         stub  little
+  @0x003c   4         u32        pe_at  little
+
+struct optional_header size=112..240
+  @0x0000   2         u16        magic  little must_eq=523
+  @0x0002   22        u8         linker_to_base  little
+  @0x0018   8         u64        image_base  little
+  @0x0020   76        u8         alignments_to_heap  little
+  @0x006c   4         u32        directory_count  little max=16
+  @0x0070   0..128    data_directory directories  sized-by=directory_count
+
+struct pe_header size=24..2686959
+  @0x0000   4         u32        signature  little must_eq=17744
+  @0x0004   2         u16        machine  little
+  @0x0006   2         u16        section_count  little
+  @0x0008   4         u32        timestamp  little
+  @0x000c   4         u32        symbols_at  little
+  @0x0010   4         u32        symbol_count  little
+  @0x0014   2         u16        optional_size  little
+  @0x0016   2         u16        characteristics  little
+  @0x0018   0..65535  u8         optional  sized-by=optional_size holds=optional_header
+  ~         0..2621400 section_header sections  sized-by=section_count
+
+struct runtime_function size=12
+  @0x0000   4         u32        begin  little
+  @0x0004   4         u32        end  little
+  @0x0008   4         u32        unwind  little
+  runtime_function refuses: empty_function when runtime_function.end <= runtime_function.begin
+
+struct section_header size=40
+  @0x0000   8         u8         name  little
+  @0x0008   4         u32        virtual_size  little
+  @0x000c   4         u32        virtual_address  little
+  @0x0010   4         u32        raw_size  little
+  @0x0014   4         u32        raw_at  little
+  @0x0018   12        u8         relocations_to_flags  little
+  @0x0024   4         u32        characteristics  little

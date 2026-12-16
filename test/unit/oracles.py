@@ -349,6 +349,90 @@ def ogg_situ(module: object, data: bytes) -> list[tuple[int, int, int, int]]:
 	return found
 
 
+# -- pe -----------------------------------------------------------------------
+#
+# MinGW's gcc links an executable and its own objdump reads it: the image
+# base, each section's name, address, size and place in the file, the
+# exceptions directory and every `.pdata` function (26.1516).
+
+PE_SOURCE = """int table[4] = {1, 2, 3, 4};
+__attribute__((noinline)) int fill(volatile int *room)
+{
+	for (int i = 0; i < 64; i++) room[i] = i;
+	return room[5];
+}
+int pick(int i) { volatile int room[64]; return i < 4 ? table[i] : fill(room); }
+int start(void) { return pick(2) + pick(7); }
+"""
+
+
+def pe_corpus(tmp: Path) -> bytes:
+	"""A small 64-bit executable with four sections and a function table."""
+	source, made = tmp / "oracle.c", tmp / "oracle.exe"
+	source.write_text(PE_SOURCE, encoding="ascii")
+	_run(["x86_64-w64-mingw32-gcc", "-O1", "-nostdlib", "-e", "start",
+	      str(source), "-o", str(made)])
+	return made.read_bytes()
+
+
+def pe_says(data: bytes, tmp: Path) -> list[tuple[object, ...]]:
+	"""objdump's reading of the same file."""
+	import re
+
+	path = tmp / "read.exe"
+	path.write_bytes(data)
+	headers = _run(["x86_64-w64-mingw32-objdump", "-h", str(path)])
+	private = _run(["x86_64-w64-mingw32-objdump", "-p", str(path)])
+	found = re.search(r"^ImageBase\s+([0-9a-f]+)", private, re.M)
+	base = int(found.group(1), 16) if found else -1
+	entry = re.search(r"^Entry 3 ([0-9a-f]+) ([0-9a-f]+)", private, re.M)
+	rows: list[tuple[object, ...]] = [
+		("base", base),
+		("exceptions", *((int(entry.group(1), 16), int(entry.group(2), 16))
+		                 if entry else (0, 0)))]
+	for name, size, vma, at in re.findall(
+			r"^\s+\d+ (\S+)\s+([0-9a-f]+)  ([0-9a-f]+)  [0-9a-f]+  "
+			r"([0-9a-f]+)", headers, re.M):
+		rows.append((name, int(vma, 16) - base, int(size, 16), int(at, 16)))
+	for begin, end, unwind in re.findall(
+			r"^ [0-9a-f]+:\s+([0-9a-f]+) ([0-9a-f]+) ([0-9a-f]+)\s*$",
+			private, re.M):
+		rows.append(("function", int(begin, 16) - base, int(end, 16) - base,
+		             int(unwind, 16) - base))
+	return rows
+
+
+def pe_situ(module: object, data: bytes) -> list[tuple[object, ...]]:
+	"""The same through situ's headers."""
+	from situ_runtime import Message
+
+	message = Message(bytearray(data))
+	dos = module.dos_header.at(message, 0)			# type: ignore[attr-defined]
+	dos.validate()
+	head = module.pe_header.at(message, dos.pe_at,		# type: ignore[attr-defined]
+	                           len(data) - dos.pe_at)
+	head.validate()
+	optional = head.optional_view
+	exceptions = optional.directories(3)
+	rows: list[tuple[object, ...]] = [
+		("base", optional.image_base),
+		("exceptions", exceptions.rva, exceptions.size)]
+	placed = 0
+	for index in range(head.section_count):
+		one = head.sections(index)
+		name = bytes(one.name).rstrip(b"\0").decode("ascii")
+		rows.append((name, one.virtual_address, one.virtual_size, one.raw_at))
+		if one.virtual_address <= exceptions.rva \
+				< one.virtual_address + max(one.virtual_size, 1):
+			placed = one.raw_at + exceptions.rva - one.virtual_address
+	for index in range(exceptions.size // 12 if placed else 0):
+		one = module.runtime_function.at(message,		# type: ignore[attr-defined]
+		                                 placed + index * 12)
+		one.validate()
+		rows.append(("function", one.begin, one.end, one.unwind))
+	return rows
+
+
 # -- mpegts -------------------------------------------------------------------
 #
 # FFmpeg muxes a few frames into a transport stream and tshark's mp2t
@@ -1837,6 +1921,16 @@ ORACLES: tuple[Oracle, ...] = (
 		          "table, so a sum read wrong moves every page after it."),
 	),
 	Oracle(
+		name   = "pe",
+		schema = ROOT / "example" / "pe" / "pe.situ",
+		tool   = "x86_64-w64-mingw32-objdump",
+		why    = ("MinGW's gcc links the executable and its objdump reads "
+		          "the base, every section, the exceptions directory and "
+		          "each `.pdata` function. The section table starts where "
+		          "the optional header's stated size ends, so a field read "
+		          "wrong there moves every section."),
+	),
+	Oracle(
 		name   = "mpegts",
 		schema = ROOT / "example" / "mpegts" / "mpegts.situ",
 		tool   = "tshark",
@@ -2098,6 +2192,10 @@ ORACLES: tuple[Oracle, ...] = (
 LIES = {
 	# The serial and the sequence number: each page keeps its place and
 	# reads the other's number.
+	# A section's address and its size in memory: the table keeps its shape
+	# and each reads the other's number.
+	"pe": ("\tu32  virtual_size;\n\tu32  virtual_address;",
+	       "\tu32  virtual_address;\n\tu32  virtual_size;"),
 	"ogg": ("\t\tu32 serial;\n\t\tu32 sequence;",
 	        "\t\tu32 sequence;\n\t\tu32 serial;"),
 	# The scrambling and adaptation-control bits: every packet chooses its
@@ -2207,6 +2305,7 @@ DRIVERS = {
 	"pcapng": (pcapng_corpus, pcapng_says, pcapng_situ),
 	"mpegts": (mpegts_corpus, mpegts_says, mpegts_situ),
 	"ogg": (ogg_corpus, ogg_says, ogg_situ),
+	"pe": (pe_corpus, pe_says, pe_situ),
 	"sqlite":   (sqlite_corpus, sqlite_says, sqlite_situ),
 	"bmp-file": (bmp_corpus, file_says, file_situ),
 	"pcap":     (pcap_corpus, pcap_says, pcap_situ),

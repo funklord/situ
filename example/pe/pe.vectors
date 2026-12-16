@@ -1,0 +1,56 @@
+# Golden vectors for the PE worked example.
+#
+# An executable LLVM wrote, never situ: clang 19 and lld-link 19 over four
+# functions, one with a stack frame so `.pdata` has entries --
+#
+#   clang --target=x86_64-pc-windows-msvc -O1 -fno-stack-protector \
+#         -mno-stack-arg-probe -c m.c
+#   lld-link /entry:start /subsystem:console /nodefaultlib /timestamp:0 m.obj
+#
+# 3072 bytes, four sections. The expected values are llvm-readobj 19's
+# (--file-headers --sections --unwind): a second reader, not situ's own.
+
+# The DOS header: the PE header starts at 120.
+dos_header lld 4D 5A 78 00 01 00 00 00 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 78 00 00 00
+	magic = 0x5A4D
+	pe_at = 120
+
+# The PE header from 120: sixteen directories framed by their stated 240
+# bytes, then the section table.
+pe_header lld 50 45 00 00 64 86 04 00 00 00 00 00 00 00 00 00 00 00 00 00 F0 00 22 00 0B 02 0E 00 00 02 00 00 00 06 00 00 00 00 00 00 50 10 00 00 00 10 00 00 00 00 00 40 01 00 00 00 00 10 00 00 00 02 00 00 06 00 00 00 00 00 00 00 06 00 00 00 00 00 00 00 00 50 00 00 00 04 00 00 00 00 00 00 03 00 60 81 00 00 10 00 00 00 00 00 00 10 00 00 00 00 00 00 00 00 10 00 00 00 00 00 00 10 00 00 00 00 00 00 00 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 18 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 2E 74 65 78 74 00 00 00 73 00 00 00 00 10 00 00 00 02 00 00 00 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 20 00 00 60 2E 72 64 61 74 61 00 00 14 00 00 00 00 20 00 00 00 02 00 00 00 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 40 2E 64 61 74 61 00 00 00 10 00 00 00 00 30 00 00 00 02 00 00 00 08 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 C0 2E 70 64 61 74 61 00 00 18 00 00 00 00 40 00 00 00 02 00 00 00 0A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 40
+	signature = 0x4550
+	machine = 0x8664
+	section_count = 4
+	timestamp = 0
+	optional_size = 240
+
+# The optional header alone.
+optional_header lld 0B 02 0E 00 00 02 00 00 00 06 00 00 00 00 00 00 50 10 00 00 00 10 00 00 00 00 00 40 01 00 00 00 00 10 00 00 00 02 00 00 06 00 00 00 00 00 00 00 06 00 00 00 00 00 00 00 00 50 00 00 00 04 00 00 00 00 00 00 03 00 60 81 00 00 10 00 00 00 00 00 00 10 00 00 00 00 00 00 00 00 10 00 00 00 00 00 00 10 00 00 00 00 00 00 00 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 18 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+	magic = 0x20B
+	image_base = 0x140000000
+	directory_count = 16
+
+# `.pdata`'s first entry, at 0xA00 in the file.
+runtime_function lld 20 10 00 00 4E 10 00 00 00 20 00 00
+	begin = 0x1020
+	end = 0x104E
+	unwind = 0x2000
+
+# The first and last section headers, and directory 3: `.pdata`, two
+# entries of twelve bytes.
+section_header text 2E 74 65 78 74 00 00 00 73 00 00 00 00 10 00 00 00 02 00 00 00 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 20 00 00 60
+	virtual_size = 0x73
+	virtual_address = 0x1000
+	raw_size = 512
+	raw_at = 0x400
+	characteristics = 0x60000020
+
+section_header pdata 2E 70 64 61 74 61 00 00 18 00 00 00 00 40 00 00 00 02 00 00 00 0A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 40
+	virtual_size = 0x18
+	virtual_address = 0x4000
+	raw_at = 0xA00
+	characteristics = 0x40000040
+
+data_directory exceptions 00 40 00 00 18 00 00 00
+	rva = 0x4000
+	size = 0x18
