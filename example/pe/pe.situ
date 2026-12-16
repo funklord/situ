@@ -131,3 +131,13 @@ struct relocations {
 // Nothing runs backwards: an end before its begin names no function.
 when runtime_function.end <= runtime_function.begin
 	refuse empty_function "a runtime function ends where it begins or before";
+
+// What a reader relies on, and what one reading PE by hand writes as
+// numbers: where the DOS header says the PE header is, and the fields of
+// the COFF header and the optional header at constant offsets, the
+// directories right after the count that says how many there are.
+require offset(dos_header.pe_at) == 0x3C;
+require absolute_static(pe_header.section_count);
+require absolute_static(pe_header.optional_size);
+require absolute_static(optional_header.image_base);
+require offset(optional_header.directories) == 112;
