@@ -38,6 +38,21 @@ _FUNCTION = re.compile(
 	r"(\w+)\(([^(){};]*)\)\s*[;{]", re.M)
 
 
+def view_of(resolved: ResolvedSchema | None, struct: str | None,
+		prefix: str) -> str:
+	"""What C calls a view of `struct`: its own type where it takes
+	arguments, the runtime's otherwise."""
+	held = resolved.structs.get(struct or "") if resolved is not None else None
+	if held is not None and traverse.arguments(held):
+		return ident(prefix, held.name, "view_t")
+	return "situ_view_t"
+
+
+#: Written against the public functions rather than the inner ones, as a
+#: caller would be: what reads two messages through the views it is handed.
+CALLERS = ("_relate.h", "_relate.c")
+
+
 @dataclass(frozen=True)
 class Function:
 	"""One declaration: what it returns, its name and its parameters."""
@@ -237,7 +252,7 @@ def finish(files: dict[str, str], resolved: ResolvedSchema, basename: str,
 	struct's in the ordinary header, its setters in the edit one.
 	"""
 	ours = {name: text for name, text in files.items()
-	        if name.endswith((".h", ".c"))}
+	        if name.endswith((".h", ".c")) and not name.endswith(CALLERS)}
 	typed = Typed(resolved, prefix, [text for name, text in ours.items()
 	                                 if name.endswith(".h")])
 	if not typed.held:

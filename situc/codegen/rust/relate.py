@@ -13,6 +13,7 @@ decision, made in `situc.relation`, arriving for a different reason.
 from __future__ import annotations
 
 from situc import ast
+from situc.codegen import argued_sides
 from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, numeric_accessor
 from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
                             render, rules, after_region, gated_rules)
@@ -217,7 +218,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\tOk(())",
 			"}",
 			"",
-			*_from_bytes(relation),
+			# With an argument, bytes alone do not say how to view them.
+			*(_from_bytes(relation)
+			  if not argued_sides(relation, resolved) else []),
 		]
 	for relation, beyond in [
 			*((one, rules(one, resolved)) for one, _ in ready

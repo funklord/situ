@@ -11,6 +11,7 @@ section 26 calls out what each language can enforce rather than document.
 from __future__ import annotations
 
 from situc import ast
+from situc.codegen import argued_sides
 from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.names import class_name
 from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
@@ -257,7 +258,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\treturn ::situ::rt::err::ok;",
 			"}",
 			"",
-			*_from_bytes(relation, resolved),
+			# With an argument, bytes alone do not say how to view them.
+			*(_from_bytes(relation, resolved)
+			  if not argued_sides(relation, resolved) else []),
 		]
 	for relation, beyond in [
 			*((one, rules(one, resolved)) for one, _ in ready

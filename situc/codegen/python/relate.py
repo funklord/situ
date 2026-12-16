@@ -18,6 +18,7 @@ things, which is what the four-way agreement tests exist to catch.
 from __future__ import annotations
 
 from situc import ast
+from situc.codegen import argued_sides
 from situc.codegen.python.emit import py_name
 from situc.relation import (PYTHON, Constraint, Read, ReadBytes, SubView,
                             plans, render, rules, after_region, gated_rules)
@@ -208,7 +209,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\tis what this runtime does instead of returning a code.",
 			'\t"""',
 			*_body(constraints),
-			*_from_bytes(relation, resolved),
+			# With an argument, bytes alone do not say how to view them.
+			*(_from_bytes(relation, resolved)
+			  if not argued_sides(relation, resolved) else []),
 		]
 	for relation, beyond in [
 			*((one, rules(one, resolved)) for one, _ in ready

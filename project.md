@@ -10313,6 +10313,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1522 A relation may read a side that takes arguments, in C too
+
+C refused a relation one of whose messages takes a `parameter`: its
+predicate was handed bare views with nowhere to carry the argument, where
+the other three took views that held it. C's hold it since 26.1521, so the
+predicate takes `<s>_view_t` there and the refusal is gone. `c/relate.py` is
+written against the public functions, as a caller is, and `c/typed.py`
+leaves its files alone; that a relation reaches THROUGH a message into a
+struct with arguments works for the same reason, which never compiled.
+
+**A fault of 1.03 found on the way.** `rel_<name>_bytes` (26.1518) is handed
+bytes and no arguments, and C++, Rust and Python generated it for such a
+relation all the same, viewing the message without them: the generated
+file did not compile. It is left out there now, in all four. No committed
+schema has such a relation, which is why no suite said so.
+
+The conversation table and the driver still refuse one: the table's C is
+handed views it could now read, the next step, while a driver views each
+datagram itself with nothing to tell it the argument.
+
+Held by `test_a_relation_reads_a_side_with_arguments.py`, the same verdicts
+in the four languages.
+
 ### 26.1521 A C view holds its struct's arguments
 
 Status:  settled 2026-12-16
@@ -10345,8 +10368,7 @@ Held by `test_a_c_view_holds_its_arguments.py`: a run whose elements two
 arguments shape, walked, reached and made by hand; and every corpus schema
 with a `parameter` built at `drive` with the arena, compiled strictly, its
 header as C++ too, no function of a view taking an argument. The suites
-`make test-c` builds go through it. Next: C's relations still refuse a side
-with arguments, which a view that holds them no longer prevents.
+`make test-c` builds go through it.
 
 ### 26.1520 The examples refused values their registries had assigned
 

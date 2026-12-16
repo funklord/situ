@@ -20,6 +20,13 @@ of every file: regenerate when you take one.
   `f(view, a, b)` becomes `f(view)`, and a child's `situ_view_t` becomes its
   `<s>_view_t`. Schemas and messages do not change. (26.1521)
 
+### A schema that did not build
+
+- A relation one of whose messages takes a `parameter`: 1.03's C++, Rust and
+  Python did not compile, for a `rel_<name>_bytes` that could not be handed
+  the argument; it is left out there. C, which refused such a relation, has
+  its predicate. (26.1522)
+
 ### The examples a build may import
 
 - `ipv4`, `ethernet`, `arp` and `dns` accept a protocol, EtherType,

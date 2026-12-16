@@ -27,8 +27,9 @@ type, and when there is no correct one, is `situc.relation`'s call.
 from __future__ import annotations
 
 from situc import ast
-from situc.codegen import argued_refusal
+from situc.codegen import argued_sides
 from situc.codegen.c.names import ident
+from situc.codegen.c.typed import view_of
 from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
                             refusals as expressible, render, rules,
                             after_region, gated_rules)
@@ -42,33 +43,21 @@ def refusals(schema: ast.Schema,
 		resolved: ResolvedSchema) -> list[tuple[str, str]]:
 	"""Every relation that gets no C predicate, and why.
 
-	`situc.relation`'s list, plus this backend's own: a side that takes a
-	`parameter` (0050). The other three take views that carry the caller's
-	argument, so their predicates read the right bytes whatever the schema
-	says; C is handed a bare `situ_view_t`, reads through the generated
-	getters, and the getters behind an argument take it as a trailing
-	parameter -- which the predicate has nowhere to get and no signature to
-	take it on.
-
-	Refused per relation rather than per schema, which is the shape
-	`c/fuzz.py` already uses for a struct it cannot handle (26.402): the
-	rungs below this one still generate, and a caller who asked for rung 3
-	is told which relation declined and why, not handed a file that does
-	not compile.
+	`situc.relation`'s list. A side that takes a `parameter` was refused
+	here and nowhere else until C's view held its arguments (26.1522).
 	"""
-	return sorted(expressible(schema, resolved, runs=True)
-	              + [(relation.name, argued_refusal(relation, resolved))
-	                 for relation in schema.relations()
-	                 if argued_refusal(relation, resolved)])
+	return expressible(schema, resolved, runs=True)
 
 
-def signature(relation: ast.Relation, prefix: str, what: str = "") -> str:
-	params = ", ".join(f"situ_view_t {param.name}" for param in relation.params)
+def signature(relation: ast.Relation, prefix: str, what: str = "",
+		resolved: ResolvedSchema | None = None) -> str:
+	params = ", ".join(f"{view_of(resolved, param.type_name, prefix)} {param.name}"
+	                   for param in relation.params)
 	region = after_region(relation)
 	if what and region is not None:
 		# The rules of a reply that comes through its region's gate.
 		first, second = relation.params
-		params = (f"situ_view_t {first.name}, "
+		params = (f"{view_of(resolved, first.type_name, prefix)} {first.name}, "
 		          f"{ident(prefix, second.type_name, region, 't')} {second.name}")
 	return f"situ_err_t {ident(prefix, 'rel', relation.name, what)}({params})"
 
@@ -146,7 +135,8 @@ def _source(name: str) -> str:
 
 
 def _binding(bind: SubView | Read | ReadBytes, cast: str,
-		prefix: str, gate: str | None = None) -> list[str]:
+		prefix: str, gate: str | None = None,
+		resolved: ResolvedSchema | None = None) -> list[str]:
 	"""`gate`: the parameter that is a sealed region's gate, whose own
 	accessors read what is behind it and whose view the rest (26.1519)."""
 	source = _source(bind.source)
@@ -159,7 +149,8 @@ def _binding(bind: SubView | Read | ReadBytes, cast: str,
 	if isinstance(bind, SubView):
 		accessor = ident(prefix, bind.struct, bind.member, "view")
 		return [
-			f"\tsitu_view_t {target};\t/* {bind.path} */",
+			f"\t{view_of(resolved, bind.into, prefix)} {target};"
+			f"\t/* {bind.path} */",
 			f"\terr = {accessor}({source}, &{target});",
 			"\tif (err != SITU_OK) {",
 			"\t\treturn err;",
@@ -179,7 +170,8 @@ def _binding(bind: SubView | Read | ReadBytes, cast: str,
 
 
 def _body(constraints: list[Constraint], prefix: str,
-		gate: str | None = None) -> list[str]:
+		gate: str | None = None,
+		resolved: ResolvedSchema | None = None) -> list[str]:
 	lines: list[str] = []
 
 	for constraint in constraints:
@@ -187,7 +179,7 @@ def _body(constraints: list[Constraint], prefix: str,
 		block: list[str] = []
 
 		for bind in constraint.bindings:
-			block += _binding(bind, cast, prefix, gate)
+			block += _binding(bind, cast, prefix, gate, resolved)
 
 		if constraint.bytes_equal is not None:
 			same  = constraint.bytes_equal
@@ -216,7 +208,7 @@ def _body(constraints: list[Constraint], prefix: str,
 			if over.through is not None:
 				# The struct a `[holds]` member frames, then its run.
 				held = [
-					"\tsitu_view_t situ_held;",
+					f"\t{view_of(resolved, over.struct, prefix)} situ_held;",
 					f"\terr = {ident(prefix, *over.through, 'view')}"
 					f"({run}, &situ_held);",
 					"\tif (err != SITU_OK) {",
@@ -235,7 +227,8 @@ def _body(constraints: list[Constraint], prefix: str,
 				  if over.cursor else []),
 				"\tfor (uint32_t situ_i = 0u; situ_i < situ_total; "
 				"situ_i++) {",
-				f"\t\tsitu_view_t {element};\t/* {over.path}[situ_i] */",
+				f"\t\t{view_of(resolved, over.element, prefix)} {element};"
+				f"\t/* {over.path}[situ_i] */",
 				(f"\t\terr = {ident(prefix, over.struct, over.member, 'next')}"
 				 f"({run}, &situ_cursor, &{element});" if over.cursor else
 				 f"\t\terr = {ident(prefix, over.struct, over.member, 'at')}"
@@ -284,18 +277,9 @@ def _comment(relation: ast.Relation) -> list[str]:
 def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		prefix: str = "situ") -> dict[str, str]:
 	"""The relation header and source, or nothing if none is expressible."""
-	ready = [(relation, constraints)
-	         for relation, constraints in plans(schema, resolved, runs=True)
-	         if not argued_refusal(relation, resolved)]
-	# Emitted for the declined ones too, and that is the point: with every
-	# relation declined this file would otherwise not exist at all, and a
-	# caller who asked for rung 3 would have nothing to read.
-	declined = [relation for relation in schema.relations()
-	            if argued_refusal(relation, resolved)]
-	gated = [(relation, beyond) for relation, beyond
-	         in gated_rules(schema, resolved)
-	         if not argued_refusal(relation, resolved)]
-	if not ready and not declined and not gated:
+	ready = plans(schema, resolved, runs=True)
+	gated = gated_rules(schema, resolved)
+	if not ready and not gated:
 		return {}
 
 	guard  = ident(prefix, basename, "RELATE_H").upper()
@@ -324,36 +308,16 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	]
 
 	for relation, _ in ready:
-		header += [*_comment(relation), f"{signature(relation, prefix)};", "",
-		           *_bytes_comment(relation),
-		           f"{bytes_signature(relation, prefix)};", ""]
+		header += [*_comment(relation), f"{signature(relation, prefix, '', resolved)};", ""]
+		if not argued_sides(relation, resolved):
+			header += [*_bytes_comment(relation),
+			           f"{bytes_signature(relation, prefix)};", ""]
 		if after_region(relation) is None and rules(relation, resolved):
 			header += [*_rules_comment(relation),
-			           f"{signature(relation, prefix, 'rules')};", ""]
+			           f"{signature(relation, prefix, 'rules', resolved)};", ""]
 	for relation, _ in gated:
 		header += [*_rules_comment(relation),
-		           f"{signature(relation, prefix, 'rules')};", ""]
-
-	# Named in the artifact rather than left as an absence. `situc build`
-	# prints `situc.relation`'s refusal list, which is the same in all four
-	# backends and does not carry this one -- so without these lines a
-	# caller would find a predicate missing and conclude the generator was
-	# broken, which is the reason `owned.py` gives for reporting its own.
-	for relation in declined:
-		header += [
-			f"/* No predicate for `{relation.name}`: a side takes a "
-			f"`parameter`.",
-			" *",
-			" * A parameter is an argument the caller supplies, and this",
-			" * predicate is handed bare `situ_view_t`s rather than the bytes",
-			" * to acquire them from -- so there is no call of its own the",
-			" * argument could arrive on, and the getters behind one take it",
-			" * as a trailing parameter (decision 0050). The other three",
-			" * backends take views that carry the argument, so their",
-			" * predicates are emitted.",
-			" */",
-			"",
-		]
+		           f"{signature(relation, prefix, 'rules', resolved)};", ""]
 
 	header += [
 		"#ifdef __cplusplus",
@@ -378,29 +342,32 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 
 	for relation, constraints in ready:
 		source += [
-			f"{signature(relation, prefix)}",
+			f"{signature(relation, prefix, '', resolved)}",
 			"{",
 			"\tsitu_err_t err = SITU_OK;",
 			"\t(void)err;",
 			"",
-			*_body(constraints, prefix),
+			*_body(constraints, prefix, None, resolved),
 			"\treturn SITU_OK;",
 			"}",
 			"",
-			*_from_bytes(relation, resolved, prefix),
+			# With an argument there is nowhere for it to arrive with bytes.
+			*(_from_bytes(relation, resolved, prefix)
+			  if not argued_sides(relation, resolved) else []),
 		]
 	for relation, beyond in [
 			*((one, rules(one, resolved)) for one, _ in ready
 			  if after_region(one) is None), *gated]:
 		if beyond:
 			source += [
-				f"{signature(relation, prefix, 'rules')}",
+				f"{signature(relation, prefix, 'rules', resolved)}",
 				"{",
 				"\tsitu_err_t err = SITU_OK;",
 				"\t(void)err;",
 				"",
 				*_body(beyond, prefix, relation.params[1].name
-				       if after_region(relation) is not None else None),
+				       if after_region(relation) is not None else None,
+				       resolved),
 				"\treturn SITU_OK;",
 				"}",
 				"",
