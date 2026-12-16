@@ -274,6 +274,12 @@ def test_python(tmp_path: Path) -> None:
 	(out / "probe.py").write_text(PYTHON_PROBE, encoding="ascii")
 	env = {**os.environ, "PYTHONPATH": f"{ROOT / 'runtime' / 'python'}"}
 	assert _run([sys.executable, "probe.py"], out, env) == WANT
+	# And as `--strict` reads it: `Message` came in by a star import, which
+	# runs and is no export mypy knows of.
+	pytest.importorskip("mypy")
+	_run([sys.executable, "-m", "mypy", "--strict", "--cache-dir", os.devnull,
+	      "o_drive.py", "o_relate.py"], out,
+	     {**os.environ, "MYPYPATH": f"{ROOT / 'runtime' / 'python'}"})
 
 
 def test_a_relation_of_equalities_alone_asks_nothing(tmp_path: Path) -> None:

@@ -57,7 +57,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"",
 		"from typing import Callable",
 		"",
-		"from situ_runtime import BoundsError, ConstraintError",
+		# `Message` for the request a driver keeps to ask its rules of.
+		"from situ_runtime import BoundsError, ConstraintError"
+		+ (", Message" if any(rules(one, resolved) for one, _, _ in ready)
+		   else ""),
 		"",
 		f"from {basename} import *  # noqa: F403",
 		*([f"from {basename}_relate import *  # noqa: F403"]
