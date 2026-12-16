@@ -10,6 +10,75 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.02
+
+### A message is refused that was accepted
+
+- A conversation key is a plain field of each message. `must a.ack == s.seq
+  + 1` was taken for a key part and its `+ 1` dropped, so every language's
+  table and driver refused the right reply and accepted a wrong one; it is a
+  rule now. (26.1517)
+- A driver (`--layer drive`) asks a reply the relation's rules beyond its
+  key -- a comparison, an equation, `any` over a run -- before it ends an
+  exchange. A reply that breaks one is refused and the exchange stays open.
+  The request must lie inside the bytes handed for the resend, or tracking
+  it is refused; one tracked by key or by id is not asked. A relation of
+  equalities alone generates what it did. (26.1518, 26.1519)
+- A `coded` region holding one struct: the decode validates that struct over
+  what the decoder produced. (26.1509)
+- A checksum over a variant that states its size: the size is held to the
+  frame before anything is summed, where a chunk claiming more than the
+  message holds was summed over what was there. (26.1489)
+
+### A message is accepted that was refused
+
+- `t x[remaining] max N` caps elements, as the walkers read it: the four
+  languages compared the bytes left with N, so a run of three-byte entries
+  capped at 256 refused any past 85. (0059)
+
+### A field reads as a different value
+
+- C and C++ shift a literal, and a field in a `when`, in 64 bits: `1 << e`
+  was an `int`, wrong past 31, where Rust and Python were right. (26.1490)
+- `required` of a struct with a variant that states its size asked for too
+  many bytes before its length could be read. (26.1492)
+
+### A schema is refused that was accepted
+
+- `a & b == c`, which reads `a & (b == c)` as C does and so guarded nothing:
+  say which with parentheses. The same beside `|` and `^`. (26.1501)
+- A rule over a run's elements whose arithmetic the languages would not agree
+  on -- a shift that may reach 64 -- as a `when` already was. (26.1488)
+
+### A struct grew
+
+- `situ_sealing_t` in C and C++ has `key` and `key_len`, and Rust's and
+  Python's `Sealing` has `key`: the key itself where a schema names one the
+  caller holds, empty otherwise. Generated code and `situ.h` must come from
+  one `situc`. (26.1512)
+- A driver's slot, where its relation has rules beyond its key: three
+  fields, eight bytes of fuzznet's C slot, for storage sized by hand.
+  (26.1518)
+
+### Accessors that came
+
+- `--arena`: an owned C struct copied into memory the caller supplies and
+  frees whole. (26.1510, 26.1513, 26.1514)
+- `follow`, a pointer chain walked backward within a stated bound; `join`, a
+  stream cut over many records put back together; `grammar` and `matches`,
+  a run's bytes held to a regular grammar; `[size]` and `[max]` on a
+  compressed region. (26.1475, 26.1508, 26.1473, 26.1498, 26.1503)
+- Rules across a relation's messages may walk a run: `must any(g in h.groups:
+  g.id == r.group)`, and `rel_<name>_bytes` asks a relation over the two
+  messages' own bytes. (26.1511, 26.1515, 26.1518)
+- A builder and an unseal for a region whose nonce or key is a `parameter`.
+  (26.1512)
+- Rust's views are `Copy`.
+- C++ reserves more suffixes (`_word`, `_copy`, `_join`, `_decoded_len`), so
+  a member whose name met one gains a trailing `_`.
+- `--target picolisp`, a fifth language: readers, `validate` and builders
+  for much of it, everything else declined by name. (26.1505)
+
 ## Since 1.01
 
 ### A field reads as a different value

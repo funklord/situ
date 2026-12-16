@@ -1,3 +1,18 @@
+situ (1.03) unstable; urgency=medium
+
+  * A conversation key is a plain field of each message: an equation such
+    as ack == seq + 1 had matched the wrong reply.
+  * A driver asks a reply the relation's rules before it ends an exchange,
+    and a relation's rules may walk a run of either message.
+  * follow, join, grammar and compressed regions with a stated bound; an
+    arena for what C copies out; seals take the caller's nonce and key; a
+    PicoLisp target, begun.
+  * Examples: PE executables, PNG's image data, ICC profiles and text, ZIP's
+    entries inflated, the TLS suite a server may choose. CHANGELOG.md says
+    what regenerating changes.
+
+ -- situ maintainers <noreply@example.invalid>  Wed, 16 Dec 2026 16:14:41 +0100
+
 situ (1.02-002) unstable; urgency=medium
 
   * A constraint inside a sealed region is checked: by validate where the
