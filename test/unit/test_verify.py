@@ -427,7 +427,7 @@ def test_a_schema_without_arrays_is_not_qualified(
 	assert main(["verify", str(ARP), str(VECTORS)]) == 0
 
 	out = capsys.readouterr().out
-	assert "2 vectors conform" in out
+	assert "3 vectors conform" in out
 	assert "except inside arrays" not in out
 	assert "note:" not in out
 

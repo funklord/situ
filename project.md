@@ -10313,6 +10313,35 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1520 The examples refused values their registries had assigned
+
+An enum is closed unless it says otherwise, and seven examples said nothing
+over a registry that grows. `example/ipv4` refused the header of every OSPF
+and SCTP datagram, `example/ethernet` LLDP and 802.3, `example/dns` the
+answer to a refused UPDATE, `example/arp` RARP, `example/tls` a server that
+staples its OCSP answer. Found by reading the IPv4 header as a router would:
+the packet is well formed and the refusal is the schema's.
+
+Every enum in `example/` and `std/` that leaves values unnamed was read
+against its specification, and the question is what that tells a receiver to
+do with a value it does not know:
+
+- **Read past it: `default = pass`.** IPv4's protocol, the EtherType, ARP's
+  operation (RFC 826 looks at it last), DNS's opcode and response code (RFC
+  6895; NOTIMP answers an opcode the server had to read past). The cost is
+  `canonical`, which `dns_header`, `ethernet_header` and `arp_packet` no
+  longer require; their comments say why.
+- **Refuse it: closed, and the list made whole.** TLS's handshake type ends
+  the connection on an unexpected one, so it names what 1.2, 1.3 and their
+  extensions send; DTLS's content type gains `heartbeat`; BMP's compression
+  has all of [MS-WMF] 2.1.1.7.
+- **Left.** The other closed ones are closed by their specification (PNG,
+  SQLite, MQTT, ID3), are a format of our own, or say in place why a value
+  not listed cannot be laid out (ICMP, Modbus, USB).
+
+A vector of a refused message holds each but DTLS's heartbeat, which has
+none; TLS's is as OpenSSL sent it. The schemas of 1.03 refuse every one.
+
 ### 26.1519 A gated reply is asked its relation's rules as well
 
 26.1518 left out an `[after = REGION]` relation and had the build say so:

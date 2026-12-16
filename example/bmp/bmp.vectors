@@ -63,3 +63,12 @@ bitmap_file red_whole 42 4D 4E 00 00 00 00 00 00 00 36 00 00 00 28 00 00 00 03 0
 	info.image_size    = 24
 	info.width         = 3
 	info.height        = 2
+
+# A 40-byte info header whose pixels are a JPEG, [MS-WMF] 2.1.1.7's 4: laid
+# out by hand, as ImageMagick writes none. 640 by 480, bits_per_pixel zero
+# as a JPEG states its own, 12345 bytes of it.
+bitmap_info_header embedded_jpeg 28 00 00 00 80 02 00 00 E0 01 00 00 01 00 00 00 04 00 00 00 39 30 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+	width       = 640
+	height      = 480
+	compression = SITU_COMPRESSION_JPEG
+	image_size  = 12345

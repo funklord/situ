@@ -19,7 +19,7 @@ endian big
 target buffer
 
 enum content_type : u8 unknown=error
-  change_cipher_spec=20 alert=21 handshake=22 application_data=23
+  change_cipher_spec=20 alert=21 handshake=22 application_data=23 heartbeat=24
 
 struct datagram size=0..
   @0x0000   0..       record     records  sized-by=remaining

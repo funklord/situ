@@ -16,3 +16,13 @@ ethernet_header arp_broadcast FF FF FF FF FF FF 00 00 5E 00 53 01 08 06
 # the next layer's to read.
 ethernet_header vlan_tagged 00 00 5E 00 53 02 00 00 5E 00 53 01 81 00
 	ethertype = SITU_ETHER_TYPE_VLAN
+
+# LLDP (802.1AB), to the address no bridge forwards: an EtherType with no
+# name in this schema, which a receiver still has to read (26.1520).
+ethernet_header lldp 01 80 C2 00 00 0E 00 00 5E 00 53 01 88 CC
+	ethertype = 0x88CC
+
+# And an 802.3 frame, whose last two bytes are a length: 38, a spanning
+# tree BPDU with its LLC header.
+ethernet_header ieee_802_3_length 01 80 C2 00 00 00 00 00 5E 00 53 01 00 26
+	ethertype = 38

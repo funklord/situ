@@ -22,7 +22,7 @@ enum content_type : u8 unknown=error
   change_cipher_spec=20 alert=21 handshake=22 application_data=23
 
 enum handshake_type : u8 unknown=error
-  client_hello=1 server_hello=2 new_session_ticket=4 encrypted_extensions=8 certificate=11 server_key_exchange=12 certificate_request=13 server_hello_done=14 certificate_verify=15 client_key_exchange=16 finished=20
+  hello_request=0 client_hello=1 server_hello=2 new_session_ticket=4 end_of_early_data=5 encrypted_extensions=8 certificate=11 server_key_exchange=12 certificate_request=13 server_hello_done=14 certificate_verify=15 client_key_exchange=16 finished=20 certificate_url=21 certificate_status=22 supplemental_data=23 key_update=24 compressed_certificate=25
 
 struct cipher_suite size=2
   @0x0000   2         u16        id  big

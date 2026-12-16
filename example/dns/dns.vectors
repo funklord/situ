@@ -29,3 +29,13 @@
 
 dns_header query 03 07 01 20 00 01 00 00 00 00 00 00
 dns_header reply 03 07 85 80 00 01 00 01 00 00 00 00
+
+# The answer to a dynamic UPDATE the server is not authoritative for (RFC
+# 2136 3.1.1): opcode 5, NOTAUTH, laid out from the RFC. And a reply whose
+# code, 12, is not assigned (RFC 6895 2.3): a failure a resolver must still
+# see.
+dns_header update_not_authorized 1A 2B A8 09 00 01 00 00 00 00 00 00
+	opcode        = SITU_OPCODE_UPDATE
+	response_code = SITU_RESPONSE_CODE_NOT_AUTHORIZED
+dns_header unassigned_code 1A 2B 81 8C 00 01 00 00 00 00 00 00
+	response_code = 12

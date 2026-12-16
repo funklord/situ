@@ -368,8 +368,8 @@ def test_the_schema_refuses_what_the_builder_wrote(tmp_path: Path) -> None:
 
 	A builder that bounds-checks every member can still lay down a message
 	the schema refuses, because a scalar's legal RANGE is not its width:
-	arp's `operation` is an enum whose unknown values are an error, and 99
-	is one. The build must come back CONSTRAINT.
+	arp's `hardware_length` is a byte the schema pins to 6, and 7 is not
+	that. The build must come back CONSTRAINT.
 
 	It is the view's own `_validate` that says so rather than a second
 	opinion written here, for the reason `owned.py` states: two checks of
@@ -397,9 +397,9 @@ int main(void)
 	                                           6, 4, 1, six, four, six,
 	                                           four, &wrote));
 	printf("%u\\n", wrote);
-	/* 99 is not an operation ARP names */
+	/* 7 is not the length the schema pins */
 	printf("%d\\n", (int)situ_arp_packet_build(buf, sizeof buf, 1, 0x0800,
-	                                           6, 4, 99, six, four, six,
+	                                           7, 4, 1, six, four, six,
 	                                           four, &wrote));
 	return 0;
 }
@@ -420,7 +420,7 @@ int main(void)
 	assert lines[0] == "0", f"a well-formed packet did not build: {lines}"
 	assert lines[1] == "28", f"an arp packet is 28 bytes: {lines}"
 	assert lines[2] == "2", \
-		f"an operation the enum does not name must be refused: {lines}"
+		f"a length the schema does not allow must be refused: {lines}"
 
 
 def test_two_members_that_would_reach_one_parameter_are_kept_apart() -> None:

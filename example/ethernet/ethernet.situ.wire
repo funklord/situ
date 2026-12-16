@@ -18,7 +18,7 @@
 endian big
 target buffer
 
-enum ether_type : u16 unknown=error
+enum ether_type : u16 unknown=pass
   ipv4=2048 arp=2054 vlan=33024 ipv6=34525
 
 struct ethernet_header size=14

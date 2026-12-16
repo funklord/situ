@@ -21,8 +21,8 @@ target buffer
 enum hardware_type : u16 unknown=error
   ethernet=1
 
-enum operation : u16 unknown=error
-  request=1 reply=2
+enum operation : u16 unknown=pass
+  request=1 reply=2 reverse_request=3 reverse_reply=4 inverse_request=8 inverse_reply=9
 
 struct arp_generic size=12..56
   @0x0000   2         hardware_type hardware_type  big must_eq=1

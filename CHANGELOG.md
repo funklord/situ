@@ -10,6 +10,16 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.03
+
+### The examples a build may import
+
+- `ipv4`, `ethernet`, `arp` and `dns` accept a protocol, EtherType,
+  operation, opcode or response code they do not name, where `validate`
+  refused it: a caller that switches on one needs a default. Their structs
+  are no longer `canonical`. `tls`, `dtls` and `bmp` name the values they
+  had left out and refuse the rest as before. (26.1520)
+
 ## Since 1.02
 
 ### A message is refused that was accepted

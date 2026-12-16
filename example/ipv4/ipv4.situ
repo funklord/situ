@@ -21,6 +21,10 @@ target buffer;
 endian big;
 bit_order msb_first;
 
+// What the datagram carries. IANA assigns these and goes on doing so, and a
+// router forwards one it has no name for, so the names are a vocabulary and
+// `default = pass` says so: closed, the header of every OSPF or SCTP datagram
+// was refused (26.1520).
 enum protocol : u8 {
 	icmp = 1,
 	igmp = 2,
@@ -29,6 +33,9 @@ enum protocol : u8 {
 	gre  = 47,
 	esp  = 50,
 	ah   = 51,
+	ospf = 89,
+	sctp = 132,
+	default = pass,
 }
 
 struct ipv4_address {

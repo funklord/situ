@@ -17,9 +17,19 @@ enum hardware_type : u16 {
 	ethernet = 1,
 }
 
+// RFC 826 reads the operation last: a receiver has checked the types and
+// merged the sender's addresses before it asks whether this is a request, so
+// a packet whose operation it does not know is still a packet. RARP and
+// InARP use the same layout with numbers of their own, and IANA has given
+// out more since: `default = pass` (26.1520).
 enum operation : u16 {
-	request = 1,
-	reply   = 2,
+	request         = 1,
+	reply           = 2,
+	reverse_request = 3,                // RFC 903
+	reverse_reply   = 4,
+	inverse_request = 8,                // RFC 2390
+	inverse_reply   = 9,
+	default         = pass,
 }
 
 struct arp_packet {
@@ -37,7 +47,9 @@ struct arp_packet {
 
 require size(arp_packet) == 28;
 require absolute_static(arp_packet);
-require canonical(arp_packet);
+
+// Not `canonical(arp_packet)`, which an open `operation` gives up: it admits
+// values with no name here. Nothing else in the packet does.
 
 // The addresses land at 8, 14, 18 and 24. Only two of the four are 4-byte
 // aligned, which is a property of the wire format: the 6-byte hardware

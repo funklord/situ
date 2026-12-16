@@ -44,3 +44,11 @@ arp_packet is_at 00 01 08 00 06 04 00 02 AA BB CC DD EE FF C0 A8 01 01 00 1A 2B 
 	sender_protocol = C0 A8 01 01
 	target_hardware = 00:1A:2B:3C:4D:5E
 	target_protocol = C0 A8 01 0A
+
+# The same layout under an operation that is neither: a RARP request (RFC
+# 903), a host at 00:1a:2b:3c:4d:5e asking for its own address. Laid out
+# from the RFC, the two protocol addresses undefined and so zero.
+arp_packet rarp_request 00 01 08 00 06 04 00 03 00 1A 2B 3C 4D 5E 00 00 00 00 00 1A 2B 3C 4D 5E 00 00 00 00
+	operation       = SITU_OPERATION_REVERSE_REQUEST
+	sender_hardware = 00:1A:2B:3C:4D:5E
+	target_hardware = 00:1A:2B:3C:4D:5E

@@ -37,11 +37,17 @@ codec aes_128_gcm {
 
 impl aes_128_gcm extern "dtls_record_open";
 
+// Closed: a record of another type is invalid, and an invalid record is
+// discarded (RFC 6347 4.1.2.7). The two types assigned since are other
+// layouts -- `tls12_cid` carries a connection ID before the length (RFC 9146)
+// and `ack` is DTLS 1.3's (RFC 9147) -- so refusing them here is right.
 enum content_type : u8 {
 	change_cipher_spec = 20,
 	alert              = 21,
 	handshake          = 22,
 	application_data   = 23,
+	heartbeat          = 24,            // RFC 6520
+	default            = error,
 }
 
 struct record {

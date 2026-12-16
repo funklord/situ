@@ -17,12 +17,19 @@ target buffer;
 endian big;
 bit_order msb_first;
 
+// Both are registries that still grow (RFC 6895 2.2, 2.3), and a receiver has
+// to read past a value it does not know: a server answers an unknown opcode
+// with NOTIMP and the query's own id, and a resolver has to see that a reply
+// failed without knowing the code. `default = pass`, then. Closed at RFC
+// 1035's lists, the answer to a refused UPDATE could not be read (26.1520).
 enum opcode : u4 {
 	query  = 0,
 	iquery = 1,
 	status = 2,
-	notify = 4,
-	update = 5,
+	notify = 4,                         // RFC 1996
+	update = 5,                         // RFC 2136
+	stateful_operations = 6,            // RFC 8490
+	default = pass,
 }
 
 enum response_code : u4 {
@@ -32,6 +39,13 @@ enum response_code : u4 {
 	name_error      = 3,
 	not_implemented = 4,
 	refused         = 5,
+	name_exists     = 6,                // RFC 2136, as the next four
+	rrset_exists    = 7,
+	no_such_rrset   = 8,
+	not_authorized  = 9,
+	not_in_zone     = 10,
+	stateful_type_not_implemented = 11, // RFC 8490
+	default         = pass,
 }
 
 struct dns_header {
@@ -85,10 +99,13 @@ require in_place(dns_header.answer_count);
 // That argument is unchanged and its SCOPE is what moved. It applies to a
 // bit nobody has assigned a meaning to, which is one bit here rather than
 // three -- AD and CD are fields a receiver reads, so refusing them was not
-// malleability control, it was refusing the protocol. The canonicity claim
-// survives the narrowing for the same reason: a named bit carrying its own
-// value is not a second spelling of anything.
-require canonical(dns_header);
+// malleability control, it was refusing the protocol.
+//
+// `canonical(dns_header)` was required here while the opcode and the response
+// code were closed. Open, they admit values this schema does not name, which
+// is what canonical gives up (11.3) -- and the claim it rested on was the same
+// kind of refusal as the three bits'. There is still one encoding of each
+// value, so the bytes may be compared; they are verified as received.
 
 // What pairs a reply with its query, and what to do when one does not
 // arrive. RFC 1035 section 4.1.1 says a response carries the ID of the query

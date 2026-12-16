@@ -28,11 +28,19 @@ struct bitmap_file_header {
 	u32       pixel_offset;
 }
 
+// [MS-WMF] 2.1.1.7, the whole list. Closed: a value outside it says nothing
+// about how to read the pixels.
 enum compression : u32 {
 	rgb              = 0,
 	rle8             = 1,
 	rle4             = 2,
 	bitfields        = 3,
+	jpeg             = 4,
+	png              = 5,
+	cmyk             = 11,
+	cmyk_rle8        = 12,
+	cmyk_rle4        = 13,
+	default          = error,
 }
 
 struct bitmap_info_header {

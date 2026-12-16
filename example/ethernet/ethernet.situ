@@ -1,8 +1,9 @@
 // Ethernet II frame header (IEEE 802.3).
 //
 // The simplest interesting case: everything is fixed width and byte aligned,
-// so every capability sits at its strongest value. Useful as the control
-// against which the other examples' losses can be read.
+// so every capability but one sits at its strongest value. Useful as the
+// control against which the other examples' losses can be read; the one is
+// `canonical`, and `ether_type` says why.
 
 target buffer;
 endian big;
@@ -14,11 +15,15 @@ struct mac_address {
 	u8  octets[6];
 }
 
+// Hundreds of these are assigned, and below 0x0600 the same two bytes are an
+// IEEE 802.3 length instead (802.3 3.2.6). A switch forwards all of them, so
+// a value with no name here is still a frame: `default = pass` (26.1520).
 enum ether_type : u16 {
 	ipv4      = 0x0800,
 	arp       = 0x0806,
 	vlan      = 0x8100,
 	ipv6      = 0x86DD,
+	default   = pass,
 }
 
 struct ethernet_header {
@@ -30,7 +35,11 @@ struct ethernet_header {
 require size(mac_address) == 6;
 require size(ethernet_header) == 14;
 require absolute_static(ethernet_header);
-require canonical(ethernet_header);
+
+// No `require canonical(ethernet_header)`: an open `ether_type` admits values
+// this schema does not name, which is what canonical gives up (11.3). The
+// addresses keep it.
+require canonical(mac_address);
 
 // Every field is reachable in place: nothing before them is dynamic.
 require in_place(ethernet_header.ethertype);

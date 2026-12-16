@@ -19,11 +19,11 @@ bit_order msb_first
 endian big
 target buffer
 
-enum opcode : u4 unknown=error
-  query=0 iquery=1 status=2 notify=4 update=5
+enum opcode : u4 unknown=pass
+  query=0 iquery=1 status=2 notify=4 update=5 stateful_operations=6
 
-enum response_code : u4 unknown=error
-  no_error=0 format_error=1 server_failure=2 name_error=3 not_implemented=4 refused=5
+enum response_code : u4 unknown=pass
+  no_error=0 format_error=1 server_failure=2 name_error=3 not_implemented=4 refused=5 name_exists=6 rrset_exists=7 no_such_rrset=8 not_authorized=9 not_in_zone=10 stateful_type_not_implemented=11
 
 struct dns_header size=12
   @0x0000   2         u16        id  big

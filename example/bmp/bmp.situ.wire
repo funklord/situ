@@ -19,7 +19,7 @@ endian little
 target file
 
 enum compression : u32 unknown=error
-  rgb=0 rle8=1 rle4=2 bitfields=3
+  rgb=0 rle8=1 rle4=2 bitfields=3 jpeg=4 png=5 cmyk=11 cmyk_rle8=12 cmyk_rle4=13
 
 struct bitmap_file size=54
   @0x0000   14        bitmap_file_header file  little
