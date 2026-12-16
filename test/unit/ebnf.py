@@ -316,7 +316,8 @@ def expression_spans(source: Source, tokens: list[Token]) -> dict[int, int]:
 		parser.pos = at
 		# A rule over a run is an expression only in a `when` (26.1170),
 		# as the parser holds it; example/png's are the corpus's first.
-		parser.in_when = at > 0 and tokens[at - 1].text == "when"
+		# A `when`'s rule and, since 26.1511, a relation's `must`.
+		parser.in_when = at > 0 and tokens[at - 1].text in ("when", "must")
 		try:
 			parser.parse_expr()
 		except (SituError, IndexError, RecursionError):
