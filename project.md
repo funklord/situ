@@ -10313,6 +10313,18 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1517 A key is an identity, not an equation
+
+`must a.ack == s.seq + 1` reads one field of each message, and `key_layout`
+took any `==` with two reads for a key part. The conversation table and
+the driver then held `seq` against `ack` and dropped the `+ 1`: in all four
+languages the right reply was refused and a wrong one accepted.
+`conversation_key`, which the dissector and the fuzz harness ask, already
+wanted one path each side but not a bare one, so it agreed. Both ask
+`key_pair` now: a plain field of each message, nothing done to either.
+Anything else is a rule. No committed schema had one; a TCP
+handshake is the ordinary case.
+
 ### 26.1516 example/pe: a Windows executable's headers
 
 From the holder's low-priority question, why anti-avx does not use situ:

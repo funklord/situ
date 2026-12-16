@@ -833,6 +833,32 @@ def plans(schema: ast.Schema, resolved: ResolvedSchema,
 	return ready
 
 
+def key_pair(relation: ast.Relation, expr: ast.Expr) -> tuple[str, str] | None:
+	"""The (request, response) paths `expr` says are equal, or None where it
+	is not an identity.
+
+	One plain field each side and nothing done to either: `a.ack == s.seq +
+	1` reads one path from each message too, and keyed on them a table held
+	`seq` against `ack` and dropped the `+ 1` -- the right reply refused and
+	the wrong one taken (26.1517). What is not an identity is a rule.
+	"""
+	first, second = (param.name for param in relation.params)
+	if not isinstance(expr, ast.Binary) or expr.op != "==":
+		return None
+	if not all(isinstance(side, (ast.Access, ast.NameRef))
+	           for side in (expr.left, expr.right)):
+		return None
+	left, right = paths_in(expr.left), paths_in(expr.right)
+	if len(left) != 1 or len(right) != 1:
+		return None
+	roots = (left[0].split(".")[0], right[0].split(".")[0])
+	if roots == (first, second):
+		return left[0], right[0]
+	if roots == (second, first):
+		return right[0], left[0]
+	return None
+
+
 def conversation_key(relation: ast.Relation) -> list[tuple[str, str]]:
 	"""The paths a relation says must be equal, as (request, response) pairs.
 
@@ -848,25 +874,8 @@ def conversation_key(relation: ast.Relation) -> list[tuple[str, str]]:
 	the filter here is what makes this function's answer true rather than
 	true-by-luck.
 	"""
-	first, second = (param.name for param in relation.params)
-	pairs: list[tuple[str, str]] = []
-
-	for must in relation.body:
-		expr = must.expr
-		if not isinstance(expr, ast.Binary) or expr.op != "==":
-			continue
-		left  = paths_in(expr.left)
-		right = paths_in(expr.right)
-		if len(left) != 1 or len(right) != 1:
-			continue
-
-		roots = (left[0].split(".")[0], right[0].split(".")[0])
-		if roots == (first, second):
-			pairs.append((left[0], right[0]))
-		elif roots == (second, first):
-			pairs.append((right[0], left[0]))
-
-	return pairs
+	found = (key_pair(relation, must.expr) for must in relation.body)
+	return [pair for pair in found if pair is not None]
 
 
 #: Bits a *packed* key may occupy: one `uint64_t`, today's spelling, kept
@@ -978,12 +987,12 @@ def key_layout(relation: ast.Relation,
 	for constraint, must in zip(plan(relation, resolved, gated=True,
 	                                 runs=True),
 	                            relation.body):
-		if constraint.bytes_equal is not None:
-			if constraint.bytes_equal.negated:
-				# `!=` over byte strings is a constraint, not an identity:
-				# nothing about "these differ" says which exchange this is.
-				continue
+		# `!=`, a comparison, arithmetic on either side, a rule over a run:
+		# a constraint, and nothing about it says which exchange this is.
+		if key_pair(relation, must.expr) is None:
+			continue
 
+		if constraint.bytes_equal is not None:
 			byte_reads = [bind for bind in constraint.bindings
 			              if isinstance(bind, ReadBytes)]
 			if len(byte_reads) != 2:
@@ -1001,10 +1010,6 @@ def key_layout(relation: ast.Relation,
 
 			total += byte_reads[0].length * 8
 			any_bytes = True
-			continue
-
-		expr = must.expr
-		if not isinstance(expr, ast.Binary) or expr.op != "==":
 			continue
 
 		reads = [bind for bind in constraint.bindings if isinstance(bind, Read)]
