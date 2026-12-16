@@ -15,7 +15,7 @@ from __future__ import annotations
 from situc import ast
 from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, numeric_accessor
 from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
-                            render, rules)
+                            render, rules, after_region, gated_rules)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
 from situc import __version__
@@ -46,7 +46,18 @@ def _member(name: str) -> str:
 def signature(relation: ast.Relation, what: str = "") -> str:
 	params = ", ".join(f"{param.name}: &{_pascal(param.type_name)}"
 	                   for param in relation.params)
+	if what and after_region(relation) is not None:
+		from situc.codegen.rust.converse import reply_type
+
+		first, second = relation.params
+		params = (f"{first.name}: &{_pascal(first.type_name)}, "
+		          f"{second.name}: &{reply_type(relation)}")
 	return f"pub fn rel_{_ident(relation.name)}{what}({params}) -> Result<()>"
+
+
+#: The view a gate was opened over, bound once where a clear member of a
+#: gated reply is read (26.1519).
+CLEAR = "situ_clear"
 
 
 def _from_bytes(relation: ast.Relation) -> list[str]:
@@ -67,9 +78,15 @@ def _from_bytes(relation: ast.Relation) -> list[str]:
 
 
 def _binding(bind: SubView | Read | ReadBytes, cast: str,
-		resolved: ResolvedSchema) -> list[str]:
+		resolved: ResolvedSchema, gate: str | None = None) -> list[str]:
+	from situc.codegen.rust.converse import _gated
+
 	source = _source(bind.source)
 	target = _local(bind.target)
+	behind = getattr(bind, "region", None) is not None
+	if gate is not None and bind.source == gate and not behind:
+		# Clear: read through the view the gate was opened over.
+		source = CLEAR
 
 	if isinstance(bind, SubView):
 		return [f"\t\tlet {target} = {source}.{_member(bind.member)}()?;"
@@ -78,20 +95,22 @@ def _binding(bind: SubView | Read | ReadBytes, cast: str,
 	if isinstance(bind, ReadBytes):
 		# A slice, not a widened integer: Rust compares two of them by value
 		# and the length is part of that comparison.
-		return [f"\t\tlet {target} = {source}.{_member(bind.member)}();"
+		read = _gated(resolved, bind) if behind else _member(bind.member)
+		return [f"\t\tlet {target} = {source}.{read}();"
 		        f"\t// {bind.path}"]
 
 	# `_bits` where the member is an enum: its getter answers `Option<T>`,
 	# and `Option<T> as u64` is not a cast Rust has -- so `must reply.opcode
 	# == query.opcode` did not compile. The comparison is between numbers,
 	# which is what the schema wrote.
-	read = numeric_accessor(resolved, bind.struct, bind.member)
+	read = (_gated(resolved, bind) if behind else
+	        numeric_accessor(resolved, bind.struct, bind.member))
 	return [f"\t\tlet {target} = {source}.{read}() as {cast};"
 	        f"\t// {bind.path}"]
 
 
 def _body(constraints: list[Constraint],
-		resolved: ResolvedSchema) -> list[str]:
+		resolved: ResolvedSchema, gate: str | None = None) -> list[str]:
 	lines: list[str] = []
 
 	for constraint in constraints:
@@ -99,7 +118,7 @@ def _body(constraints: list[Constraint],
 		block: list[str] = []
 
 		for bind in constraint.bindings:
-			block += _binding(bind, cast, resolved)
+			block += _binding(bind, cast, resolved, gate)
 
 		if constraint.bytes_equal is not None:
 			same = constraint.bytes_equal
@@ -120,7 +139,8 @@ def _body(constraints: list[Constraint],
 		if over is not None:
 			# The body asked of each element, the other message's fields
 			# read once above; `any` wants one hit, `all` every element.
-			source = _source(over.source)
+			source = (CLEAR if gate is not None and over.source == gate
+			          else _source(over.source))
 			if over.through is not None:
 				# The struct a `[holds]` member frames, then its run.
 				block.append(f"\t\tlet situ_held = {source}."
@@ -163,7 +183,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		basename: str) -> dict[str, str]:
 	"""The relation module, or nothing if no relation is expressible."""
 	ready = plans(schema, resolved, runs=True)
-	if not ready:
+	gated = gated_rules(schema, resolved)
+	if not ready and not gated:
 		return {}
 
 	lines = [
@@ -198,16 +219,22 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"",
 			*_from_bytes(relation),
 		]
-		beyond = rules(relation, resolved)
+	for relation, beyond in [
+			*((one, rules(one, resolved)) for one, _ in ready
+			  if after_region(one) is None), *gated]:
+		first, second = relation.params
 		if beyond:
+			gate = second.name if after_region(relation) is not None else None
+			body = _body(beyond, resolved, gate)
 			lines += [
 				f"/// `{relation.name}` but for its key: what is left to ask of a",
 				f"/// `{second.name}` a driver has matched to `{first.name}`",
 				"/// (26.1518).",
 				signature(relation, "_rules"),
 				"{",
-				*(f"\tlet _ = {param.name};" for param in relation.params),
-				*_body(beyond, resolved),
+				*([f"\tlet {CLEAR} = {gate}.view();"]
+				  if any(CLEAR in line for line in body) else []),
+				*body,
 				"\tOk(())",
 				"}",
 				"",

@@ -286,3 +286,199 @@ def test_a_relation_of_equalities_alone_asks_nothing(tmp_path: Path) -> None:
 	assert done.returncode == 0, done.stderr
 	text = (tmp_path / "dns_drive.h").read_text(encoding="ascii")
 	assert "asked_at" not in text and "_relate.h" not in text
+
+
+#: A reply matched only once its tag verified (26.1122): its key and one
+#: rule are behind the gate, the other rule reads a clear field.
+GATED = """target buffer;
+endian big;
+codec ae { tag_bytes = 4; length_preserving; seekable = linear;
+	granularity = byte; authenticated; invertible; deterministic; }
+struct ask { u16 id; u8 most; }
+struct answer {
+	u16 id;
+	u8  hops;
+	sealed inner (ae) { u16 ref; u8 count; }
+	tag u8[4];
+}
+relation replies(q: ask, r: answer)
+		[timeout_ms = 1000, retries = 2, after = inner] {
+	must r.inner.ref == q.id;
+	must r.inner.count <= q.most;
+	must r.hops < q.most;
+}
+"""
+
+ASK = [0, 7, 5]
+ANSWERS = [
+	[0, 1, 4, 0, 7, 6, 0, 0, 0, 0],		# sealed count past the most asked
+	[0, 1, 5, 0, 7, 5, 0, 0, 0, 0],		# the clear hops past it
+	[0, 1, 4, 0, 7, 5, 0, 0, 0, 0],		# the answer, the exchange open
+	[0, 1, 4, 0, 7, 5, 0, 0, 0, 0],		# again: nothing waits for it
+]
+GATED_WANT = "0010"
+GATED_ROWS = ", ".join(_row(one) for one in ANSWERS)
+
+
+def _gated(tmp_path: Path, target: str) -> Path:
+	schema, out = tmp_path / "g.situ", tmp_path / target
+	schema.write_text(GATED, encoding="ascii")
+	done = subprocess.run([*SITUC, "build", "--target", target, "--layer",
+	                       "drive", str(schema), "--out", str(out)],
+	                      capture_output=True, text=True, timeout=300)
+	assert done.returncode == 0, done.stderr
+	assert "no driver" not in done.stderr, done.stderr
+	return out
+
+
+@pytest.mark.skipif(CC is None, reason="needs cc")
+def test_c_asks_a_gated_reply(tmp_path: Path) -> None:
+	out, runtime = _gated(tmp_path, "c"), ROOT / "runtime" / "c"
+	(out / "probe.c").write_text(f"""
+#include <stdio.h>
+#include "g_drive.h"
+static situ_err_t put(void *ctx, const uint8_t *data, uint32_t len)
+{{
+	(void)ctx; (void)data; (void)len;
+	return SITU_OK;
+}}
+int main(void)
+{{
+	static uint8_t sent[] = {_row(ASK)};
+	static uint8_t y[][10] = {{{GATED_ROWS}}};
+	situ_drive_replies_slot_t slots[2];
+	situ_conv_replies_slot_t keys[2];
+	situ_drive_replies_t drive;
+	situ_io_t io = {{0}};
+	situ_msg_t m;
+	situ_view_t q, a;
+	uint32_t id = 0u;
+
+	io.submit = put;
+	situ_drive_replies_init(&drive, slots, keys, 2u, io, 1000u, 2u);
+	situ_msg_init(&m, sent, sizeof sent);
+	if (situ_ask_view(&m, 0u, &q) != SITU_OK) return 1;
+	if (situ_drive_replies_send(&drive, q, sent, sizeof sent, 1u, 0u)
+	    != SITU_OK) return 2;
+	for (int i = 0; i < {len(ANSWERS)}; i++) {{
+		situ_answer_inner_t gate;
+		situ_msg_init(&m, y[i], 10u);
+		if (situ_answer_view(&m, 0u, &a) != SITU_OK) return 3;
+		if (situ_answer_inner_open(a, 1, &gate) != SITU_OK) return 4;
+		printf("%d", situ_drive_replies_on_message(&drive, gate, &id)
+		       == SITU_OK);
+	}}
+	printf("\\n");
+	return 0;
+}}
+""", encoding="ascii")
+	_run([CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
+	      "-Wsign-conversion", f"-I{runtime}", "-I.", "probe.c", "g.c",
+	      "g_relate.c", str(runtime / "situ.c"), "-o", "probe"], out)
+	assert _run([str(out / "probe")], out) == GATED_WANT
+
+
+@pytest.mark.skipif(CXX is None, reason="needs c++")
+def test_cpp_asks_a_gated_reply(tmp_path: Path) -> None:
+	out = _gated(tmp_path, "cpp")
+	(out / "probe.cpp").write_text(f"""
+#include <cstdio>
+#include "g_drive.hpp"
+struct sink : ::situ::io {{
+	::situ::rt::err submit(const std::uint8_t *, std::uint32_t) noexcept override
+	{{
+		return ::situ::rt::err::ok;
+	}}
+}};
+int main()
+{{
+	using ::situ::rt::err;
+	static std::uint8_t sent[] = {_row(ASK)};
+	static std::uint8_t y[][10] = {{{GATED_ROWS}}};
+	::situ::replies_driver::slot slots[2];
+	sink io;
+	::situ::replies_driver drive(slots, 2u, io, 1000u, 2u);
+	::situ::rt::message m(sent, sizeof sent);
+	::situ::ask q;
+	if (::situ::ask::at(m, 0u, q) != err::ok) return 1;
+	if (drive.send(q, sent, sizeof sent, 1u, 0u) != err::ok) return 2;
+	for (auto &row : y) {{
+		::situ::rt::message r(row, 10u);
+		::situ::answer a;
+		err said = err::stage;
+		std::uint32_t id = 0u;
+		if (::situ::answer::at(r, 0u, a) != err::ok) return 3;
+		if (a.with_inner(true, [&](const auto &gate) {{
+			said = drive.on_message(gate, id);
+		}}) != err::ok) return 4;
+		std::printf("%d", said == err::ok);
+	}}
+	std::printf("\\n");
+	return 0;
+}}
+""", encoding="ascii")
+	_run([CXX or "c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+	      "-Wconversion", "-Wsign-conversion", "-I.",
+	      f"-I{ROOT / 'runtime' / 'cpp'}", f"-I{ROOT / 'runtime' / 'c'}",
+	      "probe.cpp", str(ROOT / "runtime" / "c" / "situ.c"), "-o", "probe"],
+	     out)
+	assert _run([str(out / "probe")], out) == GATED_WANT
+
+
+@pytest.mark.skipif(RUSTC is None, reason="needs rustc")
+def test_rust_asks_a_gated_reply(tmp_path: Path) -> None:
+	out = _gated(tmp_path, "rust")
+	(out / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(out / "main.rs").write_text(f"""pub mod situ_rt;
+pub mod g;
+pub mod g_relate;
+pub mod g_converse;
+pub mod g_drive;
+
+struct Sink;
+impl g_drive::Io for Sink {{
+	fn submit(&mut self, _data: &[u8]) -> situ_rt::Result<()> {{ Ok(()) }}
+}}
+
+fn main() {{
+	let sent: [u8; 3] = {ASK};
+	let replies: [[u8; 10]; {len(ANSWERS)}] = {ANSWERS};
+	let mut slots = [g_drive::RepliesSlot::default(); 2];
+	let mut drive = g_drive::RepliesDriver::new(&mut slots, Sink, 1000, 2);
+	let q = g::Ask::new(&sent).expect("an ask");
+	drive.send(&q, &sent, 1, 0).expect("sent");
+	for y in replies.iter() {{
+		let a = g::Answer::new(y).expect("an answer");
+		let gate = a.open_inner(true).expect("verified");
+		print!("{{}}", u8::from(drive.on_message(&gate).is_ok()));
+	}}
+	println!();
+}}
+""", encoding="ascii")
+	_run([RUSTC or "rustc", "--edition", "2021", "-D", "warnings", "-A",
+	      "dead_code", "main.rs", "-o", "probe"], out)
+	assert _run([str(out / "probe")], out) == GATED_WANT
+
+
+def test_python_asks_a_gated_reply(tmp_path: Path) -> None:
+	out = _gated(tmp_path, "python")
+	(out / "probe.py").write_text(f"""
+import g, g_drive
+from situ_runtime import ConstraintError
+sent = bytes({ASK})
+drive = g_drive.replies_driver(lambda data: None, 2)
+drive.send(g.ask.at(g.Message(bytearray(sent)), 0), sent, 1, 0)
+said = ""
+for y in {ANSWERS}:
+	gate = g.answer.at(g.Message(bytearray(y)), 0).open_inner(True)
+	try:
+		drive.on_message(gate)
+		said += "1"
+	except ConstraintError:
+		said += "0"
+print(said)
+""", encoding="ascii")
+	env = {**os.environ, "PYTHONPATH": f"{ROOT / 'runtime' / 'python'}"}
+	assert _run([sys.executable, "probe.py"], out, env) == GATED_WANT

@@ -10313,6 +10313,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1519 A gated reply is asked its relation's rules as well
+
+26.1518 left out an `[after = REGION]` relation and had the build say so:
+its reply is a sealed region's gate, not the view a predicate reads. The
+holder asked why, and there was no reason: the gate is what a driver is
+handed once the tag has verified, and its key was already read through it.
+The rules are read the same way now, in the four languages -- a member
+behind the gate by the gate's accessor, a clear one by the view the gate
+was opened over. `rel_<name>_rules` takes the gate, and is generated though
+the relation has no predicate over two views. A run inside the region
+stays what it was, a rule no relation walks, and refuses the relation.
+
+Held by `test_a_driver_asks_the_relations_rules.py`: a sealed count past
+what was asked, a clear field past it, the answer and the answer again, the
+same in C, C++, Rust and Python; none asked, the four fail.
+
 ### 26.1518 A driver asks the relation's rules, and one call asks over bytes
 
 Status:  settled 2026-12-16
@@ -10343,9 +10359,8 @@ One layer down, `rel_<name>_bytes(a, a_len, b, b_len)` views and validates
 both messages and asks the relation: several in, one answer.
 
 A relation of equalities alone, as dns's, generates the driver it did.
-**Not covered:** an `[after = REGION]` relation, whose reply comes through
-a gate no predicate reads; its rules are not asked and `situc build` says
-so. Rejected: the conversation table keeping requests, which is storage the
+An `[after = REGION]` relation's reply comes through a gate: 26.1519.
+Rejected: the conversation table keeping requests, which is storage the
 driver already has.
 
 Held by `test_a_driver_asks_the_relations_rules.py`, the same verdicts in

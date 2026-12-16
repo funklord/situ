@@ -867,27 +867,34 @@ def rules(relation: ast.Relation, resolved: ResolvedSchema) -> list[Constraint]:
 	before taking the reply as the answer. Empty where the relation has no
 	key -- no table matches for it -- and where it states nothing else.
 
-	Empty too for an `[after = REGION]` relation, whose reply is a gate
-	rather than the view a predicate reads: `unasked_rules` says so.
+	An `[after = REGION]` relation's reply is read through that region's
+	gate, as its key is: what is behind it by the gate's accessors, what is
+	clear by the view the gate was opened over (26.1519).
 	"""
-	if after_region(relation) is not None:
-		return []
-	return _beyond_key(relation, plan(relation, resolved, runs=True))
-
-
-def _beyond_key(relation: ast.Relation,
-		constraints: list[Constraint]) -> list[Constraint]:
+	constraints = plan(relation, resolved,
+	                   gated = after_region(relation) is not None, runs = True)
 	keyed = [key_pair(relation, must.expr) is not None for must in relation.body]
 	if not any(keyed):
 		return []
 	return [one for one, key in zip(constraints, keyed) if not key]
 
 
-def unasked_rules(relation: ast.Relation, resolved: ResolvedSchema) -> bool:
-	"""Whether a driver matches this relation's replies without asking its
-	rules: it states some, and its reply comes through a gate (26.1518)."""
-	return after_region(relation) is not None and bool(_beyond_key(
-		relation, plan(relation, resolved, gated=True, runs=True)))
+def gated_rules(schema: ast.Schema, resolved: ResolvedSchema
+		) -> list[tuple[ast.Relation, list[Constraint]]]:
+	"""Each relation whose reply is a gate, with the rules a driver asks of
+	it. Apart from `plans`, because such a relation may have no predicate
+	over two views and still have these (26.1519)."""
+	found = []
+	for relation in schema.relations():
+		if after_region(relation) is None:
+			continue
+		try:
+			beyond = rules(relation, resolved)
+		except Refused:
+			continue
+		if beyond:
+			found.append((relation, beyond))
+	return found
 
 
 def conversation_key(relation: ast.Relation) -> list[tuple[str, str]]:

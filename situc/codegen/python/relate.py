@@ -20,7 +20,7 @@ from __future__ import annotations
 from situc import ast
 from situc.codegen.python.emit import py_name
 from situc.relation import (PYTHON, Constraint, Read, ReadBytes, SubView,
-                            plans, render, rules)
+                            plans, render, rules, after_region, gated_rules)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
 from situc import __version__
@@ -46,6 +46,12 @@ def _source(name: str) -> str:
 def signature(relation: ast.Relation, what: str = "") -> str:
 	params = ", ".join(f"{param.name}: {py_name(param.type_name)}"
 	                   for param in relation.params)
+	if what and after_region(relation) is not None:
+		from situc.codegen.python.converse import reply_type
+
+		first, second = relation.params
+		params = (f"{first.name}: {py_name(first.type_name)}, "
+		          f"{second.name}: {reply_type(relation)}")
 	return f"def rel_{py_name(relation.name)}{what}({params}) -> None:"
 
 
@@ -70,8 +76,13 @@ def _from_bytes(relation: ast.Relation, resolved: ResolvedSchema) -> list[str]:
 	return [*lines, f"\trel_{py_name(relation.name)}(v_w0, v_w1)"]
 
 
-def _binding(bind: SubView | Read | ReadBytes) -> list[str]:
+def _binding(bind: SubView | Read | ReadBytes,
+		gate: str | None = None) -> list[str]:
 	source = _source(bind.source)
+	if gate is not None and bind.source == gate \
+			and getattr(bind, "region", None) is None:
+		# Clear: read through the view the gate was opened over.
+		source = f"{gate}._view"
 	target = _local(bind.target)
 	kind   = ("sub-view" if isinstance(bind, SubView)
 	          else "bytes" if isinstance(bind, ReadBytes) else "value")
@@ -79,12 +90,13 @@ def _binding(bind: SubView | Read | ReadBytes) -> list[str]:
 	        f"\t# {bind.path} ({kind})"]
 
 
-def _body(constraints: list[Constraint]) -> list[str]:
+def _body(constraints: list[Constraint],
+		gate: str | None = None) -> list[str]:
 	lines: list[str] = []
 
 	for constraint in constraints:
 		for bind in constraint.bindings:
-			lines += _binding(bind)
+			lines += _binding(bind, gate)
 
 		if constraint.bytes_equal is not None:
 			same = constraint.bytes_equal
@@ -106,7 +118,8 @@ def _body(constraints: list[Constraint]) -> list[str]:
 		if over is not None:
 			# The body asked of each element, the other message's fields
 			# read once above; `any` wants one hit, `all` every element.
-			source = _source(over.source)
+			source = (f"{gate}._view" if gate is not None
+			          and over.source == gate else _source(over.source))
 			if over.through is not None:
 				# The struct a `[holds]` member frames, then its run.
 				lines.append(f"\tv_held = {source}.{py_name(over.through[1])}"
@@ -155,7 +168,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		basename: str) -> dict[str, str]:
 	"""The relation module, or nothing if no relation is expressible."""
 	ready = plans(schema, resolved, runs=True)
-	if not ready:
+	gated = gated_rules(schema, resolved)
+	if not ready and not gated:
 		return {}
 
 	lines = [
@@ -170,7 +184,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"",
 		"from situ_runtime import ConstraintError, Message"
 		+ (", Cursor" if any(one.over is not None and one.over.cursor
-		                     for _, constraints in ready
+		                     for _, constraints in [*ready, *gated]
 		                     for one in constraints) else ""),
 		"",
 		f"from {basename} import *  # noqa: F403",
@@ -196,7 +210,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			*_body(constraints),
 			*_from_bytes(relation, resolved),
 		]
-		beyond = rules(relation, resolved)
+	for relation, beyond in [
+			*((one, rules(one, resolved)) for one, _ in ready
+			  if after_region(one) is None), *gated]:
+		first, second = relation.params
 		if beyond:
 			lines += [
 				"",
@@ -206,7 +223,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				"",
 				f"\t`{second.name}` a driver has matched to `{first.name}`",
 				'\t(26.1518)."""',
-				*_body(beyond),
+				*_body(beyond, second.name
+				       if after_region(relation) is not None else None),
 			]
 
 	return {f"{basename}_relate.py": "\n".join(lines).rstrip("\n") + "\n"}

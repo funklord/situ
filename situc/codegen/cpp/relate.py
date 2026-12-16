@@ -14,7 +14,7 @@ from situc import ast
 from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.names import class_name
 from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
-                            render, rules)
+                            render, rules, after_region, gated_rules)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
 from situc import __version__
@@ -43,14 +43,25 @@ def signature(relation: ast.Relation, resolved: ResolvedSchema,
 		f"const ::situ::{class_name(resolved.structs[param.type_name])} "
 		f"&{param.name}"
 		for param in relation.params)
+	if what and after_region(relation) is not None:
+		from situc.codegen.cpp.converse import reply_type
+
+		first, second = relation.params
+		params = (f"const ::situ::{class_name(resolved.structs[first.type_name])}"
+		          f" &{first.name}, const ::situ::{reply_type(relation, resolved)}"
+		          f" &{second.name}")
 	return (f"[[nodiscard]] inline ::situ::rt::err "
 	        f"rel_{c_name(relation.name)}{what}({params}) noexcept")
 
 
 def _binding(bind: SubView | Read | ReadBytes, cast: str,
-		resolved: ResolvedSchema) -> list[str]:
+		resolved: ResolvedSchema, gate: str | None = None) -> list[str]:
 	source = _source(bind.source)
 	target = _local(bind.target)
+	if gate is not None and bind.source == gate \
+			and getattr(bind, "region", None) is None:
+		# Clear: read through the view the gate was opened over.
+		source = f"{gate}.view()"
 
 	if isinstance(bind, SubView):
 		held = f"{target}_held"
@@ -76,7 +87,7 @@ def _binding(bind: SubView | Read | ReadBytes, cast: str,
 
 
 def _body(constraints: list[Constraint],
-		resolved: ResolvedSchema) -> list[str]:
+		resolved: ResolvedSchema, gate: str | None = None) -> list[str]:
 	lines: list[str] = []
 
 	for constraint in constraints:
@@ -84,7 +95,7 @@ def _body(constraints: list[Constraint],
 		block: list[str] = []
 
 		for bind in constraint.bindings:
-			block += _binding(bind, cast, resolved)
+			block += _binding(bind, cast, resolved, gate)
 
 		if constraint.bytes_equal is not None:
 			same = constraint.bytes_equal
@@ -106,7 +117,8 @@ def _body(constraints: list[Constraint],
 		if over is not None:
 			# The body asked of each element, the other message's fields
 			# read once above; `any` wants one hit, `all` every element.
-			run     = _source(over.source)
+			run     = (f"{gate}.view()" if gate is not None
+			           and over.source == gate else _source(over.source))
 			element = _local(over.element_local)
 			member  = bare_name(over.member)
 			if over.through is not None:
@@ -199,7 +211,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		basename: str) -> dict[str, str]:
 	"""The relation header, or nothing if no relation is expressible."""
 	ready = plans(schema, resolved, runs=True)
-	if not ready:
+	gated = gated_rules(schema, resolved)
+	if not ready and not gated:
 		return {}
 
 	guard = f"SITU_{c_name(basename).upper()}_RELATE_HPP"
@@ -219,7 +232,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		# target may not want, for a function nothing else here calls.
 		*(["#include <cstring>"]
 		  if any(one.bytes_equal is not None
-		         for _, cs in ready for one in cs) else []),
+		         for _, cs in [*ready, *gated] for one in cs) else []),
 		"",
 		f"#include \"{basename}.hpp\"",
 		"",
@@ -246,7 +259,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"",
 			*_from_bytes(relation, resolved),
 		]
-		beyond = rules(relation, resolved)
+	for relation, beyond in [
+			*((one, rules(one, resolved)) for one, _ in ready
+			  if after_region(one) is None), *gated]:
+		first, second = relation.params
 		if beyond:
 			lines += [
 				f"/** `{relation.name}` but for its key: what is left to ask of a"
@@ -254,8 +270,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				f" * a driver has matched to `{first.name}` (26.1518). */",
 				signature(relation, resolved, "_rules"),
 				"{",
-				*(f"\t(void){param.name};" for param in relation.params),
-				*_body(beyond, resolved),
+				*_body(beyond, resolved, second.name
+				       if after_region(relation) is not None else None),
 				"\treturn ::situ::rt::err::ok;",
 				"}",
 				"",

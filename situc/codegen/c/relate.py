@@ -30,7 +30,8 @@ from situc import ast
 from situc.codegen import argued_refusal
 from situc.codegen.c.names import ident
 from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
-                            refusals as expressible, render, rules)
+                            refusals as expressible, render, rules,
+                            after_region, gated_rules)
 from situc.resolve import ResolvedSchema
 from situc import __version__
 
@@ -63,6 +64,12 @@ def refusals(schema: ast.Schema,
 
 def signature(relation: ast.Relation, prefix: str, what: str = "") -> str:
 	params = ", ".join(f"situ_view_t {param.name}" for param in relation.params)
+	region = after_region(relation)
+	if what and region is not None:
+		# The rules of a reply that comes through its region's gate.
+		first, second = relation.params
+		params = (f"situ_view_t {first.name}, "
+		          f"{ident(prefix, second.type_name, region, 't')} {second.name}")
 	return f"situ_err_t {ident(prefix, 'rel', relation.name, what)}({params})"
 
 
@@ -139,9 +146,15 @@ def _source(name: str) -> str:
 
 
 def _binding(bind: SubView | Read | ReadBytes, cast: str,
-		prefix: str) -> list[str]:
+		prefix: str, gate: str | None = None) -> list[str]:
+	"""`gate`: the parameter that is a sealed region's gate, whose own
+	accessors read what is behind it and whose view the rest (26.1519)."""
 	source = _source(bind.source)
 	target = _local(bind.target)
+	region = getattr(bind, "region", None)
+	behind = [region] if region is not None else []
+	if gate is not None and bind.source == gate and region is None:
+		source = f"{gate}.view"
 
 	if isinstance(bind, SubView):
 		accessor = ident(prefix, bind.struct, bind.member, "view")
@@ -156,16 +169,17 @@ def _binding(bind: SubView | Read | ReadBytes, cast: str,
 	if isinstance(bind, ReadBytes):
 		# `_ptr` rather than `_get`: an array has no single value, and the
 		# span is what the comparison is over.
-		pointer = ident(prefix, bind.struct, bind.member, "ptr")
+		pointer = ident(prefix, bind.struct, *behind, bind.member, "ptr")
 		return [f"\tconst uint8_t *{target} = {pointer}({source});"
 		        f"\t/* {bind.path} */"]
 
-	getter = ident(prefix, bind.struct, bind.member, "get")
+	getter = ident(prefix, bind.struct, *behind, bind.member, "get")
 	return [f"\t{cast} {target} = ({cast}){getter}({source});"
 	        f"\t/* {bind.path} */"]
 
 
-def _body(constraints: list[Constraint], prefix: str) -> list[str]:
+def _body(constraints: list[Constraint], prefix: str,
+		gate: str | None = None) -> list[str]:
 	lines: list[str] = []
 
 	for constraint in constraints:
@@ -173,7 +187,7 @@ def _body(constraints: list[Constraint], prefix: str) -> list[str]:
 		block: list[str] = []
 
 		for bind in constraint.bindings:
-			block += _binding(bind, cast, prefix)
+			block += _binding(bind, cast, prefix, gate)
 
 		if constraint.bytes_equal is not None:
 			same  = constraint.bytes_equal
@@ -195,7 +209,8 @@ def _body(constraints: list[Constraint], prefix: str) -> list[str]:
 		if over is not None:
 			# The body asked of each element, the other message's fields
 			# read once above; `any` wants one hit, `all` every element.
-			run     = _source(over.source)
+			run     = (f"{gate}.view" if gate is not None and over.source == gate
+			           else _source(over.source))
 			element = _local(over.element_local)
 			held: list[str] = []
 			if over.through is not None:
@@ -277,7 +292,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# caller who asked for rung 3 would have nothing to read.
 	declined = [relation for relation in schema.relations()
 	            if argued_refusal(relation, resolved)]
-	if not ready and not declined:
+	gated = [(relation, beyond) for relation, beyond
+	         in gated_rules(schema, resolved)
+	         if not argued_refusal(relation, resolved)]
+	if not ready and not declined and not gated:
 		return {}
 
 	guard  = ident(prefix, basename, "RELATE_H").upper()
@@ -309,9 +327,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		header += [*_comment(relation), f"{signature(relation, prefix)};", "",
 		           *_bytes_comment(relation),
 		           f"{bytes_signature(relation, prefix)};", ""]
-		if rules(relation, resolved):
+		if after_region(relation) is None and rules(relation, resolved):
 			header += [*_rules_comment(relation),
 			           f"{signature(relation, prefix, 'rules')};", ""]
+	for relation, _ in gated:
+		header += [*_rules_comment(relation),
+		           f"{signature(relation, prefix, 'rules')};", ""]
 
 	# Named in the artifact rather than left as an absence. `situc build`
 	# prints `situc.relation`'s refusal list, which is the same in all four
@@ -352,7 +373,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# Only where something needs it. An unconditional include is a header a
 	# freestanding target may not have, for a function it does not call.
 	if any(one.bytes_equal is not None
-	       for _, constraints in ready for one in constraints):
+	       for _, constraints in [*ready, *gated] for one in constraints):
 		source[3:3] = ["#include <string.h>", ""]
 
 	for relation, constraints in ready:
@@ -368,17 +389,18 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 			"",
 			*_from_bytes(relation, resolved, prefix),
 		]
-		beyond = rules(relation, resolved)
+	for relation, beyond in [
+			*((one, rules(one, resolved)) for one, _ in ready
+			  if after_region(one) is None), *gated]:
 		if beyond:
 			source += [
 				f"{signature(relation, prefix, 'rules')}",
 				"{",
 				"\tsitu_err_t err = SITU_OK;",
 				"\t(void)err;",
-				# A rule may read one message alone.
-				*(f"\t(void){param.name};" for param in relation.params),
 				"",
-				*_body(beyond, prefix),
+				*_body(beyond, prefix, relation.params[1].name
+				       if after_region(relation) is not None else None),
 				"\treturn SITU_OK;",
 				"}",
 				"",

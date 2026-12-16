@@ -142,7 +142,7 @@ def refusals(schema: ast.Schema,
 
 
 def _asks(relation: ast.Relation, resolved: ResolvedSchema, name: str,
-		prefix: str) -> list[str]:
+		prefix: str, reply: str) -> list[str]:
 	"""The scheduler asking a matched reply the relation's rules (26.1518).
 
 	It holds the request already: `bytes` is kept for the resend and may
@@ -156,7 +156,7 @@ def _asks(relation: ast.Relation, resolved: ResolvedSchema, name: str,
 		" * exchange `id` holds. SITU_OK where no request is held -- one",
 		" * tracked by key or by id -- whose rules the caller asks. */",
 		f"static inline situ_err_t {name}_asks(const {name}_t *drive, uint32_t id,",
-		f"                                     situ_view_t {second.name})",
+		f"                                     {reply})",
 		"{",
 		"\tfor (uint32_t i = 0u; i < drive->cap; i++) {",
 		"\t\tsitu_msg_t  msg;",
@@ -611,7 +611,7 @@ def _machine(relation: ast.Relation, policy: tuple[int, int],
 		"\treturn SITU_ERR_CONSTRAINT;",
 		"}",
 		"",
-		*(_asks(relation, resolved, name, prefix) if ruled else []),
+		*(_asks(relation, resolved, name, prefix, reply) if ruled else []),
 		f"/* A `{second.name}` arrived. SITU_OK and `*id` where it answers "
 		"something",
 		" * outstanding, SITU_ERR_CONSTRAINT where it does not -- which is a",
