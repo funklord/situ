@@ -356,13 +356,14 @@ def ogg_situ(module: object, data: bytes) -> list[tuple[int, int, int, int]]:
 # exceptions directory and every `.pdata` function (26.1516).
 
 PE_SOURCE = """int table[4] = {1, 2, 3, 4};
+int *where[3] = {&table[1], &table[2], &table[3]};
 __attribute__((noinline)) int fill(volatile int *room)
 {
 	for (int i = 0; i < 64; i++) room[i] = i;
 	return room[5];
 }
 int pick(int i) { volatile int room[64]; return i < 4 ? table[i] : fill(room); }
-int start(void) { return pick(2) + pick(7); }
+int start(void) { return pick(2) + pick(7) + *where[table[0]]; }
 """
 
 
@@ -371,7 +372,7 @@ def pe_corpus(tmp: Path) -> bytes:
 	source, made = tmp / "oracle.c", tmp / "oracle.exe"
 	source.write_text(PE_SOURCE, encoding="ascii")
 	_run(["x86_64-w64-mingw32-gcc", "-O1", "-nostdlib", "-e", "start",
-	      str(source), "-o", str(made)])
+	      "-Wl,--dynamicbase", str(source), "-o", str(made)])
 	return made.read_bytes()
 
 
@@ -399,6 +400,14 @@ def pe_says(data: bytes, tmp: Path) -> list[tuple[object, ...]]:
 			private, re.M):
 		rows.append(("function", int(begin, 16) - base, int(end, 16) - base,
 		             int(unwind, 16) - base))
+	kinds = {"ABSOLUTE": 0, "HIGHLOW": 3, "DIR64": 10}
+	for page, fixups in re.findall(
+			r"^Virtual Address: ([0-9a-f]+) Chunk size \d+ \(0x[0-9a-f]+\) "
+			r"Number of fixups \d+\n((?:\s+reloc.*\n)*)", private, re.M):
+		rows.append(("block", int(page, 16),
+		             *((int(offset, 16), kinds[kind]) for offset, kind in
+		               re.findall(r"offset\s+([0-9a-f]+) \[[0-9a-f]+\] (\S+)",
+		                          fixups))))
 	return rows
 
 
@@ -430,6 +439,22 @@ def pe_situ(module: object, data: bytes) -> list[tuple[object, ...]]:
 		                                 placed + index * 12)
 		one.validate()
 		rows.append(("function", one.begin, one.end, one.unwind))
+	relocations = optional.directories(5)
+	for index in range(head.section_count):
+		one = head.sections(index)
+		if not one.virtual_address <= relocations.rva \
+				< one.virtual_address + max(one.virtual_size, 1):
+			continue
+		table = module.relocations.at(				# type: ignore[attr-defined]
+			message, one.raw_at + relocations.rva - one.virtual_address,
+			relocations.size)
+		table.validate()
+		for at in range(table.blocks_count):
+			block = table.blocks(at)
+			entries = block.entries_view
+			rows.append(("block", block.page,
+			             *((entries.all(i).offset, entries.all(i).kind)
+			               for i in range(entries.all_count))))
 	return rows
 
 

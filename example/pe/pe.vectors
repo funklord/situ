@@ -54,3 +54,23 @@ section_header pdata 2E 70 64 61 74 61 00 00 18 00 00 00 00 40 00 00 00 02 00 00
 data_directory exceptions 00 40 00 00 18 00 00 00
 	rva = 0x4000
 	size = 0x18
+
+# The unwind info of m.exe's two functions, one ALLOC_LARGE in two slots
+# and one with a push before it, in three -- so padded to four.
+unwind_info even 01 07 02 00 07 01 25 00
+	version = 1
+	flags = 0
+	prologue_size = 7
+	code_count = 2
+	frame_register = 0
+
+unwind_info odd 01 08 03 00 08 01 24 00 01 60 00 00
+	version = 1
+	prologue_size = 8
+	code_count = 3
+
+# The relocation block of a second file, r.exe, linked the same way from
+# an array of three pointers: three DIR64 fixups and one of padding.
+relocation_block lld 00 20 00 00 10 00 00 00 10 A0 18 A0 20 A0 00 00
+	page = 0x2000
+	size = 16

@@ -15,6 +15,7 @@
 # lines below the members, one line per entry so that a diff names the
 # entry that moved.
 
+bit_order lsb_first
 endian little
 target buffer
 
@@ -26,6 +27,11 @@ struct dos_header size=64
   @0x0000   2         u16        magic  little must_eq=23117
   @0x0002   58        u8         stub  little
   @0x003c   4         u32        pe_at  little
+
+struct handler size=4
+  @0x0000   4         u32        address  little
+
+struct no_more size=0
 
 struct optional_header size=112..240
   @0x0000   2         u16        magic  little must_eq=523
@@ -47,6 +53,21 @@ struct pe_header size=24..2686959
   @0x0018   0..65535  u8         optional  sized-by=optional_size holds=optional_header
   ~         0..2621400 section_header sections  sized-by=section_count
 
+struct relocation size=2
+  @0x0000   12bit     u12        offset  little lsb_first
+  @0x0001:4 4bit      u4         kind  lsb_first
+
+struct relocation_block size=8..4294967295
+  @0x0000   4         u32        page  little
+  @0x0004   4         u32        size  little min=8
+  @0x0008   0..4294967287 u8         entries  sized-by=size-8 holds=relocation_list
+
+struct relocation_list size=0..
+  @0x0000   0..       relocation all  sized-by=remaining
+
+struct relocations size=0..
+  @0x0000   0..       relocation_block blocks  sized-by=remaining
+
 struct runtime_function size=12
   @0x0000   4         u32        begin  little
   @0x0004   4         u32        end  little
@@ -61,3 +82,21 @@ struct section_header size=40
   @0x0014   4         u32        raw_at  little
   @0x0018   12        u8         relocations_to_flags  little
   @0x0024   4         u32        characteristics  little
+
+struct unwind_info size=4..528
+  @0x0000   3bit      u3         version  lsb_first min=1 max=2
+  @0x0000:3 5bit      u5         flags  lsb_first
+  @0x0001   1         u8         prologue_size
+  @0x0002   1         u8         code_count
+  @0x0003   4bit      u4         frame_register  lsb_first
+  @0x0003:4 4bit      u4         frame_offset  lsb_first
+  @0x0004   0..510    u16        codes  sized-by=code_count
+  ~         0..2      u16        <reserved0>  sized-by=code_count&1
+  ~         0..12     variant    tail
+  tail switch: flags
+  tail case 0: end no_more
+  tail case 1: exception handler
+  tail case 2: termination handler
+  tail case 3: both handler
+  tail case 4: chained runtime_function
+  tail case default: unknown no_more

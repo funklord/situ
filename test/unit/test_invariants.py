@@ -259,11 +259,14 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: and the `plain` text beside it.
 ARM_SHAPES = {
 	("scalar", "not-struct", ""):                101,
-	("no-scalar", "struct", "fixed"):            141,
+	("no-scalar", "struct", "fixed"):            147,
 	("no-scalar", "struct", "unmeasurable"):     117,
 	("no-scalar", "not-struct", ""):              1,
 }
 
+#: `example/pe`'s unwind tail, six arms its flags choose between, added 6
+#: fixed ones (26.1516).
+#:
 #: `example/wasm`, `example/matroska`, `example/flac` and `example/git`, with
 #: `example/cbor`'s four forms that go without a length, added 18 and 19.
 #:

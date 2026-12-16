@@ -10336,9 +10336,22 @@ and place, the exceptions directory and each function in the table, the
 same through situ; the section's address and memory size swapped is
 caught. And the schema read `Starfield-unpacked.exe`, 102 MB, the same
 as anti-avx's own `targets.py` does -- base, sections, relocation
-directory (2026-12-16). Next: base relocation blocks (a block's size
-frames its entries) and UNWIND_INFO, where most of anti-avx's hand
-parsing is.
+directory (2026-12-16).
+
+**Relocations and unwind info, where most of that hand parsing is.** A
+`relocation_block`'s size includes its own eight bytes and frames its
+entries, so one short of eight or holding half an entry is refused where a
+hand walk steps by it; `relocations` is the directory's blocks to its
+stated size. `unwind_info` is the prologue's codes in two-byte slots,
+padded to an even count, then what the flags ask for -- a handler's
+address, or the function this fragment continues in -- as a variant on
+the five-bit flags. Both straddle or pack low bit first, declared. The
+vectors add two unwind infos and a block from a second linked file; the
+oracle's MinGW file now carries relocations, each fixup read by objdump.
+Over `Starfield-unpacked.exe`: all 236,427 `.pdata` functions' unwind
+infos validate (flags 0, 1, 2, 3 and 4, so every arm), in 5 s through the
+Python reader, and the first 51 of its 2,741 relocation blocks match a hand
+walk entry for entry, 25,708 of them.
 
 ### 26.1515 A relation's run may be inside a struct a member holds
 
