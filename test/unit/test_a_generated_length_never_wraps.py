@@ -93,6 +93,10 @@ RUST_CENSUS = {
 	# no `usize` is below, is no longer emitted -- clippy denies it as
 	# `absurd_extreme_comparisons` (26.1240).
 	"bmp.situ": 3,
+	# Read, 2026-12-16, when the example arrived (26.1516): the unwind
+	# info's four arms of a fixed struct, each its own bound, `len() - at`
+	# behind `len() < at` in the same condition.
+	"pe.situ": 4,
 	# Read, 2026-11-20, when `png_file` described the file whole (26.1124):
 	# the nested signature's own bound, `len() - at`, behind `len() < at`.
 	"png.situ": 1,
