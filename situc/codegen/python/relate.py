@@ -20,7 +20,7 @@ from __future__ import annotations
 from situc import ast
 from situc.codegen.python.emit import py_name
 from situc.relation import (PYTHON, Constraint, Read, ReadBytes, SubView,
-                            plans, render)
+                            plans, render, rules)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
 from situc import __version__
@@ -43,10 +43,31 @@ def _source(name: str) -> str:
 	return _local(name) if name.startswith("_") else name
 
 
-def signature(relation: ast.Relation) -> str:
+def signature(relation: ast.Relation, what: str = "") -> str:
 	params = ", ".join(f"{param.name}: {py_name(param.type_name)}"
 	                   for param in relation.params)
-	return f"def rel_{py_name(relation.name)}({params}) -> None:"
+	return f"def rel_{py_name(relation.name)}{what}({params}) -> None:"
+
+
+def _from_bytes(relation: ast.Relation, resolved: ResolvedSchema) -> list[str]:
+	"""The relation over the messages' own bytes: several in, one answer."""
+	params = ", ".join(f"{param.name}: bytes" for param in relation.params)
+	lines = [
+		"",
+		"",
+		f"def rel_{py_name(relation.name)}_bytes({params}) -> None:",
+		f'\t"""`{relation.name}` over the two messages\' own bytes: each viewed',
+		"",
+		"\tand validated, then the pair asked; the first refusal is raised",
+		'\t(26.1518)."""',
+	]
+	for at, param in enumerate(relation.params):
+		sized = ("" if resolved.structs[param.type_name].layout.is_fixed_size
+		         else f", len({param.name})")
+		lines += [f"\tv_w{at} = {py_name(param.type_name)}.at("
+		          f"Message(bytearray({param.name})), 0{sized})",
+		          f"\tv_w{at}.validate()"]
+	return [*lines, f"\trel_{py_name(relation.name)}(v_w0, v_w1)"]
 
 
 def _binding(bind: SubView | Read | ReadBytes) -> list[str]:
@@ -147,7 +168,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"",
 		"from __future__ import annotations",
 		"",
-		"from situ_runtime import ConstraintError"
+		"from situ_runtime import ConstraintError, Message"
 		+ (", Cursor" if any(one.over is not None and one.over.cursor
 		                     for _, constraints in ready
 		                     for one in constraints) else ""),
@@ -173,6 +194,19 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\tis what this runtime does instead of returning a code.",
 			'\t"""',
 			*_body(constraints),
+			*_from_bytes(relation, resolved),
 		]
+		beyond = rules(relation, resolved)
+		if beyond:
+			lines += [
+				"",
+				"",
+				signature(relation, "_rules"),
+				f'\t"""`{relation.name}` but for its key: what is left to ask of a',
+				"",
+				f"\t`{second.name}` a driver has matched to `{first.name}`",
+				'\t(26.1518)."""',
+				*_body(beyond),
+			]
 
 	return {f"{basename}_relate.py": "\n".join(lines).rstrip("\n") + "\n"}

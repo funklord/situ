@@ -10313,6 +10313,48 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1518 A driver asks the relation's rules, and one call asks over bytes
+
+Status:  settled 2026-12-16
+Decides: who-asks-a-relations-rules
+
+Settled by the holder (2026-12-16): "if we own the scheduler, we def own
+the check, possibly even at lower layers too as we create a function that
+parses multiple in single out".
+
+**The question had a wrong premise.** 26.1515 said refusing a broken pair
+at run time needs storage for each request, because the conversation
+table holds only an id and a key. The table does; the DRIVER already
+holds the request's bytes, to send them again, and requires them not to
+move. Nothing new is kept but where in them the request lies.
+
+So where a relation states more than its key, the driver asks the rest --
+`rel_<name>_rules`, every constraint that is not a key part -- of a reply
+that matches, before it ends the exchange. One that breaks a rule is
+refused with the rule's error and **the exchange stays open** for the
+reply that keeps it: a forged reply cannot end one. How each holds the
+request: C and C++ as a place in `bytes`, not as a view (0033), and a
+request that is not inside `bytes` is refused when tracked rather than
+left unasked; Rust holds the view, which is `Copy` now, so the borrow
+checker keeps it alive; Python a copy. An exchange tracked by key or by id
+has no request to ask, and its caller asks.
+
+One layer down, `rel_<name>_bytes(a, a_len, b, b_len)` views and validates
+both messages and asks the relation: several in, one answer.
+
+A relation of equalities alone, as dns's, generates the driver it did.
+**Not covered:** an `[after = REGION]` relation, whose reply comes through
+a gate no predicate reads; its rules are not asked and `situc build` says
+so. Rejected: the conversation table keeping requests, which is storage the
+driver already has.
+
+Held by `test_a_driver_asks_the_relations_rules.py`, the same verdicts in
+the four languages: a wrong acknowledgement, an option never offered,
+another exchange's id, the answer, and the answer again. Taking the check
+out of any one fails that one. Also found by it: a schema's `struct
+option` hid Rust's own `Option` in the generated driver, which then did
+not compile.
+
 ### 26.1517 A key is an identity, not an equation
 
 `must a.ack == s.seq + 1` reads one field of each message, and `key_layout`
@@ -10322,7 +10364,7 @@ languages the right reply was refused and a wrong one accepted.
 `conversation_key`, which the dissector and the fuzz harness ask, already
 wanted one path each side but not a bare one, so it agreed. Both ask
 `key_pair` now: a plain field of each message, nothing done to either.
-Anything else is a rule. No committed schema had one; a TCP
+Anything else is a rule (26.1518). No committed schema had one; a TCP
 handshake is the ordinary case.
 
 ### 26.1516 example/pe: a Windows executable's headers
@@ -10396,14 +10438,9 @@ a ClientHello offering 0xc02b, refused against one offering only TLS 1.3
 suites. The old schema fails that test. Next: supported_groups, inside an
 extension's arm.
 
-**Open, the holder's: where a broken pair is refused at run time.** The
-plan said the drive layer refuses the reply that breaks such a rule. The
-conversation table holds an exchange's id and key and never the request
-(26.1511 keeps a run rule out of the key), so it has nothing to hand the
-predicate. Refusing there means the table keeping each request -- storage
-per exchange, which every default layer has so far avoided -- or taking a
-caller's check, which only moves the call the caller can already make
-after a match. Until the holder chooses, the caller asks `rel_` itself.
+**Where a broken pair is refused at run time** was put to the holder as
+open here, on the mistaken ground that nothing holds the request. Settled
+in 26.1518: the driver does, and asks.
 
 ### 26.1514 A coded region decodes into the arena
 

@@ -30,7 +30,7 @@ from situc import ast
 from situc.codegen import argued_refusal
 from situc.codegen.c.names import ident
 from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
-                            refusals as expressible, render)
+                            refusals as expressible, render, rules)
 from situc.resolve import ResolvedSchema
 from situc import __version__
 
@@ -61,9 +61,65 @@ def refusals(schema: ast.Schema,
 	                 if argued_refusal(relation, resolved)])
 
 
-def signature(relation: ast.Relation, prefix: str) -> str:
+def signature(relation: ast.Relation, prefix: str, what: str = "") -> str:
 	params = ", ".join(f"situ_view_t {param.name}" for param in relation.params)
-	return f"situ_err_t {ident(prefix, 'rel', relation.name)}({params})"
+	return f"situ_err_t {ident(prefix, 'rel', relation.name, what)}({params})"
+
+
+def bytes_signature(relation: ast.Relation, prefix: str) -> str:
+	"""The predicate over the messages' bytes: several in, one answer."""
+	params = ", ".join(f"const uint8_t *{param.name}, uint32_t {param.name}_len"
+	                   for param in relation.params)
+	return f"situ_err_t {ident(prefix, 'rel', relation.name, 'bytes')}({params})"
+
+
+def _from_bytes(relation: ast.Relation, resolved: ResolvedSchema,
+		prefix: str) -> list[str]:
+	"""Each message viewed and validated, then the pair asked (26.1518)."""
+	lines = [f"{bytes_signature(relation, prefix)}", "{",
+	         "\tsitu_err_t err;", ""]
+	for at, param in enumerate(relation.params):
+		sized = ("" if resolved.structs[param.type_name].layout.is_fixed_size
+		         else f"{param.name}_len, ")
+		lines += [
+			f"\tsitu_msg_t situ_m{at};",
+			f"\tsitu_view_t situ_w{at};",
+			f"\tif ({param.name} == NULL) {{",
+			"\t\treturn SITU_ERR_BOUNDS;",
+			"\t}",
+			f"\tsitu_msg_init(&situ_m{at}, (uint8_t *)(uintptr_t){param.name},"
+			f" {param.name}_len);",
+			f"\terr = {ident(prefix, param.type_name, 'view')}(&situ_m{at}, 0u,"
+			f" {sized}&situ_w{at});",
+			"\tif (err != SITU_OK) {",
+			"\t\treturn err;",
+			"\t}",
+			f"\terr = {ident(prefix, param.type_name, 'validate')}(situ_w{at});",
+			"\tif (err != SITU_OK) {",
+			"\t\treturn err;",
+			"\t}",
+			"",
+		]
+	return [*lines,
+	        f"\treturn {ident(prefix, 'rel', relation.name)}(situ_w0, situ_w1);",
+	        "}", ""]
+
+
+def _rules_comment(relation: ast.Relation) -> list[str]:
+	first, second = relation.params
+	return [
+		f"/** `{relation.name}` but for its key: what is left to ask of a"
+		f" `{second.name}`",
+		f" * a conversation table has matched to `{first.name}` (26.1518). */",
+	]
+
+
+def _bytes_comment(relation: ast.Relation) -> list[str]:
+	return [
+		f"/** `{relation.name}` over the two messages' own bytes: each viewed and",
+		" * validated, then the pair asked, and the first refusal returned",
+		" * (26.1518). */",
+	]
 
 
 def _local(name: str) -> str:
@@ -250,7 +306,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	]
 
 	for relation, _ in ready:
-		header += [*_comment(relation), f"{signature(relation, prefix)};", ""]
+		header += [*_comment(relation), f"{signature(relation, prefix)};", "",
+		           *_bytes_comment(relation),
+		           f"{bytes_signature(relation, prefix)};", ""]
+		if rules(relation, resolved):
+			header += [*_rules_comment(relation),
+			           f"{signature(relation, prefix, 'rules')};", ""]
 
 	# Named in the artifact rather than left as an absence. `situc build`
 	# prints `situc.relation`'s refusal list, which is the same in all four
@@ -305,7 +366,23 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 			"\treturn SITU_OK;",
 			"}",
 			"",
+			*_from_bytes(relation, resolved, prefix),
 		]
+		beyond = rules(relation, resolved)
+		if beyond:
+			source += [
+				f"{signature(relation, prefix, 'rules')}",
+				"{",
+				"\tsitu_err_t err = SITU_OK;",
+				"\t(void)err;",
+				# A rule may read one message alone.
+				*(f"\t(void){param.name};" for param in relation.params),
+				"",
+				*_body(beyond, prefix),
+				"\treturn SITU_OK;",
+				"}",
+				"",
+			]
 
 	return {
 		f"{basename}_relate.h": "\n".join(header) + "\n",

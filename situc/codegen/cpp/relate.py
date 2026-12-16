@@ -14,7 +14,7 @@ from situc import ast
 from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.names import class_name
 from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
-                            render)
+                            render, rules)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
 from situc import __version__
@@ -37,13 +37,14 @@ def _source(name: str) -> str:
 	return _local(name) if name.startswith("_") else name
 
 
-def signature(relation: ast.Relation, resolved: ResolvedSchema) -> str:
+def signature(relation: ast.Relation, resolved: ResolvedSchema,
+		what: str = "") -> str:
 	params = ", ".join(
 		f"const ::situ::{class_name(resolved.structs[param.type_name])} "
 		f"&{param.name}"
 		for param in relation.params)
 	return (f"[[nodiscard]] inline ::situ::rt::err "
-	        f"rel_{c_name(relation.name)}({params}) noexcept")
+	        f"rel_{c_name(relation.name)}{what}({params}) noexcept")
 
 
 def _binding(bind: SubView | Read | ReadBytes, cast: str,
@@ -157,6 +158,43 @@ def _body(constraints: list[Constraint],
 	return lines
 
 
+def _from_bytes(relation: ast.Relation, resolved: ResolvedSchema) -> list[str]:
+	"""The relation over the messages' own bytes: several in, one answer."""
+	params = ",\n\t\t".join(
+		f"const std::uint8_t *{param.name}, std::uint32_t {param.name}_len"
+		for param in relation.params)
+	lines = [
+		f"/** `{relation.name}` over the two messages' own bytes: each viewed and",
+		" * validated, then the pair asked, and the first refusal returned",
+		" * (26.1518). */",
+		f"[[nodiscard]] inline ::situ::rt::err rel_{c_name(relation.name)}_bytes(",
+		f"\t\t{params}) noexcept",
+		"{",
+	]
+	for at, param in enumerate(relation.params):
+		struct = resolved.structs[param.type_name]
+		sized  = "" if struct.layout.is_fixed_size else f"{param.name}_len, "
+		held   = f"::situ::{class_name(struct)}"
+		lines += [
+			f"\tif ({param.name} == nullptr) {{",
+			"\t\treturn ::situ::rt::err::bounds;",
+			"\t}",
+			f"\t::situ::rt::message situ_m{at}(const_cast<std::uint8_t *>"
+			f"({param.name}), {param.name}_len);",
+			f"\t{held} situ_w{at};",
+			f"\tif (const ::situ::rt::err e = {held}::at(situ_m{at}, 0u, {sized}"
+			f"situ_w{at}); e != ::situ::rt::err::ok) {{",
+			"\t\treturn e;",
+			"\t}",
+			f"\tif (const ::situ::rt::err e = situ_w{at}.validate();"
+			" e != ::situ::rt::err::ok) {",
+			"\t\treturn e;",
+			"\t}",
+		]
+	return [*lines,
+	        f"\treturn rel_{c_name(relation.name)}(situ_w0, situ_w1);", "}", ""]
+
+
 def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		basename: str) -> dict[str, str]:
 	"""The relation header, or nothing if no relation is expressible."""
@@ -206,7 +244,22 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\treturn ::situ::rt::err::ok;",
 			"}",
 			"",
+			*_from_bytes(relation, resolved),
 		]
+		beyond = rules(relation, resolved)
+		if beyond:
+			lines += [
+				f"/** `{relation.name}` but for its key: what is left to ask of a"
+				f" `{second.name}`",
+				f" * a driver has matched to `{first.name}` (26.1518). */",
+				signature(relation, resolved, "_rules"),
+				"{",
+				*(f"\t(void){param.name};" for param in relation.params),
+				*_body(beyond, resolved),
+				"\treturn ::situ::rt::err::ok;",
+				"}",
+				"",
+			]
 
 	lines += ["}  /* namespace situ */", "", f"#endif /* {guard} */"]
 

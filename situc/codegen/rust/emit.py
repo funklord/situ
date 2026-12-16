@@ -968,6 +968,9 @@ class Emitter:
 			# 145 struct docs with the braces still in it.
 			f"/// is the borrow checker here: a write through `{name}Mut` while",
 			"/// this is outstanding does not compile.",
+			# A shared borrow and its arguments: copying one is copying a
+			# reference, and a driver keeps the request's (26.1518).
+			"#[derive(Clone, Copy)]",
 			"pub struct " + name + "<'a> {",
 			"\tbytes: &'a [u8],",
 			# The arguments this format's shape follows, which the message

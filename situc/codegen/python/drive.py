@@ -15,7 +15,8 @@ from situc import ast
 from situc.codegen.python.emit import py_name
 from situc.codegen.python.converse import (_key, _key_bytes, key_function,
                                           reply_type)
-from situc.relation import KeyLayout, Refused, after_region, key_layout
+from situc.relation import (KeyLayout, Refused, after_region, key_layout,
+                            rules)
 from situc.resolve import ResolvedSchema
 from situc import __version__
 
@@ -59,6 +60,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"from situ_runtime import BoundsError, ConstraintError",
 		"",
 		f"from {basename} import *  # noqa: F403",
+		*([f"from {basename}_relate import *  # noqa: F403"]
+		  if any(rules(one, resolved) for one, _, _ in ready) else []),
 		"",
 	]
 
@@ -120,6 +123,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		name = py_name(relation.name)
 		first, second = relation.params
 		region = after_region(relation)
+		ruled  = bool(rules(relation, resolved))
+		asks   = py_name(first.type_name)
 		reply  = reply_type(relation)
 		asked = (_key(request, first.name, into="raw") if layout.packed
 		         else _key_bytes(request, first.name, into="raw"))
@@ -148,6 +153,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"",
 			"\t__slots__ = (\"_cap\", \"_live\", \"_also\", \"_submit\", \"_timeout\", \"_retries\",",
 			"\t             \"_expired\",",
+			*(["\t             \"_asked\","] if ruled else []),
 			("\t             \"_resend\", \"_interval\", \"_part_interval\","
 			 " \"_part_retries\")" if part else
 			 "\t             \"_resend\", \"_interval\")" if resend else
@@ -186,6 +192,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t\t# its id: a relayed request's relay beside its target",
 			"\t\t# (26.1126). Apart from `_live`, so `step` resends once.",
 			"\t\tself._also: dict[_key, int] = {}",
+			*(["\t\t# Each request as it was tracked, by its exchange's id, for",
+			   "\t\t# the relation's rules (26.1518).",
+			   f"\t\tself._asked: dict[int, {asks}] = {{}}"] if ruled else []),
 			"",
 			*key_function(request, layout),
 			(f"\tdef track_key(self, raw: {'int' if layout.packed else 'bytes'},"
@@ -242,6 +251,11 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			 "\t\t           retries=retries, resend_ms=resend_ms)"
 			 if resend else
 			 "\t\t           retries=retries)"),
+			*([f"\t\tkept = bytes({first.name}._msg.buffer[{first.name}._at:",
+			   f"\t\t              {first.name}._at + {first.name}._len])",
+			   f"\t\tself._asked[id] = {asks}.at(Message(bytearray(kept)), 0"
+			   + ("" if resolved.structs[first.type_name].layout.is_fixed_size
+			      else ", len(kept)") + ")"] if ruled else []),
 			"",
 			f"\tdef track_also(self, {first.name}: {py_name(first.type_name)},"
 			" id: int, *,",
@@ -275,6 +289,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\tdef _drop_also(self, id: int) -> None:",
 			"\t\tfor key in [key for key, held in self._also.items() if held == id]:",
 			"\t\t\tdel self._also[key]",
+			*(["\t\tself._asked.pop(id, None)"] if ruled else []),
 			"",
 			"\tdef track_by_id(self, data: bytes, id: int, now_ms: int, *,",
 			"\t                timeout_ms: int | None = None,",
@@ -315,6 +330,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t\t\traise BoundsError(",
 			f"\t\t\t\t\"{relation.name}: {{}} exchanges already pending\""
 			".format(self._cap), self._cap)",
+			*(["\t\tself._asked.pop(id, None)"] if ruled else []),
 			"\t\twait = self._timeout if timeout_ms is None else timeout_ms",
 			"\t\tleft = self._retries if retries is None else retries",
 			*(["\t\tevery = self._interval if resend_ms is None else resend_ms",
@@ -378,6 +394,16 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			*([f'\t\t"""Handed `{region}`\'s gate: only a verified reply',
 			   '\t\tends an exchange (26.1122)."""'] if region else []),
 			*heard,
+			*(["\t\t# One that matches and breaks a rule of the relation is no",
+			   "\t\t# answer: ConstraintError, and the exchange stays open, so a",
+			   "\t\t# forged reply cannot end one. A request tracked by key or by",
+			   "\t\t# id is not held, and its caller asks (26.1518).",
+			   "\t\tone = self._live.get((peer, raw))",
+			   "\t\twhich = one.id if one is not None else"
+			   " self._also.get((peer, raw))",
+			   "\t\tif which is not None and which in self._asked:",
+			   f"\t\t\trel_{py_name(relation.name)}_rules(self._asked[which],"
+			   f" {second.name})"] if ruled else []),
 			"\t\treturn self.on_key(raw, peer=peer)",
 			"",
 			(f"\tdef on_key(self, raw: {'int' if layout.packed else 'bytes'},"

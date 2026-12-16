@@ -859,6 +859,37 @@ def key_pair(relation: ast.Relation, expr: ast.Expr) -> tuple[str, str] | None:
 	return None
 
 
+def rules(relation: ast.Relation, resolved: ResolvedSchema) -> list[Constraint]:
+	"""What a keyed relation asks beyond its key (26.1518).
+
+	A table matches a reply on the key, so the equalities hold of any reply
+	it matches; these are the rest, which whoever holds both messages asks
+	before taking the reply as the answer. Empty where the relation has no
+	key -- no table matches for it -- and where it states nothing else.
+
+	Empty too for an `[after = REGION]` relation, whose reply is a gate
+	rather than the view a predicate reads: `unasked_rules` says so.
+	"""
+	if after_region(relation) is not None:
+		return []
+	return _beyond_key(relation, plan(relation, resolved, runs=True))
+
+
+def _beyond_key(relation: ast.Relation,
+		constraints: list[Constraint]) -> list[Constraint]:
+	keyed = [key_pair(relation, must.expr) is not None for must in relation.body]
+	if not any(keyed):
+		return []
+	return [one for one, key in zip(constraints, keyed) if not key]
+
+
+def unasked_rules(relation: ast.Relation, resolved: ResolvedSchema) -> bool:
+	"""Whether a driver matches this relation's replies without asking its
+	rules: it states some, and its reply comes through a gate (26.1518)."""
+	return after_region(relation) is not None and bool(_beyond_key(
+		relation, plan(relation, resolved, gated=True, runs=True)))
+
+
 def conversation_key(relation: ast.Relation) -> list[tuple[str, str]]:
 	"""The paths a relation says must be equal, as (request, response) pairs.
 

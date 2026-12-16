@@ -15,7 +15,7 @@ from __future__ import annotations
 from situc import ast
 from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, numeric_accessor
 from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
-                            render)
+                            render, rules)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
 from situc import __version__
@@ -43,10 +43,27 @@ def _member(name: str) -> str:
 	return _ident(name)
 
 
-def signature(relation: ast.Relation) -> str:
+def signature(relation: ast.Relation, what: str = "") -> str:
 	params = ", ".join(f"{param.name}: &{_pascal(param.type_name)}"
 	                   for param in relation.params)
-	return f"pub fn rel_{_ident(relation.name)}({params}) -> Result<()>"
+	return f"pub fn rel_{_ident(relation.name)}{what}({params}) -> Result<()>"
+
+
+def _from_bytes(relation: ast.Relation) -> list[str]:
+	"""The relation over the messages' own bytes: several in, one answer."""
+	params = ", ".join(f"{param.name}: &[u8]" for param in relation.params)
+	lines = [
+		f"/// `{relation.name}` over the two messages' own bytes: each viewed",
+		"/// and validated, then the pair asked, and the first refusal",
+		"/// returned (26.1518).",
+		f"pub fn rel_{_ident(relation.name)}_bytes({params}) -> Result<()>",
+		"{",
+	]
+	for at, param in enumerate(relation.params):
+		lines += [f"\tlet situ_w{at} = {_pascal(param.type_name)}::new"
+		          f"({param.name})?;",
+		          f"\tsitu_w{at}.validate()?;"]
+	return [*lines, f"\trel_{_ident(relation.name)}(&situ_w0, &situ_w1)", "}", ""]
 
 
 def _binding(bind: SubView | Read | ReadBytes, cast: str,
@@ -179,6 +196,21 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\tOk(())",
 			"}",
 			"",
+			*_from_bytes(relation),
 		]
+		beyond = rules(relation, resolved)
+		if beyond:
+			lines += [
+				f"/// `{relation.name}` but for its key: what is left to ask of a",
+				f"/// `{second.name}` a driver has matched to `{first.name}`",
+				"/// (26.1518).",
+				signature(relation, "_rules"),
+				"{",
+				*(f"\tlet _ = {param.name};" for param in relation.params),
+				*_body(beyond, resolved),
+				"\tOk(())",
+				"}",
+				"",
+			]
 
 	return {f"{basename}_relate.rs": clippy_allowed("\n".join(lines).rstrip("\n") + "\n")}

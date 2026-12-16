@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from situc import ast
 from situc.codegen import ACQUIRES_DATAGRAMS, argued_refusal
-from situc.relation import KeyLayout, after_region, key_layout
+from situc.relation import KeyLayout, after_region, key_layout, rules
 from situc.codegen.c.names import ident, macro, header_guard
 from situc.relation import Refused
 from situc.resolve import ResolvedSchema
@@ -141,8 +141,53 @@ def refusals(schema: ast.Schema,
 	return found
 
 
+def _asks(relation: ast.Relation, resolved: ResolvedSchema, name: str,
+		prefix: str) -> list[str]:
+	"""The scheduler asking a matched reply the relation's rules (26.1518).
+
+	It holds the request already: `bytes` is kept for the resend and may
+	not move until the exchange ends. So the request's view is kept as a
+	place in them rather than as a view (0033), and nothing is allocated.
+	"""
+	first, second = relation.params
+	fixed = resolved.structs[first.type_name].layout.is_fixed_size
+	return [
+		f"/* Whether `{second.name}` keeps the relation's rules with the request",
+		" * exchange `id` holds. SITU_OK where no request is held -- one",
+		" * tracked by key or by id -- whose rules the caller asks. */",
+		f"static inline situ_err_t {name}_asks(const {name}_t *drive, uint32_t id,",
+		f"                                     situ_view_t {second.name})",
+		"{",
+		"\tfor (uint32_t i = 0u; i < drive->cap; i++) {",
+		"\t\tsitu_msg_t  msg;",
+		f"\t\tsitu_view_t {first.name};",
+		"\t\tsitu_err_t  err;",
+		"",
+		"\t\tif (drive->slots[i].live == 0u || drive->slots[i].id != id) {",
+		"\t\t\tcontinue;",
+		"\t\t}",
+		"\t\tif (drive->slots[i].asked == 0u) {",
+		"\t\t\treturn SITU_OK;",
+		"\t\t}",
+		"\t\tsitu_msg_init(&msg, (uint8_t *)(uintptr_t)drive->slots[i].bytes"
+		" + drive->slots[i].asked_at,",
+		"\t\t              drive->slots[i].asked_len);",
+		f"\t\terr = {ident(prefix, first.type_name, 'view')}(&msg, 0u, "
+		+ ("" if fixed else "drive->slots[i].asked_len, ")
+		+ f"&{first.name});",
+		"\t\treturn err != SITU_OK ? err",
+		f"\t\t\t: {ident(prefix, 'rel', relation.name, 'rules')}"
+		f"({first.name}, {second.name});",
+		"\t}",
+		"\treturn SITU_OK;",
+		"}",
+		"",
+	]
+
+
 def _machine(relation: ast.Relation, policy: tuple[int, int],
-		prefix: str, layout: "KeyLayout | None" = None) -> list[str]:
+		prefix: str, resolved: ResolvedSchema,
+		layout: "KeyLayout | None" = None) -> list[str]:
 	timeout, retries = policy
 	resend = resend_of(relation)
 	part   = part_of(relation) if resend else None
@@ -150,6 +195,7 @@ def _machine(relation: ast.Relation, policy: tuple[int, int],
 	table = ident(prefix, "conv", relation.name)
 	first, second = relation.params
 	region = after_region(relation)
+	ruled = bool(rules(relation, resolved))
 	# A verified reply's gate where the relation says `[after]` (26.1122).
 	reply = (f"{ident(prefix, second.type_name, region, 't')} {second.name}"
 	         if region else f"situ_view_t {second.name}")
@@ -196,6 +242,10 @@ def _machine(relation: ast.Relation, policy: tuple[int, int],
 		*(["\tuint32_t resend_ms;"] if resend else []),
 		*(["\tuint32_t resend_part_ms;", "\tuint32_t retries_part;"]
 		  if part else []),
+		*(["\tuint32_t asked_at;\t/* where in `bytes` the request is */",
+		   "\tuint32_t asked_len;",
+		   "\tuint8_t  asked;\t\t/* the request is held, for its rules */"]
+		  if ruled else []),
 		"\tuint8_t  live;",
 		f"}} {name}_slot_t;",
 		"",
@@ -328,6 +378,7 @@ def _machine(relation: ast.Relation, policy: tuple[int, int],
 		   "\t\t\tdrive->slots[i].retries_part   = policy != NULL",
 		   "\t\t\t\t? policy->retries_part : drive->retries_part;"]
 		  if part else []),
+		*(["\t\t\tdrive->slots[i].asked       = 0u;"] if ruled else []),
 		"\t\t\tdrive->slots[i].live        = 1u;",
 		"\t\t\treturn SITU_OK;",
 		"\t\t}",
@@ -389,7 +440,13 @@ def _machine(relation: ast.Relation, policy: tuple[int, int],
 		" *",
 		" * `_track_from` holds the request against `peer`, yours to number:",
 		" * only `_on_message_from` with the same peer ends it (26.1122).",
-		" */",
+		*([" *",
+		   f" * `{first.name}` must lie inside `bytes`, SITU_ERR_CONSTRAINT"
+		   " otherwise: the",
+		   " * relation's rules are asked of it when a reply comes, and",
+		   " * `bytes` is what is kept (26.1518). One held elsewhere is",
+		   " * tracked by key, and the caller asks the rules. */"]
+		  if ruled else [" */"]),
 		f"static inline situ_err_t {name}_track_from({name}_t *drive,",
 		f"                                           situ_view_t {first.name},",
 		"                                           uint32_t peer,",
@@ -399,6 +456,13 @@ def _machine(relation: ast.Relation, policy: tuple[int, int],
 		f"                                           const {name}_policy_t"
 		" *policy)",
 		"{",
+		*(["\tconst uintptr_t begins = (uintptr_t)bytes;",
+		   f"\tconst uintptr_t view   = (uintptr_t)situ_base({first.name});",
+		   "",
+		   f"\tif (bytes == NULL || view < begins || {first.name}.limit > len",
+		   f"\t    || view - begins > (uintptr_t)(len - {first.name}.limit)) {{",
+		   "\t\treturn SITU_ERR_CONSTRAINT;",
+		   "\t}"] if ruled else []),
 		f"\tconst situ_err_t err = {table}_record_from(&drive->pending, "
 		f"{first.name}, peer, id);",
 		"\tif (err != SITU_OK) {",
@@ -411,6 +475,14 @@ def _machine(relation: ast.Relation, policy: tuple[int, int],
 		"\t\t/* Refused, so not pending either (26.1054). */",
 		f"\t\t{table}_forget(&drive->pending, id);",
 		"\t}",
+		*(["\tfor (uint32_t i = 0u; held == SITU_OK && i < drive->cap; i++) {",
+		   "\t\tif (drive->slots[i].live != 0u && drive->slots[i].id == id) {",
+		   "\t\t\tdrive->slots[i].asked_at  = (uint32_t)(view - begins);",
+		   f"\t\t\tdrive->slots[i].asked_len = {first.name}.limit;",
+		   "\t\t\tdrive->slots[i].asked     = 1u;",
+		   "\t\t\tbreak;",
+		   "\t\t}",
+		   "\t}"] if ruled else []),
 		"\treturn held;",
 		"}",
 		"",
@@ -539,12 +611,18 @@ def _machine(relation: ast.Relation, policy: tuple[int, int],
 		"\treturn SITU_ERR_CONSTRAINT;",
 		"}",
 		"",
+		*(_asks(relation, resolved, name, prefix) if ruled else []),
 		f"/* A `{second.name}` arrived. SITU_OK and `*id` where it answers "
 		"something",
 		" * outstanding, SITU_ERR_CONSTRAINT where it does not -- which is a",
 		" * duplicate, a reply to an exchange that timed out, or one nobody",
 		" * opened. The bytes are yours; nothing here holds a view past the",
 		" * call.",
+		*([" *",
+		   " * One that matches and breaks a rule of the relation is no answer",
+		   " * either: the rule's refusal comes back, and the exchange stays",
+		   " * open for the reply that keeps it, so a forged reply cannot end",
+		   " * one (26.1518)."] if ruled else []),
 		*([f" *",
 		   f" * Handed `{region}`'s gate: verify the reply first, and only a",
 		   " * verified one can end an exchange (26.1122)."] if region else []),
@@ -560,6 +638,15 @@ def _machine(relation: ast.Relation, policy: tuple[int, int],
 		"                                                uint32_t peer,",
 		"                                                uint32_t *id)",
 		"{",
+		*(["\tuint32_t   which = 0u;",
+		   f"\tsitu_err_t kept  = {table}_peek_from(&drive->pending,"
+		   f" {second.name}, peer, &which);",
+		   "\tif (kept == SITU_OK) {",
+		   f"\t\tkept = {name}_asks(drive, which, {second.name});",
+		   "\t}",
+		   "\tif (kept != SITU_OK) {",
+		   "\t\treturn kept;",
+		   "\t}"] if ruled else []),
 		f"\tconst situ_err_t err = {table}_match_from(&drive->pending, "
 		f"{second.name}, peer,",
 		"\t                                           id);",
@@ -812,6 +899,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		"#include \"situ.h\"",
 		f"#include \"{basename}.h\"",
 		f"#include \"{basename}_converse.h\"",
+		*([f"#include \"{basename}_relate.h\""]
+		  if any(rules(relation, resolved) for relation, _ in ready) else []),
 		"",
 		"#ifdef __cplusplus",
 		"extern \"C\" {",
@@ -821,7 +910,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	]
 
 	for relation, policy in ready:
-		lines.extend(_machine(relation, policy, prefix,
+		lines.extend(_machine(relation, policy, prefix, resolved,
 		                      key_layout(relation, resolved)))
 
 	lines += [

@@ -1401,6 +1401,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
 			ungenerated.append((name, "conversation table"))
 
 	if args.layer == "drive":
+		from situc.relation import unasked_rules
 		from situc.codegen.c import drive
 		from situc.codegen.cpp import drive as drive_cpp
 		from situc.codegen.python import drive as drive_py
@@ -1430,6 +1431,12 @@ def _cmd_build(args: argparse.Namespace) -> int:
 			print(f"situc: no driver for relation `{name}`: {why}",
 			      file=sys.stderr)
 			ungenerated.append((name, "driver"))
+		for relation, _policy in drive.driven(parsed, resolved):
+			if unasked_rules(relation, resolved):
+				print(f"situc: the driver for `{relation.name}` matches replies "
+				      "without asking the relation's rules beyond its key: its "
+				      "reply comes through a gate, which no predicate reads yet "
+				      "(26.1518)", file=sys.stderr)
 
 	if args.driver is not None:
 		# A relation that states a policy but carries no fittable key got its

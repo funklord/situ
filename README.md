@@ -517,6 +517,12 @@ relation agreed(h: hello, r: reply) {
 (26.1515); the conversation table keys on the relation's equalities as
 before, and the packed image declines such a relation by name.
 
+Who asks: at `relate` you do, with the predicate over two views or
+`rel_<name>_bytes` over the two messages' bytes, which validates both
+first. At `drive` the scheduler does: it holds the request for the resend,
+and a reply that matches and breaks a rule is refused with the exchange
+left open (26.1518).
+
 **What a relation may say is decided once, not four times.** Python's integers
 are arbitrary precision and would compare a `u64` against an `i8` happily; C,
 C++ and Rust cannot. It is refused in all four, because a schema one backend

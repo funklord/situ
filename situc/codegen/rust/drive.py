@@ -26,7 +26,7 @@ from situc import ast
 from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, numeric_accessor
 from situc.codegen.rust.converse import (_key, _key_bytes, key_function,
                                         reply_type)
-from situc.relation import KeyLayout, Refused, after_region, key_layout
+from situc.relation import KeyLayout, Refused, after_region, key_layout, rules
 from situc.resolve import ResolvedSchema
 from situc import __version__
 
@@ -65,6 +65,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"",
 		f"use crate::{basename}::*;",
 		"use crate::situ_rt::{Error, Result};",
+		# A schema's `struct option` -- TCP's, DHCP's -- comes in with the
+		# glob and hides the prelude's, which this module is written in; a
+		# named import outranks both (26.1518).
+		*(["use core::option::Option;"]
+		  if any(_pascal(name) == "Option" for name in resolved.structs)
+		  else []),
+		*([f"use crate::{basename}_relate::*;"]
+		  if any(rules(one, resolved) for one, _, _ in ready) else []),
 		"",
 		"/// Where the bytes go. Yours, so a test substitutes a transcript and",
 		"/// never opens a socket -- which is also how loss, reorder and",
@@ -97,7 +105,11 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		key_type = ("u64" if layout.packed
 		            else f"[u8; {layout.total_bytes}]")
 		first, second = relation.params
+		ruled = bool(rules(relation, resolved))
 		req  = _pascal(first.type_name)
+		# Kept for the rules, so it lives as long as the bytes do, which
+		# the compiler holds the caller to (26.1518).
+		kept = f"{req}<'a>" if ruled else req
 		resp = reply_type(relation)
 		region = after_region(relation)
 		asked = (_key(request, first.name, resolved) if layout.packed
@@ -135,6 +147,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\tlive: bool,",
 			"\tkeyed: bool,\t// false for `track_by_id`",
 			"\talso: bool,\t// another key of a live exchange: no timer (26.1126)",
+			*([f"\tasked: Option<{req}<'a>>,\t// the request, for its rules"]
+			  if ruled else []),
 			*(["\tend_ms: u32,"] if resend else []),
 			*(["\tsent_ms: u32,", "\tpart: bool,"] if part else []),
 			# This exchange's own retry count is read only by `part_held`,
@@ -158,10 +172,11 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			f"impl Default for {held}Slot<'_> {{",
 			"\tfn default() -> Self {",
 			("\t\tSelf { bytes: &[], key: 0, keyed: false, also: false, id: 0, peer: 0,"
-			 " deadline_ms: 0,"
+			 + (" asked: None," if ruled else "") + " deadline_ms: 0,"
 			 if layout.packed else
 			 f"\t\tSelf {{ bytes: &[], key: [0u8; {layout.total_bytes}], "
-			 "keyed: false, also: false, id: 0, peer: 0, deadline_ms: 0,"),
+			 "keyed: false, also: false, id: 0, peer: 0,"
+			 + (" asked: None," if ruled else "") + " deadline_ms: 0,"),
 			("\t\t       left: 0, live: false, end_ms: 0, sent_ms: 0,"
 			 " part: false, retries: 0, resend_ms: 0, resend_part_ms: 0,"
 			 " retries_part: 0 }" if part else
@@ -270,14 +285,21 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t\t}",
 			"\t}",
 			"",
-			f"\tpub fn track_from(&mut self, {first.name}: &{req}, peer: u32,",
+			f"\tpub fn track_from(&mut self, {first.name}: &{kept}, peer: u32,",
 			"\t                  bytes: &'a [u8], id: u32, now_ms: u32,",
 			f"\t                  own: Option<&{held}Policy>) -> Result<()> {{",
 			*asked,
-			"\t\tself.hold(key, true, peer, bytes, id, now_ms, own)",
+			*(["\t\tself.hold(key, true, peer, bytes, id, now_ms, own)?;",
+			   "\t\tif let Some(slot) = self.slots.iter_mut()",
+			   "\t\t\t.find(|s| s.live && !s.also && s.id == id)",
+			   "\t\t{",
+			   f"\t\t\tslot.asked = Some(*{first.name});",
+			   "\t\t}",
+			   "\t\tOk(())"] if ruled else
+			  ["\t\tself.hold(key, true, peer, bytes, id, now_ms, own)"]),
 			"\t}",
 			"",
-			f"\tpub fn track_with(&mut self, {first.name}: &{req},"
+			f"\tpub fn track_with(&mut self, {first.name}: &{kept},"
 			" bytes: &'a [u8],",
 			"\t                  id: u32, now_ms: u32,",
 			f"\t                  own: Option<&{held}Policy>) -> Result<()> {{",
@@ -324,6 +346,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t\t\tif !slot.live {",
 			f"\t\t\t\t*slot = {held}Slot {{",
 			"\t\t\t\t\tbytes, key, keyed, id, peer, also: false,",
+			*(["\t\t\t\t\tasked: None,"] if ruled else []),
 			*(["\t\t\t\t\tretries,"] if part else []),
 			*(["\t\t\t\t\tdeadline_ms: if retries == 0 {",
 			   "\t\t\t\t\t\tnow_ms.wrapping_add(timeout_ms)",
@@ -345,7 +368,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t\tErr(Error::Bounds)",
 			"\t}",
 			"",
-			f"\tpub fn track(&mut self, {first.name}: &{req}, bytes: &'a [u8],",
+			f"\tpub fn track(&mut self, {first.name}: &{kept}, bytes: &'a [u8],",
 			"\t             id: u32, now_ms: u32) -> Result<()> {",
 			f"\t\tself.track_with({first.name}, bytes, id, now_ms, None)",
 			"\t}",
@@ -353,14 +376,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			f"\t/// `track`, then the first send -- through `Io::resend`, told",
 			"\t/// the id, so a caller sealing every send under it seals this",
 			"\t/// one too (26.1055); unless overridden that is `submit`.",
-			f"\tpub fn send_from(&mut self, {first.name}: &{req}, peer: u32,",
+			f"\tpub fn send_from(&mut self, {first.name}: &{kept}, peer: u32,",
 			"\t                 bytes: &'a [u8], id: u32, now_ms: u32,",
 			f"\t                 own: Option<&{held}Policy>) -> Result<()> {{",
 			f"\t\tself.track_from({first.name}, peer, bytes, id, now_ms, own)?;",
 			"\t\tself.io.resend(id, bytes)",
 			"\t}",
 			"",
-			f"\tpub fn send_with(&mut self, {first.name}: &{req},"
+			f"\tpub fn send_with(&mut self, {first.name}: &{kept},"
 			" bytes: &'a [u8],",
 			"\t                 id: u32, now_ms: u32,",
 			f"\t                 own: Option<&{held}Policy>) -> Result<()> {{",
@@ -368,7 +391,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t}",
 			"",
 			f"\t/// Send `{first.name}` and remember it until it is answered.",
-			f"\tpub fn send(&mut self, {first.name}: &{req}, bytes: &'a [u8],",
+			f"\tpub fn send(&mut self, {first.name}: &{kept}, bytes: &'a [u8],",
 			"\t            id: u32, now_ms: u32) -> Result<()> {",
 			f"\t\tself.send_with({first.name}, bytes, id, now_ms, None)",
 			"\t}",
@@ -391,6 +414,21 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			f"\tpub fn on_message_from(&mut self, {second.name}: &{resp},"
 			" peer: u32) -> Result<u32> {",
 			*heard,
+			*(["\t\t// One that matches and breaks a rule of the relation is no",
+			   "\t\t// answer: the refusal comes back and the exchange stays open,",
+			   "\t\t// so a forged reply cannot end one. A request tracked by key",
+			   "\t\t// or by id is not held, and its caller asks (26.1518).",
+			   "\t\tlet which = self.slots.iter()",
+			   "\t\t\t.find(|s| s.live && s.keyed && s.peer == peer && s.key == key)",
+			   "\t\t\t.map(|s| s.id);",
+			   f"\t\tif let Some({first.name}) = which.and_then(|id|"
+			   " self.slots.iter()",
+			   "\t\t\t.find(|s| s.live && !s.also && s.id == id)"
+			   ".and_then(|s| s.asked))",
+			   "\t\t{",
+			   f"\t\t\trel_{_ident(relation.name)}_rules(&{first.name},"
+			   f" {second.name})?;",
+			   "\t\t}"] if ruled else []),
 			"\t\tself.on_key_from(key, peer)",
 			"\t}",
 			"",

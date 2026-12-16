@@ -16,7 +16,7 @@ from situc.codegen.c.names import bare_name, c_name
 from situc.codegen.cpp.names import class_name
 from situc.codegen.cpp.converse import _opened, key_function, reply_type
 from situc.relation import (Read, KeyLayout, ReadBytes, Refused, Side,
-                            SubView, after_region, key_layout)
+                            SubView, after_region, key_layout, rules)
 from situc.resolve import ResolvedSchema
 from situc import __version__
 
@@ -149,6 +149,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"#include <cstdint>",
 		"",
 		f"#include \"{basename}.hpp\"",
+		*([f"#include \"{basename}_relate.hpp\""]
+		  if any(rules(one, resolved) for one, _, _ in ready) else []),
 		"",
 		"namespace situ {",
 		"",
@@ -189,6 +191,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		req  = class_name(resolved.structs[first.type_name])
 		resp = reply_type(relation, resolved)
 		region = after_region(relation)
+		ruled  = bool(rules(relation, resolved))
+		sized  = ("" if resolved.structs[first.type_name].layout.is_fixed_size
+		          else " slots_[i].asked_len,")
 		gated = second.type_name if region else None
 		heard = (_key(response, second.name, resolved, gated)
 		         if layout.packed else
@@ -222,6 +227,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t\tbool          keyed;\t/* false for `track_by_id` */",
 			"\t\tbool          also;\t/* another key of a live exchange: no timer (26.1126) */",
 			"\t\tstd::uint32_t peer;\t/* yours; a reply is taken with it (26.1122) */",
+			*(["\t\tstd::uint32_t asked_at;\t/* where in `bytes` the request is */",
+			   "\t\tstd::uint32_t asked_len;",
+			   "\t\tbool          asked;\t/* the request is held, for its rules */"]
+			  if ruled else []),
 			*(["\t\tstd::uint32_t end_ms;\t/* the whole exchange's end */"]
 			  if resend else []),
 			*(["\t\tstd::uint32_t sent_ms;\t/* the last send */",
@@ -294,6 +303,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t\t\t\tslots_[i].retries     = retries;",
 			"\t\t\t\tslots_[i].live        = true;",
 			"\t\t\t\tslots_[i].also        = false;",
+			*(["\t\t\t\tslots_[i].asked       = false;"] if ruled else []),
 			*(["\t\t\t\tslots_[i].resend_ms   = resend_ms;",
 			   "\t\t\t\tslots_[i].end_ms      = now_ms + timeout_ms;",
 			   "\t\t\t\tslots_[i].deadline_ms = retries == 0u ? slots_[i].end_ms",
@@ -316,7 +326,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t *  bytes are the caller's and must not move until it ends.",
 			"\t *",
 			"\t *  `track_from` holds it against `peer`: only `on_message_from`",
-			"\t *  with the same one ends it (26.1122). */",
+			*(["\t *  with the same one ends it (26.1122).",
+			   "\t *",
+			   f"\t *  `{first.name}` must lie inside `bytes`, `constraint`"
+			   " otherwise: the",
+			   "\t *  relation's rules are asked of it when a reply comes, and",
+			   "\t *  `bytes` is what is kept (26.1518). */"]
+			  if ruled else
+			  ["\t *  with the same one ends it (26.1122). */"]),
 			f"\t[[nodiscard]] ::situ::rt::err track_from(const ::situ::{req} "
 			f"&{first.name},",
 			"\t                                         std::uint32_t peer,",
@@ -329,7 +346,32 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t{",
 			*(_key(request, first.name, resolved) if layout.packed else
 			  _key_bytes(request, first.name, resolved, layout.total_bytes)),
-			"\t\treturn track_key_from(key, peer, bytes, len, id, now_ms, own);",
+			*(["\t\tconst std::uintptr_t begins ="
+			   " reinterpret_cast<std::uintptr_t>(bytes);",
+			   "\t\tconst std::uintptr_t view   ="
+			   f" reinterpret_cast<std::uintptr_t>({first.name}.base());",
+			   f"\t\tif (bytes == nullptr || view < begins"
+			   f" || {first.name}.limit() > len",
+			   "\t\t    || view - begins > static_cast<std::uintptr_t>("
+			   f"len - {first.name}.limit())) {{",
+			   "\t\t\treturn ::situ::rt::err::constraint;",
+			   "\t\t}",
+			   "\t\tconst ::situ::rt::err held = track_key_from(key, peer, bytes,"
+			   " len, id, now_ms, own);",
+			   "\t\tfor (std::uint32_t i = 0u;"
+			   " held == ::situ::rt::err::ok && i < cap_; i++) {",
+			   "\t\t\tif (slots_[i].live && !slots_[i].also"
+			   " && slots_[i].id == id) {",
+			   "\t\t\t\tslots_[i].asked_at  ="
+			   " static_cast<std::uint32_t>(view - begins);",
+			   f"\t\t\t\tslots_[i].asked_len = {first.name}.limit();",
+			   "\t\t\t\tslots_[i].asked     = true;",
+			   "\t\t\t\tbreak;",
+			   "\t\t\t}",
+			   "\t\t}",
+			   "\t\treturn held;"] if ruled else
+			  ["\t\treturn track_key_from(key, peer, bytes, len, id, now_ms,"
+			   " own);"]),
 			"\t}",
 			"",
 			*key_function(request, layout),
@@ -485,6 +527,34 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t\treturn ::situ::rt::err::ok;",
 			"\t}",
 			"",
+			*(["\t/** Whether a reply keeps the relation's rules with the request",
+			   "\t *  exchange `id` holds; `ok` where none is held, tracked by key",
+			   "\t *  or by id, whose rules the caller asks (26.1518). */",
+			   "\t[[nodiscard]] ::situ::rt::err asks(std::uint32_t id,"
+			   f" const ::situ::{resp} &{second.name}) const noexcept",
+			   "\t{",
+			   "\t\tfor (std::uint32_t i = 0u; i < cap_; i++) {",
+			   "\t\t\tif (!slots_[i].live || slots_[i].also"
+			   " || slots_[i].id != id || !slots_[i].asked) {",
+			   "\t\t\t\tcontinue;",
+			   "\t\t\t}",
+			   "\t\t\t::situ::rt::message msg(const_cast<std::uint8_t *>"
+			   "(slots_[i].bytes) + slots_[i].asked_at,",
+			   "\t\t\t                        slots_[i].asked_len);",
+			   f"\t\t\t::situ::{req} {first.name};",
+			   f"\t\t\tconst ::situ::rt::err e = ::situ::{req}::at(msg, 0u,"
+			   f"{sized} {first.name});",
+			   "\t\t\treturn e != ::situ::rt::err::ok ? e",
+			   f"\t\t\t\t: ::situ::rel_{c_name(relation.name)}_rules("
+			   f"{first.name}, {second.name});",
+			   "\t\t}",
+			   "\t\treturn ::situ::rt::err::ok;",
+			   "\t}",
+			   "",
+			   "\t/** A reply that matches and breaks a rule of the relation is no",
+			   "\t *  answer: the refusal comes back and the exchange stays open,",
+			   "\t *  so a forged reply cannot end one (26.1518). */"]
+			  if ruled else []),
 			*([f"\t/** Handed `{region}`'s gate: only a verified reply ends an",
 			   "\t *  exchange (26.1122). */"] if region else []),
 			f"\t[[nodiscard]] ::situ::rt::err on_message_from(const ::situ::{resp} "
@@ -494,6 +564,20 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			" noexcept",
 			"\t{",
 			*heard,
+			*(["\t\tfor (std::uint32_t i = 0u; i < cap_; i++) {",
+			   ("\t\t\tif (slots_[i].live && slots_[i].keyed"
+			    " && slots_[i].peer == peer && slots_[i].key == key) {"
+			    if layout.packed else
+			    "\t\t\tif (slots_[i].live && slots_[i].keyed"
+			    f" && slots_[i].peer == peer && {_key_equal(layout.total_bytes)}) {{"),
+			   "\t\t\t\tconst ::situ::rt::err e = asks(slots_[i].id,"
+			   f" {second.name});",
+			   "\t\t\t\tif (e != ::situ::rt::err::ok) {",
+			   "\t\t\t\t\treturn e;",
+			   "\t\t\t\t}",
+			   "\t\t\t\tbreak;",
+			   "\t\t\t}",
+			   "\t\t}"] if ruled else []),
 			"\t\treturn on_key_from(key, peer, id);",
 			"\t}",
 			"",
