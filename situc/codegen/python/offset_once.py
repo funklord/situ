@@ -17,7 +17,11 @@ from __future__ import annotations
 import re
 
 _HEAD = re.compile(r"^\tdef \w+\(self[^)]*\)(?: -> [^:]+)?:$")
-_MEASURE = re.compile(r"\bself\.(_walked\(\)|\w+_extent)\b(?![(_\w])")
+#: With no `\b` after the call's `)`, where there is none to match: it was
+#: there, and `self._walked()` was never once held.
+_MEASURE = re.compile(r"\bself\.(_walked\(\)|\w+_extent\b(?![(_\w]))")
+#: A run asked whether the frame holds it, and what is raised if not.
+_FITS = re.compile(r"^\t\tif not self\.\w+_fits\(\):$")
 _WRITES = re.compile(r"\bself\._write\w*\(|\.buffer\[[^]]*\]\s*=|"
                      r"\bself\.\w+\s*=(?!=)|\.touch\(")
 
@@ -75,7 +79,30 @@ def rewrite(module: str) -> str:
 	return "\n".join(out)
 
 
+def _fitted(body: list[str]) -> list[str]:
+	"""A run whose place the message decides is asked whether it fits with
+	every such member, and again with every counted one, each a walk of the
+	run and of what is ahead of it. The second, the same two lines, goes
+	with the comment over it; `validate` writes nothing between them."""
+	seen: set[tuple[str, str]] = set()
+	out: list[str] = []
+	at = 0
+	while at < len(body):
+		if _FITS.match(body[at]) and at + 1 < len(body):
+			asked = (body[at], body[at + 1])
+			if asked in seen:
+				while out and out[-1].startswith("\t\t# "):
+					out.pop()
+				at += 2
+				continue
+			seen.add(asked)
+		out.append(body[at])
+		at += 1
+	return out
+
+
 def _once(body: list[str], pure: set[str] | None = None) -> list[str]:
+	body = _fitted(body)
 	text = "\n".join(body)
 	if "at_once_" in text:
 		return body

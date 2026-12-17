@@ -10315,6 +10315,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1528 A measure held once had never been held, and a run was fitted twice
+
+Found by timing flog's record in Python after PicoLisp's (26.1505): a
+`validate` made 32 passes over its 171 bytes to find where its fields are.
+
+26.1211 holds a measure an accessor asks twice in a local. In Python its
+pattern ended in a word boundary, and `self._walked()` ends in a `)` with a
+`[` after it, where there is none: it never matched, so every read behind a
+member of varying length walked twice. The rest was a run counted by the
+message and placed by it, which two emitters each ask to fit the frame, one
+after the other; C took the second out in its one pass and Rust held the
+answer, and C++ and Python walked the run again. flog's `validate` makes
+3040 calls where it made 7744, and a late field's read about half.
+
+Every comparison of answers passed over both, as neither changes one. The
+test counts: one walk for a read, one fit for a run.
+
 ### 26.1527 The bytes under the fields
 
 khexedit shows a file's bytes and what they might mean at the caret, and

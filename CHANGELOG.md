@@ -29,6 +29,12 @@ of every file: regenerate when you take one.
   longer pushes what a write costs and the note out of sight: it is cut where
   they begin, whole in its tooltip and its editor. (26.1525)
 
+### C++ and Python
+
+- `check` and `validate` ask a run the message places whether it fits once and
+  not twice, and in Python a read behind members of varying length finds its
+  place once: about half the work for both. (26.1528)
+
 ### PicoLisp
 
 - Reading a struct with many members of varying length no longer takes twice

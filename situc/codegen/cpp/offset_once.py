@@ -17,6 +17,8 @@ import re
 _HEAD = re.compile(r"^\t(?:\[\[nodiscard\]\] )?[\w:<>]+ \w+\([^()]*\)"
                    r"(?: const)? noexcept$")
 _MEASURE = re.compile(r"(?<![\w.>:])(?:this->)?(walked_\(\d+u\)|\w+_extent\(\))")
+#: A run asked whether the frame holds it.
+_FITS = re.compile(r"^\t\tif \(!\w+_fits\(\)\) \{$")
 _WRITES = re.compile(r"\bsitu_(?:put\w*|set_bits\w*|msg_touch|move\w*)\(|"
                      r"\bmemmove\(|\bmemcpy\(|\bset_\w+\(|\btouch\(")
 
@@ -47,7 +49,32 @@ def rewrite(header: str) -> str:
 	return "\n".join(out)
 
 
+def _fitted(body: list[str]) -> list[str]:
+	"""A run whose place the message decides is asked whether it fits with
+	every such member, and again with every counted one, each a walk of the
+	run and of what is ahead of it. The second, the same lines, goes with
+	the comment over it; `check` writes nothing between them."""
+	seen: set[tuple[str, ...]] = set()
+	out: list[str] = []
+	at = 0
+	while at < len(body):
+		asked = tuple(body[at:at + 4])
+		if _FITS.match(body[at]) and len(asked) == 4 and asked[3] == "\t\t}":
+			if asked in seen:
+				if out and out[-1].endswith("*/"):
+					while not out[-1].startswith("\t\t/* "):
+						out.pop()
+					out.pop()
+				at += 4
+				continue
+			seen.add(asked)
+		out.append(body[at])
+		at += 1
+	return out
+
+
 def _once(body: list[str], getters: dict[str, str]) -> list[str]:
+	body = _fitted(body)
 	text = "\n".join(body)
 	if "at_once_" in text:
 		return body
