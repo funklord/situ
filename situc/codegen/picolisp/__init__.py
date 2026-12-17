@@ -32,7 +32,8 @@ from situc.expr import evaluate
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
-from situc.traverse import arm_members, local_name
+from situc.traverse import (arm_members, local_name, pinned_runs,
+                            reserved_constraint)
 from situc.codegen.c.names import c_name
 from situc import __version__
 
@@ -92,10 +93,32 @@ RUNTIME = """\
 
 # Two's complement of an unsigned WIDTH-byte value.
 (de {p}_signed (N Width)
-	(if (bit? (>> (- (dec (* 8 Width))) 1) N)
-		(- N (>> (- (* 8 Width)) 1))
+	({p}_signed_bits N (* 8 Width)) )
+
+(de {p}_signed_bits (N Width)
+	(if (bit? (>> (- (dec Width)) 1) N)
+		(- N (>> (- Width) 1))
 		N ) )
+
+# WIDTH bits from bit OFF after the byte at AT, 0 where MSG does not hold
+# every byte they touch. MSB: bit 0 is the first byte's most significant.
+(de {p}_bits (Msg At Off Width Msb)
+	(let (N (inc (/ (+ Off Width -1) 8)))
+		(if (< (- (length Msg) At) N)
+			0
+			(& (dec (>> (- Width) 1))
+				(if Msb
+					(>> (- (* 8 N) Off Width) ({p}_read_be Msg At N))
+					(>> Off ({p}_read_le Msg At N)) ) ) ) ) )
 """
+
+#: What a run states that changes nothing about its bytes: each is a check,
+#: and a struct with one of them gets no `validate` here but `must_eq`'s.
+STATED = frozenset({"must_eq", "holds", "matches", "chars", "encoding"})
+
+#: The operators of a size, with PicoLisp's name for each. `/` truncates and
+#: integers have no width there.
+OPERATORS = {"+": "+", "-": "-", "*": "*", "/": "/", "%": "%"}
 
 
 @dataclass
@@ -137,20 +160,87 @@ def _readable(struct: ResolvedStruct, placement: Placement) -> str | None:
 	if placement.located is not None or placement.delimiters \
 			or placement.from_end is not None:
 		return "where it sits is the data's to say"
-	if placement.since is not None or placement.shares_byte \
+	if placement.since is not None \
 			or getattr(placement.on_read, "value", "none") != "none" \
 			or placement.register is not None:
 		return "reading it is more than a load"
 	if scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT) \
 			or scalar.is_bcd or scalar.frac_bits:
 		return f"`{placement.type_name}` is not a plain integer"
-	if (placement.offset_bits or 0) % BITS_PER_BYTE \
-			or scalar.bits % BITS_PER_BYTE \
-			or scalar.bits > 64 or placement.size_bits != scalar.bits:
-		return "it is not whole bytes"
+	if scalar.bits > 64 or placement.size_bits != scalar.bits:
+		return "its width is not its type's"
+	if _in_bits(placement):
+		return None if placement.bit_order is not None \
+			else "no bit order says which bits it is"
 	if scalar.bits > BITS_PER_BYTE and _order(placement) not in ("big", "little"):
 		return "its byte order is the host's"
 	return None
+
+
+def _in_bits(placement: Placement) -> bool:
+	"""Whether this member shares a byte with another, where it sits or
+	for its width."""
+	scalar = placement.scalar
+	return scalar is not None and (
+		scalar.bits % BITS_PER_BYTE != 0
+		or (placement.offset_bits or 0) % BITS_PER_BYTE != 0)
+
+
+def _bit_getter(prefix: str, struct: ResolvedStruct, placement: Placement,
+		at: str, bit: int) -> str:
+	"""A getter of a bit-packed member: `bit` bits past the byte at `at`."""
+	scalar = placement.scalar
+	assert scalar is not None
+	msb  = "T" if placement.bit_order is ast.BitOrder.MSB_FIRST else "NIL"
+	read = f"({prefix}_bits Msg (+ At {at}) {bit} {scalar.bits} {msb})"
+	if scalar.signed:
+		read = f"({prefix}_signed_bits {read} {scalar.bits})"
+	return (f"# {placement.path}: {placement.type_name}, {scalar.bits} bits"
+	        f" from bit {bit} of the byte at {at}\n"
+	        f"(de {prefix}_{struct.name}_{placement.name} (Msg At)\n"
+	        f"\t(default At 0)\n"
+	        f"\t{read} )\n")
+
+
+def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
+		read: set[str], at: str, constants: dict[str, int]) -> str | None:
+	"""A size's arithmetic as PicoLisp, every member it reads held to
+	`LEAF_MAX` as in the other backends, or None where it reads one this
+	slice does not or uses an operator it has not."""
+	def go(node: ast.Expr) -> str | None:
+		if isinstance(node, ast.IntLiteral):
+			return str(node.value)
+		if isinstance(node, ast.Remaining):
+			return f"(max 0 (- (length Msg) At {at}))"
+		if isinstance(node, (ast.NameRef, ast.Access)):
+			name = expr_to_source(node)
+			if name in read:
+				return (f"(max {-LEAF_MAX} (min {LEAF_MAX}"
+				        f" ({prefix}_{struct.name}_{name} Msg At)))")
+			return str(constants[name]) if name in constants else None
+		if isinstance(node, ast.Binary):
+			left, right = go(node.left), go(node.right)
+			if left is None or right is None:
+				return None
+			if node.op in OPERATORS:
+				return f"({OPERATORS[node.op]} {left} {right})"
+			if node.op in ("<<", ">>") and isinstance(node.right,
+			                                          ast.IntLiteral):
+				by = node.right.value
+				return f"(>> {by if node.op == '>>' else -by} {left})"
+			return None
+		if isinstance(node, ast.Call) and node.name in ("min", "max",
+		                                                "align_up"):
+			args = [go(arg) for arg in node.args]
+			if any(arg is None for arg in args):
+				return None
+			if node.name != "align_up":
+				return f"({node.name} {args[0]} {args[1]})"
+			return f"(* {args[1]} (/ (+ {args[0]} {args[1]} -1) {args[1]}))"
+		return None
+
+	found = go(expr)
+	return None if found is None else f"(max 0 {found})"
 
 
 def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -260,25 +350,37 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 
 
 def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
-		read: set[str], at: str) -> str | None:
-	"""How many bytes a byte run holds, as PicoLisp over `Msg` and `At`,
-	or None where this slice cannot say: a constant, `remaining`, or a
-	member read here."""
+		read: set[str], at: str, constants: dict[str, int]) -> str | None:
+	"""How many elements a run of integers holds -- bytes, or wider -- as
+	PicoLisp over `Msg` and `At`, or None where this slice cannot say: a
+	constant, `remaining`, a member read here, or arithmetic over them.
+	`remaining` is in bytes whatever the element."""
 	scalar = placement.scalar
 	# `u8` itself: a token set's run (`flag_word word[n]`, edges) is bytes
 	# that must be one of its spellings, a check this does not ask.
-	if placement.kind != "field" or scalar is None or scalar.bits != 8 \
-			or placement.type_name != "u8" \
-			or placement.element_bits != 8 or placement.delimiters \
+	if placement.kind != "field" or scalar is None \
+			or scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT) \
+			or scalar.is_bcd or scalar.frac_bits \
+			or scalar.bits not in (8, 16, 24, 32, 40, 48, 56, 64) \
+			or placement.type_name != scalar.name \
+			or scalar.bits > 8 and _order(placement) not in ("big", "little") \
+			or placement.element_bits != scalar.bits or placement.delimiters \
 			or placement.repeat_while is not None or placement.codec \
 			or placement.radix is not None or placement.located is not None \
-			or placement.size_expr is not None:
+			or placement.peek or placement.skip or placement.trimmed \
+			or placement.since is not None or placement.register is not None:
 		return None
 	# `body[used] [size = 16]` occupies the pin whatever `used` says and is
-	# held to it (edges' `pinned`); that, and any other attribute on a run,
-	# is not read here yet.
-	if placement.pinned_bits is not None or placement.attrs:
+	# held to it (edges' `pinned`); that, and an attribute that says more of
+	# a run than a check does, is not read here yet.
+	if placement.pinned_bits is not None \
+			or {attr.name for attr in placement.attrs} - STATED:
 		return None
+	if placement.size_expr is not None:
+		return (None if placement.length_ast is None or placement.tail_bytes
+		        or placement.tail_ast is not None else
+		        _size(prefix, struct, placement.length_ast, read, at,
+		              constants))
 	if placement.array_count is not None:
 		return str(placement.array_count)
 	if placement.sized_by == "remaining" and not placement.tail_bytes \
@@ -288,6 +390,92 @@ def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
 		return (f"(min {LEAF_MAX}"
 		        f" ({prefix}_{struct.name}_{placement.sized_by} Msg At))")
 	return None
+
+
+def _run(prefix: str, struct: ResolvedStruct, placement: Placement,
+		length: str, at: str) -> tuple[str, str, bool]:
+	"""A run's accessors, how many bytes it declares, and whether fitting
+	the frame is all its extent asks. Bytes are handed out as a list; an
+	element wider than one by its index, NIL outside the count the frame
+	holds, as Python's raises IndexError."""
+	scalar = placement.scalar
+	assert scalar is not None
+	local = f"{prefix}_{struct.name}_{placement.name}"
+	width = scalar.bits // BITS_PER_BYTE
+	what  = placement.size_expr or placement.sized_by or placement.array_count
+	if width == 1:
+		# `:len`, a spelling no schema name can have: `name_len` beside a run
+		# `name` is ZIP's, and its getter took the name a `_len` would.
+		return (f"# {placement.path}: bytes at {at}, as many as {what}"
+		        " says or the message holds\n"
+		        f"(de {local}:len (Msg At)\n"
+		        f"\t(default At 0)\n\t(max 0 {length}) )\n"
+		        f"(de {local} (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t(head ({local}:len Msg At)"
+		        f" (nth Msg (inc (+ At {at})))) )",
+		        f"({local}:len Msg At)", True)
+	remaining = placement.sized_by == "remaining"
+	order = "le" if _order(placement) == "little" else "be"
+	read  = f"({prefix}_read_{order} Msg (+ At {at} (* I {width})) {width})"
+	if scalar.signed:
+		read = f"({prefix}_signed {read} {width})"
+	span  = length if remaining else f"(* {width} {length})"
+	# A count the schema states is the count, and an element of it the frame
+	# does not hold reads 0, as a field's getter does; Python's does so.
+	fixed = placement.array_count is not None
+	count = (str(placement.array_count) if fixed else
+	         f"(/ (min ({local}:len Msg At)"
+	         f" (max 0 (- (length Msg) At {at}))) {width})")
+	if fixed:
+		read = (f"(if (>= (- (length Msg) At {at} (* I {width})) {width})"
+		        f" {read} 0)")
+	return (f"# {placement.path}: {scalar.name}s at {at}, as many as {what}"
+	        " says or the message holds\n"
+	        f"(de {local}:len (Msg At)\n"
+	        f"\t(default At 0)\n\t(max 0 {span}) )\n"
+	        f"(de {local}:count (Msg At)\n"
+	        f"\t(default At 0)\n"
+	        f"\t{count} )\n"
+	        f"(de {local}:value (Msg At I)\n"
+	        f"\t(default At 0)\n"
+	        f"\t(and (>= I 0) (< I ({local}:count Msg At))\n"
+	        f"\t\t{read} ) )",
+	        f"({local}:len Msg At)",
+	        not remaining and placement.remaining_cap is None)
+
+
+def _past(at: str | None, bit: int, size: int) -> tuple[str | None, int]:
+	"""The byte `size` bits past bit `bit` of the one at `at`, and the bit
+	in it."""
+	whole, left = divmod(bit + size, BITS_PER_BYTE)
+	if at is None:
+		return None, left
+	if at.isdigit():
+		return str(int(at) + whole), left
+	return (f"(+ {at} {whole})" if whole else at), left
+
+
+def _reserved(prefix: str, placement: Placement, at: str,
+		bit: int) -> str | None:
+	"""What `validate` asks of reserved bits: empty where nothing, None
+	where it is something this does not check."""
+	size = placement.size_bits
+	if placement.pinned_runs is not None:
+		if bit or size % BITS_PER_BYTE:
+			return None
+		pins = " ".join("(" + " ".join(map(str, one)) + ")"
+		                for one in placement.pinned_runs)
+		return (f"(member (head {size // BITS_PER_BYTE}"
+		        f" (nth Msg (inc (+ At {at})))) '({pins}))")
+	policy = reserved_constraint(placement.attrs)
+	if policy is None:
+		return ""
+	if placement.bit_order is None and (bit or size % BITS_PER_BYTE):
+		return None
+	msb  = "NIL" if placement.bit_order is ast.BitOrder.LSB_FIRST else "T"
+	want = 0 if policy == "must_be_zero" else (1 << size) - 1
+	return f"(= {want} ({prefix}_bits Msg (+ At {at}) {bit} {size} {msb}))"
 
 
 def _constraints(struct: ResolvedStruct, placement: Placement,
@@ -452,6 +640,9 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 	args: list[str] = []
 	checks: list[str] = []
 	parts: list[str] = []
+	# The members of a byte several share, as `(value, bits)`, until they
+	# fill whole bytes.
+	packed: list[tuple[str, int]] = []
 	for index, held in enumerate(direct):
 		scalar = held.scalar
 		# A pad, a reserved run, a region: none is an argument Python
@@ -489,6 +680,33 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 			return why + f"`{held.name}` is not a member this builds."
 		width = scalar.bits // BITS_PER_BYTE
 		order = "le" if _order(held) == "little" else "be"
+		if packed or _in_bits(held):
+			if held.name in sizing or held.shares_byte \
+					or held.bit_order is None:
+				return why + f"`{held.name}` is not a member this builds."
+			low, high = ((-(1 << (scalar.bits - 1)),
+			              (1 << (scalar.bits - 1)) - 1) if scalar.signed
+			             else (0, (1 << scalar.bits) - 1))
+			args.append(arg)
+			checks.append(f"(num? {arg}) (>= {arg} {low}) (<= {arg} {high})")
+			packed.append((f"(if (lt0 {arg}) (+ {arg} {1 << scalar.bits}) {arg})"
+			               if scalar.signed else arg, scalar.bits))
+			total = sum(bits for _, bits in packed)
+			if total % BITS_PER_BYTE:
+				continue
+			# Bit 0 is the most significant of the first byte, or the least.
+			msb, taken, terms = held.bit_order is ast.BitOrder.MSB_FIRST, 0, []
+			for value, bits in packed:
+				by = total - taken - bits if msb else taken
+				terms.append(f"(>> {-by} {value})" if by else value)
+				taken += bits
+			parts.append(f"({prefix}_write_{'be' if msb else 'le'}"
+			             f" (+ {' '.join(terms)}) {total // BITS_PER_BYTE})"
+			             if len(terms) > 1 else
+			             f"({prefix}_write_{'be' if msb else 'le'}"
+			             f" {terms[0]} {total // BITS_PER_BYTE})")
+			packed = []
+			continue
 		if held.name in sizing:
 			run = _argument(sizing[held.name])
 			checks.append(f"(<= (length {run}) {(1 << scalar.bits) - 1})")
@@ -499,6 +717,8 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 		args.append(arg)
 		checks.append(f"(num? {arg}) (>= {arg} {low}) (<= {arg} {high})")
 		parts.append(f"({prefix}_write_{order} {arg} {width})")
+	if packed:
+		return why + "its last byte is not whole."
 	if set(sizing) - {held.name for held in direct}:
 		return why + "a run is sized by something not its own field."
 	built = f"(append {' '.join(parts)})"
@@ -528,6 +748,7 @@ def _ruled(schema: ast.Schema, names: set[str]) -> set[str]:
 def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		prefix: str = "situ") -> Emitted:
 	env  = resolved.layout.env
+	constants = env.named_constants
 	enums = {decl.name for decl in schema.decls if isinstance(decl, ast.EnumDecl)}
 	closed = _closed_enums(schema, env)
 	ruled = _ruled(schema, set(resolved.structs))
@@ -566,6 +787,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		# length as its field says it, past the frame or not. An arm is
 		# refused where this overruns the frame, as every backend's is.
 		need: str | None = "0"
+		# How many bits of the byte at `cursor` the members before took.
+		pending = 0
 		read: set[str] = set()
 		for placement in layout.placements:
 			# A run's element is placed in a frame of its own -- `recs[]`
@@ -574,15 +797,15 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			direct = placement.path == f"{struct.name}.{placement.name}" \
 				and "[" not in placement.path and not placement.frame_relative
 			if direct and placement.offset_bits is not None \
-					and not placement.frame_base_dynamic \
-					and placement.offset_bits % BITS_PER_BYTE == 0:
+					and not placement.frame_base_dynamic:
 				at: str | None = str(placement.offset_bits // BITS_PER_BYTE)
+				bit = placement.offset_bits % BITS_PER_BYTE
 			else:
-				at = cursor if direct else None
+				at, bit = (cursor, pending) if direct else (None, 0)
 			if direct:
 				need_at = at if at is not None and at.isdigit() else need
 			scanned = (_scanned(prefix, struct, placement, at)
-			           if direct and at is not None else None)
+			           if direct and at is not None and not bit else None)
 			if scanned is not None:
 				out.append(scanned)
 				local = f"{prefix}_{struct.name}_{placement.name}"
@@ -592,7 +815,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				complete = False
 				continue
 			nested = structs_by_name.get(placement.type_name or "") \
-				if direct and at is not None and placement.kind == "field" \
+				if direct and at is not None and not bit \
+				and placement.kind == "field" \
 				and placement.array_count is None \
 				and placement.sized_by is None and not placement.arguments \
 				and placement.located is None and placement.scalar is None \
@@ -620,7 +844,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				continue
 			counted = (_struct_run(prefix, struct, placement, read, at,
 			                       structs_by_name)
-			           if direct and at is not None else None)
+			           if direct and at is not None and not bit else None)
 			if counted is not None:
 				text, size = counted
 				out.append(text)
@@ -631,35 +855,46 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				        else f"(+ {need_at} (* {size} ({local}:count Msg At)))")
 				complete = False
 				continue
-			length = (_run_length(prefix, struct, placement, read, at)
-			          if direct and at is not None else None)
-			if length is not None:
+			length = (_run_length(prefix, struct, placement, read, at,
+			                      constants)
+			          if direct and at is not None and not bit else None)
+			if length is not None and at is not None:
 				local = f"{prefix}_{struct.name}_{placement.name}"
-				# `:len`, a spelling no schema name can have: `name_len`
-				# beside a run `name` is ZIP's, and its getter took the
-				# name a `_len` would.
-				out.append(f"# {placement.path}: bytes at {at}, as many as"
-				           f" {placement.sized_by or placement.array_count}"
-				           " says or the message holds\n"
-				           f"(de {local}:len (Msg At)\n"
-				           f"\t(default At 0)\n\t(max 0 {length}) )\n"
-				           f"(de {local} (Msg At)\n"
-				           f"\t(default At 0)\n"
-				           f"\t(head ({local}:len Msg At)"
-				           f" (nth Msg (inc (+ At {at})))) )")
-				cursor = (f"(min (+ {at} ({local}:len Msg At))"
-				          " (- (length Msg) At))")
-				need = (None if need_at is None
-				        else f"(+ {need_at} ({local}:len Msg At))")
+				text, span, whole = _run(prefix, struct, placement, length, at)
+				out.append(text)
+				cursor = f"(min (+ {at} {span}) (- (length Msg) At))"
+				need = None if need_at is None else f"(+ {need_at} {span})"
+				stated_by = {attr.name for attr in placement.attrs}
+				pins = pinned_runs(placement)
 				# A run asks nothing of `validate` but to fit the frame,
-				# which the extent below asks; a check stated on one is
-				# not one this reads.
-				if placement.attrs:
+				# which the extent below asks, and to be the bytes it is
+				# pinned to; any other check is not one this reads.
+				if stated_by == {"must_eq"} and pins is not None:
+					checks.append(f"\t\t(member ({local} Msg At) '("
+					              + " ".join("(" + " ".join(map(str, one)) + ")"
+					                         for one in pins) + "))")
+				elif stated_by or not whole:
 					complete = False
 				# `[remaining] max 4`: held to its cap, as `validate` holds it.
 				if placement.remaining_cap is not None:
 					checks.append(f"\t\t(<= ({local}:len Msg At)"
 					              f" {placement.remaining_cap})")
+				continue
+			# Bits or bytes nothing names: no getter, and what its policy
+			# says of them is a check.
+			if direct and placement.kind == "reserved" and at is not None \
+					and placement.size_max_bits == placement.size_bits \
+					and placement.size_bits and placement.pad_to is None \
+					and placement.pad_bounds is None:
+				check = _reserved(prefix, placement, at, bit)
+				if check is None:
+					complete = False
+				elif check:
+					checks.append(f"\t\t{check}")
+				out.append(f"# {placement.path}: {placement.size_bits} bits at"
+				           f" {at}, reserved.")
+				cursor, pending = _past(at, bit, placement.size_bits)
+				need, _ = _past(need_at, bit, placement.size_bits)
 				continue
 			# An `authenticated` region holds no bytes of its own: its
 			# members sit where they would without it, so the cursor
@@ -684,25 +919,21 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# lost.
 				size = placement.size_bits
 				if at is not None and placement.size_max_bits == size \
-						and size is not None and size % BITS_PER_BYTE == 0 \
-						and placement.kind != "variant":
-					cursor = (str(int(at) + size // BITS_PER_BYTE)
-					          if at.isdigit()
-					          else f"(+ {at} {size // BITS_PER_BYTE})")
-					need = (None if need_at is None
-					        else str(int(need_at) + size // BITS_PER_BYTE)
-					        if need_at.isdigit()
-					        else f"(+ {need_at} {size // BITS_PER_BYTE})")
+						and size is not None and placement.kind != "variant" \
+						and not placement.shares_byte:
+					cursor, pending = _past(at, bit, size)
+					need, _ = _past(need_at, bit, size)
 				else:
-					cursor = None
-					need = None
+					cursor, need, pending = None, None, 0
 			if reason is not None:
 				out.append(f"# No getter for {placement.path}: {reason}.")
 				complete = False
 				continue
 			assert at is not None
 			read.add(placement.name)
-			out.append(_getter(prefix, struct, placement, at))
+			out.append(_bit_getter(prefix, struct, placement, at, bit)
+			           if bit or _in_bits(placement)
+			           else _getter(prefix, struct, placement, at))
 			stated = _constraints(struct, placement, env)
 			if stated is None:
 				complete = False
@@ -723,7 +954,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				        "min": f"(>= {call} {value})",
 				        "max": f"(<= {call} {value})"}[kind]
 				checks.append(f"\t\t{test}")
-		if need is not None and cursor is not None \
+		if need is not None and cursor is not None and not pending \
 				and not layout.is_fixed_size:
 			extents.add(struct.name)
 			out.append(f"# How many bytes {struct.name} declares it occupies,"
@@ -745,7 +976,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			           f"\t(default At 0)\n"
 			           f"\t(and\n\t\t({prefix}_{struct.name}_fits Msg At)\n"
 			           f"{body} ) )")
-		elif complete and need is not None and cursor is not None:
+		elif complete and need is not None and cursor is not None \
+				and not pending:
 			body = "\n".join(checks)
 			out.append(f"# Every constraint {struct.name} states, and its"
 			           " declared extent within the frame.\n"

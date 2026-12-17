@@ -11027,6 +11027,19 @@ membership check fails two schemas. And a builder takes an enum member as
 any other, where what it built is validated: three such of 78 builders,
 and without the membership check the builder test fails one schema.
 
+The eleventh slice (2026-12-17) was chosen by what stopped the most structs.
+Bit fields, read through the bytes they touch in either bit order, and the
+members after them in a byte a length moved; `reserved` bits, passed over
+and held to their policy or their preamble; a run sized by arithmetic,
+`(ihl - 5) * 4`, in integers with no width; a run of integers wider than a
+byte, `name:count` and `name:value`; a run pinned by `[must_eq]`, its bytes
+compared; and a run that states another check is read, its struct keeping no
+`validate`. Over the examples 110 structs have a `validate`, 87 before. The
+builder packs the members of a shared byte. Sixty-four schemas agree with
+Python, and what still stops a struct is, in order, a varint, a run of
+structs that vary, a variant, and a nested struct or delimited run holding
+one of those.
+
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
 
