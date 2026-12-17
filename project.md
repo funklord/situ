@@ -10315,6 +10315,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1531 Arms that could not be built, and one built as another
+
+The same walk over the consumers' schemas rather than the examples found what
+the examples do not hold. openmlx4's bodies carry `records[remaining]` in a
+variant that states its size: the plan took any `sized_by` for a count, and
+`remaining` is none, so the size field was given the number of rows where it
+holds their bytes, and the rows were taken for one struct. The closing
+validation then refused every message, so five builders there had never been
+able to succeed, in any language. An arm of rows is their bytes now, the
+closing validation walking them. 26.1479 had mended the same line for an arm
+of one struct.
+
+And an arm chosen by a byte peeked at was held to it only where the arm is a
+struct. `build_text` of bytes that begin as another arm built that arm's
+message and said it had succeeded, in C; the others declined the shape. It is
+asked of the reader once the message is whole, as a wide discriminant is
+(26.1028), and fuzznet's `grant` is built in all four.
+
+An arm may also hold a run of wider numbers, TIFF's `u16 shorts[2]`, written
+element by element in their order as a member's are; where one builder takes
+the arm as a value (26.862) it still may not.
+
 ### 26.1530 Every part C's builder writes, the other three write
 
 Found by running every command over every example in every language rather

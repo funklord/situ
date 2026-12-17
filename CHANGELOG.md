@@ -33,6 +33,14 @@ of every file: regenerate when you take one.
   longer pushes what a write costs and the note out of sight: it is cut where
   they begin, whole in its tooltip and its editor. (26.1525)
 
+### Builders
+
+- C: an arm chosen by a byte peeked at, where it is no struct, is refused when
+  its bytes begin as another arm: it was built as that one. (26.1531)
+- An arm holding rows to the end of a body that states its size is built, with
+  that size in bytes; it was given the count, and every message refused. One
+  holding a run of wider numbers is built too. (26.1531)
+
 ### C++, Rust and Python builders
 
 - A checksum narrower than a byte, a run of varints and the varint counting it,

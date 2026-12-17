@@ -62,8 +62,9 @@ def _serves(part: Part, parts: list[Part]) -> bool:
 		return False		# checked against the reader's accessor of
 					# the member's own name, which a member in
 					# an arm is not (26.1016, 26.1019)
-	if part.others and part.role not in (ARG, BITS, NESTED, SCALAR, VARINT,
-	                                     RUN):
+	# One peeked at is asked of the reader after, whatever it is.
+	if part.others and part.peeked is None and part.role not in (
+			ARG, BITS, NESTED, SCALAR, VARINT, RUN):
 		return False
 	if part.role in (ENDED, RUN, SPAN, WIDE) \
 			and held.kind not in ("field", "tlv") \

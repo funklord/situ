@@ -991,9 +991,14 @@ def wide_peek(part: Part) -> bool:
 	Matroska's `peek u64 written`: no byte of the arm says it alone, so the
 	arm is held to its case through the reader's own getter once the
 	message is whole, rather than by a first-byte test (26.1028).
+
+	And an arm that is no struct, which was held to nothing: a run ended by
+	its delimiter beginning with another arm's letter was built, and read
+	as that arm (26.1531).
 	"""
 	disc = part.peeked
-	return disc is not None and (disc.size_bits > BITS_PER_BYTE
+	return disc is not None and (part.role != NESTED
+	                             or disc.size_bits > BITS_PER_BYTE
 	                             or bool((disc.offset_bits or 0)
 	                                     % BITS_PER_BYTE))
 
@@ -1081,6 +1086,8 @@ def _arm_refusal(placement: Placement, header: str, prefix: str,
 	extent. The second is `frames_itself`'s question again, asked of the
 	arm rather than of a nested field.
 	"""
+	if _arm_rows(placement, structs):
+		return None
 	if placement.type_name and hands_over(header, placement.type_name,
 	                                      prefix, structs):
 		return None
@@ -1092,14 +1099,13 @@ def _arm_refusal(placement: Placement, header: str, prefix: str,
 	if placement.scalar is not None \
 			and placement.type_name not in (structs or {}):
 		if placement.array_count is not None:
-			# A fixed run of BYTES is placed the way one is anywhere; a
-			# run of wider elements needs the per-element byte order,
-			# which an arm's single `_arm_part` does not emit.
+			# A fixed run of BYTES is placed the way one is anywhere.
 			if placement.element_bits == BITS_PER_BYTE:
 				return None
-			return f"holds a run of {placement.array_count} " \
-			       f"{placement.scalar.bits}-bit elements, and an arm " \
-			       "places a run of bytes but not of wider elements"
+			# Wider ones are a member's wide run, element by element in
+			# their order: TIFF's `u16 shorts[2]` (26.1531).
+			why = _scalar_refusal(placement, plain=True)
+			return None if why is None else f"is a run whose element {why}"
 		if _arm_ended(placement):
 			return _delimited_refusal(placement)
 		if placement.radix is None and placement.element_bits \
@@ -1143,11 +1149,16 @@ def _arm_part(struct: ResolvedStruct, placement: Placement, header: str,
 	# go through `bare_name`, and every instance came from COMPUTING a
 	# fragment instead of asking for the name.
 	local = bare_name(placement.name or "body")
+	if _arm_rows(placement, structs):
+		return Part(SPAN, placement, local)
 	if placement.type_name and hands_over(header, placement.type_name,
 	                                      prefix, structs):
 		return Part(NESTED, placement, local,
 		            inner=ident(prefix, placement.type_name))
 	if placement.array_count is not None:
+		if placement.element_bits != BITS_PER_BYTE:
+			return Part(WIDE, placement, local, placement.array_count,
+			            bit_at=(placement.element_bits or 0) // BITS_PER_BYTE)
 		return Part(RUN, placement, local, placement.array_count)
 	# A run to the end of the arm is bytes and a length, not one scalar:
 	# `u8 raw[remaining]` carries a u8 and no count, and as the arm of a
@@ -1356,9 +1367,9 @@ def _peek_after(struct: ResolvedStruct, part: Part, prefix: str
 	                    for v in part.others) or "0")
 	return [
 		f"\t/* {part.placement.name}: the discriminant the reader peeks is",
-		"\t * wider than the arm's first byte, so it is asked of the",
-		"\t * whole message: bytes saying another arm's case are a valid",
-		"\t * message of THAT arm (26.1028). */",
+		"\t * not the first byte of a struct to test ahead, so it is asked",
+		"\t * of the whole message: bytes saying another arm's case are a",
+		"\t * valid message of THAT arm (26.1028). */",
 		f"\tif ({test}) {{",
 		"\t\treturn SITU_ERR_CONSTRAINT;",
 		"\t}",
@@ -1438,8 +1449,31 @@ def _counted_structs(part: Part, prefix: str,
 	run = part.sizes
 	if run is not None and part.solved is None \
 			and run.type_name in (structs or {}) \
-			and (run.sized_by is not None or run.size_expr is not None):
+			and _counted(run):
 		part.inner = struct_ident(prefix, run.type_name or "")
+
+
+def _counted(run: Placement) -> bool:
+	"""Whether what sizes this run of structs is how many there are. One
+	that takes what is left is measured by its variant's size, in bytes: an
+	arm `row rows[remaining]` had its count written there, which the closing
+	validation refused for every message (26.1531)."""
+	return run.sized_by not in (None, "remaining") or run.size_expr is not None
+
+
+def _arm_rows(placement: Placement,
+		structs: Mapping[str, ResolvedStruct] | None) -> bool:
+	"""Whether an arm is structs to the end of it, handed over as bytes.
+
+	It was taken for one struct, so a builder refused two. One counted by a
+	field stays one struct handed over: its bytes would be held to the
+	message's extent, which such a struct need not state."""
+	inner = (structs or {}).get(placement.type_name or "")
+	return inner is not None and not placement.arguments \
+		and not traverse.arguments(inner) \
+		and not placement.delimiters and placement.repeat_while is None \
+		and placement.sized_by == "remaining" and not placement.remaining_cap \
+		and not ends_before_a_byte_it_does_not_own(inner)
 
 
 def counts_by_walk(part: Part) -> bool:
@@ -2235,6 +2269,12 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 					if case.member is None:
 						continue	# `default: error` has no message
 					body, why = _arm_body(struct, case, claimed, disc, shape)
+					if body is not None and body.role == WIDE:
+						# The arm is a value a caller hands over here, which
+						# holds bytes and lengths and no run of numbers.
+						why = f"holds a run of {body.bytes} " \
+						      f"{body.bit_at * 8}-bit elements, which an " \
+						      "arm handed as one value does not"
 					if why:
 						refused.append((arm_name(case), why))
 						continue
@@ -2541,10 +2581,11 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			# states its bytes, not a count of it: PNG's `length` over
 			# `ihdr_body` was written 1 for 13 bytes (26.1479). An arm is
 			# no run -- no count, no size of its own -- where a run of
-			# structs always carries one.
+			# structs always carries one, or takes what is left of it,
+			# which is bytes again: VPD's `fields[remaining]` was written
+			# its count (26.1531).
 			arm_struct = run.path.startswith(f"{struct.name}.") \
-				and run.array_count is None and run.sized_by is None \
-				and run.size_expr is None and run.repeat_while is None \
+				and run.array_count is None and not _counted(run) and run.repeat_while is None \
 				and any(one.kind == "variant"
 				        and run.path.startswith(f"{one.path}.")
 				        for one in members)

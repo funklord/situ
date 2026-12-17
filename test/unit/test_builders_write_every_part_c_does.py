@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 
+import fourway
+import test_the_four_builders_agree as four
 from every_schema import ROOT, load_schema
 from situc.cli import main
 from situc.codegen import plain_build
@@ -22,8 +24,11 @@ from situc.layout import solve
 from situc.resolve import resolve
 
 
-def _builders(stem: str, tmp_path: Path) -> Any:
-	assert main(["build", str(ROOT / "example" / stem / f"{stem}.situ"),
+def _builders(schema: str | Path, tmp_path: Path) -> Any:
+	stem = schema if isinstance(schema, str) else schema.stem
+	path = (ROOT / "example" / stem / f"{stem}.situ"
+	        if isinstance(schema, str) else schema)
+	assert main(["build", str(path),
 	             "--target", "python", "--layer", "edit", "--out",
 	             str(tmp_path)]) == 0
 	for where in (ROOT / "runtime" / "python", tmp_path):
@@ -59,6 +64,68 @@ def test_a_run_of_varints_is_as_wide_as_its_values(tmp_path: Path) -> None:
 	wasm = _builders("wasm", tmp_path)
 	size = wasm.build_function_section(out, [0, 1, 300, 624485])
 	assert out[:size].hex() == "04" "00" "01" "ac02" "e58e26"
+
+
+def test_an_arm_holds_a_run_of_wider_elements(tmp_path: Path) -> None:
+	"""TIFF's two shorts where a value of four bytes would be, in the order
+	the file's first bytes chose: BitsPerSample of 8 and 16, as an Intel and
+	a Motorola writer put it (TIFF 6.0, section 2)."""
+	tiff = _builders("tiff", tmp_path)
+	out  = bytearray(16)
+	for order, wire in ((0x4949, "020103000200000008001000"),
+	                    (0x4D4D, "010200030000000200080010")):
+		size = tiff.build_ifd_entry_shorts(out, order, 0x0102, 2, [8, 16])
+		assert out[:size].hex() == wire
+
+
+ARMS = """target buffer;
+endian big;
+struct word { u8 n; u8 v[n]; }
+struct s { peek u8 kind; variant b switch (kind) {
+	case 'a': u8 text[] until ";";
+	case 2:   word w;
+	default:  u8 rest[remaining]; } }
+struct rows { u8 size; u8 kind; variant b[size] switch (kind) {
+	case 1:   word many[remaining];
+	default:  u8 raw[remaining]; } }
+struct wides { u8 kind; variant b switch (kind) {
+	case 1:   u16 pair[2];
+	case 2:   i32 one[1];
+	default:  error; } u8 tail; }
+"""
+
+
+def test_an_arm_is_built_as_itself_and_whole(tmp_path: Path) -> None:
+	"""Openmlx4's `records[remaining]` in a sized body had its count written
+	where the size in bytes goes, so no builder of it ever succeeded; and an
+	arm chosen by a byte peeked at, where it was no struct, was not held to
+	that byte, so bytes of another arm came out as that one (26.1531)."""
+	schema = tmp_path / "arms.situ"
+	schema.write_text(ARMS, encoding="ascii")
+	build = _builders(schema, tmp_path)
+	runtime = sys.modules["situ_runtime"]
+	for name, given, wire in (
+			("s_text", (b"abc",), "6162633b"),
+			("s_text", (b"xbc",), None), ("s_text", (b"\2\0",), None),
+			("s_rest", (b"zz",), "7a7a"), ("s_rest", (b"abc",), None),
+			("s_w", (b"\2hi",), "026869"),
+			("rows_many", (b"\1a\2bc",), "05010161026263"),
+			("rows_many", (b"",), "0001"), ("rows_many", (b"\5a",), None),
+			("wides_pair", ([1, 2], 7), "010001000207"),
+			("wides_one", ([-2], 7), "02fffffffe07")):
+		out = bytearray(32)
+		try:
+			size = getattr(build, f"build_{name}")(out, *given)
+			assert out[:size].hex() == wire, (name, given)
+		except runtime.SituError:
+			assert wire is None, (name, given)
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_the_four_build_those_arms_alike(tmp_path: Path) -> None:
+	schema = tmp_path / "arms.situ"
+	schema.write_text(ARMS, encoding="ascii")
+	four.test_four_builders_write_one_message(schema, tmp_path)
 
 
 @pytest.mark.parametrize("language", ["C++", "Rust", "Python"])
