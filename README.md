@@ -296,7 +296,7 @@ does not take it.
 
 | Command | Artifact |
 |---|---|
-| `situc build` | accessors: C, C++, Rust or Python (`--target`) -- and PicoLisp, begun: integers, enums, struct arms, byte, delimited and struct runs read where the data puts them, and builders, everything else declined in words (26.1505) -- how much of the schema becomes code (`--layer`, defaulting to `view`), the shape they take (`--owned`, `--arena` -- an owned struct whose runs, nested structs and runs of structs are copied into an arena the caller supplies and frees whole, and whose coded regions decode into it, 26.1510, 26.1513, 26.1514 -- `--materialize`, `--single-file`), whether a check walks the message once -- a recursive struct's, and one holding runs of structs or members behind one -- or trades that for smaller code (`--no-one-pass`), what pumps the rung-6 state machine (`--driver`), whether a declaration reaching no code fails the build (`--refuse-ungenerated`), and a make-style list of the schemas the compilation read for a build system that must rebuild when an imported one changes (`--deps`) |
+| `situc build` | accessors: C, C++, Rust or Python (`--target`) -- and PicoLisp, which reads, validates and builds ([below](#picolisp)) -- how much of the schema becomes code (`--layer`, defaulting to `view`), the shape they take (`--owned`, `--arena` -- an owned struct whose runs, nested structs and runs of structs are copied into an arena the caller supplies and frees whole, and whose coded regions decode into it, 26.1510, 26.1513, 26.1514 -- `--materialize`, `--single-file`), whether a check walks the message once -- a recursive struct's, and one holding runs of structs or members behind one -- or trades that for smaller code (`--no-one-pass`), what pumps the rung-6 state machine (`--driver`), whether a declaration reaching no code fails the build (`--refuse-ungenerated`), and a make-style list of the schemas the compilation read for a build system that must rebuild when an imported one changes (`--deps`) |
 | `situc map` | the capability map; `--check` compares against a committed one and fails on a diff |
 | `situc explain` | one field's capability vector and the blame chain behind every weakening |
 | `situc advise` | ranked, costed schema changes that would restore what was lost |
@@ -1968,6 +1968,64 @@ the map calls writable has a setter, the other that every member it calls
 unwritable says why. A backend that silently omits an operation the map
 promises is invisible to a backend-versus-backend check unless the four happen
 to disagree.
+
+### PicoLisp
+
+`--target picolisp` is a fifth, younger and smaller: reading, `validate` and
+builders of structs of numbers and bytes, and no sealed regions, relations or
+generated tests. A message is a list of bytes. Each accessor takes it and the offset of
+its struct, 0 where left out:
+
+```
+target buffer;
+endian big;
+
+enum unit : u8 { celsius = 1, percent = 2 }
+
+struct sample { u32 at; i16 value; }
+struct reading {
+	u8     name_len [max = 32];
+	u8     name[name_len] [chars = "a-z0-9_"];
+	unit   kind;
+	u8     count;
+	sample samples[count];
+}
+```
+
+```
+(load "reading.l")
+
+(setq Msg (append
+   (4) (mapcar char (chop "room"))
+   (1 2)
+   (0 0 0 60 0 215)
+   (0 0 0 120 255 251) ) )
+(println (situ_reading_validate Msg))
+(prinl (pack (mapcar char (situ_reading_name Msg))))
+(println (situ_reading_kind Msg))
+(for I (situ_reading_samples:count Msg)
+   (let At (situ_reading_samples:at Msg 0 (dec I))
+      (println (situ_sample_at Msg At) (situ_sample_value Msg At)) ) )
+(println (situ_sample_build 180 -7))
+```
+
+```
+T
+room
+1
+60 215
+120 -5
+(0 0 0 180 255 249)
+```
+
+A nested struct, an arm of a variant and an element of a run are handed out as
+the offset to read them at, and NIL where they are not there: another arm is
+the one selected, or the message ends first. A run has `:count`, and `:at` or
+`:value` by index; one of bytes is a list, and `:len` is how many it says. A
+struct's `:extent` is how many bytes it takes, and its `parameter`s follow the
+offset, `(situ_a_data_data Msg At Size)`. `validate` is there only where it
+asks everything the schema states. Whatever a struct is missing the file says
+where it would have been: `# No validate for ...`.
 
 ## Is your format worth a schema?
 

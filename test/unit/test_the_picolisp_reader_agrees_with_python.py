@@ -513,3 +513,20 @@ def test_a_place_is_worked_out_once(tmp_path: Path) -> None:
 	                     text=True, timeout=60)
 	assert ran.stdout.split("\n")[:3] == ["1 7", "0 10", "0 0"], ran.stdout
 
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_the_readme_example_prints_what_it_says(tmp_path: Path) -> None:
+	"""README's *PicoLisp*: the schema, the program and its output, run."""
+	section = (ROOT / "README.md").read_text(encoding="ascii") \
+		.split("\n### PicoLisp\n")[1].split("\n## ")[0]
+	schema, program, output = re.findall(r"```\n(.*?)```", section, re.S)
+	(tmp_path / "reading.situ").write_text(schema, encoding="ascii")
+	(tmp_path / "use.l").write_text(program, encoding="ascii")
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                "--target", "picolisp", "--out", str(tmp_path),
+	                str(tmp_path / "reading.situ")], check=True,
+	               capture_output=True, timeout=120)
+	ran = subprocess.run([PIL or "pil", "use.l", "-bye"], cwd=tmp_path,
+	                     capture_output=True, text=True, timeout=60)
+	assert ran.stdout == output, ran.stdout + ran.stderr
+
