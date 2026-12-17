@@ -37,6 +37,8 @@ of every file: regenerate when you take one.
 
 ### PicoLisp
 
+- A member behind one that skips what is ahead of it, a JSON key after
+  whitespace, has no getter: it was read that many bytes early. (26.1505)
 - Reading a struct with many members of varying length no longer takes twice
   as long for each: a `validate` of 14 ms takes 0.06. (26.1505)
 - `--target picolisp` reads a run of structs a delimiter or the frame ends, a

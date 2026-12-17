@@ -1,4 +1,4 @@
-"""PicoLisp accessors: the fifth target, begun (26.1505).
+"""PicoLisp accessors: the fifth target (26.1505).
 
 PicoLisp is the language respec and hembygd are written in and the one the
 private trees use that situ did not generate ("PicoLisp was forgotten in
@@ -1412,6 +1412,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		need: str | None = "0"
 		# How many bits of the byte at `cursor` the members before took.
 		pending = 0
+		# Once a member skips what is ahead of it, no place is known here.
+		loose = False
 		# The nested structs and runs of them whose place is known here.
 		placed: list[str] = []
 		# What reads each member a size may name, as a number.
@@ -1426,12 +1428,22 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			if any(placement.path.startswith((f"{one}.", f"{one}["))
 			       for one in placed):
 				continue
-			if direct and placement.offset_bits is not None \
+			at: str | None = None
+			bit = 0
+			if loose:
+				pass
+			elif direct and placement.offset_bits is not None \
 					and not placement.frame_base_dynamic:
-				at: str | None = str(placement.offset_bits // BITS_PER_BYTE)
+				at = str(placement.offset_bits // BITS_PER_BYTE)
 				bit = placement.offset_bits % BITS_PER_BYTE
 			else:
 				at, bit = (cursor, pending) if direct else (None, 0)
+			# What is skipped ahead of a member moves it and all behind it, and
+			# the layout counts the members alone: a JSON key with a space
+			# before its quote was read a byte early.
+			if direct and placement.skip:
+				loose = True
+				at    = None
 			if direct:
 				need_at = at if at is not None and at.isdigit() else need
 			scanned = (_scanned(prefix, struct, placement, at)

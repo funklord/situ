@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "test" / "unit"))
 
+import fourway						# noqa: E402
 from every_schema import load_schema				# noqa: E402
 from situc.codegen import mangle				# noqa: E402
 from situc.codegen.picolisp import generate			# noqa: E402
@@ -272,6 +273,7 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 	rng     = random.Random(schema.stem)
 	module  = _python(schema, tmp_path / "py")
 	compared = 0
+	drawn    = [one for one in fourway.cut_vectors(schema) if len(one) < 2000]
 	for struct, fields in sorted(asked.items()):
 		least = resolved.structs[struct].layout.size_bits // 8
 		buffers = [bytes(rng.randrange(256) for _ in range(least + extra))
@@ -293,6 +295,9 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 			at = rng.randrange(max(len(whole), 1))
 			buffers += [whole, whole[:-1], whole + b"\0",
 			            whole[:at] + bytes([rng.randrange(256)]) + whole[at + 1:]]
+		# And what the four compiled readers and the walkers are asked: their
+		# alphabets, and the schema's shortest vectors cut short.
+		buffers += [fourway.draw(rng) for _ in range(12)] + drawn
 		buffers += _at_the_edge(module, struct, arms.get(struct, []), buffers)
 		lines = ["(load (opt))"]
 		# A struct's parameters, small so that one counts what is there.

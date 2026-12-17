@@ -10966,9 +10966,9 @@ against the stand-in the other three use; without either check one case
 fails. A ZIP entry CPython's zipfile wrote decodes through zlib to its
 500 bytes, and the directory stating two fewer is refused.
 
-### 26.1505 PicoLisp, the fifth target, begun
+### 26.1505 PicoLisp, the fifth target
 
-Status:  open
+Status:  settled 2026-12-17
 Decides: picolisp-target
 
 "PicoLisp was forgotten in situ" -- the holder, 2026-12-15, relayed by
@@ -11233,8 +11233,19 @@ not measured yet (one of structs handed arguments), an arm that is neither
 struct, integer nor bytes, and an attribute only the others ask, `[matches]`
 first.
 
-Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
-PicoLisp text is tolk's design, not situ's.
+**Its place in the differential is the comparison with Python**, whose
+answers are the other three's by the differential itself, over the same
+messages: that harness's alphabets and the vectors cut short, beside small
+numbers and the arms planted here. A driver printing what the four print
+would compare the same two answers through a fifth spelling of every probe.
+Asked with those alphabets it found one more at once: what is skipped ahead of
+a member, JSON's whitespace, moves what follows, the layout's offset does not
+say so, and a key with a space before its quote was read a byte early. Such a
+member has no getter now.
+
+What is left is wanted by nobody yet: sealed regions, relations and joins, and
+the shapes above. Whose `tr()` reaches PicoLisp text is tolk's design, not
+situ's.
 
 ### 26.1504 PNG's iTXt, compressed when its flag says so
 
