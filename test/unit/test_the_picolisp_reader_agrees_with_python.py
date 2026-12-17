@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib.util
 import inspect
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -30,7 +31,7 @@ from situc.codegen.c.names import c_name				# noqa: E402
 from situc.codegen.python.emit import py_name			# noqa: E402
 from situc.codegen.c.vectors import parse_vectors		# noqa: E402
 from situc.diagnostics import Source			# noqa: E402
-from situc.traverse import local_name				# noqa: E402
+from situc.traverse import argument_spelling, arguments, local_name	# noqa: E402
 from situc.layout import solve					# noqa: E402
 from situc.resolve import resolve				# noqa: E402
 
@@ -59,14 +60,15 @@ def _python_answers(module: object, struct: str, fields: list[str],
 		arms: list[str] | None = None,
 		runs: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
 		counted: list[str] | None = None,
-		values: list[str] | None = None) -> list[str] | None:
+		values: list[str] | None = None,
+		given: dict[str, int] | None = None) -> list[str] | None:
 	cls = getattr(module, struct.replace("::", "_"))
 	msg = getattr(module, "Message")(bytearray(data))
 	try:
 		if "length" in inspect.signature(cls.at).parameters:
-			view = cls.at(msg, 0, len(data))
+			view = cls.at(msg, 0, len(data), **(given or {}))
 		else:
-			view = cls.at(msg, 0)
+			view = cls.at(msg, 0, **(given or {}))
 	except Exception:					# noqa: BLE001
 		return None			# no view: nothing for a getter to say
 	said = []
@@ -119,6 +121,14 @@ def _python_answers(module: object, struct: str, fields: list[str],
 		except Exception:				# noqa: BLE001
 			said.append("validate 0")
 	return said
+
+
+def _given(line: str, struct: str, values: list[int]) -> str:
+	"""A line calling `struct`'s functions, with its parameters' values."""
+	tail = "".join(f" {one}" for one in values) + ")"
+	call = rf"\((situ_{struct}[_:][\w:]+) Msg"
+	line = re.sub(call + r"\)", r"(\1 Msg 0" + tail, line)
+	return re.sub(call + r" 0 (\d)\)", r"(\1 Msg 0 \2" + tail, line)
 
 
 def _at_the_edge(module: object, struct: str, locals_: list[str],
@@ -275,7 +285,11 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 			            whole[:at] + bytes([rng.randrange(256)]) + whole[at + 1:]]
 		buffers += _at_the_edge(module, struct, arms.get(struct, []), buffers)
 		lines = ["(load (opt))"]
-		for data in buffers:
+		# A struct's parameters, small so that one counts what is there.
+		wanted = arguments(resolved.structs[struct])
+		handed = [[rng.randrange(6) for _ in wanted] for _ in buffers]
+		for data, values_ in zip(buffers, handed):
+			begun = len(lines)
 			lines.append(f"(setq Msg '({' '.join(str(b) for b in data)}))")
 			for field in fields:
 				if (struct, field) in armed:
@@ -309,6 +323,9 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 			if struct in validates:
 				lines.append(f'(prinl "validate " (if (situ_{struct}_validate'
 				             f' Msg) 1 0))')
+			if wanted:
+				lines[begun:] = [_given(line, struct, values_)
+				                 for line in lines[begun:]]
 			lines.append('(prinl "--")')
 		lines.append("(bye)")
 		(tmp_path / "drive.l").write_text("\n".join(lines) + "\n",
@@ -318,11 +335,13 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 		                     capture_output=True, text=True, timeout=120)
 		assert ran.returncode == 0, ran.stderr[-2000:]
 		blocks = ran.stdout.split("--\n")
-		for data, block in zip(buffers, blocks):
+		for data, values_, block in zip(buffers, handed, blocks):
 			want = _python_answers(module, struct, fields, struct in validates,
 			                       data, arms.get(struct, []), runs,
 			                       counted.get(struct, []),
-			                       values.get(struct, []))
+			                       values.get(struct, []),
+			                       {argument_spelling(one.name, py_name): value
+			                        for one, value in zip(wanted, values_)})
 			if want is None:
 				continue
 			got  = [line.rstrip() for line in block.strip().split("\n")]
@@ -346,6 +365,10 @@ struct item { u16 a; }
 struct bytes_at  { u8 n; u8 v[n]; u8 spot; u8   p[2] at spot; u8 tail; }
 struct number_at { u8 n; u8 v[n]; u8 spot; u16  p    at spot; u8 tail; }
 struct struct_at { u8 n; u8 v[n]; u8 spot; item p    at spot; u8 tail; }
+struct two_given { parameter u8 wide [stream]; parameter u8 long [stream]; u8 v[long]; u16 w[wide]; u8 tail; }
+struct gives     { u8 n; two_given(long = n, wide = 2) held; u8 k;
+	variant b switch (k) { case 1: two_given(wide = k, long = n) one; default: u8 other; }
+	u8 tail; }
 struct peeked    { u8 n; u8 v[n]; peek u8 last at end; u8 tail; }
 struct ahead     { u8 n; u8 v[n]; peek u8 k;
 	variant b switch (k) { case 1: u16 one; case 2: item two; default: u8 other; }

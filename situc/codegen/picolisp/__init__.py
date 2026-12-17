@@ -33,7 +33,7 @@ from situc.expr import evaluate
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
-from situc.traverse import (arm_members, depth_limit, format_depth,
+from situc.traverse import (arguments, arm_members, depth_limit, format_depth,
                             is_recursive, local_name, pinned_runs,
                             reaches_a_cycle, recursion_cycle,
                             reserved_constraint, size_floor)
@@ -666,6 +666,48 @@ def _enums(prefix: str, schema: ast.Schema, env: object) -> list[str]:
 	return lines
 
 
+def _handed(placement: Placement, inner: ResolvedStruct,
+		read: Mapping[str, str], constants: Mapping[str, int]) -> str | None:
+	"""What a member hands `inner`'s parameters, in the order `inner` names
+	them and each after a space, or None where one is more than a member, a
+	number or a constant."""
+	by_name = dict(placement.arguments_ast)
+	given = ""
+	for wanted in arguments(inner):
+		value = by_name.get(wanted.name)
+		if isinstance(value, ast.IntLiteral):
+			given += f" {value.value}"
+			continue
+		name = expr_to_source(value) \
+			if isinstance(value, (ast.NameRef, ast.Access)) else ""
+		if name in read:
+			given += f" {read[name]}"
+		elif name in constants:
+			given += f" {constants[name]}"
+		else:
+			return None
+	return given
+
+
+def _taking(block: str, prefix: str, struct: str, taken: list[str]) -> str:
+	"""A struct's functions, each taking its parameters after what it takes
+	already and handing them to the others of the struct it calls.
+
+	What asks about the frame alone takes none, and nor does a run's
+	`:more`: the walk calls it with an element, and it finds the struct's
+	parameters bound by the function that walks."""
+	extra = "".join(f" {one}" for one in taken)
+	own   = re.compile(rf"\(de ({re.escape(prefix)}_{re.escape(struct)}"
+	                   r"[:_][\w:]+) \((Msg At(?: \w+)*)\)")
+	names = {name for name, _ in own.findall(block)
+	         if not name.endswith((":more", f"_{struct}_fits"))}
+	block = own.sub(lambda m: f"(de {m[1]} ({m[2]}{extra if m[1] in names else ''})",
+	                block)
+	return re.sub(rf"\(({re.escape(prefix)}_{re.escape(struct)}[:_][\w:]+) Msg At\)",
+	              lambda m: f"({m[1]} Msg At{extra if m[1] in names else ''})",
+	              block)
+
+
 def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 		structs: dict[str, ResolvedStruct],
 		extents: set[str] = frozenset()) -> list[str]:  # type: ignore[assignment]
@@ -876,7 +918,7 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		room   = f"(- (length Msg) At {at})"
 		plain  = member.array_count is None and member.sized_by is None \
 			and member.size_expr is None and member.repeat_while is None \
-			and not member.delimiters and not member.arguments \
+			and not member.delimiters \
 			and member.located is None and member.codec is None \
 			and member.since is None and member.pinned_bits is None
 		ask_of: str | None = None
@@ -898,12 +940,15 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			return None
 		elif inner is not None and member.kind == "field" \
 				and not member.attrs:
+			given = _handed(member, inner, read, constants)
+			if given is None:
+				return None
 			if inner.layout.is_fixed_size \
 					and inner.layout.size_bytes is not None:
 				size = str(inner.layout.size_bytes)
 				fits = f"(>= {room} {size})"
 			elif inner.name in extents:
-				size = f"({prefix}_{inner.name}:extent Msg (+ At {at}))"
+				size = f"({prefix}_{inner.name}:extent Msg (+ At {at}){given})"
 				fits = (f"(>= {room} {size}) (>= {size}"
 				        f" {size_floor(structs, inner.name)})")
 			else:
@@ -912,7 +957,7 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			             f"\t(and {chosen} {fits} (+ At {at})) )")
 			if inner.name in validated:
 				ask_of = (f"(and ({name} Msg At)"
-				          f" ({prefix}_{inner.name}_validate Msg (+ At {at})))")
+				          f" ({prefix}_{inner.name}_validate Msg (+ At {at}){given}))")
 		elif member.kind == "reserved" and member.size_bits % 8 == 0 \
 				and member.size_max_bits == member.size_bits:
 			size = str(member.size_bits // 8)
@@ -1177,6 +1222,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	        RUNTIME.format(p=prefix), *out_enums, ""]
 	for struct in resolved.structs.values():
 		layout = struct.layout
+		begun = len(out)
+		taken: list[str] = []
 		out.append(f"# -- struct {struct.name}")
 		if layout.is_fixed_size and layout.size_bytes is not None:
 			out.append(f"(de {prefix}_{struct.name}_size () {layout.size_bytes})")
@@ -1245,23 +1292,34 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				if placement.attrs or placement.arguments:
 					complete = False
 				continue
+			# A struct or an arm behind a length stands in the frame or at its
+			# end, as every reader's `advance` has it: one of no bytes is
+			# there even where the members before it overran.
+			if direct and at is not None and not at.isdigit() \
+					and not at.startswith("(min ") \
+					and (placement.kind == "variant"
+					     or placement.type_name in structs_by_name):
+				at = f"(min {at} (- (length Msg) At))"
 			nested = structs_by_name.get(placement.type_name or "") \
 				if direct and at is not None and not bit \
 				and placement.kind == "field" \
 				and placement.array_count is None \
-				and placement.sized_by is None and not placement.arguments \
+				and placement.sized_by is None \
 				and placement.located is None and placement.scalar is None \
 				and placement.repeat_while is None and not placement.delimiters \
 				and placement.size_expr is None and placement.codec is None \
 				else None
-			if nested is not None and (nested.layout.is_fixed_size
-			                           or nested.name in extents):
+			given = _handed(placement, nested, read, constants) \
+				if nested is not None else None
+			if nested is not None and given is not None \
+					and (nested.layout.is_fixed_size
+					     or nested.name in extents):
 				local = f"{prefix}_{struct.name}_{placement.name}"
 				placed.append(placement.path)
 				occupies = (str(nested.layout.size_bytes)
 				            if nested.layout.is_fixed_size
 				            else f"({prefix}_{nested.name}:extent Msg"
-				                 f" (+ At {at}))")
+				                 f" (+ At {at}){given})")
 				# Where the frame holds the struct, its offset, as Python's
 				# nested view is made; NIL where it does not, nor where it
 				# is short of the struct's minimum (26.1466): a varint that
@@ -1286,7 +1344,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				if nested.name in validated and not placement.attrs:
 					checks += [f"\t\t({local} Msg At)",
 					           f"\t\t({prefix}_{nested.name}_validate Msg"
-					           f" (+ At {at}))"]
+					           f" (+ At {at}){given})"]
 				else:
 					complete = False
 				continue
@@ -1403,9 +1461,20 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# A `parameter` is in no frame and occupies nothing: the member
 			# after it starts where it did.
 			if direct and placement.parameter:
-				out.append(f"# No getter for {placement.path}: it is an"
-				           " argument, which occupies no bytes.")
-				complete = False
+				# Held by the caller, as `Arg_` and its name, which no local
+				# here is called.
+				whole_number = placement.scalar is not None \
+					and placement.scalar.kind in (ScalarKind.UINT, ScalarKind.SINT) \
+					and not placement.scalar.is_bcd \
+					and not placement.scalar.frac_bits
+				taken.append(f"Arg_{placement.name}")
+				if whole_number and placement.type_name not in enums:
+					read[placement.name] = taken[-1]
+				out.append(f"# {placement.path} is the argument {taken[-1]}"
+				           " and takes no bytes.")
+				if not whole_number or placement.type_name in enums \
+						or {attr.name for attr in placement.attrs} - {"stream"}:
+					complete = False
 				continue
 			# A member `at` an offset stands elsewhere in the message, and a
 			# `peek` is read where the next one is, so the one after either
@@ -1490,8 +1559,11 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			           " runs as their lengths say.\n"
 			           f"(de {prefix}_{struct.name}:extent (Msg At)\n"
 			           f"\t(default At 0)\n\t{body} )")
-		reads[struct.name] = read
+		# What a parent reads of it by name is read without its arguments.
+		reads[struct.name] = {} if taken else read
 		for placement in layout.placements:
+			if taken:
+				break
 			if placement.kind == "variant" and placement.path not in placed \
 					and placement.path == f"{struct.name}.{placement.name}":
 				variants.append((struct, placement))
@@ -1530,6 +1602,9 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		else:
 			out.append(f"# No validate for {struct.name}: it states what this"
 			           " slice does not check, or has no one size.")
+		if taken:
+			out[begun:] = [_taking("\n".join(out[begun:]), prefix,
+			                       struct.name, taken)]
 		out.append("")
 	for struct, placement in variants:
 		out.extend(_arms(prefix, struct, placement, resolved.structs,

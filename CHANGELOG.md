@@ -18,6 +18,10 @@ of every file: regenerate when you take one.
   ahead of the variant it chooses, and structs that hold themselves: all of
   `example/cbor`. A struct with a byte run a delimiter ends, or with
   `[allow_straddle]`, has a `validate`. (26.1505)
+- A struct with `parameter`s is read in PicoLisp, each of its functions taking
+  them last: `(situ_a_data_data Msg At Size)`. (26.1505)
+- A struct or an arm of no bytes behind fields the frame cuts short is at the
+  frame's end in PicoLisp, as in the others, and not past it. (26.1505)
 
 ## Since 1.03
 

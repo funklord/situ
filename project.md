@@ -11088,10 +11088,21 @@ neither.
 And two checks that were there to write: a byte run a delimiter ends has to
 have found it, and `[allow_straddle]` asks nothing of a message.
 
-Over the examples 194 structs of 370 have a `validate`, 87 before the seven.
+The eighteenth: structs with parameters, DNS's record data and HTTP/2's
+payloads. Each function of one takes its parameters after what it took, by
+position in the order the struct names them, and a parent hands a field, a
+number or a constant; PicoLisp drops an argument nobody named and binds one
+nobody gave to NIL, so a call written before still reads what needs none.
+The comparison with Python had skipped every such struct, since it could not
+make the view, and on its first run with arguments found a struct or an arm
+behind fields the frame cuts short placed past the frame's end, where the
+others place it at the end.
+
+Over the examples 202 structs of 370 have a `validate`, 87 before the eight.
 What still stops a struct is, in order, a run or a nested struct of a kind
-not measured yet, a `parameter`, and an arm that is neither struct, integer
-nor bytes.
+not measured yet (one of structs handed arguments), an arm that is neither
+struct, integer nor bytes, and an attribute only the others ask, `[holds]`
+first.
 
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
