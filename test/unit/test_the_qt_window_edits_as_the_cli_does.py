@@ -401,6 +401,44 @@ def test_an_element_of_a_run_opens_and_grows(window_binary: Path,
 	assert (tmp_path / "g.png").read_bytes() == png(b"Comment\x00hello")
 
 
+def test_the_window_opens_the_arm_a_chunk_holds(window_binary: Path,
+		tmp_path: Path) -> None:
+	"""`example/png` as it is: a tEXt's body is an arm of a variant, and the
+	window behind it refused to hold one, so no chunk opened past its bytes.
+	And an MQTT publish, which its packet hands the `qos` of."""
+	import struct
+	import zlib
+
+	def chunk(kind: bytes, data: bytes) -> bytes:
+		return struct.pack(">I", len(data)) + kind + data \
+			+ struct.pack(">I", zlib.crc32(kind + data))
+
+	def png(text: bytes) -> bytes:
+		ihdr = bytes.fromhex("00000001000000010800000000")
+		return bytes.fromhex("89504e470d0a1a0a") + chunk(b"IHDR", ihdr) \
+			+ chunk(b"tEXt", text) + chunk(b"IDAT", bytes(4)) + chunk(b"IEND", b"")
+
+	(tmp_path / "f.png").write_bytes(png(b"Title\x00hi"))
+	window = _window(window_binary, "--struct", "png_file",
+	                 "--open", "chunks:1", "--open", "body",
+	                 "--set-bytes", "keyword=" + b"Author".hex(),
+	                 "--set-bytes", "text=" + b"hello world".hex(),
+	                 "--out", str(tmp_path / "g.png"),
+	                 str(ROOT / "example" / "png" / "png.situ"),
+	                 str(tmp_path / "f.png"))
+	assert window.returncode == 0, window.stderr
+	assert (tmp_path / "g.png").read_bytes() == png(b"Author\x00hello world")
+
+	(tmp_path / "m.bin").write_bytes(b"\x30\x09\x00\x03abcdata")
+	window = _window(window_binary, "--struct", "packet", "--open", "body",
+	                 "--set-bytes", "topic=" + b"abcdef".hex(),
+	                 "--out", str(tmp_path / "n.bin"),
+	                 str(ROOT / "example" / "mqtt" / "mqtt.situ"),
+	                 str(tmp_path / "m.bin"))
+	assert window.returncode == 0, window.stderr
+	assert (tmp_path / "n.bin").read_bytes() == b"\x30\x0c\x00\x06abcdefdata"
+
+
 def _flat_png(tmp_path: Path) -> Path:
 	held = tmp_path / "png.situ"
 	held.write_text(FLAT_PNG, encoding="ascii")

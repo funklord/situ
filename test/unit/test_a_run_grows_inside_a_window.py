@@ -89,6 +89,37 @@ def test_a_text_chunk_grows_inside_the_whole_file() -> None:
 	assert bytes(document.buffer) == _png(b"Comment\x00x")
 
 
+def test_the_real_png_grows_through_its_arms() -> None:
+	"""`example/png` as it is, whose chunk body is a variant (26.1468). A
+	chunk nobody typed is its default arm's bytes, grown in the chunk's
+	window; a tEXt is a struct in a window of its own, its text grown there
+	or its keyword ahead of it. Each moves `length`, and the CRC follows."""
+	image = _image((ROOT / "example" / "png" / "png.situ")
+	               .read_text(encoding="utf-8"))
+	ihdr  = bytes.fromhex("00000001000000010800000000")
+
+	def file(kind: bytes, data: bytes) -> bytes:
+		return SIGNATURE + _chunk(b"IHDR", ihdr) + _chunk(kind, data) \
+			+ _chunk(b"IDAT", bytes(4)) + _chunk(b"IEND", b"")
+
+	document = open_document(image, bytearray(file(b"prVt", b"hi")),
+	                         "png_file")
+	chunk = document.open_element(1, 1)
+	for data in (b"hello world", b"", b"x"):
+		notes = chunk.set("data", data)
+		assert bytes(document.buffer) == file(b"prVt", data), notes
+	assert document.verdict is not None and document.verdict[0] == "ok"
+
+	document = open_document(image, bytearray(file(b"tEXt", b"Title\x00hi")),
+	                         "png_file")
+	chunk = document.open_element(1, 1)
+	body  = chunk.open_nested([f.name for f in chunk.fields()].index("body"))
+	body.set("text", b"hello world")
+	assert bytes(document.buffer) == file(b"tEXt", b"Title\x00hello world")
+	body.set("text", b"")
+	assert bytes(document.buffer) == file(b"tEXt", b"Title\x00")
+
+
 NESTED = """target buffer;
 endian big;
 struct inner { u8 n; u8 name[n]; u8 flag; }

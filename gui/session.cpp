@@ -448,8 +448,8 @@ bool session::open_nested(const session &parent, const QString &structure,
 	// Raw bytes already: the parent turned any hex into the working file.
 	options_.hex       = false;
 	// A nested struct's own arguments are the ones its parent hands it,
-	// which the CLI computes; none are passed down from the command line.
-	options_.arguments.clear();
+	// which the CLI computes from the chain. Those given on the command
+	// line are the outermost document's, and go on being said.
 	scratch_  = parent.scratch_;
 	image_    = parent.image_;
 	work_     = parent.work_;

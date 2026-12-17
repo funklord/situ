@@ -81,10 +81,10 @@ def read_message(path: Path, as_hex: bool) -> bytes:
 def open_from(schema: Path, message: Path, situc: Path,
 		struct: str | None = None, as_hex: bool = False,
 		at: int = 0, length: int | None = None,
-		args: Sequence[int] = ()) -> Document:
+		args: Sequence[int] = (), chained: bool = False) -> Document:
 	return open_document(image_bytes(schema, situc),
 	                     read_message(message, as_hex), struct, at, length,
-	                     args)
+	                     args, chained)
 
 
 def apply_edits(document: Document, assignments: list[str],

@@ -10315,6 +10315,34 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1526 A field in any window can be given another length
+
+Four things stood between a person and the formats they open. A struct that
+takes arguments could not be opened from its parent, which knows them
+(0068), so an MQTT publish, a DNS record's data and an HTTP/2 payload showed
+as bytes. A window on a variant's arm was refused by the chain (26.1141),
+which looked for the member holding it among structs and not variants: no
+PNG text chunk opened past its bytes in the Qt window. A run sized by a
+varint could not change length, since nothing wrote one. And a member a
+delimiter ends was compared with its delimiter, so `Title` could not become
+`Author`.
+
+A document's arguments are what the one around it hands it, read again
+whenever the chain is, so one that a write changes -- growing DNS's data
+moves the `rdlength` that is its own argument -- or that another window
+changes is never stale, and the window passes none along. `--arg` beside
+`--within` is the outermost's. A varint is written at the width it has, by
+`editor/varint.py`, which keeps a value only where the walker's reader gives
+it back; one that needs another width moves what follows and is refused,
+which is what is left: an MQTT body grown past 127 bytes. The live arm's own
+field (26.1477) grows with its variant.
+
+Held by a property over the vectors of five formats: every byte field in
+every window, one byte longer and one shorter, is refused with nothing
+changed or leaves a message that conforms and reads back as written. Over
+the whole corpus that was 1151 writes tried, 392 made and 759 refused, and
+none broke it.
+
 ### 26.1525 The window is as compact as the desktop's own programs
 
 The holder, 2026-12-17: our windows waste height, and the programs to learn
@@ -11799,8 +11827,8 @@ live arm's field -- the one `walk.chosen_arm` selects, never another --
 is a member a write can name now (an own member of the same name wins),
 and a covered one recomputes its tags as a write to the variant would,
 an arm's placement lying outside the tag's covered range. A size change
-is refused: the window chain (26.1141) cannot yet place an arm member.
-The window-chain tests use the flat chunk inline for that reason.
+was refused until 26.1526. The window-chain tests use the flat chunk inline
+for that reason.
 
 ### 26.1476 A window's write recomputes its parents' tags
 

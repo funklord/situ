@@ -143,7 +143,9 @@ def build_parser() -> argparse.ArgumentParser:
 	                    help="a value for one of the struct's `parameter` "
 	                         "members, in declaration order. Repeat it once "
 	                         "per argument; the refusal names them when the "
-	                         "count is wrong")
+	                         "count is wrong. With --within they are the "
+	                         "outermost struct's: the others are handed "
+	                         "theirs by the one around them")
 	parser.add_argument("--hex", action="store_true",
 	                    help="the message file holds hex rather than bytes")
 	parser.add_argument("--format", choices=("text", "json"), default="text",
@@ -245,7 +247,14 @@ def main() -> int:
 	try:
 		document = open_from(args.schema, args.message, _SITUC,
 		                     args.struct, args.hex,
-		                     args.offset, args.length, args.arguments)
+		                     args.offset, args.length,
+		                     () if args.within else args.arguments,
+		                     chained=bool(args.within))
+		# The windows behind it hand it its own arguments, and `--arg` is
+		# the outermost's, which nothing else in the file says.
+		if args.within:
+			open_within(document, [_window(one) for one in args.within],
+			            args.arguments)
 	except Unsupplied as why:
 		# ITS OWN BRANCH, not folded into `Refused`. The walker keeps the
 		# two apart deliberately -- `no-view` is a frame too short for the
@@ -259,13 +268,6 @@ def main() -> int:
 	except Refused as why:
 		print(f"situ-edit: {why}", file=sys.stderr)
 		return 1
-
-	if args.within:
-		try:
-			open_within(document, [_window(one) for one in args.within])
-		except Refused as why:
-			print(f"situ-edit: {why}", file=sys.stderr)
-			return 1
 
 	try:
 		notes = apply_edits(document, args.assignments,

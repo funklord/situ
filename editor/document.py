@@ -37,12 +37,14 @@ from typing import Literal
 from walker.image import LITTLE, NONE, Image, load
 from walker.owned import each
 from walker import report
+from editor import varint
 from walker.report import FIELD, MARKER, REGION, RESERVED, SEALED
 from walker.report import UNVERIFIED_OK
 from walker.walk import (BITS_PER_BYTE, Bytes, Refused, Unsupplied, View,
                          acquire,
                          chosen_arm, is_run, marker_order, offset_bits,
-                         argument, parameters_of, read_bytes, read_scalar,
+                         argument, child_args, parameters_of, read_bytes,
+                         read_scalar, scan,
                          scalar_range, size_bits, struct_extent, write_bytes,
                          write_scalar)
 
@@ -221,8 +223,9 @@ class Document:
 		copy `open_document` makes: an edit in the nested document is in
 		this one's bytes, which is what a frontend opening it on a keypress
 		wants -- one buffer, written out once. Refused where the field is
-		not a nested struct, and where the struct takes arguments, which
-		its parent hands it (0068) and a person would have to supply.
+		not a nested struct. Arguments it takes are what this document
+		hands it (0068): an MQTT publish could not be opened for want of
+		a number its packet holds.
 		"""
 		field = self.fields()[index]
 		if field.nested is None:
@@ -231,10 +234,6 @@ class Document:
 		names = [self.image.struct_name(i)
 		         for i in range(len(self.image.structs))]
 		chosen = names.index(name)
-		if parameters_of(self.image, chosen):
-			raise Unsupplied(f"`{name}` takes arguments its parent hands it; "
-			                 f"open it with --struct {name} --offset {at} "
-			                 "and --arg")
 		limit = None if field.size is None else at + field.size
 		# By the row's name among ALL the struct's own members: a variant,
 		# whose selected arm opens here, is not one `_members` writes to.
@@ -243,7 +242,24 @@ class Document:
 		            if (self.image.name_of(index).rpartition(".")[2]
 		                or self.image.name_of(index)) == field.name)
 		return Document(self.image, self.buffer, chosen, at, limit,
-		                parent=self, slot=slot)
+		                self._handed(slot, chosen), parent=self, slot=slot)
+
+	def _handed(self, slot: int, struct: int) -> tuple[int, ...]:
+		"""The arguments the member in `slot` hands `struct`, in the order
+		`acquire` takes them: the live arm's, where `slot` is a variant."""
+		wanted = parameters_of(self.image, struct)
+		if not wanted:
+			return ()
+		view  = self.view()
+		index = slot
+		if slot in self.image.arms:
+			arm = chosen_arm(view, slot)
+			index = slot if arm is None or arm == NONE else arm
+		given = child_args(view, index)
+		if any(one not in given for one in wanted):
+			raise Unsupplied(f"`{self.image.struct_name(struct)}` takes "
+			                 f"arguments `{self.name}` does not hand it")
+		return tuple(given[one] for one in wanted)
 
 	def open_element(self, index: int, which: int) -> "Document":
 		"""Element `which` of the run of structs in field `index`, as a
@@ -266,7 +282,7 @@ class Document:
 		at, size = spans[which]
 		chosen = self.image.placements[slot].type_struct
 		return Document(self.image, self.buffer, chosen, at, at + size,
-		                parent=self, slot=slot)
+		                self._handed(slot, chosen), parent=self, slot=slot)
 
 	def insert(self, name: str, which: int, value: bytes) -> list[str]:
 		"""Put `value` into the run of structs `name` as element `which`,
@@ -784,6 +800,7 @@ class Document:
 		# enumerated, and it is the walk itself answering rather than a
 		# second model of what drives what.
 		if isinstance(value, bytes):
+			value = self._ended(index, value)
 			held = self._extents().get(self.image.name_of(index))
 			# The live arm's field is no member of the struct's own, and
 			# `_extents` measures those (26.1477): measured where it is.
@@ -802,7 +819,7 @@ class Document:
 		if isinstance(value, bytes):
 			write_bytes(candidate.view(), index, value)
 		else:
-			write_scalar(candidate.view(), index, value)
+			varint.store(candidate.view(), index, value)
 
 		before, after = self._extents(), candidate._extents()
 		if before != after:
@@ -817,10 +834,7 @@ class Document:
 
 		# A live arm's field is placed after the struct's own members, so a
 		# tag's covered range is asked of the variant holding it (26.1477).
-		held_by = next((variant for variant, (_selects, rows)
-		                in self.image.arms.items()
-		                if any(arm == index for _case, arm, _flags in rows)),
-		               index)
+		held_by = self._holder(index)
 		notes = (self._recompute(name, held_by)
 		         if self.image.capability_of(index, "auth") == "Covered"
 		         else [])
@@ -843,6 +857,55 @@ class Document:
 				notes += parent._recompute(name, held.slot)
 			held = parent
 		return notes
+
+	def _ended(self, index: int, value: bytes) -> bytes:
+		"""`value` with the delimiter the member ends in, which is part of
+		the member and not of what it shows: `Title` is written `Author`,
+		and its NUL stays. One typed with it is taken as it is."""
+		if index not in self.image.delimiters \
+				or not self.image.delimiter_consumed.get(index, True):
+			return value
+		try:
+			view = self.view()
+			size, ended, width = scan(view, index)
+			whole = read_bytes(view, index)
+		except Refused:
+			return value
+		mark = whole[size:size + width]
+		return value + mark if ended and not value.endswith(mark) else value
+
+	def _shown(self, index: int, value: bytes) -> bytes:
+		"""What `_values` reads back for a member written as `value`: without
+		the delimiter it ends in."""
+		if index not in self.image.delimiters \
+				or not self.image.delimiter_consumed.get(index, True):
+			return value
+		return next((value[:-len(mark)] for mark in sorted(
+			self.image.delimiters[index], key=len, reverse=True)
+			if mark and value.endswith(mark)), value)
+
+	def _holder(self, index: int) -> int:
+		"""The struct's own member `index` is in: itself, or the variant
+		whose arm it is. What a tag covers and what the walk places are the
+		struct's own members, and an arm grows with its variant."""
+		return next((variant for variant, (_selects, rows)
+		             in self.image.arms.items()
+		             if any(arm == index for _case, arm, _flags in rows)),
+		            index)
+
+	def _arm_reads(self, index: int, value: bytes) -> bool:
+		"""Whether the live arm is still `index` and holds `value`, which
+		the struct's own members do not say; True for one of those."""
+		holder = self._holder(index)
+		if holder == index:
+			return True
+		try:
+			view = self.view()
+			return chosen_arm(view, holder) == index \
+				and size_bits(view, index) == len(value) * BITS_PER_BYTE \
+				and read_bytes(view, index) == value
+		except (Refused, Unsupplied):
+			return False
 
 	def _resize(self, name: str, index: int, value: bytes,
 			held: tuple[int, int], elements: int = 0) -> list[str]:
@@ -884,7 +947,8 @@ class Document:
 		image = self.image
 		before = self._extents()
 		values = self._values(self.view())
-		here = image.name_of(index)
+		grows = self._holder(index)
+		here = image.name_of(grows)
 		local = here.rpartition(".")[2] or here
 
 		def splice() -> bytearray:
@@ -906,8 +970,8 @@ class Document:
 			of structs has no value to read, only elements, so for it the
 			walk's extents and the verdict above are the whole answer
 			(26.1147)."""
-			return read.get(local) == value if local in values \
-				else local not in read
+			return read.get(local) == self._shown(index, value) \
+				if local in values else local not in read
 
 		def holds(candidate: "Document", moved: str | None) -> bool:
 			"""The walk moved exactly the run's tail by `delta`, the run
@@ -925,7 +989,8 @@ class Document:
 					broke.append(verdict[1])
 				return False
 			return self._shifted_by(before, after, start, delta, here) \
-				and readable(read) and all(
+				and readable(read) and candidate._arm_reads(index, value) \
+				and all(
 					read.get(key) == held_value
 					for key, held_value in values.items()
 					if key not in (local, moved))
@@ -937,10 +1002,10 @@ class Document:
 		plain = Document(image, splice(), self.struct, self.at, None)
 		if holds(plain, None):
 			self._take(plain.buffer)
-			notes = [f"`{name}` is {len(value)} byte(s) now, and what "
+			notes = [f"`{name}` is {len(self._shown(index, value))} byte(s) now, and what "
 			         f"follows it moved with it"]
-			if image.capability_of(index, "auth") == "Covered":
-				notes.extend(self._recompute(name, index))
+			if image.capability_of(grows, "auth") == "Covered":
+				notes.extend(self._recompute(name, grows))
 			return notes
 
 		element = image.placements[index].element_bits // BITS_PER_BYTE
@@ -954,8 +1019,9 @@ class Document:
 
 		# What each other member must read as afterwards: the same.
 		passing: list[tuple[str, Document, int]] = []
+		narrow: list[str] = []		# a length that would need more bytes
 		for other in image.members(image.structs[self.struct]):
-			if other == index:
+			if other == grows:
 				continue
 			where = before.get(image.name_of(other))
 			if where is None or where[0] >= start:
@@ -972,7 +1038,10 @@ class Document:
 				candidate = Document(image, splice(), self.struct, self.at,
 				                     None)
 				try:
-					write_scalar(candidate.view(), other, old_value + step)
+					varint.store(candidate.view(), other, old_value + step)
+				except varint.Width as why:
+					narrow.append(f"`{short}`: {why}")
+					continue
 				except Refused:
 					continue
 				if holds(candidate, short):
@@ -989,7 +1058,8 @@ class Document:
 				f"`{name}`: a shifting write of {len(value)} byte(s) where "
 				f"there are {old} needs the field that sizes the run to "
 				f"move too, and no single writable field ahead of it does "
-				f"that and leaves the rest of the message reading as it did")
+				f"that and leaves the rest of the message reading as it did"
+				+ (f"; {narrow[0]}" if narrow else ""))
 		if len(passing) > 1:
 			raise Refused(
 				f"`{name}`: {' and '.join(f'`{one}`' for one, _, _ in passing)} "
@@ -998,9 +1068,9 @@ class Document:
 
 		sizer, candidate, step = passing[0]
 		self._take(candidate.buffer)
-		notes = [f"`{name}` is {len(value)} byte(s) now, `{sizer}` moved by "
+		notes = [f"`{name}` is {len(self._shown(index, value))} byte(s) now, `{sizer}` moved by "
 		         f"{step:+d}, and what follows it moved with it"]
-		for touched in (index, self._members().get(sizer)):
+		for touched in (grows, self._members().get(sizer)):
 			if touched is not None and \
 					image.capability_of(touched, "auth") == "Covered":
 				notes.extend(self._recompute(
@@ -1047,7 +1117,7 @@ class Document:
 		at = self.at + start // BITS_PER_BYTE
 		old = bits // BITS_PER_BYTE
 		delta = len(value) - old
-		here = image.name_of(index)
+		here = image.name_of(self._holder(index))
 		local = here.rpartition(".")[2] or here
 		element = image.placements[index].element_bits // BITS_PER_BYTE
 
@@ -1060,7 +1130,8 @@ class Document:
 		for depth, doc in enumerate(chain):
 			before = doc._extents()
 			values = doc._values(doc.view())
-			grows = index if depth == 0 else chain[depth - 1].slot
+			grows = (self._holder(index) if depth == 0
+			         else chain[depth - 1].slot)
 			where = before.get(image.name_of(grows))
 			if where is None:
 				raise Refused(f"`{name}`: `{doc.name}` cannot place the "
@@ -1088,6 +1159,8 @@ class Document:
 			               verdict is not None and verdict[0] == "ok",
 			               options))
 
+		narrow: list[str] = []		# a length that would need more bytes
+
 		def limit_of(doc: Document) -> int | None:
 			return None if doc.limit is None else doc.limit + delta
 
@@ -1095,21 +1168,34 @@ class Document:
 				) -> bytearray | None:
 			grown = bytearray(root.buffer[:at]) + bytearray(value) \
 				+ bytearray(root.buffer[at + old:])
-			for (doc, _, values, *_rest), moved in zip(levels, choice):
-				if moved is None:
-					continue
-				was = values[short(moved[0])]
-				assert isinstance(was, int)
+			# Outermost first, since what a level hands the next may read
+			# the length that moves: DNS's record data is as long as the
+			# `rdlength` its record hands it.
+			handed: dict[int, tuple[int, ...]] = {}
+			outer: Document | None = None
+			for depth in range(len(levels) - 1, -1, -1):
+				doc, values, moved = (levels[depth][0], levels[depth][2],
+				                      choice[depth])
 				try:
-					write_scalar(Document(image, grown, doc.struct, doc.at,
-					                      limit_of(doc), doc.args).view(),
-					             moved[0], was + moved[1])
-				except Refused:
+					again = Document(image, grown, doc.struct, doc.at,
+					                 limit_of(doc), doc.args if outer is None
+					                 else outer._handed(doc.slot, doc.struct))
+					if moved is not None:
+						was = values[short(moved[0])]
+						assert isinstance(was, int)
+						varint.store(again.view(), moved[0], was + moved[1])
+				except varint.Width as why:
+					assert moved is not None
+					narrow.append(f"`{doc.name}.{short(moved[0])}`: {why}")
 					return None
+				except (Refused, Unsupplied):
+					return None
+				handed[depth] = again.args
+				outer = again
 			for depth, ((doc, before, values, grows, begins, was_ok, _),
 			            moved) in enumerate(zip(levels, choice)):
 				again = Document(image, grown, doc.struct, doc.at,
-				                 limit_of(doc), doc.args)
+				                 limit_of(doc), handed[depth])
 				try:
 					after = again._extents()
 					read = again._values(again.view())
@@ -1121,10 +1207,15 @@ class Document:
 				if not self._shifted_by(before, after, begins, delta,
 				                        image.name_of(grows)):
 					return None
-				if depth == 0 and (read.get(local) != value
+				if depth == 0 and (read.get(local) != self._shown(index, value)
 				                   if local in values else local in read):
 					return None
-				skip = {short(grows)} | ({short(moved[0])} if moved else set())
+				if depth == 0 and not again._arm_reads(index, value):
+					return None
+				# An argument is no byte of this window, and follows what
+				# hands it.
+				skip = {short(grows)} | ({short(moved[0])} if moved else set()) \
+					| {short(one) for one in parameters_of(image, doc.struct)}
 				if any(read.get(key) != was for key, was in values.items()
 				       if key not in skip):
 					return None
@@ -1149,7 +1240,8 @@ class Document:
 				f"`{name}`: a shifting write of {len(value)} byte(s) where "
 				f"there are {old} needs what frames it to move too, and no "
 				f"field along {' < '.join(doc.name for doc in chain)} does "
-				f"that and leaves the rest reading as it did")
+				f"that and leaves the rest reading as it did"
+				+ (f"; {narrow[0]}" if narrow else ""))
 		if len(passing) > 1:
 			said = [", ".join(f"`{short(one[0])}`" for one in choice
 			                  if one is not None) for choice, _ in passing]
@@ -1162,7 +1254,10 @@ class Document:
 		for doc in chain:
 			if doc.limit is not None:
 				doc.limit += delta
-		notes = [f"`{name}` is {len(value)} byte(s) now"]
+		for doc in reversed(chain[:-1]):
+			assert doc.parent is not None
+			doc.args = doc.parent._handed(doc.slot, doc.struct)
+		notes = [f"`{name}` is {len(self._shown(index, value))} byte(s) now"]
 		for (doc, *_), moved in zip(levels, choice):
 			if moved is not None:
 				notes.append(f"`{doc.name}.{short(moved[0])}` moved by "
@@ -1619,7 +1714,7 @@ class Document:
 def open_document(image_bytes: bytes, message: Bytes,
 		struct: str | None = None, at: int = 0,
 		length: int | None = None,
-		args: Sequence[int] = ()) -> Document:
+		args: Sequence[int] = (), chained: bool = False) -> Document:
 	"""Open a message against a packed image.
 
 	`struct` names which layout to read it as; without one the first is
@@ -1632,6 +1727,10 @@ def open_document(image_bytes: bytes, message: Bytes,
 	chosen a layout, and every answer below would be about bytes nobody
 	read. It was checked nowhere, so `acquire` raised `Unsupplied` out of
 	`render` and the tool printed a traceback (26.598).
+
+	`chained` is for a window `open_within` is about to give its parents,
+	which hand it its arguments: nothing is read here, and it is there that
+	a struct its frame does not hold is refused.
 
 	`at` and `length` are the window, for a struct that does not begin at
 	byte zero of the file -- a PNG chunk, an ID3 frame, a TIFF directory.
@@ -1672,6 +1771,18 @@ def open_document(image_bytes: bytes, message: Bytes,
 	# keyed by name would be one only a tooling walker could take -- and
 	# this is the tooling walker. "takes 1 argument(s) and 0 were supplied"
 	# does not say which, and a person holding a capture cannot act on it.
+	if chained:
+		return Document(image, held, chosen, at, None if length is None else end)
+	_counted(image, chosen, args)
+
+	document = Document(image, held, chosen, at,
+	                    None if length is None else end, tuple(args))
+	_acquired(document)
+	return document
+
+
+def _counted(image: Image, chosen: int, args: Sequence[int]) -> None:
+	"""Refused where `args` are not as many as the struct takes."""
 	wanted = parameters_of(image, chosen)
 	if len(args) != len(wanted):
 		named = ", ".join(
@@ -1682,9 +1793,9 @@ def open_document(image_bytes: bytes, message: Bytes,
 			f"{len(wanted)} argument(s) and {len(args)} were given"
 			+ (f": {named}, in that order" if wanted else ""))
 
-	document = Document(image, held, chosen, at,
-	                    None if length is None else end, tuple(args))
 
+def _acquired(document: Document) -> None:
+	"""Refused, naming the struct, where the frame does not hold it."""
 	# AND ACQUIRE IT HERE, which is the half 26.598 left undone. That entry
 	# fixed `needs-arguments` by checking the argument list above, and the
 	# OTHER verdict `report.listing` prints in place of every row --
@@ -1699,13 +1810,12 @@ def open_document(image_bytes: bytes, message: Bytes,
 	try:
 		document.view()
 	except Refused as why:
-		raise Refused(f"struct `{image.struct_name(chosen)}`: {why}") from None
-
-	return document
+		raise Refused(f"struct `{document.name}`: {why}") from None
 
 
 def open_within(window: Document,
-		ancestors: Sequence[tuple[str | None, int, int | None]]) -> None:
+		ancestors: Sequence[tuple[str | None, int, int | None]],
+		args: Sequence[int] = ()) -> None:
 	"""Give `window` the chain of documents it was opened down (26.1141).
 
 	`ancestors` are `(struct, at, length)`, outermost first, the first over
@@ -1715,6 +1825,10 @@ def open_within(window: Document,
 	window is in all of them, and the member of each that holds the next is
 	found by containment: the one whose extent covers the next window.
 	A struct of `None` is the first, as `open_document` takes it.
+
+	`args` are the outermost's, which nobody else can know; each other one's
+	are what the document around it hands it (0068), read again every time,
+	so a write in another window that changes one is in them.
 	"""
 	image = window.image
 	names = [image.struct_name(i) for i in range(len(image.structs))]
@@ -1726,11 +1840,15 @@ def open_within(window: Document,
 		                      0 if struct is None else names.index(struct),
 		                      at, None if length is None else at + length))
 	chain.append(window)
+	if chain[0] is not window:
+		_counted(image, chain[0].struct, args)
+		chain[0].args = tuple(args)
+		_acquired(chain[0])
 	for outer, inner in zip(chain, chain[1:]):
 		end = len(outer.buffer) if inner.limit is None else inner.limit
 		holds = [index for index in image.members(image.structs[outer.struct])
 		         if image.placements[index].type_struct != NONE
-		         or index in image.holds]
+		         or index in image.holds or index in image.arms]
 		found = None
 		for index, where in ((index, outer._extents().get(image.name_of(index)))
 		                     for index in holds):
@@ -1746,3 +1864,5 @@ def open_within(window: Document,
 			              f"the `{inner.name}` at {inner.at}")
 		inner.parent = outer
 		inner.slot = found
+		inner.args = outer._handed(found, inner.struct)
+	_acquired(window)

@@ -1131,9 +1131,8 @@ def test_a_grown_png_chunk_keeps_its_length_and_crc() -> None:
 def test_the_live_arm_s_field_is_written_by_its_name() -> None:
 	"""PNG's chunk body is a variant since 26.1468, and an unnamed chunk's
 	bytes are its default arm, `data` -- written by that name here, the
-	CRC recomputed, as `data` was before (26.1477). Not an arm the chunk is
-	not in; and not a size change yet, which the window chain cannot place
-	in an arm."""
+	CRC recomputed, as `data` was before (26.1477), at its length or at
+	another. Not an arm the chunk is not in."""
 	import struct
 	import zlib
 
@@ -1149,9 +1148,11 @@ def test_the_live_arm_s_field_is_written_by_its_name() -> None:
 	assert written[8:13] == b"world"
 	assert struct.unpack(">I", written[13:])[0] == zlib.crc32(written[4:13])
 
-	with pytest.raises(Refused):
-		document.set("data", b"a longer world")
-	assert bytes(document.buffer) == written
+	for data in (b"a longer world", b"", b"x"):
+		notes = document.set("data", data)
+		assert any("`length` moved by" in note for note in notes), notes
+		assert bytes(document.buffer) == struct.pack(">I", len(data)) \
+			+ b"prVt" + data + struct.pack(">I", zlib.crc32(b"prVt" + data))
 	with pytest.raises(Refused, match="no member named `width`"):
 		document.set("width", 1)
 

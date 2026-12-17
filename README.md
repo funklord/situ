@@ -410,7 +410,8 @@ A struct with a `parameter` member cannot be read without one. `--arg N`,
 repeated once per argument in declaration order, is how a negotiated block
 size reaches the layout that depends on it; without it the tool names the
 arguments it wants rather than defaulting one, because a view built on a
-guessed block size reads the wrong bytes confidently.
+guessed block size reads the wrong bytes confidently. A nested struct that
+takes one is opened with what the struct around it hands it.
 
 All three edit. `--set name=value` writes a number and `--set-bytes
 name=hex` writes a run, where the schema permits it, and `--insert
