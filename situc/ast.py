@@ -2436,11 +2436,35 @@ class Schema(Node):
 		sender to. It is a refusal as well, and being one here is what brings
 		it to all four backends, both walkers and the signature (26.897).
 		"""
-		return [*(decl for decl in self.decls if isinstance(decl, When)),
+		opened = {id(when) for when, _, _ in self.opened_whens()}
+		return [*(decl for decl in self.decls if isinstance(decl, When)
+		          and id(decl) not in opened),
 		        *(_refusal_of(decl) for decl in self.invariants()
 		          if _readable(decl.expr)),
 		        *(_bytes_after(decl) for decl in self.structs()
 		          if any(attr.name == "fills_frame" for attr in decl.attrs))]
+
+	def opened_whens(self) -> list[tuple[When, str, str]]:
+		"""The rules reading into a sealed region, with its struct and its
+		name: asked when the region is opened, since until then its bytes are
+		ciphertext, and by no `validate` (26.1533)."""
+		from situc.invariant import paths_in
+
+		sealed = {f"{decl.name}.{member.name}" for decl in self.structs()
+		          for member in decl.members if isinstance(member, Sealed)}
+		found: list[tuple[When, str, str]] = []
+		if not sealed:
+			return found
+		for decl in self.decls:
+			if not isinstance(decl, When):
+				continue
+			for path in paths_in(decl.expr):
+				owner, _, rest = path.partition(".")
+				region, dot, _ = rest.partition(".")
+				if dot and f"{owner}.{region}" in sealed:
+					found.append((decl, owner, region))
+					break
+		return found
 
 	def relations(self) -> list[Relation]:
 		return [decl for decl in self.decls if isinstance(decl, Relation)]

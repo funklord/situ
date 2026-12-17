@@ -437,7 +437,8 @@ def _messages(schema: ast.Schema, struct: ResolvedStruct,
 	document that printed only the sentence would be showing the half that
 	is allowed to change.
 	"""
-	held = [when for when in schema.whens()
+	held = [when for when in (*schema.whens(), *(
+	            one for one, _, _ in schema.opened_whens()))
 	        if any(path.partition(".")[0] == struct.name
 	               for path in paths_in(when.expr))]
 	if not held:

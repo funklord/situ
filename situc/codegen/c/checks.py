@@ -39,7 +39,7 @@ from situc.codegen.c import selfcheck
 
 from dataclasses import dataclass, field
 
-from situc import ast, traverse
+from situc import ast, interior, traverse
 from situc.capability import Axis
 from situc.codegen import instance, message_offset
 from situc.codegen.c import frame
@@ -611,7 +611,7 @@ def _struct_checks(suite: Suite, schema: ast.Schema, resolved: ResolvedSchema,
 
 	_validate_checks(suite, schema, resolved, struct, prefix, extent)
 	_coverage_checks(suite, schema, resolved, struct, prefix, extent)
-	_gate_checks(suite, struct, prefix, extent)
+	_gate_checks(suite, schema, struct, prefix, extent)
 
 
 def _prefix_checks(suite: Suite, resolved: ResolvedSchema,
@@ -3040,9 +3040,13 @@ def _span_check(suite: Suite, resolved: ResolvedSchema, struct: ResolvedStruct,
 		 " * would just be a second solver to get wrong. */"])
 
 
-def _gate_checks(suite: Suite, struct: ResolvedStruct, prefix: str,
-		extent: int) -> None:
-	"""The stage gate of 14.3, on the half that can be tested at run time."""
+def _gate_checks(suite: Suite, schema: ast.Schema, struct: ResolvedStruct,
+		prefix: str, extent: int) -> None:
+	"""The stage gate of 14.3, on the half that can be tested at run time.
+
+	Verified, it opens -- but for an interior whose own checks zeros may
+	break, where what is claimed is that the tag is no longer the reason
+	(26.1533): the fixture's interior is nobody's message."""
 	for entry in struct.entries:
 		placement = entry.placement
 		if placement.kind != "sealed" or placement.unverified_ok \
@@ -3066,6 +3070,16 @@ def _gate_checks(suite: Suite, struct: ResolvedStruct, prefix: str,
 				f"\tsitu_check_eq({ident(prefix, struct.name, local, 'open')}"
 				"(view, 1, &gate), SITU_OK);",
 				"\tsitu_check_non_null(gate.view.base);",
+			] if not interior.asks(schema, struct, placement) else [
+				*_acquire(struct, prefix, extent),
+				f"\t{gate} gate;",
+				"",
+				"\tmemset(&gate, 0, sizeof gate);",
+				f"\tsitu_check_eq({ident(prefix, struct.name, local, 'open')}"
+				"(view, 0, &gate), SITU_ERR_TAG);",
+				"\tsitu_check_null(gate.view.base);",
+				f"\tsitu_check_true({ident(prefix, struct.name, local, 'open')}"
+				"(view, 1, &gate) != SITU_ERR_TAG);",
 			],
 			[f"/* {placement.path} is VerifyGated. The half of 14.3 that a running",
 			 " * test can reach: no view into the interior before the tag",

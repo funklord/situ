@@ -10316,6 +10316,47 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1533 A rule across a seal is asked at the open
+
+The part of plan E (26.1464) that was left: "a rule reading both the envelope
+and the interior is evaluated at the open, which has both". 26.1524 had built
+the place for it, the message once opened, as a struct that every backend's
+open validates; a `when` reading into a sealed region was still refused with
+"`body` is not one nested struct". SSH is the case: `padding_length` is the
+first encrypted byte and `packet_length` is clear, a receiver subtracts one
+from the other, and a peer that holds the key may send any padding it likes,
+so the tag verifies and says nothing about it.
+
+`when s.region.x ...` is taken now, on one sealed region of the struct, with
+anything a `when` reads beside it: nested members, a run's elements. Such a
+rule leaves the struct's own `validate`, which may not read ciphertext
+(26.564): `Schema.whens()` is what `validate` asks and
+`Schema.opened_whens()` what an open does. `interior._declared` moves it onto
+the opened message with its paths rewritten, `s.region.x` and `s.y` both its
+members, so no backend learned anything: all four refuse at the open, and
+where the region waives its gate, in `validate`. The map, document and wire
+signature state it on the struct the schema wrote it on. Both walkers decline
+such a gate, as for 26.1465's. `resolve` builds the opened message for every
+command, so a rule that could not be asked is refused by `map` and not only
+by `build`: one reading two regions, whose opens each have one; a struct
+taking arguments, which the open has no way to hand on (a held nonce or key is
+none); a region a delimiter ends.
+
+Not for a `coded` region. What it decodes to is another buffer, with no view
+that holds both; a rule within it is its interior struct's own (26.1509).
+
+`example/ssh` uses it: the identification line, the packet before keys with
+KEXINIT's ten name-lists held to a grammar, and RFC 5647's. Its sealed packet
+places nothing by the sealed length -- `rest` is the payload and the padding
+together -- since what follows the region would then stand where ciphertext
+said. Its first vectors are OpenSSH 10.0's own.
+
+Held by `test_a_constraint_inside_a_sealed_region_is_checked.py`: five rules,
+waived and gated, a good message and a bad one in the four, and three that
+are refused; and `test_ssh_is_read_as_tshark_reads_it.py`: the lists as
+tshark reads them, and packets sealed by `cryptography` whose padding no
+conforming peer sends.
+
 ### 26.1532 situ inflates
 
 Plan C's third step (26.1464), which no record had dropped and run 73's

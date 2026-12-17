@@ -1566,21 +1566,6 @@ def _spelled(placement: Placement) -> int:
 		else placement.radix | (check[1] << 8)
 
 
-#: The attributes a region's own member is checked for (26.1465): what
-#: each backend's `validate` or open asks of a scalar or a byte run.
-_REGION_CHECKS = frozenset({"must_eq", "min", "max", "encoding",
-                            "nul_terminated", "chars"})
-
-
-def _checks_something(placement: Placement,
-		enums: dict[str, ast.EnumDecl]) -> bool:
-	"""Whether a sealed region's own member carries a check -- an attribute
-	that is one, or a closed enum -- rather than `[secret]` and the like."""
-	held = enums.get(placement.type_name or "")
-	return any(attr.name in _REGION_CHECKS for attr in placement.attrs) \
-		or (held is not None and held.default is not ast.EnumDefault.PASS)
-
-
 def pack(schema: ast.Schema, resolved: ResolvedSchema,
          metadata: bool = False) -> tuple[bytes, Coverage]:
 	"""Emit the image for one resolved schema.
@@ -3641,33 +3626,20 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		# them: their checks are this struct's while their placements are
 		# the region's. A walker that walked on would answer OK where the
 		# four refuse, so it declines instead.
-		waived = any(
-			traverse.region_of(rstruct, entry.placement) is not None
-			and entry.placement.unverified_ok
-			and _checks_something(entry.placement, schema_enums)
-			for entry in rstruct.entries)
-		waived = waived or any(
-			entry.placement.kind == "sealed" and entry.placement.unverified_ok
-			and interior.unchecked(rstruct, entry.placement)
-			for entry in rstruct.entries)
+		asking = [entry.placement for entry in rstruct.entries
+		          if entry.placement.kind == "sealed"
+		          and interior.asks(schema, rstruct, entry.placement)]
+		waived = any(region.unverified_ok for region in asking)
 		validatable[name] = whole and name not in refusal_lost \
 			and not waived
 		# And a gated region's: its open now refuses a message whose
 		# interior breaks one of them (26.1465), so `opened=1` is no longer
 		# the constant a walker can print. Bit 2 of the region's flags says
 		# so, and both walkers decline that gate's probe.
-		for entry in rstruct.entries:
-			sealing = traverse.region_of(rstruct, entry.placement)
-			if sealing is not None and not entry.placement.unverified_ok \
-					and _checks_something(entry.placement, schema_enums):
-				checked_regions.add(sealing.path)
-		# And one holding what its gate does not check itself, which the
-		# interior's own struct does (26.1524).
-		checked_regions.update(
-			entry.placement.path for entry in rstruct.entries
-			if entry.placement.kind == "sealed"
-			and not entry.placement.unverified_ok
-			and interior.unchecked(rstruct, entry.placement))
+		# Or the interior's own struct does, or a rule reading into the
+		# region (26.1524, 26.1533).
+		checked_regions.update(region.path for region in asking
+		                       if not region.unverified_ok)
 
 	# Merge the arms' rows into both tables in placement order. A STABLE
 	# sort, so that the rows a placement already had keep the order they

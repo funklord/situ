@@ -1193,6 +1193,15 @@ when log.recs[0].kind != 1
 `log.recs[0]` asks element 0 alone, and a log with no records says nothing
 about it.
 
+A rule may hold what a sealed region holds to what is outside it. `validate`
+may not read ciphertext, so that one is asked when the region is opened, and
+the open refuses:
+
+```situ
+when sealed_packet.body.padding_length + 2 > sealed_packet.packet_length
+	refuse sealed_padding "the padding leaves no room for a message";
+```
+
 A body may read one element's member too, through a struct arm its variant
 chooses -- PNG bounds every palette by the first chunk's bit depth:
 

@@ -23,9 +23,11 @@ frame, since a region moves nothing.
 from __future__ import annotations
 
 import dataclasses
+from typing import Any
 
 from situc import ast, traverse
-from situc.diagnostics import SituError
+from situc.diagnostics import SituError, error
+from situc.invariant import paths_in
 from situc.layout import Placement, solve
 from situc.resolve import ResolvedSchema, ResolvedStruct, resolve
 
@@ -39,6 +41,90 @@ def unchecked(struct: ResolvedStruct, region: Placement) -> bool:
 	           and entry.placement.kind not in traverse.NOT_A_MEMBER
 	           and traverse.region_of(struct, entry.placement) is None
 	           for entry in struct.entries)
+
+
+#: The attributes a region's own member is checked for (26.1465): what
+#: each backend's `validate` or open asks of a scalar or a byte run.
+REGION_CHECKS = frozenset({"must_eq", "min", "max", "encoding",
+                            "nul_terminated", "chars", "matches"})
+
+
+def states_a_check(placement: Placement,
+		enums: dict[str, ast.EnumDecl]) -> bool:
+	"""Whether a sealed region's own member carries a check -- an attribute
+	that is one, or a closed enum -- rather than `[secret]` and the like."""
+	held = enums.get(placement.type_name or "")
+	return any(attr.name in REGION_CHECKS for attr in placement.attrs) \
+		or (held is not None and held.default is not ast.EnumDefault.PASS)
+
+
+def asks(schema: ast.Schema, struct: ResolvedStruct,
+		region: Placement) -> bool:
+	"""Whether this region's open asks more than its tag's verdict, so that
+	a verified message may still be refused there."""
+	enums = {decl.name: decl for decl in schema.enums()}
+	return unchecked(struct, region) \
+		or bool(rules(schema, struct.name, region.name)) \
+		or any(states_a_check(entry.placement, enums)
+		       for entry in struct.entries
+		       if (found := traverse.region_of(struct, entry.placement))
+		       is not None and found.path == region.path)
+
+
+def rules(schema: ast.Schema, owner: str, region: str) -> list[ast.When]:
+	"""The rules on `owner` that read into its sealed `region`, which no
+	`validate` can ask while it is ciphertext and its open does (26.1533)."""
+	return [when for when, held, name in schema.opened_whens()
+	        if (held, name) == (owner, region)]
+
+
+def _moved(node: Any, owner: str, region: str, name: str) -> Any:
+	"""A rule's expression over the message once opened: `m.body.kind` and
+	`m.version` are both members of `name` there."""
+	if isinstance(node, ast.Access) and isinstance(node.base, ast.NameRef) \
+			and node.base.name == owner and node.name == region:
+		return dataclasses.replace(node.base, name = name)
+	if isinstance(node, ast.NameRef) and node.name == owner:
+		return dataclasses.replace(node, name = name)
+	if isinstance(node, tuple):
+		return tuple(_moved(one, owner, region, name) for one in node)
+	if isinstance(node, ast.Expr):
+		# Every expression node is a dataclass; their base is not one.
+		held: Any = node
+		return dataclasses.replace(held, **{
+			one.name: _moved(getattr(held, one.name), owner, region, name)
+			for one in dataclasses.fields(held)
+			if one.init and one.name != "span"})
+	return node
+
+
+def check_rules(schema: ast.Schema, resolved: ResolvedSchema) -> None:
+	"""Refuse a rule into a sealed region that its open could not ask, for
+	every command and not only the one that writes the open. The first
+	region's; resolving the schema with that one opened asks the next's."""
+	for when, owner, name in schema.opened_whens()[:1]:
+		struct = resolved.structs.get(owner)
+		region = next((entry.placement for entry in struct.entries
+		               if entry.placement.path == f"{owner}.{name}"),
+		              None) if struct is not None else None
+		sealed = {entry.placement.path for entry in struct.entries
+		          if entry.placement.kind == "sealed"} \
+			if struct is not None else set()
+		why = ("it reads two regions, and neither open has both" if any(
+			path.startswith(f"{other}.") for path in paths_in(when.expr)
+			for other in sealed if other != f"{owner}.{name}") else
+		       "the struct takes arguments, which the opened message would "
+		       "have to be handed" if struct is not None
+		       and traverse.arguments(struct) else
+		       "the region ends at a delimiter" if region is not None
+		       and region.delimiters else "")
+		if region is None or why:
+			raise error(
+				f"`{when.name}` reads into `{name}`, whose open cannot ask it",
+				when.span, label = why or "not a sealed region of this struct",
+				notes = ["a rule over a sealed region's members is asked when "
+				         "the region is opened (26.1533)"])
+		_declared(schema, resolved, owner, region, True)
 
 
 def _alike(outer: ResolvedStruct, region: Placement,
@@ -72,10 +158,12 @@ def expand(schema: ast.Schema, resolved: ResolvedSchema
 			if region.path in resolved.insides:
 				continue
 			if region.kind != "sealed" \
-					or region.delimiters or region.path.count(".") != 1 \
-					or not unchecked(struct, region):
+					or region.delimiters or region.path.count(".") != 1:
 				continue
-			for opened in (False, True):
+			ruled = bool(rules(schema, struct.name, region.name))
+			if not ruled and not unchecked(struct, region):
+				continue
+			for opened in (True,) if ruled else (False, True):
 				schema, resolved = _declared(schema, resolved, struct.name,
 				                             region, opened)
 				if region.path in resolved.insides:
@@ -116,14 +204,28 @@ def _declared(schema: ast.Schema, resolved: ResolvedSchema, owner: str,
 	inner = ast.StructDecl(
 		sealed.span, name,
 		_opened(decl.members, sealed) if opened else sealed.members)
+	asked = rules(schema, owner, region.name)
+	decls = [dataclasses.replace(one, expr = _moved(one.expr, owner,
+	                                                region.name, name))
+	         if isinstance(one, ast.When) and one in asked else one
+	         for one in schema.decls]
 	wider = dataclasses.replace(
-		schema, decls = [*schema.decls[:at], inner, *schema.decls[at:]])
+		schema, decls = [*decls[:at], inner, *decls[at:]])
 	try:
 		wellformed.check(wider)
 		again = resolve(wider, solve(wider))
 	except SituError:
+		if asked:
+			raise
 		return schema, resolved
 	if not _alike(again.structs[owner], region, again.structs[name]):
+		if asked:
+			raise error(
+				f"`{asked[0].name}` reads into `{region.name}`, whose open "
+				"cannot ask it", asked[0].span,
+				label = "opened, its members would not be where they are",
+				notes = ["a byte order stated inside the region does not "
+				         "reach the rule; state it for the schema (26.1533)"])
 		return schema, resolved
 	again.insides = {**resolved.insides, region.path: name}
 	again.opened  = resolved.opened | ({region.path} if opened else set())

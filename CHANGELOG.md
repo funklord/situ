@@ -33,6 +33,13 @@ of every file: regenerate when you take one.
   longer pushes what a write costs and the note out of sight: it is cut where
   they begin, whole in its tooltip and its editor. (26.1525)
 
+### Rules
+
+- A `when` may read into a sealed region of its struct, beside the fields
+  outside it: it is asked when the region is opened, and refused there. It was
+  an error. (26.1533)
+- `example/ssh` is new. (26.1533)
+
 ### Decompression
 
 - situ generates deflate, zlib and LZ4 block decoders: `kernel = lz77(code =

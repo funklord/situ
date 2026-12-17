@@ -27,6 +27,8 @@ interior, which the gate hands out (26.1524).
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -37,7 +39,8 @@ import fourway
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from situc.cli import analyse		# noqa: E402
+from situc.cli import analyse, main		# noqa: E402
+from situc.diagnostics import SituError		# noqa: E402
 from situc.pack import pack			# noqa: E402
 from situc.parser import parse		# noqa: E402
 from walker.image import load		# noqa: E402
@@ -82,6 +85,32 @@ STRUCTURED = {
 }
 
 
+#: A `when` on the enclosing struct that reads into the region (26.1533):
+#: asked of the message once opened, since neither the plain view nor the
+#: interior alone holds both sides. `kind` is 0. (interior, rule, good, bad)
+RULED = {
+	"across":   ("u8 k; u8 rest;", "inside.body.k == inside.kind", "0100",
+	             "0000"),
+	"interior": ("u8 a; u8 b;", "inside.body.a > inside.body.b", "0102",
+	             "0201"),
+	"nested":   ("u8 first; item one;",
+	             "inside.body.one.x == inside.body.first + inside.kind",
+	             "01050141", "05050141"),
+	"elements": ("u8 n; pair items[n];",
+	             "any(i in inside.body.items: i.y == inside.kind)",
+	             "0201070207", "0201070007"),
+	# SSH's: the padding's length is sealed, and was held to nothing.
+	"size":     ("u8 pad; u8 rest[3];", "inside.body.pad + 1 > inside.kind + 4",
+	             "03414141", "04414141"),
+}
+
+
+def _ruled(name: str, waived: bool) -> str:
+	body, rule, _, _ = RULED[name]
+	return (_schema(body, waived)
+	        + f'when {rule} refuse held_to "a rule across the seal";\n')
+
+
 def _schema(body: str, waived: bool = True) -> str:
 	waiver = " [allow_unverified_read]" if waived else ""
 	return (HEAD + "enum e8 : u8 { a = 1, b = 2 }\n"
@@ -103,11 +132,23 @@ EVERY = SHAPES | {f"structured-{one}": held for one, held
                   in STRUCTURED.items()}
 
 
-@pytest.mark.parametrize("name", sorted(EVERY))
-def test_all_four_check_the_member(name: str, tmp_path: Path) -> None:
+def _form(name: str, waived: bool) -> tuple[str, str, str]:
+	"""The schema, a conforming interior and one that breaks its check."""
+	if name.startswith("ruled-"):
+		_, _, good, bad = RULED[name[6:]]
+		return _ruled(name[6:], waived), good, bad
 	body, good, bad = EVERY[name]
+	return _schema(body, waived), good, bad
+
+
+ASKED = sorted(EVERY) + [f"ruled-{one}" for one in sorted(RULED)]
+
+
+@pytest.mark.parametrize("name", ASKED)
+def test_all_four_check_the_member(name: str, tmp_path: Path) -> None:
+	text, good, bad = _form(name, True)
 	schema = tmp_path / "unit.situ"
-	schema.write_text(_schema(body), encoding="ascii")
+	schema.write_text(text, encoding="ascii")
 	command = fourway.build(tmp_path, schema)
 	# No arm for the discriminant is VERSION, which is `default: error`.
 	refused = "validate 3" if name.endswith("no_arm") else "validate 2"
@@ -125,11 +166,11 @@ def _gate(output: str) -> str:
 	            if line.startswith("body refused="))
 
 
-@pytest.mark.parametrize("name", sorted(EVERY))
+@pytest.mark.parametrize("name", ASKED)
 def test_all_four_refuse_at_the_open(name: str, tmp_path: Path) -> None:
-	body, good, bad = EVERY[name]
+	text, good, bad = _form(name, False)
 	schema = tmp_path / "unit.situ"
-	schema.write_text(_schema(body, waived=False), encoding="ascii")
+	schema.write_text(text, encoding="ascii")
 	command = fourway.build(tmp_path, schema)
 	for interior, expected in ((good, "body refused=1 opened=1"),
 	                           (bad, "body refused=1 opened=0")):
@@ -142,6 +183,24 @@ def test_all_four_refuse_at_the_open(name: str, tmp_path: Path) -> None:
 		# read behind the gate (26.564), whatever the interior holds.
 		plain = {lang: _verdict(answer) for lang, answer in said.items()}
 		assert set(plain.values()) == {"validate 0"}, (name, interior, plain)
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="no gcc")
+@pytest.mark.parametrize("waived", (False, True), ids=("gated", "waived"))
+def test_the_c_of_every_shape_compiles_strictly(tmp_path: Path,
+		waived: bool) -> None:
+	"""A region of bounded scalars left its check a `view` nothing read, and
+	a build of 1.04's C under `-Werror` stopped there (26.1533)."""
+	for name in ASKED:
+		schema = tmp_path / f"{name.replace('-', '_')}.situ"
+		schema.write_text(_form(name, waived)[0], encoding="ascii")
+		assert main(["build", str(schema), "--out", str(tmp_path)]) == 0
+		done = subprocess.run(
+			["gcc", "-std=c11", "-pedantic-errors", "-Wall", "-Wextra",
+			 "-Werror", "-Wconversion", "-Wsign-conversion", "-fsyntax-only",
+			 f"-I{ROOT / 'runtime' / 'c'}", str(schema.with_suffix(".c"))],
+			capture_output=True, text=True, timeout=120)
+		assert done.returncode == 0, (name, done.stderr[:2000])
 
 
 def _image(tmp_path: Path, text: str) -> object:
@@ -160,6 +219,29 @@ def test_the_walkers_decline_the_gate(tmp_path: Path) -> None:
 	index = len(plain.structs) - 1		# type: ignore[attr-defined]
 	assert report._gates(checked, index) == []	# type: ignore[arg-type]
 	assert report._gates(plain, index) != []	# type: ignore[arg-type]
+	# And where the check is a rule reading into it (26.1533).
+	ruled = _image(tmp_path, _ruled("across", False))
+	assert report._gates(ruled, index) == []	# type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("text, reason", [
+	(_schema("u8 k;", False) + "when inside.body.nope == 1 refuse x \"\";",
+	 "no field `nope`"),
+	(_schema("u8 k;", False).replace(
+		"\tu8 kind;", "\tu8 kind;\n\tsealed more(sealing_aead) { u8 j; }\n"
+		"\ttag u8 mac1[16] covers(more);")
+	 + "when inside.body.k == inside.more.j refuse x \"\";",
+	 "it reads two regions"),
+	(_schema("u8 k;", False).replace("u8 kind;", "parameter u8 kind;")
+	 + "when inside.body.k == 1 refuse x \"\";", "takes arguments"),
+])
+def test_a_rule_its_open_could_not_ask_is_refused(tmp_path: Path, text: str,
+		reason: str) -> None:
+	schema = tmp_path / "unit.situ"
+	schema.write_text(text, encoding="ascii")
+	with pytest.raises(SituError) as caught:
+		analyse(schema)
+	assert reason in caught.value.diagnostic.render()
 
 
 def _validatable(tmp_path: Path, text: str) -> bool:
@@ -176,6 +258,7 @@ def test_the_walkers_decline_rather_than_pass(tmp_path: Path) -> None:
 	only for a struct that has such a check."""
 	assert not _validatable(tmp_path, _schema("u8 k [must_eq = 7];"))
 	assert _validatable(tmp_path, _schema("u8 k;"))
+	assert not _validatable(tmp_path, _ruled("across", True))
 
 
 def test_c_counts_a_run_sized_inside_a_region(tmp_path: Path) -> None:

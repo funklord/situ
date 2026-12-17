@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from situc import __version__, ast
+from situc import __version__, ast, interior
 from situc.capability import Axis
 from situc.codegen import (checked_extent, class_break, class_run,
                            grammar_break, grammar_run, CHECK_KINDS,
@@ -116,7 +116,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines.extend(_dirty_mask(basename, schema, struct))
 		lines.extend(_spans(basename, schema, resolved, struct,
 		                    emitted_module(schema, resolved, basename)))
-		lines.extend(_gates(basename, struct,
+		lines.extend(_gates(basename, schema, struct,
 		                    emitted_module(schema, resolved, basename)))
 		for entry in own_entries(struct):
 			lines.extend(_delimited(basename, struct, entry.placement))
@@ -164,7 +164,8 @@ def emitted_module(schema: ast.Schema, resolved: ResolvedSchema,
 	return _EMITTED[key]
 
 
-def _gates(basename: str, struct: ResolvedStruct, module: str) -> list[str]:
+def _gates(basename: str, schema: ast.Schema, struct: ResolvedStruct,
+		module: str) -> list[str]:
 	"""A sealed region gives no view of its interior before its tag
 	verifies, and gives one after (26.1309), C's check: the half of the
 	stage gate (14.3) a running test can reach."""
@@ -190,7 +191,14 @@ def _gates(basename: str, struct: ResolvedStruct, module: str) -> list[str]:
 			f"\t\tview = {acquire}",
 			"\t\twith self.assertRaises(situ_runtime.TagError):",
 			f"\t\t\tview.open_{name}(False)",
-			f"\t\tview.open_{name}(True)",
+			# Its interior's own checks may refuse zeros (26.1533).
+			*(["\t\ttry:",
+			   f"\t\t\tview.open_{name}(True)",
+			   "\t\texcept situ_runtime.SituError as refused:",
+			   "\t\t\tself.assertNotIsInstance(refused,"
+			   " situ_runtime.TagError)"]
+			  if interior.asks(schema, struct, placement) else
+			  [f"\t\tview.open_{name}(True)"]),
 			"",
 		]
 	return lines
@@ -436,7 +444,9 @@ def _delimited(basename: str, struct: ResolvedStruct,
 
 def _class_text(module: str, struct: ResolvedStruct) -> str:
 	"""The emitted class of `struct`, so a check calls only what is there."""
-	head = f"\nclass {py_name(struct.name)}"
+	# To the parenthesis: `sealed_packet` is also how its own interior's
+	# class begins, and every check of the first was dropped (26.1533).
+	head = f"\nclass {py_name(struct.name)}("
 	start = module.find(head)
 	if start < 0:
 		return ""

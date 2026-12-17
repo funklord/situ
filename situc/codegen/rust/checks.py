@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 
-from situc import __version__, ast, traverse
+from situc import __version__, ast, interior, traverse
 from situc.capability import Axis
 from situc.codegen import (checked_extent, class_break, class_run,
                            grammar_break, grammar_run, CHECK_KINDS,
@@ -306,7 +306,8 @@ def _register_checks(basename: str, struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
-def _gates(basename: str, struct: ResolvedStruct, module: str,
+def _gates(basename: str, schema: ast.Schema, struct: ResolvedStruct,
+		module: str,
 		extent: int) -> list[str]:
 	"""A sealed region gives no view of its interior before its tag
 	verifies, and gives one after (26.1309), C's check: the half of the
@@ -332,9 +333,15 @@ def _gates(basename: str, struct: ResolvedStruct, module: str,
 			f"\t\tlet raw = [0u8; {extent}];",
 			f"\t\tlet view = crate::{basename}::{kind}::new(&raw)",
 			f'\t\t\t.expect("{label}: a zeroed buffer takes a view");',
-			f"\t\tassert!(view.{opener}(false).is_err(),",
+			# By its own error: an interior zeros break is refused anyway.
+			f"\t\tassert!(matches!(view.{opener}(false),",
+			"\t\t\tErr(crate::situ_rt::Error::Tag)),",
 			f'\t\t\t"{label} opened before its tag verified");',
-			f"\t\tassert!(view.{opener}(true).is_ok(),",
+			# Its interior's own checks may refuse zeros (26.1533).
+			*([f"\t\tassert!(!matches!(view.{opener}(true),",
+			   "\t\t\tErr(crate::situ_rt::Error::Tag)),"]
+			  if interior.asks(schema, struct, placement) else
+			  [f"\t\tassert!(view.{opener}(true).is_ok(),"]),
 			f'\t\t\t"{label} did not open once verified");',
 			"\t}",
 			"",
@@ -1415,7 +1422,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		                              module, extent))
 		bodies.extend(_dirty_mask(basename, schema, struct))
 		bodies.extend(_spans(basename, schema, resolved, struct, module, extent))
-		bodies.extend(_gates(basename, struct, module, extent))
+		bodies.extend(_gates(basename, schema, struct, module, extent))
 		if buffer_size(struct.layout) is None:
 			bodies.extend(_instance(basename, resolved, struct, module))
 

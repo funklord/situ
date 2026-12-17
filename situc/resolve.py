@@ -178,6 +178,9 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 	_check_when_arithmetic(schema, layout, result)
 	_check_when_widths(schema, result)
 	_check_run_rules(schema, result)
+	if schema.opened_whens():
+		from situc.interior import check_rules
+		check_rules(schema, result)
 	_check_when_extents(schema, result)
 	_check_orderings(result)
 	for name in result.structs:

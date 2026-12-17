@@ -1,0 +1,129 @@
+// SSH's transport: the identification line, the binary packet before keys
+// are agreed, and the packet AES-GCM protects after it (RFC 4253, RFC 5647).
+//
+// What it demonstrates: a rule across a seal. `padding_length` is the first
+// encrypted byte and `packet_length` is clear, so neither the plain view nor
+// what is inside the seal can hold one to the other; the rule is asked when
+// the packet is opened, and a padding longer than its packet never reaches
+// the subtraction that would size the payload by it.
+//
+// Before keys the same two fields are both clear and the same rule is
+// `validate`'s. The payload there is read by its message number: KEXINIT's
+// ten name-lists, DISCONNECT, and a service's name.
+//
+// What it does not describe:
+//   - The MAC of the encrypt-and-MAC ciphers, whose length the negotiation
+//     decides, and whose packet hides `packet_length` as well.
+//   - chacha20-poly1305@openssh.com, which encrypts the length under a key
+//     of its own, so a receiver decrypts four bytes to learn how many follow.
+//   - Compression, and the key exchange's own messages, 30 to 49, whose
+//     layout is the negotiated method's.
+
+target buffer;
+endian big;
+
+// RFC 4253 asks for packets of 35000 bytes to be taken; OpenSSH stops at
+// 256 KB, and a length past that is the memory a hostile peer asks for.
+const packet_max = 262144;
+
+// "SSH-2.0-OpenSSH_10.0 Debian-7": printable, 255 bytes with its CR LF, and
+// `software` runs through the comments after a space (RFC 4253, 4.2).
+struct identification {
+	u8 magic[4]    [must_eq = "SSH-"];
+	u8 protocol[]  until "-" max 8;
+	u8 software[]  until "\r\n" max 242 [chars = " -~"];
+}
+
+// RFC 4251, 5: names of printable ASCII without a comma, none of them empty,
+// a comma between two. The list itself may be empty.
+grammar name_list_text = "([\x21-\x2B\x2D-\x7E]+(,[\x21-\x2B\x2D-\x7E]+)*)?";
+
+struct name_list {
+	u32 length;
+	u8  names[length] [matches = name_list_text];
+}
+
+struct ssh_string {
+	u32 length;
+	u8  text[length];
+}
+
+// RFC 4253, 7.1. The order is the client's preference, and the server's
+// lists are read against it.
+struct kexinit {
+	u8        cookie[16];
+	name_list kex;
+	name_list host_key;
+	name_list encryption_to_server;
+	name_list encryption_to_client;
+	name_list mac_to_server;
+	name_list mac_to_client;
+	name_list compression_to_server;
+	name_list compression_to_client;
+	name_list languages_to_server;
+	name_list languages_to_client;
+	u8        first_kex_packet_follows;	// any but zero is true (RFC 4251, 5)
+	reserved  u32 [must_be_zero];
+}
+
+struct disconnect {
+	u32        reason;
+	ssh_string description;
+	ssh_string language;
+}
+
+struct packet {
+	u32 packet_length  [min = 12, max = packet_max];
+	u8  padding_length [min = 4];
+	u8  message;
+	variant payload[max(packet_length, padding_length + 2) - padding_length - 2]
+			switch (message) {
+		case 1:  disconnect leaving;
+		case 5:  ssh_string service_request;
+		case 6:  ssh_string service_accept;
+		case 20: kexinit    proposal;
+		default: u8         data[remaining];
+	}
+	u8  padding[padding_length];
+}
+
+when packet.padding_length + 2 > packet.packet_length
+	refuse padding "the padding leaves no room for a message";
+when (packet.packet_length + 4) % 8 != 0
+	refuse whole_blocks "a packet before keys is a multiple of eight bytes";
+
+codec aes_gcm {
+	tag_bytes   = 16;
+	nonce_bytes = 12;
+	length_preserving;
+	seekable = linear;
+	granularity = byte;
+	authenticated;
+	invertible;
+	deterministic;
+}
+impl aes_gcm extern "ssh_aes_gcm";
+
+// RFC 5647, 7.3: the length is the additional data, and both ends count the
+// nonce, which is never sent. `rest` is the message, its payload and the
+// padding: the padding's length is inside the seal, so nothing before the
+// open may be placed by it, and this struct places nothing by it.
+struct sealed_packet {
+	parameter u8 iv[12];
+	authenticated {
+		u32 packet_length [min = 16, max = packet_max];
+	}
+	sealed body(aes_gcm, nonce = iv) {
+		u8 padding_length [min = 4];
+		u8 rest[packet_length - 1];
+	}
+	tag u8 mac[16];
+}
+
+when sealed_packet.body.padding_length + 2 > sealed_packet.packet_length
+	refuse sealed_padding "the padding leaves no room for a message";
+when sealed_packet.packet_length % 16 != 0
+	refuse sealed_blocks "AES encrypts whole blocks of sixteen bytes";
+
+require verify_gated(sealed_packet.body);
+require absolute_static(packet.message);

@@ -15349,22 +15349,27 @@ class Emitter:
 						body.append(f"{indent}*which = "
 						            f"{macro(self.prefix, struct.name, member, 'CHECK')};")
 					body.append(calls.sub(r"\1(gate", one))
-			reads = any(line.strip() and not line.strip().startswith(("/*", "*", "//"))
-			            for line in body)
+			# Declared where a check still reads it: an accessor takes the
+			# gate, and a region of bounded scalars left it unused, which
+			# `-Werror` refuses (26.1533).
+			code  = [line for line in body if line.strip()
+			         and not line.strip().startswith(("/*", "*", "//"))]
+			views = any(re.search(r"(?<![.\w])view\b", line) for line in code)
+			gates = views or held is not None or any(
+				re.search(r"\bgate\b", line) for line in code)
 			lines.extend([
 				"",
 				f"static inline situ_err_t {ident(self.prefix, struct.name, local, 'check')}"
 				f"({gate} gate, uint32_t *which)",
 				"{",
-				"\tconst situ_view_t view = gate.view;",
+				*(["\tconst situ_view_t view = gate.view;"] if views else []),
 				"\tuint32_t sink;",
 				"",
 				"\tif (which == NULL) {",
 				"\t\twhich = &sink;",
 				"\t}",
 				f"\t*which = {_NO_CHECK};",
-				*([] if reads else ["\t(void)view;"]),
-				*([] if reads or held is not None else ["\t(void)gate;"]),
+				*([] if gates else ["\t(void)gate;"]),
 				*body,
 				*(["\tsitu_view_t inside;",
 				   f"\tconst situ_err_t err = "

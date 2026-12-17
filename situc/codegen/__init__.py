@@ -1115,6 +1115,9 @@ _ZERO_OPS: dict[str, Callable[[int, int], int | bool]] = {
 	"<=": operator.le, ">": operator.gt, ">=": operator.ge,
 	"+": operator.add, "-": operator.sub, "*": operator.mul,
 	"&": operator.and_, "|": operator.or_, "^": operator.xor,
+	# 0 by zero, as every reader computes it (26.1056).
+	"/": lambda left, right: left // right if right else 0,
+	"%": lambda left, right: left % right if right else 0,
 }
 
 

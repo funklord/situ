@@ -19,7 +19,7 @@ account; what is written here is only what C++ does differently.
 
 from __future__ import annotations
 
-from situc import __version__, ast, traverse
+from situc import __version__, ast, interior, traverse
 from situc.codegen import (checked_extent, class_break, class_run,
                            grammar_break, grammar_run, CHECK_KINDS,
                            INSTANCE_CEILING,
@@ -168,7 +168,8 @@ def _register_checks(struct: ResolvedStruct) -> list[str]:
 	return lines
 
 
-def _gates(struct: ResolvedStruct, header: str, extent: int) -> list[str]:
+def _gates(schema: ast.Schema, struct: ResolvedStruct, header: str,
+		extent: int) -> list[str]:
 	"""A sealed region gives no view of its interior before its tag
 	verifies, and gives one after (26.1309), C's check: the half of the
 	stage gate (14.3) a running test can reach."""
@@ -193,8 +194,12 @@ def _gates(struct: ResolvedStruct, header: str, extent: int) -> list[str]:
 			f" != ::situ::rt::err::tag || reached) {{",
 			*_fail(label, "opened before its tag verified"),
 			"\t}",
-			f"\tif (view.with_{name}(true, [&](auto) {{ reached = true; }})"
-			f" != {OK} || !reached) {{",
+			# Its interior's own checks may refuse zeros (26.1533).
+			*([f"\tif (view.with_{name}(true, [&](auto) {{ reached = true; }})"
+			   " == ::situ::rt::err::tag) {"]
+			  if interior.asks(schema, struct, placement) else
+			  [f"\tif (view.with_{name}(true, [&](auto) {{ reached = true; }})"
+			   f" != {OK} || !reached) {{"]),
 			*_fail(label, "did not open once verified"),
 			"\t}",
 			"}",
@@ -1592,7 +1597,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		take(_covered_writes(schema, resolved, struct, header, extent))
 		take(_dirty_mask(schema, struct))
 		take(_spans(schema, resolved, struct, header, extent))
-		take(_gates(struct, header, extent))
+		take(_gates(schema, struct, header, extent))
 		if buffer_size(struct.layout) is None:
 			take(_instance(resolved, struct, header))
 

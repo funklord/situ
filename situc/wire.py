@@ -193,7 +193,8 @@ def _refusals(schema: ast.Schema, struct: str) -> list[str]:
 	rendering that a consumer may replace; the name is the contract, and
 	the predicate is what a peer has to agree with.
 	"""
-	held = sorted((when for when in schema.whens()
+	held = sorted((when for when in (*schema.whens(), *(
+	                   one for one, _, _ in schema.opened_whens()))
 	               if when.severity is ast.Severity.REFUSE
 	               and any(path.partition(".")[0] == struct
 	                       for path in paths_in(when.expr))),
