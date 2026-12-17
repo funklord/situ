@@ -1590,7 +1590,31 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			if direct and placement.kind == "authenticated":
 				out.append(f"# {placement.path}: a tag's coverage, no bytes"
 				           " of its own.")
-				complete = False
+				if placement.attrs:
+					complete = False
+				continue
+			# A checksum or a signature, as its bytes: all of them or none. In
+			# every language whether it is right is asked of the bytes it
+			# covers, by a call of its own, and `validate` asks that it is
+			# there, which the extent does.
+			if direct and placement.kind == "checksum" and at is not None \
+					and not bit and placement.size_bits \
+					and placement.size_bits % BITS_PER_BYTE == 0 \
+					and placement.size_max_bits == placement.size_bits \
+					and placement.located is None and placement.since is None:
+				size = placement.size_bits // BITS_PER_BYTE
+				local = f"{prefix}_{struct.name}_{placement.name}"
+				out.append(f"# {placement.path}: {size} bytes at {at}, which"
+				           " nothing here computes\n"
+				           f"(de {local}:len (Msg At)\n\t(default At 0)\n"
+				           f"\t{size} )\n"
+				           f"(de {local} (Msg At)\n\t(default At 0)\n"
+				           f"\t(and (>= (- (length Msg) At {at}) {size})"
+				           f" (head {size} (nth Msg (inc (+ At {at}))))) )")
+				cursor, pending = _past(at, 0, placement.size_bits)
+				need, _ = _past(need_at, 0, placement.size_bits)
+				if {attr.name for attr in placement.attrs} - {"self_as"}:
+					complete = False
 				continue
 			reason = _readable(struct, placement) if at is not None \
 				else "its offset is one this slice cannot follow"

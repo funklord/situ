@@ -442,7 +442,8 @@ def test_a_struct_that_holds_itself_is_bounded(tmp_path: Path) -> None:
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_what_a_run_says_of_its_bytes_is_asked(tmp_path: Path) -> None:
 	"""A class of bytes, and a struct the run holds, whose frame is the run:
-	one that fills its frame ends there and not with the message."""
+	one that fills its frame ends there and not with the message. And a
+	signature, which is bytes that have to be there."""
 	schema = tmp_path / "said.situ"
 	schema.write_text("""target buffer;
 endian big;
@@ -452,9 +453,11 @@ struct named  { u8 n; u8 name[n] [chars = "\\x00-\\x01\\x03"]; u8 tail; }
 struct ended  { u8 word[] until "\\x02" [chars = "\\x00\\x03"]; u8 tail; }
 struct holder { u8 n; u8 body[n] [holds = pairs]; u8 tail; }
 struct one    { u8 n; u8 body[n] [holds = pair]; u8 tail; }
+struct signed { authenticated body { u8 n; u8 v[n]; }
+	checksum u8 signature[4] covers(body); u8 tail [max = 2]; }
 """, encoding="ascii")
 	text = _reads_as_python(schema, tmp_path)
-	for struct in ("named", "ended", "holder", "one"):
+	for struct in ("named", "ended", "holder", "one", "signed"):
 		assert f"(de situ_{struct}_validate" in text, struct
 
 

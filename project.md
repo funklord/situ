@@ -11165,11 +11165,14 @@ The twenty-first, chosen by what the consumers' schemas stop on rather than
 the examples: `[chars]` and `[holds]` on a run of bytes. A class is asked as
 its runs of neighbours, and a held struct is asked of the message cut where
 the run ends, since that is its frame. flog's `entry_record`, the record
-PicoLisp was wanted for, has a `validate` for each of its five structs, and
-fuzznet's schemas for 479 of 555; all of theirs, flog's, qtview's and
-openmlx4's but `mfa` were compared with Python and agree.
+PicoLisp was wanted for, has a `validate` for each of its five structs. And
+a checksum or a signature is its bytes, all of them or none, which is what
+`validate` asks of one in every language: whether it is right is a call of
+its own, and not one this backend has. fuzznet's schemas have a `validate`
+for 498 of 555 structs; all of theirs, flog's, qtview's and openmlx4's but
+`mfa` were compared with Python and agree.
 
-Over the examples 240 structs of 370 have a `validate`, 87 before the
+Over the examples 242 structs of 370 have a `validate`, 87 before the
 eleven.
 What still stops a struct is, in order, a run or a nested struct of a kind
 not measured yet (one of structs handed arguments), an arm that is neither
