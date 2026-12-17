@@ -21,9 +21,97 @@ target buffer
 enum content_type : u8 unknown=error
   change_cipher_spec=20 alert=21 handshake=22 application_data=23 heartbeat=24
 
+enum handshake_type : u8 unknown=error
+  hello_request=0 client_hello=1 server_hello=2 hello_verify_request=3 new_session_ticket=4 certificate=11 server_key_exchange=12 certificate_request=13 server_hello_done=14 certificate_verify=15 client_key_exchange=16 finished=20
+
+enum alert_level : u8 unknown=error
+  warning=1 fatal=2
+
+struct cipher_suites size=0..
+  @0x0000   0..       u16        id  sized-by=remaining
+
+struct client_hello size=42..131652
+  @0x0000   2         u16        version  big min=65277 max=65279
+  @0x0002   32        u8         random  big
+  @0x0022   1         u8         session_id_length  max=32
+  @0x0023   0..32     u8         session_id  sized-by=session_id_length
+  ~         1         u8         cookie_length
+  ~         0..255    u8         cookie  sized-by=cookie_length
+  ~         2         u16        suites_length  big min=2 max=65534
+  ~         2..65534  u8         suites  big sized-by=suites_length holds=cipher_suites
+  ~         1         u8         compression_length  min=1
+  ~         1..255    u8         compression  sized-by=compression_length
+  ~         0..65537  variant    extensions
+  extensions switch: remaining
+  extensions case 0: none nothing
+  extensions case default: given extensions
+  client_hello refuses: client_hello_bytes_after when size(client_hello) < remaining
+
 struct datagram size=0..
   @0x0000   0..       record     records  sized-by=remaining
   records[].tag covers: records[].sealed records[].sealed.fragment
+
+struct extension size=4..65539
+  @0x0000   2         u16        kind  big
+  @0x0002   2         u16        length  big
+  @0x0004   0..65535  u8         data  sized-by=length
+
+struct extension_list size=0..
+  @0x0000   0..       extension  all  sized-by=remaining
+
+struct extensions size=2..65537
+  @0x0000   2         u16        length  big
+  @0x0002   0..65535  u8         list  sized-by=length holds=extension_list
+
+struct handshake_fragment size=12..16777227
+  @0x0000   1         handshake_type type
+  @0x0001   3         u24        length  big
+  @0x0004   2         u16        message_seq  big
+  @0x0006   3         u24        offset  big
+  @0x0009   3         u24        fragment_length  big
+  @0x000c   0..16777215 u8         fragment  sized-by=fragment_length
+  handshake_fragment refuses: past_message when handshake_fragment.offset + handshake_fragment.fragment_length > handshake_fragment.length
+
+struct hello_verify_request size=3..258
+  @0x0000   2         u16        version  big min=65277 max=65279
+  @0x0002   1         u8         cookie_length
+  @0x0003   0..255    u8         cookie  sized-by=cookie_length
+  hello_verify_request refuses: hello_verify_request_bytes_after when size(hello_verify_request) < remaining
+
+struct message size=12..16777227
+  @0x0000   1         handshake_type type
+  @0x0001   3         u24        length  big
+  @0x0004   2         u16        message_seq  big
+  @0x0006   3         u24        offset  big must_eq=0
+  @0x0009   3         u24        fragment_length  big
+  @0x000c   0..16777215 variant    body  sized-by=length
+  body switch: type
+  body case 1: hello client_hello
+  body case 3: verify hello_verify_request
+  body case default: other u8
+  body.hello.extensions switch: remaining
+  body.hello.extensions case 0: none nothing
+  body.hello.extensions case default: given extensions
+  message refuses: in_pieces when message.fragment_length != message.length
+
+struct nothing size=0
+
+struct plain_alert size=2
+  @0x0000   1         alert_level level
+  @0x0001   1         u8         description
+  plain_alert refuses: plain_alert_bytes_after when size(plain_alert) < remaining
+
+struct plain_record size=14..16397
+  @0x0000   1         content_type type
+  @0x0001   2         u16        version  big min=65277 max=65279
+  @0x0003   2         u16        epoch  big must_eq=0
+  @0x0005   6         u8         sequence  big
+  @0x000b   2         u16        length  big min=1 max=16384
+  @0x000d   1..16384  variant    body  sized-by=length
+  body switch: type
+  body case 21: alert plain_alert
+  body case 22: pieces handshake_fragment
+  body case default: data u8
 
 struct record size=37..16421
   @0x0000   1         content_type type

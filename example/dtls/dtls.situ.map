@@ -15,6 +15,26 @@
 # unverified: run `situc gen-codec-tests` to falsify a lying one.
 codec aes_128_gcm trusted length_preserving seekable=linear granularity=byte authenticated invertible deterministic
 
+struct cipher_suites size=0.. mutate=Shifting repr=ValueConverted
+  cipher_suites.id                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Shifting
+
+struct client_hello size=42..131652 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  client_hello.version                   offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  client_hello.random                    offset=AbsoluteStatic(0x02) size=Fixed(32) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  client_hello.session_id_length         offset=AbsoluteStatic(0x22) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  client_hello.session_id                offset=AbsoluteStatic(0x23) size=Bounded(0, 32) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  client_hello.cookie_length             offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  client_hello.cookie                    offset=Dynamic size=Bounded(0, 255) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  client_hello.suites_length             offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  client_hello.suites                    offset=Dynamic size=Bounded(2, 65534) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  client_hello.compression_length        offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  client_hello.compression               offset=Dynamic size=Bounded(1, 255) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  client_hello.extensions                offset=Dynamic size=Bounded(0, 65537) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  client_hello.extensions.none           offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  client_hello.extensions.given          offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  client_hello.extensions.given.length   offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  client_hello.extensions.given.list     offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+
 struct datagram size=0.. access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic stage=VerifyGated
   datagram.records                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
   datagram.records[]                     offset=FrameStatic(0x00) size=Bounded(37, 16421) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable stage=VerifyGated auth=Covered(records[].tag)
@@ -27,6 +47,90 @@ struct datagram size=0.. access=Sequential mutate=Immutable address=Unstable rep
   datagram.records[].sealed              offset=FrameStatic(0x15) size=Bounded(0, 16384) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting stage=VerifyGated auth=Covered(records[].tag) nonce=explicit key=epoch
   datagram.records[].sealed.fragment     offset=FrameStatic(0x15) size=Bounded(0, 16384) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting stage=VerifyGated auth=Covered(records[].tag)
   datagram.records[].tag                 offset=Dynamic size=Fixed(16) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable
+
+struct extension size=4..65539 mutate=Shifting repr=ValueConverted
+  extension.kind                         offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  extension.length                       offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  extension.data                         offset=AbsoluteStatic(0x04) size=Bounded(0, 65535) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct extension_list size=0.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  extension_list.all                     offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  extension_list.all[]                   offset=FrameStatic(0x00) size=Bounded(4, 65539) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  extension_list.all[].kind              offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  extension_list.all[].length            offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  extension_list.all[].data              offset=FrameStatic(0x04) size=Bounded(0, 65535) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct extensions size=2..65537 mutate=Shifting repr=ValueConverted
+  extensions.length                      offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  extensions.list                        offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct handshake_fragment size=12..16777227 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  handshake_fragment.type                offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  handshake_fragment.length              offset=AbsoluteStatic(0x01) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  handshake_fragment.message_seq         offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  handshake_fragment.offset              offset=AbsoluteStatic(0x06) size=Fixed(3) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  handshake_fragment.fragment_length     offset=AbsoluteStatic(0x09) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  handshake_fragment.fragment            offset=AbsoluteStatic(0x0C) size=Bounded(0, 16777215) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct hello_verify_request size=3..258 mutate=Shifting repr=ValueConverted
+  hello_verify_request.version           offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  hello_verify_request.cookie_length     offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  hello_verify_request.cookie            offset=AbsoluteStatic(0x03) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct message size=12..16777227 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  message.type                           offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  message.length                         offset=AbsoluteStatic(0x01) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  message.message_seq                    offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  message.offset                         offset=AbsoluteStatic(0x06) size=Fixed(3) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  message.fragment_length                offset=AbsoluteStatic(0x09) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  message.body                           offset=AbsoluteStatic(0x0C) size=Bounded(0, 16777215) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.body.hello                     offset=AbsoluteStatic(0x0C) size=Bounded(42, 131652) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  message.body.hello.version             offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  message.body.hello.random              offset=AbsoluteStatic(0x0E) size=Fixed(32) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  message.body.hello.session_id_length   offset=AbsoluteStatic(0x2E) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  message.body.hello.session_id          offset=AbsoluteStatic(0x2F) size=Bounded(0, 32) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  message.body.hello.cookie_length       offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.body.hello.cookie              offset=Dynamic size=Bounded(0, 255) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  message.body.hello.suites_length       offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  message.body.hello.suites              offset=Dynamic size=Bounded(2, 65534) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  message.body.hello.compression_length  offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.body.hello.compression         offset=Dynamic size=Bounded(1, 255) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  message.body.hello.extensions          offset=Dynamic size=Bounded(0, 65537) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  message.body.hello.extensions.none     offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  message.body.hello.extensions.given    offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  message.body.hello.extensions.given.length offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  message.body.hello.extensions.given.list offset=FrameStatic(0x0E) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  message.body.verify                    offset=AbsoluteStatic(0x0C) size=Bounded(3, 258) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  message.body.verify.version            offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  message.body.verify.cookie_length      offset=AbsoluteStatic(0x0E) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  message.body.verify.cookie             offset=AbsoluteStatic(0x0F) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  message.body.other                     offset=AbsoluteStatic(0x0C) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct nothing size=0
+
+struct plain_alert size=2
+  plain_alert.level                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  plain_alert.description                offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct plain_record size=14..16397 access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  plain_record.type                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  plain_record.version                   offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  plain_record.epoch                     offset=AbsoluteStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  plain_record.sequence                  offset=AbsoluteStatic(0x05) size=Fixed(6) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  plain_record.length                    offset=AbsoluteStatic(0x0B) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  plain_record.body                      offset=AbsoluteStatic(0x0D) size=Bounded(1, 16384) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  plain_record.body.pieces               offset=AbsoluteStatic(0x0D) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  plain_record.body.pieces[]             offset=FrameStatic(0x00) size=Bounded(12, 16777227) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  plain_record.body.pieces[].type        offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  plain_record.body.pieces[].length      offset=FrameStatic(0x01) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  plain_record.body.pieces[].message_seq offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  plain_record.body.pieces[].offset      offset=FrameStatic(0x06) size=Fixed(3) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  plain_record.body.pieces[].fragment_length offset=FrameStatic(0x09) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  plain_record.body.pieces[].fragment    offset=FrameStatic(0x0C) size=Bounded(0, 16777215) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  plain_record.body.alert                offset=AbsoluteStatic(0x0D) size=Fixed(2) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  plain_record.body.alert.level          offset=AbsoluteStatic(0x0D) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  plain_record.body.alert.description    offset=AbsoluteStatic(0x0E) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  plain_record.body.data                 offset=AbsoluteStatic(0x0D) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
 
 struct record size=37..16421 mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic stage=VerifyGated
   record.type                            offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord

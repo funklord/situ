@@ -1,5 +1,5 @@
 // A DTLS 1.2 record under AES-GCM, as RFC 6347 frames it and RFC 5288
-// encrypts it.
+// encrypts it, and the handshake in the clear before it.
 //
 // WHY THIS ONE. It is the smallest protocol that outlives a key, and the
 // construct it needed is `key = epoch` (decision 0040): a handshake bumps
@@ -81,3 +81,135 @@ struct datagram {
 }
 
 require verify_gated(record.sealed);
+
+// Before there are keys, at epoch 0: the same thirteen bytes of header, and
+// the handshake in the clear. Several messages may share a record and one may
+// be cut over several, each piece with a header of its own (RFC 6347 4.2.2).
+//
+// A piece states where in the message it goes. One that reaches past the
+// length it states beside it is CVE-2014-0195, OpenSSL copying a fragment over
+// what it had allocated for the whole. Putting pieces together is the
+// caller's: they are cut by byte offset, where `reassemble` counts equal ones.
+enum handshake_type : u8 {
+	hello_request        = 0,
+	client_hello         = 1,
+	server_hello         = 2,
+	hello_verify_request = 3,
+	new_session_ticket   = 4,
+	certificate          = 11,
+	server_key_exchange  = 12,
+	certificate_request  = 13,
+	server_hello_done    = 14,
+	certificate_verify   = 15,
+	client_key_exchange  = 16,
+	finished             = 20,
+	default              = error,
+}
+
+struct handshake_fragment {
+	handshake_type type;
+	u24            length;
+	u16            message_seq;
+	u24            offset;
+	u24            fragment_length;
+	u8             fragment[fragment_length];
+}
+
+when handshake_fragment.offset + handshake_fragment.fragment_length
+		> handshake_fragment.length
+	refuse past_message "a fragment lies inside its message";
+
+struct plain_record {
+	content_type type;
+	u16          version  [min = 0xFEFD, max = 0xFEFF];
+	u16          epoch    [must_eq = 0];
+	u8           sequence[6];
+	u16          length   [min = 1, max = 16384];
+	variant body[length] switch (type) {
+		case content_type.handshake: handshake_fragment pieces[remaining];
+		case content_type.alert:     plain_alert        alert;
+		default:                     u8                 data[remaining];
+	}
+}
+
+enum alert_level : u8 {
+	warning = 1,
+	fatal   = 2,
+	default = error,
+}
+
+struct plain_alert [fills_frame] {
+	alert_level level;
+	u8          description;
+}
+
+// A message whole, as it came or as the caller put it together: the header of
+// one piece that is all of it, which is also the form the Finished hash is
+// taken over (4.2.6).
+struct message {
+	handshake_type type;
+	u24            length;
+	u16            message_seq;
+	u24            offset          [must_eq = 0];
+	u24            fragment_length;
+	variant body[length] switch (type) {
+		case handshake_type.client_hello:         client_hello         hello;
+		case handshake_type.hello_verify_request: hello_verify_request verify;
+		default:                                  u8                   other[remaining];
+	}
+}
+
+when message.fragment_length != message.length
+	refuse in_pieces "a whole message is one fragment";
+
+// The stateless answer to a first ClientHello, whose sender may be anyone: it
+// is sent back with the cookie, and only then does a server keep anything
+// (4.2.1).
+struct hello_verify_request [fills_frame] {
+	u16 version [min = 0xFEFD, max = 0xFEFF];
+	u8  cookie_length;
+	u8  cookie[cookie_length];
+}
+
+// TLS's, with the cookie between the session and the suites. An unauthenticated
+// peer sends it, and Mbed TLS read past one by trusting its lengths
+// (CVE-2022-35409): each is held to the message here, and the message to what
+// its own header says.
+struct client_hello [fills_frame] {
+	u16 version            [min = 0xFEFD, max = 0xFEFF];
+	u8  random[32];
+	u8  session_id_length  [max = 32];
+	u8  session_id[session_id_length];
+	u8  cookie_length;
+	u8  cookie[cookie_length];
+	u16 suites_length      [min = 2, max = 65534];
+	u8  suites[suites_length] [holds = cipher_suites];
+	u8  compression_length [min = 1];
+	u8  compression[compression_length];
+	variant extensions switch (remaining) {
+		case 0:  nothing    none;
+		default: extensions given;
+	}
+}
+
+struct nothing {
+}
+
+struct cipher_suites {
+	u16 id[remaining];
+}
+
+struct extensions {
+	u16 length;
+	u8  list[length] [holds = extension_list];
+}
+
+struct extension_list {
+	extension all[remaining];
+}
+
+struct extension {
+	u16 kind;
+	u16 length;
+	u8  data[length];
+}

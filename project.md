@@ -10316,6 +10316,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1537 DTLS's handshake in the clear
+
+`example/dtls` was the protected record alone. Before it a peer nobody has
+authenticated speaks, and that is where the over-reads were: CVE-2022-35409,
+Mbed TLS reading past a ClientHello, and OpenSSL's CVE-2014-0195, a fragment
+whose offset and length reach past its message. The records at epoch 0, the
+handshake's pieces, a message whole, the cookie exchange and the ClientHello
+are described now, read from OpenSSL's own handshake. A rule holds each piece
+inside the length it states beside it.
+
+Putting pieces together stays the caller's. `reassemble` (README) counts
+pieces of one stride, and DTLS cuts by byte offset wherever a path's MTU
+falls; a second kind of table for one protocol is not worth its backends yet.
+
 ### 26.1536 C++ took a message whose stated size came round to nothing
 
 `variant body[n * 65536]` over a `u32` of 65536 is four gigabytes. C, Rust,

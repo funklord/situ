@@ -39,6 +39,7 @@ of every file: regenerate when you take one.
   outside it: it is asked when the region is opened, and refused there. It was
   an error. (26.1533)
 - `example/ssh` is new. (26.1533)
+- `example/dtls` has the handshake before there are keys. (26.1537)
 
 ### Names and arguments
 
