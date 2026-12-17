@@ -259,6 +259,11 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 		# them: every buffer once with the pinned bytes the Python view
 		# reads back as zero, as a closed check's edge.
 		buffers += [bytes(least)]
+		# Small numbers, so that a length lands inside the frame and what
+		# stands behind its run is read: random ones overrun it, where every
+		# reader answers zero and a wrong offset shows nothing.
+		buffers += [bytes(rng.randrange(4) for _ in range(least + 12))
+		            for _ in range(6)]
 		buffers += _planted(resolved.structs[struct], rng, least)
 		# And whole messages, each cut by a byte and with one changed: what
 		# a run or a nested struct asks of its interior is asked of nothing
@@ -326,3 +331,19 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 			assert got == want, (struct, data.hex(), first)
 			compared += 1
 	assert compared, "no buffer reached both readers"
+
+
+def test_what_takes_no_bytes_moves_nothing(tmp_path: Path) -> None:
+	"""A member `at` an offset and a `peek` take no bytes where they are
+	written, and 1.03 read what follows one past a run that many bytes
+	late. Nothing in the corpus has a peek at the end behind a run."""
+	schema = tmp_path / "elsewhere.situ"
+	schema.write_text("""target buffer;
+endian big;
+struct item { u16 a; }
+struct bytes_at  { u8 n; u8 v[n]; u8 spot; u8   p[2] at spot; u8 tail; }
+struct number_at { u8 n; u8 v[n]; u8 spot; u16  p    at spot; u8 tail; }
+struct struct_at { u8 n; u8 v[n]; u8 spot; item p    at spot; u8 tail; }
+struct peeked    { u8 n; u8 v[n]; peek u8 last at end; u8 tail; }
+""", encoding="ascii")
+	test_picolisp_reads_what_python_reads(schema, tmp_path)

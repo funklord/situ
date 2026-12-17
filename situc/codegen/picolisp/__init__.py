@@ -1291,6 +1291,17 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				           " argument, which occupies no bytes.")
 				complete = False
 				continue
+			# A member `at` an offset stands elsewhere in the message, and a
+			# `peek` is read where the next one is, so the one after either
+			# starts where it did (edges' `located_tail` read `tail` two
+			# bytes late until it did).
+			if direct and (placement.located is not None or placement.peek):
+				out.append(f"# No getter for {placement.path}: "
+				           + ("it is peeked at, and takes no bytes."
+				              if placement.peek else
+				              "the data says where it stands."))
+				complete = False
+				continue
 			if direct and placement.kind == "authenticated":
 				out.append(f"# {placement.path}: a tag's coverage, no bytes"
 				           " of its own.")

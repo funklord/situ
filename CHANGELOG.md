@@ -72,6 +72,9 @@ of every file: regenerate when you take one.
   minimum is NIL. (26.1505)
 - A struct an `invariant` reads has no PicoLisp `validate` or builder: 1.03's
   did not ask the invariant. (26.1505)
+- A member behind a run and a member `at` an offset, or behind a `peek`, is
+  read where it stands in PicoLisp: 1.03 read it that many bytes late.
+  (26.1505)
 
 ## Since 1.02
 
