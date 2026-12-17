@@ -487,3 +487,29 @@ when behind.k == kind.low && behind.last != 0 refuse low "low with more";
 	text = _reads_as_python(schema, tmp_path)
 	for struct in ("wide", "signed", "whole", "warned", "behind", "outer"):
 		assert f"(de situ_{struct}_validate" in text, struct
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_place_is_worked_out_once(tmp_path: Path) -> None:
+	"""Where a member starts behind others is a sum over where the one before
+	it starts, which each length asked for again: flog's record took 14 ms
+	for 171 bytes, and twice as long for each member more. Twenty-four of
+	them would not end."""
+	many   = 24
+	schema = tmp_path / "many.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct one { u8 n; u8 v[n]; }\nstruct many {\n" + "".join(
+		f"\tu8 n{at}; u8 v{at}[n{at}]; one s{at};\n" for at in range(many))
+		+ "\tu8 last [max = 9];\n}\n", encoding="ascii")
+	parsed = load_schema(schema)
+	text   = generate(parsed, resolve(parsed, solve(parsed)), "many").text
+	(tmp_path / "many.l").write_text(text, encoding="ascii")
+	held = b"\2ab\1c" * many
+	calls = [f"(prinl (if (situ_many_validate '({' '.join(map(str, data))})) 1 0)"
+	         f' " " (situ_many_last \'({" ".join(map(str, data))})))'
+	         for data in (held + b"\7", held + b"\12", held)]
+	ran = subprocess.run([PIL or "pil", str(tmp_path / "many.l"), "-prog "
+	                      + " ".join(calls), "-bye"], capture_output=True,
+	                     text=True, timeout=60)
+	assert ran.stdout.split("\n")[:3] == ["1 7", "0 10", "0 0"], ran.stdout
+

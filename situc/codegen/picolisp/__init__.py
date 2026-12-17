@@ -266,8 +266,9 @@ def _in_bits(placement: Placement) -> bool:
 
 
 def _bit_getter(prefix: str, struct: ResolvedStruct, placement: Placement,
-		at: str, bit: int) -> str:
-	"""A getter of a bit-packed member: `bit` bits past the byte at `at`."""
+		at: str, bit: int) -> tuple[str, str]:
+	"""A getter of a bit-packed member, `bit` bits past the byte at `at`,
+	and the read in it."""
 	scalar = placement.scalar
 	assert scalar is not None
 	msb  = "T" if placement.bit_order is ast.BitOrder.MSB_FIRST else "NIL"
@@ -278,15 +279,17 @@ def _bit_getter(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f" from bit {bit} of the byte at {at}\n"
 	        f"(de {prefix}_{struct.name}_{placement.name} (Msg At)\n"
 	        f"\t(default At 0)\n"
-	        f"\t{read} )\n")
+	        f"\t{read} )\n"), read
 
 
 def _varint(prefix: str, struct: ResolvedStruct, placement: Placement,
-		at: str, declared: ast.VarintDecl) -> tuple[str, str] | None:
+		at: str, declared: ast.VarintDecl
+		) -> tuple[str, str, str, str] | None:
 	"""A varint's getter -- NIL where the bytes are no number of its
 	encoding, or where a `minimal` one is spelled longer than it need be,
 	as Python's raises -- its `:len` in bytes, 0 where it cannot be read,
-	and the family its reader is of."""
+	and the family its reader is of. Then how it is read, `(number . bytes)`
+	or NIL, and what is made of that, `%s`."""
 	if placement.kind != "field" or placement.array_count is not None \
 			or placement.sized_by is not None or placement.size_expr \
 			or placement.delimiters or placement.repeat_while is not None \
@@ -305,6 +308,7 @@ def _varint(prefix: str, struct: ResolvedStruct, placement: Placement,
 	return (f"# {placement.path}: a {declared.name} at {at}, and how many"
 	        " bytes it takes\n"
 	        f"(de {local}:read (Msg At)\n"
+	        f"\t(default At 0)\n"
 	        f"\t({prefix}_vi_{name} Msg (+ At {at}) {tail}) )\n"
 	        f"(de {local} (Msg At)\n"
 	        f"\t(default At 0)\n"
@@ -312,7 +316,9 @@ def _varint(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t\t(and R {spelled}{value}) ) )\n"
 	        f"(de {local}:len (Msg At)\n"
 	        f"\t(default At 0)\n"
-	        f"\t(or (cdr ({local}:read Msg At)) 0) )"), name
+	        f"\t(or (cdr ({local}:read Msg At)) 0) )"), name, (
+		f"({prefix}_vi_{name} Msg (+ At {at}) {tail})"), (
+		f"(let R %s (and R {spelled}{value}))")
 
 
 def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
@@ -356,11 +362,12 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 
 
 def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
-		at: str) -> str:
+		at: str) -> tuple[str, str]:
 	"""A getter reading at `at`, an offset in the struct -- a number, or an
 	expression over `Msg` and `At` where lengths the data chose come
 	first -- and answering 0 where the frame does not hold the whole
-	width, as every backend's getter does: never part of a value."""
+	width, as every backend's getter does: never part of a value. And the
+	read in it."""
 	scalar = placement.scalar
 	assert scalar is not None
 	width = scalar.bits // BITS_PER_BYTE
@@ -368,16 +375,16 @@ def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
 	read  = f"({prefix}_read_{order} Msg O {width})"
 	if scalar.signed:
 		read = f"({prefix}_signed {read} {width})"
+	value = f"(let O (+ At {at}) (if (>= (- (length Msg) O) {width}) {read} 0))"
 	return (f"# {struct.name}.{placement.name}: {placement.type_name} at"
 	        f" {at}\n"
 	        f"(de {prefix}_{struct.name}_{placement.name} (Msg At)\n"
 	        f"\t(default At 0)\n"
-	        f"\t(let O (+ At {at})\n"
-	        f"\t\t(if (>= (- (length Msg) O) {width}) {read} 0) ) )\n")
+	        f"\t{value} )\n"), value
 
 
 def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
-		at: str) -> str | None:
+		at: str) -> tuple[str, str] | None:
 	"""A byte run that ends at a delimiter -- a NUL-ended keyword -- as the
 	other backends scan it: at most `min(cap, frame - start)` bytes, the
 	content to the earliest delimiter or the whole window, and the next
@@ -401,11 +408,12 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 		window = f"(min {placement.delimiter_cap} {window})"
 	delims = " ".join("(" + " ".join(str(byte) for byte in one) + ")"
 	                  for one in placement.delimiters)
+	scan = f"({prefix}_scan Msg (+ At {at}) {window} '({delims}))"
 	return (f"# {placement.path}: bytes at {at}, to the first of"
-	        f" {list(placement.delimiters)} or {window}\n"
+	        f" {list(placement.delimiters)}\n"
 	        f"(de {local}:scan (Msg At)\n"
 	        f"\t(default At 0)\n"
-	        f"\t({prefix}_scan Msg (+ At {at}) {window} '({delims})) )\n"
+	        f"\t{scan} )\n"
 	        f"(de {local}:len (Msg At)\n"
 	        f"\t(default At 0)\n"
 	        f"\t(car ({local}:scan Msg At)) )\n"
@@ -414,11 +422,11 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t(let S ({local}:scan Msg At) (+ (car S) (cdr S))) )\n"
 	        f"(de {local} (Msg At)\n"
 	        f"\t(default At 0)\n"
-	        f"\t(head ({local}:len Msg At) (nth Msg (inc (+ At {at})))) )")
+	        f"\t(head ({local}:len Msg At) (nth Msg (inc (+ At {at})))) )"), scan
 
 
 def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
-		read: Mapping[str, str], at: str,
+		read: Mapping[str, str], at: str, names: Names,
 		structs: dict[str, ResolvedStruct], extents: set[str],
 		constants: dict[str, int]) -> tuple[str, str, str] | None:
 	"""A run of structs, counted by a constant, by a member read here or by
@@ -452,22 +460,23 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	else:
 		return None
 	local = f"{prefix}_{struct.name}_{placement.name}"
+	many  = names.name("V", f"(max 0 {count})", f"the count of {placement.name}")
 	if not inner.layout.is_fixed_size:
-		walk = f"({prefix}_walk Msg (+ At {at}) ({local}:count Msg At)" \
+		walk = f"({prefix}_walk Msg (+ At {at}) {many}" \
 			f" '{prefix}_{inner.name}:extent"
 		return (f"# {placement.path}: {placement.type_name}s at {at}, as many"
 		        f" as {placement.size_expr or placement.sized_by or count}"
 		        " says, each measured\n"
 		        f"(de {local}:count (Msg At)\n"
-		        f"\t(default At 0)\n\t(max 0 {count}) )\n"
+		        f"\t(default At 0)\n\t{many} )\n"
 		        f"(de {local}:at (Msg At I)\n"
 		        f"\t(default At 0)\n"
-		        f"\t(and (>= I 0) (< I ({local}:count Msg At))\n"
+		        f"\t(and (>= I 0) (< I {many})\n"
 		        f"\t\t{walk} I) ) )\n"
 		        f"(de {local}:span (Msg At)\n"
 		        f"\t(default At 0)\n"
-		        f"\t(- (cdr {walk})) At {at}) )"), f"({local}:span Msg At)", (
-			f"({prefix}_each Msg (+ At {at}) ({local}:count Msg At)"
+		        f"\t(- (cdr {walk})) At {at}) )"), f"(- (cdr {walk})) At {at})", (
+			f"({prefix}_each Msg (+ At {at}) {many}"
 			f" '{prefix}_{inner.name}:extent '%s)")
 	size  = inner.layout.size_bytes
 	# As Python's element: a count the schema states is held to the frame
@@ -478,13 +487,13 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	return (f"# {placement.path}: {placement.type_name}s of {size} bytes at"
 	        f" {at}, as many as {placement.sized_by or count} says\n"
 	        f"(de {local}:count (Msg At)\n"
-	        f"\t(default At 0)\n\t(max 0 {count}) )\n"
+	        f"\t(default At 0)\n\t{many} )\n"
 	        f"(de {local}:at (Msg At I)\n"
 	        f"\t(default At 0)\n"
 	        f"\t(let O (+ At {at} (* I {size}))\n"
-	        f"\t\t(and (>= I 0) (< I ({local}:count Msg At))\n"
-	        f"\t\t\t{frame}O ) ) )"), f"(* {size} ({local}:count Msg At))", (
-		f"({prefix}_each Msg (+ At {at}) ({local}:count Msg At) {size} '%s)")
+	        f"\t\t(and (>= I 0) (< I {many})\n"
+	        f"\t\t\t{frame}O ) ) )"), f"(* {size} {many})", (
+		f"({prefix}_each Msg (+ At {at}) {many} {size} '%s)")
 
 
 def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -545,7 +554,7 @@ def _run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		# All of a run the schema sizes or none, as the others hand it out:
 		# two bytes of which the frame holds one are no short label. One the
 		# data sizes is as much of it as is there.
-		bytes_ = f"(head ({local}:len Msg At) (nth Msg (inc (+ At {at}))))"
+		bytes_ = f"(head (max 0 {length}) (nth Msg (inc (+ At {at}))))"
 		if placement.array_count is not None:
 			bytes_ = f"(and (>= (- (length Msg) At {at}) {length}) {bytes_})"
 		# `:len`, a spelling no schema name can have: `name_len` beside a run
@@ -557,7 +566,7 @@ def _run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		        f"(de {local} (Msg At)\n"
 		        f"\t(default At 0)\n"
 		        f"\t{bytes_} )",
-		        f"({local}:len Msg At)", True)
+		        f"(max 0 {length})", True)
 	remaining = placement.sized_by == "remaining"
 	order = "le" if _order(placement) == "little" else "be"
 	read  = f"({prefix}_read_{order} Msg (+ At {at} (* I {width})) {width})"
@@ -584,7 +593,7 @@ def _run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t(default At 0)\n"
 	        f"\t(and (>= I 0) (< I ({local}:count Msg At))\n"
 	        f"\t\t{read} ) )",
-	        f"({local}:len Msg At)",
+	        f"(max 0 {span})",
 	        not remaining and placement.remaining_cap is None)
 
 
@@ -839,18 +848,18 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 
 
 def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
-		at: str, structs: dict[str, ResolvedStruct],
+		at: str, size: str, structs: dict[str, ResolvedStruct],
 		validated: set[str]) -> list[str] | None:
 	"""What `validate` asks for a byte run's attributes, or None where one
-	is not asked here."""
-	local = f"{prefix}_{struct.name}_{placement.name}"
+	is not asked here. The run is `size` bytes at `at`."""
+	held_ = f"(head {size} (nth Msg (inc (+ At {at}))))"
 	stated = {attr.name for attr in placement.attrs}
 	found: list[str] = []
 	if "must_eq" in stated:
 		pins = pinned_runs(placement)
 		if pins is None or stated != {"must_eq"}:
 			return None
-		found.append(f"\t\t(member ({local} Msg At) '("
+		found.append(f"\t\t(member {held_} '("
 		             + " ".join("(" + " ".join(map(str, one)) + ")"
 		                        for one in pins) + "))")
 	if "chars" in stated:
@@ -866,20 +875,20 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 				spans.append([byte, byte])
 		tests = " ".join(f"(= B {low})" if low == high else f"(<= {low} B {high})"
 		                 for low, high in spans)
-		found.append(f"\t\t(fully '((B) (or {tests})) ({local} Msg At))")
+		found.append(f"\t\t(fully '((B) (or {tests})) {held_})")
 	if "holds" in stated:
 		name  = holds_of(placement)
 		inner = structs.get(name or "")
 		if inner is None or inner.name not in validated or arguments(inner):
 			return None
 		# Its frame is the run, so the message it is asked of ends there.
-		found.append(f"\t\t(let M (head (+ At {at} ({local}:len Msg At)) Msg)\n"
+		found.append(f"\t\t(let M (head (+ At {at} {size}) Msg)\n"
 		             f"\t\t\t({prefix}_{inner.name}_validate M (+ At {at})) )")
 	return found if stated <= {"must_eq", "chars", "holds"} else None
 
 
 def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
-		at: str, structs: dict[str, ResolvedStruct], extents: set[str],
+		at: str, names: Names, structs: dict[str, ResolvedStruct], extents: set[str],
 		reads: Mapping[str, Mapping[str, str]],
 		constants: dict[str, int]) -> tuple[str, str, str] | None:
 	"""A run of structs that ends after the element its condition denies, or
@@ -930,6 +939,7 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		        f"(de {local}:more (Msg At Next)\n\t{more} )\n")
 	else:
 		return None
+	walk = names.name("V", walk, f"the walk of {placement.name}")
 	return (f"{head}"
 	        f"(de {local}:count (Msg At)\n\t(default At 0)\n"
 	        f"\t(length (car {walk})) )\n"
@@ -938,9 +948,9 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"(de {local}:span (Msg At)\n\t(default At 0)\n"
 	        f"\t(- (cadr {walk}) At {at}) )\n"
 	        f"(de {local}:ended (Msg At)\n\t(default At 0)\n"
-	        f"\t(caddr {walk}) )"), f"({local}:span Msg At)", (
-		f"(let W {walk}"
-		" (and (caddr W) (fully '((O) (%s Msg O)) (car W))))")
+	        f"\t(caddr {walk}) )"), f"(- (cadr {walk}) At {at})", (
+		f"(and (caddr {walk})"
+		f" (fully '((O) (%s Msg O)) (car {walk})))")
 
 
 @dataclass(frozen=True)
@@ -1062,7 +1072,8 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			checks.append(f"({test} {ask_of})")
 	texts.append(f"(de {local}:span (Msg At)\n\t(default At 0)\n"
 	             f"\t(let V {ask}\n\t\t(cond {' '.join(sizes)} (T {last})) ) )")
-	return Chosen("\n".join(texts), f"({local}:span Msg At)",
+	return Chosen("\n".join(texts),
+	              f"(let V {ask} (cond {' '.join(sizes)} (T {last})))",
 	              f"(let V {ask} (cond {' '.join(checks)} (T {refused})))"
 	              if whole else None)
 
@@ -1271,25 +1282,70 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		sized, asked = sized & extents, asked & validated
 
 
-def _in_one_pass(need: str, places: list[str]) -> str:
-	"""`need` with each place a member ends at worked out once, in order.
+class Names:
+	"""What a struct's functions work out once and name: where a member
+	starts behind the others (`C`), how long one is (`S`) and what one holds
+	(`V`), each written from the names before it.
 
-	Every place is written as a sum over the members before it, so a struct
-	that measures two of itself measured the first twice at each level, and
-	a message nested 64 deep 2^64 times."""
-	bound: list[tuple[str, str]] = []
-	for place in places:
-		for variable, text in bound:
-			place = place.replace(text, variable)
-		if not place.startswith("("):
-			continue
-		bound.append((f"C{len(bound) + 1}", place))
-	for variable, text in bound:
-		need = need.replace(text, variable)
-	if bound and bound[-1][0] not in need:
-		bound.pop()		# where the last one ends, which places nothing
-	return need if not bound else \
-		f"(let ({'  '.join(f'{one} {text}' for one, text in bound)}) {need})"
+	Each was written out where it was used, and a place is a sum over the
+	place before it and the length there, which starts from that place too:
+	a record of twelve members of varying length was worked out by the power
+	of two of them, 14 ms for flog's at 171 bytes."""
+
+	_NAME = re.compile(r"\b[CSV]\d+\b")
+
+	def __init__(self) -> None:
+		self.held: dict[str, str] = {}
+		self.said: dict[str, str] = {}
+
+	def name(self, kind: str, text: str, said: str = "") -> str:
+		"""`text` under a name, or itself where it is as short as one."""
+		if text.isdigit() or self._NAME.fullmatch(text):
+			return text
+		new = f"{kind}{len(self.held) + 1}"
+		self.held[new] = text
+		self.said[new] = said
+		return new
+
+	def bound(self, body: str) -> str:
+		"""`body` with the names it uses bound ahead of it, in order, and
+		spelled `C_4` there: one bound inside a check on how deep a struct
+		nests was bound again around it, where the nesting never ended."""
+		used: set[str] = set()
+		more = set(self._NAME.findall(body))
+		while more:
+			used |= more
+			more = {name for one in more
+			        for name in self._NAME.findall(self.held[one])} - used
+		lines = [f"{name} {text}" for name, text in self.held.items()
+		         if name in used]
+		# The message's length is a walk of it, and every place asks.
+		if sum(one.count("(length Msg)") for one in (body, *lines)) > 1:
+			lines = ["Ln (length Msg)",
+			         *(one.replace("(length Msg)", "Ln") for one in lines)]
+			body = body.replace("(length Msg)", "Ln")
+		return body if not lines else self._NAME.sub(
+			lambda m: f"{m[0][0]}_{m[0][1:]}",
+			"(let (" + "\n\t\t\t".join(lines) + " )\n\t\t" + body + " )")
+
+	def bind(self, text: str) -> str:
+		"""A struct's functions, each binding what it uses; and in a comment
+		a place is said in words."""
+		out: list[str] = []
+		for part in re.split(r"(?m)^(?=\(de |#)", text):
+			if part.startswith("#"):
+				head, sep, rest = part.partition("\n")
+				out.append(self._NAME.sub(
+					lambda m: self.said.get(m[0]) or m[0], head) + sep + rest)
+				continue
+			whole = re.fullmatch(
+				r"(\(de \S+ \([^)]*\)\n\t\(default At 0\)\n\t)(.*) \)(\s*)",
+				part, re.S)
+			if whole is None or not self._NAME.search(whole[2]):
+				out.append(part)
+				continue
+			out.append(f"{whole[1]}{self.bound(whole[2])} ){whole[3]}")
+		return "".join(out)
 
 
 def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
@@ -1342,8 +1398,10 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			{attr.name for attr in struct_attrs.get(struct.name, ())}
 			- {"allow_straddle"}
 			- ({"depth", "limit"} if struct.name in nests else set()))
-		# Every size and place the next member's is written from, in order.
-		places: list[str] = []
+		# What its functions work out once, by name.
+		names = Names()
+		# How each member is read from outside, which no name here is in.
+		calls: dict[str, str] = {}
 		# Where the next member starts, relative to the struct: a number,
 		# or an expression once a length the data chose comes first, or
 		# None once something this slice cannot measure does.
@@ -1378,18 +1436,20 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				need_at = at if at is not None and at.isdigit() else need
 			scanned = (_scanned(prefix, struct, placement, at)
 			           if direct and at is not None and not bit else None)
+			ends = f"the end of {placement.name}"
 			if scanned is not None:
-				out.append(scanned)
-				local = f"{prefix}_{struct.name}_{placement.name}"
-				cursor = f"(+ {at} ({local}:span Msg At))"
-				need = (None if need_at is None
-				        else f"(+ {need_at} ({local}:span Msg At))")
-				places += [f"({local}:span Msg At)", cursor]
+				text, scan = scanned
+				out.append(text)
+				scan = names.name("V", scan)
+				span = names.name("S", f"(+ (car {scan}) (cdr {scan}))")
+				cursor = names.name("C", f"(+ {at} {span})", ends)
+				need = None if need_at is None else f"(+ {need_at} {span})"
 				# Ended by its delimiter rather than by the frame or its cap.
 				# What an attribute says of its bytes is not asked here.
-				checks.append(f"\t\t(gt0 (cdr ({local}:scan Msg At)))")
+				checks.append(f"\t\t(gt0 (cdr {scan}))")
 				asks = _run_checks(prefix, struct, placement, at or "0",
-				                   structs_by_name, validated)
+				                   f"(car {scan})", structs_by_name,
+				                   validated)
 				if asks is None or placement.arguments:
 					complete = False
 				checks += asks or []
@@ -1398,10 +1458,11 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# end, as every reader's `advance` has it: one of no bytes is
 			# there even where the members before it overran.
 			if direct and at is not None and not at.isdigit() \
-					and not at.startswith("(min ") \
+					and not names.held.get(at, at).startswith("(min ") \
 					and (placement.kind == "variant"
 					     or placement.type_name in structs_by_name):
-				at = f"(min {at} (- (length Msg) At))"
+				at = names.name("C", f"(min {at} (- (length Msg) At))",
+				                names.said.get(at, ""))
 			nested = structs_by_name.get(placement.type_name or "") \
 				if direct and at is not None and not bit \
 				and placement.kind == "field" \
@@ -1427,6 +1488,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# is short of the struct's minimum (26.1466): a varint that
 				# cannot be read measures nothing.
 				least = size_floor(structs_by_name, nested.name)
+				occupies = names.name("S", occupies)
 				fits  = f"(>= (- (length Msg) At {at}) {occupies})"
 				if not occupies.isdigit():
 					fits += f" (>= {occupies} {least})"
@@ -1435,34 +1497,36 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				           f"\t(default At 0)\n"
 				           f"\t(and {fits}"
 				           f" (+ At {at})) )")
-				cursor = f"(min (+ {at} {occupies}) (- (length Msg) At))"
-				places += [occupies, cursor]
+				cursor = names.name(
+					"C", f"(min (+ {at} {occupies}) (- (length Msg) At))", ends)
 				need = (None if need_at is None
 				        else f"(+ {need_at} {occupies})")
 				# What it holds, under its own name for a size to read.
 				for member, call in reads.get(nested.name, {}).items():
-					read[f"{placement.name}.{member}"] = call.replace(
-						"Msg At)", f"Msg (+ At {at}))")
+					inside = f"(let At (+ At {at}) {call})"
+					read[f"{placement.name}.{member}"] = names.name("V", inside)
+					calls[f"{placement.name}.{member}"] = names.bound(inside)
 				if nested.name in validated and not placement.attrs:
-					checks += [f"\t\t({local} Msg At)",
+					checks += [f"\t\t{fits}",
 					           f"\t\t({prefix}_{nested.name}_validate Msg"
 					           f" (+ At {at}){given})"]
 				else:
 					complete = False
 				continue
-			counted = (_struct_run(prefix, struct, placement, read, at,
+			counted = (_struct_run(prefix, struct, placement, read, at, names,
 			                       structs_by_name, extents, constants)
 			           if direct and at is not None and not bit else None)
 			if counted is None and direct and at is not None and not bit \
 					and placement.kind == "field":
-				counted = _while_run(prefix, struct, placement, at,
+				counted = _while_run(prefix, struct, placement, at, names,
 				                     structs_by_name, extents, reads, constants)
 			if counted is not None:
 				text, span, each = counted
 				out.append(text)
 				placed.append(placement.path)
-				cursor = f"(min (+ {at} {span}) (- (length Msg) At))"
-				places += [span, cursor]
+				span = names.name("S", span)
+				cursor = names.name(
+					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
 				need = None if need_at is None else f"(+ {need_at} {span})"
 				if placement.type_name in validated:
 					checks.append("\t\t" + each % (
@@ -1477,21 +1541,21 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				local = f"{prefix}_{struct.name}_{placement.name}"
 				text, span, whole = _run(prefix, struct, placement, length, at)
 				out.append(text)
-				cursor = f"(min (+ {at} {span}) (- (length Msg) At))"
-				places += [span, cursor]
+				span = names.name("S", span)
+				cursor = names.name(
+					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
 				need = None if need_at is None else f"(+ {need_at} {span})"
 				# A run asks nothing of `validate` but to fit the frame,
 				# which the extent below asks, and what its attributes say
 				# of its bytes.
-				asks = _run_checks(prefix, struct, placement, at,
+				asks = _run_checks(prefix, struct, placement, at, span,
 				                   structs_by_name, validated)
 				if asks is None or not whole:
 					complete = False
 				checks += asks or []
 				# `[remaining] max 4`: held to its cap, as `validate` holds it.
 				if placement.remaining_cap is not None:
-					checks.append(f"\t\t(<= ({local}:len Msg At)"
-					              f" {placement.remaining_cap})")
+					checks.append(f"\t\t(<= {span} {placement.remaining_cap})")
 				continue
 			declared = varints.get(placement.varint or "") \
 				if direct and at is not None else None
@@ -1499,15 +1563,18 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			          if declared is not None and at is not None
 			          and (not bit or declared.shared_bits) else None)
 			if number is not None:
-				text, used = number
+				text, used, scan, made = number
 				families.add(used)
 				out.append(text)
 				local = f"{prefix}_{struct.name}_{placement.name}"
-				call  = f"({local} Msg At)"
-				read[placement.name] = f"(or {call} 0)"
-				cursor = f"(min (+ {at} ({local}:len Msg At)) (- (length Msg) At))"
-				need = (None if need_at is None
-				        else f"(+ {need_at} ({local}:len Msg At))")
+				scan  = names.name("V", scan)
+				call  = names.name("V", made % scan, placement.name)
+				read[placement.name]  = f"(or {call} 0)"
+				calls[placement.name] = f"(or ({local} Msg At) 0)"
+				span   = names.name("S", f"(or (cdr {scan}) 0)")
+				cursor = names.name(
+					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
+				need = None if need_at is None else f"(+ {need_at} {span})"
 				pending = 0
 				# Read at all, and in its one spelling where it has one.
 				checks.append(f"\t\t{call}")
@@ -1529,9 +1596,10 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			if chosen is not None:
 				out.append(chosen.text)
 				placed.append(placement.path)
-				cursor = f"(min (+ {at} {chosen.span}) (- (length Msg) At))"
-				places += [chosen.span, cursor]
-				need = None if need_at is None else f"(+ {need_at} {chosen.span})"
+				span = names.name("S", chosen.span)
+				cursor = names.name(
+					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
+				need = None if need_at is None else f"(+ {need_at} {span})"
 				if chosen.check is None:
 					complete = False
 				else:
@@ -1551,6 +1619,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				out.append(f"# {placement.path}: {placement.size_bits} bits at"
 				           f" {at}, reserved.")
 				cursor, pending = _past(at, bit, placement.size_bits)
+				cursor = names.name("C", cursor or "0", ends)
 				need, _ = _past(need_at, bit, placement.size_bits)
 				continue
 			# An `authenticated` region holds no bytes of its own: its
@@ -1612,6 +1681,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				           f"\t(and (>= (- (length Msg) At {at}) {size})"
 				           f" (head {size} (nth Msg (inc (+ At {at}))))) )")
 				cursor, pending = _past(at, 0, placement.size_bits)
+				cursor = names.name("C", cursor or "0", ends)
 				need, _ = _past(need_at, 0, placement.size_bits)
 				if {attr.name for attr in placement.attrs} - {"self_as"}:
 					complete = False
@@ -1633,6 +1703,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 						and size is not None and placement.kind != "variant" \
 						and not placement.shares_byte:
 					cursor, pending = _past(at, bit, size)
+					cursor = names.name("C", cursor or "0", ends)
 					need, _ = _past(need_at, bit, size)
 				else:
 					cursor, need, pending = None, None, 0
@@ -1641,16 +1712,18 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				complete = False
 				continue
 			assert at is not None
-			read[placement.name] = \
+			text, load = (_bit_getter(prefix, struct, placement, at, bit)
+			              if bit or _in_bits(placement)
+			              else _getter(prefix, struct, placement, at))
+			out.append(text)
+			call = names.name("V", load, placement.name)
+			read[placement.name]  = call
+			calls[placement.name] = \
 				f"({prefix}_{struct.name}_{placement.name} Msg At)"
-			out.append(_bit_getter(prefix, struct, placement, at, bit)
-			           if bit or _in_bits(placement)
-			           else _getter(prefix, struct, placement, at))
 			stated = _constraints(struct, placement, env)
 			if stated is None:
 				complete = False
 				continue
-			call = f"({prefix}_{struct.name}_{placement.name} Msg At)"
 			# A closed enum is a check: one of its members, as `validate`
 			# asks; `default = pass` is none.
 			if placement.type_name in enums:
@@ -1677,13 +1750,13 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				f"(if (> (or {prefix}_deep 0) {bound})\n"
 				f"\t\t(- (length Msg) At)\n"
 				f"\t\t(let {prefix}_deep (inc (or {prefix}_deep 0))\n"
-				f"\t\t\t{_in_one_pass(need, places)} ) )")
+				f"\t\t\t{names.bound(need)} ) )")
 			out.append(f"# How many bytes {struct.name} declares it occupies,"
 			           " runs as their lengths say.\n"
 			           f"(de {prefix}_{struct.name}:extent (Msg At)\n"
 			           f"\t(default At 0)\n\t{body} )")
 		# What a parent reads of it by name is read without its arguments.
-		reads[struct.name] = {} if taken else read
+		reads[struct.name] = {} if taken else calls
 		for placement in layout.placements:
 			if taken:
 				break
@@ -1719,10 +1792,11 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				f"(<= (or {prefix}_down 0) {bound})\n\t\t")
 			takes = (need if bound is None
 			         else f"({prefix}_{struct.name}:extent Msg At)")
-			text  = (f"(and\n\t\t{deep}(>= (- (length Msg) At) {takes})"
+			text  = (f"(and\n\t\t(>= (- (length Msg) At) {takes})"
 			         + (f"\n{body}" if body else "") + " )")
 			if bound is not None:
-				text = f"(let {prefix}_down (inc (or {prefix}_down -1))\n\t{text} )"
+				text = (f"(let {prefix}_down (inc (or {prefix}_down -1))\n"
+				        f"\t(and {deep}{names.bound(text)} ) )")
 			out.append(f"# Every constraint {struct.name} states, and its"
 			           " declared extent within the frame.\n"
 			           f"(de {prefix}_{struct.name}_validate (Msg At)\n"
@@ -1730,6 +1804,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		else:
 			out.append(f"# No validate for {struct.name}: it states what this"
 			           " slice does not check, or has no one size.")
+		out[begun:] = [names.bind("\n".join(out[begun:]) + "\n").rstrip("\n")]
 		if taken:
 			out[begun:] = [_taking("\n".join(out[begun:]), prefix,
 			                       struct.name, taken)]

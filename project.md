@@ -11199,6 +11199,16 @@ its own, and not one this backend has. fuzznet's schemas have a `validate`
 for 498 of 555 structs; all of theirs, flog's, qtview's and openmlx4's but
 `mfa` were compared with Python and agree.
 
+**What it cost to read one was found by timing it, and by nothing else.** A
+place behind members of varying length was written out as a sum over the
+place before it, and the length there started from that place again, so each
+member more doubled both the work and the text: 14 ms to validate flog's 171
+bytes, twice what it would have been with one member fewer. A function now
+names what it uses once -- where a member starts, how long one is, what one
+holds, each from the names before it -- and the same record takes 63 us. The
+seventeenth slice had met this in a map whose key is a map and mended it
+there alone.
+
 Over the examples 242 structs of 370 have a `validate`, 87 before the
 eleven.
 What still stops a struct is, in order, a run or a nested struct of a kind

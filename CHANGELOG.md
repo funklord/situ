@@ -31,6 +31,8 @@ of every file: regenerate when you take one.
 
 ### PicoLisp
 
+- Reading a struct with many members of varying length no longer takes twice
+  as long for each: a `validate` of 14 ms takes 0.06. (26.1505)
 - `--target picolisp` reads a run of structs a delimiter or the frame ends, a
   `peek` ahead of the variant it chooses, and structs that hold themselves: all of
   `example/cbor`. A struct with a byte run a delimiter ends, or with
