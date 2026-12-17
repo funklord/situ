@@ -11419,10 +11419,17 @@ relation's `must`. A relation still refuses a `u64` beside a signed value.
 And both walkers read a constant of 2^63 or more as a negative number in a
 rule, the packer's operand being signed: it is computed now.
 
+The dissector read an `i8` to `i32` in an expression unsigned, so `i8` -1 was
+255 to a rule and to a length, and its Lua integers wrap at 2^63. A rule is
+Lua's own arithmetic where 64 signed bits hold every node, Wireshark's
+`UInt64` where either 64-bit type holds each, and otherwise a comment that
+says so. That second path was kept for a 64-bit `let`; opened to every rule
+it also evaluates those with `&` or a shift, two of `example/zip`'s.
+
 Held by `test_a_whens_arithmetic_is_exact.py`: two hundred random rules over
 every width and sign, 150 messages at the types' ends, C and C++ under
-UBSan, Rust with overflow checks, against Python integers that ask nothing
-of situc. Eight more seeds agreed when it was written.
+UBSan, Rust with overflow checks, tshark, against Python integers that ask
+nothing of situc. Eight more seeds agreed when it was written.
 
 ### 26.1489 A covered variant's declared size is held to the frame
 

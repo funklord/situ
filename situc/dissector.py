@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+from collections.abc import Mapping
 from typing import Iterator
 
 from situc import traverse
@@ -38,7 +39,7 @@ from situc import __version__
 
 import re
 
-from situc import ast
+from situc import ast, exact
 from situc.expr import Interval, let_field_intervals
 from situc.layout import BITS_PER_BYTE, Placement, ValueRule
 from situc.timespec import TimeSpec
@@ -270,6 +271,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = LET64_HELPER
 	if any("situ_bcd(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = BCD_HELPER
+	if any("situ_signed(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = SIGNED_HELPER
 	if any("situ_swide(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = SWIDE_HELPER
 	text = "\n".join(lines).rstrip() + "\n"
@@ -549,6 +552,17 @@ BCD_HELPER = [
 	"\t\tn = n * 10 + math.floor(v / 16 ^ i) % 16",
 	"\tend",
 	"\treturn n",
+	"end",
+]
+
+
+#: A signed field of up to four bytes, from its unsigned read (26.1490).
+SIGNED_HELPER = [
+	"",
+	"-- A field of `whole` values, read unsigned, as the signed one it is.",
+	"local function situ_signed(value, whole)",
+	"\tif value >= whole / 2 then return value - whole end",
+	"\treturn value",
 	"end",
 ]
 
@@ -1443,6 +1457,50 @@ _MESSAGES: dict[str, list[ast.When]] = {}
 #: experts are declared in one place and raised in another.
 _ORDERED: dict[str, dict[str, RunOrdering]] = {}
 
+#: The schema whose rules `_rule_of` measures, set with them.
+_RULED: "list[tuple[ast.Schema, ResolvedSchema]]" = []
+
+
+def _rule_of(struct: ResolvedStruct, expr: "ast.Expr",
+		same: "Mapping[str, object] | None" = None,
+		rule: "traverse.RunRule | None" = None,
+		outer_of: ResolvedStruct | None = None) -> "exact.Spans":
+	schema, resolved = _RULED[0]
+	return exact.rule_spans(schema, resolved, struct, expr, same, rule,
+	                        outer_of)
+
+
+def _plain(struct: ResolvedStruct, expr: "ast.Expr",
+		same: "Mapping[str, object] | None" = None,
+		rule: "traverse.RunRule | None" = None,
+		outer_of: ResolvedStruct | None = None) -> bool:
+	"""Whether Lua's own arithmetic answers this rule as the other readers
+	do, over whole numbers (26.1490): its integers are 64 bits and signed,
+	and its `/` is a float's."""
+	if "/" in expr_to_source(expr, explicit=True):
+		return False
+
+	def whole(node: "ast.Expr") -> bool:
+		spans = _rule_of(struct, node, same, rule, outer_of)
+		return exact.INT64[0] <= spans.low and spans.high <= exact.INT64[1]
+
+	def plain(node: "ast.Expr") -> bool:
+		if isinstance(node, ast.Binary) and node.op in exact.LOGICAL:
+			return plain(node.left) and plain(node.right)
+		if isinstance(node, ast.Unary) and node.op == "!":
+			return plain(node.operand)
+		if isinstance(node, ast.Binary) and node.op in exact.COMPARISONS:
+			sides = node.left, node.right
+			# A read past 2^63 is a float no less than that (26.1180), and
+			# Lua orders one against any integer as the numbers they are.
+			return whole(node) or any(
+				whole(one) and not isinstance(
+					two, (ast.Binary, ast.Unary, ast.Call, ast.IntLiteral))
+				for one, two in (sides, sides[::-1]))
+		return whole(node)
+
+	return plain(expr)
+
 
 def _message_setup(schema: ast.Schema, resolved: ResolvedSchema) -> None:
 	"""Sort the schema's `when`s under the struct each one reads.
@@ -1456,6 +1514,7 @@ def _message_setup(schema: ast.Schema, resolved: ResolvedSchema) -> None:
 	info is a severity and a sentence attached to a packet, filterable, and
 	`situc gen-dissector` emitted none.
 	"""
+	_RULED[:] = [(schema, resolved)]
 	_MESSAGES.clear()
 	_ORDERED.clear()
 	_TALLIED.clear()
@@ -2627,7 +2686,7 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		                     "at", extra = {f"{traverse.OUTER}{k}":
 		                                    f"{tally}_outer{k}"
 		                                    for k in range(len(rule.outer))})
-		if shown is None:
+		if shown is None or not _plain(element, rule.body, None, rule, struct):
 			continue
 		outers.extend(outer)
 		shown = translate_operators(shown, conj=" and ", disj=" or ",
@@ -3022,9 +3081,10 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 		# `remaining` from the struct's start is its whole frame, as both
 		# walkers and the four backends read it in a `when`.
 		shown  = _over_fields(struct, local, "0", extra = extra)
-		if shown is None:
-			# A rule over an unsigned 64-bit `let`, which no Lua number
-			# holds exactly: spelled whole in `UInt64` (26.1151).
+		if shown is None or not _plain(struct, expr, same):
+			# A rule past what a Lua number holds exactly -- a sum of two
+			# `u64`s, an unsigned 64-bit `let` -- or with a bitwise operator:
+			# spelled whole in `UInt64` (26.1151, 26.1490).
 			wide = _rule_wide(struct, expr)
 			if wide is not None:
 				lines.append(f"\tif {wide} then")
@@ -3032,7 +3092,10 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 				             f"{proto}_e.{_lua(when.name)})")
 				lines.append("\tend")
 				continue
-			lines.append(f"\t-- {when.name}: {_unreadable(struct, local)}")
+			why = (_unreadable(struct, local) if shown is None else
+			       "its arithmetic may need more than the 64 bits there are"
+			       " here")
+			lines.append(f"\t-- {when.name}: {why}")
 			continue
 		# Lua spells these otherwise, and `&&` here is a file that does not
 		# load, for every message in it and not this one (26.905).
@@ -3063,14 +3126,11 @@ def _rule_wide(struct: ResolvedStruct, expr: "ast.Expr") -> str | None:
 	operand carries what it may be -- `n`, never negative and below 2^63;
 	`s`, possibly negative; `u`, possibly 2^63 or more -- and a comparison
 	with an `s` side orders signed, by flipping the sign bit of both,
-	which is two's complement ordering. An `s` against a `u` is declined:
-	no 64-bit order holds both, as the backends' widening refusal says of
-	a bound (26.1150). So is anything outside the arithmetic, comparisons
-	and `&&`, `||`, `!`.
+	which is two's complement ordering, and an `s` against a `u` asks first
+	whether it is negative. Declined is what 64 bits do not hold, and
+	anything outside the arithmetic, comparisons and `&&`, `||`, `!`.
 	"""
 	lets = {let.name: let for let in _LETS.get(struct.name, [])}
-	if not any(_let_bits(let)[0] == 64 for let in lets.values()):
-		return None
 	fields = {entry.placement.path[len(struct.name) + 1:]: entry.placement
 	          for entry in struct.entries}
 	sign = "UInt64(0, 2147483648)"
@@ -3100,35 +3160,27 @@ def _rule_wide(struct: ResolvedStruct, expr: "ast.Expr") -> str | None:
 		width = placement.size_bits
 		signed = placement.scalar.signed
 		if width > 32:
-			whole = _read_u64(placement, "0")
+			base  = _base_of(struct, placement) if "." in held else "0"
+			whole = None if base is None else _read_u64(placement, base)
 			kind = "s" if signed else "u"
 		else:
 			whole = _over_fields(struct, held, "0")
-			if whole is not None and signed:
-				# Its unsigned bytes, as `_let_wide` reads one, extended.
-				whole = (f"(function (n) if n >= {1 << (width - 1)} then"
-				         f" return n - {1 << width} end return n end)"
-				         f"({whole})")
 			whole = None if whole is None else f"situ_w64({whole})"
 			kind = "s" if signed else "n"
 		if whole is None:
 			raise Declined(held)
 		return whole, kind
 
-	def joined(left: str, right: str) -> str:
-		if "s" in (left, right) and "u" in (left, right):
-			raise Declined("a signed and an unsigned 64-bit value")
-		return "s" if "s" in (left, right) else \
-			"u" if "u" in (left, right) else "n"
-
 	def go(node: "ast.Expr") -> tuple[str, str]:
 		if isinstance(node, ast.IntLiteral):
 			return literal(node.value)
 		if isinstance(node, ast.NameRef):
 			return name(node.name)
+		written = expr_to_source(node)
+		if isinstance(node, ast.Access) \
+				and written.startswith(f"{struct.name}."):
+			return name(written[len(struct.name) + 1:])
 		if isinstance(node, ast.Access) and isinstance(node.base, ast.NameRef):
-			if node.base.name == struct.name:
-				return name(node.name)
 			members = _ENUMS.get(node.base.name)
 			if members is not None and node.name in members:
 				return literal(members[node.name])
@@ -3152,19 +3204,30 @@ def _rule_wide(struct: ResolvedStruct, expr: "ast.Expr") -> str | None:
 				        f" {right} ~= situ_zero64)"), "n"
 			compared = {"==": "==", "!=": "~=", "<": "<", "<=": "<=",
 			            ">": ">", ">=": ">="}.get(node.op)
-			kind = joined(lk, rk)
+			if compared is not None and {lk, rk} == {"s", "u"}:
+				# A negative number is below every unsigned one, and one
+				# that is not negative is its own bits.
+				one   = left if lk == "s" else right
+				below = ("<", "<=", "~=") if lk == "s" else (">", ">=", "~=")
+				plain = f"{left} {compared} {right}"
+				return ((f"situ_b64({one} >= {sign} or {plain})"
+				         if compared in below else
+				         f"situ_b64({one} < {sign} and {plain})"), "n")
 			if compared is not None:
+				kind = "s" if "s" in (lk, rk) else "n"
 				if kind == "s" and compared not in ("==", "~="):
 					left  = f"({left}):bxor({sign})"
 					right = f"({right}):bxor({sign})"
 				return f"situ_b64({left} {compared} {right})", "n"
-			# What each operator may give: a difference may be negative, a
-			# sum, product or left shift may pass 2^63, and the rest of two
-			# never-negative values below 2^63 stays there.
-			if node.op == "-":
-				kind = "s" if kind == "n" else kind
-			elif node.op in ("*", "<<", "+") and kind == "n":
+			# The bits are right modulo 2^64, and say the number where one
+			# of the two 64-bit types holds every number it can be.
+			held = _rule_of(struct, node).of(node)
+			if held.within(exact.INT64):
+				kind = "n" if held.low >= 0 else "s"
+			elif held.within(exact.UINT64):
 				kind = "u"
+			else:
+				raise Declined("more than 64 bits")
 			spelled = {"+": f"({left} + {right})", "-": f"({left} - {right})",
 			           "*": f"({left} * {right})",
 			           "/": f"situ_div64({left}, {right})",
@@ -3175,7 +3238,7 @@ def _rule_wide(struct: ResolvedStruct, expr: "ast.Expr") -> str | None:
 			           "|": f"({left}):bor({right})",
 			           "^": f"({left}):bxor({right})"}.get(node.op)
 			if spelled is not None:
-				if kind == "s" and node.op in ("/", "%", ">>"):
+				if "s" in (lk, rk) and node.op in ("/", "%", ">>"):
 					raise Declined("a signed division or shift")
 				return spelled, kind
 		raise Declined(type(node).__name__)
@@ -4410,14 +4473,6 @@ def _let_wide(struct: ResolvedStruct, let: "ast.Let",
 		got = _over_fields(struct, local, "0")
 		if got is None:
 			continue
-		# A SIGNED field reads here as its unsigned bytes -- the row shows
-		# it right because its ProtoField is `int`, but the number is 253
-		# for an `i8` holding -3. Sign-extended before it is widened, or
-		# `a - b` came out 248 in tshark where every reader says -8.
-		if placement.scalar.signed:
-			width = placement.size_bits
-			got = (f"(function (n) if n >= {1 << (width - 1)} then"
-			       f" return n - {1 << width} end return n end)({got})")
 		reads[local] = got
 
 	class Declined(Exception):
@@ -4624,6 +4679,11 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 			reads[local] = f"{_lua(struct.name)}_arg.{_lua(held.name)}"
 			continue
 		one = _read(held, base if holder_base == "0" else holder_base)
+		if one is not None and held.scalar is not None and held.scalar.signed \
+				and held.radix is None and held.size_bits <= 32:
+			# `uint` and the bit arithmetic read the bytes unsigned: an `i8`
+			# of -1 was 255 to a rule and to a length (26.1490).
+			one = f"situ_signed({one}, {1 << held.size_bits})"
 		if one is not None:
 			reads[local] = one
 

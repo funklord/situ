@@ -21,6 +21,9 @@ of every file: regenerate when you take one.
   `a - b > 5` held where `a` was less than `b`. Regenerate. (26.1490)
 - A rule whose arithmetic may need more than 127 bits is refused; a `u64`
   compared with a signed field in a `when` compiles. (26.1490)
+- The dissector reads a signed field of up to four bytes as signed in a rule
+  or a length, evaluates rules with `&`, `|` and shifts, and leaves out, with
+  a comment, one that 64 bits cannot compute. (26.1490)
 - The walkers read a constant of 2^63 or more in a rule as itself rather than
   as a negative number. Repack images that have one. (26.1490)
 

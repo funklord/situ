@@ -240,7 +240,7 @@ def drawn(tmp_path_factory: pytest.TempPathFactory
 	rules = _rules(200)
 	path  = tmp_path_factory.mktemp("exact") / "rules.situ"
 	path.write_text(HEAD + BODY + "".join(
-		f'when {_text(one)} {op} {_text(two)} warn r{at} "x";\n'
+		f'when {_text(one)} {op} {_text(two)} warn r{at} "r{at}";\n'
 		for at, (op, one, two) in enumerate(rules)), encoding="ascii")
 	return path, rules
 
@@ -312,6 +312,44 @@ def test_python_and_the_walker_are_exact(
 	_compare(rules, [[int(name[1:]) for _, name, _ in report.messages(
 		image, acquire(image, _bytes(held), index), index)]
 		for held in _values()], "the walker")
+
+
+@pytest.mark.skipif(shutil.which("tshark") is None
+                    or shutil.which("text2pcap") is None,
+                    reason="needs tshark and text2pcap")
+def test_a_dissector_is_exact_or_says_nothing(
+		drawn: tuple[Path, list[tuple[str, Term, Term]]],
+		tmp_path: Path) -> None:
+	"""Wireshark's Lua has signed 64-bit integers and `UInt64`, so a rule
+	past both is a comment in the script, and any other is right."""
+	path, rules = drawn
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"),
+	                "gen-dissector", str(path), "--out", str(tmp_path)],
+	               check=True, capture_output=True, cwd=ROOT)
+	script = tmp_path / "rules.lua"
+	text   = script.read_text()
+	declined = {int(one) for one in re.findall(r"-- r(\d+): its", text)}
+	assert len(declined) < len(rules) / 2, len(declined)
+	script.write_text(text + 'DissectorTable.get("wtap_encap")'
+	                  ":add(wtap.USER0, s)\n")
+	(tmp_path / "all.hex").write_text("".join(
+		f"0000 {_bytes(held).hex(' ')}\n" for held in _values()))
+	subprocess.run(["text2pcap", "-q", "-l", "147", "all.hex", "all.pcap"],
+	               cwd=tmp_path, check=True, capture_output=True)
+	shown = subprocess.run(
+		["tshark", "-r", "all.pcap", "-X", f"lua_script:{script}", "-T",
+		 "fields", "-e", "_ws.expert.message"], cwd=tmp_path,
+		capture_output=True, text=True, timeout=300)
+	assert "Lua: Error" not in shown.stderr, shown.stderr[:2000]
+	lines = shown.stdout.splitlines()
+	assert len(lines) == len(_values()), shown.stderr[:2000]
+	for held, line in zip(_values(), lines, strict=True):
+		said = {int(one[1:]) for one in line.split(",") if one[:1] == "r"}
+		for at in said ^ (set(_wanted(rules, held)) - declined):
+			op, one, two = rules[at]
+			raise AssertionError(
+				f"Wireshark says {at in said} of {_text(one)} {op} {_text(two)}"
+				f" where {held}: {_exact(one, held)}, {_exact(two, held)}")
 
 
 def test_a_rule_past_127_bits_is_refused() -> None:

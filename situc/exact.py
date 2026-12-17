@@ -484,6 +484,18 @@ class Spans:
 		return found
 
 
+def rule_spans(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, expr: ast.Expr,
+		same: "Mapping[str, object] | None" = None,
+		rule: "traverse.RunRule | None" = None,
+		outer_of: ResolvedStruct | None = None) -> Spans:
+	"""What every node of a rule over `struct` can be, asked."""
+	spans = Spans(*_reader(schema, resolved, struct, lambda name: name, same,
+	                       rule, outer_of))
+	spans.of(expr)
+	return spans
+
+
 def too_wide(schema: ast.Schema, resolved: ResolvedSchema,
 		struct: ResolvedStruct, when: ast.When) -> ast.Expr | None:
 	"""The first part of a `when`, or of a rule in it, that may pass the
@@ -495,9 +507,7 @@ def too_wide(schema: ast.Schema, resolved: ResolvedSchema,
 	asked += [(held.element, held.body, held) for held in same.values()
 	          if isinstance(held, traverse.RunRule) and held.kind != "unique"]
 	for over, body, rule in asked:
-		spans = Spans(*_reader(schema, resolved, over, lambda name: name,
-		                       same, rule, struct))
-		spans.of(body)
+		spans = rule_spans(schema, resolved, over, body, same, rule, struct)
 		if spans.wide is not None:
 			return spans.wide
 	return None
@@ -710,7 +720,8 @@ def leaf_value(resolved: ResolvedSchema, struct: ResolvedStruct,
 		span = span_of(scalar.bits, scalar.signed)
 		env  = resolved.layout.env
 		if placement.type_name in env.byte_enums:
-			return Value(text, None, *UINT64)
+			return Value(text, None, *span_of(max(placement.size_bits, 8),
+			                                  False))
 		# What a digit string, an enum or a nested read is in C differs by
 		# the helper that reads it, so only its range is said.
 		if placement.radix is not None or "." in name \
