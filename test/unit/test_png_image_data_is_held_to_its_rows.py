@@ -133,7 +133,7 @@ def _python(module: object, data: bytes, rows: int, stride: int) -> str:
 
 
 @pytest.mark.skipif(not IMAGES, reason="no PngSuite (matplotlib's tests)")
-@pytest.mark.parametrize("image", IMAGES, ids=lambda p: p.stem)
+@pytest.mark.parametrize("image", IMAGES, ids=lambda one: one.stem if isinstance(one, Path) else "none")
 def test_an_image_is_its_rows(image: Path, probe: Path, python: object,
 		tmp_path: Path) -> None:
 	data, rows, stride = _decoded(image)
@@ -228,7 +228,7 @@ def joiner(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.mark.skipif(not IMAGES, reason="no PngSuite (matplotlib's tests)")
-@pytest.mark.parametrize("image", IMAGES, ids=lambda p: p.stem)
+@pytest.mark.parametrize("image", IMAGES, ids=lambda one: one.stem if isinstance(one, Path) else "none")
 def test_the_join_is_the_idat_stream(image: Path, joiner: Path,
 		python: object, probe: Path, tmp_path: Path) -> None:
 	"""`join png_file.chunks ... take (body.data)` (26.1508): the IDAT
