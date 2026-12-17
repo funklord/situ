@@ -80,9 +80,9 @@ struct connection size=24.. access=Sequential mutate=Shifting address=Unstable r
   connection.frames[].payload.settings   offset=FrameStatic(0x09) size=Bounded(0, 4294967292) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   connection.frames[].payload.settings.length parameter
   connection.frames[].payload.settings.entries offset=FrameStatic(0x09) size=Bounded(0, 4294967292) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
-  connection.frames[].payload.settings.entries[] offset=FrameStatic(0x09) size=Fixed(6) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  connection.frames[].payload.settings.entries[].identifier offset=FrameStatic(0x09) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  connection.frames[].payload.settings.entries[].value offset=FrameStatic(0x0B) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connection.frames[].payload.settings.entries[] offset=FrameStatic(0x00) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
+  connection.frames[].payload.settings.entries[].identifier offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  connection.frames[].payload.settings.entries[].value offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   connection.frames[].payload.goaway     offset=FrameStatic(0x09) size=Bounded(8, 4294967295) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   connection.frames[].payload.goaway.length parameter
   connection.frames[].payload.goaway.<reserved0> offset=FrameStatic(0x09) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -167,9 +167,9 @@ struct frame size=9..4295032839 mutate=Shifting address=Unstable repr=ValueConve
   frame.payload.settings                 offset=AbsoluteStatic(0x09) size=Bounded(0, 4294967292) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   frame.payload.settings.length          parameter
   frame.payload.settings.entries         offset=AbsoluteStatic(0x09) size=Bounded(0, 4294967292) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
-  frame.payload.settings.entries[]       offset=FrameStatic(0x09) size=Fixed(6) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  frame.payload.settings.entries[].identifier offset=FrameStatic(0x09) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  frame.payload.settings.entries[].value offset=FrameStatic(0x0B) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  frame.payload.settings.entries[]       offset=FrameStatic(0x00) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
+  frame.payload.settings.entries[].identifier offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  frame.payload.settings.entries[].value offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   frame.payload.goaway                   offset=AbsoluteStatic(0x09) size=Bounded(8, 4294967295) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   frame.payload.goaway.length            parameter
   frame.payload.goaway.<reserved0>       offset=AbsoluteStatic(0x09) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic

@@ -5239,8 +5239,13 @@ def _frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 		# measured 12 -- four bytes short, which is the direction a
 		# caller then parses past the end of. Found by holding `required`
 		# against the walker's extent over valid buffers (26.745).
+		#
+		# And an arm CHOSEN by how far the frame reaches: NTP's datagram was
+		# complete at 48 bytes with its authenticator still on the way, PNG's
+		# background at none (26.1541).
 		if any(source is not None and _READS_REMAINING.search(source)
-		       for source in (placement.repeat_while, placement.size_expr)):
+		       for source in (placement.repeat_while, placement.size_expr,
+		                      placement.discriminant)):
 			return False
 		# A VARIANT THAT STATES ITS SIZE is that long whichever arm is
 		# there, so no arm needs a length of its own: MQTT's PUBLISH ends

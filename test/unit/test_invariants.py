@@ -257,10 +257,14 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: end; zTXt's arm changed struct and not shape. And 115 -> 117, 100 -> 101
 #: with iTXt (26.1504): its chunk arm and the `inflated` arm its flag picks,
 #: and the `plain` text beside it.
+#: And 101 -> 125, 147 -> 170, 117 -> 160, no new cell, read 2026-12-17:
+#: MQTT 5's packets and properties (19, 12, 30), PNG's ten more chunks and the
+#: arms in them (2, 9, 4), DTLS's handshake (2, 2, 4), SSH's (1, 0, 4) and
+#: HTTP/2's ALTSVC (0, 0, 1).
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                101,
-	("no-scalar", "struct", "fixed"):            147,
-	("no-scalar", "struct", "unmeasurable"):     117,
+	("scalar", "not-struct", ""):                125,
+	("no-scalar", "struct", "fixed"):            170,
+	("no-scalar", "struct", "unmeasurable"):     160,
 	("no-scalar", "not-struct", ""):              1,
 }
 

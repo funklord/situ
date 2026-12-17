@@ -111,8 +111,8 @@ struct message size=12..16777227 mutate=Shifting address=Unstable repr=ValueConv
   message.body.hello.extensions          offset=Dynamic size=Bounded(0, 65537) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   message.body.hello.extensions.none     offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   message.body.hello.extensions.given    offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
-  message.body.hello.extensions.given.length offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  message.body.hello.extensions.given.list offset=FrameStatic(0x0E) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  message.body.hello.extensions.given.length offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  message.body.hello.extensions.given.list offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
   message.body.verify                    offset=AbsoluteStatic(0x0C) size=Bounded(3, 258) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   message.body.verify.version            offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   message.body.verify.cookie_length      offset=AbsoluteStatic(0x0E) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord

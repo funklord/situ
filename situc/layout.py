@@ -3924,6 +3924,11 @@ class Solver:
 		dynamic offset is likewise frame-relative: its interior is static
 		relative to a base nobody knows yet, which is the island of staticness.
 		A struct at a known offset simply adds.
+
+		A struct the message places -- `at`, or counted from the end -- is
+		the second case and not the third: the cursor is where it was
+		written, not where it is, and adding it named offsets belonging to
+		whatever follows (26.1541).
 		"""
 		nested = self.result.structs.get(member.type_ref.name)
 		if nested is None:
@@ -3931,12 +3936,13 @@ class Solver:
 
 		array  = member.array is not None
 		suffix = "[]" if array else ""
-		framed = array or not cursor.is_exact
+		placed = parent.located is not None or parent.from_end is not None
+		framed = array or placed or not cursor.is_exact
 
 		# The element base moves only when the array itself is dynamically
 		# placed. A fixed array at a known offset is frame-relative in its
 		# offsets but nothing can shift it.
-		base_dynamic = not cursor.is_exact
+		base_dynamic = placed or not cursor.is_exact
 		cause        = (parent.dynamic_cause, parent.dynamic_cause_span,
 		                parent.dynamic_cause_size) if parent.dynamic_cause else None
 
@@ -3966,7 +3972,10 @@ class Solver:
 		for inner in nested.placements:
 			tail = inner.path[len(nested.name) :]
 
-			if framed:
+			# What is measured from a frame of its own -- a run's element,
+			# a member of a struct the message places -- moves with that
+			# frame and not with this one (26.1541).
+			if framed or inner.frame_relative:
 				offset = inner.offset_bits
 			elif inner.offset_bits is None:
 				offset = None

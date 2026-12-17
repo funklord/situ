@@ -57,6 +57,15 @@ of every file: regenerate when you take one.
   empty SUBSCRIBE, SUBACK or UNSUBSCRIBE, and flags a packet does not have.
   (26.1535)
 
+### Framing and tags
+
+- A struct whose variant `remaining` chooses has no `required`, as a run that
+  ends by it had none: NTP's datagram was called whole at 48 bytes with its
+  authenticator still to come. (26.1541)
+- `situc map`: the members of a struct placed by `at`, and of a run's elements
+  in a nested struct, are given from that struct or element. They had the
+  offset of whatever is written next. (26.1541)
+
 ### Text
 
 - `[encoding]` is checked on every run that states one. C passed malformed text

@@ -44,12 +44,12 @@ struct mail_exchange size=3..8194 access=Sequential mutate=Shifting repr=ValueCo
   mail_exchange.preference               offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   mail_exchange.exchange                 offset=AbsoluteStatic(0x02) size=Bounded(1, 8192) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   mail_exchange.exchange.labels          offset=AbsoluteStatic(0x02) size=Bounded(1, 8192) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
-  mail_exchange.exchange.labels[]        offset=FrameStatic(0x02) size=Bounded(1, 64) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
-  mail_exchange.exchange.labels[].form   offset=FrameStatic(0x02) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
-  mail_exchange.exchange.labels[].rest   offset=FrameStatic(0x02:2) size=Fixed(6bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
-  mail_exchange.exchange.labels[].body   offset=FrameStatic(0x03) size=Bounded(0, 63) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
-  mail_exchange.exchange.labels[].body.text offset=FrameStatic(0x03) size=Bounded(0, 63) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  mail_exchange.exchange.labels[].body.pointer_low offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  mail_exchange.exchange.labels[]        offset=FrameStatic(0x00) size=Bounded(1, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  mail_exchange.exchange.labels[].form   offset=FrameStatic(0x00) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mail_exchange.exchange.labels[].rest   offset=FrameStatic(0x00:2) size=Fixed(6bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mail_exchange.exchange.labels[].body   offset=FrameStatic(0x01) size=Bounded(0, 63) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  mail_exchange.exchange.labels[].body.text offset=FrameStatic(0x01) size=Bounded(0, 63) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  mail_exchange.exchange.labels[].body.pointer_low offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
 
 struct message size=12..15034187757 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   message.head                           offset=AbsoluteStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic

@@ -10316,6 +10316,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1541 Measured from where it is
+
+Two answers were measured from the wrong end.
+
+**The map's offsets inside a struct that `at` places.** `situc map` gave each
+the offset of whatever is written next, the cursor being where the struct is
+*written*; and the elements of a run in any nested struct had the struct's own
+offset added, though each is measured from its element. Found by somebody
+reading IPv4's fields twice at constant offsets, and then in ten maps of this
+tree's. They are frame-relative now, as a struct at a dynamic offset already
+was. Only the map said it: no generated file, image or dissector changed.
+
+**`required` for an arm chosen by `remaining`.** NTP's datagram is an
+authenticator longer or not, and only its end says which; a stream's reader
+was told it was whole at 48 bytes with the authenticator still coming, PNG's
+background at none. 26.745 withdrew the same answer for a run whose condition
+reads `remaining`. Nothing frames these from a prefix, and now nothing claims
+to.
+
+Held by `test_the_map_places_what_the_message_places.py` and
+`test_the_frames_length_selects_an_arm.py`.
+
 ### 26.1540 Text is held to its encoding wherever it stands
 
 `[encoding = utf8]` was checked in some places by some readers. In an arm, a

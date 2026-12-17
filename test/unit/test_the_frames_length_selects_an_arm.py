@@ -51,6 +51,20 @@ struct setting [fills_frame] {
 """
 
 
+def test_no_prefix_frames_one() -> None:
+	"""Which arm it is, only the frame's end says: a stream's reader was told
+	NTP's datagram was whole at 48 bytes, its authenticator still coming."""
+	from situc.traverse import frameable
+	for path, name in ((NTP, "ntp_datagram"),
+	                   (ROOT / "example" / "png" / "png.situ", "bkgd_body")):
+		parsed = load_schema(path)
+		resolved = resolve(parsed, solve(parsed))
+		assert not frameable(resolved.structs, resolved.structs[name])
+		for one in ("ntp_packet", "chunk"):
+			if one in resolved.structs:
+				assert frameable(resolved.structs, resolved.structs[one])
+
+
 def _refused(source: str) -> str:
 	parsed = parse_text(source)
 	with pytest.raises(SituError) as caught:

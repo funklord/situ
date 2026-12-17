@@ -82,10 +82,10 @@ struct radiotap size=8.. access=Sequential mutate=Shifting address=Unstable repr
   radiotap.more                          offset=AbsoluteStatic(0x08) size=Bounded(0, 64) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   radiotap.more.more_words               offset=AbsoluteStatic(0x08) size=Bounded(4, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   radiotap.more.more_words.words         offset=AbsoluteStatic(0x08) size=Bounded(4, 64) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
-  radiotap.more.more_words.words[]       offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
-  radiotap.more.more_words.words[].<reserved0> offset=FrameStatic(0x08) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
-  radiotap.more.more_words.words[].<reserved1> offset=FrameStatic(0x0B) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
-  radiotap.more.more_words.words[].another offset=FrameStatic(0x0B:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  radiotap.more.more_words.words[]       offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  radiotap.more.more_words.words[].<reserved0> offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  radiotap.more.more_words.words[].<reserved1> offset=FrameStatic(0x03) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  radiotap.more.more_words.words[].another offset=FrameStatic(0x03:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   radiotap.more.no_more                  offset=AbsoluteStatic(0x08) size=Fixed(0) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   radiotap.tsft_field_align              offset=Dynamic size=Bounded(0, 7) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   radiotap.tsft_field_align.<pad>        offset=Dynamic size=Bounded(0, 7) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
