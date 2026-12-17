@@ -71,7 +71,10 @@ def _python_answers(module: object, struct: str, fields: list[str],
 	said = []
 	for field in fields:
 		if (struct, field) in runs:
-			held = " ".join(map(str, bytes(getattr(view, py_name(field)))))
+			try:
+				held = " ".join(map(str, bytes(getattr(view, py_name(field)))))
+			except getattr(module, "VersionError"):
+				held = "NIL"
 		else:
 			try:
 				held = str(int(getattr(view, py_name(field))))
@@ -207,6 +210,13 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 				arms.setdefault(shape.name, []).append(local)
 				asked.setdefault(shape.name, [])
 	# Byte runs, which carry a `_len` beside them: compared as bytes.
+	# A run that is an arm is NIL where another is, and `:len` with it.
+	armed = {(struct, field) for struct, fields in asked.items()
+	         for field in fields
+	         if f"(de situ_{struct}_{field}:len (Msg At)" in text
+	         and any(one.path.count(".") == 2
+	                 and c_name(local_name(resolved.structs[struct], one)) == field
+	                 for one in resolved.structs[struct].layout.placements)}
 	runs = {(struct, field) for struct, fields in asked.items()
 	        for field in fields
 	        if f"(de situ_{struct}_{field}:len (Msg At)" in text
@@ -262,7 +272,11 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 		for data in buffers:
 			lines.append(f"(setq Msg '({' '.join(str(b) for b in data)}))")
 			for field in fields:
-				if (struct, field) in runs:
+				if (struct, field) in armed:
+					lines.append(f'(prinl "{field} " (if (situ_{struct}_{field}'
+					             f':len Msg) (glue " " (situ_{struct}_{field}'
+					             ' Msg)) "NIL"))')
+				elif (struct, field) in runs:
 					lines.append(f'(prinl "{field} " (glue " "'
 					             f' (situ_{struct}_{field} Msg)))')
 				else:

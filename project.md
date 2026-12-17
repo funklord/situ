@@ -11059,10 +11059,17 @@ arm answers NIL where it is not the one selected, `name:span` is what the
 arm takes, so what follows is placed, and `validate` asks the arm's own and
 refuses where `default: error` is chosen. A `bit` is an integer of one bit.
 
-Over the examples 161 structs of 370 have a `validate`, 87 before the four.
+The fifteenth: a run of structs that ends after the element its condition
+denies, with `name:ended` beside a counted run's accessors, and a run of
+bytes for a variant's arm. A DNS name is read, and the questions that hold
+one. It showed that a struct a `follow` reads had been given a `validate`
+which did not ask the pointer to go backwards, and 1.03 had done so for an
+`invariant`: either leaves a struct without one.
+
+Over the examples 164 structs of 370 have a `validate`, 87 before the five.
 What still stops a struct is, in order, a run or a nested struct of a kind
-not measured yet, a variant with a run for an arm, a delimited or `while`
-run of structs, and a `peek`.
+not measured yet, an arm that is neither struct, integer nor bytes, a
+delimited run of structs, and a `peek`.
 
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.

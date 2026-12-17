@@ -66,10 +66,12 @@ of every file: regenerate when you take one.
 
 - `--target picolisp` reads bit fields, varints in every encoding, runs
   sized by arithmetic or wider than a byte, runs of structs that measure
-  themselves and variants of structs or integers, passes over reserved
+  themselves or end by a condition, and variants, passes over reserved
   bytes, and gives `validate` to about twice the structs, asking nested
   ones. Its builder packs bit fields. A nested struct shorter than its
   minimum is NIL. (26.1505)
+- A struct an `invariant` reads has no PicoLisp `validate` or builder: 1.03's
+  did not ask the invariant. (26.1505)
 
 ## Since 1.02
 

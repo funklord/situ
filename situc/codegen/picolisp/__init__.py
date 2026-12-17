@@ -96,6 +96,22 @@ RUNTIME = """\
 					(T (inc 'O S) (inc 'K)) ) ) )
 		(if Stop R (cons K O)) ) )
 
+# A run that ends after the element MORE denies: where each element starts,
+# where the last ends, and whether the run ended by its own rule rather than
+# the frame's end or an element that overruns it.
+(de {p}_while (Msg O Size More Cap)
+	(let (End (length Msg)  Found NIL  N 0  Bad NIL  Ended NIL)
+		(while (and (< O End) (not Bad) (not Ended) (or (not Cap) (< N Cap)))
+			(let S (if (num? Size) Size (apply Size (list Msg O)))
+				(if (or (=0 S) (> S (- End O)))
+					(on Bad)
+					(push 'Found O)
+					(inc 'N)
+					(unless (apply More (list Msg O (+ O S)))
+						(on Ended) )
+					(inc 'O S) ) ) )
+		(list (flip Found) O (or Ended (and Cap (= N Cap)))) ) )
+
 # Whether the frame holds all N, and CHECK each.
 (de {p}_each (Msg O N Size Check)
 	(let (K 0  End (length Msg)  Ok T)
@@ -142,6 +158,9 @@ RUNTIME = """\
 #: What a run states that changes nothing about its bytes: each is a check,
 #: and a struct with one of them gets no `validate` here but `must_eq`'s.
 STATED = frozenset({"must_eq", "holds", "matches", "chars", "encoding"})
+
+#: And of a condition.
+COMPARED = {"==": "=", "!=": "<>", "<": "<", "<=": "<=", ">": ">", ">=": ">="}
 
 #: What is read as an integer: a `bit` is one of one bit.
 INTEGERS = (ScalarKind.UINT, ScalarKind.SINT, ScalarKind.BIT)
@@ -696,6 +715,84 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 	return lines
 
 
+def _truth(expr: ast.Expr, reads: Mapping[str, str],
+		constants: Mapping[str, int]) -> str | None:
+	"""A condition as PicoLisp, true or NIL, or None where it reads what
+	this does not. A number is true where it is not zero."""
+	def number(node: ast.Expr) -> str | None:
+		if isinstance(node, ast.IntLiteral):
+			return str(node.value)
+		if isinstance(node, ast.CharLiteral):
+			return str(node.code)
+		if isinstance(node, ast.Remaining):
+			return reads.get("remaining")
+		if isinstance(node, (ast.NameRef, ast.Access)):
+			name = expr_to_source(node)
+			return reads.get(name) or (
+				str(constants[name]) if name in constants else None)
+		if isinstance(node, ast.Binary) and node.op in (*OPERATORS, "&", "|"):
+			left, right = number(node.left), number(node.right)
+			return None if left is None or right is None else \
+				f"({OPERATORS.get(node.op, node.op)} {left} {right})"
+		return None
+
+	if isinstance(expr, ast.Binary) and expr.op in ("&&", "||"):
+		left  = _truth(expr.left, reads, constants)
+		right = _truth(expr.right, reads, constants)
+		return None if left is None or right is None else \
+			f"({'and' if expr.op == '&&' else 'or'} {left} {right})"
+	if isinstance(expr, ast.Binary) and expr.op in COMPARED:
+		one, two = number(expr.left), number(expr.right)
+		return None if one is None or two is None else \
+			f"({COMPARED[expr.op]} {one} {two})"
+	if isinstance(expr, ast.Unary) and expr.op == "!":
+		held = _truth(expr.operand, reads, constants)
+		return None if held is None else f"(not {held})"
+	value = number(expr)
+	return None if value is None else f"(n0 {value})"
+
+
+def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
+		at: str, structs: dict[str, ResolvedStruct], extents: set[str],
+		reads: Mapping[str, Mapping[str, str]],
+		constants: dict[str, int]) -> tuple[str, str, str] | None:
+	"""A run of structs that ends after the element its condition denies:
+	the same accessors as a counted one and `name:ended`, how many bytes it
+	takes, and what `validate` asks, `%s` standing for an element's."""
+	inner = structs.get(placement.type_name or "")
+	if inner is None or placement.repeat_ast is None or placement.delimiters \
+			or placement.repeat_or_end or placement.arguments \
+			or placement.codec is not None or placement.located is not None \
+			or placement.since is not None or placement.skip \
+			or not (inner.layout.is_fixed_size and inner.layout.size_bytes
+			        or inner.name in extents):
+		return None
+	more = _truth(placement.repeat_ast, {
+		**reads.get(inner.name, {}),
+		"remaining": "(- (length Msg) Next)"}, constants)
+	if more is None:
+		return None
+	local = f"{prefix}_{struct.name}_{placement.name}"
+	size  = (str(inner.layout.size_bytes) if inner.layout.is_fixed_size
+	         else f"'{prefix}_{inner.name}:extent")
+	walk  = (f"({prefix}_while Msg (+ At {at}) {size} '{local}:more"
+	         f" {placement.repeat_cap or 'NIL'})")
+	return (f"# {placement.path}: {inner.name}s at {at}, to the first for"
+	        f" which {placement.repeat_shown or placement.repeat_while}"
+	        " does not hold\n"
+	        f"(de {local}:more (Msg At Next)\n\t{more} )\n"
+	        f"(de {local}:count (Msg At)\n\t(default At 0)\n"
+	        f"\t(length (car {walk})) )\n"
+	        f"(de {local}:at (Msg At I)\n\t(default At 0)\n"
+	        f"\t(and (>= I 0) (get (car {walk}) (inc I))) )\n"
+	        f"(de {local}:span (Msg At)\n\t(default At 0)\n"
+	        f"\t(- (cadr {walk}) At {at}) )\n"
+	        f"(de {local}:ended (Msg At)\n\t(default At 0)\n"
+	        f"\t(caddr {walk}) )"), f"({local}:span Msg At)", (
+		f"(let W {walk}"
+		" (and (caddr W) (fully '((O) (%s Msg O)) (car W))))")
+
+
 @dataclass(frozen=True)
 class Chosen:
 	"""A variant whose every arm is measured: its accessors, how many bytes
@@ -709,10 +806,11 @@ class Chosen:
 
 def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		at: str, ask: str, structs: dict[str, ResolvedStruct],
-		extents: set[str], validated: set[str],
-		enums: set[str]) -> Chosen | None:
-	"""A variant at `at` whose arms are each one struct or one integer, or
-	reserved, or nothing; None where an arm is anything else, or the
+		extents: set[str], validated: set[str], enums: set[str],
+		read: Mapping[str, str],
+		constants: dict[str, int]) -> Chosen | None:
+	"""A variant at `at` whose arms are each one struct, one integer or a
+	run of bytes, or reserved, or nothing; None where an arm is anything else, or the
 	variant states its own size. `ask` reads its discriminant."""
 	if variant.sized_by is not None or variant.size_expr is not None \
 			or variant.size_ast is not None or variant.attrs:
@@ -746,9 +844,23 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			and member.located is None and member.codec is None \
 			and member.since is None and member.pinned_bits is None
 		ask_of: str | None = None
-		if not plain:
+		taken = (None if plain or member.attrs or member.scalar is None
+		         or member.scalar.bits != 8 else
+		         _run_length(prefix, struct, member, read, at, constants))
+		if taken is not None:
+			# Bytes, as many as a length says or the frame holds: the list
+			# where this is the arm, and `:len`, the length said, NIL where
+			# another is. An empty list is NIL too.
+			texts.append(f"(de {name}:len (Msg At)\n\t(default At 0)\n"
+			             f"\t(and {chosen} (max 0 {taken})) )\n"
+			             f"(de {name} (Msg At)\n\t(default At 0)\n"
+			             f"\t(and {chosen} (head ({name}:len Msg At)"
+			             f" (nth Msg (inc (+ At {at}))))) )")
+			size   = f"(max 0 {taken})"
+			ask_of = f"(>= {room} {size})"
+		elif not plain:
 			return None
-		if inner is not None and member.kind == "field" \
+		elif inner is not None and member.kind == "field" \
 				and not member.attrs:
 			if inner.layout.is_fixed_size \
 					and inner.layout.size_bytes is not None:
@@ -1068,6 +1180,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			counted = (_struct_run(prefix, struct, placement, read, at,
 			                       structs_by_name, extents, constants)
 			           if direct and at is not None and not bit else None)
+			if counted is None and direct and at is not None and not bit \
+					and placement.kind == "field":
+				counted = _while_run(prefix, struct, placement, at,
+				                     structs_by_name, extents, reads, constants)
 			if counted is not None:
 				text, span, each = counted
 				out.append(text)
@@ -1133,7 +1249,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				continue
 			chosen = (_variant(prefix, struct, placement, at,
 			                   read[placement.discriminant or ""],
-			                   structs_by_name, extents, validated, enums)
+			                   structs_by_name, extents, validated, enums,
+			                   read, constants)
 			          if direct and at is not None and not bit
 			          and placement.kind == "variant"
 			          and placement.discriminant in read else None)
