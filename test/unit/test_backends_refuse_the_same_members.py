@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from situc import ast
+from situc import ast, interior
 from situc.codegen.c import generate as generate_c
 from situc.codegen.c.names import c_name
 from situc.codegen.cpp.names import class_name
@@ -1281,6 +1281,11 @@ def assert_the_four_number_alike(schema: ast.Schema, resolved: ResolvedSchema,
 	# member `length`, and `SITU_UDP_HEADER_LENGTH_CHECK` splits four ways --
 	# so a regex that guesses the boundary reports a disagreement that is its
 	# own. It did, on 29 of 41 schemas, before the struct names were read.
+	#
+	# With the structs a sealed region's interior is declared as (26.1524),
+	# which every backend adds: without them C's `SITU_F_BODY_INSIDE_N_CHECK`
+	# was filed under `f`, and C++'s under a class of its own.
+	schema, resolved = interior.expand(schema, resolved)
 	held = sorted((f"SITU_{c_name(name).upper()}_", c_name(name))
 	              for name in resolved.structs)
 	in_c: dict[str, list[tuple[str, str]]] = {}
