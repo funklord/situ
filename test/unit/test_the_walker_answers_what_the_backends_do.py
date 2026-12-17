@@ -186,6 +186,9 @@ UNLISTED = {
 	("length_table", "after_chunks"),
 	# A five-byte span of bits, counted in bytes here and not there.
 	("mmc_command", "crc.covered"),
+	# A sealed region with a run inside: its open asks the interior's own
+	# `validate`, which the image does not carry (26.1524).
+	("sealed_self_sized", "body"),
 	# The image cannot say what `validate` asks of it, and says so.
 	("stuffed_opaque_tail", "validate"),
 	# The identity probe's own spelling (26.1373).

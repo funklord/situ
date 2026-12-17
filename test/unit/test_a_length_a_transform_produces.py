@@ -298,7 +298,17 @@ def test_the_python_it_emits_can_be_used(tmp_path: Path, label: str,
 		pass
 
 	opens = [one for one in dir(type(view)) if one.startswith("open_")]
-	held  = [view] + [getattr(view, one)(True) for one in opens]
+
+	def opened(one: str) -> object:
+		"""The gate, whether or not zeroes are an interior its open takes:
+		a delimited member with no delimiter is refused there (26.1524)."""
+		try:
+			return getattr(view, one)(True)
+		except module.SituError:
+			kind = getattr(type(view), f"_{one.removeprefix('open_')}_gate")
+			return module.open_gate(kind, view, True)
+
+	held  = [view] + [opened(one) for one in opens]
 	for one in held:
 		for name in dir(type(one)):
 			if name.startswith("_"):

@@ -33,7 +33,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 
-from situc import ast, chars, traverse
+from situc import ast, chars, interior, traverse
 from situc.grammar import Flat as GrammarFlat, flat as grammar_flat, of as grammar_of
 from situc.capability import DOMAINS, Axis
 from situc.diagnostics import SituError
@@ -3646,6 +3646,10 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			and entry.placement.unverified_ok
 			and _checks_something(entry.placement, schema_enums)
 			for entry in rstruct.entries)
+		waived = waived or any(
+			entry.placement.kind == "sealed" and entry.placement.unverified_ok
+			and interior.unchecked(rstruct, entry.placement)
+			for entry in rstruct.entries)
 		validatable[name] = whole and name not in refusal_lost \
 			and not waived
 		# And a gated region's: its open now refuses a message whose
@@ -3657,6 +3661,13 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			if sealing is not None and not entry.placement.unverified_ok \
 					and _checks_something(entry.placement, schema_enums):
 				checked_regions.add(sealing.path)
+		# And one holding what its gate does not check itself, which the
+		# interior's own struct does (26.1524).
+		checked_regions.update(
+			entry.placement.path for entry in rstruct.entries
+			if entry.placement.kind == "sealed"
+			and not entry.placement.unverified_ok
+			and interior.unchecked(rstruct, entry.placement))
 
 	# Merge the arms' rows into both tables in placement order. A STABLE
 	# sort, so that the rows a placement already had keep the order they

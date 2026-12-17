@@ -14,6 +14,7 @@ the gate. Found by drawing a sealed region into the random schemas.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -228,10 +229,21 @@ def test_a_member_after_a_struct_in_the_region(form: str,
 		                      env={**os.environ, "PYTHONPATH":
 		                           f"{RUNTIME / 'python'}:."})
 		assert done.returncode == 0, f"{command}\n{done.stderr[-2000:]}"
+
+	def outside(name: str) -> str:
+		"""The file without the struct the region's interior is read as,
+		which has every member and is had from the gate alone."""
+		parts = re.split(r"(?m)^(?=class |pub struct |impl)",
+		                 (tmp_path / name).read_text())
+		kept  = [part for part in parts
+		         if not re.match(r"[^\n{:]*(_inside|SealedInside)\b", part)]
+		assert len(kept) < len(parts), f"{name} has no interior struct"
+		return "".join(kept)
+
 	emitted = {
 		"c":      "situ_sx_sealed_d_ptr" in (tmp_path / "unit.h").read_text(),
-		"cpp":    " d() const" in (tmp_path / "unit.hpp").read_text(),
-		"rust":   "pub fn d(" in (tmp_path / "unit.rs").read_text(),
-		"python": "def d(" in (tmp_path / "unit.py").read_text(),
+		"cpp":    " d() const" in outside("unit.hpp"),
+		"rust":   "pub fn d(" in outside("unit.rs"),
+		"python": "def d(" in outside("unit.py"),
 	}
 	assert set(emitted.values()) == {placed}, emitted

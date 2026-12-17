@@ -1336,3 +1336,38 @@ def reserved_policy(placement: Placement) -> str | None:
 	if placement.kind != "reserved":
 		return None
 	return reserved_constraint(placement.attrs)
+
+
+def measuring(lines: list[str], withheld: tuple[str, ...]) -> list[str]:
+	"""A run's accessors without the functions named, comments and all.
+
+	A run inside a sealed region is measured on the plain view, since its
+	length places what follows the region, and the same emitters write what
+	hands its elements out (26.1524). Each function is the lines from the
+	comment above it to the brace, or the dedent, that ends it."""
+	text = "\n".join(lines).split("\n")
+	named = re.compile(r"\b(?:" + "|".join(map(re.escape, withheld)) + r")\(")
+	kept: list[str] = []
+	at = 0
+	while at < len(text):
+		end = at + 1
+		base = len(text[at]) - len(text[at].lstrip("\t"))
+		if text[at].strip():
+			# A block: on to the next blank line at which a line of the same
+			# depth, or a shallower one, begins again.
+			while end < len(text) and not (
+					not text[end].strip() and (
+						end + 1 == len(text) or text[end + 1].strip()
+						and len(text[end + 1])
+						- len(text[end + 1].lstrip("\t")) <= base)):
+				end += 1
+			block = text[at:end]
+			heads = [one for one in block
+			         if len(one) - len(one.lstrip("\t")) == base
+			         and not one.strip().startswith(("*", "/", "#", '"'))]
+			if any(named.search(one) for one in heads):
+				at = end
+				continue
+		kept.extend(text[at:end])
+		at = end
+	return kept

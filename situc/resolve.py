@@ -56,6 +56,9 @@ class ResolvedSchema:
 	#: readers: a fixture's marker has to be one of them, or `validate`
 	#: refuses it before any check has broken anything (26.964).
 	markers: dict[str, tuple[int, int]] = field(default_factory=dict)
+	#: By a gated region's path, the struct `situc.interior` declared for
+	#: what it holds, where a code backend asked for one.
+	insides: dict[str, str] = field(default_factory=dict)
 
 	def find(self, path: str) -> Resolved | None:
 		head, _, _ = path.partition(".")

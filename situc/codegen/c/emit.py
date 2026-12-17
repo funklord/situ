@@ -29,10 +29,10 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable
 
 from situc.timespec import timed_members
-from situc import ast, exact
+from situc import ast, exact, interior
 from situc.kernels import zero_means_none
 from situc.capability import Axis, Value
-from situc.codegen import arm_offset, byte_set, record_open, record_simple
+from situc.codegen import arm_offset, byte_set, measuring, record_open, record_simple
 from situc.codegen import reserved_policy as reserved_stated
 from situc.codegen import reserved_want
 from situc.codegen.doc import extractable
@@ -303,6 +303,7 @@ def generate_header(schema: ast.Schema, resolved: ResolvedSchema,
 	"""
 	from situc.codegen.c.offset_once import rewrite
 
+	schema, resolved = interior.expand(schema, resolved)
 	deferred: list[tuple[Entity, Entity]] = []
 	check_collisions(resolved, "situ", [
 		*(("struct", decl.name, decl.span) for decl in schema.structs()),
@@ -320,6 +321,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# Before anything is emitted: two constructs that flatten to one C
 	# identifier would otherwise surface as a redefinition error in generated
 	# code, naming a function nobody wrote.
+	schema, resolved = interior.expand(schema, resolved)
 	deferred: list[tuple[Entity, Entity]] = []
 	warnings = check_collisions(resolved, prefix, [
 		*(("struct", decl.name, decl.span) for decl in schema.structs()),
@@ -1946,6 +1948,7 @@ class Emitter:
 				" * This is the loud spelling on purpose. Removing the attribute",
 				" * makes the interior unreachable before verification, which is the",
 				" * single highest-value security property in the design. */",
+				*self._inside(struct, placement, local, None),
 			]
 
 		return [
@@ -1961,7 +1964,8 @@ class Emitter:
 			f"}} {gate};",
 			"",
 			*(self._checked_open(struct, placement, local, gate)
-			  if self._opened_groups(struct, placement) else [
+			  if self._opened_groups(struct, placement)
+			  or placement.path in self.resolved.insides else [
 				f"static inline situ_err_t {ident(self.prefix, struct.name, local, 'open')}"
 				f"(situ_view_t view, int verified, {gate} *out)",
 				"{",
@@ -1973,6 +1977,38 @@ class Emitter:
 				"\treturn SITU_OK;",
 				"}",
 			]),
+			*self._inside(struct, placement, local, gate),
+		]
+
+	def _inside(self, struct: ResolvedStruct, placement: Placement,
+			local: str, gate: str | None) -> list[str]:
+		"""The interior as the struct `situc.interior` declared for it, from
+		the gate, or from the view where the gate is waived."""
+		held = self.resolved.insides.get(placement.path)
+		if held is None:
+			return []
+		length = (f"{placement.size_bits // 8}u"
+		          if placement.is_fixed_size and placement.size_bits
+		          else self._region_length(struct, placement))
+		return [
+			"",
+			f"/* All of `{placement.name}` as one struct, `{held}`, whose",
+			" * own accessors read what the gate's do not: nested structs, runs",
+			" * of them, variants and delimited members (26.1524). */",
+			f"static inline situ_err_t "
+			f"{ident(self.prefix, struct.name, local, 'inside')}"
+			f"({gate} gate, situ_view_t *out)" if gate is not None else
+			f"static inline situ_err_t "
+			f"{ident(self.prefix, struct.name, local, 'inside')}"
+			"(situ_view_t view, situ_view_t *out)",
+			"{",
+			*(["\tconst situ_view_t view = gate.view;"]
+			  if gate is not None else []),
+			f"\tconst uint32_t at = {self._base_expression(struct, placement)};",
+			"",
+			"\treturn situ_view_sub(view, at, "
+			f"{length or 'situ_remaining_u32(view.limit, at)'}, out);",
+			"}",
 		]
 
 	def _checked_open(self, struct: ResolvedStruct, placement: Placement,
@@ -3161,6 +3197,8 @@ class Emitter:
 			return lines
 
 		if placement.kind == "opaque":
+			if self._gate_type(struct, placement) is not None:
+				return lines + self._ungated_scan_note(placement)
 			lines.extend(self._region_note(struct, entry))
 			return lines
 
@@ -3207,13 +3245,19 @@ class Emitter:
 			lines.extend(self._text_value_helper(struct, placement))
 			return lines
 
-		if placement.repeat_while is not None:
-			lines.extend(self._repeat_while(struct, entry))
-			lines.extend(self._run_index(struct, placement))
-			return lines
-
-		if self._is_record_run(placement):
-			lines.extend(self._record_run(struct, placement))
+		if placement.repeat_while is not None \
+				or self._is_record_run(placement):
+			walks = (self._repeat_while(struct, entry)
+			         if placement.repeat_while is not None
+			         else self._record_run(struct, placement))
+			if self._gate_type(struct, placement) is not None:
+				# How far it reaches places what follows the region; its
+				# elements are the gate's to hand out, and were handed out
+				# here to whoever held the plain view (26.1524).
+				stem = ident(self.prefix, struct.name,
+				             c_name(self._local(struct, placement)))
+				return lines + measuring(walks, (f"{stem}_at", f"{stem}_next"))
+			lines.extend(walks)
 			lines.extend(self._run_index(struct, placement))
 			return lines
 
@@ -15224,7 +15268,8 @@ class Emitter:
 			local = c_name(self._local(struct, region))
 			gate  = ident(self.prefix, struct.name, local, "t")
 			groups = self._opened_groups(struct, region)
-			if not groups:
+			held   = self.resolved.insides.get(region.path)
+			if not groups and held is None:
 				continue
 			# The interior's accessors take the gate, and every check
 			# below was written against `view`: hand them the gate.
@@ -15257,9 +15302,17 @@ class Emitter:
 				"\t\twhich = &sink;",
 				"\t}",
 				f"\t*which = {_NO_CHECK};",
-				*([] if reads else ["\t(void)view;", "\t(void)gate;"]),
+				*([] if reads else ["\t(void)view;"]),
+				*([] if reads or held is not None else ["\t(void)gate;"]),
 				*body,
-				"\treturn SITU_OK;",
+				*(["\tsitu_view_t inside;",
+				   f"\tconst situ_err_t err = "
+				   f"{ident(self.prefix, struct.name, local, 'inside')}"
+				   "(gate, &inside);",
+				   "",
+				   "\treturn err != SITU_OK ? err"
+				   f" : {ident(self.prefix, held, 'validate')}(inside);"]
+				  if held is not None else ["\treturn SITU_OK;"]),
 				"}",
 			])
 		return lines
@@ -19188,7 +19241,27 @@ class Emitter:
 
 	def _holds_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
-		"""What a held struct says about the bytes that frame it (26.898)."""
+		"""What a held struct says about the bytes that frame it (26.898),
+		and a waived sealed region's interior about itself (26.1524)."""
+		if placement.kind == "sealed" and placement.unverified_ok \
+				and placement.path in self.resolved.insides:
+			inside = ident(self.prefix, struct.name,
+			               c_name(self._local(struct, placement)), "inside")
+			whole  = self.resolved.insides[placement.path]
+			return [
+				f"\t/* All of {placement.path}, as the struct it is. */",
+				"\t{",
+				"\t\tsitu_view_t inside;",
+				f"\t\tsitu_err_t err = {inside}(view, &inside);",
+				"",
+				"\t\tif (err == SITU_OK) {",
+				f"\t\t\terr = {ident(self.prefix, whole, 'validate')}(inside);",
+				"\t\t}",
+				"\t\tif (err != SITU_OK) {",
+				"\t\t\treturn err;",
+				"\t\t}",
+				"\t}",
+			]
 		held = held_here(struct, placement)
 		if held is None:
 			return []

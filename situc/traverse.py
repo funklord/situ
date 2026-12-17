@@ -2770,7 +2770,7 @@ def coded_spans(struct: "ResolvedStruct",
 
 
 def containment_order(structs: dict[str, "ResolvedStruct"],
-		roots: Sequence[str]) -> list[str]:
+		roots: Sequence[str], insides: Mapping[str, str] = {}) -> list[str]:
 	"""Struct names, each placed after every struct it names.
 
 	Three backends need this and each had its own answer. A C++ class has to be
@@ -2795,7 +2795,8 @@ def containment_order(structs: dict[str, "ResolvedStruct"],
 	that named them the other way round.
 
 	`roots` is the caller's own top-level order, kept because it is visible in
-	the output and each backend had already chosen one.
+	the output and each backend had already chosen one. `insides` is the
+	struct a gate hands out, by its region's path, which no placement names.
 	"""
 	order: list[str] = []
 	seen: set[str]   = set()
@@ -2804,6 +2805,9 @@ def containment_order(structs: dict[str, "ResolvedStruct"],
 		if name in seen or name not in structs:
 			return
 		seen.add(name)
+		for path, held in insides.items():
+			if path.startswith(f"{name}."):
+				visit(held)
 		for entry in structs[name].entries:
 			named = entry.placement.type_name
 			if named is not None and named != name:

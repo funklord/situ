@@ -20,11 +20,13 @@ each backend's open asks them once the tag has verified -- C's
 `_check` -- and refuses as `validate` would. The walkers' gate probe
 printed `opened=1` as a constant; a region whose interior declares checks
 is flagged in the image and both decline it. A struct, a delimited member
-or a variant inside a region is 26.1465's open part.
+or a variant inside one is checked by the struct declared for the region's
+interior, which the gate hands out (26.1524).
 """
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -55,10 +57,30 @@ SHAPES = {
 	"nul":     ("u8 name[4] [nul_terminated];", "41420000", "41414141"),
 }
 
+#: What a struct of its own is declared for (26.1524): the gate's open asks
+#: that struct's `validate`. `item` is `x [max = 9]` and a counted run, so
+#: one element's bytes are `x n bytes`.
+STRUCTURED = {
+	"struct":    ("u8 first; item one;", "01050141", "010a0141"),
+	"fixed":     ("u8 pad; pair one;", "000107", "000108"),
+	"run":       ("u8 n; item items[n];", "020100050141", "0201000a00"),
+	"fixed_run": ("u8 n; pair items[n];", "0200070007", "0200070008"),
+	"while":     ("item items[] while (x != 0);", "01000501410000",
+	              "01000a0000"),
+	"variant":   ("u8 s; variant v switch (s) { case 1: pair a; case 2: item b;"
+	              " default: error; }", "010007", "010008"),
+	"no_arm":    ("u8 s; variant v switch (s) { case 1: pair a;"
+	              " default: error; }", "010007", "030007"),
+	"delimited": ('decimal u8 n until ";" max 4 [max = 50];', "34313b",
+	              "39393b"),
+}
+
 
 def _schema(body: str, waived: bool = True) -> str:
 	waiver = " [allow_unverified_read]" if waived else ""
 	return (HEAD + "enum e8 : u8 { a = 1, b = 2 }\n"
+	        "struct pair { u8 y; u8 z [must_eq = 7]; }\n"
+	        "struct item { u8 x [max = 9]; u8 n; u8 text[n]; }\n"
 	        "struct inside {\n\tu8 kind;\n"
 	        f"\tsealed body(sealing_aead){waiver} {{ {body} }}\n"
 	        "\ttag u8 mac[16] covers(body);\n}\n")
@@ -71,13 +93,19 @@ def _verdict(output: str) -> str:
 	            if line.startswith("validate "))
 
 
-@pytest.mark.parametrize("name", sorted(SHAPES))
+EVERY = SHAPES | {f"structured-{one}": held for one, held
+                  in STRUCTURED.items()}
+
+
+@pytest.mark.parametrize("name", sorted(EVERY))
 def test_all_four_check_the_member(name: str, tmp_path: Path) -> None:
-	body, good, bad = SHAPES[name]
+	body, good, bad = EVERY[name]
 	schema = tmp_path / "unit.situ"
 	schema.write_text(_schema(body), encoding="ascii")
 	command = fourway.build(tmp_path, schema)
-	for interior, expected in ((good, "validate 0"), (bad, "validate 2")):
+	# No arm for the discriminant is VERSION, which is `default: error`.
+	refused = "validate 3" if name.endswith("no_arm") else "validate 2"
+	for interior, expected in ((good, "validate 0"), (bad, refused)):
 		packet = bytes([0]) + bytes.fromhex(interior) + MAC
 		given = {lang: _verdict(fourway.answers(argv, packet, tmp_path))
 		         for lang, argv in command.items()}
@@ -91,9 +119,9 @@ def _gate(output: str) -> str:
 	            if line.startswith("body refused="))
 
 
-@pytest.mark.parametrize("name", sorted(SHAPES))
+@pytest.mark.parametrize("name", sorted(EVERY))
 def test_all_four_refuse_at_the_open(name: str, tmp_path: Path) -> None:
-	body, good, bad = SHAPES[name]
+	body, good, bad = EVERY[name]
 	schema = tmp_path / "unit.situ"
 	schema.write_text(_schema(body, waived=False), encoding="ascii")
 	command = fourway.build(tmp_path, schema)
@@ -123,8 +151,9 @@ def test_the_walkers_decline_the_gate(tmp_path: Path) -> None:
 	from walker import report
 	checked = _image(tmp_path, _schema("u8 k [must_eq = 7];", waived=False))
 	plain   = _image(tmp_path, _schema("u8 k;", waived=False))
-	assert report._gates(checked, 0) == []	# type: ignore[arg-type]
-	assert report._gates(plain, 0) != []	# type: ignore[arg-type]
+	index = len(plain.structs) - 1		# type: ignore[attr-defined]
+	assert report._gates(checked, index) == []	# type: ignore[arg-type]
+	assert report._gates(plain, index) != []	# type: ignore[arg-type]
 
 
 def _validatable(tmp_path: Path, text: str) -> bool:
@@ -153,8 +182,8 @@ def test_c_counts_a_run_sized_inside_a_region(tmp_path: Path) -> None:
 	if cc is None:
 		pytest.skip("no C compiler")
 	schema = tmp_path / "unit.situ"
-	schema.write_text(_schema("u8 n [max = 4]; item items[n];")
-	                  .replace("enum e8", "struct item { u8 x [max = 9]; }\nenum e8"),
+	schema.write_text(_schema("u8 n [max = 4]; pair items[n];")
+	                  .replace("enum e8", "enum e8"),
 	                  encoding="ascii")
 	subprocess.run([sys.executable, "-m", "situc", "build", "--target", "c",
 	                "--prefix", "unit", "--out", str(tmp_path), str(schema)],
@@ -165,7 +194,7 @@ def test_c_counts_a_run_sized_inside_a_region(tmp_path: Path) -> None:
 
 int main(void)
 {
-	uint8_t     raw[1 + 3 + 16] = { 0, 2, 7, 8 };
+	uint8_t     raw[1 + 3 + 16] = { 0, 2, 7, 7 };
 	situ_msg_t  msg;
 	situ_view_t view;
 
@@ -192,8 +221,8 @@ def test_python_does_not_read_a_run_element_at_the_frame_start(
 	element's. It declines the run now, as Rust does (26.1467)."""
 	import subprocess
 	schema = tmp_path / "unit.situ"
-	schema.write_text(_schema("u8 n [max = 4]; item items[n];")
-	                  .replace("enum e8", "struct item { u8 x [max = 9]; }\nenum e8"),
+	schema.write_text(_schema("u8 n [max = 4]; pair items[n];")
+	                  .replace("enum e8", "enum e8"),
 	                  encoding="ascii")
 	subprocess.run([sys.executable, "-m", "situc", "build", "--target",
 	                "python", "--out", str(tmp_path), str(schema)], cwd=ROOT,
@@ -201,3 +230,54 @@ def test_python_does_not_read_a_run_element_at_the_frame_start(
 	text = (tmp_path / "unit.py").read_text(encoding="ascii")
 	assert "def body_items_x" not in text
 	assert "inside.body.items: this backend cannot resolve" in text
+
+
+#: Every shape a region may hold, for what may be read before the open.
+HELD = {
+	**{name: body for name, (body, _, _) in (SHAPES | STRUCTURED).items()},
+	"opaque": "opaque q[4];", "text": "decimal u16 q[4] [max = 50];",
+	"records": 'item q[] until "\\xff" max 9;', "run_of_values":
+	"u8 n; u16 q[n];", "behind_a_run": "u8 n; item q[n]; u16 last;",
+}
+#: What of a region the plain view may say: where it is, and how far a run
+#: in it reaches, which is where the members after the region begin.
+MEASURES = re.compile(r"_(range|gate|offset|count|span|span_from|fits|ended"
+                      r"|open|inside_\w+)$")
+
+
+@pytest.mark.parametrize("name", sorted(HELD))
+def test_nothing_inside_is_read_before_the_open(name: str) -> None:
+	"""Section 14.3's gate, over what each backend writes for the plain
+	view. C++, Rust and Python handed a run's elements out of it, C a
+	`while` run's and an opaque member's bytes, three a text number's
+	value -- each before any tag had verified."""
+	from situc.codegen.c import generate as c
+	from situc.codegen.cpp import generate as cpp
+	from situc.codegen.python import generate as python
+	from situc.codegen.rust import generate as rust
+	from situc.layout import solve
+	from situc.parser import parse_text
+	from situc.resolve import resolve
+
+	schema   = parse_text(_schema(HELD[name], waived=False).replace(
+		"struct inside", "struct outer"))
+	resolved = resolve(schema, solve(schema))
+	found    = {
+		"c": re.findall(r"\bsitu_(outer_body\w*)\(situ_view_t",
+		                c(schema, resolved, "unit").header)}
+	text = cpp(schema, resolved, "unit").header
+	text = text[text.index("class outer "):]
+	text = text[:text.index("\n};")]
+	text = re.sub(r"^private:$.*?^public:$", "", text, flags=re.M | re.S)
+	found["cpp"] = re.findall(r"^\t\[\[nodiscard\]\].*?\b(body\w*)\(", text, re.M)
+	text = rust(schema, resolved, "unit").module
+	held = re.search(r"^impl<'a> Outer<'a> \{.*?^\}", text, re.M | re.S)
+	assert held is not None
+	found["rust"] = re.findall(r"pub fn (body\w*)", held[0])
+	text = python(schema, resolved, "unit").module
+	found["python"] = re.findall(r"^\tdef (body\w*)",
+	                             text[text.index("class outer("):], re.M)
+	leaks = {lang: sorted({one for one in names if not MEASURES.search(one)
+	                       and not one.startswith("outer_body_inside_")})
+	         for lang, names in found.items()}
+	assert not any(leaks.values()), leaks

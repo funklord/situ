@@ -60,9 +60,9 @@ MAC = bytes(16)
 SEALED_ANSWERS = {
 	MAC + bytes([2, 7]):    ["v_a ok=0 value=0", "v_b ok=1 value=7"],
 	MAC + bytes([1, 0, 9]): ["v_a ok=1 value=9", "v_b ok=0 value=0"],
-	# Whole with the two-byte arm chosen and one byte of it present: the
-	# frame holds neither arm's bytes as `a` needs them.
-	MAC + bytes([1, 0]):    ["v_a ok=0 value=0", "v_b ok=0 value=0"],
+	# The two-byte arm chosen and one byte of it present: the interior's
+	# own `validate` refuses that, so the gate does not open (26.1524).
+	MAC + bytes([1, 0]):    [],
 }
 
 WAIVED_ANSWERS = {

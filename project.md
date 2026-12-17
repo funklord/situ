@@ -688,12 +688,10 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 **Open, and what each waits for**:
 
-- **A struct, a run of structs, a delimited member or a variant inside a
-  sealed region is checked by no reader** (26.1465). Scalars, enums, byte
-  runs, encodings and terminators are, waived and gated; these need the
-  region to be a scope of its own (C's waived run count is a constant 0,
-  Python flattens a nested struct, a discriminant named inside does not
-  resolve).
+- **A member of a sealed region whose size or arm is chosen by a field
+  outside it, beside a struct, a run or a variant there, is checked by no
+  reader** (26.1524): the interior's own struct cannot read that field. It
+  is not read before the open either.
 - **An allocator, opt-in: settled** (holder, 2026-12-14; 26.1464 H): "if
   an allocator makes situ objectively better for certain situations, we
   add it, but we keep it opt-in." The default layers stay allocation-free;
@@ -6304,6 +6302,8 @@ situ/
                               can be measured from its own bytes at all, and
                               what it measures: four backends worked that out
                               separately and none of them agreed (invariant 34)
+    interior.py               a sealed region's interior, as the struct its
+                              gate hands out
     invariant.py              which right-hand sides an `invariant` may have
                               (16.1), and the walk over one -- the leaves are
                               each backend's and the rest is the language's
@@ -10319,6 +10319,45 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1524 What a sealed region holds is read and checked as a struct
+
+Section 14.3's gate makes an interior unreachable until its tag verifies.
+It was reachable. A run's length places what follows its region, so C++,
+Rust and Python wrote the run's walks on the plain view, and the emitter
+that writes the walks writes `_at` and `_next` beside them: `f.body_items(0)`
+handed out an element with nothing verified. C did it for a `while` run and
+an `opaque` member's bytes, the other three for a fixed-width text number's
+value. 26.571 and 26.1452 had each closed one shape in C; a sweep of every
+shape against every backend found the rest, and is the test now.
+
+The same shapes were checked by nobody (26.1465's open half): a `[must_eq]`
+in a struct inside the region, the elements of a run, a variant's arm.
+
+**The interior is declared as a struct of its own** (`situc/interior.py`),
+`<struct>_<region>_inside`, where it holds anything its gate does not check
+itself. Every backend reads and validates those shapes in a struct already,
+so one declaration did what eight shapes in four gates would have. The gate
+hands it out, `inside`, and the open refuses what its `validate` refuses; a
+waived region has `<region>_inside` on the view and the struct's own
+`validate` asks it. What remains on the plain view is where a region is and
+how far a run in it reaches. A sealed interior is ciphertext there, so those
+numbers mean something only after it is opened in place.
+
+Only the four code backends see the struct. The map, the wire contract and
+the images describe the members where they are, and both walkers decline such
+a region's gate and such a struct's `validate`, as they do for 26.1465's.
+Rejected: moving each accessor onto each gate, shape by shape, which is how
+26.571 and 26.1452 left the others; and refusing the shapes, which a schema
+of 1.0 may hold.
+
+Left open: an interior that reads a field outside its region, `variant v
+switch (kind)` with `kind` in the clear, which a struct of its own cannot.
+Its members are unreachable before the open, and still unchecked after it.
+
+Held by `test_a_constraint_inside_a_sealed_region_is_checked.py`: eight
+structured shapes, waived and gated, a good message and a bad one, in the
+four; and nineteen shapes for which no plain accessor reads the interior.
+
 ### 26.1523 C's conversation table reads a side with arguments
 
 The table C refused for the reason its predicate was (26.1522): `_record`,
@@ -12040,7 +12079,7 @@ walkers decline that gate. `test_a_sealed_interior_is_not_validated.py`
 asserted the encoding call was emitted nowhere; it now asserts nowhere but
 the open's check, which is the rule it was written for.
 
-**Open with it: an interior that is not scalars.** In both forms a member
+**Open with it, closed by 26.1524: an interior that is not scalars.** In both forms a member
 that is a struct (C delegates, Python flattens it to `body_one_x` and has
 no sub-view to delegate to), a run of structs (C's waived count accessor
 returns the constant 0, Python's element reads at offset 0, a gated run has

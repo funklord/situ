@@ -105,6 +105,9 @@ FACTORY = "open"
 #: the interior: a region whose extent an interior field states has no
 #: `_range` at all, its length then being a gated read.
 PLACE = "range"
+#: The interior as a struct of its own (26.1524), whose functions take a view
+#: of the interior as any struct's do: the gate's `_inside` makes that view.
+INSIDE = "situ_m_sealed_inside_"
 
 
 def _schema(interior: str) -> str:
@@ -133,7 +136,8 @@ def test_no_c_accessor_for_a_sealed_interior_takes_a_view(label: str,
 	"""The population assertion, and `_open` is the named exception."""
 	taking_view = [
 		name for name, first in DEFINED.findall(_c_header(interior))
-		if "situ_view_t" in first and not name.endswith(f"_{FACTORY}")
+		if "situ_view_t" in first and not name.startswith(INSIDE)
+		and not name.endswith(f"_{FACTORY}")
 		and not name.endswith(f"_{PLACE}")]
 	assert not taking_view, (
 		f"{taking_view} reach the sealed interior without the gate type, so "

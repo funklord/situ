@@ -30,11 +30,11 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
-from situc import ast, exact
+from situc import ast, exact, interior
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
-	arm_offset, byte_set, record_open, record_simple,
+	arm_offset, byte_set, measuring, record_open, record_simple,
 	arm_label, register_action, reserved_policy as reserved_stated,
 	reserved_want, sized_shown)
 from situc.codegen.c.names import (
@@ -335,6 +335,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# A member named like an accessor its class already has takes a
 	# trailing `_`, found by reading the emission back (`mangle`).
 	from situc.codegen import mangle
+	schema, resolved = interior.expand(schema, resolved)
 	with mangle.ahead("cpp"):
 		check_collisions(schema, resolved)
 
@@ -479,7 +480,8 @@ class Emitter:
 		other, and no sorting fixes that. C needs only a prototype, and Rust
 		and Python need nothing at all.
 		"""
-		return containment_order(self.resolved.structs, sorted(self.structs))
+		return containment_order(self.resolved.structs, sorted(self.structs),
+		                         self.resolved.insides)
 
 	def _cycle_declarations(self) -> list[str]:
 		"""Forward declarations for the classes of every cycle.
@@ -1710,18 +1712,26 @@ class Emitter:
 			if placement.path in secret:
 				continue
 			lines.extend(self._gated_span(struct, placement))
+		lines.extend(self._inside(struct, region))
 		# The view the gate was opened over, whose clear fields the tag
 		# covers too: a reply matched behind the gate reads its key from
 		# one value (26.1122). Not where the view carries arguments, which
 		# the gate does not hold, nor where a member owns the name.
 		if not self._arguments(struct) and "view" not in {
 				self._gate_name(struct, entry.placement) for entry in inside}:
+			# Qualified only where a member of the gate hides the class.
+			outer = class_name(struct)
+			if outer == "inside" or outer in {
+					self._gate_name(struct, entry.placement)
+					for entry in struct.entries
+					if entry.placement.sealed_by == region.name}:
+				outer = f"::{self.namespace}::{outer}"
 			lines.extend([
 				"",
 				"\t\t/* The view this gate was opened over. */",
-				f"\t\t[[nodiscard]] {class_name(struct)} view() const noexcept",
+				f"\t\t[[nodiscard]] {outer} view() const noexcept",
 				"\t\t{",
-				f"\t\t\treturn {class_name(struct)}(raw_);",
+				f"\t\t\treturn {outer}(raw_);",
 				"\t\t}",
 			])
 
@@ -1766,6 +1776,44 @@ class Emitter:
 		])
 		return lines
 
+	def _inside(self, struct: ResolvedStruct,
+			region: Placement) -> list[str]:
+		"""The interior as the struct `situc.interior` declared for it, as a
+		member of the gate, or of the view where the gate is waived."""
+		held = self.resolved.insides.get(region.path)
+		base = self._offset_expression(struct, region)
+		if held is None or base is None:
+			return []
+		length = (f"{region.size_bits // 8}u"
+		          if region.is_fixed_size and region.size_bits
+		          else self._region_length(struct, region))
+		inner = f"::{self.namespace}::{self._struct_class(held)}"
+		size  = (length if length is not None
+		         else "situ_remaining_u32(raw_.limit, at)")
+		called = "inside"
+		if region.unverified_ok:
+			called = f"{bare_name(local_name(struct, region))}_inside"
+		else:
+			base, size = self._in_gate(struct, base), self._in_gate(struct, size)
+		lines = [
+			f"\t\t/* All of {region.path} as one struct, whose own accessors",
+			"\t\t * read what the gate's do not: nested structs, runs of them,",
+			"\t\t * variants and delimited members (26.1524). */",
+			f"\t\t[[nodiscard]] ::situ::rt::err {called}({inner} &out)"
+			" const noexcept",
+			"\t\t{",
+			"\t\t\tsitu_view_t sub;",
+			f"\t\t\tconst std::uint32_t at = {base};",
+			f"\t\t\tconst situ_err_t e = situ_view_sub(raw_, at, {size}, &sub);",
+			"\t\t\tif (e == SITU_OK) {",
+			f"\t\t\t\tout = {inner}(sub);",
+			"\t\t\t}",
+			"\t\t\treturn static_cast<::situ::rt::err>(e);",
+			"\t\t}",
+		]
+		return ["", *(line[1:] if region.unverified_ok else line
+		              for line in lines)]
+
 	def _gate_check(self, struct: ResolvedStruct,
 			region: Placement) -> list[str]:
 		"""The interior's own constraints, asked through the gate (26.1465).
@@ -1790,7 +1838,8 @@ class Emitter:
 					for entry in struct.entries)]
 		finally:
 			self._opening = None
-		if not groups:
+		held = self.resolved.insides.get(region.path)
+		if not groups and held is None:
 			return []
 		calls = re.compile(rf"\b(this->)?{re.escape(prefix)}(\w+)\(")
 		lines = [""]
@@ -1812,6 +1861,17 @@ class Emitter:
 		])
 		for _, group in groups:
 			lines.extend("\t" + calls.sub(r"\1\2(", line) for line in group)
+		if held is not None:
+			lines.extend([
+				f"\t\t\t::{self.namespace}::{self._struct_class(held)} within;",
+				"\t\t\tif (const ::situ::rt::err err = inside(within);",
+				"\t\t\t\t\terr != ::situ::rt::err::ok) {",
+				"\t\t\t\treturn err;",
+				"\t\t\t}",
+				"\t\t\treturn within.validate();",
+				"\t\t}",
+			])
+			return lines
 		lines.extend(["\t\t\treturn ::situ::rt::err::ok;", "\t\t}"])
 		return lines
 
@@ -1868,6 +1928,7 @@ class Emitter:
 			"\t * this backend makes about anything. */",
 		]
 
+		lines.extend(self._inside(struct, region))
 		for entry in inside:
 			if any(attr.name == "secret" for attr in entry.placement.attrs):
 				lines.extend([
@@ -5355,6 +5416,11 @@ class Emitter:
 			limit = (1 << scalar.bits) - 1
 			value_fits = self._fits(struct, placement,
 			                        placement.array_count)
+			# Behind a gate it is the open's check that reads it, and what
+			# the region's own lengths are worked out from (26.1524).
+			gated = traverse.behind_the_gate(placement)
+			if gated:
+				lines.append("private:")
 			first = len(lines)
 			lines.extend([
 				"",
@@ -5385,6 +5451,8 @@ class Emitter:
 				"\t}",
 			])
 			lines.extend(self._measured_from(struct, placement, lines[first:]))
+			if gated:
+				lines.append("public:")
 		return lines
 
 	def _fits(self, struct: ResolvedStruct, placement: Placement,
@@ -8691,7 +8759,13 @@ class Emitter:
 				continue
 			if not self._walked_here(placement):
 				continue
-			lines.extend(self._variable(struct, placement))
+			walks = self._variable(struct, placement)
+			if traverse.behind_the_gate(placement):
+				# Its length places what follows; its elements are the
+				# gate's, and were handed out here unverified (26.1524).
+				name  = bare_name(local_name(struct, placement))
+				walks = measuring(walks, (f"{name}_at", f"{name}_next"))
+			lines.extend(walks)
 		return lines
 
 	def _covered_nested_setters(self, struct: ResolvedStruct) -> list[str]:
@@ -9782,7 +9856,11 @@ class Emitter:
 			return self._repeat_while(struct, placement)
 		if kind is Member.DELIMITED:
 			lines = self._delimited(struct, placement)
-			if placement.codec is not None:
+			# A member of a sealed region names the region's codec, and is
+			# plaintext where it may be read at all.
+			if placement.codec is not None and placement.radix is None \
+					and (placement.kind != "field"
+					     or placement.sealed_by is None):
 				lines.extend(self._coded_delimited(struct, placement))
 			return lines
 		if kind is Member.RECORD_RUN:
@@ -12617,16 +12695,20 @@ class Emitter:
 
 	def _holds_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
-		"""What a held struct says about the bytes that frame it (26.898)."""
+		"""What a held struct says about the bytes that frame it (26.898),
+		and a waived sealed region's interior about itself (26.1524)."""
 		held = held_here(struct, placement)
+		name = f"{bare_name(local_name(struct, placement))}_view"
+		if placement.kind == "sealed" and placement.unverified_ok:
+			held = self.resolved.insides.get(placement.path)
+			name = f"{bare_name(local_name(struct, placement))}_inside"
 		if held is None:
 			return []
-		name  = bare_name(local_name(struct, placement))
 		child = f"::{self.namespace}::{self._struct_class(held)}"
 		return [
 			"\t\t{",
 			f"\t\t\t{child} _held;",
-			f"\t\t\tif (const ::situ::rt::err e = this->{name}_view(_held);"
+			f"\t\t\tif (const ::situ::rt::err e = this->{name}(_held);"
 			" e != ::situ::rt::err::ok) {",
 			"\t\t\t\treturn e;",
 			"\t\t\t}",

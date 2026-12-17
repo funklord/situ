@@ -12,6 +12,16 @@ of every file: regenerate when you take one.
 
 ## Since 1.03
 
+### A sealed region is read only through its gate
+
+- Before the tag verified, the plain view handed out a run's elements inside
+  a sealed region (C++, Rust, Python; a `while` run in C), an `opaque`
+  member's bytes (C) and a fixed-width text number's value (C++, Rust,
+  Python). They are gone from it. A struct, a run of structs, a variant or a
+  delimited member there is read through the gate's `inside`, the interior as
+  a struct, and its constraints are checked by the open, which no reader did;
+  in a waived region, by `validate`. (26.1524)
+
 ### A message is judged otherwise
 
 - A `when`, a relation's `must` and a run's `while` condition compute over

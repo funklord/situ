@@ -28,11 +28,11 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
-from situc import ast, exact
+from situc import ast, exact, interior
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
-	arm_offset, byte_set, record_open, record_simple,
+	arm_offset, byte_set, measuring, record_open, record_simple,
 	arm_label, register_action, reserved_policy as reserved_stated,
 	reserved_want, sized_shown)
 from situc.codegen.c.names import c_name
@@ -247,6 +247,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# leaving the argument alone. A field and a method of one name is
 	# not a spelling a caller can disambiguate by reading.
 
+	schema, resolved = interior.expand(schema, resolved)
 	_refuse_type_collisions(schema)
 	# An accessor asks a repeated measure once (26.1211), after the one-pass
 	# checks, which read the methods as written.
@@ -5088,7 +5089,11 @@ class Emitter:
 			return self._repeat_while(struct, placement)
 		if kind is Member.DELIMITED:
 			lines = self._delimited(struct, placement)
-			if placement.codec is not None:
+			# A member of a sealed region names the region's codec, and is
+			# plaintext where it may be read at all.
+			if placement.codec is not None and placement.radix is None \
+					and (placement.kind != "field"
+					     or placement.sealed_by is None):
 				lines.extend(self._coded_delimited(struct, placement))
 			return lines
 		if kind is Member.RECORD_RUN:
@@ -5755,6 +5760,7 @@ class Emitter:
 			"\t// the interior goes back behind a verified open, which is",
 			"\t// where 14.3 wants it and where every other region here is.",
 		]
+		lines.extend(self._inside(struct, region))
 		for entry in self._interior(struct, region):
 			lines.extend(self._gated(struct, entry))
 		return lines
@@ -5849,7 +5855,13 @@ class Emitter:
 			if not is_counted_run(self.resolved.structs, placement) \
 					and placement.repeat_while is None:
 				continue
-			lines.extend(self._variable(struct, placement))
+			walks = self._variable(struct, placement)
+			if traverse.behind_the_gate(placement):
+				# Its length places what follows; its elements are the
+				# gate's, and were handed out here unverified (26.1524).
+				name  = c_name(local_name(struct, placement))
+				walks = measuring(walks, (_ident(name), f"{name}_next"))
+			lines.extend(walks)
 		return lines
 
 	def _gates(self, struct: ResolvedStruct) -> list[str]:
@@ -5919,9 +5931,40 @@ class Emitter:
 				lines.append("	// Nothing in this region has an accessor.")
 
 			lines.extend(self._in_gate(struct, interior,
+			                           self._inside(struct, region)))
+			lines.extend(self._in_gate(struct, interior,
 			                           self._gate_check(struct, region)))
 			lines.extend(["}", ""])
 		return lines
+
+	def _inside(self, struct: ResolvedStruct,
+			region: Placement) -> list[str]:
+		"""The interior as the struct `situc.interior` declared for it."""
+		held = self.resolved.insides.get(region.path)
+		base = self._offset_expression(struct, region)
+		if held is None or base is None:
+			return []
+		length = (f"{region.size_bits // 8}"
+		          if region.is_fixed_size and region.size_bits
+		          else self._region_length(struct, region))
+		called = (_composed(f"{c_name(local_name(struct, region))}_inside")
+		          if region.unverified_ok else "inside")
+		return [
+			"",
+			f"\t/// All of {region.path} as one struct, whose own accessors",
+			"\t/// read what the gate's do not: nested structs, runs of them,",
+			"\t/// variants and delimited members (26.1524).",
+			f"\tpub fn {called}(&self) -> Result<{_pascal(held)}<'a>> {{",
+			"\t\tlet bytes: &'a [u8] = self.bytes;",
+			f"\t\tlet at: usize = {self._unparen(base)};",
+			f"\t\tlet n: usize = "
+			f"{self._unparen(length or 'situ_rt::remaining(bytes.len(), at)')};",
+			"\t\tif situ_rt::remaining(bytes.len(), at) < n {",
+			"\t\t\treturn Err(Error::Bounds);",
+			"\t\t}",
+			f"\t\t{_pascal(held)}::new(&bytes[at..at + n])",
+			"\t}",
+		]
 
 	def _gate_check(self, struct: ResolvedStruct,
 			region: Placement) -> list[str]:
@@ -5945,7 +5988,8 @@ class Emitter:
 					for entry in struct.entries)]
 		finally:
 			self._opening = None
-		if not groups:
+		held = self.resolved.insides.get(region.path)
+		if not groups and held is None:
 			return []
 		lines = [""]
 		for member, _ in groups:
@@ -5964,7 +6008,8 @@ class Emitter:
 			rf"self\.{re.escape(c_name(local_name(struct, region)))}_(\w+)\(")
 		for _, group in groups:
 			lines.extend(inside.sub(r"self.\1(", line) for line in group)
-		lines.extend(["\t\tOk(())", "\t}"])
+		lines.extend(["\t\tOk(())" if held is None
+		              else "\t\tself.inside()?.validate()", "\t}"])
 		return lines
 
 	def _gate_name(self, struct: ResolvedStruct, placement: Placement) -> str:
@@ -6611,7 +6656,11 @@ class Emitter:
 				f"\t/// `{placement.path}`, where an error cannot be returned:",
 				"\t/// the offset arithmetic after it is not fallible, and",
 				"\t/// `validate` refuses a frame whose digits are not digits.",
-				f"\tpub fn {name}_value(&self) -> {rtype} {{",
+				# Behind a gate it is the open's check that reads it, and
+				# what the region's own lengths come from (26.1524).
+				*(["\t#[allow(dead_code)]", f"\tfn {name}_value(&self) -> {rtype} {{"]
+				  if traverse.behind_the_gate(placement) else
+				  [f"\tpub fn {name}_value(&self) -> {rtype} {{"]),
 				# Zero where the digits are not all here, which is what the
 				# runtime's reads answer and what this could not: an extent
 				# function builds a struct over whatever bytes are left, so
@@ -14493,7 +14542,12 @@ class Emitter:
 
 	def _holds_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
-		"""What a held struct says about the bytes that frame it (26.898)."""
+		"""What a held struct says about the bytes that frame it (26.898),
+		and a waived sealed region's interior about itself (26.1524)."""
+		if placement.kind == "sealed" and placement.unverified_ok \
+				and placement.path in self.resolved.insides:
+			return [f"\t\tself.{c_name(local_name(struct, placement))}_inside()?"
+			        ".validate()?;"]
 		if held_here(struct, placement) is None:
 			return []
 		name = _ident(local_name(struct, placement))

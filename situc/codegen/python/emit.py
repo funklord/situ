@@ -28,11 +28,11 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
-from situc import ast, exact
+from situc import ast, exact, interior
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
-	arm_offset, record_open, record_simple,
+	arm_offset, measuring, record_open, record_simple,
 	arm_label, register_action, reserved_policy as reserved_stated,
 	reserved_want, sized_shown)
 from situc.codegen.varint import (varint_limits, varint_measure,
@@ -468,6 +468,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	from situc.codegen import mangle
 	from situc.codegen.python.offset_once import rewrite
 
+	schema, resolved = interior.expand(schema, resolved)
+
 	def emit() -> str:
 		return rewrite(Emitter(schema, resolved, basename, materialize,
 		                       messages, one_pass).module())
@@ -759,7 +761,8 @@ class Emitter:
 
 	def _order(self) -> list[str]:
 		"""Contained structs first: a class body names them at definition time."""
-		return containment_order(self.resolved.structs, sorted(self.structs))
+		return containment_order(self.resolved.structs, sorted(self.structs),
+		                         self.resolved.insides)
 
 	# -- enums ---------------------------------------------------------
 
@@ -1256,6 +1259,17 @@ class Emitter:
 		lines.extend(self._messages(struct))
 		lines.extend(self._gates(struct))
 		lines.append("")
+		# A gated text number's value, which the open's check and the
+		# region's own lengths read, under a private name: it was a property
+		# of the plain view, before any tag had verified (26.1524).
+		sealed = [py_name(local_name(struct, entry.placement))
+		          for entry in struct.entries
+		          if entry.placement.radix is not None
+		          and traverse.behind_the_gate(entry.placement)]
+		if sealed:
+			named = re.compile(r"\b((?:" + "|".join(map(re.escape, sealed))
+			                   + r")_value)\b")
+			lines = [named.sub(r"_\1", line) for line in lines]
 		return lines
 
 	def _time_constants(self, struct: ResolvedStruct) -> list[str]:
@@ -1305,7 +1319,13 @@ class Emitter:
 			if not is_counted_run(self.resolved.structs, placement) \
 					and placement.repeat_while is None:
 				continue
-			lines.extend(self._variable(struct, placement))
+			walks = self._variable(struct, placement)
+			if traverse.behind_the_gate(placement):
+				# Its length places what follows; its elements are the
+				# gate's, and were handed out here unverified (26.1524).
+				name  = py_name(local_name(struct, placement))
+				walks = measuring(walks, (name, f"{name}_next"))
+			lines.extend(walks)
 		return lines
 
 	def _covered_nested_setters(self, struct: ResolvedStruct) -> list[str]:
@@ -5581,7 +5601,11 @@ class Emitter:
 			return self._repeat_while(struct, placement)
 		if kind is Member.DELIMITED:
 			lines = self._delimited(struct, placement)
-			if placement.codec is not None:
+			# A member of a sealed region names the region's codec, and is
+			# plaintext where it may be read at all.
+			if placement.codec is not None and placement.radix is None \
+					and (placement.kind != "field"
+					     or placement.sealed_by is None):
 				lines.extend(self._coded_delimited(struct, placement))
 			return lines
 		if kind is Member.RECORD_RUN:
@@ -11964,7 +11988,12 @@ class Emitter:
 
 	def _holds_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
-		"""What a held struct says about the bytes that frame it (26.898)."""
+		"""What a held struct says about the bytes that frame it (26.898),
+		and a waived sealed region's interior about itself (26.1524)."""
+		if placement.kind == "sealed" and placement.unverified_ok \
+				and placement.path in self.resolved.insides:
+			return [f"\t\tself.{py_name(local_name(struct, placement))}_inside()"
+			        ".validate()"]
 		if held_here(struct, placement) is None:
 			return []
 		name = py_name(local_name(struct, placement))
@@ -13248,6 +13277,7 @@ class Emitter:
 			"\t# spelled this loudly on purpose: take the attribute off and the",
 			"\t# interior goes back behind the gate, out of reach until the tag",
 			"\t# verifies.",
+			*self._inside(struct, region),
 		]
 		for entry in inside:
 			# An ARM is its arm family's, guarded as a plain arm is: the
@@ -13510,10 +13540,12 @@ class Emitter:
 			              f"\t\t# {path}: this backend cannot resolve where it",
 			              "\t\t# sits, so it has no accessor here."])
 
+		whole = self._inside(struct, region)
+		lines.extend(whole)
 		checks = self._gate_check(struct, region, inside)
 		if checks:
 			lines.extend(checks)
-		elif not inside and not secret and not unplaced:
+		elif not inside and not secret and not unplaced and not whole:
 			lines.append("\t\tpass")
 
 		lines.extend([
@@ -13536,6 +13568,37 @@ class Emitter:
 			"\t\treturn gate  # type: ignore[return-value]",
 		])
 		return lines
+
+	def _inside(self, struct: ResolvedStruct,
+			region: Placement) -> list[str]:
+		"""The interior as the struct `situc.interior` declared for it, as a
+		method of the gate, or of the view where the gate is waived."""
+		held = self.resolved.insides.get(region.path)
+		base = self._offset_expression(struct, region)
+		if held is None or base is None:
+			return []
+		length = (f"{region.size_bits // 8}"
+		          if region.is_fixed_size and region.size_bits
+		          else self._region_length(struct, region)) \
+			or "max(self._len - at, 0)"
+		called = (f"{py_name(local_name(struct, region))}_inside"
+		          if region.unverified_ok else "inside")
+		lines = [
+			f"\tdef {called}(self) -> {py_name(held)}:",
+			f'\t\t"""All of {region.path} as one struct, whose own',
+			"\t\taccessors read nested structs, runs of them, variants and",
+			'\t\tdelimited members (26.1524)."""',
+			f"\t\tat = {base}",
+			f"\t\tn = {length}",
+			"\t\tif self._len - at < n:",
+			f'\t\t\traise BoundsError("{region.path}: its region does not'
+			' fit")',
+			f"\t\treturn {py_name(held)}(self._msg, self._at + at, n)",
+		]
+		return ["", *(lines if region.unverified_ok else (
+			"\t" + line.replace("self._", "self._view._")
+			.replace("self.", "self._view.").replace("_view._view.", "_view.")
+			for line in lines))]
 
 	def _gate_check(self, struct: ResolvedStruct, region: Placement,
 			inside: list[Resolved]) -> list[str]:
@@ -13561,7 +13624,8 @@ class Emitter:
 					for entry in struct.entries)]
 		finally:
 			self._opening = None
-		if not groups:
+		held = self.resolved.insides.get(region.path)
+		if not groups and held is None:
 			return []
 		lines = ["", "\t\t# The ids of the checks below, after `validate`'s (0051)."]
 		body: list[str] = []
@@ -13574,7 +13638,9 @@ class Emitter:
 			"",
 			"\t\tdef _check(self) -> None:",
 			'\t\t\t"""What the interior declares, once the tag has verified."""',
-			*(body or ["\t\t\tpass"]),
+			*body,
+			*(["\t\t\tself.inside().validate()"] if held is not None
+			  else [] if body else ["\t\t\tpass"]),
 		])
 		return lines
 
