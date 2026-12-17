@@ -23,6 +23,11 @@ of every file: regenerate when you take one.
 - A run of fixed records has `<run>_table()`, every element as a tuple in one
   call, some 25 times faster than a view at a time. (26.1550)
 
+### Examples
+
+- `example/png`: `interlaced_data`, an interlaced image's inflated bytes as its
+  seven passes. (26.1557)
+
 ### Tags and checksums
 
 - A tag or checksum covering a region followed by a member placed by `at`

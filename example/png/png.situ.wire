@@ -169,6 +169,19 @@ struct image_data size=0..18446744069414584320
   @0x0000   0..18446744069414584320 scanline   lines  args stride=stride sized-by=rows
   image_data refuses: image_data_bytes_after when size(image_data) < remaining
 
+struct interlaced_data size=1..8053063680000000
+  parameter -         u32        width [stream]
+  parameter -         u32        height [stream]
+  parameter -         u8         bits [stream]
+  @0x0000   1..536870912000000 scanline   first  args stride=((width+7)/8*bits+7)/8 sized-by=min((width+7)/8,1)*((height+7)/8)
+  ~         0..536870912000000 scanline   second  args stride=((width+3)/8*bits+7)/8 sized-by=min((width+3)/8,1)*((height+7)/8)
+  ~         0..536870912000000 scanline   third  args stride=((width+3)/4*bits+7)/8 sized-by=min((width+3)/4,1)*((height+3)/8)
+  ~         0..1073741824000000 scanline   fourth  args stride=((width+1)/4*bits+7)/8 sized-by=min((width+1)/4,1)*((height+3)/4)
+  ~         0..1073741824000000 scanline   fifth  args stride=((width+1)/2*bits+7)/8 sized-by=min((width+1)/2,1)*((height+1)/4)
+  ~         0..2147483648000000 scanline   sixth  args stride=(width/2*bits+7)/8 sized-by=min(width/2,1)*((height+1)/2)
+  ~         0..2147483648000000 scanline   seventh  args stride=(width*bits+7)/8 sized-by=height/2
+  interlaced_data refuses: interlaced_data_bytes_after when size(interlaced_data) < remaining
+
 struct itxt_body size=5..
   @0x0000   until:00  u8         keyword  cap=80
   ~         1         u8         compressed  max=1

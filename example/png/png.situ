@@ -134,8 +134,7 @@ struct text_body {
 // IHDR, hands both in. A filter is one of five (9.2), and the rows fill the
 // inflated bytes exactly -- a stream decoding to more or fewer bytes than
 // the header implies is the row-size fault libpng's readers had after
-// inflate (26.1507). Not interlaced images, whose seven passes each have a
-// height and a stride of their own.
+// inflate (26.1507). An interlaced image's are `interlaced_data`'s.
 enum filter_type : u8 {
 	none    = 0,
 	sub     = 1,
@@ -154,6 +153,35 @@ struct image_data [fills_frame] {
 	parameter u32 rows   [stream];
 	parameter u32 stride [stream];
 	scanline(stride = stride) lines[rows];
+}
+
+// An interlaced image's (Adam7, 8.2): seven passes, each a smaller image of
+// every eighth, fourth or second pixel, its rows filtered as above; a pass no
+// pixel falls in has no rows at all, not empty ones. The caller hands IHDR's
+// width and height and the bits a pixel takes (bit depth times channels), and
+// each pass's rows and stride follow from them as the specification's own
+// table says. Each side is held to 1 000 000 pixels, libpng's default limit
+// (PNG_USER_WIDTH_MAX): at the specification's 2^31 - 1 a row would not fit
+// 32 bits. A wrong pass size after inflate is the row arithmetic libpng got
+// wrong (CVE-2015-0973), refused here as a frame that is not the sum of its
+// passes (26.1557).
+struct interlaced_data [fills_frame] {
+	parameter u32 width  [stream, min = 1, max = 1000000];
+	parameter u32 height [stream, min = 1, max = 1000000];
+	parameter u8  bits   [stream, min = 1, max = 64];
+	scanline(stride = ((width + 7) / 8 * bits + 7) / 8)
+		first[min((width + 7) / 8, 1) * ((height + 7) / 8)];
+	scanline(stride = ((width + 3) / 8 * bits + 7) / 8)
+		second[min((width + 3) / 8, 1) * ((height + 7) / 8)];
+	scanline(stride = ((width + 3) / 4 * bits + 7) / 8)
+		third[min((width + 3) / 4, 1) * ((height + 3) / 8)];
+	scanline(stride = ((width + 1) / 4 * bits + 7) / 8)
+		fourth[min((width + 1) / 4, 1) * ((height + 3) / 4)];
+	scanline(stride = ((width + 1) / 2 * bits + 7) / 8)
+		fifth[min((width + 1) / 2, 1) * ((height + 1) / 4)];
+	scanline(stride = (width / 2 * bits + 7) / 8)
+		sixth[min(width / 2, 1) * ((height + 1) / 2)];
+	scanline(stride = (width * bits + 7) / 8) seventh[height / 2];
 }
 
 // zTXt (4.2.3.2) and iCCP (4.2.2.4) hold a name, a method byte that is

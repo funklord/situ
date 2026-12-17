@@ -10317,6 +10317,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1557 An interlaced PNG is its seven passes
+
+Plan C's open item: `image_data` described the inflated bytes of a plain image,
+and an interlaced one had no schema at all. `interlaced_data` is the seven Adam7
+passes, each a run of `scanline`s whose count and stride follow from the
+width, height and bits a pixel takes, as the specification's table gives them;
+a pass no pixel falls in has no rows. Nothing new was needed in the language:
+arguments computed by arithmetic and `min` already say it.
+
+Each side is held to 1 000 000 pixels, libpng's default limit, since at PNG's
+2^31 - 1 a row passes 32 bits and the solver refused the stride, rightly.
+
+Held by `test_an_interlaced_image_is_its_passes.py`: the passes measured by
+walking the pixel grid, not by the schema's arithmetic, at every size to 20 by
+20 and six pixel widths; both walkers; and libpng's own interlaced
+`pngtest.png`, with the two other interlaced images on this machine read the
+same way when written.
+
 ### 26.1556 A region ends where its neighbour in sequence begins
 
 A region's end was where the next member starts, and a member placed by `at` is
