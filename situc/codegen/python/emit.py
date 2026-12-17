@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
-from situc import ast
+from situc import ast, exact
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
@@ -11589,7 +11589,8 @@ class Emitter:
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
-			source = unparse_expr(expr, explicit=True)
+			source = unparse_expr(exact.undivided(
+				self.schema, self.resolved, struct, expr, same), explicit=True)
 			local  = re.sub(rf"\b{re.escape(struct.name)}\.", "", source)
 			lines.extend([
 				f"\t\t# {when.severity.value} {when.name}",

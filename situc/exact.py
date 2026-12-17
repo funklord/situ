@@ -496,6 +496,32 @@ def rule_spans(schema: ast.Schema, resolved: ResolvedSchema,
 	return spans
 
 
+def undivided(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, expr: ast.Expr,
+		same: "Mapping[str, object] | None" = None) -> ast.Expr:
+	"""`expr` with a divisor its type lets be zero answering zero, for
+	Python, where one raises: `a / b` as `a / max(b, 1) * min(b, 1)`.
+
+	`[min = 1]` is what lets the rule be written, and `messages` is asked of
+	frames nobody has held to it."""
+	if isinstance(expr, ast.Unary):
+		return dataclasses.replace(expr, operand = undivided(
+			schema, resolved, struct, expr.operand, same))
+	if not isinstance(expr, ast.Binary):
+		return expr
+	left  = undivided(schema, resolved, struct, expr.left, same)
+	right = undivided(schema, resolved, struct, expr.right, same)
+	held  = dataclasses.replace(expr, left = left, right = right)
+	if expr.op not in ("/", "%") or rule_spans(
+			schema, resolved, struct, expr.right, same).of(expr.right).low > 0:
+		return held
+	one = ast.IntLiteral(expr.span, 1, "1")
+	return ast.Binary(
+		expr.span, "*", dataclasses.replace(held, right = ast.Call(
+			expr.span, "max", (right, one))),
+		ast.Call(expr.span, "min", (right, one)))
+
+
 def too_wide(schema: ast.Schema, resolved: ResolvedSchema,
 		struct: ResolvedStruct, when: ast.When) -> ast.Expr | None:
 	"""The first part of a `when`, or of a rule in it, that may pass the

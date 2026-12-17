@@ -12,6 +12,7 @@ hold of a message: the values are the ends of each type, where wrapping is.
 """
 from __future__ import annotations
 
+import json
 import operator
 import random
 import re
@@ -350,6 +351,45 @@ def test_a_dissector_is_exact_or_says_nothing(
 			raise AssertionError(
 				f"Wireshark says {at in said} of {_text(one)} {op} {_text(two)}"
 				f" where {held}: {_exact(one, held)}, {_exact(two, held)}")
+
+
+def test_messages_survive_a_frame_validate_refuses(tmp_path: Path) -> None:
+	"""`messages` is asked of any bytes, and a divisor the schema keeps from
+	zero, or a shift it bounds, is zero or past 63 there: Python raised, and
+	C was undefined."""
+	import fourway
+
+	body = ("struct s { u8 n [min = 1]; u8 a; u8 d [max = 8]; }\n"
+	        "when s.a / s.n > 3 warn r0 \"0\";\n"
+	        "when s.a % s.n == 1 warn r1 \"1\";\n"
+	        "when s.a >> s.d == 0 warn r2 \"2\";\n")
+	schema = tmp_path / "rules.situ"
+	schema.write_text(HEAD + body, encoding="ascii")
+	frames = bytes([0, 9, 200, 2, 9, 1])
+	said   = {}
+	for target in ("c", "cpp", "rust"):
+		where = tmp_path / target
+		where.mkdir()
+		subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+		                str(schema), "--target", target, "--out", str(where)],
+		               check=True, capture_output=True, cwd=ROOT)
+		ran = subprocess.run(_built(target, where, 3, 3), input=frames,
+		                     capture_output=True, timeout=60)
+		assert ran.returncode == 0, ran.stderr
+		said[target] = [[int(one) for one in line.split()]
+		                for line in ran.stdout.decode().splitlines()]
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                str(schema), "--target", "python", "--out",
+	                str(tmp_path)], check=True, capture_output=True, cwd=ROOT)
+	shutil.copy(fourway.RUNTIME / "python" / "situ_runtime.py", tmp_path)
+	python = subprocess.run(
+		[sys.executable, "-c", "import rules, situ_runtime as r\n"
+		 f"print([rules.s.at(r.Message(bytearray(f)), 0).messages() for f in"
+		 f" ({frames[:3]!r}, {frames[3:]!r})])"], cwd=tmp_path,
+		capture_output=True, text=True)
+	assert python.returncode == 0, python.stderr
+	said["python"] = json.loads(python.stdout)
+	assert said == {name: [[2], [0, 1]] for name in said}
 
 
 def test_a_rule_past_127_bits_is_refused() -> None:
