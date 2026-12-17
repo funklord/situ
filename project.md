@@ -10448,8 +10448,9 @@ that did not. They are one function now, `_stated_size`, with a run's rule.
 C's and Rust's `required` had the neighbouring fault. It leaves a lone number
 unbounded, so that a three-gigabyte message is asked for whole (26.651), and
 did so under arithmetic too: a `u64` times 65536 left `int64_t`, undefined in
-C, a panic or a wrap in Rust. A lone field is still said whole and arithmetic
-is over bounded ones (`traverse.lone_leaf`). C++'s lone `u64` past 2^63 read
+C, a panic or a wrap in Rust. A size 64 bits can hold is still said whole, one
+field or a sum of ones no wider than 32 bits, and a product is over bounded
+ones (`traverse.stays_whole`). C++'s lone `u64` past 2^63 read
 as negative and so as nothing; it saturates.
 
 Found by `example/ssh`, whose size mixes a `u32` with a `u8` and did not

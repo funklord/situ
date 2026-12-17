@@ -12666,7 +12666,8 @@ class Emitter:
 		# header, a need a caller can meet, where C++ and Python said the
 		# need the message states (26.1355).
 		if placement.size_expr is not None:
-			whole = not leaf_bounded and traverse.lone_leaf(placement.size_expr)
+			whole = not leaf_bounded and traverse.stays_whole(
+				struct, placement.size_expr)
 			return (f"situ_nonneg_u32("
 			        f"{self._over_fields(struct, placement.size_expr, held, bounded=not whole, widened=whole)})")
 

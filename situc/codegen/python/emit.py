@@ -10526,10 +10526,10 @@ class Emitter:
 		]
 
 	def _stated_size(self, struct: ResolvedStruct, source: str) -> str:
-		"""A variant's own size: one number whole, and arithmetic over the
-		bounded ones the other three compute with (26.1536)."""
+		"""A variant's own size: whole where 64 bits hold it, and over the
+		bounded numbers the other three compute with where not (26.1536)."""
 		return self._over_fields(struct, source, "self",
-		                         bounded=not traverse.lone_leaf(source))
+		                         bounded=not traverse.stays_whole(struct, source))
 
 	def _variant_length(self, struct: ResolvedStruct, placement: Placement,
 			depth: str | None = None,

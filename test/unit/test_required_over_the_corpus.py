@@ -572,6 +572,15 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# eight before answering. The same shape as a partial discriminant whose
 	# first byte settles the arm (26.1180).
 	("isobmff.situ", "situ_large_body_required"): "a 64-bit length settled by seven bytes",
+	# SSH's payload is its packet's length less its padding's, and the padding
+	# follows it: the two cancel, so the length alone says the whole, and
+	# `required` asks for the padding's length before it adds them up.
+	("ssh.situ", "situ_packet_required"): "a length that cancels",
+	# And its sealed packet's, whose first three bytes of 0xFF already put it
+	# past what arithmetic over a length is held to.
+	("ssh.situ", "situ_sealed_packet_required"): "a length settled by three bytes",
+	("ssh.situ", "situ_sealed_packet_body_inside_required"):
+		"a length settled by three bytes",
 	# WebSocket's 64-bit length, the same: with its top seven bytes 0xFF it
 	# is past `max_bits = 63` and any frame, and the eighth is still asked.
 	("websocket.situ", "situ_frame_required"): "a 64-bit length settled by seven bytes",

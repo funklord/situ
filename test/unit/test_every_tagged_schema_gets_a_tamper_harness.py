@@ -44,7 +44,7 @@ from situc.resolve import ResolvedSchema, resolve	# noqa: E402
 #: The schemas that declare a `tag`, and so the ones a tamper harness is
 #: owed. Named rather than counted: a count tells the next reader a number
 #: moved and a list tells them which.
-TAGGED = {"dtls", "keystore", "packet", "edges"}
+TAGGED = {"dtls", "keystore", "packet", "edges", "ssh"}
 
 
 def _resolved(path: Path) -> tuple[ast.Schema, ResolvedSchema]:

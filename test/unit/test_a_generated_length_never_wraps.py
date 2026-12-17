@@ -97,9 +97,6 @@ RUST_CENSUS = {
 	# info's four arms of a fixed struct, each its own bound, `len() - at`
 	# behind `len() < at` in the same condition.
 	"pe.situ": 4,
-	# Read, 2026-11-20, when `png_file` described the file whole (26.1124):
-	# the nested signature's own bound, `len() - at`, behind `len() < at`.
-	"png.situ": 1,
 	# Read rather than added, on 2026-11-07: every site in both is a nested
 	# member's own bound, and each tests `len() < at` first.
 	"cbor.situ": 3,
@@ -200,6 +197,11 @@ RUST_CENSUS = {
 	# consumed are inside the frame, so `at` cannot pass `len()` at the
 	# subtraction, and `outer` tests `len() < at` first.
 	"quic.situ": 2,
+	# Read 2026-12-17: every one of PNG's six, MQTT 5's 13 and SSH's 22 is
+	# `len() - at <` a nested struct's size, behind `len() < at ||`.
+	"png.situ": 6,
+	"mqtt5.situ": 13,
+	"ssh.situ": 22,
 	"rtc.situ": 2,
 	"telemetry.situ": 1,
 	"x509.situ": 2,

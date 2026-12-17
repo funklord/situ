@@ -6204,8 +6204,8 @@ class Emitter:
 		of a `u32` wrapped to nothing and C++ took the message every other
 		reader refuses (26.1536)."""
 		wide = self._over_fields(struct, source, bounded=True)
-		if traverse.lone_leaf(source):
-			# One number is said whole, for `framed` (26.651).
+		if traverse.stays_whole(struct, source):
+			# Said whole where it can be, for `framed` (26.651).
 			wide = wide.replace("::situ::rt::leaf_u(", "::situ::rt::saturate_i64(")
 		return f"::situ::rt::nonneg({wide})"
 
