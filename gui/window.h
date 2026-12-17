@@ -62,9 +62,6 @@ public:
 	// Save to `--out` without a dialog. False with the reason in `error()`.
 	bool write_out();
 
-	// Whether windows are drawn by qtty: said once, before the first.
-	static bool on_terminal;
-
 	// Shows the message's bytes under its fields, or stops: View > Bytes.
 	void set_bytes_shown(bool shown);
 	// Puts the caret on the byte at `offset` in the file, which chooses its

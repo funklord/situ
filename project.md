@@ -10373,10 +10373,6 @@ secret, itself or through one inside it, a byte is shown only where a public
 field accounts for it. Tested at every place a message of five secrets can be
 cut.
 
-On a terminal the two are in a layout rather than a splitter, which may put
-a pane between two rows of cells; qtty then marks both and wipes the upper
-one (its inbox, 2026-12-17).
-
 ### 26.1526 A field in any window can be given another length
 
 Four things stood between a person and the formats they open. A struct that

@@ -38,8 +38,6 @@ constexpr QFileDialog::Options dialog_options =
 
 }
 
-bool edit_window::on_terminal = false;
-
 edit_window::edit_window(QWidget *parent, document_hub *hub)
     : QMainWindow(parent)
     , hub_(hub ? hub : new document_hub(this))
@@ -81,20 +79,13 @@ edit_window::edit_window(QWidget *parent, document_hub *hub)
 	// Its four pixels put the marks a cell off on a terminal.
 	bytes_->document()->setDocumentMargin(0);
 	layout->addWidget(header_);
-	if (on_terminal) {
-		// A splitter puts the pane at any pixel, and one between two
-		// cells has its marks fill both rows and wipe the upper one.
-		layout->addWidget(table_, 3);
-		layout->addWidget(bytes_, 1);
-	} else {
-		auto *split = new QSplitter(Qt::Vertical, centre);
-		split->addWidget(table_);
-		split->addWidget(bytes_);
-		split->setStretchFactor(0, 3);
-		split->setStretchFactor(1, 1);
-		split->setCollapsible(0, false);
-		layout->addWidget(split, 1);
-	}
+	auto *split = new QSplitter(Qt::Vertical, centre);
+	split->addWidget(table_);
+	split->addWidget(bytes_);
+	split->setStretchFactor(0, 3);
+	split->setStretchFactor(1, 1);
+	split->setCollapsible(0, false);
+	layout->addWidget(split, 1);
 	setCentralWidget(centre);
 
 	QMenu *file = menuBar()->addMenu(tr("&File"));

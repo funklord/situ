@@ -313,7 +313,6 @@ int main(int argc, char **argv)
 	}
 
 	const QStringList positional = parser.positionalArguments();
-	edit_window::on_terminal = tui;
 	edit_window window;
 	window.set_bytes_shown(!tui || parser.isSet(bytes_option)
 	                       || parser.isSet(at_option));
