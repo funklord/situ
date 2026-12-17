@@ -10316,6 +10316,28 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1536 C++ took a message whose stated size came round to nothing
+
+`variant body[n * 65536]` over a `u32` of 65536 is four gigabytes. C, Rust,
+Python and both walkers refuse it; C++ computed it in the fields' own types,
+got zero, and `validate` said OK over a body it never looked at. An ordinary
+run has held each field to `LEAF_MAX` and computed in 64 bits since 14.2b;
+the variant's size, added by 26.1109, had three renderings of its own in C++
+that did not. They are one function now, `_stated_size`, with a run's rule.
+
+C's and Rust's `required` had the neighbouring fault. It leaves a lone number
+unbounded, so that a three-gigabyte message is asked for whole (26.651), and
+did so under arithmetic too: a `u64` times 65536 left `int64_t`, undefined in
+C, a panic or a wrap in Rust. A lone field is still said whole and arithmetic
+is over bounded ones (`traverse.lone_leaf`). C++'s lone `u64` past 2^63 read
+as negative and so as nothing; it saturates.
+
+Found by `example/ssh`, whose size mixes a `u32` with a `u8` and did not
+compile under `-Wsign-compare`: the warning was the fault showing.
+
+Held by `test_a_stated_size_does_not_wrap.py`: six sizes over the values that
+used to come round, the four's whole output alike and both walkers.
+
 ### 26.1535 MQTT 5, and what describing it found
 
 Five of Mosquitto's CVEs (26.1463) are in MQTT 5's properties, and

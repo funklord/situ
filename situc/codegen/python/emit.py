@@ -4777,7 +4777,7 @@ class Emitter:
 				            placement.type_name or ""):
 			return None
 		base = self._offset_expression(struct, variant)
-		size = self._over_fields(struct, variant.size_expr, "self")
+		size = self._stated_size(struct, variant.size_expr)
 		if base is None or size is None:
 			return None
 		inner = py_name(placement.type_name or "")
@@ -5129,7 +5129,7 @@ class Emitter:
 			made = (self._child(struct, placement)[0] if placement.arguments
 			        else py_name(nested.name))
 			args = self._child(struct, placement)[1]
-			size = self._over_fields(struct, variant.size_expr, "self")
+			size = self._stated_size(struct, variant.size_expr)
 			base = py_name(local_name(struct, placement))
 			return [
 				"", "\t@property",
@@ -9944,7 +9944,7 @@ class Emitter:
 			# ends where the variant does, and an element past it is
 			# refused (openmlx4, 2026-11-19).
 			if placement.size_expr is not None:
-				size = self._over_fields(struct, placement.size_expr, "self")
+				size = self._stated_size(struct, placement.size_expr)
 				walk = self._element_validation(
 					struct, member, base, end=f"({base}) + max(0, {size})",
 					overrun=member.path)
@@ -10525,6 +10525,12 @@ class Emitter:
 			f' this {placement.discriminant}")',
 		]
 
+	def _stated_size(self, struct: ResolvedStruct, source: str) -> str:
+		"""A variant's own size: one number whole, and arithmetic over the
+		bounded ones the other three compute with (26.1536)."""
+		return self._over_fields(struct, source, "self",
+		                         bounded=not traverse.lone_leaf(source))
+
 	def _variant_length(self, struct: ResolvedStruct, placement: Placement,
 			depth: str | None = None,
 			running: str | None = None) -> str | None:
@@ -10541,7 +10547,7 @@ class Emitter:
 		"""
 		# `variant body[length]` (26.1040): as long as it says.
 		if placement.size_expr is not None:
-			return f"max(0, {self._over_fields(struct, placement.size_expr, 'self')})"
+			return f"max(0, {self._stated_size(struct, placement.size_expr)})"
 
 		if not placement.arm_cases or placement.discriminant is None:
 			return None

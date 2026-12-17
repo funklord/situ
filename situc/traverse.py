@@ -4231,6 +4231,17 @@ def walks_to_the_frame_end(placement: Placement) -> bool:
 	        and placement.varint is not None)
 
 
+def lone_leaf(source: str) -> bool:
+	"""Whether a size is one field and no arithmetic over it.
+
+	Where `required` asks, such a size is said whole: a bounded leaf would
+	tell a caller to bring two gigabytes of a message stating three (26.651).
+	With arithmetic the leaf is held to `LEAF_MAX` there too, or `n * 65536`
+	leaves 64 bits and wraps to a size the frame holds (26.1536).
+	"""
+	return re.fullmatch(r"\(*[A-Za-z_][\w.]*\)*", source.strip()) is not None
+
+
 def arm_remaining_strides(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct, variant: Placement
 		) -> list[tuple["Arm", int]]:

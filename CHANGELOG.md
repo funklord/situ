@@ -53,6 +53,13 @@ of every file: regenerate when you take one.
 
 ### Variants
 
+- C++: a variant that states its size with arithmetic, `body[n * 4]`, is
+  measured in 64 bits. It was computed in its fields' types, and a message
+  whose size wrapped to a small one was taken, body unread, where every other
+  reader refuses it. Regenerate. (26.1536)
+- C and Rust: `required` no longer overflows over such a size of a `u64`.
+  (26.1536)
+
 - An arm holding `x[remaining]` of elements wider than a byte, in a variant
   that states no size, is refused with BOUNDS where a partial element is left,
   in every reader: such a run was held to it everywhere else. (26.1534)

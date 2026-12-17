@@ -11238,8 +11238,13 @@ class Emitter:
 		# `variant body[length]` (26.1040): as long as it says.
 		if placement.size_expr is not None:
 			# Unbounded where `required` asks, as C's (26.1355).
+			# One number there; arithmetic over it is bounded first, where a
+			# `u64` left `i64` and panicked or wrapped (26.1536).
 			sized = self._over_fields(struct, placement.size_expr, "self",
-			                          cast="i64", bounded=leaf_bounded)
+			                          cast="i64", bounded=True)
+			if not leaf_bounded and traverse.lone_leaf(placement.size_expr):
+				sized = sized.replace("situ_rt::leaf_u(",
+				                      "situ_rt::saturate_i64(")
 			# Unbounded, the read arrives as `(x as i64)`, and the extra
 			# pair is `unused_parens` under `-D warnings` (26.1355 did
 			# that to some thirty gallery imports).

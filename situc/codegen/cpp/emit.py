@@ -6186,6 +6186,17 @@ class Emitter:
 			"\t\t}",
 		]
 
+	def _stated_size(self, struct: ResolvedStruct, source: str) -> str:
+		"""A variant's own size, each field widened before the arithmetic as
+		a run's is. It was computed in the fields' types: `body[n * 65536]`
+		of a `u32` wrapped to nothing and C++ took the message every other
+		reader refuses (26.1536)."""
+		wide = self._over_fields(struct, source, bounded=True)
+		if traverse.lone_leaf(source):
+			# One number is said whole, for `framed` (26.651).
+			wide = wide.replace("::situ::rt::leaf_u(", "::situ::rt::saturate_i64(")
+		return f"::situ::rt::nonneg({wide})"
+
 	def _variant_length(self, struct: ResolvedStruct, placement: Placement,
 			depth: str | None = None,
 			running: str | None = None) -> str | None:
@@ -6202,8 +6213,7 @@ class Emitter:
 		"""
 		# `variant body[length]` (26.1040): as long as it says.
 		if placement.size_expr is not None:
-			return (f"situ_nonneg_u32("
-			        f"static_cast<std::int64_t>({self._over_fields(struct, placement.size_expr)}))")
+			return self._stated_size(struct, placement.size_expr)
 
 		if not placement.arm_cases or placement.discriminant is None:
 			return None
@@ -9318,8 +9328,7 @@ class Emitter:
 		# those bytes: `remaining` inside it ends where the variant does.
 		if nested is not None and variant.size_expr is not None:
 			inner = self._struct_class(nested.name)
-			size  = (f"situ_nonneg_u32("
-			         f"static_cast<std::int64_t>({self._over_fields(struct, variant.size_expr)}))")
+			size  = self._stated_size(struct, variant.size_expr)
 			return [
 				*head,
 				f"\t[[nodiscard]] std::uint32_t {name}_extent() const noexcept",
@@ -15108,8 +15117,7 @@ class Emitter:
 			# A variant that states its size frames its arm (openmlx4,
 			# 2026-11-19); C's `_arm_run_elements` says why.
 			if placement.size_expr is not None:
-				size = (f"situ_nonneg_u32(static_cast<std::int64_t>("
-				        f"{self._over_fields(struct, placement.size_expr)}))")
+				size = self._stated_size(struct, placement.size_expr)
 				walk = self._element_validation(
 					struct, member, base,
 					limit=f"situ_advance_u32({base}, {size}, raw_.limit)",
