@@ -1952,6 +1952,7 @@ class Emitter:
 			]
 
 		return [
+			*self._arm_measures(struct, placement),
 			f"/* A verified view into `{placement.name}`.",
 			" *",
 			" * Every accessor for the interior takes this type, and the only thing",
@@ -1980,6 +1981,36 @@ class Emitter:
 			*self._inside(struct, placement, local, gate),
 		]
 
+	def _arm_measures(self, struct: ResolvedStruct,
+			region: Placement) -> list[str]:
+		"""How long each arm is that the clear fields choose, which is how
+		long the region is (26.1524)."""
+		lines: list[str] = []
+		for member in interior.measured_arms(struct, region,
+		                                     self.resolved.structs):
+			extent = self._element_extent_call(
+				self.resolved.structs[member.type_name or ""])
+			local = c_name(self._local(struct, member))
+			lines += [
+				f"/* How many bytes `{member.path}` takes where it is the arm",
+				" * chosen: what places the members after the region. */",
+				f"static inline uint32_t "
+				f"{ident(self.prefix, struct.name, local, 'extent')}"
+				"(situ_view_t view)",
+				"{",
+				f"\tconst uint32_t at = {self._base_expression(struct, member)};",
+				"\tsitu_view_t element;",
+				"",
+				"\tif (situ_view_sub(view, at, situ_remaining_u32(view.limit, at),"
+				" &element) != SITU_OK) {",
+				"\t\treturn 0u;",
+				"\t}",
+				f"\treturn {extent};",
+				"}",
+				"",
+			]
+		return lines
+
 	def _inside(self, struct: ResolvedStruct, placement: Placement,
 			local: str, gate: str | None) -> list[str]:
 		"""The interior as the struct `situc.interior` declared for it, from
@@ -1990,6 +2021,9 @@ class Emitter:
 		length = (f"{placement.size_bits // 8}u"
 		          if placement.is_fixed_size and placement.size_bits
 		          else self._region_length(struct, placement))
+		base = self._base_expression(struct, placement)
+		if placement.path in self.resolved.opened:
+			base, length = "0u", "view.limit"
 		return [
 			"",
 			f"/* All of `{placement.name}` as one struct, `{held}`, whose",
@@ -2004,7 +2038,7 @@ class Emitter:
 			"{",
 			*(["\tconst situ_view_t view = gate.view;"]
 			  if gate is not None else []),
-			f"\tconst uint32_t at = {self._base_expression(struct, placement)};",
+			f"\tconst uint32_t at = {base};",
 			"",
 			"\treturn situ_view_sub(view, at, "
 			f"{length or 'situ_remaining_u32(view.limit, at)'}, out);",

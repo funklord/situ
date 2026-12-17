@@ -1035,6 +1035,7 @@ class Emitter:
 			lines.extend(self._holds_view(struct, entry.placement))
 
 		lines.extend(self._region_runs(struct))
+		lines.extend(self._arm_measures(struct))
 		lines.extend(self._nested_text_values(struct))
 		lines.extend(self._arm_accessors(struct))
 		lines.extend(self._lets(struct))
@@ -5822,6 +5823,31 @@ class Emitter:
 		        "\t\tOk((at, n))",
 		        "\t}"]
 
+	def _arm_measures(self, struct: ResolvedStruct) -> list[str]:
+		"""How long each arm of a sealed region is that the clear fields
+		choose, which is how long the region is (26.1524)."""
+		lines: list[str] = []
+		for entry in struct.entries:
+			if entry.placement.kind != "sealed":
+				continue
+			for member in interior.measured_arms(struct, entry.placement,
+			                                     self.resolved.structs):
+				at = self._offset_expression(struct, member)
+				if at is None:
+					continue
+				name = _composed(f"{c_name(local_name(struct, member))}_extent")
+				lines += [
+					"",
+					f"\t/// How many bytes {member.path} takes where it is the arm",
+					"\t/// chosen: what places the members after the region.",
+					f"\tpub fn {name}(&self) -> usize {{",
+					f"\t\tlet at: usize = {self._unparen(at)};",
+					f"\t\t{_pascal(member.type_name or '')} {{ bytes:"
+					" self.bytes.get(at..).unwrap_or(&[]) }.extent()",
+					"\t}",
+				]
+		return lines
+
 	def _region_runs(self, struct: ResolvedStruct) -> list[str]:
 		"""A run of records inside a region, walked from out here.
 
@@ -5947,6 +5973,8 @@ class Emitter:
 		length = (f"{region.size_bits // 8}"
 		          if region.is_fixed_size and region.size_bits
 		          else self._region_length(struct, region))
+		if region.path in self.resolved.opened:
+			base, length = "0", "bytes.len()"
 		called = (_composed(f"{c_name(local_name(struct, region))}_inside")
 		          if region.unverified_ok else "inside")
 		return [

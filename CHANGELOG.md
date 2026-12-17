@@ -21,6 +21,8 @@ of every file: regenerate when you take one.
   delimited member there is read through the gate's `inside`, the interior as
   a struct, and its constraints are checked by the open, which no reader did;
   in a waived region, by `validate`. (26.1524)
+- A variant in a sealed region that a field outside it chooses, where an arm's
+  size varies, generates code that builds and runs; none did. (26.1524)
 
 ### A message is judged otherwise
 

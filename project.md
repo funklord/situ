@@ -688,10 +688,6 @@ both walkers and the dissector. What a user cannot yet do is listed under
 
 **Open, and what each waits for**:
 
-- **A member of a sealed region whose size or arm is chosen by a field
-  outside it, beside a struct, a run or a variant there, is checked by no
-  reader** (26.1524): the interior's own struct cannot read that field. It
-  is not read before the open either.
 - **An allocator, opt-in: settled** (holder, 2026-12-14; 26.1464 H): "if
   an allocator makes situ objectively better for certain situations, we
   add it, but we keep it opt-in." The default layers stay allocation-free;
@@ -10350,12 +10346,17 @@ Rejected: moving each accessor onto each gate, shape by shape, which is how
 26.571 and 26.1452 left the others; and refusing the shapes, which a schema
 of 1.0 may hold.
 
-Left open: an interior that reads a field outside its region, `variant v
-switch (kind)` with `kind` in the clear, which a struct of its own cannot.
-Its members are unreachable before the open, and still unchecked after it.
+**A body the clear header chooses**, `variant v switch (kind)` with `kind`
+outside the region, is how most protocols that seal one are laid out, and no
+struct of the interior alone can read `kind`. There the message once opened
+is declared instead: the enclosing struct with the region's members in their
+place and the tag as its bytes, over the same frame, since a region moves
+nothing. Such a schema had never built where an arm's size varies: the
+region is as long as the arm, and C, C++, Rust and Python each named a
+function measuring it that none of them wrote.
 
 Held by `test_a_constraint_inside_a_sealed_region_is_checked.py`: eight
-structured shapes, waived and gated, a good message and a bad one, in the
+structured shapes and two chosen outside, waived and gated, a good message and a bad one, in the
 four; and nineteen shapes for which no plain accessor reads the interior.
 
 ### 26.1523 C's conversation table reads a side with arguments

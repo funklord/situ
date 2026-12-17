@@ -1235,6 +1235,7 @@ class Emitter:
 			lines.extend(self._explained(struct, entry))
 
 		lines.extend(self._region_runs(struct))
+		lines.extend(self._arm_measures(struct))
 		lines.extend(self._nested_text_values(struct))
 
 		lines.extend(self._covered_nested_setters(struct))
@@ -1285,6 +1286,30 @@ class Emitter:
 			if spec.epoch is not None:
 				lines.append(f"\t{upper}_EPOCH = {spec.epoch!r}")
 		return [*lines, ""] if lines else []
+
+	def _arm_measures(self, struct: ResolvedStruct) -> list[str]:
+		"""How long each arm of a sealed region is that the clear fields
+		choose, which is how long the region is (26.1524)."""
+		lines: list[str] = []
+		for entry in struct.entries:
+			if entry.placement.kind != "sealed":
+				continue
+			for member in interior.measured_arms(struct, entry.placement,
+			                                     self.resolved.structs):
+				at = self._offset_expression(struct, member)
+				if at is None:
+					continue
+				lines += [
+					"", "\t@property",
+					f"\tdef {py_name(local_name(struct, member))}_extent(self)"
+					" -> int:",
+					f'\t\t"""How many bytes {member.path} takes where it is',
+					'\t\tthe arm chosen: what places what follows the region."""',
+					f"\t\tat = {at}",
+					f"\t\treturn {py_name(member.type_name or '')}(self._msg,",
+					"\t\t\tself._at + at, max(self._len - at, 0))._extent",
+				]
+		return lines
 
 	def _region_runs(self, struct: ResolvedStruct) -> list[str]:
 		"""A run of records inside a region, walked from out here.
@@ -13581,6 +13606,8 @@ class Emitter:
 		          if region.is_fixed_size and region.size_bits
 		          else self._region_length(struct, region)) \
 			or "max(self._len - at, 0)"
+		if region.path in self.resolved.opened:
+			base, length = "0", "self._len"
 		called = (f"{py_name(local_name(struct, region))}_inside"
 		          if region.unverified_ok else "inside")
 		lines = [

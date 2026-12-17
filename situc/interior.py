@@ -12,6 +12,12 @@ name, beside the struct that seals them; the gate hands out a view of it and
 its open asks its `validate`. A region that waives its gate is asked by the
 struct's own `validate`. Only the four code backends see it: the map,
 the wire contract and the walkers describe the region's members in place.
+
+A member that reads a field outside its region -- a sealed body whose variant
+the header's `kind` chooses -- has no struct of the interior alone. There the
+message as it is once opened is declared: the enclosing struct with the
+region's members in their place and its tag as the bytes it is, over the same
+frame, since a region moves nothing.
 """
 
 from __future__ import annotations
@@ -56,8 +62,7 @@ def _alike(outer: ResolvedStruct, region: Placement,
 def expand(schema: ast.Schema, resolved: ResolvedSchema
 		) -> tuple[ast.Schema, ResolvedSchema]:
 	"""The schema with each such interior declared, and `insides` naming it
-	by its region's path. As given where there is none, and for a region
-	whose members read a field outside it, which a struct could not."""
+	by its region's path. As given where there is none."""
 	for struct in list(resolved.structs.values()):
 		if traverse.arguments(struct):
 			continue
@@ -70,12 +75,34 @@ def expand(schema: ast.Schema, resolved: ResolvedSchema
 					or region.delimiters or region.path.count(".") != 1 \
 					or not unchecked(struct, region):
 				continue
-			schema, resolved = _declared(schema, resolved, struct.name, region)
+			for opened in (False, True):
+				schema, resolved = _declared(schema, resolved, struct.name,
+				                             region, opened)
+				if region.path in resolved.insides:
+					break
 	return schema, resolved
 
 
+def _opened(members: tuple[ast.Member, ...],
+		region: ast.Sealed) -> tuple[ast.Member, ...]:
+	"""The message's members once `region` is open: its own in its place, an
+	`authenticated` block's in theirs, and a tag as its bytes, whose coverage
+	names regions that are no longer there."""
+	found: list[ast.Member] = []
+	for one in members:
+		if one is region or isinstance(one, ast.Authenticated):
+			found.extend(_opened(one.members, region)  # type: ignore[attr-defined]
+			             if one is not region else region.members)
+		elif isinstance(one, ast.TagField):
+			found.append(ast.Field(one.span, one.name, one.type_ref,
+			                       array = one.array))
+		else:
+			found.append(one)
+	return tuple(found)
+
+
 def _declared(schema: ast.Schema, resolved: ResolvedSchema, owner: str,
-		region: Placement) -> tuple[ast.Schema, ResolvedSchema]:
+		region: Placement, opened: bool) -> tuple[ast.Schema, ResolvedSchema]:
 	from situc import wellformed
 
 	at, decl = next((at, one) for at, one in enumerate(schema.decls)
@@ -86,7 +113,9 @@ def _declared(schema: ast.Schema, resolved: ResolvedSchema, owner: str,
 	taken = {getattr(one, "name", None) for one in schema.decls}
 	while name in taken:
 		name += "0"
-	inner = ast.StructDecl(sealed.span, name, sealed.members)
+	inner = ast.StructDecl(
+		sealed.span, name,
+		_opened(decl.members, sealed) if opened else sealed.members)
 	wider = dataclasses.replace(
 		schema, decls = [*schema.decls[:at], inner, *schema.decls[at:]])
 	try:
@@ -97,4 +126,31 @@ def _declared(schema: ast.Schema, resolved: ResolvedSchema, owner: str,
 	if not _alike(again.structs[owner], region, again.structs[name]):
 		return schema, resolved
 	again.insides = {**resolved.insides, region.path: name}
+	again.opened  = resolved.opened | ({region.path} if opened else set())
 	return wider, again
+
+
+def measured_arms(struct: ResolvedStruct, region: Placement,
+		structs: dict[str, ResolvedStruct]) -> list[Placement]:
+	"""The struct arms of a variant in `region` that a field outside it
+	chooses, where one has no fixed size: the region is as long as the arm
+	chosen, so its length is asked of each on the plain view. One chosen
+	inside the region is measured by nobody there."""
+	within = {entry.placement.name for entry in struct.entries
+	          if entry.placement.path == f"{region.path}.{entry.placement.name}"}
+	found: list[Placement] = []
+	for entry in struct.entries:
+		variant = entry.placement
+		if variant.kind != "variant" \
+				or variant.path != f"{region.path}.{variant.name}" \
+				or (variant.discriminant or "").split(".")[0] in within:
+			continue
+		for _, member in traverse.arm_members(struct, variant):
+			inner = structs.get(member.type_name or "") \
+				if member is not None else None
+			if member is not None and inner is not None \
+					and not inner.layout.is_fixed_size \
+					and traverse.has_computable_extent(structs, inner) \
+					and not traverse.arguments(inner):
+				found.append(member)
+	return found

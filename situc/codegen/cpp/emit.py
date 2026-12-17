@@ -1601,8 +1601,36 @@ class Emitter:
 
 		lines: list[str] = []
 		for region in regions:
+			lines.extend(self._arm_measures(struct, region))
 			lines.extend(self._gate(struct, region))
 			lines.extend(self._sealed_range(struct, region))
+		return lines
+
+	def _arm_measures(self, struct: ResolvedStruct,
+			region: Placement) -> list[str]:
+		"""How long each arm is that the clear fields choose, which is how
+		long the region is (26.1524)."""
+		lines: list[str] = []
+		for member in interior.measured_arms(struct, region,
+		                                     self.resolved.structs):
+			inner = f"::{self.namespace}::{self._struct_class(member.type_name or '')}"
+			name  = bare_name(local_name(struct, member))
+			lines += [
+				"",
+				f"\t/** How many bytes {member.path} takes where it is the arm",
+				"\t * chosen: what places the members after the region. */",
+				f"\t[[nodiscard]] std::uint32_t {name}_extent() const noexcept",
+				"\t{",
+				f"\t\tconst std::uint32_t at = "
+				f"{self._offset_expression(struct, member)};",
+				"\t\tsitu_view_t element;",
+				"\t\tif (situ_view_sub(raw_, at, situ_remaining_u32(raw_.limit, at),"
+				" &element) != SITU_OK) {",
+				"\t\t\treturn 0u;",
+				"\t\t}",
+				f"\t\treturn {inner}(element).extent();",
+				"\t}",
+			]
 		return lines
 
 	def _sealed_range(self, struct: ResolvedStruct,
@@ -1790,6 +1818,8 @@ class Emitter:
 		inner = f"::{self.namespace}::{self._struct_class(held)}"
 		size  = (length if length is not None
 		         else "situ_remaining_u32(raw_.limit, at)")
+		if region.path in self.resolved.opened:
+			base, size = "0u", "raw_.limit"
 		called = "inside"
 		if region.unverified_ok:
 			called = f"{bare_name(local_name(struct, region))}_inside"

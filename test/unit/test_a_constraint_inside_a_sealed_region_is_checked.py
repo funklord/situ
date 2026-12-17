@@ -71,6 +71,12 @@ STRUCTURED = {
 	              " default: error; }", "010007", "010008"),
 	"no_arm":    ("u8 s; variant v switch (s) { case 1: pair a;"
 	              " default: error; }", "010007", "030007"),
+	# Chosen by the clear header's `kind`, which is 0: no struct of the
+	# interior alone can read it, and the opened message can.
+	"outer":     ("variant v switch (kind) { case 0: pair a; default: item b; }",
+	              "0007", "0008"),
+	"outer_var": ("variant v switch (kind) { case 1: pair a; default: item b; }",
+	              "010141", "0a0141"),
 	"delimited": ('decimal u8 n until ";" max 4 [max = 50];', "34313b",
 	              "39393b"),
 }
@@ -241,7 +247,7 @@ HELD = {
 }
 #: What of a region the plain view may say: where it is, and how far a run
 #: in it reaches, which is where the members after the region begin.
-MEASURES = re.compile(r"_(range|gate|offset|count|span|span_from|fits|ended"
+MEASURES = re.compile(r"_(range|gate|offset|count|span|span_from|fits|ended|extent"
                       r"|open|inside_\w+)$")
 
 
