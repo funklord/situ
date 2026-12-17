@@ -1,3 +1,17 @@
+situ (1.04-002) unstable; urgency=medium
+
+  * The window shows the message's bytes under its fields: the chosen
+    field's are marked, and a byte clicked chooses its field.
+  * A nested struct its parent hands arguments opens, as an MQTT publish or
+    a DNS record's data, and so does a PNG's text chunk; a field in one can
+    be given another length.
+  * PicoLisp: validate asks a run's class of characters and the struct a run
+    holds, and a signature reads as its bytes.
+  * PicoLisp, Python and C++ find a member behind others of varying length
+    once: a log entry that took PicoLisp 14 ms to validate takes 0.06.
+
+ -- situ maintainers <noreply@example.invalid>  Thu, 17 Dec 2026 08:31:58 +0100
+
 situ (1.04-001) unstable; urgency=medium
 
   * The window is as compact as the desktop's own programs: rows as tall as
