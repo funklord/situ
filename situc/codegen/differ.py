@@ -77,10 +77,10 @@ Three shapes met there -- an out-parameter and an error in C and C++, a
 worth knowing rather than assuming.
 
 **What is skipped, and where it says so.** A struct that takes a `parameter`
-is held out of the comparison rather than declining the whole schema, because
-the driver's whole input is one hex string and there is nothing in it to hand
-the view constructor (0050). Every driver prints a line naming what it left
-out, and `structs_of` refuses a schema whose every acquirable struct takes one
+is read with arguments this file picks (`argued`, 26.1051 and 26.1057) and is
+neither written nor framed, since the driver's whole input is one hex string
+and there is nothing in it to hand the view constructor (0050). Every driver
+prints a line naming each, and `structs_of` refuses a schema whose every acquirable struct takes one
 -- a differential that shrinks to nothing goes green having compared nothing,
 which is what `c/fuzz.py`'s filter comment records paying for (26.402).
 
@@ -324,6 +324,11 @@ class Ask:
 	#: also sums, 0 for none. Each driver hands it `handed_prefix(prefix)`
 	#: and both walkers are handed the same bytes (26.1066).
 	prefix: int = 0
+	#: For `NESTED`: the arm of a variant that states its own size, whose
+	#: view is that many bytes and not its struct's. Rust's driver cannot
+	#: see a view's slice, and printed the struct's size as a constant: an
+	#: mqtt PUBREL of 73 bytes was 2 there and 73 in the other three.
+	windowed: bool = False
 
 
 #: Whether to ask a run of STRUCTS for its count. **On.** It was held
@@ -1181,7 +1186,10 @@ def _arms(struct: ResolvedStruct, variant: Placement,
 				fixed = (inner.layout.size_bytes
 				         if inner.layout.is_fixed_size else None)
 				found.append(Ask(Probe.NESTED, local, fixed,
-				                 inner=c_name(member.type_name or "")))
+				                 inner=c_name(member.type_name or ""),
+				                 windowed=variant.sized_by is not None
+				                 or variant.size_expr is not None
+				                 or variant.size_ast is not None))
 			continue
 		# `data_sized` as well as the two spellings that name a count, or the
 		# arithmetic form of a byte run falls past this to the scalar probe --
@@ -1507,7 +1515,8 @@ def _acquirable(resolved: ResolvedSchema) -> list[ResolvedStruct]:
 
 
 def skipped_of(resolved: ResolvedSchema) -> list[ResolvedStruct]:
-	"""The acquirable structs this harness declines, in the same order.
+	"""The acquirable structs this harness reads with arguments of its own
+	(`argued`) and otherwise declines, in the same order.
 
 	A driver's whole input is one hex string on argv. A `parameter` is a
 	fact the caller supplies and the message does not carry (0050), so
@@ -1521,20 +1530,10 @@ def skipped_of(resolved: ResolvedSchema) -> list[ResolvedStruct]:
 	accessors hand on.
 
 	Skipped rather than the file declined, which is the shape `c/fuzz.py`
-	already uses for the structs it cannot handle (26.402). All four
-	backends DO take their arguments now, so comparing these is possible
-	and is a larger piece of work than this one -- the drivers print what
-	was left out so that the gap is in the harness's own output rather than
-	in nobody's.
-
-	**Removing the skip fails at `cc`, not silently**, which is worth
-	knowing before anybody takes that larger piece. Measured by deleting
-	the filter and building the mixed fixture: `asks` still emits a SCALAR
-	probe for the parameter ITSELF, and no backend emits an accessor for
-	one (26.398), so the C driver asks for `situ_framed_n_get` and gcc says
-	*implicit declaration* -- beside five *too few arguments* for the
-	accessors whose tail the argument goes on. So `asks` is where comparing
-	an argument starts, before any question of threading one.
+	already uses for the structs it cannot handle (26.402). What is still
+	left out is the write pass and `required` over prefixes, and the drivers
+	print that so the gap is in the harness's own output rather than in
+	nobody's.
 	"""
 	return [struct for struct in _acquirable(resolved)
 	        if arguments(struct)]
@@ -1618,7 +1617,7 @@ def _skip_notes(resolved: ResolvedSchema) -> list[str]:
 	`skipped`, whose probe line would otherwise read as this one.
 	"""
 	return [f"-- skipped {struct.name}: takes a parameter (0050);"
-	        f" validate only, with {_shown(argued(struct))}"
+	        f" read with {_shown(argued(struct))}, neither written nor framed"
 	        for struct in skipped_of(resolved)]
 
 
@@ -3146,7 +3145,7 @@ def _rust_ask(ask: Ask) -> list[str]:
 		# slice behind a generated struct is private, which is the point of
 		# the type. `extent()` is emitted for a variable struct and `SIZE` is
 		# the constant for a fixed one.
-		measure = (f"view.{call}_extent()" if ask.recursive else
+		measure = (f"view.{call}_extent()" if ask.recursive or ask.windowed else
 		           "held.extent()" if ask.count is None else str(ask.count))
 		return [f"\t\t\t\tmatch view.{call}() {{",
 		        f'\t\t\t\t\tOk(held) => println!("{ask.local} ok=1'

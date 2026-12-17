@@ -17,11 +17,13 @@ executions and coverage 1.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 
 import fourway
+from every_schema import ROOT
 from fourway import COMPLETE
 from situc import ast
 from situc.codegen import differ
@@ -54,7 +56,7 @@ ONLY_PARAMETERISED = HEAD + (
 #: what is asserted is that the note reaches the OUTPUT in each language, and
 #: a renderer that learned the filter and forgot the note fails here.
 NOTE = ("-- skipped framed: takes a parameter (0050);"
-        " validate only, with n = 1")
+        " read with n = 1, neither written nor framed")
 
 SAID = {
 	"c":      f'\tprintf("{NOTE}\\n");',
@@ -267,3 +269,22 @@ def test_the_harness_with_a_skip_still_builds_and_runs(tmp_path: Path
 		assert "-- plain" in out, f"{target} compared nothing"
 
 	assert len(set(said.values())) == 1, said
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+def test_an_arm_is_as_long_as_its_variant_says(tmp_path: Path) -> None:
+	"""MQTT's body is `length` bytes whichever packet it is, so the view of
+	a PUBREL, a struct of two, is all of them. The Rust driver printed the
+	struct's size instead of asking, which was right by the constant's luck
+	for every message anybody had drawn but a longer one."""
+	command = fourway.build(tmp_path, ROOT / "example" / "mqtt" / "mqtt.situ")
+	shown = set()
+	for kind in (2, 4, 6, 8, 9, 11):
+		for length in (0, 1, 2, 3, 9, 73):
+			packet = bytes([kind << 4 | 2, length]) + bytes(80)
+			said   = {name: fourway.answers(one, packet, tmp_path)
+			          for name, one in command.items()}
+			assert len(set(said.values())) == 1, (packet.hex(), said)
+			shown |= set(re.findall(r"^body_\w+ ok=1 extent=\d+$",
+			                        said["rust"], re.M))
+	assert "body_pubrel ok=1 extent=73" in shown, shown
