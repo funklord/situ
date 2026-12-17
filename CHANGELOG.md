@@ -12,6 +12,12 @@ of every file: regenerate when you take one.
 
 ## Since 1.05
 
+### situ-edit-gui
+
+- A message's text is shown as written in the window's header and tooltips: a
+  value or a file name that looked like markup was styled by Qt. qtkit and
+  qtty move to their newer pins, which bring it and Android's Back mended.
+
 ### Python
 
 - A run of fixed records has `<run>_table()`, every element as a tuple in one

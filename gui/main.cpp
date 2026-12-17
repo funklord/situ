@@ -15,6 +15,7 @@
 #include "version_stamp.h"
 #include "window.h"
 
+#include <qtkit/qtkit_plain.h>
 #include <qtkit/qtkit_theme.h>
 
 #include <QApplication>
@@ -185,6 +186,10 @@ int main(int argc, char **argv)
 	}
 #endif
 	QApplication application(argc, argv);
+	// The words of a label or a tooltip as written: the window quotes a
+	// message's own text and a file's name, and Qt read either as markup
+	// where it looked like some -- `<b>` in a value styled its tooltip.
+	qtkit_show_words_as_written(application);
 #ifdef SITU_QTTY
 	// A terminal's habits: Enter on the focused control, Up and Down
 	// between controls, Alt+letter for the menu. The table binds none of

@@ -287,11 +287,12 @@ void edit_window::populate()
 			const QString whole = value->text();
 			for (qsizetype from = 0; from < whole.size() && lines.size() < 32;
 			     from += 64)
-				lines << whole.mid(from, 64).toHtmlEscaped();
+				lines << whole.mid(from, 64);
 			if (whole.size() > 32 * 64)
 				lines << QStringLiteral("...");
-			value->setToolTip(QStringLiteral("<tt>%1</tt>")
-			                  .arg(lines.join(QStringLiteral("<br>"))));
+			// Plain: the message's own text, which Qt would otherwise read
+			// as markup where it looks like some (qtkit_plain.h).
+			value->setToolTip(lines.join(QLatin1Char('\n')));
 		}
 		// The row the editor is chosen and constrained by (cell_editor).
 		value->setData(view_row_role, row.toVariantMap());
