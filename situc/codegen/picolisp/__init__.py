@@ -26,7 +26,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from situc import ast
+from situc import ast, chars
 from situc.diagnostics import Diagnostic, SituError
 from situc.unparse import expr_to_source
 from situc.expr import evaluate
@@ -34,7 +34,7 @@ from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
 from situc.traverse import (arguments, arm_members, depth_limit, format_depth,
-                            is_recursive, local_name, messages, pinned_runs,
+                            holds_of, is_recursive, local_name, messages, pinned_runs,
                             reaches_a_cycle, recursion_cycle,
                             reserved_constraint, size_floor)
 from situc.codegen.c.names import c_name
@@ -186,7 +186,7 @@ RUNTIME = """\
 """
 
 #: What a run states that changes nothing about its bytes: each is a check,
-#: and a struct with one of them gets no `validate` here but `must_eq`'s.
+#: and a struct with one `_run_checks` does not ask gets no `validate` here.
 STATED = frozenset({"must_eq", "holds", "matches", "chars", "encoding"})
 
 #: And of a condition.
@@ -838,6 +838,46 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 	return None if value is None else f"(n0 {value})"
 
 
+def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
+		at: str, structs: dict[str, ResolvedStruct],
+		validated: set[str]) -> list[str] | None:
+	"""What `validate` asks for a byte run's attributes, or None where one
+	is not asked here."""
+	local = f"{prefix}_{struct.name}_{placement.name}"
+	stated = {attr.name for attr in placement.attrs}
+	found: list[str] = []
+	if "must_eq" in stated:
+		pins = pinned_runs(placement)
+		if pins is None or stated != {"must_eq"}:
+			return None
+		found.append(f"\t\t(member ({local} Msg At) '("
+		             + " ".join("(" + " ".join(map(str, one)) + ")"
+		                        for one in pins) + "))")
+	if "chars" in stated:
+		held = chars.of(placement.attrs)
+		if held is None:
+			return None
+		# The class as its runs of neighbours: `a-z` is one test, not 26.
+		spans: list[list[int]] = []
+		for byte in sorted(held):
+			if spans and spans[-1][1] == byte - 1:
+				spans[-1][1] = byte
+			else:
+				spans.append([byte, byte])
+		tests = " ".join(f"(= B {low})" if low == high else f"(<= {low} B {high})"
+		                 for low, high in spans)
+		found.append(f"\t\t(fully '((B) (or {tests})) ({local} Msg At))")
+	if "holds" in stated:
+		name  = holds_of(placement)
+		inner = structs.get(name or "")
+		if inner is None or inner.name not in validated or arguments(inner):
+			return None
+		# Its frame is the run, so the message it is asked of ends there.
+		found.append(f"\t\t(let M (head (+ At {at} ({local}:len Msg At)) Msg)\n"
+		             f"\t\t\t({prefix}_{inner.name}_validate M (+ At {at})) )")
+	return found if stated <= {"must_eq", "chars", "holds"} else None
+
+
 def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		at: str, structs: dict[str, ResolvedStruct], extents: set[str],
 		reads: Mapping[str, Mapping[str, str]],
@@ -1348,8 +1388,11 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# Ended by its delimiter rather than by the frame or its cap.
 				# What an attribute says of its bytes is not asked here.
 				checks.append(f"\t\t(gt0 (cdr ({local}:scan Msg At)))")
-				if placement.attrs or placement.arguments:
+				asks = _run_checks(prefix, struct, placement, at or "0",
+				                   structs_by_name, validated)
+				if asks is None or placement.arguments:
 					complete = False
+				checks += asks or []
 				continue
 			# A struct or an arm behind a length stands in the frame or at its
 			# end, as every reader's `advance` has it: one of no bytes is
@@ -1437,17 +1480,14 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				cursor = f"(min (+ {at} {span}) (- (length Msg) At))"
 				places += [span, cursor]
 				need = None if need_at is None else f"(+ {need_at} {span})"
-				stated_by = {attr.name for attr in placement.attrs}
-				pins = pinned_runs(placement)
 				# A run asks nothing of `validate` but to fit the frame,
-				# which the extent below asks, and to be the bytes it is
-				# pinned to; any other check is not one this reads.
-				if stated_by == {"must_eq"} and pins is not None:
-					checks.append(f"\t\t(member ({local} Msg At) '("
-					              + " ".join("(" + " ".join(map(str, one)) + ")"
-					                         for one in pins) + "))")
-				elif stated_by or not whole:
+				# which the extent below asks, and what its attributes say
+				# of its bytes.
+				asks = _run_checks(prefix, struct, placement, at,
+				                   structs_by_name, validated)
+				if asks is None or not whole:
 					complete = False
+				checks += asks or []
 				# `[remaining] max 4`: held to its cap, as `validate` holds it.
 				if placement.remaining_cap is not None:
 					checks.append(f"\t\t(<= ({local}:len Msg At)"

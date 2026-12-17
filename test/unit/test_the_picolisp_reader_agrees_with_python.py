@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "test" / "unit"))
 
 from every_schema import load_schema				# noqa: E402
+from situc.codegen import mangle				# noqa: E402
 from situc.codegen.picolisp import generate			# noqa: E402
 from situc.codegen.c.names import c_name				# noqa: E402
 from situc.codegen.python.emit import py_name			# noqa: E402
@@ -198,6 +199,8 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 	parsed   = load_schema(schema)
 	resolved = resolve(parsed, solve(parsed))
+	# So that `py_name` spells a field called `at` as the module does.
+	mangle.use(parsed, resolved)
 	written  = generate(parsed, resolved, schema.stem).text
 	# What is there to ask, by name: a struct's parameters, which each of its
 	# functions takes last, are given where it is called.
@@ -434,6 +437,25 @@ def test_a_struct_that_holds_itself_is_bounded(tmp_path: Path) -> None:
 		want.append(f"{held} {view._extent}")
 	assert ran.stdout.split("\n")[:-1] == want
 	assert {one[0] for one in want} == {"0", "1"}
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_what_a_run_says_of_its_bytes_is_asked(tmp_path: Path) -> None:
+	"""A class of bytes, and a struct the run holds, whose frame is the run:
+	one that fills its frame ends there and not with the message."""
+	schema = tmp_path / "said.situ"
+	schema.write_text("""target buffer;
+endian big;
+struct pair   { u8 k [max = 2]; u8 v; }
+struct pairs  { pair all[remaining]; }
+struct named  { u8 n; u8 name[n] [chars = "\\x00-\\x01\\x03"]; u8 tail; }
+struct ended  { u8 word[] until "\\x02" [chars = "\\x00\\x03"]; u8 tail; }
+struct holder { u8 n; u8 body[n] [holds = pairs]; u8 tail; }
+struct one    { u8 n; u8 body[n] [holds = pair]; u8 tail; }
+""", encoding="ascii")
+	text = _reads_as_python(schema, tmp_path)
+	for struct in ("named", "ended", "holder", "one"):
+		assert f"(de situ_{struct}_validate" in text, struct
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
