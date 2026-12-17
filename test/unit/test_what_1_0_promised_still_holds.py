@@ -40,7 +40,22 @@ SCHEMAS = sorted(SHIPPED["schemas"])
 COST    = json.loads((ROOT / "test/compat/cost.json").read_text())
 
 #: By schema: what 1.0 declared or answered that is otherwise now, and why.
-CHANGED: dict[str, dict[str, str]] = {}
+_ONLY_ITS_END = ("which authenticator an NTP datagram ends with, only its end "
+                 "says: at 48 bytes it was called whole (26.1541)")
+CHANGED: dict[str, dict[str, str]] = {
+	"example/ntp/ntp.situ": dict.fromkeys((
+		'extern "" / static inline situ_err_t situ_ntp_datagram_required('
+		"const uint8_t*data,uint32_t have,uint32_t*need)",
+		"namespace situ / class ntp_datagram / [[nodiscard]] ::situ::rt::err "
+		"framed(std::uint32_t&need)const noexcept",
+		"namespace situ / class ntp_datagram / [[nodiscard]] static "
+		"::situ::rt::err required(const std::uint8_t*data,std::uint32_t have,"
+		"std::uint32_t&need)noexcept",
+		"ntp_datagram.@classmethod required(cls, data: bytes | bytearray | "
+		"memoryview) -> int",
+		"impl<'a>NtpDatagram<'a> / pub fn required(data:&[u8])"
+		"->situ_rt::Framing"), _ONLY_ITS_END),
+}
 
 
 def _arguments_in_the_view(declared: set[str]) -> set[str]:
