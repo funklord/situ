@@ -39,10 +39,15 @@ of every file: regenerate when you take one.
   outside it: it is asked when the region is opened, and refused there. It was
   an error. (26.1533)
 - `example/ssh` is new. (26.1533)
-- `example/dtls` has the handshake before there are keys. (26.1537)
+- `example/dtls` has the handshake before there are keys, and the record with a
+  connection ID; `example/tls` a pre-shared key's two messages;
+  `example/http2` ALTSVC, which was `other`. (26.1537, 26.1539)
 
 ### Names and arguments
 
+- C++, Rust: a struct with a sealed region that an argument places or sizes
+  compiles, and its gate has `view()`. C: so does one nested in another.
+  (26.1539)
 - C: a varint or a text number placed by an arm the struct's argument chooses
   compiles; its accessors were written without the argument. Headers that
   compiled are unchanged. (26.1535)

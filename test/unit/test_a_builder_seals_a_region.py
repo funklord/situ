@@ -136,6 +136,12 @@ def _bytes(data: bytes) -> str:
 	return ", ".join(str(one) for one in data)
 
 
+def _every_one_has_a_builder(said: str) -> None:
+	"""But a struct with nothing in it, DTLS's absent extensions."""
+	assert "no builder for" not in said.replace("no builder for `nothing`", ""), \
+		said
+
+
 def _run(stem: str, main: str, tmp_path: Path,
 		schema: Path | None = None) -> list[list[str]]:
 	schema = schema or ROOT / "example" / stem / f"{stem}.situ"
@@ -144,7 +150,7 @@ def _run(stem: str, main: str, tmp_path: Path,
 	                       str(tmp_path)], cwd=ROOT, capture_output=True,
 	                      text=True, timeout=300)
 	assert done.returncode == 0, done.stderr[-2000:]
-	assert "no builder for" not in done.stderr, done.stderr
+	_every_one_has_a_builder(done.stderr)
 	(tmp_path / "main.c").write_text(C_SEAL % (stem, _bytes(KEY)) + main)
 	assert HOST_CC is not None
 	made = subprocess.run([HOST_CC, "-std=c11", "-O1", "-Wall", "-Wextra",
@@ -485,7 +491,7 @@ def test_four_builders_seal_alike(stem: str, tmp_path: Path) -> None:
 		                       str(schema), "--out", str(out)], cwd=ROOT,
 		                      capture_output=True, text=True, timeout=300)
 		assert done.returncode == 0, done.stderr[-2000:]
-		assert "no builder for" not in done.stderr, done.stderr
+		_every_one_has_a_builder(done.stderr)
 	said["python"] = _python_says(tmp_path / "python", stem, args)
 	c, cpp, rust = (tmp_path / one for one in ("c", "cpp", "rust"))
 	(c / "main.c").write_text(drivers["c"])

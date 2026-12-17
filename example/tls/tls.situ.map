@@ -59,6 +59,14 @@ struct handshake size=4..16777219 mutate=Shifting repr=ValueConverted atomic=Non
   handshake.length                       offset=AbsoluteStatic(0x01) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   handshake.body                         offset=AbsoluteStatic(0x04) size=Bounded(0, 16777215) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
 
+struct psk_hint size=2..65537 mutate=Shifting repr=ValueConverted
+  psk_hint.length                        offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  psk_hint.hint                          offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct psk_identity size=2..65537 mutate=Shifting repr=ValueConverted
+  psk_identity.length                    offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  psk_identity.identity                  offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
 struct record size=5..16389 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   record.kind                            offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   record.legacy_version                  offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic

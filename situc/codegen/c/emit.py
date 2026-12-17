@@ -1341,6 +1341,10 @@ class Emitter:
 		steps: list[tuple[str, str]] = []
 		owner = struct
 		ahead = parts[:-1]
+		# A struct with arguments is asked through its own view, which holds
+		# them; here the tag is this struct's while its place is a constant,
+		# and one that moves had a span naming offsets nobody emits (26.1539).
+		moves = placement.offset_bits is None
 		while ahead:
 			step = ahead.pop(0)
 			held = next((entry.placement for entry in owner.entries
@@ -1358,14 +1362,14 @@ class Emitter:
 				(held.type_name or "") if held is not None else "")
 			if held is None or inner is None or held.array_count is not None \
 					or held.located is not None \
-					or self._child_args(owner, held):
+					or self._child_args(owner, held) and not moves:
 				return None
 			steps.append((owner.name, step))
 			owner = inner
 		tag = next((entry.placement for entry in owner.entries
 		            if entry.placement.path == f"{owner.name}.{parts[-1]}"),
 		           None)
-		if tag is None or self._argument_args(owner):
+		if tag is None or self._argument_args(owner) and not moves:
 			return None
 		return steps, owner, tag
 
@@ -1387,6 +1391,7 @@ class Emitter:
 			          "\t}"]
 			held = f"held{depth}"
 		plain = (tag.tag_prefix is None
+		         and not self._argument_args(owner)
 		         and not self._covered_tail(owner, tag)
 		         and covered_bit_span(owner, tag) is None
 		         and self._covered_spans(owner, tag) is not None)

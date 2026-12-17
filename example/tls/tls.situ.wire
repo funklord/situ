@@ -64,6 +64,16 @@ struct handshake size=4..16777219
   @0x0001   3         u24        length  big
   @0x0004   0..16777215 u8         body  sized-by=length holds=client_hello
 
+struct psk_hint size=2..65537
+  @0x0000   2         u16        length  big
+  @0x0002   0..65535  u8         hint  sized-by=length
+  psk_hint refuses: psk_hint_bytes_after when size(psk_hint) < remaining
+
+struct psk_identity size=2..65537
+  @0x0000   2         u16        length  big
+  @0x0002   0..65535  u8         identity  sized-by=length
+  psk_identity refuses: psk_identity_bytes_after when size(psk_identity) < remaining
+
 struct record size=5..16389
   @0x0000   1         content_type kind  must_eq=22
   @0x0001   2         u16        legacy_version  big min=768 max=771

@@ -121,6 +121,21 @@ struct ecdhe_key_exchange {
 	u8   signature[signature_length];
 }
 
+// What the two messages hold under a pre-shared key alone (RFC 4279, 2): a
+// hint of which key, and the name of the one chosen. Mbed TLS read past both
+// (CVE-2018-9989, CVE-2017-18187). The messages are ServerKeyExchange's and
+// ClientKeyExchange's bodies, and which body those have is the suite's to
+// say, so a reader that has agreed one lays these over them.
+struct psk_hint [fills_frame] {
+	u16  length;
+	u8   hint[length];
+}
+
+struct psk_identity [fills_frame] {
+	u16  length;
+	u8   identity[length];
+}
+
 struct server_handshake {
 	handshake_type  kind;
 	u24             length;

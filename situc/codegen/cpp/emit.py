@@ -1459,6 +1459,11 @@ class Emitter:
 		return "".join(f", {self._argument_local(struct, one)}"
 		               for one in self._arguments(struct))
 
+	def _argument_held(self, struct: ResolvedStruct) -> str:
+		"""The same, from the members of a view or a gate that holds them."""
+		return "".join(f", {self._argument_member(struct, one)}"
+		               for one in self._arguments(struct))
+
 	def _struct_class(self, name: str) -> str:
 		"""What a struct a schema REFERENCES is called in this backend.
 
@@ -1744,9 +1749,8 @@ class Emitter:
 		lines.extend(self._inside(struct, region))
 		# The view the gate was opened over, whose clear fields the tag
 		# covers too: a reply matched behind the gate reads its key from
-		# one value (26.1122). Not where the view carries arguments, which
-		# the gate does not hold, nor where a member owns the name.
-		if not self._arguments(struct) and "view" not in {
+		# one value (26.1122). Not where a member owns the name.
+		if "view" not in {
 				self._gate_name(struct, entry.placement) for entry in inside}:
 			# Qualified only where a member of the gate hides the class.
 			outer = class_name(struct)
@@ -1760,7 +1764,7 @@ class Emitter:
 				"\t\t/* The view this gate was opened over. */",
 				f"\t\t[[nodiscard]] {outer} view() const noexcept",
 				"\t\t{",
-				f"\t\t\treturn {outer}(raw_);",
+				f"\t\t\treturn {outer}(raw_{self._argument_held(struct)});",
 				"\t\t}",
 			])
 
@@ -1769,11 +1773,19 @@ class Emitter:
 			"",
 			"\tprivate:",
 			f"\t\tfriend class {class_name(struct)};",
-			f"\t\texplicit constexpr {holder}(situ_view_t raw) noexcept"
-			f" : raw_(raw) {{}}",
+			f"\t\texplicit constexpr {holder}(situ_view_t raw"
+			f"{self._argument_signature(struct)}) noexcept : raw_(raw)"
+			+ "".join(f", {self._argument_member(struct, one)}"
+			          f"({self._argument_local(struct, one)})"
+			          for one in self._arguments(struct)) + " {}",
 			*checked,
 			"",
 			"\t\tsitu_view_t raw_;",
+			# What the view was read with, which places the region and sizes
+			# it as it does outside (26.1539).
+			*(f"\t\t{self._ctype(one.scalar)}"
+			  f" {self._argument_member(struct, one)};"
+			  for one in self._arguments(struct) if one.scalar is not None),
 			"\t};",
 			"",
 			f"\t/* Runs `fn` over the sealed interior, and only if `verified`.",
@@ -1794,12 +1806,12 @@ class Emitter:
 				"\t\t/* What the interior declares, asked before the callback",
 				"\t\t * sees it: the tag says who sent it, not that it is well",
 				"\t\t * formed (26.1465). */",
-				f"\t\tif (const ::situ::rt::err err = {holder}(raw()).check_(nullptr);",
+				f"\t\tif (const ::situ::rt::err err = {holder}(raw(){self._argument_held(struct)}).check_(nullptr);",
 				"\t\t\t\terr != ::situ::rt::err::ok) {",
 				"\t\t\treturn err;",
 				"\t\t}",
 			] if checked else []),
-			f"\t\tfn({holder}(raw()));",
+			f"\t\tfn({holder}(raw(){self._argument_held(struct)}));",
 			"\t\treturn ::situ::rt::err::ok;",
 			"\t}",
 		])
@@ -2009,7 +2021,7 @@ class Emitter:
 		object would, and the accessors keep their meaning rather than being
 		re-derived here.
 		"""
-		owner = f"{class_name(struct)}(raw_)"
+		owner = f"{class_name(struct)}(raw_{self._argument_held(struct)})"
 
 		# The accessor names this struct emits, from its members rather than
 		# from a list somebody keeps current: a stem per member, and the

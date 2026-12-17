@@ -27,6 +27,19 @@ enum handshake_type : u8 unknown=error
 enum alert_level : u8 unknown=error
   warning=1 fatal=2
 
+struct cid_record size=38..18724
+  parameter -         u8         cid_length [stream]
+  @0x0000   1         u8         type  must_eq=25
+  @0x0001   2         u16        version  big must_eq=65277
+  @0x0003   2         u16        epoch  big min=1
+  @0x0005   6         u8         sequence  big
+  @0x000b   0..255    u8         cid  sized-by=cid_length
+  ~         2         u16        length  big min=25 max=18456
+  ~         8         u8         explicit  big
+  ~         1..18432  aes_128_gcm body  codec=aes_128_gcm nonce=explicit key=epoch
+  ~         16        u8         mac
+  mac covers: body body.inner
+
 struct cipher_suites size=0..
   @0x0000   0..       u16        id  sized-by=remaining
 

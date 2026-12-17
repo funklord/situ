@@ -10316,6 +10316,26 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1539 A gate holds what its view was read with
+
+A connection ID is as long as a handshake said and no record repeats it, in
+DTLS (RFC 9146) and QUIC alike, so the struct takes the length as an argument
+and what the seal holds is placed by it. Such a struct did not compile: the
+gate kept the view's bytes and not its arguments, in C++ and in Rust, and C
+named an offset nobody emits where the struct was nested in another. The gate
+carries the arguments now, so its `view()`, which had been left out there
+(26.1122), is back; a nested struct's tag is asked for through its own view.
+Python's gate holds the view itself and always had them.
+
+`example/dtls` has the record with a connection ID (CVE-2022-46393),
+`example/tls` the two bodies of a pre-shared key's exchange (CVE-2017-18187,
+CVE-2018-9989) from OpenSSL, `example/http2` the ALTSVC frame
+(CVE-2018-1000168).
+
+Held by `test_an_argument_places_a_sealed_region.py`: a region behind the
+argument, sized by it and both, opened in four languages, one whose own bound
+refuses with each.
+
 ### 26.1537 DTLS's handshake in the clear
 
 `example/dtls` was the protected record alone. Before it a peer nobody has

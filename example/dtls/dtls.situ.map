@@ -15,6 +15,19 @@
 # unverified: run `situc gen-codec-tests` to falsify a lying one.
 codec aes_128_gcm trusted length_preserving seekable=linear granularity=byte authenticated invertible deterministic
 
+struct cid_record size=38..18724 mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic stage=VerifyGated
+  cid_record.cid_length                  parameter
+  cid_record.type                        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  cid_record.version                     offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  cid_record.epoch                       offset=AbsoluteStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  cid_record.sequence                    offset=AbsoluteStatic(0x05) size=Fixed(6) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  cid_record.cid                         offset=AbsoluteStatic(0x0B) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  cid_record.length                      offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  cid_record.explicit                    offset=Dynamic size=Fixed(8) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  cid_record.body                        offset=Dynamic size=Bounded(1, 18432) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable stage=VerifyGated auth=Covered(mac) nonce=explicit key=epoch
+  cid_record.body.inner                  offset=Dynamic size=Bounded(1, 18432) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable stage=VerifyGated auth=Covered(mac)
+  cid_record.mac                         offset=Dynamic size=Fixed(16) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable
+
 struct cipher_suites size=0.. mutate=Shifting repr=ValueConverted
   cipher_suites.id                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Shifting
 

@@ -82,6 +82,27 @@ struct datagram {
 
 require verify_gated(record.sealed);
 
+// A record with a connection ID before its length (RFC 9146, 4): how long the
+// ID is was agreed in the handshake and is in no record, so a reader hands it
+// in, and one that is wrong about it has a length from the middle of the ID.
+// Mbed TLS copied an ID longer than its room (CVE-2022-46393).
+struct cid_record {
+	parameter u8 cid_length [stream, max = 255];
+	u8  type      [must_eq = 25];              // tls12_cid
+	u16 version   [must_eq = 0xFEFD];
+	u16 epoch     [min = 1];                   // never in the clear
+	u8  sequence[6];
+	u8  cid[cid_length];
+	u16 length    [min = 25, max = 18456];
+	u8  explicit[8];
+	sealed body(aes_128_gcm, nonce = explicit, key = epoch) {
+		// The content, its real type and zeros to pad it: where the type is,
+		// only the last byte that is not zero says.
+		u8 inner[length - 24];
+	}
+	tag u8 mac[16];
+}
+
 // Before there are keys, at epoch 0: the same thirteen bytes of header, and
 // the handshake in the clear. Several messages may share a record and one may
 // be cut over several, each piece with a header of its own (RFC 6347 4.2.2).

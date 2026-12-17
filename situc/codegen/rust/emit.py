@@ -5807,6 +5807,7 @@ class Emitter:
 		for region in self._sealed(struct):
 			name  = c_name(local_name(struct, region))
 			gate  = _pascal(f"{struct.name}_{name}_gate")
+			held  = self._argument_copies(struct)
 			lines.extend([
 				"",
 				f"\t/// Open {region.path}, and only if the tag has verified.",
@@ -5819,7 +5820,7 @@ class Emitter:
 				"\t\tif !verified {",
 				"\t\t\treturn Err(Error::Tag);",
 				"\t\t}",
-				*([f"\t\tlet gate = {gate} {{ bytes: self.bytes }};",
+				*([f"\t\tlet gate = {gate} {{ bytes: self.bytes{held} }};",
 				   "\t\t// What the interior declares, asked before it is",
 				   "\t\t// handed out: the tag says who sent it, not that it",
 				   "\t\t// is well formed (26.1465).",
@@ -5827,7 +5828,7 @@ class Emitter:
 				   "\t\tgate.check_(&mut which)?;",
 				   "\t\tOk(gate)"]
 				  if self._gate_check(struct, region) else
-				  [f"\t\tOk({gate} {{ bytes: self.bytes }})"]),
+				  [f"\t\tOk({gate} {{ bytes: self.bytes{held} }})"]),
 				"\t}",
 			])
 			lines.extend(self._sealed_range(struct, region))
@@ -5942,21 +5943,26 @@ class Emitter:
 				"/// it does not compile.",
 				f"pub struct {gate}<'a> {{",
 				"	bytes: &'a [u8],",
+				# What the view was read with, which places the region and
+				# sizes it as it does outside (26.1539).
+				*(f"\t{self._argument_ident(one)}:"
+				  f" {self._rust_type(one.scalar)},"
+				  for one in self._arguments(struct) if one.scalar is not None),
 				"}",
 				"",
 				f"impl<'a> {gate}<'a> {{",
 			])
 			# The view the gate was opened over, whose clear fields the tag
 			# covers too: a reply matched behind the gate reads its key from
-			# one value (26.1122). Not where the view carries arguments,
-			# which the gate does not hold, nor where a member owns the name.
-			if not self._arguments(struct) and "view" not in {
+			# one value (26.1122). Not where a member owns the name.
+			if "view" not in {
 					_ident(self._gate_name(struct, entry.placement))
 					for entry in inside}:
 				lines += [
 					"\t/// The view this gate was opened over.",
 					f"\tpub fn view(&self) -> {_pascal(struct.name)}<'a> {{",
-					f"\t\t{_pascal(struct.name)} {{ bytes: self.bytes }}",
+					f"\t\t{_pascal(struct.name)} {{ bytes: self.bytes"
+					f"{self._argument_copies(struct)} }}",
 					"\t}",
 					"",
 				]
@@ -6126,7 +6132,8 @@ class Emitter:
 		if not stems:
 			return lines
 
-		owner   = f"{_pascal(struct.name)} {{ bytes: self.bytes }}"
+		owner   = (f"{_pascal(struct.name)} {{ bytes: self.bytes"
+		           f"{self._argument_copies(struct)} }}")
 		pattern = "|".join(re.escape(stem)
 		                   for stem in sorted(stems, key=len, reverse=True))
 		# The suffix is left open rather than listed: `_span`, `_span_from`,

@@ -107,6 +107,19 @@ struct goaway_payload [allow_straddle] {
 	u8   debug[max(length, 8) - 8];
 }
 
+// RFC 7838, 4: the origin a service stands in for, then where it is. On a
+// stream of its own the origin is empty. nghttp2 dereferenced a null for a
+// frame whose origin was longer than the frame (CVE-2018-1000168).
+struct altsvc_payload {
+	parameter u32 length [stream];
+	u16 origin_length;
+	u8  origin[origin_length];
+	u8  field[max(length, origin_length + 2) - origin_length - 2];
+}
+
+when altsvc_payload.origin_length + 2 > altsvc_payload.length
+	refuse altsvc_origin "the origin is longer than the frame";
+
 struct frame [allow_straddle] {
 	u24  length;
 	u8   type;
@@ -125,6 +138,7 @@ struct frame [allow_straddle] {
 		                         priority = priority) headers;
 		case 4:  settings_payload(length = length) settings;
 		case 7:  goaway_payload(length = length) goaway;
+		case 10: altsvc_payload(length = length) altsvc;
 		default: u8 other[length];
 	}
 }

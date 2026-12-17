@@ -46,3 +46,8 @@ frame padded_data 00 00 09 00 09 00 00 00 03 03 68 65 6C 6C 6F 00 00 00
 	stream_id = 3
 	payload.data.body.with_padding.pad_length = 3
 	payload.data.body.with_padding.data = 68 65 6C 6C 6F
+
+# RFC 7838, 4: on stream 0 with the origin it is for.
+frame altsvc 00 00 1C 0A 00 00 00 00 00 00 11 68 74 74 70 73 3A 2F 2F 61 2E 65 78 61 6D 70 6C 65 68 33 3D 22 3A 34 34 33 22
+	length = 28
+	type = 10

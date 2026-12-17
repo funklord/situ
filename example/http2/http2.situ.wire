@@ -19,6 +19,13 @@ bit_order msb_first
 endian big
 target buffer
 
+struct altsvc_payload size=2..4295032830
+  parameter -         u32        length [stream]
+  @0x0000   2         u16        origin_length  big
+  @0x0002   0..65535  u8         origin  sized-by=origin_length
+  ~         0..4294967293 u8         field  sized-by=max(length,origin_length+2)-origin_length-2
+  altsvc_payload refuses: altsvc_origin when altsvc_payload.origin_length + 2 > altsvc_payload.length
+
 struct connection size=24..
   @0x0000   24        u8         preface  big must_eq="PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
   @0x0018   0..       frame      frames  sized-by=remaining
@@ -27,6 +34,7 @@ struct connection size=24..
   frames[].payload case 1: headers headers_payload
   frames[].payload case 4: settings settings_payload
   frames[].payload case 7: goaway goaway_payload
+  frames[].payload case 10: altsvc altsvc_payload
   frames[].payload case default: other u8
   frames[].payload.data.body switch: padded
   frames[].payload.data.body case 0: bytes u8
@@ -54,7 +62,7 @@ struct data_payload size=0..4294967550
   body case 1: with_padding padded_data
   body case default: error
 
-struct frame size=9..4294967560
+struct frame size=9..4295032839
   @0x0000   3         u24        length  big
   @0x0003   1         u8         type
   @0x0004   2bit      u2         unused_high  msb_first
@@ -66,12 +74,13 @@ struct frame size=9..4294967560
   @0x0004:7 1bit      bit        end_stream  msb_first
   @0x0005   1bit      u1         <reserved0>  msb_first must_be_zero
   @0x0005:1 31bit     u31        stream_id  big msb_first
-  @0x0009   0..4294967551 variant    payload
+  @0x0009   0..4295032830 variant    payload
   payload switch: type
   payload case 0: data data_payload
   payload case 1: headers headers_payload
   payload case 4: settings settings_payload
   payload case 7: goaway goaway_payload
+  payload case 10: altsvc altsvc_payload
   payload case default: other u8
   payload.data.body switch: padded
   payload.data.body case 0: bytes u8
