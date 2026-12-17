@@ -4787,8 +4787,13 @@ def check_parameters(schema: ast.Schema) -> None:
 			_refuse_stray_stream(struct)
 			continue
 
+		enums = {decl.name for decl in schema.enums()
+		         if decl.backing.scalar is not None and decl.width is None}
 		for held in named.values():
-			if held.type_ref.scalar is None:
+			# An enum's is its number, with its names to switch on (26.1547).
+			if held.type_ref.scalar is None \
+					and (held.type_ref.name not in enums
+					     or held.array is not None):
 				raise error(
 					f"`parameter {held.name}` must be a scalar",
 					held.span,

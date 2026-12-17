@@ -10317,6 +10317,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1547 A parameter may be an enum's
+
+`parameter kind k`, where an argument had to be a bare scalar: the struct
+switching on it then needed a `default` arm, since nothing said which values
+there are, and a kind added to the enum was taken by that arm in silence. It is
+checked as the enum, so a `switch` names every member or says what the rest is,
+and after the checks it is the enum's number, which every reader of a parameter
+already takes. A value the enum has no name for is the `switch`'s to refuse,
+the caller being the one who read it. An enum of byte runs is refused still,
+having no number to hand over.
+
+Held by `test_a_parameter_is_an_enums.py`.
+
 ### 26.1546 An arm the frame's length selects is compared
 
 The walker's listing left out every arm of a `switch (remaining)`: the three

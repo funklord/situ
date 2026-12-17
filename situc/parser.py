@@ -715,6 +715,7 @@ class Parser:
 		_type_marker_parameters(schema)
 		_fold_relation_constants(schema)
 		wellformed.check(schema)
+		_number_enum_parameters(schema)
 		return schema
 
 	def parse_decl(self) -> ast.Decl:
@@ -4382,6 +4383,27 @@ def parse(source: Source, read: set[str] | None = None) -> ast.Schema:
 
 def parse_text(text: str, path: str = "<input>") -> ast.Schema:
 	return parse(Source(path, text))
+
+
+def _number_enum_parameters(schema: ast.Schema) -> None:
+	"""`parameter kind k` is the enum's number, once it has been checked as
+	the enum: a `switch` over it names every member or says `default`, which a
+	plain `u8` could not be held to (26.1547). What a reader is handed is the
+	number, so from here on it is one and no backend learns anything."""
+	from dataclasses import replace
+
+	backing = {decl.name: decl.backing for decl in schema.enums()}
+	for at, decl in enumerate(schema.decls):
+		if not isinstance(decl, ast.StructDecl):
+			continue
+		members = tuple(
+			replace(member, type_ref=backing[member.type_ref.name])
+			if isinstance(member, ast.Field) and member.parameter
+			and member.type_ref.scalar is None
+			and member.type_ref.name in backing else member
+			for member in decl.members)
+		if members != decl.members:
+			schema.decls[at] = replace(decl, members=members)
 
 
 def _fold_relation_constants(schema: ast.Schema) -> None:
