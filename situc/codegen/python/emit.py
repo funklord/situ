@@ -3811,8 +3811,9 @@ class Emitter:
 				return self._region_start(struct, region)
 			index = inside[-1]
 
-		if index + 1 < len(members):
-			found = self._offset_expression(struct, members[index + 1])
+		after = traverse.following(members, index)
+		if after is not None:
+			found = self._offset_expression(struct, after)
 			if found is not None:
 				return found
 

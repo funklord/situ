@@ -2669,7 +2669,11 @@ def _follows(struct: "ResolvedStruct", earlier: Placement,
 	member starts where the one before it ends, so two regions touch where
 	no member stands between the last of one and the first of the other.
 	"""
-	members = own_members(struct)
+	# Only what is in sequence: a member placed by `at` or from the end, or
+	# an argument, takes no bytes between them (26.1556).
+	members = [held for held in own_members(struct)
+	           if held.located is None and held.from_end is None
+	           and not held.parameter]
 
 	def within(region: Placement) -> list[int]:
 		return [i for i, held in enumerate(members)
@@ -2678,10 +2682,8 @@ def _follows(struct: "ResolvedStruct", earlier: Placement,
 	before, after = within(earlier), within(later)
 	if not before or not after or before[-1] + 1 != after[0]:
 		return False
-	# One that is not where the members before it end keeps no order.
-	return not any(members[i].located is not None
-	               or members[i].from_end is not None or members[i].peek
-	               or members[i].parameter
+	# A peek reads where the next member starts, and keeps no order.
+	return not any(members[i].peek
 	               for i in range(before[0], after[-1] + 1))
 
 
@@ -3144,6 +3146,16 @@ THERE = "situ_there"
 #: And of the struct a `when` is over (26.1551).
 OWN     = "situ_own"
 OWN_HAS = "situ_has"
+
+
+def following(members: "Sequence[Placement]", index: int) -> Placement | None:
+	"""The member after `members[index]` that starts where it ends: not one
+	placed by `at` or from the end, nor an argument, which are elsewhere or
+	nowhere. A region ended where such a member was, which in C did not
+	compile and in the other three gave a tag the wrong span (26.1556)."""
+	return next((held for held in members[index + 1:]
+	             if held.located is None and held.from_end is None
+	             and not held.parameter), None)
 
 
 def through_an_arm(node: ast.Expr, var: str, run: Placement,

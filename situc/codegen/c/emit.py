@@ -1942,8 +1942,9 @@ class Emitter:
 				return self._base_expression(struct, region)
 			index = inside[-1]
 
-		if index + 1 < len(members):
-			return self._base_expression(struct, members[index + 1])
+		after = traverse.following(members, index)
+		if after is not None:
+			return self._base_expression(struct, after)
 
 		# Nothing follows, so the region runs to the end of what it holds --
 		# which is the end of the *view* only where its last member's extent

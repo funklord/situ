@@ -11957,8 +11957,9 @@ class Emitter:
 				return self._region_start(struct, region)
 			index = inside[-1]
 
-		if index + 1 < len(members):
-			return self._offset_expression(struct, members[index + 1]) or "raw_.limit"
+		after = traverse.following(members, index)
+		if after is not None:
+			return self._offset_expression(struct, after) or "raw_.limit"
 
 		# Nothing follows, so the region ends where its last member does.
 		last   = members[index]

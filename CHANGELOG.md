@@ -23,6 +23,13 @@ of every file: regenerate when you take one.
 - A run of fixed records has `<run>_table()`, every element as a tuple in one
   call, some 25 times faster than a view at a time. (26.1550)
 
+### Tags and checksums
+
+- A tag or checksum covering a region followed by a member placed by `at`
+  covers the region's bytes: C did not compile it, and C++, Rust and Python
+  summed up to the located member's offset. A located member between two
+  covered regions no longer keeps them from being one span. (26.1556)
+
 ### Rules
 
 - Rust: a rule using a truth as a number, `(a > 9) + 1` or `any(...) == 1`,

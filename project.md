@@ -10317,6 +10317,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1556 A region ends where its neighbour in sequence begins
+
+A region's end was where the next member starts, and a member placed by `at` is
+not next in the bytes. C named that member's offset function, which nothing
+emits, and did not compile; C++, Rust and Python took the located member's
+offset for the end and summed the wrong bytes. In 1.05 as before. The walkers
+were right. `traverse.following` is the one answer now, skipping a member placed
+by `at` or from the end and an argument, and 26.1542's adjacency test asks the
+same, so a located member between two regions no longer keeps them from touching.
+
+Found by a sweep of 26.1542's coverage over sixteen shapes of header through six
+readers; the other fifteen agreed. No file of the corpus changes.
+
+Held by `test_a_region_ends_where_its_neighbour_follows.py`, against sums worked
+by hand.
+
 ### 26.1555 A varint is read once before a walk by no reader
 
 A rule's body may read a member of the struct its run is in, or of one element
