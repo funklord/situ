@@ -928,11 +928,12 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 
 
 def _ruled(schema: ast.Schema, names: set[str]) -> set[str]:
-	"""The structs some `when` reads: their `validate` would have to ask
-	it, which this slice does not."""
+	"""The structs some `when`, `invariant` or `follow` reads: `validate`
+	asks each, which this slice does not, so they get none here. dnsname's
+	`name` had one that took a pointer forward."""
 	found: set[str] = set()
 	for decl in schema.decls:
-		if isinstance(decl, ast.When):
+		if isinstance(decl, (ast.When, ast.Invariant, ast.Follow)):
 			text = decl.span.source.text[decl.span.start:decl.span.end]
 			found |= {word for word in re.findall(r"[A-Za-z_]\w*", text)
 			          if word in names}

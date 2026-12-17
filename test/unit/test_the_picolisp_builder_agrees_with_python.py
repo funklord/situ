@@ -35,6 +35,21 @@ EXAMPLES = sorted((ROOT / "example").glob("*/*.situ")) \
 BUILDER  = re.compile(r"^\(de situ_(\w+)_build \(([^)]*)\)$", re.M)
 
 
+def test_a_rule_it_does_not_ask_leaves_no_validate() -> None:
+	"""A `validate` answers for every check the schema states, and an
+	`invariant` is one: 1.03 wrote one that asked the fields alone, and the
+	builder, which validates what it built, built what Python refuses."""
+	from situc.parser import parse_text
+
+	body = "struct s { u8 a; u8 b; u16 total; }\n"
+	for rule, has in (("", True), ("invariant s.total == s.a + s.b;\n", False),
+	                  ('when s.a > s.b refuse low "low";\n', False)):
+		schema = parse_text(f"target buffer;\nendian big;\n{body}{rule}")
+		text   = generate(schema, resolve(schema, solve(schema)), "x").text
+		assert ("(de situ_s_validate" in text) == has, rule
+		assert ("(de situ_s_build" in text) == has, rule
+
+
 def _value(rng: random.Random, struct: object, name: str) -> object:
 	held = next(one for one in struct.layout.placements	# type: ignore[attr-defined]
 	            if one.name == name)
