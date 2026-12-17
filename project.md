@@ -10315,6 +10315,22 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1530 Every part C's builder writes, the other three write
+
+Found by running every command over every example in every language rather
+than by any note of it: four parts of C's plan were "a part, which Rust's
+builder does not write yet", so a USB token, QUIC's settings, WASM's function
+section and radiotap's present word could be built in C alone. They are a
+checksum narrower than a byte, filled through its bits once the message is
+whole; a run of varints, handed as values since a varint is as wide as its
+value (26.683); a varint counting one; and reserved bytes the schema leaves
+open, which are the caller's. `plain_build` has no part of C's outside it now,
+and a test holds the corpus to that.
+
+Held by `test_the_four_builders_agree`, which compares the bytes of every
+struct the class serves, and to bytes from outside: USB's SETUP token as a bus
+analyser prints it, and RFC 9000's own varints.
+
 ### 26.1529 A length may take another byte, and a row offers what it can do
 
 26.1526 left a varint length at the width it has, so an MQTT body stopped at

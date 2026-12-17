@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from situc import ast
 from situc.codegen.c.build import (ARG, BETWEEN, ROOM, counts_by_walk, FRAMED, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
-                                   TAG, VARINT, WIDE, ZERO, ArmOf, Choice, Part,
+                                   OPAQUE, TAG, VARINT, VARRUN, WIDE, ZERO, ArmOf, Choice, Part,
                                    Shape, _supplies_a_value, arm_name, arms,
                                    plan, refusals)
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -28,7 +28,7 @@ __all__ = ["SERVED", "MEASURED", "Unit", "parts", "shape", "units", "plain",
 #: struct this class declines, by name.
 SERVED = frozenset({ARG, ARMTAG, BETWEEN, ROOM, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, BITS, CHOSEN, ENDED, FRAMED, LITERAL, MARKER, NESTED, PAD,
                     PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN, TAG, VARINT, WIDE,
-                    ZERO})
+                    OPAQUE, VARRUN, ZERO})
 
 #: The roles whose bytes the caller hands over and whose length a size field
 #: may measure.
@@ -55,8 +55,6 @@ def _serves(part: Part, parts: list[Part]) -> bool:
 	if part.role not in SERVED or (part.length and (
 			part.role != SPAN or part.argued is None)):
 		return False
-	if part.tagged:
-		return False		# a tag in bits, stored by C's reader (26.1027)
 	if part.role in (BETWEEN, LOCATED, SEALTAG) \
 			and any(one.role == ARG for one in parts):
 		return False		# its reader is asked without the arguments
@@ -104,7 +102,7 @@ def _serves(part: Part, parts: list[Part]) -> bool:
 	if part.role == SIZE or (part.role in (BITS, VARINT)
 	                         and part.sizes is not None):
 		measured = next((one for one in parts
-		                 if (one.role in MEASURED or one.role in (WIDE, INDEXED))
+		                 if (one.role in MEASURED or one.role in (WIDE, INDEXED, VARRUN))
 		                 and one.placement is part.sizes), None)
 		if measured is not None and measured.role == INDEXED:
 			return part.solved is None	# the offsets' count (26.1195)

@@ -33,6 +33,13 @@ of every file: regenerate when you take one.
   longer pushes what a write costs and the note out of sight: it is cut where
   they begin, whole in its tooltip and its editor. (26.1525)
 
+### C++, Rust and Python builders
+
+- A checksum narrower than a byte, a run of varints and the varint counting it,
+  and reserved bytes the schema leaves open are written, as C wrote them: USB's
+  token, QUIC's settings, WASM's function section and radiotap's present word
+  have a builder in each. (26.1530)
+
 ### C++ and Python
 
 - `check` and `validate` ask a run the message places whether it fits once and

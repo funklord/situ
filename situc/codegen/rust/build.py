@@ -24,7 +24,7 @@ from situc import __version__, ast, traverse
 from situc.codegen import plain_build
 from situc.codegen.c.build import (ARG, BETWEEN, ROOM, counts_by_walk, room_of, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
-                                   TAG, VARINT, WIDE, ZERO, ArmOf, Part, Shape)
+                                   OPAQUE, TAG, VARINT, VARRUN, WIDE, ZERO, ArmOf, Part, Shape)
 from situc.codegen.plain_build import plain
 from situc.codegen.c.build import (every_part as _every, is_float, peeked_byte,
                                    wide_peek)
@@ -286,6 +286,27 @@ def _varint(part: Part, parts: list[Part]) -> list[str]:
 	]
 
 
+def _varrun(part: Part) -> list[str]:
+	"""A run of varints, each written as wide as its own value: the caller
+	hands values and not bytes, as C's takes them (26.683)."""
+	assert part.declared is not None
+	most  = (1 << part.value) - 1
+	tail  = varint_put_tail(part.declared)
+	value = "situ_rt::zigzag_encode(situ_one)" if part.minimal else "situ_one"
+	return [
+		f"\tfor &situ_one in {_ident(part.local)} {{",
+		*([f"\t\tif {value} > {most} {{",
+		   "\t\t\treturn Err(Error::Constraint);", "\t\t}"]
+		  if part.value < 64 else []),
+		f"\t\tlet situ_used = situ_rt::{varint_stem(part.declared)}_put("
+		f"&mut situ_out[situ_at..], {value}{tail});",
+		"\t\tif situ_used == 0 {",
+		"\t\t\treturn Err(Error::Bounds);",
+		"\t\t}",
+		"\t\tsitu_at += situ_used;",
+		"\t}"]
+
+
 def _nested(part: Part) -> list[str]:
 	"""One whole inner struct the caller built.
 
@@ -511,7 +532,10 @@ def _bits(part: Part, parts: list[Part]) -> list[str]:
 	lines = [*_room(str(part.bytes)),
 	         f"\tsitu_out[situ_at..situ_at + {part.bytes}].fill(0);"] \
 		if part.opens else []
-	if part.sizes is not None:
+	if part.tagged:
+		# Filled once the message is whole, from where the group began.
+		lines.append(f"\tlet situ_tag_{part.local} = situ_at;")
+	elif part.sizes is not None:
 		run = next(one.local for one in parts
 		           if one.placement is part.sizes)
 		lines += _size(part, "situ_count" if part.inner
@@ -797,6 +821,8 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		return [*_tally(part, parts), *_varint(part, parts)]
 	if part.role == WIDE:
 		return _wide(part)
+	if part.role == VARRUN:
+		return _varrun(part)
 	if part.role == PAD:
 		# To the next boundary, from this struct's own base, which is where
 		# the cursor counts from.
@@ -858,7 +884,7 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		        f".copy_from_slice(&[{spelt}]);",
 		        f"\tsitu_at += {part.bytes};"]
 	local = _ident(part.local)
-	if part.role == RUN:
+	if part.role in (RUN, OPAQUE):
 		# A byte-run discriminant in the default arm must not spell a named
 		# arm's case, read as the readers read it (26.1468).
 		spelled = ([] if not part.others else [
@@ -918,8 +944,10 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 			found.append(f"{name}: {'i64' if part.minimal else 'u64'}")
 		elif plain_build.takes_value(part):
 			found.append(f"{name}: {_scalar(part.placement)}")
-		elif part.role == RUN:
+		elif part.role in (RUN, OPAQUE):
 			found.append(f"{name}: &[u8; {part.bytes}]")
+		elif part.role == VARRUN:
+			found.append(f"{name}: &[{'i64' if part.minimal else 'u64'}]")
 		elif part.role == TAG and part.opens:
 			# The pseudo-header its codec sums, which no member holds.
 			found.append(f"{part.local}_prefix: &[u8]")
@@ -1212,9 +1240,21 @@ def _filled(struct: ResolvedStruct, held: str,
 	needs the buffer the view borrows."""
 	found: list[str] = []
 	for part in parts:
+		name = traverse.local_name(struct, part.placement)
+		if part.tagged:
+			held_bits = part.placement.scalar
+			assert held_bits is not None
+			msb = traverse.bit_extractor(held_bits, part.placement) == "msb"
+			seen = f"{held}::new(&situ_out[..situ_at]{_handed(parts)})?"
+			found.extend([
+				f"\tlet situ_tag = {seen}.{name}_compute()?;",
+				f"\tsitu_rt::write_bits(&mut situ_out[situ_tag_{part.local}..],"
+				f" {part.bit_at}, {part.placement.size_bits},"
+				f" {str(msb).lower()}, u64::from(situ_tag));",
+				f"\t{seen}.{name}_check()?;"])
+			continue
 		if part.role != TAG:
 			continue
-		name = traverse.local_name(struct, part.placement)
 		bits = part.bytes * BITS_PER_BYTE
 		at   = f"situ_tag_{part.local}"
 		over = f"{part.local}_prefix" if part.opens else ""

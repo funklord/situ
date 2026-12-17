@@ -33,7 +33,7 @@ from every_schema import ROOT as CORPUS_ROOT, load_schema	# noqa: E402
 from situc.codegen import plain_build			# noqa: E402
 from situc.codegen.plain_build import Unit			# noqa: E402
 from situc.codegen.c.build import (ARG, INDEXED, LOCATED, SEALED, SEALTAG, ArmOf, BITS, CHOSEN, ENDED, MARKER, NESTED, REPEAT,	# noqa: E402
-                                   RUN, SCALAR, SIZE, SPAN, TAG, VARINT, WIDE,
+                                   OPAQUE, RUN, SCALAR, SIZE, SPAN, TAG, VARINT, VARRUN, WIDE,
                                    Part, arm_name, arms)
 from situc.codegen.c.names import bare_name, c_name, ident	# noqa: E402
 from situc.codegen.cpp.build import _arm_type as cpp_arm_type	# noqa: E402
@@ -287,7 +287,10 @@ def _given(parts: list[Part], inner: dict[str, list[bytes]]) -> Given:
 		elif part.role == VARINT and plain_build.takes_value(part):
 			# Past one byte, so the continuation bit is exercised.
 			found.append((part, 0x1234 + at))
-		elif part.role == RUN:
+		elif part.role == VARRUN:
+			# One byte, two and three, so the widths are the writer's.
+			found.append((part, [5 + at, 300 + at, 70000 + at]))
+		elif part.role in (RUN, OPAQUE):
 			found.append((part, _run_bytes(part.bytes, at)))
 		elif part.role == SPAN:
 			found.append((part, _run_bytes(_span_length(part, parts), at)))
@@ -359,7 +362,7 @@ def _varied(given: Given, inner: dict[str, list[bytes]],
 	return _as_argued(found)
 
 
-def _array(name: str, value: bytes, kind: str) -> str:
+def _array(name: str, value: bytes | list[int], kind: str) -> str:
 	items = ", ".join(f"{one:#x}" for one in value) or "0"
 	return f"static const {kind} {name}[] = {{{items}}};"
 
@@ -415,8 +418,9 @@ def _c_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 				continue
 			if isinstance(value, list):
 				name = f"run_{index}_{at}"
-				lines.append(_array(name, bytes(value),
-				                    f"uint{part.bit_at * 8}_t"))
+				lines.append(_array(name, value, (
+					f"{'' if part.minimal else 'u'}int64_t"
+					if part.role == VARRUN else f"uint{part.bit_at * 8}_t")))
 				spelt.append((part, [name, *([] if part.bytes
 				                             else [f"{len(value)}u"])]))
 				continue
@@ -477,8 +481,9 @@ def _cpp_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 				continue
 			if isinstance(value, list):
 				name = f"run_{index}_{at}"
-				lines.append(_array(name, bytes(value),
-				                    cpp_scalar(part.placement)))
+				lines.append(_array(name, value, (
+					f"std::{'' if part.minimal else 'u'}int64_t"
+					if part.role == VARRUN else cpp_scalar(part.placement))))
 				spelt.append((part, [name, *([] if part.bytes
 				                             else [f"{len(value)}u"])]))
 				continue
@@ -535,7 +540,9 @@ def _rust_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 				spelt.append((part, [f"&[{offsets}]", f"&[{items}]"]))
 				continue
 			if isinstance(value, list):
-				kind  = rust_scalar(part.placement)
+				kind  = (("i64" if part.minimal else "u64")
+				         if part.role == VARRUN else
+				         rust_scalar(part.placement))
 				items = ", ".join(f"{one:#x}{kind}" for one in value)
 				spelt.append((part, [f"&[{items}]"]))
 				continue

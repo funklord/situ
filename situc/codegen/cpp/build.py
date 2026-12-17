@@ -23,7 +23,7 @@ from situc import __version__, ast, traverse
 from situc.codegen import plain_build
 from situc.codegen.c.build import (ARG, BETWEEN, ROOM, counts_by_walk, room_of, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
-                                   TAG, VARINT, WIDE, ZERO, ArmOf, Part, Shape)
+                                   OPAQUE, TAG, VARINT, VARRUN, WIDE, ZERO, ArmOf, Part, Shape)
 from situc.codegen.c.names import KEYWORDS, bare_name, c_name
 from situc.codegen.cpp.edit import _scalar
 from situc.codegen.cpp.emit import _order_suffix
@@ -227,7 +227,8 @@ def _size(part: Part, length: str) -> list[str]:
 
 def _length(run: str, parts: list[Part]) -> str:
 	"""What a size field reads: a count for values, bytes for the rest."""
-	wide = any(one.role == WIDE and one.local == run for one in parts)
+	wide = any(one.role in (WIDE, VARRUN) and one.local == run
+	           for one in parts)
 	return f"{run}_count" if wide else f"{run}_len"
 
 
@@ -319,6 +320,31 @@ def _varint(part: Part, parts: list[Part]) -> list[str]:
 		"\t\tsitu_at += situ_used;",
 		"\t}",
 	]
+
+
+def _varrun(part: Part) -> list[str]:
+	"""A run of varints, each written as wide as its own value: the caller
+	hands values and not bytes, as C's takes them (26.683)."""
+	assert part.declared is not None
+	most  = (1 << part.value) - 1
+	tail  = varint_put_tail(part.declared)
+	one   = f"{part.local}[situ_scan]"
+	value = (f"situ_zigzag_encode({one})" if part.minimal
+	         else f"static_cast<std::uint64_t>({one})")
+	return [
+		f"\tif ({part.local}_count != 0u && {part.local} == nullptr) {{",
+		BOUNDS, "\t}",
+		f"\tfor (std::uint32_t situ_scan = 0; situ_scan < {part.local}_count;"
+		" situ_scan++) {",
+		*([f"\t\tif ({value} > {most}u) {{", "\t" + CONSTRAINT, "\t\t}"]
+		  if part.value < 64 else []),
+		f"\t\tconst std::uint32_t situ_used = situ_{varint_stem(part.declared)}"
+		"_put(situ_out + situ_at,",
+		f"\t\t\t\tsitu_cap - situ_at, {value}{tail});",
+		"",
+		"\t\tif (situ_used == 0u) {", "\t" + BOUNDS, "\t\t}",
+		"\t\tsitu_at += situ_used;",
+		"\t}"]
 
 
 def _nested(part: Part, inner: str) -> list[str]:
@@ -602,7 +628,10 @@ def _bits(part: Part, parts: list[Part]) -> list[str]:
 	lines = [*_room(f"{part.bytes}u"),
 	         f"\tstd::memset(situ_out + situ_at, 0, {part.bytes}u);"] \
 		if part.opens else []
-	if part.sizes is not None:
+	if part.tagged:
+		# Filled once the message is whole, from where the group began.
+		lines.append(f"\tconst std::uint32_t situ_tag_{part.local} = situ_at;")
+	elif part.sizes is not None:
 		run = next(one.local for one in parts
 		           if one.placement is part.sizes)
 		lines += _size(part, "situ_count" if part.inner
@@ -903,6 +932,8 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		return [*_tally(structs, part, parts), *_varint(part, parts)]
 	if part.role == WIDE:
 		return _wide(part)
+	if part.role == VARRUN:
+		return _varrun(part)
 	if part.role == PAD:
 		# To the next boundary, from this struct's own base, which is where
 		# the cursor counts from.
@@ -960,7 +991,7 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        f"\t\tstd::memcpy(situ_out + situ_at, situ_fixed, {part.bytes}u);",
 		        "\t}",
 		        f"\tsitu_at += {part.bytes}u;"]
-	if part.role == RUN:
+	if part.role in (RUN, OPAQUE):
 		# A byte-run discriminant in the default arm must not spell a named
 		# arm's case, read as the readers read it (26.1468).
 		spelled = ([] if not part.others else [
@@ -1035,8 +1066,12 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 			found.append(f"{kind} {part.local}")
 		elif plain_build.takes_value(part):
 			found.append(f"{_scalar(part.placement)} {part.local}")
-		elif part.role == RUN:
+		elif part.role in (RUN, OPAQUE):
 			found.append(f"const std::uint8_t *{part.local}")
+		elif part.role == VARRUN:
+			kind = "std::int64_t" if part.minimal else "std::uint64_t"
+			found.extend([f"const {kind} *{part.local}",
+			              f"std::uint32_t {part.local}_count"])
 		elif part.role == WIDE:
 			found.append(f"const {_scalar(part.placement)} *{part.local}")
 			if not part.bytes:
@@ -1363,9 +1398,25 @@ def _filled(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 	check is what proves the store."""
 	found: list[str] = []
 	for part in parts:
+		name = traverse.local_name(struct, part.placement)
+		if part.tagged:
+			held = part.placement
+			assert held.scalar is not None
+			found.extend([
+				"\tif (situ_e == ::situ::rt::err::ok) {",
+				"\t\tstd::uint32_t situ_tag = 0;",
+				"",
+				f"\t\tsitu_e = situ_view.{name}_compute(situ_tag);",
+				"\t\tif (situ_e == ::situ::rt::err::ok) {",
+				f"\t\t\tsitu_bits_set_{traverse.bit_extractor(held.scalar, held)}"
+				f"(situ_out + situ_tag_{part.local}, {part.bit_at}u,"
+				f" {held.size_bits}u, situ_tag);",
+				f"\t\t\tsitu_e = situ_view.{name}_check();",
+				"\t\t}",
+				"\t}"])
+			continue
 		if part.role != TAG:
 			continue
-		name = traverse.local_name(struct, part.placement)
 		bits = part.bytes * BITS_PER_BYTE
 		over = (f"{part.local}_prefix, {part.local}_prefix_len"
 		        if part.opens else "")

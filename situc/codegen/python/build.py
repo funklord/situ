@@ -36,7 +36,7 @@ from situc import ast, traverse
 from situc.codegen import plain_build
 from situc.codegen.c.build import (ARG, BETWEEN, ROOM, counts_by_walk, room_of, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, WRITABLE_CODES, FRAMED, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
                                    PAD, PEEKED, REPEAT, RUN, SCALAR, SIZE, SPAN,
-                                   TAG, VARINT, WIDE, ZERO, ArmOf, Part, Shape,
+                                   OPAQUE, TAG, VARINT, VARRUN, WIDE, ZERO, ArmOf, Part, Shape,
                                    every_part)
 from situc.codegen.plain_build import plain
 from situc.codegen.c.build import (every_part as _every, is_float, peeked_byte,
@@ -156,6 +156,27 @@ def _varint(part: Part, parts: list[Part]) -> list[str]:
 		f'\t\traise BoundsError("{path}: no room")',
 		"\tsitu_at += situ_used",
 	]
+
+
+def _varrun(part: Part) -> list[str]:
+	"""A run of varints, each written as wide as its own value: the caller
+	hands values and not bytes, as C's takes them (26.683)."""
+	assert part.declared is not None
+	most  = (1 << part.value) - 1
+	tail  = varint_put_tail(part.declared)
+	path  = part.placement.path
+	value = "zigzag_encode(situ_one)" if part.minimal \
+		else "situ_one & 0xFFFFFFFFFFFFFFFF"
+	return [
+		f"\tfor situ_one in {py_name(part.local)}:",
+		*([f"\t\tif ({value}) > {most}:",
+		   f'\t\t\traise ConstraintError("{path}: wider than it may be")']
+		  if part.value < 64 else []),
+		f"\t\tsitu_used = {varint_stem(part.declared)}_put(situ_out, situ_at,"
+		f" {value}{tail})",
+		"\t\tif situ_used == 0:",
+		f'\t\t\traise BoundsError("{path}: no room")',
+		"\t\tsitu_at += situ_used"]
 
 
 def _nested(part: Part) -> list[str]:
@@ -791,6 +812,8 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		return [*_tally(structs, part, parts), *_varint(part, parts)]
 	if part.role == WIDE:
 		return _wide(part)
+	if part.role == VARRUN:
+		return _varrun(part)
 	if part.role == PAD:
 		# To the next boundary, from this struct's own base, which is where
 		# the cursor counts from.
@@ -843,7 +866,7 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        f"\tsitu_out[situ_at:situ_at + {part.bytes}] = {bytes(part.literal)!r}",
 		        f"\tsitu_at += {part.bytes}"]
 	local = py_name(part.local)
-	if part.role == RUN:
+	if part.role in (RUN, OPAQUE):
 		# A byte-run discriminant in the default arm must not spell a named
 		# arm's case, read as the readers read it (26.1468).
 		spelled = ([] if not part.others else [
@@ -892,7 +915,10 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		elif part.role == ARG:
 			# The reader's keyword, so one value has one spelling.
 			found.append(f"{traverse.argument_name(part.placement)}: int")
-		elif part.role == RUN or part.role in plain_build.MEASURED:
+		elif part.role == VARRUN:
+			found.append(f"{py_name(part.local)}: list[int]")
+		elif part.role in (RUN, OPAQUE) \
+				or part.role in plain_build.MEASURED:
 			found.append(f"{py_name(part.local)}: bytes")
 		elif part.role == TAG and part.opens:
 			# The pseudo-header its codec sums, which no member holds.
@@ -1083,9 +1109,14 @@ def _filled(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 	check is what proves the store."""
 	found: list[str] = []
 	for part in parts:
+		name  = py_name(traverse.local_name(struct, part.placement))
+		if part.tagged:
+			# In bits, stored through the reader as C's is (26.1027).
+			found.extend([f"\tsitu_view.{name}_store(situ_view.{name}_compute())",
+			              f"\tsitu_view.{name}_check()"])
+			continue
 		if part.role != TAG:
 			continue
-		name  = py_name(traverse.local_name(struct, part.placement))
 		order = "little" if plain_build.tag_order(part) == "le" else "big"
 		at    = f"situ_tag_{py_name(part.local)}"
 		over  = f"{py_name(part.local)}_prefix" if part.opens else ""
