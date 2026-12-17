@@ -11066,10 +11066,19 @@ one. It showed that a struct a `follow` reads had been given a `validate`
 which did not ask the pointer to go backwards, and 1.03 had done so for an
 `invariant`: either leaves a struct without one.
 
-Over the examples 164 structs of 370 have a `validate`, 87 before the five.
+The sixteenth: a run of structs a delimiter ends where an element would
+start, and a `peek` ahead of the variant it chooses, read where the variant
+starts and not stepped over. Before it, a fault 1.03 shipped: a member `at`
+an offset, or a `peek` at the frame's end, was counted into the place of
+what follows a run. The comparison held such a struct and passed, since a
+random length overruns the frame and every reader then answers zero; it
+sends small numbers too now.
+
+Over the examples 170 structs of 370 have a `validate`, 87 before the six.
 What still stops a struct is, in order, a run or a nested struct of a kind
-not measured yet, an arm that is neither struct, integer nor bytes, a
-delimited run of structs, and a `peek`.
+not measured yet (a struct that holds itself above all, as CBOR's and
+JSON's do), an arm that is neither struct, integer nor bytes, and bytes to a
+delimiter.
 
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.

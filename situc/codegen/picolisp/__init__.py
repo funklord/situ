@@ -112,6 +112,22 @@ RUNTIME = """\
 					(inc 'O S) ) ) )
 		(list (flip Found) O (or Ended (and Cap (= N Cap)))) ) )
 
+# The same of a run one of DELIMS ends, where an element would start; the
+# last of them ends past the delimiter.
+(de {p}_until (Msg O Size Delims)
+	(let (End (length Msg)  Found NIL  Bad NIL  Ended NIL)
+		(while (and (< O End) (not Bad) (not Ended))
+			(let (L (nth Msg (inc O))
+					D (find '((X) (= X (head (length X) L))) Delims) )
+				(if D
+					(prog (on Ended) (inc 'O (length D)))
+					(let S (if (num? Size) Size (apply Size (list Msg O)))
+						(if (or (=0 S) (> S (- End O)))
+							(on Bad)
+							(push 'Found O)
+							(inc 'O S) ) ) ) ) )
+		(list (flip Found) O Ended) ) )
+
 # Whether the frame holds all N, and CHECK each.
 (de {p}_each (Msg O N Size Check)
 	(let (K 0  End (length Msg)  Ok T)
@@ -204,7 +220,7 @@ def _readable(struct: ResolvedStruct, placement: Placement) -> str | None:
 		return "it is an argument"
 	if placement.radix is not None or placement.scaled:
 		return "it is a number written in digits"
-	if placement.peek or placement.skip or placement.trimmed:
+	if placement.skip or placement.trimmed:
 		return "something leads or trails it on the wire"
 	if placement.located is not None or placement.delimiters \
 			or placement.from_end is not None:
@@ -756,31 +772,49 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		at: str, structs: dict[str, ResolvedStruct], extents: set[str],
 		reads: Mapping[str, Mapping[str, str]],
 		constants: dict[str, int]) -> tuple[str, str, str] | None:
-	"""A run of structs that ends after the element its condition denies:
-	the same accessors as a counted one and `name:ended`, how many bytes it
-	takes, and what `validate` asks, `%s` standing for an element's."""
+	"""A run of structs that ends after the element its condition denies, or
+	at a delimiter where one would start: the same accessors as a counted
+	one and `name:ended`, how many bytes it takes, and what `validate` asks,
+	`%s` standing for an element's."""
 	inner = structs.get(placement.type_name or "")
-	if inner is None or placement.repeat_ast is None or placement.delimiters \
-			or placement.repeat_or_end or placement.arguments \
+	if inner is None or placement.repeat_or_end or placement.arguments \
+			or {attr.name for attr in placement.attrs} - {"non_canonical"} \
+			or placement.delimiter_or_end \
+			or not placement.delimiter_consumed \
 			or placement.codec is not None or placement.located is not None \
 			or placement.since is not None or placement.skip \
 			or not (inner.layout.is_fixed_size and inner.layout.size_bytes
 			        or inner.name in extents):
 		return None
-	more = _truth(placement.repeat_ast, {
-		**reads.get(inner.name, {}),
-		"remaining": "(- (length Msg) Next)"}, constants)
-	if more is None:
-		return None
 	local = f"{prefix}_{struct.name}_{placement.name}"
 	size  = (str(inner.layout.size_bytes) if inner.layout.is_fixed_size
 	         else f"'{prefix}_{inner.name}:extent")
-	walk  = (f"({prefix}_while Msg (+ At {at}) {size} '{local}:more"
-	         f" {placement.repeat_cap or 'NIL'})")
-	return (f"# {placement.path}: {inner.name}s at {at}, to the first for"
-	        f" which {placement.repeat_shown or placement.repeat_while}"
-	        " does not hold\n"
-	        f"(de {local}:more (Msg At Next)\n\t{more} )\n"
+	if placement.delimiters:
+		if placement.repeat_ast is not None or placement.delimiter_cap \
+				or placement.delimiter_quote is not None \
+				or placement.delimiter_escape is not None:
+			return None
+		# The longest first, as every reader takes it.
+		delims = " ".join("(" + " ".join(map(str, one)) + ")" for one in
+		                  sorted(placement.delimiters, key=len, reverse=True))
+		walk = f"({prefix}_until Msg (+ At {at}) {size} '({delims}))"
+		head = (f"# {placement.path}: {inner.name}s at {at}, to one of"
+		        f" {list(placement.delimiters)}\n")
+	elif placement.repeat_ast is not None:
+		more = _truth(placement.repeat_ast, {
+			**reads.get(inner.name, {}),
+			"remaining": "(- (length Msg) Next)"}, constants)
+		if more is None:
+			return None
+		walk = (f"({prefix}_while Msg (+ At {at}) {size} '{local}:more"
+		        f" {placement.repeat_cap or 'NIL'})")
+		head = (f"# {placement.path}: {inner.name}s at {at}, to the first for"
+		        f" which {placement.repeat_shown or placement.repeat_while}"
+		        " does not hold\n"
+		        f"(de {local}:more (Msg At Next)\n\t{more} )\n")
+	else:
+		return None
+	return (f"{head}"
 	        f"(de {local}:count (Msg At)\n\t(default At 0)\n"
 	        f"\t(length (car {walk})) )\n"
 	        f"(de {local}:at (Msg At I)\n\t(default At 0)\n"
@@ -953,7 +987,7 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 		scalar = held.scalar
 		# A pad, a reserved run, a region: none is an argument Python
 		# takes as bytes (edges' `pad_random(2, 6)`, refused there).
-		if held.kind != "field":
+		if held.kind != "field" or held.peek:
 			return why + f"`{held.name}` is not a member this builds."
 		# A check this file's `validate` asks is asked of what was built,
 		# as Python validates what it wrote; any other is not built.
@@ -1295,9 +1329,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# `peek` is read where the next one is, so the one after either
 			# starts where it did (edges' `located_tail` read `tail` two
 			# bytes late until it did).
-			if direct and (placement.located is not None or placement.peek):
+			if direct and (placement.located is not None or placement.peek
+			               and placement.from_end is not None):
 				out.append(f"# No getter for {placement.path}: "
-				           + ("it is peeked at, and takes no bytes."
+				           + ("it is peeked at the frame's end."
 				              if placement.peek else
 				              "the data says where it stands."))
 				complete = False
@@ -1309,7 +1344,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				continue
 			reason = _readable(struct, placement) if at is not None \
 				else "its offset is one this slice cannot follow"
-			if direct:
+			if direct and placement.peek:
+				# Read and not spent: what follows starts here too. One at a
+				# known offset has to be there, as the struct's least size
+				# says; one behind a run is not asked after.
+				if placement.offset_bits is not None and at is not None:
+					checks.append(f"\t\t(>= (- (length Msg) At {at})"
+					              f" {(bit + placement.size_bits + 7) // 8})")
+			elif direct:
 				# What follows: past a whole-byte member of one size, or
 				# lost.
 				size = placement.size_bits

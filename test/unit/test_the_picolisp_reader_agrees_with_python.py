@@ -340,10 +340,17 @@ def test_what_takes_no_bytes_moves_nothing(tmp_path: Path) -> None:
 	schema = tmp_path / "elsewhere.situ"
 	schema.write_text("""target buffer;
 endian big;
+bit_order msb_first;
 struct item { u16 a; }
 struct bytes_at  { u8 n; u8 v[n]; u8 spot; u8   p[2] at spot; u8 tail; }
 struct number_at { u8 n; u8 v[n]; u8 spot; u16  p    at spot; u8 tail; }
 struct struct_at { u8 n; u8 v[n]; u8 spot; item p    at spot; u8 tail; }
 struct peeked    { u8 n; u8 v[n]; peek u8 last at end; u8 tail; }
+struct ahead     { u8 n; u8 v[n]; peek u8 k;
+	variant b switch (k) { case 1: u16 one; case 2: item two; default: u8 other; }
+	u8 tail; }
+struct ahead_bits { peek u3 major;
+	variant b switch (major) { case 0: u8 one; case 1: item two; default: error; }
+	u8 tail; }
 """, encoding="ascii")
 	test_picolisp_reads_what_python_reads(schema, tmp_path)

@@ -10,6 +10,13 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.04
+
+### PicoLisp
+
+- `--target picolisp` reads a run of structs a delimiter ends, and a `peek`
+  ahead of the variant it chooses. (26.1505)
+
 ## Since 1.03
 
 ### A sealed region is read only through its gate
