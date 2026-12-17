@@ -2400,6 +2400,12 @@ class Emitter:
 			held = fields[name]
 			assert isinstance(held, ast.Field) \
 				and held.type_ref.scalar is not None
+			if held.parameter:
+				given = self._argument_ident(
+					traverse.argument_named(struct, name))
+				return (f"((self.{given} as i64) as u64)"
+				        if held.type_ref.scalar.signed
+				        else f"(self.{given} as u64)")
 			if held.radix is not None:
 				# Through the checked getter, 0 where it refuses (26.1079).
 				if held.type_ref.scalar.signed:

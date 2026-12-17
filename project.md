@@ -10317,6 +10317,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1545 A named value reads what its struct was handed
+
+A `when` and a size read a struct's `parameter`; a `let` refused one, so a
+number computed from an argument was written out again in every rule that
+wanted it. The reason given was that a parameter "has no single reading", and
+it has: each reader holds the number it was handed. C's getter takes it, the
+other three have it in the view, a dissector in what it was called with, and
+both walkers read it by its placement as a rule does.
+
+No setter is offered for a value a parameter is part of: it would have to
+write a number that is not in the message.
+
+Held by `test_a_named_value_reads_an_argument.py`.
+
 ### 26.1544 IPv4's total length counts its header
 
 `total_length` was any number, and a receiver takes `ihl * 4` from it for the

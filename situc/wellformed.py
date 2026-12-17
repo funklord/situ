@@ -8050,9 +8050,10 @@ def check_lets(schema: ast.Schema) -> None:
 
 	Nothing else, because every reader computes it the same way: each read
 	widened to 64 bits, the operators the four languages share, the result
-	held to the declared width. An array, a struct, a field placed by `at`,
-	a parameter or a call has no such single reading, so each is refused by
-	name rather than given four."""
+	held to the declared width. The struct's `parameter`s are read too, each
+	the number its reader was handed (26.1545). An array, a struct, a field
+	placed by `at` or a call has no such single reading, so each is refused
+	by name rather than given four."""
 	consts = {decl.name for decl in schema.consts()}
 	tokens = {decl.name: decl for decl in schema.token_sets()}
 	for struct in schema.structs():
@@ -8121,9 +8122,9 @@ def _check_let_expr(let: ast.Let, expr: ast.Expr,
 	def refuse(why: str, span: object) -> SituError:
 		return error(f"`let {let.name}` {why}", span,  # type: ignore[arg-type]
 		             label = "not something every reader computes alike",
-		             notes = ["a named value reads integer fields and text "
-		                      "numbers declared before it, constants and "
-		                      "literals, through "
+		             notes = ["a named value reads integer fields, parameters "
+		                      "and text numbers declared before it, constants "
+		                      "and literals, through "
 		                      + " ".join(LET_BINARY) + ", unary - ~, and "
 		                      + " ".join(LET_COMPARE) + " as 1 or 0; a "
 		                      "token member only against one of its own "
@@ -8192,7 +8193,7 @@ def _check_let_expr(let: ast.Let, expr: ast.Expr,
 			             "a significand and an exponent rather than one "
 			             "integer in the frame", expr.span)
 		text = held.radix is not None
-		if (held.array is not None and not text) or held.parameter \
+		if (held.array is not None and not text) \
 				or getattr(held, "located", None) is not None \
 				or scalar is None or scalar.kind.name not in ("UINT", "SINT"):
 			raise refuse(f"reads `{expr.name}`, which is not one integer "

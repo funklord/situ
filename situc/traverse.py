@@ -6169,6 +6169,11 @@ def marker_argument(struct: ResolvedStruct,
 	return None
 
 
+def argument_named(struct: ResolvedStruct, name: str) -> Placement:
+	"""A struct's `parameter` by its name, as a named value reads it."""
+	return next(held for held in arguments(struct) if held.name == name)
+
+
 def argument_spelling(name: str,
 		spell: "Callable[[str], str]") -> str:
 	"""`arg_` on a schema's parameter name, THEN the backend's sanitiser.

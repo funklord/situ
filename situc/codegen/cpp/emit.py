@@ -12122,6 +12122,12 @@ class Emitter:
 			held = fields[name]
 			assert isinstance(held, ast.Field) \
 				and held.type_ref.scalar is not None
+			if held.parameter:
+				given = self._argument_member(
+					struct, traverse.argument_named(struct, name))
+				return (f"static_cast<{wide}>(static_cast<std::int64_t>"
+				        f"({given}))" if held.type_ref.scalar.signed
+				        else f"static_cast<{wide}>({given})")
 			if held.radix is not None:
 				# Through the checked getter, 0 where it refuses -- the
 				# bounds case included, which `_value` does not see

@@ -3083,7 +3083,9 @@ class Emitter:
 				and held.type_ref.scalar is not None
 			# A text number through `_value`, which is 0 wherever the
 			# checked getter raises (26.1079).
-			got = (f"self.{py_name(name)}_value" if held.radix is not None
+			got = (f"self.{self._argument_ident(traverse.argument_named(struct, name))}"
+			       if held.parameter else
+			       f"self.{py_name(name)}_value" if held.radix is not None
 			       else f"self.{py_name(name)}")
 			if held.type_ref.scalar.signed:
 				return f"({got} & {mask})"

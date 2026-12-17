@@ -1222,6 +1222,12 @@ class Emitter:
 			assert isinstance(held, ast.Field) \
 				and held.type_ref.scalar is not None
 			signed = held.type_ref.scalar.signed
+			if held.parameter:
+				# The argument itself; `plumb` gives the getter it (26.1545).
+				given = traverse.argument_name(
+					traverse.argument_named(struct, name))
+				return (f"(uint64_t)(int64_t){given}" if signed
+				        else f"(uint64_t){given}")
 			if held.radix is not None:
 				# Its value where the getter has one, and 0 where it has
 				# not, which is every reader's `ok=0 value=0`. Not

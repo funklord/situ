@@ -43,6 +43,7 @@ of every file: regenerate when you take one.
   connection ID; `example/tls` a pre-shared key's two messages;
   `example/http2` ALTSVC, which was `other`. (26.1537, 26.1539)
 
+- A `let` may read a `parameter` of its struct. (26.1545)
 - `example/ipv4` refuses a total length shorter than the header it counts.
   (26.1544)
 
