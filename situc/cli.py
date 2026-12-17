@@ -1191,6 +1191,11 @@ def _cmd_build(args: argparse.Namespace) -> int:
 			f"{args.target}. The C, C++ and Rust outputs already carry their "
 			f"runtime as a header or a module the build compiles in.")
 
+	if args.target == "picolisp" and args.layer != "view":
+		print(f"situc: --layer {args.layer} is not generated for picolisp:"
+		      " its file reads and checks a message (26.1505).",
+		      file=sys.stderr)
+		return 2
 	if args.arena and args.target != "c":
 		print(f"situc: --arena is a C construct and --target is"
 		      f" {args.target}: the other backends hand back owned values"
