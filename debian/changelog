@@ -1,3 +1,17 @@
+situ (1.04) unstable; urgency=medium
+
+  * Rules are computed over whole numbers in C, C++ and Rust: an offset and
+    a size that summed past 2^32 had passed a rule meant to refuse them.
+  * What a sealed region holds is read only through its gate, and checked
+    when the gate opens; a run's elements could be read before the tag had
+    verified.
+  * C: a struct's arguments are held in its view, so calls take the view
+    alone. Regenerate and change the calls; schemas do not change.
+  * The examples accept the values their registries have assigned.
+  * PicoLisp reads bit fields, varints, variants and runs of structs.
+
+ -- situ maintainers <noreply@example.invalid>  Thu, 17 Dec 2026 04:33:24 +0100
+
 situ (1.03) unstable; urgency=medium
 
   * A conversation key is a plain field of each message: an equation such
