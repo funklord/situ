@@ -2799,3 +2799,21 @@ def test_a_committed_file_situc_did_not_write_is_said_to_be_so(
 		main([command, "--check", str(schema)])
 	assert "is not what situc writes: byte 0xff at offset 0" in str(
 		raised.value.code)
+
+
+@pytest.mark.parametrize("target", ["python", "rust"])
+@pytest.mark.parametrize("stem", ["my-proto", "while", "3com"])
+def test_a_schema_no_module_can_be_named_after(tmp_path: Path, target: str,
+		stem: str) -> None:
+	"""A rung past the first imports the first by the file's name: refused
+	in words, where Python's emitter raised a SyntaxError and Rust's wrote
+	`crate::my-proto`. One file alone can be placed under any name."""
+	schema = tmp_path / f"{stem}.situ"
+	schema.write_text("target buffer;\nendian big;\nstruct s { u8 a; }\n",
+	                  encoding="ascii")
+	build = ["build", str(schema), "--target", target, "--out",
+	         str(tmp_path / "out")]
+	with pytest.raises(SystemExit) as refused:
+		main([*build, "--layer", "edit"])
+	assert "is no module's name" in str(refused.value)
+	assert main(build) == 0

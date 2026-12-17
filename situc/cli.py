@@ -1238,6 +1238,26 @@ def _cmd_build(args: argparse.Namespace) -> int:
 			f"Build it at `--layer edit`, which is what that rung is for "
 			f"(0031 case E, decision 0032).")
 
+	# Python's and Rust's rungs past the first are modules importing it by the
+	# schema file's name, so that has to be a name there. `my-proto.situ` was
+	# a SyntaxError out of the emitter in one and a file that could not
+	# compile from the other.
+	if args.layer != "view" and args.target in ("python", "rust"):
+		from keyword import iskeyword
+
+		from situc.codegen.rust.emit import KEYWORDS
+
+		stem = args.schema.stem
+		if not stem.isidentifier() or (
+				iskeyword(stem) if args.target == "python"
+				else stem in KEYWORDS):
+			raise SystemExit(
+				f"situc: `{stem}` is no module's name in "
+				f"{args.target.capitalize()}, and what --layer {args.layer} "
+				f"writes imports the schema's module by it. Rename "
+				f"{args.schema.name}, or ask for --layer view, one file you "
+				f"can place under any name.")
+
 	if args.layer in FUTURE_LAYERS:
 		raise SystemExit(
 			f"situc: --layer {args.layer} is decided and not built; phase "
