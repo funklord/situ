@@ -10394,9 +10394,9 @@ from are TDE's. `situ-edit-gui`'s rows were Qt's 30 pixels for a line of 15,
 so a TCP header of 19 fields did not fit in a window that has room for 22.
 khexedit, the nearest job, gives a line its 15 and nothing more. Rows are
 their text's height now, 21 at the holder's font with an editor still whole
-in one, and margins are 4. Both are qtview's `compact.{h,cpp}`, copied to
-`gui/` until qtkit holds them. The margins are for a window only: on a
-terminal a pixel of them would be a cell.
+in one, and margins are 4. Both are qtkit's `qtkit_style.h`, which its theme
+puts on; they came by way of a copy of qtview's. They are for a window only:
+on a terminal a pixel of them would be a cell.
 
 The picture showed a second waste. A column was as wide as its widest value,
 so a payload's digits pushed *Write* and *Note* out of sight -- what a write

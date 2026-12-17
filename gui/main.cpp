@@ -12,11 +12,10 @@
 // premise. The terminal frontend that needs nothing but Python is
 // `situ-edit-tui`; this one needs Qt, on a terminal as in a window.
 
-#include "compact.h"
 #include "version_stamp.h"
 #include "window.h"
 
-#include <qtkit/theme.h>
+#include <qtkit/qtkit_theme.h>
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -196,17 +195,12 @@ int main(int argc, char **argv)
 	}
 #endif
 	// A dark desktop gets a dark window, and follows the desktop when it
-	// changes (qtkit/theme.h); SITU_THEME, `dark` or `light`, overrides it.
+	// changes (qtkit/qtkit_theme.h); SITU_THEME, `dark` or `light`, overrides it.
 	// Not on a terminal: there the terminal's own colours are what qtty
-	// draws with.
-	if (!tui) {
-		qtkit_theme *theme = qtkit_follow_desktop(application, "SITU_THEME");
-		// Its pixels would be cells there. Again where the desktop turns
-		// dark meanwhile, which brings a style of its own.
-		compact_layouts(application);
-		QObject::connect(theme, &qtkit_theme::applied_changed, &application,
-		                 [&application] { compact_layouts(application); });
-	}
+	// draws with, and the gaps it brings with it (qtkit_style.h), as compact
+	// as the desktop's own programs, would be cells.
+	if (!tui)
+		qtkit_follow_desktop(application, "SITU_THEME");
 	QApplication::setApplicationName(QStringLiteral("situ-edit-gui"));
 	// The launcher and the running window as one entry: X11 matches
 	// WM_CLASS against the .desktop's StartupWMClass, Wayland this name.

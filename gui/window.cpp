@@ -4,7 +4,6 @@
 #include "window.h"
 
 #include "cell_editor.h"
-#include "compact.h"
 
 
 #include <QAbstractItemView>
@@ -61,7 +60,6 @@ edit_window::edit_window(QWidget *parent, document_hub *hub)
 	table_->setHorizontalHeaderLabels({tr("Offset"), tr("Size"), tr("Field"),
 	                                   tr("Value"), tr("Write"), tr("Note")});
 	table_->verticalHeader()->hide();
-	compact_rows(table_);
 	table_->setItemDelegateForColumn(value_column, new cell_editor(table_));
 	table_->horizontalHeader()->setStretchLastSection(true);
 	table_->setSelectionBehavior(QAbstractItemView::SelectRows);
