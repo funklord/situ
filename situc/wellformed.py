@@ -109,6 +109,7 @@ def check(schema: ast.Schema) -> None:
 	check_no_recursive_types(schema)
 	check_depth_bounds(schema)
 	check_lets(schema)
+	check_no_float_in_a_layout(schema)
 	check_delimiters(schema)
 	check_tlv_grammar(schema)
 	check_known_names(schema)
@@ -1826,6 +1827,7 @@ def check_whens(schema: ast.Schema) -> None:
 	on -- two `when`s sharing one is two meanings behind one identity, which
 	is exactly what the record's "identity is the contract" rules out.
 	"""
+	varints = {decl.name for decl in schema.varints()}
 	structs = {decl.name: decl for decl in schema.structs()}
 	# AN ENUM CONSTANT IS NOT A PATH, and it is spelled like one:
 	# `kind.bye` parses as `Access(NameRef('kind'), 'bye')`, exactly as
@@ -1980,9 +1982,13 @@ def check_whens(schema: ast.Schema) -> None:
 						f"`{held.name}` reads `{path}`, which is not a "
 						f"member of `{element.name}`",
 						held.span, label = "name a member of the element")
-				_step_through(structs, element, rest, held, path)
+				_no_float(*_step_through(structs, element, rest, held,
+				                         path), held, path, varints,
+				          _through_arm(element, rest))
 				continue
 			reached = _step_through(structs, struct, field, held, path)
+			_no_float(*reached, held, path, varints,
+			          _through_arm(struct, field))
 			holder = _conditional_holder(*reached)
 			if holder is not None:
 				raise error(
@@ -2738,19 +2744,24 @@ def quantifiers_in(expr: ast.Expr) -> list[ast.Quantified]:
 
 
 def _outer_scalar(owner: ast.StructDecl, name: str,
-		structs: dict[str, ast.StructDecl]) -> bool:
+		structs: dict[str, ast.StructDecl],
+		varints: "set[str] | frozenset[str]" = frozenset()) -> bool:
 	"""Whether `name` is a plain scalar member of `owner` a rule's body may
 	read from outside its element (26.1487): one value, not a run, a struct
 	or an arm's."""
 	member = next((one for one in owner.members
 	               if isinstance(one, ast.Field) and one.name == name), None)
+	# Nor a varint, which no reader takes once before a walk: C's and C++'s
+	# generators asserted a scalar and fell over (26.1555).
 	return member is not None and member.array is None \
 		and member.repeat is None and member.until is None \
-		and member.type_ref.name not in structs
+		and member.type_ref.name not in structs \
+		and member.type_ref.name not in varints
 
 
 def _outer_positional(owner: ast.StructDecl, rest: str,
-		structs: dict[str, ast.StructDecl]) -> bool:
+		structs: dict[str, ast.StructDecl],
+		varints: "set[str] | frozenset[str]" = frozenset()) -> bool:
 	"""Whether `rest` is `run[N].member` of `owner` a rule's body may read
 	(26.1488): a run of structs, a literal position, and a scalar of the
 	element or of a struct arm one variant of the element selects -- an
@@ -2766,7 +2777,7 @@ def _outer_positional(owner: ast.StructDecl, rest: str,
 		return False
 	steps = spelled.group(3).split(".")
 	def number(holder: ast.StructDecl, name: str) -> bool:
-		return _outer_scalar(holder, name, structs)
+		return _outer_scalar(holder, name, structs, varints)
 
 	if len(steps) == 1:
 		return number(element, steps[0])
@@ -2795,6 +2806,7 @@ def check_quantifiers(schema: ast.Schema) -> None:
 	named = {decl.name for decl in schema.enums()} \
 		| {decl.name for decl in schema.token_sets()}
 	structs = {decl.name: decl for decl in schema.structs()}
+	varints = {decl.name for decl in schema.varints()}
 	for when in schema.whens():
 		for rule in quantifiers_in(when.expr):
 			runs = paths_in(rule.run)
@@ -2806,8 +2818,9 @@ def check_quantifiers(schema: ast.Schema) -> None:
 				# A scalar of the struct the run is in, `s.limit`: read
 				# once, before the walk, over the enclosing view (26.1487).
 				if dot and owner is not None and head == owner.name \
-						and (_outer_scalar(owner, rest, structs)
-						     or _outer_positional(owner, rest, structs)):
+						and (_outer_scalar(owner, rest, structs, varints)
+						     or _outer_positional(owner, rest, structs,
+						                          varints)):
 					continue
 				if dot and head != rule.var and head not in named:
 					raise error(
@@ -2838,6 +2851,66 @@ def _calls_in(expr: ast.Expr) -> list[ast.Call]:
 	if isinstance(expr, ast.Access):
 		return _calls_in(expr.base)
 	return []
+
+
+def check_no_float_in_a_layout(schema: ast.Schema) -> None:
+	"""A size, an offset or a discriminant reads whole numbers (section 10):
+	`u8 d[x]` over an `f32 x` was one thing in C and another in the other
+	five readers (26.1553)."""
+	for struct in schema.structs():
+		floats = {member.name for member in _walk_members(struct.members)
+		          if isinstance(member, ast.Field)
+		          and member.type_ref.scalar is not None
+		          and member.type_ref.scalar.kind.name == "FLOAT"}
+		if not floats:
+			continue
+		for member in _walk_members(struct.members):
+			array = getattr(member, "array", None)
+			for expr in (getattr(array, "size", None),
+			             getattr(member, "located", None),
+			             getattr(member, "discriminant", None),
+			             getattr(member, "size", None)):
+				if not isinstance(expr, ast.Expr):
+					continue
+				read = next((path for path in paths_in(expr)
+				             if path.split(".")[0] in floats), None)
+				if read is not None:
+					raise error(
+						f"`{getattr(member, 'name', '')}` is placed by `{read}`, a "
+						"floating-point number", expr.span,
+						label = "a layout computes in whole numbers",
+						notes = ["section 10 has no floating point"])
+
+
+def _through_arm(struct: ast.StructDecl, field: str) -> bool:
+	"""Whether `field` is `variant.arm.member` of `struct` (26.1548)."""
+	steps = field.split(".")
+	return len(steps) == 3 and isinstance(_find_member(struct, steps[0]),
+	                                      ast.Variant)
+
+
+def _no_float(holder: ast.StructDecl, name: str, held: ast.When,
+		path: str, varints: "set[str] | None" = None,
+		arm: bool = False) -> None:
+	"""A rule computes in whole numbers, as section 10 says: a float there
+	was read four ways -- C, C++ and Rust truncated it to an integer, Python
+	divided it as a float and both walkers compared its bits (26.1553)."""
+	member = _find_member(holder, name) if name else None
+	scalar = member.type_ref.scalar if isinstance(member, ast.Field) else None
+	# Nor a varint through an arm: an arm's member is read through the arm's
+	# checked view, and a varint has no single getter there in the four;
+	# the build fell over on it (26.1551).
+	if arm and isinstance(member, ast.Field) \
+			and member.type_ref.name in (varints or set()):
+		raise error(f"`{held.name}` reads `{path}`, a varint inside an arm",
+		            held.span, label = "not read through an arm yet",
+		            notes = ["a fixed-width member of the arm's struct is"])
+	if scalar is not None and scalar.kind.name == "FLOAT":
+		raise error(f"`{held.name}` reads `{path}`, a floating-point number",
+		            held.span, label = "a rule computes in whole numbers",
+		            notes = ["section 10 has no floating point, so no reader "
+		                     "had one meaning for it: a bound, `[min]` or "
+		                     "`[max]`, is where a float's range goes"])
 
 
 def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,

@@ -3465,6 +3465,11 @@ class Solver:
 
 		if scalar is None:
 			return
+		# Nor a float: section 10 has no floating point, and C read an
+		# `f32` sizing a run as one thing and the other five as another
+		# (26.1553). Unrecorded, a size naming it is refused by name.
+		if scalar.kind.name == "FLOAT":
+			return
 
 		# The digits bound the value, and more tightly than the type does:
 		# `decimal u16 code[3]` holds 0..999 whatever a u16 would allow. The

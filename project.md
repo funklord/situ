@@ -10317,6 +10317,41 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1555 A varint is read once before a walk by no reader
+
+A rule's body may read a member of the struct its run is in, or of one element
+by position, each once before the walk (26.1487, 26.1488). A varint there was
+admitted and C's and C++'s generators fell over asserting a scalar; through an
+arm (26.1548, 26.1551) every build did. Each is refused by name now, until a
+consumer wants one.
+
+### 26.1554 Floats in a rule, never meant
+
+Section 10 has no floating point, and nothing refused a float in a `when`, a
+size or a discriminant: each reader did its own thing. C, C++ and Rust cast it
+to an integer in a rule, Python divided it as a float, both walkers compared
+its bits, and as a size C read it one way and the other five another. No schema
+of this tree's or its consumers' has one there, so each is refused, saying
+where a float's range goes instead: a bound on the member.
+
+### 26.1553 Found by a sweep of the arm reads
+
+Every finding from 26.1554 to here came from asking 26.1548's and 26.1551's
+reads in some fifty schemas: twelve kinds of member, fifteen places for the
+variant, ten spellings of the body, each through six readers against random
+messages. Only the floats and varints parted them. Two found more than the new
+reads: the floats everywhere (26.1554) and Rust's truths (26.1552).
+
+### 26.1552 A truth is a number in Rust too
+
+`(a > 9) + 1`, `count(...) + (n > 1)` and `any(...) == 1` are 1 or 0 for the
+truth in C, C++ and Python, and Rust's generated code did not compile: a `bool`
+does not add, multiply or compare with an integer. A truth beside a number is
+`i64::from` it now, two truths still compare as truths.
+
+Held by `test_a_truth_is_a_number.py`, with the refusals of 26.1554 and
+26.1555.
+
 ### 26.1551 A `when` reads its struct's own arm
 
 `when m.body.frame.at > m.limit` was refused, with the advice that the rule

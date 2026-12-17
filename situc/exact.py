@@ -576,6 +576,13 @@ def _rust_text(expr: ast.Expr, kind: str, spans: Spans,
 		and Python hold it (26.1339)."""
 		return text(node) if boolean(node) else f"({text(node)} != 0)"
 
+	def number(node: ast.Expr, typed_by: str = "") -> str:
+		"""A truth used as a number, 1 or 0 as the other three read one:
+		`(a > 9) + 1` or `any(...) == 1`, which Rust would not add or
+		compare with an integer, so those did not compile (26.1552)."""
+		return (f"{kind}::from({unwrap_parens(text(node))})" if boolean(node)
+		        else text(node, typed_by))
+
 	def text(node: ast.Expr, typed_by: str = "") -> str:
 		if isinstance(node, ast.IntLiteral):
 			return f"{node.value}{typed_by}" if typed_by else node.text
@@ -588,9 +595,13 @@ def _rust_text(expr: ast.Expr, kind: str, spans: Spans,
 		if isinstance(node, ast.Binary):
 			# A shift's left operand is typed by nothing it meets, so a
 			# constant there says what it is.
-			left  = text(node.left, f"_{kind}" if node.op in ("<<", ">>")
+			# Two truths compare as truths; a truth beside a number is one.
+			both  = node.op in ("==", "!=") and boolean(node.left) \
+				and boolean(node.right)
+			side  = text if both else number
+			left  = side(node.left, f"_{kind}" if node.op in ("<<", ">>")
 			             else typed_by)
-			right = text(node.right, "" if node.op in ("<<", ">>")
+			right = side(node.right, "" if node.op in ("<<", ">>")
 			             else typed_by)
 			plain = f"({left} {node.op} {right})"
 			if node.op in ("<<", ">>") and not 0 <= (
@@ -604,13 +615,13 @@ def _rust_text(expr: ast.Expr, kind: str, spans: Spans,
 			return plain
 		if isinstance(node, ast.Unary):
 			op = "!" if node.op == "~" else node.op
-			return f"({op}{text(node.operand, typed_by)})"
+			return f"({op}{number(node.operand, typed_by)})"
 		if isinstance(node, ast.Call) and node.name == "popcount":
-			return f"({text(node.args[0], f'_{kind}')}.count_ones() as {kind})"
+			return f"({number(node.args[0], f'_{kind}')}.count_ones() as {kind})"
 		if isinstance(node, ast.Call) and node.name in (
 				"min", "max", "align_up"):
 			spelled = rust_spelling(node.name, [
-				text(arg, typed_by) for arg in node.args])
+				number(arg, typed_by) for arg in node.args])
 			return spelled
 		return leaf(node)
 

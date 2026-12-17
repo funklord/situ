@@ -19,6 +19,12 @@ of every file: regenerate when you take one.
 
 ### Rules
 
+- Rust: a rule using a truth as a number, `(a > 9) + 1` or `any(...) == 1`,
+  compiles. (26.1552)
+- A float in a rule, a size or a discriminant is refused, as section 10 always
+  said; each reader had read it its own way. A varint read once before a rule's
+  walk, or through an arm, is refused too, where some builds crashed.
+  (26.1554, 26.1555)
 - A `when` may read a member of its struct's own variant arm, `m.body.frame.x`;
   a comparison that reads an arm not there is false. (26.1551)
 - A rule's body may read a member of each element's own arm,
