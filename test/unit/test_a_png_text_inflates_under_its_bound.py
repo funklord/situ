@@ -259,6 +259,9 @@ def test_four_backends_read_the_chunks_alike(tmp_path: Path) -> None:
 @pytest.mark.parametrize("profile, said", [
 	(_icc([(0x64657363, 128 + 16, 65)], bytes(range(64))), "2"),
 	(_icc([(0x64657363, 128 + 16, 64)], bytes(range(64)), size=999), "2"),
+	# An offset that comes round past 2^32: C summed the two in `u32`, and
+	# the tag at four thousand million lay inside (26.1490).
+	(_icc([(0x64657363, 0xFFFFFFF0, 32)], bytes(range(64))), "2"),
 ])
 def test_an_inflated_profile_is_checked_as_the_message_is(probe: Path,
 		tmp_path: Path, profile: bytes, said: str) -> None:

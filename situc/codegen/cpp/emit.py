@@ -24,12 +24,13 @@ function with a body and it is `inline` too.
 
 from __future__ import annotations
 
+import functools
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
-from situc import ast
+from situc import ast, exact
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
@@ -3241,8 +3242,13 @@ class Emitter:
 			# and four more with nothing sizing a member by them (26.700).
 			return f"element.{bare_name(name)}()"
 
-		rendered = over_fields([*names, "remaining"],
-		                       placement.repeat_while or "", read)
+		known = [*names, "remaining"]
+		rendered = (over_fields(known, placement.repeat_while or "", read)
+		            if placement.repeat_ast is None else
+		            exact.condition(self.schema, self.resolved, element,
+		                            placement.repeat_ast,
+		                            lambda name: over_fields(known, name, read),
+		                            exact.cpp_cast))
 		return (self._reading_marks(element, rendered, "element", "read")
 		        if marked else rendered)
 
@@ -13462,6 +13468,17 @@ class Emitter:
 			"\t\t}",
 		]
 
+	def _when(self, struct: ResolvedStruct, expr: ast.Expr,
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
+			) -> str:
+		"""A `when` over this struct as a C++ condition, exact (26.1490)."""
+		extra = {"remaining": "raw_.limit", **self._let_reads(struct),
+		         **self._same_reads(struct, same)}
+		return exact.condition(
+			self.schema, self.resolved, struct, expr,
+			lambda name: self._over_fields(struct, name, extra = extra),
+			exact.cpp_cast, same)
+
 	def _refuse_checks(self, struct: ResolvedStruct,
 			named: bool = False) -> list[str]:
 		"""A `refuse` makes a message illegal, so `validate` says so (0051).
@@ -13479,10 +13496,8 @@ class Emitter:
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
-			source = unparse_expr(expr, explicit=True)
-			local  = re.sub(rf"\b{re.escape(struct.name)}\.", "", source)
 			lines.extend([
-				f"\t\tif ({self._over_fields(struct, local, extra = {'remaining': 'raw_.limit', **self._let_reads(struct), **self._same_reads(struct, same)})}) {{",
+				f"\t\tif ({self._when(struct, expr, same)}) {{",
 				f"\t\t\t/* {when.name} */",
 				*(["\t\t\t*which_ = no_check;"] if named else []),
 				"\t\t\treturn ::situ::rt::err::constraint;",
@@ -13621,10 +13636,11 @@ class Emitter:
 				# view directly, `situ_base(raw_)` -- through `sub`, the
 				# element's view. Swapping only `this->` read every
 				# element's first byte from the ENCLOSING struct.
-				body  = re.sub(r"\braw_\b", "sub", self._over_fields(
-					rule.element, unparse_expr(rule.body, explicit=True),
-					extra = traverse.outer_names(rule)
-				)).replace("this->", "element.")
+				body  = re.sub(r"\braw_\b", "sub", exact.condition(
+					self.schema, self.resolved, rule.element, rule.body,
+					functools.partial(self._over_fields, rule.element,
+					                  extra = traverse.outer_names(rule)),
+					exact.cpp_cast, rule = rule, outer_of = struct)).replace("this->", "element.")
 				# What the body reads of this struct, each once before the
 				# walk, as the field's own getter answers it (26.1487).
 				outer = []
@@ -13805,11 +13821,9 @@ class Emitter:
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
-			source = unparse_expr(expr, explicit=True)
-			local  = re.sub(rf"\b{re.escape(struct.name)}\.", "", source)
 			lines.extend([
 				f"\t\t/* {when.severity.value} {when.name} */",
-				f"\t\tif ({self._over_fields(struct, local, extra = {'remaining': 'raw_.limit', **self._let_reads(struct), **self._same_reads(struct, same)})}) {{",
+				f"\t\tif ({self._when(struct, expr, same)}) {{",
 				"\t\t\tif (found < cap) {",
 				f"\t\t\t\tids[found] = msg_{c_name(when.name)};",
 				"\t\t\t}",

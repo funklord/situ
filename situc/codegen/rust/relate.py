@@ -15,8 +15,9 @@ from __future__ import annotations
 from situc import ast
 from situc.codegen import argued_sides
 from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, numeric_accessor
+from situc.exact import rust_relation_test
 from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
-                            render, rules, after_region, gated_rules)
+                            rules, after_region, gated_rules)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
 from situc import __version__
@@ -115,7 +116,10 @@ def _body(constraints: list[Constraint],
 	lines: list[str] = []
 
 	for constraint in constraints:
-		cast  = "i64" if constraint.signed else "u64"
+		locals_for = {path: _local(name)
+		              for path, name in constraint.locals_for.items()}
+		test, cast = (rust_relation_test(constraint, locals_for)
+		              if constraint.bytes_equal is None else ("", "u64"))
 		block: list[str] = []
 
 		for bind in constraint.bindings:
@@ -132,10 +136,6 @@ def _body(constraints: list[Constraint],
 			lines += ["\t{", *block, "\t}", ""]
 			continue
 
-		assert constraint.expr is not None
-		locals_for = {path: _local(name)
-		              for path, name in constraint.locals_for.items()}
-		test = render(constraint.expr, locals_for)
 		over = constraint.over
 		if over is not None:
 			# The body asked of each element, the other message's fields

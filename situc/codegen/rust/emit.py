@@ -22,12 +22,13 @@ a `&mut` they do not need.
 
 from __future__ import annotations
 
+import functools
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
-from situc import ast
+from situc import ast, exact
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
@@ -6776,10 +6777,10 @@ class Emitter:
 						"\t}",
 					])
 					continue
-				body  = self._over_fields(rule.element,
-				                          unparse_expr(rule.body, explicit=True),
-				                          "element",
-				                          extra = traverse.outer_names(rule))
+				body  = exact.rust_condition(
+					self.schema, self.resolved, rule.element, rule.body,
+					functools.partial(self._body_read, rule),
+					rule = rule, outer_of = struct)
 				# What the body reads of this struct, each once before the
 				# walk (26.1487). Held as `i128`, which no field is, so the
 				# body's own cast is never one of a type to itself.
@@ -6798,13 +6799,6 @@ class Emitter:
 				                 for read in rule.outer)
 				if positioned:
 					outer = ["\t\tlet mut present = true;", *outer]
-				# `if` takes a `bool`: a body that is a number -- `count(s.gs)`
-				# is `1`, a flag mask is a value -- is held against zero.
-				truth = isinstance(rule.body, ast.Binary) and rule.body.op in (
-					"==", "!=", "<", "<=", ">", ">=", "&&", "||") \
-					or isinstance(rule.body, ast.Unary) and rule.body.op == "!"
-				if not truth:
-					body = f"(({body}) != 0)"
 				answer = {"any": "if hits != 0 { 1 } else { 0 }",
 				          "all": "if hits == n { 1 } else { 0 }",
 				          "count": "hits", "at": "hits"}[rule.kind]
@@ -6914,6 +6908,31 @@ class Emitter:
 		               f"({run(held.left)} {'==' if held.equal else '!='} "
 		               f"{run(held.right)})")
 		        for name, held in same.items()}
+
+	def _body_read(self, rule: "traverse.RunRule", name: str,
+			cast: str) -> str:
+		"""A leaf of a rule's body over its element. What was read of the
+		enclosing struct is held as an `i128` already."""
+		if name.startswith(traverse.OUTER) and cast == "i128":
+			return name
+		return self._over_fields(rule.element, name, "element", cast = cast,
+		                         extra = traverse.outer_names(rule))
+
+	def _when(self, struct: ResolvedStruct, expr: ast.Expr,
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
+			) -> str:
+		"""A `when` over this struct as a Rust condition, exact (26.1490)."""
+		decl = next((one for one in self.schema.structs()
+		             if one.name == struct.name), None)
+		extra = {"remaining": "self.bytes.len()",
+		         **self._same_reads(struct, same),
+		         **{let.name: f"self.{_ident(c_name(let.name))}()"
+		            for let in (decl.lets if decl is not None else ())}}
+		return exact.rust_condition(
+			self.schema, self.resolved, struct, expr,
+			lambda name, cast: self._over_fields(struct, name, "self",
+			                                     cast = cast, extra = extra),
+			same)
 
 	def _rule_text(self, struct: ResolvedStruct, local: str,
 			extra: dict[str, str] | None = None) -> str:
@@ -7210,52 +7229,13 @@ class Emitter:
 		`usize` reports a run of about eighteen quintillion bytes.
 		"""
 		extra = {"remaining": f"{limit}.saturating_sub(at)"}
-		rendered = self._over_fields(
-			element, placement.repeat_while or "", "element", extra = extra)
-		# A condition that is a number -- `while (1)`, `while (flags &
-		# 0x80)` -- is true where it is not zero, as in C and Python, and an
-		# `if` in Rust takes only a bool: `!(1)` did not compile (found
-		# under fuzznet's permit, `while (1) | end`). And a `!` over one is
-		# its being zero, which Rust's `!` is not -- that is bitwise on an
-		# integer, and `while (!(more))`, Kaitai's `repeat-until: not
-		# _.has_next` imported, did not compile (26.1339). So the tree is
-		# rendered as a condition all the way down.
-		tree = placement.repeat_ast
-		comparison = ("==", "!=", "<", "<=", ">", ">=")
-
-		def boolean(node: ast.Expr) -> bool:
-			return (isinstance(node, ast.Binary)
-			        and node.op in (*comparison, "&&", "||")) \
-				or (isinstance(node, ast.Unary) and node.op == "!")
-
-		def numeric_under_logic(node: ast.Expr) -> bool:
-			"""A number where a condition is read: the operand of `!`,
-			`&&` or `||` that is not itself a condition."""
-			if isinstance(node, ast.Unary) and node.op == "!":
-				return not boolean(node.operand) \
-					or numeric_under_logic(node.operand)
-			if isinstance(node, ast.Binary) and node.op in ("&&", "||"):
-				return any(not boolean(side) or numeric_under_logic(side)
-				           for side in (node.left, node.right))
-			return False
-
-		if tree is None or not boolean(tree):
-			rendered = f"(({rendered}) != 0)"
-		elif tree is not None and numeric_under_logic(tree):
-			from situc.unparse import expr_to_source
-
-			def holds(node: ast.Expr) -> str:
-				if isinstance(node, ast.Binary) and node.op in ("&&", "||"):
-					return f"({holds(node.left)} {node.op} {holds(node.right)})"
-				if isinstance(node, ast.Unary) and node.op == "!":
-					return f"!{holds(node.operand)}"
-				said = self._over_fields(element, expr_to_source(node),
-				                         "element", extra = extra)
-				if isinstance(node, ast.Binary) and node.op in comparison:
-					return f"({said})"
-				return f"(({said}) != 0)"
-
-			rendered = holds(tree)
+		rendered = (self._over_fields(element, placement.repeat_while or "",
+		                              "element", extra = extra)
+		            if placement.repeat_ast is None else
+		            exact.rust_condition(
+			self.schema, self.resolved, element, placement.repeat_ast,
+			lambda name, cast: self._over_fields(element, name, "element",
+			                                     cast = cast, extra = extra)))
 		return (self._reading_marks(element, rendered, "element", "read")
 		        if marked else rendered)
 
@@ -13633,10 +13613,8 @@ class Emitter:
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
-			source = unparse_expr(expr, explicit=True)
-			local  = re.sub(rf"\b{re.escape(struct.name)}\.", "", source)
 			lines.extend([
-				f"\t\tif {self._rule_text(struct, local, extra = {'remaining': 'self.bytes.len()', **self._same_reads(struct, same)})} {{",
+				f"\t\tif {self._when(struct, expr, same)} {{",
 				f"\t\t\t// {when.name}",
 				"\t\t\treturn Err(situ_rt::Error::Constraint);",
 				"\t\t}",
@@ -13687,11 +13665,9 @@ class Emitter:
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
-			source = unparse_expr(expr, explicit=True)
-			local  = re.sub(rf"\b{re.escape(struct.name)}\.", "", source)
 			lines.extend([
 				f"\t\t// {when.severity.value} {when.name}",
-				f"\t\tif {self._rule_text(struct, local, extra = {'remaining': 'self.bytes.len()', **self._same_reads(struct, same)})} {{",
+				f"\t\tif {self._when(struct, expr, same)} {{",
 				"\t\t\tif found < ids.len() {",
 				f"\t\t\t\tids[found] = Self::MSG_{_ident(when.name).upper()};",
 				"\t\t\t}",

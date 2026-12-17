@@ -171,6 +171,7 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 
 	from situc.traverse import messages
 	_check_when_arithmetic(schema, layout, result)
+	_check_when_widths(schema, result)
 	_check_run_rules(schema, result)
 	_check_when_extents(schema, result)
 	_check_orderings(result)
@@ -988,6 +989,25 @@ def _check_run_rules(schema: ast.Schema, result: ResolvedSchema) -> None:
 					notes = ["a rule over a run's elements walks a counted "
 					         "or `while` run of structs that measure "
 					         "themselves, once (26.1170)"])
+
+
+def _check_when_widths(schema: ast.Schema, result: ResolvedSchema) -> None:
+	"""Refuse a rule whose arithmetic may pass 127 bits: it is computed
+	exactly, and C, C++ and Rust have no wider whole number (26.1490)."""
+	from situc.exact import too_wide
+	from situc.traverse import messages
+
+	for name, struct in result.structs.items():
+		for when in messages(schema, name):
+			wide = too_wide(schema, result, struct, when)
+			if wide is not None:
+				raise error(
+					"the arithmetic of this rule is too wide to compute",
+					wide.span,
+					label = "this may need more than 127 bits",
+					notes = ["a rule is computed exactly over the whole "
+					         "range of the types it reads: compare before "
+					         "multiplying, or read narrower fields"])
 
 
 def _check_when_extents(schema: ast.Schema, result: ResolvedSchema) -> None:

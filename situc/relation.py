@@ -171,6 +171,11 @@ class Constraint:
 	#: Whether every operand must be widened as signed. Meaningless where a
 	#: language has no fixed-width integers, and harmless to ignore there.
 	signed: bool = False
+	#: What each path's type holds, as (signed, bits), and the range a
+	#: literal bound states for it: what the test is rendered exactly over
+	#: (`situc.exact`, 26.1490).
+	types: dict[str, tuple[bool, int]] = field(default_factory=dict)
+	ranges: dict[str, tuple[int, int | None]] = field(default_factory=dict)
 	#: Set where the constraint is a rule over a run's elements: `expr` is
 	#: then the body, asked of each (26.1511). Only a caller that asked for
 	#: it -- `plan(runs=True)` -- is handed one.
@@ -608,6 +613,12 @@ def plan(relation: ast.Relation, resolved: ResolvedSchema,
 			constraint.signed = _widen(operands, where)
 			_check(body, constraint.locals_for, where, constraint.signed,
 			       ranges)
+			constraint.ranges = ranges
+			constraint.types  = dict(zip(ranges, operands, strict=True))
+			if too_wide(constraint):
+				raise Refused(f"{where} may need more than 127 bits to "
+				              f"compute, and C, C++ and Rust have no wider "
+				              f"whole number")
 
 		plans.append(constraint)
 
@@ -773,6 +784,12 @@ def bare(test: str) -> str:
 			return test[1:-1] if at == len(test) - 1 and test[0] == "(" \
 				else test
 	return test
+
+
+def too_wide(constraint: Constraint) -> bool:
+	from situc.exact import relation_spans
+
+	return relation_spans(constraint).wide is not None
 
 
 def render(expr: ast.Expr, locals_for: dict[str, str],

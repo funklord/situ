@@ -1,0 +1,726 @@
+"""A `when`'s arithmetic, exact in a language whose integers have widths
+(26.1490).
+
+A rule is written over whole numbers, and Python and both walkers read it
+so. C and C++ were handed its text: `t.offset + t.size <= p.size` over three
+`u32`s wrapped, and a tag at 0xFFFFFFF0 lay inside its profile. `a - b > 5`
+wrapped the same way below zero, and a `u64` beside an `i32` was compared
+unsigned, or not compiled at all under `-Wsign-compare`.
+
+So each node is rendered from the bottom up with two facts beside its text:
+what C's own conversions make of it, and the range its value can take. Where
+the type C would compute in holds both operands and the result, the text is
+what it always was. Where it does not, the operands are cast to a 64-bit type
+that does; and where no such type does -- two `u64`s added, one beside a
+negative number -- the node is computed by the runtime's `situ_int128_t`, two's
+complement in two words, since `__int128` is neither ISO C nor on a 32-bit
+target.
+
+Ranges are the types', not what a `[max]` states, because `messages` reads
+frames `validate` has not passed. A shift's amount and a divisor are the
+exceptions: the stated range decides whether the schema is accepted at all
+(26.1488), so an amount the type alone admits is masked, and a zero divisor
+answers zero.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import operator
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from situc import ast, traverse
+from situc.expr import Interval
+from situc.names import c_spelling, rust_spelling, unwrap_parens
+from situc.resolve import ResolvedSchema, ResolvedStruct
+from situc.unparse import expr_to_source
+
+if TYPE_CHECKING:
+	from situc.relation import Constraint
+
+INT32  = (-(1 << 31), (1 << 31) - 1)
+UINT32 = (0, (1 << 32) - 1)
+INT64  = (-(1 << 63), (1 << 63) - 1)
+UINT64 = (0, (1 << 64) - 1)
+WIDE   = (-(1 << 127), (1 << 127) - 1)
+
+#: What each type holds, in the order C's usual conversions climb.
+KINDS = {"int": INT32, "u32": UINT32, "i64": INT64, "u64": UINT64}
+ORDER = ("int", "u32", "i64", "u64")
+
+COMPARISONS = ("==", "!=", "<", "<=", ">", ">=")
+LOGICAL     = ("&&", "||")
+WIDE_OPS    = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "mod",
+               "&": "and", "|": "or", "^": "xor", "<<": "shl", ">>": "shr"}
+
+
+#: Two constants are one: C computes them in `int`, and wraps. `/` and `%`
+#: of nonnegative ones only, as the rule is held to.
+_FOLDED: dict[str, Callable[[int, int], int]] = {
+	"+": operator.add, "-": operator.sub, "*": operator.mul,
+	"&": operator.and_, "|": operator.or_, "^": operator.xor,
+}
+
+
+@dataclass(frozen=True)
+class Value:
+	"""A rendered node: its text, the type C gives it -- None where only its
+	range is known, "wide" for a `situ_int128_t` -- and its least and most.
+	`bare` is a read itself: C converts a promoted `u8` to an unsigned type
+	without a word, and a sum of two with a warning."""
+
+	text: str
+	kind: str | None
+	low: int
+	high: int
+	literal: bool = False
+	bare: bool = False
+
+	def within(self, span: tuple[int, int]) -> bool:
+		return span[0] <= self.low and self.high <= span[1]
+
+
+def span_of(bits: int, signed: bool) -> tuple[int, int]:
+	"""The range a scalar of `bits` bits holds."""
+	return ((-(1 << (bits - 1)), (1 << (bits - 1)) - 1) if signed
+	        else (0, (1 << bits) - 1))
+
+
+def kind_of(bits: int, signed: bool) -> str:
+	"""What a getter's return is once C has promoted it."""
+	if bits <= 16 or (bits <= 32 and signed):
+		return "int"
+	if bits <= 32:
+		return "u32"
+	return "i64" if signed else "u64"
+
+
+def _bits_span(*values: Value) -> tuple[int, int]:
+	"""What `|`, `^` or `&` of two's complement numbers stays inside."""
+	most = max(max(one.high, -one.low - 1, 0).bit_length() for one in values)
+	least = 0 if all(one.low >= 0 for one in values) else -(1 << most)
+	return (least, (1 << most) - 1)
+
+
+def result_span(op: str, left: Value, right: Value) -> tuple[int, int]:
+	"""The range of `left op right` over whole numbers."""
+	if op in COMPARISONS or op in LOGICAL:
+		return (0, 1)
+	if op == "+":
+		return (left.low + right.low, left.high + right.high)
+	if op == "-":
+		return (left.low - right.high, left.high - right.low)
+	if op == "&" and (left.low >= 0 or right.low >= 0):
+		return (0, min(one.high for one in (left, right) if one.low >= 0))
+	if op in ("&", "|", "^"):
+		return _bits_span(left, right)
+	if op == "/":
+		most = max(abs(left.low), abs(left.high))
+		return (0 if left.low >= 0 and right.low >= 0 else -most, most)
+	if op == "%":
+		most = max(abs(right.low), abs(right.high), 1) - 1
+		most = min(most, max(abs(left.low), abs(left.high)))
+		return (0 if left.low >= 0 else -most, most)
+	if op == ">>":
+		return (min(left.low, 0), max(left.high, 0))
+	corners = [(one * two if op == "*" else one << min(max(two, 0), 127))
+	           for one in (left.low, left.high)
+	           for two in (right.low, right.high)]
+	return (min(corners), max(corners))
+
+
+class Exact:
+	"""Renders one `when`, or one rule's body, for C or C++."""
+
+	def __init__(self, leaf: Callable[[ast.Expr], Value],
+			stated: Callable[[ast.Expr], Interval | None],
+			cast: Callable[[str, str], str]) -> None:
+		self._leaf   = leaf
+		self._stated = stated
+		self._cast   = cast
+
+	def condition(self, expr: ast.Expr) -> str:
+		"""`expr` as an `if`'s condition, its outer parentheses off."""
+		text = self._truth(self.value(expr))
+		return text[1:-1] if wrapped(text) else text
+
+	def value(self, expr: ast.Expr) -> Value:
+		"""`expr` rendered, and brought back to 64 bits where they hold it."""
+		held = self._value(expr)
+		if held.kind == "wide" and held.within(INT64):
+			return dataclasses.replace(held, kind="i64", text=self._cast(
+				"i64", f"situ_int128_low({held.text})"))
+		if held.kind == "wide" and held.within(UINT64):
+			return dataclasses.replace(
+				held, kind="u64", text=f"situ_int128_low({held.text})")
+		return held
+
+	def _value(self, expr: ast.Expr) -> Value:
+		if isinstance(expr, ast.IntLiteral):
+			return literal(expr.value, expr.text)
+		if isinstance(expr, ast.CharLiteral):
+			return literal(expr.code)
+		if isinstance(expr, ast.Binary):
+			return self._binary(expr)
+		if isinstance(expr, ast.Unary):
+			return self._unary(expr)
+		if isinstance(expr, ast.Call) and expr.name in (
+				"min", "max", "align_up", "popcount"):
+			return self._call(expr)
+		return self._leaf(expr)
+
+	def _truth(self, held: Value) -> str:
+		if held.kind == "wide":
+			return f"(situ_int128_cmp({held.text}, situ_int128_i64(0)) != 0)"
+		return held.text
+
+	def _as(self, held: Value, kind: str) -> str:
+		"""`held`'s text converted to one of the 64-bit kinds, or the wide."""
+		if kind == "wide":
+			if held.kind == "wide":
+				return held.text
+			if held.within(INT64):
+				return f"situ_int128_i64({self._inner(held, 'i64')})"
+			return f"situ_int128_u64({self._inner(held, 'u64')})"
+		if held.kind == kind or held.literal and held.within(INT32):
+			return held.text
+		return self._cast(kind, held.text)
+
+	def _inner(self, held: Value, kind: str) -> str:
+		text = self._as(held, kind)
+		return text[1:-1] if wrapped(text) else text
+
+	def _common(self, left: Value, right: Value,
+			span: tuple[int, int] | None, arithmetic: bool) -> str | None:
+		"""The type both are brought to and computed in: "plain" where C's
+		own conversions are already right, None where no 64 bits hold it."""
+		def holds(kind: str) -> bool:
+			held = KINDS[kind]
+			return left.within(held) and right.within(held) and (
+				span is None or held[0] <= span[0] and span[1] <= held[1])
+
+		kinds = [one.kind for one in (left, right)]
+		if "wide" in kinds:
+			return None
+		if None in kinds:
+			# A number of no stated type beside one that cannot be
+			# negative either: an enum beside its member, as ever.
+			if not arithmetic and left.low >= 0 and right.low >= 0 \
+					and (left.literal or right.literal or kinds == [None, None]):
+				return "plain"
+		else:
+			most = max((one for one in kinds if one is not None),
+			           key=ORDER.index)
+			mixed = most in ("u32", "u64") and any(
+				one.kind in ("int", "i64") and not one.literal
+				and not _narrow(one) for one in (left, right))
+			if not mixed and holds(most):
+				return "plain"
+		return next((kind for kind in ("i64", "u64") if holds(kind)), None)
+
+	def _binary(self, expr: ast.Binary) -> Value:
+		op = expr.op
+		left, right = self.value(expr.left), self.value(expr.right)
+		if op in LOGICAL:
+			return Value(f"({self._truth(left)} {op} {self._truth(right)})",
+			             "int", 0, 1)
+		if op in COMPARISONS:
+			return self._compared(op, left, right)
+		if op in ("<<", ">>"):
+			return self._shifted(expr, left, right)
+		if left.literal and right.literal and op in _FOLDED:
+			return literal(_FOLDED[op](left.low, right.low))
+		if op == "&":
+			left, right = _masked(left, right), _masked(right, left)
+		span = result_span(op, left, right)
+		kind = self._common(left, right, span, arithmetic=True)
+		if kind is None:
+			guarded = (f"situ_int128_{WIDE_OPS[op]}({self._as(left, 'wide')}, "
+			           f"{self._as(right, 'wide')})")
+			return Value(guarded, "wide", *_held(span))
+		if kind == "plain":
+			kind = max((one.kind for one in (left, right)
+			            if one.kind is not None), key=ORDER.index)
+			texts = left.text, right.text
+		else:
+			texts = self._as(left, kind), self._as(right, kind)
+		text = f"({texts[0]} {op} {texts[1]})"
+		if op in ("/", "%") and right.low <= 0 <= right.high:
+			text = f"({texts[1]} == 0 ? 0 : {text})"
+		return Value(text, kind, *span)
+
+	def _compared(self, op: str, left: Value, right: Value) -> Value:
+		kind = self._common(left, right, None, arithmetic=False)
+		if kind is None:
+			return Value(f"(situ_int128_cmp({self._as(left, 'wide')}, "
+			             f"{self._as(right, 'wide')}) {op} 0)", "int", 0, 1)
+		texts = ((left.text, right.text) if kind == "plain"
+		         else (self._as(left, kind), self._as(right, kind)))
+		return Value(f"({texts[0]} {op} {texts[1]})", "int", 0, 1)
+
+	def _shifted(self, expr: ast.Binary, left: Value, right: Value) -> Value:
+		"""A shift is typed by its left operand alone, and undefined by an
+		amount of that type's width or more: in 64 bits, then, and unsigned,
+		unless the plain one is right for every amount."""
+		most = min(_stated_most(self._stated(expr.right), right), 63)
+		amount = dataclasses.replace(right, low=max(right.low, 0), high=most)
+		span   = result_span(expr.op, left, amount)
+		count  = (f"situ_int128_low({right.text})" if right.kind == "wide"
+		          else self._cast("u64", right.text))
+		within = 0 <= right.low and right.high <= 63
+		width  = {"int": 31, "u32": 32}.get(left.kind or "", 64)
+		if within and left.low >= 0 and most < width \
+				and left.kind in KINDS and left.kind != "i64" \
+				and right.kind != "wide" \
+				and most == right.high and span[1] <= KINDS[left.kind][1]:
+			return Value(f"({left.text} {expr.op} {right.text})", left.kind,
+			             *span)
+		if left.low >= 0 and left.within(UINT64) and span[1] <= UINT64[1]:
+			text = (f"({self._cast('u64', left.text)} {expr.op}"
+			        f" {right.text if within else count})")
+			if not within:
+				text = f"({count} > 63u ? 0u : {text})"
+			return Value(text, "u64", *span)
+		return Value(f"situ_int128_{WIDE_OPS[expr.op]}({self._as(left, 'wide')},"
+		             f" {count})", "wide", *_held(span))
+
+	def _unary(self, expr: ast.Unary) -> Value:
+		held = self.value(expr.operand)
+		if expr.op == "!":
+			return Value(f"(!{self._truth(held)})", "int", 0, 1)
+		span = ((-held.high, -held.low) if expr.op == "-"
+		        else (-held.high - 1, -held.low - 1))
+		one = Value("0" if expr.op == "-" else "-1", "int",
+		            0 if expr.op == "-" else -1, 0)
+		if held.kind in ("int", "i64") and KINDS[held.kind][0] <= span[0] \
+				and span[1] <= KINDS[held.kind][1]:
+			return Value(f"({expr.op}{held.text})", held.kind, *span)
+		if held.kind != "wide" and held.within(INT64) \
+				and INT64[0] <= span[0] and span[1] <= INT64[1]:
+			return Value(f"({expr.op}{self._as(held, 'i64')})", "i64", *span)
+		return Value(f"situ_int128_sub({self._as(one, 'wide')}, "
+		             f"{self._as(held, 'wide')})", "wide", *_held(span))
+
+	def _call(self, expr: ast.Call) -> Value:
+		args = [self.value(arg) for arg in expr.args]
+		if expr.name == "popcount":
+			text = (f"situ_int128_low({args[0].text})" if args[0].kind == "wide"
+			        else self._cast("u64", args[0].text))
+			return Value(f"situ_popcount_i64({self._cast('i64', text)})",
+			             "i64", 0, 64)
+		left, right = args
+		if expr.name in ("min", "max"):
+			pick = min if expr.name == "min" else max
+			span = pick(left.low, right.low), pick(left.high, right.high)
+			kind = self._common(left, right, span, arithmetic=True)
+			if kind is None:
+				one, two = self._as(left, "wide"), self._as(right, "wide")
+				order = "<" if expr.name == "min" else ">"
+				return Value(f"(situ_int128_cmp({one}, {two}) {order} 0"
+				             f" ? {one} : {two})", "wide", *_held(span))
+			if kind == "plain":
+				kind = max((one.kind for one in args if one.kind is not None),
+				           key=ORDER.index)
+				texts = [one.text for one in args]
+			else:
+				texts = [self._as(one, kind) for one in args]
+			return Value(c_spelling(expr.name, texts), kind, *span)
+		# `align_up(v, n)` is `(v + n - 1) / n * n`, whose sum is what may
+		# not fit: as the operators it is made of, each in its own type.
+		step = ast.IntLiteral(expr.span, 1, "1")
+		amount, unit = expr.args
+		built = ast.Binary(expr.span, "*", ast.Binary(
+			expr.span, "/", ast.Binary(expr.span, "+", amount, ast.Binary(
+				expr.span, "-", unit, step)), unit), unit)
+		return dataclasses.replace(
+			self.value(built), low=left.low, high=left.high + right.high)
+
+
+def literal(value: int, text: str | None = None) -> Value:
+	"""A constant. An unsuffixed decimal past `int` is signed in C and one in
+	hex is not; past `INT64_MAX` a decimal is no constant at all."""
+	if not -INT64[1] <= value <= UINT64[1]:
+		# The constant of a rule no 64 bits hold, as its halves.
+		high, low = divmod(value, 1 << 64)
+		return Value("situ_int128_add(situ_int128_shl(situ_int128_shl("
+		             f"situ_int128_i64({high}), 32u), 32u), "
+		             f"situ_int128_u64(UINT64_C({low})))", "wide", value, value)
+	if value < 0:
+		return Value(f"({value})", "int" if value >= INT32[0] else "i64",
+		             value, value, literal=True)
+	if value > INT64[1]:
+		return Value(f"UINT64_C({value})", "u64", value, value, literal=True)
+	kind = "int" if value <= INT32[1] else (
+		"u32" if value <= UINT32[1] and text is not None
+		and text[:2].lower() in ("0x", "0b", "0o") else "i64")
+	spelled = text if text is not None and "_" not in text else str(value)
+	return Value(spelled, kind, value, value, literal=True)
+
+
+def _narrow(held: Value) -> bool:
+	"""A `u8` or `u16` is an `int` to C and converts to an unsigned type with
+	no warning and no change."""
+	return held.bare and held.kind == "int" and held.low >= 0
+
+
+def _masked(held: Value, other: Value) -> Value:
+	"""A negative constant of an `&` -- `~3` -- as the bits of it the other
+	side can have, which is the same answer without the sign."""
+	if held.low != held.high or held.low >= 0 or other.low < 0:
+		return held
+	return literal(held.low & ((1 << other.high.bit_length()) - 1))
+
+
+def _held(span: tuple[int, int]) -> tuple[int, int]:
+	return (max(span[0], WIDE[0]), min(span[1], WIDE[1]))
+
+
+def _reader(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, read: Callable[[str], str],
+		same: "Mapping[str, object] | None" = None,
+		rule: "traverse.RunRule | None" = None,
+		outer_of: ResolvedStruct | None = None
+		) -> "tuple[Callable[[ast.Expr], Value], Callable[[ast.Expr], Interval | None]]":
+	"""What renders a leaf of a rule, with its range, and what says the
+	range the schema states for it."""
+	by_name = traverse.readable_by_name(struct)
+	consts  = {name: value for name, value
+	           in resolved.layout.env.named_constants.items()
+	           if name not in by_name}
+	lets = {one.name: one for decl in schema.structs()
+	        if decl.name == struct.name for one in decl.lets}
+
+	def local(node: ast.Expr) -> str:
+		return re.sub(rf"\b{re.escape(struct.name)}\.", "",
+		              expr_to_source(node, explicit=True))
+
+	def leaf(node: ast.Expr) -> Value:
+		name = local(node)
+		if name in consts:
+			return literal(consts[name])
+		text = read(name)
+		if " " in text and not wrapped(text) and not _called(text):
+			text = f"({text})"
+		if name in lets and name not in by_name:
+			scalar = lets[name].type_ref.scalar
+			assert scalar is not None
+			return Value(text, kind_of(scalar.bits, scalar.signed),
+			             *span_of(scalar.bits, scalar.signed), bare=True)
+		return leaf_value(resolved, struct, name, text, same or {}, rule,
+		                  outer_of)
+
+	def stated(node: ast.Expr) -> Interval | None:
+		return struct.layout.value_ranges.get(local(node))
+
+	return leaf, stated
+
+
+def condition(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, expr: ast.Expr, read: Callable[[str], str],
+		cast: Callable[[str, str], str],
+		same: "Mapping[str, object] | None" = None,
+		rule: "traverse.RunRule | None" = None,
+		outer_of: ResolvedStruct | None = None) -> str:
+	"""`expr`, a `when` over `struct` or a rule's body over its element, as
+	a C or C++ condition. `read` renders a leaf's source as the backend
+	reads it, and `cast` converts a text to "i64", "u64" or "u32"."""
+	leaf, stated = _reader(schema, resolved, struct, read, same, rule, outer_of)
+	return Exact(leaf, stated, cast).condition(expr)
+
+
+class Spans:
+	"""The least and most any node of an expression takes, for a language
+	that computes the whole of it in one type."""
+
+	def __init__(self, leaf: Callable[[ast.Expr], Value],
+			stated: Callable[[ast.Expr], Interval | None]) -> None:
+		self._leaf   = leaf
+		self._stated = stated
+		self.low     = 0
+		self.high    = 0
+		self.leaves: list[Value] = []
+		#: The first node past what any of them computes in.
+		self.wide: ast.Expr | None = None
+
+	def of(self, expr: ast.Expr) -> Value:
+		held = self._of(expr)
+		if self.wide is None and not held.within(WIDE):
+			self.wide = expr
+		self.low, self.high = min(self.low, held.low), max(self.high, held.high)
+		return held
+
+	def _of(self, expr: ast.Expr) -> Value:
+		if isinstance(expr, ast.IntLiteral):
+			return Value("", None, expr.value, expr.value)
+		if isinstance(expr, ast.CharLiteral):
+			return Value("", None, expr.code, expr.code)
+		if isinstance(expr, ast.Binary):
+			left, right = self.of(expr.left), self.of(expr.right)
+			if expr.op in ("<<", ">>"):
+				most = min(_stated_most(self._stated(expr.right), right), 63)
+				right = dataclasses.replace(right, low=max(right.low, 0),
+				                            high=most)
+			return Value("", None, *result_span(expr.op, left, right))
+		if isinstance(expr, ast.Unary):
+			held = self.of(expr.operand)
+			return Value("", None, *(
+				(0, 1) if expr.op == "!" else (-held.high, -held.low)
+				if expr.op == "-" else (-held.high - 1, -held.low - 1)))
+		if isinstance(expr, ast.Call) and expr.name in (
+				"min", "max", "align_up", "popcount"):
+			args = [self.of(arg) for arg in expr.args]
+			if expr.name == "popcount":
+				return Value("", None, 0, 64)
+			if expr.name == "align_up":
+				return Value("", None, args[0].low, args[0].high + args[1].high)
+			pick = min if expr.name == "min" else max
+			return Value("", None, pick(one.low for one in args),
+			             pick(one.high for one in args))
+		found = self._leaf(expr)
+		self.leaves.append(found)
+		return found
+
+
+def too_wide(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, when: ast.When) -> ast.Expr | None:
+	"""The first part of a `when`, or of a rule in it, that may pass the
+	widest number C, C++ and Rust compute in."""
+	expr, same = traverse.run_equalities(when.expr, struct, resolved.structs,
+	                                     when.name)
+	asked: list[tuple[ResolvedStruct, ast.Expr, traverse.RunRule | None]] = [
+		(struct, expr, None)]
+	asked += [(held.element, held.body, held) for held in same.values()
+	          if isinstance(held, traverse.RunRule) and held.kind != "unique"]
+	for over, body, rule in asked:
+		spans = Spans(*_reader(schema, resolved, over, lambda name: name,
+		                       same, rule, struct))
+		spans.of(body)
+		if spans.wide is not None:
+			return spans.wide
+	return None
+
+
+def rust_condition(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, expr: ast.Expr,
+		read: Callable[[str, str], str],
+		same: "Mapping[str, object] | None" = None,
+		rule: "traverse.RunRule | None" = None,
+		outer_of: ResolvedStruct | None = None) -> str:
+	"""`condition` for Rust, which converts nothing by itself: every read
+	cast to one type that holds each node's range, `read` taking it beside
+	the source. `i64` where that does and no read is one already, which
+	clippy calls a cast to itself, and `i128` otherwise. It was `usize`,
+	which is a `u32` where a pointer is, and panicked below zero."""
+	leaf, stated = _reader(schema, resolved, struct,
+	                       lambda name: read(name, "i128"), same, rule, outer_of)
+	spans = Spans(leaf, stated)
+	spans.of(expr)
+	kind = "i64" if INT64[0] <= spans.low and spans.high <= INT64[1] \
+		and all(one.within(INT32) or one.within(UINT32) or one.within(
+			(INT64[0] + 1, INT64[1] - 1)) for one in spans.leaves) else "i128"
+	typed, _ = _reader(schema, resolved, struct,
+	                   lambda name: read(name, kind), same, rule, outer_of)
+	return unwrap_parens(_rust_text(expr, kind, spans,
+	                                lambda node: typed(node).text))
+
+
+def _rust_text(expr: ast.Expr, kind: str, spans: Spans,
+		leaf: Callable[[ast.Expr], str]) -> str:
+	"""`expr` in Rust, every leaf of type `kind`."""
+	def boolean(node: ast.Expr) -> bool:
+		return isinstance(node, ast.Binary) \
+			and node.op in (*COMPARISONS, *LOGICAL) \
+			or isinstance(node, ast.Unary) and node.op == "!"
+
+	def truth(node: ast.Expr) -> str:
+		"""A condition, which in Rust a number is not: held to zero, as C
+		and Python hold it (26.1339)."""
+		return text(node) if boolean(node) else f"({text(node)} != 0)"
+
+	def text(node: ast.Expr, typed_by: str = "") -> str:
+		if isinstance(node, ast.IntLiteral):
+			return f"{node.value}{typed_by}" if typed_by else node.text
+		if isinstance(node, ast.CharLiteral):
+			return f"{node.code}{typed_by}"
+		if isinstance(node, ast.Binary) and node.op in LOGICAL:
+			return f"({truth(node.left)} {node.op} {truth(node.right)})"
+		if isinstance(node, ast.Unary) and node.op == "!":
+			return f"(!{truth(node.operand)})"
+		if isinstance(node, ast.Binary):
+			# A shift's left operand is typed by nothing it meets, so a
+			# constant there says what it is.
+			left  = text(node.left, f"_{kind}" if node.op in ("<<", ">>")
+			             else typed_by)
+			right = text(node.right, "" if node.op in ("<<", ">>")
+			             else typed_by)
+			plain = f"({left} {node.op} {right})"
+			if node.op in ("<<", ">>") and not 0 <= (
+					held := spans.of(node.right)).low <= held.high <= 63:
+				return (f"(if (0..64).contains(&{right})"
+				        f" {{ {plain[1:-1]} }} else {{ 0 }})")
+			if node.op in ("/", "%") \
+					and (held := spans.of(node.right)).low <= 0 <= held.high:
+				return (f"(if {unwrap_parens(right)} == 0 {{ 0 }}"
+				        f" else {{ {plain[1:-1]} }})")
+			return plain
+		if isinstance(node, ast.Unary):
+			op = "!" if node.op == "~" else node.op
+			return f"({op}{text(node.operand, typed_by)})"
+		if isinstance(node, ast.Call) and node.name == "popcount":
+			return f"({text(node.args[0], f'_{kind}')}.count_ones() as {kind})"
+		if isinstance(node, ast.Call) and node.name in (
+				"min", "max", "align_up"):
+			spelled = rust_spelling(node.name, [
+				text(arg, typed_by) for arg in node.args])
+			return spelled
+		return leaf(node)
+
+	return truth(expr)
+
+
+def _relation_leaf(constraint: "Constraint", locals_for: Mapping[str, str]
+		) -> "tuple[Callable[[ast.Expr], Value], Callable[[ast.Expr], Interval | None]]":
+	"""What a relation's test reads: a local, held in 64 bits of the sign
+	its constraint is bound in, whose range is its field's type's."""
+	from situc.relation import paths_in
+
+	kind = "i64" if constraint.signed else "u64"
+
+	def leaf(node: ast.Expr) -> Value:
+		path = paths_in(node)[0]
+		signed, bits = constraint.types[path]
+		return Value(locals_for[path], kind, *span_of(bits, signed), bare=True)
+
+	def stated(node: ast.Expr) -> Interval | None:
+		found = paths_in(node)
+		if not isinstance(node, (ast.Access, ast.NameRef)) or not found:
+			return None
+		low, high = constraint.ranges[found[0]]
+		return Interval(low, high)
+
+	return leaf, stated
+
+
+def relation_spans(constraint: "Constraint") -> Spans:
+	assert constraint.expr is not None
+	spans = Spans(*_relation_leaf(constraint, constraint.locals_for))
+	spans.of(constraint.expr)
+	return spans
+
+
+def relation_test(constraint: "Constraint", locals_for: Mapping[str, str],
+		cast: Callable[[str, str], str]) -> str:
+	"""A relation's test as C or C++, in parentheses."""
+	assert constraint.expr is not None
+	leaf, stated = _relation_leaf(constraint, locals_for)
+	return f"({Exact(leaf, stated, cast).condition(constraint.expr)})"
+
+
+def rust_relation_test(constraint: "Constraint",
+		locals_for: Mapping[str, str]) -> tuple[str, str]:
+	"""A relation's test as Rust, in parentheses, and the type its reads
+	are bound in: 64 bits of either sign where one holds every node."""
+	assert constraint.expr is not None
+	spans = relation_spans(constraint)
+	fits  = [name for name, held in (("u64", UINT64), ("i64", INT64))
+	         if held[0] <= spans.low and spans.high <= held[1]]
+	kind  = ("i64" if "i64" in fits and (constraint.signed or "u64" not in fits)
+	         else "u64" if "u64" in fits else "i128")
+	leaf, _ = _relation_leaf(constraint, locals_for)
+	text = _rust_text(constraint.expr, kind, spans, lambda node: leaf(node).text)
+	return text if wrapped(text) else f"({text})", kind
+
+
+def c_cast(kind: str, text: str) -> str:
+	"""`text` converted to "i64", "u64" or "u32" in C."""
+	return f"({_STANDARD[kind]}){text}"
+
+
+def cpp_cast(kind: str, text: str) -> str:
+	"""As `c_cast` in C++, the text's own parentheses the cast's."""
+	return (f"static_cast<std::{_STANDARD[kind]}>"
+	        f"({text[1:-1] if wrapped(text) else text})")
+
+
+_STANDARD = {"i64": "int64_t", "u64": "uint64_t", "u32": "uint32_t"}
+
+
+def _called(text: str) -> bool:
+	"""Whether `text` is one call, which needs no parentheses of its own."""
+	at = text.find("(")
+	return at > 0 and " " not in text[:at] and wrapped(text[at:])
+
+
+def _stated_most(stated: Interval | None, held: Value) -> int:
+	if stated is None or stated.hi is None:
+		return held.high
+	return min(held.high, stated.hi)
+
+
+def wrapped(text: str) -> bool:
+	"""Whether one pair of parentheses holds all of `text`."""
+	if not text.startswith("(") or not text.endswith(")"):
+		return False
+	depth = 0
+	for at, one in enumerate(text):
+		depth += (one == "(") - (one == ")")
+		if depth == 0:
+			return at == len(text) - 1
+	return False
+
+
+def leaf_value(resolved: ResolvedSchema, struct: ResolvedStruct,
+		name: str, text: str,
+		same: "Mapping[str, object]", rule: "traverse.RunRule | None" = None,
+		outer_of: ResolvedStruct | None = None) -> Value:
+	"""A leaf of a `when` over `struct`, read as `text`, with its range.
+
+	`same` holds what `run_equalities` lifted. In a rule's body `struct` is
+	the element's, and `rule` and `outer_of` say what its `situ_outer<k>`
+	locals were read from."""
+	placement = traverse.readable_by_name(struct).get(name)
+	if placement is None:
+		lifted = same.get(name)
+		if isinstance(lifted, traverse.RunLength):
+			return Value(text, "u64", *UINT32)
+		if isinstance(lifted, traverse.RunMatches):
+			return Value(text, None, 0, 1)
+		if isinstance(lifted, traverse.RunEquality):
+			return Value(text, "int", 0, 1)
+		if name == "remaining" or isinstance(lifted, traverse.RunRule):
+			return Value(text, "u32", *UINT32)
+		if rule is not None and outer_of is not None \
+				and name.startswith(traverse.OUTER):
+			read = rule.outer[int(name[len(traverse.OUTER):])]
+			at = traverse.positional(read, outer_of, resolved.structs)
+			if at is not None:
+				placement = at.member
+			else:
+				assert isinstance(read, ast.Access)
+				placement = next(one for one in outer_of.layout.placements
+				                 if one.path == f"{outer_of.name}.{read.name}")
+	if placement is not None and placement.varint is not None:
+		signed = placement.varint_signed
+		return Value(text, None, *(INT64 if signed else UINT64))
+	if placement is not None and placement.scalar is not None:
+		scalar = placement.scalar
+		span = span_of(scalar.bits, scalar.signed)
+		env  = resolved.layout.env
+		if placement.type_name in env.byte_enums:
+			return Value(text, None, *UINT64)
+		# What a digit string, an enum or a nested read is in C differs by
+		# the helper that reads it, so only its range is said.
+		if placement.radix is not None or "." in name \
+				or placement.type_name in env.enums:
+			return Value(text, None, *span)
+		return Value(text, kind_of(scalar.bits, scalar.signed), *span,
+		             bare=True)
+	# `size`, `sum` and `offset` of something in the frame. A size that is
+	# a constant is one.
+	constant = re.fullmatch(r"\(*(\d+)u?\)*", text)
+	if constant is not None:
+		return literal(int(constant.group(1)))
+	return Value(text, None, *UINT32)

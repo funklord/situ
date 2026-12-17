@@ -30,8 +30,9 @@ from situc import ast
 from situc.codegen import argued_sides
 from situc.codegen.c.names import ident
 from situc.codegen.c.typed import view_of
+from situc.exact import c_cast, relation_test
 from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
-                            refusals as expressible, render, rules,
+                            refusals as expressible, rules,
                             after_region, gated_rules)
 from situc.resolve import ResolvedSchema
 from situc import __version__
@@ -196,7 +197,7 @@ def _body(constraints: list[Constraint], prefix: str,
 		assert constraint.expr is not None
 		locals_for = {path: _local(name)
 		              for path, name in constraint.locals_for.items()}
-		test = render(constraint.expr, locals_for)
+		test = relation_test(constraint, locals_for, c_cast)
 		over = constraint.over
 		if over is not None:
 			# The body asked of each element, the other message's fields

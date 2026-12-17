@@ -3078,6 +3078,10 @@ Permitted:
 - integer literals, `const` references
 - references to previously-declared fields in the enclosing scope chain
 - arithmetic: `+ - * / %` (integer), bitwise `& | ^ ~ << >>`
+  -- in a `when`, a relation's `must` and a run's `while`, over whole
+  numbers: nothing wraps in any language, and what may need more than 127
+  bits is refused (26.1490). A `let` is modulo 2^64 (26.1056), and a size's
+  reads are held to 2^31 - 1 (14.2b)
 - comparison and boolean operators (in constraints only)
 - `size(X)`, `offset(X)`, `count(X)`, `remaining` -- the bytes to the end of
   the enclosing frame from where it is read, so in a `when`, read from the
@@ -6266,6 +6270,8 @@ situ/
                               types, recursion, constant/attribute collision
     types.py                  scalar type table: integers, floats, fixed point, BCD
     expr.py                   expression evaluation and interval arithmetic
+    exact.py                  a rule's arithmetic as C, C++ and Rust, exact
+                              whatever the widths of what it reads
     layout.py                 the layout solver
     capability.py             axes, lattice, meet
     propagate.py              the 11.3 table, data-driven
@@ -11376,31 +11382,47 @@ palette is one entry within and one past the bound at each bit depth.
 Without C's presence flag, or with the Python walker taking every value as
 present, it fails.
 
-### 26.1490 A shift is rendered in `int` by C and C++
+### 26.1490 A rule's arithmetic is exact in every language
 
-Status:  open
+Status:  settled 2026-12-17
 Decides: when-shift-width
 
-`expr.py`'s range check admits a shift amount below 64 on the ground that
-"the generated C widens every operand ... to 64 bits". A FIELD is, through
-`situ_leaf_u64`, in a layout expression; a literal was not. C and C++ type
-a shift by its promoted left operand, so `1 << e` was an `int`, undefined
-past 31: `u8 d[(1 << e) - 1]` with `e [max = 40]` was, at `e = 33`, a
-message C and C++ accepted and Rust and Python refused, and at 32 they
-read different lengths. In a `when`, `s.n > 3 << s.d` over a `u32 n` did
-not compile under `-Wextra -Werror`. A literal shifted left is now spelled
-64 bits wide in both (`names.wide_shifts`), in layout and `when` alike;
-`test_a_literal_shift_is_sixty_four_bits.py` holds the four to one answer
-and the strict compile. No committed schema shifts a literal.
+Begun as a shift typed `int` by C (`3 << s.d`), and recorded open for one
+corner, a `u64` beside a shift's signed result. Probing that corner showed
+the corner was the least of it. A rule's text was handed to C and C++ and
+computed in whatever type their conversions made of its fields, and to Rust
+in `usize`; Python and both walkers compute over whole numbers (26.1179).
 
-A field shifted left in a `when`, `s.a << s.d`, read through its plain
-getter and promoted to `int`, is cast to 64 bits there too.
+**`example/png` accepted what its rule refuses.** `t.offset + t.size <=
+icc_profile.size` over three `u32`s wrapped, so an ICC tag at 0xFFFFFFF0 lay
+inside its profile in C and C++, which is the fault the rule was written
+against. `a - b > 5` wrapped below zero in all three, silently; a `u64`
+beside an `i32` was compared unsigned, or refused by `-Wsign-compare`. No
+committed vector reached any of it, and the differential fuzzes bytes, not
+rules.
 
-**Still open:** a `uint64_t` field compared with the `int64_t` a shift now
-makes is a sign-compare under `-Wextra -Werror`. Widening a `when`'s
-operands as a layout expression's are would close it, and moves the
-generated code of every `when` with arithmetic: 17 operators across the
-corpus, none a shift (measured 2026-12-14).
+`situc/exact.py` renders a rule from the bottom up with each node's C type
+and the range it can take. Where C's own type holds the operands and the
+result the text is what it was; where it does not, the operands are cast to
+64 bits; where no 64 bits do, the node is computed by the runtime's
+`situ_int128_t`, two's complement in two words. `__int128` was rejected: not
+ISO C, and not there on a 32-bit target. It is not called `situ_wide_t`, which
+a schema with an `enum wide` defines. Rust takes `i64` or `i128` for the
+whole rule. A rule that may pass 127 bits is refused, `u64 * u64` being one.
+Ranges are the types' and not a `[max]`'s, since `messages` reads frames
+`validate` has not passed; a shift's amount past what is stated, and a zero
+divisor, answer zero there, where C and C++ were undefined.
+
+The same two lines were wrong beside it, and go through it now: a run's
+`while` condition (`v + w != 0` ended a run at 2^32 in C and C++) and a
+relation's `must`. A relation still refuses a `u64` beside a signed value.
+And both walkers read a constant of 2^63 or more as a negative number in a
+rule, the packer's operand being signed: it is computed now.
+
+Held by `test_a_whens_arithmetic_is_exact.py`: two hundred random rules over
+every width and sign, 150 messages at the types' ends, C and C++ under
+UBSan, Rust with overflow checks, against Python integers that ask nothing
+of situc. Eight more seeds agreed when it was written.
 
 ### 26.1489 A covered variant's declared size is held to the frame
 

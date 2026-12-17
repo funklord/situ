@@ -20,6 +20,7 @@ Principles that shape every line emitted here:
 
 from __future__ import annotations
 
+import functools
 import re
 
 from math import lcm
@@ -28,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable
 
 from situc.timespec import timed_members
-from situc import ast
+from situc import ast, exact
 from situc.kernels import zero_means_none
 from situc.capability import Axis, Value
 from situc.codegen import arm_offset, byte_set, record_open, record_simple
@@ -9581,9 +9582,13 @@ class Emitter:
 		wrong byte, so each is replaced by what the member hands it, in one
 		pass so that a replacement is not replaced again (26.904).
 		"""
-		rendered = self._over_fields(
-			element, placement.repeat_while or "", "element",
+		read = functools.partial(
+			self._over_fields, element, held = "element",
 			extra = {"remaining": "situ_remaining_u32(view.limit, at)"})
+		rendered = (read(placement.repeat_while or "")
+		            if placement.repeat_ast is None else
+		            exact.condition(self.schema, self.resolved, element,
+		                            placement.repeat_ast, read, exact.c_cast))
 		if marked:
 			rendered = self._reading_marks(element, rendered, "element", "read")
 		if not placement.arguments:
@@ -15450,6 +15455,18 @@ class Emitter:
 		               f"{'!=' if held.equal else '=='} 0)")
 		        for name, held in same.items()}
 
+	def _when(self, struct: ResolvedStruct, expr: ast.Expr,
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
+			) -> str:
+		"""A `when` over this struct as a C condition, exact (26.1490)."""
+		extra = {"remaining": "view.limit", **self._let_reads(struct),
+		         **self._same_reads(struct, same)}
+		return exact.condition(
+			self.schema, self.resolved, struct, expr,
+			lambda name: self._over_fields(struct, name, "view",
+			                               extra = extra),
+			exact.c_cast, same)
+
 	def _messages_body(self, struct: ResolvedStruct,
 			linkage: str = "") -> list[str]:
 		"""`messages`, and its text table where one was asked for."""
@@ -15474,11 +15491,9 @@ class Emitter:
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
-			source = unparse_expr(expr, explicit=True)
-			local  = re.sub(rf"\b{re.escape(struct.name)}\.", "", source)
 			lines.extend([
 				f"	/* {when.severity.value} {when.name} */",
-				f"	if ({self._over_fields(struct, local, 'view', extra = {'remaining': 'view.limit', **self._let_reads(struct), **self._same_reads(struct, same)})}) {{",
+				f"	if ({self._when(struct, expr, same)}) {{",
 				"		if (held < cap) {",
 				f"			ids[held] = "
 				f"{macro(self.prefix, struct.name, when.name, 'MSG')};",
@@ -15882,11 +15897,12 @@ class Emitter:
 				element = rule.element
 				extent  = self._element_extent_call(element)
 				local   = c_name(self._local(struct, rule.run))
-				body    = self._over_fields(element,
-				                            unparse_expr(rule.body,
-				                                         explicit=True),
-				                            "element",
-				                            extra = traverse.outer_names(rule))
+				outers  = traverse.outer_names(rule)
+				body    = exact.condition(
+					self.schema, self.resolved, element, rule.body,
+					functools.partial(self._over_fields, element,
+					                  held = "element", extra = outers),
+					exact.c_cast, rule = rule, outer_of = struct)
 				outer   = self._outer_reads(struct, rule)
 				# An element read by position that is not there makes the
 				# body false for every element (26.1488).
@@ -16655,10 +16671,8 @@ class Emitter:
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
-			source = unparse_expr(expr, explicit=True)
-			local  = re.sub(rf"\b{re.escape(struct.name)}\.", "", source)
 			lines.extend([
-				f"\tif ({self._over_fields(struct, local, 'view', extra = {'remaining': 'view.limit', **self._let_reads(struct), **self._same_reads(struct, same)})}) {{",
+				f"\tif ({self._when(struct, expr, same)}) {{",
 				f"\t\t/* {when.name} */",
 				f"\t\t*which = {_NO_CHECK};",
 				"\t\treturn SITU_ERR_CONSTRAINT;",

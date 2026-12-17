@@ -531,6 +531,8 @@ class Program:
 
 	def __init__(self) -> None:
 		self.code = bytearray()
+		#: Whether the program being written computes modulo 2^64.
+		self.wrapping = False
 		#: `owner.let` paths to their rows in the lets section, which a
 		#: `when` program reads with `LET`. Filled once the lets are packed.
 		self.lets: dict[str, int] = {}
@@ -571,8 +573,26 @@ class Program:
 	def emit(self, op: int, operand: int | None = None,
 	         width: str = "<I") -> None:
 		self.code.append(op)
+		if op in (Op.WRAP, Op.END):
+			self.wrapping = op == Op.WRAP
 		if operand is not None:
 			self.code += _struct.pack(width, operand)
+
+	def number(self, value: int) -> None:
+		"""A constant, whose operand is signed. One of 2^63 or more is its
+		two's complement where a named value wraps, the same bits (26.1059).
+		In a rule, which is exact, that is a negative number -- `s.n <
+		0xFFFFFFFFFFFFFFFF` held for no `n` -- so it is computed (26.1490)."""
+		if value < 1 << 63:
+			self.emit(Op.PUSH, value, "<q")
+		elif self.wrapping:
+			self.emit(Op.PUSH, value - (1 << 64), "<q")
+		else:
+			self.emit(Op.PUSH, value >> 1, "<q")
+			self.emit(Op.PUSH, 2, "<q")
+			self.emit(Op.MUL)
+			self.emit(Op.PUSH, value & 1, "<q")
+			self.emit(Op.ADD)
 
 	def compile(self, expr: ast.Expr, resolve_path: Resolver,
 	            consts: dict[str, int] | None = None,
@@ -646,13 +666,7 @@ class Program:
 					self.emit(Op.XOR)
 				return
 		if isinstance(expr, ast.IntLiteral):
-			# A literal of 2^63 or more is only reachable in a named
-			# value's wrapping arithmetic, where its two's complement is
-			# the same bits (26.1059); everywhere else it did not pack.
-			value = expr.value
-			if value >= 1 << 63:
-				value -= 1 << 64
-			self.emit(Op.PUSH, value, "<q")
+			self.number(expr.value)
 			return
 		if isinstance(expr, ast.CharLiteral):
 			# A character is a compile-time constant like any other, and the
@@ -668,7 +682,7 @@ class Program:
 		if isinstance(expr, (ast.NameRef, ast.Access, ast.Index)):
 			path = _path_of(expr)
 			if path is not None and path in known:
-				self.emit(Op.PUSH, known[path], "<q")
+				self.number(known[path])
 				return
 			# A rule body's read of its enclosing struct (26.1487): the
 			# walker hands it in as the second argument, by slot.
@@ -2381,6 +2395,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					consts, enum_members, spellings)
 			except PackError as why:
 				del program.code[start:]
+				program.wrapping = False
 				coverage.unencodable[f"let {let_owner.name}.{let.name}"] = str(why)
 				continue
 			program.emit(Op.END)

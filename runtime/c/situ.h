@@ -863,6 +863,172 @@ static inline int64_t situ_popcount_i64(int64_t value)
 	return set;
 }
 
+/* A whole number of up to 127 bits and a sign, in two's complement, for a
+ * `when` whose arithmetic 64 bits cannot hold: two `u64`s added, or one
+ * beside a negative number (26.1490). `__int128` is neither ISO C nor there
+ * on a 32-bit target. situc refuses a rule that could pass 127 bits. */
+typedef struct {
+	uint64_t high;
+	uint64_t low;
+} situ_int128_t;
+
+static inline situ_int128_t situ_int128_u64(uint64_t value)
+{
+	situ_int128_t out;
+
+	out.high = 0u;
+	out.low  = value;
+	return out;
+}
+
+static inline situ_int128_t situ_int128_i64(int64_t value)
+{
+	situ_int128_t out = situ_int128_u64((uint64_t)value);
+
+	out.high = value < 0 ? UINT64_MAX : 0u;
+	return out;
+}
+
+static inline uint64_t situ_int128_low(situ_int128_t a)
+{
+	return a.low;
+}
+
+static inline situ_int128_t situ_int128_add(situ_int128_t a, situ_int128_t b)
+{
+	a.low  += b.low;
+	a.high += b.high + (a.low < b.low ? 1u : 0u);
+	return a;
+}
+
+static inline situ_int128_t situ_int128_sub(situ_int128_t a, situ_int128_t b)
+{
+	a.high -= b.high + (a.low < b.low ? 1u : 0u);
+	a.low  -= b.low;
+	return a;
+}
+
+static inline situ_int128_t situ_int128_mul(situ_int128_t a, situ_int128_t b)
+{
+	const uint64_t a0 = a.low & 0xFFFFFFFFu, a1 = a.low >> 32;
+	const uint64_t b0 = b.low & 0xFFFFFFFFu, b1 = b.low >> 32;
+	const uint64_t mid  = a1 * b0 + ((a0 * b0) >> 32);
+	const uint64_t mid2 = a0 * b1 + (mid & 0xFFFFFFFFu);
+	situ_int128_t    out;
+
+	out.low  = a.low * b.low;
+	out.high = a1 * b1 + (mid >> 32) + (mid2 >> 32)
+	         + a.high * b.low + a.low * b.high;
+	return out;
+}
+
+static inline situ_int128_t situ_int128_and(situ_int128_t a, situ_int128_t b)
+{
+	a.high &= b.high;
+	a.low  &= b.low;
+	return a;
+}
+
+static inline situ_int128_t situ_int128_or(situ_int128_t a, situ_int128_t b)
+{
+	a.high |= b.high;
+	a.low  |= b.low;
+	return a;
+}
+
+static inline situ_int128_t situ_int128_xor(situ_int128_t a, situ_int128_t b)
+{
+	a.high ^= b.high;
+	a.low  ^= b.low;
+	return a;
+}
+
+/* By 64 or more is 0, as every reader answers a shift no rule may state. */
+static inline situ_int128_t situ_int128_shl(situ_int128_t a, uint64_t by)
+{
+	if (by > 63u) {
+		return situ_int128_u64(0u);
+	}
+	if (by != 0u) {
+		a.high = (a.high << by) | (a.low >> (64u - by));
+		a.low <<= by;
+	}
+	return a;
+}
+
+static inline situ_int128_t situ_int128_shr(situ_int128_t a, uint64_t by)
+{
+	const uint64_t sign = a.high >> 63 != 0u ? UINT64_MAX : 0u;
+
+	if (by > 63u) {
+		return situ_int128_u64(0u);
+	}
+	if (by != 0u) {
+		a.low  = (a.low >> by) | (a.high << (64u - by));
+		a.high = (a.high >> by) | (sign << (64u - by));
+	}
+	return a;
+}
+
+/* Below zero, zero or above it as `a` is below, at or above `b`. */
+static inline int situ_int128_cmp(situ_int128_t a, situ_int128_t b)
+{
+	const uint64_t sign = UINT64_C(1) << 63;
+
+	if (a.high != b.high) {
+		return (a.high ^ sign) < (b.high ^ sign) ? -1 : 1;
+	}
+	return a.low == b.low ? 0 : a.low < b.low ? -1 : 1;
+}
+
+/* The quotient, or the remainder into `*rest`, truncated toward zero as C's
+ * are; by zero both are zero. */
+static inline situ_int128_t situ_int128_divide(situ_int128_t a,
+                                               situ_int128_t b,
+                                               situ_int128_t *rest)
+{
+	const situ_int128_t zero  = situ_int128_u64(0u);
+	const int         minus = situ_int128_cmp(a, zero) < 0;
+	const int         other = situ_int128_cmp(b, zero) < 0;
+	situ_int128_t       out   = zero;
+	int               at;
+
+	*rest = zero;
+	a = minus ? situ_int128_sub(zero, a) : a;
+	b = other ? situ_int128_sub(zero, b) : b;
+	if (b.high == 0u && b.low == 0u) {
+		return zero;
+	}
+	for (at = 127; at >= 0; at--) {
+		const uint64_t word = at > 63 ? a.high : a.low;
+
+		*rest = situ_int128_shl(*rest, 1u);
+		rest->low |= (word >> (at & 63)) & 1u;
+		out = situ_int128_shl(out, 1u);
+		if (situ_int128_cmp(*rest, b) >= 0) {
+			*rest = situ_int128_sub(*rest, b);
+			out.low |= 1u;
+		}
+	}
+	*rest = minus ? situ_int128_sub(zero, *rest) : *rest;
+	return minus != other ? situ_int128_sub(zero, out) : out;
+}
+
+static inline situ_int128_t situ_int128_div(situ_int128_t a, situ_int128_t b)
+{
+	situ_int128_t rest;
+
+	return situ_int128_divide(a, b, &rest);
+}
+
+static inline situ_int128_t situ_int128_mod(situ_int128_t a, situ_int128_t b)
+{
+	situ_int128_t rest;
+
+	(void)situ_int128_divide(a, b, &rest);
+	return rest;
+}
+
 /* A computed length, with a negative result read as zero (14.2b).
  *
  * Zero rather than a refusal: a member of negative length is a member with

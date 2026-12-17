@@ -12,6 +12,18 @@ of every file: regenerate when you take one.
 
 ## Since 1.03
 
+### A message is judged otherwise
+
+- A `when`, a relation's `must` and a run's `while` condition compute over
+  whole numbers in C, C++ and Rust, as in Python and the walkers. They
+  wrapped: `offset + size <= total` over `u32`s held for an offset near
+  2^32, so `example/png` accepted an ICC tag far outside its profile, and
+  `a - b > 5` held where `a` was less than `b`. Regenerate. (26.1490)
+- A rule whose arithmetic may need more than 127 bits is refused; a `u64`
+  compared with a signed field in a `when` compiles. (26.1490)
+- The walkers read a constant of 2^63 or more in a rule as itself rather than
+  as a negative number. Repack images that have one. (26.1490)
+
 ### A C function takes other parameters
 
 - A struct with `parameter`s: its C view holds them. `<s>_view_t` is made by
