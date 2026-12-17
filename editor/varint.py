@@ -1,9 +1,10 @@
-"""A varint written at the width it has (26.1526).
+"""A varint written where it stands (26.1526, 26.1529).
 
 The length in front of an MQTT packet, a WebSocket frame and most of what
 newer protocols carry is a varint, and a run it sizes could not change length
-while nothing here could write one. A value that needs another number of bytes
-moves everything behind it and is still refused.
+while nothing here could write one. `store` keeps the width there is, which
+moves nothing; `fitted` says how a value is written at whatever width it
+needs, for a caller that moves what is behind it.
 """
 from __future__ import annotations
 
@@ -47,8 +48,45 @@ def _encoded(raw: int, size: int, first: int, most: int, terminal: int,
 	return None
 
 
-class Width(Refused):
-	"""A value its varint would need another number of bytes for."""
+def fitted(view: View, index: int, value: int) -> bytes | None:
+	"""`value` as this varint would be written, in as few bytes as hold it --
+	or, where what is there now was written longer than it had to be, at
+	that width while it holds it. None where the encoding is not written
+	here. Right by the walker's own reader, as `store` is."""
+	image = view.image
+	rules = image.varint_rules.get(index)
+	if rules is None:
+		return None
+	start = view.at + offset_bits(view, index) // BITS_PER_BYTE
+	size, now = decode_varint(view, start, *rules)
+	raw = value
+	if index in image.varint_zigzag:
+		raw = value << 1 if value >= 0 else (-value << 1) - 1
+
+	def written(number: int, widths: list[int]) -> bytes | None:
+		for width in widths:
+			put = _encoded(number, width, view.buffer[start], *rules)
+			if put is None or len(put) != width:
+				continue
+			# Alone in a message of its own, at the place its offset says.
+			alone = bytearray(view.buffer[view.at:start]) + put
+			held  = View(image, alone, view.struct, 0, len(alone), view.args)
+			try:
+				if decode_varint(held, start - view.at, *rules) \
+						== (width, number):
+					varint_admissible(held, index)
+					return put
+			except Refused:
+				continue
+		return None
+
+	if raw < 0:
+		return None
+	widths = list(range(1, 11))
+	least  = written(now, widths)
+	if least is not None and len(least) < size:
+		widths.insert(0, size)
+	return written(raw, widths)
 
 
 def store(view: View, index: int, value: int) -> None:
@@ -77,5 +115,5 @@ def store(view: View, index: int, value: int) -> None:
 		except Refused:
 			pass
 		view.buffer[start:start + size] = held		# type: ignore[index]
-	raise Width(f"{value} does not fit the {size} byte(s) this length is "
-	            f"written in, and one of another width moves what follows it")
+	raise Refused(f"{value} does not fit the {size} byte(s) this length is "
+	              f"written in, and one of another width moves what follows it")

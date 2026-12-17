@@ -134,13 +134,20 @@ void session::follow_frames(const QJsonObject &after)
 {
 	if (options_.length >= 0 && after.contains(QStringLiteral("bytes")))
 		options_.length = after.value(QStringLiteral("bytes")).toInteger();
+	// Where they start as well: a varint length ahead of this window may
+	// have taken another byte (26.1529).
+	if (after.contains(QStringLiteral("at")))
+		options_.offset = after.value(QStringLiteral("at")).toInteger();
 	const QJsonArray outer = after.value(QStringLiteral("within")).toArray();
 	for (qsizetype i = 0; i < options_.within.size() && i < outer.size(); i++) {
 		QStringList parts = options_.within[i].split(QLatin1Char(':'));
-		if (parts.size() != 3 || parts[2].isEmpty())
+		if (parts.size() != 3)
 			continue;
-		parts[2] = QString::number(outer[i].toObject()
-		                           .value(QStringLiteral("bytes")).toInteger());
+		parts[1] = QString::number(outer[i].toObject()
+		                           .value(QStringLiteral("at")).toInteger());
+		if (!parts[2].isEmpty())
+			parts[2] = QString::number(outer[i].toObject()
+			               .value(QStringLiteral("bytes")).toInteger());
 		options_.within[i] = parts.join(QLatin1Char(':'));
 	}
 }

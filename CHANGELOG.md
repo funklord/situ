@@ -23,8 +23,12 @@ of every file: regenerate when you take one.
   outermost struct's and the window's own are not given. (26.1526)
 - The window opens the arm a variant holds, a PNG's text chunk: it was
   refused. (26.1526)
-- A byte field changes length where a varint sizes it, in a variant's arm,
-  and where a delimiter ends it, the delimiter kept. (26.1526)
+- A byte field changes length where a varint sizes it, the varint taking
+  another byte where it has to, in a variant's arm, and where a delimiter
+  ends it, the delimiter kept. (26.1526, 26.1529)
+- The options of a CoAP message and other tag-length-value runs can be
+  written, and a byte-order marker or a sealed region no longer offers an
+  editor that refuses every value. (26.1529)
 - Rows are as tall as their text and margins 4 pixels, and a long value no
   longer pushes what a write costs and the note out of sight: it is cut where
   they begin, whole in its tooltip and its editor. (26.1525)

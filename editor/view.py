@@ -101,10 +101,11 @@ def trailer(document: Document) -> list[str]:
 
 
 def rows(document: Document) -> list[Row]:
-	return [_row(field) for field in document.fields()]
+	settable = document.settable()
+	return [_row(field, field.name in settable) for field in document.fields()]
 
 
-def _row(field: Field) -> Row:
+def _row(field: Field, settable: bool) -> Row:
 	if field.withheld:
 		# `[secret]`, so the LENGTH and not the bytes (26.586): a reader
 		# still learns the field is there and how long it is.
@@ -121,7 +122,10 @@ def _row(field: Field) -> Row:
 	# and for `u8 seconds [max = 59]` holding 70 that is a readable value.
 	# Where the value is missing the note already stands in its place.
 	note = field.note if field.value is not None else ""
-	can_write = field.writable and field.readable and not field.withheld
+	# An editor only where a write is taken: one on a byte-order marker and
+	# on a sealed region's bytes refused whatever was typed (26.1529).
+	can_write = (settable and field.writable and field.readable
+	             and not field.withheld)
 	if field.bits is not None:
 		# BYTE.BIT and a width in bits, for a member that is not whole
 		# bytes: the bit counted in walk order from the byte's first bit,

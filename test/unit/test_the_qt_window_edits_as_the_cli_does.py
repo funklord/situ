@@ -490,6 +490,18 @@ def test_the_window_opens_the_arm_a_chunk_holds(window_binary: Path,
 	assert window.returncode == 0, window.stderr
 	assert (tmp_path / "n.bin").read_bytes() == b"\x30\x0c\x00\x06abcdefdata"
 
+	# Past 127 bytes the packet's length takes a second one and this window
+	# starts a byte on, where the next write has to find it (26.1529).
+	window = _window(window_binary, "--struct", "packet", "--open", "body",
+	                 "--set-bytes", "payload=" + (b"x" * 200).hex(),
+	                 "--set-bytes", "topic=" + b"t".hex(),
+	                 "--out", str(tmp_path / "o.bin"),
+	                 str(ROOT / "example" / "mqtt" / "mqtt.situ"),
+	                 str(tmp_path / "m.bin"))
+	assert window.returncode == 0, window.stderr
+	assert (tmp_path / "o.bin").read_bytes() \
+		== b"\x30\xcb\x01\x00\x01t" + b"x" * 200
+
 
 def _flat_png(tmp_path: Path) -> Path:
 	held = tmp_path / "png.situ"

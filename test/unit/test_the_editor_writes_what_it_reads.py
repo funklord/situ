@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from editor import varint
+from editor import varint, view
 from editor.document import Document, open_document
 from every_schema import ROOT, load_schema
 from situc.codegen.c.vectors import parse_vectors
@@ -103,6 +103,41 @@ def test_a_field_written_at_another_length_reads_back(name: str,
 	assert written >= least, written
 
 
+@pytest.mark.parametrize("name", [
+	"coap", "protobuf", "quic", "x509", "pcap", "tiff", "slip", "dtls",
+	"keystore", "png", "mqtt"])
+def test_a_row_offers_an_editor_only_where_a_write_is_taken(name: str) -> None:
+	"""CoAP's options, a byte-order marker and a sealed region's bytes each
+	had an editor that refused whatever was typed as no member at all. The
+	options are written now, and the other two offer nothing."""
+	image   = _image(name)
+	vectors = ROOT / "example" / name / f"{name}.vectors"
+	seen    = 0
+	for case in parse_vectors(Source(str(vectors),
+	                                 vectors.read_text(encoding="utf-8")))[:14]:
+		try:
+			root = open_document(image, bytearray(case.data), case.struct)
+		except (Refused, Unsupplied):
+			continue
+		for path in _windows(root):
+			window   = _down(root, path)
+			settable = window.settable()
+			for row in view.rows(window):
+				seen += 1
+				assert row.edit is None or row.name in settable, \
+					(case.name, path, row.name)
+	assert seen
+
+
+def test_coap_options_are_written_as_the_bytes_they_are() -> None:
+	held = bytes.fromhex("42017d341234b474656d70")
+	message = open_document(_image("coap"), bytearray(held), "coap")
+	message.set("options", bytes.fromhex("b474656d7101ff"))
+	assert bytes(message.buffer) == held[:6] + bytes.fromhex("b474656d7101ff")
+	with pytest.raises(Refused, match="not conforming"):
+		message.set("options", bytes.fromhex("bf74"))
+
+
 PUBLISH = bytes([0x30, 9]) + b"\0\3abc" + b"data"
 
 
@@ -115,10 +150,31 @@ def test_a_window_is_handed_its_arguments_by_the_one_around_it() -> None:
 	assert body.name == "publish_body" and body.args == (0,)
 	body.set("topic", b"abcdef")
 	assert bytes(packet.buffer) == bytes([0x30, 12]) + b"\0\6abcdefdata"
-	# Past 127 the length takes a second byte, and the refusal says so.
-	with pytest.raises(Refused, match="`packet.length`: 208 does not fit the 1"):
-		body.set("payload", bytes(200))
-	assert bytes(packet.buffer) == bytes([0x30, 12]) + b"\0\6abcdefdata"
+	# Past 127 the length takes a second byte, and the window starts a byte
+	# on; back again it takes one (26.1529).
+	body.set("payload", bytes(200))
+	assert bytes(packet.buffer) == b"\x30\xd0\x01\0\6abcdef" + bytes(200)
+	assert (body.at, body.limit) == (3, 211)
+	body.set("topic", b"t")
+	body.set("payload", b"data")
+	assert bytes(packet.buffer) == b"\x30\x07\0\1tdata"
+	assert (body.at, body.limit, packet.verdict) == (2, 9, packet.verdict)
+
+
+def test_a_length_grows_where_it_is_the_message_s_own() -> None:
+	"""WebSocket's says its width in the byte that holds the mask's bit: 125
+	bytes is the last it holds alone, and 65536 the first that takes nine."""
+	frame = open_document(_image("websocket"), bytearray(b"\x81\x02hi"), "frame")
+	for size, head in ((125, b"\x81\x7d"), (126, b"\x81\x7e\x00\x7e"),
+	                   (65536, b"\x81\x7f" + (65536).to_bytes(8, "big")),
+	                   (3, b"\x81\x03")):
+		frame.set("payload", b"x" * size)
+		assert bytes(frame.buffer) == head + b"x" * size, size
+		assert frame.verdict is not None and frame.verdict[0] == "ok"
+	masked = open_document(_image("websocket"),
+	                       bytearray(b"\x81\x82KEYShi"), "frame")
+	masked.set("payload", b"y" * 200)
+	assert bytes(masked.buffer) == b"\x81\xfe\x00\xc8KEYS" + b"y" * 200
 
 
 def test_an_argument_follows_the_write_that_changes_it() -> None:
@@ -194,11 +250,11 @@ def test_a_varint_is_written_at_the_width_it_has(struct: str, held: str,
 	start = bytes.fromhex(held) + b"\xee"
 	for value in fits:
 		document = open_document(image, bytearray(start), struct)
-		view  = document.view()
+		held_ = document.view()
 		index = document._members()["v"]
-		varint.store(view, index, value)
-		assert read_scalar(view, index) == value, value
-		assert len(view.buffer) == len(start) and view.buffer[-1] == 0xee
+		varint.store(held_, index, value)
+		assert read_scalar(held_, index) == value, value
+		assert len(held_.buffer) == len(start) and held_.buffer[-1] == 0xee
 	for value in not_:
 		document = open_document(image, bytearray(start), struct)
 		with pytest.raises(Refused, match="does not fit"):

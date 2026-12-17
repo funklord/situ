@@ -10315,6 +10315,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1529 A length may take another byte, and a row offers what it can do
+
+26.1526 left a varint length at the width it has, so an MQTT body stopped at
+127 bytes and a WebSocket payload at 125. The search over windows now works
+from the inside out: a length that needs another byte is written in as few as
+hold it, what is behind it moves, and the length outside it counts that byte
+too. Every window then starts and ends where it is in the new bytes, which the
+JSON says and the Qt window follows; another window that stood behind is told
+it cannot follow, as 26.1146 has it for a move the log cannot place. One
+written longer than it had to be keeps its width while that holds the value.
+
+Asking the property of every row found some whose editor refused whatever was
+typed, saying there was no such member. CoAP's options, protobuf's fields and
+QUIC's parameters are bytes a write can measure like any others, and are
+written. A byte-order marker and the bytes of a sealed or a coded region are
+not, and offer no editor. Over the corpus: 1549 writes tried with one of 300
+bytes more among them, 494 made, none breaking a message.
+
 ### 26.1528 A measure held once had never been held, and a run was fitted twice
 
 Found by timing flog's record in Python after PicoLisp's (26.1505): a
@@ -10377,9 +10395,8 @@ moves the `rdlength` that is its own argument -- or that another window
 changes is never stale, and the window passes none along. `--arg` beside
 `--within` is the outermost's. A varint is written at the width it has, by
 `editor/varint.py`, which keeps a value only where the walker's reader gives
-it back; one that needs another width moves what follows and is refused,
-which is what is left: an MQTT body grown past 127 bytes. The live arm's own
-field (26.1477) grows with its variant.
+it back; one that needs another width was refused until 26.1529. The live
+arm's own field (26.1477) grows with its variant.
 
 Held by a property over the vectors of five formats: every byte field in
 every window, one byte longer and one shorter, is refused with nothing

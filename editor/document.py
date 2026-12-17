@@ -38,7 +38,7 @@ from walker.image import LITTLE, NONE, Image, load
 from walker.owned import each
 from walker import report
 from editor import varint
-from walker.report import FIELD, MARKER, REGION, RESERVED, SEALED
+from walker.report import FIELD, MARKER, REGION, RESERVED, SEALED, TLV
 from walker.report import UNVERIFIED_OK
 from walker.walk import (BITS_PER_BYTE, Bytes, Refused, Unsupplied, View,
                          acquire,
@@ -697,12 +697,11 @@ class Document:
 	def _members(self) -> dict[str, int]:
 		"""Local name -> placement index, for the members a write can name.
 
-		Narrower than `fields` since 26.597, which stopped dropping the
-		other six kinds from the listing. Whether any of them should be
-		WRITABLE is a separate question and not one to settle while fixing
-		a listing: a marker is a byte-order flag, so storing one changes
-		how every other member of its struct reads, and that is 0034's
-		write path to decide rather than this map's.
+		Narrower than `fields`, which lists every kind (26.597): a marker is
+		a byte-order flag, so storing one changes how every other member of
+		its struct reads, and the bytes of a sealed or a coded region are
+		what a transform made of others. A frontend offers an editor for
+		what is here and nothing else (`view.rows`).
 		"""
 		image = self.image
 		found: dict[str, int] = {}
@@ -723,12 +722,24 @@ class Document:
 					name = image.name_of(arm)
 					found.setdefault(name.rpartition(".")[2] or name, arm)
 				continue
-			if image.placements[index].kind not in (FIELD, RESERVED):
+			# A `tlv` run is bytes like any other, and what its items say is
+			# measured after the write as any field's is: CoAP's options
+			# were a row with an editor that refused each value as no
+			# member at all (26.1529).
+			if image.placements[index].kind not in (FIELD, RESERVED, TLV):
 				continue
 			name = image.name_of(index)
 			# An own member wins over an arm's of the same name.
 			found[name.rpartition(".")[2] or name] = index
 		return found
+
+	def settable(self) -> set[str]:
+		"""The members `set` takes by name, whatever it then says of the
+		value: what a frontend offers an editor for."""
+		try:
+			return set(self._members())
+		except (Refused, Unsupplied):
+			return set()
 
 	def set(self, name: str, value: int | bytes,
 			elements: int = 0) -> list[str]:
@@ -1019,7 +1030,7 @@ class Document:
 
 		# What each other member must read as afterwards: the same.
 		passing: list[tuple[str, Document, int]] = []
-		narrow: list[str] = []		# a length that would need more bytes
+		wide = False			# a length that would need more bytes
 		for other in image.members(image.structs[self.struct]):
 			if other == grows:
 				continue
@@ -1037,11 +1048,13 @@ class Document:
 			for step in steps:
 				candidate = Document(image, splice(), self.struct, self.at,
 				                     None)
+				if other in image.varints:
+					put = varint.fitted(self.view(), other, old_value + step)
+					if put is None or len(put) * BITS_PER_BYTE != where[1]:
+						wide = wide or put is not None
+						continue
 				try:
 					varint.store(candidate.view(), other, old_value + step)
-				except varint.Width as why:
-					narrow.append(f"`{short}`: {why}")
-					continue
 				except Refused:
 					continue
 				if holds(candidate, short):
@@ -1053,13 +1066,16 @@ class Document:
 				f"`{name}`: a shifting write of {len(value)} byte(s) where "
 				f"there are {old} would leave the message not conforming: "
 				f"{broke[0]}")
+		# A varint ahead of it that needs another width: the search over
+		# windows, of which this is the one, moves what is behind it too.
+		if not passing and wide:
+			return self._resize_through(name, index, value, held, elements)
 		if not passing:
 			raise Refused(
 				f"`{name}`: a shifting write of {len(value)} byte(s) where "
 				f"there are {old} needs the field that sizes the run to "
 				f"move too, and no single writable field ahead of it does "
-				f"that and leaves the rest of the message reading as it did"
-				+ (f"; {narrow[0]}" if narrow else ""))
+				f"that and leaves the rest of the message reading as it did")
 		if len(passing) > 1:
 			raise Refused(
 				f"`{name}`: {' and '.join(f'`{one}`' for one, _, _ in passing)} "
@@ -1159,15 +1175,43 @@ class Document:
 			               verdict is not None and verdict[0] == "ok",
 			               options))
 
-		narrow: list[str] = []		# a length that would need more bytes
-
-		def limit_of(doc: Document) -> int | None:
-			return None if doc.limit is None else doc.limit + delta
-
 		def attempt(choice: tuple[tuple[int, int] | None, ...]
-				) -> bytearray | None:
-			grown = bytearray(root.buffer[:at]) + bytearray(value) \
-				+ bytearray(root.buffer[at + old:])
+				) -> tuple[bytearray, list[tuple[int, int | None]],
+				           list[int]] | None:
+			"""The buffer, where each level's window is in it, and by how
+			much each length moved."""
+			# From the inside out: a varint length may take another byte,
+			# which the length outside it counts as well (26.1529).
+			splices = [(at, old, bytes(value))]
+			inner, plan = delta, []
+			for (doc, before, values, *_rest), moved in zip(levels, choice):
+				wider = step = 0
+				if moved is not None:
+					step = inner if moved[1] == delta else moved[1]
+					was  = values[short(moved[0])]
+					assert isinstance(was, int)
+					if moved[0] in image.varints:
+						place = before[image.name_of(moved[0])]
+						assert place is not None
+						put = varint.fitted(doc.view(), moved[0], was + step)
+						if put is None:
+							return None
+						size = place[1] // BITS_PER_BYTE
+						splices.append((doc.at + place[0] // BITS_PER_BYTE,
+						                size, put))
+						wider = len(put) - size
+				plan.append((inner, wider, step))
+				inner += wider
+			grown = bytearray(root.buffer)
+			for start_, size, put in sorted(splices, reverse=True):
+				grown[start_:start_ + size] = put
+			# Each window starts after the lengths outside it, and holds
+			# what grew in it and its own.
+			windows: list[tuple[int, int | None]] = []
+			for depth, (doc, *_rest) in enumerate(levels):
+				ahead = sum(wider for _, wider, _ in plan[depth + 1:])
+				windows.append((doc.at + ahead, None if doc.limit is None
+				                else doc.limit + ahead + sum(plan[depth][:2])))
 			# Outermost first, since what a level hands the next may read
 			# the length that moves: DNS's record data is as long as the
 			# `rdlength` its record hands it.
@@ -1177,25 +1221,22 @@ class Document:
 				doc, values, moved = (levels[depth][0], levels[depth][2],
 				                      choice[depth])
 				try:
-					again = Document(image, grown, doc.struct, doc.at,
-					                 limit_of(doc), doc.args if outer is None
+					again = Document(image, grown, doc.struct,
+					                 *windows[depth], doc.args if outer is None
 					                 else outer._handed(doc.slot, doc.struct))
-					if moved is not None:
+					if moved is not None and moved[0] not in image.varints:
 						was = values[short(moved[0])]
 						assert isinstance(was, int)
-						varint.store(again.view(), moved[0], was + moved[1])
-				except varint.Width as why:
-					assert moved is not None
-					narrow.append(f"`{doc.name}.{short(moved[0])}`: {why}")
-					return None
+						write_scalar(again.view(), moved[0],
+						             was + plan[depth][2])
 				except (Refused, Unsupplied):
 					return None
 				handed[depth] = again.args
 				outer = again
 			for depth, ((doc, before, values, grows, begins, was_ok, _),
 			            moved) in enumerate(zip(levels, choice)):
-				again = Document(image, grown, doc.struct, doc.at,
-				                 limit_of(doc), handed[depth])
+				again = Document(image, grown, doc.struct, *windows[depth],
+				                 handed[depth])
 				try:
 					after = again._extents()
 					read = again._values(again.view())
@@ -1204,8 +1245,10 @@ class Document:
 					return None
 				if was_ok and (verdict is None or verdict[0] != "ok"):
 					return None
-				if not self._shifted_by(before, after, begins, delta,
-				                        image.name_of(grows)):
+				if not self._shifted_by(
+						before, after, begins, plan[depth][0],
+						image.name_of(grows), None if moved is None
+						else image.name_of(moved[0]), plan[depth][1]):
 					return None
 				if depth == 0 and (read.get(local) != self._shown(index, value)
 				                   if local in values else local in read):
@@ -1219,29 +1262,30 @@ class Document:
 				if any(read.get(key) != was for key, was in values.items()
 				       if key not in skip):
 					return None
-			return grown
+			return grown, windows, [step for *_, step in plan]
 
 		combos = list(itertools.product(*(options for *_, options in levels)))
 		if len(combos) > 4096:
 			raise Refused(f"`{name}`: {len(combos)} ways to move the fields "
 			              f"framing this window are too many to measure")
 		combos.sort(key=lambda choice: sum(one is not None for one in choice))
-		passing: list[tuple[tuple[tuple[int, int] | None, ...], bytearray]] = []
+		passing: list[tuple[tuple[tuple[int, int] | None, ...],
+		                    tuple[bytearray, list[tuple[int, int | None]],
+		                          list[int]]]] = []
 		for choice in combos:
 			moved_count = sum(one is not None for one in choice)
 			if passing and moved_count > sum(
 					one is not None for one in passing[0][0]):
 				break
-			grown = attempt(choice)
-			if grown is not None:
-				passing.append((choice, grown))
+			made = attempt(choice)
+			if made is not None:
+				passing.append((choice, made))
 		if not passing:
 			raise Refused(
 				f"`{name}`: a shifting write of {len(value)} byte(s) where "
 				f"there are {old} needs what frames it to move too, and no "
 				f"field along {' < '.join(doc.name for doc in chain)} does "
-				f"that and leaves the rest reading as it did"
-				+ (f"; {narrow[0]}" if narrow else ""))
+				f"that and leaves the rest reading as it did")
 		if len(passing) > 1:
 			said = [", ".join(f"`{short(one[0])}`" for one in choice
 			                  if one is not None) for choice, _ in passing]
@@ -1249,19 +1293,18 @@ class Document:
 			              f"sizes it; set it at its length and say which by "
 			              f"hand")
 
-		choice, grown = passing[0]
+		choice, (grown, windows, steps_taken) = passing[0]
 		root.buffer[:] = grown
-		for doc in chain:
-			if doc.limit is not None:
-				doc.limit += delta
+		for doc, (start_, limit) in zip(chain, windows):
+			doc.at, doc.limit = start_, limit
 		for doc in reversed(chain[:-1]):
 			assert doc.parent is not None
 			doc.args = doc.parent._handed(doc.slot, doc.struct)
 		notes = [f"`{name}` is {len(self._shown(index, value))} byte(s) now"]
-		for (doc, *_), moved in zip(levels, choice):
+		for (doc, *_), moved, step in zip(levels, choice, steps_taken):
 			if moved is not None:
 				notes.append(f"`{doc.name}.{short(moved[0])}` moved by "
-				             f"{moved[1]:+d}")
+				             f"{step:+d}")
 		notes.append("and what follows it moved with it")
 		# Innermost first: a chunk's CRC before anything covering the chunk.
 		for (doc, _, _, grows, *_), moved in zip(levels, choice):
@@ -1284,9 +1327,22 @@ class Document:
 	@staticmethod
 	def _shifted_by(before: dict[str, tuple[int, int] | None],
 			after: dict[str, tuple[int, int] | None], start: int,
-			delta: int, run: str) -> bool:
+			delta: int, run: str, length: str | None = None,
+			wider: int = 0) -> bool:
 		"""Whether the walk moved exactly what a run growing by `delta`
-		bytes at bit `start` should move, and nothing else."""
+		bytes at bit `start` should move, and nothing else -- with `length`,
+		ahead of it, written in `wider` more bytes than it was."""
+		if wider and length is not None:
+			at = before.get(length)
+			if at is None:
+				return False
+			before = {key: was if was is None
+			          else (was[0], was[1] + wider * BITS_PER_BYTE)
+			          if key == length
+			          else (was[0] + wider * BITS_PER_BYTE, was[1])
+			          if was[0] > at[0] else was
+			          for key, was in before.items()}
+			start += wider * BITS_PER_BYTE
 		if set(before) != set(after):
 			return False
 		for key, was in before.items():
