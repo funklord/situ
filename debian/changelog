@@ -1,3 +1,22 @@
+situ (1.05) unstable; urgency=medium
+
+  * C++ took a message whose variant states its size with a product that
+    wrapped to a small one, its body unread. Regenerate.
+  * Text is held to its [encoding] wherever it stands: behind a member of no
+    fixed size C had not asked, and in a variant's arm C++, Rust and Python
+    had not.
+  * A struct whose variant is chosen by how much of the frame is left has no
+    `required`: an NTP datagram was called whole before its authenticator
+    had come.
+  * Decoders for deflate, zlib and LZ4 are generated. A tag covers a header
+    of no fixed length; a record whose arguments place its seal is built in
+    every language.
+  * A rule may read into a sealed region, a named value a parameter, and a
+    parameter may be an enum's. Two imported files may declare one thing.
+  * Examples: MQTT 5, SSH, the DTLS handshake, ten more PNG chunks.
+
+ -- situ maintainers <noreply@example.invalid>  Thu, 17 Dec 2026 18:19:46 +0100
+
 situ (1.04-003) unstable; urgency=medium
 
   * Builders: an arm chosen by a byte peeked at is refused where its bytes
