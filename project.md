@@ -11034,11 +11034,20 @@ and held to their policy or their preamble; a run sized by arithmetic,
 `(ihl - 5) * 4`, in integers with no width; a run of integers wider than a
 byte, `name:count` and `name:value`; a run pinned by `[must_eq]`, its bytes
 compared; and a run that states another check is read, its struct keeping no
-`validate`. Over the examples 110 structs have a `validate`, 87 before. The
-builder packs the members of a shared byte. Sixty-four schemas agree with
-Python, and what still stops a struct is, in order, a varint, a run of
-structs that vary, a variant, and a nested struct or delimited run holding
-one of those.
+`validate`. The builder packs the members of a shared byte.
+
+The twelfth: a varint, in every encoding the language has. `name` is its
+value, or NIL where the bytes are cut short or a `minimal` one is padded,
+as Python raises; `name:len` is its bytes. `picolisp/varint.py` holds one
+reader per family and a file carries those its schema uses.
+`test_the_picolisp_varints_agree_with_python.py` asks each of some 1600
+byte strings, long, cut and padded, against the Python runtime. A nested
+struct measured below its minimum is refused now, which a varint that
+cannot be read was the first to show.
+
+Over the examples 132 structs of 370 have a `validate`, 87 before the two.
+What still stops a struct is, in order, a run of structs that vary, a
+variant, and a member of another struct named in a size.
 
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.

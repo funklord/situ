@@ -23,6 +23,7 @@ do; whether the message holds the struct is `<s>_fits`.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from situc import ast
@@ -33,8 +34,9 @@ from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
 from situc.traverse import (arm_members, local_name, pinned_runs,
-                            reserved_constraint)
+                            reserved_constraint, size_floor)
 from situc.codegen.c.names import c_name
+from situc.codegen.picolisp import varint
 from situc import __version__
 
 #: What one member read into a size expression is held to, as the other
@@ -202,8 +204,42 @@ def _bit_getter(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t{read} )\n")
 
 
+def _varint(prefix: str, struct: ResolvedStruct, placement: Placement,
+		at: str, declared: ast.VarintDecl) -> tuple[str, str] | None:
+	"""A varint's getter -- NIL where the bytes are no number of its
+	encoding, or where a `minimal` one is spelled longer than it need be,
+	as Python's raises -- its `:len` in bytes, 0 where it cannot be read,
+	and the family its reader is of."""
+	if placement.kind != "field" or placement.array_count is not None \
+			or placement.sized_by is not None or placement.size_expr \
+			or placement.delimiters or placement.repeat_while is not None \
+			or placement.codec is not None or placement.located is not None \
+			or placement.peek or placement.skip or placement.trimmed \
+			or placement.since is not None or placement.from_end is not None \
+			or placement.type_name != declared.name:
+		return None
+	name, tail = varint.family(declared)
+	local = f"{prefix}_{struct.name}_{placement.name}"
+	value = "(car R)"
+	if placement.varint_signed and name != "sleb":
+		value = "(if (bit? 1 (car R)) (- -1 (>> 1 (car R))) (>> 1 (car R)))"
+	spelled = (f"(= (cdr R) ({prefix}_vi_{name}:len (car R) {tail})) "
+	           if declared.minimal else "")
+	return (f"# {placement.path}: a {declared.name} at {at}, and how many"
+	        " bytes it takes\n"
+	        f"(de {local}:read (Msg At)\n"
+	        f"\t({prefix}_vi_{name} Msg (+ At {at}) {tail}) )\n"
+	        f"(de {local} (Msg At)\n"
+	        f"\t(default At 0)\n"
+	        f"\t(let R ({local}:read Msg At)\n"
+	        f"\t\t(and R {spelled}{value}) ) )\n"
+	        f"(de {local}:len (Msg At)\n"
+	        f"\t(default At 0)\n"
+	        f"\t(or (cdr ({local}:read Msg At)) 0) )"), name
+
+
 def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
-		read: set[str], at: str, constants: dict[str, int]) -> str | None:
+		read: Mapping[str, str], at: str, constants: dict[str, int]) -> str | None:
 	"""A size's arithmetic as PicoLisp, every member it reads held to
 	`LEAF_MAX` as in the other backends, or None where it reads one this
 	slice does not or uses an operator it has not."""
@@ -215,8 +251,7 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 		if isinstance(node, (ast.NameRef, ast.Access)):
 			name = expr_to_source(node)
 			if name in read:
-				return (f"(max {-LEAF_MAX} (min {LEAF_MAX}"
-				        f" ({prefix}_{struct.name}_{name} Msg At)))")
+				return f"(max {-LEAF_MAX} (min {LEAF_MAX} {read[name]}))"
 			return str(constants[name]) if name in constants else None
 		if isinstance(node, ast.Binary):
 			left, right = go(node.left), go(node.right)
@@ -306,7 +341,7 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 
 
 def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
-		read: set[str], at: str,
+		read: Mapping[str, str], at: str,
 		structs: dict[str, ResolvedStruct]) -> tuple[str, int] | None:
 	"""A run of structs of one size, counted by a constant or by a member
 	read here: `name:count`, and `name:at`, element I's offset -- NIL
@@ -327,8 +362,7 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	elif placement.sized_by is not None and placement.sized_by in read:
 		# A member read into a size is held to LEAF_MAX first, as in
 		# every backend: gitidx's u32 count past 2^31 - 1 reads as that.
-		count = (f"(min {LEAF_MAX}"
-		         f" ({prefix}_{struct.name}_{placement.sized_by} Msg At))")
+		count = f"(min {LEAF_MAX} {read[placement.sized_by]})"
 	else:
 		return None
 	size  = inner.layout.size_bytes
@@ -350,7 +384,8 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 
 
 def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
-		read: set[str], at: str, constants: dict[str, int]) -> str | None:
+		read: Mapping[str, str], at: str,
+		constants: dict[str, int]) -> str | None:
 	"""How many elements a run of integers holds -- bytes, or wider -- as
 	PicoLisp over `Msg` and `At`, or None where this slice cannot say: a
 	constant, `remaining`, a member read here, or arithmetic over them.
@@ -387,8 +422,7 @@ def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
 			and placement.tail_ast is None:
 		return f"(max 0 (- (length Msg) At {at}))"
 	if placement.sized_by is not None and placement.sized_by in read:
-		return (f"(min {LEAF_MAX}"
-		        f" ({prefix}_{struct.name}_{placement.sized_by} Msg At))")
+		return f"(min {LEAF_MAX} {read[placement.sized_by]})"
 	return None
 
 
@@ -591,13 +625,12 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 		# Held to its struct's minimum, as every backend's arm view is
 		# (26.1466): an arm the frame cannot hold is not handed out.
 		if measured:
-			# Its declared extent, held to the frame, as the backends hold
-			# the arm's view. Their floor (26.1466) asks nothing more here:
-			# a declared extent, unclamped, is never short of the struct's
-			# fixed part.
-			fits  = (f"(>= (- (length Msg) At {at})"
-			         f" ({prefix}_{member.type_name}:extent Msg"
-			         f" (+ At {at})))")
+			# Its declared extent and its floor (26.1466), held to the
+			# frame, as the backends hold the arm's view.
+			least = size_floor(structs, member.type_name)
+			takes = f"({prefix}_{member.type_name}:extent Msg (+ At {at}))"
+			fits  = (f"(>= (- (length Msg) At {at}) {takes})"
+			         f" (>= {takes} {least})")
 		else:
 			fits = f"(>= (- (length Msg) At {at}) {inner.size_bytes})"
 		lines.append(f"(de {prefix}_{struct.name}_{local} (Msg At)\n"
@@ -749,6 +782,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		prefix: str = "situ") -> Emitted:
 	env  = resolved.layout.env
 	constants = env.named_constants
+	varints = {decl.name: decl for decl in schema.varints()}
+	families: set[str] = set()
 	enums = {decl.name for decl in schema.decls if isinstance(decl, ast.EnumDecl)}
 	closed = _closed_enums(schema, env)
 	ruled = _ruled(schema, set(resolved.structs))
@@ -789,7 +824,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		need: str | None = "0"
 		# How many bits of the byte at `cursor` the members before took.
 		pending = 0
-		read: set[str] = set()
+		# What reads each member a size may name, as a number.
+		read: dict[str, str] = {}
 		for placement in layout.placements:
 			# A run's element is placed in a frame of its own -- `recs[]`
 			# at 0 -- so it is no member of this struct's sequence, and an
@@ -831,11 +867,17 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				            else f"({prefix}_{nested.name}:extent Msg"
 				                 f" (+ At {at}))")
 				# Where the frame holds the struct, its offset, as Python's
-				# nested view is made; NIL where it does not.
+				# nested view is made; NIL where it does not, nor where it
+				# is short of the struct's minimum (26.1466): a varint that
+				# cannot be read measures nothing.
+				least = size_floor(structs_by_name, nested.name)
+				fits  = f"(>= (- (length Msg) At {at}) {occupies})"
+				if not occupies.isdigit():
+					fits += f" (>= {occupies} {least})"
 				out.append(f"# {placement.path}: a {nested.name} at {at}\n"
 				           f"(de {local} (Msg At)\n"
 				           f"\t(default At 0)\n"
-				           f"\t(and (>= (- (length Msg) At {at}) {occupies})"
+				           f"\t(and {fits}"
 				           f" (+ At {at})) )")
 				cursor = f"(min (+ {at} {occupies}) (- (length Msg) At))"
 				need = (None if need_at is None
@@ -879,6 +921,32 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				if placement.remaining_cap is not None:
 					checks.append(f"\t\t(<= ({local}:len Msg At)"
 					              f" {placement.remaining_cap})")
+				continue
+			declared = varints.get(placement.varint or "") \
+				if direct and at is not None else None
+			number = (_varint(prefix, struct, placement, at, declared)
+			          if declared is not None and at is not None
+			          and (not bit or declared.shared_bits) else None)
+			if number is not None:
+				text, used = number
+				families.add(used)
+				out.append(text)
+				local = f"{prefix}_{struct.name}_{placement.name}"
+				call  = f"({local} Msg At)"
+				read[placement.name] = f"(or {call} 0)"
+				cursor = f"(min (+ {at} ({local}:len Msg At)) (- (length Msg) At))"
+				need = (None if need_at is None
+				        else f"(+ {need_at} ({local}:len Msg At))")
+				pending = 0
+				# Read at all, and in its one spelling where it has one.
+				checks.append(f"\t\t{call}")
+				held_to = _constraints(struct, placement, env)
+				if held_to is None or {attr.name for attr in placement.attrs} \
+						- set(CHECKED):
+					complete = False
+				for kind, value in held_to or []:
+					test = {"must_eq": "=", "min": ">=", "max": "<="}[kind]
+					checks.append(f"\t\t({test} {call} {value})")
 				continue
 			# Bits or bytes nothing names: no getter, and what its policy
 			# says of them is a check.
@@ -930,7 +998,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				complete = False
 				continue
 			assert at is not None
-			read.add(placement.name)
+			read[placement.name] = \
+				f"({prefix}_{struct.name}_{placement.name} Msg At)"
 			out.append(_bit_getter(prefix, struct, placement, at, bit)
 			           if bit or _in_bits(placement)
 			           else _getter(prefix, struct, placement, at))
@@ -997,4 +1066,5 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	for held in schema.joins():
 		out.append(f"# No join for {expr_to_source(held.run)}: this backend"
 		           " does not join yet (26.1508).")
+	out[4:4] = varint.runtime(prefix, families)
 	return Emitted("\n".join(out) + "\n", name)

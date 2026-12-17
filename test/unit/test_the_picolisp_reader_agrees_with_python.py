@@ -66,11 +66,18 @@ def _python_answers(module: object, struct: str, fields: list[str],
 			view = cls.at(msg, 0)
 	except Exception:					# noqa: BLE001
 		return None			# no view: nothing for a getter to say
-	said = [f"{field} " + (" ".join(str(one) for one in
-	                                 bytes(getattr(view, py_name(field))))
-	                       if (struct, field) in runs
-	                       else str(int(getattr(view, py_name(field)))))
-	        for field in fields]
+	said = []
+	for field in fields:
+		if (struct, field) in runs:
+			held = " ".join(map(str, bytes(getattr(view, py_name(field)))))
+		else:
+			try:
+				held = str(int(getattr(view, py_name(field))))
+			except (getattr(module, "BoundsError"),
+			        getattr(module, "ConstraintError")):
+				# A varint cut short, or spelled longer than `minimal` lets.
+				held = "NIL"
+		said.append(f"{field} {held}")
 	for run in counted or []:
 		# A count the schema states is no accessor in Python.
 		if hasattr(view, f"{py_name(run)}_count"):
@@ -192,7 +199,8 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 	# Byte runs, which carry a `_len` beside them: compared as bytes.
 	runs = {(struct, field) for struct, fields in asked.items()
 	        for field in fields
-	        if f"(de situ_{struct}_{field}:len (Msg At)" in text}
+	        if f"(de situ_{struct}_{field}:len (Msg At)" in text
+	        and f"(de situ_{struct}_{field}:read (Msg At)" not in text}
 	# Runs of structs: a count, and each element's offset or NIL.
 	counted: dict[str, list[str]] = {}
 	for shape in resolved.structs.values():
@@ -234,8 +242,8 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 					lines.append(f'(prinl "{field} " (glue " "'
 					             f' (situ_{struct}_{field} Msg)))')
 				else:
-					lines.append(f'(prinl "{field} " (situ_{struct}_{field}'
-					             ' Msg))')
+					lines.append(f'(prinl "{field} " (or (situ_{struct}_{field}'
+					             ' Msg) "NIL"))')
 			for run in counted.get(struct, []):
 				if hasattr(getattr(module, struct.replace("::", "_")), f"{py_name(run)}_count"):
 					lines.append(f'(prinl "{run}:count " (situ_{struct}_{run}'
