@@ -10,6 +10,16 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.05
+
+### Rules
+
+- A rule's body may read a member of each element's own arm,
+  `c.body.fctl.x`; a comparison that reads an arm not there is false.
+  `example/png` refuses an animation's frame outside the image. (26.1548)
+- C walker: a `u64` past 2^63 that a relation compares, or a rule reads beside
+  its run, is no longer taken for a negative number. (26.1549)
+
 ## Since 1.04
 
 ### situ-edit and situ-edit-gui

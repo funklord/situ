@@ -918,7 +918,11 @@ typedef enum {
 	/* `matches(s.f, g)` (26.1493): `index` is the run's placement and
 	 * `base` the grammar's offset in its section; the answer is 1 where
 	 * the run's bytes, a delimiter not among them, are a word of it. */
-	SITU_WALK_ASK_MATCHES   = 13
+	SITU_WALK_ASK_MATCHES   = 13,
+	/* Asked after an `arg_field` whose answer reads negative: whether its
+	 * bits are an unsigned number past INT64_MAX instead (26.1549). `base` is
+	 * the parameter, 0 or 1. A callback that refuses is taken to say no. */
+	SITU_WALK_ASK_ARG_PAST = 14,
 } situ_walk_ask;
 
 typedef situ_walk_err (*situ_walk_load)(void *ctx, situ_walk_ask what,

@@ -3018,6 +3018,10 @@ class RunRule:
 	#: read once over the enclosing view before the walk, and named
 	#: `situ_outer<k>` in `body` (26.1487).
 	outer: tuple[ast.Expr, ...] = ()
+	#: What it reads through an arm of the element in hand, `p.v.arm.m`
+	#: (26.1548): `situ_inner<k>` in `body`, and `situ_there<k>` whether
+	#: that arm is the one there.
+	inner: "tuple[Positional, ...]" = ()
 
 
 #: The most elements `unique` compares pairwise: half of this squared is
@@ -3115,8 +3119,94 @@ def positional(read: ast.Expr, struct: ResolvedStruct,
 
 def outer_names(rule: "RunRule") -> dict[str, str]:
 	"""Each outer read's name as itself, for a renderer's map of the names
-	a body may hold beside its element's members (26.1487)."""
-	return {f"{OUTER}{at}": f"{OUTER}{at}" for at in range(len(rule.outer))}
+	a body may hold beside its element's members (26.1487), and each read
+	through the element's own arm (26.1548)."""
+	names = [f"{OUTER}{at}" for at in range(len(rule.outer))]
+	for at in range(len(rule.inner)):
+		names += [f"{INNER}{at}", f"{THERE}{at}"]
+	return {one: one for one in names}
+
+
+#: A read through an arm of the element a rule asks, and whether the arm is
+#: there (26.1548).
+INNER = "situ_inner"
+THERE = "situ_there"
+
+
+def through_an_arm(node: ast.Expr, var: str, run: Placement,
+		element: ResolvedStruct,
+		structs: dict[str, ResolvedStruct]) -> Positional | None:
+	"""`var.variant.arm.member` as what it reads, or None."""
+	steps: list[str] = []
+	while isinstance(node, ast.Access):
+		steps.insert(0, node.name)
+		node = node.base
+	if not isinstance(node, ast.NameRef) or node.name != var \
+			or len(steps) != 3:
+		return None
+	arm = next((one for one in element.layout.placements
+	            if one.name == steps[1] and one.type_name in structs
+	            and one.path.rsplit(".", 2)[-2:] == steps[:2]), None)
+	if arm is None:
+		return None
+	holder = structs[arm.type_name or ""]
+	member = next((one for one in holder.layout.placements
+	               if one.path == f"{holder.name}.{steps[2]}"), None)
+	return None if member is None or member.scalar is None \
+		else Positional(run, -1, element, arm, holder, member)
+
+
+def _inner_reads(body: ast.Expr, inner: list[Positional],
+		found: "Callable[[ast.Expr], Positional | None]") -> ast.Expr:
+	"""`body` with each read through an arm named `situ_inner<k>`, and each
+	comparison holding one true only where every such arm is there.
+
+	So `p.kind != fctl || p.body.fctl.x < w` asks the second half of the
+	elements it is about, and an element that is another arm is no fault:
+	the comparison is what cannot be answered, not the body."""
+	if isinstance(body, ast.Binary) and body.op in ("&&", "||"):
+		return dataclasses.replace(
+			body, left = _inner_reads(body.left, inner, found),
+			right = _inner_reads(body.right, inner, found))
+	if isinstance(body, ast.Unary) and body.op == "!":
+		return dataclasses.replace(
+			body, operand = _inner_reads(body.operand, inner, found))
+	used: list[int] = []
+
+	def named(node: ast.Expr) -> ast.Expr:
+		got = found(node)
+		if got is not None:
+			at = next((k for k, one in enumerate(inner)
+			           if one.arm is got.arm and one.member is got.member),
+			          None)
+			if at is None:
+				at = len(inner)
+				inner.append(got)
+			if at not in used:
+				used.append(at)
+			return ast.NameRef(node.span, f"{INNER}{at}")
+		if isinstance(node, ast.Binary):
+			return dataclasses.replace(node, left = named(node.left),
+			                           right = named(node.right))
+		if isinstance(node, ast.Unary):
+			return dataclasses.replace(node, operand = named(node.operand))
+		if isinstance(node, ast.Call):
+			return dataclasses.replace(
+				node, args = tuple(named(arg) for arg in node.args))
+		return node
+
+	held = named(body)
+	if not used:
+		return body
+	zero = ast.IntLiteral(body.span, 0, "0")
+	if not (isinstance(held, ast.Binary)
+	        and held.op in ("==", "!=", "<", "<=", ">", ">=")):
+		held = ast.Binary(body.span, "!=", held, zero)
+	for at in reversed(used):
+		held = ast.Binary(body.span, "&&", ast.Binary(
+			body.span, "!=", ast.NameRef(body.span, f"{THERE}{at}"), zero),
+			held)
+	return held
 
 
 def _outer_reads(body: ast.Expr, owner: str,
@@ -3218,14 +3308,19 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 			return None
 		name = f"{SAME}rule{len(found)}"
 		outer: list[ast.Expr] = []
-		local = _over_element(_outer_reads(body, struct.name, outer), var)
+		element = structs[held.type_name or ""]
+		inner: list[Positional] = []
+		local = _over_element(_inner_reads(
+			_outer_reads(body, struct.name, outer), inner,
+			lambda node: through_an_arm(node, var, held, element, structs)),
+			var)
 		key = (unique_key_fault(structs, held, local)[0]
 		       if kind == "unique" else None)
 		if kind == "unique" and key is None:
 			return None
 		found[name] = RunRule(kind, held, structs[held.type_name or ""],
 		                      local, f"{named}_rule{rules}", key,
-		                      outer = tuple(outer))
+		                      outer = tuple(outer), inner = tuple(inner))
 		rules += 1
 		held_name = ast.NameRef(span, name)  # type: ignore[arg-type]
 		if kind == "count":

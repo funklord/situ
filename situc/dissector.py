@@ -2682,10 +2682,23 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if not outer or outer[-1] != "":
 			continue
 		outer.pop()
+		# What it reads through the element's own arm (26.1548), taken as
+		# the walk reaches each.
+		through: list[str] = []
+		named = {f"{traverse.OUTER}{k}": f"{tally}_outer{k}"
+		         for k in range(len(rule.outer))}
+		for k, arm in enumerate(rule.inner):
+			held_as = f"{tally}_inner{k}"
+			read_by = _through_arm(arm, held_as)
+			if read_by is None:
+				break
+			named[f"{traverse.INNER}{k}"] = held_as
+			named[f"{traverse.THERE}{k}"] = f"({held_as}_found and 1 or 0)"
+			through += [f"local {held_as}, {held_as}_found = 0, false", *read_by]
+		if len(named) != len(rule.outer) + 2 * len(rule.inner):
+			continue
 		shown = _over_fields(element, expr_to_source(rule.body, explicit=True),
-		                     "at", extra = {f"{traverse.OUTER}{k}":
-		                                    f"{tally}_outer{k}"
-		                                    for k in range(len(rule.outer))})
+		                     "at", extra = named)
 		if shown is None or not _plain(element, rule.body, None, rule, struct):
 			continue
 		outers.extend(outer)
@@ -2699,13 +2712,13 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# counted before the body is asked.
 		if rule.kind == "at":
 			shown = f"{_lua(rule.helper)}_n == {(rule.index or 0) + 1} and ({shown})"
-		bodies.append((_lua(rule.helper), shown))
+		bodies.append((_lua(rule.helper), shown, through))
 	if not bodies and not keys:
 		return []
 	run = _lua(_local(struct, placement))
 	lines = [f"\t-- {placement.path}: each element asked its rules (26.1170)",
 	         *outers]
-	for tally, _ in bodies:
+	for tally, _, _ in bodies:
 		lines.append(f"\tlocal {tally}_hits, {tally}_n = 0, 0")
 	for tally, _ in keys:
 		lines.append(f"\tlocal {tally}_seen, {tally}_twice = {{}}, false")
@@ -2717,8 +2730,9 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		f"\t\tif size == nil or size <= 0 or at + size > {run}_end then"
 		" break end",
 	])
-	for tally, shown in bodies:
+	for tally, shown, through in bodies:
 		lines.extend([
+			*(f"\t\t{line}" for line in through),
 			f"\t\t{tally}_n = {tally}_n + 1",
 			f"\t\tif ({shown}) and ({shown}) ~= 0 then"
 			f" {tally}_hits = {tally}_hits + 1 end",
@@ -2782,6 +2796,39 @@ def _byte_checked(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return tuple(found)
 
 
+def _through_arm(found: "traverse.Positional", name: str) -> list[str] | None:
+	"""One element's member, read at `at` through its arm into `name`, with
+	`name_found`, where the discriminant chooses that arm, the variant's
+	stated size holds the arm's struct and the element holds the arm. None
+	for an arm at no static offset or of no fixed size."""
+	element = found.element
+	assert found.arm is not None
+	variant = next((one for one in element.layout.placements
+	                if one.path == found.arm.path.rsplit(".", 1)[0]), None)
+	case = next((arm.value for arm, member in arm_members(element, variant)
+	             if member is not None and member.path == found.arm.path),
+	            None) if variant is not None else None
+	holder = found.holder.layout
+	if variant is None or case is None or found.arm.offset_bits is None \
+			or found.arm.offset_bits % 8 or not holder.is_fixed_size:
+		return None
+	start = found.arm.offset_bits // 8
+	chosen = _over_fields(element, variant.discriminant or "", "at",
+	                      extra=RUN_EXTRA)
+	stated = (_over_fields(element, variant.size_expr, "at")
+	          if variant.size_expr is not None else str(holder.size_bytes))
+	value = _over_fields(found.holder, found.member.name, f"(at + {start})")
+	if chosen is None or stated is None or value is None:
+		return None
+	return [
+		f"if ({chosen}) == {case} and ({stated}) >= "
+		f"{holder.size_bytes} and size >= {start + holder.size_bytes} then",
+		f"\t{name} = {value}",
+		f"\t{name}_found = true",
+		"end",
+	]
+
+
 def _positional_read(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement, found: "traverse.Positional",
 		name: str) -> list[str] | None:
@@ -2804,32 +2851,10 @@ def _positional_read(resolved: ResolvedSchema, struct: ResolvedStruct,
 			return None
 		taken = [f"\t\t\t{name} = {value}", f"\t\t\t{name}_found = true"]
 	else:
-		variant = next((one for one in element.layout.placements
-		                if one.path == found.arm.path.rsplit(".", 1)[0]), None)
-		case = next((arm.value for arm, member in
-		             arm_members(element, variant)
-		             if member is not None and member.path == found.arm.path),
-		            None) if variant is not None else None
-		holder = found.holder.layout
-		if variant is None or case is None or found.arm.offset_bits is None \
-				or found.arm.offset_bits % 8 or not holder.is_fixed_size:
+		through = _through_arm(found, name)
+		if through is None:
 			return None
-		start = found.arm.offset_bits // 8
-		chosen = _over_fields(element, variant.discriminant or "", "at",
-		                      extra=RUN_EXTRA)
-		stated = (_over_fields(element, variant.size_expr, "at")
-		          if variant.size_expr is not None else str(holder.size_bytes))
-		value = _over_fields(found.holder, found.member.name,
-		                     f"(at + {start})")
-		if chosen is None or stated is None or value is None:
-			return None
-		taken = [
-			f"\t\t\tif ({chosen}) == {case} and ({stated}) >= "
-			f"{holder.size_bytes} and size >= {start + holder.size_bytes} then",
-			f"\t\t\t\t{name} = {value}",
-			f"\t\t\t\t{name}_found = true",
-			"\t\t\tend",
-		]
+		taken = [f"\t\t\t{line}" for line in through]
 	return [
 		f"\t-- {found.run.path}[{found.index}].{found.member.name}, before"
 		" the walk (26.1488)",

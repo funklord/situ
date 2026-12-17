@@ -34,6 +34,8 @@
 #define FOLLOW_READS    24u
 #define TAG_RULE_OUTERS 41u
 #define RULE_OUTER_READS 28u
+/* An outer row's run where it reads the element being asked (26.1548). */
+#define RULE_THIS_ELEMENT 0xFFFFFFFEu
 #define TLV_PART_READS   12u
 #define TLV_EXTEND_READS 24u
 /* The most decoded parts a region may have for this walk to hold them. */
@@ -1820,6 +1822,11 @@ typedef struct {
 	/* What the body reads of the enclosing struct, by slot (26.1487). */
 	int64_t  outer[RULE_OUTER_MOST];
 	uint32_t outers;
+	/* Whether a slot's bits are an unsigned number past INT64_MAX. */
+	int      past[RULE_OUTER_MOST];
+	/* The row of a slot read through an arm of each element (26.1548),
+	 * NULL where the slot is one value for them all. */
+	const uint8_t *through[RULE_OUTER_MOST];
 	/* An element's member read by position that is not there (26.1488):
 	 * the body is false for every element. */
 	int      absent;
@@ -1829,7 +1836,14 @@ typedef struct {
 	uint32_t variant;
 	int64_t  value;
 	int      found;
+	int      found_past;
 } rule_tally;
+
+/* A program a rule reads one member with, its value kept whole: evaluated,
+ * one past INT64_MAX is saturated as a length is, and a `u64` a rule
+ * compares is no length (26.1549). `past` says its bits are such a number. */
+static situ_walk_err read_whole(const situ_walk_image *image, uint32_t code,
+                                walk_ctx *ctx, int64_t *value, int *past);
 
 static situ_walk_err run_elements_walk(const situ_walk_image *image,
                                        const uint8_t *message,
@@ -2243,12 +2257,15 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 				return SITU_WALK_UNSUPPORTED;
 			}
 			int64_t             read_value = 0;
+			int                 read_past  = 0;
 			situ_walk_err       read_err   = SITU_WALK_OK;
 
-			if (u32_at(read + 12u) == SITU_WALK_NONE) {
-				read_err = situ_walk_eval(ctx->image, u32_at(read + 8u),
-				                          ctx_load, ctx, (int64_t)ctx->len,
-				                          &read_value);
+			tally.through[tally.outers] = NULL;
+			if (u32_at(read + 12u) == RULE_THIS_ELEMENT) {
+				tally.through[tally.outers] = read;
+			} else if (u32_at(read + 12u) == SITU_WALK_NONE) {
+				read_err = read_whole(ctx->image, u32_at(read + 8u), ctx,
+				                      &read_value, &read_past);
 			} else {
 				/* One element's member by position (26.1488): the run
 				 * walked to it as the rule's own walk is. */
@@ -2264,6 +2281,7 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 				item.hits     = 0u;
 				item.found    = 0;
 				item.value    = 0;
+				item.found_past = 0;
 				item.outers   = 0u;
 				item.absent   = 0;
 				read_err = run_elements_walk(ctx->image, ctx->message,
@@ -2273,6 +2291,7 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 				                             u32_at(read + 12u),
 				                             &item_verdict, NULL, &item);
 				read_value = item.value;
+				read_past  = item.found_past;
 				if (!item.found) {
 					tally.absent = 1;
 				}
@@ -2281,6 +2300,7 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 				return read_err;
 			}
 			tally.outer[tally.outers] = read_value;
+			tally.past[tally.outers]  = read_past;
 			tally.outers += 1u;
 		}
 		const situ_walk_err err = run_elements_walk(ctx->image, ctx->message,
@@ -8057,41 +8077,46 @@ static situ_walk_err rule_load(void *raw, situ_walk_ask what, uint32_t index,
 		*out = held->tally->outer[index];
 		return SITU_WALK_OK;
 	}
+	if (what == SITU_WALK_ASK_ARG_PAST) {
+		*out = index < held->tally->outers ? held->tally->past[index] : 0;
+		return SITU_WALK_OK;
+	}
 	return ctx_load(&held->ctx, what, index, base, out);
 }
 
-/* Kind 5 (26.1488): element `key`'s member, read by `body` over the
- * element or, through `arm`, over the arm -- where the variant chooses that
- * arm, it is whole bytes inside the element and no shorter than its
- * struct, as each backend's arm accessor asks. `found` stays 0 otherwise. */
-static situ_walk_err rule_position(const situ_walk_image *elements,
-                                   const uint8_t *message, uint32_t at,
-                                   uint32_t extent, uint32_t element,
-                                   uint32_t depth, rule_tally *tally)
+/* One element's member, read by `body` over the element or, through `arm`,
+ * over the arm -- where the variant chooses that arm, it is whole bytes
+ * inside the element and no shorter than its struct, as each backend's arm
+ * accessor asks. `found` is 0 otherwise. */
+static situ_walk_err element_member(const situ_walk_image *elements,
+                                    const uint8_t *message, uint32_t at,
+                                    uint32_t extent, uint32_t element,
+                                    uint32_t depth, uint32_t body,
+                                    uint32_t variant, uint32_t arm,
+                                    int64_t *value, int *past,
+                                    int *present)
 {
 	const uint8_t *base  = message + at;
 	uint32_t       shape = element;
 	uint32_t       len   = extent;
 
-	if (tally->n != tally->key + 1u) {
-		return SITU_WALK_OK;
-	}
-	if (tally->arm != SITU_WALK_NONE) {
+	*present = 0;
+	if (arm != SITU_WALK_NONE) {
 		uint32_t            chosen = SITU_WALK_NONE;
 		uint32_t            off    = 0u;
 		uint32_t            wide   = 0u;
 		situ_walk_placement held;
 
-		if (variant_arm(elements, base, extent, element, tally->variant,
+		if (variant_arm(elements, base, extent, element, variant,
 		                depth + 1u, &chosen) != SITU_WALK_OK
-		    || chosen != tally->arm
+		    || chosen != arm
 		    || situ_walk_offset_bits(elements, base, extent, element,
-		                             tally->arm, &off) != SITU_WALK_OK
+		                             arm, &off) != SITU_WALK_OK
 		    || situ_walk_size_bits(elements, base, extent, element,
-		                           tally->arm, &wide) != SITU_WALK_OK
+		                           arm, &wide) != SITU_WALK_OK
 		    || off % 8u != 0u || wide % 8u != 0u
 		    || (uint64_t)off + wide > (uint64_t)extent * 8u
-		    || situ_walk_placement_at(elements, tally->arm, &held)
+		    || situ_walk_placement_at(elements, arm, &held)
 		       != SITU_WALK_OK
 		    || held.type_struct >= elements->struct_count) {
 			return SITU_WALK_OK;
@@ -8112,16 +8137,28 @@ static situ_walk_err rule_position(const situ_walk_image *elements,
 	}
 	{
 		walk_ctx            ctx = {elements, base, len, shape, depth + 2u};
-		const situ_walk_err err = situ_walk_eval(elements, tally->body,
-		                                         ctx_load, &ctx,
-		                                         (int64_t)len,
-		                                         &tally->value);
+		const situ_walk_err err = read_whole(elements, body, &ctx, value,
+		                                     past);
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
 	}
-	tally->found = 1;
+	*present = 1;
 	return SITU_WALK_OK;
+}
+
+/* Kind 5 (26.1488): element `key`'s member, and no other's. */
+static situ_walk_err rule_position(const situ_walk_image *elements,
+                                   const uint8_t *message, uint32_t at,
+                                   uint32_t extent, uint32_t element,
+                                   uint32_t depth, rule_tally *tally)
+{
+	if (tally->n != tally->key + 1u) {
+		return SITU_WALK_OK;
+	}
+	return element_member(elements, message, at, extent, element, depth,
+	                      tally->body, tally->variant, tally->arm,
+	                      &tally->value, &tally->found_past, &tally->found);
 }
 
 static situ_walk_err rule_element(const situ_walk_image *elements,
@@ -8219,6 +8256,29 @@ static situ_walk_err rule_element(const situ_walk_image *elements,
 		tally->kept += 1u;
 		(void)len;
 		return SITU_WALK_OK;
+	}
+	/* What the body reads through an arm of this element (26.1548): the
+	 * value in its slot and in the next whether the arm is there. */
+	for (uint32_t k = 0u; k + 1u < tally->outers; k++) {
+		const uint8_t *read = tally->through[k];
+		int            there = 0;
+
+		if (read == NULL || u32_at(read + 16u) != 0u) {
+			continue;
+		}
+		tally->outer[k] = 0;
+		tally->past[k]  = 0;
+		const situ_walk_err err = element_member(elements, message, at,
+		                                         extent, element, depth,
+		                                         u32_at(read + 8u),
+		                                         u32_at(read + 20u),
+		                                         u32_at(read + 24u),
+		                                         &tally->outer[k],
+		                                         &tally->past[k], &there);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		tally->outer[k + 1u] = there;
 	}
 	{
 		walk_ctx inner = {elements, message + at, extent, element,
@@ -10483,6 +10543,25 @@ static int exact_cmp(exact_value a, exact_value b)
 	return ((a.mag < b.mag) != a.neg) ? -1 : 1;
 }
 
+static situ_walk_err read_whole(const situ_walk_image *image, uint32_t code,
+                                walk_ctx *ctx, int64_t *value, int *past)
+{
+	*past = 0;
+	if ((uint64_t)code + 6u <= image->code_len && image->code[code] == OP_FIELD
+	    && image->code[code + 5u] == OP_END) {
+		const uint32_t      index = u32_at(image->code + code + 1u);
+		const situ_walk_err err   = ctx_load(ctx, SITU_WALK_ASK_VALUE, index,
+		                                     0, value);
+
+		if (err == SITU_WALK_OK) {
+			*past = loaded_big(image, index, *value);
+		}
+		return err;
+	}
+	return situ_walk_eval(image, code, ctx_load, ctx, (int64_t)ctx->len,
+	                      value);
+}
+
 static situ_walk_err eval_lazy(const situ_walk_image *image, uint32_t at,
                                situ_walk_load load, void *ctx,
                                walk_remaining_fn remaining_of,
@@ -10854,7 +10933,17 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			if (err != SITU_WALK_OK) {
 				return err;
 			}
-			big[depth] = 0;
+			/* Bits that read negative may be a large unsigned number,
+			 * which only whoever loaded them knows (26.1549). */
+			int64_t past = 0;
+
+			if (value < 0
+			    && load(ctx, SITU_WALK_ASK_ARG_PAST,
+			            u32_at(image->code + pc + 1u), (int32_t)arg,
+			            &past) != SITU_WALK_OK) {
+				past = 0;
+			}
+			big[depth] = past != 0;
 			stack[depth++] = value;
 			pc += 5u;
 			continue;
@@ -11083,6 +11172,11 @@ static situ_walk_err relate_load(void *raw, situ_walk_ask what,
 	if (what == SITU_WALK_ASK_ARG_RESPONSE) {
 		return ctx_load(&pair->response, SITU_WALK_ASK_VALUE, index, base,
 		                out);
+	}
+	if (what == SITU_WALK_ASK_ARG_PAST) {
+		*out = loaded_big(base == 0 ? pair->request.image
+		                            : pair->response.image, index, -1);
+		return SITU_WALK_OK;
 	}
 	if (what == SITU_WALK_ASK_COUNT) {
 		*out = 0;

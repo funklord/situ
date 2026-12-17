@@ -13832,6 +13832,7 @@ class Emitter:
 					"\t\t\t\tbreak;",
 					"\t\t\t}",
 					f"\t\t\tconst {inner} element(sub);",
+					*self._through_arms(rule),
 					f"\t\t\tif ({body}) {{",
 					"\t\t\t\thits += 1u;",
 					"\t\t\t}",
@@ -13841,6 +13842,36 @@ class Emitter:
 					f"\t\treturn {answer};",
 					"\t}",
 				])
+		return lines
+
+	@staticmethod
+	def _number_type(scalar: ScalarType) -> str:
+		"""The standard type a member's value is held in: its own width, so
+		that a `u64` keeps its top bit and the body's arithmetic is of the
+		types it was measured as."""
+		bits = next(one for one in (8, 16, 32, 64) if one >= scalar.bits)
+		return f"std::{'int' if scalar.signed else 'uint'}{bits}_t"
+
+	def _through_arms(self, rule: "traverse.RunRule") -> list[str]:
+		"""C's: a member of the element's own arm, through the arm's checked
+		accessor, and whether it was there (26.1548)."""
+		lines: list[str] = []
+		for at, found in enumerate(rule.inner):
+			assert found.arm is not None and found.member.scalar is not None
+			name = f"{traverse.INNER}{at}"
+			kind = self._number_type(found.member.scalar)
+			arm  = bare_name(local_name(found.element, found.arm))
+			lines += [
+				f"\t\t\t::{self.namespace}::"
+				f"{self._struct_class(found.holder.name)} situ_arm{at};",
+				f"\t\t\t{kind} {name} = 0;",
+				f"\t\t\tint {traverse.THERE}{at} = 0;",
+				f"\t\t\tif (element.{arm}(situ_arm{at}) == ::situ::rt::err::ok) {{",
+				f"\t\t\t\t{name} = static_cast<{kind}>(situ_arm{at}."
+				f"{bare_name(found.member.name)}());",
+				f"\t\t\t\t{traverse.THERE}{at} = 1;",
+				"\t\t\t}",
+			]
 		return lines
 
 	def _positional_read(self, struct: ResolvedStruct,
@@ -13857,6 +13888,8 @@ class Emitter:
 		         if found.run.offset_bits is not None else f"{run}_offset()")
 		name  = f"{traverse.OUTER}{at}"
 		getter = bare_name(found.member.name)
+		assert found.member.scalar is not None
+		kind  = self._number_type(found.member.scalar)
 		if found.arm is not None:
 			holder = (f"::{self.namespace}::"
 			          f"{self._struct_class(found.holder.name)}")
@@ -13864,17 +13897,17 @@ class Emitter:
 				f"\t\t\t\t{holder} arm;",
 				f"\t\t\t\tif (element.{bare_name(local_name(found.element, found.arm))}"
 				"(arm) == ::situ::rt::err::ok) {",
-				f"\t\t\t\t\t{name} = static_cast<std::int64_t>(arm.{getter}());",
+				f"\t\t\t\t\t{name} = static_cast<{kind}>(arm.{getter}());",
 				"\t\t\t\t\tfound = true;",
 				"\t\t\t\t}",
 			]
 		else:
 			taken = [
-				f"\t\t\t\t{name} = static_cast<std::int64_t>(element.{getter}());",
+				f"\t\t\t\t{name} = static_cast<{kind}>(element.{getter}());",
 				"\t\t\t\tfound = true;",
 			]
 		return [
-			f"\t\tstd::int64_t {name} = 0;",
+			f"\t\t{kind} {name} = 0;",
 			"\t\t{",
 			f"\t\t\tconst std::uint32_t count = {run}_count();",
 			f"\t\t\tstd::uint32_t place = {start};",

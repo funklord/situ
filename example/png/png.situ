@@ -534,6 +534,17 @@ when png_file.chunks[0].kind == chunk_type.ihdr
 	&& !any(p in png_file.chunks: p.kind == chunk_type.plte
 	        || png_file.chunks[0].body.ihdr.colour != colour_type.indexed)
 	refuse no_palette "an indexed image has a PLTE chunk";
+
+// An animation's frame lies inside the image (APNG, fcTL): a decoder draws it
+// into a buffer of IHDR's size, at the place it names. Each chunk's own arm
+// against the first chunk's (26.1548).
+when png_file.chunks[0].kind == chunk_type.ihdr
+	&& !all(c in png_file.chunks: c.kind != chunk_type.fctl
+	        || c.body.fctl.x + c.body.fctl.width
+	           <= png_file.chunks[0].body.ihdr.width
+	        && c.body.fctl.y + c.body.fctl.height
+	           <= png_file.chunks[0].body.ihdr.height)
+	refuse frame_outside "an animation's frame lies inside the image";
 when chunk.kind == chunk_type.iend && chunk.length != 0
 	refuse long_end "IEND holds no data";
 

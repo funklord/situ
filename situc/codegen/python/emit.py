@@ -11543,12 +11543,30 @@ class Emitter:
 					"\t\t\tif size == 0 or size > self._len - at:",
 					"\t\t\t\tbreak",
 					f"\t\t\t_element = {inner}(self._msg, self._at + at, size)",
+					*self._through_arms(rule),
 					f"\t\t\tif {body}:",
 					"\t\t\t\thits += 1",
 					"\t\t\tat += size",
 					"\t\t\tn  += 1",
 					f"\t\treturn {answer}",
 				])
+		return lines
+
+	def _through_arms(self, rule: "traverse.RunRule") -> list[str]:
+		"""C's: a member of the element's own arm, through the arm's accessor,
+		which raises where another is there, and whether it was (26.1548)."""
+		lines: list[str] = []
+		for at, found in enumerate(rule.inner):
+			assert found.arm is not None
+			arm = py_name(local_name(found.element, found.arm))
+			lines += [
+				"\t\t\ttry:",
+				f"\t\t\t\t{traverse.INNER}{at} = int(_element.{arm}"
+				f".{py_name(found.member.name)})",
+				f"\t\t\t\t{traverse.THERE}{at} = 1",
+				"\t\t\texcept (VersionError, BoundsError):",
+				f"\t\t\t\t{traverse.INNER}{at} = {traverse.THERE}{at} = 0",
+			]
 		return lines
 
 	def _positional_read(self, struct: ResolvedStruct,

@@ -16037,6 +16037,7 @@ class Emitter:
 				extent  = self._element_extent_call(element)
 				local   = c_name(self._local(struct, rule.run))
 				outers  = traverse.outer_names(rule)
+				through = self._through_arms(rule)
 				body    = exact.condition(
 					self.schema, self.resolved, element, rule.body,
 					functools.partial(self._over_fields, element,
@@ -16086,6 +16087,7 @@ class Emitter:
 					" != SITU_OK) {",
 					"\t\t\tbreak;",
 					"\t\t}",
+					*through,
 					# `at` asks element `index` alone (26.1484).
 					(f"\t\tif (n == {rule.index}u && ({body})) {{"
 					 if rule.kind == "at" else f"\t\tif ({body}) {{"),
@@ -16101,6 +16103,28 @@ class Emitter:
 					"}",
 					"",
 				])
+		return lines
+
+	def _through_arms(self, rule: "traverse.RunRule") -> list[str]:
+		"""What a rule's body reads through an arm of the element in hand
+		(26.1548): the arm's own checked view, and whether it was there."""
+		lines: list[str] = []
+		for at, found in enumerate(rule.inner):
+			assert found.arm is not None and found.member.scalar is not None
+			name = f"{traverse.INNER}{at}"
+			kind = self._ctype(found.member.scalar)
+			view = ident(self.prefix, found.element.name,
+			             c_name(self._local(found.element, found.arm)), "view")
+			lines += [
+				f"\t\tsitu_view_t {name}_arm;",
+				f"\t\t{kind} {name} = 0;",
+				f"\t\tint {traverse.THERE}{at} = 0;",
+				f"\t\tif ({view}(element, &{name}_arm) == SITU_OK) {{",
+				f"\t\t\t{name} = ({kind})"
+				f"{self._over_fields(found.holder, found.member.name, f'{name}_arm')};",
+				f"\t\t\t{traverse.THERE}{at} = 1;",
+				"\t\t}",
+			]
 		return lines
 
 	def _outer_reads(self, struct: ResolvedStruct,

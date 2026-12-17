@@ -728,7 +728,11 @@ def leaf_value(resolved: ResolvedSchema, struct: ResolvedStruct,
 			return Value(text, "int", 0, 1)
 		if name == "remaining" or isinstance(lifted, traverse.RunRule):
 			return Value(text, "u32", *UINT32)
-		if rule is not None and outer_of is not None \
+		if rule is not None and name.startswith(traverse.THERE):
+			return Value(text, None, 0, 1)
+		if rule is not None and name.startswith(traverse.INNER):
+			placement = rule.inner[int(name[len(traverse.INNER):])].member
+		elif rule is not None and outer_of is not None \
 				and name.startswith(traverse.OUTER):
 			read = rule.outer[int(name[len(traverse.OUTER):])]
 			at = traverse.positional(read, outer_of, resolved.structs)

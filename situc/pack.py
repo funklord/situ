@@ -260,6 +260,10 @@ FOLLOW_BYTES		= 24
 #: declines the rule, as for any instruction it lacks.
 SECTION_RULE_OUTERS	= 41
 RULE_OUTER_BYTES	= 28
+#: A row's run where it reads the element the rule is asking, through one of
+#: that element's arms (26.1548); its index is then 0 for the value and 1 for
+#: whether the arm is there.
+THIS_ELEMENT		= 0xFFFFFFFE
 TLV_PART_BYTES		= 12
 TLV_EXTEND_BYTES	= 24
 CHOICE_BYTES		= 24
@@ -536,6 +540,8 @@ class Program:
 		#: `owner.let` paths to their rows in the lets section, which a
 		#: `when` program reads with `LET`. Filled once the lets are packed.
 		self.lets: dict[str, int] = {}
+		#: The slot a rule's reads through its element's arm begin at.
+		self.inner_from = 0
 		#: A lifted rule's name -> its row in `image_run_rule`.
 		self.rules: dict[str, int] = {}
 		#: Each struct with one size, which `size(name)` is (26.1317).
@@ -691,6 +697,17 @@ class Program:
 				self.code.append(Op.ARG_FIELD)
 				self.code.append(1)
 				self.code += _struct.pack("<I", int(outer.group(1)))
+				return
+			# And of the element's own arm (26.1548), in the slots after
+			# those: its value, then whether it is there.
+			inner = re.fullmatch(rf"({traverse.INNER}|{traverse.THERE})(\d+)",
+			                     path or "")
+			if inner is not None:
+				self.code.append(Op.ARG_FIELD)
+				self.code.append(1)
+				self.code += _struct.pack(
+					"<I", self.inner_from + 2 * int(inner.group(2))
+					+ (inner.group(1) == traverse.THERE))
 				return
 			found = resolve_path(path) if path else None
 			if found is None:
@@ -2458,6 +2475,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			def in_element(path: str | None, element: str = element_name
 					) -> Found | None:
 				return resolve_path(path, element)
+			program.inner_from = len(run_rule.outer)
 			try:
 				program.compile(run_rule.body, in_element, consts,
 				                enum_members)
@@ -2501,6 +2519,26 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				program.emit(Op.END)
 				rule_outers_blob += _struct.pack("<IIIIIII", row, slot,
 				                                 read_start, *outer_row)
+			for slot, through in enumerate(run_rule.inner):
+				assert rules_ok and through.arm is not None
+				read_start = len(program.code)
+				try:
+					program.compile(ast.NameRef(
+						when.span, f"{through.holder.name}.{through.member.name}"),
+						resolve_path, consts, enum_members)
+				except PackError as why:
+					del program.code[read_start:]
+					coverage.unencodable[f"when {when.name}"] = str(why)
+					rules_ok = False
+					break
+				program.emit(Op.END)
+				for there in (0, 1):
+					rule_outers_blob += _struct.pack(
+						"<IIIIIII", row,
+						len(run_rule.outer) + 2 * slot + there, read_start,
+						THIS_ELEMENT, there,
+						placement_index[through.arm.path.rsplit(".", 1)[0]],
+						placement_index[through.arm.path])
 			if not rules_ok:
 				break
 			program.rules[lifted_name] = row

@@ -10317,6 +10317,43 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1549 A number past 2^63 that reaches the C walker as an argument
+
+The C walker keeps beside each number it loads whether its bits are an unsigned
+one past `INT64_MAX`. It did so for a field and not for what arrives as an
+argument: a relation's fields and what a rule reads of the struct around its
+run, so a `u64` of 2^63 there compared as negative, or was cut to `INT64_MAX`
+as a length is. The Python walker and the four languages were right. The
+callback is asked when the bits read negative. C++ had the neighbouring fault
+for an element read by position, holding any member as an `int64_t`.
+
+Held by `test_the_c_walker_answers_a_relation.py` and, for rules,
+`test_a_rule_reads_an_elements_arm.py`.
+
+### 26.1548 A rule's body reads a member of each element's own arm
+
+`all(c in file.chunks: c.kind != fctl || c.body.fctl.x + c.body.fctl.width <=
+...)`. Plan A wanted it for APNG: a frame lies inside the image, the decoder
+drawing into a buffer of the image's size at the place the frame names. A body
+read an arm of one element by its position (26.1488) and of the one in hand
+not at all.
+
+**A comparison reading an arm that is not there is false**, rather than the
+whole body, as 26.1488 has it: there the read is taken once and its absence is
+about the message, here it is about one element in many, and `kind != fctl ||`
+has to leave the others alone. So `c.body.fctl.x > 9` alone is false of every
+other chunk, and `!(c.body.fctl.x > 9)` true of it.
+
+Each read is a pair, the value and whether its arm is there, taken per element
+through the checks the arm's accessor makes: lifted once in
+`traverse.run_equalities`, so the four languages, the dissector, the packer and
+the exact arithmetic take them as they take a read of the enclosing struct. In
+an image they are rows of section 41 whose run is 0xFFFFFFFE, which a walker
+without them declines. PicoLisp has no rules over a run and says so.
+
+Held by `test_a_rule_reads_an_elements_arm.py`. Reading an arm in a `when` over
+its own struct is still refused: the rule belongs to the arm's struct.
+
 ### 26.1547 A parameter may be an enum's
 
 `parameter kind k`, where an argument had to be a bare scalar: the struct

@@ -3617,6 +3617,10 @@ def _run_count(view: View, index: int) -> int:
 	return min(want, spare)
 
 
+#: `pack.THIS_ELEMENT`: a rule's read through an arm of the element it asks.
+THIS_ELEMENT = 0xFFFFFFFE
+
+
 def _rule_value(view: View, row: int) -> int:
 	"""A rule over a run's elements (26.1170), as the four backends value
 	it: the run's own elements, each asked the row's body over its own
@@ -3635,7 +3639,14 @@ def _rule_value(view: View, row: int) -> int:
 	# every element (26.1488).
 	outer: list[int] = []
 	present = True
+	#: The slots read through an arm of each element in hand (26.1548).
+	through: list[tuple[int, int, int, int]] = []
 	for code, outer_run, index, variant, arm in image.rule_outers.get(row, []):
+		if outer_run == THIS_ELEMENT:
+			if not index:
+				through.append((len(outer), code, variant, arm))
+			outer.append(0)
+			continue
 		value = (walk._evaluate(view, code) if outer_run == NONE
 		         else _positional(view, code, outer_run, index, variant, arm))
 		present = present and value is not None
@@ -3668,6 +3679,10 @@ def _rule_value(view: View, row: int) -> int:
 				return 0
 			seen.append(held)
 			continue
+		for slot, code, variant, arm in through:
+			got = _through_arm(inner, code, variant, arm)
+			outer[slot]     = 0 if got is None else got
+			outer[slot + 1] = int(got is not None)
 		if present and walk._evaluate(inner, body, outer = outer):
 			hits += 1
 	if kind == 0:
@@ -3696,24 +3711,32 @@ def _positional(view: View, code: int, run: int, index: int, variant: int,
 	at, size = elements[index]
 	element = image.placements[run].type_struct
 	item = View(image, view.buffer, element, at, at + size, {})
-	if arm != NONE:
-		try:
-			if walk.chosen_arm(item, variant) != arm:
-				return None
-			start = offset_bits(item, arm)
-			wide  = size_bits(item, arm)
-		except Refused:
+	return walk._evaluate(item, code) if arm == NONE \
+		else _through_arm(item, code, variant, arm)
+
+
+def _through_arm(item: View, code: int, variant: int, arm: int) -> int | None:
+	"""What `code` reads over `arm` of the element `item`, or None where its
+	variant chooses another or the element does not hold one."""
+	from walker import walk
+	image = item.image
+	try:
+		if walk.chosen_arm(item, variant) != arm:
 			return None
-		if start % BITS_PER_BYTE or wide % BITS_PER_BYTE \
-				or item.at * BITS_PER_BYTE + start + wide \
-				> item.limit * BITS_PER_BYTE \
-				or _short_of_its_type(item, arm, wide):
-			return None
-		# The program reads the arm's own struct, over the arm.
-		item = View(image, view.buffer, image.placements[arm].type_struct,
-		            item.at + start // BITS_PER_BYTE,
-		            item.at + (start + wide) // BITS_PER_BYTE, {})
-	return walk._evaluate(item, code)
+		start = offset_bits(item, arm)
+		wide  = size_bits(item, arm)
+	except Refused:
+		return None
+	if start % BITS_PER_BYTE or wide % BITS_PER_BYTE \
+			or item.at * BITS_PER_BYTE + start + wide \
+			> item.limit * BITS_PER_BYTE \
+			or _short_of_its_type(item, arm, wide):
+		return None
+	# The program reads the arm's own struct, over the arm.
+	return walk._evaluate(View(
+		image, item.buffer, image.placements[arm].type_struct,
+		item.at + start // BITS_PER_BYTE,
+		item.at + (start + wide) // BITS_PER_BYTE, {}), code)
 
 
 def _install_rule_value() -> None:

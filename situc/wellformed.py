@@ -2924,6 +2924,19 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 
 	here = struct
 	*through, last = field.split(".")
+	# A member of an arm of the element a rule asks (26.1548): the rule's
+	# body alone, where an arm that is not there makes its comparison false.
+	if len(through) == 2 and "[]" in path:
+		arms = _find_member(struct, through[0])
+		arm = next((case.member for case in arms.arms
+		            if isinstance(case.member, ast.Field)
+		            and case.member.name == through[1]), None) \
+			if isinstance(arms, ast.Variant) else None
+		inner = structs.get(arm.type_ref.name) if arm is not None \
+			and arm.array is None and arm.until is None \
+			and arm.repeat is None and not arm.arguments else None
+		if inner is not None and _outer_scalar(inner, last, structs):
+			return inner, last
 	for step in through:
 		member = member_of(here, step)
 		child = structs.get(member.type_ref.name) \

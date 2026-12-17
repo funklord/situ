@@ -99,9 +99,25 @@ PAIRS = [
 ]
 
 
+#: A number past 2^63 is larger and not negative (26.1549).
+LARGE = """target buffer;
+endian big;
+struct one { u64 serial; }
+relation later(a: one, b: one) {
+	must b.serial > a.serial;
+}
+"""
+LARGE_PAIRS = [(a.to_bytes(8, "big"), b.to_bytes(8, "big")) for a, b in (
+	(1, 2), (2, 1), (1, 1 << 63), (1 << 63, 1), (1 << 63, (1 << 64) - 1),
+	((1 << 64) - 1, 1 << 63))]
+
+
 @pytest.mark.skipif(COMPILER is None, reason="no C compiler")
-def test_the_c_walker_agrees_with_the_python_walk(tmp_path: Path) -> None:
-	schema, resolved = analysed(GOOD)
+@pytest.mark.parametrize("source,pairs", [(GOOD, PAIRS), (LARGE, LARGE_PAIRS)],
+                         ids=["ids", "past_2_63"])
+def test_the_c_walker_agrees_with_the_python_walk(tmp_path: Path, source: str,
+		pairs: list[tuple[bytes, bytes]]) -> None:
+	schema, resolved = analysed(source)
 	blob, _ = pack(schema, resolved, metadata=True)
 	(tmp_path / "img").write_bytes(blob)
 	(tmp_path / "drive.c").write_text(DRIVER, encoding="ascii")
@@ -115,7 +131,7 @@ def test_the_c_walker_agrees_with_the_python_walk(tmp_path: Path) -> None:
 	image = load(blob)
 	shape = image.relations[0].request
 	answers = []
-	for request, response in PAIRS:
+	for request, response in pairs:
 		walked = report.relate(image, 0, acquire(image, request, shape),
 		                       acquire(image, response, shape))
 		ran = subprocess.run([str(tmp_path / "drive"), str(tmp_path / "img"),

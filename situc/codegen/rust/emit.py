@@ -6952,7 +6952,9 @@ class Emitter:
 					# does not, and `-D warnings` refuses it unused.
 					*([f"\t\t\tlet element = {inner} {{ bytes: "
 					   "&self.bytes[at..at + size] };"]
-					  if re.search(r"\belement\b", body) else []),
+					  if rule.inner or re.search(r"\belement\b", body)
+					  else []),
+					*self._through_arms(rule),
 					f"\t\t\tif {body} {{",
 					"\t\t\t\thits += 1;",
 					"\t\t\t}",
@@ -6962,6 +6964,25 @@ class Emitter:
 					f"\t\t{answer}",
 					"\t}",
 				])
+		return lines
+
+	def _through_arms(self, rule: "traverse.RunRule") -> list[str]:
+		"""C's: a member of the element's own arm, through the arm's checked
+		accessor, and whether it was there (26.1548). Held as `i128`, as an
+		outer read is."""
+		lines: list[str] = []
+		for at, found in enumerate(rule.inner):
+			assert found.arm is not None
+			read = self._over_fields(found.holder, found.member.name, "arm",
+			                         cast="i128")[1:-1]
+			arm  = _ident(c_name(local_name(found.element, found.arm)))
+			lines += [
+				f"\t\t\tlet ({traverse.INNER}{at}, {traverse.THERE}{at})"
+				f": (i128, i128) = match element.{arm}() {{",
+				f"\t\t\t\tOk(arm) => ({read}, 1),",
+				"\t\t\t\tErr(_) => (0, 0),",
+				"\t\t\t};",
+			]
 		return lines
 
 	def _positional_read(self, struct: ResolvedStruct,
@@ -7041,7 +7062,8 @@ class Emitter:
 			cast: str) -> str:
 		"""A leaf of a rule's body over its element. What was read of the
 		enclosing struct is held as an `i128` already."""
-		if name.startswith(traverse.OUTER) and cast == "i128":
+		if name.startswith((traverse.OUTER, traverse.INNER,
+		                    traverse.THERE)) and cast == "i128":
 			return name
 		return self._over_fields(rule.element, name, "element", cast = cast,
 		                         extra = traverse.outer_names(rule))
