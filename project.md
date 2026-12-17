@@ -10316,6 +10316,33 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1534 A run in any arm is whole elements, and PNG's other chunks
+
+26.1463's CVEs read again, as 26.1464 asks. What is left that a description
+could prevent is mostly no construct missing but a body nobody had described:
+PNG's `sPLT`, `pCAL` and `cHRM` were bytes (CVE-2004-0599, CVE-2006-5793,
+CVE-2007-5269, CVE-2011-3328). They are typed, with `gAMA`, `sRGB`, `pHYs`,
+`bKGD` and the third edition's animation chunks.
+
+Asking each for one byte too many found two holes. A body of one size in a
+longer chunk left bytes no reader looked at, IHDR's with the rest, though a
+comment there said otherwise; the fixed bodies say `[fills_frame]` now. And a
+partial `sPLT` entry passed in all six readers. 26.736 holds a `[remaining]`
+run of fixed elements to whole ones and 26.1164 did so in an arm whose variant
+states its size; an arm running to the frame's end was left out, by a
+condition in `traverse.arm_remaining_strides` and the same one in both
+walkers. It is gone, so `BOUNDS` there as in the other two places.
+
+Not yet: a rule that reads an arm of each element it walks, which "a frame
+lies inside the image" would be, over `fcTL`; a body may read one only by
+position (26.1488).
+
+Held by `test_a_sized_arm_holds_whole_elements.py`, both forms in six
+readers; and `test_png_holds_every_chunk_it_names.py`: fourteen bodies, good
+and broken, in the four, an animation ffmpeg wrote and libpng's own test file
+as ImageMagick reads it. Some 4800 PNGs from the build machine keep their
+verdicts.
+
 ### 26.1533 A rule across a seal is asked at the open
 
 The part of plan E (26.1464) that was left: "a rule reading both the envelope

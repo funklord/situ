@@ -52,6 +52,16 @@ enum chunk_type : u8[4] {
 	sbit = "sBIT",
 	hist = "hIST",
 	scal = "sCAL",
+	gama = "gAMA",
+	chrm = "cHRM",
+	srgb = "sRGB",
+	phys = "pHYs",
+	bkgd = "bKGD",
+	splt = "sPLT",
+	pcal = "pCAL",
+	actl = "acTL",
+	fctl = "fcTL",
+	fdat = "fdAT",
 	default = pass,
 }
 
@@ -73,7 +83,7 @@ enum interlace_method : u8 {
 // The image header, first in every file (4.1.1). Zero is no width and no
 // height, and more than 2^31 - 1 is no PNG; deflate and adaptive filtering
 // are the only methods the format defines.
-struct ihdr_body {
+struct ihdr_body [fills_frame] {
 	u32               width        [min = 1, max = 2147483647];
 	u32               height       [min = 1, max = 2147483647];
 	u8                bit_depth;
@@ -105,7 +115,7 @@ struct palette_entry {
 	u8  blue;
 }
 
-struct plte_body {
+struct plte_body [fills_frame] {
 	palette_entry entries[remaining] max 256;
 }
 
@@ -243,7 +253,7 @@ struct sbit_body {
 
 // hIST (4.2.9): a frequency for each palette entry, two bytes each and so
 // at most 256 of them.
-struct hist_body {
+struct hist_body [fills_frame] {
 	u16 frequency[remaining] max 256;
 }
 
@@ -256,7 +266,143 @@ struct scal_body {
 	u8  height[remaining] max 80;
 }
 
-struct time_body {
+// gAMA (11.3.2.2) and cHRM (11.3.2.1): both in hundred-thousandths. A zero
+// gamma means nothing, and a white point whose y is zero is a division by
+// zero in every conversion through it (CVE-2011-3328).
+struct gama_body [fills_frame] {
+	u32 gamma [min = 1];
+}
+
+struct chromaticity {
+	u32 x;
+	u32 y;
+}
+
+struct chrm_body [fills_frame] {
+	chromaticity white;
+	chromaticity red;
+	chromaticity green;
+	chromaticity blue;
+}
+
+when chrm_body.white.y == 0
+	refuse no_white "a white point has a luminance";
+
+struct srgb_body [fills_frame] {
+	u8  intent [max = 3];
+}
+
+// pHYs (11.3.4.3): pixels to the metre, or only their ratio.
+struct phys_body [fills_frame] {
+	u32 x;
+	u32 y;
+	u8  per_metre [max = 1];
+}
+
+struct rgb16 {
+	u16 red;
+	u16 green;
+	u16 blue;
+}
+
+// bKGD (11.3.4.1): an index, a grey or a colour. Which is IHDR's colour
+// type; alone the chunk can say that it is one of the three.
+struct bkgd_body {
+	variant colour switch (remaining) {
+		case 1:  u8    index;
+		case 2:  u16   grey;
+		case 6:  rgb16 rgb;
+		default: error;
+	}
+}
+
+// sPLT (11.3.4.4): a name, a depth, and whole entries of six or ten bytes.
+// libpng sized its copy by the wrong one (CVE-2006-5793) and multiplied the
+// count past 2^32 (CVE-2004-0599); here the entries are what the chunk
+// holds, and a part of one is refused.
+struct splt_entry8 {
+	u8  red;
+	u8  green;
+	u8  blue;
+	u8  alpha;
+	u16 frequency;
+}
+
+struct splt_entry16 {
+	u16 red;
+	u16 green;
+	u16 blue;
+	u16 alpha;
+	u16 frequency;
+}
+
+struct splt_body [fills_frame] {
+	u8  name[] until "\0" max 80;
+	u8  depth;
+	variant entries switch (depth) {
+		case 8:  splt_entry8  narrow[remaining];
+		case 16: splt_entry16 wide[remaining];
+		default: error;
+	}
+}
+
+when count(splt_body.name) == 0
+	refuse unnamed_palette "a suggested palette has a name";
+
+// pCAL (PNG extensions, 1.2): the original samples' range, an equation and
+// its parameters as text, NULs between them and none after the last --
+// where libpng looked for one past the chunk (CVE-2007-5269).
+struct pcal_parameter {
+	u8  text[] until "\0" | end;
+}
+
+struct pcal_body {
+	u8  name[] until "\0" max 80;
+	i32 zero;
+	i32 most;
+	u8  equation [max = 3];
+	u8  count;
+	u8  unit[] until "\0";
+	pcal_parameter parameters[count];
+}
+
+// Two for the linear mapping, three for the exponentials, four for the
+// hyperbolic one.
+when pcal_body.equation == 0 && pcal_body.count != 2
+	|| pcal_body.equation == 1 && pcal_body.count != 3
+	|| pcal_body.equation == 2 && pcal_body.count != 3
+	|| pcal_body.equation == 3 && pcal_body.count != 4
+	refuse equation_parameters "each equation has its number of parameters";
+when pcal_body.zero == pcal_body.most
+	refuse empty_range "the original range has two ends";
+
+// An animation (PNG 3rd edition, 11.3.5): how many frames, then before each
+// its place and time, and its data as IDAT's with a sequence number first.
+// That a frame lies inside the image is the reader's to ask: a rule cannot
+// yet read the arm of each chunk it walks.
+struct actl_body [fills_frame] {
+	u32 frames [min = 1, max = 2147483647];
+	u32 plays  [max = 2147483647];
+}
+
+struct fctl_body [fills_frame] {
+	u32 sequence [max = 2147483647];
+	u32 width    [min = 1, max = 2147483647];
+	u32 height   [min = 1, max = 2147483647];
+	u32 x        [max = 2147483647];
+	u32 y        [max = 2147483647];
+	u16 delay;
+	u16 per_second;				// 0 is hundredths
+	u8  dispose  [max = 2];
+	u8  blend    [max = 1];
+}
+
+struct fdat_body {
+	u32 sequence [max = 2147483647];
+	u8  data[remaining];
+}
+
+struct time_body [fills_frame] {
 	u16  year;
 	u8   month   [min = 1, max = 12];
 	u8   day     [min = 1, max = 31];
@@ -301,6 +447,16 @@ struct chunk {
 			case chunk_type.sbit: sbit_body                     sbit;
 			case chunk_type.hist: hist_body                     hist;
 			case chunk_type.scal: scal_body                     scal;
+			case chunk_type.gama: gama_body                     gama;
+			case chunk_type.chrm: chrm_body                     chrm;
+			case chunk_type.srgb: srgb_body                     srgb;
+			case chunk_type.phys: phys_body                     phys;
+			case chunk_type.bkgd: bkgd_body                     bkgd;
+			case chunk_type.splt: splt_body                     splt;
+			case chunk_type.pcal: pcal_body                     pcal;
+			case chunk_type.actl: actl_body                     actl;
+			case chunk_type.fctl: fctl_body                     fctl;
+			case chunk_type.fdat: fdat_body                     fdat;
 			default:              u8 data[length];
 		}
 	}
@@ -319,9 +475,10 @@ struct chunk {
 
 require absolute_static(chunk.length);
 
-// A keyword is at least one byte (4.2.3). IHDR's thirteen bytes, tIME's
-// seven and a palette's whole entries are the arms' own sizes held to the
-// chunk's length, and a palette's 256 entries the run's `max`.
+// A keyword is at least one byte (4.2.3). A palette's whole entries and its
+// 256 at most are the run's own; a body of one size, IHDR's thirteen bytes
+// or tIME's seven, says `[fills_frame]`, since a chunk longer than its body
+// would carry bytes that no reader looks at.
 when count(text_body.keyword) == 0
 	refuse empty_keyword "a keyword is at least one byte";
 

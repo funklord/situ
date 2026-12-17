@@ -40,6 +40,14 @@ of every file: regenerate when you take one.
   an error. (26.1533)
 - `example/ssh` is new. (26.1533)
 
+### Variants
+
+- An arm holding `x[remaining]` of elements wider than a byte, in a variant
+  that states no size, is refused with BOUNDS where a partial element is left,
+  in every reader: such a run was held to it everywhere else. (26.1534)
+- `example/png` types ten more chunks, and refuses a chunk longer than its
+  fixed body. (26.1534)
+
 ### Decompression
 
 - situ generates deflate, zlib and LZ4 block decoders: `kernel = lz77(code =

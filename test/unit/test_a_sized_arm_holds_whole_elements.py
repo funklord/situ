@@ -4,7 +4,9 @@
 As a struct's own member such a run refuses bytes no element accounts for
 (26.736). In an arm of a variant that states its size -- the arm's frame
 is that size -- all four backends and both walkers accepted `body[3]` over
-one two-byte pair and a stray byte (openmlx4, inbox 20261122T1445Z).
+one two-byte pair and a stray byte (openmlx4, inbox 20261122T1445Z). A
+variant that states none, its arm running to the frame's end, went on
+accepting it until PNG's `sPLT` was typed (26.1534).
 """
 from __future__ import annotations
 
@@ -37,10 +39,23 @@ CASES = [("0300010203", "1"), ("040001020304", "0"), ("0200aabb", "0"),
          ("0301aabbcc", "1"), ("0401aabbccdd", "0"), ("0307aabbcc", "0")]
 
 
-@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
-def test_four_backends_hold_the_arm_to_whole_elements(tmp_path: Path) -> None:
+def _unit(tmp_path: Path, sized: bool) -> Path:
+	"""The same variant to the frame's end, where it states no size."""
 	schema = tmp_path / "unit.situ"
-	schema.write_text(SCHEMA, encoding="ascii")
+	schema.write_text(SCHEMA if sized else SCHEMA.replace("body[size]", "body"),
+	                  encoding="ascii")
+	return schema
+
+
+SIZED = pytest.mark.parametrize("sized", [True, False],
+                                ids=["sized", "to-the-end"])
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+@SIZED
+def test_four_backends_hold_the_arm_to_whole_elements(tmp_path: Path,
+		sized: bool) -> None:
+	schema = _unit(tmp_path, sized)
 	command = fourway.build(tmp_path, schema)
 	for message, want in CASES:
 		for backend, argv in command.items():
@@ -52,10 +67,10 @@ def test_four_backends_hold_the_arm_to_whole_elements(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(COMPILER is None, reason="no C compiler")
-def test_both_walkers_hold_the_arm_to_whole_elements(tmp_path: Path) -> None:
-	schema = tmp_path / "unit.situ"
-	schema.write_text(SCHEMA, encoding="ascii")
-	blob = image_for(schema)
+@SIZED
+def test_both_walkers_hold_the_arm_to_whole_elements(tmp_path: Path,
+		sized: bool) -> None:
+	blob = image_for(_unit(tmp_path, sized))
 	for message, want in CASES:
 		data = bytes.fromhex(message)
 		assert python_verdict(blob, data, 1) == want, message

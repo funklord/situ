@@ -4234,17 +4234,18 @@ def walks_to_the_frame_end(placement: Placement) -> bool:
 def arm_remaining_strides(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct, variant: Placement
 		) -> list[tuple["Arm", int]]:
-	"""Each arm of a variant that states its size holding a `[remaining]`
-	run of fixed elements wider than a byte, with the element's width.
+	"""Each arm of a variant holding a `[remaining]` run of fixed elements
+	wider than a byte, with the element's width.
 
-	The arm's frame is the variant's size, and 26.736's rule is the same
-	there: a size no multiple of the element leaves bytes no element
-	accounts for. As a struct's own member such a run refused a stray byte
+	The arm's frame is the variant's size, or what the struct's leaves, and
+	26.736's rule is the same there: a size no multiple of the element
+	leaves bytes no element accounts for. As a struct's own member such a run refused a stray byte
 	in all four backends and both walkers; in a sized arm all six accepted
 	it, `body[3]` over one two-byte pair and a byte (openmlx4, inbox
-	20261122T1445Z, 26.1164).
+	20261122T1445Z, 26.1164) -- and where the variant states none, went on
+	accepting it until PNG's `sPLT` was typed (26.1534).
 	"""
-	if variant.kind != "variant" or variant.size_expr is None:
+	if variant.kind != "variant":
 		return []
 	found = []
 	for arm, member in arm_members(struct, variant):

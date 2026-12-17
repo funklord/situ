@@ -2778,14 +2778,13 @@ def _arm_validates(image: Image, view: View, index: int,
 	if arm_type != NONE and not image.structs[arm_type].measurable:
 		return OK
 
-	# A `[remaining]` run of fixed elements wider than a byte, in a variant
-	# that states its size, is whole elements: the arm's frame is the
-	# size, and 26.736 holds a struct's own such run to whole elements.
-	# All six readers accepted `body[3]` over one two-byte pair and a
-	# stray byte (26.1164).
+	# A `[remaining]` run of fixed elements wider than a byte is whole
+	# elements, as 26.736 holds a struct's own such run to: its frame is
+	# the variant's stated size (26.1164) or what is left. All six readers
+	# accepted `body[3]` over one two-byte pair and a stray byte, and then
+	# the same at the end of a frame (26.1534).
 	held = image.placements[chosen]
-	if image.placements[index].size_code != NONE \
-			and held.size_code != NONE \
+	if held.size_code != NONE \
 			and _sizes_in_bytes(image, held.size_code) \
 			and held.element_bits != NONE and held.element_bits > 8 \
 			and held.array_count == NONE:

@@ -16,6 +16,37 @@
 codec crc32 derived expansion=+4 seekable=linear granularity=block systematic deterministic
 codec zlib derived expansion=unbounded seekable=none granularity=stream invertible
 
+struct actl_body size=8 address=Unstable repr=ValueConverted effect=EffectOnWrite
+  actl_body.frames                       offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  actl_body.plays                        offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct bkgd_body size=1..6 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  bkgd_body.colour                       offset=AbsoluteStatic(0x00) size=Bounded(1, 6) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  bkgd_body.colour.index                 offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  bkgd_body.colour.grey                  offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  bkgd_body.colour.rgb                   offset=AbsoluteStatic(0x00) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable effect=EffectOnWrite
+  bkgd_body.colour.rgb.red               offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  bkgd_body.colour.rgb.green             offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  bkgd_body.colour.rgb.blue              offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct chrm_body size=32 address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  chrm_body.white                        offset=AbsoluteStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable effect=EffectOnWrite
+  chrm_body.white.x                      offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  chrm_body.white.y                      offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  chrm_body.red                          offset=AbsoluteStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable effect=EffectOnWrite
+  chrm_body.red.x                        offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  chrm_body.red.y                        offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  chrm_body.green                        offset=AbsoluteStatic(0x10) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable effect=EffectOnWrite
+  chrm_body.green.x                      offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  chrm_body.green.y                      offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  chrm_body.blue                         offset=AbsoluteStatic(0x18) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable effect=EffectOnWrite
+  chrm_body.blue.x                       offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  chrm_body.blue.y                       offset=AbsoluteStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct chromaticity size=8 address=Unstable repr=ValueConverted effect=EffectOnWrite
+  chromaticity.x                         offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  chromaticity.y                         offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
 struct chunk size=12..2147483659 access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
   chunk.length                           offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
   chunk.summed                           offset=AbsoluteStatic(0x04) size=Bounded(4, 2147483651) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
@@ -87,8 +118,99 @@ struct chunk size=12..2147483659 access=Sequential mutate=Immutable address=Unst
   chunk.body.scal.unit                   offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
   chunk.body.scal.width                  offset=AbsoluteStatic(0x09) size=Bounded(1, 80) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
   chunk.body.scal.height                 offset=Scanned size=Bounded(0, 80) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.gama                        offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.gama.gamma                  offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm                        offset=AbsoluteStatic(0x08) size=Fixed(32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.white                  offset=AbsoluteStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.white.x                offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.white.y                offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.red                    offset=AbsoluteStatic(0x10) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.red.x                  offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.red.y                  offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.green                  offset=AbsoluteStatic(0x18) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.green.x                offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.green.y                offset=AbsoluteStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.blue                   offset=AbsoluteStatic(0x20) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.blue.x                 offset=AbsoluteStatic(0x20) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.chrm.blue.y                 offset=AbsoluteStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.srgb                        offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.srgb.intent                 offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.phys                        offset=AbsoluteStatic(0x08) size=Fixed(9) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.phys.x                      offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.phys.y                      offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.phys.per_metre              offset=AbsoluteStatic(0x10) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.bkgd                        offset=AbsoluteStatic(0x08) size=Bounded(1, 6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.bkgd.colour                 offset=AbsoluteStatic(0x08) size=Bounded(1, 6) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.bkgd.colour.index           offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.bkgd.colour.grey            offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.bkgd.colour.rgb             offset=AbsoluteStatic(0x08) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.bkgd.colour.rgb.red         offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.bkgd.colour.rgb.green       offset=AbsoluteStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.bkgd.colour.rgb.blue        offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt                        offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.name                   offset=AbsoluteStatic(0x08) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.depth                  offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries                offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.narrow         offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.narrow[]       offset=FrameStatic(0x08) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.narrow[].red   offset=FrameStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.narrow[].green offset=FrameStatic(0x09) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.narrow[].blue  offset=FrameStatic(0x0A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.narrow[].alpha offset=FrameStatic(0x0B) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.narrow[].frequency offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.wide           offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.wide[]         offset=FrameStatic(0x08) size=Fixed(10) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.wide[].red     offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.wide[].green   offset=FrameStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.wide[].blue    offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.wide[].alpha   offset=FrameStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.splt.entries.wide[].frequency offset=FrameStatic(0x10) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.pcal                        offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.pcal.name                   offset=AbsoluteStatic(0x08) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.pcal.zero                   offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.pcal.most                   offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.pcal.equation               offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.pcal.count                  offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.pcal.unit                   offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.pcal.parameters             offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.pcal.parameters[]           offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.pcal.parameters[].text      offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.actl                        offset=AbsoluteStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.actl.frames                 offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.actl.plays                  offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fctl                        offset=AbsoluteStatic(0x08) size=Fixed(26) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fctl.sequence               offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fctl.width                  offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fctl.height                 offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fctl.x                      offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fctl.y                      offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fctl.delay                  offset=AbsoluteStatic(0x1C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fctl.per_second             offset=AbsoluteStatic(0x1E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fctl.dispose                offset=AbsoluteStatic(0x20) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fctl.blend                  offset=AbsoluteStatic(0x21) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fdat                        offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fdat.sequence               offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(crc) effect=EffectOnWrite
+  chunk.body.fdat.data                   offset=AbsoluteStatic(0x0C) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
   chunk.body.data                        offset=AbsoluteStatic(0x08) size=Bounded(0, 2147483647) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(crc) effect=EffectOnWrite
   chunk.crc                              offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable effect=EffectOnWrite
+
+struct fctl_body size=26 address=Unstable repr=ValueConverted effect=EffectOnWrite
+  fctl_body.sequence                     offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  fctl_body.width                        offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  fctl_body.height                       offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  fctl_body.x                            offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  fctl_body.y                            offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  fctl_body.delay                        offset=AbsoluteStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  fctl_body.per_second                   offset=AbsoluteStatic(0x16) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  fctl_body.dispose                      offset=AbsoluteStatic(0x18) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  fctl_body.blend                        offset=AbsoluteStatic(0x19) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct fdat_body size=4.. mutate=Shifting address=Unstable repr=ValueConverted effect=EffectOnWrite
+  fdat_body.sequence                     offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  fdat_body.data                         offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct gama_body size=4 address=Unstable repr=ValueConverted effect=EffectOnWrite
+  gama_body.gamma                        offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
 
 struct hist_body size=0..512 mutate=Shifting address=Unstable repr=ValueConverted effect=EffectOnWrite
   hist_body.frequency                    offset=AbsoluteStatic(0x00) size=Bounded(0, 512) align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
@@ -166,6 +288,25 @@ struct palette_entry size=3 address=Unstable effect=EffectOnWrite
   palette_entry.red                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   palette_entry.green                    offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   palette_entry.blue                     offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct pcal_body size=12.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  pcal_body.name                         offset=AbsoluteStatic(0x00) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  pcal_body.zero                         offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable effect=EffectOnWrite
+  pcal_body.most                         offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable effect=EffectOnWrite
+  pcal_body.equation                     offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable effect=EffectOnWrite
+  pcal_body.count                        offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable effect=EffectOnWrite
+  pcal_body.unit                         offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  pcal_body.parameters                   offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  pcal_body.parameters[]                 offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  pcal_body.parameters[].text            offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct pcal_parameter size=0.. mutate=Shifting address=Unstable effect=EffectOnWrite
+  pcal_parameter.text                    offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct phys_body size=9 address=Unstable repr=ValueConverted effect=EffectOnWrite
+  phys_body.x                            offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  phys_body.y                            offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  phys_body.per_metre                    offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
 
 struct plte_body size=0..768 mutate=Shifting address=Unstable atomic=NonAtomic effect=EffectOnWrite
   plte_body.entries                      offset=AbsoluteStatic(0x00) size=Bounded(0, 768) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
@@ -249,11 +390,89 @@ struct png_file size=8.. access=Sequential mutate=Immutable address=Unstable rep
   png_file.chunks[].body.scal.unit       offset=FrameStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
   png_file.chunks[].body.scal.width      offset=FrameStatic(0x09) size=Bounded(1, 80) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
   png_file.chunks[].body.scal.height     offset=Scanned size=Bounded(0, 80) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.gama            offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.gama.gamma      offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm            offset=FrameStatic(0x08) size=Fixed(32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.white      offset=FrameStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.white.x    offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.white.y    offset=FrameStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.red        offset=FrameStatic(0x10) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.red.x      offset=FrameStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.red.y      offset=FrameStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.green      offset=FrameStatic(0x18) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.green.x    offset=FrameStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.green.y    offset=FrameStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.blue       offset=FrameStatic(0x20) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.blue.x     offset=FrameStatic(0x20) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.chrm.blue.y     offset=FrameStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.srgb            offset=FrameStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.srgb.intent     offset=FrameStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.phys            offset=FrameStatic(0x08) size=Fixed(9) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.phys.x          offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.phys.y          offset=FrameStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.phys.per_metre  offset=FrameStatic(0x10) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.bkgd            offset=FrameStatic(0x08) size=Bounded(1, 6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.bkgd.colour     offset=FrameStatic(0x08) size=Bounded(1, 6) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.bkgd.colour.index offset=FrameStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.bkgd.colour.grey offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.bkgd.colour.rgb offset=FrameStatic(0x08) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.bkgd.colour.rgb.red offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.bkgd.colour.rgb.green offset=FrameStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.bkgd.colour.rgb.blue offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt            offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.name       offset=FrameStatic(0x08) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.depth      offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries    offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.narrow offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.narrow[] offset=FrameStatic(0x08) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.narrow[].red offset=FrameStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.narrow[].green offset=FrameStatic(0x09) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.narrow[].blue offset=FrameStatic(0x0A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.narrow[].alpha offset=FrameStatic(0x0B) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.narrow[].frequency offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.wide offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.wide[] offset=FrameStatic(0x08) size=Fixed(10) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.wide[].red offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.wide[].green offset=FrameStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.wide[].blue offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.wide[].alpha offset=FrameStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.splt.entries.wide[].frequency offset=FrameStatic(0x10) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.pcal            offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.pcal.name       offset=FrameStatic(0x08) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.pcal.zero       offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.pcal.most       offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.pcal.equation   offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.pcal.count      offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.pcal.unit       offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.pcal.parameters offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.pcal.parameters[] offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.pcal.parameters[].text offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.actl            offset=FrameStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.actl.frames     offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.actl.plays      offset=FrameStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fctl            offset=FrameStatic(0x08) size=Fixed(26) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fctl.sequence   offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fctl.width      offset=FrameStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fctl.height     offset=FrameStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fctl.x          offset=FrameStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fctl.y          offset=FrameStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fctl.delay      offset=FrameStatic(0x1C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fctl.per_second offset=FrameStatic(0x1E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fctl.dispose    offset=FrameStatic(0x20) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fctl.blend      offset=FrameStatic(0x21) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fdat            offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fdat.sequence   offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
+  png_file.chunks[].body.fdat.data       offset=FrameStatic(0x0C) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
   png_file.chunks[].body.data            offset=FrameStatic(0x08) size=Bounded(0, 2147483647) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(chunks[].crc) effect=EffectOnWrite
   png_file.chunks[].crc                  offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable effect=EffectOnWrite
 
 struct png_signature size=8 address=Unstable atomic=NonAtomic effect=EffectOnWrite
   png_signature.<reserved0>              offset=AbsoluteStatic(0x00) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=Unstable effect=EffectOnWrite
+
+struct rgb16 size=6 address=Unstable repr=ValueConverted effect=EffectOnWrite
+  rgb16.red                              offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  rgb16.green                            offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  rgb16.blue                             offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
 
 struct sbit_body size=0..4 mutate=Shifting address=Unstable effect=EffectOnWrite
   sbit_body.bits                         offset=AbsoluteStatic(0x00) size=Bounded(0, 4) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
@@ -267,6 +486,42 @@ struct scanline size=1..4294967296 mutate=Shifting address=Unstable repr=ValueCo
   scanline.stride                        parameter
   scanline.filter                        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   scanline.row                           offset=AbsoluteStatic(0x01) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct splt_body size=2.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  splt_body.name                         offset=AbsoluteStatic(0x00) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  splt_body.depth                        offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable effect=EffectOnWrite
+  splt_body.entries                      offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  splt_body.entries.narrow               offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  splt_body.entries.narrow[]             offset=FrameStatic(0x00) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable effect=EffectOnWrite
+  splt_body.entries.narrow[].red         offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_body.entries.narrow[].green       offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_body.entries.narrow[].blue        offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_body.entries.narrow[].alpha       offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_body.entries.narrow[].frequency   offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_body.entries.wide                 offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  splt_body.entries.wide[]               offset=FrameStatic(0x00) size=Fixed(10) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable effect=EffectOnWrite
+  splt_body.entries.wide[].red           offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_body.entries.wide[].green         offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_body.entries.wide[].blue          offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_body.entries.wide[].alpha         offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_body.entries.wide[].frequency     offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct splt_entry16 size=10 address=Unstable repr=ValueConverted effect=EffectOnWrite
+  splt_entry16.red                       offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_entry16.green                     offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_entry16.blue                      offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_entry16.alpha                     offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_entry16.frequency                 offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct splt_entry8 size=6 address=Unstable repr=ValueConverted effect=EffectOnWrite
+  splt_entry8.red                        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_entry8.green                      offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_entry8.blue                       offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_entry8.alpha                      offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  splt_entry8.frequency                  offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct srgb_body size=1 address=Unstable effect=EffectOnWrite
+  srgb_body.intent                       offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
 
 struct text_body size=1.. access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   text_body.keyword                      offset=AbsoluteStatic(0x00) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
