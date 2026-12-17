@@ -15568,7 +15568,7 @@ class Emitter:
 		return result
 
 	def _same_reads(self, struct: ResolvedStruct,
-			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]"
 			) -> dict[str, str]:
 		"""Each byte-run comparison of a `when` as C (26.1128): the
 		runtime's byte compare over the two runs' pointers, read where any
@@ -15588,14 +15588,15 @@ class Emitter:
 		               f"{self._matches_helper(struct, held)}(view)"
 		               if isinstance(held, traverse.RunMatches) else
 		               f"{ident(self.prefix, struct.name, held.helper)}(view)"
-		               if isinstance(held, traverse.RunRule) else
+		               if isinstance(held, (traverse.RunRule,
+		                                    traverse.ArmRead)) else
 		               f"(situ_bytes_eq({run(held.left)}, {held.length}u, "
 		               f"{run(held.right)}, {held.length}u) "
 		               f"{'!=' if held.equal else '=='} 0)")
 		        for name, held in same.items()}
 
 	def _when(self, struct: ResolvedStruct, expr: ast.Expr,
-			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]"
 			) -> str:
 		"""A `when` over this struct as a C condition, exact (26.1490)."""
 		extra = {"remaining": "view.limit", **self._let_reads(struct),
@@ -16031,6 +16032,9 @@ class Emitter:
 			_expr, held = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
 			for rule in held.values():
+				if isinstance(rule, traverse.ArmRead):
+					lines.extend(self._arm_read(struct, rule, when, linkage))
+					continue
 				if not isinstance(rule, traverse.RunRule):
 					continue
 				element = rule.element
@@ -16104,6 +16108,32 @@ class Emitter:
 					"",
 				])
 		return lines
+
+	def _arm_read(self, struct: ResolvedStruct, read: "traverse.ArmRead",
+			when: ast.When, linkage: str) -> list[str]:
+		"""What a `when` reads through the struct's own arm, `s.v.arm.m`
+		(26.1551): through the arm's checked view, 0 where another is there
+		-- which its `_has` twin says."""
+		found = read.found
+		assert found.arm is not None and found.member.scalar is not None
+		kind = "int" if read.there else self._ctype(found.member.scalar)
+		view = ident(self.prefix, struct.name,
+		             c_name(self._local(struct, found.arm)), "view")
+		value = "1" if read.there else \
+			f"({kind}){self._over_fields(found.holder, found.member.name, 'arm')}"
+		return [
+			f"/* `{found.arm.path}"
+			+ ("`, whether it is there" if read.there
+			   else f".{found.member.name}`") + f", for `{when.name}`. */",
+			f"{linkage or 'static '}{kind} "
+			f"{ident(self.prefix, struct.name, read.helper)}(situ_view_t view)",
+			"{",
+			"\tsitu_view_t arm;",
+			"",
+			f"\treturn {view}(view, &arm) == SITU_OK ? {value} : 0;",
+			"}",
+			"",
+		]
 
 	def _through_arms(self, rule: "traverse.RunRule") -> list[str]:
 		"""What a rule's body reads through an arm of the element in hand

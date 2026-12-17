@@ -2467,6 +2467,31 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			when.expr, resolved.structs[owner], resolved.structs, when.name)
 		rules_ok = True
 		for lifted_name, run_rule in lifted_held.items():
+			if isinstance(run_rule, traverse.ArmRead):
+				# A row whose run is the variant and whose element the arm
+				# (26.1551), its body over the arm's struct: a walker without
+				# it meets a run it does not walk, and declines.
+				through_it = run_rule.found
+				assert through_it.arm is not None
+				arm_start = len(program.code)
+				try:
+					program.compile(ast.NameRef(when.span, (
+						f"{through_it.holder.name}.{through_it.member.name}")),
+						resolve_path, consts, enum_members)
+				except PackError as why:
+					del program.code[arm_start:]
+					coverage.unencodable[f"when {when.name}"] = str(why)
+					rules_ok = False
+					break
+				program.emit(Op.END)
+				program.rules[lifted_name] = \
+					len(run_rules_blob) // RUN_RULE_BYTES
+				run_rules_blob += _struct.pack(
+					"<IIBxxxII",
+					placement_index[through_it.arm.path.rsplit(".", 1)[0]],
+					placement_index[through_it.arm.path],
+					7 if run_rule.there else 6, arm_start, NONE)
+				continue
 			if not isinstance(run_rule, traverse.RunRule):
 				continue
 			body_start = len(program.code)

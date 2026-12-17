@@ -722,15 +722,18 @@ def leaf_value(resolved: ResolvedSchema, struct: ResolvedStruct,
 		lifted = same.get(name)
 		if isinstance(lifted, traverse.RunLength):
 			return Value(text, "u64", *UINT32)
-		if isinstance(lifted, traverse.RunMatches):
+		if isinstance(lifted, traverse.RunMatches) \
+				or isinstance(lifted, traverse.ArmRead) and lifted.there:
 			return Value(text, None, 0, 1)
+		if isinstance(lifted, traverse.ArmRead):
+			placement = lifted.found.member
 		if isinstance(lifted, traverse.RunEquality):
 			return Value(text, "int", 0, 1)
 		if name == "remaining" or isinstance(lifted, traverse.RunRule):
 			return Value(text, "u32", *UINT32)
-		if rule is not None and name.startswith(traverse.THERE):
+		elif rule is not None and name.startswith(traverse.THERE):
 			return Value(text, None, 0, 1)
-		if rule is not None and name.startswith(traverse.INNER):
+		elif rule is not None and name.startswith(traverse.INNER):
 			placement = rule.inner[int(name[len(traverse.INNER):])].member
 		elif rule is not None and outer_of is not None \
 				and name.startswith(traverse.OUTER):

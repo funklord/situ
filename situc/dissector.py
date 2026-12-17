@@ -3081,6 +3081,22 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 		guards = "".join(f"{read} ~= nil and "
 		                 for read in sorted(set(lengths.values()))
 		                 if read.endswith("_len"))
+		# What it reads through the struct's own arm (26.1551), taken before
+		# the rule: an arm this cannot place leaves the name unread.
+		through: list[str] = []
+		for lifted, read in same.items():
+			if not isinstance(read, traverse.ArmRead) or read.there:
+				continue
+			value  = f"{_lua(when.name)}_{lifted}"
+			lifted_has = lifted.replace(traverse.OWN, traverse.OWN_HAS)
+			taken = _through_arm(read.found, value)
+			if taken is None:
+				continue
+			through += [f"local {value}, {value}_found = 0, false", "do",
+			            "\tlocal at, size = 0, tvb:len()",
+			            *(f"\t{line}" for line in taken), "end"]
+			extra[lifted]     = value
+			extra[lifted_has] = f"({value}_found and 1 or 0)"
 		# A rule over a run's elements, from the tallies the run's second
 		# walk declared (26.1170), asked to exist as a length is.
 		for lifted, rule in same.items():
@@ -3128,6 +3144,7 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 		                            ne=" ~= ", neg="not ")
 		if guards:
 			shown = f"{guards}({shown})"
+		lines.extend(f"\t{line}" for line in through)
 		lines.append(f"\tif {shown} then")
 		lines.append(f"\t\tsubtree:add_proto_expert_info("
 		             f"{proto}_e.{_lua(when.name)})")
@@ -3296,7 +3313,7 @@ def _let_reads(struct: ResolvedStruct) -> dict[str, str]:
 	return reads
 
 
-def _same_reads(same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]",
+def _same_reads(same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]",
 		struct: ResolvedStruct | None = None) -> dict[str, str]:
 	"""Each byte-run comparison of a `when` as Lua (26.1128).
 
@@ -3311,6 +3328,8 @@ def _same_reads(same: "dict[str, traverse.RunEquality | traverse.RunRule | trave
 	"""
 	reads = {}
 	for name, held in same.items():
+		if isinstance(held, traverse.ArmRead):
+			continue		# `_message_calls` reads it first
 		# A run's bytes counted (26.1171): a fixed run's count, or the
 		# content length the member's own scan left in `<name>_len` --
 		# only for a delimited member of this struct itself, whose local

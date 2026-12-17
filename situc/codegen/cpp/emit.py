@@ -13609,7 +13609,7 @@ class Emitter:
 		]
 
 	def _when(self, struct: ResolvedStruct, expr: ast.Expr,
-			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]"
 			) -> str:
 		"""A `when` over this struct as a C++ condition, exact (26.1490)."""
 		extra = {"remaining": "raw_.limit", **self._let_reads(struct),
@@ -13693,6 +13693,9 @@ class Emitter:
 			_expr, held = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
 			for rule in held.values():
+				if isinstance(rule, traverse.ArmRead):
+					lines.extend(self._arm_read(struct, rule, when))
+					continue
 				if not isinstance(rule, traverse.RunRule):
 					continue
 				run   = bare_name(local_name(struct, rule.run))
@@ -13844,6 +13847,28 @@ class Emitter:
 				])
 		return lines
 
+	def _arm_read(self, struct: ResolvedStruct, read: "traverse.ArmRead",
+			when: ast.When) -> list[str]:
+		"""C's (26.1551)."""
+		found = read.found
+		assert found.arm is not None and found.member.scalar is not None
+		kind = "int" if read.there else self._number_type(found.member.scalar)
+		value = "1" if read.there else \
+			f"static_cast<{kind}>(arm.{bare_name(found.member.name)}())"
+		return [
+			"",
+			f"\t/** `{found.arm.path}"
+			+ ("`, whether it is there" if read.there
+			   else f".{found.member.name}`") + f", for `{when.name}`. */",
+			f"\t[[nodiscard]] {kind} {bare_name(read.helper)}() const noexcept",
+			"\t{",
+			f"\t\t::{self.namespace}::{self._struct_class(found.holder.name)} arm;",
+			f"\t\treturn this->{bare_name(local_name(struct, found.arm))}(arm)"
+			" == ::situ::rt::err::ok",
+			f"\t\t\t? {value} : {kind}{{0}};",
+			"\t}",
+		]
+
 	@staticmethod
 	def _number_type(scalar: ScalarType) -> str:
 		"""The standard type a member's value is held in: its own width, so
@@ -13939,7 +13964,7 @@ class Emitter:
 		]
 
 	def _same_reads(self, struct: ResolvedStruct,
-			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]"
 			) -> dict[str, str]:
 		"""Each byte-run comparison of a `when` as C++ (26.1128): the C
 		runtime's byte compare over the two runs' spans, which on a view too
@@ -13951,7 +13976,8 @@ class Emitter:
 		               f"this->{self._matches_method(struct, held)}()"
 		               if isinstance(held, traverse.RunMatches) else
 		               f"this->{bare_name(held.helper)}()"
-		               if isinstance(held, traverse.RunRule) else
+		               if isinstance(held, (traverse.RunRule,
+		                                    traverse.ArmRead)) else
 		               f"(situ_bytes_eq({run(held.left, 'data')}, "
 		               f"static_cast<uint32_t>({run(held.left, 'size')}), "
 		               f"{run(held.right, 'data')}, "

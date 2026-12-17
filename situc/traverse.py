@@ -3127,10 +3127,23 @@ def outer_names(rule: "RunRule") -> dict[str, str]:
 	return {one: one for one in names}
 
 
+@dataclass(frozen=True)
+class ArmRead:
+	"""What a `when` reads through its struct's own variant, `s.v.arm.m`
+	(26.1551): the value, 0 where another arm is there, or whether it is."""
+
+	found: Positional
+	there: bool
+	helper: str
+
+
 #: A read through an arm of the element a rule asks, and whether the arm is
 #: there (26.1548).
 INNER = "situ_inner"
 THERE = "situ_there"
+#: And of the struct a `when` is over (26.1551).
+OWN     = "situ_own"
+OWN_HAS = "situ_has"
 
 
 def through_an_arm(node: ast.Expr, var: str, run: Placement,
@@ -3147,7 +3160,10 @@ def through_an_arm(node: ast.Expr, var: str, run: Placement,
 	arm = next((one for one in element.layout.placements
 	            if one.name == steps[1] and one.type_name in structs
 	            and one.path.rsplit(".", 2)[-2:] == steps[:2]), None)
-	if arm is None:
+	# `s.i.h.kind` through two nested structs has as many steps.
+	if arm is None or not any(
+			one.kind == "variant" and one.path == arm.path.rsplit(".", 1)[0]
+			for one in element.layout.placements):
 		return None
 	holder = structs[arm.type_name or ""]
 	member = next((one for one in holder.layout.placements
@@ -3157,7 +3173,8 @@ def through_an_arm(node: ast.Expr, var: str, run: Placement,
 
 
 def _inner_reads(body: ast.Expr, inner: list[Positional],
-		found: "Callable[[ast.Expr], Positional | None]") -> ast.Expr:
+		found: "Callable[[ast.Expr], Positional | None]",
+		names: tuple[str, str] = (INNER, THERE)) -> ast.Expr:
 	"""`body` with each read through an arm named `situ_inner<k>`, and each
 	comparison holding one true only where every such arm is there.
 
@@ -3166,11 +3183,11 @@ def _inner_reads(body: ast.Expr, inner: list[Positional],
 	the comparison is what cannot be answered, not the body."""
 	if isinstance(body, ast.Binary) and body.op in ("&&", "||"):
 		return dataclasses.replace(
-			body, left = _inner_reads(body.left, inner, found),
-			right = _inner_reads(body.right, inner, found))
+			body, left = _inner_reads(body.left, inner, found, names),
+			right = _inner_reads(body.right, inner, found, names))
 	if isinstance(body, ast.Unary) and body.op == "!":
 		return dataclasses.replace(
-			body, operand = _inner_reads(body.operand, inner, found))
+			body, operand = _inner_reads(body.operand, inner, found, names))
 	used: list[int] = []
 
 	def named(node: ast.Expr) -> ast.Expr:
@@ -3184,7 +3201,7 @@ def _inner_reads(body: ast.Expr, inner: list[Positional],
 				inner.append(got)
 			if at not in used:
 				used.append(at)
-			return ast.NameRef(node.span, f"{INNER}{at}")
+			return ast.NameRef(node.span, f"{names[0]}{at}")
 		if isinstance(node, ast.Binary):
 			return dataclasses.replace(node, left = named(node.left),
 			                           right = named(node.right))
@@ -3204,7 +3221,7 @@ def _inner_reads(body: ast.Expr, inner: list[Positional],
 		held = ast.Binary(body.span, "!=", held, zero)
 	for at in reversed(used):
 		held = ast.Binary(body.span, "&&", ast.Binary(
-			body.span, "!=", ast.NameRef(body.span, f"{THERE}{at}"), zero),
+			body.span, "!=", ast.NameRef(body.span, f"{names[1]}{at}"), zero),
 			held)
 	return held
 
@@ -3282,7 +3299,7 @@ def rule_run_fault(structs: dict[str, ResolvedStruct],
 def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 		structs: dict[str, ResolvedStruct] | None = None,
 		named: str = "rule") -> tuple[ast.Expr,
-		                              dict[str, "RunEquality | RunRule | RunLength | RunMatches"]]:
+		                              dict[str, "RunEquality | RunRule | RunLength | RunMatches | ArmRead"]]:
 	"""`expr` with each byte-run comparison replaced by a name (26.1128).
 
 	Every renderer reads a `when` by unparsing it and rewriting each name
@@ -3294,7 +3311,7 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 
 	by_path = {entry.placement.path: entry.placement
 	           for entry in struct.entries}
-	found: dict[str, RunEquality | RunRule | RunLength | RunMatches] = {}
+	found: dict[str, RunEquality | RunRule | RunLength | RunMatches | ArmRead] = {}
 	rules = 0
 
 	def lifted(kind: str, run: ast.Expr, var: str, body: ast.Expr,
@@ -3392,6 +3409,23 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 
 	structs_named = set(structs or {})
 
+	def own_arms(node: ast.Expr) -> ast.Expr:
+		"""`s.variant.arm.member` read through the struct's own variant."""
+		if structs is None:
+			return node
+		inner: list[Positional] = []
+
+		def one(read: ast.Expr) -> Positional | None:
+			got = through_an_arm(read, struct.name, struct.layout.placements[0],
+			                     struct, structs) \
+				if isinstance(read, ast.Access) else None
+			return got
+		got = _inner_reads(node, inner, one, (OWN, OWN_HAS))
+		for at, held in enumerate(inner):
+			found[f"{OWN}{at}"] = ArmRead(held, False, f"{named}_arm{at}")
+			found[f"{OWN_HAS}{at}"] = ArmRead(held, True, f"{named}_has{at}")
+		return got
+
 	def rewrite(node: ast.Expr) -> ast.Expr:
 		if isinstance(node, ast.Quantified):
 			got = lifted(node.kind, node.run, node.var, node.body, node.span)
@@ -3439,7 +3473,7 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 			return dataclasses.replace(node, operand = rewrite(node.operand))
 		return node
 
-	return rewrite(expr), found
+	return own_arms(rewrite(expr)), found
 
 
 def obligation(schema: Schema, struct: ResolvedStruct,

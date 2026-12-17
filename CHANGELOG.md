@@ -19,6 +19,8 @@ of every file: regenerate when you take one.
 
 ### Rules
 
+- A `when` may read a member of its struct's own variant arm, `m.body.frame.x`;
+  a comparison that reads an arm not there is false. (26.1551)
 - A rule's body may read a member of each element's own arm,
   `c.body.fctl.x`; a comparison that reads an arm not there is false.
   `example/png` refuses an animation's frame outside the image. (26.1548)

@@ -1845,6 +1845,14 @@ typedef struct {
 static situ_walk_err read_whole(const situ_walk_image *image, uint32_t code,
                                 walk_ctx *ctx, int64_t *value, int *past);
 
+static situ_walk_err element_member(const situ_walk_image *elements,
+                                    const uint8_t *message, uint32_t at,
+                                    uint32_t extent, uint32_t element,
+                                    uint32_t depth, uint32_t body,
+                                    uint32_t variant, uint32_t arm,
+                                    int64_t *value, int *past,
+                                    int *present);
+
 static situ_walk_err run_elements_walk(const situ_walk_image *image,
                                        const uint8_t *message,
                                        uint32_t len, uint32_t shape,
@@ -2234,6 +2242,24 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		row = ctx->image->run_rules + index * ctx->image->run_rule_stride;
 		tally.kind     = row[8];
 		tally.body     = u32_at(row + 12u);
+		/* The struct's own arm (26.1551): `run` is the variant and
+		 * `element` the arm, the answer its member's value or whether it
+		 * is there. */
+		if (tally.kind == 6u || tally.kind == 7u) {
+			int64_t             value = 0;
+			int                 past  = 0;
+			int                 there = 0;
+			const situ_walk_err took  = element_member(
+			        ctx->image, ctx->message, 0u, ctx->len, ctx->shape,
+			        ctx->depth, tally.body, u32_at(row), u32_at(row + 4u),
+			        &value, &past, &there);
+
+			if (took != SITU_WALK_OK) {
+				return took;
+			}
+			*out = base != 0 ? past : tally.kind == 7u ? there : value;
+			return SITU_WALK_OK;
+		}
 		tally.key      = u32_at(row + 16u);
 		tally.hits     = 0u;
 		tally.n        = 0u;
@@ -10878,7 +10904,16 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			if (err != SITU_WALK_OK) {
 				return err;
 			}
-			big[depth] = 0;
+			/* An arm's `u64` a `when` reads may be past INT64_MAX, and a
+			 * `base` of 1 asks (26.1551). */
+			int64_t past = 0;
+
+			if (op == OP_RULE && value < 0
+			    && load(ctx, SITU_WALK_ASK_RULE, u32_at(image->code + pc), 1,
+			            &past) != SITU_WALK_OK) {
+				past = 0;
+			}
+			big[depth] = past != 0;
 			stack[depth++] = value;
 			pc += 4u;
 			continue;

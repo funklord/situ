@@ -10317,6 +10317,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1551 A `when` reads its struct's own arm
+
+`when m.body.frame.at > m.limit` was refused, with the advice that the rule
+belongs to the arm's struct. That struct cannot see the header, so a rule
+between the two could be written nowhere but by handing the header's field
+down as an argument. It is read as 26.1548 reads the arm of a run's element,
+through the arm's own checks and false where the arm is not there, so such a
+rule needs no guard on the discriminant.
+
+`traverse.run_equalities` lifts it to two names, the value and whether the arm
+is there, each a small function beside a run rule's in the four languages. In an
+image they are rows of the run-rule section whose run is the variant and whose
+element is the arm, kinds 6 and 7: a walker from before them finds no run
+there and abstains.
+
+Held by `test_a_when_reads_its_own_arm.py`.
+
 ### 26.1550 Python reads a run of fixed records at once
 
 One record read through a view costs an object and a call a field, which is
@@ -10368,8 +10385,7 @@ the exact arithmetic take them as they take a read of the enclosing struct. In
 an image they are rows of section 41 whose run is 0xFFFFFFFE, which a walker
 without them declines. PicoLisp has no rules over a run and says so.
 
-Held by `test_a_rule_reads_an_elements_arm.py`. Reading an arm in a `when` over
-its own struct is still refused: the rule belongs to the arm's struct.
+Held by `test_a_rule_reads_an_elements_arm.py`.
 
 ### 26.1547 A parameter may be an enum's
 

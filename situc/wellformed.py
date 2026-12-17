@@ -2926,7 +2926,10 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 	*through, last = field.split(".")
 	# A member of an arm of the element a rule asks (26.1548): the rule's
 	# body alone, where an arm that is not there makes its comparison false.
-	if len(through) == 2 and "[]" in path:
+	# Or of one the struct itself holds, read the same way (26.1551).
+	if len(through) == 2 and ("[]" in path or "[" not in path
+	                          and _conditional_holder(struct, through[0])
+	                          is None):
 		arms = _find_member(struct, through[0])
 		arm = next((case.member for case in arms.arms
 		            if isinstance(case.member, ast.Field)
@@ -2934,7 +2937,8 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 			if isinstance(arms, ast.Variant) else None
 		inner = structs.get(arm.type_ref.name) if arm is not None \
 			and arm.array is None and arm.until is None \
-			and arm.repeat is None and not arm.arguments else None
+			and arm.repeat is None and not arm.arguments \
+			and arm.located is None else None
 		if inner is not None and _outer_scalar(inner, last, structs):
 			return inner, last
 	for step in through:

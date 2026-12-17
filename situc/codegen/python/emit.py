@@ -11515,6 +11515,9 @@ class Emitter:
 			_expr, held = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
 			for rule in held.values():
+				if isinstance(rule, traverse.ArmRead):
+					lines.extend(self._arm_read(struct, rule, when))
+					continue
 				if not isinstance(rule, traverse.RunRule):
 					continue
 				name  = py_name(local_name(struct, rule.run))
@@ -11618,6 +11621,26 @@ class Emitter:
 				])
 		return lines
 
+	def _arm_read(self, struct: ResolvedStruct, read: "traverse.ArmRead",
+			when: ast.When) -> list[str]:
+		"""C's (26.1551): the arm's property raises where another is there."""
+		found = read.found
+		assert found.arm is not None
+		arm  = py_name(local_name(struct, found.arm))
+		what = ("`, whether it is there" if read.there
+		        else f".{found.member.name}`")
+		return [
+			"",
+			f"\tdef _{py_name(read.helper)}(self) -> int:",
+			f'\t\t"""`{found.arm.path}{what}, for `{when.name}`."""',
+			"\t\ttry:",
+			f"\t\t\tarm = self.{arm}",
+			"\t\texcept (VersionError, BoundsError):",
+			"\t\t\treturn 0",
+			"\t\treturn " + ("int(arm is not None)" if read.there
+			                 else f"int(arm.{py_name(found.member.name)})"),
+		]
+
 	def _through_arms(self, rule: "traverse.RunRule") -> list[str]:
 		"""C's: a member of the element's own arm, through the arm's accessor,
 		which raises where another is there, and whether it was (26.1548)."""
@@ -11677,7 +11700,7 @@ class Emitter:
 		]
 
 	def _same_reads(self, struct: ResolvedStruct,
-			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]"
 			) -> dict[str, str]:
 		"""Each byte-run comparison of a `when` as Python (26.1128): the two
 		runs' bytes compared, where a number against a memoryview was never
@@ -11689,7 +11712,8 @@ class Emitter:
 		               f"self.{self._matches_method(struct, held)}()"
 		               if isinstance(held, traverse.RunMatches) else
 		               f"self._{py_name(held.helper)}()"
-		               if isinstance(held, traverse.RunRule) else
+		               if isinstance(held, (traverse.RunRule,
+		                                    traverse.ArmRead)) else
 		               f"({run(held.left)} {'==' if held.equal else '!='} "
 		               f"{run(held.right)})")
 		        for name, held in same.items()}

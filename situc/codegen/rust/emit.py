@@ -6843,6 +6843,9 @@ class Emitter:
 			_expr, held = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
 			for rule in held.values():
+				if isinstance(rule, traverse.ArmRead):
+					lines.extend(self._arm_read(struct, rule, when))
+					continue
 				if not isinstance(rule, traverse.RunRule):
 					continue
 				run   = _ident(c_name(local_name(struct, rule.run)))
@@ -6966,6 +6969,26 @@ class Emitter:
 				])
 		return lines
 
+	def _arm_read(self, struct: ResolvedStruct, read: "traverse.ArmRead",
+			when: ast.When) -> list[str]:
+		"""C's (26.1551), as an `i128`, a type no member is."""
+		found = read.found
+		assert found.arm is not None
+		value = "1" if read.there else self._over_fields(
+			found.holder, found.member.name, "arm", cast="i128")[1:-1]
+		return [
+			"",
+			f"\t/// `{found.arm.path}"
+			+ ("`, whether it is there" if read.there
+			   else f".{found.member.name}`") + f", for `{when.name}`.",
+			f"\tfn {_ident(c_name(read.helper))}(&self) -> i128 {{",
+			f"\t\tmatch self.{_ident(c_name(local_name(struct, found.arm)))}() {{",
+			f"\t\t\tOk({'_' if read.there else 'arm'}) => {value},",
+			"\t\t\tErr(_) => 0,",
+			"\t\t}",
+			"\t}",
+		]
+
 	def _through_arms(self, rule: "traverse.RunRule") -> list[str]:
 		"""C's: a member of the element's own arm, through the arm's checked
 		accessor, and whether it was there (26.1548). Held as `i128`, as an
@@ -7041,7 +7064,7 @@ class Emitter:
 		]
 
 	def _same_reads(self, struct: ResolvedStruct,
-			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]"
 			) -> dict[str, str]:
 		"""Each byte-run comparison of a `when` as Rust (26.1128): slice
 		equality, over getters that answer an empty slice on a view too short
@@ -7053,7 +7076,8 @@ class Emitter:
 		               f"self.{self._matches_method(struct, held)}()"
 		               if isinstance(held, traverse.RunMatches) else
 		               f"self.{_ident(c_name(held.helper))}()"
-		               if isinstance(held, traverse.RunRule) else
+		               if isinstance(held, (traverse.RunRule,
+		                                    traverse.ArmRead)) else
 		               f"({run(held.left)} {'==' if held.equal else '!='} "
 		               f"{run(held.right)})")
 		        for name, held in same.items()}
@@ -7069,7 +7093,7 @@ class Emitter:
 		                         extra = traverse.outer_names(rule))
 
 	def _when(self, struct: ResolvedStruct, expr: ast.Expr,
-			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches]"
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]"
 			) -> str:
 		"""A `when` over this struct as a Rust condition, exact (26.1490)."""
 		decl = next((one for one in self.schema.structs()

@@ -3629,6 +3629,11 @@ def _rule_value(view: View, row: int) -> int:
 	from walker import walk
 	image = view.image
 	run, element, kind, body, key = image.run_rules[row]
+	if kind in (6, 7):
+		# The struct's own arm (26.1551): its member's value, or whether it
+		# is there.
+		got = _through_arm(view, body, run, element)
+		return int(got is not None) if kind == 7 else got or 0
 	elements = _run_elements(view, run)
 	if elements is None:
 		raise vm.VmError("a rule over a run this walker does not walk")
