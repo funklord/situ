@@ -76,8 +76,10 @@ def _python_answers(module: object, struct: str, fields: list[str],
 			try:
 				held = str(int(getattr(view, py_name(field))))
 			except (getattr(module, "BoundsError"),
-			        getattr(module, "ConstraintError")):
-				# A varint cut short, or spelled longer than `minimal` lets.
+			        getattr(module, "ConstraintError"),
+			        getattr(module, "VersionError")):
+				# A varint cut short, or spelled longer than `minimal` lets;
+				# an arm not selected, or not in the frame.
 				held = "NIL"
 		said.append(f"{field} {held}")
 	for run in counted or []:
@@ -188,6 +190,12 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 					and placement.path == f"{shape.name}.{placement.name}" \
 					and placement.type_name not in resolved.structs:
 				asked.setdefault(shape.name, []).append(placement.name)
+			# An arm that is one integer: its value where selected.
+			local = c_name(local_name(shape, placement))
+			if placement.path.count(".") == 2 and placement.kind == "field" \
+					and placement.type_name not in resolved.structs \
+					and f"(de situ_{shape.name}_{local} (Msg At)" in text:
+				asked.setdefault(shape.name, []).append(local)
 	# Struct arms: an offset where selected, NIL where not.
 	arms: dict[str, list[str]] = {}
 	for shape in resolved.structs.values():

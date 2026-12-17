@@ -143,6 +143,9 @@ RUNTIME = """\
 #: and a struct with one of them gets no `validate` here but `must_eq`'s.
 STATED = frozenset({"must_eq", "holds", "matches", "chars", "encoding"})
 
+#: What is read as an integer: a `bit` is one of one bit.
+INTEGERS = (ScalarKind.UINT, ScalarKind.SINT, ScalarKind.BIT)
+
 #: The operators of a size, with PicoLisp's name for each. `/` truncates and
 #: integers have no width there.
 OPERATORS = {"+": "+", "-": "-", "*": "*", "/": "/", "%": "%"}
@@ -191,7 +194,7 @@ def _readable(struct: ResolvedStruct, placement: Placement) -> str | None:
 			or getattr(placement.on_read, "value", "none") != "none" \
 			or placement.register is not None:
 		return "reading it is more than a load"
-	if scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT) \
+	if scalar.kind not in INTEGERS \
 			or scalar.is_bcd or scalar.frac_bits:
 		return f"`{placement.type_name}` is not a plain integer"
 	if scalar.bits > 64 or placement.size_bits != scalar.bits:
@@ -693,6 +696,112 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 	return lines
 
 
+@dataclass(frozen=True)
+class Chosen:
+	"""A variant whose every arm is measured: its accessors, how many bytes
+	the arm selected takes, and what `validate` asks of it, or None where an
+	arm states what this does not check."""
+
+	text: str
+	span: str
+	check: str | None
+
+
+def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
+		at: str, ask: str, structs: dict[str, ResolvedStruct],
+		extents: set[str], validated: set[str],
+		enums: set[str]) -> Chosen | None:
+	"""A variant at `at` whose arms are each one struct or one integer, or
+	reserved, or nothing; None where an arm is anything else, or the
+	variant states its own size. `ask` reads its discriminant."""
+	if variant.sized_by is not None or variant.size_expr is not None \
+			or variant.size_ast is not None or variant.attrs:
+		return None
+	local = f"{prefix}_{struct.name}_{variant.name}"
+	named = [str(arm.value) for arm in variant.arm_cases
+	         if arm.value is not None]
+	texts, sizes, checks = [f"# {variant.path} at {at}: which arm"
+	                        f" `{variant.discriminant}` selects."], [], []
+	last, refused = "0", "NIL"
+	whole = any(arm.value is None for arm in variant.arm_cases)
+	for arm, member in arm_members(struct, variant):
+		test = "T" if arm.value is None else f"(= V {arm.value})"
+		if member is None:
+			if arm.opaque:
+				return None
+			# `default: error`: no arm, no bytes, and a refusal.
+			if arm.value is not None:
+				sizes.append(f"({test} 0)")
+				checks.append(f"({test} NIL)")
+			continue
+		name   = f"{prefix}_{struct.name}_{c_name(local_name(struct, member))}"
+		chosen = (f"(= {ask} {arm.value})" if arm.value is not None else
+		          f"(not (member {ask} '({' '.join(named)})))"
+		          if named else "T")
+		inner  = structs.get(member.type_name or "")
+		room   = f"(- (length Msg) At {at})"
+		plain  = member.array_count is None and member.sized_by is None \
+			and member.size_expr is None and member.repeat_while is None \
+			and not member.delimiters and not member.arguments \
+			and member.located is None and member.codec is None \
+			and member.since is None and member.pinned_bits is None
+		ask_of: str | None = None
+		if not plain:
+			return None
+		if inner is not None and member.kind == "field" \
+				and not member.attrs:
+			if inner.layout.is_fixed_size \
+					and inner.layout.size_bytes is not None:
+				size = str(inner.layout.size_bytes)
+				fits = f"(>= {room} {size})"
+			elif inner.name in extents:
+				size = f"({prefix}_{inner.name}:extent Msg (+ At {at}))"
+				fits = (f"(>= {room} {size}) (>= {size}"
+				        f" {size_floor(structs, inner.name)})")
+			else:
+				return None
+			texts.append(f"(de {name} (Msg At)\n\t(default At 0)\n"
+			             f"\t(and {chosen} {fits} (+ At {at})) )")
+			if inner.name in validated:
+				ask_of = (f"(and ({name} Msg At)"
+				          f" ({prefix}_{inner.name}_validate Msg (+ At {at})))")
+		elif member.kind == "reserved" and member.size_bits % 8 == 0 \
+				and member.size_max_bits == member.size_bits:
+			size = str(member.size_bits // 8)
+		elif member.kind == "field" and member.scalar is not None \
+				and member.scalar.kind in (ScalarKind.UINT, ScalarKind.SINT) \
+				and not member.scalar.is_bcd and not member.scalar.frac_bits \
+				and member.scalar.bits in (8, 16, 24, 32, 40, 48, 56, 64) \
+				and member.size_bits == member.scalar.bits \
+				and member.varint is None and member.radix is None \
+				and not (member.peek or member.skip or member.trimmed) \
+				and (member.scalar.bits == 8
+				     or _order(member) in ("big", "little")):
+			width = member.scalar.bits // BITS_PER_BYTE
+			size  = str(width)
+			order = "le" if _order(member) == "little" else "be"
+			load  = f"({prefix}_read_{order} Msg (+ At {at}) {width})"
+			if member.scalar.signed:
+				load = f"({prefix}_signed {load} {width})"
+			texts.append(f"(de {name} (Msg At)\n\t(default At 0)\n"
+			             f"\t(and {chosen} (>= {room} {width}) {load}) )")
+			if not member.attrs and member.type_name not in enums:
+				ask_of = f"({name} Msg At)"
+		else:
+			return None
+		whole = whole and ask_of is not None
+		if arm.value is None:
+			last, refused = size, ask_of or "NIL"
+		else:
+			sizes.append(f"({test} {size})")
+			checks.append(f"({test} {ask_of})")
+	texts.append(f"(de {local}:span (Msg At)\n\t(default At 0)\n"
+	             f"\t(let V {ask}\n\t\t(cond {' '.join(sizes)} (T {last})) ) )")
+	return Chosen("\n".join(texts), f"({local}:span Msg At)",
+	              f"(let V {ask} (cond {' '.join(checks)} (T {refused})))"
+	              if whole else None)
+
+
 def _argument(name: str) -> str:
 	"""A builder's argument for a member: capitalised, as PicoLisp's
 	locals are, and never `T`, which PicoLisp will not rebind."""
@@ -1021,6 +1130,22 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					test = {"must_eq": "=", "min": ">=", "max": "<="}[kind]
 					checks.append(f"\t\t({test} {call} {value})")
 				continue
+			chosen = (_variant(prefix, struct, placement, at,
+			                   read[placement.discriminant or ""],
+			                   structs_by_name, extents, validated, enums)
+			          if direct and at is not None and not bit
+			          and placement.kind == "variant"
+			          and placement.discriminant in read else None)
+			if chosen is not None:
+				out.append(chosen.text)
+				placed.append(placement.path)
+				cursor = f"(min (+ {at} {chosen.span}) (- (length Msg) At))"
+				need = None if need_at is None else f"(+ {need_at} {chosen.span})"
+				if chosen.check is None:
+					complete = False
+				else:
+					checks.append(f"\t\t{chosen.check}")
+				continue
 			# Bits or bytes nothing names: no getter, and what its policy
 			# says of them is a check.
 			if direct and placement.kind == "reserved" and at is not None \
@@ -1105,7 +1230,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			           f"\t(default At 0)\n\t{need} )")
 		reads[struct.name] = read
 		for placement in layout.placements:
-			if placement.kind == "variant" \
+			if placement.kind == "variant" and placement.path not in placed \
 					and placement.path == f"{struct.name}.{placement.name}":
 				variants.append((struct, placement))
 		out.append(_builder(prefix, struct, ruled, enums,

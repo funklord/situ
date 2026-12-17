@@ -11052,9 +11052,16 @@ goes down into nested structs and runs whose own struct has one. The test
 reads the schemas' vectors now, whole, cut and changed, since random bytes
 fail before a run's elements are asked anything.
 
-Over the examples 143 structs of 370 have a `validate`, 87 before the
-three. What still stops a struct is, in order, a variant, a run whose length
-was lost behind one, and a delimited or `while` run of structs.
+The fourteenth: a variant whose arms are each one struct, one integer, or
+nothing, wherever it sits and whichever field read here chooses. An integer
+arm answers NIL where it is not the one selected, `name:span` is what the
+arm takes, so what follows is placed, and `validate` asks the arm's own and
+refuses where `default: error` is chosen. A `bit` is an integer of one bit.
+
+Over the examples 161 structs of 370 have a `validate`, 87 before the four.
+What still stops a struct is, in order, a run or a nested struct of a kind
+not measured yet, a variant with a run for an arm, a delimited or `while`
+run of structs, and a `peek`.
 
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.

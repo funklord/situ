@@ -60,6 +60,15 @@ of every file: regenerate when you take one.
   are no longer `canonical`. `tls`, `dtls` and `bmp` name the values they
   had left out and refuse the rest as before. (26.1520)
 
+### PicoLisp
+
+- `--target picolisp` reads bit fields, varints in every encoding, runs
+  sized by arithmetic or wider than a byte, runs of structs that measure
+  themselves and variants of structs or integers, passes over reserved
+  bytes, and gives `validate` to about twice the structs, asking nested
+  ones. Its builder packs bit fields. A nested struct shorter than its
+  minimum is NIL. (26.1505)
+
 ## Since 1.02
 
 ### A message is refused that was accepted
