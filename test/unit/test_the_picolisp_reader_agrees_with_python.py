@@ -27,6 +27,8 @@ from every_schema import load_schema				# noqa: E402
 from situc.codegen.picolisp import generate			# noqa: E402
 from situc.codegen.c.names import c_name				# noqa: E402
 from situc.codegen.python.emit import py_name			# noqa: E402
+from situc.codegen.c.vectors import parse_vectors		# noqa: E402
+from situc.diagnostics import Source			# noqa: E402
 from situc.traverse import local_name				# noqa: E402
 from situc.layout import solve					# noqa: E402
 from situc.resolve import resolve				# noqa: E402
@@ -221,6 +223,13 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 	             if f"(de situ_{struct}_validate (Msg At)" in text}
 	(tmp_path / f"{schema.stem}.l").write_text(text, encoding="ascii")
 
+	vectors: dict[str, list[bytes]] = {}
+	listed = schema.with_suffix(".vectors")
+	if listed.exists():
+		for case in parse_vectors(Source(
+				str(listed), listed.read_text(encoding="utf-8"))):
+			if len(case.data) < 2000:
+				vectors.setdefault(case.struct, []).append(bytes(case.data))
 	rng     = random.Random(schema.stem)
 	module  = _python(schema, tmp_path / "py")
 	compared = 0
@@ -233,6 +242,13 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 		# reads back as zero, as a closed check's edge.
 		buffers += [bytes(least)]
 		buffers += _planted(resolved.structs[struct], rng, least)
+		# And whole messages, each cut by a byte and with one changed: what
+		# a run or a nested struct asks of its interior is asked of nothing
+		# by bytes that fail before it.
+		for whole in vectors.get(struct, []):
+			at = rng.randrange(max(len(whole), 1))
+			buffers += [whole, whole[:-1], whole + b"\0",
+			            whole[:at] + bytes([rng.randrange(256)]) + whole[at + 1:]]
 		buffers += _at_the_edge(module, struct, arms.get(struct, []), buffers)
 		lines = ["(load (opt))"]
 		for data in buffers:

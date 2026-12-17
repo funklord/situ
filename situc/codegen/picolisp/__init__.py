@@ -82,6 +82,31 @@ RUNTIME = """\
 					(pop 'L) ) ) )
 		(or Found (cons Limit 0)) ) )
 
+# A run of N structs from O, each as long as SIZE says: a number, or the
+# function that measures one. With STOP, where element STOP starts, or NIL;
+# without, how many the frame holds and where the last of them ends. A
+# struct of no bytes, or past the frame, ends the walk.
+(de {p}_walk (Msg O N Size Stop)
+	(let (K 0  End (length Msg)  Bad NIL  R NIL)
+		(while (and (< K N) (< O End) (not Bad) (not R))
+			(let S (if (num? Size) Size (apply Size (list Msg O)))
+				(cond
+					((or (=0 S) (> S (- End O))) (on Bad))
+					((= K Stop) (setq R O))
+					(T (inc 'O S) (inc 'K)) ) ) )
+		(if Stop R (cons K O)) ) )
+
+# Whether the frame holds all N, and CHECK each.
+(de {p}_each (Msg O N Size Check)
+	(let (K 0  End (length Msg)  Ok T)
+		(while (and Ok (< K N))
+			(let S (if (num? Size) Size (apply Size (list Msg O)))
+				(if (or (=0 S) (> S (- End O)) (not (apply Check (list Msg O))))
+					(off Ok)
+					(inc 'O S)
+					(inc 'K) ) ) )
+		Ok ) )
+
 # N as WIDTH bytes, most significant first or last; a negative N as its
 # two's complement.
 (de {p}_write_be (N Width)
@@ -342,20 +367,24 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 
 def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		read: Mapping[str, str], at: str,
-		structs: dict[str, ResolvedStruct]) -> tuple[str, int] | None:
-	"""A run of structs of one size, counted by a constant or by a member
-	read here: `name:count`, and `name:at`, element I's offset -- NIL
+		structs: dict[str, ResolvedStruct], extents: set[str],
+		constants: dict[str, int]) -> tuple[str, str, str] | None:
+	"""A run of structs, counted by a constant, by a member read here or by
+	arithmetic over them, each of one size or one that measures itself: `name:count`, and `name:at`, element I's offset -- NIL
 	outside the count or where the frame does not hold it, as Python's
 	element raises IndexError or BoundsError -- and the element is
-	read with its own struct's getters there. The size of one element, for
-	what follows."""
+	read with its own struct's getters there. With it, how many bytes the
+	run takes, for what follows, and what `validate` asks of its elements,
+	`%s` standing for the check."""
 	inner = structs.get(placement.type_name or "")
 	if inner is None or placement.kind != "field" or placement.scalar \
-			or not inner.layout.is_fixed_size \
-			or inner.layout.size_bytes is None or placement.delimiters \
+			or not (inner.layout.is_fixed_size and inner.layout.size_bytes
+			        or inner.name in extents) or placement.delimiters \
 			or placement.repeat_while is not None or placement.codec \
-			or placement.located is not None or placement.size_expr \
-			or placement.arguments:
+			or placement.located is not None or placement.arguments \
+			or placement.attrs or placement.sized_by == "remaining" \
+			or placement.remaining_cap is not None or placement.tail_bytes \
+			or placement.tail_ast is not None:
 		return None
 	if placement.array_count is not None:
 		count = str(placement.array_count)
@@ -363,10 +392,32 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		# A member read into a size is held to LEAF_MAX first, as in
 		# every backend: gitidx's u32 count past 2^31 - 1 reads as that.
 		count = f"(min {LEAF_MAX} {read[placement.sized_by]})"
+	elif placement.size_expr is not None and placement.length_ast is not None:
+		sized = _size(prefix, struct, placement.length_ast, read, at, constants)
+		if sized is None:
+			return None
+		count = sized
 	else:
 		return None
-	size  = inner.layout.size_bytes
 	local = f"{prefix}_{struct.name}_{placement.name}"
+	if not inner.layout.is_fixed_size:
+		walk = f"({prefix}_walk Msg (+ At {at}) ({local}:count Msg At)" \
+			f" '{prefix}_{inner.name}:extent"
+		return (f"# {placement.path}: {placement.type_name}s at {at}, as many"
+		        f" as {placement.size_expr or placement.sized_by or count}"
+		        " says, each measured\n"
+		        f"(de {local}:count (Msg At)\n"
+		        f"\t(default At 0)\n\t(max 0 {count}) )\n"
+		        f"(de {local}:at (Msg At I)\n"
+		        f"\t(default At 0)\n"
+		        f"\t(and (>= I 0) (< I ({local}:count Msg At))\n"
+		        f"\t\t{walk} I) ) )\n"
+		        f"(de {local}:span (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t(- (cdr {walk})) At {at}) )"), f"({local}:span Msg At)", (
+			f"({prefix}_each Msg (+ At {at}) ({local}:count Msg At)"
+			f" '{prefix}_{inner.name}:extent '%s)")
+	size  = inner.layout.size_bytes
 	# As Python's element: a count the schema states is held to the frame
 	# too, one the data states only to itself (both generated so, edges'
 	# `placed_run` and `counted_fixed`).
@@ -380,7 +431,8 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t(default At 0)\n"
 	        f"\t(let O (+ At {at} (* I {size}))\n"
 	        f"\t\t(and (>= I 0) (< I ({local}:count Msg At))\n"
-	        f"\t\t\t{frame}O ) ) )"), size
+	        f"\t\t\t{frame}O ) ) )"), f"(* {size} ({local}:count Msg At))", (
+		f"({prefix}_each Msg (+ At {at}) ({local}:count Msg At) {size} '%s)")
 
 
 def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -784,6 +836,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	constants = env.named_constants
 	varints = {decl.name: decl for decl in schema.varints()}
 	families: set[str] = set()
+	# The structs given a `validate`, and what reads each struct's members.
+	validated: set[str] = set()
+	reads: dict[str, dict[str, str]] = {}
 	enums = {decl.name for decl in schema.decls if isinstance(decl, ast.EnumDecl)}
 	closed = _closed_enums(schema, env)
 	ruled = _ruled(schema, set(resolved.structs))
@@ -824,6 +879,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		need: str | None = "0"
 		# How many bits of the byte at `cursor` the members before took.
 		pending = 0
+		# The nested structs and runs of them whose place is known here.
+		placed: list[str] = []
 		# What reads each member a size may name, as a number.
 		read: dict[str, str] = {}
 		for placement in layout.placements:
@@ -832,6 +889,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# offset relative to a frame is not this struct's (26.1505).
 			direct = placement.path == f"{struct.name}.{placement.name}" \
 				and "[" not in placement.path and not placement.frame_relative
+			# Read with its own struct's getters, where that struct was placed.
+			if any(placement.path.startswith((f"{one}.", f"{one}["))
+			       for one in placed):
+				continue
 			if direct and placement.offset_bits is not None \
 					and not placement.frame_base_dynamic:
 				at: str | None = str(placement.offset_bits // BITS_PER_BYTE)
@@ -862,6 +923,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			if nested is not None and (nested.layout.is_fixed_size
 			                           or nested.name in extents):
 				local = f"{prefix}_{struct.name}_{placement.name}"
+				placed.append(placement.path)
 				occupies = (str(nested.layout.size_bytes)
 				            if nested.layout.is_fixed_size
 				            else f"({prefix}_{nested.name}:extent Msg"
@@ -882,20 +944,31 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				cursor = f"(min (+ {at} {occupies}) (- (length Msg) At))"
 				need = (None if need_at is None
 				        else f"(+ {need_at} {occupies})")
-				complete = False
+				# What it holds, under its own name for a size to read.
+				for member, call in reads.get(nested.name, {}).items():
+					read[f"{placement.name}.{member}"] = call.replace(
+						"Msg At)", f"Msg (+ At {at}))")
+				if nested.name in validated and not placement.attrs:
+					checks += [f"\t\t({local} Msg At)",
+					           f"\t\t({prefix}_{nested.name}_validate Msg"
+					           f" (+ At {at}))"]
+				else:
+					complete = False
 				continue
 			counted = (_struct_run(prefix, struct, placement, read, at,
-			                       structs_by_name)
+			                       structs_by_name, extents, constants)
 			           if direct and at is not None and not bit else None)
 			if counted is not None:
-				text, size = counted
+				text, span, each = counted
 				out.append(text)
-				local = f"{prefix}_{struct.name}_{placement.name}"
-				cursor = (f"(min (+ {at} (* {size} ({local}:count Msg At)))"
-				          " (- (length Msg) At))")
-				need = (None if need_at is None
-				        else f"(+ {need_at} (* {size} ({local}:count Msg At)))")
-				complete = False
+				placed.append(placement.path)
+				cursor = f"(min (+ {at} {span}) (- (length Msg) At))"
+				need = None if need_at is None else f"(+ {need_at} {span})"
+				if placement.type_name in validated:
+					checks.append("\t\t" + each % (
+						f"{prefix}_{placement.type_name}_validate"))
+				else:
+					complete = False
 				continue
 			length = (_run_length(prefix, struct, placement, read, at,
 			                      constants)
@@ -1030,6 +1103,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			           " runs as their lengths say.\n"
 			           f"(de {prefix}_{struct.name}:extent (Msg At)\n"
 			           f"\t(default At 0)\n\t{need} )")
+		reads[struct.name] = read
 		for placement in layout.placements:
 			if placement.kind == "variant" \
 					and placement.path == f"{struct.name}.{placement.name}":
@@ -1037,6 +1111,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		out.append(_builder(prefix, struct, ruled, enums,
 		                    complete and layout.is_fixed_size,
 		                    bool(struct_attrs.get(struct.name))))
+		if complete and (layout.is_fixed_size or need is not None
+		                 and cursor is not None and not pending):
+			validated.add(struct.name)
 		if complete and layout.is_fixed_size:
 			body = "\n".join(checks) if checks else "\t\tT"
 			out.append(f"# Every constraint {struct.name} states, each a"

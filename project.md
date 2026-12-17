@@ -11045,9 +11045,16 @@ byte strings, long, cut and padded, against the Python runtime. A nested
 struct measured below its minimum is refused now, which a varint that
 cannot be read was the first to show.
 
-Over the examples 132 structs of 370 have a `validate`, 87 before the two.
-What still stops a struct is, in order, a run of structs that vary, a
-variant, and a member of another struct named in a size.
+The thirteenth: a run of structs that measure themselves, walked from its
+first element as the others walk it, and counted by arithmetic or by a
+member of a nested struct, DNS's `questions[head.qdcount]`. `validate`
+goes down into nested structs and runs whose own struct has one. The test
+reads the schemas' vectors now, whole, cut and changed, since random bytes
+fail before a run's elements are asked anything.
+
+Over the examples 143 structs of 370 have a `validate`, 87 before the
+three. What still stops a struct is, in order, a variant, a run whose length
+was lost behind one, and a delimited or `while` run of structs.
 
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.
