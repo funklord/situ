@@ -2659,6 +2659,32 @@ def covered_run_refusal(struct: "ResolvedStruct", tag: Placement) -> str | None:
 	return reason
 
 
+def _follows(struct: "ResolvedStruct", earlier: Placement,
+		later: Placement) -> bool:
+	"""Whether `later` begins at the byte `earlier` ends at, by order alone.
+
+	No offset says it where a length comes out of the message: a header with
+	a connection ID in it under the additional data, and the sealed region
+	after it, had no coverage any backend would state (26.1542). The next
+	member starts where the one before it ends, so two regions touch where
+	no member stands between the last of one and the first of the other.
+	"""
+	members = own_members(struct)
+
+	def within(region: Placement) -> list[int]:
+		return [i for i, held in enumerate(members)
+		        if held.path == region.path or region.name in held.regions]
+
+	before, after = within(earlier), within(later)
+	if not before or not after or before[-1] + 1 != after[0]:
+		return False
+	# One that is not where the members before it end keeps no order.
+	return not any(members[i].located is not None
+	               or members[i].from_end is not None or members[i].peek
+	               or members[i].parameter
+	               for i in range(before[0], after[-1] + 1))
+
+
 def _covered_run(struct: "ResolvedStruct", tag: Placement
 		) -> tuple[tuple[Placement, Placement] | None, str | None]:
 	"""The run and the reason there is not one, decided together."""
@@ -2670,8 +2696,12 @@ def _covered_run(struct: "ResolvedStruct", tag: Placement
 
 	for earlier, later in zip(ordered, ordered[1:]):
 		if (earlier.offset_bits is None or later.offset_bits is None
-				or not earlier.is_fixed_size
-				or earlier.offset_bits + earlier.size_bits != later.offset_bits):
+				or not earlier.is_fixed_size):
+			touch = _follows(struct, earlier, later)
+		else:
+			touch = earlier.offset_bits + earlier.size_bits \
+				== later.offset_bits
+		if not touch:
 			return None, ("the regions it covers are not contiguous in this "
 			              "struct")
 

@@ -1055,8 +1055,7 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 	`open_<region>` makes it, over the bytes once they are plaintext."""
 	region = next((one for one in parts if one.role == SEALED), None)
 	sealer = next((one for one in parts if one.role == SEALTAG), None)
-	if region is None or sealer is None or not region.ranged \
-			or any(one.role == ARG for one in parts):
+	if region is None or sealer is None or not region.ranged:
 		return []
 	held = _pascal(struct.name)
 	name = c_name(traverse.local_name(struct, region.placement))
@@ -1088,12 +1087,14 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		f"pub fn unseal_{c_name(struct.name)}_{name}<R>(",
 		"\tsitu_buf: &mut [u8],",
 		"\tsitu_open: &mut dyn FnMut(&mut situ_rt::Sealing<'_>) -> bool,",
+		*[f"\t{_ident(traverse.argument_name(one.placement))}: "
+		  f"{_scalar(one.placement)}," for one in parts if one.role == ARG],
 		*[f"\t{one}," for one in _held(parts)],
 		f"\tsitu_then: impl FnOnce({gate}<'_>) -> R,",
 		") -> Result<R> {",
 		"\tlet (situ_cover, situ_at, situ_n, situ_nonce_at, situ_nonce_len, "
 		"situ_key) = {",
-		f"\t\tlet situ_view = {held}::new(&situ_buf[..])?;",
+		f"\t\tlet situ_view = {held}::new(&situ_buf[..]{_handed(parts)})?;",
 		f"\t\tlet (situ_cover, situ_span) = situ_view.{tag}_covered()?;",
 		f"\t\tlet (situ_at, situ_n) = situ_view.{_composed(name + '_range')}()?;",
 		"\t\tif situ_cover > situ_at || situ_cover + situ_span != "
@@ -1125,7 +1126,7 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		"\t\t\treturn Err(Error::Tag);",
 		"\t\t}",
 		"\t}",
-		f"\tlet situ_view = {held}::new(&situ_buf[..])?;",
+		f"\tlet situ_view = {held}::new(&situ_buf[..]{_handed(parts)})?;",
 		f"\tOk(situ_then(situ_view.{_composed('open_' + name)}(true)?))",
 		"}",
 	]
@@ -1148,7 +1149,7 @@ def _seal(struct: ResolvedStruct, part: Part, parts: list[Part]) -> list[str]:
 		        f"\tsitu_out[situ_at..situ_at + {part.bytes}].fill(0);",
 		        f"\tsitu_at += {part.bytes};",
 		        "\tlet situ_found = (|| -> Result<(usize, usize)> {",
-		        f"\t\t{held}::new(&situ_out[..situ_at])?.{tag}_covered()",
+		        f"\t\t{held}::new(&situ_out[..situ_at]{_handed(parts)})?.{tag}_covered()",
 		        "\t})();",
 		        "\tlet (situ_cover, situ_span) = match situ_found {",
 		        "\t\tOk((situ_cover, situ_span))",
@@ -1195,7 +1196,7 @@ def _seal(struct: ResolvedStruct, part: Part, parts: list[Part]) -> list[str]:
 	        f"\tlet situ_end = situ_sealed_at + {local}.len();",
 	        "\tlet situ_found = (|| -> Result<(usize, usize, usize, usize, "
 	        "Option<u64>)> {",
-	        f"\t\tlet situ_whole = {held}::new(&situ_out[..situ_at])?;",
+	        f"\t\tlet situ_whole = {held}::new(&situ_out[..situ_at]{_handed(parts)})?;",
 	        f"\t\tlet (situ_cover, situ_span) = situ_whole.{tag}_covered()?;",
 	        *nonce,
 	        "\t\tOk((situ_cover, situ_span,",

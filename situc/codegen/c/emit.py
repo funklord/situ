@@ -338,6 +338,11 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	from situc.codegen.c.offset_once import rewrite
 	header, source = rewrite(header, source)
 	header, source = void_unused_arguments(header), void_unused_arguments(source)
+	# The arguments a body names through another function (26.1535), here so
+	# that what this returns compiles, whoever asks for it.
+	from situc.codegen.c.typed import plumb
+	whole = plumb({"h.h": header, "c.c": source}, resolved, prefix)
+	header, source = whole["h.h"], whole["c.c"]
 	# An enum and a member path that share a stem, refused only where the
 	# header really defines a name twice (26.1093).
 	check_deferred_collisions(header, deferred)

@@ -41,8 +41,9 @@ def _generate(stem: str, target: str, out: Path) -> None:
 
 
 def _open(path: Path, old: str, new: str) -> None:
+	"""Every gate of the file opened: DTLS seals two records."""
 	text = path.read_text(encoding="ascii")
-	assert text.count(old) == 1, old
+	assert old in text, old
 	path.write_text(text.replace(old, new), encoding="ascii")
 
 

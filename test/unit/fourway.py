@@ -23,7 +23,7 @@ from every_schema import ROOT
 from situc.cli import analyse
 from situc.codegen import differ
 from situc.codegen.c.derived import generate as generate_derived_c
-from situc.codegen.c import generate as generate_c, typed
+from situc.codegen.c import generate as generate_c
 from situc.codegen.cpp import generate as generate_cpp
 from situc.codegen.python import generate as generate_py
 from situc.codegen.rust import generate as generate_rs
@@ -297,7 +297,7 @@ def build(tmp_path: Path, schema: Path) -> dict[str, list[str]]:
 	# -- C ---------------------------------------------------------------
 	built = generate_c(parsed, resolved, "unit")
 	# The inner functions, which the drivers call with their arguments.
-	for name, text in typed.plumb(built.files(), resolved, "situ").items():
+	for name, text in built.files().items():
 		(tmp_path / name).write_text(text, encoding="ascii")
 	# The derived codecs a checksum names, which C leaves to `gen-derived`
 	# and the linker; the drivers call `_compute` now (26.1058).

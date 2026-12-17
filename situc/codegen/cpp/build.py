@@ -1091,6 +1091,18 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 	return found
 
 
+def _asked(parts: list[Part]) -> str:
+	"""The struct's arguments as the reader's `at` takes them."""
+	return "".join(f" {traverse.argument_name(one.placement)},"
+	               for one in parts if one.role == ARG)
+
+
+def _arguments(parts: list[Part]) -> list[str]:
+	"""And as the parameters that bring them."""
+	return [f"{_scalar(one.placement)} {traverse.argument_name(one.placement)}"
+	        for one in parts if one.role == ARG]
+
+
 def _held(parts: list[Part]) -> list[str]:
 	"""A sealed region's nonce and key the caller holds, as parameters at
 	the schema's width (26.1512)."""
@@ -1126,13 +1138,12 @@ def _unseal(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 	rather than returned, as the reader's own `with_<region>` does."""
 	region = next((one for one in parts if one.role == SEALED), None)
 	sealer = next((one for one in parts if one.role == SEALTAG), None)
-	if region is None or sealer is None or not region.ranged \
-			or any(one.role == ARG for one in parts):
+	if region is None or sealer is None or not region.ranged:
 		return []
 	held = f"::situ::{class_name(struct)}"
 	name = bare_name(traverse.local_name(struct, region.placement))
 	tag = _member(traverse.local_name(struct, sealer.placement))
-	size = "" if struct.layout.is_fixed_size else " situ_len,"
+	size = ("" if struct.layout.is_fixed_size else " situ_len,") + _asked(parts)
 	given = _given(region, "\t")
 	nonce: list[str] = []
 	if region.nonce_inside is not None:
@@ -1164,7 +1175,8 @@ def _unseal(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		f"[[nodiscard]] inline ::situ::rt::err {class_name(struct)}_{name}_unseal(",
 		"\t\tstd::uint8_t *situ_buf, std::uint32_t situ_len,",
 		"\t\tsitu_seal_fn situ_open, void *situ_ctx, "
-		+ "".join(f"{one}, " for one in _held(parts)) + "F &&fn)",
+		+ "".join(f"{one}, " for one in (*_arguments(parts), *_held(parts)))
+		+ "F &&fn)",
 		"{",
 		"\t::situ::rt::message situ_msg(situ_buf, situ_len);",
 		f"\t{held} situ_view;",
@@ -1295,7 +1307,7 @@ def _seal(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 	region = part.region
 	held  = f"::situ::{class_name(struct)}"
 	tag   = _member(traverse.local_name(struct, part.placement))
-	size  = "" if struct.layout.is_fixed_size else " situ_at,"
+	size  = ("" if struct.layout.is_fixed_size else " situ_at,") + _asked(parts)
 	if region is None:
 		# A MAC or a signature: the whole coverage, nothing to encrypt
 		# (26.1193).
@@ -1558,9 +1570,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t::situ::rt::message situ_msg(situ_out, situ_at);",
 			f"\t::situ::{held} situ_view;",
 			f"\t::situ::rt::err situ_e = ::situ::{held}::at(situ_msg, 0,{length}"
-			+ "".join(f" {traverse.argument_name(one.placement)},"
-			          for one in parts if one.role == ARG)
-			+ " situ_view);",
+			+ _asked(parts) + " situ_view);",
 			"",
 			*_filled(struct, parts),
 			*_held_to_the_reader(struct, parts),

@@ -6942,7 +6942,11 @@ class Emitter:
 					"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
 					"\t\t\t\tbreak;",
 					"\t\t\t}",
-					f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..at + size] }};",
+					# Bound only where the body reads it: `count(f in fs: 1)`
+					# does not, and `-D warnings` refuses it unused.
+					*([f"\t\t\tlet element = {inner} {{ bytes: "
+					   "&self.bytes[at..at + size] };"]
+					  if re.search(r"\belement\b", body) else []),
 					f"\t\t\tif {body} {{",
 					"\t\t\t\thits += 1;",
 					"\t\t\t}",

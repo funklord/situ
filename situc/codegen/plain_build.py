@@ -55,7 +55,7 @@ def _serves(part: Part, parts: list[Part]) -> bool:
 	if part.role not in SERVED or (part.length and (
 			part.role != SPAN or part.argued is None)):
 		return False
-	if part.role in (BETWEEN, LOCATED, SEALTAG) \
+	if part.role in (BETWEEN, LOCATED) \
 			and any(one.role == ARG for one in parts):
 		return False		# its reader is asked without the arguments
 	if part.verify and held.path.count(".") != 1:

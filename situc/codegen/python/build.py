@@ -687,7 +687,7 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		        f"\tsitu_out[situ_at:situ_at + len({local})] = {local}",
 		        f"\tsitu_at += len({local})"]
 	if part.role == SEALTAG:
-		return _seal(struct, part)
+		return _seal(struct, part, parts)
 	if part.role == ROOM:
 		# C's: zeros for what a run leaves of its `[size = N]` (26.1424).
 		run  = room_of(part, parts)
@@ -932,6 +932,13 @@ def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 	return found
 
 
+def _asked(parts: list[Part]) -> str:
+	"""The struct's arguments as the reader's `at` takes them."""
+	names = [traverse.argument_name(one.placement)
+	         for one in parts if one.role == ARG]
+	return "".join(f", {one}={one}" for one in names)
+
+
 def _held(parts: list[Part]) -> list[str]:
 	"""A sealed region's nonce and key the caller holds, as parameters
 	(26.1512)."""
@@ -1018,7 +1025,7 @@ def _indexed(part: Part) -> list[str]:
 	]
 
 
-def _seal(struct: ResolvedStruct, part: Part) -> list[str]:
+def _seal(struct: ResolvedStruct, part: Part, parts: list[Part]) -> list[str]:
 	"""C's: the tag's slot, then the caller's seal over the region before
 	it, the reader asked which bytes are which (26.1192)."""
 	region = part.region
@@ -1037,7 +1044,8 @@ def _seal(struct: ResolvedStruct, part: Part) -> list[str]:
 		        "\ttry:",
 		        f"\t\tsitu_whole = {held}.at(Message(memoryview(situ_out)"
 		        "[:situ_at]), 0"
-		        + ("" if struct.layout.is_fixed_size else ", situ_at") + ")",
+		        + ("" if struct.layout.is_fixed_size else ", situ_at")
+		        + _asked(parts) + ")",
 		        f"\t\tsitu_cover, situ_span = situ_whole.{tag}_covered()",
 		        "\texcept SituError:",
 		        "\t\tsitu_cover, situ_span = -1, 0",
@@ -1081,7 +1089,8 @@ def _seal(struct: ResolvedStruct, part: Part) -> list[str]:
 	        "\ttry:",
 	        f"\t\tsitu_whole = {held}.at(Message(memoryview(situ_out)"
 	        "[:situ_at]), 0"
-	        + ("" if struct.layout.is_fixed_size else ", situ_at") + ")",
+	        + ("" if struct.layout.is_fixed_size else ", situ_at")
+	        + _asked(parts) + ")",
 	        f"\t\tsitu_cover, situ_span = situ_whole.{tag}_covered()",
 	        f"\t\tsitu_nonce = {nonce}",
 	        f"\t\tsitu_key = {key}",
@@ -1191,8 +1200,7 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 	open, and hand out the gate only if it verified (26.1194)."""
 	region = next((one for one in parts if one.role == SEALED), None)
 	sealer = next((one for one in parts if one.role == SEALTAG), None)
-	if region is None or sealer is None or not region.ranged \
-			or any(one.role == ARG for one in parts):
+	if region is None or sealer is None or not region.ranged:
 		return []
 	held = py_name(struct.name)
 	name = py_name(traverse.local_name(struct, region.placement))
@@ -1382,9 +1390,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t# longer buffer would hide a struct that came out short.",
 			f"\tsitu_view = situ_schema.{held}.at(Message(memoryview(situ_out)[:situ_at]), 0"
 			+ ("" if struct.layout.is_fixed_size else ", situ_at")
-			+ "".join(f", {name}={name}" for name in (
-				traverse.argument_name(one.placement) for one in parts
-				if one.role == ARG)) + ")",
+			+ _asked(parts) + ")",
 			*_filled(struct, parts),
 			*_closing(struct, parts),
 			"\treturn situ_at",

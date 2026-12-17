@@ -10316,6 +10316,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1542 A tag over a header of no fixed length
+
+`authenticated` then `sealed`, the header holding a run the message or an
+argument sizes: no backend would say what the tag covers, so none could
+compute it, check it or seal behind it. `covered_run` decided whether two
+regions touch by their offsets, and one of them has none. It is the ordinary
+shape of an AEAD record with a connection ID or options in its header, QUIC's
+and DTLS's. Order decides it as well as an offset: each member starts where the
+one before it ends, so regions touch where no member stands between them, none
+of those inside being placed elsewhere. A gap is still refused.
+
+And C alone built a sealed record whose struct takes arguments. The other
+three asked their reader without them, and their readers take them now
+(26.1539), so the builders and unsealers hand them over.
+
+Held by the `cid` case of `test_a_builder_seals_a_region.py`.
+
 ### 26.1541 Measured from where it is
 
 Two answers were measured from the wrong end.

@@ -1711,9 +1711,9 @@ def _c_argument_tails(schema: ast.Schema, resolved: ResolvedSchema,
 	C hands an argument only to the accessors whose bodies read one
 	(`_argument_tail_in`), so whether a call takes the tail is a fact about
 	the emitted text, and a second derivation of it is a second answer."""
-	from situc.codegen.c import generate as generate_c, typed
+	from situc.codegen.c import generate as generate_c
 	built = generate_c(schema, resolved, "unit", prefix=prefix)
-	text  = "\n".join(typed.plumb(built.files(), resolved, prefix).values())
+	text  = "\n".join(built.files().values())
 	found: dict[str, list[str]] = {}
 	for name, params in re.findall(
 			rf"\b({re.escape(prefix)}_\w+)\(([^;{{()]*)\)\s*[;{{]", text,

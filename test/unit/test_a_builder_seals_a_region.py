@@ -312,6 +312,7 @@ FOUR: dict[str, dict[str, Any]] = {
 	# A MAC over authenticated bytes, no region: the length is computed,
 	# so a shorter payload is another message rather than a refusal.
 	"signed_record": dict(args=lambda: [9, BODY], codes=["0", "0", "4"]),
+	"cid": dict(args=lambda: [2, 3, b"\xC1\xD2", len(BODY) + 16, NONCE, BODY]),
 }
 
 SIGNED = """target buffer;
@@ -326,7 +327,33 @@ struct signed_record {
 }
 """
 
-WRITTEN = {"headed": HEADED, "signed_record": SIGNED}
+#: A connection ID's length, agreed elsewhere, places what is sealed (RFC
+#: 9146): only C built it until the other three handed their reader the
+#: argument (26.1542).
+CID = """target buffer;
+endian big;
+codec gcm {
+	tag_bytes   = 16;
+	length_preserving;
+	authenticated;
+	invertible;
+	deterministic;
+}
+impl gcm extern "seal_gcm";
+struct cid {
+	parameter u8 n [stream];
+	authenticated {
+		u8  epoch;
+		u8  id[n];
+		u16 length [min = 16];
+		u8  nonce[12];
+	}
+	sealed(gcm, nonce = nonce, key = epoch) { u8 inner[length - 16]; }
+	tag u8[16];
+}
+"""
+
+WRITTEN = {"headed": HEADED, "signed_record": SIGNED, "cid": CID}
 
 
 def _c_list(data: bytes) -> str:
@@ -346,7 +373,7 @@ def _drivers(stem: str, args: list[int | bytes]) -> dict[str, str]:
 			if isinstance(one, int):
 				out.append(str(one))
 			elif i == len(given) - 1 or (stem == "packet" and i == 1) \
-					or stem in WRITTEN:
+					or stem in ("headed", "signed_record"):
 				out.append(f"a{i}, {len(one)}u")
 			else:
 				out.append(f"a{i}")
@@ -392,7 +419,7 @@ static void show(int e, const uint8_t *out, uint32_t n)
 			if isinstance(one, int):
 				out.append(str(one))
 			elif i == len(given) - 1 or (stem == "packet" and i == 1) \
-					or stem in WRITTEN:
+					or stem in ("headed", "signed_record"):
 				out.append(f"&{_c_list(one).replace('{', '[').replace('}', ']')}[..]")
 			else:
 				out.append(f"&{_c_list(one).replace('{', '[').replace('}', ']')}")
@@ -531,6 +558,9 @@ def test_four_builders_seal_alike(stem: str, tmp_path: Path) -> None:
 		assert built[:3 + len(BODY)] == bytes([9, 0, len(BODY)]) + BODY
 		assert built[3 + len(BODY):] == _toy(0, b"", built[:-32], b"", 32)[1]
 		return
+	elif stem == "cid":
+		aad, nonce, key, at = built[:17], NONCE, 3, 17
+		assert aad == b"\x03\xC1\xD2\x00\x1E" + NONCE
 	else:
 		aad, nonce, key, at = b"", NONCE[:8], 3, 21
 	plain = args[-1]
@@ -676,7 +706,7 @@ static int toy_open(void *ctx, const situ_sealing_t *s)
 """
 
 VIEWED = {"packet": "packet", "dtls": "record", "headed": "headed",
-          "keystore": "keystore"}
+          "keystore": "keystore", "cid": "cid"}
 
 #: The keystore's plaintext: its 32-byte key and four bytes of record.
 KEYSTORE_PLAIN = bytes(range(0x80, 0xA0)) + b"data"
@@ -723,6 +753,9 @@ def _sealed_bytes(stem: str, args: list[int | bytes]) -> bytes:
 		head = args[0]
 		assert isinstance(head, bytes)
 		body, tag = _toy(0, NONCE, head, plain, 16)
+	elif stem == "cid":
+		head = b"\x03\xC1\xD2" + struct.pack(">H", len(plain) + 16) + NONCE
+		body, tag = _toy(3, NONCE, head, plain, 16)
 	else:
 		head = bytes([23, 0xFE, 0xFD, 0, 3]) + bytes([0, 0, 0, 0, 0, 9]) \
 			+ struct.pack(">H", len(plain) + 24) + NONCE[:8]
@@ -732,6 +765,8 @@ def _sealed_bytes(stem: str, args: list[int | bytes]) -> bytes:
 
 def _unseal_drivers(stem: str, message: bytes) -> dict[str, str]:
 	name = VIEWED[stem]
+	given = " 2," if stem == "cid" else ""		# the struct's argument
+	typed = f"situ_{name}_view_t" if given else "situ_view_t"
 	flipped = bytearray(message)
 	flipped[len(message) - 17] ^= 1		# the region's last byte
 	lists = (f"static uint8_t one[] = {_c_list(message)};\n"
@@ -746,10 +781,10 @@ static void dump(int e, const uint8_t *b, uint32_t n)
 """
 	c = (f'#include <stdio.h>\n#include "{stem}_build.h"\n{TOY_OPEN_C}\n'
 	     f"{lists}{show}\nstatic int go(uint8_t *b, uint32_t n)\n{{\n"
-	     "\tsitu_msg_t m;\n\tsitu_view_t v;\n"
+	     f"\tsitu_msg_t m;\n\t{typed} v;\n"
 	     f"\tsitu_{name}_sealed_t g;\n"
 	     "\tsitu_msg_init(&m, b, n);\n"
-	     f"\tsitu_err_t e = situ_{name}_view(&m, 0, n, &v);\n"
+	     f"\tsitu_err_t e = situ_{name}_view(&m, 0, n,{given} &v);\n"
 	     f"\tif (e == SITU_OK) e = situ_{name}_sealed_unseal(v, toy_open, "
 	     "NULL, &g);\n\tdump((int)e, b, n);\n\treturn 0;\n}\n"
 	     "int main(void)\n{\n\tgo(one, sizeof one);\n"
@@ -758,10 +793,10 @@ static void dump(int e, const uint8_t *b, uint32_t n)
 	       + TOY_OPEN_C.replace("NULL", "nullptr") + f"\n{lists}{show}\n"
 	       "int main()\n{\n"
 	       f"\tint e = static_cast<int>(situ_build::{name}_sealed_unseal("
-	       "one, sizeof one, toy_open, nullptr, [](auto) {}));\n"
+	       f"one, sizeof one, toy_open, nullptr,{given} [](auto) {{}}));\n"
 	       "\tdump(e, one, sizeof one);\n"
 	       f"\te = static_cast<int>(situ_build::{name}_sealed_unseal("
-	       "two, sizeof two, toy_open, nullptr, [](auto) {}));\n"
+	       f"two, sizeof two, toy_open, nullptr,{given} [](auto) {{}}));\n"
 	       "\tdump(e, two, sizeof two);\n\treturn 0;\n}\n")
 	rust = (f"mod situ_rt;\n#[allow(dead_code)] mod {stem};\n"
 	        f"#[allow(dead_code)] mod {stem}_build;\n"
@@ -785,9 +820,9 @@ static void dump(int e, const uint8_t *b, uint32_t n)
 	        f"\tlet mut one = {_c_list(message).replace('{', '[').replace('}', ']')};\n"
 	        f"\tlet mut two = {_c_list(bytes(flipped)).replace('{', '[').replace('}', ']')};\n"
 	        f"\tlet r = {stem}_build::unseal_{name}_sealed(&mut one, "
-	        "&mut toy_open, |_g| ());\n\tdump(code(r), &one);\n"
+	        f"&mut toy_open,{given} |_g| ());\n\tdump(code(r), &one);\n"
 	        f"\tlet r = {stem}_build::unseal_{name}_sealed(&mut two, "
-	        "&mut toy_open, |_g| ());\n\tdump(code(r), &two);\n}\n")
+	        f"&mut toy_open,{given} |_g| ());\n\tdump(code(r), &two);\n}}\n")
 	return {"c": c, "cpp": cpp, "rust": rust}
 
 
@@ -824,7 +859,8 @@ def _python_unseals(directory: Path, stem: str, message: bytes) -> str:
 	lines = []
 	for given in (bytearray(message), flipped):
 		view = getattr(reader, name).at(runtime.Message(memoryview(given)), 0,
-		                                len(given))
+		                                len(given),
+		                                **({"arg_n": 2} if stem == "cid" else {}))
 		try:
 			getattr(built, f"unseal_{name}_sealed")(view, toy_open)
 			code = 0
@@ -834,7 +870,7 @@ def _python_unseals(directory: Path, stem: str, message: bytes) -> str:
 	return "\n".join(lines) + "\n"
 
 
-@pytest.mark.parametrize("stem", ["dtls", "headed", "keystore", "packet"])
+@pytest.mark.parametrize("stem", ["cid", "dtls", "headed", "keystore", "packet"])
 def test_four_readers_unseal_alike(stem: str, tmp_path: Path) -> None:
 	sys.path.insert(0, str(ROOT / "test" / "unit"))
 	import fourway

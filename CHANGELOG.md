@@ -59,6 +59,10 @@ of every file: regenerate when you take one.
 
 ### Framing and tags
 
+- A tag over an `authenticated` header of no fixed length and the region sealed
+  after it states what it covers, and so can be computed, checked and built;
+  every language declined it. C++, Rust, Python: a sealed record that takes
+  arguments has a builder and an unsealer. (26.1542)
 - A struct whose variant `remaining` chooses has no `required`, as a run that
   ends by it had none: NTP's datagram was called whole at 48 bytes with its
   authenticator still to come. (26.1541)

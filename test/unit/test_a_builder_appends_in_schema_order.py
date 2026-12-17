@@ -37,7 +37,7 @@ sys.path.insert(0, str(ROOT / "test" / "unit"))
 import pytest					# noqa: E402
 from every_schema import SCHEMAS, load_schema	# noqa: E402
 from situc import traverse			# noqa: E402
-from situc.codegen.c import build		# noqa: E402
+from situc.codegen.c import build, typed	# noqa: E402
 from situc.codegen.c import generate as generate_c	# noqa: E402
 from situc.layout import Arm, solve		# noqa: E402
 from situc.resolve import resolve		# noqa: E402
@@ -275,7 +275,8 @@ def test_the_build_header_compiles(path: Path, tmp_path: Path) -> None:
 		pytest.skip("no struct in this schema can be built forward")
 
 	files.update(generate_c(parsed, resolved, path.stem).files())
-	for name, text in files.items():
+	# As `situc build` writes them: the arguments go round last (26.1535).
+	for name, text in typed.plumb(files, resolved, "situ").items():
 		(tmp_path / name).write_text(text, encoding="utf-8")
 
 	probe = tmp_path / "tu.c"
@@ -816,7 +817,8 @@ def test_a_nested_struct_is_a_field_and_not_a_run_of_them() -> None:
 	parts, why = _only(resolved, "will_message", header)
 	assert why is None, why
 	assert [part.role for part in parts] == [build.NESTED, build.NESTED]
-	assert [part.inner for part in parts] == ["situ_mqtt_string"] * 2
+	assert [part.inner for part in parts] == ["situ_mqtt_string",
+	                                          "situ_binary_data"]
 
 
 def test_a_nested_struct_whose_extent_its_bytes_do_not_state_is_refused() -> None:
