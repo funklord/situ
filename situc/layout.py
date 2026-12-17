@@ -1624,6 +1624,35 @@ class Solver:
 		))
 		state.cursor = cursor.advance(bits)
 
+	def stated_behind(self, decl: ast.StructDecl,
+			region: ast.Coded | ast.Sealed, codec: ast.CodecDecl,
+			state: Walk) -> dict[str, Interval]:
+		"""The numbers declared after a region that states its bytes on the
+		wire, which its interior's size may read: gzip's `isize`, the last
+		four bytes of the member (26.1532).
+
+		Elsewhere a size reads only what is before it, because what follows
+		is placed by that size. Here it is not: `[size]` places what follows
+		the region, and the interior is how much decoding must give.
+		"""
+		if codec.expansion is not ast.Expansion.UNBOUNDED \
+				or isinstance(region, ast.Sealed) \
+				or region not in decl.members \
+				or not any(attr.name == "size" for attr in region.attrs):
+			return {}
+		found: dict[str, Interval] = {}
+		for member in decl.members[decl.members.index(region) + 1:]:
+			if not isinstance(member, ast.Field) or member.array is not None \
+					or member.radix is not None or member.until is not None \
+					or member.name in state.fields \
+					or any(attr.name == "since" for attr in member.attrs):
+				continue
+			scalar = lookup(member.type_ref.name)
+			if scalar is not None and scalar.kind is ScalarKind.UINT:
+				found[member.name] = self.constrain(
+					scalar_interval(scalar.bits, signed=False), member.attrs)
+		return found
+
 	def place_coded(self, decl: ast.StructDecl, region: ast.Coded | ast.Sealed,
 			scope: Scope, layout: StructLayout, prefix: str, state: Walk) -> None:
 		"""A region whose bytes are the output of a transform (section 13.5).
@@ -1646,7 +1675,8 @@ class Solver:
 
 		# The interior is placed at the region's base. Its offsets are what the
 		# decoded bytes look like, which is what a caller addresses.
-		inner = Walk(fields=dict(state.fields), cursor=cursor,
+		behind = self.stated_behind(decl, region, codec, state)
+		inner = Walk(fields={**behind, **state.fields}, cursor=cursor,
 		             relations=dict(state.relations),
 		             byte_runs=dict(state.byte_runs),
 		             cause=state.cause, decode_cause=state.decode_cause)
@@ -1673,7 +1703,7 @@ class Solver:
 		# reference transform output, because a schema that could branch on a
 		# decoded value would make "is this in-place mutable?" undecidable.
 		for name in inner.fields:
-			if name not in state.fields:
+			if name not in state.fields and name not in behind:
 				state.behind_codec[name] = region.codec
 				state.behind_codec[f"{region.name}.{name}"] = region.codec
 

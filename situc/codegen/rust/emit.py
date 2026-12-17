@@ -95,6 +95,8 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	element_bytes,
 	enforceable_max,
 	extent_parts,
+	decoder_symbol,
+	decodes_in_room,
 	extern_symbol,
 	fields_named,
 	fixed_span_bits,
@@ -2880,7 +2882,10 @@ class Emitter:
 		                | {held.codec
 		                   for struct in self.resolved.structs.values()
 		                   for held in own_members(struct)
-		                   if held.codec and self._decodes(held)})
+		                   if held.codec and (
+			                   self._decodes(held)
+			                   or held.kind == "coded" and region_decodes(held)
+			                   and decodes_in_room(self.schema, held.codec))})
 		if not wanted:
 			return []
 
@@ -2888,7 +2893,9 @@ class Emitter:
 		# comes from `derived.py` rather than being spelled again here,
 		# because this path never goes through `derived.generate` and a
 		# second copy is a second thing to be wrong.
-		lines: list[str] = list(kernels.span_byte_helper())
+		lines: list[str] = ([] if all(decodes_in_room(self.schema, one)
+		                              for one in wanted)
+		                    else list(kernels.span_byte_helper()))
 		# And bit access, where a codec here reads bits: a region's table
 		# code does, where no checksum did (26.996).
 		if any(decl.name in wanted and decl.kernel is not None
@@ -3753,7 +3760,7 @@ class Emitter:
 		# A tier-1 codec is bound to an implementation and to the ABI of
 		# 13.2a, which is settled whatever the algorithm -- so a region with
 		# an `extern` impl decodes here too (26.35).
-		symbol = extern_symbol(self.schema, placement.codec or "")
+		symbol = decoder_symbol(self.schema, placement.codec or "")
 		if symbol is not None:
 			return self._extern_decode(struct, placement, codec, symbol,
 			                           encoded)
@@ -3936,6 +3943,13 @@ class Emitter:
 		name  = _ident(c_name(local_name(struct, placement)))
 		bound = decode_bound(codec, placement)
 		start = f"self.{name}().as_ptr()"
+		# An `lz77` kernel's decoder is in this module, in safe Rust and
+		# with C's refusals as its own (26.1532).
+		native = (f"\t\tlet written = {(placement.codec or '').lower()}_decode("
+		          f"self.{name}(), &mut out[..ROOM])?;"
+		          if decodes_in_room(self.schema, placement.codec or "")
+		          else "")
+		wrote = "written" if native else "written as usize"
 
 		# A `covers` clause takes the scattered form of the ABI (13.2b),
 		# which works in place -- so its accessor belongs on the `Mut` type
@@ -3986,6 +4000,7 @@ class Emitter:
 					"\t\tif out.len() < most {",
 					"\t\t\treturn Err(situ_rt::Error::Bounds);",
 					"\t\t}",
+					*([native.replace("ROOM", "most")] if native else [
 					"\t\tlet mut written: u32 = 0;",
 					"\t\t// SAFETY: the implementation is the one this schema",
 					"\t\t// binds, handed this region's own bytes and the",
@@ -3997,9 +4012,9 @@ class Emitter:
 					"\t\t};",
 					"\t\tif code != 0 {",
 					"\t\t\treturn Err(situ_rt::Error::from_code(code));",
-					"\t\t}",
-					*self._decoded_check(struct, placement, "written as usize"),
-					"\t\tOk(written as usize)",
+					"\t\t}"]),
+					*self._decoded_check(struct, placement, wrote),
+					f"\t\tOk({wrote})",
 					"\t}",
 				]
 			if rule is None or any(one is None for one in lengths):
@@ -4026,16 +4041,23 @@ class Emitter:
 				" the caller",
 				"\t/// owns and of at least the size the message states for"
 				" them.",
+				*([f"\t/// `{symbol}_decode`, generated from"
+				   f" `{placement.codec}`'s kernel, is",
+				   "\t/// handed exactly that size, so longer output is its"
+				   " refusal",
+				   "\t/// and shorter is a constraint (26.1498, 26.1532)."]
+				  if native else [
 				f"\t/// `{placement.codec}` is a tier-1 codec: `{symbol}_decode`"
 				" is handed",
 				"\t/// exactly that size, so longer output is its refusal and"
 				" shorter",
-				"\t/// is a constraint (26.1498).",
+				"\t/// is a constraint (26.1498)."]),
 				f"\tpub fn {name}_decode(&self, out: &mut [u8]) -> Result<usize> {{",
 				f"\t\tlet want = self.{name}_decoded_len();",
 				"\t\tif out.len() < want {",
 				"\t\t\treturn Err(situ_rt::Error::Bounds);",
 				"\t\t}",
+				*([native.replace("ROOM", "want")] if native else [
 				"\t\tlet mut written: u32 = 0;",
 				"\t\t// SAFETY: the implementation is the one this schema binds",
 				"\t\t// and this is the one call that crosses to it. The input",
@@ -4049,12 +4071,24 @@ class Emitter:
 				"",
 				"\t\tif code != 0 {",
 				"\t\t\treturn Err(situ_rt::Error::from_code(code));",
-				"\t\t}",
-				"\t\tif written as usize != want {",
+				"\t\t}"]),
+				f"\t\tif {wrote} != want {{",
 				"\t\t\treturn Err(situ_rt::Error::Constraint);",
 				"\t\t}",
 				*self._decoded_check(struct, placement, "want"),
 				"\t\tOk(want)",
+				"\t}",
+			]
+
+		if native:
+			return [
+				"",
+				f"\t/// The decoded bytes of `{placement.path}`, into a buffer"
+				" the",
+				"\t/// caller owns: `Bounds` where that is short (26.1532).",
+				f"\tpub fn {name}_decode(&self, out: &mut [u8]) -> Result<usize> {{",
+				f"\t\t{(placement.codec or '').lower()}_decode("
+				f"self.{name}(), out)",
 				"\t}",
 			]
 

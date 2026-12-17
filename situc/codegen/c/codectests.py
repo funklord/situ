@@ -41,7 +41,7 @@ from math import lcm
 
 from situc import ast
 from situc.layout import BITS_PER_BYTE
-from situc.codegen.c.derived import DIGEST_FAMILIES, pair_of
+from situc.codegen.c.derived import DECODER_FAMILIES, DIGEST_FAMILIES, pair_of
 from situc.codegen.c.names import RUNTIME_GUARD
 from situc.traverse import decode_counts_bits, extern_symbol,\
 	table_is_padded
@@ -193,6 +193,10 @@ def _declined(schema: ast.Schema, codec: ast.CodecDecl) -> list[str]:
 		why = (f"a `{family.value}` kernel is a digest over its input rather"
 		       " than a transform with an inverse, so its implementation is"
 		       " one function and there is no pair to attack (13.4)")
+	elif family in DECODER_FAMILIES:
+		why = (f"a `{family.value}` kernel generates a decoder and no"
+		       " encoder, so there is no round trip to attack it by; situ"
+		       " holds it to zlib and liblz4 (26.1532)")
 	else:
 		why = ("situ generates no implementation for this kernel, so there is"
 		       " nothing here to attack (13.1)")

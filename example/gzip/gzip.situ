@@ -6,13 +6,14 @@
 // a zero byte, a two-byte header CRC -- and a trailer read from the end. The
 // deflate stream has no length of its own; the member is everything up to
 // the last eight bytes, which hold the CRC-32 and the size of what it
-// inflates to.
+// inflates to -- so inflating it (RFC 1951) is held to that size, by the
+// decoder situ generates (26.1532).
 //
 // What it does not describe:
-//   - The deflate stream itself (RFC 1951), which is a bit stream with
-//     no byte boundaries: `deflated` is its bytes, for zlib to inflate.
 //   - A file of several members back to back, which `gzip` reads as one;
 //     this is one member, the deflate stream running to the trailer.
+//   - A member of 4 GB or more, whose size RFC 1952 states modulo 2^32.
+//   - `crc32`'s value, which is of the inflated bytes and not of any here.
 //   - FHCRC's value: the low 16 bits of the header's CRC-32, read here and
 //     not recomputed.
 //   - The extra field's subfields (two letters, a length, data), which are
@@ -21,6 +22,11 @@
 target buffer;
 endian little;
 bit_order msb_first;
+
+codec deflate {
+	kernel = lz77(code = deflate);
+}
+impl deflate derived;
 
 struct nothing {
 }
@@ -70,7 +76,9 @@ struct member {
 		case 0:  nothing no_header_crc;
 		default: error;
 	}
-	u8   deflated[max(remaining, 8) - 8];
+	coded deflated(deflate) [size = max(remaining, 8) - 8] {
+		u8 content[isize];
+	}
 	u32  crc32;
 	u32  isize;
 }

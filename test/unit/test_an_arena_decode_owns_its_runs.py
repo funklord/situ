@@ -68,18 +68,21 @@ int main(int argc, char **argv)
 """
 
 
-def _build(tmp_path: Path, schema: Path, probe: str,
-		link: tuple[str, ...] = ()) -> Path:
+def _build(tmp_path: Path, schema: Path, probe: str) -> Path:
 	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
 	                "--target", "c", "--arena", str(schema), "--out",
 	                str(tmp_path)], check=True, capture_output=True,
 	               timeout=300)
 	(tmp_path / "probe.c").write_text(probe, encoding="ascii")
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "gen-derived",
+	                str(schema), "--out", str(tmp_path)], check=True,
+	               capture_output=True, timeout=300)
 	runtime = ROOT / "runtime" / "c"
 	built = subprocess.run(
 		[CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
 		 "-Wsign-conversion", f"-I{runtime}", f"-I{tmp_path}", "probe.c",
-		 f"{schema.stem}.c", str(runtime / "situ.c"), *link, "-o", "probe"],
+		 f"{schema.stem}.c", f"{schema.stem}_derived.c",
+		 str(runtime / "situ.c"), "-o", "probe"],
 		cwd=tmp_path, capture_output=True, text=True, timeout=300)
 	assert built.returncode == 0, built.stderr[-3000:]
 	return tmp_path / "probe"
@@ -329,45 +332,12 @@ def test_a_zip_directory_is_owned_in_one_call(tmp_path: Path) -> None:
 	assert said[1:] == [f"{info.filename} {info.file_size}" for info in listed]
 
 
-#: The caller's inflate, zlib's, as `test_a_png_text_inflates_under_its_bound`
-#: binds it.
-INFLATE = r"""
-situ_err_t png_inflate_decode(const uint8_t *in, uint32_t in_len,
-		uint8_t *out, uint32_t out_cap, uint32_t *out_len)
-{
-	z_stream z;
-	uint8_t  spare;
-	int      got;
-
-	memset(&z, 0, sizeof z);
-	*out_len = 0;
-	if (inflateInit(&z) != Z_OK) {
-		return SITU_ERR_CONSTRAINT;
-	}
-	z.next_in   = (Bytef *)(uintptr_t)in;
-	z.avail_in  = in_len;
-	z.next_out  = out_cap ? out : &spare;
-	z.avail_out = out_cap;
-	got = inflate(&z, Z_FINISH);
-	*out_len = out_cap - z.avail_out;
-	inflateEnd(&z);
-	if (got == Z_STREAM_END) {
-		return SITU_OK;
-	}
-	if (got == Z_BUF_ERROR && z.avail_out == 0) {
-		return SITU_ERR_BOUNDS;
-	}
-	return SITU_ERR_CONSTRAINT;
-}
-"""
-
 ZTXT_PROBE = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <zlib.h>
 #include "png_arena.h"
-""" + INFLATE + r"""
+
 int main(int argc, char **argv)
 {
 	static uint8_t data[1 << 16];
@@ -421,7 +391,7 @@ def test_a_coded_region_decodes_into_the_arena(tmp_path: Path) -> None:
 	(tmp_path / "body.bin").write_bytes(body)
 	out = tmp_path / "c"
 	probe = _build(out, ROOT / "example" / "png" / "png.situ",
-	               ZTXT_PROBE, ("-lz",))
+	               ZTXT_PROBE)
 	said = subprocess.run([str(probe), str(tmp_path / "body.bin"), "8200000"],
 	                      capture_output=True, text=True,
 	                      timeout=60).stdout.strip()

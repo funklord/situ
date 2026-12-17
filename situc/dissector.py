@@ -5287,7 +5287,14 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return _variant_length(resolved, struct, placement, base, where)
 
 	if placement.kind in ("coded", "sealed"):
-		return _region_length(resolved, struct, placement, base)
+		# Stated by the message rather than by the interior (26.1498): the
+		# bytes it occupies are a run's, and a PNG zTXt's or a gzip
+		# member's stream had no length here, so nothing after it was
+		# placed (26.1532).
+		stated = traverse.stated_region(placement)
+		return (_region_length(resolved, struct, placement, base)
+		        if stated is None
+		        else _length(resolved, struct, stated, base, where))
 
 	# A pad, to the next multiple of its unit from where the struct starts,
 	# as the body's own pad counts from the start of the struct's tvb. An
@@ -5785,6 +5792,8 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 	is the whole reason to have one: a repeated record shown as a run of bytes
 	tells a reader nothing they could not get from the hex pane.
 	"""
+	# A region the message sizes is the bytes it occupies (26.1532).
+	placement = traverse.stated_region(placement) or placement
 	name    = _lua(_local(struct, placement))
 	element = resolved.structs.get(placement.type_name or "")
 

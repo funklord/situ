@@ -1645,6 +1645,10 @@ class KernelFamily(Enum):
 	SHIFT       = "shift_register"
 	PERMUTATION = "permutation"
 	STUFFING    = "stuffing"
+	#: A copy from what is already decoded, with or without Huffman codes
+	#: over it: deflate, zlib, LZ4 (26.1532). A decoder and no encoder, and
+	#: on the tier-1 ABI, since what it produces says nothing of its input.
+	LZ77        = "lz77"
 
 
 @dataclass(frozen=True)

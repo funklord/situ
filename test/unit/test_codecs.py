@@ -703,10 +703,12 @@ def test_every_kernel_family_is_decided_as_a_transform_or_a_digest() -> None:
 	above records, and it is the reason the predicate lists what it INCLUDES:
 	a family added to `KernelFamily` and to no set fails here, by name,
 	before anything generates a call to a function nobody emits."""
-	from situc.codegen.c.derived import DIGEST_FAMILIES, TRANSFORM_FAMILIES
+	from situc.codegen.c.derived import (DECODER_FAMILIES, DIGEST_FAMILIES,
+	                                     TRANSFORM_FAMILIES)
 
-	assert TRANSFORM_FAMILIES | DIGEST_FAMILIES == set(ast.KernelFamily)
-	assert not TRANSFORM_FAMILIES & DIGEST_FAMILIES
+	sets = (TRANSFORM_FAMILIES, DIGEST_FAMILIES, DECODER_FAMILIES)
+	assert frozenset().union(*sets) == set(ast.KernelFamily)
+	assert sum(map(len, sets)) == len(set(ast.KernelFamily))
 
 
 def test_a_refusal_names_the_kernel_rather_than_the_tier() -> None:
@@ -723,6 +725,11 @@ def test_a_refusal_names_the_kernel_rather_than_the_tier() -> None:
 
 	assert "its implementation is derived" not in text
 	assert "`polynomial` kernel is a digest over its input" in text
+
+	text = codec_tests("codec c { kernel = lz77(code = zlib); }\n"
+	                   "impl c derived;", bind=False)
+	assert "a decoder and no encoder" in " ".join(
+		text.replace(" * ", " ").split())
 
 
 def test_the_standard_library_declines_every_suite() -> None:

@@ -102,6 +102,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	element_bytes,
 	enforceable_max,
 	extent_parts,
+	decoder_symbol,
 	extern_symbol,
 	fields_named,
 	fixed_span_bits,
@@ -7173,8 +7174,8 @@ class Emitter:
 			symbol for struct in self.resolved.structs.values()
 			for held in own_members(struct)
 			if region_decodes(held)
-			and (symbol := extern_symbol(self.schema,
-			                             held.codec or "")) is not None})
+			and (symbol := decoder_symbol(self.schema,
+			                              held.codec or "")) is not None})
 
 		# 0053's computed checksums. `gen-derived` emits C for these too,
 		# and the same rule sends the declaration here: the first version
@@ -8454,7 +8455,7 @@ class Emitter:
 		# 13.2a, which is a settled shape whatever the algorithm -- so a
 		# region with an `extern` impl decodes here too, where before it
 		# handed back its bytes and nothing else (26.35).
-		symbol = extern_symbol(self.schema, placement.codec or "")
+		symbol = decoder_symbol(self.schema, placement.codec or "")
 		if symbol is not None:
 			return self._extern_decode(struct, placement, codec, symbol,
 			                           encoded)

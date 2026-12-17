@@ -6,8 +6,8 @@ decoder. Archives are written by Info-ZIP's zip and by CPython's zipfile,
 never by situ, and read back by zipfile, which says where each local
 header is, what its sizes are and what it holds. `example/zip`'s
 `local_file` is read at that offset, handed the central entry's sizes as
-its arguments; the generated C decodes method 8 through zlib's raw
-inflate bound as the tier-1 decoder, and must give zipfile's bytes. The
+its arguments; the generated C decodes method 8 through the inflate situ
+generates (26.1532), and must give zipfile's bytes. The
 bomb (an entry that inflates past the size the directory states) is the
 decoder's refusal, a short one the wrapper's, and a local header stating
 other sizes than the directory is refused by C and Python alike.
@@ -31,50 +31,13 @@ sys.path.insert(0, str(ROOT))
 SCHEMA = ROOT / "example" / "zip" / "zip.situ"
 CC     = shutil.which("gcc") or shutil.which("cc")
 ZIP    = shutil.which("zip")
-ZLIB   = Path("/usr/include/zlib.h").is_file()
-
-#: Raw inflate (RFC 1951, no zlib header) bound as `zip_inflate` under
-#: 13.2a: room for exactly `out_cap` bytes, and a stream wanting more is
-#: refused, which is what makes the wrapper's capacity a bomb's bound.
-DECODER = r"""
-#include <zlib.h>
-situ_err_t zip_inflate_decode(const uint8_t *in, uint32_t in_len,
-		uint8_t *out, uint32_t out_cap, uint32_t *out_len)
-{
-	z_stream z;
-	uint8_t  spare;
-	int      got;
-
-	memset(&z, 0, sizeof z);
-	*out_len = 0;
-	if (inflateInit2(&z, -15) != Z_OK) {
-		return SITU_ERR_CONSTRAINT;
-	}
-	z.next_in   = (Bytef *)(uintptr_t)in;
-	z.avail_in  = in_len;
-	z.next_out  = out_cap ? out : &spare;
-	z.avail_out = out_cap;
-	got = inflate(&z, Z_FINISH);
-	*out_len = out_cap - z.avail_out;
-	inflateEnd(&z);
-	if (got == Z_STREAM_END) {
-		return SITU_OK;
-	}
-	/* Out of room with output still to come: more than the directory
-	 * says, the bomb. */
-	if (got == Z_BUF_ERROR && z.avail_out == 0) {
-		return SITU_ERR_BOUNDS;
-	}
-	return SITU_ERR_CONSTRAINT;
-}
-"""
 
 PROBE = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "zip.h"
-""" + DECODER + r"""
+
 int main(int argc, char **argv)
 {
 	static uint8_t data[1 << 16];
@@ -174,18 +137,21 @@ def _content(path: Path, entry: zipfile.ZipInfo) -> bytes:
 
 @pytest.fixture(scope="module")
 def probe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-	if CC is None or not ZLIB:
-		pytest.skip("no C compiler or zlib headers")
+	if CC is None:
+		pytest.skip("no C compiler")
 	where = tmp_path_factory.mktemp("zip_probe")
 	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
 	                "--target", "c", str(SCHEMA), "--out", str(where)],
+	               check=True, capture_output=True, timeout=300)
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "gen-derived",
+	                str(SCHEMA), "--out", str(where)],
 	               check=True, capture_output=True, timeout=300)
 	(where / "probe.c").write_text(PROBE, encoding="ascii")
 	runtime = ROOT / "runtime" / "c"
 	built = subprocess.run(
 		[CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
 		 "-Wsign-conversion", f"-I{runtime}", f"-I{where}", "probe.c",
-		 "zip.c", str(runtime / "situ.c"), "-lz", "-o", "probe"],
+		 "zip.c", "zip_derived.c", str(runtime / "situ.c"), "-o", "probe"],
 		cwd=where, capture_output=True, text=True, timeout=300)
 	assert built.returncode == 0, built.stderr[-3000:]
 	return where / "probe"

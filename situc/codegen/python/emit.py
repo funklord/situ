@@ -96,6 +96,8 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	element_bytes,
 	enforceable_max,
 	extent_parts,
+	decoder_symbol,
+	decodes_in_room,
 	extern_symbol,
 	fields_named,
 	fixed_span_bits,
@@ -3473,14 +3475,22 @@ class Emitter:
 		                 for struct in self.resolved.structs.values()
 		                 for placement in struct.layout.placements
 		                 if placement.tag_codec}
-		                | self._region_codecs())
+		                | self._region_codecs()
+		                | {placement.codec
+		                   for struct in self.resolved.structs.values()
+		                   for placement in struct.layout.placements
+		                   if placement.codec and not placement.coded_covers
+		                   and traverse.stated_region(placement) is not None
+		                   and decodes_in_room(self.schema, placement.codec)})
 		if not wanted:
 			return []
 
 		# The helper both families read every byte through. Emitted here
 		# rather than by `derived.generate`, which this path never calls:
 		# a single file gets one copy however many codecs it carries.
-		lines: list[str] = list(kernels.span_byte())
+		lines: list[str] = ([] if all(decodes_in_room(self.schema, one)
+		                              for one in wanted)
+		                    else list(kernels.span_byte()))
 		# And bit access, where a codec here reads bits: a region's table
 		# code does, where no checksum did (26.996).
 		if any(decl.name in wanted and decl.kernel is not None
@@ -4364,7 +4374,7 @@ class Emitter:
 		return any(
 			traverse.stated_region(placement) is not None
 			and not placement.coded_covers
-			and extern_symbol(self.schema, placement.codec or "") is not None
+			and decoder_symbol(self.schema, placement.codec or "") is not None
 			for struct in self.resolved.structs.values()
 			for placement in struct.layout.placements)
 
@@ -4391,12 +4401,18 @@ class Emitter:
 		                                self.resolved.structs)
 		check = ([f"\t\t{py_name(inner.name)}.at(Message(bytearray(got)), 0,"
 		          " len(got)).validate()"] if inner is not None else [])
+		# Generated here, and the caller's where one is passed (26.1532).
+		own = decodes_in_room(self.schema, placement.codec or "")
 		head = [
 			"",
 			f"\tdef {name}_decode(self, decoder: Callable[[bytes, int],"
-			" bytes]) -> bytes:",
-			f'\t\t"""{placement.path}, decoded by the caller\'s'
-			f" `{placement.codec}`.",
+			+ (f"\n\t\t\tbytes] = {(placement.codec or '').lower()}_decode)"
+			   " -> bytes:" if own else " bytes]) -> bytes:"),
+			(f'\t\t"""{placement.path}, decoded from `{placement.codec}`'
+			 " by the generated" if own else
+			 f'\t\t"""{placement.path}, decoded by the caller\'s'
+			 f" `{placement.codec}`."),
+			*(["\t\tdecoder, or by a faster one handed in."] if own else []),
 			"",
 			"\t\t`decoder(data, room)` answers at most `room` bytes and"
 			" raises",
@@ -4483,7 +4499,7 @@ class Emitter:
 		# ABI. The note names that rather than a `situ_` function nobody
 		# wrote: the other three backends call it now, and a Python reader
 		# should be told what they call (26.35).
-		symbol = extern_symbol(self.schema, placement.codec or "")
+		symbol = decoder_symbol(self.schema, placement.codec or "")
 		if symbol is not None and not placement.coded_covers \
 				and traverse.stated_region(placement) is not None:
 			held = self._stated_decode(struct, placement, source, symbol)

@@ -1992,7 +1992,13 @@ def kernel_rust(tmp_path_factory: pytest.TempPathFactory) -> Path:
 	root = tmp_path_factory.mktemp("kernel-rust")
 	(root / "unit.rs").write_text(
 		generate_rs_derived.generate(source, "kernels"), encoding="ascii")
-	(root / "main.rs").write_text(_rust_driver(), encoding="ascii")
+	# An `lz77` decoder answers the runtime's `Result` (26.1532).
+	(root / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(root / "main.rs").write_text(
+		"#[allow(dead_code)]\nmod situ_rt;\n" + _rust_driver(),
+		encoding="ascii")
 
 	built = subprocess.run(
 		[RUSTC, "--edition", "2021", "-D", "warnings",

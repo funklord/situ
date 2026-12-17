@@ -14,7 +14,7 @@
 # codecs. `trusted` means the properties are declared and
 # unverified: run `situc gen-codec-tests` to falsify a lying one.
 codec crc32 derived expansion=+4 seekable=linear granularity=block systematic deterministic
-codec zlib trusted expansion=unbounded seekable=none granularity=stream invertible
+codec zlib derived expansion=unbounded seekable=none granularity=stream invertible
 
 struct chunk size=12..2147483659 access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
   chunk.length                           offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite

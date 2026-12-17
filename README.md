@@ -881,7 +881,8 @@ join png_file.chunks when (kind == chunk_type.idat) take (body.data)
 
 Each backend gains `chunks_join`, which writes the IDAT bodies in order into
 the caller's buffer -- refused past the bound, or past the buffer -- for the
-caller to inflate and read as `image_data`, the rows and their filter bytes.
+caller to inflate -- with the `zlib` decoder generated beside it, say -- and
+read as `image_data`, the rows and their filter bytes.
 
 **The field may be a FourCC.** PNG's chunk type, RIFF's chunk id and MP4's
 box type are a byte-run enum, and a variant switches on one the same way --
@@ -1430,7 +1431,7 @@ impl scrambler_additive derived;
 ```
 
 Seven kernel families cover essentially every line code, FEC, scrambler and
-framing code in practical use, which is what bounds the design:
+framing code in practical use, and an eighth decompresses, which is what bounds the design:
 
 | family | described by | covers |
 |---|---|---|
@@ -1441,6 +1442,30 @@ framing code in practical use, which is what bounds the design:
 | `permutation` | an index mapping | block interleavers |
 | `byte_sum` | the bytes added and truncated, negated where they sum to zero | ACPI, SMBIOS, Intel HEX |
 | `stuffing` | a trigger predicate and an insertion rule | COBS, bit stuffing, SLIP, PPP, SMTP dot-stuffing |
+| `lz77` | the code laid over copies from the output so far | deflate, zlib, LZ4's block: the decoder alone |
+
+**`lz77` inflates without a library.** A region that states its bytes on the
+wire, and how much they decode to, decodes into the caller's buffer, which is
+also the window, with 2.5 KB of stack and nothing allocated:
+
+```situ
+codec zlib {
+	kernel = lz77(code = zlib);
+}
+impl zlib derived;
+
+struct text {
+	coded body(zlib) [size = remaining, max = 8000000] {
+		u8 latin1[remaining];
+	}
+}
+```
+
+It accepts what zlib accepts and refuses what zlib refuses, and bytes left
+behind the stream as well; about half zlib's speed in C. `impl zlib extern
+"..."` binds a faster one, and Python takes it as an argument.
+`example/png`, `example/zip` and `example/gzip` use it. It writes no
+compressed data.
 
 **Where a family stops is memory rather than difficulty.** A convolutional
 code's encoder is a shift register with more output taps and its decoder is
@@ -1450,9 +1475,9 @@ soft-decision decoders are tier 1, where the caller owns the buffer and
 situ checks the contract. Section 13.4 of `project.md` records the boundary
 and the one case that is a trap rather than a gap.
 
-`std/kernels.situ` carries 44 of them: 18 polynomial (16 CRCs and 2
+`std/kernels.situ` carries 47 of them: 18 polynomial (16 CRCs and 2
 Reed-Solomon codes), 8 table, 7 shift_register (two scramblers, the two NRZI
-conventions, SONET, USB 3.0, PRBS23), 7 stuffing, 1 byte_sum, 1 linear_block -- a
+conventions, SONET, USB 3.0, PRBS23), 7 stuffing, 3 lz77, 1 byte_sum, 1 linear_block -- a
 Hamming(7, 4) -- 1 permutation, and 1 ones_complement, which is RFC 1071's
 checksum: the one IPv4, ICMP, UDP and TCP all carry, and the one that had no
 description here while every CRC anybody uses had one. Those counts are held to the schema by a
@@ -2143,13 +2168,12 @@ text files a reviewer can read.
 - No parser inside a field. A field whose text holds an expression language
   is not a layout; situ describes the layout around it (section 8.6.5). A
   regular `grammar` checks a field's bytes and builds nothing.
-- **No transform that has to allocate.** A codec whose output is not a view
-  over its input -- deflate, LZ4, anything with overlapping copies into a
-  second buffer -- stays tier 1: situ checks the contract and the caller
-  supplies the implementation. This follows from the no-allocation rule rather
-  than being a separate one, and it is the boundary of the derived tier rather
-  than of codecs generally: a transform that keeps its output the size of its
-  input, or expands it by a computable amount, situ generates.
+- **No transform that has to allocate.** Deflate and LZ4 decode into the
+  caller's buffer, bounded by the schema, so situ generates them. A codec whose
+  working storage grows with the message, as a soft-decision decoder's does,
+  stays tier 1: situ checks the contract and the caller supplies the
+  implementation. xz and zstd are the caller's too, as decoders not written
+  here rather than as ones that could not be.
 - **No cryptographic algorithm of its own, yet.** A `checksum` that names the
   codec computing it -- `checksum u8 crc[4] covers(body) is crc32;` -- gets
   generated `_compute` and `_check` functions in all four backends (decision

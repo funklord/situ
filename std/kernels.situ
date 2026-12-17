@@ -428,6 +428,29 @@ codec json_string {
 }
 impl json_string derived;
 
+// Decompression, into a buffer the caller supplies and a size the schema
+// bounds: RFC 1951's deflate, RFC 1950's zlib around it with its Adler-32
+// checked, and LZ4's block (26.1532). gzip and the LZ4 frame are layouts
+// around a stream, and a schema's to describe (`example/gzip`).
+//
+// Decoders alone: what a compressor writes is its own choice, and no size
+// field here waits on one. Two correct deflate encoders disagree, which is
+// why only LZ4 is `deterministic`. Not for a sealed region, by 13.1.
+codec deflate {
+	kernel = lz77(code = deflate);
+}
+impl deflate derived;
+
+codec zlib {
+	kernel = lz77(code = zlib);
+}
+impl zlib derived;
+
+codec lz4_block {
+	kernel = lz77(code = lz4_block);
+}
+impl lz4_block derived;
+
 // The two bit stuffings, which are one algorithm and two constants: insert a
 // zero after a run of ones, so that a run one longer cannot occur in the data
 // and means something else on the wire.

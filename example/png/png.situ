@@ -156,12 +156,9 @@ struct image_data [fills_frame] {
 // (26.1503). The text is Latin-1 and the profile an ICC profile, neither
 // checked here: they exist only once inflated.
 codec zlib {				// RFC 1950: deflate with a header and an Adler-32
-	expansion = unbounded;
-	granularity = stream;
-	not seekable;
-	invertible;
+	kernel = lz77(code = zlib);
 }
-impl zlib extern "png_inflate";
+impl zlib derived;			// situ's own (26.1532); `extern` binds zlib's
 
 struct ztxt_body {
 	u8  keyword[] until "\0" max 80;

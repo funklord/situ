@@ -33,6 +33,17 @@ of every file: regenerate when you take one.
   longer pushes what a write costs and the note out of sight: it is cut where
   they begin, whole in its tooltip and its editor. (26.1525)
 
+### Decompression
+
+- situ generates deflate, zlib and LZ4 block decoders: `kernel = lz77(code =
+  deflate)` and `impl ... derived` in place of the caller's `extern`. In C and
+  C++ they are in `gen-derived`'s file; in Python `<region>_decode()` needs no
+  argument then, and takes one still. (26.1532)
+- A region that states its bytes may hold a size declared behind it, gzip's
+  `isize`: `example/gzip` inflates. (26.1532)
+- `example/zip` and `example/png` are bound to the generated decoder:
+  `zip_inflate` and `png_inflate` are no longer called. (26.1532)
+
 ### Builders
 
 - C: an arm chosen by a byte peeked at, where it is no struct, is refused when

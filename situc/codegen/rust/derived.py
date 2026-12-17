@@ -37,6 +37,7 @@ from situc.codegen.kernel_program import (Array, Assign, Binary, Blank,
                                           Return, Stmt, XorAssign,
                                           rs_decoder_program,
                                           rs_encoder_program)
+from situc.codegen.rust import lz77
 from situc import __version__
 
 
@@ -1231,6 +1232,10 @@ def generate(schema: ast.Schema, basename: str, prefix: str = "situ") -> str:
 		"//! one description, so they cannot disagree.",
 		"",
 		"#![allow(dead_code)]",
+		*(["", "use crate::situ_rt;", "use crate::situ_rt::Result;"] if any(
+			decl.name in bound and decl.kernel is not None
+			and decl.kernel.family is ast.KernelFamily.LZ77
+			for decl in schema.codecs()) else []),
 		*span_byte_helper(),
 		# Only where a TABLE codec is bound. `span_byte_helper` is emitted
 		# unconditionally because both existing families use it; these are
@@ -1287,6 +1292,8 @@ def _for_kernel(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		return _ones_complement(decl, prefix)
 	if kernel.family is ast.KernelFamily.BYTE_SUM:
 		return _byte_sum(decl, prefix)
+	if kernel.family is ast.KernelFamily.LZ77:
+		return lz77.generate(decl)
 	if kernel.family is ast.KernelFamily.TABLE:
 		return _table(decl, prefix)
 	if kernel.family is ast.KernelFamily.SHIFT:

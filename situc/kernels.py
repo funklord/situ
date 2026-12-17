@@ -190,6 +190,7 @@ KERNEL_ARGUMENTS: dict[ast.KernelFamily, frozenset[str]] = {
 	ast.KernelFamily.PERMUTATION: frozenset({"rows", "columns", "span"}),
 	ast.KernelFamily.STUFFING:    frozenset({
 		"worst_case", "per", "unit", "code"}),
+	ast.KernelFamily.LZ77:        frozenset({"code"}),
 }
 
 
@@ -855,6 +856,42 @@ def _stuffing(decl: ast.CodecDecl, kernel: ast.Kernel) -> Derived:
 	)
 
 
+#: The LZ77 codes this build decodes, and whether two correct encoders write
+#: the same bytes: LZ4's block has one spelling of a given set of copies, but
+#: deflate's Huffman codes are the encoder's to choose.
+LZ77_CODES: dict[str, bool] = {
+	"deflate":   False,
+	"lz4_block": True,
+	"zlib":      False,
+}
+
+
+def _lz77(decl: ast.CodecDecl, kernel: ast.Kernel) -> Derived:
+	"""A copy from the output so far: deflate, zlib, LZ4 (26.1532).
+
+	What comes out says nothing of what went in, so nothing behind such a
+	region can be placed from it: the region states its size, and either its
+	interior or `[max]` how much it decodes to (26.1498, 26.1503).
+	"""
+	named = _name_of(kernel.argument("code"))
+	if named not in LZ77_CODES:
+		known = ", ".join(f"`{one}`" for one in sorted(LZ77_CODES))
+		raise error(
+			f"`{decl.name}` names no LZ77 code this build decodes",
+			kernel.span,
+			label = f"`{named}` is not one" if named else "expected `code = ...`",
+			notes = [f"the codes are {known}",
+			         "a codec whose signature is enough declares "
+			         "`expansion = unbounded` and no kernel, and binds the "
+			         "caller's decoder with `impl ... extern`"],
+		)
+	return Derived(
+		expansion     = ast.Expansion.UNBOUNDED,
+		invertible    = True,
+		deterministic = LZ77_CODES[named],
+	)
+
+
 #: What each generated stuffing code costs, as `(worst_case, per, added)`.
 #:
 #: One entry per code this build implements, and `traverse.DERIVED_STUFFING`
@@ -933,6 +970,7 @@ _FAMILIES = {
 	ast.KernelFamily.BYTE_SUM: _byte_sum,
 	ast.KernelFamily.PERMUTATION: _permutation,
 	ast.KernelFamily.STUFFING:    _stuffing,
+	ast.KernelFamily.LZ77:        _lz77,
 }
 
 

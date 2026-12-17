@@ -11,6 +11,10 @@
 # A struct's size is a bare number where it is fixed, `min..max` where
 # it is bounded, and `min..` where nothing bounds it.
 
+# codecs. `trusted` means the properties are declared and
+# unverified: run `situc gen-codec-tests` to falsify a lying one.
+codec deflate derived expansion=unbounded seekable=none granularity=stream invertible
+
 struct extra_field size=2..65537 mutate=Shifting repr=ValueConverted
   extra_field.xlen                       offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   extra_field.data                       offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
@@ -21,7 +25,7 @@ struct file_comment size=1.. mutate=Shifting effect=EffectOnRead
 struct file_name size=1.. mutate=Shifting effect=EffectOnRead
   file_name.name                         offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnRead
 
-struct member size=18.. mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnRead
+struct member size=18.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical stage=TransformTime effect=EffectOnRead
   member.magic                           offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   member.method                          offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   member.<reserved0>                     offset=AbsoluteStatic(0x03) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -49,7 +53,8 @@ struct member size=18.. mutate=Shifting address=Unstable repr=ValueConverted ato
   member.header_crc                      offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   member.header_crc.crc16                offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
   member.header_crc.no_header_crc        offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
-  member.deflated                        offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  member.deflated                        offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  member.deflated.content                offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime
   member.crc32                           offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
   member.isize                           offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
 

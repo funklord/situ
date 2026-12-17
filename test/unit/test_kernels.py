@@ -23,6 +23,7 @@ import base64
 from collections import Counter
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Callable, cast
 
@@ -1099,6 +1100,7 @@ codec crc      { kernel = polynomial(width = 16, poly = 0x1021,
                                      init = 0xFFFF); }
 codec sum16    { kernel = ones_complement(width = 16, complement); }
 codec sum8     { kernel = byte_sum(width = 8, negate); }
+codec inflate  { kernel = lz77(code = deflate); }
 
 impl inter derived;
 impl manch derived;
@@ -1110,6 +1112,7 @@ impl cobs derived;
 impl hdlc derived;
 impl sum16 derived;
 impl sum8 derived;
+impl inflate derived;
 
 struct s { u8 a; }
 """
@@ -2863,6 +2866,7 @@ def test_no_codec_demands_less_capacity_than_its_decode_produces() -> None:
 	"""
 	schema    = load_schema(ROOT / "std" / "kernels.situ")
 	namespace: dict[str, Any] = {}
+	sys.path.insert(0, str(ROOT / "runtime" / "python"))
 	exec(compile(py_derived.generate(schema, "kern"), "<kernels>", "exec"),
 	     namespace)
 
@@ -2966,8 +2970,14 @@ def test_the_whole_derived_module_compiles_under_denied_warnings(
 	module = rs_derived.generate(
 		load_schema(ROOT / "std" / "kernels.situ"), "unit")
 	(tmp_path / "unit.rs").write_text(module, encoding="ascii")
+	# An `lz77` decoder answers the runtime's `Result`, so the module has the
+	# crate's `situ_rt` beside it as an accessor module does (26.1532).
+	(tmp_path / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
 	(tmp_path / "lib.rs").write_text(
-		"#[path = \"unit.rs\"]\nmod unit;\n", encoding="ascii")
+		"pub mod situ_rt;\n#[path = \"unit.rs\"]\nmod unit;\n",
+		encoding="ascii")
 
 	built = subprocess.run(
 		[RUSTC or "rustc", "--edition", "2021", "-D", "warnings",

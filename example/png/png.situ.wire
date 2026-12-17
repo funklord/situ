@@ -21,6 +21,8 @@ target file
 
 kernel crc32 : polynomial(width = 32, poly = 0x04C11DB7, init = 0xFFFFFFFF, xorout = 0xFFFFFFFF, reflect)
 
+kernel zlib : lz77(code = zlib)
+
 enum chunk_type : u8[4] unknown=pass
   ihdr="IHDR" plte="PLTE" idat="IDAT" iend="IEND" text="tEXt" ztxt="zTXt" itxt="iTXt" iccp="iCCP" time="tIME" trns="tRNS" sbit="sBIT" hist="hIST" scal="sCAL"
 

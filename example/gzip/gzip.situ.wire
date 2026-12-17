@@ -19,6 +19,8 @@ bit_order msb_first
 endian little
 target buffer
 
+kernel deflate : lz77(code = deflate)
+
 struct extra_field size=2..65537
   @0x0000   2         u16        xlen  little
   @0x0002   0..65535  u8         data  sized-by=xlen
@@ -45,7 +47,7 @@ struct member size=18..
   ~         0..       variant    name
   ~         0..       variant    comment
   ~         0..       variant    header_crc
-  ~         0..       u8         deflated  sized-by=max(remaining,8)-8
+  ~         0..       deflate    deflated  sized-by=max(remaining,8)-8 codec=deflate
   ~         4         u32        crc32  little
   ~         4         u32        isize  little
   extra switch: fextra

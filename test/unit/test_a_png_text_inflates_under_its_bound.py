@@ -6,9 +6,8 @@ is how libpng's decompression of them overflowed (CVE-2011-3026) and why
 libpng caps it. `[size = remaining, max = 8000000]` places the stream to
 the chunk's end and hands the bound decoder no more room than the cap:
 the chunks here are written by CPython's zlib, never by situ, decoded by
-zlib's own inflate bound as `png_inflate`, and a stream that inflates one
-byte past the cap is the decoder's refusal. The four backends agree on
-each chunk, CRC included, so what follows the region is where they read.
+the decoder situ generates (26.1532), and a stream that inflates one byte past the cap is
+the decoder's refusal. The four backends agree on each chunk, CRC included, so what follows the region is where they read.
 """
 from __future__ import annotations
 
@@ -70,34 +69,6 @@ PROBE = r"""
 #include <string.h>
 #include <zlib.h>
 #include "png.h"
-
-situ_err_t png_inflate_decode(const uint8_t *in, uint32_t in_len,
-		uint8_t *out, uint32_t out_cap, uint32_t *out_len)
-{
-	z_stream z;
-	uint8_t  spare;
-	int      got;
-
-	memset(&z, 0, sizeof z);
-	*out_len = 0;
-	if (inflateInit(&z) != Z_OK) {
-		return SITU_ERR_CONSTRAINT;
-	}
-	z.next_in   = (Bytef *)(uintptr_t)in;
-	z.avail_in  = in_len;
-	z.next_out  = out_cap ? out : &spare;
-	z.avail_out = out_cap;
-	got = inflate(&z, Z_FINISH);
-	*out_len = out_cap - z.avail_out;
-	inflateEnd(&z);
-	if (got == Z_STREAM_END) {
-		return SITU_OK;
-	}
-	if (got == Z_BUF_ERROR && z.avail_out == 0) {
-		return SITU_ERR_BOUNDS;
-	}
-	return SITU_ERR_CONSTRAINT;
-}
 
 int main(int argc, char **argv)
 {
@@ -164,12 +135,16 @@ def probe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
 	                "--target", "c", str(SCHEMA), "--out", str(where)],
 	               check=True, capture_output=True, timeout=300)
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "gen-derived",
+	                str(SCHEMA), "--out", str(where)],
+	               check=True, capture_output=True, timeout=300)
 	(where / "probe.c").write_text(PROBE, encoding="ascii")
 	runtime = ROOT / "runtime" / "c"
 	built = subprocess.run(
 		[CC or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion",
 		 "-Wsign-conversion", f"-I{runtime}", f"-I{where}", "probe.c",
-		 "png.c", str(runtime / "situ.c"), "-lz", "-o", "probe"],
+		 "png.c", "png_derived.c", str(runtime / "situ.c"), "-lz",
+		 "-o", "probe"],
 		cwd=where, capture_output=True, text=True, timeout=300)
 	assert built.returncode == 0, built.stderr[-3000:]
 	return where / "probe"

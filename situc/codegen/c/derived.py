@@ -26,6 +26,7 @@ import textwrap
 from math import lcm
 
 from situc import ast
+from situc.codegen.c import lz77
 from situc.codegen.c.names import ident, macro
 from situc.traverse import DERIVED_STUFFING as DERIVED_STUFFING
 from situc.traverse import table_is_padded
@@ -253,6 +254,15 @@ def declarations(schema: ast.Schema, prefix: str) -> list[str]:
 				" uint32_t blen, uint32_t hole_at, uint32_t hole_len,"
 				" uint8_t fill);",
 			])
+		elif decl.kernel.family is ast.KernelFamily.LZ77:
+			lines.extend([
+				"",
+				f"/* `{decl.name}`: derived from an LZ77 kernel, on the tier-1",
+				" * ABI (13.2a): SITU_ERR_BOUNDS where `out_cap` is short of",
+				" * the output, SITU_ERR_CONSTRAINT where the stream is",
+				" * malformed or does not fill `in_len`. No encoder. */",
+				*(lz77.prototype(decl, prefix) + ";").split("\n"),
+			])
 		elif decl.kernel.family is ast.KernelFamily.TABLE:
 			# Bits, unless the code pads: a padded table walks whole input
 			# bytes into whole output groups and counts both in bytes. The
@@ -294,6 +304,10 @@ TRANSFORM_FAMILIES = frozenset({
 	ast.KernelFamily.PERMUTATION,
 	ast.KernelFamily.STUFFING,
 })
+
+#: A decoder alone, which no round trip can attack: zlib and liblz4 judge it
+#: instead (`test_a_generated_inflate.py`, 26.1532).
+DECODER_FAMILIES = frozenset({ast.KernelFamily.LZ77})
 
 #: The rest, and each is a DIGEST over its input rather than a transform
 #: with an inverse of the same shape: a polynomial kernel and RFC 1071's
@@ -525,6 +539,8 @@ def _for_kernel(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		return _ones_complement(decl, prefix)
 	if kernel.family is ast.KernelFamily.BYTE_SUM:
 		return _byte_sum(decl, prefix)
+	if kernel.family is ast.KernelFamily.LZ77:
+		return lz77.generate(decl, prefix)
 	return _stuffing(decl, prefix)
 
 

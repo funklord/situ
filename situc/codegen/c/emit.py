@@ -100,7 +100,8 @@ from situc.traverse import (a_struct_behind_the_gate,
 	element_bytes,
 	enforceable_max,
 	extent_parts,
-	extern_symbol,
+	decoder_symbol,
+	decodes_in_room,
 	fields_named,
 	fixed_span_bits,
 	frame_cap,
@@ -732,8 +733,10 @@ class Emitter:
 		lines.extend(self._recursive_prototypes(struct))
 		lines.extend(self._walked_prototype(struct))
 
+		ahead = len(lines)
 		for entry in struct.entries:
 			lines.extend(self._explained(struct, entry))
+		lines[ahead:ahead] = self._read_ahead(struct, lines[ahead:])
 		lines.extend(self._walked(struct))
 
 		# After the members, not before: it sums their `_span` functions, and
@@ -791,6 +794,26 @@ class Emitter:
 		lines.extend(self._region_checks(struct))
 		lines.extend(self._messages_decl(struct))
 		return lines
+
+	def _read_ahead(self, struct: ResolvedStruct,
+			emitted: list[str]) -> list[str]:
+		"""Prototypes for the getters a stated region reads before they are
+		defined: gzip's `isize`, behind the stream it is the size of
+		(26.1532). Copied from the definition, so the two cannot differ."""
+		lines: list[str] = []
+		seen = False
+		for placement in struct.layout.placements:
+			if seen and placement.scalar is not None:
+				name = ident(self.prefix, struct.name,
+				             c_name(self._local(struct, placement)), "get") + "("
+				first = next((line for line in emitted if name in line), "")
+				named = next((line for line in emitted if name in line
+				              and line.startswith("static inline ")), "")
+				if named and first != named:
+					lines.append(f"{named};")
+			seen = seen or traverse.stated_region(placement) is not None
+		return (["", "/* Read by a region's decode before they are defined. */",
+		         *lines] if lines else [])
 
 	# -- invariants (open question 3) -----------------------------------
 
@@ -10757,7 +10780,7 @@ class Emitter:
 		# which it could not while the only settled shape was a derived
 		# kernel's, so an `extern` codec's region handed back its bytes and
 		# nothing else (26.35).
-		symbol = extern_symbol(self.schema, placement.codec or "")
+		symbol = decoder_symbol(self.schema, placement.codec or "", self.prefix)
 		if symbol is not None:
 			return self._extern_decode(struct, placement, codec, symbol)
 
@@ -11034,13 +11057,17 @@ class Emitter:
 			f"/* The decoded bytes of `{placement.name}`, into a buffer the"
 			" caller owns.",
 			" *",
+			*([f" * `{symbol}_decode` is generated from `{placement.codec}`'s"
+			   " kernel,",
+			   " * by `gen-derived` (26.1532). */"]
+			  if decodes_in_room(self.schema, placement.codec or "") else [
 			f" * `{placement.codec}` is a tier-1 codec: `{symbol}_decode` is"
 			" the",
 			" * implementation this schema binds, and situ never learns what"
 			" it does",
 			" * (13.1). The ABI is 13.2a's, which is the one shape a caller"
 			" and a",
-			" * generated accessor can both assume. */",
+			" * generated accessor can both assume. */"]),
 		]
 		# A region whose encoded size the message states (26.1498): the
 		# decoded size is its interior's, which the caller's buffer must

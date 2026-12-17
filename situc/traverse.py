@@ -6639,6 +6639,27 @@ def extern_symbol(schema: Schema, codec: str) -> str | None:
 	return None
 
 
+def decoder_symbol(schema: Schema, codec: str,
+		prefix: str = "situ") -> str | None:
+	"""The symbol a region decodes through on the tier-1 ABI: the caller's,
+	or the one situ generates for an `lz77` kernel, whose decoder takes its
+	room and may refuse as a tier-1 one does (26.1532)."""
+	symbol = extern_symbol(schema, codec)
+	if symbol is not None or not decodes_in_room(schema, codec):
+		return symbol
+	return f"{prefix}_{codec.replace('::', '_').replace('.', '_')}"
+
+
+def decodes_in_room(schema: Schema, codec: str) -> bool:
+	"""Whether `codec` is bound to an `lz77` decoder situ generates."""
+	return any(
+		decl.name == codec and decl.kernel is not None
+		and decl.kernel.family.value == "lz77"
+		for decl in schema.codecs()) and any(
+		decl.codec == codec and getattr(decl.kind, "value", None) == "derived"
+		for decl in schema.impls())
+
+
 def codec_entry_point(schema: Schema, codec: str) -> str | None:
 	"""The decode symbol a consumer must call, where an accessor will not.
 
@@ -6662,7 +6683,7 @@ def codec_entry_point(schema: Schema, codec: str) -> str | None:
 	`impl` (13.1). A refusal that invents a symbol nobody agreed to write is
 	worse than one that says only that the region is not decoded here.
 	"""
-	symbol = extern_symbol(schema, codec)
+	symbol = decoder_symbol(schema, codec)
 	if symbol is not None:
 		return f"{symbol}_decode"
 

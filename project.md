@@ -3889,6 +3889,7 @@ design.
 | **shift register** | taps, feedback source, initial state, and whether the feedback is complemented | additive and multiplicative scramblers, NRZI in both conventions. **Not convolutional codes, and not Miller** -- see below the table, which is a sharper refusal than the other rows' | `length_preserving`, always; `seekable = linear` iff feedback is from input only; `not seekable` and `error_propagating` if feedback is from output. `complement_feedback` moves none of them |
 | **permutation** | index mapping, closed form or table | block interleavers. A bare `span` derives the properties and generates nothing, which is what a convolutional interleaver would get: a bank of delay lines is not an index map within a block | `length_preserving`; `seekable = permuted`; `deterministic` |
 | **stuffing** | trigger predicate plus insertion rule | HDLC bit stuffing, COBS, SLIP, byte stuffing | `expansion = ratio_bounded`; `not seekable`; interior addressing lost |
+| **lz77** | the code laid over copies from the output so far (26.1532) | deflate, zlib, LZ4's block; a decoder and no encoder. xz and zstd are not written: their tables are bounded and their window could be the output too | `expansion = unbounded`; `not seekable`; `deterministic` for LZ4 alone |
 
 **What the Covers column leaves out, and why it is one reason rather than
 four.** That column named convolutional codes, LDPC, BCH and Miller for a
@@ -10315,6 +10316,63 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1532 situ inflates
+
+Plan C's third step (26.1464), which no record had dropped and run 73's
+report did not say was left. Every PNG, ZIP and gzip reader needed the
+caller's own decoder, which is where 22 of 26.1463's CVEs sit: the fault is
+not in binding zlib but in handing it a wrong size, and a reader with no
+decoder of its own is no reader of those formats.
+
+`kernel = lz77(code = deflate | zlib | lz4_block)` is an eighth family. It
+derives the signature `std/codecs.situ` states by hand, `expansion =
+unbounded`, so no rule of the lattice moves. The generated decoder is on the
+tier-1 ABI (13.2a) and not the other kernels' `(in, count, out) -> count`:
+it has to be told its room and to be able to refuse. That is also why the
+stated sizes of 26.1498, `[max]` (26.1503), the check of what was decoded
+(26.1509) and the arena (26.1514) took it without a change of their own.
+`traverse.decoder_symbol` is the one place that decides whose decoder a
+region calls.
+
+- The window is the caller's output and the code tables are arrays on the
+  stack, 2.5 KB for deflate and none for LZ4: the no-allocation invariant
+  holds. C++ links C's; Rust and Python have their own, as for every derived
+  kernel since 0017's amendment.
+- It refuses what zlib refuses, and bytes behind the stream too, which no
+  reader looks at and where a second message hides. LZ4's two end rules and
+  its offset of zero are refused as its format document has them; liblz4
+  copies from offset zero.
+- A stream of empty fixed blocks, ten bits each, builds the fixed tables
+  once. Built per block, two megabytes are a billion steps.
+- No encoder. What to write is the compressor's choice, and no builder of a
+  coded region waits on one. Not for a sealed region (13.1).
+- xz and zstd stay the caller's because nothing here needs them yet, not
+  because they could not be done: openmlx4's MFA images are xz, and that is
+  the consumer that would ask. 26.1464's "a codec whose window is larger than
+  the output it is asked for" is about a stream cut short, not about these.
+- Rejected: a fast table sized for speed alone (zlib's is 1444 entries of
+  four bytes), and unrolled copies. At half of zlib's speed (about 100
+  against 180 MB/s here, loaded) a reader that needs more binds it with
+  `extern`, or in Python passes it as the decoder's argument, whose default
+  the generated one now is; that one gives 0.6 MB/s.
+
+**A region's interior may be sized by a field behind it.** gzip states its
+inflated size in the member's last four bytes. A size reads only what is
+before it because what follows is placed by it; but a region that states its
+own bytes on the wire places what follows, and its interior is only what
+decoding must give. So an unsigned number declared after such a region is in
+scope inside it (`layout.stated_behind`), nowhere else. gzip's stream is a
+coded region now, held to `isize`; its CRC-32, of the inflated bytes, is
+still the caller's to compute.
+
+Held by `test_a_generated_inflate.py`: 240 streams zlib and liblz4 wrote,
+at every level, strategy and window, and 1440 of them broken after, each
+decoded to the same bytes or refused as the reference does, in C, Rust and
+Python; gzip members in C, C++ and Python, with the size behind them one
+more and one less; 4.7 million libFuzzer inputs under ASan and UBSan clean.
+The zip, png and arena tests run on it, zlib their judge where it was their
+decoder.
+
 ### 26.1531 Arms that could not be built, and one built as another
 
 The same walk over the consumers' schemas rather than the examples found what
@@ -12506,7 +12564,7 @@ buffer the caller supplies, sized by a bound the schema states.
    the wrapper's output, so the row-length and filter faults libpng had
    after inflate become a refusal of the decoded layout. This is where
    most of 26.1463's 22 decompression and pixel CVEs sit.
-3. **A generated inflate**, as a tier-2 kernel family (LZ77 with Huffman
+3. Built, 26.1532. **A generated inflate**, as a tier-2 kernel family (LZ77 with Huffman
    coding, RFC 1951): the window is the caller's output buffer, the code
    tables fixed arrays, so it allocates nothing. Held to zlib byte for byte
    over the corpus and a fuzzed stream set, and to zlib's own test inputs.

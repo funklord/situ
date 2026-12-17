@@ -29,8 +29,6 @@
 target buffer;
 // An entry's name as a relative path with no `..` (26.1473).
 import std "std/grammars.situ";
-// Method 8's data (26.1500).
-import std "std/codecs.situ";
 endian little;
 
 // One central directory entry (4.3.12): 46 bytes and the three runs.
@@ -160,7 +158,10 @@ when archive.end.disk_entries != archive.end.total_entries
 // decoder handed exactly that room refuses a bomb, and one that stops
 // short is a mismatch (26.1498). Methods other than 0 and 8 -- bzip2,
 // LZMA, zstd -- and method 0's stored bytes are the arm's, unopened.
-impl deflate extern "zip_inflate";
+codec deflate {
+	kernel = lz77(code = deflate);
+}
+impl deflate derived;			// situ's own (26.1532); `extern` binds zlib's
 
 struct deflated {
 	parameter u32 packed   [stream];
