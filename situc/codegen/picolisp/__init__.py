@@ -33,7 +33,9 @@ from situc.expr import evaluate
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
-from situc.traverse import (arm_members, local_name, pinned_runs,
+from situc.traverse import (arm_members, depth_limit, format_depth,
+                            is_recursive, local_name, pinned_runs,
+                            reaches_a_cycle, recursion_cycle,
                             reserved_constraint, size_floor)
 from situc.codegen.c.names import c_name
 from situc.codegen.picolisp import varint
@@ -1086,20 +1088,84 @@ def _ruled(schema: ast.Schema, names: set[str]) -> set[str]:
 	return found
 
 
+def _nests(schema: ast.Schema, structs: dict[str, ResolvedStruct]
+		) -> dict[str, int]:
+	"""The structs that can hold themselves and how deep, where every one of
+	a cycle states the one bound and nothing in it leads to another cycle:
+	two bounds, or two depths counted apart, are not what this writes."""
+	found: dict[str, int] = {}
+	for name, struct in structs.items():
+		if not is_recursive(structs, name):
+			continue
+		cycle  = recursion_cycle(structs, name)
+		bounds = {bound for one in cycle
+		          for bound in (depth_limit(schema, one),
+		                        format_depth(schema, one))}
+		away   = any(held.type_name not in cycle
+		             and reaches_a_cycle(structs, held.type_name or "")
+		             for one in cycle
+		             for held in structs[one].layout.placements
+		             if held.type_name in structs)
+		bound  = bounds.pop() if len(bounds) == 1 else None
+		if bound is not None and not away:
+			found[name] = bound
+	return found
+
+
 def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		prefix: str = "situ") -> Emitted:
+	"""The file. A struct that can hold itself is measured by functions that
+	call each other, so each is taken to have its own until a pass shows one
+	that does not, and the rest are written again without it."""
+	nests  = _nests(schema, resolved.structs)
+	sized, asked = set(nests), set(nests)
+	while True:
+		made, extents, validated = _generate(schema, resolved, name, prefix,
+		                                     nests, sized, asked)
+		if sized <= extents and asked <= validated:
+			return made
+		sized, asked = sized & extents, asked & validated
+
+
+def _in_one_pass(need: str, places: list[str]) -> str:
+	"""`need` with each place a member ends at worked out once, in order.
+
+	Every place is written as a sum over the members before it, so a struct
+	that measures two of itself measured the first twice at each level, and
+	a message nested 64 deep 2^64 times."""
+	bound: list[tuple[str, str]] = []
+	for place in places:
+		for variable, text in bound:
+			place = place.replace(text, variable)
+		if not place.startswith("("):
+			continue
+		bound.append((f"C{len(bound) + 1}", place))
+	for variable, text in bound:
+		need = need.replace(text, variable)
+	if bound and bound[-1][0] not in need:
+		bound.pop()		# where the last one ends, which places nothing
+	return need if not bound else \
+		f"(let ({'  '.join(f'{one} {text}' for one, text in bound)}) {need})"
+
+
+def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
+		prefix: str, nests: Mapping[str, int], sized: set[str],
+		asked: set[str]) -> tuple[Emitted, set[str], set[str]]:
 	env  = resolved.layout.env
 	constants = env.named_constants
 	varints = {decl.name: decl for decl in schema.varints()}
 	families: set[str] = set()
 	# The structs given a `validate`, and what reads each struct's members.
-	validated: set[str] = set()
+	validated: set[str] = set(asked)
+	# And which of them were written: `sized` and `asked` are taken on trust.
+	has_extent: set[str] = set()
+	has_validate: set[str] = set()
 	reads: dict[str, dict[str, str]] = {}
 	enums = {decl.name for decl in schema.decls if isinstance(decl, ast.EnumDecl)}
 	closed = _closed_enums(schema, env)
 	ruled = _ruled(schema, set(resolved.structs))
 	out_enums = _enums(prefix, schema, env)
-	extents: set[str] = set()
+	extents: set[str] = set(sized)
 	structs_by_name = resolved.structs
 	struct_attrs = {decl.name: decl.attrs for decl in schema.decls
 	                if isinstance(decl, ast.StructDecl)}
@@ -1124,7 +1190,12 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		# And no attribute on the struct itself: `[fills_frame]` refuses a
 		# byte after it (edges' `exact_frame`), and the next one may ask
 		# something else this does not.
-		complete = struct.name not in ruled and not struct_attrs.get(struct.name)
+		# A struct's `[depth]` is asked below.
+		complete = struct.name not in ruled and not (
+			{attr.name for attr in struct_attrs.get(struct.name, ())}
+			- ({"depth", "limit"} if struct.name in nests else set()))
+		# Every size and place the next member's is written from, in order.
+		places: list[str] = []
 		# Where the next member starts, relative to the struct: a number,
 		# or an expression once a length the data chose comes first, or
 		# None once something this slice cannot measure does.
@@ -1198,6 +1269,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				           f"\t(and {fits}"
 				           f" (+ At {at})) )")
 				cursor = f"(min (+ {at} {occupies}) (- (length Msg) At))"
+				places += [occupies, cursor]
 				need = (None if need_at is None
 				        else f"(+ {need_at} {occupies})")
 				# What it holds, under its own name for a size to read.
@@ -1223,6 +1295,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				out.append(text)
 				placed.append(placement.path)
 				cursor = f"(min (+ {at} {span}) (- (length Msg) At))"
+				places += [span, cursor]
 				need = None if need_at is None else f"(+ {need_at} {span})"
 				if placement.type_name in validated:
 					checks.append("\t\t" + each % (
@@ -1238,6 +1311,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				text, span, whole = _run(prefix, struct, placement, length, at)
 				out.append(text)
 				cursor = f"(min (+ {at} {span}) (- (length Msg) At))"
+				places += [span, cursor]
 				need = None if need_at is None else f"(+ {need_at} {span})"
 				stated_by = {attr.name for attr in placement.attrs}
 				pins = pinned_runs(placement)
@@ -1292,6 +1366,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				out.append(chosen.text)
 				placed.append(placement.path)
 				cursor = f"(min (+ {at} {chosen.span}) (- (length Msg) At))"
+				places += [chosen.span, cursor]
 				need = None if need_at is None else f"(+ {need_at} {chosen.span})"
 				if chosen.check is None:
 					complete = False
@@ -1395,10 +1470,19 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		if need is not None and cursor is not None and not pending \
 				and not layout.is_fixed_size:
 			extents.add(struct.name)
+			has_extent.add(struct.name)
+			bound = nests.get(struct.name)
+			body  = need if bound is None else (
+				# Past the bound it is the rest of the frame, as the others
+				# say (26.1127); `situ_deep` is bound anew at each level.
+				f"(if (> (or {prefix}_deep 0) {bound})\n"
+				f"\t\t(- (length Msg) At)\n"
+				f"\t\t(let {prefix}_deep (inc (or {prefix}_deep 0))\n"
+				f"\t\t\t{_in_one_pass(need, places)} ) )")
 			out.append(f"# How many bytes {struct.name} declares it occupies,"
 			           " runs as their lengths say.\n"
 			           f"(de {prefix}_{struct.name}:extent (Msg At)\n"
-			           f"\t(default At 0)\n\t{need} )")
+			           f"\t(default At 0)\n\t{body} )")
 		reads[struct.name] = read
 		for placement in layout.placements:
 			if placement.kind == "variant" and placement.path not in placed \
@@ -1410,6 +1494,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		if complete and (layout.is_fixed_size or need is not None
 		                 and cursor is not None and not pending):
 			validated.add(struct.name)
+			has_validate.add(struct.name)
 		if complete and layout.is_fixed_size:
 			body = "\n".join(checks) if checks else "\t\tT"
 			out.append(f"# Every constraint {struct.name} states, each a"
@@ -1420,13 +1505,21 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			           f"{body} ) )")
 		elif complete and need is not None and cursor is not None \
 				and not pending:
-			body = "\n".join(checks)
+			body  = "\n".join(checks)
+			bound = nests.get(struct.name)
+			# How deep this one is, counted from the first `validate` called.
+			deep  = "" if bound is None else (
+				f"(<= (or {prefix}_down 0) {bound})\n\t\t")
+			takes = (need if bound is None
+			         else f"({prefix}_{struct.name}:extent Msg At)")
+			text  = (f"(and\n\t\t{deep}(>= (- (length Msg) At) {takes})"
+			         + (f"\n{body}" if body else "") + " )")
+			if bound is not None:
+				text = f"(let {prefix}_down (inc (or {prefix}_down -1))\n\t{text} )"
 			out.append(f"# Every constraint {struct.name} states, and its"
 			           " declared extent within the frame.\n"
 			           f"(de {prefix}_{struct.name}_validate (Msg At)\n"
-			           f"\t(default At 0)\n"
-			           f"\t(and\n\t\t(>= (- (length Msg) At) {need})"
-			           + (f"\n{body}" if body else "") + " ) )")
+			           f"\t(default At 0)\n\t{text} )")
 		else:
 			out.append(f"# No validate for {struct.name}: it states what this"
 			           " slice does not check, or has no one size.")
@@ -1440,4 +1533,4 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		out.append(f"# No join for {expr_to_source(held.run)}: this backend"
 		           " does not join yet (26.1508).")
 	out[4:4] = varint.runtime(prefix, families)
-	return Emitted("\n".join(out) + "\n", name)
+	return Emitted("\n".join(out) + "\n", name), has_extent, has_validate

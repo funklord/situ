@@ -11074,11 +11074,21 @@ what follows a run. The comparison held such a struct and passed, since a
 random length overruns the frame and every reader then answers zero; it
 sends small numbers too now.
 
-Over the examples 170 structs of 370 have a `validate`, 87 before the six.
+The seventeenth: structs that hold themselves, so CBOR whole. Their extents
+and `validate`s call each other, so each is taken to have its own and the
+file is written again without any that turned out not to. The depth is a
+variable bound anew at each level, which PicoLisp's dynamic binding gives
+without a second set of functions taking it: past the bound an extent is the
+rest of the frame (26.1127) and `validate` refuses. An extent works each
+place out once: summed as the others are, a map measured its key twice a
+level, 1.6 s at 16 deep and doubling, where it is 0.02 s at 64 now. A cycle
+whose structs state different bounds, or that leads into another, has
+neither.
+
+Over the examples 179 structs of 370 have a `validate`, 87 before the seven.
 What still stops a struct is, in order, a run or a nested struct of a kind
-not measured yet (a struct that holds itself above all, as CBOR's and
-JSON's do), an arm that is neither struct, integer nor bytes, and bytes to a
-delimiter.
+not measured yet, an arm that is neither struct, integer nor bytes, and
+bytes to a delimiter.
 
 Open: a PicoLisp driver in the differential beside the four. Whose `tr()` reaches
 PicoLisp text is tolk's design, not situ's.

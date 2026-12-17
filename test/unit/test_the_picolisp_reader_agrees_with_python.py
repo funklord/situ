@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -354,3 +355,44 @@ struct ahead_bits { peek u3 major;
 	u8 tail; }
 """, encoding="ascii")
 	test_picolisp_reads_what_python_reads(schema, tmp_path)
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_struct_that_holds_itself_is_bounded(tmp_path: Path) -> None:
+	"""CBOR nests 64 deep by its schema. Each way down, at the bound and
+	past it, is judged and measured as Python does -- and in time: a map
+	whose key is a map measured the key twice a level, 2^64 times here."""
+	schema = next(one for one in EXAMPLES if one.stem == "cbor")
+	parsed = load_schema(schema)
+	text   = generate(parsed, resolve(parsed, solve(parsed)), "cbor").text
+	(tmp_path / "cbor.l").write_text(text, encoding="ascii")
+	module: Any = _python(schema, tmp_path / "py")
+	runtime = sys.modules["situ_runtime"]
+	ways = {"array": (b"\x81", b""), "tag": (b"\xc1", b""),
+	        "key": (b"\xa1", b"\x00"), "open": (b"\x9f", b"\xff"),
+	        "value": (b"\xa1\x00", b"")}
+	cases = [open_ * deep + b"\x00" + close * deep
+	         for open_, close in ways.values()
+	         for deep in (1, 2, 14, 15, 16, 20, 21, 22, 30, 31, 32, 33, 34,
+	                      62, 63, 64, 65, 66, 80)]
+	cases += [case[:-1] for case in cases] + [case + b"\0" for case in cases]
+	lines = [f"(prinl (if (situ_item_validate '({' '.join(map(str, case))})) 1 0)"
+	         f' " " (situ_item:extent \'({" ".join(map(str, case))})))'
+	         for case in cases]
+	(tmp_path / "drive.l").write_text("\n".join([*lines, "(bye)"]) + "\n",
+	                                  encoding="ascii")
+	ran = subprocess.run([PIL or "pil", str(tmp_path / "cbor.l"),
+	                      str(tmp_path / "drive.l")], capture_output=True,
+	                     text=True, timeout=120)
+	assert ran.returncode == 0, ran.stderr[-2000:]
+	want = []
+	for case in cases:
+		view = module.item.at(runtime.Message(bytearray(case)), 0, len(case))
+		try:
+			view.validate()
+			held = 1
+		except runtime.SituError:
+			held = 0
+		want.append(f"{held} {view._extent}")
+	assert ran.stdout.split("\n")[:-1] == want
+	assert {one[0] for one in want} == {"0", "1"}
