@@ -46,7 +46,16 @@ as the later message.
 .BI \-\-arg " N"
 A value for one of the struct's
 .B parameter
-members, in declaration order; repeatable.
+members, in declaration order; repeatable. With
+.B \-\-within
+they are the outermost struct's: the others are handed theirs by the one
+around them.
+.TP
+.B \-\-bytes
+The bytes too, under the fields: sixteen to a line by their offset in the
+file. Those of a
+.B [secret]
+field are left out, as its value is.
 .TP
 .B \-\-hex
 The message file holds hex rather than bytes.

@@ -292,6 +292,16 @@ int main(int argc, char **argv)
 	    QStringLiteral("print whether the window has an icon to draw, "
 	                   "\"present\" or \"none\", and exit"));
 	parser.addOption(icon_option);
+	const QCommandLineOption bytes_option(QStringLiteral("bytes"),
+	    QStringLiteral("show the message's bytes under its fields, which a "
+	                   "window does unasked and a terminal has less room "
+	                   "for: View > Bytes"));
+	parser.addOption(bytes_option);
+	const QCommandLineOption at_option(QStringLiteral("at"),
+	    QStringLiteral("start on the byte at this offset in the file, with "
+	                   "its field chosen; with --no-ui, name the field"),
+	    QStringLiteral("OFFSET"));
+	parser.addOption(at_option);
 	parser.addOptions({structure, offset, length, argument, hex, set,
 	                   set_bytes, insert, remove, out, open_field, no_ui, keys_option,
 	                   tui_option,
@@ -309,7 +319,10 @@ int main(int argc, char **argv)
 	}
 
 	const QStringList positional = parser.positionalArguments();
+	edit_window::on_terminal = tui;
 	edit_window window;
+	window.set_bytes_shown(!tui || parser.isSet(bytes_option)
+	                       || parser.isSet(at_option));
 	if (positional.size() != 2) {
 		if (parser.isSet(no_ui) || !positional.isEmpty()) {
 			std::fprintf(stderr, "situ-edit-gui: give a schema and a "
@@ -447,6 +460,20 @@ int main(int argc, char **argv)
 		if (parser.isSet(no_ui) || parser.isSet(snapshot)
 		    || parser.isSet(grab_option))
 			return 1;
+	}
+
+	if (parser.isSet(at_option)) {
+		bool number = false;
+		const qint64 byte = parser.value(at_option).toLongLong(&number, 0);
+		if (!number || !here->go_to_byte(byte)) {
+			std::fprintf(stderr, "situ-edit-gui: --at %s is no byte of this "
+			             "window\n", qPrintable(parser.value(at_option)));
+			return 1;
+		}
+		if (parser.isSet(no_ui)) {
+			std::printf("%s\n", qPrintable(here->chosen()));
+			return 0;
+		}
 	}
 
 #ifdef SITU_QTTY

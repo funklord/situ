@@ -22,7 +22,7 @@ from pathlib import Path
 
 import json
 
-from editor import view
+from editor import dump, view
 from editor.document import Document, open_document
 from walker.walk import Refused
 
@@ -208,7 +208,7 @@ def _ancestors(document: Document) -> list[Document]:
 	return found
 
 
-def as_json(document: Document) -> str:
+def as_json(document: Document, with_bytes: bool = False) -> str:
 	"""The document as structured data, for a frontend that is not Python.
 
 	The C++ window drives `situ-edit` rather than reimplementing the
@@ -334,4 +334,12 @@ def as_json(document: Document) -> str:
 			"rows":    [asdict(row) for row in view.rows(document)],
 			"trailer": view.trailer(document),
 		},
+		# The bytes under the fields, where they were asked for: a window
+		# opened on a file of some size is read again after every write.
+		# `hex` and `text` are the columns a byte's two digits and its
+		# character begin at, so a frontend marks a field without knowing
+		# how a line is made (26.1527).
+		"dump": (None if not with_bytes else
+		         {"width": dump.WIDTH, "hex": dump.HEX, "text": dump.TEXT,
+		          "lines": dump.lines(document)}),
 	}, indent=1)

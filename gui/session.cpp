@@ -273,8 +273,10 @@ bool session::refresh()
 		return false;
 	QByteArray printed;
 	QStringList arguments = common_arguments();
-	arguments << QStringLiteral("--format") << QStringLiteral("json")
-	          << image_ << work_;
+	arguments << QStringLiteral("--format") << QStringLiteral("json");
+	if (bytes_)
+		arguments << QStringLiteral("--bytes");
+	arguments << image_ << work_;
 	const QStringList kept = notes_;
 	if (!run(arguments, &printed))
 		return false;

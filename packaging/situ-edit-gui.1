@@ -68,6 +68,15 @@ and exit.
 .BI \-\-keys " FIELD=SPEC"
 Open the field's editor and press keys into it.
 .TP
+.BI \-\-at " OFFSET"
+Start on the byte at this offset in the file, with its field chosen; with
+.BR \-\-no\-ui ,
+name the field and exit.
+.TP
+.B \-\-bytes
+Show the message's bytes under its fields, which a window does unasked and a
+terminal has less room for: View > Bytes.
+.TP
 .B \-\-tui
 The same window on this terminal, drawn by qtty.
 .TP

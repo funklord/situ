@@ -52,7 +52,8 @@ def grab_window(binary: Path) -> None:
 		message.write_bytes(syn_header())
 		target = OUT / "situ-edit-gui.png"
 		subprocess.run(
-			[str(binary), "--grab", str(target), "--struct", "tcp_header",
+			[str(binary), "--grab", str(target), "--at", "20",
+			 "--struct", "tcp_header",
 			 str(ROOT / "example" / "tcp" / "tcp.situ"), str(message)],
 			check=True, timeout=120,
 			env={**os.environ, "QT_QPA_PLATFORM": "offscreen",

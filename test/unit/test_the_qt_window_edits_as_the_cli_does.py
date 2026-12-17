@@ -401,6 +401,58 @@ def test_an_element_of_a_run_opens_and_grows(window_binary: Path,
 	assert (tmp_path / "g.png").read_bytes() == png(b"Comment\x00hello")
 
 
+def test_a_byte_chooses_its_field(window_binary: Path, tmp_path: Path) -> None:
+	"""The bytes under the fields (26.1527) are followed both ways. `--at`
+	puts the caret on a byte, as a click does, and the field chosen is the
+	smallest one there: a bit field over nothing, a length over the run it
+	stands in front of. A byte past the window chooses none."""
+	schema, message = tmp_path / "at.situ", tmp_path / "at.bin"
+	schema.write_text("target buffer;\nendian big;\nbit_order msb_first;\n"
+	                  "struct at { u16 id; u3 kind; u5 flags; u8 n;"
+	                  " u8 body[n]; u8 last; }\n")
+	message.write_bytes(b"\x00\x07\x21\x14" + bytes(20) + b"\xff")
+	wanted = {0: "id", 1: "id", 2: "kind", 3: "n", 4: "body", 23: "body",
+	          24: "last"}
+	for offset, field in wanted.items():
+		said = _window(window_binary, "--at", str(offset), str(schema),
+		               str(message))
+		assert (said.returncode, said.stdout.strip()) == (0, field), offset
+	past = _window(window_binary, "--at", "25", str(schema), str(message))
+	assert past.returncode == 1 and "no byte" in past.stderr
+
+
+@pytest.mark.skipif(not QTTY, reason="qtty is not checked out")
+def test_the_window_marks_the_bytes_the_command_line_prints(
+		window_binary: Path, tmp_path: Path) -> None:
+	"""The pane's lines are `situ-edit --bytes`'s own, and the field chosen is
+	marked in the hex and in the characters and nowhere else."""
+	message = tmp_path / "m.bin"
+	schema  = tmp_path / "m.situ"
+	schema.write_text(SCHEMA)
+	message.write_bytes(MESSAGE)
+	lines = [line for line in _cli("--bytes", str(schema), str(message))
+	         .stdout.splitlines() if re.match(r"[0-9a-f]{8}  ", line)]
+	assert len(lines) == 1
+	shown = subprocess.run(
+		[str(window_binary), "--tui", "--at", "4", "--snapshot", "100x30",
+		 str(schema), str(message)], capture_output=True, text=True,
+		timeout=120, cwd=ROOT, stdin=subprocess.DEVNULL,
+		env=dict(os.environ, SITU_BIN=str(ROOT / "bin")))
+	assert shown.returncode == 0, shown.stderr
+	screen = shown.stdout.split("--- attrs ---")[0].splitlines()
+	row, text = next((at, line) for at, line in enumerate(screen)
+	                 if "00000000  " in line)
+	assert lines[0] in text
+	# In reverse, which the snapshot spells `g`.
+	attributes = shown.stdout.split("--- attrs ---\n")[1].splitlines()
+	start = text.index("00000000")
+	marks = [{at - start for at, held in enumerate(line) if held == "g"}
+	         for line in attributes[row - 1:row + 2]]
+	# `name`, the five bytes at 3: its digits and what is between, its text.
+	assert marks == [set(), set(range(10 + 9, 10 + 9 + 14))
+	                 | set(range(62, 67)), set()], marks
+
+
 def test_the_window_opens_the_arm_a_chunk_holds(window_binary: Path,
 		tmp_path: Path) -> None:
 	"""`example/png` as it is: a tEXt's body is an arm of a variant, and the

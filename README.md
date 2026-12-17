@@ -103,8 +103,9 @@ rather than written.
 ![situ-edit-gui with a TCP SYN header open: offset, size, field and value for
 each member, bit fields at offsets such as 12.4 and 13.6, a Write column
 marking the fields the checksum covers as [tag] and the checksum itself as
-[read-only], and the options as a nested list that
-moves](doc/screenshot/situ-edit-gui.png)
+[read-only], the options as a nested list that moves, chosen, and under the
+fields the header's forty bytes with those of the options
+marked](doc/screenshot/situ-edit-gui.png)
 
 And the advisor says what to change, and what each change costs:
 
@@ -422,7 +423,9 @@ in the terminal; in the terminal, Enter
 on a field does the same (or opens a nested struct) and `w` writes `--out`, and in the window the value
 column is editable on exactly the rows the schema lets anybody write, with
 what each write would cost beside it, and a nested struct opens in a
-window of its own on a double click, over the same bytes. The window is Qt
+window of its own on a double click, over the same bytes. Under the fields
+are the message's bytes, the chosen field's marked, and a byte clicked
+chooses its field; `situ-edit --bytes` prints them. The window is Qt
 Widgets and drives
 `situ-edit --format json` rather than holding a second copy of the rules,
 so it is the one of the three with a dependency beyond Python, built on its

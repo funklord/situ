@@ -75,6 +75,9 @@ public:
 	const QString &error() const { return error_; }
 	const QStringList &notes() const { return notes_; }
 	bool modified() const { return *modified_; }
+	// Whether the document carries the bytes under its fields, from the
+	// next `refresh()` on (26.1527).
+	void want_bytes(bool wanted) { bytes_ = wanted; }
 	const open_options &options() const { return options_; }
 
 private:
@@ -120,6 +123,7 @@ private:
 	    = std::make_shared<std::vector<resize>>();
 	std::size_t                    seen_resizes_ = 0;
 	bool                           stale_ = false;
+	bool                           bytes_ = false;
 	// How many of them `document_` was read after.
 	std::size_t                    framed_ = 0;
 };

@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### situ-edit and situ-edit-gui
 
+- The message's bytes are shown under its fields in the window, the chosen
+  field's marked and a byte clicked choosing its field; `--at OFFSET` starts
+  on one. `situ-edit --bytes` prints them. A `[secret]` field's are never
+  among them. (26.1527)
 - A nested struct that takes arguments opens, with what its parent hands it:
   an MQTT publish, a DNS record's data. With `--within`, `--arg` is now the
   outermost struct's and the window's own are not given. (26.1526)

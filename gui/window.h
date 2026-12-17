@@ -16,7 +16,9 @@
 // in the About window.
 #define SITU_COPYRIGHT "Copyright (C) 2026 Nabeel Sowan <nabeel@vibes.se>"
 
+class QAction;
 class QLabel;
+class QPlainTextEdit;
 class QTableWidget;
 class QTableWidgetItem;
 
@@ -60,6 +62,17 @@ public:
 	// Save to `--out` without a dialog. False with the reason in `error()`.
 	bool write_out();
 
+	// Whether windows are drawn by qtty: said once, before the first.
+	static bool on_terminal;
+
+	// Shows the message's bytes under its fields, or stops: View > Bytes.
+	void set_bytes_shown(bool shown);
+	// Puts the caret on the byte at `offset` in the file, which chooses its
+	// field as a click there does. False where no byte shown is at it.
+	bool go_to_byte(qint64 offset);
+	// The field chosen in the table, or nothing.
+	QString chosen() const;
+
 	// Opens the nested struct in the row named `which` in a window of its
 	// own over the same bytes -- what a double click does; `name:N` opens
 	// element N of a run of structs. Null where that row is not a nested
@@ -83,6 +96,9 @@ private:
 	void populate();
 	void edited(QTableWidgetItem *item);
 	void fit_value_column();
+	void show_dump();
+	void mark_row();
+	void mark_caret();
 	bool elements_of(int row, QString *field, int *count) const;
 	void insert_dialog();
 	void remove_dialog();
@@ -97,11 +113,16 @@ private:
 	QString           out_;
 	QLabel           *header_  = nullptr;
 	QTableWidget     *table_   = nullptr;
+	// The bytes under the fields, and the menu's switch for them.
+	QPlainTextEdit   *bytes_      = nullptr;
+	QAction          *show_bytes_ = nullptr;
 	// How wide the values and the notes shown would be whole; the values'
 	// is 0 once a person has dragged their column.
 	int               value_wanted_ = 0;
 	int               note_wanted_  = 0;
 	bool              filling_ = false;
+	// Set while one of the table and the bytes follows the other.
+	bool              marking_ = false;
 };
 
 #endif

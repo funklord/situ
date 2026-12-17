@@ -19,8 +19,12 @@
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QScrollBar>
+#include <QSplitter>
 #include <QStatusBar>
 #include <QTableWidget>
+#include <QTextBlock>
 #include <QVBoxLayout>
 
 namespace {
@@ -34,6 +38,8 @@ constexpr QFileDialog::Options dialog_options =
     QFileDialog::DontUseNativeDialog;
 
 }
+
+bool edit_window::on_terminal = false;
 
 edit_window::edit_window(QWidget *parent, document_hub *hub)
     : QMainWindow(parent)
@@ -63,8 +69,34 @@ edit_window::edit_window(QWidget *parent, document_hub *hub)
 	table_->setEditTriggers(QAbstractItemView::DoubleClicked |
 	                        QAbstractItemView::EditKeyPressed |
 	                        QAbstractItemView::AnyKeyPressed);
+	// The message's bytes under its fields (26.1527): the field chosen is
+	// marked in them, and a byte clicked chooses its field. The lines are
+	// the CLI's, a `[secret]` field's bytes already left out.
+	bytes_ = new QPlainTextEdit(centre);
+	bytes_->setReadOnly(true);
+	bytes_->setLineWrapMode(QPlainTextEdit::NoWrap);
+	bytes_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+	// A caret to walk them with, which a read-only text shows only so.
+	bytes_->setTextInteractionFlags(Qt::TextSelectableByMouse |
+	                                Qt::TextSelectableByKeyboard);
+	bytes_->setTabChangesFocus(true);
+	// Its four pixels put the marks a cell off on a terminal.
+	bytes_->document()->setDocumentMargin(0);
 	layout->addWidget(header_);
-	layout->addWidget(table_);
+	if (on_terminal) {
+		// A splitter puts the pane at any pixel, and one between two
+		// cells has its marks fill both rows and wipe the upper one.
+		layout->addWidget(table_, 3);
+		layout->addWidget(bytes_, 1);
+	} else {
+		auto *split = new QSplitter(Qt::Vertical, centre);
+		split->addWidget(table_);
+		split->addWidget(bytes_);
+		split->setStretchFactor(0, 3);
+		split->setStretchFactor(1, 1);
+		split->setCollapsible(0, false);
+		layout->addWidget(split, 1);
+	}
 	setCentralWidget(centre);
 
 	QMenu *file = menuBar()->addMenu(tr("&File"));
@@ -85,6 +117,15 @@ edit_window::edit_window(QWidget *parent, document_hub *hub)
 	                &edit_window::insert_dialog);
 	edit->addAction(tr("&Remove Element..."), this,
 	                &edit_window::remove_dialog);
+
+	QMenu *look = menuBar()->addMenu(tr("&View"));
+	show_bytes_ = look->addAction(tr("&Bytes"));
+	show_bytes_->setCheckable(true);
+	show_bytes_->setChecked(true);
+	session_.want_bytes(true);
+	connect(show_bytes_, &QAction::toggled, this, [this](bool shown) {
+		set_bytes_shown(shown);
+	});
 
 	// Help > About, where hydra, beerssh and fuzzypickles keep theirs: who
 	// wrote it and which build this is.
@@ -107,8 +148,20 @@ edit_window::edit_window(QWidget *parent, document_hub *hub)
 	    "and a note. Edit a value to write it; double-click a nested "
 	    "struct to open it."));
 	header_->setAccessibleName(tr("Document"));
+	bytes_->setAccessibleName(tr("Bytes"));
+	bytes_->setAccessibleDescription(tr(
+	    "The message in hex and as characters, sixteen bytes to a line. The "
+	    "chosen field's bytes are marked; move to a byte to choose its "
+	    "field."));
 
 	connect(table_, &QTableWidget::itemChanged, this, &edit_window::edited);
+	connect(table_, &QTableWidget::currentCellChanged, this,
+	        [this](int row, int, int before, int) {
+		if (row != before)
+			mark_row();
+	});
+	connect(bytes_, &QPlainTextEdit::cursorPositionChanged, this,
+	        &edit_window::mark_caret);
 	// Fitted again as the window changes, until a person drags it.
 	table_->viewport()->installEventFilter(this);
 	connect(table_->horizontalHeader(), &QHeaderView::sectionResized, this,
@@ -270,7 +323,175 @@ void edit_window::populate()
 	const QAbstractItemView *rows_shown = table_;
 	note_wanted_ = rows_shown->sizeHintForColumn(note_column) + 1;
 	fit_value_column();
+	show_dump();
 	filling_ = false;
+	mark_row();
+}
+
+void edit_window::set_bytes_shown(bool shown)
+{
+	show_bytes_->setChecked(shown);		// which comes back here once
+	bytes_->setVisible(shown);
+	session_.want_bytes(shown);
+	// Asked for with the document, so one read without them is read again.
+	if (shown && !session_.document().isEmpty()
+	    && !session_.document().value(QStringLiteral("dump")).isObject())
+		reload();
+}
+
+void edit_window::show_dump()
+{
+	QStringList lines;
+	for (const QJsonValue &line : session_.document()
+	     .value(QStringLiteral("dump")).toObject()
+	     .value(QStringLiteral("lines")).toArray())
+		lines << line.toString();
+	const bool was = marking_;
+	marking_ = true;
+	const int kept = bytes_->verticalScrollBar()->value();
+	bytes_->setPlainText(lines.join(QLatin1Char('\n')));
+	bytes_->verticalScrollBar()->setValue(kept);
+	marking_ = was;
+}
+
+// The bytes of the field chosen, in both columns, marked and scrolled to.
+// A bit field's are the whole bytes it lies in.
+void edit_window::mark_row()
+{
+	const QJsonObject dump = session_.document()
+	                         .value(QStringLiteral("dump")).toObject();
+	const QJsonObject field = session_.document()
+	                          .value(QStringLiteral("fields")).toArray()
+	                          .at(table_->currentRow()).toObject();
+	const int width = dump.value(QStringLiteral("width")).toInt();
+	QList<QTextEdit::ExtraSelection> marks;
+	if (width > 0 && table_->currentRow() >= 0
+	    && !field.value(QStringLiteral("offset")).isNull()) {
+		qint64 from = field.value(QStringLiteral("offset")).toInteger();
+		qint64 to = from + field.value(QStringLiteral("size")).toInteger();
+		const QJsonObject bits = field.value(QStringLiteral("bits")).toObject();
+		if (!bits.isEmpty()) {
+			const qint64 first = bits.value(QStringLiteral("offset")).toInteger();
+			from = first / 8;
+			to = (first + bits.value(QStringLiteral("size")).toInteger() + 7) / 8;
+		}
+		const int hex = dump.value(QStringLiteral("hex")).toInt();
+		const int text = dump.value(QStringLiteral("text")).toInt();
+		const QTextDocument *shown = bytes_->document();
+		QTextEdit::ExtraSelection mark;
+		mark.format.setBackground(palette().highlight());
+		mark.format.setForeground(palette().highlightedText());
+		QTextCursor begin;
+		for (qint64 at = from; at < to; at = (at / width + 1) * width) {
+			const QTextBlock line = shown->findBlockByNumber(int(at / width));
+			if (!line.isValid())
+				break;
+			const int first = int(at % width);
+			const int last = int(qMin(to, (at / width + 1) * width) - 1) % width;
+			const std::pair<int, int> both[] = {
+				{hex + 3 * first, hex + 3 * last + 2},
+				{text + first, text + last + 1},
+			};
+			for (const auto &[start, stop] : both) {
+				QTextCursor over(line);
+				over.setPosition(line.position() + qMin(start, line.length() - 1));
+				over.setPosition(line.position() + qMin(stop, line.length() - 1),
+				                 QTextCursor::KeepAnchor);
+				mark.cursor = over;
+				marks << mark;
+				if (begin.isNull()) {
+					begin = over;
+					begin.setPosition(over.anchor());
+				}
+			}
+		}
+		// Not where the caret chose the field: it is there already, and a
+		// person may be selecting text to copy with it.
+		if (!marking_ && !begin.isNull()) {
+			marking_ = true;
+			bytes_->setTextCursor(begin);
+			bytes_->ensureCursorVisible();
+			marking_ = false;
+		}
+	}
+	bytes_->setExtraSelections(marks);
+}
+
+bool edit_window::go_to_byte(qint64 offset)
+{
+	const QJsonObject document = session_.document();
+	const QJsonObject dump = document.value(QStringLiteral("dump")).toObject();
+	const int width = dump.value(QStringLiteral("width")).toInt();
+	const qint64 within = offset
+	                      - document.value(QStringLiteral("at")).toInteger();
+	if (width <= 0 || within < 0
+	    || within >= document.value(QStringLiteral("bytes")).toInteger())
+		return false;
+	const QTextBlock line = bytes_->document()
+	                        ->findBlockByNumber(int(within / width));
+	const int column = dump.value(QStringLiteral("hex")).toInt()
+	                   + 3 * int(within % width);
+	if (!line.isValid() || column >= line.length())
+		return false;
+	QTextCursor caret(line);
+	caret.setPosition(line.position() + column);
+	bytes_->setTextCursor(caret);
+	return true;
+}
+
+QString edit_window::chosen() const
+{
+	const QTableWidgetItem *name = table_->currentRow() < 0 ? nullptr
+	    : table_->item(table_->currentRow(), name_column);
+	return name == nullptr ? QString() : name->text();
+}
+
+// The field the caret's byte is in: the smallest of those that hold it, so a
+// member wins over the variant it is an arm of, and the first of the bit
+// fields in one byte.
+void edit_window::mark_caret()
+{
+	if (marking_ || filling_)
+		return;
+	const QJsonObject dump = session_.document()
+	                         .value(QStringLiteral("dump")).toObject();
+	const int width = dump.value(QStringLiteral("width")).toInt();
+	const int hex = dump.value(QStringLiteral("hex")).toInt();
+	const int text = dump.value(QStringLiteral("text")).toInt();
+	const QTextCursor caret = bytes_->textCursor();
+	const int column = caret.positionInBlock();
+	if (width <= 0 || column < hex)
+		return;
+	const int within = column >= text ? column - text : (column - hex) / 3;
+	const qint64 bit = 8 * (qint64(caret.blockNumber()) * width
+	                        + qMin(within, width - 1));
+	const QJsonArray fields = session_.document()
+	                          .value(QStringLiteral("fields")).toArray();
+	int best = -1;
+	qint64 least = 0;
+	for (int row = 0; row < fields.size(); ++row) {
+		const QJsonObject field = fields[row].toObject();
+		if (field.value(QStringLiteral("offset")).isNull())
+			continue;
+		qint64 from = 8 * field.value(QStringLiteral("offset")).toInteger();
+		qint64 size = 8 * field.value(QStringLiteral("size")).toInteger();
+		const QJsonObject bits = field.value(QStringLiteral("bits")).toObject();
+		if (!bits.isEmpty()) {
+			from = bits.value(QStringLiteral("offset")).toInteger();
+			size = bits.value(QStringLiteral("size")).toInteger();
+		}
+		if (size > 0 && from < bit + 8 && bit < from + size
+		    && (best < 0 || size < least)) {
+			best = row;
+			least = size;
+		}
+	}
+	if (best < 0 || best == table_->currentRow())
+		return;
+	marking_ = true;
+	table_->setCurrentCell(best, value_column);
+	mark_row();
+	marking_ = false;
 }
 
 // A payload's digits are as wide as the payload, and pushed what a write
@@ -458,6 +679,7 @@ edit_window *edit_window::open_field(const QString &which)
 		}
 		auto *child = new edit_window(this, hub_);
 		child->setAttribute(Qt::WA_DeleteOnClose);
+		child->set_bytes_shown(show_bytes_->isChecked());
 		if (!child->open_nested(session_,
 		                        QJsonObject::fromVariantMap(opened),
 		                        out_)) {

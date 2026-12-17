@@ -56,7 +56,7 @@ if _root is not None and str(_root) not in sys.path:
 
 try:
 	from editor.document import Document, open_within	# noqa: E402
-	from editor import view	# noqa: E402
+	from editor import dump, view	# noqa: E402
 	from editor.text import (apply_edits, apply_splices, as_json,	# noqa: E402
 	                         open_from, render)
 	from walker.walk import Refused, Unsupplied	# noqa: E402
@@ -146,6 +146,10 @@ def build_parser() -> argparse.ArgumentParser:
 	                         "count is wrong. With --within they are the "
 	                         "outermost struct's: the others are handed "
 	                         "theirs by the one around them")
+	parser.add_argument("--bytes", action="store_true",
+	                    help="the bytes too, under the fields: sixteen to a "
+	                         "line by their offset in the file. A `[secret]` "
+	                         "field's are left out, as its value is")
 	parser.add_argument("--hex", action="store_true",
 	                    help="the message file holds hex rather than bytes")
 	parser.add_argument("--format", choices=("text", "json"), default="text",
@@ -304,8 +308,9 @@ def main() -> int:
 			return 1
 		print(f"{why}: {'holds' if held else 'does not hold'}")
 
-	print(as_json(document) if args.format == "json"
-	      else "\n".join(render(document)))
+	print(as_json(document, args.bytes) if args.format == "json"
+	      else "\n".join(render(document)
+	                     + (["", *dump.lines(document)] if args.bytes else [])))
 	for note in notes:
 		print(f"situ-edit: {note}", file=sys.stderr)
 

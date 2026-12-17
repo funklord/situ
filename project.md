@@ -10315,6 +10315,33 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1527 The bytes under the fields
+
+khexedit shows a file's bytes and what they might mean at the caret, and
+this editor showed what they mean and never the bytes: a person matching a
+field to a log or a capture had an offset to count from. The window has them
+in a pane under the table. The field chosen is marked, in the hex and in the
+characters; a click or the caret on a byte chooses the smallest field there,
+and `--at OFFSET` starts on one. View > Bytes hides them, which is how a
+terminal starts, having less room.
+
+`editor/dump.py` makes the lines, `situ-edit --bytes` prints them, and the
+JSON carries them with the columns a frontend marks by, so no frontend knows
+how one is made (0034, 26.1113). They stop at 64 KiB of a window.
+
+**No `[secret]` field's bytes are among them.** 26.586 settled that nothing
+prints one and that no option will, and bytes beside a row that says
+`<withheld>` would be one. Leaving out the fields marked secret was not
+enough: in a message cut short a run whose elements do not fit has no
+elements, and the second one's key was shown. So in a struct that can hold a
+secret, itself or through one inside it, a byte is shown only where a public
+field accounts for it. Tested at every place a message of five secrets can be
+cut.
+
+On a terminal the two are in a layout rather than a splitter, which may put
+a pane between two rows of cells; qtty then marks both and wipes the upper
+one (its inbox, 2026-12-17).
+
 ### 26.1526 A field in any window can be given another length
 
 Four things stood between a person and the formats they open. A struct that
