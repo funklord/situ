@@ -1,3 +1,12 @@
+situ (1.04-001) unstable; urgency=medium
+
+  * The window is as compact as the desktop's own programs: rows as tall as
+    their text, and a long value no longer hides what a write costs.
+  * PicoLisp reads runs that fill the frame, structs that hold themselves
+    and structs with parameters, and validate asks a struct's rules.
+
+ -- situ maintainers <noreply@example.invalid>  Thu, 17 Dec 2026 06:48:03 +0100
+
 situ (1.04) unstable; urgency=medium
 
   * Rules are computed over whole numbers in C, C++ and Rust: an offset and
