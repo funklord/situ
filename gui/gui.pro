@@ -71,11 +71,13 @@ include($$QTKIT_DIR/qtkit.pri)
 
 SOURCES += \
 	cell_editor.cpp \
+	compact.cpp \
 	main.cpp \
 	session.cpp \
 	window.cpp
 
 HEADERS += \
 	cell_editor.h \
+	compact.h \
 	session.h \
 	window.h

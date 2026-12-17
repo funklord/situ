@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 import pytest
@@ -539,3 +540,73 @@ def test_the_window_grabs_itself(window_binary: Path, tmp_path: Path) -> None:
 	assert (width, height) == (960, 720)
 	# A window with its table drawn is far from one flat colour.
 	assert len(png) > 8000, len(png)
+
+
+def _grey(png: bytes) -> list[list[int]]:
+	"""An 8-bit RGB or RGBA picture as rows of brightness, 0 to 255."""
+	width, height = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+	assert png[24] == 8 and png[25] in (2, 6) and png[28] == 0, png[24:29]
+	step = {2: 3, 6: 4}[png[25]]
+	at, packed = 8, b""
+	while at < len(png):
+		size = int.from_bytes(png[at:at + 4], "big")
+		if png[at + 4:at + 8] == b"IDAT":
+			packed += png[at + 8:at + 8 + size]
+		at += size + 12
+	raw, above, rows = zlib.decompress(packed), bytearray(width * step), []
+	for y in range(height):
+		start = y * (width * step + 1)
+		kind, line = raw[start], bytearray(raw[start + 1:start + 1 + width * step])
+		for x in range(len(line)):
+			left, up = line[x - step] if x >= step else 0, above[x]
+			corner   = above[x - step] if x >= step else 0
+			guess    = left + up - corner
+			near     = min((left, up, corner), key=lambda one: abs(guess - one))
+			line[x]  = (line[x] + (0, left, up, (left + up) // 2, near)[kind]) & 255
+		rows.append([sum(line[x:x + 3]) // 3 for x in range(0, len(line), step)])
+		above = line
+	return rows
+
+
+def test_the_window_is_as_compact_as_the_desktops_own(window_binary: Path,
+		tmp_path: Path) -> None:
+	"""A row is its text and little more. Qt's is 30 pixels for a line of 15,
+	so 14 fields filled a window that holds 25 (holder, 2026-12-17). Measured
+	from the picture, between one offset's digits and the next's."""
+	schema, message = tmp_path / "rows.situ", tmp_path / "rows.bin"
+	picture = tmp_path / "rows.png"
+	schema.write_text("target buffer;\nendian big;\nstruct rows {\n"
+	                  + "".join(f"\tu8 f{n};\n" for n in range(10)) + "}\n")
+	message.write_bytes(bytes(10))
+	done = subprocess.run(
+		[str(window_binary), "--grab", str(picture), str(schema), str(message)],
+		capture_output=True, text=True, timeout=120, cwd=ROOT,
+		env=dict(os.environ, QT_QPA_PLATFORM="offscreen", SITU_THEME="dark",
+		         SITU_BIN=str(ROOT / "bin"), XDG_CONFIG_HOME=str(tmp_path)))
+	assert done.returncode == 0, done.stderr
+	# One digit to a row in the first column, light on dark.
+	lit  = [max(row[4:24]) > 150 for row in _grey(picture.read_bytes())]
+	tops = [y for y in range(1, len(lit)) if lit[y] and not lit[y - 1]]
+	gaps = [after - before for before, after in zip(tops, tops[1:])]
+	pitch = max(set(gaps), key=gaps.count)
+	assert gaps.count(pitch) >= 8, gaps
+	assert 12 <= pitch <= 24, pitch
+
+
+@pytest.mark.skipif(not QTTY, reason="the qtty submodule is not checked out")
+def test_a_long_value_leaves_the_last_columns_in_sight(window_binary: Path,
+		tmp_path: Path) -> None:
+	"""What a write costs stands beside the value, and a payload's digits
+	pushed it off the window."""
+	schema, message = tmp_path / "long.situ", tmp_path / "long.bin"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct long { u16 size; u8 data[size]; }\n")
+	message.write_bytes(b"\x00\xc8" + bytes(200))
+	done = subprocess.run(
+		[str(window_binary), "--tui", "--snapshot", "100x24", str(schema),
+		 str(message)], capture_output=True, text=True, timeout=120, cwd=ROOT,
+		env=dict(os.environ, SITU_BIN=str(ROOT / "bin")))
+	assert done.returncode == 0, done.stderr
+	heads = next(line for line in done.stdout.splitlines() if "Offset" in line)
+	assert "Write" in heads and "Note" in heads, heads
+

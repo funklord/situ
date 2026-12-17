@@ -12,6 +12,12 @@ of every file: regenerate when you take one.
 
 ## Since 1.04
 
+### situ-edit-gui
+
+- Rows are as tall as their text and margins 4 pixels, and a long value no
+  longer pushes what a write costs and the note out of sight: it is cut where
+  they begin, whole in its tooltip and its editor. (26.1525)
+
 ### PicoLisp
 
 - `--target picolisp` reads a run of structs a delimiter or the frame ends, a

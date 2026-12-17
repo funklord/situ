@@ -4,8 +4,10 @@
 #include "window.h"
 
 #include "cell_editor.h"
+#include "compact.h"
 
 
+#include <QAbstractItemView>
 #include <QCloseEvent>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -53,6 +55,7 @@ edit_window::edit_window(QWidget *parent, document_hub *hub)
 	table_->setHorizontalHeaderLabels({tr("Offset"), tr("Size"), tr("Field"),
 	                                   tr("Value"), tr("Write"), tr("Note")});
 	table_->verticalHeader()->hide();
+	compact_rows(table_);
 	table_->setItemDelegateForColumn(value_column, new cell_editor(table_));
 	table_->horizontalHeader()->setStretchLastSection(true);
 	table_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -106,6 +109,13 @@ edit_window::edit_window(QWidget *parent, document_hub *hub)
 	header_->setAccessibleName(tr("Document"));
 
 	connect(table_, &QTableWidget::itemChanged, this, &edit_window::edited);
+	// Fitted again as the window changes, until a person drags it.
+	table_->viewport()->installEventFilter(this);
+	connect(table_->horizontalHeader(), &QHeaderView::sectionResized, this,
+	        [this](int column) {
+		if (column == value_column && !filling_)
+			value_wanted_ = 0;
+	});
 	// A double click on a nested struct opens it; on a writable value it
 	// edits, which the table does itself. On a run of several structs it
 	// asks which element, each named by where it is (26.1144).
@@ -228,6 +238,19 @@ void edit_window::populate()
 		value->setFont(fixed);
 		if (!row.value(QStringLiteral("edit")).isNull())
 			value->setFlags(value->flags() | Qt::ItemIsEditable);
+		// The rest of it where the column cuts it, 64 to a line since
+		// digits have no space to break at, and at most 32 lines.
+		if (value->text().size() > 40) {
+			QStringList lines;
+			const QString whole = value->text();
+			for (qsizetype from = 0; from < whole.size() && lines.size() < 32;
+			     from += 64)
+				lines << whole.mid(from, 64).toHtmlEscaped();
+			if (whole.size() > 32 * 64)
+				lines << QStringLiteral("...");
+			value->setToolTip(QStringLiteral("<tt>%1</tt>")
+			                  .arg(lines.join(QStringLiteral("<br>"))));
+		}
 		// The row the editor is chosen and constrained by (cell_editor).
 		value->setData(view_row_role, row.toVariantMap());
 		table_->setItem(at, value_column, value);
@@ -241,7 +264,44 @@ void edit_window::populate()
 		table_->setItem(at, note_column, cell("note"));
 	}
 	table_->resizeColumnsToContents();
+	value_wanted_ = table_->columnWidth(value_column);
+	// Asked as a view: the table keeps it to itself, and the last column's
+	// width is what the others left.
+	const QAbstractItemView *rows_shown = table_;
+	note_wanted_ = rows_shown->sizeHintForColumn(note_column) + 1;
+	fit_value_column();
 	filling_ = false;
+}
+
+// A payload's digits are as wide as the payload, and pushed what a write
+// costs and the note out of sight. The value gets what the other columns
+// leave, the note no more than half of it, cut there with an ellipsis and
+// whole in its tooltip and its editor; a person who wants more drags the
+// column, and it stays until the next fill.
+void edit_window::fit_value_column()
+{
+	const QHeaderView *heads = table_->horizontalHeader();
+	int left = table_->viewport()->width();
+	for (const int column : {offset_column, size_column, name_column,
+	                         write_column})
+		left -= heads->sectionSize(column);
+	left -= qMax(heads->sectionSizeHint(note_column),
+	             qMin(note_wanted_, left / 2));
+	// Never less than its own heading, in a window too narrow for all.
+	const int least = heads->sectionSizeHint(value_column);
+	const bool was = filling_;
+	filling_ = true;
+	table_->setColumnWidth(value_column,
+	                       qMin(value_wanted_, qMax(left, least)));
+	filling_ = was;
+}
+
+bool edit_window::eventFilter(QObject *watched, QEvent *event)
+{
+	if (event->type() == QEvent::Resize && watched == table_->viewport()
+	    && value_wanted_ > 0)
+		fit_value_column();
+	return QMainWindow::eventFilter(watched, event);
 }
 
 void edit_window::edited(QTableWidgetItem *item)

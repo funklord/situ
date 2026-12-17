@@ -74,6 +74,7 @@ public:
 
 protected:
 	void closeEvent(QCloseEvent *event) override;
+	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
 	bool open_nested(const session &parent, const QJsonObject &nested,
@@ -81,6 +82,7 @@ private:
 	void reload();
 	void populate();
 	void edited(QTableWidgetItem *item);
+	void fit_value_column();
 	bool elements_of(int row, QString *field, int *count) const;
 	void insert_dialog();
 	void remove_dialog();
@@ -95,6 +97,10 @@ private:
 	QString           out_;
 	QLabel           *header_  = nullptr;
 	QTableWidget     *table_   = nullptr;
+	// How wide the values and the notes shown would be whole; the values'
+	// is 0 once a person has dragged their column.
+	int               value_wanted_ = 0;
+	int               note_wanted_  = 0;
 	bool              filling_ = false;
 };
 

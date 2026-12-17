@@ -10315,6 +10315,30 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1525 The window is as compact as the desktop's own programs
+
+The holder, 2026-12-17: our windows waste height, and the programs to learn
+from are TDE's. `situ-edit-gui`'s rows were Qt's 30 pixels for a line of 15,
+so a TCP header of 19 fields did not fit in a window that has room for 22.
+khexedit, the nearest job, gives a line its 15 and nothing more. Rows are
+their text's height now, 21 at the holder's font with an editor still whole
+in one, and margins are 4. Both are qtview's `compact.{h,cpp}`, copied to
+`gui/` until qtkit holds them. The margins are for a window only: on a
+terminal a pixel of them would be a cell.
+
+The picture showed a second waste. A column was as wide as its widest value,
+so a payload's digits pushed *Write* and *Note* out of sight -- what a write
+costs, which is the reason this window exists (0034). The value column gets
+what the others leave, the note up to half of that, and is cut there with an
+ellipsis, whole in its tooltip and its editor; it follows the window's size
+until somebody drags it. The terminal has it too. (Half the window, fixed when
+the message was read, was tried first: a terminal sizes the window after that,
+and a value was cut that had room.)
+
+Held by two tests that fail on 1.04: the distance between rows, measured in
+the picture `--grab` writes, and the last two headings in sight beside a
+value of 200 bytes.
+
 ### 26.1524 What a sealed region holds is read and checked as a struct
 
 Section 14.3's gate makes an interior unreachable until its tag verifies.
