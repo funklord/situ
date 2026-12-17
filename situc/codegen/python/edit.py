@@ -113,7 +113,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"",
 			*fields,
 			"",
-			"\t@classmethod",
+			# A struct of that name came with the import (26.1535).
+			"\t@builtins.classmethod" if "classmethod" in {
+				py_name(name) for name in resolved.structs}
+			else "\t@classmethod",
 			f"\tdef decode(cls, view: {held}) -> \"{held}_owned\":",
 			"\t\treturn cls(",
 			*build,

@@ -1,0 +1,556 @@
+// MQTT 5.0: a control packet with its properties, as a broker reads one off
+// the socket. Section numbers are the OASIS standard's, 7 March 2019.
+//
+// What it demonstrates: a list of optional values typed by their identifier,
+// and rules over the list. Each packet has its own set of properties, each at
+// most once but the user's, and a value past what its type may hold. Those
+// are the statements brokers got wrong, one leak at a time: a property of
+// the wrong packet (CVE-2023-3592), a list long enough to walk quadratically
+// (CVE-2021-41039), an answer with no reason code in it (CVE-2024-10525). Each
+// rule walks the list once.
+//
+// `mqtt.situ` is 3.1.1, which most devices still speak: the two differ in
+// every packet, and a server knows which it has from CONNECT's level byte.
+//
+// What it does not describe:
+//   - That an empty topic needs an alias (3.3.2.3.4): the alias is in a list
+//     that a field frames, and a rule does not reach into one.
+//   - Which reason code each packet may carry (2.4): they are numbers here.
+//   - A client's and a server's halves: CONNACK reads the same whichever end
+//     receives it, and only one of them may (CVE-2021-28166).
+
+target buffer;
+import std "std/grammars.situ";
+endian big;
+bit_order msb_first;
+
+// 1.5.5: LEB128 of at most four bytes, and the shortest form is required.
+varint_type variable_int {
+	encoding  = leb128;
+	max_bits  = 28;
+	max_bytes = 4;
+	minimal;
+}
+
+enum control_kind : u4 {
+	connect     = 1,
+	connack     = 2,
+	publish     = 3,
+	puback      = 4,
+	pubrec      = 5,
+	pubrel      = 6,
+	pubcomp     = 7,
+	subscribe   = 8,
+	suback      = 9,
+	unsubscribe = 10,
+	unsuback    = 11,
+	pingreq     = 12,
+	pingresp    = 13,
+	disconnect  = 14,
+	auth        = 15,
+	default     = error,
+}
+
+enum qos_level : u2 {
+	at_most_once  = 0,
+	at_least_once = 1,
+	exactly_once  = 2,
+	default       = error,
+}
+
+struct nothing {
+}
+
+// 1.5.4: UTF-8, and no U+0000 in it. A broker that passed on what was not
+// had every stricter client hang up on it (CVE-2017-7653).
+struct utf8_string {
+	u16 length;
+	u8  value[length] [encoding = utf8, chars = "\x01-\xff"];
+}
+
+struct binary_data {
+	u16 length;
+	u8  value[length];
+}
+
+struct topic_name {
+	u16 length;
+	u8  value[length] [matches = mqtt_topic_name];
+}
+
+struct subscription_ref {
+	variable_int id [min = 1];
+}
+
+struct user_pair {
+	utf8_string name;
+	utf8_string value;
+}
+
+// 2.2.2.2. The identifier is a variable byte integer and none needs a second
+// byte.
+enum property_kind : u8 {
+	payload_format      = 0x01,
+	message_expiry      = 0x02,
+	content_type        = 0x03,
+	response_topic      = 0x08,
+	correlation_data    = 0x09,
+	subscription_id     = 0x0b,
+	session_expiry      = 0x11,
+	assigned_client     = 0x12,
+	server_keep_alive   = 0x13,
+	auth_method         = 0x15,
+	auth_data           = 0x16,
+	request_problem     = 0x17,
+	will_delay          = 0x18,
+	request_response    = 0x19,
+	response_info       = 0x1a,
+	server_reference    = 0x1c,
+	reason_string       = 0x1f,
+	receive_maximum     = 0x21,
+	topic_alias_maximum = 0x22,
+	topic_alias         = 0x23,
+	maximum_qos         = 0x24,
+	retain_available    = 0x25,
+	user_property       = 0x26,
+	maximum_packet      = 0x27,
+	wildcard_available  = 0x28,
+	subscription_ids    = 0x29,
+	shared_available    = 0x2a,
+	default             = error,
+}
+
+struct property {
+	property_kind id;
+	variant value switch (id) {
+		case property_kind.payload_format:      u8              payload_format [max = 1];
+		case property_kind.message_expiry:      u32             message_expiry;
+		case property_kind.content_type:        utf8_string     content_type;
+		case property_kind.response_topic:      topic_name      response_to;
+		case property_kind.correlation_data:    binary_data     correlation;
+		case property_kind.subscription_id:     subscription_ref subscription;
+		case property_kind.session_expiry:      u32             session_expiry;
+		case property_kind.assigned_client:     utf8_string     assigned;
+		case property_kind.server_keep_alive:   u16             keep_alive;
+		case property_kind.auth_method:         utf8_string     method;
+		case property_kind.auth_data:           binary_data     auth;
+		case property_kind.request_problem:     u8              want_problem [max = 1];
+		case property_kind.will_delay:          u32             delay;
+		case property_kind.request_response:    u8              want_response [max = 1];
+		case property_kind.response_info:       utf8_string     information;
+		case property_kind.server_reference:    utf8_string     reference;
+		case property_kind.reason_string:       utf8_string     reason;
+		case property_kind.receive_maximum:     u16             in_flight [min = 1];
+		case property_kind.topic_alias_maximum: u16             aliases;
+		case property_kind.topic_alias:         u16             alias [min = 1];
+		case property_kind.maximum_qos:         u8              qos [max = 1];
+		case property_kind.retain_available:    u8              retain [max = 1];
+		case property_kind.user_property:       user_pair       user;
+		case property_kind.maximum_packet:      u32             packet_bytes [min = 1];
+		case property_kind.wildcard_available:  u8              wildcard [max = 1];
+		case property_kind.subscription_ids:    u8              identifiers [max = 1];
+		case property_kind.shared_available:    u8              shared [max = 1];
+		default:                                    error;
+	}
+}
+
+// 3.1.2.11.
+struct connect_properties [fills_frame] {
+	property items[remaining];
+}
+
+when any(p in connect_properties.items: p.id != property_kind.session_expiry
+	        && p.id != property_kind.auth_method
+	        && p.id != property_kind.auth_data
+	        && p.id != property_kind.request_problem
+	        && p.id != property_kind.request_response
+	        && p.id != property_kind.receive_maximum
+	        && p.id != property_kind.topic_alias_maximum
+	        && p.id != property_kind.user_property
+	        && p.id != property_kind.maximum_packet)
+	refuse connect_foreign "a property this packet has no use for";
+
+when count(p in connect_properties.items: p.id == property_kind.session_expiry) > 1
+	|| count(p in connect_properties.items: p.id == property_kind.auth_method) > 1
+	|| count(p in connect_properties.items: p.id == property_kind.auth_data) > 1
+	|| count(p in connect_properties.items: p.id == property_kind.request_problem) > 1
+	|| count(p in connect_properties.items: p.id == property_kind.request_response) > 1
+	|| count(p in connect_properties.items: p.id == property_kind.receive_maximum) > 1
+	|| count(p in connect_properties.items: p.id == property_kind.topic_alias_maximum) > 1
+	|| count(p in connect_properties.items: p.id == property_kind.maximum_packet) > 1
+	refuse connect_twice "a property given twice";
+
+when any(p in connect_properties.items: p.id == property_kind.auth_data)
+	&& !any(p in connect_properties.items: p.id == property_kind.auth_method)
+	refuse connect_auth_data "authentication data without its method";
+
+// 3.1.3.2.
+struct will_properties [fills_frame] {
+	property items[remaining];
+}
+
+when any(p in will_properties.items: p.id != property_kind.payload_format
+	        && p.id != property_kind.message_expiry
+	        && p.id != property_kind.content_type
+	        && p.id != property_kind.response_topic
+	        && p.id != property_kind.correlation_data
+	        && p.id != property_kind.will_delay
+	        && p.id != property_kind.user_property)
+	refuse will_foreign "a property this packet has no use for";
+
+when count(p in will_properties.items: p.id == property_kind.payload_format) > 1
+	|| count(p in will_properties.items: p.id == property_kind.message_expiry) > 1
+	|| count(p in will_properties.items: p.id == property_kind.content_type) > 1
+	|| count(p in will_properties.items: p.id == property_kind.response_topic) > 1
+	|| count(p in will_properties.items: p.id == property_kind.correlation_data) > 1
+	|| count(p in will_properties.items: p.id == property_kind.will_delay) > 1
+	refuse will_twice "a property given twice";
+
+// 3.2.2.3.
+struct connack_properties [fills_frame] {
+	property items[remaining];
+}
+
+when any(p in connack_properties.items: p.id != property_kind.session_expiry
+	        && p.id != property_kind.assigned_client
+	        && p.id != property_kind.server_keep_alive
+	        && p.id != property_kind.auth_method
+	        && p.id != property_kind.auth_data
+	        && p.id != property_kind.response_info
+	        && p.id != property_kind.server_reference
+	        && p.id != property_kind.reason_string
+	        && p.id != property_kind.receive_maximum
+	        && p.id != property_kind.topic_alias_maximum
+	        && p.id != property_kind.maximum_qos
+	        && p.id != property_kind.retain_available
+	        && p.id != property_kind.user_property
+	        && p.id != property_kind.maximum_packet
+	        && p.id != property_kind.wildcard_available
+	        && p.id != property_kind.subscription_ids
+	        && p.id != property_kind.shared_available)
+	refuse connack_foreign "a property this packet has no use for";
+
+when count(p in connack_properties.items: p.id == property_kind.session_expiry) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.assigned_client) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.server_keep_alive) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.auth_method) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.auth_data) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.response_info) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.server_reference) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.reason_string) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.receive_maximum) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.topic_alias_maximum) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.maximum_qos) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.retain_available) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.maximum_packet) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.wildcard_available) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.subscription_ids) > 1
+	|| count(p in connack_properties.items: p.id == property_kind.shared_available) > 1
+	refuse connack_twice "a property given twice";
+
+when any(p in connack_properties.items: p.id == property_kind.auth_data)
+	&& !any(p in connack_properties.items: p.id == property_kind.auth_method)
+	refuse connack_auth_data "authentication data without its method";
+
+// 3.3.2.3.
+struct publish_properties [fills_frame] {
+	property items[remaining];
+}
+
+when any(p in publish_properties.items: p.id != property_kind.payload_format
+	        && p.id != property_kind.message_expiry
+	        && p.id != property_kind.content_type
+	        && p.id != property_kind.response_topic
+	        && p.id != property_kind.correlation_data
+	        && p.id != property_kind.subscription_id
+	        && p.id != property_kind.topic_alias
+	        && p.id != property_kind.user_property)
+	refuse publish_foreign "a property this packet has no use for";
+
+when count(p in publish_properties.items: p.id == property_kind.payload_format) > 1
+	|| count(p in publish_properties.items: p.id == property_kind.message_expiry) > 1
+	|| count(p in publish_properties.items: p.id == property_kind.content_type) > 1
+	|| count(p in publish_properties.items: p.id == property_kind.response_topic) > 1
+	|| count(p in publish_properties.items: p.id == property_kind.correlation_data) > 1
+	|| count(p in publish_properties.items: p.id == property_kind.topic_alias) > 1
+	refuse publish_twice "a property given twice";
+
+// 3.8.2.1.
+struct subscribe_properties [fills_frame] {
+	property items[remaining];
+}
+
+when any(p in subscribe_properties.items: p.id != property_kind.subscription_id
+	        && p.id != property_kind.user_property)
+	refuse subscribe_foreign "a property this packet has no use for";
+
+when count(p in subscribe_properties.items: p.id == property_kind.subscription_id) > 1
+	refuse subscribe_twice "a property given twice";
+
+// 3.10.2.1.
+struct unsubscribe_properties [fills_frame] {
+	property items[remaining];
+}
+
+when any(p in unsubscribe_properties.items: p.id != property_kind.user_property)
+	refuse unsubscribe_foreign "a property this packet has no use for";
+
+// 3.4.2.2, 3.9.2.1.
+struct answer_properties [fills_frame] {
+	property items[remaining];
+}
+
+when any(p in answer_properties.items: p.id != property_kind.reason_string
+	        && p.id != property_kind.user_property)
+	refuse answer_foreign "a property this packet has no use for";
+
+when count(p in answer_properties.items: p.id == property_kind.reason_string) > 1
+	refuse answer_twice "a property given twice";
+
+// 3.14.2.2.
+struct disconnect_properties [fills_frame] {
+	property items[remaining];
+}
+
+when any(p in disconnect_properties.items: p.id != property_kind.session_expiry
+	        && p.id != property_kind.server_reference
+	        && p.id != property_kind.reason_string
+	        && p.id != property_kind.user_property)
+	refuse disconnect_foreign "a property this packet has no use for";
+
+when count(p in disconnect_properties.items: p.id == property_kind.session_expiry) > 1
+	|| count(p in disconnect_properties.items: p.id == property_kind.server_reference) > 1
+	|| count(p in disconnect_properties.items: p.id == property_kind.reason_string) > 1
+	refuse disconnect_twice "a property given twice";
+
+// 3.15.2.2.
+struct auth_properties [fills_frame] {
+	property items[remaining];
+}
+
+when any(p in auth_properties.items: p.id != property_kind.auth_method
+	        && p.id != property_kind.auth_data
+	        && p.id != property_kind.reason_string
+	        && p.id != property_kind.user_property)
+	refuse auth_foreign "a property this packet has no use for";
+
+when count(p in auth_properties.items: p.id == property_kind.auth_method) > 1
+	|| count(p in auth_properties.items: p.id == property_kind.auth_data) > 1
+	|| count(p in auth_properties.items: p.id == property_kind.reason_string) > 1
+	refuse auth_twice "a property given twice";
+
+when any(p in auth_properties.items: p.id == property_kind.auth_data)
+	&& !any(p in auth_properties.items: p.id == property_kind.auth_method)
+	refuse auth_auth_data "authentication data without its method";
+
+// 3.1. The name and the level are pinned: a server that takes 3.1.1 too looks
+// at the level and reads the packet as `mqtt.situ` has it.
+struct connect_body {
+	u16          name_length [must_eq = 4];
+	u8           name[4]     [must_eq = "MQTT"];
+	u8           level       [must_eq = 5];
+	u1           user_name_flag;
+	u1           password_flag;
+	u1           will_retain;
+	qos_level    will_qos;
+	u1           will_flag;
+	u1           clean_start;
+	reserved     u1 [must_be_zero];
+	u16          keep_alive;
+	variable_int properties_length;
+	u8           properties[properties_length] [holds = connect_properties];
+	utf8_string  client_id;
+	variant will switch (will_flag) {
+		case 1:  will_message will_present;
+		case 0:  nothing      will_absent;
+		default: error;
+	}
+	variant user_name switch (user_name_flag) {
+		case 1:  utf8_string user_present;
+		case 0:  nothing     user_absent;
+		default: error;
+	}
+	variant password switch (password_flag) {
+		case 1:  binary_data password_present;
+		case 0:  nothing     password_absent;
+		default: error;
+	}
+}
+
+// 3.1.2.6 and 3.1.2.7: without a will, neither its quality nor its retain.
+when connect_body.will_flag == 0
+	&& (connect_body.will_qos != 0 || connect_body.will_retain != 0)
+	refuse will_bits "the will's bits are zero where there is none";
+
+struct will_message {
+	variable_int properties_length;
+	u8           properties[properties_length] [holds = will_properties];
+	topic_name   topic;
+	binary_data  payload;
+}
+
+struct connack_body {
+	reserved     u7 [must_be_zero];
+	u1           session_present;
+	u8           reason;
+	variable_int properties_length;
+	u8           properties[properties_length] [holds = connack_properties];
+}
+
+// 3.3. An empty topic is for an alias to stand in for.
+struct publish_body {
+	parameter u2 qos [stream];
+	u16          topic_length;
+	variant topic[topic_length] switch (topic_length) {
+		case 0:  nothing aliased;
+		default: u8      name[remaining] [matches = mqtt_topic_name];
+	}
+	variant ident switch (qos) {
+		case 0:  nothing     at_most_once;
+		case 1:  packet_ident at_least_once;
+		case 2:  packet_ident exactly_once;
+		default: error;
+	}
+	variable_int properties_length;
+	u8           properties[properties_length] [holds = publish_properties];
+	u8           payload[remaining];
+}
+
+// 2.2.1: an identifier is never zero.
+struct packet_ident {
+	u16 id [min = 1];
+}
+
+// 3.4.2.1: the reason is left out where it is success and there are no
+// properties, and the properties where there are none.
+struct reasoned {
+	u8           reason;
+	variable_int properties_length;
+	u8           properties[properties_length] [holds = answer_properties];
+}
+
+struct answer_body {
+	u16 id [min = 1];
+	variant outcome switch (remaining) {
+		case 0:  nothing  success;
+		case 1:  u8       reason;
+		default: reasoned explained;
+	}
+}
+
+// 3.8.3.1.
+struct filter_options {
+	reserved  u2 [must_be_zero];
+	u2        retain_handling [max = 2];
+	u1        retain_as_published;
+	u1        no_local;
+	qos_level qos;
+}
+
+struct subscription {
+	u16            length;
+	u8             filter[length] [matches = mqtt_topic_filter];
+	filter_options options;
+}
+
+struct subscribe_body {
+	u16          id [min = 1];
+	variable_int properties_length;
+	u8           properties[properties_length] [holds = subscribe_properties];
+	subscription filters[remaining];
+}
+
+when count(subscribe_body.filters) == 0
+	refuse no_subscription "a SUBSCRIBE asks for at least one filter";
+
+// 3.9.3, 3.11.3: a reason for each filter, so at least one.
+struct suback_body {
+	u16          id [min = 1];
+	variable_int properties_length;
+	u8           properties[properties_length] [holds = answer_properties];
+	u8           reasons[remaining];
+}
+
+when count(suback_body.reasons) == 0
+	refuse no_reason "an answer has a reason for each filter";
+
+struct topic_filter {
+	u16 length;
+	u8  value[length] [matches = mqtt_topic_filter];
+}
+
+struct unsubscribe_body {
+	u16          id [min = 1];
+	variable_int properties_length;
+	u8           properties[properties_length] [holds = unsubscribe_properties];
+	topic_filter filters[remaining];
+}
+
+when count(unsubscribe_body.filters) == 0
+	refuse no_filter "an UNSUBSCRIBE names at least one filter";
+
+struct disconnect_reason {
+	u8           reason;
+	variable_int properties_length;
+	u8           properties[properties_length] [holds = disconnect_properties];
+}
+
+struct disconnect_body {
+	variant why switch (remaining) {
+		case 0:  nothing           normal;
+		case 1:  u8                reason;
+		default: disconnect_reason explained;
+	}
+}
+
+struct auth_reason {
+	u8           reason;
+	variable_int properties_length;
+	u8           properties[properties_length] [holds = auth_properties];
+}
+
+struct auth_body {
+	variant step switch (remaining) {
+		case 0:  nothing     success;
+		default: auth_reason explained;
+	}
+}
+
+struct packet {
+	control_kind kind;
+	u4           flags;
+	variable_int length;
+	variant body[length] switch (kind) {
+		case control_kind.connect:     connect_body     connect;
+		case control_kind.connack:     connack_body     connack;
+		case control_kind.publish:     publish_body(qos = (flags >> 1) & 3) publish;
+		case control_kind.puback:      answer_body      puback;
+		case control_kind.pubrec:      answer_body      pubrec;
+		case control_kind.pubrel:      answer_body      pubrel;
+		case control_kind.pubcomp:     answer_body      pubcomp;
+		case control_kind.subscribe:   subscribe_body   subscribe;
+		case control_kind.suback:      suback_body      suback;
+		case control_kind.unsubscribe: unsubscribe_body unsubscribe;
+		case control_kind.unsuback:    suback_body      unsuback;
+		case control_kind.pingreq:     nothing          pingreq;
+		case control_kind.pingresp:    nothing          pingresp;
+		case control_kind.disconnect:  disconnect_body  disconnect;
+		case control_kind.auth:        auth_body        auth;
+		default: error;
+	}
+}
+
+// 2.1.3: the flags are PUBLISH's own, and the rest have one value each.
+when (packet.kind == control_kind.pubrel
+	|| packet.kind == control_kind.subscribe
+	|| packet.kind == control_kind.unsubscribe) && packet.flags != 2
+	refuse flags_not_two "PUBREL, SUBSCRIBE and UNSUBSCRIBE have flags 2";
+when packet.kind != control_kind.publish
+	&& packet.kind != control_kind.pubrel
+	&& packet.kind != control_kind.subscribe
+	&& packet.kind != control_kind.unsubscribe && packet.flags != 0
+	refuse flags_not_zero "this packet's flags are zero";
+when packet.kind == control_kind.publish && (packet.flags & 14) == 8
+	refuse duplicate_at_most_once "DUP is zero at QoS 0";
+
+require absolute_static(packet.kind);

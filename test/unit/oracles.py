@@ -1868,6 +1868,182 @@ def mqtt_situ(module: object, corpus: bytes) -> list[dict[str, int]]:
 	return found
 
 
+# -- mqtt5 and ssh ------------------------------------------------------------
+#
+# The same pairing for MQTT 5, its properties read as tshark lists them, and
+# for SSH the greeting OpenSSH's client sends to whoever answers.
+
+def _paho5_packets() -> list[bytes]:
+	import paho.mqtt.client as mqtt
+	from paho.mqtt.packettypes import PacketTypes
+	from paho.mqtt.properties import Properties
+	from paho.mqtt.reasoncodes import ReasonCode
+	from paho.mqtt.subscribeoptions import SubscribeOptions
+
+	def given(kind: int, **values: object) -> Properties:
+		made = Properties(kind)			# type: ignore[no-untyped-call]
+		for name, value in values.items():
+			for one in (value if isinstance(value, list) else [value]):
+				setattr(made, name, one)
+		return made
+
+	client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,   # type: ignore[attr-defined]
+	                     client_id="situ-oracle", protocol=mqtt.MQTTv5)
+	client.will_set("gone", b"x", 1, properties=given(
+		PacketTypes.WILLMESSAGE, WillDelayInterval=5, ContentType="text/plain"))
+	client._connect_properties = given(
+		PacketTypes.CONNECT, SessionExpiryInterval=30, ReceiveMaximum=20,
+		UserProperty=[("a", "b"), ("a", "c")])
+	client._clean_start = True
+	sock = _Recorder()
+	client._sock = sock                                # type: ignore[assignment]
+	made: list[bytes] = []
+
+	def keep() -> None:
+		made.append(bytes(sock.out))
+		sock.out.clear()
+
+	client._send_connect(60)
+	keep()
+	client._send_publish(7, b"a/b", b"x" * 200, qos=1,
+	                     info=mqtt.MQTTMessageInfo(7), properties=given(
+		PacketTypes.PUBLISH, TopicAlias=3, MessageExpiryInterval=9,
+		ResponseTopic="r/1", CorrelationData=b"\0\1"))
+	keep()
+	client._send_subscribe(False, [(b"topic/#", SubscribeOptions(2, True))],
+	                       given(PacketTypes.SUBSCRIBE,
+	                             SubscriptionIdentifier=300))
+	keep()
+	client._send_unsubscribe(False, [b"topic/#"], given(
+		PacketTypes.UNSUBSCRIBE, UserProperty=("k", "v")))
+	keep()
+	client._send_disconnect(
+		ReasonCode(PacketTypes.DISCONNECT, "Disconnect with will message"),
+		given(PacketTypes.DISCONNECT, ReasonString="bye"))
+	keep()
+	return made
+
+
+def mqtt5_corpus(tmp: Path) -> bytes:
+	"""Every packet, one per line, as `mqtt_corpus` has them."""
+	return ("\n".join("000000 " + " ".join(f"{byte:02x}" for byte in packet)
+	                  for packet in _paho5_packets()) + "\n").encode("ascii")
+
+
+def mqtt5_says(corpus: bytes, tmp: Path) -> list[dict[str, object]]:
+	shown = _run(["tshark", "-r", str(_mqtt_pcap(corpus, tmp)), "-T", "fields",
+	              "-E", "separator=|", "-e", "mqtt.msgtype", "-e", "mqtt.len",
+	              "-e", "mqtt.property_id"])
+	found: list[dict[str, object]] = []
+	for line in shown.splitlines():
+		kind, length, names = line.split("|")
+		found.append({"kind": int(kind), "length": int(length),
+		              "properties": [int(one, 0) for one in names.split(",")]})
+	return found
+
+
+def mqtt5_situ(module: object, corpus: bytes) -> list[dict[str, object]]:
+	from situ_runtime import Message
+
+	found: list[dict[str, object]] = []
+	for packet in _unhex(corpus):
+		view = module.packet.at(Message(bytearray(packet)), 0, len(packet))  # type: ignore[attr-defined]
+		view.validate()
+		body = getattr(view, f"body_{view.kind.name}")
+		lists = [body]
+		if view.kind.name == "disconnect":
+			lists = [body.why_explained]
+		elif view.kind.name == "connect":
+			lists.append(body.will_will_present)
+		seen = []
+		for one in lists:
+			held = one.properties_view
+			seen += [int(held.items(at).id) for at in range(held.items_count)]
+		found.append({"kind": int(view.kind), "length": int(view.length),
+		              "properties": seen})
+	return found
+
+
+def ssh_corpus(tmp: Path) -> bytes:
+	"""What OpenSSH's client sends to a server that only says hello: its
+	identification line and its KEXINIT, before any key or name of this
+	machine's is asked for."""
+	import socket
+
+	server = socket.socket()
+	server.bind(("127.0.0.1", 0))
+	server.listen(1)
+	server.settimeout(30)
+	client = subprocess.Popen(
+		["ssh", "-F", "/dev/null", "-o", "BatchMode=yes",
+		 "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+		 "-o", "IdentityFile=none", "-o", "IdentityAgent=none", "-p",
+		 str(server.getsockname()[1]), "nobody@127.0.0.1"],
+		stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+	held = b""
+	try:
+		peer, _ = server.accept()
+		with peer:
+			peer.settimeout(30)
+			peer.sendall(b"SSH-2.0-situ\r\n")
+			while b"\r\n" not in held or len(held) < (
+					at := held.index(b"\r\n") + 2) + 4 \
+					or len(held) < at + 4 + int.from_bytes(held[at:at + 4], "big"):
+				more = peer.recv(4096)
+				if not more:
+					break
+				held += more
+	finally:
+		client.kill()
+		client.wait()
+		server.close()
+	return held
+
+
+SSH_LISTS = (
+	("kex", "ssh.kex_algorithms"),
+	("host_key", "ssh.server_host_key_algorithms"),
+	("encryption_to_server", "ssh.encryption_algorithms_client_to_server"),
+	("encryption_to_client", "ssh.encryption_algorithms_server_to_client"),
+	("mac_to_server", "ssh.mac_algorithms_client_to_server"),
+	("compression_to_client", "ssh.compression_algorithms_server_to_client"),
+)
+
+
+def ssh_says(corpus: bytes, tmp: Path) -> list[dict[str, object]]:
+	cut   = corpus.index(b"\r\n") + 2
+	text  = tmp / "ssh.txt"
+	text.write_text("".join(
+		"000000 " + " ".join(f"{byte:02x}" for byte in part) + "\n"
+		for part in (corpus[:cut], corpus[cut:])), encoding="ascii")
+	_run(["text2pcap", "-q", "-T", "45000,22", str(text), str(tmp / "ssh.pcap")])
+	shown = _run(["tshark", "-r", str(tmp / "ssh.pcap"), "-T", "fields", "-E",
+	              "separator=|", "-e", "ssh.protocol", "-e",
+	              "ssh.packet_length", "-e", "ssh.padding_length",
+	              *(word for _, name in SSH_LISTS for word in ("-e", name))])
+	hello, offer = (line.split("|") for line in shown.splitlines())
+	return [{"protocol": hello[0]},
+	        {"length": int(offer[1]), "padding": int(offer[2]),
+	         **{name: held for (name, _), held in zip(SSH_LISTS, offer[3:])}}]
+
+
+def ssh_situ(module: object, corpus: bytes) -> list[dict[str, object]]:
+	from situ_runtime import Message
+
+	cut     = corpus.index(b"\r\n") + 2
+	message = Message(bytearray(corpus))
+	hello   = module.identification.at(message, 0, cut)  # type: ignore[attr-defined]
+	hello.validate()
+	packet  = module.packet.at(message, cut, len(corpus) - cut)  # type: ignore[attr-defined]
+	packet.validate()
+	offer   = packet.payload_proposal
+	return [{"protocol": f"SSH-{bytes(hello.protocol).decode()}-"
+	                     f"{bytes(hello.software).decode()}"},
+	        {"length": packet.packet_length, "padding": packet.padding_length,
+	         **{name: bytes(getattr(offer, name).names).decode()
+	            for name, _ in SSH_LISTS}}]
+
+
 #: Structures for the JSON corpus. Shapes rather than bytes: what goes on
 #: the wire is `json.dumps`'s, and every framing decision in it -- where a
 #: comma goes, how a string is quoted, where a value ends -- is CPython's.
@@ -2156,6 +2332,21 @@ ORACLES: tuple[Oracle, ...] = (
 		          "bit set, which a fixed vector never happens to contain."),
 	),
 	Oracle(
+		name   = "mqtt5",
+		schema = ROOT / "example" / "mqtt5" / "mqtt5.situ",
+		tool   = "tshark",
+		why    = ("paho writes each packet with properties of every shape, "
+		          "tshark lists which, and a property measured wrong loses "
+		          "the rest of its list."),
+	),
+	Oracle(
+		name   = "ssh",
+		schema = ROOT / "example" / "ssh" / "ssh.situ",
+		tool   = "tshark",
+		why    = ("OpenSSH's own greeting: ten lists each placed by the one "
+		          "before, so the last is right only where all are."),
+	),
+	Oracle(
 		name   = "modbus",
 		schema = ROOT / "example" / "modbus" / "modbus.situ",
 		tool   = "pymodbus",
@@ -2293,6 +2484,11 @@ LIES = {
 	         "\tu4                flags;                        // 2.2.2",
 	         "\tu4                flags;                        // 2.2.2\n"
 	         "\tcontrol_kind      kind;                         // 2.2.1"),
+	"mqtt5": ("\tcontrol_kind kind;\n\tu4           flags;",
+	          "\tu4           flags;\n\tcontrol_kind kind;"),
+	# A list read into its neighbour's name.
+	"ssh": ("\tname_list kex;\n\tname_list host_key;",
+	        "\tname_list host_key;\n\tname_list kex;"),
 	"modbus": ("\tu16  length       [min = 2, max = 254]; // unit + PDU, 1 + 253 at most\n"
 	           "\tu8   unit_id;",
 	           "\tu8   unit_id;\n"
@@ -2340,6 +2536,8 @@ DRIVERS = {
 	"tiff-be":  (tiff_corpus_big, tiff_says, tiff_situ),
 	"modbus":   (modbus_corpus, modbus_says, modbus_situ),
 	"mqtt":     (mqtt_corpus, mqtt_says, mqtt_situ),
+	"mqtt5":    (mqtt5_corpus, mqtt5_says, mqtt5_situ),
+	"ssh":      (ssh_corpus, ssh_says, ssh_situ),
 	"ethernet": (eth_corpus, eth_says, eth_situ),
 	"arp":      (eth_corpus, arp_says, arp_situ),
 	# From the udp capture rather than the `ip` one: `randpkt -t ip` fills the

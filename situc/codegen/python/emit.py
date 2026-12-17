@@ -1026,9 +1026,13 @@ class Emitter:
 		# And what decorates the methods below a member of that name: after
 		# `def property`, `@property` was the member, and the module did not
 		# import (26.1413). Its own setter's `@property.setter` is meant.
+		# A struct or an enum of that name binds it for every class after it
+		# (26.1535).
 		members = {local_name(struct, entry.placement)
 		           for struct in self.resolved.structs.values()
-		           for entry in struct.entries}
+		           for entry in struct.entries} \
+			| {py_name(name) for name in self.structs} \
+			| {py_name(decl.name) for decl in self.schema.enums()}
 		for name in ("property", "classmethod", "staticmethod"):
 			if name in members and f"\t@{name}\n" in text:
 				text = text.replace(f"\t@{name}\n", f"\t@_situ_{name}\n")

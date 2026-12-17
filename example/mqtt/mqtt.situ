@@ -50,9 +50,8 @@
 // The second half of the boundary is not a limitation but a modelling choice,
 // and it is written down because a reader would otherwise wonder. MQTT 5.0
 // adds a property list to every packet -- a length, then a run of
-// (identifier, value) pairs whose value type the identifier decides. situ can
-// describe that with `tlv` (section 9.5); it is a different protocol version
-// and belongs in its own file rather than as arms bolted onto this one.
+// (identifier, value) pairs whose value type the identifier decides. It is a
+// different protocol version, and `example/mqtt5` has it.
 
 target buffer;
 // A topic's syntax (4.7), from the grammars every format shares (26.1473).
@@ -124,8 +123,17 @@ struct nothing {
 require size(nothing) == 0;
 
 // 1.5.3. A UTF-8 encoded string: two bytes of length, then that many bytes.
-// The one shape MQTT repeats everywhere.
+// The one shape MQTT repeats everywhere. Well-formed, and no U+0000 in it: a
+// broker that passed on what was not had every stricter client hang up on it
+// (CVE-2017-7653).
 struct mqtt_string {
+	u16  length;
+	u8   value[length] [encoding = utf8, chars = "\x01-\xff"];
+}
+
+// 3.1.3.3 and 3.1.3.5: a will's message and a password are bytes, whatever
+// they say.
+struct binary_data {
 	u16  length;
 	u8   value[length];
 }
@@ -198,7 +206,7 @@ struct connect_body {
 	}
 
 	variant password switch (password_flag) {
-		case 1:  mqtt_string  password_present;
+		case 1:  binary_data  password_present;
 		case 0:  nothing      password_absent;
 		default: error;
 	}
@@ -209,7 +217,7 @@ struct connect_body {
 // variants over the same flag.
 struct will_message {
 	mqtt_string  topic;
-	mqtt_string  payload;
+	binary_data  payload;
 }
 
 // 3.2.2. Two bytes, and seven of the sixteen bits are required to be zero.
@@ -265,6 +273,9 @@ struct subscribe_body {
 	subscription  filters[remaining];               // 3.8.3, at least one
 }
 
+when count(subscribe_body.filters) == 0
+	refuse no_subscription "a SUBSCRIBE asks for at least one filter";
+
 // 3.9.3. One byte per filter, in the order the filters were sent. 0x80 is a
 // failure and the rest are the granted maximum QoS, which is why this is not
 // `qos_level`: 128 is not a QoS.
@@ -273,11 +284,19 @@ struct suback_body {
 	u8   codes[remaining];
 }
 
+// A client that indexed the first code of none read past the packet
+// (CVE-2024-10525).
+when count(suback_body.codes) == 0
+	refuse no_code "a SUBACK has a code for each filter";
+
 // 3.10. The filters to forget, each a string, to the end of the packet.
 struct unsubscribe_body {
 	u16          packet_id;                         // 3.10.2
-	mqtt_string  filters[remaining];                // 3.10.3
+	mqtt_string  filters[remaining];                // 3.10.3, at least one
 }
+
+when count(unsubscribe_body.filters) == 0
+	refuse no_filter "an UNSUBSCRIBE names at least one filter";
 
 // 3.4 through 3.7, and 3.11. PUBACK, PUBREC, PUBREL, PUBCOMP and UNSUBACK
 // are a packet identifier and nothing else, so they share a body type and
@@ -329,10 +348,17 @@ struct packet {
 assert absolute_static(packet.kind);
 assert absolute_static(packet.flags);
 
-// The flags nibble is not typed per packet, and cannot be: 2.2.2 gives it a
-// different meaning for each type -- DUP, QoS and RETAIN for PUBLISH (3.3.1),
-// a required 0b0010 for PUBREL, SUBSCRIBE and UNSUBSCRIBE, and 0b0000 for the
-// rest -- and it is *read before* the type in the same byte. A `variant`
-// needs its discriminant parsed first, which this is, but the flags would
-// have to be the arm rather than after it. Recorded because a reader will
-// look for `qos_level` here and should know why it is a bare `u4`.
+// The flags nibble is a bare `u4` because 2.2.2 gives it a meaning for each
+// type -- DUP, QoS and RETAIN for PUBLISH (3.3.1) -- and it is read before the
+// type's body. What the other types have to say there is one value each.
+when (packet.kind == control_kind.pubrel
+	|| packet.kind == control_kind.subscribe
+	|| packet.kind == control_kind.unsubscribe) && packet.flags != 2
+	refuse flags_not_two "PUBREL, SUBSCRIBE and UNSUBSCRIBE have flags 2";
+when packet.kind != control_kind.publish
+	&& packet.kind != control_kind.pubrel
+	&& packet.kind != control_kind.subscribe
+	&& packet.kind != control_kind.unsubscribe && packet.flags != 0
+	refuse flags_not_zero "this packet's flags are zero";
+when packet.kind == control_kind.publish && (packet.flags & 14) == 8
+	refuse duplicate_at_most_once "DUP is zero at QoS 0";

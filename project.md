@@ -10316,6 +10316,49 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1535 MQTT 5, and what describing it found
+
+Five of Mosquitto's CVEs (26.1463) are in MQTT 5's properties, and
+`example/mqtt` stops at 3.1.1. `example/mqtt5` has the packets with their
+lists: each property typed by its identifier, and for each packet a struct of
+its own with two rules, which properties it may hold and that each is there
+once. A subscription's identifier in a CONNECT, a will with a server's
+property, a SUBACK with no reason are refused by `validate`, each in one walk
+of the list, so a long one costs its length. 3.1.1 gains what it had left
+out: strings are UTF-8 without a NUL, a SUBSCRIBE, SUBACK and UNSUBSCRIBE are
+never empty, and the flags of every packet but PUBLISH are the ones 2.2.2
+gives it.
+
+Two faults of situ's came out of it.
+
+**A struct named `property` did not import in Python.** Every class decorates
+with `@property`, and the class of that name is what the next one found.
+26.1413 had mended it for a member so named. `classmethod` was the same, also
+in the owned copies.
+
+**C lost an argument on the way to what it places.** PUBLISH's property length
+is a varint behind a packet identifier that the QoS, an argument, says is
+there. Each function of an argued struct takes the arguments its own text
+names, and the varint's accessors reach theirs through `_offset`, so they
+took none and named one. The header did not compile, as the emitter promises
+(`_argument_tail`); nor with a text number there, whose getters did not pass
+on what their `_ptr` takes. `typed.plumb` derives it from the finished text,
+the pass that already writes the typed layer: what a body names and was not
+given it is given, and a call inside the struct that leaves out its callee's
+arguments is completed, to a fixed point. Mending the call sites one by one
+was the alternative, and is how the two were left. A header that compiled is
+unchanged: 27 argued schemas, the consumers' with them, the same to the byte.
+
+Not stated: that an empty topic needs an alias, the alias being in a list a
+field frames, which a rule on the packet does not reach; and which end may
+send a packet (CVE-2021-28166).
+
+Held by `test_mqtt5_holds_properties_to_their_packet.py`, the 27 properties in
+14 places, alone and twice, as paho's table has them; the oracle, paho's
+packets read by tshark; `test_a_member_behind_an_arguments_arm.py`, nine kinds
+of member in four languages; and
+`test_a_struct_may_be_named_after_a_decorator.py`.
+
 ### 26.1534 A run in any arm is whole elements, and PNG's other chunks
 
 26.1463's CVEs read again, as 26.1464 asks. What is left that a description

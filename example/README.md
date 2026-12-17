@@ -30,6 +30,7 @@ identifier -- a property of flattening a path, not of how either name is spelled
 | [pes](pes/) | Six optional groups, each gated by its flag, written as one builder taking one arm value per group. Real packets from ffmpeg as vectors. |
 | [rtp](rtp/) | A padding count in the last byte of the packet: a value read from the frame's end, and a payload that is the frame less what it says follows. |
 | [tls](tls/) | A ClientHello from the record to its extensions: a length in bytes over records that each state their own size, framed by `[holds]`. Three hellos OpenSSL wrote, their extension lists checked against tshark. |
+| [mqtt5](mqtt5/) | MQTT 5.0: a list of optional values typed by their identifier, and a rule set for each packet saying which it may hold and how often. Packets paho wrote, their properties as tshark lists them, and every property tried in every packet against paho's table. |
 | [ssh](ssh/) | SSH's binary packet before and after keys: a rule across a seal, the encrypted padding length held to the clear packet length when the packet is opened, and KEXINIT's ten name-lists held to a grammar. OpenSSH's greeting, read as tshark reads it. |
 | [radiotap](radiotap/) | Two dozen optional fields behind one `present` word, each aligned from the header with `[align = n]`, in one builder where a builder per combination would be 2^24. Vectors laid out from the specification and read back by tshark. |
 | [telemetry](telemetry/) | A protocol under design, with its capability budget written in as requirements. |

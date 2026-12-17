@@ -1,0 +1,933 @@
+# situ capability map v1
+# schema: mqtt5.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct answer_body size=2..268435462 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  answer_body.id                         offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  answer_body.outcome                    offset=AbsoluteStatic(0x02) size=Bounded(0, 268435460) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  answer_body.outcome.success            offset=AbsoluteStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  answer_body.outcome.reason             offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  answer_body.outcome.explained          offset=AbsoluteStatic(0x02) size=Bounded(2, 268435460) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  answer_body.outcome.explained.reason   offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  answer_body.outcome.explained.properties_length offset=AbsoluteStatic(0x03) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  answer_body.outcome.explained.properties offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct answer_properties size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  answer_properties.items                offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  answer_properties.items[]              offset=FrameStatic(0x00) size=Bounded(2, 131075) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  answer_properties.items[].id           offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  answer_properties.items[].value        offset=FrameStatic(0x01) size=Bounded(1, 131074) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.payload_format offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  answer_properties.items[].value.message_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.content_type offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.content_type.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.content_type.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  answer_properties.items[].value.response_to offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.response_to.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.response_to.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  answer_properties.items[].value.correlation offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.correlation.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.correlation.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  answer_properties.items[].value.subscription offset=FrameStatic(0x01) size=Bounded(1, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.subscription.id offset=FrameStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  answer_properties.items[].value.session_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.assigned offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.assigned.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.assigned.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  answer_properties.items[].value.keep_alive offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.method offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.method.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.method.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  answer_properties.items[].value.auth   offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.auth.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.auth.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  answer_properties.items[].value.want_problem offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  answer_properties.items[].value.delay  offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.want_response offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  answer_properties.items[].value.information offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.information.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.information.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  answer_properties.items[].value.reference offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.reference.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.reference.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  answer_properties.items[].value.reason offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.reason.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.reason.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  answer_properties.items[].value.in_flight offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.aliases offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.alias  offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.qos    offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  answer_properties.items[].value.retain offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  answer_properties.items[].value.user   offset=FrameStatic(0x01) size=Bounded(4, 131074) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  answer_properties.items[].value.user.name offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  answer_properties.items[].value.user.name.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.user.name.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  answer_properties.items[].value.user.value offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  answer_properties.items[].value.user.value.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  answer_properties.items[].value.user.value.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  answer_properties.items[].value.packet_bytes offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  answer_properties.items[].value.wildcard offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  answer_properties.items[].value.identifiers offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  answer_properties.items[].value.shared offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct auth_body size=0..268435460 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  auth_body.step                         offset=AbsoluteStatic(0x00) size=Bounded(0, 268435460) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  auth_body.step.success                 offset=AbsoluteStatic(0x00) size=Fixed(0) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  auth_body.step.explained               offset=AbsoluteStatic(0x00) size=Bounded(2, 268435460) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  auth_body.step.explained.reason        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  auth_body.step.explained.properties_length offset=AbsoluteStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  auth_body.step.explained.properties    offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct auth_properties size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  auth_properties.items                  offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  auth_properties.items[]                offset=FrameStatic(0x00) size=Bounded(2, 131075) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  auth_properties.items[].id             offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  auth_properties.items[].value          offset=FrameStatic(0x01) size=Bounded(1, 131074) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.payload_format offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  auth_properties.items[].value.message_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.content_type offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.content_type.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.content_type.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  auth_properties.items[].value.response_to offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.response_to.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.response_to.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  auth_properties.items[].value.correlation offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.correlation.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.correlation.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  auth_properties.items[].value.subscription offset=FrameStatic(0x01) size=Bounded(1, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.subscription.id offset=FrameStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  auth_properties.items[].value.session_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.assigned offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.assigned.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.assigned.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  auth_properties.items[].value.keep_alive offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.method   offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.method.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.method.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  auth_properties.items[].value.auth     offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.auth.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.auth.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  auth_properties.items[].value.want_problem offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  auth_properties.items[].value.delay    offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.want_response offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  auth_properties.items[].value.information offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.information.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.information.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  auth_properties.items[].value.reference offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.reference.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.reference.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  auth_properties.items[].value.reason   offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.reason.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.reason.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  auth_properties.items[].value.in_flight offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.aliases  offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.alias    offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.qos      offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  auth_properties.items[].value.retain   offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  auth_properties.items[].value.user     offset=FrameStatic(0x01) size=Bounded(4, 131074) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  auth_properties.items[].value.user.name offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  auth_properties.items[].value.user.name.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.user.name.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  auth_properties.items[].value.user.value offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  auth_properties.items[].value.user.value.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  auth_properties.items[].value.user.value.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  auth_properties.items[].value.packet_bytes offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  auth_properties.items[].value.wildcard offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  auth_properties.items[].value.identifiers offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  auth_properties.items[].value.shared   offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct auth_reason size=2..268435460 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  auth_reason.reason                     offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  auth_reason.properties_length          offset=AbsoluteStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  auth_reason.properties                 offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct binary_data size=2..65537 mutate=Shifting repr=ValueConverted
+  binary_data.length                     offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  binary_data.value                      offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct connack_body size=3..268435461 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  connack_body.<reserved0>               offset=AbsoluteStatic(0x00) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  connack_body.session_present           offset=AbsoluteStatic(0x00:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  connack_body.reason                    offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connack_body.properties_length         offset=AbsoluteStatic(0x02) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  connack_body.properties                offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct connack_properties size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  connack_properties.items               offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  connack_properties.items[]             offset=FrameStatic(0x00) size=Bounded(2, 131075) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  connack_properties.items[].id          offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  connack_properties.items[].value       offset=FrameStatic(0x01) size=Bounded(1, 131074) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.payload_format offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connack_properties.items[].value.message_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.content_type offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.content_type.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.content_type.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connack_properties.items[].value.response_to offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.response_to.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.response_to.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connack_properties.items[].value.correlation offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.correlation.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.correlation.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connack_properties.items[].value.subscription offset=FrameStatic(0x01) size=Bounded(1, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.subscription.id offset=FrameStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  connack_properties.items[].value.session_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.assigned offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.assigned.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.assigned.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connack_properties.items[].value.keep_alive offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.method offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.method.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.method.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connack_properties.items[].value.auth  offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.auth.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.auth.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connack_properties.items[].value.want_problem offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connack_properties.items[].value.delay offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.want_response offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connack_properties.items[].value.information offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.information.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.information.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connack_properties.items[].value.reference offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.reference.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.reference.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connack_properties.items[].value.reason offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.reason.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.reason.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connack_properties.items[].value.in_flight offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.aliases offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.alias offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.qos   offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connack_properties.items[].value.retain offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connack_properties.items[].value.user  offset=FrameStatic(0x01) size=Bounded(4, 131074) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  connack_properties.items[].value.user.name offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connack_properties.items[].value.user.name.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.user.name.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connack_properties.items[].value.user.value offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  connack_properties.items[].value.user.value.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  connack_properties.items[].value.user.value.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  connack_properties.items[].value.packet_bytes offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connack_properties.items[].value.wildcard offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connack_properties.items[].value.identifiers offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connack_properties.items[].value.shared offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct connect_body size=13..537198613 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  connect_body.name_length               offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  connect_body.name                      offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  connect_body.level                     offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  connect_body.user_name_flag            offset=AbsoluteStatic(0x07) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  connect_body.password_flag             offset=AbsoluteStatic(0x07:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  connect_body.will_retain               offset=AbsoluteStatic(0x07:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  connect_body.will_qos                  offset=AbsoluteStatic(0x07:3) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  connect_body.will_flag                 offset=AbsoluteStatic(0x07:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  connect_body.clean_start               offset=AbsoluteStatic(0x07:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  connect_body.<reserved0>               offset=AbsoluteStatic(0x07:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  connect_body.keep_alive                offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  connect_body.properties_length         offset=AbsoluteStatic(0x0A) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  connect_body.properties                offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  connect_body.client_id                 offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  connect_body.client_id.length          offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  connect_body.client_id.value           offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  connect_body.will                      offset=Dynamic size=Bounded(0, 268566533) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  connect_body.will.will_present         offset=Dynamic size=Bounded(5, 268566533) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  connect_body.will.will_present.properties_length offset=FrameStatic(0x00) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  connect_body.will.will_present.properties offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  connect_body.will.will_present.topic   offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  connect_body.will.will_present.topic.length offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  connect_body.will.will_present.topic.value offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  connect_body.will.will_present.payload offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  connect_body.will.will_present.payload.length offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  connect_body.will.will_present.payload.value offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  connect_body.will.will_absent          offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  connect_body.user_name                 offset=Dynamic size=Bounded(0, 65537) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  connect_body.user_name.user_present    offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  connect_body.user_name.user_present.length offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  connect_body.user_name.user_present.value offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  connect_body.user_name.user_absent     offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  connect_body.password                  offset=Dynamic size=Bounded(0, 65537) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  connect_body.password.password_present offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  connect_body.password.password_present.length offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  connect_body.password.password_present.value offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  connect_body.password.password_absent  offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+
+struct connect_properties size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  connect_properties.items               offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  connect_properties.items[]             offset=FrameStatic(0x00) size=Bounded(2, 131075) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  connect_properties.items[].id          offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  connect_properties.items[].value       offset=FrameStatic(0x01) size=Bounded(1, 131074) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.payload_format offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connect_properties.items[].value.message_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.content_type offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.content_type.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.content_type.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connect_properties.items[].value.response_to offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.response_to.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.response_to.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connect_properties.items[].value.correlation offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.correlation.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.correlation.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connect_properties.items[].value.subscription offset=FrameStatic(0x01) size=Bounded(1, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.subscription.id offset=FrameStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  connect_properties.items[].value.session_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.assigned offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.assigned.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.assigned.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connect_properties.items[].value.keep_alive offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.method offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.method.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.method.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connect_properties.items[].value.auth  offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.auth.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.auth.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connect_properties.items[].value.want_problem offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connect_properties.items[].value.delay offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.want_response offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connect_properties.items[].value.information offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.information.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.information.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connect_properties.items[].value.reference offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.reference.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.reference.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connect_properties.items[].value.reason offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.reason.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.reason.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connect_properties.items[].value.in_flight offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.aliases offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.alias offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.qos   offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connect_properties.items[].value.retain offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connect_properties.items[].value.user  offset=FrameStatic(0x01) size=Bounded(4, 131074) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  connect_properties.items[].value.user.name offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  connect_properties.items[].value.user.name.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.user.name.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  connect_properties.items[].value.user.value offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  connect_properties.items[].value.user.value.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  connect_properties.items[].value.user.value.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  connect_properties.items[].value.packet_bytes offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  connect_properties.items[].value.wildcard offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connect_properties.items[].value.identifiers offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  connect_properties.items[].value.shared offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct disconnect_body size=0..268435460 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  disconnect_body.why                    offset=AbsoluteStatic(0x00) size=Bounded(0, 268435460) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  disconnect_body.why.normal             offset=AbsoluteStatic(0x00) size=Fixed(0) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  disconnect_body.why.reason             offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  disconnect_body.why.explained          offset=AbsoluteStatic(0x00) size=Bounded(2, 268435460) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  disconnect_body.why.explained.reason   offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  disconnect_body.why.explained.properties_length offset=AbsoluteStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  disconnect_body.why.explained.properties offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct disconnect_properties size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items            offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  disconnect_properties.items[]          offset=FrameStatic(0x00) size=Bounded(2, 131075) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  disconnect_properties.items[].id       offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  disconnect_properties.items[].value    offset=FrameStatic(0x01) size=Bounded(1, 131074) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.payload_format offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  disconnect_properties.items[].value.message_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.content_type offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.content_type.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.content_type.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  disconnect_properties.items[].value.response_to offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.response_to.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.response_to.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  disconnect_properties.items[].value.correlation offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.correlation.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.correlation.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  disconnect_properties.items[].value.subscription offset=FrameStatic(0x01) size=Bounded(1, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.subscription.id offset=FrameStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  disconnect_properties.items[].value.session_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.assigned offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.assigned.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.assigned.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  disconnect_properties.items[].value.keep_alive offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.method offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.method.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.method.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  disconnect_properties.items[].value.auth offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.auth.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.auth.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  disconnect_properties.items[].value.want_problem offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  disconnect_properties.items[].value.delay offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.want_response offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  disconnect_properties.items[].value.information offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.information.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.information.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  disconnect_properties.items[].value.reference offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.reference.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.reference.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  disconnect_properties.items[].value.reason offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.reason.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.reason.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  disconnect_properties.items[].value.in_flight offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.aliases offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.alias offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.qos offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  disconnect_properties.items[].value.retain offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  disconnect_properties.items[].value.user offset=FrameStatic(0x01) size=Bounded(4, 131074) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  disconnect_properties.items[].value.user.name offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  disconnect_properties.items[].value.user.name.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.user.name.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  disconnect_properties.items[].value.user.value offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  disconnect_properties.items[].value.user.value.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  disconnect_properties.items[].value.user.value.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  disconnect_properties.items[].value.packet_bytes offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  disconnect_properties.items[].value.wildcard offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  disconnect_properties.items[].value.identifiers offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  disconnect_properties.items[].value.shared offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct disconnect_reason size=2..268435460 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  disconnect_reason.reason               offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  disconnect_reason.properties_length    offset=AbsoluteStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  disconnect_reason.properties           offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct filter_options size=1 repr=ValueConverted atomic=NonAtomic
+  filter_options.<reserved0>             offset=AbsoluteStatic(0x00) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  filter_options.retain_handling         offset=AbsoluteStatic(0x00:2) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  filter_options.retain_as_published     offset=AbsoluteStatic(0x00:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  filter_options.no_local                offset=AbsoluteStatic(0x00:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  filter_options.qos                     offset=AbsoluteStatic(0x00:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+
+struct nothing size=0
+
+struct packet size=2..268435460 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  packet.kind                            offset=AbsoluteStatic(0x00) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  packet.flags                           offset=AbsoluteStatic(0x00:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  packet.length                          offset=AbsoluteStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  packet.body                            offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connect                    offset=Dynamic size=Bounded(13, 537198613) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connect.name_length        offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.connect.name               offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  packet.body.connect.level              offset=FrameStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.connect.user_name_flag     offset=FrameStatic(0x07) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.connect.password_flag      offset=FrameStatic(0x07:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.connect.will_retain        offset=FrameStatic(0x07:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.connect.will_qos           offset=FrameStatic(0x07:3) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.connect.will_flag          offset=FrameStatic(0x07:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.connect.clean_start        offset=FrameStatic(0x07:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.connect.<reserved0>        offset=FrameStatic(0x07:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.connect.keep_alive         offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.connect.properties_length  offset=FrameStatic(0x0A) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.connect.properties         offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.connect.client_id          offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connect.client_id.length   offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.connect.client_id.value    offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  packet.body.connect.will               offset=Dynamic size=Bounded(0, 268566533) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connect.will.will_present  offset=Dynamic size=Bounded(5, 268566533) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connect.will.will_present.properties_length offset=FrameStatic(0x00) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.connect.will.will_present.properties offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.connect.will.will_present.topic offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connect.will.will_present.topic.length offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.connect.will.will_present.topic.value offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  packet.body.connect.will.will_present.payload offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connect.will.will_present.payload.length offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.connect.will.will_present.payload.value offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  packet.body.connect.will.will_absent   offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  packet.body.connect.user_name          offset=Dynamic size=Bounded(0, 65537) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connect.user_name.user_present offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connect.user_name.user_present.length offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.connect.user_name.user_present.value offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  packet.body.connect.user_name.user_absent offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  packet.body.connect.password           offset=Dynamic size=Bounded(0, 65537) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connect.password.password_present offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connect.password.password_present.length offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.connect.password.password_present.value offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  packet.body.connect.password.password_absent offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  packet.body.connack                    offset=Dynamic size=Bounded(3, 268435461) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.connack.<reserved0>        offset=FrameStatic(0x00) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.connack.session_present    offset=FrameStatic(0x00:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.connack.reason             offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.connack.properties_length  offset=FrameStatic(0x02) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.connack.properties         offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.publish                    offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.publish.qos                parameter
+  packet.body.publish.topic_length       offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.publish.topic              offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  packet.body.publish.topic.aliased      offset=FrameStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  packet.body.publish.topic.name         offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  packet.body.publish.ident              offset=Dynamic size=Bounded(0, 2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.publish.ident.at_most_once offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  packet.body.publish.ident.at_least_once offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  packet.body.publish.ident.at_least_once.id offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.publish.ident.exactly_once offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  packet.body.publish.ident.exactly_once.id offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.publish.properties_length  offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable
+  packet.body.publish.properties         offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.publish.payload            offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.puback                     offset=Dynamic size=Bounded(2, 268435462) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.puback.id                  offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.puback.outcome             offset=FrameStatic(0x02) size=Bounded(0, 268435460) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  packet.body.puback.outcome.success     offset=FrameStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  packet.body.puback.outcome.reason      offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.puback.outcome.explained   offset=FrameStatic(0x02) size=Bounded(2, 268435460) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.puback.outcome.explained.reason offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.puback.outcome.explained.properties_length offset=FrameStatic(0x03) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.puback.outcome.explained.properties offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.pubrec                     offset=Dynamic size=Bounded(2, 268435462) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.pubrec.id                  offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.pubrec.outcome             offset=FrameStatic(0x02) size=Bounded(0, 268435460) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  packet.body.pubrec.outcome.success     offset=FrameStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  packet.body.pubrec.outcome.reason      offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.pubrec.outcome.explained   offset=FrameStatic(0x02) size=Bounded(2, 268435460) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.pubrec.outcome.explained.reason offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.pubrec.outcome.explained.properties_length offset=FrameStatic(0x03) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.pubrec.outcome.explained.properties offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.pubrel                     offset=Dynamic size=Bounded(2, 268435462) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.pubrel.id                  offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.pubrel.outcome             offset=FrameStatic(0x02) size=Bounded(0, 268435460) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  packet.body.pubrel.outcome.success     offset=FrameStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  packet.body.pubrel.outcome.reason      offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.pubrel.outcome.explained   offset=FrameStatic(0x02) size=Bounded(2, 268435460) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.pubrel.outcome.explained.reason offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.pubrel.outcome.explained.properties_length offset=FrameStatic(0x03) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.pubrel.outcome.explained.properties offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.pubcomp                    offset=Dynamic size=Bounded(2, 268435462) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.pubcomp.id                 offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.pubcomp.outcome            offset=FrameStatic(0x02) size=Bounded(0, 268435460) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  packet.body.pubcomp.outcome.success    offset=FrameStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  packet.body.pubcomp.outcome.reason     offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.pubcomp.outcome.explained  offset=FrameStatic(0x02) size=Bounded(2, 268435460) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.pubcomp.outcome.explained.reason offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.pubcomp.outcome.explained.properties_length offset=FrameStatic(0x03) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.pubcomp.outcome.explained.properties offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.subscribe                  offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  packet.body.subscribe.id               offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.subscribe.properties_length offset=FrameStatic(0x02) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.subscribe.properties       offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.subscribe.filters          offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  packet.body.subscribe.filters[]        offset=FrameStatic(0x00) size=Bounded(3, 65538) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  packet.body.subscribe.filters[].length offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.subscribe.filters[].filter offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  packet.body.subscribe.filters[].options offset=Dynamic size=Fixed(1) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  packet.body.subscribe.filters[].options.<reserved0> offset=FrameStatic(0x00) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.subscribe.filters[].options.retain_handling offset=FrameStatic(0x00:2) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.subscribe.filters[].options.retain_as_published offset=FrameStatic(0x00:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.subscribe.filters[].options.no_local offset=FrameStatic(0x00:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.subscribe.filters[].options.qos offset=FrameStatic(0x00:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  packet.body.suback                     offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.suback.id                  offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.suback.properties_length   offset=FrameStatic(0x02) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.suback.properties          offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.suback.reasons             offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.unsubscribe                offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  packet.body.unsubscribe.id             offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.unsubscribe.properties_length offset=FrameStatic(0x02) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.unsubscribe.properties     offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.unsubscribe.filters        offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  packet.body.unsubscribe.filters[]      offset=FrameStatic(0x00) size=Bounded(2, 65537) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  packet.body.unsubscribe.filters[].length offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.unsubscribe.filters[].value offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  packet.body.unsuback                   offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.unsuback.id                offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  packet.body.unsuback.properties_length offset=FrameStatic(0x02) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.unsuback.properties        offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.unsuback.reasons           offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.pingreq                    offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  packet.body.pingresp                   offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  packet.body.disconnect                 offset=Dynamic size=Bounded(0, 268435460) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.disconnect.why             offset=FrameStatic(0x00) size=Bounded(0, 268435460) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  packet.body.disconnect.why.normal      offset=FrameStatic(0x00) size=Fixed(0) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  packet.body.disconnect.why.reason      offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.disconnect.why.explained   offset=FrameStatic(0x00) size=Bounded(2, 268435460) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.disconnect.why.explained.reason offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.disconnect.why.explained.properties_length offset=FrameStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.disconnect.why.explained.properties offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  packet.body.auth                       offset=Dynamic size=Bounded(0, 268435460) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.auth.step                  offset=FrameStatic(0x00) size=Bounded(0, 268435460) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  packet.body.auth.step.success          offset=FrameStatic(0x00) size=Fixed(0) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  packet.body.auth.step.explained        offset=FrameStatic(0x00) size=Bounded(2, 268435460) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  packet.body.auth.step.explained.reason offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  packet.body.auth.step.explained.properties_length offset=FrameStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable
+  packet.body.auth.step.explained.properties offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct packet_ident size=2 repr=ValueConverted
+  packet_ident.id                        offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+
+struct property size=2..131075 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  property.id                            offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  property.value                         offset=AbsoluteStatic(0x01) size=Bounded(1, 131074) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  property.value.payload_format          offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  property.value.message_expiry          offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.content_type            offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  property.value.content_type.length     offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.content_type.value      offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  property.value.response_to             offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  property.value.response_to.length      offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.response_to.value       offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  property.value.correlation             offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  property.value.correlation.length      offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.correlation.value       offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  property.value.subscription            offset=AbsoluteStatic(0x01) size=Bounded(1, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  property.value.subscription.id         offset=AbsoluteStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  property.value.session_expiry          offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.assigned                offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  property.value.assigned.length         offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.assigned.value          offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  property.value.keep_alive              offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.method                  offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  property.value.method.length           offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.method.value            offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  property.value.auth                    offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  property.value.auth.length             offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.auth.value              offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  property.value.want_problem            offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  property.value.delay                   offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.want_response           offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  property.value.information             offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  property.value.information.length      offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.information.value       offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  property.value.reference               offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  property.value.reference.length        offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.reference.value         offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  property.value.reason                  offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  property.value.reason.length           offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.reason.value            offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  property.value.in_flight               offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.aliases                 offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.alias                   offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.qos                     offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  property.value.retain                  offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  property.value.user                    offset=AbsoluteStatic(0x01) size=Bounded(4, 131074) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  property.value.user.name               offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  property.value.user.name.length        offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.user.name.value         offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  property.value.user.value              offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  property.value.user.value.length       offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  property.value.user.value.value        offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  property.value.packet_bytes            offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  property.value.wildcard                offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  property.value.identifiers             offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  property.value.shared                  offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct publish_body size=3.. mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  publish_body.qos                       parameter
+  publish_body.topic_length              offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  publish_body.topic                     offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  publish_body.topic.aliased             offset=AbsoluteStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  publish_body.topic.name                offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  publish_body.ident                     offset=Dynamic size=Bounded(0, 2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  publish_body.ident.at_most_once        offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  publish_body.ident.at_least_once       offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  publish_body.ident.at_least_once.id    offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  publish_body.ident.exactly_once        offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  publish_body.ident.exactly_once.id     offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  publish_body.properties_length         offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable
+  publish_body.properties                offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  publish_body.payload                   offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct publish_properties size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  publish_properties.items               offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  publish_properties.items[]             offset=FrameStatic(0x00) size=Bounded(2, 131075) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  publish_properties.items[].id          offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  publish_properties.items[].value       offset=FrameStatic(0x01) size=Bounded(1, 131074) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.payload_format offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  publish_properties.items[].value.message_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.content_type offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.content_type.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.content_type.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  publish_properties.items[].value.response_to offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.response_to.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.response_to.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  publish_properties.items[].value.correlation offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.correlation.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.correlation.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  publish_properties.items[].value.subscription offset=FrameStatic(0x01) size=Bounded(1, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.subscription.id offset=FrameStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  publish_properties.items[].value.session_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.assigned offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.assigned.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.assigned.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  publish_properties.items[].value.keep_alive offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.method offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.method.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.method.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  publish_properties.items[].value.auth  offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.auth.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.auth.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  publish_properties.items[].value.want_problem offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  publish_properties.items[].value.delay offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.want_response offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  publish_properties.items[].value.information offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.information.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.information.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  publish_properties.items[].value.reference offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.reference.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.reference.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  publish_properties.items[].value.reason offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.reason.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.reason.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  publish_properties.items[].value.in_flight offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.aliases offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.alias offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.qos   offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  publish_properties.items[].value.retain offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  publish_properties.items[].value.user  offset=FrameStatic(0x01) size=Bounded(4, 131074) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  publish_properties.items[].value.user.name offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  publish_properties.items[].value.user.name.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.user.name.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  publish_properties.items[].value.user.value offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  publish_properties.items[].value.user.value.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  publish_properties.items[].value.user.value.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  publish_properties.items[].value.packet_bytes offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  publish_properties.items[].value.wildcard offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  publish_properties.items[].value.identifiers offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  publish_properties.items[].value.shared offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct reasoned size=2..268435460 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  reasoned.reason                        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  reasoned.properties_length             offset=AbsoluteStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  reasoned.properties                    offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct suback_body size=3.. mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  suback_body.id                         offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  suback_body.properties_length          offset=AbsoluteStatic(0x02) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  suback_body.properties                 offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  suback_body.reasons                    offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct subscribe_body size=3.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  subscribe_body.id                      offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  subscribe_body.properties_length       offset=AbsoluteStatic(0x02) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  subscribe_body.properties              offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  subscribe_body.filters                 offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  subscribe_body.filters[]               offset=FrameStatic(0x00) size=Bounded(3, 65538) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  subscribe_body.filters[].length        offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  subscribe_body.filters[].filter        offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  subscribe_body.filters[].options       offset=Dynamic size=Fixed(1) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  subscribe_body.filters[].options.<reserved0> offset=FrameStatic(0x00) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  subscribe_body.filters[].options.retain_handling offset=FrameStatic(0x00:2) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  subscribe_body.filters[].options.retain_as_published offset=FrameStatic(0x00:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  subscribe_body.filters[].options.no_local offset=FrameStatic(0x00:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  subscribe_body.filters[].options.qos   offset=FrameStatic(0x00:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+
+struct subscribe_properties size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items             offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  subscribe_properties.items[]           offset=FrameStatic(0x00) size=Bounded(2, 131075) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  subscribe_properties.items[].id        offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  subscribe_properties.items[].value     offset=FrameStatic(0x01) size=Bounded(1, 131074) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.payload_format offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  subscribe_properties.items[].value.message_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.content_type offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.content_type.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.content_type.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  subscribe_properties.items[].value.response_to offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.response_to.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.response_to.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  subscribe_properties.items[].value.correlation offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.correlation.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.correlation.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  subscribe_properties.items[].value.subscription offset=FrameStatic(0x01) size=Bounded(1, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.subscription.id offset=FrameStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  subscribe_properties.items[].value.session_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.assigned offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.assigned.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.assigned.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  subscribe_properties.items[].value.keep_alive offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.method offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.method.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.method.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  subscribe_properties.items[].value.auth offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.auth.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.auth.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  subscribe_properties.items[].value.want_problem offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  subscribe_properties.items[].value.delay offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.want_response offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  subscribe_properties.items[].value.information offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.information.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.information.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  subscribe_properties.items[].value.reference offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.reference.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.reference.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  subscribe_properties.items[].value.reason offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.reason.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.reason.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  subscribe_properties.items[].value.in_flight offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.aliases offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.alias offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.qos offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  subscribe_properties.items[].value.retain offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  subscribe_properties.items[].value.user offset=FrameStatic(0x01) size=Bounded(4, 131074) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  subscribe_properties.items[].value.user.name offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  subscribe_properties.items[].value.user.name.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.user.name.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  subscribe_properties.items[].value.user.value offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  subscribe_properties.items[].value.user.value.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  subscribe_properties.items[].value.user.value.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  subscribe_properties.items[].value.packet_bytes offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  subscribe_properties.items[].value.wildcard offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  subscribe_properties.items[].value.identifiers offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  subscribe_properties.items[].value.shared offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct subscription size=3..65538 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  subscription.length                    offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  subscription.filter                    offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  subscription.options                   offset=Dynamic size=Fixed(1) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  subscription.options.<reserved0>       offset=FrameStatic(0x00) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  subscription.options.retain_handling   offset=FrameStatic(0x00:2) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  subscription.options.retain_as_published offset=FrameStatic(0x00:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  subscription.options.no_local          offset=FrameStatic(0x00:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  subscription.options.qos               offset=FrameStatic(0x00:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+
+struct subscription_ref size=1..4 mutate=InPlaceSlack repr=ValueConverted atomic=NonAtomic
+  subscription_ref.id                    offset=AbsoluteStatic(0x00) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+
+struct topic_filter size=2..65537 mutate=Shifting repr=ValueConverted
+  topic_filter.length                    offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  topic_filter.value                     offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct topic_name size=2..65537 mutate=Shifting repr=ValueConverted
+  topic_name.length                      offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  topic_name.value                       offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct unsubscribe_body size=3.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  unsubscribe_body.id                    offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  unsubscribe_body.properties_length     offset=AbsoluteStatic(0x02) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  unsubscribe_body.properties            offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  unsubscribe_body.filters               offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  unsubscribe_body.filters[]             offset=FrameStatic(0x00) size=Bounded(2, 65537) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  unsubscribe_body.filters[].length      offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  unsubscribe_body.filters[].value       offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+
+struct unsubscribe_properties size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items           offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  unsubscribe_properties.items[]         offset=FrameStatic(0x00) size=Bounded(2, 131075) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  unsubscribe_properties.items[].id      offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  unsubscribe_properties.items[].value   offset=FrameStatic(0x01) size=Bounded(1, 131074) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.payload_format offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  unsubscribe_properties.items[].value.message_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.content_type offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.content_type.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.content_type.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  unsubscribe_properties.items[].value.response_to offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.response_to.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.response_to.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  unsubscribe_properties.items[].value.correlation offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.correlation.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.correlation.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  unsubscribe_properties.items[].value.subscription offset=FrameStatic(0x01) size=Bounded(1, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.subscription.id offset=FrameStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  unsubscribe_properties.items[].value.session_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.assigned offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.assigned.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.assigned.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  unsubscribe_properties.items[].value.keep_alive offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.method offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.method.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.method.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  unsubscribe_properties.items[].value.auth offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.auth.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.auth.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  unsubscribe_properties.items[].value.want_problem offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  unsubscribe_properties.items[].value.delay offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.want_response offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  unsubscribe_properties.items[].value.information offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.information.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.information.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  unsubscribe_properties.items[].value.reference offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.reference.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.reference.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  unsubscribe_properties.items[].value.reason offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.reason.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.reason.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  unsubscribe_properties.items[].value.in_flight offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.aliases offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.alias offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.qos offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  unsubscribe_properties.items[].value.retain offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  unsubscribe_properties.items[].value.user offset=FrameStatic(0x01) size=Bounded(4, 131074) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  unsubscribe_properties.items[].value.user.name offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  unsubscribe_properties.items[].value.user.name.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.user.name.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  unsubscribe_properties.items[].value.user.value offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  unsubscribe_properties.items[].value.user.value.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  unsubscribe_properties.items[].value.user.value.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  unsubscribe_properties.items[].value.packet_bytes offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  unsubscribe_properties.items[].value.wildcard offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  unsubscribe_properties.items[].value.identifiers offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  unsubscribe_properties.items[].value.shared offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct user_pair size=4..131074 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  user_pair.name                         offset=AbsoluteStatic(0x00) size=Bounded(2, 65537) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  user_pair.name.length                  offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  user_pair.name.value                   offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  user_pair.value                        offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  user_pair.value.length                 offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  user_pair.value.value                  offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+
+struct utf8_string size=2..65537 mutate=Shifting repr=ValueConverted
+  utf8_string.length                     offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  utf8_string.value                      offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct will_message size=5..268566533 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  will_message.properties_length         offset=AbsoluteStatic(0x00) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  will_message.properties                offset=Dynamic size=Bounded(0, 268435455) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  will_message.topic                     offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  will_message.topic.length              offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  will_message.topic.value               offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  will_message.payload                   offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  will_message.payload.length            offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  will_message.payload.value             offset=FrameStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+
+struct will_properties size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  will_properties.items                  offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  will_properties.items[]                offset=FrameStatic(0x00) size=Bounded(2, 131075) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  will_properties.items[].id             offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  will_properties.items[].value          offset=FrameStatic(0x01) size=Bounded(1, 131074) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.payload_format offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  will_properties.items[].value.message_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.content_type offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.content_type.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.content_type.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  will_properties.items[].value.response_to offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.response_to.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.response_to.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  will_properties.items[].value.correlation offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.correlation.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.correlation.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  will_properties.items[].value.subscription offset=FrameStatic(0x01) size=Bounded(1, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.subscription.id offset=FrameStatic(0x01) size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  will_properties.items[].value.session_expiry offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.assigned offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.assigned.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.assigned.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  will_properties.items[].value.keep_alive offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.method   offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.method.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.method.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  will_properties.items[].value.auth     offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.auth.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.auth.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  will_properties.items[].value.want_problem offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  will_properties.items[].value.delay    offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.want_response offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  will_properties.items[].value.information offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.information.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.information.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  will_properties.items[].value.reference offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.reference.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.reference.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  will_properties.items[].value.reason   offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.reason.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.reason.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  will_properties.items[].value.in_flight offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.aliases  offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.alias    offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.qos      offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  will_properties.items[].value.retain   offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  will_properties.items[].value.user     offset=FrameStatic(0x01) size=Bounded(4, 131074) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  will_properties.items[].value.user.name offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  will_properties.items[].value.user.name.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.user.name.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  will_properties.items[].value.user.value offset=Dynamic size=Bounded(2, 65537) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  will_properties.items[].value.user.value.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  will_properties.items[].value.user.value.value offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  will_properties.items[].value.packet_bytes offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  will_properties.items[].value.wildcard offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  will_properties.items[].value.identifiers offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  will_properties.items[].value.shared   offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord

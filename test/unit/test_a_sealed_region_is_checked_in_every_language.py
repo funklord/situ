@@ -109,6 +109,9 @@ def test_python(stem: str, broken: bool, tmp_path: Path) -> None:
 	name = f"test_{SCHEMAS[stem]}_refuses_before_verification"
 	assert name in ran.stderr, ran.stderr
 	if broken:
-		assert ran.returncode != 0 and f"FAIL: {name}" in ran.stderr, ran.stderr
+		assert ran.returncode != 0, ran.stderr
+		# ERROR where the interior is refused by its own error instead.
+		assert f"FAIL: {name}" in ran.stderr \
+			or f"ERROR: {name}" in ran.stderr, ran.stderr
 	else:
 		assert ran.returncode == 0, ran.stderr

@@ -1533,7 +1533,7 @@ def test_the_corpus_is_not_this_project_s_opinion() -> None:
 	# `_git(` for `_tiff(`'s reason: a helper that runs git with the names
 	# and dates fixed, so the corpus is the same bytes on every run.
 	elsewhere = ("subprocess", "_run(", "_randpkt(", "_pymodbus(",
-	             "_paho_packets(", "_tiff(", "_json_dumps(", "_git(",
+	             "_paho_packets(", "_paho5_packets(", "_tiff(", "_json_dumps(", "_git(",
 	             "_websocket_frames(")
 
 	for oracle in ORACLES:

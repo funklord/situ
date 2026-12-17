@@ -22,6 +22,7 @@ hold them.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from situc import ast, traverse
@@ -78,6 +79,135 @@ def _functions(text: str) -> list[Function]:
 		found.setdefault(held.group(2), Function(held.group(1).strip(),
 		                                         held.group(2), params))
 	return list(found.values())
+
+
+@dataclass
+class Definition:
+	"""One function's text: where its parameters end and its body lies."""
+
+	name: str
+	close: int		# the `)` of its parameters
+	body: tuple[int, int] | None	# None for a prototype
+	params: tuple[str, ...]	# their names, in order
+
+	@property
+	def given(self) -> tuple[str, ...]:
+		return tuple(one for one in self.params if one.startswith("arg_"))
+
+
+def _definitions(code: str) -> list[Definition]:
+	found = []
+	for held in _FUNCTION.finditer(code):
+		close = held.start(3) + len(held.group(3))
+		ends  = code.find("\n}", held.end())
+		body  = (held.end(), ends) if code[held.end() - 1] == "{" else None
+		found.append(Definition(
+			held.group(2), close, body, tuple(
+				re.split(r"[\s*]+", re.sub(r"\[.*", "", one).strip())[-1]
+				for one in held.group(3).split(",") if one.strip())))
+	return found
+
+
+def _calls(code: str, span: tuple[int, int]) -> Iterator[tuple[str, list[int]]]:
+	"""Each call in `span`: its name, and where each of its parts ends."""
+	for call in re.compile(r"\b(\w+)\(").finditer(code, *span):
+		depth, at, ends = 1, call.end(), []
+		while depth and at < len(code):
+			depth += {"(": 1, ")": -1}.get(code[at], 0)
+			if depth == 0 or depth == 1 and code[at] == ",":
+				ends.append(at)
+			at += 1
+		yield call.group(1), ends if code[call.end():at - 1].strip() else []
+
+
+def plumb(files: dict[str, str], resolved: ResolvedSchema,
+		prefix: str) -> dict[str, str]:
+	"""Every function handed the arguments its body reads (26.1535).
+
+	The emitter's functions take the arguments their own text names, and one
+	that reads a member through another function names none. A member behind a
+	variant the argument chooses is placed by it: a varint or a text number
+	there had three accessors, each written without, and the header did not
+	compile. So what a body names and was not given it is given, trailing,
+	and a call within the struct that leaves out its callee's is completed,
+	where the callee takes them -- nothing, in a header that compiled.
+	"""
+	argued = {ident(prefix, name) + "_": {
+		traverse.argument_name(held): Typed._ctype(held)
+		for held in traverse.arguments(struct)}
+		for name, struct in resolved.structs.items()
+		if traverse.arguments(struct)}
+	if not argued:
+		return files
+
+	def lead(name: str) -> str:
+		return max((one for one in argued if name.startswith(one)), key=len,
+		           default = "")
+
+	codes = {one: _code(text) for one, text in files.items()}
+	held  = {one: _definitions(code) for one, code in codes.items()}
+	known: dict[str, Definition] = {}
+	for found in held.values():
+		for function in found:
+			if lead(function.name):
+				known.setdefault(function.name, function)
+	lacks: dict[str, set[str]] = {name: set() for name in known}
+	#: Within a struct: the file, where the call's parts end, its function,
+	#: its callee and the callee's own arguments where it leaves them out.
+	sites: list[tuple[str, list[int], str, str, set[str]]] = []
+	for one, found in held.items():
+		for function in found:
+			own = argued.get(lead(function.name), {})
+			if not own or function.body is None:
+				continue
+			body = codes[one][slice(*function.body)]
+			lacks[function.name] |= (set(re.findall(
+				r"(?<![.>\w])arg_\w+", body)) & set(own)) \
+				- set(function.given)
+			for name, ends in _calls(codes[one], function.body):
+				callee = known.get(name)
+				if callee is None or not ends \
+						or lead(name) != lead(function.name):
+					continue
+				short = len(ends) == len(callee.params) - len(callee.given)
+				sites.append((one, ends, function.name, name,
+				              set(callee.given) if short else set()))
+	again = True
+	while again:
+		again = False
+		for _, _, caller, callee_name, short_of in sites:
+			want = (short_of | lacks[callee_name]) \
+				- set(known[caller].given)
+			if not want <= lacks[caller]:
+				lacks[caller] |= want
+				again = True
+	if not any(lacks.values()) and not any(one[4] for one in sites):
+		return files
+
+	edits: dict[str, list[tuple[int, str]]] = {one: [] for one in files}
+	for one, found in held.items():
+		for function in found:
+			own = argued.get(lead(function.name), {})
+			edits[one].append((function.close, "".join(
+				f", {kind} {name}" for name, kind in own.items()
+				if name in lacks.get(function.name, ()))))
+	for one, ends, _, callee_name, short_of in sites:
+		own   = argued[lead(callee_name)]
+		plain = -1		# the last part of the call before each argument
+		for param in known[callee_name].params if short_of else ():
+			if param in short_of:
+				edits[one].append((ends[max(plain, 0)], f", {param}"))
+			else:
+				plain += 1
+		edits[one].append((ends[-1], "".join(
+			f", {name}" for name in own if name in lacks[callee_name])))
+	out = {}
+	for one, text in files.items():
+		# From the end, and what is inserted at one place in its own order.
+		for at, more in reversed(sorted(edits[one], key=lambda held: held[0])):
+			text = text[:at] + more + text[at:]
+		out[one] = text
+	return out
 
 
 class Typed:
@@ -253,6 +383,7 @@ def finish(files: dict[str, str], resolved: ResolvedSchema, basename: str,
 	"""
 	ours = {name: text for name, text in files.items()
 	        if name.endswith((".h", ".c")) and not name.endswith(CALLERS)}
+	ours = plumb(ours, resolved, prefix)
 	typed = Typed(resolved, prefix, [text for name, text in ours.items()
 	                                 if name.endswith(".h")])
 	if not typed.held:

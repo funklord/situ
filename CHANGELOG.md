@@ -40,6 +40,17 @@ of every file: regenerate when you take one.
   an error. (26.1533)
 - `example/ssh` is new. (26.1533)
 
+### Names and arguments
+
+- C: a varint or a text number placed by an arm the struct's argument chooses
+  compiles; its accessors were written without the argument. Headers that
+  compiled are unchanged. (26.1535)
+- Python: a struct named `property` or `classmethod` can be imported.
+  (26.1535)
+- `example/mqtt5` is new. `example/mqtt` refuses text that is not UTF-8, an
+  empty SUBSCRIBE, SUBACK or UNSUBSCRIBE, and flags a packet does not have.
+  (26.1535)
+
 ### Variants
 
 - An arm holding `x[remaining]` of elements wider than a byte, in a variant
