@@ -96,8 +96,8 @@ struct wides { u8 kind; variant b switch (kind) {
 
 
 def test_an_arm_is_built_as_itself_and_whole(tmp_path: Path) -> None:
-	"""Openmlx4's `records[remaining]` in a sized body had its count written
-	where the size in bytes goes, so no builder of it ever succeeded; and an
+	"""Openmlx4's `fields[remaining]` in a sized body had its count written
+	where the size in bytes goes, so C's builder of it never succeeded; and an
 	arm chosen by a byte peeked at, where it was no struct, was not held to
 	that byte, so bytes of another arm came out as that one (26.1531)."""
 	schema = tmp_path / "arms.situ"

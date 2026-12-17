@@ -10318,12 +10318,14 @@ argument, and a limit the next entry lifts.
 ### 26.1531 Arms that could not be built, and one built as another
 
 The same walk over the consumers' schemas rather than the examples found what
-the examples do not hold. openmlx4's bodies carry `records[remaining]` in a
-variant that states its size: the plan took any `sized_by` for a count, and
+the examples do not hold. openmlx4's `vpd_large_body` carries
+`fields[remaining]` in a variant that states its size: the plan took any `sized_by` for a count, and
 `remaining` is none, so the size field was given the number of rows where it
 holds their bytes, and the rows were taken for one struct. The closing
-validation then refused every message, so five builders there had never been
-able to succeed, in any language. An arm of rows is their bytes now, the
+validation then refused every message, so C's builder of it had never been
+able to succeed; the other three languages declined it. (73bbbdee says five
+builders. It was this one: mfa's four bodies of rows had none, and have none.)
+An arm of rows is their bytes now, the
 closing validation walking them. 26.1479 had mended the same line for an arm
 of one struct.
 
