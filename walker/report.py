@@ -790,7 +790,7 @@ def _arm_runs(image: Image,
 		if index not in image.arms:
 			continue
 		selects, arms = image.arms[index]
-		if selects in (NONE, REMAINING):
+		if selects == NONE:
 			continue
 		claimed = tuple(case for case, _, flags in arms if not flags & 1)
 		for case, chosen, flags in arms:
@@ -837,7 +837,7 @@ def _arm_values(image: Image, struct_index: int) \
 		if index not in image.arms:
 			continue
 		selects, arms = image.arms[index]
-		if selects in (NONE, REMAINING):
+		if selects == NONE:
 			continue
 		named = frozenset(case for case, _arm, flags in arms if not flags)
 		for case, chosen, flags in arms:
@@ -866,6 +866,17 @@ def _arm_values(image: Image, struct_index: int) \
 			found.append((chosen, selects, None if flags & 1 else case,
 			              named))
 	return found
+
+
+def _switched_on(view: View, arm: int, selects: int) -> int:
+	"""What the variant holding `arm` switches on: a member, as a switch reads
+	it, or how many bytes its frame has left. Every arm of the second kind was
+	left out of the listing, so nothing compared one (26.1546)."""
+	if selects != REMAINING:
+		return _value_of(view, selects)
+	variant = next(index for index, (_, arms) in view.image.arms.items()
+	               if any(held == arm for _, held, _ in arms))
+	return remaining_at(view, variant)
 
 
 def _takes_parameters(image: Image, struct_index: int) -> bool:
@@ -909,7 +920,7 @@ def _struct_arms(image: Image, struct_index: int) \
 		if index not in image.arms:
 			continue
 		selects, arms = image.arms[index]
-		if selects in (NONE, REMAINING):
+		if selects == NONE:
 			continue
 		named = frozenset(case for case, _arm, flags in arms if not flags)
 		for case, chosen, flags in arms:
@@ -3376,7 +3387,7 @@ def _members(image: Image, view: View, struct_index: int,
 			# And the message's version reaches it: an arm `[since]` gates
 			# is absent from an older message, as every backend's accessor
 			# answers VERSION for it (26.424, 26.947).
-			held   = _value_of(view, selects)	# as a switch reads it
+			held   = _switched_on(view, arm, selects)
 			chosen = (held not in named if case is None else held == case) \
 				and not _arm_predates(view, arm)
 			value  = read_scalar(view, arm) if chosen else 0
@@ -3446,7 +3457,7 @@ def _members(image: Image, view: View, struct_index: int,
 			# And the message's version reaches it: an arm `[since]` gates
 			# is absent from an older message, as every backend's accessor
 			# answers VERSION for it (26.424, 26.947).
-			value  = _value_of(view, selects)
+			value  = _switched_on(view, arm, selects)
 			chosen = (value not in asks if isinstance(asks, tuple)
 			          else value == asks) \
 				and not _arm_predates(view, arm)

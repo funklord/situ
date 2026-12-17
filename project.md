@@ -10317,6 +10317,17 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1546 An arm the frame's length selects is compared
+
+The walker's listing left out every arm of a `switch (remaining)`: the three
+functions that find arms to ask about skipped one with no member to switch on,
+though the walk itself has read `remaining` since 26.1125. A member one side
+does not name is compared by nobody, and the sweep that asks for such members
+(26.1373) asks DTLS among eleven schemas, whose ClientHello ends that way. All
+five kinds of arm agree at every length, so nothing was wrong under it.
+
+Held by `test_the_frames_length_selects_an_arm.py`.
+
 ### 26.1545 A named value reads what its struct was handed
 
 A `when` and a size read a struct's `parameter`; a `let` refused one, so a

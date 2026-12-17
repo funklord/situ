@@ -311,7 +311,9 @@ def generate_header(schema: ast.Schema, resolved: ResolvedSchema,
 		*(("enum", decl.name, decl.span) for decl in schema.enums()),
 	], deferred)
 	header, _ = rewrite(Emitter(schema, resolved, basename, "situ").header())
-	header    = void_unused_arguments(header)
+	from situc.codegen.c.typed import plumb
+	header    = plumb({"h.h": void_unused_arguments(header)}, resolved,
+	                  "situ")["h.h"]
 	check_deferred_collisions(header, deferred)
 	return header
 

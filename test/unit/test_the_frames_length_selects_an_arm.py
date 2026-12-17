@@ -199,6 +199,44 @@ def test_each_arms_builder_writes_its_length(tmp_path: Path) -> None:
 	assert ran.returncode == 0 and ran.stdout.strip() == "built", ran.returncode
 
 
+@pytest.mark.skipif(not COMPLETE, reason="needs all four toolchains")
+def test_the_listing_answers_for_every_kind_of_arm(tmp_path: Path) -> None:
+	"""A scalar, a struct, a counted run, one of wide elements and the rest,
+	at each length: the walker named none of them, so nothing it was compared
+	with could disagree (26.1546)."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text("""target buffer;
+endian big;
+struct pair { u8 x; u8 y; }
+struct s { u8 k; variant v switch (remaining) {
+	case 1:  u8 one;
+	case 2:  pair two;
+	case 4:  u32 four;
+	default: u8 rest[remaining];
+} }
+struct t { u8 k; variant v switch (remaining) {
+	case 1:  i8 one;
+	case 3:  u8 three[3];
+	default: u16 wide[remaining];
+} }
+""", encoding="ascii")
+	command  = build(tmp_path, schema)
+	parsed   = load_schema(schema)
+	resolved = resolve(parsed, solve(parsed))
+	image    = load(pack(parsed, resolved, metadata=True)[0])
+	for size in range(1, 8):
+		data = bytes(range(0xF0, 0xF0 + size))
+		walked = report.listing(image, data)
+		arms   = {one for one in walked.splitlines() if one.startswith("v_")}
+		assert {one.split()[0] for one in arms} == {
+			"v_one", "v_two", "v_four", "v_rest", "v_three", "v_wide"}, walked
+		for one, argv in command.items():
+			said = {line for line in answers(argv, data, tmp_path)
+			        .split("-- write ")[0].splitlines()
+			        if line.startswith("v_")}
+			assert said == arms, (one, size)
+
+
 OLD_SETTING = """target buffer;
 endian big;
 struct setting { u16 key; u8 rank; u8 signature[64]; }
