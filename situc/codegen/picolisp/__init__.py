@@ -1190,9 +1190,11 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		# And no attribute on the struct itself: `[fills_frame]` refuses a
 		# byte after it (edges' `exact_frame`), and the next one may ask
 		# something else this does not.
-		# A struct's `[depth]` is asked below.
+		# A struct's `[depth]` is asked below, and `[allow_straddle]` lets
+		# its bits lie as they do, which no message can break.
 		complete = struct.name not in ruled and not (
 			{attr.name for attr in struct_attrs.get(struct.name, ())}
+			- {"allow_straddle"}
 			- ({"depth", "limit"} if struct.name in nests else set()))
 		# Every size and place the next member's is written from, in order.
 		places: list[str] = []
@@ -1236,7 +1238,12 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				cursor = f"(+ {at} ({local}:span Msg At))"
 				need = (None if need_at is None
 				        else f"(+ {need_at} ({local}:span Msg At))")
-				complete = False
+				places += [f"({local}:span Msg At)", cursor]
+				# Ended by its delimiter rather than by the frame or its cap.
+				# What an attribute says of its bytes is not asked here.
+				checks.append(f"\t\t(gt0 (cdr ({local}:scan Msg At)))")
+				if placement.attrs or placement.arguments:
+					complete = False
 				continue
 			nested = structs_by_name.get(placement.type_name or "") \
 				if direct and at is not None and not bit \
