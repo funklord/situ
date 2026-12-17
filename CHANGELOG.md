@@ -14,8 +14,8 @@ of every file: regenerate when you take one.
 
 ### PicoLisp
 
-- `--target picolisp` reads a run of structs a delimiter ends, and a `peek`
-  ahead of the variant it chooses, and structs that hold themselves: all of
+- `--target picolisp` reads a run of structs a delimiter or the frame ends, a
+  `peek` ahead of the variant it chooses, and structs that hold themselves: all of
   `example/cbor`. A struct with a byte run a delimiter ends, or with
   `[allow_straddle]`, has a `validate`. (26.1505)
 - A struct with `parameter`s is read in PicoLisp, each of its functions taking

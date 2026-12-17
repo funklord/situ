@@ -11098,7 +11098,12 @@ make the view, and on its first run with arguments found a struct or an arm
 behind fields the frame cuts short placed past the frame's end, where the
 others place it at the end.
 
-Over the examples 202 structs of 370 have a `validate`, 87 before the eight.
+The nineteenth: a run of structs that fills the frame, `packets[remaining]`,
+of one size or measuring themselves -- MPEG-TS, TLS's extensions, the IPv4
+and TCP options, RIFF's and WASM's top level. It is whole where its last
+element ends with the frame, and bytes left over are no element.
+
+Over the examples 211 structs of 370 have a `validate`, 87 before the nine.
 What still stops a struct is, in order, a run or a nested struct of a kind
 not measured yet (one of structs handed arguments), an arm that is neither
 struct, integer nor bytes, and an attribute only the others ask, `[holds]`

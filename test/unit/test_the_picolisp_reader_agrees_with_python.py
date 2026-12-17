@@ -369,6 +369,12 @@ struct two_given { parameter u8 wide [stream]; parameter u8 long [stream]; u8 v[
 struct gives     { u8 n; two_given(long = n, wide = 2) held; u8 k;
 	variant b switch (k) { case 1: two_given(wide = k, long = n) one; default: u8 other; }
 	u8 tail; }
+struct sized     { u16 a; u8 b [max = 2]; }
+struct measured  { u8 n; u8 v[n]; }
+struct rest_sized    { u8 h; sized all[remaining]; }
+struct rest_measured { u8 h; measured all[remaining]; }
+struct holds_sized    { u8 k; rest_sized held; }
+struct holds_measured { u8 k; variant b switch (k) { case 1: rest_measured one; case 2: rest_sized two; default: u8 other; } }
 struct peeked    { u8 n; u8 v[n]; peek u8 last at end; u8 tail; }
 struct ahead     { u8 n; u8 v[n]; peek u8 k;
 	variant b switch (k) { case 1: u16 one; case 2: item two; default: u8 other; }

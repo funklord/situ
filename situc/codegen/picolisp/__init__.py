@@ -130,6 +130,18 @@ RUNTIME = """\
 							(inc 'O S) ) ) ) ) )
 		(list (flip Found) O Ended) ) )
 
+# The same of a run that fills the frame: it ended where its last element
+# does, and what is left over is no element.
+(de {p}_rest (Msg O Size)
+	(let (End (length Msg)  Found NIL  Bad NIL)
+		(while (and (< O End) (not Bad))
+			(let S (if (num? Size) Size (apply Size (list Msg O)))
+				(if (or (=0 S) (> S (- End O)))
+					(on Bad)
+					(push 'Found O)
+					(inc 'O S) ) ) )
+		(list (flip Found) O (not Bad)) ) )
+
 # Whether the frame holds all N, and CHECK each.
 (de {p}_each (Msg O N Size Check)
 	(let (K 0  End (length Msg)  Ok T)
@@ -817,12 +829,14 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		reads: Mapping[str, Mapping[str, str]],
 		constants: dict[str, int]) -> tuple[str, str, str] | None:
 	"""A run of structs that ends after the element its condition denies, or
-	at a delimiter where one would start: the same accessors as a counted
-	one and `name:ended`, how many bytes it takes, and what `validate` asks,
+	at a delimiter where one would start, or with the frame: the same
+	accessors as a counted one and `name:ended`, how many bytes it takes, and what `validate` asks,
 	`%s` standing for an element's."""
 	inner = structs.get(placement.type_name or "")
 	if inner is None or placement.repeat_or_end or placement.arguments \
 			or {attr.name for attr in placement.attrs} - {"non_canonical"} \
+			or placement.remaining_cap is not None or placement.tail_bytes \
+			or placement.tail_ast is not None \
 			or placement.delimiter_or_end \
 			or not placement.delimiter_consumed \
 			or placement.codec is not None or placement.located is not None \
@@ -844,6 +858,10 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		walk = f"({prefix}_until Msg (+ At {at}) {size} '({delims}))"
 		head = (f"# {placement.path}: {inner.name}s at {at}, to one of"
 		        f" {list(placement.delimiters)}\n")
+	elif placement.sized_by == "remaining":
+		walk = f"({prefix}_rest Msg (+ At {at}) {size})"
+		head = (f"# {placement.path}: {inner.name}s at {at}, to the frame's"
+		        " end\n")
 	elif placement.repeat_ast is not None:
 		more = _truth(placement.repeat_ast, {
 			**reads.get(inner.name, {}),
