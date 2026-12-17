@@ -4376,6 +4376,7 @@ def parse(source: Source, read: set[str] | None = None) -> ast.Schema:
 	files  = imports.expand(schema, source)
 	if read is not None:
 		read.update(files)
+	imports.once(schema)
 	return parser.finish(schema)
 
 

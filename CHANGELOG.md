@@ -57,6 +57,15 @@ of every file: regenerate when you take one.
   empty SUBSCRIBE, SUBACK or UNSUBSCRIBE, and flags a packet does not have.
   (26.1535)
 
+### Imports
+
+- Two imported files may declare the same thing alike, an empty struct or the
+  Internet checksum, where it was declared more than once. One that differs, in
+  its byte order or in the rules about it too, is refused still. (26.1543)
+- `example/udp`: its codec is `udp_checksum`, it being another sum than the
+  `internet_checksum` of the rest. `example/ipv4` and `example/tcp`: their
+  `option_list` are `ipv4_option_list` and `tcp_option_list`. (26.1543)
+
 ### Framing and tags
 
 - A tag over an `authenticated` header of no fixed length and the region sealed

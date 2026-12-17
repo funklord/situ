@@ -5295,6 +5295,7 @@ because the alternative is an ambiguity rather than because it is tidier:
   brackets because 0006 settles that for this tree and because `<kernels.situ>`
   lexes as five tokens the LSP and the unparser would both have to learn to
   reassemble.
+- **One declaration written in two files is one** (26.1543).
 - **Flat.** Nothing is renamed and nothing is qualified: an imported
   `codec aes_gcm_128` is `aes_gcm_128` here. Two declarations reaching one
   name are refused by `check_unique_declarations`, which has caught that since
@@ -10315,6 +10316,31 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1543 One declaration written in two files is one
+
+A schema here is read on its own, so it declares what it uses: IPv4's, TCP's
+and ICMP's each the Internet checksum, eighteen files an empty `nothing`. An
+import is flat and refused every one of those, so no two layers of a stack could
+be imported together, which is the first thing somebody describing one tries.
+
+Two ways out were refused: putting what is shared in `std`, which makes every
+example read in two files, and letting one declaration shadow another, which is
+17.0's silent choice. **Written alike, two declarations are one.** Alike is the
+text as the compiler writes it back, so no comment or spacing counts, and for a
+struct three things its text does not hold: the byte order and bit order its
+file puts it under, and the rules that file writes about it, since a rule
+changes what messages the struct takes. Anything else of one name is refused
+as it was, and so is a second declaration within one file.
+
+That told apart what a shared name had hidden. UDP's `internet_checksum` sends a
+sum of zero as ones and the others' does not (26.754), one C symbol with two
+meanings for whoever links both; it is `udp_checksum` now. IPv4's and TCP's
+`option_list` are `ipv4_option_list` and `tcp_option_list`. Versions of one
+protocol still clash, TLS with DTLS, MQTT with MQTT 5, where what differs is
+the whole description.
+
+Held by `test_imports.py`, over the thirteen examples a stack is made of.
 
 ### 26.1542 A tag over a header of no fixed length
 

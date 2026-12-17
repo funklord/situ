@@ -37,6 +37,12 @@ so the diamond -- two imports that both import a third -- is not a redefinition.
 Without that the flat namespace would make every diamond an error, which is a
 rule nobody could work with.
 
+AND ONE DECLARATION WRITTEN IN TWO FILES IS ONE. A schema meant to be read on
+its own declares what it uses, so IPv4's, TCP's and ICMP's each declare the
+Internet checksum, and a stack could import only one of them. Written alike,
+in the same byte order and under the same rules, they say one thing (26.1543);
+anything else of one name is refused as it was.
+
 AND CYCLES ARE REFUSED. A imports B imports A has no fixed point that a flat
 merge can reach, and the alternative to refusing is a compiler that either
 recurses forever or silently drops one edge.
@@ -44,12 +50,71 @@ recurses forever or silently drops one edge.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from situc import ast
 from situc.diagnostics import Source, error
 
-__all__ = ["expand"]
+__all__ = ["expand", "once"]
+
+
+#: What a rule, a relation or an `impl` is written about.
+_TYPES = (ast.StructDecl, ast.EnumDecl, ast.ConstDecl, ast.VarintDecl,
+          ast.EndianMarkerDecl, ast.CodecDecl, ast.RegistryDecl,
+          ast.PolicyDecl, ast.TokensDecl, ast.GrammarDecl)
+
+
+def once(schema: ast.Schema) -> None:
+	"""Drop each declaration another file of this schema already makes.
+
+	The same declaration is the same text, and for a struct three more things
+	its text does not hold: the byte and bit order its file puts it under, and
+	the rules that file writes about it. Two files that agree on the members
+	and not on a rule do not agree on the messages.
+	"""
+	from situc.unparse import decl_lines
+
+	kept: list[ast.Decl] = []
+	by_text: dict[str, tuple[str, tuple[object, ...]]] = {}
+	if len({decl.span.source.path for decl in schema.decls}) < 2:
+		return
+
+	texts = {id(decl): "\n".join(decl_lines(decl)) for decl in schema.decls}
+	said: dict[str, list[str]] = {}
+	for decl in schema.decls:
+		# A `require` judges the layout, and changes no message.
+		if not isinstance(decl, (*_TYPES, ast.Requirement)):
+			# Without the words it refuses with, which may be anybody's.
+			said.setdefault(decl.span.source.path, []).append(
+				re.sub(r'"(?:[^"\\]|\\.)*"', '""', texts[id(decl)]))
+
+	order: dict[tuple[str, type], object] = {}
+	for decl in schema.decls:
+		where = decl.span.source.path
+		text  = texts[id(decl)]
+		if isinstance(decl, (ast.EndianDirective, ast.BitOrderDirective)):
+			order[where, type(decl)] = text
+		if isinstance(decl, (ast.TargetDirective, ast.EndianDirective,
+		                     ast.BitOrderDirective, ast.EncodingDirective,
+		                     ast.WhitespaceDirective, ast.StrictnessDirective)):
+			kept.append(decl)
+			continue
+		name  = getattr(decl, "name", None)
+		about = [] if not isinstance(decl, _TYPES) else sorted(
+			one for one in said.get(where, [])
+			if re.search(rf"\b{re.escape(str(name))}\b", one))
+		placed = (order.get((where, ast.EndianDirective)),
+		          order.get((where, ast.BitOrderDirective))) \
+			if isinstance(decl, ast.StructDecl) and decl.members else ()
+		means = (*placed, *about)
+		first = by_text.get(text)
+		if first is not None and first[0] != where and first[1] == means:
+			continue
+		if first is None:
+			by_text[text] = (where, means)
+		kept.append(decl)
+	schema.decls[:] = kept
 
 
 def expand(schema: ast.Schema, source: Source,

@@ -85,7 +85,7 @@ struct ipv4_header [allow_straddle] {
 		// that subtraction legal. Every field before them keeps AbsoluteStatic;
 		// nothing after them would, and there is nothing after them, which is the
 		// same shape UDP has and for the same reason.
-		u8        options[(ihl - 5) * 4] [holds = option_list];
+		u8        options[(ihl - 5) * 4] [holds = ipv4_option_list];
 	}
 }
 
@@ -135,6 +135,6 @@ struct ipv4_option {
 	}
 }
 
-struct option_list {
+struct ipv4_option_list {
 	ipv4_option  all[remaining];
 }

@@ -57,7 +57,7 @@ struct tcp_header {
 		// `[min = 5]` above is what makes the subtraction legal rather than
 		// a note about sensible values. A message that lies makes it
 		// negative, which reads as zero rather than as a length (14.2b).
-		u8        options[(data_offset - 5) * 4] [holds = option_list];
+		u8        options[(data_offset - 5) * 4] [holds = tcp_option_list];
 
 		// The segment text, which the checksum also covers. TCP carries no
 		// length of its own -- the segment length is the IP layer's -- and
@@ -160,6 +160,6 @@ struct tcp_option {
 }
 
 // Padding after End of Option List is zero (3.1), so it reads as more of them.
-struct option_list {
+struct tcp_option_list {
 	tcp_option  all[remaining];
 }

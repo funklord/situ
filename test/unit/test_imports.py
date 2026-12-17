@@ -126,6 +126,69 @@ def test_a_duplicate_across_files_is_refused(tmp_path: Path) -> None:
 		load(root)
 
 
+SUM = """codec sum16 {
+	kernel = ones_complement(width = 16, complement);
+}
+impl sum16 derived;
+"""
+
+
+def _two(tmp_path: Path, left: str, right: str) -> Path:
+	write(tmp_path, "left.situ", BUFFER + left)
+	write(tmp_path, "right.situ", BUFFER + right)
+	return write(tmp_path, "use.situ",
+	             'import "left.situ";\nimport "right.situ";\n' + BUFFER
+	             + "struct mine { u8 a; }\n")
+
+
+def test_one_declaration_written_in_two_files_is_one(tmp_path: Path) -> None:
+	"""IPv4, TCP and ICMP each declare the Internet checksum and `nothing`, a
+	schema being read on its own, and no two could be imported together
+	(26.1543). The comment is no part of it, nor the order of the files."""
+	rule = 'when pair.a > pair.b\n\trefuse order "a is the lower";\n'
+	root = _two(tmp_path, SUM + "struct nothing { }\nstruct pair { u8 a; u8 b; }\n"
+	            + rule,
+	            rule + "struct pair { u8 a; /* high */ u8 b; }\n" + SUM
+	            + "struct nothing { }\n")
+	schema = load(root)
+	assert sorted(one.name for one in schema.structs()) \
+		== ["mine", "nothing", "pair"]
+	assert len(schema.codecs()) == 1
+	assert sum(isinstance(one, ast.When) for one in schema.decls) == 1
+	solve(schema)
+
+
+def test_the_network_stack_is_imported_whole(tmp_path: Path) -> None:
+	"""What somebody writing one reaches for first, and could not have."""
+	stack = ("ethernet", "arp", "ipv4", "ipv6ext", "icmp", "tcp", "udp",
+	         "dnsname", "ntp", "coap", "netlink", "http", "mqtt")
+	root = Path(__file__).resolve().parents[2]
+	path = write(tmp_path, "stack.situ", "".join(
+		f'import "{root}/example/{name}/{name}.situ";\n' for name in stack)
+		+ BUFFER + "struct datagram { ipv4_header ip; udp_header udp; }\n")
+	schema = load(path)
+	assert len([one for one in schema.structs() if one.name == "nothing"]) == 1
+	assert {one.name for one in schema.codecs()} >= {
+		"internet_checksum", "udp_checksum"}
+	solve(schema)
+
+
+@pytest.mark.parametrize("left,right", [
+	("struct s { u8 a; }\n", "struct s { i8 a; }\n"),
+	("struct s { u16 a; }\n", "endian little;\nstruct s { u16 a; }\n"),
+	("struct s { u8 a; }\n",
+	 'struct s { u8 a; }\nwhen s.a > 3 refuse big "too large";\n'),
+	(SUM, SUM.replace("complement)", "complement, zero_means_none)")),
+	(SUM, SUM.replace("derived", 'extern "mine"')),
+], ids=["a_type", "a_byte_order", "a_rule", "a_kernel", "an_impl"])
+def test_two_that_differ_are_still_two(tmp_path: Path, left: str,
+		right: str) -> None:
+	"""Not the text alone: a struct's byte order and the rules about it are
+	its file's, and change what messages it takes."""
+	with pytest.raises(SituError, match="more than once"):
+		load(_two(tmp_path, left, right))
+
+
 def test_an_import_needs_a_file_to_resolve_against() -> None:
 	"""A schema parsed from a string has no directory, and resolving against
 	whatever directory the process happens to be in is the ambiguity this

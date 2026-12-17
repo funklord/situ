@@ -19,12 +19,12 @@
 <text x="14" y="316" fill="#d6d6d6" xml:space="preserve">    = remedy: widen the field to a whole number of bytes to regain atomic access</text>
 <text x="14" y="334" fill="#d6d6d6" xml:space="preserve">5 suggestion(s), highest-yield class first.</text>
 <text x="14" y="352" fill="#d6d6d6" xml:space="preserve"></text>
-<text x="14" y="370" fill="#d6d6d6" xml:space="preserve">option_list.all: put an upper bound on this region</text>
+<text x="14" y="370" fill="#d6d6d6" xml:space="preserve">tcp_header.payload: put an upper bound on this region</text>
 <text x="14" y="388" fill="#d6d6d6" xml:space="preserve">    its size is Unbounded, so no caller can size a buffer for the struct that holds it; bound the en</text>
 <text x="14" y="406" fill="#d6d6d6" xml:space="preserve">closing frame, or size this from a length field instead of `remaining`</text>
 <text x="14" y="424" fill="#d6d6d6" xml:space="preserve">    cost: depends on the bound chosen (the bound is the cost, and it is unchosen)</text>
 <text x="14" y="442" fill="#d6d6d6" xml:space="preserve">    yields: a worst-case extent, so the struct becomes statically allocatable</text>
 <text x="14" y="460" fill="#d6d6d6" xml:space="preserve"></text>
-<text x="14" y="478" fill="#d6d6d6" xml:space="preserve">tcp_header.payload: put an upper bound on this region</text>
+<text x="14" y="478" fill="#d6d6d6" xml:space="preserve">tcp_option_list.all: put an upper bound on this region</text>
 <text x="14" y="496" fill="#d6d6d6" xml:space="preserve">    its size is Unbounded, so no caller can size a buffer for the struct that holds it; bound the en</text>
 </svg>
