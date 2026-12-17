@@ -17332,15 +17332,14 @@ class Emitter:
 		# terminator went unchecked -- in the one backend that had had the
 		# check longest. The other three emit both and disagreed with C about
 		# `edges.labelled` for as long as the attribute pair has existed.
-		# A data-sized run at a static offset carries its encoding too: a
+		# A data-sized run carries its encoding too, wherever it starts: a
 		# `u16 data[length]` Pickle string states that `length` counts code
 		# units, and an encoding nobody checks is worse than none (0044).
 		# `nul_terminated` stays on the fixed-count path -- its capacity is
 		# the declared count, which a message-sized run does not have.
 		if scalar is not None and (placement.array_count is not None
 				or (data_sized(placement)
-				    and _has_attr(placement.attrs, "encoding")
-				    and placement.offset_bits is not None)):
+				    and _has_attr(placement.attrs, "encoding"))):
 			# Checked under the type that owns it (26.560). This is the
 			# branch `raidcfgd` reported: a nested `[encoding = utf8]` came
 			# out at the parent's `base + 2u` with a length of 0, because the
@@ -18258,13 +18257,13 @@ class Emitter:
 		                 if attr.name == "encoding"), None)
 		if encoding is None:
 			return []
-		# A DECLARED count can be checked wherever the member starts: the
-		# offset accessor answers, and `validate` has already refused a frame
-		# that does not hold the run. A message-declared length still wants a
-		# static offset, which is the reach `[encoding = utf8]` has always
-		# had and is 26.348's recorded limit rather than something this
-		# widens.
-		if placement.offset_bits is None and placement.array_count is None:
+		# Wherever the member starts: the offset accessor answers, and
+		# `validate` has already refused a frame that does not hold the run.
+		# A length the message declares wanted a static offset here until
+		# 26.1540, and C alone took text its schema calls malformed behind
+		# any member of no fixed size.
+		if placement.offset_bits is None \
+				and self._offset_blocker(struct, placement) is not None:
 			return []
 		if scalar.bits % BITS_PER_BYTE != 0:
 			return []

@@ -10316,6 +10316,25 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1540 Text is held to its encoding wherever it stands
+
+`[encoding = utf8]` was checked in some places by some readers. In an arm, a
+run of a length the message states was checked by C alone. Behind a member of
+no fixed size it was the other way round: C and both walkers passed what C++,
+Rust and Python refuse, a condition that 26.348 had recorded as a limit and
+whose reason, no offset to scan from, had gone when offsets got accessors.
+And 16-bit text of a stated length there was checked by none of the four.
+Nothing said so to whoever wrote the schema, which 14.5 calls worse than
+having no such attribute.
+
+Asked after MQTT's topics (26.1538) by putting one run in ten places with
+good text, bad text and a length past the frame, through six readers; five
+places disagreed. Each reader asks it everywhere now, through the accessor
+that already knew where the run is. A `[nul_terminated]` run the message sizes
+is still not looked at, having no stated capacity to terminate within.
+
+Held by `test_an_encoding_is_checked_wherever_it_stands.py`.
+
 ### 26.1539 A gate holds what its view was read with
 
 A connection ID is as long as a handshake said and no record repeats it, in
@@ -10335,6 +10354,34 @@ CVE-2018-9989) from OpenSSL, `example/http2` the ALTSVC frame
 Held by `test_an_argument_places_a_sealed_region.py`: a region behind the
 argument, sized by it and both, opened in four languages, one whose own bound
 refuses with each.
+
+### 26.1538 The CVEs read again, and the table kept
+
+What 26.1464 asked for at the end of its plans. The same six implementations,
+266 CVEs by the same searches of the NVD, each read against the examples as
+they are now and kept this time, in `test/cve/verdict.tsv` with the struct or
+the rule that answers it. Of the 199 in scope 31 (16%) are prevented and 17
+(9%) narrowed; the rest is the caller's: cryptography 37, object lifetimes 27,
+text outside the message 19, protocol state 16, pixels 16, authorization 14.
+
+December's reading had 20 and 22, for what a schema *could* say, and found the
+examples saying it for five in full. These 48 are what the examples do say. So
+the share a description can reach has hardly moved, as 26.1463 expected of
+mature implementations, and what moved is that it is described: the plans'
+constructs and some thirty message bodies.
+
+Read twice, since the first reader had written the schemas. A second, given
+the advisories and not the verdicts, went through all that were called
+prevented or narrowed and 24 that were not, trying messages against the
+generated reader. Where the two differed the lower verdict stands; fifteen
+were lowered. It found one claim false in fact: MQTT's topics were held to
+their grammar and not to UTF-8, so a PUBLISH carried CVE-2017-7653's bytes
+past a schema whose comment named it. They are held to both now, in 3.1.1 and
+5.
+
+Held by `test_the_cve_table_names_what_is_there.py`: each row one CVE and one
+verdict, each name in the schema it is said to be in, and the figures here
+the table's.
 
 ### 26.1537 DTLS's handshake in the clear
 
@@ -12074,9 +12121,7 @@ text keyword read past its chunk (CVE-2007-5269) are refused since
 c-ares's quadratic pointer chase (CVE-2026-69184) is bounded since
 26.1475; minizip's `..` entry name (CVE-2014-9485) is refused by
 `relative_path` since 26.1474, for a caller that validates. The figure
-itself (20 prevented of 195) is not re-measured here: that wants the
-NVD classification run again, which 26.1464 asks for at the end of the
-plans.
+itself (20 prevented of 195) was not re-measured here; 26.1538 did.
 
 ### 26.1482 A followed name is copied out whole
 

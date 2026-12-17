@@ -108,8 +108,7 @@ struct goaway_payload [allow_straddle] {
 }
 
 // RFC 7838, 4: the origin a service stands in for, then where it is. On a
-// stream of its own the origin is empty. nghttp2 dereferenced a null for a
-// frame whose origin was longer than the frame (CVE-2018-1000168).
+// stream of its own the origin is empty.
 struct altsvc_payload {
 	parameter u32 length [stream];
 	u16 origin_length;

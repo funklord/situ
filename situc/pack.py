@@ -3028,7 +3028,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 							whole = False
 							continue
 					continue
-				# A data-sized run at a static offset still carries its
+				# A data-sized run still carries its
 				# encoding (0044): a `u16 data[length]` states that `length`
 				# counts code units, and the walker sizes the run from the
 				# image and scans it. Unlike the fixed-count branch above,
@@ -3037,8 +3037,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				encoding = next(
 					(a for a in placement.attrs
 					 if a.name == "encoding"), None)
+				# Wherever it starts (26.1540).
 				if encoding is not None \
-						and placement.offset_bits is not None \
 						and traverse.data_sized(placement):
 					spelling = getattr(encoding.value, "name", None)
 					code = (ENCODING_CODE.get(spelling)
@@ -3413,9 +3413,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 						continue
 
 			text_attrs = {a.name for a in placement.attrs}
+			# A run the message sizes carries its encoding too (26.1540).
 			if text_attrs & {"encoding", "nul_terminated"} \
-					and placement.array_count:
-				if "nul_terminated" in text_attrs:
+					and (placement.array_count
+					     or traverse.data_sized(placement)
+					     and traverse.arm_of(rstruct, placement) is not None):
+				if "nul_terminated" in text_attrs and placement.array_count:
 					if placement.offset_bits is None:
 						whole = False
 						continue

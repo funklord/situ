@@ -53,9 +53,16 @@ of every file: regenerate when you take one.
   compiled are unchanged. (26.1535)
 - Python: a struct named `property` or `classmethod` can be imported.
   (26.1535)
-- `example/mqtt5` is new. `example/mqtt` refuses text that is not UTF-8, an
+- `example/mqtt5` is new. `example/mqtt` refuses text and topics not UTF-8, an
   empty SUBSCRIBE, SUBACK or UNSUBSCRIBE, and flags a packet does not have.
   (26.1535)
+
+### Text
+
+- `[encoding]` is checked on every run that states one. C passed malformed text
+  behind a member of no fixed size; C++, Rust and Python passed it in an arm
+  where the message states the length; 16-bit text behind such a member passed
+  in all four. Messages are refused that were taken. (26.1540)
 
 ### Variants
 

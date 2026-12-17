@@ -117,6 +117,10 @@ PACKETS = [
 	(_packet(1, b"").replace(b"\0\1i", b"\0\1\xff"), False),
 	(_packet(1, b"").replace(b"\0\1i", b"\0\1\0"), False),
 	(_packet(1, b""), True),
+	# A topic or a filter not UTF-8: held to its grammar, which lets it by.
+	(_packet(3, b"").replace(b"\0\1t", b"\0\1\xff"), False),
+	(_packet(8, b"").replace(b"\0\1t", b"\0\1\xff"), False),
+	(_packet(10, b"").replace(b"\0\1t", b"\0\1\xff"), False),
 	(b"\xc0\0", True), (b"\xc1\0", False),
 ]
 

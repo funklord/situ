@@ -14681,7 +14681,8 @@ class Emitter:
 			return self._arm_text_number(struct, placement)
 
 		if scalar is not None and scalar.bits != BITS_PER_BYTE \
-				and placement.array_count is not None:
+				and (placement.array_count is not None
+				     or data_sized(placement)):
 			inner = self._utf16_check(struct, placement)
 			if not inner:
 				return []
@@ -14737,6 +14738,32 @@ class Emitter:
 				"\t\t{",
 				f"\t\t\t::situ::rt::bytes {held}{{}};",
 				f"\t\t\tconst ::situ::rt::err got = {name}({held});",
+				"",
+				"\t\t\tif (got == ::situ::rt::err::ok) {",
+				*_deeper(inner),
+				"\t\t\t} else if (got != ::situ::rt::err::version) {",
+				"\t\t\t\treturn got;",
+				"\t\t\t}",
+				"\t\t}",
+			]
+
+		# A byte run the MESSAGE sizes, whose `[encoding]` every branch above
+		# passed by (26.1540): C asked it, and the other three took text in
+		# an arm that it refuses. Through the arm's accessor, as its
+		# `[chars]` are read.
+		if scalar is not None and scalar.bits == BITS_PER_BYTE \
+				and (placement.sized_by is not None or data_sized(placement)) \
+				and self._offset_expression(struct, placement) is not None:
+			name  = bare_name(local_name(struct, placement))
+			inner = self._span_encoding_check(
+				struct, placement, "said.data()",
+				"static_cast<std::uint32_t>(said.size())")
+			if not inner:
+				return []
+			return [
+				"\t\t{",
+				"\t\t\t::situ::rt::bytes said{};",
+				f"\t\t\tconst ::situ::rt::err got = this->{name}(said);",
 				"",
 				"\t\t\tif (got == ::situ::rt::err::ok) {",
 				*_deeper(inner),
@@ -15999,16 +16026,19 @@ class Emitter:
 		The validator scans bytes, so the byte length is the code unit count
 		times two -- for a fixed run a literal, for a message-sized one the
 		same length expression every member after a variable one reads (0044).
-		The run must sit at a static offset for the byte pointer to be a
-		constant here, which is the encoding check's condition anyway.
+		Wherever the run starts; only a constant offset was asked until
+		26.1540.
 		"""
 		encoding = next((attr for attr in placement.attrs
 		                 if attr.name == "encoding"), None)
-		if encoding is None or placement.offset_bits is None:
+		start = self._offset_expression(struct, placement)
+		if encoding is None or start is None:
 			return []
 		named = getattr(encoding.value, "name", None)
 		if named not in ("utf16le", "utf16be"):
 			return []
+		if placement.offset_bits is not None:
+			start = f"{placement.offset_bytes}u"
 
 		if placement.array_count is not None:
 			count = f"{placement.array_count * 2}"
@@ -16021,7 +16051,7 @@ class Emitter:
 			return []
 		return [
 			f"\t\t/* {placement.path} [encoding = {named}] */",
-			f"\t\tif (!situ_{named}_valid(situ_base(raw_) + {placement.offset_bytes}u,"
+			f"\t\tif (!situ_{named}_valid(situ_base(raw_) + {start},"
 			f" {count})) {{",
 			"\t\t\treturn ::situ::rt::err::constraint;",
 			"\t\t}",

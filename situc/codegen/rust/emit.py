@@ -9977,7 +9977,8 @@ class Emitter:
 			return self._arm_text_number(struct, placement, guard)
 
 		if scalar is not None and scalar.bits != BITS_PER_BYTE \
-				and placement.array_count is not None:
+				and (placement.array_count is not None
+				     or data_sized(placement)):
 			inner = self._utf16_checks(struct, placement, scalar)
 			if inner:
 				return [
@@ -10014,6 +10015,33 @@ class Emitter:
 				" `Error::Version` says.",
 				f"\t\tif let Ok(span) = self.{name}() {{",
 				*[f"\t{one}" for one in inner],
+				"\t\t}",
+			]
+
+		# A byte run the MESSAGE sizes, whose `[encoding]` every branch above
+		# passed by (26.1540). Through the arm's accessor, as its `[chars]`
+		# are read.
+		if scalar is not None and scalar.bits == BITS_PER_BYTE \
+				and (placement.sized_by is not None or data_sized(placement)) \
+				and self._offset_expression(struct, placement) is not None:
+			named = next((attr for attr in placement.attrs
+			              if attr.name == "encoding"), None)
+			spelling = getattr(named.value, "name", None) if named else None
+			inner = ([f"\t\tif !situ_rt::{spelling}_valid(said) {{",
+			          "\t\t\treturn Err(Error::Constraint);", "\t\t}"]
+			         if spelling in ("ascii", "utf8", "utf16le", "utf16be") else
+			         self._declared_encoding_checks(struct, placement, named,
+			                                        "said"))
+			if not inner:
+				return []
+			return [
+				f"\t\t// {placement.path}: its encoding, where it is selected.",
+				f"\t\tmatch self.{name}() {{",
+				"\t\t\tOk(said) => {",
+				*[f"\t\t{one}" for one in inner],
+				"\t\t\t}",
+				"\t\t\tErr(Error::Version) => {}",
+				"\t\t\tErr(other) => return Err(other),",
 				"\t\t}",
 			]
 
@@ -14529,12 +14557,11 @@ class Emitter:
 		The same message slice `_reserved_checks` reads: the byte length is
 		the code unit count times two -- a literal for a fixed run, the shared
 		length expression for a message-sized one (0044) -- clamped to the
-		frame the way every other run is, from a static offset the check
-		requires.
+		frame the way every other run is.
 		"""
 		encoding = next((attr for attr in placement.attrs
 		                 if attr.name == "encoding"), None)
-		if encoding is None or placement.offset_bits is None:
+		if encoding is None:
 			return []
 		named = getattr(encoding.value, "name", None)
 		if named not in ("utf16le", "utf16be"):

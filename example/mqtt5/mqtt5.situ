@@ -75,7 +75,7 @@ struct binary_data {
 
 struct topic_name {
 	u16 length;
-	u8  value[length] [matches = mqtt_topic_name];
+	u8  value[length] [encoding = utf8, matches = mqtt_topic_name];
 }
 
 struct subscription_ref {
@@ -403,7 +403,7 @@ struct publish_body {
 	u16          topic_length;
 	variant topic[topic_length] switch (topic_length) {
 		case 0:  nothing aliased;
-		default: u8      name[remaining] [matches = mqtt_topic_name];
+		default: u8      name[remaining] [encoding = utf8, matches = mqtt_topic_name];
 	}
 	variant ident switch (qos) {
 		case 0:  nothing     at_most_once;
@@ -449,7 +449,7 @@ struct filter_options {
 
 struct subscription {
 	u16            length;
-	u8             filter[length] [matches = mqtt_topic_filter];
+	u8             filter[length] [encoding = utf8, matches = mqtt_topic_filter];
 	filter_options options;
 }
 
@@ -476,7 +476,7 @@ when count(suback_body.reasons) == 0
 
 struct topic_filter {
 	u16 length;
-	u8  value[length] [matches = mqtt_topic_filter];
+	u8  value[length] [encoding = utf8, matches = mqtt_topic_filter];
 }
 
 struct unsubscribe_body {

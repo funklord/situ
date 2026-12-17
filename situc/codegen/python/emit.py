@@ -12503,6 +12503,34 @@ class Emitter:
 				*[f"\t{one}" for one in inner],
 			]
 
+		if placement.scalar is not None \
+				and placement.scalar.bits > BITS_PER_BYTE \
+				and data_sized(placement):
+			inner = self._utf16_check(struct, placement, placement.scalar)
+			return ([f"\t\t# {placement.path}: its encoding, where selected.",
+			         f"\t\tif {present}:", *[f"\t{one}" for one in inner]]
+			        if inner else [])
+
+		# A byte run the MESSAGE sizes, whose `[encoding]` every branch above
+		# passed by (26.1540).
+		if placement.scalar is not None \
+				and placement.scalar.bits == BITS_PER_BYTE \
+				and (placement.sized_by is not None or data_sized(placement)) \
+				and self._offset_expression(struct, placement) is not None:
+			named = next((attr for attr in placement.attrs
+			              if attr.name == "encoding"), None)
+			spelling = getattr(named.value, "name", None) if named else None
+			said  = f"self.{py_name(local_name(struct, placement))}"
+			inner = ([f"\t\tif not {spelling}_valid({said}):",
+			          "\t\t\traise ConstraintError(",
+			          f'\t\t\t\t"{placement.path} is not {spelling}")']
+			         if spelling in ("ascii", "utf8", "utf16le", "utf16be") else
+			         self._declared_encoding_check(struct, placement, named,
+			                                       said))
+			return ([f"\t\t# {placement.path}: its encoding, where selected.",
+			         f"\t\tif {present}:", *[f"\t{one}" for one in inner]]
+			        if inner else [])
+
 		# A scalar arm. The gate is the arm's own property, which already
 		# raises `VersionError` for the arm that is not present -- the same
 		# thing `_arm_validation` leans on, one construct down. Anything else
@@ -13169,11 +13197,11 @@ class Emitter:
 		The same message slice and length arithmetic `_reserved_check` uses:
 		the byte length is the code unit count times two -- a literal for a
 		fixed run, the shared length expression for a message-sized one
-		(0044) -- read from a static offset the encoding check requires.
+		(0044) -- read wherever the run starts.
 		"""
 		encoding = next((attr for attr in placement.attrs
 		                 if attr.name == "encoding"), None)
-		if encoding is None or placement.offset_bits is None:
+		if encoding is None:
 			return []
 		named = getattr(encoding.value, "name", None)
 		if named not in ("utf16le", "utf16be"):
