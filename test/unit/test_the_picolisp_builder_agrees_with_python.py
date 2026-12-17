@@ -42,12 +42,15 @@ def test_a_rule_it_does_not_ask_leaves_no_validate() -> None:
 	from situc.parser import parse_text
 
 	body = "struct s { u8 a; u8 b; u16 total; }\n"
-	for rule, has in (("", True), ("invariant s.total == s.a + s.b;\n", False),
-	                  ('when s.a > s.b refuse low "low";\n', False)):
+	for rule, has, builds in (
+			("", True, True),
+			("invariant s.total == s.a + s.b;\n", False, False),
+			('when s.a > s.b refuse low "low";\n', True, False),
+			('when s.a / s.b > 1 refuse low "low";\n', False, False)):
 		schema = parse_text(f"target buffer;\nendian big;\n{body}{rule}")
 		text   = generate(schema, resolve(schema, solve(schema)), "x").text
 		assert ("(de situ_s_validate" in text) == has, rule
-		assert ("(de situ_s_build" in text) == has, rule
+		assert ("(de situ_s_build" in text) == builds, rule
 
 
 def _value(rng: random.Random, struct: object, name: str) -> object:

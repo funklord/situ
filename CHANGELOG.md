@@ -22,6 +22,9 @@ of every file: regenerate when you take one.
   them last: `(situ_a_data_data Msg At Size)`. (26.1505)
 - A struct or an arm of no bytes behind fields the frame cuts short is at the
   frame's end in PicoLisp, as in the others, and not past it. (26.1505)
+- A fixed array of bytes behind a run that the frame cuts short reads as none
+  in PicoLisp, as in the others, rather than as its first few. (26.1505)
+- `validate` asks a struct's `when ... refuse` in PicoLisp. (26.1505)
 
 ## Since 1.03
 

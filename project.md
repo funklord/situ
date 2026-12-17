@@ -11103,7 +11103,13 @@ of one size or measuring themselves -- MPEG-TS, TLS's extensions, the IPv4
 and TCP options, RIFF's and WASM's top level. It is whole where its last
 element ends with the frame, and bytes left over are no element.
 
-Over the examples 211 structs of 370 have a `validate`, 87 before the nine.
+The twentieth: `when ... refuse` over a struct's own integers, its sums exact
+because PicoLisp's integers have no width (26.1490). A rule that divides
+does so by a number above zero and over nothing signed, since `/` and `%`
+round to zero here and down elsewhere. An `invariant`, a `follow` and a rule
+over a run still leave the struct without a `validate`.
+
+Over the examples 223 structs of 370 have a `validate`, 87 before the ten.
 What still stops a struct is, in order, a run or a nested struct of a kind
 not measured yet (one of structs handed arguments), an arm that is neither
 struct, integer nor bytes, and an attribute only the others ask, `[holds]`

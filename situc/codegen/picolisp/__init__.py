@@ -34,7 +34,7 @@ from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
 from situc.traverse import (arguments, arm_members, depth_limit, format_depth,
-                            is_recursive, local_name, pinned_runs,
+                            is_recursive, local_name, messages, pinned_runs,
                             reaches_a_cycle, recursion_cycle,
                             reserved_constraint, size_floor)
 from situc.codegen.c.names import c_name
@@ -542,6 +542,12 @@ def _run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	width = scalar.bits // BITS_PER_BYTE
 	what  = placement.size_expr or placement.sized_by or placement.array_count
 	if width == 1:
+		# All of a run the schema sizes or none, as the others hand it out:
+		# two bytes of which the frame holds one are no short label. One the
+		# data sizes is as much of it as is there.
+		bytes_ = f"(head ({local}:len Msg At) (nth Msg (inc (+ At {at}))))"
+		if placement.array_count is not None:
+			bytes_ = f"(and (>= (- (length Msg) At {at}) {length}) {bytes_})"
 		# `:len`, a spelling no schema name can have: `name_len` beside a run
 		# `name` is ZIP's, and its getter took the name a `_len` would.
 		return (f"# {placement.path}: bytes at {at}, as many as {what}"
@@ -550,8 +556,7 @@ def _run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		        f"\t(default At 0)\n\t(max 0 {length}) )\n"
 		        f"(de {local} (Msg At)\n"
 		        f"\t(default At 0)\n"
-		        f"\t(head ({local}:len Msg At)"
-		        f" (nth Msg (inc (+ At {at})))) )",
+		        f"\t{bytes_} )",
 		        f"({local}:len Msg At)", True)
 	remaining = placement.sized_by == "remaining"
 	order = "le" if _order(placement) == "little" else "be"
@@ -788,9 +793,10 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 
 
 def _truth(expr: ast.Expr, reads: Mapping[str, str],
-		constants: Mapping[str, int]) -> str | None:
+		constants: Mapping[str, int], divides: bool = False) -> str | None:
 	"""A condition as PicoLisp, true or NIL, or None where it reads what
-	this does not. A number is true where it is not zero."""
+	this does not. A number is true where it is not zero. `divides` where
+	nothing read can be negative: PicoLisp's `/` and `%` round to zero."""
 	def number(node: ast.Expr) -> str | None:
 		if isinstance(node, ast.IntLiteral):
 			return str(node.value)
@@ -802,15 +808,23 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			name = expr_to_source(node)
 			return reads.get(name) or (
 				str(constants[name]) if name in constants else None)
-		if isinstance(node, ast.Binary) and node.op in (*OPERATORS, "&", "|"):
+		if isinstance(node, ast.Binary) and node.op in ("+", "-", "*", "&", "|"):
 			left, right = number(node.left), number(node.right)
 			return None if left is None or right is None else \
-				f"({OPERATORS.get(node.op, node.op)} {left} {right})"
+				f"({node.op} {left} {right})"
+		# By a number above zero, of what cannot be below it.
+		if isinstance(node, ast.Binary) and node.op in ("/", "%") and divides \
+				and isinstance(node.right, ast.IntLiteral) \
+				and node.right.value > 0 \
+				and isinstance(node.left, (ast.NameRef, ast.Access)):
+			left = number(node.left)
+			return None if left is None else \
+				f"({node.op} {left} {node.right.value})"
 		return None
 
 	if isinstance(expr, ast.Binary) and expr.op in ("&&", "||"):
-		left  = _truth(expr.left, reads, constants)
-		right = _truth(expr.right, reads, constants)
+		left  = _truth(expr.left, reads, constants, divides)
+		right = _truth(expr.right, reads, constants, divides)
 		return None if left is None or right is None else \
 			f"({'and' if expr.op == '&&' else 'or'} {left} {right})"
 	if isinstance(expr, ast.Binary) and expr.op in COMPARED:
@@ -818,7 +832,7 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 		return None if one is None or two is None else \
 			f"({COMPARED[expr.op]} {one} {two})"
 	if isinstance(expr, ast.Unary) and expr.op == "!":
-		held = _truth(expr.operand, reads, constants)
+		held = _truth(expr.operand, reads, constants, divides)
 		return None if held is None else f"(not {held})"
 	value = number(expr)
 	return None if value is None else f"(n0 {value})"
@@ -1151,6 +1165,33 @@ def _ruled(schema: ast.Schema, names: set[str]) -> set[str]:
 	return found
 
 
+def _rules(schema: ast.Schema, struct: ResolvedStruct,
+		read: Mapping[str, str], constants: Mapping[str, int]
+		) -> list[str] | None:
+	"""What `validate` asks for the rules over this struct, or None where one
+	is more than arithmetic over its own integers. PicoLisp's integers have
+	no width, so the arithmetic is the rule's own. A `warn` and a `note`
+	refuse nothing (0051)."""
+	signed = any(held.scalar is not None and held.scalar.signed
+	             for held in struct.layout.placements)
+	found: list[str] = []
+	for decl in schema.decls:
+		if isinstance(decl, (ast.Invariant, ast.Follow)) and re.search(
+				rf"(?<![\w.]){re.escape(struct.name)}(?!\w)",
+				decl.span.source.text[decl.span.start:decl.span.end]):
+			return None
+	for rule in messages(schema, struct.name):
+		if rule.severity is not ast.Severity.REFUSE:
+			continue
+		asked = _truth(rule.expr, {f"{struct.name}.{name}": call
+		                           for name, call in read.items()},
+		               constants, divides = not signed)
+		if asked is None:
+			return None
+		found.append(f"\t\t# {rule.name}\n\t\t(not {asked})")
+	return found
+
+
 def _nests(schema: ast.Schema, structs: dict[str, ResolvedStruct]
 		) -> dict[str, int]:
 	"""The structs that can hold themselves and how deep, where every one of
@@ -1257,7 +1298,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		# something else this does not.
 		# A struct's `[depth]` is asked below, and `[allow_straddle]` lets
 		# its bits lie as they do, which no message can break.
-		complete = struct.name not in ruled and not (
+		complete = not (
 			{attr.name for attr in struct_attrs.get(struct.name, ())}
 			- {"allow_straddle"}
 			- ({"depth", "limit"} if struct.name in nests else set()))
@@ -1588,6 +1629,11 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		out.append(_builder(prefix, struct, ruled, enums,
 		                    complete and layout.is_fixed_size,
 		                    bool(struct_attrs.get(struct.name))))
+		rules = _rules(schema, struct, read, constants)
+		if rules is None:
+			complete = False
+		else:
+			checks += rules
 		if complete and (layout.is_fixed_size or need is not None
 		                 and cursor is not None and not pending):
 			validated.add(struct.name)

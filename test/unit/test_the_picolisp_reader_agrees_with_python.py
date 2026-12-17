@@ -192,9 +192,16 @@ def _planted(struct: object, rng: random.Random, least: int) -> list[bytes]:
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 @pytest.mark.parametrize("schema", EXAMPLES, ids=lambda p: p.parent.name if p.parent.name != "schema" else p.stem)
 def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
+	_reads_as_python(schema, tmp_path)
+
+
+def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 	parsed   = load_schema(schema)
 	resolved = resolve(parsed, solve(parsed))
-	text     = generate(parsed, resolved, schema.stem).text
+	written  = generate(parsed, resolved, schema.stem).text
+	# What is there to ask, by name: a struct's parameters, which each of its
+	# functions takes last, are given where it is called.
+	text     = re.sub(r"(\(Msg At(?: I)?)(?: Arg_\w+)+\)", r"\1)", written)
 	# By the schema's names, not by splitting the emitted ones: `ifd` and
 	# `ifd_entry` are both structs, so `situ_ifd_entry_size` splits two ways.
 	asked: dict[str, list[str]] = {}
@@ -250,7 +257,7 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 		pytest.skip("no member this slice reads")
 	validates = {struct for struct in asked
 	             if f"(de situ_{struct}_validate (Msg At)" in text}
-	(tmp_path / f"{schema.stem}.l").write_text(text, encoding="ascii")
+	(tmp_path / f"{schema.stem}.l").write_text(written, encoding="ascii")
 
 	vectors: dict[str, list[bytes]] = {}
 	listed = schema.with_suffix(".vectors")
@@ -351,8 +358,10 @@ def test_picolisp_reads_what_python_reads(schema: Path, tmp_path: Path) -> None:
 			assert got == want, (struct, data.hex(), first)
 			compared += 1
 	assert compared, "no buffer reached both readers"
+	return text
 
 
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_what_takes_no_bytes_moves_nothing(tmp_path: Path) -> None:
 	"""A member `at` an offset and a `peek` take no bytes where they are
 	written, and 1.03 read what follows one past a run that many bytes
@@ -383,7 +392,7 @@ struct ahead_bits { peek u3 major;
 	variant b switch (major) { case 0: u8 one; case 1: item two; default: error; }
 	u8 tail; }
 """, encoding="ascii")
-	test_picolisp_reads_what_python_reads(schema, tmp_path)
+	_reads_as_python(schema, tmp_path)
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
@@ -425,3 +434,31 @@ def test_a_struct_that_holds_itself_is_bounded(tmp_path: Path) -> None:
 		want.append(f"{held} {view._extent}")
 	assert ran.stdout.split("\n")[:-1] == want
 	assert {one[0] for one in want} == {"0", "1"}
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_rule_is_asked_as_python_asks_it(tmp_path: Path) -> None:
+	"""A `when ... refuse` is part of the verdict. Sums past 32 bits, a
+	signed field, a remainder, two rules on one struct, one that only warns,
+	and a rule over a field behind a run."""
+	schema = tmp_path / "rules.situ"
+	schema.write_text("""target buffer;
+endian big;
+bit_order msb_first;
+enum kind : u8 { low = 1, high = 2, default = pass }
+struct wide   { u32 a; u32 b; u32 total; }
+struct signed { i8 d; u8 k; }
+struct whole  { u8 n; u8 m; u3 x; u5 y; }
+struct warned { u8 n; kind k; }
+struct behind { u8 n; u8 v[n]; kind k; u8 last; }
+struct outer  { u8 n; whole all[n]; behind held; }
+when wide.a + wide.b > wide.total refuse over "past the total";
+when signed.d * 2 - signed.k < 0 - 3 refuse below "below";
+when whole.n % 3 != 0 refuse thirds "not in threes";
+when !(whole.x == 0 || whole.y > 1) && (whole.m & 1) == 1 refuse odd "odd";
+when warned.n > 1 warn many "many";
+when behind.k == kind.low && behind.last != 0 refuse low "low with more";
+""", encoding="ascii")
+	text = _reads_as_python(schema, tmp_path)
+	for struct in ("wide", "signed", "whole", "warned", "behind", "outer"):
+		assert f"(de situ_{struct}_validate" in text, struct
