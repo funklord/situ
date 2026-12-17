@@ -45,6 +45,7 @@ struct ipv4_header size=20..60
   @0x0010   4         ipv4_address destination  big
   @0x0014   0..40     u8         options  sized-by=(ihl-5)*4 holds=ipv4_option_list
   header_checksum covers: <reserved0> destination destination.octets dont_fragment dscp ecn fragment_offset header identification ihl more_fragments options protocol source source.octets time_to_live total_length version
+  ipv4_header refuses: total_length when ipv4_header.total_length < ipv4_header.ihl * 4
 
 struct ipv4_option size=1..255
   @0x0000   1         u8         kind

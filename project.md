@@ -10317,6 +10317,20 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1544 IPv4's total length counts its header
+
+`total_length` was any number, and a receiver takes `ihl * 4` from it for the
+payload's: with less the difference is negative, and a program using this
+example's accessors computed it. Linux drops such a datagram. The schema said
+the header's own members fit and nothing of the two lengths, which are in one
+struct and are what a `when` is for.
+
+It was missed because nothing in the header is sized by the total length. A
+schema that sizes a run by `total - head` is refused until it says what happens
+below zero, and that refusal said only "must be zero or more"; it says the pair
+to write now, the size that cannot go below zero and the rule that names the
+message.
+
 ### 26.1543 One declaration written in two files is one
 
 A schema here is read on its own, so it declares what it uses: IPv4's, TCP's

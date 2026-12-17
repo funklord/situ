@@ -89,6 +89,12 @@ struct ipv4_header [allow_straddle] {
 	}
 }
 
+// Both lengths count the header, and a receiver takes one from the other for
+// the payload's: Linux drops a datagram that says less here (ip_input.c,
+// `len < (iph->ihl*4)`).
+when ipv4_header.total_length < ipv4_header.ihl * 4
+	refuse total_length "the total length counts the header, options and all";
+
 require offset(ipv4_header.options) == 20;
 require absolute_static(ipv4_header);
 

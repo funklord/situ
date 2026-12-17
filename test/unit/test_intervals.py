@@ -204,3 +204,18 @@ def test_a_comparison_is_zero_or_one() -> None:
 	env = build_env(parse_text("const A = 1;"))
 	assert INTERVAL_RULES["<"](Interval(0, 100), Interval(0, 100)) == Interval(0, 1)
 	del env
+
+
+def test_a_negative_length_is_told_how_it_is_written() -> None:
+	"""Both halves: a size that cannot go below zero, and the rule that says
+	which messages it was about. One without the other reads a lie as an
+	empty run."""
+	for source, want in (
+			("total - head", ["`[max(total, head) - head]`",
+			                  "`total < head` in a `when`"]),
+			("total - 4", ["`[max(total, 4) - 4]`", "`[min = 4]` on `total`"])):
+		with pytest.raises(SituError) as caught:
+			solve(parse_text("target buffer;\nendian big;\nstruct s {\n"
+			                 f"\tu16 total;\n\tu8 head;\n\tu8 rest[{source}];\n}}\n"))
+		said = caught.value.diagnostic.render()
+		assert all(one in said for one in want), said

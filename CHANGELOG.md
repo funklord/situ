@@ -43,6 +43,9 @@ of every file: regenerate when you take one.
   connection ID; `example/tls` a pre-shared key's two messages;
   `example/http2` ALTSVC, which was `other`. (26.1537, 26.1539)
 
+- `example/ipv4` refuses a total length shorter than the header it counts.
+  (26.1544)
+
 ### Names and arguments
 
 - C++, Rust: a struct with a sealed region that an argument places or sizes

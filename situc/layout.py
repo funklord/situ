@@ -4401,7 +4401,8 @@ class Solver:
 
 		if count.lo < 0:
 			raise error(f"array length {count.render()} may be negative",
-			            member.array.size.span, label="must be zero or more")
+			            member.array.size.span, label="must be zero or more",
+			            notes=_never_negative(member.array.size))
 
 		if count.is_point and count.value() == 0:
 			raise error(
@@ -5302,6 +5303,24 @@ def _pad_name(layout: StructLayout, prefix: str) -> str:
 	            and held.path.rpartition(".")[0] == prefix
 	            for held in layout.placements)
 	return f"<pad{taken + 1}>" if taken else "<pad>"
+
+
+def _never_negative(size: ast.Expr) -> list[str]:
+	"""How a length that subtracts is written so that it cannot go below zero:
+	the pair every example settles on, the size and the rule that says which
+	messages it was about."""
+	if not isinstance(size, ast.Binary) or size.op != "-":
+		return ["`[min = N]` on the fields it reads raises what it can be"]
+	from situc.unparse import expr_to_source
+
+	whole, less = (expr_to_source(one, explicit=True)
+	               for one in (size.left, size.right))
+	notes = [f"write it `[max({whole}, {less}) - {less}]`, and refuse the "
+	         f"message where `{whole} < {less}` in a `when`"]
+	if isinstance(size.left, ast.NameRef) \
+			and isinstance(size.right, ast.IntLiteral):
+		notes.append(f"or `[min = {less}]` on `{whole}`, where it never is")
+	return notes
 
 
 def _located_source(member: ast.Field | ast.Reserved) -> str | None:
