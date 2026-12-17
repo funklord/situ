@@ -1505,12 +1505,12 @@ def test_rust_compares_an_enum_field_against_its_variant(
 	assert "2 field expectation(s) are compared" in text
 
 
-def test_rust_declines_an_enum_value_that_names_no_variant(
+def test_rust_compares_an_enum_value_that_names_no_variant(
 	tmp_path: Path,
 ) -> None:
-	"""Where the value names no variant the getter returns `None`, and that
-	is what a wrong vector and an unknown value look like alike. Declined
-	rather than asserted, with the reason saying which."""
+	"""Where the value names no variant the getter returns `None`, which a
+	wrong vector and an unknown value look like alike. So the bits behind
+	the field are compared: it was declined until a corpus vector was one."""
 	schema = tmp_path / "unit.situ"
 	schema.write_text(
 		"endian big;\n\nenum kind : u8 { setup = 45, default = pass, }\n\n"
@@ -1523,7 +1523,7 @@ def test_rust_declines_an_enum_value_that_names_no_variant(
 	text = (tmp_path / "unit_vectors.rs").read_text(encoding="ascii")
 
 	assert "view.k()" not in text
-	assert "names no variant" in text
+	assert 'assert_eq!(view.k_bits(), 0x63, "k");' in text
 
 
 def test_cpp_compares_a_text_number_through_its_out_parameter(

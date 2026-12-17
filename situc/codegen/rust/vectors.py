@@ -94,19 +94,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],
 			                     nested=True, text=True)
 			if literal is None or not _enum_typed(resolved, enums, case, path):
 				continue
-			# An enum-typed field is comparable after all, against the
-			# VARIANT rather than the number: the getter returns
-			# `Option<T>`, so `Some(PacketId::Out)` is the right-hand side
-			# and the number is how we find which variant that is. Where
-			# the value names no variant the getter would return `None`,
-			# which is a vector claiming a value the enum does not have --
-			# declined rather than asserted, since `None` is what a wrong
-			# vector and an unknown value look like alike.
+			# An enum-typed field is compared with the VARIANT, the getter
+			# returning `Option<T>`, and one whose value no variant names by
+			# the bits behind it. Left is a right-hand side that is no
+			# number this reads.
 			if _variant_of(basename, resolved, variants, case, path,
-			               literal) is None:
+			               literal) is None and _number(literal) is None:
 				compared -= 1
-				why = ("an enum-typed field whose value names no variant,"
-				       " where the Rust getter returns `None`")
+				why = "an enum-typed field whose value is no number"
 				declined[why] = declined.get(why, 0) + 1
 
 	lines = _preamble(basename, compared, declined)
@@ -231,6 +226,13 @@ def _variants(schema: ast.Schema,
 	return found
 
 
+def _number(literal: str) -> int | None:
+	try:
+		return int(literal, 0)
+	except ValueError:
+		return None
+
+
 def _variant_of(basename: str, resolved: ResolvedSchema,
 		variants: dict[str, dict[int, str]],
 		case: Case, path: str, literal: str) -> str | None:
@@ -251,12 +253,8 @@ def _variant_of(basename: str, resolved: ResolvedSchema,
 	if members is None:
 		return None
 
-	try:
-		number = int(literal, 0)
-	except ValueError:
-		return None
-
-	name = members.get(number)
+	number = _number(literal)
+	name = members.get(number) if number is not None else None
 	if name is None:
 		return None
 	return (f"Some(crate::{basename}::"
@@ -320,6 +318,13 @@ def _expectations(basename: str, resolved: ResolvedSchema, enums: set[str],
 			variant = _variant_of(basename, resolved, variants, case, path,
 			                      literal)
 			if variant is None:
+				# IPv4's protocol 89 before the schema named it: `None`
+				# would be said of any unknown value, so the bits are asked.
+				if _number(literal) is None:
+					continue
+				lines.extend([*([] if lines else [""]),
+				              f"\t\tassert_eq!({_reach(resolved, path, case, '_bits')},"
+				              f" {literal}, \"{path}\");"])
 				continue
 			right = variant
 
@@ -347,7 +352,8 @@ def _expectations(basename: str, resolved: ResolvedSchema, enums: set[str],
 	return lines
 
 
-def _reach(resolved: ResolvedSchema, path: str, case: Case) -> str:
+def _reach(resolved: ResolvedSchema, path: str, case: Case,
+		suffix: str = "") -> str:
 	"""`head.magic` as `view.head().expect(..).magic()`.
 
 	A nested struct's accessor returns `Result<Inner>`, so each step but the
@@ -365,4 +371,4 @@ def _reach(resolved: ResolvedSchema, path: str, case: Case) -> str:
 	for step in parts[:-1]:
 		reached += (f".{_ident(c_name(step))}()"
 		            f".expect(\"`{case.struct}.{step}` must be reachable\")")
-	return f"{reached}.{_ident(c_name(parts[-1]))}()"
+	return f"{reached}.{_ident(c_name(parts[-1]) + suffix)}()"
