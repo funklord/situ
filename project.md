@@ -11089,6 +11089,10 @@ infos validate (flags 0, 1, 2, 3 and 4, so every arm), in 5 s through the
 Python reader, and the first 51 of its 2,741 relocation blocks match a hand
 walk entry for entry, 25,708 of them.
 
+anti-avx asked for the fields three runs of bytes had stood for, and each is
+named now (2026-12-17). Read over 570 64-bit images of this machine's and its
+NAS's, every field as `struct` unpacks it, and none refused.
+
 ### 26.1515 A relation's run may be inside a struct a member holds
 
 Plan F's next step toward TLS. A ClientHello's cipher suites are a byte run

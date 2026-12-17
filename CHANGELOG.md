@@ -47,6 +47,11 @@ of every file: regenerate when you take one.
 - `example/ipv4` refuses a total length shorter than the header it counts.
   (26.1544)
 
+- `example/pe`: the optional header's and a section's every field, where three
+  runs of bytes held them (`linker_to_base`, `alignments_to_heap` and
+  `relocations_to_flags` are gone). An image aligned more coarsely in the file
+  than in memory is refused, as Windows' loader does. (26.1516)
+
 ### Names and arguments
 
 - C++, Rust: a struct with a sealed region that an argument places or sizes

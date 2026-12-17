@@ -31,9 +31,33 @@ struct data_directory {
 // is no out-of-bounds read of a fixed sixteen.
 struct optional_header {
 	u16             magic [must_eq = 0x20B];        // PE32+: 64-bit
-	u8              linker_to_base[22];
+	u8              linker_major;
+	u8              linker_minor;
+	u32             code_size;
+	u32             data_size;
+	u32             zeroed_size;
+	u32             entry;                  // 0 where a DLL has none
+	u32             code_base;
 	u64             image_base;
-	u8              alignments_to_heap[76];
+	u32             section_alignment;      // in memory, and in the file
+	u32             file_alignment [min = 1];
+	u16             system_major;
+	u16             system_minor;
+	u16             image_major;
+	u16             image_minor;
+	u16             subsystem_major;
+	u16             subsystem_minor;
+	u32             win32_version;
+	u32             image_size;
+	u32             headers_size;
+	u32             checksum;               // 0 where nobody computed it
+	u16             subsystem;
+	u16             loader_characteristics;
+	u64             stack_reserve;
+	u64             stack_commit;
+	u64             heap_reserve;
+	u64             heap_commit;
+	u32             loader_flags;
 	u32             directory_count [max = 16];
 	data_directory  directories[directory_count];
 }
@@ -44,7 +68,10 @@ struct section_header {
 	u32  virtual_address;
 	u32  raw_size;
 	u32  raw_at;
-	u8   relocations_to_flags[12];
+	u32  relocations_at;                    // an object file's: 0 in an image
+	u32  lines_at;
+	u16  relocation_count;
+	u16  line_count;
 	u32  characteristics;
 }
 
@@ -129,6 +156,8 @@ struct relocations {
 }
 
 // Nothing runs backwards: an end before its begin names no function.
+when optional_header.section_alignment < optional_header.file_alignment
+	refuse alignment "a section is aligned in memory as in the file or more";
 when runtime_function.end <= runtime_function.begin
 	refuse empty_function "a runtime function ends where it begins or before";
 
