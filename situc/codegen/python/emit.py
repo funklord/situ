@@ -6710,11 +6710,77 @@ class Emitter:
 
 		head = f"\tdef {name}(self, index: int) -> {inner}:"
 		lines.extend(self._cursor_of(name, inner, lines[lines.index(head):]))
+		lines.extend(self._table(name, placement, nested))
 
 		if not nested.layout.is_fixed_size and count is not None:
 			lines.extend(self._counted_run_span(
 				struct, placement, None if walked else count))
 		return lines
+
+	def _table(self, name: str, placement: Placement,
+			nested: ResolvedStruct) -> list[str]:
+		"""A run of fixed records read at once, each a tuple (26.1550).
+
+		A view and a property a field is what one record is worth and not
+		what 236,427 are: anti-avx read a `.pdata` in 4.4 s through them and
+		0.17 s through `struct`, with the layout written out again by hand.
+		Nothing where a member is not one whole-byte number or a run of
+		bytes, or two members differ in byte order: `struct` says neither."""
+		if not nested.layout.is_fixed_size:
+			return []
+		names: list[str] = []
+		kinds: list[str] = []
+		codes = ""
+		order = ""
+		at    = 0
+		for held in own_members(nested):
+			scalar = held.scalar
+			if held.offset_bits != at or held.kind not in ("field", "reserved") \
+					or scalar is None or held.radix is not None \
+					or held.varint is not None or held.marker is not None \
+					or held.parameter or held.peek or held.since \
+					or held.located is not None or held.from_end is not None \
+					or held.size_bits % BITS_PER_BYTE:
+				return []
+			at += held.size_bits
+			if held.kind == "reserved":
+				codes += f"{held.size_bits // BITS_PER_BYTE}x"
+				continue
+			names.append(held.name)
+			if held.array_count is not None:
+				if scalar.bits != BITS_PER_BYTE or scalar.signed:
+					return []
+				codes += f"{held.array_count}s"
+				kinds.append("bytes")
+				continue
+			floats = {32: "f", 64: "d"}
+			whole  = {8: "B", 16: "H", 32: "I", 64: "Q"}
+			code = (floats if _is_float(scalar) else whole).get(scalar.bits)
+			if code is None or held.size_bits != scalar.bits \
+					or scalar.kind.name not in ("UINT", "SINT", "FLOAT"):
+				return []
+			if scalar.bits > BITS_PER_BYTE:
+				mine = {ast.Endian.LITTLE: "<", ast.Endian.BIG: ">"}.get(
+					held.endian)  # type: ignore[arg-type]
+				if mine is None or order not in ("", mine):
+					return []
+				order = mine
+			codes += code.lower() if scalar.signed else code
+			kinds.append("float" if _is_float(scalar) else "int")
+		if not names or at != nested.layout.size_bits:
+			return []
+		return [
+			"", f"\tdef {name}_table(self) "
+			f"-> _situ_list[tuple[{', '.join(kinds)}]]:",
+			f'\t\t"""Every element at once, a tuple of its members as numbers',
+			"\t\tand bytes, for a run too long to read a view at a time:",
+			f"\t\t{', '.join(names)}.",
+			"",
+			"\t\tWhat `validate` checks is not checked here. Raises",
+			'\t\tBoundsError where the frame does not hold the run."""',
+			f"\t\treturn self._table(\"{order or '<'}{codes}\","
+			f" self.{name}_offset, self.{name}_count, \"{placement.path}\")",
+		]
 
 	def _variable_elements(self, struct: ResolvedStruct, placement: Placement,
 			length: str) -> list[str]:

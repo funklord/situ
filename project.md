@@ -10317,6 +10317,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1550 Python reads a run of fixed records at once
+
+One record read through a view costs an object and a call a field, which is
+what one is worth and not what a table is: anti-avx read the 236,427 entries of
+a `.pdata` in 4.4 s so, against 0.17 s through `struct`, and the fast way meant
+writing the layout out a second time by hand, which is what a schema is for.
+`rows_table()` is every element as a tuple of its members, unpacked by the one
+format string the layout already decides: 0.25 s against 6.1 s here.
+
+Only for a record of whole-byte numbers in one byte order, runs of bytes and
+reserved bytes, which is what `struct` can say; any other has no such method
+rather than a slow one under its name. It asks whether the frame holds the run
+and nothing more: `validate` is where a rule is asked.
+
+Held by `test_a_run_of_records_is_read_at_once.py`: every table in the corpus
+against its element views.
+
 ### 26.1549 A number past 2^63 that reaches the C walker as an argument
 
 The C walker keeps beside each number it loads whether its bits are an unsigned

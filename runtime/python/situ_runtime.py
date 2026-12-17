@@ -60,8 +60,9 @@ from __future__ import annotations
 Buffer = bytes | bytearray | memoryview
 
 import enum
+import struct
 import sys
-from typing import Final, Literal, TypeVar
+from typing import Any, Final, Literal, TypeVar
 
 #: The enum a generated getter hands back, or the integer where the
 #: value is not one the schema names (8.7).
@@ -333,6 +334,17 @@ class View:
 			return buffer[start] if 0 <= start < len(buffer) else 0
 		return int.from_bytes(self._msg.buffer[start:start + width],
 		                      "big" if big else "little", signed=signed)
+
+	def _table(self, layout: str, offset: int, count: int,
+			path: str) -> list[Any]:
+		"""`count` fixed records at `offset`, each unpacked by `layout`."""
+		self._check()
+		size = struct.calcsize(layout) * count
+		if offset < 0 or size > self._len - offset:
+			raise BoundsError(f"{path}: outside the frame")
+		start = self._at + offset
+		return list(struct.iter_unpack(
+			layout, self._msg.buffer[start:start + size]))
 
 	def _write(self, offset: int, width: int, value: int, *, signed: bool,
 			big: bool) -> None:

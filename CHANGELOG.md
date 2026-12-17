@@ -12,6 +12,11 @@ of every file: regenerate when you take one.
 
 ## Since 1.05
 
+### Python
+
+- A run of fixed records has `<run>_table()`, every element as a tuple in one
+  call, some 25 times faster than a view at a time. (26.1550)
+
 ### Rules
 
 - A rule's body may read a member of each element's own arm,
