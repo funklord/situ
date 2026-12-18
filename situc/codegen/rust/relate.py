@@ -12,11 +12,13 @@ decision, made in `situc.relation`, arriving for a different reason.
 
 from __future__ import annotations
 
+import dataclasses
+
 from situc import ast
 from situc.codegen import argued_sides
 from situc.codegen.rust.emit import clippy_allowed, _ident, _pascal, numeric_accessor
 from situc.exact import rust_relation_test
-from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
+from situc.relation import (bare, Constraint, Read, ReadBytes, RunOver, SubView, plans,
                             rules, after_region, gated_rules)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
@@ -138,52 +140,11 @@ def _body(constraints: list[Constraint],
 
 		over = constraint.over
 		if over is not None:
-			# The body asked of each element, the other message's fields
-			# read once above; `any` wants one hit, `all` every element.
 			source = (CLEAR if gate is not None and over.source == gate
 			          else _source(over.source))
-			if over.through is not None:
-				# The struct a `[holds]` member frames, then its run.
-				block.append(f"\t\tlet situ_held = {source}."
-				             f"{_member(over.through[1])}_view()?;")
-				source = "situ_held"
-			run    = f"{source}.{_member(over.member)}"
-			reads  = [f"\t{line}" for read in over.reads
-			          for line in _binding(read, cast, resolved)]
-			# A member of the element's arm, 0 and not there where another
-			# arm is present (26.1561).
-			for arm in over.arms:
-				reads += [
-					f"\t\t\tlet mut {_local(arm.target)}: {cast} = 0;"
-					f"\t// {arm.path}",
-					f"\t\t\tlet mut {_local(arm.there)}: {cast} = 0;",
-					f"\t\t\tif let Ok(situ_arm) = {_local(over.element_local)}."
-					f"{_member(arm.arm)}() {{",
-					f"\t\t\t\t{_local(arm.there)} = 1;",
-					f"\t\t\t\t{_local(arm.target)} = situ_arm."
-					f"{numeric_accessor(resolved, arm.into, arm.member)}()"
-					f" as {cast};",
-					"\t\t\t}",
-				]
-			block += [
-				"\t\tlet mut situ_hits: usize = 0;",
-				f"\t\tlet situ_total = {run}_count();",
-				*(["\t\tlet mut situ_cursor = crate::situ_rt::Cursor::default();",
-				   "\t\tfor _ in 0..situ_total {",
-				   f"\t\t\tlet {_local(over.element_local)} = "
-				   f"{run}_next(&mut situ_cursor)?;\t// {over.path}[]"]
-				  if over.cursor else
-				  ["\t\tfor situ_i in 0..situ_total {",
-				   f"\t\t\tlet {_local(over.element_local)} = {run}(situ_i)?;"
-				   f"\t// {over.path}[situ_i]"]),
-				*reads,
-				f"\t\t\tif {bare(test)} {{",
-				"\t\t\t\tsitu_hits += 1;",
-				"\t\t\t}",
-				"\t\t}",
-			]
-			test = ("(situ_hits != 0)" if over.kind == "any"
-			        else "(situ_hits == situ_total)")
+			walked, test = _walk(over, test, cast, source, resolved,
+			                     constraint, locals_for, 0)
+			block += walked
 		block += [
 			f"\t\tif !{test} {{",
 			"\t\t\treturn Err(Error::Constraint);",
@@ -193,6 +154,95 @@ def _body(constraints: list[Constraint],
 		lines += ["\t{", *block, "\t}", ""]
 
 	return lines
+
+
+def _walk(over: RunOver, test: str, cast: str, source: str,
+		resolved: ResolvedSchema, constraint: Constraint,
+		locals_for: dict[str, str], depth: int) -> tuple[list[str], str]:
+	"""The walk of one rule over a run, and what it answers: the body asked
+	of each element, the other message's fields read once above; `any`
+	wants one hit, `all` every element. A rule inside it is walked per
+	element first, its answer a local the body reads (26.1562). Lines are
+	at the depth of a constraint's block, two tabs."""
+	d = "" if depth == 0 else str(depth)
+	lines: list[str] = []
+	if over.through is not None:
+		# The struct a `[holds]` member frames, then its run.
+		lines.append(f"\t\tlet situ_held{d} = {source}."
+		             f"{_member(over.through[1])}_view()?;")
+		source = f"situ_held{d}"
+	reads  = [f"\t{line}" for read in over.reads
+	          for line in _binding(read, cast, resolved)]
+	# A member of an element's arm, 0 and not there where another arm is
+	# present (26.1561).
+	for one in over.arms:
+		reads += [
+			f"\t\t\tlet mut {_local(one.target)}: {cast} = 0;"
+			f"\t// {one.path}",
+			f"\t\t\tlet mut {_local(one.there)}: {cast} = 0;",
+			f"\t\t\tif let Ok(situ_arm) = {_source(one.source)}."
+			f"{_member(one.arm)}() {{",
+			f"\t\t\t\t{_local(one.there)} = 1;",
+			f"\t\t\t\t{_local(one.target)} = situ_arm."
+			f"{numeric_accessor(resolved, one.into, one.member)}()"
+			f" as {cast};",
+			"\t\t\t}",
+		]
+	for nested in over.nested:
+		inner_test, _ = rust_relation_test(
+			dataclasses.replace(constraint, expr=nested.body), locals_for)
+		inner, answer = _walk(nested.over, inner_test, cast,
+		                      _source(nested.over.source), resolved,
+		                      constraint, locals_for, depth + 1)
+		reads += [f"\t\t\tlet {_local(nested.result)}: {cast} = {{",
+		          *[f"\t\t{line}" for line in inner],
+		          f"\t\t\t\tif {bare(answer)} {{ 1 }} else {{ 0 }}",
+		          "\t\t\t};"]
+	element = _local(over.element_local)
+
+	def loop(run: str) -> list[str]:
+		return [
+			*([f"\t\tlet mut situ_cursor{d} = crate::situ_rt::Cursor::default();",
+			   f"\t\tfor _ in 0..situ_total{d} {{",
+			   f"\t\t\tlet {element} = "
+			   f"{run}_next(&mut situ_cursor{d})?;\t// {over.path}[]"]
+			  if over.cursor else
+			  [f"\t\tfor situ_i{d} in 0..situ_total{d} {{",
+			   f"\t\t\tlet {element} = {run}(situ_i{d})?;"
+			   f"\t// {over.path}[situ_i{d}]"]),
+			*reads,
+			f"\t\t\tif {bare(test)} {{",
+			f"\t\t\t\tsitu_hits{d} += 1;",
+			"\t\t\t}",
+			"\t\t}",
+		]
+
+	lines.append(f"\t\tlet mut situ_hits{d}: usize = 0;")
+	if over.outer_arm is None:
+		run = f"{source}.{_member(over.member)}"
+		lines += [f"\t\tlet situ_total{d} = {run}_count();", *loop(run)]
+	else:
+		# An enclosing element's arm, and a run of none where it is not
+		# the arm present (26.1562).
+		_, arm, _ = over.outer_arm
+		run = f"situ_held{d}.{_member(over.member)}"
+		walked = [f"\t\tlet situ_total{d} = {run}_count();", *loop(run)]
+		if over.kind == "any":
+			lines += [f"\t\tif let Ok(situ_held{d}) = {source}."
+			          f"{_member(arm)}() {{",
+			          *[f"\t{line}" for line in walked], "\t\t}"]
+		else:
+			lines += [f"\t\tlet situ_total{d}: usize = match {source}."
+			          f"{_member(arm)}() {{",
+			          f"\t\t\tOk(situ_held{d}) => {{",
+			          *[f"\t\t{line}" for line in walked],
+			          f"\t\t\t\tsitu_total{d}",
+			          "\t\t\t}",
+			          "\t\t\tErr(_) => 0,",
+			          "\t\t};"]
+	answer = (f"(situ_hits{d} != 0)" if over.kind == "any"
+	          else f"(situ_hits{d} == situ_total{d})")
+	return lines, answer
 
 
 def generate(schema: ast.Schema, resolved: ResolvedSchema,

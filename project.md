@@ -10317,6 +10317,33 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1562 A rule inside a relation's rule
+
+The rest of what CVE-2026-25832 needs: every key share a ServerHello names is a
+group the ClientHello offered, and the groups are a run inside the arm of one of
+the hello's extensions:
+
+    must all(x in r.exts.all: x.kind != 51 || any(e in h.exts.all:
+        e.kind == 10 && any(g in e.body.groups.all:
+            g.id == x.body.share.id)));
+
+26.1170 refuses a rule inside a rule, rightly for a `when`: every reader asks
+one in a single pass, the walkers and the dissector too. A relation's rules are
+its relate predicate's alone, which can afford a walk per element, so inside a
+`must` they nest. Each nested rule is walked for each element of the one around
+it, its answer a 0 or 1 the body reads. Its run may be the other message's, as
+before, or an enclosing element's own or in that element's arm, where an arm
+not present is a run of none -- so `any` is false and `all` true, as over any
+empty run. An element's arm is read from any depth, the outer `x`'s from the
+innermost body. The cost is the product of the runs' lengths, each bounded by
+its message, which is the price of asking a pair rather than a message, and is
+paid only by the caller who asks.
+
+Held by `test_a_relation_reads_an_elements_arm.py`: seven hello and reply pairs
+worked by hand, three walks deep, in C, C++, Rust and Python; and a `when`
+holding one rule inside another is still refused. The corpus's relate code is
+byte for byte as before. Writing the test found 26.1563.
+
 ### 26.1561 A relation reads a member of a run element's arm
 
 Plan F's next step, after 26.1515: a ClientHello's supported groups and a

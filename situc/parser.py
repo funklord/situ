@@ -4165,10 +4165,12 @@ class Parser:
 		# A rule over one message's run, asked against the other's fields,
 		# is a `must` as a `when` holds one over its own (26.1511).
 		self.in_when = True
+		self.in_must = True
 		try:
 			expr = self.parse_expr()
 		finally:
 			self.in_when = False
+			self.in_must = False
 		self.expect_symbol(";", "after the constraint")
 		return ast.Must(self.span_from(start), expr)
 
@@ -4319,7 +4321,10 @@ class Parser:
 					notes = ["a size, a bound or a pin is arithmetic over "
 					         "fields; a rule over a run's elements is "
 					         "asked once, in `validate`, as a `when` is"])
-			if getattr(self, "in_quantifier", False):
+			# A relation's walks are its relate predicate's alone, which nests
+			# them; a `when`'s are every reader's, one pass (26.1562).
+			if getattr(self, "in_quantifier", False) \
+					and not getattr(self, "in_must", False):
 				raise error(
 					f"`{name.text}` inside another rule over a run",
 					name.span, label = "here",
@@ -4330,11 +4335,12 @@ class Parser:
 			self.advance()
 			run = self.parse_expr()
 			self.expect_symbol(":", f"after the run `{name.text}` reads")
+			outer = getattr(self, "in_quantifier", False)
 			self.in_quantifier = True
 			try:
 				body = self.parse_expr()
 			finally:
-				self.in_quantifier = False
+				self.in_quantifier = outer
 			close = self.expect_symbol(")", f"to close `{name.text}`")
 			return ast.Quantified(Span(self.source, name.span.start,
 			                           close.span.end),

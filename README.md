@@ -521,6 +521,22 @@ relation agreed(h: hello, r: reply) {
 (26.1515); the conversation table keys on the relation's equalities as
 before, and the packed image declines such a relation by name.
 
+A rule may hold rules inside it, each walked per element of the one around
+it, and read a member of an element's variant arm -- false where another arm
+is there. TLS's `chose_offered_group` is three walks deep: every key share the
+reply names is a group some supported-groups extension of the hello offers.
+
+```
+relation chose_offered_group(hello: client_hello, reply: server_hello) {
+	must all(x in reply.extensions.all: x.kind != 51
+		|| any(e in hello.extensions.all: e.kind == 10
+			&& any(g in e.body.groups.all: g.id == x.body.key_share.group)));
+}
+```
+
+A `when` keeps one walk per rule, which every reader takes in one pass
+(26.1561, 26.1562).
+
 Who asks: at `relate` you do, with the predicate over two views or
 `rel_<name>_bytes` over the two messages' bytes, which validates both
 first. At `drive` the scheduler does: it holds the request for the resend,

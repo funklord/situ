@@ -26,12 +26,14 @@ type, and when there is no correct one, is `situc.relation`'s call.
 
 from __future__ import annotations
 
+import dataclasses
+
 from situc import ast
 from situc.codegen import argued_sides
 from situc.codegen.c.names import ident
 from situc.codegen.c.typed import view_of
 from situc.exact import c_cast, relation_test
-from situc.relation import (bare, Constraint, Read, ReadBytes, SubView, plans,
+from situc.relation import (bare, Constraint, Read, ReadBytes, RunOver, SubView, plans,
                             refusals as expressible, rules,
                             after_region, gated_rules)
 from situc.resolve import ResolvedSchema
@@ -200,67 +202,9 @@ def _body(constraints: list[Constraint], prefix: str,
 		test = relation_test(constraint, locals_for, c_cast)
 		over = constraint.over
 		if over is not None:
-			# The body asked of each element, the other message's fields
-			# read once above; `any` wants one hit, `all` every element.
-			run     = (f"{gate}.view" if gate is not None and over.source == gate
-			           else _source(over.source))
-			element = _local(over.element_local)
-			held: list[str] = []
-			if over.through is not None:
-				# The struct a `[holds]` member frames, then its run.
-				held = [
-					f"\t{view_of(resolved, over.struct, prefix)} situ_held;",
-					f"\terr = {ident(prefix, *over.through, 'view')}"
-					f"({run}, &situ_held);",
-					"\tif (err != SITU_OK) {",
-					"\t\treturn err;",
-					"\t}",
-				]
-				run = "situ_held"
-			reads   = [line for read in over.reads
-			           for line in _binding(read, cast, prefix)]
-			# A member of the element's arm, 0 and not there where another
-			# arm is present (26.1561).
-			for arm in over.arms:
-				reads += [
-					f"\t{cast} {_local(arm.target)} = 0;\t/* {arm.path} */",
-					f"\t{cast} {_local(arm.there)} = 0;",
-					"\t{",
-					"\t\tsitu_view_t situ_arm;",
-					f"\t\tif ({ident(prefix, arm.struct, arm.arm, 'view')}"
-					f"({element}, &situ_arm) == SITU_OK) {{",
-					f"\t\t\t{_local(arm.there)} = 1;",
-					f"\t\t\t{_local(arm.target)} = ({cast})"
-					f"{ident(prefix, arm.into, arm.member, 'get')}(situ_arm);",
-					"\t\t}",
-					"\t}",
-				]
-			block += [
-				*held,
-				"\tuint32_t situ_hits = 0u;",
-				f"\tconst uint32_t situ_total = "
-				f"{ident(prefix, over.struct, over.member, 'count')}({run});",
-				*(["\tsitu_cursor_t situ_cursor = {0u, 0u, 0u};"]
-				  if over.cursor else []),
-				"\tfor (uint32_t situ_i = 0u; situ_i < situ_total; "
-				"situ_i++) {",
-				f"\t\t{view_of(resolved, over.element, prefix)} {element};"
-				f"\t/* {over.path}[situ_i] */",
-				(f"\t\terr = {ident(prefix, over.struct, over.member, 'next')}"
-				 f"({run}, &situ_cursor, &{element});" if over.cursor else
-				 f"\t\terr = {ident(prefix, over.struct, over.member, 'at')}"
-				 f"({run}, situ_i, &{element});"),
-				"\t\tif (err != SITU_OK) {",
-				"\t\t\treturn err;",
-				"\t\t}",
-				*[f"\t{line}" for line in reads],
-				f"\t\tif ({bare(test)}) {{",
-				"\t\t\tsitu_hits++;",
-				"\t\t}",
-				"\t}",
-			]
-			test = ("(situ_hits != 0u)" if over.kind == "any"
-			        else "(situ_hits == situ_total)")
+			walked, test = _walk(over, test, cast, prefix, gate, resolved,
+			                     constraint, locals_for, 0)
+			block += walked
 		block += [
 			f"\tif (!{test}) {{",
 			"\t\treturn SITU_ERR_CONSTRAINT;",
@@ -270,6 +214,102 @@ def _body(constraints: list[Constraint], prefix: str,
 		lines += ["\t{", *[f"\t{line}" for line in block], "\t}", ""]
 
 	return lines
+
+
+def _walk(over: RunOver, test: str, cast: str, prefix: str,
+		gate: str | None, resolved: ResolvedSchema | None,
+		constraint: Constraint, locals_for: dict[str, str],
+		depth: int) -> tuple[list[str], str]:
+	"""The walk of one rule over a run, and what it answers: the body asked
+	of each element, the other message's fields read once above; `any`
+	wants one hit, `all` every element. A rule inside it is walked per
+	element first, its answer a local the body reads (26.1562)."""
+	d = "" if depth == 0 else str(depth)
+	run = (f"{gate}.view" if gate is not None and over.source == gate
+	       else _source(over.source))
+	element = _local(over.element_local)
+	count = ident(prefix, over.struct, over.member, "count")
+	held: list[str] = []
+	if over.through is not None:
+		# The struct a `[holds]` member frames, then its run.
+		held = [
+			f"\t{view_of(resolved, over.struct, prefix)} situ_held{d};",
+			f"\terr = {ident(prefix, *over.through, 'view')}"
+			f"({run}, &situ_held{d});",
+			"\tif (err != SITU_OK) {",
+			"\t\treturn err;",
+			"\t}",
+		]
+		run = f"situ_held{d}"
+	if over.outer_arm is not None:
+		# An enclosing element's arm, and a run of none where it is not
+		# the arm present (26.1562).
+		holder, arm, into = over.outer_arm
+		held += [
+			f"\t{view_of(resolved, into, prefix)} situ_held{d};",
+			f"\tuint32_t situ_total{d} = 0u;",
+			f"\tif ({ident(prefix, holder, arm, 'view')}({run}, "
+			f"&situ_held{d}) == SITU_OK) {{",
+			f"\t\tsitu_total{d} = {count}(situ_held{d});",
+			"\t}",
+		]
+		run = f"situ_held{d}"
+		total = []
+	else:
+		total = [f"\tconst uint32_t situ_total{d} = {count}({run});"]
+	reads = [line for read in over.reads
+	         for line in _binding(read, cast, prefix)]
+	# A member of an element's arm, 0 and not there where another arm is
+	# present (26.1561).
+	for one in over.arms:
+		reads += [
+			f"\t{cast} {_local(one.target)} = 0;\t/* {one.path} */",
+			f"\t{cast} {_local(one.there)} = 0;",
+			"\t{",
+			"\t\tsitu_view_t situ_arm;",
+			f"\t\tif ({ident(prefix, one.struct, one.arm, 'view')}"
+			f"({_source(one.source)}, &situ_arm) == SITU_OK) {{",
+			f"\t\t\t{_local(one.there)} = 1;",
+			f"\t\t\t{_local(one.target)} = ({cast})"
+			f"{ident(prefix, one.into, one.member, 'get')}(situ_arm);",
+			"\t\t}",
+			"\t}",
+		]
+	for nested in over.nested:
+		inner_test = relation_test(dataclasses.replace(constraint,
+		                                               expr=nested.body),
+		                           locals_for, c_cast)
+		lines, answer = _walk(nested.over, inner_test, cast, prefix, gate,
+		                      resolved, constraint, locals_for, depth + 1)
+		reads += [f"\t{cast} {_local(nested.result)} = 0;", "\t{",
+		          *[f"\t{line}" for line in lines],
+		          f"\t\t{_local(nested.result)} = {answer} ? 1 : 0;", "\t}"]
+	walked = [
+		*held,
+		f"\tuint32_t situ_hits{d} = 0u;",
+		*total,
+		*([f"\tsitu_cursor_t situ_cursor{d} = {{0u, 0u, 0u}};"]
+		  if over.cursor else []),
+		f"\tfor (uint32_t situ_i{d} = 0u; situ_i{d} < situ_total{d}; "
+		f"situ_i{d}++) {{",
+		f"\t\t{view_of(resolved, over.element, prefix)} {element};"
+		f"\t/* {over.path}[situ_i{d}] */",
+		(f"\t\terr = {ident(prefix, over.struct, over.member, 'next')}"
+		 f"({run}, &situ_cursor{d}, &{element});" if over.cursor else
+		 f"\t\terr = {ident(prefix, over.struct, over.member, 'at')}"
+		 f"({run}, situ_i{d}, &{element});"),
+		"\t\tif (err != SITU_OK) {",
+		"\t\t\treturn err;",
+		"\t\t}",
+		*[f"\t{line}" for line in reads],
+		f"\t\tif ({bare(test)}) {{",
+		f"\t\t\tsitu_hits{d}++;",
+		"\t\t}",
+		"\t}",
+	]
+	answer = (f"(situ_hits{d} != 0u)" if over.kind == "any"
+	          else f"(situ_hits{d} == situ_total{d})")
+	return walked, answer
 
 
 def _comment(relation: ast.Relation) -> list[str]:

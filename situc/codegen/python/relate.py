@@ -20,11 +20,10 @@ from __future__ import annotations
 from situc import ast
 from situc.codegen import argued_sides
 from situc.codegen.python.emit import py_name
-from situc.relation import (PYTHON, Constraint, Read, ReadBytes, SubView,
+from situc.relation import (PYTHON, Constraint, Read, ReadBytes, RunOver, SubView, levels,
                             plans, render, rules, after_region, gated_rules)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
-from situc.traverse import INNER, THERE
 from situc import __version__
 
 __all__ = ["generate", "refusals", "signature"]
@@ -118,48 +117,10 @@ def _body(constraints: list[Constraint],
 		test = render(constraint.expr, locals_for, PYTHON)
 		over = constraint.over
 		if over is not None:
-			# The body asked of each element, the other message's fields
-			# read once above; `any` wants one hit, `all` every element.
 			source = (f"{gate}._view" if gate is not None
 			          and over.source == gate else _source(over.source))
-			if over.through is not None:
-				# The struct a `[holds]` member frames, then its run.
-				lines.append(f"\tv_held = {source}.{py_name(over.through[1])}"
-				             "_view")
-				source = "v_held"
-			run   = f"{source}.{py_name(over.member)}"
-			reads = [line for read in over.reads for line in _binding(read)]
-			# A member of the element's arm, 0 and not there where another
-			# arm is present (26.1561).
-			for arm in over.arms:
-				reads += [
-					f"\t{_local(arm.target)} = 0\t# {arm.path}",
-					f"\t{_local(arm.there)} = 0",
-					"\ttry:",
-					f"\t\tv_arm = {_local(over.element_local)}."
-					f"{py_name(arm.arm)}",
-					"\texcept SituError:",
-					"\t\tpass",
-					"\telse:",
-					f"\t\t{_local(arm.there)} = 1",
-					f"\t\t{_local(arm.target)} = v_arm.{py_name(arm.member)}",
-				]
-			lines += [
-				"\tv_hits = 0",
-				f"\tv_total = {run}_count",
-				*(["\tv_cursor = Cursor()",
-				   "\tfor _ in range(v_total):",
-				   f"\t\t{_local(over.element_local)} = {run}_next(v_cursor)"
-				   f"\t# {over.path}[]"]
-				  if over.cursor else
-				  ["\tfor v_i in range(v_total):",
-				   f"\t\t{_local(over.element_local)} = {run}(v_i)"
-				   f"\t# {over.path}[v_i]"]),
-				*[f"\t{line}" for line in reads],
-				f"\t\tif {test}:",
-				"\t\t\tv_hits += 1",
-			]
-			test = "v_hits != 0" if over.kind == "any" else "v_hits == v_total"
+			walked, test = _walk(over, test, source, locals_for, 0)
+			lines += walked
 		lines += [
 			f"\tif not {test}:",
 			"\t\traise ConstraintError(",
@@ -170,16 +131,96 @@ def _body(constraints: list[Constraint],
 	return lines
 
 
+def _walk(over: RunOver, test: str, source: str, locals_for: dict[str, str],
+		depth: int) -> tuple[list[str], str]:
+	"""The walk of one rule over a run, and what it answers: the body asked
+	of each element, the other message's fields read once above; `any`
+	wants one hit, `all` every element. A rule inside it is walked per
+	element first, its answer a local the body reads (26.1562). Lines are
+	at a constraint's depth, one tab."""
+	d = "" if depth == 0 else str(depth)
+	lines: list[str] = []
+	if over.through is not None:
+		# The struct a `[holds]` member frames, then its run.
+		lines.append(f"\tv_held{d} = {source}.{py_name(over.through[1])}"
+		             "_view")
+		source = f"v_held{d}"
+	reads = [line for read in over.reads for line in _binding(read)]
+	# A member of an element's arm, 0 and not there where another arm is
+	# present (26.1561).
+	for one in over.arms:
+		reads += [
+			f"\t{_local(one.target)} = 0\t# {one.path}",
+			f"\t{_local(one.there)} = 0",
+			"\ttry:",
+			f"\t\tv_arm = {_source(one.source)}.{py_name(one.arm)}",
+			"\texcept SituError:",
+			"\t\tpass",
+			"\telse:",
+			f"\t\t{_local(one.there)} = 1",
+			f"\t\t{_local(one.target)} = v_arm.{py_name(one.member)}",
+		]
+	for nested in over.nested:
+		inner, answer = _walk(nested.over,
+		                      render(nested.body, locals_for, PYTHON),
+		                      _source(nested.over.source), locals_for,
+		                      depth + 1)
+		reads += [*inner,
+		          f"\t{_local(nested.result)} = 1 if {answer} else 0"]
+	element = _local(over.element_local)
+
+	def loop(run: str) -> list[str]:
+		return [
+			*([f"\tv_cursor{d} = Cursor()",
+			   f"\tfor _ in range(v_total{d}):",
+			   f"\t\t{element} = {run}_next(v_cursor{d})\t# {over.path}[]"]
+			  if over.cursor else
+			  [f"\tfor v_i{d} in range(v_total{d}):",
+			   f"\t\t{element} = {run}(v_i{d})\t# {over.path}[v_i{d}]"]),
+			*[f"\t{line}" for line in reads],
+			f"\t\tif {test}:",
+			f"\t\t\tv_hits{d} += 1",
+		]
+
+	lines.append(f"\tv_hits{d} = 0")
+	if over.outer_arm is None:
+		run = f"{source}.{py_name(over.member)}"
+		lines += [f"\tv_total{d} = {run}_count", *loop(run)]
+	else:
+		# An enclosing element's arm, and a run of none where it is not
+		# the arm present (26.1562).
+		_, arm, _ = over.outer_arm
+		run = f"v_held{d}.{py_name(over.member)}"
+		lines += [f"\tv_total{d} = 0",
+		          "\ttry:",
+		          f"\t\tv_held{d} = {source}.{py_name(arm)}",
+		          "\texcept SituError:",
+		          "\t\tpass",
+		          "\telse:",
+		          f"\t\tv_total{d} = {run}_count",
+		          *[f"\t{line}" for line in loop(run)]]
+	answer = (f"v_hits{d} != 0" if over.kind == "any"
+	          else f"v_hits{d} == v_total{d}")
+	return lines, answer
+
+
 def _reason(constraint: Constraint) -> str:
 	"""What the exception says, which is the constraint in the schema's own
 	words rather than the generated locals nobody wrote."""
 	back = {name: path for path, name in constraint.locals_for.items()}
 	assert constraint.expr is not None
 	named = {path: path for path in back.values()}
-	# An arm's member by its path, and whether the arm is there by saying so.
-	for at, arm in enumerate(constraint.over.arms if constraint.over else ()):
-		named[f"{INNER}{at}"] = arm.path
-		named[f"{THERE}{at}"] = f"present({arm.path.rsplit('.', 1)[0]})"
+	walks = ([constraint.over, *(one.over for one in levels(constraint.over))]
+	         if constraint.over else [])
+	# An arm's member by its path, and whether the arm is there by saying
+	# so; a rule inside the rule by what it asks.
+	for walk in walks:
+		for arm in walk.arms:
+			named[arm.named] = arm.path
+			named[arm.there_named] = f"present({arm.path.rsplit('.', 1)[0]})"
+	for one in reversed(levels(constraint.over) if constraint.over else []):
+		named[one.name] = (f"{one.over.kind}({one.over.path}: "
+		                   f"{render(one.body, named, PYTHON)})")
 	said = render(constraint.expr, named, PYTHON)
 	over = constraint.over
 	return said if over is None else f"{over.kind} over {over.path}: {said}"
@@ -207,9 +248,13 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		+ (", Cursor" if any(one.over is not None and one.over.cursor
 		                     for _, constraints in [*ready, *gated]
 		                     for one in constraints) else "")
-		+ (", SituError" if any(one.over is not None and one.over.arms
-		                        for _, constraints in [*ready, *gated]
-		                        for one in constraints) else ""),
+		+ (", SituError" if any(
+			walk.arms or walk.outer_arm is not None
+			for _, constraints in [*ready, *gated] for one in constraints
+			if one.over is not None
+			for walk in [one.over, *(deeper.over
+			                         for deeper in levels(one.over))])
+		   else ""),
 		"",
 		f"from {basename} import *  # noqa: F403",
 		"",

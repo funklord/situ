@@ -27,6 +27,10 @@ of every file: regenerate when you take one.
 
 - A relation's rule reads a member of a run element's variant arm,
   `x.body.share.id`, false where another arm is there. (26.1561)
+- A relation's rule may hold rules over runs inside it, `all(x in r.exts:
+  ... any(e in h.exts: ... any(g in e.body.groups.all: ...)))`, each walked
+  per element of the one around it; a run may be an enclosing element's or
+  in its arm. A `when` still holds one. (26.1562)
 
 ### Imports and namespaces
 

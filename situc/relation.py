@@ -21,12 +21,14 @@ comparison. What it never decides is whether the relation is expressible.
 
 from __future__ import annotations
 
+import dataclasses
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from situc import ast
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
-from situc.traverse import is_own_member, local_name
+from situc.traverse import Positional, is_own_member, local_name
 from situc.types import ScalarKind
 
 #: Operators a relation body may use.
@@ -127,6 +129,9 @@ class ArmRead:
 	target: str
 	there: str
 	path: str
+	#: The names the rewritten body reads them by.
+	named: str = ""
+	there_named: str = ""
 
 
 @dataclass(frozen=True)
@@ -160,6 +165,34 @@ class RunOver:
 	through: tuple[str, str] | None = None
 	#: Members of an element's variant arm the body reads (26.1561).
 	arms: tuple[ArmRead, ...] = ()
+	#: Rules over runs inside the body, each walked per element before the
+	#: body is asked, its answer a name in it (26.1562).
+	nested: tuple["Nested", ...] = ()
+	#: Where the run is an enclosing element's, through its arm: (that
+	#: element's struct, the arm's local name, the arm's struct). The
+	#: source is then the enclosing element's local, and an arm that is
+	#: not there is a run of none (26.1562).
+	outer_arm: tuple[str, str, str] | None = None
+
+
+@dataclass(frozen=True)
+class Nested:
+	"""A rule over a run inside another's body (26.1562): its walk, the
+	body asked of each of its elements, and the local its answer, 0 or 1,
+	is bound to under the name the enclosing body reads."""
+
+	over: RunOver
+	body: ast.Expr
+	name: str
+	result: str
+
+
+def levels(over: RunOver) -> "list[Nested]":
+	"""Every nested walk under `over`, outermost first."""
+	found: list[Nested] = []
+	for one in over.nested:
+		found += [one, *levels(one.over)]
+	return found
 
 
 @dataclass(frozen=True)
@@ -442,90 +475,169 @@ def _widen(operands: list[tuple[bool, int]], where: str) -> bool:
 	return True
 
 
-def _run_over(expr: ast.Quantified, params: dict[str, ast.RelationParam],
-		resolved: ResolvedSchema, where: str, index: int
-		) -> tuple[RunOver, ast.Expr, list[tuple[bool, int]],
-		           dict[str, tuple[int, int | None]]]:
-	"""The walk a rule over one message's run makes, or a refusal saying
-	which part of it this cannot walk yet."""
-	from situc.traverse import rule_run_fault
+def _arm_finder(var: str, run: Placement, element: ResolvedStruct,
+		resolved: ResolvedSchema
+		) -> "Callable[[ast.Expr], Positional | None]":
+	"""What finds `var.variant.arm.member` in a body, for `_inner_reads`."""
+	from situc.traverse import through_an_arm
 
+	def find(node: ast.Expr) -> "Positional | None":
+		return through_an_arm(node, var, run, element, resolved.structs)
+	return find
+
+
+@dataclass
+class _Walking:
+	"""What the walks of one constraint share: the locals numbered so far,
+	the operands and ranges every level adds, and the other message's paths
+	a nested body reads, which the constraint binds once before the walk."""
+
+	params: dict[str, ast.RelationParam]
+	resolved: ResolvedSchema
+	where: str
+	index: int
+	operands: list[tuple[bool, int]] = field(default_factory=list)
+	ranges: dict[str, tuple[int, int | None]] = field(default_factory=dict)
+	message_paths: list[str] = field(default_factory=list)
+	nests: int = 0
+	tags: int = 0
+
+
+def _walk(expr: ast.Quantified, state: _Walking,
+		scope: dict[str, tuple[ResolvedStruct, str, Placement]],
+		depth: int) -> tuple[RunOver, ast.Expr]:
+	"""The walk a rule over one run makes, and its body as the walk asks it:
+	its arm reads and nested rules replaced by names. A refusal says which
+	part of it this cannot walk yet."""
+	from situc.traverse import (INNER, THERE, Positional, _inner_reads,
+	                            holds_of, rule_run_fault, through_an_arm)
+
+	where, resolved = state.where, state.resolved
 	if expr.kind not in ("any", "all"):
 		raise Refused(f"{where}: `{expr.kind}` over a run is a `when`'s; "
 		              f"a relation asks `any` or `all` (26.1511)")
-	from situc.traverse import holds_of
-
 	run = paths_in(expr.run)
-	if len(run) != 1 or run[0].count(".") not in (1, 2):
+	root, *steps = run[0].split(".") if len(run) == 1 else ("", "")
+	through: tuple[str, str] | None = None
+	outer_arm: tuple[str, str, str] | None = None
+	if root in scope and len(steps) in (1, 3):
+		# An enclosing element's own run, or one in its arm (26.1562).
+		holder, source, _ = scope[root]
+		struct = holder
+		if len(steps) == 3:
+			arm = next((one for one in holder.layout.placements
+			            if one.path == f"{holder.name}.{steps[0]}.{steps[1]}"
+			            and one.type_name in resolved.structs), None)
+			if arm is None:
+				raise Refused(f"{where}: `{run[0]}` is not a run in an arm "
+				              f"of `{holder.name}` (26.1562)")
+			struct = resolved.structs[arm.type_name or ""]
+			outer_arm = (holder.name, local_name(holder, arm), struct.name)
+	elif root in state.params and len(steps) in (1, 2):
+		param = state.params[root]
+		found_struct = resolved.structs.get(param.type_name)
+		if found_struct is None:
+			raise Refused(f"`{param.type_name}` has no resolved layout")
+		struct = found_struct
+		source = root
+		if len(steps) == 2:
+			bytes_ = _member(struct, steps[0])
+			held = holds_of(bytes_) if bytes_ is not None else None
+			if bytes_ is None or held is None or held not in resolved.structs:
+				raise Refused(f"{where}: `{root}.{steps[0]}` holds no struct, "
+				              f"so `{run[0]}` reaches through nothing (26.1515)")
+			through = (struct.name, local_name(struct, bytes_))
+			struct = resolved.structs[held]
+	else:
 		raise Refused(f"{where}: the run must be a member of one of the two "
 		              f"messages, `message.run`, or of a struct one of its "
-		              f"members holds, `message.bytes.run` (26.1511)")
-	root, *steps = run[0].split(".")
-	param = params[root]
-	struct = resolved.structs.get(param.type_name)
-	if struct is None:
-		raise Refused(f"`{param.type_name}` has no resolved layout")
-	through: tuple[str, str] | None = None
-	if len(steps) == 2:
-		bytes_ = _member(struct, steps[0])
-		held = holds_of(bytes_) if bytes_ is not None else None
-		if bytes_ is None or held is None or held not in resolved.structs:
-			raise Refused(f"{where}: `{root}.{steps[0]}` holds no struct, so "
-			              f"`{run[0]}` reaches through nothing (26.1515)")
-		through = (struct.name, local_name(struct, bytes_))
-		struct = resolved.structs[held]
-	member = steps[-1]
-	placement = _member(struct, member)
+		              f"members holds, `message.bytes.run` (26.1511), or of "
+		              f"an enclosing element or its arm (26.1562)")
+	placement = _member(struct, steps[-1])
 	fault = rule_run_fault(resolved.structs, placement)
 	if fault is not None:
 		raise Refused(f"{where}: `{run[0]}` cannot be walked: {fault}")
 	assert placement is not None
 	element = resolved.structs[placement.type_name or ""]
+	local = "_e" if depth == 0 else f"_e{depth}"
+	here = {**scope, expr.var: (element, local, placement)}
 
-	from situc.traverse import (INNER, THERE, Positional, _inner_reads,
-	                            through_an_arm)
+	# A rule inside this one is walked per element, its answer a name.
+	nested: list[Nested] = []
 
-	# A member of the element's arm, `x.body.share.id`, is a name of its
-	# own and a flag saying the arm is there, as in a `when` (26.1561).
-	inner: list[Positional] = []
-	body = _inner_reads(expr.body, inner, lambda node: through_an_arm(
-		node, expr.var, placement, element, resolved.structs))
-	reads: list[Read] = []
+	def lift(node: ast.Expr) -> ast.Expr:
+		if isinstance(node, ast.Quantified):
+			over, inner_body = _walk(node, state, here, depth + 1)
+			name = f"situ_q{state.nests}"
+			nested.append(Nested(over, inner_body, name, f"_q{state.nests}"))
+			state.nests += 1
+			state.operands.append((False, 8))
+			state.ranges[name] = (0, 1)
+			return ast.NameRef(node.span, name)
+		if isinstance(node, ast.Binary):
+			return dataclasses.replace(node, left = lift(node.left),
+			                           right = lift(node.right))
+		if isinstance(node, ast.Unary):
+			return dataclasses.replace(node, operand = lift(node.operand))
+		return node
+
+	body = lift(expr.body)
+
+	# A member of an element's arm, `x.body.share.id`, is a name of its
+	# own and a flag saying the arm is there, as in a `when` (26.1561);
+	# per element in scope, so two walks over one struct stay apart.
 	arms: list[ArmRead] = []
-	operands: list[tuple[bool, int]] = []
-	ranges: dict[str, tuple[int, int | None]] = {}
-	for at, through_arm in enumerate(inner):
-		# `through_an_arm` finds only reads through an arm, never None here.
-		assert through_arm.arm is not None
-		value, there = f"_{index + 2 * at}", f"_{index + 2 * at + 1}"
-		arm_path = through_arm.arm.path.split(".", 1)[1]
-		path = f"{expr.var}.{arm_path}.{through_arm.member.name}"
-		arms.append(ArmRead(element.name,
-		                    local_name(element, through_arm.arm),
-		                    through_arm.holder.name,
-		                    local_name(through_arm.holder, through_arm.member),
-		                    "_e", value, there, path))
-		operands += [_leaf(path, through_arm.member), (False, 8)]
-		ranges[f"{INNER}{at}"] = _amount_range(through_arm.member)
-		ranges[f"{THERE}{at}"] = (0, 1)
-	index += 2 * len(inner)
+	for var, (held_struct, held_local, held_run) in here.items():
+		inner: list[Positional] = []
+		names = ((INNER, THERE) if len(here) == 1 else
+		         (f"{INNER}{state.tags}_", f"{THERE}{state.tags}_"))
+		state.tags += 1
+		body = _inner_reads(body, inner,
+		                    _arm_finder(var, held_run, held_struct, resolved),
+		                    names)
+		for at, through_arm in enumerate(inner):
+			# `through_an_arm` finds only reads through an arm.
+			assert through_arm.arm is not None
+			value, there = f"_{state.index}", f"_{state.index + 1}"
+			state.index += 2
+			arm_path = through_arm.arm.path.split(".", 1)[1]
+			path = f"{var}.{arm_path}.{through_arm.member.name}"
+			arms.append(ArmRead(
+				held_struct.name, local_name(held_struct, through_arm.arm),
+				through_arm.holder.name,
+				local_name(through_arm.holder, through_arm.member),
+				held_local, value, there, path,
+				f"{names[0]}{at}", f"{names[1]}{at}"))
+			state.operands += [_leaf(path, through_arm.member), (False, 8)]
+			state.ranges[f"{names[0]}{at}"] = _amount_range(through_arm.member)
+			state.ranges[f"{names[1]}{at}"] = (0, 1)
+
+	reads: list[Read] = []
 	for path in dict.fromkeys(paths_in(body)):
 		head, _, rest = path.partition(".")
-		if head != expr.var:
+		if head in state.params and head not in here:
+			# The other message's: bound once, before the outermost walk.
+			if depth:
+				state.message_paths.append(path)
 			continue
-		found = _member(element, rest) if "." not in rest else None
+		if head not in here:
+			continue
+		held_struct, held_local, _ = here[head]
+		found = _member(held_struct, rest) if "." not in rest else None
 		if found is None or found.scalar is None \
 				or found.array_count is not None:
 			raise Refused(f"{where}: `{path}` is not a number of "
-			              f"`{element.name}` (26.1511)")
-		reads.append(Read(element.name, local_name(element, found), "_e",
-		                  f"_{index + len(reads)}", path))
-		operands.append(_leaf(path, found))
-		ranges[path] = _amount_range(found)
+			              f"`{held_struct.name}` (26.1511)")
+		reads.append(Read(held_struct.name, local_name(held_struct, found),
+		                  held_local, f"_{state.index}", path))
+		state.index += 1
+		state.operands.append(_leaf(path, found))
+		state.ranges[path] = _amount_range(found)
 	over = RunOver(expr.kind, struct.name, local_name(struct, placement),
-	               element.name, root, run[0], "_e", tuple(reads),
-	               not element.layout.is_fixed_size, through, tuple(arms))
-	return over, body, operands, ranges
+	               element.name, source, run[0], local, tuple(reads),
+	               not element.layout.is_fixed_size, through, tuple(arms),
+	               tuple(nested), outer_arm)
+	return over, body
 
 
 def plan(relation: ast.Relation, resolved: ResolvedSchema,
@@ -562,28 +674,33 @@ def plan(relation: ast.Relation, resolved: ResolvedSchema,
 		ranges: dict[str, tuple[int, int | None]] = {}
 		body  = must.expr
 		inner = ""
+		message_paths: list[str] = []
 		if isinstance(must.expr, ast.Quantified):
 			if not runs:
 				raise Refused(
 					f"{where} is a rule over `{paths_in(must.expr.run)[0]}`'s "
 					f"elements, which only a relate predicate walks yet "
 					f"(26.1511)")
-			over, body, operands, ranges = _run_over(must.expr, params,
-			                                         resolved, where, index)
-			index += len(over.reads) + 2 * len(over.arms)
+			walking = _Walking(params, resolved, where, index)
+			over, body = _walk(must.expr, walking, {}, 0)
+			index = walking.index
+			operands, ranges = walking.operands, walking.ranges
 			constraint.over = over
 			constraint.expr = body
-			constraint.locals_for.update(
-				{read.path: read.target for read in over.reads})
-			from situc.traverse import INNER, THERE
-			for at, arm in enumerate(over.arms):
-				constraint.locals_for[f"{INNER}{at}"] = arm.target
-				constraint.locals_for[f"{THERE}{at}"] = arm.there
+			message_paths = walking.message_paths
+			for walk in [over, *(one.over for one in levels(over))]:
+				constraint.locals_for.update(
+					{read.path: read.target for read in walk.reads})
+				for arm in walk.arms:
+					constraint.locals_for[arm.named] = arm.target
+					constraint.locals_for[arm.there_named] = arm.there
+			for one in levels(over):
+				constraint.locals_for[one.name] = one.result
 			inner = must.expr.var
 		arrays = (None if inner else
 		          _array_equality(must.expr, params, resolved, where, gates))
 
-		for path in dict.fromkeys(paths_in(body)):
+		for path in dict.fromkeys([*paths_in(body), *message_paths]):
 			if inner and path.partition(".")[0] == inner \
 					or path in constraint.locals_for:
 				continue
@@ -662,6 +779,9 @@ def plan(relation: ast.Relation, resolved: ResolvedSchema,
 			constraint.signed = _widen(operands, where)
 			_check(body, constraint.locals_for, where, constraint.signed,
 			       ranges)
+			for one in (levels(constraint.over) if constraint.over else ()):
+				_check(one.body, constraint.locals_for, where,
+				       constraint.signed, ranges)
 			constraint.ranges = ranges
 			constraint.types  = dict(zip(ranges, operands, strict=True))
 			if too_wide(constraint):
