@@ -28,6 +28,7 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters,
                            tally)
 from situc.codegen.c.names import bare_name
+from situc.codegen.cpp.names import class_name
 from situc.codegen.c.vectors import Case, _check, _symbol, an_arm, vector_steps
 from situc.codegen.cpp.emit import ctype
 from situc.resolve import ResolvedSchema
@@ -160,9 +161,9 @@ def _case_body(resolved: ResolvedSchema, constants: dict[str, int],
 		"\tconst std::uint32_t length ="
 		" static_cast<std::uint32_t>(sizeof bytes);",
 		"\t::situ::rt::message msg(bytes, length);",
-		f"\t::situ::{case.struct} view;",
+		f"\t::situ::{class_name(struct)} view;",
 		"",
-		f"\tif (::situ::{case.struct}::at(msg, 0{extent}, view)"
+		f"\tif (::situ::{class_name(struct)}::at(msg, 0{extent}, view)"
 		" != ::situ::rt::err::ok) {",
 		f"\t\tstd::printf(\"FAIL {case.struct} {case.name}:"
 		" the bytes take no view\\n\");",
@@ -211,7 +212,7 @@ def _reach(resolved: ResolvedSchema, case: Case,
 		sub   = f"sub{depth}"
 
 		lines.extend([
-			f"\t\t::situ::{inner} {sub};",
+			f"\t\t::situ::{class_name(resolved.structs[inner])} {sub};",
 			f"\t\tif ({holder}.{bare_name(step)}({sub})"
 			" != ::situ::rt::err::ok) {",
 			f"\t\t\tstd::printf(\"FAIL {case.struct} {case.name}:"

@@ -131,7 +131,8 @@ def _symbol(case: Case) -> str:
 	The struct is what separates them, and it is already in the comment
 	above every case.
 	"""
-	return f"{case.struct}_{case.name}"
+	# `c_name`: in a namespace the struct is `zz::packet` (26.1558).
+	return f"{c_name(case.struct)}_{case.name}"
 
 
 def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],

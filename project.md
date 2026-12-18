@@ -10418,6 +10418,15 @@ found these fifteen. Asking the other commands the same found C's codec tests,
 examples' suites did not compile in a block; the guard reads that output too.
 `gen-derived` and `gen-tamper` compiled in both languages for every example.
 
+The test scaffolding aim, last: `situc verify` looked a vector's struct up in the
+generated module by its raw name, so TLS's eight vectors, named `tls::record`,
+all "did not conform" in a block; and the golden-vector suites named their C
+and Python tests `test_zz::x` and their C++ classes `::situ::zz::x`. Each spells
+the name as its backend does now (C++ through `class_name`, which a keyword
+needs too). Every example's vectors, qualified, conform in a block, and their
+suites built and passed in C, C++ and Python; the corpus's 256 suites are
+byte for byte as before, and the guard asks `verify` and reads all four.
+
 Held by `test_two_versions_are_read_side_by_side.py`: each of the four examples,
 read beside the other version, says of its vectors, whole and cut, and of drawn
 bytes what it says alone, struct by struct in all four backends; and pcap beside

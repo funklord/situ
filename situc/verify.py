@@ -210,7 +210,9 @@ def check(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	                 and decl.symbol is not None})
 
 	for case in parse_vectors(vectors):
-		held   = getattr(module, case.struct, None)
+		# The class as the module spells it: `tls::record` is `tls_record`
+		# in a namespace (26.1558).
+		held   = getattr(module, py_name(case.struct), None)
 		struct = resolved.find_struct(case.struct)
 		if held is None or struct is None:
 			found.append(Outcome(case, f"no struct `{case.struct}` in this schema"))
