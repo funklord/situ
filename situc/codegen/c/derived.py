@@ -629,6 +629,53 @@ def _ones_complement(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		"",
 		f"/* {decl.name}: RFC 1071, one's-complement sum with end-around",
 		" * carry" + (", complemented" if complement else "") + ". */",
+		"",
+		# The sum before its fold is each byte weighted by where it stands:
+		# the high half of a word at an even position, the low half at an
+		# odd one. So the concatenation may be summed in any pieces, each
+		# as plain memory, and the hole as `fill` counted by its positions
+		# -- where every byte was asked through `situ_span_byte`, two spans
+		# and a hole tested per byte, and IPv4's 20-byte header took 32 ns
+		# against 12 for a plain loop (a reader's measurement, 26.1566).
+		f"static inline uint64_t {name}_run(const uint8_t *p, uint32_t n,"
+		" uint32_t at)",
+		"{",
+		"\tuint64_t sum = 0;",
+		"\tuint32_t k = 0;",
+		"",
+		"\tif (n != 0u && (at & 1u) != 0u) {",
+		"\t\tsum += p[0];\t/* the low half of a word begun before */",
+		"\t\tk = 1u;",
+		"\t}",
+		"\tfor (; k + 1u < n; k += 2u) {",
+		"\t\tsum += ((uint32_t)p[k] << 8) | p[k + 1u];",
+		"\t}",
+		"\tif (k < n) {",
+		"\t\t/* The odd byte is the high half of a final word. Padding it",
+		"\t\t * low is wrong for every odd length and right for every",
+		"\t\t * even-length test anybody writes. */",
+		"\t\tsum += (uint32_t)p[k] << 8;",
+		"\t}",
+		"\treturn sum;",
+		"}",
+		"",
+		"/* Positions [lo, hi) of a then b. */",
+		f"static inline uint64_t {name}_range(const uint8_t *a, uint32_t alen,"
+		" const uint8_t *b, uint32_t lo, uint32_t hi)",
+		"{",
+		"\tuint64_t sum = 0;",
+		"",
+		"\tif (lo < alen && lo < hi) {",
+		"\t\tconst uint32_t end = hi < alen ? hi : alen;",
+		f"\t\tsum += {name}_run(a + lo, end - lo, lo);",
+		"\t\tlo = end;",
+		"\t}",
+		"\tif (lo < hi) {",
+		f"\t\tsum += {name}_run(b + (lo - alen), hi - lo, lo);",
+		"\t}",
+		"\treturn sum;",
+		"}",
+		"",
 		# The implementation before the wrapper that calls it, so the file
 		# needs no forward declaration and compiles on its own reasoning
 		# rather than on the header happening to be included.
@@ -642,22 +689,15 @@ def _ones_complement(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		"\t * wrapped on the next one -- 128 KiB, which no IP datagram",
 		"\t * reaches and any file does. */",
 		"\tconst uint32_t len = alen + blen;",
-		"\tuint64_t sum = 0;",
-		"\tuint32_t i;",
-		"",
-		"\tfor (i = 0; i + 1u < len; i += 2u) {",
-		"\t\tsum += (uint64_t)(((uint32_t)situ_span_byte(a, alen, b, i,"
-		" hole_at, hole_len, fill) << 8)",
-		"\t\t                   | situ_span_byte(a, alen, b, i + 1u,"
-		" hole_at, hole_len, fill));",
-		"\t}",
-		"\tif (i < len) {",
-		"\t\t/* The odd byte is the high half of a final word. Padding it",
-		"\t\t * low is wrong for every odd length and right for every",
-		"\t\t * even-length test anybody writes. */",
-		"\t\tsum += (uint64_t)((uint32_t)situ_span_byte("
-		"a, alen, b, i, hole_at, hole_len, fill) << 8);",
-		"\t}",
+		"\t/* The hole held to the data, and to a sum that cannot wrap. */",
+		"\tconst uint32_t h0 = hole_at < len ? hole_at : len;",
+		"\tconst uint32_t h1 = hole_len > len - h0 ? len : h0 + hole_len;",
+		"\t/* The fill at each even position of the hole and each odd. */",
+		"\tconst uint32_t evens = (h1 + 1u) / 2u - (h0 + 1u) / 2u;",
+		f"\tuint64_t sum = {name}_range(a, alen, b, 0u, h0)",
+		f"\t             + {name}_range(a, alen, b, h1, len)",
+		"\t             + (uint64_t)fill * (256u * (uint64_t)evens",
+		"\t                                 + (h1 - h0 - evens));",
 		"",
 		"\t/* A loop rather than one add, because a fold can carry again --",
 		"\t * which a 64-bit accumulator makes reachable rather than",

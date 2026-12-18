@@ -10,6 +10,15 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.07
+
+### Codecs
+
+- The Internet checksum sums its bytes as memory in C and Rust, where it read
+  each through a test of the hole and the two spans: a 20-byte IPv4 header
+  in 98 instructions where it took 128 with LTO, 209 where 319 without.
+  The same results. (26.1566)
+
 ## Since 1.06
 
 ### situ-edit and situ-edit-gui

@@ -10317,6 +10317,29 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1566 The Internet checksum sums its spans as memory
+
+A reader timed IPv4's generated checksum at 1.06 (20-byte header, gcc -O2
+-flto, Xeon X5675): checking it 32.1 ns and computing it 28.0, against 12.2 for
+a plain RFC 1071 loop, the router step 54.5 ns against 21 by hand. Every byte
+went through `situ_span_byte`, which asks of each whether it is in the hole and
+which of the two spans holds it, even for the plain call with neither.
+
+The sum before its fold is each byte weighted by its position, 256 at an even
+one and 1 at an odd, so any cut of the concatenation sums to the same number.
+`_spans` now sums the bytes before the hole and after it as plain memory, each
+piece split where `a` ends and `b` begins, and adds the hole as `fill` times
+its even positions and its odd ones; a hole past the end, or one whose end
+wraps, is held to the data as before. In C and Rust. Counted by valgrind over
+the same bench (perf being closed here), a holed check of the header is 98
+instructions where it was 128, and 209 where it was 319 without LTO; a plain
+loop with no hole at all is 103. Python's keeps its per-byte walk, whose cost
+is the interpreter's.
+
+Held by `test_the_internet_checksum_sums_whole_runs.py`: the generated `_spans`
+against the per-byte definition it replaced, 300 000 cases of lengths, splits
+between the spans and holes empty, past the end and wrapping, in C and Rust.
+
 ### 26.1565 A TLS 1.2 server signs with an algorithm the client listed
 
 CVE-2026-25834, which 26.1464 had as "a version downgrade", is in the vendor's
