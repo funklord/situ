@@ -1,3 +1,14 @@
+situ (1.08) unstable; urgency=medium
+
+  * The generated Internet checksum, CRCs and byte sums read their spans as
+    plain memory in C and Rust instead of testing every byte against the
+    hole and both spans: an IPv4 header check in 98 instructions where 128,
+    CRC-32 over 1500 bytes in 12.2 thousand where 28.7. The same results.
+  * README: what a generated reader prevents (the CVE ledger), and the
+    features of 1.05 to 1.07.
+
+ -- situ maintainers <noreply@example.invalid>  Fri, 18 Dec 2026 21:11:43 +0100
+
 situ (1.07) unstable; urgency=medium
 
   * Namespaces take imports: two versions of one protocol, TLS and DTLS,
