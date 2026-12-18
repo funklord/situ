@@ -42,7 +42,7 @@ from math import lcm
 from situc import ast
 from situc.layout import BITS_PER_BYTE
 from situc.codegen.c.derived import DECODER_FAMILIES, DIGEST_FAMILIES, pair_of
-from situc.codegen.c.names import RUNTIME_GUARD
+from situc.codegen.c.names import RUNTIME_GUARD, c_name
 from situc.traverse import decode_counts_bits, extern_symbol,\
 	table_is_padded
 
@@ -290,7 +290,7 @@ def _hostile_test(codec: ast.CodecDecl, encode: str,
 	CONTENT, because over an input no encoder made there is nothing to
 	compare it against.
 	"""
-	name = f"test_{codec.name}_hostile_input"
+	name = f"test_{c_name(codec.name)}_hostile_input"
 	return ([
 		"/* A tier-1 implementation, handed bytes no encoder produced and a",
 		" * capacity of exactly the input length. Section 13.1: the signature",
@@ -377,7 +377,7 @@ def _length_test(codec: ast.CodecDecl, encode: str,
 		decode: str) -> tuple[list[str], str | None]:
 	"""`length_preserving` / `expansion`: output extent matches the declaration
 	across a range of input sizes."""
-	name  = f"test_{codec.name}_length"
+	name  = f"test_{c_name(codec.name)}_length"
 	exact = _expected_length(codec)
 
 	if exact is not None:
@@ -446,7 +446,7 @@ def _deterministic_test(codec: ast.CodecDecl, encode: str,
 	if not codec.deterministic:
 		return ([], None)
 
-	name = f"test_{codec.name}_deterministic"
+	name = f"test_{c_name(codec.name)}_deterministic"
 	return ([
 		"/* Declared: `deterministic`. Repeated encoding of identical input must",
 		" * be byte-identical. */",
@@ -477,7 +477,7 @@ def _invertible_test(codec: ast.CodecDecl, encode: str,
 	if not codec.invertible:
 		return ([], None)
 
-	name = f"test_{codec.name}_invertible"
+	name = f"test_{c_name(codec.name)}_invertible"
 	return ([
 		"/* Declared: `invertible`. decode(encode(x)) == x over random and",
 		" * edge-case inputs. */",
@@ -519,7 +519,7 @@ def _seekable_test(codec: ast.CodecDecl, encode: str,
 	if codec.seekable is not ast.Seekable.LINEAR:
 		return ([], None)
 
-	name = f"test_{codec.name}_seekable_linear"
+	name = f"test_{c_name(codec.name)}_seekable_linear"
 	return ([
 		"/* Declared: `seekable = linear`. A prefix of the input must produce a",
 		" * prefix of the output: that is what lets a generated accessor",
@@ -649,7 +649,7 @@ def _permuted_test(codec: ast.CodecDecl, encode: str,
 			" * generated. */",
 		], None)
 
-	name = f"test_{codec.name}_seekable_permuted"
+	name = f"test_{c_name(codec.name)}_seekable_permuted"
 	return (_permuted_body(name, encode, codec.granularity_size, ""), name)
 
 
@@ -687,7 +687,7 @@ def _blockwise_test(codec: ast.CodecDecl, encode: str,
 
 	block = codec.seekable_size
 	total = block * 4
-	name  = f"test_{codec.name}_seekable_blockwise"
+	name  = f"test_{c_name(codec.name)}_seekable_blockwise"
 	return ([
 		f"/* Declared: `seekable = blockwise({block})`. A byte changed in the",
 		" * input may change the output only inside its own block. */",
@@ -743,7 +743,7 @@ def _systematic_test(codec: ast.CodecDecl, encode: str,
 		         " * cannot say where the data lands unless the expansion is an",
 		         " * appended constant. Check the offsets by hand. */"], None)
 
-	name = f"test_{codec.name}_systematic"
+	name = f"test_{c_name(codec.name)}_systematic"
 	return ([
 		"/* Declared: `systematic`. The input appears verbatim at the offsets the",
 		" * compiler computed, which is what allows a field to be read with no",
@@ -878,7 +878,7 @@ def _granularity_test(codec: ast.CodecDecl, encode: str,
 		         " * independence of blocks cannot be checked mechanically. */"], None)
 
 	size = codec.granularity_size
-	name = f"test_{codec.name}_block_independence"
+	name = f"test_{c_name(codec.name)}_block_independence"
 	return ([
 		f"/* Declared: `granularity = block({size})`. Changing one input block",
 		" * must leave every other output block alone -- which is what makes a",
@@ -1017,7 +1017,7 @@ def _derived_suite(codec: ast.CodecDecl, encode: str,
 	# whatever else the signature says: an implementation whose inverse is
 	# not one has nothing else worth checking.
 	if codec.invertible:
-		name = f"test_{codec.name}_derived_invertible"
+		name = f"test_{c_name(codec.name)}_derived_invertible"
 		names.append(name)
 		body.extend([
 			"/* Derived: `invertible`. What comes back is what went in, at",
@@ -1048,7 +1048,7 @@ def _derived_suite(codec: ast.CodecDecl, encode: str,
 		])
 
 	if codec.deterministic:
-		name = f"test_{codec.name}_derived_deterministic"
+		name = f"test_{c_name(codec.name)}_derived_deterministic"
 		names.append(name)
 		body.extend([
 			"/* Derived: `deterministic`. Twice over one input, byte for byte. */",
@@ -1157,7 +1157,7 @@ def _derived_hostile(codec: ast.CodecDecl, decode: str, counted: str,
 		# derived emitter binds one only where the kernel has one.
 		return None
 
-	name  = f"test_{codec.name}_derived_hostile_input"
+	name  = f"test_{c_name(codec.name)}_derived_hostile_input"
 	# A bit-counted decoder is handed `n * 8` and reports bits, so the
 	# capacity in BYTES is the same `n` either way and only the count moves.
 	count = "n * 8u" if bits else "n"
@@ -1232,7 +1232,7 @@ def _derived_length(codec: ast.CodecDecl, encode: str, unit: str,
 	else:
 		return None
 
-	name = f"test_{codec.name}_derived_length"
+	name = f"test_{c_name(codec.name)}_derived_length"
 	return ([
 		f"/* Derived: {codec.expansion.value}. The count the encode returns is",
 		" * what the signature says it is, at every length. */",
@@ -1275,7 +1275,7 @@ def _derived_permuted(codec: ast.CodecDecl, encode: str, unit: str,
 			or step <= 1:
 		return None
 
-	name = f"test_{codec.name}_derived_permuted"
+	name = f"test_{c_name(codec.name)}_derived_permuted"
 	return (_permuted_body(name, encode, step, unit, derived=True), name)
 
 
@@ -1297,7 +1297,7 @@ def _derived_seekable(codec: ast.CodecDecl, encode: str, unit: str,
 	if half == 0 or whole == 0:
 		return None
 
-	name = f"test_{codec.name}_derived_seekable_linear"
+	name = f"test_{c_name(codec.name)}_derived_seekable_linear"
 	return ([
 		"/* Derived: `seekable = linear`. A prefix of the input produces a",
 		f" * prefix of the output, cut at {step}-byte granularity because that",

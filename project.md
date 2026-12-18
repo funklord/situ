@@ -10413,7 +10413,10 @@ byte-string enum's module, and the calls into them, with the name raw --
 other name does. `test_every_example_generates_in_a_namespace.py` reads what the
 four generate for every example in a block, in seconds where compiling takes
 half an hour, and finds no `zz::` outside comments and strings; before the fix it
-found these fifteen.
+found these fifteen. Asking the other commands the same found C's codec tests,
+`gen-codec-tests`, naming each test function by the codec's raw name, so six
+examples' suites did not compile in a block; the guard reads that output too.
+`gen-derived` and `gen-tamper` compiled in both languages for every example.
 
 Held by `test_two_versions_are_read_side_by_side.py`: each of the four examples,
 read beside the other version, says of its vectors, whole and cut, and of drawn

@@ -6,7 +6,7 @@ spells it through one function -- `c_name`, `py_name` -- that makes `zz_name`.
 A site that wrote the name raw compiled for every schema without a namespace,
 which was every schema anybody had, and failed for the first with one: Rust's
 codec functions, CRC tables and token modules, Python's decoder calls and
-held views, a C++ run's count. Compiling all of them takes half an hour;
+held views, a C++ run's count, and C's codec tests. Compiling all of them takes half an hour;
 reading what was generated for the shape takes seconds, and is what this does.
 Comments and string literals may name the schema's own `zz::type`.
 """
@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from every_schema import ROOT
+from situc.codegen.c import codectests
 from situc.codegen.c import generate as c_generate
 from situc.codegen.cpp import generate as cpp_generate
 from situc.codegen.python import generate as py_generate
@@ -50,7 +51,9 @@ def test_no_backend_writes_a_qualified_name_raw(path: Path,
 	said = {"c": c.header + c.source,
 	        "cpp": cpp_generate(schema, resolved, "unit").header,
 	        "rust": rust_generate(schema, resolved, "unit").module,
-	        "python": py_generate(schema, resolved, "unit").module}
+	        "python": py_generate(schema, resolved, "unit").module,
+	        # Where the last one hid: a codec's tests named by the codec.
+	        "codec tests": codectests.generate(schema, "unit")}
 	raw = {backend: sorted(set(re.findall(
 	               r"\w*zz::\w+", (PYTHON if backend == "python" else C_LIKE)
 	               .sub("", code), re.I)))

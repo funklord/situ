@@ -35,7 +35,7 @@ of every file: regenerate when you take one.
 - Python and C++ build a namespaced struct read as a run to the frame's end,
   and Python one a region holds and a codec's decoder.
 - Rust builds a codec, a CRC table and a token set declared in a namespace:
-  it wrote `pub fn zz::internet_checksum`.
+  it wrote `pub fn zz::internet_checksum`. So does `gen-codec-tests`' C.
 - A struct with an `endian_marker` field reads in a namespace: pcap and TIFF
   were refused, the marker looked for under the field's plain name.
 
