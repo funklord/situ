@@ -10317,6 +10317,30 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1560 What PicoLisp leaves unvalidated, by cause
+
+Status:  recorded 2026-12-18
+
+Of the corpus's 635 structs, the examples' and `test/schema`'s, PicoLisp wrote a
+`validate` for 335 and declined 300, every one "it states what this slice does
+not check, or has no one size". Each place that turns a validate off now keeps
+its reason, and the line names the first three, `# No validate for record:
+record.body, which it cannot read`. Counted over the corpus, per cause:
+
+- 477 a member it cannot read. Of the getters it declines, 1765 say "its
+  offset is one this slice cannot follow", but only 162 of those are a
+  struct's own member: the other 1603 sit inside a nested struct, an arm or an
+  element, whose own struct's functions are what reads them. Then 145 not a
+  scalar, 55 a run the data sizes, 36 the host's byte order, 27 more than a
+  load;
+- 51 an attribute on the struct, 28 of them `[fills_frame]`, 10 `[endian]`;
+- 39 a run it cannot check whole, 34 a rule it cannot ask, 20 a nested struct
+  and 19 a run of structs without a validate of their own, 10 a variant's arms.
+
+No one cause dominates. Which of these a PicoLisp program meets is the question
+for the next slice of 26.1505, with sized variants and joins: measured against
+what respec and hembygd describe, not the corpus alone.
+
 ### 26.1559 A PicoLisp member named as its struct's own function moves
 
 ELF's section header has a member `size`, and PicoLisp named both it and the

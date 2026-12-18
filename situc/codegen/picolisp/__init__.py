@@ -230,6 +230,14 @@ def _member(prefix: str, struct: str, member: str) -> str:
 	                                        else "")
 
 
+def _without(missing: list[str], reason: str) -> bool:
+	"""`False`, with `reason` kept for the line that declines the validate:
+	every one said "it states what this slice does not check" -- 300 of the
+	corpus's 635 structs -- and which part did was a reading away."""
+	missing.append(reason)
+	return False
+
+
 def _order(placement: Placement) -> str | None:
 	"""`big` or `little`, whatever spelling the layout holds it in."""
 	if placement.endian is None:
@@ -1450,10 +1458,14 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		# something else this does not.
 		# A struct's `[depth]` is asked below, and `[allow_straddle]` lets
 		# its bits lie as they do, which no message can break.
-		complete = not (
+		# Why not, in order, for the line that says so where it would be.
+		missing: list[str] = []
+		unasked = sorted(
 			{attr.name for attr in struct_attrs.get(struct.name, ())}
 			- {"allow_straddle"}
 			- ({"depth", "limit"} if struct.name in nests else set()))
+		complete = not unasked or _without(
+			missing, f"the struct's [{', '.join(unasked)}]")
 		# What its functions work out once, by name.
 		names = Names()
 		# How each member is read from outside, which no name here is in.
@@ -1519,7 +1531,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				                   f"(car {scan})", structs_by_name,
 				                   validated)
 				if asks is None or placement.arguments:
-					complete = False
+					complete = _without(missing, f"{placement.path}, a run whose elements it cannot check")
 				checks += asks or []
 				continue
 			# A struct or an arm behind a length stands in the frame or at its
@@ -1579,7 +1591,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					           f"\t\t({prefix}_{nested.name}_validate Msg"
 					           f" (+ At {at}){given})"]
 				else:
-					complete = False
+					complete = _without(missing, f"{placement.path}, a struct with no validate here")
 				continue
 			counted = (_struct_run(prefix, struct, placement, read, at, names,
 			                       structs_by_name, extents, constants)
@@ -1600,7 +1612,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					checks.append("\t\t" + each % (
 						f"{prefix}_{placement.type_name}_validate"))
 				else:
-					complete = False
+					complete = _without(missing, f"{placement.path}, a run of structs with no validate here")
 				continue
 			length = (_run_length(prefix, struct, placement, read, at,
 			                      constants)
@@ -1619,7 +1631,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				asks = _run_checks(prefix, struct, placement, at, span,
 				                   structs_by_name, validated)
 				if asks is None or not whole:
-					complete = False
+					complete = _without(missing, f"{placement.path}, a run it cannot check whole")
 				checks += asks or []
 				# `[remaining] max 4`: held to its cap, as `validate` holds it.
 				if placement.remaining_cap is not None:
@@ -1649,7 +1661,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				held_to = _constraints(struct, placement, env)
 				if held_to is None or {attr.name for attr in placement.attrs} \
 						- set(CHECKED):
-					complete = False
+					complete = _without(missing, f"{placement.path}, which states what it does not check")
 				for kind, value in held_to or []:
 					test = {"must_eq": "=", "min": ">=", "max": "<="}[kind]
 					checks.append(f"\t\t({test} {call} {value})")
@@ -1669,7 +1681,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
 				need = None if need_at is None else f"(+ {need_at} {span})"
 				if chosen.check is None:
-					complete = False
+					complete = _without(missing, f"{placement.path}, a variant whose arms it cannot check")
 				else:
 					checks.append(f"\t\t{chosen.check}")
 				continue
@@ -1681,7 +1693,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					and placement.pad_bounds is None:
 				check = _reserved(prefix, placement, at, bit)
 				if check is None:
-					complete = False
+					complete = _without(missing, f"{placement.path}, reserved bits it cannot check")
 				elif check:
 					checks.append(f"\t\t{check}")
 				out.append(f"# {placement.path}: {placement.size_bits} bits at"
@@ -1710,7 +1722,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				           " and takes no bytes.")
 				if not whole_number or placement.type_name in enums \
 						or {attr.name for attr in placement.attrs} - {"stream"}:
-					complete = False
+					complete = _without(missing, f"{placement.path}, an argument it does not check")
 				continue
 			# A member `at` an offset stands elsewhere in the message, and a
 			# `peek` is read where the next one is, so the one after either
@@ -1722,13 +1734,13 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				           + ("it is peeked at the frame's end."
 				              if placement.peek else
 				              "the data says where it stands."))
-				complete = False
+				complete = _without(missing, f"{placement.path}, which the data places")
 				continue
 			if direct and placement.kind == "authenticated":
 				out.append(f"# {placement.path}: a tag's coverage, no bytes"
 				           " of its own.")
 				if placement.attrs:
-					complete = False
+					complete = _without(missing, f"{placement.path}, a tag with attributes")
 				continue
 			# A checksum or a signature, as its bytes: all of them or none. In
 			# every language whether it is right is asked of the bytes it
@@ -1752,7 +1764,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				cursor = names.name("C", cursor or "0", ends)
 				need, _ = _past(need_at, 0, placement.size_bits)
 				if {attr.name for attr in placement.attrs} - {"self_as"}:
-					complete = False
+					complete = _without(missing, f"{placement.path}, a checksum it does not compute")
 				continue
 			reason = _readable(struct, placement) if at is not None \
 				else "its offset is one this slice cannot follow"
@@ -1777,7 +1789,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					cursor, need, pending = None, None, 0
 			if reason is not None:
 				out.append(f"# No getter for {placement.path}: {reason}.")
-				complete = False
+				complete = _without(missing, f"{placement.path}, which it cannot read")
 				continue
 			assert at is not None
 			text, load = (_bit_getter(prefix, struct, placement, at, bit)
@@ -1790,14 +1802,14 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				f"({_member(prefix, struct.name, placement.name)} Msg At)"
 			stated = _constraints(struct, placement, env)
 			if stated is None:
-				complete = False
+				complete = _without(missing, f"{placement.path}, whose constraints it cannot state")
 				continue
 			# A closed enum is a check: one of its members, as `validate`
 			# asks; `default = pass` is none.
 			if placement.type_name in enums:
 				members = closed.get(placement.type_name or "")
 				if members is None:
-					complete = False
+					complete = _without(missing, f"{placement.path}, an enum it cannot hold to its members")
 					continue
 				if members:
 					checks.append(f"\t\t(member {call}"
@@ -1836,7 +1848,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		                    bool(struct_attrs.get(struct.name))))
 		rules = _rules(schema, struct, read, constants)
 		if rules is None:
-			complete = False
+			complete = _without(missing, "a rule it cannot ask")
 		else:
 			checks += rules
 		if complete and (layout.is_fixed_size or need is not None
@@ -1870,8 +1882,9 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			           f"(de {prefix}_{struct.name}_validate (Msg At)\n"
 			           f"\t(default At 0)\n\t{text} )")
 		else:
-			out.append(f"# No validate for {struct.name}: it states what this"
-			           " slice does not check, or has no one size.")
+			why = "; ".join(missing[:3]) + ("; and more" if missing[3:] else "") \
+				if missing else "no extent it can measure"
+			out.append(f"# No validate for {struct.name}: {why}.")
 		out[begun:] = [names.bind("\n".join(out[begun:]) + "\n").rstrip("\n")]
 		if taken:
 			out[begun:] = [_taking("\n".join(out[begun:]), prefix,

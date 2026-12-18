@@ -20,6 +20,8 @@ of every file: regenerate when you take one.
   and `situ_section_header_size` is the struct's size again. It had been
   defined twice, and PicoLisp kept the member's. Rename a call to the member.
   (26.1559)
+- A struct with no `validate` says why in the line where it would be: the
+  member it cannot read, the attribute it does not check. (26.1560)
 
 ### Imports and namespaces
 
