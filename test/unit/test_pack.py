@@ -487,7 +487,16 @@ def test_the_whole_tree_encodes_every_expression_it_carries() -> None:
 	            "tls.situ:relation chose_offered":
 	            "constraint 1 of `chose_offered` is a rule over "
 	            "`hello.suites.all`'s elements, which only a relate predicate "
-	            "walks yet (26.1511)"}
+	            "walks yet (26.1511)",
+	            # And the two that nest (26.1562, 26.1565).
+	            "tls.situ:relation chose_offered_group":
+	            "constraint 1 of `chose_offered_group` is a rule over "
+	            "`reply.extensions.all`'s elements, which only a relate "
+	            "predicate walks yet (26.1511)",
+	            "tls.situ:relation chose_offered_signature":
+	            "constraint 1 of `chose_offered_signature` is a rule over "
+	            "`hello.extensions.all`'s elements, which only a relate "
+	            "predicate walks yet (26.1511)"}
 	assert dropped == expected, (
 		f"expressions the image cannot carry: {dropped}")
 	assert total > 0, "no schema in the tree exercised the bytecode"
