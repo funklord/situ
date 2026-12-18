@@ -52,6 +52,9 @@ of every file: regenerate when you take one.
   has extensions of its own, the key share typed; `chose_offered_group`
   refuses a key share in a group the client did not offer
   (CVE-2026-25832). (26.1562)
+- `example/tls`: signature algorithms typed; `chose_offered_signature`
+  refuses a TLS 1.2 ServerKeyExchange signed with an algorithm the client
+  did not list (CVE-2026-25834). (26.1565)
 
 ### Imports and namespaces
 

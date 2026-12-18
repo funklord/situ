@@ -132,3 +132,55 @@ int main(void)
 	                     capture_output=True, text=True, timeout=60,
 	                     check=True)
 	assert ran.stdout.split() == [want for _, want in CASES]
+
+
+#: And the signature a TLS 1.2 server makes, against the algorithms the
+#: client listed (`tls12_sigalgs`): ecdsa_secp256r1_sha256 as sent, held;
+#: ecdsa_secp521r1_sha512, not listed, refused (CVE-2026-25834, 26.1565).
+def _named(struct: str) -> bytes:
+	text = TLS.with_suffix(".vectors").read_text(encoding="utf-8")
+	found = re.search(rf"(?m)^{struct} tls12_sigalgs ([0-9a-f]+)$", text)
+	assert found is not None, struct
+	return bytes.fromhex(found.group(1))
+
+
+def _signed(scheme: int) -> bytes:
+	exchange = bytearray(_named("ecdhe_key_exchange"))
+	at = 4 + exchange[3]		# past curve type, curve and the point
+	exchange[at:at + 2] = scheme.to_bytes(2, "big")
+	return bytes(exchange)
+
+
+def test_python_signature(tmp_path: Path) -> None:
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                "--layer", "relate", "--target", "python", "--out",
+	                str(tmp_path), str(TLS)], check=True, capture_output=True,
+	               timeout=300)
+	shutil.copy(ROOT / "runtime" / "python" / "situ_runtime.py", tmp_path)
+	sys.path.insert(0, str(tmp_path))
+	try:
+		for name in ("tls", "tls_relate", "situ_runtime"):
+			sys.modules.pop(name, None)
+		tls = importlib.import_module("tls")
+		relate = importlib.import_module("tls_relate")
+		runtime = importlib.import_module("situ_runtime")
+		hello_bytes = _named("client_hello")
+		hello = tls.client_hello.at(runtime.Message(bytearray(hello_bytes)),
+		                            0, len(hello_bytes))
+		hello.validate()
+		said = []
+		for scheme in (0x0403, 0x0603, 0x0401):
+			signed = _signed(scheme)
+			exchange = tls.ecdhe_key_exchange.at(
+				runtime.Message(bytearray(signed)), 0, len(signed))
+			exchange.validate()
+			try:
+				relate.rel_chose_offered_signature(hello, exchange)
+				said.append("held")
+			except runtime.ConstraintError:
+				said.append("refused")
+		assert said == ["held", "refused", "held"]
+	finally:
+		sys.path.remove(str(tmp_path))
+		for name in ("tls", "tls_relate", "situ_runtime"):
+			sys.modules.pop(name, None)

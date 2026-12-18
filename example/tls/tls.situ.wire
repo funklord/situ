@@ -57,12 +57,14 @@ struct extension size=4..65539
   @0x0004   0..65535  variant    body  sized-by=length
   body switch: kind
   body case 10: groups supported_groups
+  body case 13: signatures signature_algorithms
   body case default: data u8
 
 struct extension_list size=0..
   @0x0000   0..       extension  all  sized-by=remaining
   all[].body switch: kind
   all[].body case 10: groups supported_groups
+  all[].body case 13: signatures signature_algorithms
   all[].body case default: data u8
 
 struct handshake size=4..16777219
@@ -131,6 +133,14 @@ struct server_record size=5..16389
   @0x0001   2         u16        legacy_version  big min=768 max=771
   @0x0003   2         u16        length  big max=16384
   @0x0005   0..16384  u8         fragment  sized-by=length holds=server_handshake
+
+struct signature_algorithms size=2..
+  @0x0000   2         u16        length  big min=2 max=65534
+  @0x0002   0..       signature_scheme all  sized-by=remaining
+  signature_algorithms refuses: signature_list_length when signature_algorithms.length != size(signature_algorithms.all)
+
+struct signature_scheme size=2
+  @0x0000   2         u16        id  big
 
 struct supported_groups size=2..
   @0x0000   2         u16        length  big min=2 max=65534

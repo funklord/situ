@@ -51,6 +51,11 @@ struct extension size=4..65539 mutate=Shifting repr=ValueConverted atomic=NonAto
   extension.body.groups.all              offset=AbsoluteStatic(0x06) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   extension.body.groups.all[]            offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
   extension.body.groups.all[].id         offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  extension.body.signatures              offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  extension.body.signatures.length       offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  extension.body.signatures.all          offset=AbsoluteStatic(0x06) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  extension.body.signatures.all[]        offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
+  extension.body.signatures.all[].id     offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   extension.body.data                    offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
 
 struct extension_list size=0.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic
@@ -64,6 +69,11 @@ struct extension_list size=0.. access=Sequential mutate=Shifting repr=ValueConve
   extension_list.all[].body.groups.all   offset=FrameStatic(0x06) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   extension_list.all[].body.groups.all[] offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
   extension_list.all[].body.groups.all[].id offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  extension_list.all[].body.signatures   offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  extension_list.all[].body.signatures.length offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  extension_list.all[].body.signatures.all offset=FrameStatic(0x06) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  extension_list.all[].body.signatures.all[] offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
+  extension_list.all[].body.signatures.all[].id offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   extension_list.all[].body.data         offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
 
 struct handshake size=4..16777219 mutate=Shifting repr=ValueConverted atomic=NonAtomic
@@ -150,6 +160,15 @@ struct server_record size=5..16389 mutate=Shifting repr=ValueConverted atomic=No
   server_record.legacy_version           offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   server_record.length                   offset=AbsoluteStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   server_record.fragment                 offset=AbsoluteStatic(0x05) size=Bounded(0, 16384) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct signature_algorithms size=2.. mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  signature_algorithms.length            offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  signature_algorithms.all               offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  signature_algorithms.all[]             offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
+  signature_algorithms.all[].id          offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+
+struct signature_scheme size=2 repr=ValueConverted
+  signature_scheme.id                    offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
 
 struct supported_groups size=2.. mutate=Shifting repr=ValueConverted atomic=NonAtomic
   supported_groups.length                offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord

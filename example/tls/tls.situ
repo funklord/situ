@@ -44,7 +44,8 @@ enum handshake_type : u8 {
 }
 
 // A ClientHello's extensions. Supported groups (RFC 8446 4.2.7, RFC 8422
-// 5.1.1) is typed: the groups a server may choose a key share from, two
+// 5.1.1) and signature algorithms (RFC 5246 7.4.1.4.1, RFC 8446 4.2.3) are
+// typed: what a server may choose a key share and a signature from, two
 // bytes each and counted in bytes. The rest are their length's bytes.
 struct named_group {
 	u16  id;
@@ -58,12 +59,25 @@ struct supported_groups {
 when supported_groups.length != size(supported_groups.all)
 	refuse group_list_length "supported_groups counts other bytes than its groups";
 
+struct signature_scheme {
+	u16  id;
+}
+
+struct signature_algorithms {
+	u16               length [min = 2, max = 65534];
+	signature_scheme  all[remaining];
+}
+
+when signature_algorithms.length != size(signature_algorithms.all)
+	refuse signature_list_length "signature_algorithms counts other bytes than its schemes";
+
 struct extension {
 	u16  kind;
 	u16  length;
 	variant body[length] switch (kind) {
-		case 10: supported_groups  groups;
-		default: u8                data[remaining];
+		case 10: supported_groups      groups;
+		case 13: signature_algorithms  signatures;
+		default: u8                    data[remaining];
 	}
 }
 
@@ -208,6 +222,16 @@ relation chose_offered_group(hello: client_hello, reply: server_hello) {
 	must all(x in reply.extensions.all: x.kind != 51
 		|| any(e in hello.extensions.all: e.kind == 10
 			&& any(g in e.body.groups.all: g.id == x.body.key_share.group)));
+}
+
+// A TLS 1.2 server signs its key exchange with an algorithm the client
+// listed, where it listed any (RFC 5246 7.4.1.4.1): Mbed TLS's client took
+// whichever it was built to verify (CVE-2026-25834). A hello without the
+// extension leaves the server the defaults, which this does not ask.
+relation chose_offered_signature(hello: client_hello,
+		exchange: ecdhe_key_exchange) {
+	must all(e in hello.extensions.all: e.kind != 13
+		|| any(s in e.body.signatures.all: s.id == exchange.signature_algorithm));
 }
 
 // The record header is five bytes and the handshake header four: what each

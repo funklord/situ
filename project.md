@@ -10317,6 +10317,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1565 A TLS 1.2 server signs with an algorithm the client listed
+
+CVE-2026-25834, which 26.1464 had as "a version downgrade", is in the vendor's
+words a signature algorithm injection: "The Mbed TLS client ... will accept
+any signature algorithm choice that the server makes, so long as support for
+it was enabled at compile time", TLS 1.2 only. The server's choice is the
+algorithm its ServerKeyExchange names, which `tls.situ` already typed; the
+client's list is its `signature_algorithms` extension, typed now beside
+supported groups. `relation chose_offered_signature` asks every such extension
+of the hello to list it -- `all`, since a TLS 1.2 hello may leave the extension
+out and the server the defaults (RFC 5246 7.4.1.4.1), which this does not judge.
+
+Over a TLS 1.2 exchange OpenSSL's s_client and s_server had, its client listing
+two algorithms, now a vector pair: held as signed, refused when the same
+ServerKeyExchange names ecdsa_secp521r1_sha512. Held by
+`test_a_server_chooses_an_offered_group.py`. The verdict moves to prevents.
+
 ### 26.1564 The editor shows an arm that is a run of bytes
 
 A variant's row named the arm present and opened it where it is one struct
@@ -10817,12 +10834,12 @@ refuses with each.
 What 26.1464 asked for at the end of its plans. The same six implementations,
 266 CVEs by the same searches of the NVD, each read against the examples as
 they are now and kept this time, in `test/cve/verdict.tsv` with the struct, the
-rule or the relation that answers it. Of the 199 in scope 32 (16%) are
+rule or the relation that answers it. Of the 199 in scope 33 (17%) are
 prevented and 17 (9%) narrowed; the rest is the caller's: cryptography 37,
-object lifetimes 27, text outside the message 19, protocol state 15, pixels 16,
-authorization 14. (31 and 16 as read on 2026-12-17; CVE-2026-25832, a
-server's group the client never offered, moved on 2026-12-18 with
-`tls:chose_offered_group`, 26.1562.)
+object lifetimes 27, text outside the message 19, protocol state 14, pixels 16,
+authorization 14. (31 and 16 as read on 2026-12-17; two moved on 2026-12-18,
+CVE-2026-25832 with `tls:chose_offered_group`, 26.1562, and CVE-2026-25834
+with `tls:chose_offered_signature`, 26.1565.)
 
 December's reading had 20 and 22, for what a schema *could* say, and found the
 examples saying it for five in full. These 48 are what the examples do say. So
@@ -13272,7 +13289,8 @@ walkers take the verdict the same way: open, then check.
 
 What it moves: about ten of Mbed TLS's caller CVEs are a conversation
 broken, not a message -- a server selecting a group the client never
-offered (CVE-2026-25832), a version downgrade (CVE-2026-25834), a
+offered (CVE-2026-25832), a signature algorithm the client never listed
+(CVE-2026-25834, so read in 26.1565; this said "a version downgrade"), a
 ClientHello without extensions reaching a state that assumed them
 (CVE-2024-23744). Relations already say `must reply.id == query.id`
 (0030), over one exchange. The plan: rules over a relation's two messages
