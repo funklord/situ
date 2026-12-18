@@ -4413,7 +4413,7 @@ class Emitter:
 		head = [
 			"",
 			f"\tdef {name}_decode(self, decoder: Callable[[bytes, int],"
-			+ (f"\n\t\t\tbytes] = {(placement.codec or '').lower()}_decode)"
+			+ (f"\n\t\t\tbytes] = {py_name(placement.codec or '')}_decode)"
 			   " -> bytes:" if own else " bytes]) -> bytes:"),
 			(f'\t\t"""{placement.path}, decoded from `{placement.codec}`'
 			 " by the generated" if own else
@@ -4583,7 +4583,7 @@ class Emitter:
 		# Native, as `derived` is in every backend since 0017's amendment of
 		# 2026-09-04: the kernel is defined in this module (26.996).
 		assert ratio is not None
-		kernel  = f"{(placement.codec or '').lower()}_decode"
+		kernel  = f"{py_name(placement.codec or '')}_decode"
 		bitwise = decode_counts_bits(codec)
 		count   = "len(data) * 8" if bitwise else "len(data)"
 		took    = "written // 8" if bitwise else "written"
@@ -5707,7 +5707,7 @@ class Emitter:
 		with no exception raised. The map said
 		`ConditionallyConverted(byte_order)` on those fields the whole time.
 		"""
-		marker = self.markers.get(placement.name)
+		marker = self.markers.get(placement.type_name or placement.name)
 		scalar = placement.scalar
 		if marker is None or scalar is None:
 			return []
@@ -12856,9 +12856,9 @@ class Emitter:
 			return [
 				f"\t\tif self.{name} not in ("
 				+ ", ".join(f"0x{one:X}" for one in [
-					*traverse.marker_literals(self.markers[placement.name],
+					*traverse.marker_literals(self.markers[placement.type_name or placement.name],
 					                          "little", self.resolved.layout.env),
-					*traverse.marker_literals(self.markers[placement.name],
+					*traverse.marker_literals(self.markers[placement.type_name or placement.name],
 					                          "big", self.resolved.layout.env)])
 				+ ",):",
 				f"\t\t\traise ConstraintError(f\"{placement.path} is"

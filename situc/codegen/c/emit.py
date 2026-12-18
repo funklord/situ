@@ -5902,7 +5902,7 @@ class Emitter:
 		"""
 		from situc.expr import evaluate
 
-		marker = self.markers[placement.name]
+		marker = self.markers[placement.type_name or placement.name]
 		scalar = placement.scalar
 		assert scalar is not None
 
@@ -17160,7 +17160,7 @@ class Emitter:
 				and not self._dotted(struct, placement):
 			held  = (f"{ident(self.prefix, struct.name, c_name(self._local(struct, placement)), 'get')}"
 			         "(view)")
-			marker = self.markers[placement.name]
+			marker = self.markers[placement.type_name or placement.name]
 			bits   = placement.size_bits
 			return [
 				f"\t/* {placement.path}: one of its literals */",

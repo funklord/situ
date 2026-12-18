@@ -442,6 +442,11 @@ def _rewrite_expr(expr: ast.Expr, name_of: Callable[[str], str]) -> ast.Expr:
 		               right = _rewrite_expr(expr.right, name_of))
 
 	if isinstance(expr, ast.Call):
+		# `[endian = from(magic)]` and `[encoding = from(f)]` name a member
+		# of the struct, which may share its name with a type the block
+		# declares: pcap's marker member is `magic` of the marker `magic`.
+		if expr.name == "from":
+			return expr
 		return replace(expr, args = tuple(_rewrite_expr(arg, name_of)
 		                                  for arg in expr.args))
 

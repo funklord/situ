@@ -12467,7 +12467,7 @@ class Emitter:
 		with no diagnostic. The map said `ConditionallyConverted(byte_order)`
 		on those fields the whole time.
 		"""
-		marker = self.markers.get(placement.name)
+		marker = self.markers.get(placement.type_name or placement.name)
 		scalar = placement.scalar
 		if marker is None or scalar is None:
 			return []
@@ -14750,7 +14750,7 @@ class Emitter:
 			if self._dotted(struct, placement):
 				return out
 			held   = c_name(local_name(struct, placement))
-			marker = self.markers[placement.name]
+			marker = self.markers[placement.type_name or placement.name]
 			every  = [*traverse.marker_literals(marker, "little",
 			                                    self.resolved.layout.env),
 			          *traverse.marker_literals(marker, "big",

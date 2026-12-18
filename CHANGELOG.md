@@ -22,7 +22,9 @@ of every file: regenerate when you take one.
   renamed and was refused as unknown. Its name is the namespace's too.
 - A file holding both an import and a namespace block no longer crashes.
 - Python and C++ build a namespaced struct read as a run to the frame's end,
-  and Python one a region holds.
+  and Python one a region holds and a codec's decoder.
+- A struct with an `endian_marker` field reads in a namespace: pcap and TIFF
+  were refused, the marker looked for under the field's plain name.
 
 ## Since 1.05
 

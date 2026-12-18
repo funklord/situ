@@ -10352,9 +10352,19 @@ places, a run of fixed records to the frame's end and the view of a region's
 held struct, and C++ in the first, none of which compiled with `::` in them.
 All three in 1.06 as before.
 
+Then every example was taken into a namespace and put through every generator,
+which found three more. An `endian_marker` field names its marker, `endian_marker
+magic;`, and the marker is the block's, `zz::magic`, while the field keeps its
+name: layout looked the marker up by the field's name and refused pcap and TIFF.
+It is found in the struct's own namespace now and recorded as the placement's
+type, which seven lookups in the four backends read. `from(magic)` names that
+field, not the marker of the same name, so its argument is not qualified. And
+Python called a codec's decoder by its raw name. No file of the corpus changes.
+
 Held by `test_two_versions_are_read_side_by_side.py`: each of the four examples,
 read beside the other version, says of its vectors, whole and cut, and of drawn
-bytes what it says alone, struct by struct in all four backends.
+bytes what it says alone, struct by struct in all four backends; and pcap beside
+TIFF, the two whose byte order the data states.
 
 ### 26.1557 An interlaced PNG is its seven passes
 

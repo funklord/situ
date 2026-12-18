@@ -2944,7 +2944,12 @@ class Solver:
 		sequence, which is the only way to read a value whose byte order it is
 		itself announcing.
 		"""
-		marker = self.markers.get(member.name)
+		# `endian_marker magic;` names the marker, which in a namespace is
+		# the block's, `zz::magic`; the field keeps the plain name (26.1558).
+		from situc.namespaces import namespace_of, qualify
+		space = namespace_of(decl.name)
+		marker = self.markers.get(member.name) or (
+			self.markers.get(qualify(space, member.name)) if space else None)
 		if marker is None:
 			raise error(
 				f"unknown endian marker `{member.name}`",
@@ -2969,7 +2974,7 @@ class Solver:
 			path          = f"{prefix}.{member.name}",
 			name          = member.name,
 			kind          = "marker",
-			type_name     = member.name,
+			type_name     = marker.name,
 			offset_bits   = cursor.lo if cursor.is_exact else None,
 			size_bits     = scalar.bits,
 			size_max_bits = scalar.bits,
