@@ -721,6 +721,15 @@ class Document:
 						and image.placements[arm].kind == FIELD:
 					name = image.name_of(arm)
 					found.setdefault(name.rpartition(".")[2] or name, arm)
+					# And by the variant's own, which is the row a frontend
+					# shows, where the arm is a run of bytes (26.1564).
+					held = image.placements[arm]
+					if held.type_struct == NONE and (
+							held.array_count != NONE
+							or held.size_code != NONE):
+						variant = image.name_of(index)
+						found.setdefault(
+							variant.rpartition(".")[2] or variant, arm)
 				continue
 			# A `tlv` run is bytes like any other, and what its items say is
 			# measured after the write as any field's is: CoAP's options
@@ -1641,9 +1650,9 @@ class Document:
 		         else (image.struct_name(held.type_struct), self.at + at))
 		# An arm that is a run of bytes, `default: u8 data[remaining]`, is
 		# those bytes: the row said only its name, so a TLS extension of a
-		# kind nothing types showed nothing of itself (26.1564). Read, not
-		# written: its length is the variant's frame, which this does not
-		# move yet.
+		# kind nothing types showed nothing of itself (26.1564). Written as
+		# the arm's own field is, by the variant's name too (`_members`),
+		# so it carries that field's capabilities.
 		shown: bytes | None = None
 		if opens is None and held.type_struct == NONE \
 				and (held.array_count != NONE or held.size_code != NONE):
@@ -1651,9 +1660,17 @@ class Document:
 				shown = read_bytes(view, arm)
 			except Refused:
 				shown = None
+		if shown is None:
+			return Field(local, at, wide, None,
+			             f"the arm `{chose}` is the one present"
+			             + (f"; {note}" if note else ""), nested=opens)
 		return Field(local, at, wide, shown,
 		             f"the arm `{chose}` is the one present"
-		             + (f"; {note}" if note else ""), nested=opens)
+		             + (f"; {note}" if note else ""),
+		             mutate  = image.capability_of(arm, "mutate"),
+		             auth    = image.capability_of(arm, "auth"),
+		             secrecy = image.capability_of(arm, "secrecy"),
+		             effect  = image.capability_of(arm, "effect"))
 
 	def relations(self) -> list[tuple[str, str, str]]:
 		"""Which cross-message relations this document could be half of.

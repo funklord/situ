@@ -61,11 +61,9 @@ def _windows(document: Document, path: Path_ = ()) -> Iterator[Path_]:
 
 @pytest.mark.parametrize("name, least", [
 	("mqtt", 12), ("dnsname", 12), ("http", 24), ("websocket", 12),
-	# TLS's 18 since an extension's bytes became a variant's arm
-	# (26.1562): the editor shows an arm that is a run of bytes and does
-	# not yet write one at another length, which moves the variant's frame
-	# (26.1564).
-	("tls", 18)])
+	# TLS's 46 since an extension's bytes became a variant's arm (26.1562)
+	# and the arm's row writes them, moving its frame (26.1564).
+	("tls", 40)])
 def test_a_field_written_at_another_length_reads_back(name: str,
 		least: int) -> None:
 	image   = _image(name)

@@ -14,8 +14,8 @@ of every file: regenerate when you take one.
 
 ### situ-edit and situ-edit-gui
 
-- A variant's arm that is a run of bytes shows them, where it showed only
-  the arm's name. (26.1564)
+- A variant's arm that is a run of bytes shows them and writes them, at
+  another length too, where its row showed only the arm's name. (26.1564)
 
 ### PicoLisp
 

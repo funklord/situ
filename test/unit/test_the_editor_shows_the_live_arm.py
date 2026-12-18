@@ -130,8 +130,8 @@ def test_a_variant_in_another_schema_gets_the_same_row() -> None:
 def test_an_arm_that_is_bytes_shows_them() -> None:
 	"""`default: u8 data[remaining]` is the bytes of a kind nothing types,
 	and the row said only the arm's name: a TLS extension of such a kind
-	showed nothing of itself (26.1564). Shown, not offered for writing,
-	since its length is the variant's frame."""
+	showed nothing of itself (26.1564). Shown, and written by the row's
+	name as the arm's own field is, its length moving the variant's frame."""
 	from situc.parser import parse_text
 	parsed = parse_text(
 		"target buffer;\nendian big;\nstruct one { u16 id; }\n"
@@ -144,7 +144,10 @@ def test_an_arm_that_is_bytes_shows_them() -> None:
 	raw = open_document(image, bytearray(b"\x00\x2b\x00\x03abc"), "ext")
 	body = _row(raw, "body")
 	assert body.value == b"abc" and "`data`" in body.note
-	assert not body.writable
+	assert body.writable
+	notes = raw.set("body", b"abcd")
+	assert bytes(raw.buffer) == b"\x00\x2b\x00\x04abcd", notes
+	assert raw.verdict is not None and raw.verdict[0] == "ok"
 	typed = open_document(image, bytearray(b"\x00\x0a\x00\x02\x00\x17"), "ext")
 	assert _row(typed, "body").value is None
 	assert _row(typed, "body").nested is not None

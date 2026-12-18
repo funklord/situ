@@ -10340,10 +10340,12 @@ A variant's row named the arm present and opened it where it is one struct
 (26.1144); an arm that is a run of bytes, `default: u8 data[remaining]`, gave
 its name and nothing else. Eleven examples have one, and TLS's extensions became
 one (26.1562): situ-edit, which had shown an extension's bytes, showed none.
-The row's value is the arm's bytes now, read as every other byte run is. It is
-not offered for writing: its length is the variant's frame, which the editor
-does not move for an arm yet (dirigent task 16), so TLS's count of fields
-written at another length is 18 where it was 20.
+The row's value is the arm's bytes now, read as every other byte run is, and it
+writes them: the editor already wrote a live arm's field by its own name, its
+length moving the variant's frame and every frame above it (26.1477), and the
+variant's name is now one more name for that field, with its capabilities on
+the row. TLS's count of fields written at another length went from 20 to 46:
+every extension of a kind nothing types.
 
 Held by `test_the_editor_shows_the_live_arm.py`.
 
