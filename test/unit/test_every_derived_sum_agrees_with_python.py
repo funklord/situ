@@ -114,3 +114,77 @@ int main(void)
 				data[:split], data[split:], at, length, fill)
 			assert int(answer) == want, (short, data.hex(), split, at,
 			                             length, fill)
+
+
+RUSTC = shutil.which("rustc")
+
+
+@pytest.mark.skipif(RUSTC is None, reason="needs rustc")
+def test_rust_feeds_spans_as_python_walks_them(tmp_path: Path) -> None:
+	for command in (["gen-derived", "--target", "rust"],
+	                ["gen-derived", "--target", "python"]):
+		subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), *command,
+		                "--out", str(tmp_path), str(KERNELS)], check=True,
+		               capture_output=True, timeout=300)
+	derived = (tmp_path / "kernels_derived.rs").read_text(encoding="ascii")
+	spans = re.findall(r"(?m)^pub fn (\w+)_spans\(", derived)
+	assert len(spans) >= 18, spans
+	cases = _cases()
+	(tmp_path / "cases.txt").write_text("\n".join(
+		f"{split} {at} {length} {fill} {data.hex()}."
+		for data, split, at, length, fill in cases) + "\n", encoding="ascii")
+	calls = "\n".join(
+		f"\t\tsaid.push(u64::from(kernels_derived::{name}_spans(a, b, at,"
+		" length, fill)).to_string());" for name in spans)
+	(tmp_path / "situ_rt.rs").write_text(
+		(ROOT / "runtime" / "rust" / "situ_rt.rs").read_text(encoding="ascii")
+		.replace("#![no_std]\n", ""), encoding="ascii")
+	(tmp_path / "main.rs").write_text(f"""#[allow(dead_code)]
+mod situ_rt;
+mod kernels_derived;
+use std::io::BufRead;
+
+fn main() {{
+	for line in std::io::stdin().lock().lines() {{
+		let line = line.expect("a line");
+		let words: Vec<&str> = line.split(' ').collect();
+		let split: usize = words[0].parse().expect("split");
+		let at: usize = words[1].parse().expect("at");
+		let length: usize = words[2].parse().expect("length");
+		let fill: u8 = words[3].parse().expect("fill");
+		let hex = words[4].trim_end_matches('.');
+		let data: Vec<u8> = (0..hex.len() / 2)
+			.map(|k| u8::from_str_radix(&hex[2 * k..2 * k + 2], 16).expect("hex"))
+			.collect();
+		let (a, b) = data.split_at(split);
+		let mut said: Vec<String> = Vec::new();
+{calls}
+		println!("{{}}", said.join(" "));
+	}}
+}}
+""", encoding="ascii")
+	subprocess.run([RUSTC or "rustc", "--edition", "2021", "-O", "-D",
+	                "warnings", "main.rs", "-o", "probe"], cwd=tmp_path,
+	               check=True, capture_output=True, timeout=600)
+	with open(tmp_path / "cases.txt", encoding="ascii") as given:
+		ran = subprocess.run([str(tmp_path / "probe")], cwd=tmp_path,
+		                     stdin=given, capture_output=True, text=True,
+		                     timeout=120, check=True)
+	said = [line.split() for line in ran.stdout.splitlines()]
+	assert len(said) == len(cases)
+	shutil.copy(ROOT / "runtime" / "python" / "situ_runtime.py", tmp_path)
+	found = importlib.util.spec_from_file_location(
+		"kernels_derived_rust_reference", tmp_path / "kernels_derived.py")
+	assert found is not None and found.loader is not None
+	module = importlib.util.module_from_spec(found)
+	sys.path.insert(0, str(tmp_path))
+	try:
+		found.loader.exec_module(module)
+	finally:
+		sys.path.remove(str(tmp_path))
+	for (data, split, at, length, fill), answers in zip(cases, said):
+		for name, answer in zip(spans, answers):
+			want = getattr(module, f"{name}_spans")(
+				data[:split], data[split:], at, length, fill)
+			assert int(answer) == want, (name, data.hex(), split, at,
+			                             length, fill)

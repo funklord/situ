@@ -10329,10 +10329,13 @@ over 1500 bytes is 12.2 thousand instructions where it was 28.7, about 8 a byte
 where 19; called within its own file with a constant empty hole the compiler had
 already removed the test, and the count is unchanged. The same answers.
 
+Rust's walked the same way, and reads them now as a chain of the bytes before
+the hole, its fill and the bytes after, which asks nothing per byte.
+
 Held by `test_every_derived_sum_agrees_with_python.py`: every `_spans` the
-standard kernels derive, eighteen, against Python's per-byte walk over 400
-drawn cases of spans, splits and holes. A fill length off by one in the CRC
-fails it.
+standard kernels derive, eighteen, in C and in Rust, against Python's per-byte
+walk over 400 drawn cases of spans, splits and holes. A fill length off by one
+in either CRC fails it.
 
 ### 26.1566 The Internet checksum sums its spans as memory
 

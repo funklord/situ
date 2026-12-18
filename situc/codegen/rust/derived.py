@@ -1398,10 +1398,15 @@ def _polynomial(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		f" hole_len: usize, fill: u8) -> {word} {{",
 		f"\tlet mut crc: {word} = 0x{started:0{holds}X};",
 		"\tlet len = a.len() + b.len();",
+		"\t// In order: the bytes before the hole, its fill, the bytes after,",
+		"\t// none of them asked where it stands (26.1567).",
+		"\tlet h0 = hole_at.min(len);",
+		"\tlet h1 = h0.saturating_add(hole_len).min(len);",
+		"\tlet before = a.iter().chain(b).take(h0).copied();",
+		"\tlet hole = core::iter::repeat(fill).take(h1 - h0);",
+		"\tlet after = a.iter().chain(b).skip(h1).copied();",
 		"",
-		"\tfor i in 0..len {",
-		"\t\tlet byte = span_byte(a, b, i, hole_at, hole_len, fill);",
-		"",
+		"\tfor byte in before.chain(hole).chain(after) {",
 	])
 	# Parenthesised only where the mask needs it: `-D warnings` refuses an
 	# unnecessary pair around an assigned value, and every generated crate
@@ -1530,9 +1535,16 @@ def _byte_sum(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		f"pub fn {name}_spans(a: &[u8], b: &[u8], hole_at: usize,"
 		f" hole_len: usize, fill: u8) -> {word} {{",
 		f"\tlet mut sum: {word} = 0;",
-		"\tfor i in 0..a.len() + b.len() {",
-		f"\t\tsum = sum.wrapping_add({word}::from("
-		"span_byte(a, b, i, hole_at, hole_len, fill)));",
+		"\tlet len = a.len() + b.len();",
+		"\t// The bytes either side of the hole and its fill, none of them",
+		"\t// asked where it stands (26.1567).",
+		"\tlet h0 = hole_at.min(len);",
+		"\tlet h1 = h0.saturating_add(hole_len).min(len);",
+		"\tlet before = a.iter().chain(b).take(h0).copied();",
+		"\tlet hole = core::iter::repeat(fill).take(h1 - h0);",
+		"\tlet after = a.iter().chain(b).skip(h1).copied();",
+		"\tfor byte in before.chain(hole).chain(after) {",
+		f"\t\tsum = sum.wrapping_add({word}::from(byte));",
 		"\t}",
 		f"\t{final}",
 		"}",

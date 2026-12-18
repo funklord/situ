@@ -18,9 +18,9 @@ of every file: regenerate when you take one.
   each through a test of the hole and the two spans: a 20-byte IPv4 header
   in 98 instructions where it took 128 with LTO, 209 where 319 without.
   The same results. (26.1566)
-- C's CRCs and byte sums likewise: CRC-32 over 1500 bytes, called from the
-  generated check without LTO, in 12.2 thousand instructions where 28.7.
-  (26.1567)
+- C's and Rust's CRCs and byte sums likewise: CRC-32 over 1500 bytes,
+  called from the generated check without LTO, in 12.2 thousand
+  instructions where 28.7 in C. (26.1567)
 
 ## Since 1.06
 
