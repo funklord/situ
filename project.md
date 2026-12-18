@@ -10317,6 +10317,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1563 Python's element of a run is bounded by its frame
+
+An element of a fixed-size run said in Python's docstring "bounded by the count
+as well as the extent", and the code asked only the count. A `group_list` in an
+extension's arm claiming four groups in six bytes handed out the third and the
+fourth, read from the bytes after the arm -- the next extension's -- where C,
+C++ and Rust refuse them. A relation over such a hello (26.1562) was the only
+reader to say one thing in Python and another in the rest; the differential
+never asks an element past a count that `validate` would have refused.
+
+`BoundsError` now, as an element that runs past the frame is everywhere else.
+Held by `test_a_run_element_is_bounded_by_its_frame.py`, against C's answer.
+
 ### 26.1562 A rule inside a relation's rule
 
 The rest of what CVE-2026-25832 needs: every key share a ServerHello names is a

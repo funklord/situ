@@ -23,6 +23,12 @@ of every file: regenerate when you take one.
 - A struct with no `validate` says why in the line where it would be: the
   member it cannot read, the attribute it does not check. (26.1560)
 
+### Python
+
+- An element of a fixed-size run past its frame raises `BoundsError`, as C,
+  C++ and Rust refuse it: Python read it from the bytes after the frame
+  when the count claimed more than the frame held. (26.1563)
+
 ### Relations
 
 - A relation's rule reads a member of a run element's variant arm,

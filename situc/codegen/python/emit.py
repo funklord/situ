@@ -6683,9 +6683,17 @@ class Emitter:
 			(f"\t\tif index < 0:" if walked else
 			 f"\t\tif not 0 <= index < self.{name}_count:"),
 			f"\t\t\traise IndexError(f\"{placement.path}[{{index}}]\")",
-			*([f"\t\treturn {self._made(struct, placement, inner)}(self._msg,",
-			   f"\t\t\tself._at + self.{name}_offset"
-			   f" + index * {inner}.SIZE_BYTES,",
+			# And by the extent, as the docstring says and C's, C++'s and
+			# Rust's `at` are: a count past the frame handed out elements
+			# reading the bytes after it -- another member's, or a
+			# neighbouring extension's -- where the other three refuse
+			# (26.1563).
+			*([f"\t\tat = self.{name}_offset + index * {inner}.SIZE_BYTES",
+			   f"\t\tif self._len - at < {inner}.SIZE_BYTES:",
+			   f'\t\t\traise BoundsError(f"{placement.path}[{{index}}] runs'
+			   ' past the frame")',
+			   f"\t\treturn {self._made(struct, placement, inner)}(self._msg,",
+			   "\t\t\tself._at + at,",
 			   f"\t\t\t{inner}.SIZE_BYTES)"]
 			  if nested.layout.is_fixed_size else [
 				# No stride to index by, so the run is walked -- the
