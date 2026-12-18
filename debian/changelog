@@ -1,3 +1,18 @@
+situ (1.06) unstable; urgency=medium
+
+  * A tag or checksum over a region followed by a member placed by `at`:
+    C++, Rust and Python summed up to that member's offset, the wrong bytes,
+    and C did not compile.
+  * Rust: a rule using a truth as a number compiles. A float in a rule, a
+    size or a discriminant is refused, as each reader had its own meaning
+    for it.
+  * A rule reads a member of a variant arm, its struct's own or each
+    element's. Python reads a run of fixed records at once.
+  * The window shows a message's own text as written.
+  * example/png: interlaced images; an animation's frame inside the image.
+
+ -- situ maintainers <noreply@example.invalid>  Fri, 18 Dec 2026 01:02:44 +0100
+
 situ (1.05) unstable; urgency=medium
 
   * C++ took a message whose variant states its size with a product that
