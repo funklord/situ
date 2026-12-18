@@ -43,6 +43,14 @@ of every file: regenerate when you take one.
   per element of the one around it; a run may be an enclosing element's or
   in its arm. A `when` still holds one. (26.1562)
 
+### Examples
+
+- `example/tls`: an extension's body is a variant on its kind, supported
+  groups typed (an extension's `data` is `body.data` now); the ServerHello
+  has extensions of its own, the key share typed; `chose_offered_group`
+  refuses a key share in a group the client did not offer
+  (CVE-2026-25832). (26.1562)
+
 ### Imports and namespaces
 
 - An `import` inside `namespace n { }` brings the file in under `n`: two
@@ -75,6 +83,7 @@ of every file: regenerate when you take one.
   call, some 25 times faster than a view at a time. (26.1550)
 
 ### Examples
+
 
 - `example/png`: `interlaced_data`, an interlaced image's inflated bytes as its
   seven passes. (26.1557)

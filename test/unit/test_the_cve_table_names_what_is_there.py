@@ -48,8 +48,10 @@ def test_what_refuses_it_is_in_the_schema_named() -> None:
 		if stem not in held:
 			source, resolved, _ = analyse(
 				ROOT / "example" / stem / f"{stem}.situ")
+			parsed = parse(source)
 			held[stem] = set(resolved.structs) | {
-				one.name for one in parse(source).whens()}
+				one.name for one in parsed.whens()} | {
+				one.name for one in parsed.relations()}
 		assert name in held[stem], where
 
 

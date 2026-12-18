@@ -43,14 +43,53 @@ enum handshake_type : u8 {
 	default             = error,
 }
 
+// A ClientHello's extensions. Supported groups (RFC 8446 4.2.7, RFC 8422
+// 5.1.1) is typed: the groups a server may choose a key share from, two
+// bytes each and counted in bytes. The rest are their length's bytes.
+struct named_group {
+	u16  id;
+}
+
+struct supported_groups {
+	u16          length [min = 2, max = 65534];
+	named_group  all[remaining];
+}
+
+when supported_groups.length != size(supported_groups.all)
+	refuse group_list_length "supported_groups counts other bytes than its groups";
+
 struct extension {
 	u16  kind;
 	u16  length;
-	u8   data[length];
+	variant body[length] switch (kind) {
+		case 10: supported_groups  groups;
+		default: u8                data[remaining];
+	}
 }
 
 struct extension_list {
 	extension  all[remaining];
+}
+
+// A ServerHello's: its key share (RFC 8446 4.2.8) names the group the
+// server chose, and is only that two-byte group in a HelloRetryRequest, so
+// what follows the group is bytes.
+struct server_key_share {
+	u16  group;
+	u8   key_exchange[remaining];
+}
+
+struct server_extension {
+	u16  kind;
+	u16  length;
+	variant body[length] switch (kind) {
+		case 51: server_key_share  key_share;
+		default: u8                data[remaining];
+	}
+}
+
+struct server_extension_list {
+	server_extension  all[remaining];
 }
 
 // A cipher suite, two bytes (RFC 8446 B.4), and the list a ClientHello
@@ -106,7 +145,7 @@ struct server_hello {
 	u16  cipher_suite;
 	u8   compression [must_eq = 0];
 	u16  extensions_length;
-	u8   extensions[extensions_length] [holds = extension_list];
+	u8   extensions[extensions_length] [holds = server_extension_list];
 }
 
 // ECDHE parameters over a named curve, signed (RFC 8422 5.4, TLS 1.2's
@@ -159,6 +198,16 @@ struct server_record {
 // is well formed alone, and only the pair is wrong (26.1515).
 relation chose_offered(hello: client_hello, reply: server_hello) {
 	must any(s in hello.suites.all: s.id == reply.cipher_suite);
+}
+
+// And its key share must be in a group the client offered: Mbed TLS took
+// one it had not (CVE-2026-25832). Three walks: each key share the reply
+// names, each supported-groups extension of the hello, each group in it
+// (26.1562).
+relation chose_offered_group(hello: client_hello, reply: server_hello) {
+	must all(x in reply.extensions.all: x.kind != 51
+		|| any(e in hello.extensions.all: e.kind == 10
+			&& any(g in e.body.groups.all: g.id == x.body.key_share.group)));
 }
 
 // The record header is five bytes and the handshake header four: what each

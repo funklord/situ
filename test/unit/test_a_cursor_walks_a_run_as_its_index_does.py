@@ -92,7 +92,8 @@ CURSORS = {
 	"example/quic/quic.situ": 1,
 	"example/radiotap/radiotap.situ": 1, "example/riff/riff.situ": 1,
 	"example/sexpr/sexpr.situ": 1, "example/tcp/tcp.situ": 1,
-	"example/tls/tls.situ": 1, "example/wasm/wasm.situ": 7,
+	# TLS's two extension lists, the client's and the server's (26.1562).
+	"example/tls/tls.situ": 2, "example/wasm/wasm.situ": 7,
 	# And the ZIP64 directory's entries beside the classic one's (2026-12-14).
 	"example/zip/zip.situ": 2,
 	"test/schema/edges.situ": 22,

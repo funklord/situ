@@ -10370,6 +10370,18 @@ worked by hand, three walks deep, in C, C++, Rust and Python; and a `when`
 holding one rule inside another is still refused. The corpus's relate code is
 byte for byte as before. Writing the test found 26.1563.
 
+**tls.situ says it.** A ClientHello extension's body is now a variant on its
+kind, supported groups (10) typed as a run of two-byte groups held to the
+length it states; a ServerHello has extensions of its own, its key share (51)
+typed as the group it chose and the bytes after, which a HelloRetryRequest's
+two-byte form also is. `relation chose_offered_group` is the rule above. Over a
+TLS 1.3 exchange OpenSSL's s_client and s_server had, now in `tls.vectors`, the
+pair is held; the same ServerHello naming P-521, which the client did not
+offer, is refused. `wire --check` calls the extension's change breaking: the
+member `data` is `body.data` now, over the same bytes, and no consumer reads
+it. CVE-2026-25832 is prevented in `test/cve/verdict.tsv`. Held by
+`test_a_server_chooses_an_offered_group.py`, in Python and C.
+
 ### 26.1561 A relation reads a member of a run element's arm
 
 Plan F's next step, after 26.1515: a ClientHello's supported groups and a
@@ -10804,10 +10816,13 @@ refuses with each.
 
 What 26.1464 asked for at the end of its plans. The same six implementations,
 266 CVEs by the same searches of the NVD, each read against the examples as
-they are now and kept this time, in `test/cve/verdict.tsv` with the struct or
-the rule that answers it. Of the 199 in scope 31 (16%) are prevented and 17
-(9%) narrowed; the rest is the caller's: cryptography 37, object lifetimes 27,
-text outside the message 19, protocol state 16, pixels 16, authorization 14.
+they are now and kept this time, in `test/cve/verdict.tsv` with the struct, the
+rule or the relation that answers it. Of the 199 in scope 32 (16%) are
+prevented and 17 (9%) narrowed; the rest is the caller's: cryptography 37,
+object lifetimes 27, text outside the message 19, protocol state 15, pixels 16,
+authorization 14. (31 and 16 as read on 2026-12-17; CVE-2026-25832, a
+server's group the client never offered, moved on 2026-12-18 with
+`tls:chose_offered_group`, 26.1562.)
 
 December's reading had 20 and 22, for what a schema *could* say, and found the
 examples saying it for five in full. These 48 are what the examples do say. So

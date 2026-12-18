@@ -253,7 +253,7 @@ CVE-2025-66442	mbedtls	caller	crypto
 CVE-2026-1677	mbedtls	out	-
 CVE-2026-8718	mbedtls	out	-
 CVE-2026-15924	mbedtls	out	-
-CVE-2026-25832	mbedtls	caller	state
+CVE-2026-25832	mbedtls	prevents	tls:chose_offered_group
 CVE-2026-25833	mbedtls	caller	text
 CVE-2026-25834	mbedtls	caller	state
 CVE-2026-25835	mbedtls	caller	random

@@ -54,15 +54,24 @@ struct ecdhe_key_exchange size=9..65798
 struct extension size=4..65539
   @0x0000   2         u16        kind  big
   @0x0002   2         u16        length  big
-  @0x0004   0..65535  u8         data  sized-by=length
+  @0x0004   0..65535  variant    body  sized-by=length
+  body switch: kind
+  body case 10: groups supported_groups
+  body case default: data u8
 
 struct extension_list size=0..
   @0x0000   0..       extension  all  sized-by=remaining
+  all[].body switch: kind
+  all[].body case 10: groups supported_groups
+  all[].body case default: data u8
 
 struct handshake size=4..16777219
   @0x0000   1         handshake_type kind  must_eq=1
   @0x0001   3         u24        length  big
   @0x0004   0..16777215 u8         body  sized-by=length holds=client_hello
+
+struct named_group size=2
+  @0x0000   2         u16        id  big
 
 struct psk_hint size=2..65537
   @0x0000   2         u16        length  big
@@ -79,6 +88,20 @@ struct record size=5..16389
   @0x0001   2         u16        legacy_version  big min=768 max=771
   @0x0003   2         u16        length  big max=16384
   @0x0005   0..16384  u8         fragment  sized-by=length holds=handshake
+
+struct server_extension size=4..65539
+  @0x0000   2         u16        kind  big
+  @0x0002   2         u16        length  big
+  @0x0004   0..65535  variant    body  sized-by=length
+  body switch: kind
+  body case 51: key_share server_key_share
+  body case default: data u8
+
+struct server_extension_list size=0..
+  @0x0000   0..       server_extension all  sized-by=remaining
+  all[].body switch: kind
+  all[].body case 51: key_share server_key_share
+  all[].body case default: data u8
 
 struct server_handshake size=4..16777219
   @0x0000   1         handshake_type kind
@@ -97,10 +120,19 @@ struct server_hello size=40..65607
   ~         2         u16        cipher_suite  big
   ~         1         u8         compression  must_eq=0
   ~         2         u16        extensions_length  big
-  ~         0..65535  u8         extensions  sized-by=extensions_length holds=extension_list
+  ~         0..65535  u8         extensions  sized-by=extensions_length holds=server_extension_list
+
+struct server_key_share size=2..
+  @0x0000   2         u16        group  big
+  @0x0002   0..       u8         key_exchange  sized-by=remaining
 
 struct server_record size=5..16389
   @0x0000   1         content_type kind  must_eq=22
   @0x0001   2         u16        legacy_version  big min=768 max=771
   @0x0003   2         u16        length  big max=16384
   @0x0005   0..16384  u8         fragment  sized-by=length holds=server_handshake
+
+struct supported_groups size=2..
+  @0x0000   2         u16        length  big min=2 max=65534
+  @0x0002   0..       named_group all  sized-by=remaining
+  supported_groups refuses: group_list_length when supported_groups.length != size(supported_groups.all)
