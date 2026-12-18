@@ -10317,6 +10317,27 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1559 A PicoLisp member named as its struct's own function moves
+
+ELF's section header has a member `size`, and PicoLisp named both it and the
+struct's size `situ_section_header_size`: two `de`, and PicoLisp keeps the later
+without a word, so whoever asked the struct's size, 64, was given the member's
+value. PE's data directory and PNG's ICC tag the same. Found loading every
+example's PicoLisp under a namespace, where `pil` says "redefined" -- and
+without one too, which is what the corpus tests never looked at.
+
+The holder settled this for C++, Rust and Python on 2026-12-12 (0062, amended),
+and the README states it for every language: the schema keeps its names, and a
+member named like an accessor its struct has moves to a trailing `_`, here
+`situ_section_header_size_`. Asked of the emission as `mangle` asks: `generate`
+reads its file back for a name defined twice, moves the member of that name and
+writes it again, so a schema with no such member is written as before. Exactly
+the three members' functions changed in the corpus; a caller of one renames it.
+
+The reader test learned the spelling, or it would have stopped asking the three
+members without failing; `test_a_member_named_as_its_structs_function_moves`
+asks both functions of ELF's section header and that no name is defined twice.
+
 ### 26.1558 Two versions of one protocol, side by side
 
 26.1543 left versions of one protocol clashing: TLS and DTLS both declare a

@@ -206,12 +206,18 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 	# What is there to ask, by name: a struct's parameters, which each of its
 	# functions takes last, are given where it is called.
 	text     = re.sub(r"(\(Msg At(?: I)?)(?: Arg_\w+)+\)", r"\1)", written)
+	# A member whose name its struct's own function has, `size` beside
+	# `situ_section_header_size`, takes a trailing `_` (26.1559).
+	def pil(struct: str, member: str) -> str:
+		moved = re.search(rf"(?m)^\(de situ_{struct}_{member}_[ :]", text)
+		return f"situ_{struct}_{member}" + ("_" if moved else "")
+
 	# By the schema's names, not by splitting the emitted ones: `ifd` and
 	# `ifd_entry` are both structs, so `situ_ifd_entry_size` splits two ways.
 	asked: dict[str, list[str]] = {}
 	for shape in resolved.structs.values():
 		for placement in shape.layout.placements:
-			if f"(de situ_{shape.name}_{placement.name} (Msg At)" in text \
+			if f"(de {pil(shape.name, placement.name)} (Msg At)" in text \
 					and placement.path == f"{shape.name}.{placement.name}" \
 					and placement.type_name not in resolved.structs:
 				asked.setdefault(shape.name, []).append(placement.name)
@@ -219,7 +225,7 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 			local = c_name(local_name(shape, placement))
 			if placement.path.count(".") == 2 and placement.kind == "field" \
 					and placement.type_name not in resolved.structs \
-					and f"(de situ_{shape.name}_{local} (Msg At)" in text:
+					and f"(de {pil(shape.name, local)} (Msg At)" in text:
 				asked.setdefault(shape.name, []).append(local)
 	# Struct arms: an offset where selected, NIL where not.
 	arms: dict[str, list[str]] = {}
@@ -228,33 +234,33 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 			if placement.type_name not in resolved.structs:
 				continue
 			local = c_name(local_name(shape, placement))
-			if f"(de situ_{shape.name}_{local} (Msg At)" in text:
+			if f"(de {pil(shape.name, local)} (Msg At)" in text:
 				arms.setdefault(shape.name, []).append(local)
 				asked.setdefault(shape.name, [])
 	# Byte runs, which carry a `_len` beside them: compared as bytes.
 	# A run that is an arm is NIL where another is, and `:len` with it.
 	armed = {(struct, field) for struct, fields in asked.items()
 	         for field in fields
-	         if f"(de situ_{struct}_{field}:len (Msg At)" in text
+	         if f"(de {pil(struct, field)}:len (Msg At)" in text
 	         and any(one.path.count(".") == 2
 	                 and c_name(local_name(resolved.structs[struct], one)) == field
 	                 for one in resolved.structs[struct].layout.placements)}
 	runs = {(struct, field) for struct, fields in asked.items()
 	        for field in fields
-	        if f"(de situ_{struct}_{field}:len (Msg At)" in text
-	        and f"(de situ_{struct}_{field}:read (Msg At)" not in text}
+	        if f"(de {pil(struct, field)}:len (Msg At)" in text
+	        and f"(de {pil(struct, field)}:read (Msg At)" not in text}
 	# Runs of structs: a count, and each element's offset or NIL.
 	counted: dict[str, list[str]] = {}
 	for shape in resolved.structs.values():
 		for placement in shape.layout.placements:
-			if f"(de situ_{shape.name}_{placement.name}:at (Msg At I)" in text:
+			if f"(de {pil(shape.name, placement.name)}:at (Msg At I)" in text:
 				counted.setdefault(shape.name, []).append(placement.name)
 				asked.setdefault(shape.name, [])
 	# Runs of integers wider than a byte: a count, and a value by index.
 	values: dict[str, list[str]] = {}
 	for shape in resolved.structs.values():
 		for placement in shape.layout.placements:
-			if f"(de situ_{shape.name}_{placement.name}:value (Msg At I)" in text:
+			if f"(de {pil(shape.name, placement.name)}:value (Msg At I)" in text:
 				values.setdefault(shape.name, []).append(placement.name)
 				asked.setdefault(shape.name, [])
 	if not asked:
@@ -308,32 +314,32 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 			lines.append(f"(setq Msg '({' '.join(str(b) for b in data)}))")
 			for field in fields:
 				if (struct, field) in armed:
-					lines.append(f'(prinl "{field} " (if (situ_{struct}_{field}'
-					             f':len Msg) (glue " " (situ_{struct}_{field}'
+					lines.append(f'(prinl "{field} " (if ({pil(struct, field)}'
+					             f':len Msg) (glue " " ({pil(struct, field)}'
 					             ' Msg)) "NIL"))')
 				elif (struct, field) in runs:
 					lines.append(f'(prinl "{field} " (glue " "'
-					             f' (situ_{struct}_{field} Msg)))')
+					             f' ({pil(struct, field)} Msg)))')
 				else:
-					lines.append(f'(prinl "{field} " (or (situ_{struct}_{field}'
+					lines.append(f'(prinl "{field} " (or ({pil(struct, field)}'
 					             ' Msg) "NIL"))')
 			for run in counted.get(struct, []):
 				if hasattr(getattr(module, struct.replace("::", "_")), f"{py_name(run)}_count"):
-					lines.append(f'(prinl "{run}:count " (situ_{struct}_{run}'
+					lines.append(f'(prinl "{run}:count " ({pil(struct, run)}'
 					             ':count Msg))')
 				for index in range(6):
 					lines.append(f'(prinl "{run}:at {index} " (or'
-					             f' (situ_{struct}_{run}:at Msg 0 {index}) -1))')
+					             f' ({pil(struct, run)}:at Msg 0 {index}) -1))')
 			for run in values.get(struct, []):
 				if hasattr(getattr(module, struct.replace("::", "_")), f"{py_name(run)}_count"):
-					lines.append(f'(prinl "{run}:count " (situ_{struct}_{run}'
+					lines.append(f'(prinl "{run}:count " ({pil(struct, run)}'
 					             ':count Msg))')
 				for index in range(6):
 					lines.append(f'(prinl "{run}:value {index} " (or'
-					             f' (situ_{struct}_{run}:value Msg 0 {index})'
+					             f' ({pil(struct, run)}:value Msg 0 {index})'
 					             ' "NIL"))')
 			for local in arms.get(struct, []):
-				lines.append(f'(prinl "{local} " (or (situ_{struct}_{local}'
+				lines.append(f'(prinl "{local} " (or ({pil(struct, local)}'
 				             f' Msg) -1))')
 			if struct in validates:
 				lines.append(f'(prinl "validate " (if (situ_{struct}_validate'
@@ -535,3 +541,27 @@ def test_the_readme_example_prints_what_it_says(tmp_path: Path) -> None:
 	                     capture_output=True, text=True, timeout=60)
 	assert ran.stdout == output, ran.stdout + ran.stderr
 
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_member_named_as_its_structs_function_moves(tmp_path: Path) -> None:
+	"""ELF's section header has a member `size`, and `situ_section_header_size`
+	was defined twice, the struct's 64 and then the member's getter: PicoLisp
+	took the later and said nothing, so the struct's size was the member's
+	value. The member's function is `size_` now, as 0062 (amended) moves a
+	member in the other backends (26.1559). No name is defined twice."""
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                "--target", "picolisp", "--out", str(tmp_path),
+	                str(ROOT / "example" / "elf" / "elf.situ")], check=True,
+	               capture_output=True, timeout=120)
+	text = (tmp_path / "elf.l").read_text(encoding="ascii")
+	names = re.findall(r"(?m)^\(de (\S+)", text)
+	assert len(names) == len(set(names))
+	header = [0] * 64
+	header[32:40] = [0x34, 0x12] + [0] * 6		# `size`, little-endian
+	ran = subprocess.run(
+		[PIL or "pil", str(tmp_path / "elf.l"), "-prog (println"
+		 " (situ_section_header_size)"
+		 f" (situ_section_header_size_ '({' '.join(map(str, header))})))",
+		 "-bye"], capture_output=True, text=True, timeout=60)
+	assert ran.stdout.split() == ["64", str(0x1234)], ran.stdout + ran.stderr

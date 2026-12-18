@@ -23,7 +23,7 @@ do; whether the message holds the struct is `<s>_fits`.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 
 from situc import ast, chars
@@ -211,6 +211,25 @@ class Emitted:
 		return {f"{self.name}.l": self.text}
 
 
+#: The members whose functions take a trailing `_`, as (struct, member):
+#: those whose name collided with one this backend gives the struct itself,
+#: found by `generate` reading its emission back (0062, amended).
+_moved: set[tuple[str, str]] = set()
+
+
+def _member(prefix: str, struct: str, member: str) -> str:
+	"""The function that reads `member` of `struct`.
+
+	`situ_section_header_size` was both ELF's section header's size, 64, and
+	its member `size`, and PicoLisp took the later `de` without a word: who
+	asked the struct's size got the member. The holder settled the rule for
+	the other backends on 2026-12-12, and it holds here: the schema keeps
+	its names and the member's function moves, `situ_section_header_size_`
+	(26.1559)."""
+	return f"{prefix}_{struct}_{member}" + ("_" if (struct, member) in _moved
+	                                        else "")
+
+
 def _order(placement: Placement) -> str | None:
 	"""`big` or `little`, whatever spelling the layout holds it in."""
 	if placement.endian is None:
@@ -277,7 +296,7 @@ def _bit_getter(prefix: str, struct: ResolvedStruct, placement: Placement,
 		read = f"({prefix}_signed_bits {read} {scalar.bits})"
 	return (f"# {placement.path}: {placement.type_name}, {scalar.bits} bits"
 	        f" from bit {bit} of the byte at {at}\n"
-	        f"(de {prefix}_{struct.name}_{placement.name} (Msg At)\n"
+	        f"(de {_member(prefix, struct.name, placement.name)} (Msg At)\n"
 	        f"\t(default At 0)\n"
 	        f"\t{read} )\n"), read
 
@@ -299,7 +318,7 @@ def _varint(prefix: str, struct: ResolvedStruct, placement: Placement,
 			or placement.type_name != declared.name:
 		return None
 	name, tail = varint.family(declared)
-	local = f"{prefix}_{struct.name}_{placement.name}"
+	local = f"{_member(prefix, struct.name, placement.name)}"
 	value = "(car R)"
 	if placement.varint_signed and name != "sleb":
 		value = "(if (bit? 1 (car R)) (- -1 (>> 1 (car R))) (>> 1 (car R)))"
@@ -378,7 +397,7 @@ def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
 	value = f"(let O (+ At {at}) (if (>= (- (length Msg) O) {width}) {read} 0))"
 	return (f"# {struct.name}.{placement.name}: {placement.type_name} at"
 	        f" {at}\n"
-	        f"(de {prefix}_{struct.name}_{placement.name} (Msg At)\n"
+	        f"(de {_member(prefix, struct.name, placement.name)} (Msg At)\n"
 	        f"\t(default At 0)\n"
 	        f"\t{value} )\n"), value
 
@@ -402,7 +421,7 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 			or placement.skip or placement.trim_set or placement.codec \
 			or placement.located is not None:
 		return None
-	local  = f"{prefix}_{struct.name}_{placement.name}"
+	local  = f"{_member(prefix, struct.name, placement.name)}"
 	window = "(max 0 (- (length Msg) At {at}))".format(at=at)
 	if placement.delimiter_cap is not None:
 		window = f"(min {placement.delimiter_cap} {window})"
@@ -459,7 +478,7 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		count = sized
 	else:
 		return None
-	local = f"{prefix}_{struct.name}_{placement.name}"
+	local = f"{_member(prefix, struct.name, placement.name)}"
 	many  = names.name("V", f"(max 0 {count})", f"the count of {placement.name}")
 	if not inner.layout.is_fixed_size:
 		walk = f"({prefix}_walk Msg (+ At {at}) {many}" \
@@ -547,7 +566,7 @@ def _run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	holds, as Python's raises IndexError."""
 	scalar = placement.scalar
 	assert scalar is not None
-	local = f"{prefix}_{struct.name}_{placement.name}"
+	local = f"{_member(prefix, struct.name, placement.name)}"
 	width = scalar.bits // BITS_PER_BYTE
 	what  = placement.size_expr or placement.sized_by or placement.array_count
 	if width == 1:
@@ -751,7 +770,7 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 		# it is shorter than the arm's struct; this measures no window.
 		return [f"# No arms for {variant.path}: a sized variant's arm is"
 		        " its window, which this slice does not measure."]
-	ask   = f"({prefix}_{struct.name}_{chooser.name} Msg At)"
+	ask   = f"({_member(prefix, struct.name, chooser.name)} Msg At)"
 	named = [arm.value for arm in variant.arm_cases if arm.value is not None]
 	lines = [f"# {variant.path}: which arm `{chooser.name}` selects."]
 	for arm, member in arm_members(struct, variant):
@@ -793,7 +812,7 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 			         f" (>= {takes} {least})")
 		else:
 			fits = f"(>= (- (length Msg) At {at}) {inner.size_bytes})"
-		lines.append(f"(de {prefix}_{struct.name}_{local} (Msg At)\n"
+		lines.append(f"(de {_member(prefix, struct.name, local)} (Msg At)\n"
 		             f"\t(default At 0)\n"
 		             f"\t(and {chosen}\n"
 		             f"\t\t{fits}\n"
@@ -907,7 +926,7 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 			or not (inner.layout.is_fixed_size and inner.layout.size_bytes
 			        or inner.name in extents):
 		return None
-	local = f"{prefix}_{struct.name}_{placement.name}"
+	local = f"{_member(prefix, struct.name, placement.name)}"
 	size  = (str(inner.layout.size_bytes) if inner.layout.is_fixed_size
 	         else f"'{prefix}_{inner.name}:extent")
 	if placement.delimiters:
@@ -975,7 +994,7 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 	if variant.sized_by is not None or variant.size_expr is not None \
 			or variant.size_ast is not None or variant.attrs:
 		return None
-	local = f"{prefix}_{struct.name}_{variant.name}"
+	local = f"{_member(prefix, struct.name, variant.name)}"
 	named = [str(arm.value) for arm in variant.arm_cases
 	         if arm.value is not None]
 	texts, sizes, checks = [f"# {variant.path} at {at}: which arm"
@@ -992,7 +1011,7 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 				sizes.append(f"({test} 0)")
 				checks.append(f"({test} NIL)")
 			continue
-		name   = f"{prefix}_{struct.name}_{c_name(local_name(struct, member))}"
+		name   = f"{_member(prefix, struct.name, c_name(local_name(struct, member)))}"
 		chosen = (f"(= {ask} {arm.value})" if arm.value is not None else
 		          f"(not (member {ask} '({' '.join(named)})))"
 		          if named else "T")
@@ -1273,6 +1292,27 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	call each other, so each is taken to have its own until a pass shows one
 	that does not, and the rest are written again without it."""
 	nests  = _nests(schema, resolved.structs)
+	_moved.clear()
+	try:
+		# Each round moves at least one more member, so this bounds the
+		# schemas with more colliding members than it, as `mangle` does.
+		for _ in range(16):
+			made = _fixed(schema, resolved, name, prefix, nests)
+			twice = _defined_twice(made.text)
+			moving = {(struct, held) for struct, members in _members(resolved)
+			          for held in members
+			          if f"{prefix}_{struct}_{held}" in twice
+			          and (struct, held) not in _moved}
+			if not moving:
+				return made
+			_moved.update(moving)
+		return made
+	finally:
+		_moved.clear()
+
+
+def _fixed(schema: ast.Schema, resolved: ResolvedSchema, name: str,
+		prefix: str, nests: Mapping[str, int]) -> Emitted:
 	sized, asked = set(nests), set(nests)
 	while True:
 		made, extents, validated = _generate(schema, resolved, name, prefix,
@@ -1280,6 +1320,22 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		if sized <= extents and asked <= validated:
 			return made
 		sized, asked = sized & extents, asked & validated
+
+
+def _defined_twice(text: str) -> set[str]:
+	"""The names a file defines more than once."""
+	seen: set[str] = set()
+	twice: set[str] = set()
+	for found in re.finditer(r"(?m)^\(de (\S+)", text):
+		(twice if found[1] in seen else seen).add(found[1])
+	return twice
+
+
+def _members(resolved: ResolvedSchema) -> Iterator[tuple[str, set[str]]]:
+	"""Each struct's members by the names their functions take."""
+	for struct in resolved.structs.values():
+		yield struct.name, {c_name(local_name(struct, placement))
+		                    for placement in struct.layout.placements}
 
 
 class Names:
@@ -1489,7 +1545,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			if nested is not None and given is not None \
 					and (nested.layout.is_fixed_size
 					     or nested.name in extents):
-				local = f"{prefix}_{struct.name}_{placement.name}"
+				local = f"{_member(prefix, struct.name, placement.name)}"
 				placed.append(placement.path)
 				occupies = (str(nested.layout.size_bytes)
 				            if nested.layout.is_fixed_size
@@ -1550,7 +1606,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			                      constants)
 			          if direct and at is not None and not bit else None)
 			if length is not None and at is not None:
-				local = f"{prefix}_{struct.name}_{placement.name}"
+				local = f"{_member(prefix, struct.name, placement.name)}"
 				text, span, whole = _run(prefix, struct, placement, length, at)
 				out.append(text)
 				span = names.name("S", span)
@@ -1578,7 +1634,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				text, used, scan, made = number
 				families.add(used)
 				out.append(text)
-				local = f"{prefix}_{struct.name}_{placement.name}"
+				local = f"{_member(prefix, struct.name, placement.name)}"
 				scan  = names.name("V", scan)
 				call  = names.name("V", made % scan, placement.name)
 				read[placement.name]  = f"(or {call} 0)"
@@ -1684,7 +1740,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					and placement.size_max_bits == placement.size_bits \
 					and placement.located is None and placement.since is None:
 				size = placement.size_bits // BITS_PER_BYTE
-				local = f"{prefix}_{struct.name}_{placement.name}"
+				local = f"{_member(prefix, struct.name, placement.name)}"
 				out.append(f"# {placement.path}: {size} bytes at {at}, which"
 				           " nothing here computes\n"
 				           f"(de {local}:len (Msg At)\n\t(default At 0)\n"
@@ -1731,7 +1787,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			call = names.name("V", load, placement.name)
 			read[placement.name]  = call
 			calls[placement.name] = \
-				f"({prefix}_{struct.name}_{placement.name} Msg At)"
+				f"({_member(prefix, struct.name, placement.name)} Msg At)"
 			stated = _constraints(struct, placement, env)
 			if stated is None:
 				complete = False

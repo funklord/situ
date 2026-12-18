@@ -12,6 +12,15 @@ of every file: regenerate when you take one.
 
 ## Since 1.06
 
+### PicoLisp
+
+- A member named like a function its struct has moves to a trailing `_`, as
+  in C++, Rust and Python: ELF's `situ_section_header_size_`, PE's
+  `situ_data_directory_size_` and PNG's `situ_icc_tag_size_` are the members,
+  and `situ_section_header_size` is the struct's size again. It had been
+  defined twice, and PicoLisp kept the member's. Rename a call to the member.
+  (26.1559)
+
 ### Imports and namespaces
 
 - An `import` inside `namespace n { }` brings the file in under `n`: two
