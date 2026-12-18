@@ -10361,6 +10361,15 @@ type, which seven lookups in the four backends read. `from(magic)` names that
 field, not the marker of the same name, so its argument is not qualified. And
 Python called a codec's decoder by its raw name. No file of the corpus changes.
 
+Compiling all of them in the four backends found Rust's share: fourteen examples
+did not build, Rust writing a codec's functions and CRC table, a token set's or
+byte-string enum's module, and the calls into them, with the name raw --
+`pub fn zz::internet_checksum`. Each goes through `c_name` now, as Rust's every
+other name does. `test_every_example_generates_in_a_namespace.py` reads what the
+four generate for every example in a block, in seconds where compiling takes
+half an hour, and finds no `zz::` outside comments and strings; before the fix it
+found these fifteen.
+
 Held by `test_two_versions_are_read_side_by_side.py`: each of the four examples,
 read beside the other version, says of its vectors, whole and cut, and of drawn
 bytes what it says alone, struct by struct in all four backends; and pcap beside

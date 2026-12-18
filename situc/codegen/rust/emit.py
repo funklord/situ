@@ -424,6 +424,12 @@ def _ident(name: str) -> str:
 	return f"{safe}_" if mangle.mangled(safe, "rust") else safe
 
 
+def _module(name: str) -> str:
+	"""The module a byte-string enum or a token set is, `zz::format` in a
+	namespace being `zz_format` as every other Rust name of it (26.1558)."""
+	return c_name(name)
+
+
 def _composed(name: str) -> str:
 	"""`_ident` for a name this backend composed from a member's: `x_count`
 	built from `x`, which is not the member `x_count` and keeps its spelling
@@ -812,7 +818,7 @@ class Emitter:
 		lines = [
 			f"/// tokens {decl.name} -- compared {how}; unknown spellings"
 			f" are {decl.effective_default.value}.",
-			f"pub mod {decl.name} {{",
+			f"pub mod {_module(decl.name)} {{",
 			"\tpub const UNKNOWN: u32 = 0xFFFF_FFFF;",
 		]
 		for index, arm in enumerate(arms):
@@ -865,7 +871,7 @@ class Emitter:
 		lines = [
 			f"/// enum {decl.name} : {decl.backing.name}[{width}] --"
 			f" unknown values are {decl.effective_default.value}.",
-			f"pub mod {decl.name} {{",
+			f"pub mod {_module(decl.name)} {{",
 		]
 		for arm, run in arms.items():
 			body = ", ".join(f"0x{byte:02X}" for byte in run)
@@ -2445,7 +2451,7 @@ class Emitter:
 
 		def token(name: str, index: int) -> str:
 			set_name = held_tokens[name][0]
-			return (f"(({set_name}::which(self.{_ident(c_name(name))}())"
+			return (f"(({_module(set_name)}::which(self.{_ident(c_name(name))}())"
 			        f" == {index}) as u64)")
 
 		spell = LetSpelling(
@@ -2725,7 +2731,7 @@ class Emitter:
 			f"\t\tOk((0, here + ({start}) as usize))",
 			"\t}",
 		]
-		codec = (placement.tag_codec or "").lower()
+		codec = c_name(placement.tag_codec or "").lower()
 		if placement.tag_codec is None \
 				or placement.tag_codec in self._unimplemented_codecs() \
 				or (placement.size_bits or 0) % BITS_PER_BYTE:
@@ -2802,7 +2808,7 @@ class Emitter:
 			*body,
 			"\t}",
 		]
-		codec = (placement.tag_codec or "").lower()
+		codec = c_name(placement.tag_codec or "").lower()
 		if placement.tag_codec is None \
 				or placement.tag_codec in self._unimplemented_codecs() \
 				or (placement.size_bits or 0) % BITS_PER_BYTE:
@@ -2947,7 +2953,7 @@ class Emitter:
 		if placement.tag_codec is None:
 			return []
 
-		codec  = placement.tag_codec.lower()
+		codec  = c_name(placement.tag_codec).lower()
 		# Sized by the field, not assumed 32-bit. A CRC32 is four bytes
 		# and the Internet checksum is two, and reading the wrong width
 		# makes `compute` right and `check` wrong.
@@ -3783,7 +3789,7 @@ class Emitter:
 		name    = _ident(c_name(local_name(struct, placement)))
 		bound   = decode_bound(codec, placement)
 		bitwise = decode_counts_bits(codec)
-		sym     = f"{(placement.codec or '').lower()}_decode"
+		sym     = f"{c_name(placement.codec or '').lower()}_decode"
 		scale   = " * 8" if bitwise else ""
 		unscale = " / 8" if bitwise else ""
 		return [
@@ -3952,7 +3958,7 @@ class Emitter:
 		start = f"self.{name}().as_ptr()"
 		# An `lz77` kernel's decoder is in this module, in safe Rust and
 		# with C's refusals as its own (26.1532).
-		native = (f"\t\tlet written = {(placement.codec or '').lower()}_decode("
+		native = (f"\t\tlet written = {c_name(placement.codec or '').lower()}_decode("
 		          f"self.{name}(), &mut out[..ROOM])?;"
 		          if decodes_in_room(self.schema, placement.codec or "")
 		          else "")
@@ -4094,7 +4100,7 @@ class Emitter:
 				" the",
 				"\t/// caller owns: `Bounds` where that is short (26.1532).",
 				f"\tpub fn {name}_decode(&self, out: &mut [u8]) -> Result<usize> {{",
-				f"\t\t{(placement.codec or '').lower()}_decode("
+				f"\t\t{c_name(placement.codec or '').lower()}_decode("
 				f"self.{name}(), out)",
 				"\t}",
 			]
@@ -7986,7 +7992,7 @@ class Emitter:
 		if decl is None:
 			return []
 
-		picked = (f"{decl.name}::which(self."
+		picked = (f"{_module(decl.name)}::which(self."
 		          f"{_composed(f'{source}_raw')}())")
 		lines = [
 			f"\t\t// `{source}` says which check this is (0058).",
@@ -7994,7 +8000,7 @@ class Emitter:
 		]
 		for arm in self.resolved.layout.env.token_sets[decl.name]:
 			lines.extend([
-				f"\t\t\t{decl.name}::{arm.upper()} => {{",
+				f"\t\t\t{_module(decl.name)}::{arm.upper()} => {{",
 				f"\t\t\t\tif !situ_rt::{arm}_valid({span}) {{",
 				"\t\t\t\t\treturn Err(Error::Constraint);",
 				"\t\t\t\t}",
@@ -8125,8 +8131,8 @@ class Emitter:
 		if decl.effective_default is not ast.EnumDefault.ERROR:
 			return []
 		return [
-			f"\t\tif {decl.name}::which(self.{_ident(c_name(placement.name))}())"
-			f" == {decl.name}::UNKNOWN {{",
+			f"\t\tif {_module(decl.name)}::which(self.{_ident(c_name(placement.name))}())"
+			f" == {_module(decl.name)}::UNKNOWN {{",
 			"\t\t\treturn Err(Error::Constraint);",
 			"\t\t}",
 		]
@@ -8143,8 +8149,8 @@ class Emitter:
 			return []
 
 		return [
-			f"\t\tif {decl.name}::which(self."
-			f"{_composed(f'{base}_raw')}()) == {decl.name}::UNKNOWN {{",
+			f"\t\tif {_module(decl.name)}::which(self."
+			f"{_composed(f'{base}_raw')}()) == {_module(decl.name)}::UNKNOWN {{",
 			"\t\t\treturn Err(Error::Constraint);",
 			"\t\t}",
 		]

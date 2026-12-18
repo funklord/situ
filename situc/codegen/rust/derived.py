@@ -37,6 +37,7 @@ from situc.codegen.kernel_program import (Array, Assign, Binary, Blank,
                                           Return, Stmt, XorAssign,
                                           rs_decoder_program,
                                           rs_encoder_program)
+from situc.codegen.c.names import c_name
 from situc.codegen.rust import lz77
 from situc import __version__
 
@@ -49,7 +50,9 @@ def _ident(prefix: str, name: str) -> str:
 	is what a Rust caller would have written anyway.
 	"""
 	del prefix
-	return name.lower()
+	# Through `c_name`, so a codec in a namespace, `zz::crc8`, is `zz_crc8`
+	# as its every other Rust name is (26.1558).
+	return c_name(name).lower()
 
 
 def span_byte_helper() -> list[str]:
