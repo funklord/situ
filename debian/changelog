@@ -1,3 +1,21 @@
+situ (1.07) unstable; urgency=medium
+
+  * Namespaces take imports: two versions of one protocol, TLS and DTLS,
+    MQTT and MQTT 5, side by side. Rules, endian markers, codecs and vectors
+    work inside a namespace in every backend.
+  * A relation's rule may hold rules over runs and read an element's
+    variant arm. example/tls refuses a key share in a group, or a TLS 1.2
+    signature algorithm, the client did not offer (CVE-2026-25832,
+    CVE-2026-25834).
+  * Python and PicoLisp hold an element of a data-counted run to its frame,
+    as C, C++ and Rust do.
+  * situ-edit shows and writes a variant arm that is a run of bytes.
+  * PicoLisp: a member named like its struct's size function moves to a
+    trailing underscore (elf, pe, png); the package is described as
+    bit-exact.
+
+ -- situ maintainers <noreply@example.invalid>  Fri, 18 Dec 2026 13:38:25 +0100
+
 situ (1.06) unstable; urgency=medium
 
   * A tag or checksum over a region followed by a member placed by `at`:
