@@ -30,6 +30,8 @@ of every file: regenerate when you take one.
 
 ### Python
 
+- A zlib stream with bytes after its trailer is refused as "bytes after the
+  stream", as raw deflate says it, not as a wrong Adler-32.
 - An element of a fixed-size run past its frame raises `BoundsError`, as C,
   C++ and Rust refuse it: Python read it from the bytes after the frame
   when the count claimed more than the frame held. (26.1563)

@@ -421,3 +421,31 @@ def test_what_it_refuses(text: str, reason: str) -> None:
 	with pytest.raises(SituError) as caught:
 		solve(parse_text("target buffer;\nendian big;\n" + text))
 	assert reason in caught.value.diagnostic.render()
+
+
+def test_a_byte_after_a_zlib_stream_is_said_as_one(tmp_path: Path) -> None:
+	"""A zlib stream with a byte appended was refused as "not what its
+	Adler-32 says", the trailer read from the last four bytes, where raw
+	deflate says "bytes after the stream" (a reader's report, 2026-12-18).
+	The refusal was right; the reason is now that one, and a wrong checksum
+	keeps its own."""
+	schema = tmp_path / "z.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "codec x { kernel = lz77(code = zlib); }\n"
+	                  "impl x derived;\nstruct s { u8 a; }\n", encoding="ascii")
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "gen-derived",
+	                "--target", "python", "--out", str(tmp_path), str(schema)],
+	               check=True, capture_output=True, timeout=300)
+	shutil.copy(ROOT / "runtime" / "python" / "situ_runtime.py", tmp_path)
+	stream = zlib.compress(b"situ " * 20)
+	probe = (
+		"import z_derived\nfrom situ_runtime import ConstraintError\n"
+		"def said(data):\n\ttry:\n\t\tz_derived.x_decode(data, 1000)\n"
+		"\texcept ConstraintError as why:\n\t\treturn str(why)\n\treturn 'ok'\n"
+		f"print(said({stream!r}))\n"
+		f"print(said({stream + b'!'!r}))\n"
+		f"print(said({stream[:-1] + bytes([stream[-1] ^ 1])!r}))\n")
+	ran = subprocess.run([sys.executable, "-c", probe], cwd=tmp_path,
+	                     capture_output=True, text=True, timeout=60, check=True)
+	assert ran.stdout.splitlines() == [
+		"ok", "x: bytes after the stream", "x: not what its Adler-32 says"]

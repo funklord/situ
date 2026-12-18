@@ -224,6 +224,10 @@ def NAME_decode(data: bytes, room: int) -> bytes:
 	for byte in out:
 		low += byte
 		high += low
+	# A byte past the trailer is said as raw deflate says it, not as a
+	# checksum that does not match (a reader's report, 2026-12-18).
+	if len(data) - bits.at > 4:
+		raise ConstraintError("NAME: bytes after the stream")
 	if data[bits.at:] != ((high % 65521) << 16
 	                      | low % 65521).to_bytes(4, "big"):
 		raise ConstraintError("NAME: not what its Adler-32 says")
