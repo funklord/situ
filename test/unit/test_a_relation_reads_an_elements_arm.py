@@ -123,11 +123,17 @@ def _sizes() -> str:
 	return ", ".join(str(len(reply)) for reply in REPLIES)
 
 
+#: Spelled once, outside the probes: Python 3.11, the floor, takes no
+#: string inside an f-string that reuses its quote.
+HELLO_C   = ", ".join(map(str, HELLO))
+ROWS_C    = _rows("{", "}")
+ROWS_RUST = _rows("vec![", "]")
+
 C_PROBE = f"""
 #include <stdio.h>
 #include "r_relate.h"
-static const uint8_t h[] = {{{", ".join(map(str, HELLO))}}};
-static const uint8_t y[][16] = {{{_rows("{", "}")}}};
+static const uint8_t h[] = {{{HELLO_C}}};
+static const uint8_t y[][16] = {{{ROWS_C}}};
 static const uint32_t n[] = {{{_sizes()}}};
 int main(void)
 {{
@@ -151,8 +157,8 @@ CPP_PROBE = f"""
 #include <cstdint>
 #include <cstdio>
 #include "r_relate.hpp"
-static std::uint8_t h[] = {{{", ".join(map(str, HELLO))}}};
-static std::uint8_t y[][16] = {{{_rows("{", "}")}}};
+static std::uint8_t h[] = {{{HELLO_C}}};
+static std::uint8_t y[][16] = {{{ROWS_C}}};
 static const std::uint32_t n[] = {{{_sizes()}}};
 int main()
 {{
@@ -178,7 +184,7 @@ pub mod r_relate;
 
 fn main() {{
 	let h: [u8; 2] = {HELLO};
-	let replies: Vec<Vec<u8>> = vec![{_rows("vec![", "]")}];
+	let replies: Vec<Vec<u8>> = vec![{ROWS_RUST}];
 	let said: Vec<String> = replies.iter().map(|y| {{
 		let hv = r::Hello::new(&h).expect("a hello");
 		let yv = r::Reply::new(y).expect("a reply");
