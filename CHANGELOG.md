@@ -19,6 +19,9 @@ of every file: regenerate when you take one.
 
 ### PicoLisp
 
+- An element of a fixed-size run whose count the data states is held to
+  the frame, as one with a stated count was and as every other reader's
+  is. (26.1563)
 - A member named like a function its struct has moves to a trailing `_`, as
   in C++, Rust and Python: ELF's `situ_section_header_size_`, PE's
   `situ_data_directory_size_` and PNG's `situ_icc_tag_size_` are the members,

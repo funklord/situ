@@ -11922,7 +11922,8 @@ over an `authenticated` region, which holds no bytes of its own, so
 validated as merely fitting -- a struct with any attribute of its own
 gets no validate or builder; a pinned run, `body[used] [size = 16]`, read
 to the frame; Python's two element rules, a count the schema states held
-to the frame and one the data states only to itself; and a data-counted
+to the frame and one the data states only to itself (every count to the frame
+since 26.1563, in both, as the other readers do); and a data-counted
 run of structs taken for one arm. Each is mended or declined in words,
 and the slices agree with Python over edges and the rest of test/schema.
 

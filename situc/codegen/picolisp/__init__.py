@@ -506,11 +506,10 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 			f"({prefix}_each Msg (+ At {at}) {many}"
 			f" '{prefix}_{inner.name}:extent '%s)")
 	size  = inner.layout.size_bytes
-	# As Python's element: a count the schema states is held to the frame
-	# too, one the data states only to itself (both generated so, edges'
-	# `placed_run` and `counted_fixed`).
-	frame = (f"(>= (- (length Msg) O) {size}) "
-	         if placement.array_count is not None else "")
+	# Held to the frame however the count is stated, as every other
+	# reader's element is: a data count was held only to itself, copying
+	# what Python did until 26.1563, and so read the bytes after the frame.
+	frame = f"(>= (- (length Msg) O) {size}) "
 	return (f"# {placement.path}: {placement.type_name}s of {size} bytes at"
 	        f" {at}, as many as {placement.sized_by or count} says\n"
 	        f"(de {local}:count (Msg At)\n"
