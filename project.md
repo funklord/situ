@@ -1,6 +1,6 @@
 # Situ
 
-A schema language and compiler for byte-exact data layouts, in which
+A schema language and compiler for bit-exact data layouts, in which
 *capability properties* -- in-place mutability, addressability, canonical
 encoding, authentication coverage -- are first-class, statically inferred,
 assertable, and reported back to the schema author as actionable design
