@@ -261,10 +261,14 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: MQTT 5's packets and properties (19, 12, 30), PNG's ten more chunks and the
 #: arms in them (2, 9, 4), DTLS's handshake (2, 2, 4), SSH's (1, 0, 4) and
 #: HTTP/2's ALTSVC (0, 0, 1).
+#: And 125 -> 127, 160 -> 163, no new cell, read 2026-12-18: TLS's two
+#: extension variants (26.1562, 26.1565), each a `data` byte run beside
+#: struct arms to its end -- supported groups and signature algorithms in
+#: the client's, the key share in the server's.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                125,
+	("scalar", "not-struct", ""):                127,
 	("no-scalar", "struct", "fixed"):            170,
-	("no-scalar", "struct", "unmeasurable"):     160,
+	("no-scalar", "struct", "unmeasurable"):     163,
 	("no-scalar", "not-struct", ""):              1,
 }
 
