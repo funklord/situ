@@ -55,6 +55,19 @@ def test_what_refuses_it_is_in_the_schema_named() -> None:
 		assert name in held[stem], where
 
 
+def test_the_figures_the_readme_quotes_are_the_tables() -> None:
+	"""The README's copy of the same figures, *What a generated reader
+	prevents*, held as project.md's is."""
+	counted = Counter(row[2] for row in _rows())
+	text = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+	scope = sum(counted.values()) - counted["out"]
+	assert (f"{sum(counted.values())} of them" in text
+	        and f"Of the {scope} in scope {counted['prevents']} "
+	        f"({round(100 * counted['prevents'] / scope)}%) are prevented and "
+	        f"{counted['narrows']} ({round(100 * counted['narrows'] / scope)}%) "
+	        "narrowed" in text and f"The other {counted['out']}" in text)
+
+
 def test_the_figures_project_md_quotes_are_the_tables() -> None:
 	"""A figure written by hand is the copy nobody recounts."""
 	counted = Counter(row[2] for row in _rows())

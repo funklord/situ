@@ -10,13 +10,14 @@ hand, as parsing and serialization code written again in every program and
 every language that needs it. It is slow to write, and it is a well-known
 source of crashes and security holes, because a parser is exactly where
 untrusted input meets assumptions about its shape. Situ lets you write the
-agreement down once, as a precise description, and generates the reading and
-writing code from it in C, C++, Rust and Python. It also works out what that
-code can and cannot safely do with each field, and tells you why.
+agreement down once, as a precise description, exact to the bit, and generates
+the reading and writing code from it in C, C++, Rust and Python, and PicoLisp.
+It also works out what that code can and cannot safely do with each field, and
+tells you why.
 
 Formats like these are usually defined in a written standard, such as an
 RFC, or in a schema language, such as Protocol Buffers or ASN.1. A situ
-description can serve as that definition. The exact parts -- every byte,
+description can serve as that definition. The exact parts -- every bit,
 every length, every rule a receiver can check -- go into the description,
 and the parts only a person can act on, such as why a field exists, stay
 beside them as comments in the same file. For most purposes situ is already
@@ -27,7 +28,8 @@ Situ describes structured data of any kind -- binary, text and memory-mapped
 registers, mixed freely in one schema -- exactly as it is laid out, whether
 the format already exists or is being designed: wire protocols, packet and
 file formats, on-disk records, text protocols, device registers. From one
-schema it generates accessors in C, C++, Rust and Python.
+schema it generates accessors in C, C++, Rust and Python, and a smaller set in
+PicoLisp.
 
 It is not one more serialization format. Protobuf, FlatBuffers, Cap'n Proto
 and SBE each define an encoding of their own and describe only that; ASN.1
@@ -59,7 +61,8 @@ language, and adds what none of them has:
   coded regions are declared where they sit, and the generated code
   computes and checks them.
 - **Four languages, identical bytes.** C, C++, Rust and Python from one
-  layout solver, held to agree with each other by the test suite. The C,
+  layout solver, held to agree with each other by the test suite, and PicoLisp
+  reading, validating and building what it can, held to Python. The C,
   C++ and Rust code never allocates; the caller owns the memory.
 - **From a view to a protocol engine.** Zero-copy accessors by default, and
   on request: building messages, relations between two messages, stream
@@ -414,6 +417,12 @@ arguments it wants rather than defaulting one, because a view built on a
 guessed block size reads the wrong bytes confidently. A nested struct that
 takes one is opened with what the struct around it hands it.
 
+A variant is a row naming the arm the message holds. An arm that is one
+struct opens as one; an arm that is a run of bytes -- the data of a TLS
+extension or a PNG chunk of a kind nothing types -- shows those bytes and
+writes them, at another length too, the length that frames them following
+(26.1564).
+
 All three edit. `--set name=value` writes a number and `--set-bytes
 name=hex` writes a run, where the schema permits it, and `--insert
 chunks:1=hex` and `--remove chunks:1` put an element into a run of structs
@@ -620,6 +629,11 @@ entry for entry, so one path names the same file whether situ is installed or
 run in place: `import std "example/ipv4/ipv4.situ"` works either way.
 `situc --print-std-dir` prints it, for a build system that needs the path
 outside a schema.
+
+Layers of one stack import together: IPv4's, TCP's and ICMP's examples each
+declare the Internet checksum, since a schema read alone says what it uses,
+and a declaration written alike in two files is one -- alike being the same
+text, byte order and rules. Anything else of one name is refused (26.1543).
 
 Two versions of one protocol declare the same names, a `record` in TLS and in
 DTLS, so they are read side by side each in a namespace:
@@ -1242,6 +1256,26 @@ when !all(p in png_file.chunks: p.kind != chunk_type.plte
 Where that element or its arm is not there, the body is false for every
 element: nothing is read past it.
 
+And each element's own arm, against the first chunk's -- an animation's frame
+lies inside the image:
+
+```situ
+when png_file.chunks[0].kind == chunk_type.ihdr
+	&& !all(c in png_file.chunks: c.kind != chunk_type.fctl
+	        || c.body.fctl.x + c.body.fctl.width
+	           <= png_file.chunks[0].body.ihdr.width
+	        && c.body.fctl.y + c.body.fctl.height
+	           <= png_file.chunks[0].body.ihdr.height)
+	refuse frame_outside "an animation's frame lies inside the image";
+```
+
+A comparison reading an arm is true only where that arm is the one present,
+so an element of another kind needs no guard on its discriminant; a `when`
+reads its own struct's arm the same way, `m.body.frame.at > m.limit`
+(26.1548, 26.1551). A truth counts as a number, `(a > 9) + count(...)`, in
+every backend; a floating-point field is refused in a rule, a size or a
+discriminant, since the four would each round it their own way (26.1552).
+
 `matches(s.field, grammar)` asks a run against a grammar where the rest of
 a predicate says to, as `[matches]` asks it always:
 
@@ -1328,6 +1362,12 @@ no bytes, so a generated getter would read at the offset of the member
 *after* it, and a setter would write there -- storing over the payload
 while leaving the argument unchanged, under a name saying it had set the
 argument. The view field, or the argument itself, is the value.
+
+A parameter may be typed by an enum, `parameter suite kind [stream];`, and a
+`switch` over it then names every member or says `default`, as over a field
+of that type; what a reader is handed is the number (26.1547). A `let` may
+read one, so a value assembled from the argument and the message's own fields
+has one name everywhere it is used (26.1545).
 
 **Both walkers take it too**: `acquire(image, buffer, struct, args=())` in
 Python and `situ_walk_acquire(image, shape, args, count)` in C, each
@@ -1994,7 +2034,10 @@ are shared, and the runtime arithmetic lives once, in C:
 - **Rust** -- `no_std`, allocation-free. Invalidation is the borrow checker
   rather than a generation counter.
 - **Python** -- views over `memoryview`, with the generation check of section
-  12.3 that a release build of C cannot afford.
+  12.3 that a release build of C cannot afford. A run of fixed records also
+  has `<run>_table()`, every element as a tuple at once through `struct`, for
+  a table too long to read a view at a time: a PE file's 236,427 unwind
+  entries in 0.25 s rather than 6.1 (26.1550).
 
 What differs between them is not the bytes but how much of the lattice each
 language can *enforce* rather than document:
@@ -2086,7 +2129,10 @@ the one selected, or the message ends first. A run has `:count`, and `:at` or
 struct's `:extent` is how many bytes it takes, and its `parameter`s follow the
 offset, `(situ_a_data_data Msg At Size)`. `validate` is there only where it
 asks everything the schema states. Whatever a struct is missing the file says
-where it would have been: `# No validate for ...`.
+where it would have been, and why: `# No validate for record: record.body,
+which it cannot read.` (26.1560). A member named like one of its struct's own
+functions, `size` beside `situ_section_header_size`, takes a trailing `_`, as
+in the other languages (26.1559).
 
 ## Is your format worth a schema?
 
@@ -2169,6 +2215,34 @@ whose contract lives in the signature.
 `verify` generates nothing and compiles nothing -- the accessors are built and
 run in memory -- so the only thing that enters your tree is the schema and two
 text files a reviewer can read.
+
+## What a generated reader prevents
+
+Every CVE the NVD lists for seven parsers -- libpng, c-ares, Mbed TLS,
+Mosquitto, nghttp2, libzip and minizip, 266 of them -- was read against the
+examples here and sorted by hand into `test/cve/verdict.tsv`, each with the
+struct, rule or relation that answers it. Of the 199 in scope 33 (17%) are
+prevented and 17 (9%) narrowed: a reader generated from the example refuses
+the input the advisory describes, or bounds it so the fault needs the
+caller's own code as well. Among them:
+
+- libpng copying a palette longer than the image's bit depth allows over a
+  fixed buffer (CVE-2015-8126), or a tRNS chunk longer than the palette
+  (CVE-2004-0597) -- `palette_too_long`, `trns_body`;
+- Mbed TLS reading past a PSK hint or an ECDHE point trusting their lengths
+  (CVE-2018-9989, CVE-2018-9988), and accepting a ServerHello key share in a
+  group the client never offered (CVE-2026-25832) -- the last a relation
+  between two messages, `chose_offered_group`;
+- c-ares chasing compression pointers without bound (CVE-2026-69184), and
+  minizip taking an entry name with a `..` segment (CVE-2014-9485).
+
+The rest is the caller's, and named: cryptography 37, object lifetimes 27,
+text after it leaves the message 19, pixels 16, protocol state 14,
+authorization 14, and fewer of others -- what a program does with a message
+it has read, which a description of the message cannot reach. The other 67
+are other products, writers' tools and builds. `project.md` 26.1538 is the
+reading, and a test holds the table to the schemas it names, so a renamed
+rule cannot go on claiming a CVE.
 
 ## What it will not do
 
