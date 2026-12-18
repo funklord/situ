@@ -137,6 +137,23 @@ def _body(constraints: list[Constraint],
 				run = "situ_held"
 			reads   = [line for read in over.reads
 			           for line in _binding(read, cast, resolved)]
+			# A member of the element's arm, 0 and not there where another
+			# arm is present (26.1561).
+			for arm in over.arms:
+				into = class_name(resolved.structs[arm.into])
+				reads += [
+					f"\t{cast} {_local(arm.target)} = 0;\t/* {arm.path} */",
+					f"\t{cast} {_local(arm.there)} = 0;",
+					"\t{",
+					f"\t\t::situ::{into} situ_arm;",
+					f"\t\tif ({element}.{bare_name(arm.arm)}(situ_arm)"
+					" == ::situ::rt::err::ok) {",
+					f"\t\t\t{_local(arm.there)} = 1;",
+					f"\t\t\t{_local(arm.target)} = static_cast<{cast}>"
+					f"(situ_arm.{bare_name(arm.member)}());",
+					"\t\t}",
+					"\t}",
+				]
 			block += [
 				"\tstd::uint32_t situ_hits = 0u;",
 				f"\tconst std::uint32_t situ_total = {run}.{member}_count();",

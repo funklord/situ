@@ -150,6 +150,21 @@ def _body(constraints: list[Constraint],
 			run    = f"{source}.{_member(over.member)}"
 			reads  = [f"\t{line}" for read in over.reads
 			          for line in _binding(read, cast, resolved)]
+			# A member of the element's arm, 0 and not there where another
+			# arm is present (26.1561).
+			for arm in over.arms:
+				reads += [
+					f"\t\t\tlet mut {_local(arm.target)}: {cast} = 0;"
+					f"\t// {arm.path}",
+					f"\t\t\tlet mut {_local(arm.there)}: {cast} = 0;",
+					f"\t\t\tif let Ok(situ_arm) = {_local(over.element_local)}."
+					f"{_member(arm.arm)}() {{",
+					f"\t\t\t\t{_local(arm.there)} = 1;",
+					f"\t\t\t\t{_local(arm.target)} = situ_arm."
+					f"{numeric_accessor(resolved, arm.into, arm.member)}()"
+					f" as {cast};",
+					"\t\t\t}",
+				]
 			block += [
 				"\t\tlet mut situ_hits: usize = 0;",
 				f"\t\tlet situ_total = {run}_count();",

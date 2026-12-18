@@ -10317,6 +10317,24 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1561 A relation reads a member of a run element's arm
+
+Plan F's next step, after 26.1515: a ClientHello's supported groups and a
+ServerHello's key share are each in an arm of an extension, chosen by its kind.
+`must any(x in r.exts.all: x.kind == 51 && x.body.share.id == h.wanted)` was
+declined, "`x.body.share.id` is not a number of `ext`" (26.1511), since an
+element was read only by its own members. It is read now as a `when` reads an
+arm (26.1548): `traverse`'s own `through_an_arm` and `_inner_reads` find it and
+make each comparison reading it true only where that arm is the one present,
+and each relate predicate binds the value and whether the arm is there through
+the accessor the backend already has for the arm. So an extension of another
+kind with the right two bytes is no hit.
+
+Held by `test_a_relation_reads_an_elements_arm.py`: five replies worked by hand,
+in C, C++, Rust and Python; before this, all four were declined. The corpus's
+relate code is byte for byte as before. Next: a rule inside the rule, the
+hello's groups inside its own extension (26.1170 refuses `any` within `any`).
+
 ### 26.1560 What PicoLisp leaves unvalidated, by cause
 
 Status:  recorded 2026-12-18

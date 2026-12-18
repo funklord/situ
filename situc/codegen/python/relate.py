@@ -24,6 +24,7 @@ from situc.relation import (PYTHON, Constraint, Read, ReadBytes, SubView,
                             plans, render, rules, after_region, gated_rules)
 from situc.relation import refusals as planned_refusals
 from situc.resolve import ResolvedSchema
+from situc.traverse import INNER, THERE
 from situc import __version__
 
 __all__ = ["generate", "refusals", "signature"]
@@ -128,6 +129,21 @@ def _body(constraints: list[Constraint],
 				source = "v_held"
 			run   = f"{source}.{py_name(over.member)}"
 			reads = [line for read in over.reads for line in _binding(read)]
+			# A member of the element's arm, 0 and not there where another
+			# arm is present (26.1561).
+			for arm in over.arms:
+				reads += [
+					f"\t{_local(arm.target)} = 0\t# {arm.path}",
+					f"\t{_local(arm.there)} = 0",
+					"\ttry:",
+					f"\t\tv_arm = {_local(over.element_local)}."
+					f"{py_name(arm.arm)}",
+					"\texcept SituError:",
+					"\t\tpass",
+					"\telse:",
+					f"\t\t{_local(arm.there)} = 1",
+					f"\t\t{_local(arm.target)} = v_arm.{py_name(arm.member)}",
+				]
 			lines += [
 				"\tv_hits = 0",
 				f"\tv_total = {run}_count",
@@ -159,8 +175,12 @@ def _reason(constraint: Constraint) -> str:
 	words rather than the generated locals nobody wrote."""
 	back = {name: path for path, name in constraint.locals_for.items()}
 	assert constraint.expr is not None
-	said = render(constraint.expr, {path: path for path in back.values()},
-	              PYTHON)
+	named = {path: path for path in back.values()}
+	# An arm's member by its path, and whether the arm is there by saying so.
+	for at, arm in enumerate(constraint.over.arms if constraint.over else ()):
+		named[f"{INNER}{at}"] = arm.path
+		named[f"{THERE}{at}"] = f"present({arm.path.rsplit('.', 1)[0]})"
+	said = render(constraint.expr, named, PYTHON)
 	over = constraint.over
 	return said if over is None else f"{over.kind} over {over.path}: {said}"
 
@@ -186,7 +206,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		"from situ_runtime import ConstraintError, Message"
 		+ (", Cursor" if any(one.over is not None and one.over.cursor
 		                     for _, constraints in [*ready, *gated]
-		                     for one in constraints) else ""),
+		                     for one in constraints) else "")
+		+ (", SituError" if any(one.over is not None and one.over.arms
+		                        for _, constraints in [*ready, *gated]
+		                        for one in constraints) else ""),
 		"",
 		f"from {basename} import *  # noqa: F403",
 		"",

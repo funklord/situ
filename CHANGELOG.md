@@ -23,6 +23,11 @@ of every file: regenerate when you take one.
 - A struct with no `validate` says why in the line where it would be: the
   member it cannot read, the attribute it does not check. (26.1560)
 
+### Relations
+
+- A relation's rule reads a member of a run element's variant arm,
+  `x.body.share.id`, false where another arm is there. (26.1561)
+
 ### Imports and namespaces
 
 - An `import` inside `namespace n { }` brings the file in under `n`: two

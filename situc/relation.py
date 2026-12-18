@@ -112,6 +112,24 @@ Binding = SubView | Read | ReadBytes
 
 
 @dataclass(frozen=True)
+class ArmRead:
+	"""`x.body.share.id` of a run's element `x` (26.1561): the element's arm
+	`arm` of struct `into`, and its scalar `member`, bound to `target`, or 0
+	with `there` bound to 0 where another arm is present. Every comparison
+	reading it is true only where it is there, as a `when` reads an arm
+	(26.1548)."""
+
+	struct: str
+	arm: str
+	into: str
+	member: str
+	source: str
+	target: str
+	there: str
+	path: str
+
+
+@dataclass(frozen=True)
 class RunOver:
 	"""`must any(g in hello.groups: g.group == reply.group)` (26.1511).
 
@@ -140,6 +158,8 @@ class RunOver:
 	#: `(struct of the message, member)`, and `struct`/`member` above are
 	#: the held struct's and its run's (26.1515).
 	through: tuple[str, str] | None = None
+	#: Members of an element's variant arm the body reads (26.1561).
+	arms: tuple[ArmRead, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -424,7 +444,7 @@ def _widen(operands: list[tuple[bool, int]], where: str) -> bool:
 
 def _run_over(expr: ast.Quantified, params: dict[str, ast.RelationParam],
 		resolved: ResolvedSchema, where: str, index: int
-		) -> tuple[RunOver, list[tuple[bool, int]],
+		) -> tuple[RunOver, ast.Expr, list[tuple[bool, int]],
 		           dict[str, tuple[int, int | None]]]:
 	"""The walk a rule over one message's run makes, or a refusal saying
 	which part of it this cannot walk yet."""
@@ -462,10 +482,34 @@ def _run_over(expr: ast.Quantified, params: dict[str, ast.RelationParam],
 	assert placement is not None
 	element = resolved.structs[placement.type_name or ""]
 
+	from situc.traverse import (INNER, THERE, Positional, _inner_reads,
+	                            through_an_arm)
+
+	# A member of the element's arm, `x.body.share.id`, is a name of its
+	# own and a flag saying the arm is there, as in a `when` (26.1561).
+	inner: list[Positional] = []
+	body = _inner_reads(expr.body, inner, lambda node: through_an_arm(
+		node, expr.var, placement, element, resolved.structs))
 	reads: list[Read] = []
+	arms: list[ArmRead] = []
 	operands: list[tuple[bool, int]] = []
 	ranges: dict[str, tuple[int, int | None]] = {}
-	for path in dict.fromkeys(paths_in(expr.body)):
+	for at, through_arm in enumerate(inner):
+		# `through_an_arm` finds only reads through an arm, never None here.
+		assert through_arm.arm is not None
+		value, there = f"_{index + 2 * at}", f"_{index + 2 * at + 1}"
+		arm_path = through_arm.arm.path.split(".", 1)[1]
+		path = f"{expr.var}.{arm_path}.{through_arm.member.name}"
+		arms.append(ArmRead(element.name,
+		                    local_name(element, through_arm.arm),
+		                    through_arm.holder.name,
+		                    local_name(through_arm.holder, through_arm.member),
+		                    "_e", value, there, path))
+		operands += [_leaf(path, through_arm.member), (False, 8)]
+		ranges[f"{INNER}{at}"] = _amount_range(through_arm.member)
+		ranges[f"{THERE}{at}"] = (0, 1)
+	index += 2 * len(inner)
+	for path in dict.fromkeys(paths_in(body)):
 		head, _, rest = path.partition(".")
 		if head != expr.var:
 			continue
@@ -480,8 +524,8 @@ def _run_over(expr: ast.Quantified, params: dict[str, ast.RelationParam],
 		ranges[path] = _amount_range(found)
 	over = RunOver(expr.kind, struct.name, local_name(struct, placement),
 	               element.name, root, run[0], "_e", tuple(reads),
-	               not element.layout.is_fixed_size, through)
-	return over, operands, ranges
+	               not element.layout.is_fixed_size, through, tuple(arms))
+	return over, body, operands, ranges
 
 
 def plan(relation: ast.Relation, resolved: ResolvedSchema,
@@ -524,19 +568,24 @@ def plan(relation: ast.Relation, resolved: ResolvedSchema,
 					f"{where} is a rule over `{paths_in(must.expr.run)[0]}`'s "
 					f"elements, which only a relate predicate walks yet "
 					f"(26.1511)")
-			over, operands, ranges = _run_over(must.expr, params, resolved,
-			                                   where, index)
-			index += len(over.reads)
+			over, body, operands, ranges = _run_over(must.expr, params,
+			                                         resolved, where, index)
+			index += len(over.reads) + 2 * len(over.arms)
 			constraint.over = over
-			constraint.expr = body = must.expr.body
+			constraint.expr = body
 			constraint.locals_for.update(
 				{read.path: read.target for read in over.reads})
+			from situc.traverse import INNER, THERE
+			for at, arm in enumerate(over.arms):
+				constraint.locals_for[f"{INNER}{at}"] = arm.target
+				constraint.locals_for[f"{THERE}{at}"] = arm.there
 			inner = must.expr.var
 		arrays = (None if inner else
 		          _array_equality(must.expr, params, resolved, where, gates))
 
 		for path in dict.fromkeys(paths_in(body)):
-			if inner and path.partition(".")[0] == inner:
+			if inner and path.partition(".")[0] == inner \
+					or path in constraint.locals_for:
 				continue
 			components = path.split(".")
 			param      = params[components[0]]

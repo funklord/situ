@@ -219,6 +219,22 @@ def _body(constraints: list[Constraint], prefix: str,
 				run = "situ_held"
 			reads   = [line for read in over.reads
 			           for line in _binding(read, cast, prefix)]
+			# A member of the element's arm, 0 and not there where another
+			# arm is present (26.1561).
+			for arm in over.arms:
+				reads += [
+					f"\t{cast} {_local(arm.target)} = 0;\t/* {arm.path} */",
+					f"\t{cast} {_local(arm.there)} = 0;",
+					"\t{",
+					"\t\tsitu_view_t situ_arm;",
+					f"\t\tif ({ident(prefix, arm.struct, arm.arm, 'view')}"
+					f"({element}, &situ_arm) == SITU_OK) {{",
+					f"\t\t\t{_local(arm.there)} = 1;",
+					f"\t\t\t{_local(arm.target)} = ({cast})"
+					f"{ident(prefix, arm.into, arm.member, 'get')}(situ_arm);",
+					"\t\t}",
+					"\t}",
+				]
 			block += [
 				*held,
 				"\tuint32_t situ_hits = 0u;",
