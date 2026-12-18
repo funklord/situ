@@ -123,3 +123,20 @@ def test_a_block_cannot_take_in_a_namespace(tmp_path: Path) -> None:
 	from situc.parser import parse
 	with pytest.raises(SituError, match="would nest|is imported inside `n`"):
 		parse(Source(str(path), path.read_text()))
+
+
+def test_one_file_in_two_blocks_and_at_the_top(tmp_path: Path) -> None:
+	"""Once per namespace: a file taken into two blocks is two copies, and
+	beside a third at the top, as 26.1558 says; none is a redefinition."""
+	tls = ROOT / "example" / "tls" / "tls.situ"
+	path = tmp_path / "thrice.situ"
+	path.write_text(f'namespace a {{ import "{tls}"; }}\n'
+	                f'namespace b {{ import "{tls}"; }}\n'
+	                f'import "{tls}";\ntarget buffer;\nendian big;\n'
+	                "struct all { a::record x; b::record y; record z; }\n",
+	                encoding="utf-8")
+	from situc.diagnostics import Source
+	from situc.parser import parse
+	names = {decl.name for decl in parse(Source(str(path), path.read_text()))
+	         .decls if isinstance(decl, ast.StructDecl)}
+	assert {"a::record", "b::record", "record", "all"} <= names

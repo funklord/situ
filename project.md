@@ -10418,7 +10418,10 @@ found these fifteen.
 Held by `test_two_versions_are_read_side_by_side.py`: each of the four examples,
 read beside the other version, says of its vectors, whole and cut, and of drawn
 bytes what it says alone, struct by struct in all four backends; and pcap beside
-TIFF, the two whose byte order the data states.
+TIFF, the two whose byte order the data states. And once, by a sweep rather
+than a test: every example alone and inside a block gave the same answers in all
+four backends, 64 of them over their cut vectors and drawn bytes, and both
+walkers the same verdicts over seven (TLS, MQTT, pcap, TIFF, gzip, DNS, PNG).
 
 ### 26.1557 An interlaced PNG is its seven passes
 
