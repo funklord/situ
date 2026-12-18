@@ -10317,6 +10317,23 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1567 A CRC and a byte sum read their spans as memory
+
+26.1566's lens, the next kernels with the shape: C's CRCs and byte sums read
+every byte through `situ_span_byte` too, the hole and both spans tested beside
+each table lookup. The bytes are in order for a CRC, so the spans are fed in
+pieces -- before the hole and after it as plain memory, split where `a` ends,
+and the hole as its fill -- through the same update line. Where `_spans` is
+called from another unit, as a generated check calls it without LTO, CRC-32
+over 1500 bytes is 12.2 thousand instructions where it was 28.7, about 8 a byte
+where 19; called within its own file with a constant empty hole the compiler had
+already removed the test, and the count is unchanged. The same answers.
+
+Held by `test_every_derived_sum_agrees_with_python.py`: every `_spans` the
+standard kernels derive, eighteen, against Python's per-byte walk over 400
+drawn cases of spans, splits and holes. A fill length off by one in the CRC
+fails it.
+
 ### 26.1566 The Internet checksum sums its spans as memory
 
 A reader timed IPv4's generated checksum at 1.06 (20-byte header, gcc -O2

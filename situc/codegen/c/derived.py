@@ -566,17 +566,34 @@ def _byte_sum(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		"",
 		f"/* {decl.name}: a {width}-bit sum of bytes"
 		+ (", negated. */" if kernel.flag("negate") else ". */"),
+		f"static inline uint64_t {name}_range(const uint8_t *a, uint32_t alen,"
+		" const uint8_t *b, uint32_t lo, uint32_t hi)",
+		"{",
+		"\tuint64_t sum = 0;",
+		"\tuint32_t k;",
+		"",
+		"\tfor (k = lo; k < hi && k < alen; k++) {",
+		"\t\tsum += a[k];",
+		"\t}",
+		"\tfor (; k < hi; k++) {",
+		"\t\tsum += b[k - alen];",
+		"\t}",
+		"\treturn sum;",
+		"}",
+		"",
 		f"{word} {name}_spans"
 		"(const uint8_t *a, uint32_t alen, const uint8_t *b, uint32_t blen,"
 		" uint32_t hole_at, uint32_t hole_len, uint8_t fill)",
 		"{",
 		"\tconst uint32_t len = alen + blen;",
-		"\tuint64_t sum = 0;",
-		"\tuint32_t i;",
+		"\tconst uint32_t h0 = hole_at < len ? hole_at : len;",
+		"\tconst uint32_t h1 = hole_len > len - h0 ? len : h0 + hole_len;",
+		"\t/* Plain memory either side of the hole, and the hole as `fill`",
+		"\t * (26.1567). */",
+		f"\tuint64_t sum = {name}_range(a, alen, b, 0u, h0)",
+		f"\t             + {name}_range(a, alen, b, h1, len)",
+		"\t             + (uint64_t)fill * (h1 - h0);",
 		"",
-		"\tfor (i = 0; i < len; i++) {",
-		"\t\tsum += situ_span_byte(a, alen, b, i, hole_at, hole_len, fill);",
-		"\t}",
 		f"\treturn ({word})({final});",
 		"}",
 		"",
@@ -787,6 +804,62 @@ def _polynomial(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 	lines.append("")
 	started = crc_start(init, width, reflect)
 
+	if reflect:
+		update = (f"crc = ({word})(({name}_table[(crc ^ byte) & 0xFFu]"
+		          f" ^ (crc >> 8)){narrow});")
+	elif width == 8 or shift:
+		update = f"crc = {name}_table[crc ^ byte];"
+	else:
+		update = (f"crc = ({word})(({name}_table"
+		          f"[((crc >> {width - 8}) ^ byte) & 0xFFu]"
+		          f" ^ ({word})(crc << 8)){narrow});")
+
+	# Bytes in order, so the spans are fed in pieces: before the hole and
+	# after it as plain memory, split where `a` ends, and the hole as
+	# `fill` -- where every byte was asked through `situ_span_byte`, the
+	# hole and both spans tested beside each table lookup (26.1567).
+	lines += [
+		f"static inline {word} {name}_feed({word} crc, const uint8_t *p,"
+		" uint32_t n)",
+		"{",
+		"\tuint32_t k;",
+		"",
+		"\tfor (k = 0; k < n; k++) {",
+		"\t\tconst uint8_t byte = p[k];",
+		"",
+		f"\t\t{update}",
+		"\t}",
+		"\treturn crc;",
+		"}",
+		"",
+		f"static inline {word} {name}_fill({word} crc, uint8_t byte,"
+		" uint32_t n)",
+		"{",
+		"\tuint32_t k;",
+		"",
+		"\tfor (k = 0; k < n; k++) {",
+		f"\t\t{update}",
+		"\t}",
+		"\treturn crc;",
+		"}",
+		"",
+		"/* Positions [lo, hi) of a then b. */",
+		f"static inline {word} {name}_range({word} crc, const uint8_t *a,"
+		" uint32_t alen, const uint8_t *b, uint32_t lo, uint32_t hi)",
+		"{",
+		"\tif (lo < alen && lo < hi) {",
+		"\t\tconst uint32_t end = hi < alen ? hi : alen;",
+		f"\t\tcrc = {name}_feed(crc, a + lo, end - lo);",
+		"\t\tlo = end;",
+		"\t}",
+		"\tif (lo < hi) {",
+		f"\t\tcrc = {name}_feed(crc, b + (lo - alen), hi - lo);",
+		"\t}",
+		"\treturn crc;",
+		"}",
+		"",
+	]
+
 	# One line, however long. The generated files are tab-indented and a
 	# continuation aligned under an open paren at column zero is leading
 	# spaces with no tab in front -- which the convention gate reads as
@@ -798,24 +871,15 @@ def _polynomial(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 	lines.append("{")
 	lines.append(f"\t{word} crc = ({word})0x{started:0{holds}X}u;")
 	lines.append("\tconst uint32_t len = alen + blen;")
-	lines.append("\tuint32_t i;")
+	lines.append("\t/* The hole held to the data, and to a sum that cannot"
+	             " wrap. */")
+	lines.append("\tconst uint32_t h0 = hole_at < len ? hole_at : len;")
+	lines.append("\tconst uint32_t h1 = hole_len > len - h0 ? len"
+	             " : h0 + hole_len;")
 	lines.append("")
-	lines.append("\tfor (i = 0; i < len; i++) {")
-	lines.append("\t\tconst uint8_t byte ="
-	             " situ_span_byte(a, alen, b, i, hole_at, hole_len, fill);")
-	lines.append("")
-
-	if reflect:
-		lines.append(f"\t\tcrc = ({word})(({name}_table[(crc ^ byte) & 0xFFu]"
-		             f" ^ (crc >> 8)){narrow});")
-	elif width == 8 or shift:
-		lines.append(f"\t\tcrc = {name}_table[crc ^ byte];")
-	else:
-		lines.append(f"\t\tcrc = ({word})(({name}_table"
-		             f"[((crc >> {width - 8}) ^ byte) & 0xFFu]"
-		             f" ^ ({word})(crc << 8)){narrow});")
-
-	lines.append("\t}")
+	lines.append(f"\tcrc = {name}_range(crc, a, alen, b, 0u, h0);")
+	lines.append(f"\tcrc = {name}_fill(crc, fill, h1 - h0);")
+	lines.append(f"\tcrc = {name}_range(crc, a, alen, b, h1, len);")
 	lines.append("")
 	lowered = f"({word})(crc >> {shift})" if shift else "crc"
 	lines.append(f"\treturn ({word})({lowered} ^ ({word})0x{xorout:0{digits}X}u)"
