@@ -43,6 +43,16 @@ Internet checksum, and a stack could import only one of them. Written alike,
 in the same byte order and under the same rules, they say one thing (26.1543);
 anything else of one name is refused as it was.
 
+AND AN IMPORT INSIDE A NAMESPACE ARRIVES IN IT. Two versions of one protocol,
+TLS and DTLS or MQTT and MQTT 5, each a whole description of a `record` or a
+`control_kind`, can be read side by side only as two namespaces:
+`namespace dtls { import "dtls.situ"; }` makes them `dtls::record` and the
+rest, by the flattening a namespace already does (0012). Once per namespace, so
+one file may be read at the top and inside a block; one level, so a file
+holding a namespace of its own is refused there (26.1558). What those files
+import from `std` is the exception: situ's own library is the same in every
+block, so it arrives at the top, once, where both versions' grammars name it.
+
 AND CYCLES ARE REFUSED. A imports B imports A has no fixed point that a flat
 merge can reach, and the alternative to refusing is a compiler that either
 recurses forever or silently drops one edge.
@@ -80,9 +90,16 @@ def once(schema: ast.Schema) -> None:
 	if len({decl.span.source.path for decl in schema.decls}) < 2:
 		return
 
-	texts = {id(decl): "\n".join(decl_lines(decl)) for decl in schema.decls}
+	# A namespace block is kept whole: its own imports were made once
+	# within it, and a block has no text of one declaration to compare. It
+	# reached `decl_lines` and crashed every file holding both an import and
+	# a namespace (26.1558).
+	texts = {id(decl): "\n".join(decl_lines(decl)) for decl in schema.decls
+	         if not isinstance(decl, ast.NamespaceDecl)}
 	said: dict[str, list[str]] = {}
 	for decl in schema.decls:
+		if isinstance(decl, ast.NamespaceDecl):
+			continue
 		# A `require` judges the layout, and changes no message.
 		if not isinstance(decl, (*_TYPES, ast.Requirement)):
 			# Without the words it refuses with, which may be anybody's.
@@ -91,6 +108,9 @@ def once(schema: ast.Schema) -> None:
 
 	order: dict[tuple[str, type], object] = {}
 	for decl in schema.decls:
+		if isinstance(decl, ast.NamespaceDecl):
+			kept.append(decl)
+			continue
 		where = decl.span.source.path
 		text  = texts[id(decl)]
 		if isinstance(decl, (ast.EndianDirective, ast.BitOrderDirective)):
@@ -118,7 +138,9 @@ def once(schema: ast.Schema) -> None:
 
 
 def expand(schema: ast.Schema, source: Source,
-		seen: set[str] | None = None) -> set[str]:
+		seen: set[str] | None = None, space: str = "",
+		taken: set[tuple[str, str]] | None = None,
+		top: list[ast.Decl] | None = None, block: bool = False) -> set[str]:
 	"""Replace every `import` in `schema` with the named file's declarations.
 
 	`seen` carries the files already spliced into this compilation, so a
@@ -138,6 +160,18 @@ def expand(schema: ast.Schema, source: Source,
 	"""
 	if seen is None:
 		seen = {_key(Path(source.path))}
+	# Which files have arrived in which namespace, apart from `seen`, which
+	# is the files read and goes to a build system as paths.
+	if taken is None:
+		taken = {(space, key) for key in seen}
+
+	hoisted: list[ast.Decl] = []
+	for held in schema.decls:
+		if isinstance(held, ast.NamespaceDecl) and any(
+				isinstance(decl, ast.ImportDirective) for decl in held.decls):
+			_into_namespace(held, source, seen, taken, hoisted)
+	if hoisted:
+		schema.decls[:0] = hoisted
 
 	directives = [decl for decl in schema.decls
 	              if isinstance(decl, ast.ImportDirective)]
@@ -158,20 +192,29 @@ def expand(schema: ast.Schema, source: Source,
 		else:
 			assert here is not None
 			target = (here / directive.path).resolve()
-		if _key(target) in seen:
+		# What a block names arrives in it, `std` or not; what the files it
+		# took in import from `std` is the library, the same in every block.
+		lands = "" if directive.library and not block else space
+		if (lands, _key(target)) in taken:
 			# Already here, whether from a diamond or a cycle. Both are
 			# answered by contributing nothing a second time.
 			continue
 
 		text = _read(target, directive)
 		seen.add(_key(target))
+		taken.add((lands, _key(target)))
 
 		from situc.parser import parse_decls
 
 		inner_source = Source(str(target), text)
 		inner = parse_decls(inner_source)
-		expand(inner, inner_source, seen)
-		arrived.extend(inner.decls)
+		if lands:
+			_no_namespace_within(inner, lands, directive)
+		expand(inner, inner_source, seen, lands, taken, top)
+		if lands != space and top is not None:
+			top.extend(inner.decls)
+		else:
+			arrived.extend(inner.decls)
 
 	# The directives go, and what they named takes their place -- ahead of
 	# this file's own declarations, so a type is declared before the struct
@@ -180,6 +223,34 @@ def expand(schema: ast.Schema, source: Source,
 	                   *(decl for decl in schema.decls
 	                     if not isinstance(decl, ast.ImportDirective))]
 	return seen
+
+
+def _into_namespace(block: ast.NamespaceDecl, source: Source,
+		seen: set[str], taken: set[tuple[str, str]],
+		top: list[ast.Decl]) -> None:
+	"""Splice the files `block` imports into it, ahead of its own
+	declarations, so flattening qualifies them as it does those; what they
+	import from `std` goes into `top`."""
+	held = ast.Schema(block.span, list(block.decls))
+	expand(held, source, seen, block.name, taken, top, block = True)
+	once(held)
+	block.decls[:] = held.decls
+
+
+def _no_namespace_within(inner: ast.Schema, space: str,
+		directive: ast.ImportDirective) -> None:
+	"""A file imported into a namespace that declares one of its own would
+	nest them, which 0012 holds to one level."""
+	for decl in inner.decls:
+		if isinstance(decl, ast.NamespaceDecl):
+			raise error(
+				f"`{directive.path}` declares the namespace `{decl.name}`, "
+				f"and is imported inside `{space}`",
+				directive.span,
+				label = "would nest one namespace in another",
+				notes = ["a namespace is one level deep (decision 0012)",
+				         "import it at the top, where its namespace stands "
+				         "on its own"])
 
 
 def library_root() -> Path | None:

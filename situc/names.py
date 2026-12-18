@@ -92,7 +92,8 @@ def _unrewritten(source: str, names: list[str]) -> str | None:
 	# commonest thing in a `while` condition. The lookbehind is what keeps
 	# this reading identifiers rather than substrings.
 	for hit in re.finditer(
-			r"(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*"
+			r"(?<![A-Za-z0-9_.])(?<!::)[A-Za-z_][A-Za-z0-9_]*"
+			r"(?:::[A-Za-z_][A-Za-z0-9_]*)?"   # a namespace's (26.1558)
 			r"(?:\.[A-Za-z_][A-Za-z0-9_]*)*", source):
 		name = hit.group(0)
 		if name in known:
@@ -162,7 +163,9 @@ def with_sums(source: str, sum_of: Callable[[str], str | None],
 
 	text = re.sub(r"\bsum\(\s*(\w+)\s*\)", lift(sum_of), source)
 	if size_of is not None:
-		text = re.sub(r"\bsize\(\s*([\w.]+)\s*\)", lift(size_of), text)
+		# A struct's name may be qualified, `size(tls::psk_hint)` (26.1558).
+		text = re.sub(r"\bsize\(\s*(\w+(?:::\w+)?(?:\.\w+)*)\s*\)",
+		              lift(size_of), text)
 	return text, found
 
 

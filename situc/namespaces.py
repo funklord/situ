@@ -71,7 +71,14 @@ def _flatten_one(namespace: ast.NamespaceDecl) -> list[ast.Decl]:
 	def qualified(name: str) -> str:
 		return qualify(namespace.name, name) if name in declared else name
 
-	return [rewrite(decl, qualified) for decl in namespace.decls]
+	# A rule's name is an identity a consumer keys on (0051), and the
+	# block's as much as a type's is: MQTT's and MQTT 5's both name one
+	# `no_subscription` (26.1558). Qualified here rather than through
+	# `declared`, which would qualify a field of the same name in a path.
+	return [replace(found, name = qualify(namespace.name, found.name))
+	        if isinstance(found, ast.When) else found
+	        for found in (rewrite(decl, qualified)
+	                      for decl in namespace.decls)]
 
 
 def unqualify(decl: ast.Decl, namespace: str) -> ast.Decl:
@@ -85,7 +92,10 @@ def unqualify(decl: ast.Decl, namespace: str) -> ast.Decl:
 	def stripped(name: str) -> str:
 		return name[len(prefix):] if name.startswith(prefix) else name
 
-	return rewrite(decl, stripped)
+	found = rewrite(decl, stripped)
+	if isinstance(found, ast.When):
+		return replace(found, name = stripped(found.name))
+	return found
 
 
 def _declared_names(decls: list[ast.Decl]) -> list[str]:
@@ -153,6 +163,27 @@ def rewrite(decl: ast.Decl, name_of: Callable[[str], str]) -> ast.Decl:
 		return replace(decl,
 		               derived = name_of(head) + dot + rest,
 		               expr    = expr)
+
+	if isinstance(decl, ast.When):
+		# Its paths start at a struct, as a requirement's do; they fell
+		# through to the directive case below, so a `when` inside a namespace
+		# named a struct flattening had renamed and was refused with "unknown
+		# struct" (26.1558).
+		expr = expr_of(decl.expr)
+		assert expr is not None
+		return replace(decl, expr = expr)
+
+	if isinstance(decl, ast.Follow):
+		run, condition, offset = (expr_of(decl.run), expr_of(decl.condition),
+		                          expr_of(decl.offset))
+		assert run is not None and condition is not None and offset is not None
+		return replace(decl, run = run, condition = condition, offset = offset)
+
+	if isinstance(decl, ast.Join):
+		run, condition, take = (expr_of(decl.run), expr_of(decl.condition),
+		                        expr_of(decl.take))
+		assert run is not None and condition is not None and take is not None
+		return replace(decl, run = run, condition = condition, take = take)
 
 	if isinstance(decl, ast.Identify) and decl.param is None:
 		return replace(decl, name=name_of(decl.name))
@@ -413,5 +444,14 @@ def _rewrite_expr(expr: ast.Expr, name_of: Callable[[str], str]) -> ast.Expr:
 	if isinstance(expr, ast.Call):
 		return replace(expr, args = tuple(_rewrite_expr(arg, name_of)
 		                                  for arg in expr.args))
+
+	if isinstance(expr, ast.Quantified):
+		# The element's name is bound in the body and shadows whatever the
+		# namespace declares of that name there.
+		def within(name: str) -> str:
+			return name if name == expr.var else name_of(name)
+
+		return replace(expr, run = _rewrite_expr(expr.run, name_of),
+		               body = _rewrite_expr(expr.body, within))
 
 	return expr

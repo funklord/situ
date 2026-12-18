@@ -10,6 +10,20 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.06
+
+### Imports and namespaces
+
+- An `import` inside `namespace n { }` brings the file in under `n`: two
+  versions of one protocol, TLS and DTLS, MQTT and MQTT 5, are read side by
+  side as `tls::record` and `dtls::record`. What those files import from
+  `std` arrives once, at the top. (26.1558)
+- A `when` inside a namespace is read: it named a struct the namespace had
+  renamed and was refused as unknown. Its name is the namespace's too.
+- A file holding both an import and a namespace block no longer crashes.
+- Python and C++ build a namespaced struct read as a run to the frame's end,
+  and Python one a region holds.
+
 ## Since 1.05
 
 ### situ-edit-gui

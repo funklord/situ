@@ -10317,6 +10317,45 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1558 Two versions of one protocol, side by side
+
+26.1543 left versions of one protocol clashing: TLS and DTLS both declare a
+`record` and a `content_type`, MQTT and MQTT 5 a `control_kind` and the rule
+`no_subscription`, and each is a whole description, not a declaration two files
+share. Decision 0012's namespace block is what keeps two types of one name
+apart, so an `import` inside one brings its file in under the block's name:
+`namespace dtls { import "dtls.situ"; }`, then `dtls::record`. Flattening
+qualifies them as it does a block's own. Refused alternatives: `import dtls
+"..."` as a second spelling of the same thing, since `import std` already gives
+the word after `import` a meaning; and prefixing on the command line, which
+0012 already turned down for the C prefix.
+
+- **Once per namespace**: one file may be read at the top and inside a block,
+  and two blocks may take in one file, each its own copy.
+- **What the files import from `std` is the exception**: situ's library is the
+  same in every block, so it arrives at the top once. Both MQTTs take their
+  topic grammars from it and would otherwise declare them twice. What a block
+  names itself arrives in the block in either form, so `namespace tls { import
+  std "example/tls/tls.situ"; }` is the installed example under `tls`.
+- **One level**: a file taken into a block that declares a namespace of its
+  own is refused, as 0012 holds nesting.
+- **A rule's name is the block's**, `mqtt5::no_subscription`: it is an identity
+  a consumer keys on (0051), and both versions say it.
+
+Doing it found what had never been asked of a namespace. A `when` in a block
+fell through the flattening's rewrite and named a struct that had been renamed,
+"unknown struct", so no rule could be written in one at all; nor could a `follow`
+or a `join`, and a quantifier's bound name now shadows the block's. A file
+holding an import and a block crashed in 26.1543's comparison, which tried to
+print the block as one declaration. And Python wrote a qualified name raw in two
+places, a run of fixed records to the frame's end and the view of a region's
+held struct, and C++ in the first, none of which compiled with `::` in them.
+All three in 1.06 as before.
+
+Held by `test_two_versions_are_read_side_by_side.py`: each of the four examples,
+read beside the other version, says of its vectors, whole and cut, and of drawn
+bytes what it says alone, struct by struct in all four backends.
+
 ### 26.1557 An interlaced PNG is its seven passes
 
 Plan C's open item: `image_data` described the inflated bytes of a plain image,

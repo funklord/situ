@@ -11111,7 +11111,7 @@ class Emitter:
 				# non-negative, and already no larger than the bytes
 				# there are. Nothing for the clamp to do.
 				return (f"max(self._len - self.{name}_offset, 0)"
-				        f" // {placement.type_name}.SIZE_BYTES", False)
+				        f" // {py_name(placement.type_name)}.SIZE_BYTES", False)
 
 		driver = traverse.driver_of(self.resolved, struct, placement)
 		if driver is None:
@@ -12138,13 +12138,14 @@ class Emitter:
 		if held is None:
 			return []
 		name = py_name(local_name(struct, placement))
+		spelled = py_name(held)
 		return [
 			"",
 			"\t@property",
-			f"\tdef {name}_view(self) -> {held}:",
+			f"\tdef {name}_view(self) -> {spelled}:",
 			f"\t\t\"\"\"The `{held}` {placement.path} holds, framed by its"
 			" bytes.\"\"\"",
-			f"\t\treturn {held}(self._msg, self._at + self.{name}_offset,",
+			f"\t\treturn {spelled}(self._msg, self._at + self.{name}_offset,",
 			f"\t\t\tlen(self.{name}))",
 		]
 

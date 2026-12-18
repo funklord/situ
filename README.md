@@ -605,6 +605,17 @@ run in place: `import std "example/ipv4/ipv4.situ"` works either way.
 `situc --print-std-dir` prints it, for a build system that needs the path
 outside a schema.
 
+Two versions of one protocol declare the same names, a `record` in TLS and in
+DTLS, so they are read side by side each in a namespace:
+
+```situ
+namespace tls  { import std "example/tls/tls.situ"; }
+namespace dtls { import std "example/dtls/dtls.situ"; }
+```
+
+and are `tls::record` and `dtls::record` from then on, rules and all. What
+either imports from `std` arrives once, outside both.
+
 The examples ship, because they were written to be used and read rather than
 only tested against. `example/designed.txt` records which of them situ invented
 rather than described: a described schema is held to somebody else's
@@ -741,7 +752,7 @@ struct cannot describe:
 | `varint_type name { encoding = leb128; max_bits = 64; }` | a variable-length integer encoding |
 | `codec name { ... }` and `impl name extern "sym";` | a transform's property signature, and what implements it |
 | `relation name(a: t, b: t) { must ...; }` | a predicate over two messages, for request/response pairing |
-| `namespace name;` | what the generated symbols are scoped by, where the default prefix is not wanted |
+| `namespace name { ... }` | a block whose types are `name::type`, to keep two of one name apart (0012); an `import` inside it brings a file in under the name |
 | `when p.ver == 0 refuse zero_version "..."` | what a message MEANS beyond its layout: an identity a consumer keys on, and a default sentence |
 | `registry settings { "net/metric" : count [max = 255, default = "100"] "..."; }` | a keyspace of typed cells: each key's value is a message of a struct, bounded and described, and a key ending in `/` is a family (0070) |
 | `policy scope { estate, host }` | words a registry's entries may use for an attribute the consumer owns, `[scope = estate \| host]`, checked and not interpreted (0070) |

@@ -6699,7 +6699,7 @@ class Emitter:
 				# guarded above. Nothing for the clamp to do.
 				return (f"({at}_offset() < raw_.limit"
 				        f" ? (situ_remaining_u32(raw_.limit, {at}_offset())) / "
-				        f"{placement.type_name}::size_bytes : 0u)", False)
+				        f"{c_name(placement.type_name)}::size_bytes : 0u)", False)
 
 		driver = traverse.driver_of(self.resolved, struct, placement)
 		if driver is None:
