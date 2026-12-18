@@ -12,6 +12,11 @@ of every file: regenerate when you take one.
 
 ## Since 1.06
 
+### situ-edit and situ-edit-gui
+
+- A variant's arm that is a run of bytes shows them, where it showed only
+  the arm's name. (26.1564)
+
 ### PicoLisp
 
 - A member named like a function its struct has moves to a trailing `_`, as

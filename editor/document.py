@@ -1639,7 +1639,19 @@ class Document:
 		         or held.array_count != NONE or held.size_code != NONE
 		         or held.repeat_code != NONE
 		         else (image.struct_name(held.type_struct), self.at + at))
-		return Field(local, at, wide, None,
+		# An arm that is a run of bytes, `default: u8 data[remaining]`, is
+		# those bytes: the row said only its name, so a TLS extension of a
+		# kind nothing types showed nothing of itself (26.1564). Read, not
+		# written: its length is the variant's frame, which this does not
+		# move yet.
+		shown: bytes | None = None
+		if opens is None and held.type_struct == NONE \
+				and (held.array_count != NONE or held.size_code != NONE):
+			try:
+				shown = read_bytes(view, arm)
+			except Refused:
+				shown = None
+		return Field(local, at, wide, shown,
 		             f"the arm `{chose}` is the one present"
 		             + (f"; {note}" if note else ""), nested=opens)
 

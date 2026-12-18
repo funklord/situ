@@ -10317,6 +10317,19 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1564 The editor shows an arm that is a run of bytes
+
+A variant's row named the arm present and opened it where it is one struct
+(26.1144); an arm that is a run of bytes, `default: u8 data[remaining]`, gave
+its name and nothing else. Eleven examples have one, and TLS's extensions became
+one (26.1562): situ-edit, which had shown an extension's bytes, showed none.
+The row's value is the arm's bytes now, read as every other byte run is. It is
+not offered for writing: its length is the variant's frame, which the editor
+does not move for an arm yet (dirigent task 16), so TLS's count of fields
+written at another length is 18 where it was 20.
+
+Held by `test_the_editor_shows_the_live_arm.py`.
+
 ### 26.1563 Python's element of a run is bounded by its frame
 
 An element of a fixed-size run said in Python's docstring "bounded by the count
