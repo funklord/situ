@@ -1,0 +1,139 @@
+// GPT: the GUID partition table, as UEFI 2.10 chapter 5 lays it out.
+//
+// SOURCE. UEFI Specification 2.10, 5.3 (the header and the entries) and 5.2.3
+// (the protective MBR). The vectors are tables util-linux's sfdisk wrote, and
+// the test reads them back with sfdisk and gdisk.
+//
+// WHY THIS ONE. Every disk this tree's machines boot from has one, and the
+// firmware, the kernel and each partitioning tool read it before anything
+// else does. A header says where its own copy is, where the entries are, how
+// many there are and how big each is, and a reader trusting any of those
+// reads past what it has: the kernel's own `is_gpt_valid` asks most of what
+// is stated below before it believes one.
+//
+// WHICH SUBSET. A 512-byte sector. The header as UEFI writes it, 92 bytes, and
+// entries of 128, which is every table a tool writes; the specification
+// allows larger of both, and a reader of those would say so here.
+
+target file;
+endian little;
+
+codec crc32 {
+	kernel = polynomial(width = 32, poly = 0x04C11DB7, init = 0xFFFFFFFF,
+	                    xorout = 0xFFFFFFFF, reflect);
+}
+impl crc32 derived;
+
+const sector = 512;
+
+// A GUID as stored: three numbers little-endian and eight bytes after them,
+// which is how UEFI writes one and how a tool prints it, read apart.
+struct guid {
+	u32 first;
+	u16 second;
+	u16 third;
+	u8  rest[8];
+}
+
+// The sector before the table: an MBR whose one partition is the whole disk,
+// type 0xEE, so that a reader of MBRs alone sees the disk as taken (5.2.3).
+struct mbr_partition {
+	u8  boot_indicator;
+	u8  start_chs[3];
+	u8  os_type;
+	u8  end_chs[3];
+	u32 starting_lba;
+	u32 size_in_lba;
+}
+
+struct protective_mbr {
+	u8            boot_code[440];
+	u32           disk_signature;
+	u16           unknown;
+	mbr_partition partitions[4];
+	u16           signature [must_eq = 0xAA55];
+}
+
+when protective_mbr.partitions[0].os_type != 0xEE
+	refuse not_protective "a GPT disk's MBR has one partition of type 0xEE";
+
+// The header (5.3.2), its CRC over its own 92 bytes with the CRC's taken as
+// zero, and the rest of its sector zero.
+struct gpt_header {
+	authenticated whole {
+		u8   signature[8] [must_eq = "EFI PART"];
+		u32  revision     [must_eq = 0x00010000];
+		u32  header_size  [must_eq = 92];
+		checksum u8 header_crc[4] covers(whole) is crc32 [self_as = 0];
+		u32  reserved     [must_eq = 0];
+		u64  my_lba       [min = 1];
+		u64  alternate_lba [min = 1];
+		u64  first_usable;
+		u64  last_usable;
+		guid disk_guid;
+		u64  entries_lba  [min = 2];
+		u32  entry_count  [min = 1, max = 16384];
+		u32  entry_size   [must_eq = 128];
+		u32  entries_crc;
+	}
+	reserved u8[420] [must_be_zero];
+}
+
+// What the kernel's `is_gpt_valid` asks before it believes a header: a usable
+// range that is one, the header's own sector outside it, and the entries'
+// sectors too, which with the usable range inside the disk is what keeps a
+// partition from being written over the table that says where it is.
+when gpt_header.first_usable > gpt_header.last_usable
+	refuse no_room "the first usable sector is not after the last";
+when gpt_header.my_lba >= gpt_header.first_usable
+		&& gpt_header.my_lba <= gpt_header.last_usable
+	refuse header_inside "the header is not in the usable range";
+when gpt_header.entries_lba
+		+ (gpt_header.entry_count * 128 + sector - 1) / sector
+		> gpt_header.first_usable
+		&& gpt_header.entries_lba <= gpt_header.last_usable
+	refuse entries_inside "the entries are not in the usable range";
+
+// One partition (5.3.3), unused where its type is all zeros. The name is
+// UTF-16LE, ended by a zero unless it fills its 36 units.
+struct partition_entry {
+	guid type;
+	guid unique;
+	u64  first_lba;
+	u64  last_lba;
+	u64  attributes;
+	u16  name[36];
+}
+
+// The entries, as many as the header says, each in the usable range and none
+// ending before it begins. Their CRC is the header's `entries_crc`, over bytes
+// the header does not hold, and so the caller's to compare.
+struct partition_table {
+	parameter u32 count [stream, max = 16384];
+	parameter u64 first [stream];
+	parameter u64 last  [stream];
+	partition_entry entries[count];
+}
+
+when !all(e in partition_table.entries: e.type.first == 0
+		&& e.type.second == 0 && e.type.third == 0
+		|| e.first_lba <= e.last_lba
+		&& e.first_lba >= partition_table.first
+		&& e.last_lba <= partition_table.last)
+	refuse outside "a partition lies in the usable range";
+
+// The first sectors of a disk: the MBR and the header, and the entries where
+// the header puts them.
+struct disk {
+	protective_mbr mbr;
+	gpt_header     header;
+	partition_table(count = header.entry_count,
+	                first = header.first_usable,
+	                last  = header.last_usable)
+	               table at header.entries_lba * sector;
+}
+
+require size(gpt_header) == 512;
+require size(protective_mbr) == 512;
+require size(partition_entry) == 128;
+require offset(gpt_header.entries_lba) == 72;

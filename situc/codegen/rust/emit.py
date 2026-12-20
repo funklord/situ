@@ -579,6 +579,14 @@ def _balanced(text: str) -> bool:
 RUST_TYPES = frozenset({"Error", "Result"})
 
 
+def _run_total(run: Placement, name: str) -> str:
+	"""How many elements a rule walks: a constant has no `_count()`, and
+	every rule over a run of a stated number did not compile (26.1576)."""
+	if run.array_count is not None:
+		return f"{run.array_count}usize"
+	return f"self.{name}_count()"
+
+
 def _pascal(name: str) -> str:
 	"""A type's name: a struct `result` is `Result0`, as `self` is `Self0`."""
 	pascal = _pascal_part(name)
@@ -6946,7 +6954,7 @@ class Emitter:
 						f" `{rule.key.name}`, for `{when.name}`: every pair"
 						" compared.",
 						f"\tfn {_ident(c_name(rule.helper))}(&self) -> usize {{",
-						f"\t\tlet total = self.{run}_count();",
+						f"\t\tlet total = {_run_total(rule.run, run)};",
 						f"\t\tlet mut at = {start};",
 						"\t\tlet mut n = 0usize;",
 						"\t\twhile n < total && at < self.bytes.len() {",
@@ -7113,7 +7121,7 @@ class Emitter:
 		start = (f"{held.offset_bits // 8}usize"
 		         if held.offset_bits is not None else f"self.{run}_offset()")
 		return [
-			f"\t\tlet total = self.{run}_count();",
+			f"\t\tlet total = {_run_total(held, run)};",
 			f"\t\tlet mut at = {start};",
 			"\t\tlet mut n = 0usize;",
 			*outer,
@@ -7225,7 +7233,7 @@ class Emitter:
 		return [
 			f"\t\tlet mut {name}: i128 = 0;",
 			"\t\t{",
-			f"\t\t\tlet count = self.{run}_count();",
+			f"\t\t\tlet count = {_run_total(found.run, run)};",
 			f"\t\t\tlet mut place = {start};",
 			"\t\t\tlet mut index = 0usize;",
 			"\t\t\tlet mut found = false;",

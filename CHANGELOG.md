@@ -51,6 +51,9 @@ of every file: regenerate when you take one.
   walkers and the dissector. (26.1569)
 - A `when` reads a member of an element's arm handed arguments, where the
   arguments size nothing before it: DHCP's option length. (26.1575)
+- A rule over a run of a stated number, `item items[4]`, compiles in C, C++,
+  Rust and Python, which asked such a run for a count it does not have.
+  (26.1576)
 
 ### Examples
 
@@ -67,6 +70,8 @@ of every file: regenerate when you take one.
   (26.1569)
 - `example/dhcp`: a DHCP message and its options, each held to the length it
   states, with an exchange udhcpc and dhclient had with dnsmasq. (26.1575)
+- `example/gpt`: the GUID partition table, its header held to what the
+  kernel asks of one, with tables sfdisk and sgdisk wrote. (26.1576)
 
 ### Rust
 

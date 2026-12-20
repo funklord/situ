@@ -1,0 +1,85 @@
+# situ wire signature v4
+# schema: gpt.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+endian little
+target file
+
+kernel crc32 : polynomial(width = 32, poly = 0x04C11DB7, init = 0xFFFFFFFF, xorout = 0xFFFFFFFF, reflect)
+
+struct disk size=1024
+  @0x0000   512       protective_mbr mbr  little
+  @0x0200   512       gpt_header header  little
+  ~         0..2097152 partition_table table  args count=header.entry_count args first=header.first_usable args last=header.last_usable at=header.entries_lba*512
+  header.header_crc covers: header.alternate_lba header.disk_guid header.disk_guid.first header.disk_guid.rest header.disk_guid.second header.disk_guid.third header.entries_crc header.entries_lba header.entry_count header.entry_size header.first_usable header.header_size header.last_usable header.my_lba header.reserved header.revision header.signature header.whole
+
+struct gpt_header size=512
+  @0x0000   8         u8         signature  little must_eq="EFI PART"
+  @0x0008   4         u32        revision  little must_eq=65536
+  @0x000c   4         u32        header_size  little must_eq=92
+  @0x0010   4         u8         header_crc  codec=crc32 self_as=0
+  @0x0014   4         u32        reserved  little must_eq=0
+  @0x0018   8         u64        my_lba  little min=1
+  @0x0020   8         u64        alternate_lba  little min=1
+  @0x0028   8         u64        first_usable  little
+  @0x0030   8         u64        last_usable  little
+  @0x0038   16        guid       disk_guid  little
+  @0x0048   8         u64        entries_lba  little min=2
+  @0x0050   4         u32        entry_count  little min=1 max=16384
+  @0x0054   4         u32        entry_size  little must_eq=128
+  @0x0058   4         u32        entries_crc  little
+  @0x005c   420       u8         <reserved0>  little must_be_zero
+  header_crc covers: alternate_lba disk_guid disk_guid.first disk_guid.rest disk_guid.second disk_guid.third entries_crc entries_lba entry_count entry_size first_usable header_size last_usable my_lba reserved revision signature whole
+  gpt_header refuses: entries_inside when gpt_header.entries_lba + (gpt_header.entry_count * 128 + sector - 1) / sector > gpt_header.first_usable && gpt_header.entries_lba <= gpt_header.last_usable
+  gpt_header refuses: header_inside when gpt_header.my_lba >= gpt_header.first_usable && gpt_header.my_lba <= gpt_header.last_usable
+  gpt_header refuses: no_room when gpt_header.first_usable > gpt_header.last_usable
+
+struct guid size=16
+  @0x0000   4         u32        first  little
+  @0x0004   2         u16        second  little
+  @0x0006   2         u16        third  little
+  @0x0008   8         u8         rest  little
+
+struct mbr_partition size=16
+  @0x0000   1         u8         boot_indicator
+  @0x0001   3         u8         start_chs  little
+  @0x0004   1         u8         os_type
+  @0x0005   3         u8         end_chs  little
+  @0x0008   4         u32        starting_lba  little
+  @0x000c   4         u32        size_in_lba  little
+
+struct partition_entry size=128
+  @0x0000   16        guid       type  little
+  @0x0010   16        guid       unique  little
+  @0x0020   8         u64        first_lba  little
+  @0x0028   8         u64        last_lba  little
+  @0x0030   8         u64        attributes  little
+  @0x0038   72        u16        name  little
+
+struct partition_table size=0..2097152
+  parameter -         u32        count [stream]
+  parameter -         u64        first [stream]
+  parameter -         u64        last [stream]
+  @0x0000   0..2097152 partition_entry entries  sized-by=count
+  partition_table refuses: outside when !all(e in partition_table.entries: e.type.first == 0 && e.type.second == 0 && e.type.third == 0 || e.first_lba <= e.last_lba && e.first_lba >= partition_table.first && e.last_lba <= partition_table.last)
+
+struct protective_mbr size=512
+  @0x0000   440       u8         boot_code  little
+  @0x01b8   4         u32        disk_signature  little
+  @0x01bc   2         u16        unknown  little
+  @0x01be   64        mbr_partition partitions  little
+  @0x01fe   2         u16        signature  little must_eq=43605
+  protective_mbr refuses: not_protective when protective_mbr.partitions[0].os_type != 0xEE

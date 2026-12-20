@@ -97,6 +97,7 @@ RUST_CENSUS = {
 	# site is `len() - at` behind `len() < at` in the same condition, or
 	# `len() - n` behind `n > len()`, a fixed struct's or a run's bound.
 	"dhcp.situ": 4,
+	"gpt.situ": 6,
 	# Read, 2026-12-16, when the example arrived (26.1516): the unwind
 	# info's four arms of a fixed struct, each its own bound, `len() - at`
 	# behind `len() < at` in the same condition.

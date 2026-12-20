@@ -367,6 +367,17 @@ when any(a, b in file.items: a.k + lim < b.k) refuse jump "j";
 when sum(e in file.items: e.k + lim) > 20 refuse total "t";
 """, ("04 0105", "0"), ("05 0105", "2"), ("04 0106", "2"),
 		("04 01020304", "2")),
+	# A run of a stated number has no count to ask, and every rule over one
+	# did not compile in any reader: GPT's MBR has four partitions (26.1576).
+	"of_a_stated_number": ("""struct item { u8 k; }
+struct file { u8 z; item items[3]; u8 tail; }
+when !all(a, b in file.items: a.k <= b.k) refuse order "o";
+when sum(e in file.items: e.k) > 9 refuse total "t";
+when count(e in file.items: e.k == 0) == 3 refuse empty "e";
+when !unique(e in file.items: e.k) refuse twice "w";
+when any(e in file.items: e.k + 2 == file.items[2].k) refuse step "s";
+""", ("00 010205 00", "0"), ("00 010502 00", "2"), ("00 030406 00", "2"),
+		("00 000000 00", "2"), ("00 010105 00", "2"), ("00 010203 00", "2")),
 	# A member of an arm handed arguments, where nothing the arguments size
 	# stands before it: DHCP's option length behind its code (26.1575).
 	"through_an_argued_arm": ("""struct nothing { }

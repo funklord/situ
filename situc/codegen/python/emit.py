@@ -193,6 +193,14 @@ def _typed_check(typed: TypedTag, keyed: str, name: str) -> list[str]:
 	return lines
 
 
+def _run_total(run: Placement, name: str) -> str:
+	"""How many elements a rule walks: a constant has no `_count`, and
+	every rule over a run of a stated number did not compile (26.1576)."""
+	if run.array_count is not None:
+		return str(run.array_count)
+	return f"self.{name}_count"
+
+
 def _uint_parser(placement: Placement) -> str:
 	"""The runtime's digit parse for this text number (26.948).
 
@@ -11677,7 +11685,7 @@ class Emitter:
 						f"\tdef _{py_name(rule.helper)}(self) -> int:",
 						f'\t\t"""`unique` over `{rule.run.path}` by'
 						f' `{key.name}`, for `{when.name}`."""',
-						f"\t\ttotal = self.{name}_count",
+						f"\t\ttotal = {_run_total(rule.run, name)}",
 						f"\t\tat    = {start}",
 						"\t\tseen: list[object] = []",
 						"\t\twhile len(seen) < total and at < self._len:",
@@ -11815,7 +11823,7 @@ class Emitter:
 		start = (f"{run.offset_bits // 8}"
 		         if run.offset_bits is not None else f"self.{name}_offset")
 		return [
-			f"\t\ttotal = self.{name}_count",
+			f"\t\ttotal = {_run_total(run, name)}",
 			f"\t\tat    = {start}",
 			"\t\tn     = 0",
 			*outer,
@@ -11909,7 +11917,7 @@ class Emitter:
 			"\t\tfound = False",
 			f"\t\tplace = {start}",
 			"\t\tindex = 0",
-			f"\t\twhile index < self.{run}_count and place < self._len:",
+			f"\t\twhile index < {_run_total(found.run, run)} and place < self._len:",
 			f"\t\t\t_item = {inner}(self._msg, self._at + place,"
 			" self._len - place)",
 			f"\t\t\tsize = {size}",

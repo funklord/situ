@@ -13860,7 +13860,7 @@ class Emitter:
 						f"\t[[nodiscard]] std::uint32_t {bare_name(rule.helper)}()"
 						" const noexcept",
 						"\t{",
-						f"\t\tconst std::uint32_t total = {run}_count();",
+						f"\t\tconst std::uint32_t total = {self._run_total(rule.run)};",
 						f"\t\tstd::uint32_t at = {start};",
 						"\t\tstd::uint32_t n = 0u;",
 						"",
@@ -14011,6 +14011,13 @@ class Emitter:
 			  for name, kind, held in kept),
 		]
 
+	@staticmethod
+	def _run_total(run: Placement) -> str:
+		"""How many elements a rule walks: C's (26.1576)."""
+		if run.array_count is not None:
+			return f"{run.array_count}u"
+		return f"{bare_name(run.name)}_count()"
+
 	def _rule_walk(self, struct: ResolvedStruct, held: Placement,
 			element: ResolvedStruct, outer: list[str],
 			asked: list[str]) -> list[str]:
@@ -14028,7 +14035,7 @@ class Emitter:
 		start = (f"{held.offset_bits // 8}u"
 		         if held.offset_bits is not None else f"{run}_offset()")
 		return [
-			f"\t\tconst std::uint32_t total = {run}_count();",
+			f"\t\tconst std::uint32_t total = {self._run_total(held)};",
 			f"\t\tstd::uint32_t at = {start};",
 			"\t\tstd::uint32_t n = 0u;",
 			*outer,
@@ -14162,7 +14169,7 @@ class Emitter:
 		return [
 			f"\t\t{kind} {name} = 0;",
 			"\t\t{",
-			f"\t\t\tconst std::uint32_t count = {run}_count();",
+			f"\t\t\tconst std::uint32_t count = {self._run_total(found.run)};",
 			f"\t\t\tstd::uint32_t place = {start};",
 			"\t\t\tstd::uint32_t index = 0u;",
 			"\t\t\tbool found = false;",

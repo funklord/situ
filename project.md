@@ -10366,6 +10366,27 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1576 GPT in the corpus, and a rule over a run of a stated number
+
+The table every disk here boots from, and the one diskcfgd reads: absent from
+the corpus. `example/gpt` holds UEFI 2.10's protective MBR, header and
+entries, the entries placed where the header says and handed its usable range,
+and asks what the kernel's `is_gpt_valid` asks before it believes a header: a
+usable range that is one, with neither the header nor the entries inside it,
+and each partition inside it. The header's CRC is a `checksum` over itself.
+The vectors are tables sfdisk and sgdisk wrote with every GUID given, so the
+test writes them again and compares, and reads them and a default table of 128
+entries as `sfdisk --json` does.
+
+- **A rule over a run of a stated number compiled in no reader**: the MBR's
+  `partitions[4]` has no `_count`, and every rule asked one. The number is the
+  constant now in C, C++, Rust and Python; the walkers and PicoLisp already
+  had it.
+- **What cannot be said, found writing it**: the entries' CRC is in the header
+  and covers bytes the disk places, and a `checksum` covers only its own
+  struct's. So it is the caller's, as the schema says; the same shape would be
+  any header stating a CRC of a table placed elsewhere.
+
 ### 26.1574 PicoLisp asks the rules, and reads an arm in its window
 
 26.1560 counted what kept a struct of the corpus from a PicoLisp `validate`,

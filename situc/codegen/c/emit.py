@@ -16285,13 +16285,20 @@ class Emitter:
 			  for name, kind, held in kept),
 		]
 
+	def _run_total(self, struct: ResolvedStruct, run: Placement) -> str:
+		"""How many elements a rule walks: a constant has no `_count`, and
+		every rule over a run of a stated number did not compile (26.1576)."""
+		if run.array_count is not None:
+			return f"{run.array_count}u"
+		return (f"(uint32_t){ident(self.prefix, struct.name, c_name(self._local(struct, run)), 'count')}"
+		        "(view)")
+
 	def _rule_walk(self, struct: ResolvedStruct, run: Placement,
 			element: ResolvedStruct, outer: list[str],
 			asked: list[str]) -> list[str]:
 		"""A run walked once, `asked` of each element over its own view."""
 		return [
-			f"\tconst uint32_t total = (uint32_t)"
-			f"{ident(self.prefix, struct.name, c_name(self._local(struct, run)), 'count')}(view);",
+			f"\tconst uint32_t total = {self._run_total(struct, run)};",
 			f"\tuint32_t at = {self._base_expression(struct, run)};",
 			"\tuint32_t n = 0u;",
 			*outer,
@@ -16440,8 +16447,7 @@ class Emitter:
 		return [
 			f"\t{self._ctype(found.member.scalar)} {name} = 0;",
 			"\t{",
-			f"\t\tconst uint32_t count = (uint32_t)"
-			f"{ident(self.prefix, struct.name, local, 'count')}(view);",
+			f"\t\tconst uint32_t count = {self._run_total(struct, found.run)};",
 			f"\t\tuint32_t place = {self._base_expression(struct, found.run)};",
 			"\t\tuint32_t index = 0u;",
 			"\t\tint      found = 0;",
@@ -16526,8 +16532,7 @@ class Emitter:
 			f"uint32_t {ident(self.prefix, struct.name, rule.helper)}"
 			"(situ_view_t view)",
 			"{",
-			f"\tconst uint32_t total = (uint32_t)"
-			f"{ident(self.prefix, struct.name, local, 'count')}(view);",
+			f"\tconst uint32_t total = {self._run_total(struct, rule.run)};",
 			f"\tuint32_t at = {self._base_expression(struct, rule.run)};",
 			"\tuint32_t n = 0u;",
 			"",

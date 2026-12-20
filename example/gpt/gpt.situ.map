@@ -1,0 +1,159 @@
+# situ capability map v1
+# schema: gpt.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+# codecs. `trusted` means the properties are declared and
+# unverified: run `situc gen-codec-tests` to falsify a lying one.
+codec crc32 derived expansion=+4 seekable=linear granularity=block systematic deterministic
+
+struct disk size=1024 mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  disk.mbr                               offset=AbsoluteStatic(0x00) size=Fixed(512) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  disk.mbr.boot_code                     offset=AbsoluteStatic(0x00) size=Fixed(440) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  disk.mbr.disk_signature                offset=AbsoluteStatic(0x1B8) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  disk.mbr.unknown                       offset=AbsoluteStatic(0x1BC) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  disk.mbr.partitions                    offset=AbsoluteStatic(0x1BE) size=Fixed(64) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  disk.mbr.partitions[]                  offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  disk.mbr.partitions[].boot_indicator   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  disk.mbr.partitions[].start_chs        offset=FrameStatic(0x01) size=Fixed(3) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  disk.mbr.partitions[].os_type          offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  disk.mbr.partitions[].end_chs          offset=FrameStatic(0x05) size=Fixed(3) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  disk.mbr.partitions[].starting_lba     offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  disk.mbr.partitions[].size_in_lba      offset=FrameStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  disk.mbr.signature                     offset=AbsoluteStatic(0x1FE) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  disk.header                            offset=AbsoluteStatic(0x200) size=Fixed(512) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Immutable auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.whole                      offset=AbsoluteStatic(0x200) size=Fixed(92) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.signature                  offset=AbsoluteStatic(0x200) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.revision                   offset=AbsoluteStatic(0x208) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.header_size                offset=AbsoluteStatic(0x20C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.header_crc                 offset=AbsoluteStatic(0x210) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable effect=EffectOnWrite
+  disk.header.reserved                   offset=AbsoluteStatic(0x214) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.my_lba                     offset=AbsoluteStatic(0x218) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.alternate_lba              offset=AbsoluteStatic(0x220) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.first_usable               offset=AbsoluteStatic(0x228) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.last_usable                offset=AbsoluteStatic(0x230) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.disk_guid                  offset=AbsoluteStatic(0x238) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.disk_guid.first            offset=AbsoluteStatic(0x238) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.disk_guid.second           offset=AbsoluteStatic(0x23C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.disk_guid.third            offset=AbsoluteStatic(0x23E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.disk_guid.rest             offset=AbsoluteStatic(0x240) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.entries_lba                offset=AbsoluteStatic(0x248) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.entry_count                offset=AbsoluteStatic(0x250) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.entry_size                 offset=AbsoluteStatic(0x254) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.entries_crc                offset=AbsoluteStatic(0x258) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
+  disk.header.<reserved0>                offset=AbsoluteStatic(0x25C) size=Fixed(420) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  disk.table                             offset=DataPlaced size=Bounded(0, 2097152) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  disk.table.count                       parameter
+  disk.table.first                       parameter
+  disk.table.last                        parameter
+  disk.table.entries                     offset=FrameStatic(0x00) size=Bounded(0, 2097152) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  disk.table.entries[]                   offset=FrameStatic(0x00) size=Fixed(128) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].type              offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].type.first        offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].type.second       offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].type.third        offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].type.rest         offset=FrameStatic(0x08) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].unique            offset=FrameStatic(0x10) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].unique.first      offset=FrameStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].unique.second     offset=FrameStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].unique.third      offset=FrameStatic(0x16) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].unique.rest       offset=FrameStatic(0x18) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].first_lba         offset=FrameStatic(0x20) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].last_lba          offset=FrameStatic(0x28) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].attributes        offset=FrameStatic(0x30) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  disk.table.entries[].name              offset=FrameStatic(0x38) size=Fixed(72) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+
+struct gpt_header size=512 mutate=Immutable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  gpt_header.whole                       offset=AbsoluteStatic(0x00) size=Fixed(92) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.signature                   offset=AbsoluteStatic(0x00) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.revision                    offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.header_size                 offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.header_crc                  offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable effect=EffectOnWrite
+  gpt_header.reserved                    offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.my_lba                      offset=AbsoluteStatic(0x18) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.alternate_lba               offset=AbsoluteStatic(0x20) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.first_usable                offset=AbsoluteStatic(0x28) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.last_usable                 offset=AbsoluteStatic(0x30) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.disk_guid                   offset=AbsoluteStatic(0x38) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.disk_guid.first             offset=AbsoluteStatic(0x38) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.disk_guid.second            offset=AbsoluteStatic(0x3C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.disk_guid.third             offset=AbsoluteStatic(0x3E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.disk_guid.rest              offset=AbsoluteStatic(0x40) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.entries_lba                 offset=AbsoluteStatic(0x48) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.entry_count                 offset=AbsoluteStatic(0x50) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.entry_size                  offset=AbsoluteStatic(0x54) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.entries_crc                 offset=AbsoluteStatic(0x58) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  gpt_header.<reserved0>                 offset=AbsoluteStatic(0x5C) size=Fixed(420) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+
+struct guid size=16 repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  guid.first                             offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  guid.second                            offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  guid.third                             offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  guid.rest                              offset=AbsoluteStatic(0x08) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+
+struct mbr_partition size=16 repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  mbr_partition.boot_indicator           offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  mbr_partition.start_chs                offset=AbsoluteStatic(0x01) size=Fixed(3) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  mbr_partition.os_type                  offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  mbr_partition.end_chs                  offset=AbsoluteStatic(0x05) size=Fixed(3) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  mbr_partition.starting_lba             offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  mbr_partition.size_in_lba              offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+
+struct partition_entry size=128 repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  partition_entry.type                   offset=AbsoluteStatic(0x00) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  partition_entry.type.first             offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_entry.type.second            offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_entry.type.third             offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_entry.type.rest              offset=AbsoluteStatic(0x08) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  partition_entry.unique                 offset=AbsoluteStatic(0x10) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  partition_entry.unique.first           offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_entry.unique.second          offset=AbsoluteStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_entry.unique.third           offset=AbsoluteStatic(0x16) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_entry.unique.rest            offset=AbsoluteStatic(0x18) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  partition_entry.first_lba              offset=AbsoluteStatic(0x20) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_entry.last_lba               offset=AbsoluteStatic(0x28) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_entry.attributes             offset=AbsoluteStatic(0x30) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_entry.name                   offset=AbsoluteStatic(0x38) size=Fixed(72) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+
+struct partition_table size=0..2097152 mutate=Shifting repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  partition_table.count                  parameter
+  partition_table.first                  parameter
+  partition_table.last                   parameter
+  partition_table.entries                offset=AbsoluteStatic(0x00) size=Bounded(0, 2097152) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  partition_table.entries[]              offset=FrameStatic(0x00) size=Fixed(128) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  partition_table.entries[].type         offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  partition_table.entries[].type.first   offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_table.entries[].type.second  offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_table.entries[].type.third   offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_table.entries[].type.rest    offset=FrameStatic(0x08) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  partition_table.entries[].unique       offset=FrameStatic(0x10) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  partition_table.entries[].unique.first offset=FrameStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_table.entries[].unique.second offset=FrameStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_table.entries[].unique.third offset=FrameStatic(0x16) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_table.entries[].unique.rest  offset=FrameStatic(0x18) size=Fixed(8) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  partition_table.entries[].first_lba    offset=FrameStatic(0x20) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_table.entries[].last_lba     offset=FrameStatic(0x28) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_table.entries[].attributes   offset=FrameStatic(0x30) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  partition_table.entries[].name         offset=FrameStatic(0x38) size=Fixed(72) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+
+struct protective_mbr size=512 repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  protective_mbr.boot_code               offset=AbsoluteStatic(0x00) size=Fixed(440) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  protective_mbr.disk_signature          offset=AbsoluteStatic(0x1B8) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  protective_mbr.unknown                 offset=AbsoluteStatic(0x1BC) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  protective_mbr.partitions              offset=AbsoluteStatic(0x1BE) size=Fixed(64) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  protective_mbr.partitions[]            offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  protective_mbr.partitions[].boot_indicator offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  protective_mbr.partitions[].start_chs  offset=FrameStatic(0x01) size=Fixed(3) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  protective_mbr.partitions[].os_type    offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  protective_mbr.partitions[].end_chs    offset=FrameStatic(0x05) size=Fixed(3) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  protective_mbr.partitions[].starting_lba offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  protective_mbr.partitions[].size_in_lba offset=FrameStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  protective_mbr.signature               offset=AbsoluteStatic(0x1FE) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
