@@ -779,7 +779,9 @@ def _expr(expr: ast.Expr, parent_binding: int, explicit: bool = False,
 	if isinstance(expr, ast.Quantified):
 		return (f"{expr.kind}({expr.var} in "
 		        f"{expr_to_source(expr.run, explicit=explicit)}: "
-		        f"{expr_to_source(expr.body, explicit=explicit)})")
+		        + ", ".join(expr_to_source(one, explicit=explicit)
+		                    for one in ast.stages(expr.body, expr.parts))
+		        + ")")
 
 	if isinstance(expr, ast.Call):
 		args = ", ".join(expr_to_source(arg, explicit=explicit)

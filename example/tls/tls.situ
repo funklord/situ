@@ -85,6 +85,14 @@ struct extension_list {
 	extension  all[remaining];
 }
 
+// The binders in a `pre_shared_key` cover the hello up to themselves, so it
+// comes last, and a server that does not check that verifies less than it
+// reads: "Servers MUST check that it is the last extension" (RFC 8446
+// 4.2.11; 26.1569).
+when after(e in extension_list.all: e.kind != 41, e.kind == 41)
+	|| count(e in extension_list.all: e.kind == 41) > 1
+	refuse psk_not_last "pre_shared_key is a hello's last extension";
+
 // A ServerHello's: its key share (RFC 8446 4.2.8) names the group the
 // server chose, and is only that two-byte group in a HelloRetryRequest, so
 // what follows the group is bytes.

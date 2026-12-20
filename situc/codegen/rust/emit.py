@@ -6911,10 +6911,12 @@ class Emitter:
 						"\t}",
 					])
 					continue
-				body  = exact.rust_condition(
-					self.schema, self.resolved, rule.element, rule.body,
+				asked = [exact.rust_condition(
+					self.schema, self.resolved, rule.element, stage,
 					functools.partial(self._body_read, rule),
 					rule = rule, outer_of = struct)
+					for stage in rule.stages()]
+				body  = asked[-1]
 				# What the body reads of this struct, each once before the
 				# walk (26.1487). Held as `i128`, which no field is, so the
 				# body's own cast is never one of a type to itself.
@@ -6934,6 +6936,7 @@ class Emitter:
 				if positioned:
 					outer = ["\t\tlet mut present = true;", *outer]
 				answer = {"any": "if hits != 0 { 1 } else { 0 }",
+				          "after": "if hits != 0 { 1 } else { 0 }",
 				          "all": "if hits == n { 1 } else { 0 }",
 				          "count": "hits", "at": "hits"}[rule.kind]
 				# `at` asks element `index` alone (26.1484).
@@ -6942,7 +6945,16 @@ class Emitter:
 				# An element read by position that is not there makes the
 				# body false for every element (26.1488).
 				if positioned:
-					body = f"present && ({body})"
+					body  = f"present && ({body})"
+					asked = [f"present && ({one})" for one in asked]
+				# `after`, as C asks it (26.1569).
+				if rule.parts > 1:
+					outer = ["\t\tlet mut stage = 0u32;", *outer]
+				early = [line for at, one in enumerate(asked[:-1]) for line in (
+					f"\t\t\t{'} else if' if at else 'if'} stage == {at} {{",
+					f"\t\t\t\tif {one} {{",
+					f"\t\t\t\t\tstage = {at + 1};",
+					"\t\t\t\t}")]
 				lines.extend([
 					"",
 					f"\t/// `{rule.kind}` over `{rule.run.path}`, for"
@@ -6962,10 +6974,12 @@ class Emitter:
 					# does not, and `-D warnings` refuses it unused.
 					*([f"\t\t\tlet element = {inner} {{ bytes: "
 					   "&self.bytes[at..at + size] };"]
-					  if rule.inner or re.search(r"\belement\b", body)
+					  if rule.inner or re.search(r"\belement\b",
+					                             " ".join([body, *early]))
 					  else []),
 					*self._through_arms(rule),
-					f"\t\t\tif {body} {{",
+					*early,
+					f"\t\t\t{'} else if' if early else 'if'} {body} {{",
 					"\t\t\t\thits += 1;",
 					"\t\t\t}",
 					"\t\t\tat += size;",

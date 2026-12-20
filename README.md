@@ -1221,6 +1221,16 @@ when any(r in permit.rules: r.kind == none) && count(permit.rules) > 1
 `unique(r in run: r.name)` says no two elements share a key, over a run
 whose size bounds how many pairs that is.
 
+`after(x in run: later, earlier)` says an element of one kind comes behind one
+of another, which is how a format's order is refused; a third predicate is what
+the second comes after in turn, so this is image data in two stretches:
+
+```situ
+when after(c in png_file.chunks: c.kind == chunk_type.idat,
+           c.kind != chunk_type.idat, c.kind == chunk_type.idat)
+	refuse split_data "the IDAT chunks follow one another";
+```
+
 A body may also read a scalar of the struct the run is in, read once
 before the walk, and a comparison may name one element by its position:
 

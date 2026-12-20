@@ -20,6 +20,21 @@ of every file: regenerate when you take one.
   An IPv4 header's in 118 instructions where the linked form takes 237.
   (26.1568)
 
+### Rules
+
+- `after(x in s.run: later, earlier)` in a `when`: an element of one kind
+  behind one of another, up to eight in a chain, in the four languages, both
+  walkers and the dissector. (26.1569)
+
+### Examples
+
+- `example/png` holds a file's chunks to their order: a palette behind image
+  data or a second one, image data in two stretches and a chunk behind IEND are
+  refused, an ancillary chunk out of its place warned of. (26.1569)
+- `example/tls` refuses a ClientHello whose `pre_shared_key` is not its last
+  extension, and `example/wasm` a section repeated or out of its order.
+  (26.1569)
+
 ## Since 1.07
 
 ### Codecs

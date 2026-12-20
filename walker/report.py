@@ -3634,10 +3634,16 @@ def _rule_value(view: View, row: int) -> int:
 		# is there.
 		got = _through_arm(view, body, run, element)
 		return int(got is not None) if kind == 7 else got or 0
+	if kind == 8 and run == NONE and element < len(image.placements):
+		# `after` (26.1569): the run is where the element's struct goes.
+		run, element = element, image.placements[element].type_struct
+	elif kind > 4:
+		raise vm.VmError("a rule of a kind this walker does not know")
 	elements = _run_elements(view, run)
 	if elements is None:
 		raise vm.VmError("a rule over a run this walker does not walk")
 	hits = 0
+	stage = 0
 	seen: list[object] = []
 	# What the body reads of the enclosing struct, once, over its view
 	# (26.1487); an element's by position absent makes the body false for
@@ -3688,8 +3694,17 @@ def _rule_value(view: View, row: int) -> int:
 			got = _through_arm(inner, code, variant, arm)
 			outer[slot]     = 0 if got is None else got
 			outer[slot + 1] = int(got is not None)
-		if present and walk._evaluate(inner, body, outer = outer):
+		if not present:
+			continue
+		said = walk._evaluate(inner, body, outer = outer)
+		if kind == 8:
+			# Each stage is asked of the elements behind the one that met
+			# the stage before.
+			stage += stage < key and said >> stage & 1
+		elif said:
 			hits += 1
+	if kind == 8:
+		return int(stage == key)
 	if kind == 0:
 		return 1 if hits else 0
 	if kind == 1:

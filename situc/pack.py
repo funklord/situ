@@ -26,6 +26,7 @@ put a second parser in the one component decision 0026 wants checked.
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
 import struct as _struct
@@ -2501,9 +2502,21 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					) -> Found | None:
 				return resolve_path(path, element)
 			program.inner_from = len(run_rule.outer)
+			# `after` (26.1569): its stages in one program, a bit each with the
+			# earliest lowest, since a row names one.
+			asked = run_rule.body
+			if run_rule.parts > 1:
+				held_bits = [ast.Binary(
+					one.span, "*",
+					ast.Binary(one.span, "!=", one,
+					           ast.IntLiteral(one.span, 0, "0")),
+					ast.IntLiteral(one.span, 1 << bit, str(1 << bit)))
+					for bit, one in enumerate(run_rule.stages())]
+				asked = functools.reduce(
+					lambda left, right: ast.Binary(left.span, "+", left, right),
+					held_bits)
 			try:
-				program.compile(run_rule.body, in_element, consts,
-				                enum_members)
+				program.compile(asked, in_element, consts, enum_members)
 			except PackError as why:
 				del program.code[body_start:]
 				coverage.unencodable[f"when {when.name}"] = str(why)
@@ -2567,6 +2580,14 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			if not rules_ok:
 				break
 			program.rules[lifted_name] = row
+			if run_rule.parts > 1:
+				# The run where the element goes, which the run's placement
+				# names: a walker without `after` meets no run and declines,
+				# where it would have answered 1.
+				run_rules_blob += _struct.pack(
+					"<IIBxxxII", NONE, placement_index[run_rule.run.path],
+					8, body_start, run_rule.parts)
+				continue
 			run_rules_blob += _struct.pack(
 				"<IIBxxxII", placement_index[run_rule.run.path],
 				struct_index[run_rule.element.name],

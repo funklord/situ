@@ -16043,11 +16043,12 @@ class Emitter:
 				local   = c_name(self._local(struct, rule.run))
 				outers  = traverse.outer_names(rule)
 				through = self._through_arms(rule)
-				body    = exact.condition(
-					self.schema, self.resolved, element, rule.body,
+				asked   = [exact.condition(
+					self.schema, self.resolved, element, stage,
 					functools.partial(self._over_fields, element,
 					                  held = "element", extra = outers),
 					exact.c_cast, rule = rule, outer_of = struct)
+					for stage in rule.stages()]
 				outer   = self._outer_reads(struct, rule)
 				# An element read by position that is not there makes the
 				# body false for every element (26.1488).
@@ -16055,7 +16056,17 @@ class Emitter:
 				                           self.resolved.structs)
 				       for read in rule.outer):
 					outer = ["\tint present = 1;", *outer]
-					body  = f"present && ({body})"
+					asked = [f"present && ({body})" for body in asked]
+				# `after` (26.1569): each stage asked of the elements behind
+				# the one that met the stage before it.
+				body = asked[-1]
+				if rule.parts > 1:
+					outer = ["\tuint32_t stage = 0u;", *outer]
+				early = [line for at, one in enumerate(asked[:-1]) for line in (
+					f"\t\t{'} else if' if at else 'if'} (stage == {at}u) {{",
+					f"\t\t\tif ({one}) {{",
+					f"\t\t\t\tstage = {at + 1}u;",
+					"\t\t\t}")]
 				if rule.kind == "unique":
 					lines.extend(self._unique_helper(struct, when, rule,
 					                                 linkage))
@@ -16094,8 +16105,10 @@ class Emitter:
 					"\t\t}",
 					*through,
 					# `at` asks element `index` alone (26.1484).
+					*early,
 					(f"\t\tif (n == {rule.index}u && ({body})) {{"
-					 if rule.kind == "at" else f"\t\tif ({body}) {{"),
+					 if rule.kind == "at" else
+					 f"\t\t{'} else if' if early else 'if'} ({body}) {{"),
 					"\t\t\thits = hits + 1u;",
 					"\t\t}",
 					"\t\tat = at + size;",
@@ -16103,6 +16116,7 @@ class Emitter:
 					"\t}",
 					{"any": "\treturn hits != 0u ? 1u : 0u;",
 					 "all": "\treturn hits == n ? 1u : 0u;",
+					 "after": "\treturn hits != 0u ? 1u : 0u;",
 					 "count": "\treturn hits;",
 					 "at": "\treturn hits;"}[rule.kind],
 					"}",

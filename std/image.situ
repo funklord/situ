@@ -460,7 +460,11 @@ struct image_tlv {
 // A rule over a run's elements (26.1170), which a `when`'s program reads
 // with `rule`: the run, its element's struct, what it asks -- 0 any, 1 all,
 // 2 count, 3 unique -- the body as a program over the element, and
-// `unique`'s key member or `none`. Rows in the order the programs name.
+// `unique`'s key member or `none`. Rows in the order the programs name. 8 is
+// `after` (26.1569), written so that an older walker declines it:
+// `run_placement` is none, `element_struct` the run's placement,
+// `key_placement` how many stages, and the body answers a bit for each, the
+// earliest lowest.
 struct image_run_rule {
 	u32  run_placement;
 	u32  element_struct;

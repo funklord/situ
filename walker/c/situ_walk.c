@@ -1809,12 +1809,13 @@ static int grammar_accepts(const situ_walk_image *image, int64_t at,
  * `any`, `all` and `count` count the elements whose body holds; `unique`
  * keeps each key's place and length and notes a repeat. */
 typedef struct {
-	uint32_t kind;		/* 0 any, 1 all, 2 count, 3 unique */
+	uint32_t kind;		/* 0 any, 1 all, 2 count, 3 unique, 8 after */
 	uint32_t body;
 	uint32_t key;
 	uint32_t hits;
 	uint32_t n;
 	int      repeated;
+	uint32_t stage;		/* `after`: how many of `key` stages are met */
 	uint32_t kept;
 	uint32_t key_at[RULE_UNIQUE_MOST];
 	uint32_t key_len[RULE_UNIQUE_MOST];	/* UINT32_MAX: a value, below */
@@ -2261,6 +2262,16 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 			return SITU_WALK_OK;
 		}
 		tally.key      = u32_at(row + 16u);
+		uint32_t run   = u32_at(row);
+
+		if (tally.kind == 8u && run == SITU_WALK_NONE && tally.key < 32u) {
+			/* `after` (26.1569): the run is where the element's struct
+			 * goes, and `key` is how many stages. */
+			run = u32_at(row + 4u);
+		} else if (tally.kind > 4u) {
+			return SITU_WALK_UNSUPPORTED;
+		}
+		tally.stage    = 0u;
 		tally.hits     = 0u;
 		tally.n        = 0u;
 		tally.repeated = 0;
@@ -2331,9 +2342,9 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		}
 		const situ_walk_err err = run_elements_walk(ctx->image, ctx->message,
 		                                            ctx->len, ctx->shape,
-		                                            u32_at(row), ctx->depth,
+		                                            run, ctx->depth,
 		                                            SITU_WALK_NONE,
-		                                            u32_at(row), &verdict,
+		                                            run, &verdict,
 		                                            NULL, &tally);
 		if (err != SITU_WALK_OK) {
 			return err;
@@ -2341,6 +2352,7 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		*out = tally.kind == 0u ? (tally.hits != 0u)
 		       : tally.kind == 1u ? (tally.hits == tally.n)
 		       : tally.kind == 2u || tally.kind == 4u ? (int64_t)tally.hits
+		       : tally.kind == 8u ? (tally.stage == tally.key)
 		       : !tally.repeated;
 		return SITU_WALK_OK;
 	}
@@ -8317,7 +8329,14 @@ static situ_walk_err rule_element(const situ_walk_image *elements,
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
-		if (value != 0) {
+		if (tally->kind == 8u) {
+			/* Each stage is asked of the elements behind the one that
+			 * met the stage before. */
+			if (tally->stage < tally->key
+			    && (((uint64_t)value >> tally->stage) & 1u) != 0u) {
+				tally->stage += 1u;
+			}
+		} else if (value != 0) {
 			tally->hits += 1u;
 		}
 	}

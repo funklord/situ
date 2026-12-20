@@ -134,5 +134,23 @@ struct module {
 	section sections[remaining];
 }
 
+// "Custom sections may be inserted at any place in this sequence, while other
+// sections must occur at most once and in the prescribed order" (5.5.2;
+// 26.1569), which is the order of their ids but for the data count's, 12,
+// read before the code it lets a validator check in one pass.
+when after(s in module.sections: s.id == 1, s.id >= 1)
+	|| after(s in module.sections: s.id == 2, s.id >= 2)
+	|| after(s in module.sections: s.id == 3, s.id >= 3)
+	|| after(s in module.sections: s.id == 4, s.id >= 4)
+	|| after(s in module.sections: s.id == 5, s.id >= 5)
+	|| after(s in module.sections: s.id == 6, s.id >= 6)
+	|| after(s in module.sections: s.id == 7, s.id >= 7)
+	|| after(s in module.sections: s.id == 8, s.id >= 8)
+	|| after(s in module.sections: s.id == 9, s.id >= 9)
+	|| after(s in module.sections: s.id == 12, s.id >= 10)
+	|| after(s in module.sections: s.id == 10, s.id == 10 || s.id == 11)
+	|| after(s in module.sections: s.id == 11, s.id == 11)
+	refuse section_order "a section is repeated or out of its order";
+
 // The version stands where a loader reads it first.
 require absolute_static(module.version);

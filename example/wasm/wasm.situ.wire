@@ -128,6 +128,7 @@ struct module size=8..
   sections[].body case 10: code code_body
   sections[].body case 11: data data_body
   sections[].body case default: other other_body
+  module refuses: section_order when after(s in module.sections: s.id == 1, s.id >= 1) || after(s in module.sections: s.id == 2, s.id >= 2) || after(s in module.sections: s.id == 3, s.id >= 3) || after(s in module.sections: s.id == 4, s.id >= 4) || after(s in module.sections: s.id == 5, s.id >= 5) || after(s in module.sections: s.id == 6, s.id >= 6) || after(s in module.sections: s.id == 7, s.id >= 7) || after(s in module.sections: s.id == 8, s.id >= 8) || after(s in module.sections: s.id == 9, s.id >= 9) || after(s in module.sections: s.id == 12, s.id >= 10) || after(s in module.sections: s.id == 10, s.id == 10 || s.id == 11) || after(s in module.sections: s.id == 11, s.id == 11)
 
 struct name size=1..4294967300
   @0x0000   1..5      uleb       length  varint=uleb

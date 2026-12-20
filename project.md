@@ -3098,6 +3098,9 @@ Permitted:
   over its own view, the run walked once; and `unique(r in s.rules:
   r.key)`, no two elements sharing a key, over a bounded run -- in the
   four backends, both walkers and the dissector (26.1170)
+- in a `when`, `after(c in s.run: p, q)`: an element `p` holds of comes
+  after one `q` holds of; a further predicate is what that one comes after
+  in turn, eight at most, the run walked once (26.1569)
 - in a `when`, `count(s.key)` of a run of bytes -- counted, sized or
   delimited, never a text number: its bytes with no terminator, where
   `size` counts one that is there (26.1171)
@@ -10318,6 +10321,47 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1569 A rule asks what an element comes after
+
+The last of plan A (26.1464): PNG's "PLTE before IDAT", refused since 26.1468
+because an element had no position to compare. Formats state orders in words --
+PNG's table 7, WASM's sections, a TLS 1.3 hello's `pre_shared_key` last, RIFF's
+`fmt ` before `data` -- and a rule asked of elements one at a time cannot.
+
+    when after(c in png_file.chunks: c.kind == plte, c.kind == idat) refuse ...
+    when after(c in png_file.chunks: c.kind == idat, c.kind != idat,
+               c.kind == idat) refuse ...
+
+Each predicate is met by an element behind the one that met the next, so the
+second says image data comes in one stretch. One walk and one small number:
+the last predicate is asked until an element meets it, then the one before it
+of the elements behind that one, which finds such a chain wherever there is
+one. No element is behind itself. At most eight, past which nothing is stated
+by anybody.
+
+- **Rejected**: plan A's `index(x)` and `first(...)`, a position and an element
+  as values. Both are a second walk, or a rule inside a rule, for what is an
+  order; and "the first IDAT" does not say that the others follow it.
+- **Rejected**: a rule over each element and the one before, `all(a, b in
+  ...)`. It says sorted, which `[ascending]` says of a run of one size, and
+  cannot say "PLTE before IDAT" where something stands between them.
+- The predicates are joined by `&&` in one body with a count beside it, so what
+  reads a body's names, its arithmetic or its arms (26.1487, 26.1488, 26.1548)
+  needed no change. In an image the row's kind is 8, its body answering a bit a
+  stage, and its run none, so that an older walker declines it rather than
+  answering 1. A relation refuses it, as it does `count` (26.1511).
+
+`example/png` states the table: the critical chunks' order refused -- a late or
+a second palette, image data in two stretches, which a reader joining every
+IDAT and one stopping at the first read differently, and anything behind IEND --
+and an ancillary chunk out of place warned of, since a decoder ignores it.
+`example/tls` holds a hello's `pre_shared_key` to its last place, which RFC 8446
+has every server check, and `example/wasm` a module's sections to theirs.
+
+Held by `test_a_rule_asks_what_an_element_follows.py`: eleven rules over bytes
+judged by hand, in the four, both walkers and the dissector, and every order of
+up to four of five chunks against PNG's table.
 
 ### 26.1568 A derived codec compiled with the check that calls it
 

@@ -66,6 +66,7 @@ struct extension_list size=0..
   all[].body case 10: groups supported_groups
   all[].body case 13: signatures signature_algorithms
   all[].body case default: data u8
+  extension_list refuses: psk_not_last when after(e in extension_list.all: e.kind != 41, e.kind == 41) || count(e in extension_list.all: e.kind == 41) > 1
 
 struct handshake size=4..16777219
   @0x0000   1         handshake_type kind  must_eq=1

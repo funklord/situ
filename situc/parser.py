@@ -4338,13 +4338,26 @@ class Parser:
 			outer = getattr(self, "in_quantifier", False)
 			self.in_quantifier = True
 			try:
-				body = self.parse_expr()
+				body  = self.parse_expr()
+				parts = 1
+				while name.text == "after" and (
+						parts == 1 or self.current.is_symbol(",")):
+					comma = self.expect_symbol(
+						",", "and what the earlier element is: "
+						"`after(x in s.run: later, earlier)`")
+					if parts == ast.AFTER_MOST:
+						raise error(
+							f"`after` chains at most {ast.AFTER_MOST} elements",
+							comma.span, label = "one more than that")
+					body   = ast.Binary(body.span, "&&", body,
+					                    self.parse_expr())
+					parts += 1
 			finally:
 				self.in_quantifier = outer
 			close = self.expect_symbol(")", f"to close `{name.text}`")
 			return ast.Quantified(Span(self.source, name.span.start,
 			                           close.span.end),
-			                      name.text, var.text, run, body)
+			                      name.text, var.text, run, body, parts)
 
 		args: list[ast.Expr] = []
 		while not self.current.is_symbol(")"):

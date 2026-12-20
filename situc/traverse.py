@@ -3024,6 +3024,14 @@ class RunRule:
 	#: (26.1548): `situ_inner<k>` in `body`, and `situ_there<k>` whether
 	#: that arm is the one there.
 	inner: "tuple[Positional, ...]" = ()
+	#: `after`'s predicates, joined in `body` (26.1569).
+	parts: int = 1
+
+	def stages(self) -> list[ast.Expr]:
+		"""What each element is asked, earliest first: an `after` is one walk
+		that asks one predicate until an element meets it, then the next of
+		the elements behind that one. Any other rule has one stage."""
+		return ast.stages(self.body, self.parts)[::-1]
 
 
 #: The most elements `unique` compares pairwise: half of this squared is
@@ -3327,7 +3335,7 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 	rules = 0
 
 	def lifted(kind: str, run: ast.Expr, var: str, body: ast.Expr,
-			span: object) -> ast.Expr | None:
+			span: object, parts: int = 1) -> ast.Expr | None:
 		nonlocal rules
 		if structs is None:
 			return None
@@ -3349,7 +3357,8 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 			return None
 		found[name] = RunRule(kind, held, structs[held.type_name or ""],
 		                      local, f"{named}_rule{rules}", key,
-		                      outer = tuple(outer), inner = tuple(inner))
+		                      outer = tuple(outer), inner = tuple(inner),
+		                      parts = parts)
 		rules += 1
 		held_name = ast.NameRef(span, name)  # type: ignore[arg-type]
 		if kind == "count":
@@ -3440,7 +3449,8 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 
 	def rewrite(node: ast.Expr) -> ast.Expr:
 		if isinstance(node, ast.Quantified):
-			got = lifted(node.kind, node.run, node.var, node.body, node.span)
+			got = lifted(node.kind, node.run, node.var, node.body, node.span,
+			             node.parts)
 			return got if got is not None else node
 		# A run of bytes against a grammar (26.1493), compared with zero as
 		# a byte-run equality is, for Rust's `bool`.

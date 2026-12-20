@@ -11575,10 +11575,11 @@ class Emitter:
 						"\t\treturn 1",
 					])
 					continue
-				body  = self._over_fields(rule.element,
-				                          unparse_expr(rule.body, explicit=True),
-				                          "_element",
-				                          extra = traverse.outer_names(rule))
+				asked = [self._over_fields(rule.element,
+				                           unparse_expr(stage, explicit=True),
+				                           "_element",
+				                           extra = traverse.outer_names(rule))
+				         for stage in rule.stages()]
 				# What the body reads of this struct, each once before the
 				# walk (26.1487).
 				outer: list[str] = []
@@ -11597,8 +11598,17 @@ class Emitter:
 				                           self.resolved.structs)
 				       for one in rule.outer):
 					outer = ["\t\tpresent = True", *outer]
-					body  = f"present and ({body})"
+					asked = [f"present and ({one})" for one in asked]
+				# `after`, as C asks it (26.1569).
+				body = asked[-1]
+				if rule.parts > 1:
+					outer = ["\t\tstage = 0", *outer]
+				early = [line for at, one in enumerate(asked[:-1]) for line in (
+					f"\t\t\t{'elif' if at else 'if'} stage == {at}:",
+					f"\t\t\t\tif {one}:",
+					f"\t\t\t\t\tstage = {at + 1}")]
 				answer = {"any": "1 if hits else 0",
+				          "after": "1 if hits else 0",
 				          "all": "1 if hits == n else 0",
 				          "count": "hits", "at": "hits"}[rule.kind]
 				# `at` asks element `index` alone (26.1484).
@@ -11622,7 +11632,8 @@ class Emitter:
 					"\t\t\t\tbreak",
 					f"\t\t\t_element = {inner}(self._msg, self._at + at, size)",
 					*self._through_arms(rule),
-					f"\t\t\tif {body}:",
+					*early,
+					f"\t\t\t{'elif' if early else 'if'} {body}:",
 					"\t\t\t\thits += 1",
 					"\t\t\tat += size",
 					"\t\t\tn  += 1",

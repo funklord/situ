@@ -531,14 +531,48 @@ struct png_file {
 
 // The rules across chunks that a chunk's type can state (26.1471): one
 // IHDR, first (26.1484), and an IEND with nothing in it (5.6, 4.1.4).
-// "PLTE before IDAT" needs an element's position as a value: 26.1468
-// records how it is refused today.
 when png_file.chunks[0].kind != chunk_type.ihdr
 	refuse header_not_first "IHDR is the first chunk";
 when !any(c in png_file.chunks: c.kind == chunk_type.ihdr)
 	refuse no_header "a PNG has an IHDR chunk";
 when count(c in png_file.chunks: c.kind == chunk_type.ihdr) > 1
 	refuse two_headers "a PNG has one IHDR chunk";
+
+// And the order they come in (5.6, table 7; 26.1569). The critical chunks'
+// is refused: a palette after image data that was read without it, image data
+// in two stretches, which a reader joining every IDAT reads and one stopping
+// at the first does not, and anything behind the end.
+when after(c in png_file.chunks: c.kind == chunk_type.plte,
+		c.kind == chunk_type.idat)
+	refuse late_palette "PLTE comes before the image data";
+when count(c in png_file.chunks: c.kind == chunk_type.plte) > 1
+	refuse two_palettes "a PNG has at most one PLTE chunk";
+when after(c in png_file.chunks: c.kind == chunk_type.idat,
+		c.kind != chunk_type.idat, c.kind == chunk_type.idat)
+	refuse split_data "the IDAT chunks follow one another";
+when after(c in png_file.chunks: c.kind != chunk_type.iend,
+		c.kind == chunk_type.iend)
+	|| count(c in png_file.chunks: c.kind == chunk_type.iend) > 1
+	refuse past_end "IEND is the last chunk";
+
+// An ancillary chunk out of its place is one a decoder ignores, as libpng
+// does, so it is said and not refused.
+when after(c in png_file.chunks: c.kind == chunk_type.gama
+			|| c.kind == chunk_type.chrm || c.kind == chunk_type.srgb
+			|| c.kind == chunk_type.iccp || c.kind == chunk_type.sbit,
+		c.kind == chunk_type.plte || c.kind == chunk_type.idat)
+	warn late_colour "the colour space is stated before the palette and the image";
+when after(c in png_file.chunks: c.kind == chunk_type.plte,
+		c.kind == chunk_type.trns || c.kind == chunk_type.bkgd
+		|| c.kind == chunk_type.hist)
+	warn early_index "tRNS, bKGD and hIST come after the palette they index";
+when after(c in png_file.chunks: c.kind == chunk_type.trns
+			|| c.kind == chunk_type.bkgd || c.kind == chunk_type.hist
+			|| c.kind == chunk_type.phys || c.kind == chunk_type.splt
+			|| c.kind == chunk_type.scal || c.kind == chunk_type.pcal
+			|| c.kind == chunk_type.actl,
+		c.kind == chunk_type.idat)
+	warn late_property "what the image is drawn with comes before it";
 
 // A palette has at most 2^bit_depth entries (11.2.3), PLTE's length being
 // three bytes an entry -- CVE-2015-8126, libpng copying a palette longer

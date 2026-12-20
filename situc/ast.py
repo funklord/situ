@@ -123,8 +123,11 @@ class Quantified(Expr):
 
 	`kind` is `any`, `all`, `count` or `unique`; `var` names each element
 	in `body`, and only there. `unique` holds when no two elements share
-	the value of `body`, its key. A `when` alone may hold one: the run's
-	own elements bound the iteration, as they bound `sum` (section 10).
+	the value of `body`, its key. `after(c in s.chunks: p, q)` is whether an
+	element `p` holds of comes after one `q` holds of, and a third predicate
+	is what that one comes after in turn (26.1569). A `when` alone may hold
+	one: the run's own elements bound the iteration, as they bound `sum`
+	(section 10).
 	"""
 
 	span: Span
@@ -132,10 +135,27 @@ class Quantified(Expr):
 	var: str
 	run: Expr
 	body: Expr
+	#: `after`'s predicates, joined in `body` by `&&` so that whatever reads a
+	#: body's names or its arithmetic reads them all; `stages` takes them apart.
+	parts: int = 1
 
 
 #: The rules over a run's elements a `when` may state.
-QUANTIFIERS = ("any", "all", "count", "unique")
+QUANTIFIERS = ("any", "all", "count", "unique", "after")
+
+#: The most predicates an `after` chains.
+AFTER_MOST = 8
+
+
+def stages(body: Expr, parts: int) -> list[Expr]:
+	"""An `after`'s predicates as written: the last element's first, then
+	what each comes after."""
+	found: list[Expr] = []
+	for _ in range(parts - 1):
+		assert isinstance(body, Binary) and body.op == "&&"
+		found.insert(0, body.right)
+		body = body.left
+	return [body, *found]
 
 
 @dataclass(frozen=True)

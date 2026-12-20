@@ -2697,29 +2697,36 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 			through += [f"local {held_as}, {held_as}_found = 0, false", *read_by]
 		if len(named) != len(rule.outer) + 2 * len(rule.inner):
 			continue
-		shown = _over_fields(element, expr_to_source(rule.body, explicit=True),
-		                     "at", extra = named)
-		if shown is None or not _plain(element, rule.body, None, rule, struct):
+		read_as = [_over_fields(element, expr_to_source(stage, explicit=True),
+		                        "at", extra = named)
+		           for stage in rule.stages()]
+		if None in read_as or not _plain(element, rule.body, None, rule,
+		                                 struct):
 			continue
 		outers.extend(outer)
-		shown = translate_operators(shown, conj=" and ", disj=" or ",
-		                            ne=" ~= ", neg="not ")
+		*early, shown = [translate_operators(one or "", conj=" and ",
+		                                     disj=" or ", ne=" ~= ",
+		                                     neg="not ") for one in read_as]
 		# A read by position that is not there makes the body false for
 		# every element (26.1488).
 		if found_flags:
 			shown = f"{' and '.join(found_flags)} and ({shown})"
+			early = [f"{' and '.join(found_flags)} and ({one})"
+			         for one in early]
 		# `at` asks the element at its position alone (26.1484): `_n` is
 		# counted before the body is asked.
 		if rule.kind == "at":
 			shown = f"{_lua(rule.helper)}_n == {(rule.index or 0) + 1} and ({shown})"
-		bodies.append((_lua(rule.helper), shown, through))
+		bodies.append((_lua(rule.helper), shown, through, early))
 	if not bodies and not keys:
 		return []
 	run = _lua(_local(struct, placement))
 	lines = [f"\t-- {placement.path}: each element asked its rules (26.1170)",
 	         *outers]
-	for tally, _, _ in bodies:
+	for tally, _, _, early in bodies:
 		lines.append(f"\tlocal {tally}_hits, {tally}_n = 0, 0")
+		if early:
+			lines.append(f"\tlocal {tally}_stage = 0")
 	for tally, _ in keys:
 		lines.append(f"\tlocal {tally}_seen, {tally}_twice = {{}}, false")
 	lines.extend([
@@ -2730,12 +2737,18 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		f"\t\tif size == nil or size <= 0 or at + size > {run}_end then"
 		" break end",
 	])
-	for tally, shown, through in bodies:
+	for tally, shown, through, early in bodies:
 		lines.extend([
 			*(f"\t\t{line}" for line in through),
 			f"\t\t{tally}_n = {tally}_n + 1",
-			f"\t\tif ({shown}) and ({shown}) ~= 0 then"
-			f" {tally}_hits = {tally}_hits + 1 end",
+			# `after` (26.1569): each stage of the elements behind the one
+			# that met the stage before it.
+			*(line for k, one in enumerate(early) for line in (
+				f"\t\t{'elseif' if k else 'if'} {tally}_stage == {k} then",
+				f"\t\t\tif ({one}) and ({one}) ~= 0 then"
+				f" {tally}_stage = {k + 1} end")),
+			f"\t\t{'elseif' if early else 'if'} ({shown}) and ({shown}) ~= 0"
+			f" then {tally}_hits = {tally}_hits + 1 end",
 		])
 		_TALLIED.add(tally)
 	for tally, key in keys:
@@ -3111,6 +3124,7 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 				continue
 			extra[lifted] = {
 				"any":   f"({tally}_hits > 0 and 1 or 0)",
+				"after": f"({tally}_hits > 0 and 1 or 0)",
 				"all":   f"({tally}_hits == {tally}_n and 1 or 0)",
 				"count": f"{tally}_hits",
 				"at":    f"{tally}_hits"}[rule.kind]

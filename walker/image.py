@@ -590,7 +590,8 @@ class Image:
 	tlv_unenforceable: set[int] = field(default_factory=set)
 	#: Each rule over a run's elements, by row (26.1170): (run placement,
 	#: element struct, kind -- 0 any, 1 all, 2 count, 3 unique -- body
-	#: program, `unique`'s key placement or NONE).
+	#: program, `unique`'s key placement or NONE). 8 is `after` (26.1569):
+	#: no run, the run's placement as the element, and how many stages.
 	run_rules: list[tuple[int, int, int, int, int]] = field(
 		default_factory=list)
 	#: A rule row -> what its body reads by `arg_field 1, slot`, in slot

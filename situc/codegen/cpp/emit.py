@@ -13780,11 +13780,12 @@ class Emitter:
 				# view directly, `situ_base(raw_)` -- through `sub`, the
 				# element's view. Swapping only `this->` read every
 				# element's first byte from the ENCLOSING struct.
-				body  = re.sub(r"\braw_\b", "sub", exact.condition(
-					self.schema, self.resolved, rule.element, rule.body,
+				asked = [re.sub(r"\braw_\b", "sub", exact.condition(
+					self.schema, self.resolved, rule.element, stage,
 					functools.partial(self._over_fields, rule.element,
 					                  extra = traverse.outer_names(rule)),
 					exact.cpp_cast, rule = rule, outer_of = struct)).replace("this->", "element.")
+					for stage in rule.stages()]
 				# What the body reads of this struct, each once before the
 				# walk, as the field's own getter answers it (26.1487).
 				outer = []
@@ -13803,8 +13804,18 @@ class Emitter:
 				                           self.resolved.structs)
 				       for read in rule.outer):
 					outer = ["\t\tbool present = true;", *outer]
-					body  = f"present && ({body})"
+					asked = [f"present && ({body})" for body in asked]
+				# `after`, as C asks it (26.1569).
+				body = asked[-1]
+				if rule.parts > 1:
+					outer = ["\t\tstd::uint32_t stage = 0u;", *outer]
+				early = [line for at, one in enumerate(asked[:-1]) for line in (
+					f"\t\t\t{'} else if' if at else 'if'} (stage == {at}u) {{",
+					f"\t\t\t\tif ({one}) {{",
+					f"\t\t\t\t\tstage = {at + 1}u;",
+					"\t\t\t\t}")]
 				answer = {"any": "hits != 0u ? 1u : 0u",
+				          "after": "hits != 0u ? 1u : 0u",
 				          "all": "hits == n ? 1u : 0u",
 				          "count": "hits", "at": "hits"}[rule.kind]
 				# `at` asks element `index` alone (26.1484).
@@ -13837,7 +13848,8 @@ class Emitter:
 					"\t\t\t}",
 					f"\t\t\tconst {inner} element(sub);",
 					*self._through_arms(rule),
-					f"\t\t\tif ({body}) {{",
+					*early,
+					f"\t\t\t{'} else if' if early else 'if'} ({body}) {{",
 					"\t\t\t\thits += 1u;",
 					"\t\t\t}",
 					"\t\t\tat += size;",
