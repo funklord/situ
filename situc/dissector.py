@@ -2568,6 +2568,9 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 		return []
 
 	proto = _lua(struct.name)
+	# Each abbreviation under `situ.`, as every field's is: ICMPv6's rule
+	# `code` was `icmpv6.code`, Wireshark's own ICMPv6 field, and no
+	# dissector of the file loaded (26.1583).
 	lines = [f"{proto}.experts = {{}}",
 	         f"local {proto}_e = {proto}.experts"]
 	# A checksum that disagrees with the bytes it covers, in Wireshark's own
@@ -2576,7 +2579,7 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 		tag = _lua(_local(struct, one.tag))
 		lines.append(
 			f"{proto}_e.{tag}_bad = ProtoExpert.new("
-			f'"{struct.name}.{tag}.bad", "Bad {one.codec.name}", '
+			f'"situ.{struct.name}.{tag}.bad", "Bad {one.codec.name}", '
 			"expert.group.CHECKSUM, expert.severity.ERROR)")
 	# A run held in order and out of it is malformed, as a `refuse` is: the
 	# six other readers refuse it (26.985, 26.988).
@@ -2584,7 +2587,7 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 		run = _local(struct, _placement_at(struct, path))
 		lines.append(
 			f"{proto}_e.{_lua(run)}_out_of_order = ProtoExpert.new("
-			f'"{struct.name}.{run}_out_of_order", '
+			f'"situ.{struct.name}.{run}_out_of_order", '
 			f'"`{run}` is not in ascending order", '
 			"expert.group.MALFORMED, expert.severity.ERROR)")
 	# A run's bytes outside its class or its grammar (26.1485).
@@ -2594,13 +2597,13 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 		        else "is not a word of its grammar")
 		lines.append(
 			f"{proto}_e.{run}_{kind} = ProtoExpert.new("
-			f'"{struct.name}.{run}_{kind}", "`{_local(struct, placement)}` '
+			f'"situ.{struct.name}.{run}_{kind}", "`{_local(struct, placement)}` '
 			f'{said}", expert.group.MALFORMED, expert.severity.ERROR)')
 	for when in held:
 		group, severity = _EXPERT[when.severity]
 		lines.append(
 			f"{proto}_e.{_lua(when.name)} = ProtoExpert.new("
-			f'"{struct.name}.{when.name}", "{_lua_string(when.text)}", '
+			f'"situ.{struct.name}.{when.name}", "{_lua_string(when.text)}", '
 			f"{group}, {severity})")
 	return lines
 

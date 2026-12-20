@@ -10365,6 +10365,17 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1583 A dissector's expert under `situ.`
+
+Every field a generated dissector registers is `situ.<struct>.<member>`, and
+its experts were `<struct>.<name>`: ICMPv6's rule `code` registered
+`icmpv6.code`, which Wireshark's own ICMPv6 dissector has, and Wireshark
+refused the file with "This abbrev already exists" -- no dissector of it
+loaded. The gate's `test_wireshark_loads_every_dissector` found it the day
+the example arrived. Every expert is under `situ.` now, the checksum's,
+the order's, the grammar's and the rules' alike; what a person types in a
+filter changes with it, which is why it is said in the changelog.
+
 ### 26.1582 ext4 in the corpus
 
 The filesystem every disk here holds, and what diskcfgd looks under, had no

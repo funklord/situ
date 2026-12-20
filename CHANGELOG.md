@@ -54,6 +54,11 @@ of every file: regenerate when you take one.
 - A rule over a run of a stated number, `item items[4]`, compiles in C, C++,
   Rust and Python, which asked such a run for a count it does not have.
   (26.1576)
+- A generated Wireshark dissector registers its experts under `situ.`, as its
+  fields: `situ.png_file.palette_too_long` where it was
+  `png_file.palette_too_long`.
+  ICMPv6's `icmpv6.code` was Wireshark's own, and the file did not load.
+  (26.1583)
 - A size, count or place divided by a field is 0 where the field is, before
   `validate` refuses the message, in C, C++, Rust, Python and PicoLisp, as
   the walkers already answered: an accessor asked first divided by zero,
