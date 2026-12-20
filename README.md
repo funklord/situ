@@ -2152,8 +2152,11 @@ the offset to read them at, and NIL where they are not there: another arm is
 the one selected, or the message ends first. A run has `:count`, and `:at` or
 `:value` by index; one of bytes is a list, and `:len` is how many it says. A
 struct's `:extent` is how many bytes it takes, and its `parameter`s follow the
-offset, `(situ_a_data_data Msg At Size)`. `validate` is there only where it
-asks everything the schema states. Whatever a struct is missing the file says
+offset, `(situ_a_data_data Msg At Size)`. A variant that states its size is
+read in the message `:frame` hands out, cut where it ends. `validate` is there
+only where it asks everything the schema states, rules over a run's elements
+among it; one that asks how much of the frame is left takes a message that ends
+there. Whatever a struct is missing the file says
 where it would have been, and why: `# No validate for record: record.body,
 which it cannot read.` (26.1560). A member named like one of its struct's own
 functions, `size` beside `situ_section_header_size`, takes a trailing `_`, as

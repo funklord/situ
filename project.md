@@ -10326,6 +10326,39 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1574 PicoLisp asks the rules, and reads an arm in its window
+
+26.1560 counted what kept a struct of the corpus from a PicoLisp `validate`,
+by cause and not by what one cause would free. Asked that way, two did most:
+rules over a run, and variants that state their size. 412 of 643 structs have
+one now where 332 did, MQTT 5's whole packet among them and TLS's hellos.
+
+- **Rules**: every kind a `when` may ask, through `run_equalities` as the other
+  backends are -- `any`, `all`, `count`, `unique`, `sum`, `after`, and two
+  neighbours -- over the places each run already walks, with reads of the
+  struct, of an element by position and through an arm. An enum's members are
+  numbers there. `size(s)` and `size(s.m)`, so `[fills_frame]`, which is one.
+- **A rule that asks what is left of the frame** needs the frame, and a message
+  here is a list with no end but its own. So such a struct's `validate` is for
+  the top and for where the list is cut at its frame: a `[holds]` run, as
+  since the first slice, and a sized variant. A struct holding one anywhere
+  else still has none, and says so.
+- **A sized variant** is read in a message cut at its window, handed out as
+  `name:frame` for its arm's own functions to be given. Cutting there is how
+  26.1573 was found.
+- `[encoding = utf8]` and `ascii`, `[matches]` with the grammar's table as
+  lists, bounds and closed enums on a scalar arm, a variant chosen by how much
+  is left, and arithmetic handed to an arm's parameter.
+
+Left, by the first member a struct is lost at: `tlv`, sealed and coded regions,
+a byte order the message chooses, numbers in digits, and a byte-run enum, which
+is what keeps PNG's chunk.
+
+Held by `test_the_picolisp_reader_agrees_with_python.py` over the corpus, whose
+disagreements are 26.1572 and this backend's own two, and
+`test_picolisp_asks_a_rule.py`: the thirty schemas the other readers' rules are
+tested with, over their messages and drawn ones.
+
 ### 26.1573 An arm takes no more than the size its variant states
 
 PicoLisp's again: it reads a sized variant's arm in a message cut where the

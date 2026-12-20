@@ -64,6 +64,14 @@ of every file: regenerate when you take one.
   extension, and `example/wasm` a section repeated or out of its order.
   (26.1569)
 
+### PicoLisp
+
+- `validate` asks a `when`'s rules over a run's elements, `[fills_frame]`,
+  `[encoding = utf8]` and `ascii`, `[matches]`, and a variant's scalar arms'
+  bounds; a variant that states its size is read, its arm in the message
+  `:frame` hands out. 412 of the corpus's 643 structs have a `validate` where
+  332 had. (26.1574)
+
 ## Since 1.07
 
 ### Codecs

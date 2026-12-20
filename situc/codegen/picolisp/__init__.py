@@ -26,7 +26,7 @@ import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 
-from situc import ast, chars
+from situc import ast, chars, grammar
 from situc.diagnostics import Diagnostic, SituError
 from situc.unparse import expr_to_source
 from situc.expr import evaluate
@@ -34,7 +34,10 @@ from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
 from situc.traverse import (arguments, arm_members, depth_limit, format_depth,
-                            holds_of, is_recursive, local_name, messages, pinned_runs,
+                            handed_range, holds_of, is_recursive, local_name, messages, pinned_runs,
+                            run_equalities, positional, ArmRead, Positional,
+                            RunEquality, RunLength, RunMatches, RunRule,
+                            INNER, OUTER, PRIOR, THERE,
                             reaches_a_cycle, recursion_cycle,
                             reserved_constraint, size_floor)
 from situc.codegen.c.names import c_name
@@ -97,6 +100,54 @@ RUNTIME = """\
 					((= K Stop) (setq R O))
 					(T (inc 'O S) (inc 'K)) ) ) )
 		(if Stop R (cons K O)) ) )
+
+# Whether a run of bytes is UTF-8 as RFC 3629 has it, no overlong form and no
+# surrogate half, and whether it is ASCII. A lead byte says how many follow
+# and what the first of them may be.
+(de {p}_utf8 (L)
+	(let Ok T
+		(while (and Ok L)
+			(let (B (pop 'L)
+					X (cond
+						((<= B 127) '(0))
+						((<= 194 B 223) '(1 128 . 191))
+						((= B 224) '(2 160 . 191))
+						((= B 237) '(2 128 . 159))
+						((<= 225 B 239) '(2 128 . 191))
+						((= B 240) '(3 144 . 191))
+						((<= 241 B 243) '(3 128 . 191))
+						((= B 244) '(3 128 . 143)) ) )
+				(cond
+					((not X) (off Ok))
+					((gt0 (car X))
+						(setq Ok (and L (<= (cadr X) (pop 'L) (cddr X))))
+						(do (dec (car X))
+							(setq Ok (and Ok L (<= 128 (pop 'L) 191))) ) ) ) ) )
+		Ok ) )
+
+(de {p}_ascii (L)
+	(fully '((B) (<= B 127)) L) )
+
+# Whether a run of bytes is a word of a grammar: its DFA as the class of each
+# byte value, a row of next states for each state, and those that accept.
+(de {p}_word (L Classes Rows Accept)
+	(let S 0
+		(for B L
+			(setq S (get Rows (inc S) (inc (get Classes (inc B))))) )
+		(bool (member S Accept)) ) )
+
+# Where each of up to N structs from O starts, as far as the frame holds
+# them: what a rule over a run's elements asks of each.
+(de {p}_places (Msg O N Size)
+	(let (End (length Msg)  Bad NIL)
+		(make
+			(while (and (gt0 N) (< O End) (not Bad))
+				(let S (if (num? Size) Size (apply Size (list Msg O)))
+					(if (or (=0 S) (> S (- End O)))
+						(on Bad)
+						(link O)
+						(inc 'O S)
+						(dec 'N) ) ) ) ) ) )
 
 # A run that ends after the element MORE denies: where each element starts,
 # where the last ends, and whether the run ended by its own rule rather than
@@ -455,7 +506,8 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		read: Mapping[str, str], at: str, names: Names,
 		structs: dict[str, ResolvedStruct], extents: set[str],
-		constants: dict[str, int]) -> tuple[str, str, str] | None:
+		constants: dict[str, int],
+		places: dict[str, str]) -> tuple[str, str, str] | None:
 	"""A run of structs, counted by a constant, by a member read here or by
 	arithmetic over them, each of one size or one that measures itself: `name:count`, and `name:at`, element I's offset -- NIL
 	outside the count or where the frame does not hold it, as Python's
@@ -488,6 +540,10 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		return None
 	local = f"{_member(prefix, struct.name, placement.name)}"
 	many  = names.name("V", f"(max 0 {count})", f"the count of {placement.name}")
+	places[placement.name] = (
+		f"({prefix}_places Msg (+ At {at}) {many} "
+		+ (f"{inner.layout.size_bytes}" if inner.layout.is_fixed_size
+		   else f"'{prefix}_{inner.name}:extent") + ")")
 	if not inner.layout.is_fixed_size:
 		walk = f"({prefix}_walk Msg (+ At {at}) {many}" \
 			f" '{prefix}_{inner.name}:extent"
@@ -698,6 +754,21 @@ def _closed_enums(schema: ast.Schema, env: object) -> dict[str, list[int]]:
 	return found
 
 
+def _enum_constants(schema: ast.Schema, env: object) -> dict[str, int]:
+	"""Each integer enum's members as a rule spells them, `kind.low`."""
+	found: dict[str, int] = {}
+	for decl in schema.decls:
+		if not isinstance(decl, ast.EnumDecl) or decl.width is not None:
+			continue
+		for member in decl.members:
+			try:
+				found[f"{decl.name}.{member.name}"] = evaluate(
+					member.value, env)  # type: ignore[arg-type]
+			except SituError:
+				continue
+	return found
+
+
 def _enums(prefix: str, schema: ast.Schema, env: object) -> list[str]:
 	"""An integer enum's members as constants: what an arm's case is
 	compared with, and what a caller names a message ID by."""
@@ -718,7 +789,8 @@ def _enums(prefix: str, schema: ast.Schema, env: object) -> list[str]:
 	return lines
 
 
-def _handed(placement: Placement, inner: ResolvedStruct,
+def _handed(struct: ResolvedStruct, placement: Placement,
+		inner: ResolvedStruct,
 		read: Mapping[str, str], constants: Mapping[str, int]) -> str | None:
 	"""What a member hands `inner`'s parameters, in the order `inner` names
 	them and each after a space, or None where one is more than a member, a
@@ -737,7 +809,19 @@ def _handed(placement: Placement, inner: ResolvedStruct,
 		elif name in constants:
 			given += f" {constants[name]}"
 		else:
-			return None
+			# Arithmetic over nothing that can be below zero, held to what the
+			# parameter takes as every backend holds it.
+			signed = any(held.scalar is not None and held.scalar.signed
+			             for held in struct.layout.placements)
+			said = None if value is None or signed else _truth(
+				value, read, constants, True, True)
+			bounds = handed_range(struct, wanted,
+			                      dict(placement.arguments)[wanted.name])
+			if said is not None and bounds is not None:
+				said = f"(max {bounds[0]} (min {bounds[1]} {said}))"
+			if said is None:
+				return None
+			given += f" {said}"
 	return given
 
 
@@ -773,7 +857,7 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 		        " member this slice reads."]
 	if variant.sized_by is not None or variant.size_expr is not None \
 			or variant.size_ast is not None:
-		# Every backend's arm is then the variant's window, refused where
+		# One `_variant` did not write, for an arm of it. Every backend's arm is then the variant's window, refused where
 		# it is shorter than the arm's struct; this measures no window.
 		return [f"# No arms for {variant.path}: a sized variant's arm is"
 		        " its window, which this slice does not measure."]
@@ -828,10 +912,15 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 
 
 def _truth(expr: ast.Expr, reads: Mapping[str, str],
-		constants: Mapping[str, int], divides: bool = False) -> str | None:
-	"""A condition as PicoLisp, true or NIL, or None where it reads what
-	this does not. A number is true where it is not zero. `divides` where
+		constants: Mapping[str, int], divides: bool = False,
+		amount: bool = False, taken: bool = False) -> str | None:
+	"""A condition as PicoLisp, true or NIL -- or where `amount`, the number
+	it is -- or None where it reads what this does not. A number is true where it is not zero. `divides` where
 	nothing read can be negative: PicoLisp's `/` and `%` round to zero."""
+	if amount:
+		return _truth(ast.Binary(expr.span, "!=", expr, ast.IntLiteral(
+			expr.span, 0, "0")), reads, constants, divides, taken=True)
+
 	def number(node: ast.Expr) -> str | None:
 		if isinstance(node, ast.IntLiteral):
 			return str(node.value)
@@ -847,6 +936,12 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			left, right = number(node.left), number(node.right)
 			return None if left is None or right is None else \
 				f"({node.op} {left} {right})"
+		if isinstance(node, ast.Binary) and node.op in ("<<", ">>") \
+				and divides and isinstance(node.right, ast.IntLiteral):
+			left = number(node.left)
+			by   = node.right.value
+			return None if left is None else \
+				f"(>> {by if node.op == '>>' else -by} {left})"
 		# By a number above zero, of what cannot be below it.
 		if isinstance(node, ast.Binary) and node.op in ("/", "%") and divides \
 				and isinstance(node.right, ast.IntLiteral) \
@@ -855,6 +950,14 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			left = number(node.left)
 			return None if left is None else \
 				f"({node.op} {left} {node.right.value})"
+		# A truth is 1 or 0 where a number is wanted (26.1552).
+		if isinstance(node, ast.Binary) and node.op in (*COMPARED, "&&", "||") \
+				or isinstance(node, ast.Unary) and node.op == "!":
+			held = _truth(node, reads, constants, divides)
+			return None if held is None else f"(if {held} 1 0)"
+		# `size(s)` and `size(s.m)`, worked out where they stand.
+		if isinstance(node, ast.Call):
+			return reads.get(expr_to_source(node))
 		return None
 
 	if isinstance(expr, ast.Binary) and expr.op in ("&&", "||"):
@@ -864,6 +967,8 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			f"({'and' if expr.op == '&&' else 'or'} {left} {right})"
 	if isinstance(expr, ast.Binary) and expr.op in COMPARED:
 		one, two = number(expr.left), number(expr.right)
+		if taken:
+			return one
 		return None if one is None or two is None else \
 			f"({COMPARED[expr.op]} {one} {two})"
 	if isinstance(expr, ast.Unary) and expr.op == "!":
@@ -871,6 +976,32 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 		return None if held is None else f"(not {held})"
 	value = number(expr)
 	return None if value is None else f"(n0 {value})"
+
+
+#: How an `[encoding]` is asked, by its name.
+ENCODINGS = {"utf8": "utf8", "ascii": "ascii"}
+
+
+def _words(prefix: str, grammars: "Mapping[str, grammar.Dfa]",
+		text: str) -> list[str]:
+	"""The grammars `text` asks a run of, each with its table."""
+	found = []
+	for name in sorted(grammars):
+		call = f"{prefix}_word:{c_name(name)}"
+		if f"({call} " not in text:
+			continue
+		dfa   = grammar.flat(grammars[name])
+		rows  = [dfa.table[at:at + dfa.class_count] for at in
+		         range(0, len(dfa.table), dfa.class_count)]
+		final = [state for state in range(dfa.states)
+		         if (dfa.accepting[state >> 3] >> (state & 7)) & 1]
+		found.append(
+			f"# The grammar {name}.\n(de {call} (L)\n\t({prefix}_word L\n\t\t'("
+			+ " ".join(map(str, dfa.classes)) + ")\n\t\t'("
+			+ "\n\t\t\t".join("(" + " ".join(map(str, row)) + ")"
+			                for row in rows)
+			+ ")\n\t\t'(" + " ".join(map(str, final)) + ") ) )")
+	return found
 
 
 def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -910,13 +1041,23 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 		# Its frame is the run, so the message it is asked of ends there.
 		found.append(f"\t\t(let M (head (+ At {at} {size}) Msg)\n"
 		             f"\t\t\t({prefix}_{inner.name}_validate M (+ At {at})) )")
-	return found if stated <= {"must_eq", "chars", "holds"} else None
+	for attr in placement.attrs:
+		named = getattr(attr.value, "name", "")
+		if attr.name == "encoding":
+			if named not in ENCODINGS:
+				return None
+			found.append(f"\t\t({prefix}_{ENCODINGS[named]} {held_})")
+		elif attr.name == "matches":
+			found.append(f"\t\t({prefix}_word:{c_name(named)} {held_})")
+	return found if stated <= {"must_eq", "chars", "holds", "encoding",
+	                           "matches"} else None
 
 
 def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		at: str, names: Names, structs: dict[str, ResolvedStruct], extents: set[str],
 		reads: Mapping[str, Mapping[str, str]],
-		constants: dict[str, int]) -> tuple[str, str, str] | None:
+		constants: dict[str, int],
+		places: dict[str, str]) -> tuple[str, str, str] | None:
 	"""A run of structs that ends after the element its condition denies, or
 	at a delimiter where one would start, or with the frame: the same
 	accessors as a counted one and `name:ended`, how many bytes it takes, and what `validate` asks,
@@ -966,6 +1107,7 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	else:
 		return None
 	walk = names.name("V", walk, f"the walk of {placement.name}")
+	places[placement.name] = f"(car {walk})"
 	return (f"{head}"
 	        f"(de {local}:count (Msg At)\n\t(default At 0)\n"
 	        f"\t(length (car {walk})) )\n"
@@ -994,13 +1136,34 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		at: str, ask: str, structs: dict[str, ResolvedStruct],
 		extents: set[str], validated: set[str], enums: set[str],
 		read: Mapping[str, str],
-		constants: dict[str, int]) -> Chosen | None:
+		constants: dict[str, int], names: Names,
+		framed: set[str], env: object,
+		closed: dict[str, list[int]]) -> Chosen | None:
 	"""A variant at `at` whose arms are each one struct, one integer or a
-	run of bytes, or reserved, or nothing; None where an arm is anything else, or the
-	variant states its own size. `ask` reads its discriminant."""
-	if variant.sized_by is not None or variant.size_expr is not None \
-			or variant.size_ast is not None or variant.attrs:
+	run of bytes, or reserved, or nothing; None where an arm is anything
+	else. `ask` reads its discriminant.
+
+	One that states its size is a window: its arm is read in a message cut
+	where the window ends, `name:frame`, which its struct's functions are
+	handed too, since what runs to the frame's end ends there."""
+	if variant.attrs:
 		return None
+	stated = variant.sized_by is not None or variant.size_expr is not None \
+		or variant.size_ast is not None
+	window = ""
+	if stated:
+		measured = variant.length_ast or variant.size_ast
+		said: str | None = None
+		if measured is not None:
+			said = _size(prefix, struct, measured, read, at, constants)
+		elif variant.sized_by == "remaining":
+			said = f"(max 0 (- (length Msg) At {at}))"
+		elif variant.sized_by in read:
+			said = f"(max 0 (min {LEAF_MAX} {read[variant.sized_by or '']}))"
+		if said is None:
+			return None
+		window    = names.name("S", said, f"the size of {variant.name}")
+		validated = validated | framed
 	local = f"{_member(prefix, struct.name, variant.name)}"
 	named = [str(arm.value) for arm in variant.arm_cases
 	         if arm.value is not None]
@@ -1030,7 +1193,8 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			and member.located is None and member.codec is None \
 			and member.since is None and member.pinned_bits is None
 		ask_of: str | None = None
-		taken = (None if plain or member.attrs or member.scalar is None
+		taken = (None if plain or member.scalar is None
+		         or {attr.name for attr in member.attrs} - STATED
 		         or member.scalar.bits != 8 else
 		         _run_length(prefix, struct, member, read, at, constants))
 		if taken is not None:
@@ -1043,12 +1207,16 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			             f"\t(and {chosen} (head ({name}:len Msg At)"
 			             f" (nth Msg (inc (+ At {at}))))) )")
 			size   = f"(max 0 {taken})"
-			ask_of = f"(>= {room} {size})"
+			asks   = _run_checks(prefix, struct, member, at, size, structs,
+			                     validated)
+			ask_of = None if asks is None else (
+				f"(and (>= {room} {size}) {' '.join(one.strip() for one in asks)})"
+				if asks else f"(>= {room} {size})")
 		elif not plain:
 			return None
 		elif inner is not None and member.kind == "field" \
 				and not member.attrs:
-			given = _handed(member, inner, read, constants)
+			given = _handed(struct, member, inner, read, constants)
 			if given is None:
 				return None
 			if inner.layout.is_fixed_size \
@@ -1061,6 +1229,14 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 				        f" {size_floor(structs, inner.name)})")
 			else:
 				return None
+			if stated:
+				# The arm is the window: whole in the frame, and no shorter
+				# than the struct can be. Whether the struct it holds ends
+				# inside it is `validate`'s to say.
+				floor = (inner.layout.size_bytes if inner.layout.is_fixed_size
+				         else size_floor(structs, inner.name))
+				fits  = (f"(= (length Msg) (+ At {at} {window}))"
+				         f" (>= {window} {floor})")
 			texts.append(f"(de {name} (Msg At)\n\t(default At 0)\n"
 			             f"\t(and {chosen} {fits} (+ At {at})) )")
 			if inner.name in validated:
@@ -1086,8 +1262,18 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 				load = f"({prefix}_signed {load} {width})"
 			texts.append(f"(de {name} (Msg At)\n\t(default At 0)\n"
 			             f"\t(and {chosen} (>= {room} {width}) {load}) )")
-			if not member.attrs and member.type_name not in enums:
-				ask_of = f"({name} Msg At)"
+			held_to = _constraints(struct, member, env)
+			members = closed.get(member.type_name or "") \
+				if member.type_name in enums else []
+			if held_to is not None and members is not None and not \
+					{attr.name for attr in member.attrs} - set(CHECKED):
+				compare = {"must_eq": "=", "min": ">=", "max": "<="}
+				tests = [f"({compare[kind]} B {value})"
+				         for kind, value in held_to]
+				if members:
+					tests.append(f"(member B '({' '.join(map(str, members))}))")
+				ask_of = (f"({name} Msg At)" if not tests else
+				          f"(let B ({name} Msg At) (and B {' '.join(tests)}))")
 		else:
 			return None
 		whole = whole and ask_of is not None
@@ -1096,6 +1282,25 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		else:
 			sizes.append(f"({test} {size})")
 			checks.append(f"({test} {ask_of})")
+	if stated:
+		# Each function asks of the window what it would of the frame.
+		cut = f"(head (+ At {at} {window}) Msg)"
+
+		def inside_it(found: "re.Match[str]") -> str:
+			return (f"{found[1]}(let Fr {cut}\n\t\t"
+			        + re.sub(r"\bMsg\b", "Fr", found[2]) + " ) )")
+		texts = [re.sub(
+			r"(?s)(\(de \S+ \(Msg At\)\n\t\(default At 0\)\n\t)(.*?) \)(?=\n\(de |\Z)",
+			inside_it, text) for text in texts]
+		texts.append(f"(de {local}:frame (Msg At)\n\t(default At 0)\n"
+		             f"\t{cut} )")
+		texts.append(f"(de {local}:span (Msg At)\n\t(default At 0)\n"
+		             f"\t(+ 0 {window}) )")
+		inside = re.sub(r"\bMsg\b", "Fr",
+		                f"(cond {' '.join(checks)} (T {refused}))")
+		return Chosen("\n".join(texts), window, (
+			f"(and (>= (- (length Msg) At {at}) {window})"
+			f" (let (V {ask} Fr {cut}) {inside}))") if whole else None)
 	texts.append(f"(de {local}:span (Msg At)\n\t(default At 0)\n"
 	             f"\t(let V {ask}\n\t\t(cond {' '.join(sizes)} (T {last})) ) )")
 	return Chosen("\n".join(texts),
@@ -1242,15 +1447,15 @@ def _ruled(schema: ast.Schema, names: set[str]) -> set[str]:
 	return found
 
 
-def _rules(schema: ast.Schema, struct: ResolvedStruct,
-		read: Mapping[str, str], constants: Mapping[str, int]
-		) -> list[str] | None:
+def _rules(prefix: str, schema: ast.Schema, struct: ResolvedStruct,
+		read: Mapping[str, str], constants: Mapping[str, int],
+		places: Mapping[str, str], reads: Mapping[str, Mapping[str, str]],
+		structs: dict[str, ResolvedStruct], text: str,
+		sizes: Mapping[str, str]) -> list[str] | None:
 	"""What `validate` asks for the rules over this struct, or None where one
-	is more than arithmetic over its own integers. PicoLisp's integers have
-	no width, so the arithmetic is the rule's own. A `warn` and a `note`
-	refuse nothing (0051)."""
-	signed = any(held.scalar is not None and held.scalar.signed
-	             for held in struct.layout.placements)
+	asks what this does not. PicoLisp's integers have no width, so the
+	arithmetic is the rule's own. A `warn` and a `note` refuse nothing
+	(0051). `text` is what is written so far, which says what can be read."""
 	found: list[str] = []
 	for decl in schema.decls:
 		if isinstance(decl, (ast.Invariant, ast.Follow)) and re.search(
@@ -1260,13 +1465,176 @@ def _rules(schema: ast.Schema, struct: ResolvedStruct,
 	for rule in messages(schema, struct.name):
 		if rule.severity is not ast.Severity.REFUSE:
 			continue
-		asked = _truth(rule.expr, {f"{struct.name}.{name}": call
-		                           for name, call in read.items()},
-		               constants, divides = not signed)
+		expr, lifted = run_equalities(rule.expr, struct, structs, rule.name)
+		known = {f"{struct.name}.{name}": call for name, call in read.items()}
+		known["remaining"] = "(- (length Msg) At)"
+		known.update({f"size({struct.name}{'.' if name else ''}{name})": size
+		              for name, size in sizes.items()})
+		for name, held in lifted.items():
+			said = _lifted(prefix, struct, held, known, constants, places,
+			               reads, structs, text)
+			if said is None:
+				return None
+			known[name] = said
+		asked = _truth(expr, known, constants,
+		               divides = not _signed(struct, structs, lifted))
 		if asked is None:
 			return None
 		found.append(f"\t\t# {rule.name}\n\t\t(not {asked})")
 	return found
+
+
+def _signed(struct: ResolvedStruct, structs: dict[str, ResolvedStruct],
+		lifted: Mapping[str, object]) -> bool:
+	"""Whether a rule may read a number below zero, by which PicoLisp's `/`
+	rounds another way than the others'."""
+	over = [struct, *(held.element for held in lifted.values()
+	                  if isinstance(held, RunRule)),
+	        *(one.holder for held in lifted.values()
+	          if isinstance(held, RunRule) for one in held.inner)]
+	return any(one.scalar is not None and one.scalar.signed
+	           for held in over for one in held.layout.placements)
+
+
+def _lifted(prefix: str, struct: ResolvedStruct, held: object,
+		known: Mapping[str, str], constants: Mapping[str, int],
+		places: Mapping[str, str], reads: Mapping[str, Mapping[str, str]],
+		structs: dict[str, ResolvedStruct], text: str) -> str | None:
+	"""What `run_equalities` took out of a rule, as a number: a run's bytes
+	counted or compared, what the struct's own arm holds, or a rule over a
+	run's elements."""
+	def getter(owner: ResolvedStruct, placement: Placement) -> str | None:
+		"""The function that hands out this member, where one is written."""
+		name = _member(prefix, owner.name, c_name(local_name(owner, placement)))
+		return name if re.search(rf"(?m)^\(de {re.escape(name)} \(Msg At\)$",
+		                         text) else None
+
+	def through(found: Positional, there: bool) -> str | None:
+		"""A member of an arm where that arm is the one there, else 0."""
+		assert found.arm is not None
+		arm  = getter(found.element, found.arm)
+		call = reads.get(found.holder.name, {}).get(found.member.name)
+		if arm is None or call is None:
+			return None
+		return (f"(if ({arm} Msg At) 1 0)" if there else
+		        f"(let At ({arm} Msg At) (if At {call} 0))")
+
+	if isinstance(held, ArmRead):
+		return through(held.found, held.there)
+	if isinstance(held, RunLength):
+		name = getter(struct, held.run)
+		return None if name is None or not _bytes(held.run) \
+			else f"(length ({name} Msg At))"
+	if isinstance(held, RunMatches):
+		name = getter(struct, held.run)
+		return None if name is None else \
+			f"(if ({prefix}_word:{c_name(held.grammar)} ({name} Msg At)) 1 0)"
+	if isinstance(held, RunEquality):
+		one, two = getter(struct, held.left), getter(struct, held.right)
+		if one is None or two is None:
+			return None
+		same = f"(= ({one} Msg At) ({two} Msg At))"
+		return f"(if {same if held.equal else f'(not {same})'} 1 0)"
+	if not isinstance(held, RunRule):
+		return None
+	where = places.get(held.run.name) \
+		if held.run.path == f"{struct.name}.{held.run.name}" else None
+	over  = reads.get(held.element.name)
+	if where is None or over is None:
+		return None
+	body = dict(over)
+	# What the body reads of this struct, worked out once before the walk;
+	# of an element by its position, with whether there is one.
+	ahead: list[str] = []
+	present: list[str] = []
+	for at, asks in enumerate(held.outer):
+		name  = f"Q{at}"
+		found = positional(asks, struct, structs)
+		if found is None:
+			call = known.get(expr_to_source(asks))
+			if call is None:
+				return None
+			ahead.append(f"{name} {call}")
+		else:
+			from_it = reads.get(found.element.name, {}).get(found.member.name) \
+				if found.arm is None else through(found, False)
+			inside  = places.get(found.run.name)
+			if from_it is None or inside is None:
+				return None
+			there = "T" if found.arm is None else \
+				f"(n0 {through(found, True)})"
+			ahead += [f"{name}a (get {inside} {found.index + 1})",
+			          f"{name}b (let At {name}a (and At {there}))",
+			          f"{name} (let At {name}a (if At {from_it} 0))"]
+			present.append(f"{name}b")
+		body[f"{OUTER}{at}"] = name
+	for at, arm in enumerate(held.inner):
+		value, told = through(arm, False), through(arm, True)
+		if value is None or told is None:
+			return None
+		body[f"{INNER}{at}"], body[f"{THERE}{at}"] = value, told
+	kept = []
+	for at, member in enumerate(held.prior):
+		call = over.get(member.name)
+		if call is None:
+			return None
+		kept.append(f"P{at} {call}")
+		body[f"{PRIOR}{at}"] = f"P{at}"
+
+	def asked(part: ast.Expr, amount: bool = False) -> str | None:
+		divides = not _signed(held.element, structs, {"": held})
+		said = _truth(part, body, constants, divides, amount)
+		if said is None or not present:
+			return said
+		return (f"(if (and {' '.join(present)}) {said} 0)" if amount else
+		        f"(and {' '.join(present)} {said})")
+
+	stages = [asked(one, held.kind == "sum") for one in held.stages()] \
+		if held.kind != "unique" else []
+	if any(one is None for one in stages):
+		return None
+	said = stages[-1] if stages else ""
+	if held.kind == "unique":
+		key = over.get(held.key.name) if held.key is not None else None
+		if held.key is not None and key is None and _bytes(held.key):
+			name = getter(held.element, held.key)
+			key  = None if name is None else f"({name} Msg At)"
+		if key is None:
+			return None
+		answer = (f"(let Ks (mapcar '((At) {key}) {where})"
+		          " (if (= (length Ks) (length (uniq Ks))) 1 0))")
+	elif held.kind == "after":
+		cases = " ".join(f"({at} {one})" for at, one in enumerate(stages))
+		answer = (f"(let Kn 0 (for At {where}"
+		          f" (when (case Kn {cases}) (inc 'Kn)))"
+		          f" (if (= Kn {len(stages)}) 1 0))")
+	elif kept:
+		# Each beside the one before it, whose numbers are kept from it.
+		none = "".join(f" {one.split(' ', 1)[0]} 0" for one in kept)
+		every = "(>= (inc Kh) Kn)" if held.kind == "all" else "(gt0 Kh)"
+		answer = (f"(let (Kn 0 Kh 0{none}) (for At {where}"
+		          f" (and (gt0 Kn) {said} (inc 'Kh))"
+		          f" (setq {' '.join(kept)}) (inc 'Kn)) "
+		          + ("Kh)" if held.kind == "count" else f"(if {every} 1 0))"))
+	elif held.kind == "at":
+		answer = (f"(let At (get {where} {(held.index or 0) + 1})"
+		          f" (if (and At {said}) 1 0))")
+	else:
+		answer = {
+			"any": f"(if (find '((At) {said}) {where}) 1 0)",
+			"all": f"(if (fully '((At) {said}) {where}) 1 0)",
+			"count": f"(cnt '((At) {said}) {where})",
+			"sum": f"(sum '((At) {said}) {where})"}[held.kind]
+	return f"(let ({' '.join(ahead)}) {answer})" if ahead else answer
+
+
+def _bytes(placement: Placement) -> bool:
+	"""Whether this is a run of bytes, handed out as a list."""
+	return placement.scalar is not None and placement.scalar.bits == 8 \
+		and placement.radix is None and (
+			placement.array_count is not None or bool(placement.delimiters)
+			or placement.sized_by is not None
+			or placement.size_expr is not None)
 
 
 def _nests(schema: ast.Schema, structs: dict[str, ResolvedStruct]
@@ -1415,11 +1783,16 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		prefix: str, nests: Mapping[str, int], sized: set[str],
 		asked: set[str]) -> tuple[Emitted, set[str], set[str]]:
 	env  = resolved.layout.env
-	constants = env.named_constants
+	constants = dict(env.named_constants)
+	constants.update(_enum_constants(schema, env))
 	varints = {decl.name: decl for decl in schema.varints()}
 	families: set[str] = set()
 	# The structs given a `validate`, and what reads each struct's members.
 	validated: set[str] = set(asked)
+	# Those whose validate asks how much of the frame is left, `[fills_frame]`
+	# among them: asked only where the message ends with the frame, at the top
+	# and where a `[holds]` run or a sized variant is cut to its own.
+	framed: set[str] = set()
 	# And which of them were written: `sized` and `asked` are taken on trust.
 	has_extent: set[str] = set()
 	has_validate: set[str] = set()
@@ -1461,7 +1834,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		missing: list[str] = []
 		unasked = sorted(
 			{attr.name for attr in struct_attrs.get(struct.name, ())}
-			- {"allow_straddle"}
+			- {"allow_straddle", "fills_frame"}
 			- ({"depth", "limit"} if struct.name in nests else set()))
 		complete = not unasked or _without(
 			missing, f"the struct's [{', '.join(unasked)}]")
@@ -1481,6 +1854,10 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		pending = 0
 		# Once a member skips what is ahead of it, no place is known here.
 		loose = False
+		# Where each element of a run of structs starts, by the run's name.
+		places: dict[str, str] = {}
+		# How many bytes each member whose length the data chose takes.
+		sizes: dict[str, str] = {}
 		# The nested structs and runs of them whose place is known here.
 		placed: list[str] = []
 		# What reads each member a size may name, as a number.
@@ -1521,6 +1898,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				out.append(text)
 				scan = names.name("V", scan)
 				span = names.name("S", f"(+ (car {scan}) (cdr {scan}))")
+				sizes[placement.name] = span
 				cursor = names.name("C", f"(+ {at} {span})", ends)
 				need = None if need_at is None else f"(+ {need_at} {span})"
 				# Ended by its delimiter rather than by the frame or its cap.
@@ -1528,7 +1906,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				checks.append(f"\t\t(gt0 (cdr {scan}))")
 				asks = _run_checks(prefix, struct, placement, at or "0",
 				                   f"(car {scan})", structs_by_name,
-				                   validated)
+				                   validated | framed)
 				if asks is None or placement.arguments:
 					complete = _without(missing, f"{placement.path}, a run whose elements it cannot check")
 				checks += asks or []
@@ -1551,7 +1929,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				and placement.repeat_while is None and not placement.delimiters \
 				and placement.size_expr is None and placement.codec is None \
 				else None
-			given = _handed(placement, nested, read, constants) \
+			given = _handed(struct, placement, nested, read, constants) \
 				if nested is not None else None
 			if nested is not None and given is not None \
 					and (nested.layout.is_fixed_size
@@ -1568,6 +1946,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# cannot be read measures nothing.
 				least = size_floor(structs_by_name, nested.name)
 				occupies = names.name("S", occupies)
+				sizes[placement.name] = occupies
 				fits  = f"(>= (- (length Msg) At {at}) {occupies})"
 				if not occupies.isdigit():
 					fits += f" (>= {occupies} {least})"
@@ -1593,17 +1972,19 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					complete = _without(missing, f"{placement.path}, a struct with no validate here")
 				continue
 			counted = (_struct_run(prefix, struct, placement, read, at, names,
-			                       structs_by_name, extents, constants)
+			                       structs_by_name, extents, constants, places)
 			           if direct and at is not None and not bit else None)
 			if counted is None and direct and at is not None and not bit \
 					and placement.kind == "field":
 				counted = _while_run(prefix, struct, placement, at, names,
-				                     structs_by_name, extents, reads, constants)
+				                     structs_by_name, extents, reads, constants,
+				                     places)
 			if counted is not None:
 				text, span, each = counted
 				out.append(text)
 				placed.append(placement.path)
 				span = names.name("S", span)
+				sizes[placement.name] = span
 				cursor = names.name(
 					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
 				need = None if need_at is None else f"(+ {need_at} {span})"
@@ -1621,6 +2002,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				text, span, whole = _run(prefix, struct, placement, length, at)
 				out.append(text)
 				span = names.name("S", span)
+				sizes[placement.name] = span
 				cursor = names.name(
 					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
 				need = None if need_at is None else f"(+ {need_at} {span})"
@@ -1628,7 +2010,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# which the extent below asks, and what its attributes say
 				# of its bytes.
 				asks = _run_checks(prefix, struct, placement, at, span,
-				                   structs_by_name, validated)
+				                   structs_by_name, validated | framed)
 				if asks is None or not whole:
 					complete = _without(missing, f"{placement.path}, a run it cannot check whole")
 				checks += asks or []
@@ -1665,10 +2047,16 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					test = {"must_eq": "=", "min": ">=", "max": "<="}[kind]
 					checks.append(f"\t\t({test} {call} {value})")
 				continue
+			# One chosen by how many bytes are left, a frame's end deciding it.
+			if placement.kind == "variant" \
+					and placement.discriminant == "remaining" \
+					and at is not None:
+				read["remaining"] = names.name(
+					"V", f"(max 0 (- (length Msg) At {at}))", "what is left")
 			chosen = (_variant(prefix, struct, placement, at,
 			                   read[placement.discriminant or ""],
 			                   structs_by_name, extents, validated, enums,
-			                   read, constants)
+			                   read, constants, names, framed, env, closed)
 			          if direct and at is not None and not bit
 			          and placement.kind == "variant"
 			          and placement.discriminant in read else None)
@@ -1676,6 +2064,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				out.append(chosen.text)
 				placed.append(placement.path)
 				span = names.name("S", chosen.span)
+				sizes[placement.name] = span
 				cursor = names.name(
 					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
 				need = None if need_at is None else f"(+ {need_at} {span})"
@@ -1845,14 +2234,23 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		out.append(_builder(prefix, struct, ruled, enums,
 		                    complete and layout.is_fixed_size,
 		                    bool(struct_attrs.get(struct.name))))
-		rules = _rules(schema, struct, read, constants)
+		rules = _rules(prefix, schema, struct, read, constants, places, reads,
+		               structs_by_name, "\n".join(out), {
+			               **sizes, "": str(layout.size_bytes)
+			               if layout.is_fixed_size else need or "NIL"})
 		if rules is None:
 			complete = _without(missing, "a rule it cannot ask")
 		else:
 			checks += rules
 		if complete and (layout.is_fixed_size or need is not None
 		                 and cursor is not None and not pending):
-			validated.add(struct.name)
+			if "remaining" in read \
+					or any(rule.severity is ast.Severity.REFUSE
+			       and re.search(r"\bremaining\b", expr_to_source(rule.expr))
+			       for rule in messages(schema, struct.name)):
+				framed.add(struct.name)
+			else:
+				validated.add(struct.name)
 			has_validate.add(struct.name)
 		if complete and layout.is_fixed_size:
 			body = "\n".join(checks) if checks else "\t\tT"
@@ -1897,5 +2295,6 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	for held in schema.joins():
 		out.append(f"# No join for {expr_to_source(held.run)}: this backend"
 		           " does not join yet (26.1508).")
-	out[4:4] = varint.runtime(prefix, families)
+	out[4:4] = [*varint.runtime(prefix, families),
+	            *_words(prefix, env.grammars, "\n".join(out))]
 	return Emitted("\n".join(out) + "\n", name), has_extent, has_validate
