@@ -11,6 +11,11 @@ nothing to say so; no corpus schema had one, which is why nothing failed.
 
 So every corpus schema's programs are run over random messages, and a
 `VmError` fails here. `Refused` is an answer about the bytes and is fine.
+
+A rule over a run is walked by `walker.report`, which installs the walk in
+`walker.walk` as it loads. Run alone this test loaded no report, and every
+schema with such a rule failed here for the walker lacking what it has;
+in a whole suite another test had loaded it first.
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ from fourway import draw
 from situc import pack as packer
 from situc.cli import analyse
 from situc.parser import parse
+from walker import report as _report	# noqa: F401 -- walks a rule's run
 from walker import vm
 from walker.image import _string_at, load
 from walker.walk import Refused, Unplaceable, Unsupplied, _evaluate, acquire
