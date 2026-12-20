@@ -31,7 +31,7 @@ from situc.codegen.c.build import (every_part as _every, is_float, peeked_byte,
 from situc.codegen.varint import varint_put_tail, varint_stem
 from situc.codegen.rust.edit import _scalar
 from situc.codegen.rust.emit import (clippy_allowed, _composed, _ident, _pascal,
-                                     _writer)
+                                     _pascal_part, _writer)
 from situc.codegen.c.names import c_name
 from situc.layout import BITS_PER_BYTE
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -570,12 +570,12 @@ def _tag(part: Part) -> str:
 
 def _arm_type(struct: ResolvedStruct, part: Part) -> str:
 	name = traverse.local_name(struct, part.placement)
-	return f"{_pascal(struct.name)}{_pascal(name)}Arm"
+	return f"{_pascal_part(struct.name)}{_pascal_part(name)}Arm"
 
 
 def arm_variant(name: str) -> str:
 	"""An arm's case in its enum: `self` capitalises into a keyword."""
-	spelt = _pascal(name)
+	spelt = _pascal_part(name)
 	return f"{spelt}_" if spelt == "Self" else spelt
 
 
@@ -866,6 +866,8 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		                else f"{local}.to_bits()")]
 	if part.role == SIZE:
 		measured = next(one for one in parts if one.placement is part.sizes)
+		if measured.role == SCALAR:
+			return _size(part, str(measured.bytes))	# its width (26.1575)
 		if measured.role == INDEXED:
 			return _size(part, f"{_composed(measured.local)}_offsets.len()")
 		if part.inner:

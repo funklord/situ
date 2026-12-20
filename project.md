@@ -10326,6 +10326,46 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1575 DHCP in the corpus, and what it found
+
+The first protocol every machine on a network speaks, and one this tree's own
+netcfgd configures: absent from the corpus. `example/dhcp` holds RFC 2131's
+message and RFC 2132's options, the code of each handed to what follows it, so
+that the length frames a value whose type the code says (26.1573's window).
+One message type to a message, a client identifier of two bytes at least, and
+a warning for a mask after the routers. Its vectors are a real exchange:
+BusyBox's udhcpc and ISC dhclient each asked dnsmasq for an address, on a veth
+pair in a user and network namespace of their own -- nothing reached the
+host's network, and the clients' hook scripts were `/bin/true` -- and tcpdump
+kept what passed. tshark reads every option as the schema does.
+
+Three faults, the first of a kind no schema here had:
+
+- **A struct called `result` or `error` is not one Rust compiles**: every
+  generated module imports `Error` and `Result` from the runtime by those
+  words, and the struct collided with the import. Each is `Result0` or
+  `Error0` now, as `self` is `Self0`; nothing so named compiled before, so no
+  name a consumer used moves. A struct called `option` is the open half:
+  it shadows the prelude's `Option`, harmlessly until
+  the module also returns one -- an enum's getter does -- and then nothing
+  compiles. pcapng's `option` is 1.0's promised `Option`, so renaming it is not
+  free, and spelling the prelude's by path costs some fifty sites in twelve
+  emitters; DHCP's struct is `dhcp_option` meanwhile.
+- **A rule could not read a member of an arm handed arguments**, `o.body.data.
+  length`, refused as "not one nested struct". The arm's view is the arm's
+  accessor's in every reader; what is asked of it is where the member is, and a
+  member behind nothing but single numbers is at a place no argument moves.
+  So such a member is read, and one behind a run the argument sizes is still
+  refused.
+- **An arm of one number in a sized variant had no builder that worked**:
+  C's named a `_len` and a `_count` no parameter declared, so the header did
+  not compile, and C++, Rust and Python wrote no builder for such an arm. Its
+  length is its width, which every builder now writes, and the four write
+  the example's messages alike (`test_the_four_builders_agree`).
+
+Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
+tshark's dissector, option by option, and twelve option lists made by hand.
+
 ### 26.1574 PicoLisp asks the rules, and reads an arm in its window
 
 26.1560 counted what kept a struct of the corpus from a PicoLisp `validate`,

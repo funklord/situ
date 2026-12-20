@@ -81,7 +81,7 @@ SCHEMAS		:= test/schema/header.situ test/schema/edges.situ \
 		   example/flac/flac.situ \
 		   example/git/git.situ \
 		   example/riff/riff.situ \
-		   example/elf/elf.situ example/zip/zip.situ \
+		   example/elf/elf.situ example/zip/zip.situ example/dhcp/dhcp.situ \
 		   example/isobmff/isobmff.situ example/websocket/websocket.situ \
 		   example/http2/http2.situ example/gzip/gzip.situ \
 		   example/pcapng/pcapng.situ example/mpegts/mpegts.situ \
@@ -443,10 +443,13 @@ $(BUILD_DIR)/%_vectors: $(GEN_DIR)/%_vectors.c $(GEN_DIR)/%.o $(RUNTIME_LIB)
 	$(CC) $(REQUIRED_CFLAGS) $(CFLAGS) -I'$(RUNTIME_INC)' -I'$(GEN_DIR)' \
 		$< $(GEN_DIR)/$*.o $(RUNTIME_LIB) $(REQUIRED_LDFLAGS) $(LDFLAGS) -o $@
 
-$(BUILD_DIR)/%_fuzz: $(GEN_DIR)/%_fuzz.c $(GEN_DIR)/%.o $(RUNTIME_LIB)
+# A relation between two of one message is asked of the fuzzed pair too,
+# DHCP's answer to its query, so its object is linked as the checks' is.
+$(BUILD_DIR)/%_fuzz: $(GEN_DIR)/%_fuzz.c $(GEN_DIR)/%.o \
+		$$(RELATE_OBJS_$$*) $(RUNTIME_LIB)
 	@mkdir -p '$(@D)'
 	$(CC) $(REQUIRED_CFLAGS) $(CFLAGS) -DSITU_FUZZ_STANDALONE -I'$(RUNTIME_INC)' -I'$(GEN_DIR)' \
-		$< $(GEN_DIR)/$*.o $(RUNTIME_LIB) $(REQUIRED_LDFLAGS) $(LDFLAGS) -o $@
+		$< $(GEN_DIR)/$*.o $(RELATE_OBJS_$*) $(RUNTIME_LIB) $(REQUIRED_LDFLAGS) $(LDFLAGS) -o $@
 
 test: all
 	@for t in $(BINS) $(VECTOR_BINS) $(CHECK_BINS) $(CODEC_BINS); do \

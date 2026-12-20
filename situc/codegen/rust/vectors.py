@@ -36,7 +36,7 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            tally)
 from situc.codegen.c.names import c_name
 from situc.codegen.c.vectors import Case, _check, _symbol, an_arm, vector_steps
-from situc.codegen.rust.emit import (_ident, _pascal, clippy_allowed,
+from situc.codegen.rust.emit import (_ident, _pascal, _pascal_part, clippy_allowed,
                                      schema_module)
 from situc.resolve import ResolvedSchema
 
@@ -258,7 +258,7 @@ def _variant_of(basename: str, resolved: ResolvedSchema,
 	if name is None:
 		return None
 	return (f"Some(crate::{basename}::"
-	        f"{_pascal(found.placement.type_name)}::{_pascal(name)})")
+	        f"{_pascal(found.placement.type_name)}::{_pascal_part(name)})")
 
 
 def _case_body(basename: str, resolved: ResolvedSchema, enums: set[str],

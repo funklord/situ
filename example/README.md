@@ -24,6 +24,7 @@ identifier -- a property of flattening a path, not of how either name is spelled
 | [arp](arp/) | A generic format pinned into a static one with `[must_eq]`, and the same packet unpinned beside it: two capability maps for one format, which is what pinning a length buys, in one file. |
 | [tcp](tcp/) | Dense bit packing where every group closes on a byte boundary. |
 | [ipv4](ipv4/) | The same, where one field does not: `u13` forces `[allow_straddle]`. Also a checksum covering a span the data decides -- the options -- and what covering everything costs a router that rewrites `time_to_live` on every hop. |
+| [dhcp](dhcp/) | Options that each say their length and have one type, held to it: an exchange two clients had with dnsmasq, read as tshark reads it. |
 | [dns](dns/) | Sub-byte enums, and an honest boundary where the format stops being a layout. |
 | [ntp](ntp/) | A format designed with alignment in mind, and where `repr` starts to matter. |
 | [bmp](bmp/) | Little endian, and the canonical misaligned layout. |

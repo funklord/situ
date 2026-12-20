@@ -1,0 +1,152 @@
+// DHCP: the Dynamic Host Configuration Protocol, as a client and a server
+// speak it over UDP.
+//
+// SOURCE. RFC 2131 (the message), RFC 2132 (the options) and RFC 1542 (the
+// broadcast flag). The vectors are an exchange BusyBox's udhcpc and ISC's
+// dhclient had with dnsmasq.
+//
+// WHY THIS ONE. Every network joined starts with it, and what it carries is
+// read by a program with privileges before anything is known of who sent it.
+// The options are where the faults are: each says its own length and has one
+// meaning, and a reader that takes a lease time for four bytes because a
+// lease time has four reads the next option as half of it when the length
+// says one. Here the length frames the value and the value has to fill it
+// (26.1573).
+//
+// WHICH SUBSET. Options in the options field. The `file` and `sname` fields
+// may be lent to more of them (option 52), and are read here as the fields
+// they are; a value split over several options of one code (RFC 3396) is each
+// of its parts.
+
+target buffer;
+endian big;
+bit_order msb_first;
+
+import std "std/grammars.situ";
+
+enum operation : u8 {
+	request = 1,
+	reply   = 2,
+	default = error,
+}
+
+// RFC 2132 9.6, and the two RFC 3203 and 4388 added that a client meets.
+enum message_kind : u8 {
+	discover = 1,
+	offer    = 2,
+	request  = 3,
+	decline  = 4,
+	ack      = 5,
+	nak      = 6,
+	release  = 7,
+	inform   = 8,
+	force_renew = 9,
+	lease_query = 10,
+	lease_unassigned = 11,
+	lease_unknown    = 12,
+	lease_active     = 13,
+	default  = pass,
+}
+
+struct nothing { }
+
+struct ipv4_address {
+	u8 octets[4];
+}
+
+// One address or several, the length being four to each.
+struct address_list [fills_frame] {
+	ipv4_address all[remaining];
+}
+
+when count(address_list.all) == 0
+	refuse no_address "an option of addresses has at least one";
+
+// What follows an option's code where it is neither padding nor the end. The
+// code is the parent's, handed down, since the length between them frames a
+// value whose type the code decides.
+struct option_data {
+	parameter u8 code [stream];
+	u8 length;
+	variant value[length] switch (code) {
+		case 1:  ipv4_address subnet_mask;
+		case 3:  address_list routers;
+		case 6:  address_list name_servers;
+		case 12: u8           host_name[remaining];
+		case 15: u8           domain_name[remaining];
+		case 26: u16          interface_mtu  [min = 68];
+		case 28: ipv4_address broadcast;
+		case 42: address_list time_servers;
+		case 50: ipv4_address requested;
+		case 51: u32          lease_seconds;
+		case 52: u8           overload       [min = 1, max = 3];
+		case 53: message_kind kind;
+		case 54: ipv4_address server;
+		case 55: u8           wanted[remaining];
+		case 57: u16          largest_message [min = 576];
+		case 58: u32          renewal_seconds;
+		case 59: u32          rebinding_seconds;
+		case 60: u8           vendor_class[remaining];
+		case 61: u8           client_identifier[remaining];
+		default: u8           other[remaining];
+	}
+}
+
+// RFC 2132 2: 0 is padding and 255 the end, one byte each; every other code
+// is followed by a length.
+struct dhcp_option {
+	u8 code;
+	variant body switch (code) {
+		case 0:   nothing                  pad;
+		case 255: nothing                  end;
+		default:  option_data(code = code) data;
+	}
+}
+
+struct message {
+	operation    op;
+	u8           hardware_type;              // 1 is Ethernet
+	u8           hardware_length [max = 16]; // of `hardware_address`
+	u8           hops;
+	u32          transaction;
+	u16          seconds;
+	bit          broadcast;                  // RFC 1542 2.1
+	reserved u7  [must_be_zero];
+	reserved u8  [must_be_zero];
+	ipv4_address client;                     // the address it has
+	ipv4_address yours;                      // the one it is given
+	ipv4_address next_server;
+	ipv4_address relay;
+	u8           hardware_address[16];
+	u8           server_name[64];
+	u8           boot_file[128];
+	u32          magic [must_eq = 0x63825363];
+	// To the end option, which RFC 2131 4.1 says is always there.
+	dhcp_option  options[] while (code != 255);
+	u8           padding[remaining];
+}
+
+// RFC 2131 3: "the 'DHCP message type' option must be included in every DHCP
+// message". Without it this is BOOTP, whose options mean something else.
+when count(o in message.options: o.code == 53) != 1
+	refuse message_type "a DHCP message has one message type";
+
+// RFC 2132 9.14: a client identifier is a type and something it identifies.
+when any(o in message.options: o.code == 61 && o.body.data.length < 2)
+	refuse short_identifier "a client identifier has at least two bytes";
+
+// RFC 2132 3.3: a mask comes before the routers it is needed to reach, and
+// servers that write it after are read all the same.
+when after(o in message.options: o.code == 1, o.code == 3)
+	warn late_mask "the subnet mask comes before the routers";
+
+// An offer, an acknowledgement or a refusal answers the transaction it was
+// asked in (RFC 2131 4.4.1), from a server to a client.
+relation answers(query: message, answer: message) {
+	must answer.transaction == query.transaction;
+	must answer.hardware_type == query.hardware_type;
+}
+
+require absolute_static(message.transaction);
+require absolute_static(message.yours);
+require offset(message.options) == 240;

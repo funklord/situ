@@ -38,7 +38,8 @@ RUSTC = shutil.which("rustc")
 
 
 def _pascal(name: str) -> str:
-	return "".join(part.capitalize() for part in name.split("_"))
+	"""The emitter's own: DHCP's `option` is `Option0` (26.1575)."""
+	return emit._pascal(name)
 
 
 def _generate(stem: str, fast: bool,

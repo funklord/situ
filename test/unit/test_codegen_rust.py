@@ -201,6 +201,9 @@ def test_a_covered_write_takes_the_dirty_word() -> None:
 	# `op` enum has one, and its Rust did not compile (26.1443).
 	"enum op : u8 { self = 1, other = 2 }\nstruct s { op o; }",
 	"struct self { u8 a; }\nstruct s { self x; }",
+	# Every module imports `Error` and `Result` from the runtime, and a
+	# struct of either name collided with the import (26.1575).
+	"struct result { u8 a; }\nstruct error { u16 b; }\nstruct s { result r; error e; }",
 	# A `[self_as]` wider than a byte, as openmlx4's `0xFFFF`: each hole byte
 	# is its low byte, and Rust declared it a `u8` constant of the whole
 	# value, which does not compile (26.1444).

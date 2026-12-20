@@ -12,12 +12,9 @@ from situc.timespec import clock_unit
 from situc import __version__, ast
 from situc.codegen.c.replay import (VERDICTS, _attr, _number, _path, _word,
                                     nonce_bytes, refusals)
+from situc.codegen.rust.emit import _pascal
 from situc.relation import Read, ReadBytes, SubView, path_bindings
 from situc.resolve import ResolvedSchema
-
-
-def _pascal(name: str) -> str:
-	return "".join(part.capitalize() for part in name.split("_"))
 
 
 def _reads(replay: ast.Replay, resolved: ResolvedSchema,

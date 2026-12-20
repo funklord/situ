@@ -367,6 +367,19 @@ when any(a, b in file.items: a.k + lim < b.k) refuse jump "j";
 when sum(e in file.items: e.k + lim) > 20 refuse total "t";
 """, ("04 0105", "0"), ("05 0105", "2"), ("04 0106", "2"),
 		("04 01020304", "2")),
+	# A member of an arm handed arguments, where nothing the arguments size
+	# stands before it: DHCP's option length behind its code (26.1575).
+	"through_an_argued_arm": ("""struct nothing { }
+struct data { parameter u8 code [stream]; u8 length; u8 d[length]; }
+struct el {
+	u8 k;
+	variant v switch (k) { case 0: nothing none; default: data(code = k) data; }
+}
+struct file { el items[remaining]; }
+when any(e in file.items: e.k == 61 && e.v.data.length < 2) refuse short "s";
+when sum(e in file.items: e.v.data.length) > 6 refuse long "l";
+""", ("00 3d020102 00", "0"), ("3d0101", "2"), ("0101ff 3d020102", "0"),
+		("0104ffffffff 0103ffffff", "2"), ("00", "0")),
 }
 
 
@@ -392,3 +405,22 @@ def test_it_is_asked_in_every_context(name: str, tmp_path: Path) -> None:
 			said = fourway.answers(argv, data, tmp_path) \
 				.split(f"-- {top}\n")[1].split("\n-- ")[0].splitlines()
 			assert f"validate {want}" in said, (one, told)
+
+
+def test_a_member_its_arguments_place_is_not_read(tmp_path: Path) -> None:
+	"""Where the arm's argument sizes a run before the member, no rule
+	reads it: its place is the argument's, which the rule does not have
+	(26.1575)."""
+	path = tmp_path / "unit.situ"
+	path.write_text("""target buffer;
+struct nothing { }
+struct data { parameter u8 code [stream]; u8 d[code]; u8 length; }
+struct el {
+	u8 k;
+	variant v switch (k) { case 0: nothing none; default: data(code = k) data; }
+}
+struct file { el items[remaining]; }
+when any(e in file.items: e.v.data.length < 2) refuse short "s";
+""", encoding="ascii")
+	with pytest.raises(SituError, match = "is not one nested struct"):
+		check(parse(Source(str(path), path.read_text())))

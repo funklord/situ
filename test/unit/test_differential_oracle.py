@@ -1360,6 +1360,9 @@ UNORACLED = {
 	             "test_a_pad_is_part_of_an_element",
 	"http2":     "tshark's reading of curl's frames is pinned in "
 	             "test_http2_frames_read_as_tshark_reads",
+	"dhcp":      "tshark reads udhcpc's and dhclient's exchange with "
+	             "dnsmasq, option by option, in "
+	             "test_dhcp_reads_as_tshark_reads_it",
 	"bitcoin":   "no node here; the genesis coinbase's hash is recomputed in "
 	             "test_a_marked_integer_says_its_own_width",
 	# As edges, and for a construct rather than a format: `import` had no

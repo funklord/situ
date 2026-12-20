@@ -49,6 +49,8 @@ of every file: regenerate when you take one.
 - `after(x in s.run: later, earlier)` in a `when`: an element of one kind
   behind one of another, up to eight in a chain, in the four languages, both
   walkers and the dissector. (26.1569)
+- A `when` reads a member of an element's arm handed arguments, where the
+  arguments size nothing before it: DHCP's option length. (26.1575)
 
 ### Examples
 
@@ -63,6 +65,20 @@ of every file: regenerate when you take one.
 - `example/tls` refuses a ClientHello whose `pre_shared_key` is not its last
   extension, and `example/wasm` a section repeated or out of its order.
   (26.1569)
+- `example/dhcp`: a DHCP message and its options, each held to the length it
+  states, with an exchange udhcpc and dhclient had with dnsmasq. (26.1575)
+
+### Rust
+
+- A struct or enum named `result` or `error` is `Result0` or `Error0`, where it
+  collided with the runtime's types every module imports and did not compile.
+  An enum's members keep their names. (26.1575)
+
+### Builders
+
+- C, C++, Rust and Python build a variant's arm of one number in a frame its
+  length field states, writing the number's width: C's did not compile and the
+  other three wrote no builder for it. (26.1575)
 
 ### situ-edit-gui
 

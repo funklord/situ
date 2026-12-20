@@ -4107,6 +4107,20 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				"",
 			]
 		elif part.role == SIZE and part.sizes is not None \
+				and any(one.placement is part.sizes and one.role == SCALAR
+				        for one in parts):
+			# A variant's arm that is one number, sized by the field: its
+			# width, which no caller hands over. DHCP's lease time is four
+			# bytes, and the builder read a `_count` and a `_len` that no
+			# parameter declared (26.1575).
+			width = part.sizes.size_bits // BITS_PER_BYTE
+			lines += [
+				f"\t/* {local}: the width of `{part.sizes.name}`, one "
+				f"`{part.sizes.type_name}`. */",
+				*_value(part, f"{width}u", local),
+				"",
+			]
+		elif part.role == SIZE and part.sizes is not None \
 				and (part.sizes.element_bits or 0) in (16, 32, 64) \
 				and part.sizes.scalar is not None:
 			# The count, not the byte length: `u16 a[n]` has `n` elements

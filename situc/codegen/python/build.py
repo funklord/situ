@@ -849,6 +849,8 @@ def _write(struct: ResolvedStruct, structs: Mapping[str, ResolvedStruct],
 		                else f"float_to_bits({local}, {8 * part.bytes})")]
 	if part.role == SIZE:
 		measured = next(one for one in parts if one.placement is part.sizes)
+		if measured.role == SCALAR:
+			return _size(part, str(measured.bytes))	# its width (26.1575)
 		if measured.role == INDEXED:
 			return _size(part, f"len({py_name(measured.local)}_offsets)")
 		if part.inner:

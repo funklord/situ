@@ -93,6 +93,10 @@ RUST_CENSUS = {
 	# no `usize` is below, is no longer emitted -- clippy denies it as
 	# `absurd_extreme_comparisons` (26.1240).
 	"bmp.situ": 3,
+	# Read, 2026-12-20, as each example arrived (26.1575-26.1577): every
+	# site is `len() - at` behind `len() < at` in the same condition, or
+	# `len() - n` behind `n > len()`, a fixed struct's or a run's bound.
+	"dhcp.situ": 4,
 	# Read, 2026-12-16, when the example arrived (26.1516): the unwind
 	# info's four arms of a fixed struct, each its own bound, `len() - at`
 	# behind `len() < at` in the same condition.

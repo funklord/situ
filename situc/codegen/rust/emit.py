@@ -344,7 +344,7 @@ def _refuse_type_collisions(schema: ast.Schema) -> None:
 	for enum in schema.enums():
 		labels: dict[str, str] = {}
 		for member in enum.members:
-			variant = _pascal(member.name)
+			variant = _pascal_part(member.name)
 			if variant in labels:
 				raise SituError(Diagnostic(
 					severity = Severity.ERROR,
@@ -571,7 +571,21 @@ def _balanced(text: str) -> bool:
 	return depth == 0
 
 
+#: What every generated module imports by one word, `use crate::situ_rt::
+#: {self, Error, Result}`: a struct of either name collided with the import
+#: and never compiled (26.1575). Not `Option`, which pcapng's 1.0 API is
+#: named and which shadows the prelude's harmlessly unless the module also
+#: returns one -- an enum's getter does -- an open case (26.1575).
+RUST_TYPES = frozenset({"Error", "Result"})
+
+
 def _pascal(name: str) -> str:
+	"""A type's name: a struct `result` is `Result0`, as `self` is `Self0`."""
+	pascal = _pascal_part(name)
+	return f"{pascal}0" if pascal in RUST_TYPES else pascal
+
+
+def _pascal_part(name: str) -> str:
 	"""Rust type names are PascalCase, and a schema's are the author's.
 
 	Decision 0013 says casing is the author's and collisions are the
@@ -906,7 +920,7 @@ class Emitter:
 			f"#[repr({self._rust_type(backing)})]",
 			f"pub enum {name} {{",
 		]
-		lines.extend(f"\t{_pascal(member.name)} = {values[member.name]},"
+		lines.extend(f"\t{_pascal_part(member.name)} = {values[member.name]},"
 		             for member in decl.members)
 		lines.extend([
 			"}",
@@ -1480,7 +1494,7 @@ class Emitter:
 			        " where the region starts."]
 
 		name = c_name(local_name(struct, placement))
-		item = _pascal(struct.name) + _pascal(name) + "Item"
+		item = _pascal_part(struct.name) + _pascal_part(name) + "Item"
 
 		lines = list(self._tlv_read(struct, placement, grammar, item, name))
 		lines.extend(self._tlv_cursor(grammar, item, name, start,
@@ -1722,7 +1736,7 @@ class Emitter:
 		which is where the rest of this backend puts a type it needs.
 		"""
 		name  = c_name(local_name(struct, placement))
-		item  = _pascal(struct.name) + _pascal(name) + "Item"
+		item  = _pascal_part(struct.name) + _pascal_part(name) + "Item"
 		parts = [f"\tpub {_ident(part.name)}: u32,\t// {part.source}"
 		         for part in grammar.tag_decode]
 		parts += [f"\tpub {_ident(part.name)}: u32,"
@@ -12783,7 +12797,7 @@ class Emitter:
 			        f"\t\t// not a member; section 8.7 rejects those on parse.\n"
 			        f"\t\tmatch {raw} as {self._rust_type(scalar)} {{\n"
 			        + "\n".join(
-			            f"\t\t\t{value} => Some({enum}::{_pascal(member)}),"
+			            f"\t\t\t{value} => Some({enum}::{_pascal_part(member)}),"
 			            for member, value in
 			            self.resolved.layout.env.enums[placement.type_name or ""].items())
 			        + "\n\t\t\t_ => None,\n\t\t}")

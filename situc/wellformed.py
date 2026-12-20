@@ -2950,6 +2950,23 @@ def _no_float(holder: ast.StructDecl, name: str, held: ast.When,
 		                     "`[max]`, is where a float's range goes"])
 
 
+def _fixed_ahead(struct: ast.StructDecl, name: str) -> bool:
+	"""Whether `name` stands behind nothing but single numbers, so that where
+	it is asks no argument the struct takes (26.1575): DHCP's option length,
+	in a struct handed the option's code."""
+	for member in struct.members:
+		if not isinstance(member, ast.Field):
+			return False
+		if member.name == name:
+			return True
+		if not member.parameter and (
+				member.array is not None or member.until is not None
+				or member.repeat is not None
+				or member.type_ref.scalar is None):
+			return False
+	return False
+
+
 def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 	field: str, held: ast.When, path: str) -> tuple[ast.StructDecl, str]:
 	"""The struct holding the last step of `field`, and that step (26.915).
@@ -3047,8 +3064,10 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 			if isinstance(arms, ast.Variant) else None
 		inner = structs.get(arm.type_ref.name) if arm is not None \
 			and arm.array is None and arm.until is None \
-			and arm.repeat is None and not arm.arguments \
-			and arm.located is None else None
+			and arm.repeat is None and arm.located is None \
+			and (not arm.arguments
+			     or _fixed_ahead(structs[arm.type_ref.name], last)) \
+			else None
 		if inner is not None and _outer_scalar(inner, last, structs):
 			return inner, last
 	for step in through:

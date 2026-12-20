@@ -38,7 +38,7 @@ from situc.codegen.c.checks import (Subject, conversation_subjects,
 from situc.codegen.c.frame import framed_structs
 from situc.codegen.c.names import c_name
 from situc.codegen import instance, message_offset
-from situc.codegen.rust.emit import (_composed, _ident, _pascal, clippy_allowed,
+from situc.codegen.rust.emit import (_composed, _ident, _pascal, _pascal_part, clippy_allowed,
                                      schema_module)
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.propagate import Resolved
@@ -886,7 +886,7 @@ def _round_trip(basename: str, resolved: ResolvedSchema, enums: set[str],
 	value  = 1 if member is None else member[1]
 	if member is not None:
 		written = (f"crate::{basename}::{_pascal(placement.type_name or '')}"
-		           f"::{_pascal(member[0])}")
+		           f"::{_pascal_part(member[0])}")
 		getter  = _composed(f"{c_name(placement.name)}_bits")
 	else:
 		written = "1"
