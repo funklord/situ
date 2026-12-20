@@ -9704,6 +9704,20 @@ class Emitter:
 			f' the format allows")',
 		]
 
+	def _rule_start(self, struct: ResolvedStruct, run: Placement,
+			accessor: str) -> str:
+		"""Where a rule's run starts: a `while` run has no `_offset` here,
+		its walk finding where it starts, so a rule over one where the data
+		places it asks the chain (26.1577: GIF's blocks, behind a colour
+		table its screen sizes)."""
+		if run.offset_bits is not None:
+			return f"{run.offset_bits // 8}"
+		if run.repeat_while is not None:
+			chain = self._offset_expression(struct, run)
+			assert chain is not None, run.path
+			return chain
+		return accessor
+
 	def _offset_expression(self, struct: ResolvedStruct,
 			placement: Placement) -> str | None:
 		"""The same, as one expression, and past the lead where there is one.
@@ -11667,9 +11681,7 @@ class Emitter:
 				measured = (f"{rule.element.layout.size_bytes}"
 				            if rule.element.layout.is_fixed_size
 				            else "_element._extent")
-				start = (f"{rule.run.offset_bits // 8}"
-				         if rule.run.offset_bits is not None
-				         else f"self.{name}_offset")
+				start = self._rule_start(struct, rule.run, f"self.{name}_offset")
 				if rule.kind == "unique":
 					assert rule.key is not None
 					key = rule.key
@@ -11771,7 +11783,7 @@ class Emitter:
 				self._positional_read(struct, positioned, at)
 				if positioned is not None else
 				[f"\t\t{traverse.OUTER}{at} = "
-				 f"{self._over_fields(struct, outer_read.name, 'self')}"])
+				 f"{self._over_fields(struct, traverse.outer_path(outer_read), 'self')}"])
 		# `after`, as C asks it (26.1569).
 		body = asked[-1]
 		early = [line for at, one in enumerate(asked[:-1]) for line in (
@@ -11820,8 +11832,7 @@ class Emitter:
 		# offset no `_offset` (26.1170).
 		measured = (f"{element.layout.size_bytes}"
 		            if element.layout.is_fixed_size else "_element._extent")
-		start = (f"{run.offset_bits // 8}"
-		         if run.offset_bits is not None else f"self.{name}_offset")
+		start = self._rule_start(struct, run, f"self.{name}_offset")
 		return [
 			f"\t\ttotal = {_run_total(run, name)}",
 			f"\t\tat    = {start}",
@@ -11905,9 +11916,7 @@ class Emitter:
 		inner = self._made(struct, found.run, py_name(found.element.name))
 		size  = (f"{found.element.layout.size_bytes}"
 		         if found.element.layout.is_fixed_size else "_item._extent")
-		start = (f"{found.run.offset_bits // 8}"
-		         if found.run.offset_bits is not None
-		         else f"self.{run}_offset")
+		start = self._rule_start(struct, found.run, f"self.{run}_offset")
 		name  = f"{traverse.OUTER}{at}"
 		field = py_name(found.member.name)
 		read  = (f"_item.{py_name(local_name(found.element, found.arm))}"

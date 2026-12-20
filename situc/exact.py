@@ -776,8 +776,12 @@ def leaf_value(resolved: ResolvedSchema, struct: ResolvedStruct,
 				placement = at.member
 			else:
 				assert isinstance(read, ast.Access)
+				# The whole path: `gif.screen.width` is a scalar of a
+				# nested struct, read before the walk as `gif.width` would
+				# be (26.1577).
+				from situc.invariant import paths_in
 				placement = next(one for one in outer_of.layout.placements
-				                 if one.path == f"{outer_of.name}.{read.name}")
+				                 if one.path == paths_in(read)[0])
 	if placement is not None and placement.varint is not None:
 		signed = placement.varint_signed
 		return Value(text, None, *(INT64 if signed else UINT64))

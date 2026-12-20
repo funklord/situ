@@ -1,0 +1,127 @@
+# situ wire signature v4
+# schema: gif.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian little
+target file
+
+struct application size=13..
+  @0x0000   1         u8         size  must_eq=11
+  @0x0001   8         u8         identifier  little
+  @0x0009   3         u8         code  little
+  @0x000c   1..       data_blocks data
+
+struct block size=1..
+  @0x0000   1         u8         introducer
+  @0x0001   0..       variant    body
+  body switch: introducer
+  body case 33: extension extension
+  body case 44: image image
+  body case 59: trailer nothing
+  body case default: error
+  body.extension.body switch: label
+  body.extension.body case 1: plain_text plain_text
+  body.extension.body case 249: control graphic_control
+  body.extension.body case 254: comment data_blocks
+  body.extension.body case 255: application application
+  body.extension.body case default: unknown data_blocks
+
+struct colour size=3
+  @0x0000   1         u8         red
+  @0x0001   1         u8         green
+  @0x0002   1         u8         blue
+
+struct data_blocks size=1..
+  @0x0000   1..       sub_block  blocks  while=size!=0
+
+struct extension size=2..
+  @0x0000   1         u8         label
+  @0x0001   1..       variant    body
+  body switch: label
+  body case 1: plain_text plain_text
+  body case 249: control graphic_control
+  body case 254: comment data_blocks
+  body case 255: application application
+  body case default: unknown data_blocks
+
+struct gif size=14..
+  @0x0000   3         u8         signature  little must_eq="GIF"
+  @0x0003   1         u8         version_decade  must_eq=56
+  @0x0004   1         u8         version_year
+  @0x0005   1         u8         version_letter  must_eq=97
+  @0x0006   7         logical_screen screen  little
+  @0x000d   0..768    colour     colours  sized-by=screen.global_table*(2<<screen.table_size)
+  ~         1..       block      blocks  while=introducer!=59
+  ~         0..       u8         after  sized-by=remaining
+  blocks[].body switch: introducer
+  blocks[].body case 33: extension extension
+  blocks[].body case 44: image image
+  blocks[].body case 59: trailer nothing
+  blocks[].body case default: error
+  blocks[].body.extension.body switch: label
+  blocks[].body.extension.body case 1: plain_text plain_text
+  blocks[].body.extension.body case 249: control graphic_control
+  blocks[].body.extension.body case 254: comment data_blocks
+  blocks[].body.extension.body case 255: application application
+  blocks[].body.extension.body case default: unknown data_blocks
+  gif refuses: no_image when count(b in gif.blocks: b.introducer == 0x2C) == 0
+  gif refuses: version when gif.version_year != 0x37 && gif.version_year != 0x39
+
+struct graphic_control size=6
+  @0x0000   1         u8         size  must_eq=4
+  @0x0001   3bit      u3         <reserved0>  msb_first
+  @0x0001:3 3bit      u3         disposal  msb_first
+  @0x0001:6 1bit      bit        user_input  msb_first
+  @0x0001:7 1bit      bit        has_transparent  msb_first
+  @0x0002   2         u16        delay  little
+  @0x0004   1         u8         transparent
+  @0x0005   1         u8         end  must_eq=0
+
+struct image size=11..
+  @0x0000   2         u16        left  little
+  @0x0002   2         u16        top  little
+  @0x0004   2         u16        width  little
+  @0x0006   2         u16        height  little
+  @0x0008   1bit      bit        local_table  msb_first
+  @0x0008:1 1bit      bit        interlaced  msb_first
+  @0x0008:2 1bit      bit        sorted  msb_first
+  @0x0008:3 2bit      u2         <reserved0>  msb_first
+  @0x0008:5 3bit      u3         table_size  msb_first
+  @0x0009   0..768    colour     colours  sized-by=local_table*(2<<table_size)
+  ~         1         u8         code_size  min=1 max=11
+  ~         1..       data_blocks pixels
+
+struct logical_screen size=7
+  @0x0000   2         u16        width  little
+  @0x0002   2         u16        height  little
+  @0x0004   1bit      bit        global_table  msb_first
+  @0x0004:1 3bit      u3         colour_resolution  msb_first
+  @0x0004:4 1bit      bit        sorted  msb_first
+  @0x0004:5 3bit      u3         table_size  msb_first
+  @0x0005   1         u8         background
+  @0x0006   1         u8         aspect
+
+struct nothing size=0
+
+struct plain_text size=14..
+  @0x0000   1         u8         size  must_eq=12
+  @0x0001   12        u8         grid  little
+  @0x000d   1..       data_blocks text
+
+struct sub_block size=1..256
+  @0x0000   1         u8         size
+  @0x0001   0..255    u8         data  sized-by=size

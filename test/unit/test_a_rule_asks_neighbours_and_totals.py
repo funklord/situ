@@ -378,6 +378,16 @@ when !unique(e in file.items: e.k) refuse twice "w";
 when any(e in file.items: e.k + 2 == file.items[2].k) refuse step "s";
 """, ("00 010205 00", "0"), ("00 010502 00", "2"), ("00 030406 00", "2"),
 		("00 000000 00", "2"), ("00 010105 00", "2"), ("00 010203 00", "2")),
+	# A scalar of a nested struct, read before the walk, over a `while` run
+	# the data places: GIF's screen width and its blocks (26.1577).
+	"outer_through_a_nested_struct": ("""struct head { u8 w; u8 h; }
+struct item { u8 k; }
+struct file { head hd; u8 n; u8 pad[n]; item items[] while (k != 0); }
+when any(e in file.items: e.k > file.hd.w) refuse big "b";
+when count(e in file.items: e.k == file.hd.h) > 1 refuse twice "t";
+""", ("0502 01 aa 030200", "0"), ("0502 00 0600", "2"),
+		("0502 02 aabb 020200", "2"), ("0502 00 01020300", "0"),
+		("0902 03 aabbcc 0900", "0")),
 	# A member of an arm handed arguments, where nothing the arguments size
 	# stands before it: DHCP's option length behind its code (26.1575).
 	"through_an_argued_arm": ("""struct nothing { }
@@ -435,3 +445,14 @@ when any(e in file.items: e.v.data.length < 2) refuse short "s";
 """, encoding="ascii")
 	with pytest.raises(SituError, match = "is not one nested struct"):
 		check(parse(Source(str(path), path.read_text())))
+
+
+def test_the_dissector_reads_a_nested_header(tmp_path: Path) -> None:
+	"""The dissector reads `file.hd.w` before the walk too (26.1577)."""
+	text, *cases = CONTEXTS["outer_through_a_nested_struct"]
+	path = tmp_path / "unit.situ"
+	path.write_text(f"target buffer;\nendian big;\n{text}", encoding="ascii")
+	said = _tshark(tmp_path, path, "file",
+	               [bytes.fromhex(told) for told, _ in cases])
+	assert ["Expert Info" in frame for frame in said] \
+		== [want == "2" for _, want in cases]

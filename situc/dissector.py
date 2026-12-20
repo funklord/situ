@@ -2668,11 +2668,15 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 				outer.extend(walked)
 				found_flags.append(f"{tally}_outer{k}_found")
 				continue
+			path = traverse.outer_path(read)
 			held = next((one for one in struct.layout.placements
-			             if one.path == f"{struct.name}.{read.name}"), None)
-			value = (_over_fields(struct, read.name, "0")
-			         if held is not None and held.path in before
-			         and before.index(held.path)
+			             if one.path == f"{struct.name}.{path}"), None)
+			# Ordered by the member it is in, `screen` of `screen.width`
+			# (26.1577).
+			top = f"{struct.name}.{path.split('.')[0]}"
+			value = (_over_fields(struct, path, "0")
+			         if held is not None and top in before
+			         and before.index(top)
 			         < before.index(placement.path) else None)
 			if value is None:
 				break

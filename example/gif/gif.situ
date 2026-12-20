@@ -1,0 +1,159 @@
+// GIF: the Graphics Interchange Format, version 89a, as an image is stored.
+//
+// SOURCE. CompuServe's "Graphics Interchange Format, Version 89a" (1990):
+// the header (17), the logical screen (18), colour tables (19, 21), the image
+// descriptor (20), data sub-blocks (15), and the four extensions (23-26). The
+// application extension's NETSCAPE2.0 loop count is Netscape's, as every
+// browser reads it. The vectors are files Pillow and ImageMagick wrote, and
+// the test reads them back with ImageMagick's identify.
+//
+// WHY THIS ONE. A GIF is decoded by every browser, mail client and chat
+// program from bytes anybody sends, and its decoders have a long history of
+// overflows. Most come from three numbers trusted too far: a colour table
+// size, an LZW code size, and an image's place on its screen. The first is
+// a length here, the second is held to what a twelve-bit decoder can hold,
+// and the third is a rule.
+//
+// WHICH SUBSET. The layout, not the picture: an image's pixels are LZW codes
+// in sub-blocks, and the decoder is the caller's. A sub-block run ends at a
+// zero length, which is where a reader that counted wrong reads the next
+// block as pixels.
+
+target file;
+endian little;
+bit_order msb_first;
+
+// Three bytes, a colour.
+struct colour {
+	u8 red;
+	u8 green;
+	u8 blue;
+}
+
+// Data in blocks of up to 255 bytes, each behind its length, to one of
+// length zero (15).
+struct sub_block {
+	u8 size;
+	u8 data[size];
+}
+
+struct data_blocks {
+	sub_block blocks[] while (size != 0);
+}
+
+// The screen the images are drawn on (18), and whether a colour table
+// follows: of 2 to the power of `table_size + 1` colours.
+struct logical_screen {
+	u16 width;
+	u16 height;
+	bit global_table;
+	u3  colour_resolution;
+	bit sorted;
+	u3  table_size;
+	u8  background;
+	u8  aspect;
+}
+
+// An image (20): its place on the screen, its own colours if it has some,
+// and its pixels as LZW codes behind the size they start from.
+struct image {
+	u16  left;
+	u16  top;
+	u16  width;
+	u16  height;
+	bit  local_table;
+	bit  interlaced;
+	bit  sorted;
+	reserved u2;
+	u3   table_size;
+	colour colours[local_table * (2 << table_size)];
+	// Codes start one bit wider than this and grow to twelve: a decoder's
+	// table holds 4096, and a size of twelve or more starts past it (22).
+	u8   code_size [min = 1, max = 11];
+	data_blocks pixels;
+}
+
+// How an image is shown (23): its delay in hundredths of a second, and the
+// colour index drawn as nothing, where the flag says there is one.
+struct graphic_control {
+	u8   size [must_eq = 4];
+	reserved u3;
+	u3   disposal;
+	bit  user_input;
+	bit  has_transparent;
+	u16  delay;
+	u8   transparent;
+	u8   end [must_eq = 0];
+}
+
+// An application's own (26): eight bytes naming it and three authenticating
+// it, then its data. Netscape's loop count is one sub-block of it.
+struct application {
+	u8   size [must_eq = 11];
+	u8   identifier[8];
+	u8   code[3];
+	data_blocks data;
+}
+
+// Text drawn as an image would be (25); nothing reads it any more.
+struct plain_text {
+	u8   size [must_eq = 12];
+	u8   grid[12];
+	data_blocks text;
+}
+
+struct extension {
+	u8 label;
+	variant body switch (label) {
+		case 0xF9: graphic_control control;
+		case 0xFF: application     application;
+		case 0x01: plain_text      plain_text;
+		case 0xFE: data_blocks     comment;
+		default:   data_blocks     unknown;
+	}
+}
+
+struct nothing { }
+
+// Everything after the screen and its colours, to the trailer (27).
+struct block {
+	u8 introducer;
+	variant body switch (introducer) {
+		case 0x2C: image     image;
+		case 0x21: extension extension;
+		case 0x3B: nothing   trailer;
+		default:   error;
+	}
+}
+
+struct gif {
+	u8  signature[3] [must_eq = "GIF"];
+	u8  version_decade [must_eq = 0x38];	// "8"
+	u8  version_year;			// "7" or "9"
+	u8  version_letter [must_eq = 0x61];	// "a"
+	logical_screen screen;
+	colour colours[screen.global_table * (2 << screen.table_size)];
+	block blocks[] while (introducer != 0x3B);
+	u8  after[remaining];
+}
+
+// Only two versions were ever written.
+when gif.version_year != 0x37 && gif.version_year != 0x39
+	refuse version "a GIF is version 87a or 89a";
+
+// Decoders draw an image into a buffer the size of the screen, and one
+// placed beyond it writes past that buffer where the decoder trusts it.
+// Browsers grow the screen instead, so a file that does so is read, with a
+// warning.
+when any(b in gif.blocks: b.introducer == 0x2C
+		&& (b.body.image.left + b.body.image.width > gif.screen.width
+		    || b.body.image.top + b.body.image.height > gif.screen.height))
+	warn outside "an image lies within the logical screen";
+
+// No image is nothing to show: a file of extensions alone.
+when count(b in gif.blocks: b.introducer == 0x2C) == 0
+	refuse no_image "a GIF holds at least one image";
+
+require offset(gif.screen) == 6;
+require size(logical_screen) == 7;
+require size(graphic_control) == 6;

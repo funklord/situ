@@ -2765,6 +2765,30 @@ def _outer_scalar(owner: ast.StructDecl, name: str,
 		and member.type_ref.name not in varints
 
 
+def _outer_nested(owner: ast.StructDecl, rest: str,
+		structs: dict[str, ast.StructDecl],
+		varints: "set[str] | frozenset[str]" = frozenset()) -> bool:
+	"""Whether `rest` is `h.member`, or deeper, of `owner`: a scalar inside
+	nested structs, each whole and in the frame, that a rule's body reads
+	once before the walk as it reads one of `owner` (26.1577). GIF's
+	screen width is in its logical screen descriptor."""
+	*through, last = rest.split(".")
+	if not through:
+		return False
+	here = owner
+	for step in through:
+		member = next((one for one in here.members
+		               if isinstance(one, ast.Field) and one.name == step), None)
+		child = structs.get(member.type_ref.name) if member is not None \
+			else None
+		if child is None or member is None or member.array is not None \
+				or member.repeat is not None or member.until is not None \
+				or member.arguments or member.located is not None:
+			return False
+		here = child
+	return _outer_scalar(here, last, structs, varints)
+
+
 def _outer_positional(owner: ast.StructDecl, rest: str,
 		structs: dict[str, ast.StructDecl],
 		varints: "set[str] | frozenset[str]" = frozenset()) -> bool:
@@ -2855,6 +2879,7 @@ def check_quantifiers(schema: ast.Schema) -> None:
 				# once, before the walk, over the enclosing view (26.1487).
 				if dot and owner is not None and head == owner.name \
 						and (_outer_scalar(owner, rest, structs, varints)
+						     or _outer_nested(owner, rest, structs, varints)
 						     or _outer_positional(owner, rest, structs,
 						                          varints)):
 					continue

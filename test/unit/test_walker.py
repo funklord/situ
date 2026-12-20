@@ -1446,17 +1446,19 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	# measured 2026-12-14 with PNG's typed bodies (26.1468), 1758 of 1790;
 	# `example/pe` (26.1516) 74, measured 2026-12-16 with PNG's ICC tags
 	# and TLS's suite list typed since, 1950 of 1986; `example/ssh` and
-	# `example/mqtt5` 76, measured 2026-12-17, 2211 of 2258.
-	assert len(SCHEMAS) == 76, (
+	# `example/mqtt5` 76, measured 2026-12-17, 2211 of 2258; `example/dhcp`,
+	# `example/gpt` and `example/gif` (26.1575-26.1577) 79, measured
+	# 2026-12-20, 2357 of 2416.
+	assert len(SCHEMAS) == 79, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 76; re-measure and re-pin both")
+		f"measured over 79; re-measure and re-pin both")
 
-	assert both >= 2190, (
-		f"the differential compares {both} members, down from 2211; "
+	assert both >= 2335, (
+		f"the differential compares {both} members, down from 2357; "
 		f"C asks about {asked} and the walker renders {walked}")
 	assert both * 100 >= asked * 97, (
 		f"only {100 * both // asked}% of what C asks is compared, "
-		f"down from 98%")
+		f"down from 97%")
 
 
 def test_the_walk_checks_a_pinned_byte_run() -> None:

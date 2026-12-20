@@ -2363,6 +2363,20 @@ class Emitter:
 			room = f"situ_remaining_u32({room}, {placement.tail_bytes}u)"
 		return room
 
+	def _rule_start(self, struct: ResolvedStruct, run: Placement,
+			accessor: str) -> str:
+		"""Where a rule's run starts: a `while` run has no `_offset` here,
+		its walk finding where it starts, so a rule over one where the data
+		places it asks the chain (26.1577: GIF's blocks, behind a colour
+		table its screen sizes)."""
+		if run.offset_bits is not None:
+			return f"{run.offset_bits // 8}u"
+		if run.repeat_while is not None:
+			chain = self._offset_expression(struct, run)
+			assert chain is not None, run.path
+			return chain
+		return accessor
+
 	def _offset_expression(self, struct: ResolvedStruct,
 			placement: Placement) -> str | None:
 		"""Where a member starts, past its lead where it has one.
@@ -13820,9 +13834,7 @@ class Emitter:
 				measured = (f"{rule.element.layout.size_bytes}u"
 				            if rule.element.layout.is_fixed_size
 				            else f"{inner}(sub{handed}).extent()")
-				start = (f"{rule.run.offset_bits // 8}u"
-				         if rule.run.offset_bits is not None
-				         else f"{run}_offset()")
+				start = self._rule_start(struct, rule.run, f"{run}_offset()")
 				measure = [
 					"\t\t\tsitu_view_t sub;",
 					"\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at,"
@@ -13974,7 +13986,7 @@ class Emitter:
 				self._positional_read(struct, found, at)
 				if found is not None else
 				[f"\t\tconst auto {traverse.OUTER}{at} = "
-				 f"{self._over_fields(struct, read.name)};"])
+				 f"{self._over_fields(struct, traverse.outer_path(read))};"])
 		# `after`, as C asks it (26.1569).
 		body = asked[-1]
 		early = [line for at, one in enumerate(asked[:-1]) for line in (
@@ -14032,8 +14044,7 @@ class Emitter:
 		measured = (f"{element.layout.size_bytes}u"
 		            if element.layout.is_fixed_size
 		            else f"{inner}(sub{handed}).extent()")
-		start = (f"{held.offset_bits // 8}u"
-		         if held.offset_bits is not None else f"{run}_offset()")
+		start = self._rule_start(struct, held, f"{run}_offset()")
 		return [
 			f"\t\tconst std::uint32_t total = {self._run_total(held)};",
 			f"\t\tstd::uint32_t at = {start};",
@@ -14144,8 +14155,7 @@ class Emitter:
 		measured = (f"{found.element.layout.size_bytes}u"
 		            if found.element.layout.is_fixed_size
 		            else f"{inner}(sub{handed}).extent()")
-		start = (f"{found.run.offset_bits // 8}u"
-		         if found.run.offset_bits is not None else f"{run}_offset()")
+		start = self._rule_start(struct, found.run, f"{run}_offset()")
 		name  = f"{traverse.OUTER}{at}"
 		getter = bare_name(found.member.name)
 		assert found.member.scalar is not None

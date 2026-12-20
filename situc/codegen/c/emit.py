@@ -16408,12 +16408,13 @@ class Emitter:
 			if found is not None:
 				lines.extend(self._positional_read(struct, found, at))
 				continue
+			path = traverse.outer_path(read)
 			held = next(one for one in struct.layout.placements
-			            if one.path == f"{struct.name}.{read.name}")
+			            if one.path == f"{struct.name}.{path}")
 			assert held.scalar is not None
 			lines.append(
 				f"\tconst {self._ctype(held.scalar)} {traverse.OUTER}{at} = "
-				f"{self._over_fields(struct, read.name, 'view')};")
+				f"{self._over_fields(struct, path, 'view')};")
 		return lines
 
 	def _positional_read(self, struct: ResolvedStruct,

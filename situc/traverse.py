@@ -3185,6 +3185,13 @@ def positional(read: ast.Expr, struct: ResolvedStruct,
 	return Positional(run, node.index.value, element, arm, holder, member)
 
 
+def outer_path(read: ast.Expr) -> str:
+	"""Where an outer read is in the struct the run is in: `width`, or
+	`screen.width` through a nested struct (26.1577)."""
+	from situc.invariant import paths_in
+	return paths_in(read)[0].partition(".")[2]
+
+
 def outer_names(rule: "RunRule") -> dict[str, str]:
 	"""Each outer read's name as itself, for a renderer's map of the names
 	a body may hold beside its element's members (26.1487), and each read

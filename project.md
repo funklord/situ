@@ -10366,6 +10366,31 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1577 GIF in the corpus, and a rule reading a nested header
+
+Every browser, mail client and chat program decodes GIF from bytes anybody
+sends, and the corpus had none. `example/gif` holds the 89a layout to the
+trailer: colour tables sized by their screen's and image's own bits, images
+and extensions as blocks, and an image's pixels as LZW codes in sub-blocks to
+one of length zero. What a decoder trusts too far is said: the tables are
+lengths, the code size is held to eleven, past which a twelve-bit table
+overflows, and an image beyond its screen is warned of, as browsers grow the
+screen rather than refuse it. The pixels themselves stay the caller's to
+decode. The vectors are files Pillow and ImageMagick wrote, and `identify`
+places every frame where the schema does.
+
+Two things the rule could not say:
+
+- **A rule over a run read the struct's own scalars, not a nested
+  struct's**: `gif.screen.width` was refused, though every format with a
+  header keeps its numbers in one. Such a path, through whole nested structs
+  in the frame, is read once before the walk now, in the six readers and the
+  dissector.
+- **A rule over a `while` run where the data places it did not compile** in
+  C++, Rust or Python: each asked an `_offset` accessor that only C writes
+  for such a run, the others finding its start inside the walk. They follow
+  the chain of members before it now, as their accessors do.
+
 ### 26.1576 GPT in the corpus, and a rule over a run of a stated number
 
 The table every disk here boots from, and the one diskcfgd reads: absent from

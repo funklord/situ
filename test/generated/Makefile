@@ -81,7 +81,7 @@ SCHEMAS		:= test/schema/header.situ test/schema/edges.situ \
 		   example/flac/flac.situ \
 		   example/git/git.situ \
 		   example/riff/riff.situ \
-		   example/elf/elf.situ example/zip/zip.situ example/dhcp/dhcp.situ example/gpt/gpt.situ \
+		   example/elf/elf.situ example/zip/zip.situ example/dhcp/dhcp.situ example/gpt/gpt.situ example/gif/gif.situ \
 		   example/isobmff/isobmff.situ example/websocket/websocket.situ \
 		   example/http2/http2.situ example/gzip/gzip.situ \
 		   example/pcapng/pcapng.situ example/mpegts/mpegts.situ \

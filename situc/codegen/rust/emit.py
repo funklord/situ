@@ -6942,9 +6942,7 @@ class Emitter:
 						handed: str = handed) -> str:
 					return (f"{fixed}usize" if fixed is not None
 					        else f"{inner} {{ bytes: &self.bytes[{at}..]{handed} }}.extent()")
-				start = (f"{rule.run.offset_bits // 8}usize"
-				         if rule.run.offset_bits is not None
-				         else f"self.{run}_offset()")
+				start = self._rule_start(struct, rule.run, f"self.{run}_offset()")
 				if rule.kind == "unique":
 					assert rule.key is not None
 					field = _ident(c_name(rule.key.name))
@@ -7063,7 +7061,7 @@ class Emitter:
 				self._positional_read(struct, found, at)
 				if found is not None else
 				[f"\t\tlet {traverse.OUTER}{at} = "
-				 f"{self._over_fields(struct, read.name, 'self', cast='i128')[1:-1]};"])
+				 f"{self._over_fields(struct, traverse.outer_path(read), 'self', cast='i128')[1:-1]};"])
 		body = asked[-1]
 		# `at` asks element `index` alone (26.1484).
 		if rule.kind == "at":
@@ -7118,8 +7116,7 @@ class Emitter:
 		size  = (f"{element.layout.size_bytes}usize"
 		         if element.layout.is_fixed_size
 		         else f"{inner} {{ bytes: &self.bytes[at..]{handed} }}.extent()")
-		start = (f"{held.offset_bits // 8}usize"
-		         if held.offset_bits is not None else f"self.{run}_offset()")
+		start = self._rule_start(struct, held, f"self.{run}_offset()")
 		return [
 			f"\t\tlet total = {_run_total(held, run)};",
 			f"\t\tlet mut at = {start};",
@@ -7213,9 +7210,7 @@ class Emitter:
 		          if found.element.layout.is_fixed_size else None)
 		size   = (f"{fixed}usize" if fixed is not None
 		          else f"{inner} {{ bytes: &self.bytes[place..]{handed} }}.extent()")
-		start  = (f"{found.run.offset_bits // 8}usize"
-		          if found.run.offset_bits is not None
-		          else f"self.{run}_offset()")
+		start  = self._rule_start(struct, found.run, f"self.{run}_offset()")
 		name   = f"{traverse.OUTER}{at}"
 		# As a `when` reads it: an enum's backing bytes, where its getter
 		# hands back an `Option` of the enum.
@@ -9902,6 +9897,20 @@ class Emitter:
 		if held_struct is not None and held_struct.layout.size_bytes == 0:
 			return ""
 		return f" || {held} < {rust_name}::{constant}"
+
+	def _rule_start(self, struct: ResolvedStruct, run: Placement,
+			accessor: str) -> str:
+		"""Where a rule's run starts: a `while` run has no `_offset` here,
+		its walk finding where it starts, so a rule over one where the data
+		places it asks the chain (26.1577: GIF's blocks, behind a colour
+		table its screen sizes)."""
+		if run.offset_bits is not None:
+			return f"{run.offset_bits // 8}usize"
+		if run.repeat_while is not None:
+			chain = self._offset_expression(struct, run)
+			assert chain is not None, run.path
+			return chain
+		return accessor
 
 	def _offset_expression(self, struct: ResolvedStruct,
 			placement: Placement) -> str | None:
