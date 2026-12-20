@@ -2938,8 +2938,9 @@ class SharedWalk:
 
 	@property
 	def said(self) -> str:
-		"""What a caller holds the answers in."""
-		return f"{self.rules[0][1].helper}_said"
+		"""What a caller holds the answers in: a rule's name in a namespace
+		is the block's, `ns::rule`, and this is an identifier."""
+		return f"{self.rules[0][1].helper}_said".replace("::", "_")
 
 
 def shared_walks(schema: Schema, struct: ResolvedStruct,
@@ -3073,6 +3074,16 @@ class RunRule:
 	inner: "tuple[Positional, ...]" = ()
 	#: `after`'s predicates, joined in `body` (26.1569).
 	parts: int = 1
+	#: What the body reads of the element before the one in hand (26.1571),
+	#: `situ_prior<k>` in it: the first element is asked nothing, having none.
+	prior: tuple[Placement, ...] = ()
+
+	def most_elements(self) -> int:
+		"""The most elements any message has room for."""
+		least = max(self.element.layout.size_bits // BITS_PER_BYTE, 1)
+		most  = 0xFFFFFFFF // least
+		return most if self.run.array_count is None \
+			else min(most, self.run.array_count)
 
 	def stages(self) -> list[ast.Expr]:
 		"""What each element is asked, earliest first: an `after` is one walk
@@ -3181,6 +3192,7 @@ def outer_names(rule: "RunRule") -> dict[str, str]:
 	names = [f"{OUTER}{at}" for at in range(len(rule.outer))]
 	for at in range(len(rule.inner)):
 		names += [f"{INNER}{at}", f"{THERE}{at}"]
+	names += [f"{PRIOR}{at}" for at in range(len(rule.prior))]
 	return {one: one for one in names}
 
 
@@ -3199,9 +3211,12 @@ class ArmRead:
 INNER = "situ_inner"
 THERE = "situ_there"
 
+#: A member of the element before (26.1571).
+PRIOR = "situ_prior"
+
 #: The names a rule's part of a walk uses, which a shared one tells apart.
 #: Not a member's of the same name, `element.stage()`.
-_WALK_NAMES = re.compile(rf"(?<![.\w])(?:(?:{OUTER}|{INNER}|{THERE})\w*"
+_WALK_NAMES = re.compile(rf"(?<![.\w])(?:(?:{OUTER}|{INNER}|{THERE}|{PRIOR})\w*"
                          r"|present\b|stage\b|hits\b)")
 
 
@@ -3253,7 +3268,8 @@ def through_an_arm(node: ast.Expr, var: str, run: Placement,
 
 def _inner_reads(body: ast.Expr, inner: list[Positional],
 		found: "Callable[[ast.Expr], Positional | None]",
-		names: tuple[str, str] = (INNER, THERE)) -> ast.Expr:
+		names: tuple[str, str] = (INNER, THERE),
+		amount: bool = False) -> ast.Expr:
 	"""`body` with each read through an arm named `situ_inner<k>`, and each
 	comparison holding one true only where every such arm is there.
 
@@ -3291,6 +3307,22 @@ def _inner_reads(body: ast.Expr, inner: list[Positional],
 				node, args = tuple(named(arg) for arg in node.args))
 		return node
 
+	# What a `sum` adds through an arm is the member, nothing where another
+	# arm is: only a comparison under it is a truth (26.1571).
+	if amount and not (isinstance(body, ast.Binary)
+	                   and body.op in ("==", "!=", "<", "<=", ">", ">=")):
+		if isinstance(body, ast.Binary):
+			return dataclasses.replace(
+				body, left = _inner_reads(body.left, inner, found, names, True),
+				right = _inner_reads(body.right, inner, found, names, True))
+		if isinstance(body, ast.Unary):
+			return dataclasses.replace(body, operand = _inner_reads(
+				body.operand, inner, found, names, True))
+		if isinstance(body, ast.Call):
+			return dataclasses.replace(body, args = tuple(
+				_inner_reads(arg, inner, found, names, True)
+				for arg in body.args))
+		return named(body)
 	held = named(body)
 	if not used:
 		return body
@@ -3332,6 +3364,30 @@ def _outer_reads(body: ast.Expr, owner: str,
 	if isinstance(body, ast.Call):
 		return dataclasses.replace(body, args = tuple(
 			_outer_reads(arg, owner, outer) for arg in body.args))
+	return body
+
+
+def _prior_reads(body: ast.Expr, var: str, element: ResolvedStruct,
+		prior: list[Placement]) -> ast.Expr:
+	"""`body` with each `var.member` of the element before named
+	`situ_prior<k>`, and those members in `prior` (26.1571)."""
+	if isinstance(body, ast.Access) and isinstance(body.base, ast.NameRef) \
+			and body.base.name == var:
+		held = next(one for one in element.layout.placements
+		            if one.path == f"{element.name}.{body.name}")
+		if held not in prior:
+			prior.append(held)
+		return ast.NameRef(body.span, f"{PRIOR}{prior.index(held)}")
+	if isinstance(body, ast.Binary):
+		return dataclasses.replace(
+			body, left = _prior_reads(body.left, var, element, prior),
+			right = _prior_reads(body.right, var, element, prior))
+	if isinstance(body, ast.Unary):
+		return dataclasses.replace(
+			body, operand = _prior_reads(body.operand, var, element, prior))
+	if isinstance(body, ast.Call):
+		return dataclasses.replace(body, args = tuple(
+			_prior_reads(arg, var, element, prior) for arg in body.args))
 	return body
 
 
@@ -3394,7 +3450,8 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 	rules = 0
 
 	def lifted(kind: str, run: ast.Expr, var: str, body: ast.Expr,
-			span: object, parts: int = 1) -> ast.Expr | None:
+			span: object, parts: int = 1,
+			before: str = "") -> ast.Expr | None:
 		nonlocal rules
 		if structs is None:
 			return None
@@ -3406,9 +3463,13 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 		outer: list[ast.Expr] = []
 		element = structs[held.type_name or ""]
 		inner: list[Positional] = []
+		prior: list[Placement] = []
+		if before:
+			body = _prior_reads(body, before, element, prior)
 		local = _over_element(_inner_reads(
 			_outer_reads(body, struct.name, outer), inner,
-			lambda node: through_an_arm(node, var, held, element, structs)),
+			lambda node: through_an_arm(node, var, held, element, structs),
+			amount = kind == "sum"),
 			var)
 		key = (unique_key_fault(structs, held, local)[0]
 		       if kind == "unique" else None)
@@ -3417,10 +3478,10 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 		found[name] = RunRule(kind, held, structs[held.type_name or ""],
 		                      local, f"{named}_rule{rules}", key,
 		                      outer = tuple(outer), inner = tuple(inner),
-		                      parts = parts)
+		                      parts = parts, prior = tuple(prior))
 		rules += 1
 		held_name = ast.NameRef(span, name)  # type: ignore[arg-type]
-		if kind == "count":
+		if kind in ("count", "sum"):
 			return held_name
 		# A truth compared with zero, as a byte-run comparison is: Rust's
 		# `&&` takes nothing but a `bool`.
@@ -3509,7 +3570,7 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 	def rewrite(node: ast.Expr) -> ast.Expr:
 		if isinstance(node, ast.Quantified):
 			got = lifted(node.kind, node.run, node.var, node.body, node.span,
-			             node.parts)
+			             node.parts, node.prior)
 			return got if got is not None else node
 		# A run of bytes against a grammar (26.1493), compared with zero as
 		# a byte-run equality is, for Rust's `bool`.

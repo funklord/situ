@@ -125,8 +125,10 @@ class Quantified(Expr):
 	in `body`, and only there. `unique` holds when no two elements share
 	the value of `body`, its key. `after(c in s.chunks: p, q)` is whether an
 	element `p` holds of comes after one `q` holds of, and a third predicate
-	is what that one comes after in turn (26.1569). A `when` alone may hold
-	one: the run's own elements bound the iteration, as they bound `sum`
+	is what that one comes after in turn (26.1569).
+	`all(a, b in s.run: pred)` asks each element `b` beside the one before
+	it, `a`, and `sum(r in s.run: r.n)` adds them up (26.1571). A `when`
+	alone may hold one: the run's own elements bound the iteration, as they bound `sum`
 	(section 10).
 	"""
 
@@ -138,10 +140,16 @@ class Quantified(Expr):
 	#: `after`'s predicates, joined in `body` by `&&` so that whatever reads a
 	#: body's names or its arithmetic reads them all; `stages` takes them apart.
 	parts: int = 1
+	#: What `body` calls the element before the one in hand, "" where it
+	#: names none.
+	prior: str = ""
 
 
 #: The rules over a run's elements a `when` may state.
-QUANTIFIERS = ("any", "all", "count", "unique", "after")
+QUANTIFIERS = ("any", "all", "count", "unique", "after", "sum")
+
+#: Those that may ask an element beside the one before it.
+OF_PAIRS = ("any", "all", "count")
 
 #: The most predicates an `after` chains.
 AFTER_MOST = 8

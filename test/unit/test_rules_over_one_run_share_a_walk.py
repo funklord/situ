@@ -19,7 +19,7 @@ from every_schema import ROOT, load_schema
 from situc.layout import solve
 from situc.resolve import resolve
 from test_a_generated_inflate import _module, _situc
-from test_walker_c import COMPILER, c_verdict, image_for, python_verdict
+from test_walker_c import COMPILER, VERDICT, _build_driver, c_verdict, image_for, python_verdict
 
 HEAD = """target buffer;
 endian big;
@@ -110,12 +110,13 @@ def test_six_readers_agree_on_a_shared_walk(tmp_path: Path) -> None:
 	parsed  = load_schema(path)
 	shape   = list(resolve(parsed, solve(parsed)).structs).index("file")
 	blob    = image_for(path)
+	drive = _build_driver(tmp_path, blob, VERDICT)
 	command = fourway.build(tmp_path, path)
 	seen    = set()
 	for data in _messages()[:60]:
 		want = python_verdict(blob, data, shape)
 		seen.add(want)
-		assert c_verdict(tmp_path, blob, data, shape) == want, data.hex()
+		assert c_verdict(tmp_path, blob, data, shape, drive) == want, data.hex()
 		said = {}
 		for one, argv in command.items():
 			said[one] = fourway.answers(argv, data, tmp_path) \

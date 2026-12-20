@@ -60,9 +60,18 @@ struct cd_entry {
 
 // The directory, holding the count the end record states.
 struct central_directory {
-	parameter u16 count [stream];
+	parameter u16 count  [stream];
+	parameter u32 before [stream];       // the bytes ahead of it
 	cd_entry entries[count];
 }
+
+// The files stand before the directory, each behind a local header of thirty
+// bytes and its name, so what the entries state fits there unless two of them
+// are the same bytes: 46 MB that unpack to 4.5 PB, a quarter of a million
+// entries over one kernel of data (CVE-2019-13232, Info-ZIP's unzip; 26.1571).
+when sum(e in central_directory.entries: 30 + e.name_len + e.compressed)
+		> central_directory.before
+	refuse entries_overlap "two entries are the same bytes of the archive";
 
 // The end-of-central-directory record (4.3.16), 22 bytes.
 struct end_record {
@@ -127,7 +136,8 @@ struct archive {
 	// walker reads `end.total_entries` through `FIELD_AT` (26.1178).
 	u8          body[max(remaining, 22) - 22];
 	end_record  end;
-	central_directory(count = end.total_entries) directory at end.cd_offset;
+	central_directory(count = end.total_entries, before = end.cd_offset)
+	            directory at end.cd_offset;
 }
 
 // What a reader relies on: the end record is a fixed 22 bytes it can read

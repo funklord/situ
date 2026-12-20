@@ -777,7 +777,8 @@ def _expr(expr: ast.Expr, parent_binding: int, explicit: bool = False,
 		return f"{_expr(expr.base, _ATOM_BINDING, explicit)}[{inner}]"
 
 	if isinstance(expr, ast.Quantified):
-		return (f"{expr.kind}({expr.var} in "
+		return (f"{expr.kind}({expr.prior + ', ' if expr.prior else ''}"
+		        f"{expr.var} in "
 		        f"{expr_to_source(expr.run, explicit=explicit)}: "
 		        + ", ".join(expr_to_source(one, explicit=explicit)
 		                    for one in ast.stages(expr.body, expr.parts))

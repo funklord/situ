@@ -265,6 +265,8 @@ RULE_OUTER_BYTES	= 28
 #: that element's arms (26.1548); its index is then 0 for the value and 1 for
 #: whether the arm is there.
 THIS_ELEMENT		= 0xFFFFFFFE
+#: `image_rule_outer.run`: a member of the element before it, kept (26.1571).
+ELEMENT_BEFORE		= 0xFFFFFFFD
 TLV_PART_BYTES		= 12
 TLV_EXTEND_BYTES	= 24
 CHOICE_BYTES		= 24
@@ -543,6 +545,7 @@ class Program:
 		self.lets: dict[str, int] = {}
 		#: The slot a rule's reads through its element's arm begin at.
 		self.inner_from = 0
+		self.prior_from = 0
 		#: A lifted rule's name -> its row in `image_run_rule`.
 		self.rules: dict[str, int] = {}
 		#: Each struct with one size, which `size(name)` is (26.1317).
@@ -698,6 +701,14 @@ class Program:
 				self.code.append(Op.ARG_FIELD)
 				self.code.append(1)
 				self.code += _struct.pack("<I", int(outer.group(1)))
+				return
+			# And of the element before (26.1571), in the slots after both.
+			prior = re.fullmatch(rf"{traverse.PRIOR}(\d+)", path or "")
+			if prior is not None:
+				self.code.append(Op.ARG_FIELD)
+				self.code.append(1)
+				self.code += _struct.pack(
+					"<I", self.prior_from + int(prior.group(1)))
 				return
 			# And of the element's own arm (26.1548), in the slots after
 			# those: its value, then whether it is there.
@@ -2502,6 +2513,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					) -> Found | None:
 				return resolve_path(path, element)
 			program.inner_from = len(run_rule.outer)
+			program.prior_from = len(run_rule.outer) + 2 * len(run_rule.inner)
 			# `after` (26.1569): its stages in one program, a bit each with the
 			# earliest lowest, since a row names one.
 			asked = run_rule.body
@@ -2577,16 +2589,26 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 						THIS_ELEMENT, there,
 						placement_index[through.arm.path.rsplit(".", 1)[0]],
 						placement_index[through.arm.path])
+			# What it keeps of the element before, a program over the element.
+			for slot, kept in enumerate(run_rule.prior):
+				read_start = len(program.code)
+				program.compile(ast.NameRef(when.span, kept.path), resolve_path,
+				                consts, enum_members)
+				program.emit(Op.END)
+				rule_outers_blob += _struct.pack(
+					"<IIIIIII", row, program.prior_from + slot, read_start,
+					ELEMENT_BEFORE, NONE, NONE, NONE)
 			if not rules_ok:
 				break
 			program.rules[lifted_name] = row
-			if run_rule.parts > 1:
+			if run_rule.parts > 1 or run_rule.kind == "sum":
 				# The run where the element goes, which the run's placement
-				# names: a walker without `after` meets no run and declines,
+				# names: a walker without these meets no run and declines,
 				# where it would have answered 1.
 				run_rules_blob += _struct.pack(
 					"<IIBxxxII", NONE, placement_index[run_rule.run.path],
-					8, body_start, run_rule.parts)
+					9 if run_rule.kind == "sum" else 8, body_start,
+					run_rule.parts)
 				continue
 			run_rules_blob += _struct.pack(
 				"<IIBxxxII", placement_index[run_rule.run.path],

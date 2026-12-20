@@ -464,7 +464,8 @@ struct image_tlv {
 // `after` (26.1569), written so that an older walker declines it:
 // `run_placement` is none, `element_struct` the run's placement,
 // `key_placement` how many stages, and the body answers a bit for each, the
-// earliest lowest.
+// earliest lowest. 9 is `sum` (26.1571), written as 8 is, its body what each
+// element adds.
 struct image_run_rule {
 	u32  run_placement;
 	u32  element_struct;

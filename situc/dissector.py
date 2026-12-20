@@ -2697,6 +2697,13 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 			through += [f"local {held_as}, {held_as}_found = 0, false", *read_by]
 		if len(named) != len(rule.outer) + 2 * len(rule.inner):
 			continue
+		# What it keeps of the element before (26.1571).
+		kept = [(f"{tally}_prior{k}", _over_fields(element, one.name, "at"))
+		        for k, one in enumerate(rule.prior)]
+		if any(read is None for _, read in kept):
+			continue
+		named.update({f"{traverse.PRIOR}{k}": name
+		              for k, (name, _) in enumerate(kept)})
 		read_as = [_over_fields(element, expr_to_source(stage, explicit=True),
 		                        "at", extra = named)
 		           for stage in rule.stages()]
@@ -2717,14 +2724,17 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# counted before the body is asked.
 		if rule.kind == "at":
 			shown = f"{_lua(rule.helper)}_n == {(rule.index or 0) + 1} and ({shown})"
-		bodies.append((_lua(rule.helper), shown, through, early))
+		if rule.prior:
+			shown = f"{tally}_n > 1 and ({shown})"
+		bodies.append((tally, shown, through, early, kept, rule.kind))
 	if not bodies and not keys:
 		return []
 	run = _lua(_local(struct, placement))
 	lines = [f"\t-- {placement.path}: each element asked its rules (26.1170)",
 	         *outers]
-	for tally, _, _, early in bodies:
+	for tally, _, _, early, kept, _ in bodies:
 		lines.append(f"\tlocal {tally}_hits, {tally}_n = 0, 0")
+		lines.extend(f"\tlocal {name} = 0" for name, _ in kept)
 		if early:
 			lines.append(f"\tlocal {tally}_stage = 0")
 	for tally, _ in keys:
@@ -2737,7 +2747,7 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		f"\t\tif size == nil or size <= 0 or at + size > {run}_end then"
 		" break end",
 	])
-	for tally, shown, through, early in bodies:
+	for tally, shown, through, early, kept, kind in bodies:
 		lines.extend([
 			*(f"\t\t{line}" for line in through),
 			f"\t\t{tally}_n = {tally}_n + 1",
@@ -2747,8 +2757,12 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 				f"\t\t{'elseif' if k else 'if'} {tally}_stage == {k} then",
 				f"\t\t\tif ({one}) and ({one}) ~= 0 then"
 				f" {tally}_stage = {k + 1} end")),
+			f"\t\t{tally}_hits = {tally}_hits +"
+			f" (({shown}) == true and 1 or ({shown}) or 0)"
+			if kind == "sum" else
 			f"\t\t{'elseif' if early else 'if'} ({shown}) and ({shown}) ~= 0"
 			f" then {tally}_hits = {tally}_hits + 1 end",
+			*(f"\t\t{name} = {read}" for name, read in kept),
 		])
 		_TALLIED.add(tally)
 	for tally, key in keys:
@@ -3125,7 +3139,9 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 			extra[lifted] = {
 				"any":   f"({tally}_hits > 0 and 1 or 0)",
 				"after": f"({tally}_hits > 0 and 1 or 0)",
-				"all":   f"({tally}_hits == {tally}_n and 1 or 0)",
+				"all":   f"({tally}_hits {'+ 1 >=' if rule.prior else '=='}"
+				         f" {tally}_n and 1 or 0)",
+				"sum":   f"{tally}_hits",
 				"count": f"{tally}_hits",
 				"at":    f"{tally}_hits"}[rule.kind]
 			guards += f"{tally}_hits ~= nil and "

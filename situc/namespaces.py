@@ -454,7 +454,7 @@ def _rewrite_expr(expr: ast.Expr, name_of: Callable[[str], str]) -> ast.Expr:
 		# The element's name is bound in the body and shadows whatever the
 		# namespace declares of that name there.
 		def within(name: str) -> str:
-			return name if name == expr.var else name_of(name)
+			return name if name in (expr.var, expr.prior) else name_of(name)
 
 		return replace(expr, run = _rewrite_expr(expr.run, name_of),
 		               body = _rewrite_expr(expr.body, within))

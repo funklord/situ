@@ -77,6 +77,7 @@ struct pe_header size=24..2686959
   @0x0016   2         u16        characteristics  little
   @0x0018   0..65535  u8         optional  sized-by=optional_size holds=optional_header
   ~         0..2621400 section_header sections  sized-by=section_count
+  pe_header refuses: sections_overlap when !all(a, b in pe_header.sections: a.virtual_address + a.virtual_size <= b.virtual_address)
 
 struct relocation size=2
   @0x0000   12bit     u12        offset  little lsb_first

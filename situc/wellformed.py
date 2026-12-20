@@ -1837,6 +1837,10 @@ def check_whens(schema: ast.Schema) -> None:
 	# only spelling left was the bare number. Reported by bbq-predictor.
 	enums = {decl.name: {member.name for member in decl.members}
 	         for decl in schema.enums()}
+	# A named constant is a number too, `s.len > max_len`, and was the second
+	# message of every `when` that read one (26.1571).
+	consts = {decl.name for decl in schema.decls
+	          if isinstance(decl, ast.ConstDecl)} - set(structs)
 	seen: dict[str, ast.When] = {}
 
 	for held in schema.whens():
@@ -1865,6 +1869,8 @@ def check_whens(schema: ast.Schema) -> None:
 		               and call.args[0].name in structs)
 		for path in paths_in(held.expr):
 			struct_name, _, field = path.partition(".")
+			if path in consts:
+				continue
 
 			# The constant, handled before anything treats it as a view:
 			# it names no member, so it is neither this `when`'s owner nor
@@ -2795,6 +2801,34 @@ def _outer_positional(owner: ast.StructDecl, rest: str,
 	return held is not None and number(held, steps[2])
 
 
+def _check_prior(rule: ast.Quantified, owner: ast.StructDecl | None,
+		runs: list[str], structs: dict[str, ast.StructDecl],
+		varints: set[str]) -> None:
+	"""What a rule reads of the element before the one in hand (26.1571): a
+	number of its own, which each reader keeps from one element to the
+	next."""
+	run = next((one for one in owner.members if isinstance(one, ast.Field)
+	            and one.name == runs[0].partition(".")[2]), None) \
+		if owner is not None else None
+	element = structs.get(run.type_ref.name) if run is not None else None
+	read = [path for path in paths_in(rule.body)
+	        if path.partition(".")[0] == rule.prior]
+	if not read:
+		raise error(f"`{rule.kind}` names `{rule.prior}` and asks nothing of it",
+		            rule.span, label = "here",
+		            notes = [f"a rule of one element at a time is "
+		                     f"`{rule.kind}({rule.var} in ...)`"])
+	for path in read:
+		if element is not None and not _outer_scalar(
+				element, path.partition(".")[2], structs, varints):
+			raise error(
+				f"`{path}` is not a number of the element before",
+				rule.span, label = "here",
+				notes = ["a rule keeps numbers from one element to the next, "
+				         "its own members' and not an arm's or a run's "
+				         "(26.1571)"])
+
+
 def check_quantifiers(schema: ast.Schema) -> None:
 	"""A rule over a run's elements reads the element and nothing else.
 
@@ -2811,6 +2845,8 @@ def check_quantifiers(schema: ast.Schema) -> None:
 		for rule in quantifiers_in(when.expr):
 			runs = paths_in(rule.run)
 			owner = structs.get(runs[0].partition(".")[0]) if runs else None
+			if rule.prior:
+				_check_prior(rule, owner, runs, structs, varints)
 			for path in paths_in(rule.body):
 				# A bare name is a constant, an enum's or a token set's
 				# member; a struct's member is always `s.m` in a `when`.
@@ -2822,7 +2858,8 @@ def check_quantifiers(schema: ast.Schema) -> None:
 						     or _outer_positional(owner, rest, structs,
 						                          varints)):
 					continue
-				if dot and head != rule.var and head not in named:
+				if dot and head not in (rule.var, rule.prior) \
+						and head not in named:
 					raise error(
 						f"`{rule.kind}` reads `{path}`, which is not a "
 						f"member of `{rule.var}`",
@@ -5366,7 +5403,8 @@ def check_when_fourccs(schema: ast.Schema) -> None:
 			)
 		if isinstance(expr, ast.Quantified):
 			inner = element(expr.run)
-			walk(expr.body, {**scope, expr.var: inner} if inner is not None
+			walk(expr.body, {**scope, expr.var: inner, expr.prior: inner}
+			     if inner is not None
 			     else scope, held)
 			return
 		if isinstance(expr, ast.Binary):

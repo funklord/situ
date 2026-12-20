@@ -25,7 +25,7 @@ from situc.resolve import resolve
 from situc.unparse import expr_to_source
 from test_a_generated_inflate import _module, _situc
 from test_a_rule_body_reads_an_element_by_position import _tshark
-from test_walker_c import COMPILER, c_verdict, image_for, python_verdict
+from test_walker_c import COMPILER, VERDICT, _build_driver, c_verdict, image_for, python_verdict
 
 HEAD = """target buffer;
 endian big;
@@ -143,10 +143,11 @@ def test_both_walkers_ask_it(name: str, tmp_path: Path) -> None:
 		path, cases = _schema(tmp_path, name), RULES[name][1:]
 	shape = _index(path, "file")
 	blob  = image_for(path)
+	drive = _build_driver(tmp_path, blob, VERDICT)
 	for text, want in cases:
 		data = bytes.fromhex(text)
 		assert python_verdict(blob, data, shape) == want, text
-		assert c_verdict(tmp_path, blob, data, shape) == want, text
+		assert c_verdict(tmp_path, blob, data, shape, drive) == want, text
 
 
 def _parsed(rule: str) -> Any:

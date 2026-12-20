@@ -178,6 +178,7 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 	_check_when_arithmetic(schema, layout, result)
 	_check_when_widths(schema, result)
 	_check_run_rules(schema, result)
+	_check_when_sums(schema, result)
 	if schema.opened_whens():
 		from situc.interior import check_rules
 		check_rules(schema, result)
@@ -999,6 +1000,36 @@ def _check_run_rules(schema: ast.Schema, result: ResolvedSchema) -> None:
 					         "themselves, once (26.1170)"])
 
 
+def _check_when_sums(schema: ast.Schema, result: ResolvedSchema) -> None:
+	"""`sum(r in s.run: r.n)` is of numbers whose total 63 bits hold over as
+	many elements as a message can have (26.1571)."""
+	from situc.exact import rule_spans
+	from situc.traverse import RunRule, messages, run_equalities
+
+	for name, struct in result.structs.items():
+		for when in messages(schema, name):
+			_, held = run_equalities(when.expr, struct, result.structs,
+			                         when.name)
+			for rule in held.values():
+				if not isinstance(rule, RunRule) or rule.kind != "sum":
+					continue
+				spans = rule_spans(schema, result, rule.element, rule.body,
+				                   held, rule, struct)
+				got  = spans.of(rule.body)
+				most = rule.most_elements()
+				if got.low >= 0 and got.high * most < 1 << 63:
+					continue
+				raise error(
+					"`sum` may pass 63 bits" if got.low >= 0 else
+					"`sum` adds what may be negative",
+					rule.body.span,
+					label = f"up to {got.high}, of {most} elements"
+					        if got.low >= 0 else "here",
+					notes = ["a total is kept in 64 bits from one element to "
+					         "the next: add a narrower number, or one no "
+					         "element can have below zero (26.1571)"])
+
+
 def _check_when_widths(schema: ast.Schema, result: ResolvedSchema) -> None:
 	"""Refuse a rule whose arithmetic may pass 127 bits: it is computed
 	exactly, and C, C++ and Rust have no wider whole number (26.1490)."""
@@ -1144,7 +1175,9 @@ def _check_when_arithmetic(schema: ast.Schema, layout: SchemaLayout,
 				if element is None:
 					continue
 				inner = dict(named)
-				inner.update({f"{rule.var}.{path}": held for path, held
+				inner.update({f"{var}.{path}": held
+				              for var in (rule.var, rule.prior)
+				              for path, held
 				              in element.value_ranges.items()})
 				for path in paths_in(rule.body):
 					head, _, rest = path.partition(".")
@@ -1172,7 +1205,8 @@ def _check_when_arithmetic(schema: ast.Schema, layout: SchemaLayout,
 								                              scalar.signed)
 							continue
 					found = result.find(f"{element.name}.{rest}"
-					                    if head == rule.var else path)
+					                    if head in (rule.var, rule.prior)
+					                    else path)
 					scalar = found.placement.scalar \
 						if found is not None else None
 					if scalar is not None:

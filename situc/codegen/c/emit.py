@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import functools
 import re
+from collections.abc import Iterable
 
 from math import lcm
 
@@ -9711,8 +9712,14 @@ class Emitter:
 		                            placement.repeat_ast, read, exact.c_cast))
 		if marked:
 			rendered = self._reading_marks(element, rendered, "element", "read")
+		return self._as_handed(struct, placement, element, rendered)
+
+	def _as_handed(self, struct: ResolvedStruct, placement: Placement,
+			element: ResolvedStruct, text: str) -> str:
+		"""What reads `element`, with each of its arguments as the run hands
+		it over the parent's `view`."""
 		if not placement.arguments:
-			return rendered
+			return text
 		given  = dict(placement.arguments)
 		handed = {}
 		for held in self._arguments(element):
@@ -9721,7 +9728,7 @@ class Emitter:
 				f"(({self._ctype(held.scalar)})" \
 				f"({self._handed_value(struct, held, given[held.name], member=placement)}))"
 		return re.sub(r"\b(" + "|".join(map(re.escape, handed)) + r")\b",
-		              lambda found: handed[found.group(1)], rendered)
+		              lambda found: handed[found.group(1)], text)
 
 	def _size_term(self, struct: ResolvedStruct, path: str) -> str | None:
 		"""`size(member)` or `size(s)`: `traverse.size_term` (26.981)."""
@@ -16063,7 +16070,7 @@ class Emitter:
 					# calling none is not warned of an unused function; plain
 					# `static` beside `check` in the source.
 					f"{linkage or 'static '}"
-					f"uint32_t {ident(self.prefix, struct.name, rule.helper)}"
+					f"{self._tally([rule])} {ident(self.prefix, struct.name, rule.helper)}"
 					"(situ_view_t view)",
 					"{",
 					*self._rule_walk(struct, rule.run, rule.element, outer,
@@ -16085,7 +16092,8 @@ class Emitter:
 				" * stated. */",
 				f"{linkage or 'static '}"
 				f"void {ident(self.prefix, struct.name, walk.helper)}"
-				"(situ_view_t view, uint32_t *said)",
+				f"(situ_view_t view,"
+				f" {self._tally(rule for _, rule in walk.rules)} *said)",
 				"{",
 				*self._rule_walk(struct, walk.run, walk.element,
 				                 [line for outer, _ in parts for line in outer],
@@ -16101,9 +16109,17 @@ class Emitter:
 	@staticmethod
 	def _rule_answer(rule: "traverse.RunRule") -> str:
 		"""What a rule's walk says, of its tally."""
-		return {"any": "hits != 0u ? 1u : 0u", "all": "hits == n ? 1u : 0u",
+		# Of `n` elements, one fewer stands behind another (26.1571).
+		every = "hits + 1u >= n" if rule.prior else "hits == n"
+		return {"any": "hits != 0u ? 1u : 0u", "all": f"{every} ? 1u : 0u",
 		        "after": "hits != 0u ? 1u : 0u", "count": "hits",
-		        "at": "hits"}[rule.kind]
+		        "at": "hits", "sum": "hits"}[rule.kind]
+
+	@staticmethod
+	def _tally(rules: "Iterable[traverse.RunRule]") -> str:
+		"""What holds the answers of `rules`: a total takes 64 bits."""
+		return "uint64_t" if any(one.kind == "sum" for one in rules) \
+			else "uint32_t"
 
 	def _rule_parts(self, struct: ResolvedStruct,
 			rule: "traverse.RunRule") -> tuple[list[str], list[str]]:
@@ -16116,7 +16132,8 @@ class Emitter:
 			                  extra = traverse.outer_names(rule)),
 			exact.c_cast, rule = rule, outer_of = struct)
 			for stage in rule.stages()]
-		outer   = ["\tuint32_t hits = 0u;", *self._outer_reads(struct, rule)]
+		outer   = [f"\t{self._tally([rule])} hits = 0u;",
+		           *self._outer_reads(struct, rule)]
 		# An element read by position that is not there makes the body false
 		# for every element (26.1488).
 		if any(traverse.positional(read, struct, self.resolved.structs)
@@ -16133,6 +16150,24 @@ class Emitter:
 			f"\t\t\tif ({one}) {{",
 			f"\t\t\t\tstage = {at + 1}u;",
 			"\t\t\t}")]
+		if rule.kind == "sum":
+			added = exact.amount(
+				self.schema, self.resolved, element, rule.body,
+				functools.partial(self._over_fields, element, held = "element",
+				                  extra = traverse.outer_names(rule)),
+				exact.c_cast, rule, struct)
+			present = "present" in "".join(outer)
+			return outer, [
+				*self._through_arms(rule),
+				f"\t\thits = hits + {f'(present ? {added} : 0u)' if present else added};",
+			]
+		# What the body reads of the element before, kept from it (26.1571).
+		kept = [(f"{traverse.PRIOR}{at}", self._ctype(held.scalar), held)
+		        for at, held in enumerate(rule.prior)
+		        if held.scalar is not None]
+		outer += [f"\t{kind} {name} = 0;" for name, kind, _ in kept]
+		if rule.prior:
+			body = f"n != 0u && ({body})"
 		return outer, [
 			*self._through_arms(rule),
 			*early,
@@ -16142,6 +16177,9 @@ class Emitter:
 			 f"\t\t{'} else if' if early else 'if'} ({body}) {{"),
 			"\t\t\thits = hits + 1u;",
 			"\t\t}",
+			*(f"\t\t{name} = ({kind})"
+			  f"{self._over_fields(element, held.name, 'element')};"
+			  for name, kind, held in kept),
 		]
 
 	def _rule_walk(self, struct: ResolvedStruct, run: Placement,
@@ -16163,14 +16201,15 @@ class Emitter:
 			" at), &element) != SITU_OK) {",
 			"\t\t\tbreak;",
 			"\t\t}",
-			f"\t\tsize = {self._element_extent_call(element)};",
+			"\t\tsize = "
+			f"{self._element_extent_call(element, self._child_args(struct, run))};",
 			"\t\tif (size == 0u || size > situ_remaining_u32(view.limit,"
 			" at)",
 			"\t\t    || situ_view_sub(view, at, size, &element)"
 			" != SITU_OK) {",
 			"\t\t\tbreak;",
 			"\t\t}",
-			*asked,
+			*(self._as_handed(struct, run, element, line) for line in asked),
 			"\t\tat = at + size;",
 			"\t\tn  = n + 1u;",
 			"\t}",
@@ -16191,7 +16230,8 @@ class Emitter:
 			walk = found[0]
 			done.add(walk.helper)
 			lines += [
-				f"\tuint32_t {walk.said}[{len(walk.rules)}];",
+				f"\t{self._tally(rule for _, rule in walk.rules)}"
+				f" {walk.said}[{len(walk.rules)}];",
 				f"\t{ident(self.prefix, struct.name, walk.helper)}"
 				f"(view, {walk.said});",
 			]
@@ -16237,7 +16277,8 @@ class Emitter:
 				f"\t\tsitu_view_t {name}_arm;",
 				f"\t\t{kind} {name} = 0;",
 				f"\t\tint {traverse.THERE}{at} = 0;",
-				f"\t\tif ({view}(element, &{name}_arm) == SITU_OK) {{",
+				f"\t\tif ({view}(element, &{name}_arm"
+				f"{self._member_args(found.element, found.arm)}) == SITU_OK) {{",
 				f"\t\t\t{name} = ({kind})"
 				f"{self._over_fields(found.holder, found.member.name, f'{name}_arm')};",
 				f"\t\t\t{traverse.THERE}{at} = 1;",
@@ -16272,7 +16313,8 @@ class Emitter:
 		taken through its own checked view, and `situ_present` cleared where
 		either is not there -- which makes the body false for every element."""
 		assert found.member.scalar is not None
-		extent = self._element_extent_call(found.element)
+		extent = self._element_extent_call(
+			found.element, self._child_args(struct, found.run))
 		assert extent is not None, "rule_run_fault: the element measures itself"
 		local  = c_name(self._local(struct, found.run))
 		name   = f"{traverse.OUTER}{at}"
@@ -16285,7 +16327,8 @@ class Emitter:
 		# which clang will not narrow to its width implicitly.
 		kind   = self._ctype(found.member.scalar)
 		taken  = ([f"\t\t\tif ({ident(self.prefix, found.element.name, c_name(self._local(found.element, found.arm)), 'view')}"
-		           f"({item}, &{name}_arm) == SITU_OK) {{",
+		           f"({item}, &{name}_arm"
+		           f"{self._member_args(found.element, found.arm)}) == SITU_OK) {{",
 		           f"\t\t\t\t{name} = ({kind}){read};",
 		           "\t\t\t\tfound = 1;",
 		           "\t\t\t}"]
@@ -16318,7 +16361,8 @@ class Emitter:
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
 			f"\t\t\tif (index == {found.index}u) {{",
-			*("\t" + line for line in taken),
+			*("\t" + self._as_handed(struct, found.run, found.element, line)
+			  for line in taken),
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
 			"\t\t\tplace = place + size;",
@@ -16336,22 +16380,27 @@ class Emitter:
 		element = rule.element
 		key     = rule.key
 		assert key is not None
-		extent  = self._element_extent_call(element)
+		extent  = self._element_extent_call(
+			element, self._child_args(struct, rule.run))
 		assert extent is not None, "rule_run_fault: the element measures itself"
 		local   = c_name(self._local(struct, rule.run))
 		name    = c_name(key.name)
 
+		args    = self._member_args(element, key)
+
 		def read(view: str) -> str:
-			return f"{ident(self.prefix, element.name, name, 'get')}({view})"
+			return f"{ident(self.prefix, element.name, name, 'get')}({view}{args})"
 
 		if key.array_count is not None or key.delimiters or key.sized_by \
 				or key.size_expr is not None:
-			same = (f"situ_bytes_eq({ident(self.prefix, element.name, name, 'ptr')}(a),"
-			        f" {ident(self.prefix, element.name, name, 'len')}(a),"
-			        f" {ident(self.prefix, element.name, name, 'ptr')}(b),"
-			        f" {ident(self.prefix, element.name, name, 'len')}(b)) != 0")
+			same = (f"situ_bytes_eq({ident(self.prefix, element.name, name, 'ptr')}(a{args}),"
+			        f" {ident(self.prefix, element.name, name, 'len')}(a{args}),"
+			        f" {ident(self.prefix, element.name, name, 'ptr')}(b{args}),"
+			        f" {ident(self.prefix, element.name, name, 'len')}(b{args})) != 0")
 		else:
 			same = f"{read('a')} == {read('b')}"
+
+		same = self._as_handed(struct, rule.run, element, same)
 
 		def measured(view: str, at: str, size: str) -> list[str]:
 			return [

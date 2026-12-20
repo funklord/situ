@@ -36,6 +36,8 @@
 #define RULE_OUTER_READS 28u
 /* An outer row's run where it reads the element being asked (26.1548). */
 #define RULE_THIS_ELEMENT 0xFFFFFFFEu
+/* And of the element before it, kept from it (26.1571). */
+#define RULE_ELEMENT_BEFORE 0xFFFFFFFDu
 #define TLV_PART_READS   12u
 #define TLV_EXTEND_READS 24u
 /* The most decoded parts a region may have for this walk to hold them. */
@@ -1816,6 +1818,8 @@ typedef struct {
 	uint32_t n;
 	int      repeated;
 	uint32_t stage;		/* `after`: how many of `key` stages are met */
+	int64_t  total;		/* `sum` */
+	int      pairs;		/* an element is asked beside the one before */
 	uint32_t kept;
 	uint32_t key_at[RULE_UNIQUE_MOST];
 	uint32_t key_len[RULE_UNIQUE_MOST];	/* UINT32_MAX: a value, below */
@@ -2264,14 +2268,17 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		tally.key      = u32_at(row + 16u);
 		uint32_t run   = u32_at(row);
 
-		if (tally.kind == 8u && run == SITU_WALK_NONE && tally.key < 32u) {
-			/* `after` (26.1569): the run is where the element's struct
-			 * goes, and `key` is how many stages. */
+		if ((tally.kind == 8u || tally.kind == 9u)
+		    && run == SITU_WALK_NONE && tally.key < 32u) {
+			/* `after` (26.1569), `key` how many stages, and `sum`
+			 * (26.1571): the run is where the element's struct goes. */
 			run = u32_at(row + 4u);
 		} else if (tally.kind > 4u) {
 			return SITU_WALK_UNSUPPORTED;
 		}
 		tally.stage    = 0u;
+		tally.total    = 0;
+		tally.pairs    = 0;
 		tally.hits     = 0u;
 		tally.n        = 0u;
 		tally.repeated = 0;
@@ -2300,6 +2307,9 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 			tally.through[tally.outers] = NULL;
 			if (u32_at(read + 12u) == RULE_THIS_ELEMENT) {
 				tally.through[tally.outers] = read;
+			} else if (u32_at(read + 12u) == RULE_ELEMENT_BEFORE) {
+				tally.through[tally.outers] = read;
+				tally.pairs = 1;
 			} else if (u32_at(read + 12u) == SITU_WALK_NONE) {
 				read_err = read_whole(ctx->image, u32_at(read + 8u), ctx,
 				                      &read_value, &read_past);
@@ -2350,9 +2360,11 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 			return err;
 		}
 		*out = tally.kind == 0u ? (tally.hits != 0u)
-		       : tally.kind == 1u ? (tally.hits == tally.n)
+		       : tally.kind == 1u ? (tally.hits + (tally.pairs ? 1u : 0u)
+		                             >= tally.n)
 		       : tally.kind == 2u || tally.kind == 4u ? (int64_t)tally.hits
 		       : tally.kind == 8u ? (tally.stage == tally.key)
+		       : tally.kind == 9u ? tally.total
 		       : !tally.repeated;
 		return SITU_WALK_OK;
 	}
@@ -8301,7 +8313,8 @@ static situ_walk_err rule_element(const situ_walk_image *elements,
 		const uint8_t *read = tally->through[k];
 		int            there = 0;
 
-		if (read == NULL || u32_at(read + 16u) != 0u) {
+		if (read == NULL || u32_at(read + 12u) == RULE_ELEMENT_BEFORE
+		    || u32_at(read + 16u) != 0u) {
 			continue;
 		}
 		tally->outer[k] = 0;
@@ -8323,13 +8336,39 @@ static situ_walk_err rule_element(const situ_walk_image *elements,
 		                  depth + 1u};
 		rule_ctx ctx   = {inner, tally};
 		int64_t  value = 0;
-		const situ_walk_err err = situ_walk_eval(elements, tally->body,
-		                                         rule_load, &ctx,
-		                                         (int64_t)extent, &value);
-		if (err != SITU_WALK_OK) {
-			return err;
+
+		/* The first element has none before it to be asked beside. */
+		if (!tally->pairs || tally->n > 1u) {
+			const situ_walk_err err = situ_walk_eval(
+			        elements, tally->body, rule_load, &ctx,
+			        (int64_t)extent, &value);
+
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
 		}
-		if (tally->kind == 8u) {
+		for (uint32_t k = 0u; tally->pairs && k < tally->outers; k++) {
+			const uint8_t *read = tally->through[k];
+
+			if (read != NULL
+			    && u32_at(read + 12u) == RULE_ELEMENT_BEFORE) {
+				const situ_walk_err err = read_whole(
+				        elements, u32_at(read + 8u), &inner,
+				        &tally->outer[k], &tally->past[k]);
+
+				if (err != SITU_WALK_OK) {
+					return err;
+				}
+			}
+		}
+		if (tally->kind == 9u) {
+			/* The packer holds what one adds to 63 bits over every
+			 * element a message has room for. */
+			if (value < 0 || tally->total > INT64_MAX - value) {
+				return SITU_WALK_UNSUPPORTED;
+			}
+			tally->total += value;
+		} else if (tally->kind == 8u) {
 			/* Each stage is asked of the elements behind the one that
 			 * met the stage before. */
 			if (tally->stage < tally->key

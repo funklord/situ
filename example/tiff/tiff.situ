@@ -80,6 +80,12 @@ struct ifd [endian = from(order)] {
 	u32                       next;
 }
 
+// "The entries in an IFD must be sorted in ascending order by Tag" (2), and
+// writers that do not are many enough that libtiff only warns, as here
+// (26.1571). A tag twice is the same fault.
+when !all(a, b in ifd.entries: a.tag < b.tag)
+	warn unsorted "a directory's entries ascend by tag";
+
 // The header and the directory it points to. The header alone stays
 // `tiff_header`, fixed at eight bytes, which is what a reader meets first.
 struct tiff_file [endian = from(byte_order)] {

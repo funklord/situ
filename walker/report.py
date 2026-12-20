@@ -3619,6 +3619,8 @@ def _run_count(view: View, index: int) -> int:
 
 #: `pack.THIS_ELEMENT`: a rule's read through an arm of the element it asks.
 THIS_ELEMENT = 0xFFFFFFFE
+#: `pack.ELEMENT_BEFORE`: one of the element before it (26.1571).
+ELEMENT_BEFORE = 0xFFFFFFFD
 
 
 def _rule_value(view: View, row: int) -> int:
@@ -3634,8 +3636,9 @@ def _rule_value(view: View, row: int) -> int:
 		# is there.
 		got = _through_arm(view, body, run, element)
 		return int(got is not None) if kind == 7 else got or 0
-	if kind == 8 and run == NONE and element < len(image.placements):
-		# `after` (26.1569): the run is where the element's struct goes.
+	if kind in (8, 9) and run == NONE and element < len(image.placements):
+		# `after` (26.1569) and `sum` (26.1571): the run is where the
+		# element's struct goes.
 		run, element = element, image.placements[element].type_struct
 	elif kind > 4:
 		raise vm.VmError("a rule of a kind this walker does not know")
@@ -3644,6 +3647,8 @@ def _rule_value(view: View, row: int) -> int:
 		raise vm.VmError("a rule over a run this walker does not walk")
 	hits = 0
 	stage = 0
+	#: What the run hands each element (0068).
+	handed = child_args(view, run)
 	seen: list[object] = []
 	# What the body reads of the enclosing struct, once, over its view
 	# (26.1487); an element's by position absent makes the body false for
@@ -3652,7 +3657,13 @@ def _rule_value(view: View, row: int) -> int:
 	present = True
 	#: The slots read through an arm of each element in hand (26.1548).
 	through: list[tuple[int, int, int, int]] = []
+	#: And those kept from the element before, which the first has not.
+	kept: list[tuple[int, int]] = []
 	for code, outer_run, index, variant, arm in image.rule_outers.get(row, []):
+		if outer_run == ELEMENT_BEFORE:
+			kept.append((len(outer), code))
+			outer.append(0)
+			continue
 		if outer_run == THIS_ELEMENT:
 			if not index:
 				through.append((len(outer), code, variant, arm))
@@ -3667,7 +3678,7 @@ def _rule_value(view: View, row: int) -> int:
 		# holds, and no other.
 		if kind == 4 and position != key:
 			continue
-		inner = View(image, view.buffer, element, at, at + size, {})
+		inner = View(image, view.buffer, element, at, at + size, handed)
 		if kind == 3:
 			# The C walker keeps 256 keys and declines past them, having
 			# nowhere to put more; so does this, so the two agree.
@@ -3694,10 +3705,13 @@ def _rule_value(view: View, row: int) -> int:
 			got = _through_arm(inner, code, variant, arm)
 			outer[slot]     = 0 if got is None else got
 			outer[slot + 1] = int(got is not None)
-		if not present:
-			continue
-		said = walk._evaluate(inner, body, outer = outer)
-		if kind == 8:
+		said = walk._evaluate(inner, body, outer = outer) \
+			if present and (position or not kept) else 0
+		for slot, code in kept:
+			outer[slot] = walk._evaluate(inner, code)
+		if kind == 9:
+			hits += said
+		elif kind == 8:
 			# Each stage is asked of the elements behind the one that met
 			# the stage before.
 			stage += stage < key and said >> stage & 1
@@ -3708,7 +3722,9 @@ def _rule_value(view: View, row: int) -> int:
 	if kind == 0:
 		return 1 if hits else 0
 	if kind == 1:
-		return 1 if hits == len(elements) else 0
+		return 1 if hits + bool(kept) >= len(elements) else 0
+	if kind == 9:
+		return hits
 	if kind in (2, 4):
 		return hits
 	return 1
@@ -3730,7 +3746,8 @@ def _positional(view: View, code: int, run: int, index: int, variant: int,
 		return None
 	at, size = elements[index]
 	element = image.placements[run].type_struct
-	item = View(image, view.buffer, element, at, at + size, {})
+	item = View(image, view.buffer, element, at, at + size,
+	            child_args(view, run))
 	return walk._evaluate(item, code) if arm == NONE \
 		else _through_arm(item, code, variant, arm)
 
@@ -3756,7 +3773,8 @@ def _through_arm(item: View, code: int, variant: int, arm: int) -> int | None:
 	return walk._evaluate(View(
 		image, item.buffer, image.placements[arm].type_struct,
 		item.at + start // BITS_PER_BYTE,
-		item.at + (start + wide) // BITS_PER_BYTE, {}), code)
+		item.at + (start + wide) // BITS_PER_BYTE, child_args(item, arm)),
+		code)
 
 
 def _install_rule_value() -> None:

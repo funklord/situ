@@ -11614,8 +11614,9 @@ class Emitter:
 	@staticmethod
 	def _rule_answer(rule: "traverse.RunRule") -> str:
 		return {"any": "1 if hits else 0", "after": "1 if hits else 0",
-		        "all": "1 if hits == n else 0", "count": "hits",
-		        "at": "hits"}[rule.kind]
+		        "all": f"1 if {'hits + 1 >= n' if rule.prior else 'hits == n'}"
+		               " else 0", "count": "hits", "at": "hits",
+		        "sum": "hits"}[rule.kind]
 
 	def _rule_parts(self, struct: ResolvedStruct,
 			rule: "traverse.RunRule") -> tuple[list[str], list[str]]:
@@ -11654,11 +11655,23 @@ class Emitter:
 		# `at` asks element `index` alone (26.1484).
 		if rule.kind == "at":
 			body = f"n == {rule.index} and ({body})"
+		if rule.kind == "sum":
+			# `present and (...)` is False where it is not, which adds nothing.
+			return outer, [*self._through_arms(rule),
+			               f"\t\t\thits += int({body})"]
+		# What the body reads of the element before, kept from it (26.1571).
+		kept = [(f"{traverse.PRIOR}{at}", held)
+		        for at, held in enumerate(rule.prior)]
+		outer += [f"\t\t{name} = 0" for name, _ in kept]
+		if rule.prior:
+			body = f"n != 0 and ({body})"
 		return outer, [
 			*self._through_arms(rule),
 			*early,
 			f"\t\t\t{'elif' if early else 'if'} {body}:",
 			"\t\t\t\thits += 1",
+			*(f"\t\t\t{name} = int(_element.{py_name(held.name)})"
+			  for name, held in kept),
 		]
 
 	def _rule_walk(self, struct: ResolvedStruct, run: Placement,
@@ -12526,14 +12539,14 @@ class Emitter:
 				                                     arm, member))
 				found.extend(self._chars_check(struct, member))
 				found.extend(self._matches_check(struct, member))
-		return self._read_once(found, placement)
+		return self._read_once(struct, found, placement)
 
-	@staticmethod
-	def _read_once(lines: list[str], variant: Placement) -> list[str]:
+	def _read_once(self, struct: ResolvedStruct, lines: list[str],
+			variant: Placement) -> list[str]:
 		"""The discriminant held for the arms that each ask it: MQTT 5's
 		twenty-eight kinds of property read it as many times (26.1570). Where
 		the first is asked whatever the message holds, so nothing is read
-		that was not."""
+		that was not. One at no static offset is `at_once`'s (26.1215)."""
 		asks = [at for at, line in enumerate(lines)
 		        if re.match(r"\t\tif self\.\w+ == \d+:$", line)]
 		read = {lines[at].split()[1] for at in asks}
@@ -12541,6 +12554,10 @@ class Emitter:
 			return lines
 		name = f"_kind_{py_name(variant.name)}"
 		told = read.pop()
+		if not any(one.offset_bits is not None
+		           and f"self.{py_name(one.name)}" == told
+		           for one in own_members(struct)):
+			return lines
 		held = [line.replace(told, name, 1) if at in asks else line
 		        for at, line in enumerate(lines)]
 		return [*held[:asks[0]], f"\t\t{name} = {told}", *held[asks[0]:]]

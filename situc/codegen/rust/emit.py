@@ -6867,10 +6867,13 @@ class Emitter:
 				fixed = (rule.element.layout.size_bytes
 				         if rule.element.layout.is_fixed_size else None)
 
+				handed = self._child_fields(struct, rule.run)
+
 				def measured(at: str, inner: str = inner,
-						fixed: "int | None" = fixed) -> str:
+						fixed: "int | None" = fixed,
+						handed: str = handed) -> str:
 					return (f"{fixed}usize" if fixed is not None
-					        else f"{inner} {{ bytes: &self.bytes[{at}..] }}.extent()")
+					        else f"{inner} {{ bytes: &self.bytes[{at}..]{handed} }}.extent()")
 				start = (f"{rule.run.offset_bits // 8}usize"
 				         if rule.run.offset_bits is not None
 				         else f"self.{run}_offset()")
@@ -6891,7 +6894,7 @@ class Emitter:
 						"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
 						"\t\t\t\tbreak;",
 						"\t\t\t}",
-						f"\t\t\tlet a = {inner} {{ bytes: &self.bytes[at..at + size] }};",
+						f"\t\t\tlet a = {inner} {{ bytes: &self.bytes[at..at + size]{handed} }};",
 						"\t\t\tlet mut bt = at + size;",
 						"\t\t\tlet mut m = n + 1;",
 						"\t\t\twhile m < total && bt < self.bytes.len() {",
@@ -6899,7 +6902,7 @@ class Emitter:
 						"\t\t\t\tif bsize == 0 || bsize > situ_rt::remaining(self.bytes.len(), bt) {",
 						"\t\t\t\t\tbreak;",
 						"\t\t\t\t}",
-						f"\t\t\t\tlet b = {inner} {{ bytes: &self.bytes[bt..bt + bsize] }};",
+						f"\t\t\t\tlet b = {inner} {{ bytes: &self.bytes[bt..bt + bsize]{handed} }};",
 						f"\t\t\t\tif a.{field}() == b.{field}() {{",
 						"\t\t\t\t\treturn 0;",
 						"\t\t\t\t}",
@@ -6920,7 +6923,8 @@ class Emitter:
 					"",
 					f"\t/// `{rule.kind}` over `{rule.run.path}`, for"
 					f" `{when.name}`: the run walked once.",
-					f"\tfn {_ident(c_name(rule.helper))}(&self) -> usize {{",
+					f"\tfn {_ident(c_name(rule.helper))}(&self)"
+					f" -> {'u64' if rule.kind == 'sum' else 'usize'} {{",
 					*self._rule_walk(struct, rule.run, rule.element, outer,
 					                 asked, bool(rule.inner)),
 					f"\t\t{self._rule_answer(rule)}",
@@ -6930,6 +6934,8 @@ class Emitter:
 			parts = [tuple(traverse.apart(one, at)
 			               for one in self._rule_parts(struct, rule))
 			         for at, (_, rule) in enumerate(walk.rules)]
+			# A total takes 64 bits wherever a pointer does not.
+			total = any(rule.kind == "sum" for _, rule in walk.rules)
 			lines.extend([
 				"",
 				f"\t/// Every rule over `{walk.run.path}` that "
@@ -6938,13 +6944,16 @@ class Emitter:
 				+ ", the run",
 				"\t/// walked once for them all (26.1570).",
 				f"\tfn {_ident(c_name(walk.helper))}(&self)"
-				f" -> [usize; {len(walk.rules)}] {{",
+				f" -> [{'u64' if total else 'usize'}; {len(walk.rules)}] {{",
 				*self._rule_walk(struct, walk.run, walk.element,
 				                 [line for outer, _ in parts for line in outer],
 				                 [line for _, asked in parts for line in asked],
 				                 any(rule.inner for _, rule in walk.rules)),
 				"\t\t[",
-				*(traverse.apart([f"\t\t\t{self._rule_answer(rule)},"], at)[0]
+				*(traverse.apart([
+					f"\t\t\t{self._rule_answer(rule)}"
+					+ (" as u64" if total and self._rule_answer(rule) == "hits"
+					   and rule.kind != "sum" else "") + ","], at)[0]
 				  for at, (_, rule) in enumerate(walk.rules)),
 				"\t\t]",
 				"\t}",
@@ -6955,8 +6964,9 @@ class Emitter:
 	def _rule_answer(rule: "traverse.RunRule") -> str:
 		return {"any": "if hits != 0 { 1 } else { 0 }",
 		        "after": "if hits != 0 { 1 } else { 0 }",
-		        "all": "if hits == n { 1 } else { 0 }",
-		        "count": "hits", "at": "hits"}[rule.kind]
+		        "all": f"if {'hits + 1 >= n' if rule.prior else 'hits == n'}"
+		               " { 1 } else { 0 }",
+		        "count": "hits", "at": "hits", "sum": "hits"}[rule.kind]
 
 	def _rule_parts(self, struct: ResolvedStruct,
 			rule: "traverse.RunRule") -> tuple[list[str], list[str]]:
@@ -6968,7 +6978,7 @@ class Emitter:
 		# What the body reads of this struct, each once before the walk
 		# (26.1487). Held as `i128`, which no field is, so the body's own
 		# cast is never one of a type to itself.
-		outer = ["\t\tlet mut hits = 0usize;"]
+		outer = [f"\t\tlet mut hits = 0{'u64' if rule.kind == 'sum' else 'usize'};"]
 		# An element read by position that is not there makes the body false
 		# for every element (26.1488).
 		positioned = any(traverse.positional(read, struct,
@@ -6999,12 +7009,32 @@ class Emitter:
 			f"\t\t\t\tif {one} {{",
 			f"\t\t\t\t\tstage = {at + 1};",
 			"\t\t\t\t}")]
+		if rule.kind == "sum":
+			added = exact.rust_condition(
+				self.schema, self.resolved, rule.element, rule.body,
+				functools.partial(self._body_read, rule),
+				rule = rule, outer_of = struct, amount = True)
+			return outer, [
+				*self._through_arms(rule),
+				*([f"\t\t\tif present {{", f"\t\t\t\thits += {added};",
+				   "\t\t\t}"] if positioned else [f"\t\t\thits += {added};"]),
+			]
+		# What the body reads of the element before, kept from it (26.1571),
+		# an `i128` as an outer read is.
+		kept = [(f"{traverse.PRIOR}{at}", held)
+		        for at, held in enumerate(rule.prior)]
+		outer += [f"\t\tlet mut {name} = 0i128;" for name, _ in kept]
+		if rule.prior:
+			body = f"n != 0 && ({body})"
 		return outer, [
 			*self._through_arms(rule),
 			*early,
 			f"\t\t\t{'} else if' if early else 'if'} {body} {{",
 			"\t\t\t\thits += 1;",
 			"\t\t\t}",
+			*(f"\t\t\t{name} = "
+			  f"{self._over_fields(rule.element, held.name, 'element', cast='i128')[1:-1]};"
+			  for name, held in kept),
 		]
 
 	def _rule_walk(self, struct: ResolvedStruct, held: Placement,
@@ -7013,11 +7043,13 @@ class Emitter:
 		"""A run walked once, `asked` of each element."""
 		run   = _ident(c_name(local_name(struct, held)))
 		inner = _pascal(element.name)
+		# What the run hands each element (0068), which its view holds.
+		handed = self._child_fields(struct, held)
 		# A fixed-size element has no `extent()`, and a run at a static
 		# offset no `_offset()` (26.1170).
 		size  = (f"{element.layout.size_bytes}usize"
 		         if element.layout.is_fixed_size
-		         else f"{inner} {{ bytes: &self.bytes[at..] }}.extent()")
+		         else f"{inner} {{ bytes: &self.bytes[at..]{handed} }}.extent()")
 		start = (f"{held.offset_bits // 8}usize"
 		         if held.offset_bits is not None else f"self.{run}_offset()")
 		return [
@@ -7033,7 +7065,7 @@ class Emitter:
 			# Bound only where the body reads it: `count(f in fs: 1)` does
 			# not, and `-D warnings` refuses it unused.
 			*([f"\t\t\tlet element = {inner} {{ bytes: "
-			   "&self.bytes[at..at + size] };"]
+			   f"&self.bytes[at..at + size]{handed} }};"]
 			  if inner_reads or re.search(r"\belement\b", " ".join(asked))
 			  else []),
 			*asked,
@@ -7108,10 +7140,11 @@ class Emitter:
 		as an outer read is."""
 		run    = _ident(c_name(local_name(struct, found.run)))
 		inner  = _pascal(found.element.name)
+		handed = self._child_fields(struct, found.run)
 		fixed  = (found.element.layout.size_bytes
 		          if found.element.layout.is_fixed_size else None)
 		size   = (f"{fixed}usize" if fixed is not None
-		          else f"{inner} {{ bytes: &self.bytes[place..] }}.extent()")
+		          else f"{inner} {{ bytes: &self.bytes[place..]{handed} }}.extent()")
 		start  = (f"{found.run.offset_bits // 8}usize"
 		          if found.run.offset_bits is not None
 		          else f"self.{run}_offset()")
@@ -7144,7 +7177,7 @@ class Emitter:
 			"\t\t\t\t}",
 			f"\t\t\t\tif index == {found.index} {{",
 			f"\t\t\t\t\tlet element = {inner} {{ bytes: "
-			"&self.bytes[place..place + size] };",
+			f"&self.bytes[place..place + size]{handed} }};",
 			*taken,
 			"\t\t\t\t\tbreak;",
 			"\t\t\t\t}",
@@ -7185,7 +7218,7 @@ class Emitter:
 			cast: str) -> str:
 		"""A leaf of a rule's body over its element. What was read of the
 		enclosing struct is held as an `i128` already."""
-		if name.startswith((traverse.OUTER, traverse.INNER,
+		if name.startswith((traverse.OUTER, traverse.INNER, traverse.PRIOR,
 		                    traverse.THERE)) and cast == "i128":
 			return name
 		return self._over_fields(rule.element, name, "element", cast = cast,

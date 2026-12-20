@@ -28,6 +28,7 @@ struct archive size=22.. access=Sequential mutate=Shifting address=Unstable repr
   archive.end.comment_len                offset=FrameStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   archive.directory                      offset=DataPlaced size=Bounded(0, 12887523285) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   archive.directory.count                parameter
+  archive.directory.before               parameter
   archive.directory.entries              offset=FrameStatic(0x00) size=Bounded(0, 12887523285) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   archive.directory.entries[]            offset=FrameStatic(0x00) size=Bounded(46, 196651) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   archive.directory.entries[].signature  offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -127,6 +128,7 @@ struct cd_entry size=46..196651 mutate=Shifting address=Unstable repr=ValueConve
 
 struct central_directory size=0..12887523285 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
   central_directory.count                parameter
+  central_directory.before               parameter
   central_directory.entries              offset=AbsoluteStatic(0x00) size=Bounded(0, 12887523285) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
   central_directory.entries[]            offset=FrameStatic(0x00) size=Bounded(46, 196651) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   central_directory.entries[].signature  offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord

@@ -513,6 +513,9 @@ def _walk(expr: ast.Quantified, state: _Walking,
 	                            holds_of, rule_run_fault, through_an_arm)
 
 	where, resolved = state.where, state.resolved
+	if expr.prior:
+		raise Refused(f"{where}: a rule of an element beside the one before "
+		              f"it is a `when`'s (26.1571)")
 	if expr.kind not in ("any", "all"):
 		raise Refused(f"{where}: `{expr.kind}` over a run is a `when`'s; "
 		              f"a relation asks `any` or `all` (26.1511)")

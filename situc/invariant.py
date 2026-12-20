@@ -364,7 +364,7 @@ def paths_in(expr: ast.Expr) -> list[str]:
 		element: list[str] = []
 		for path in paths_in(expr.body):
 			head, dot, rest = path.partition(".")
-			if head == expr.var:
+			if head == expr.var or expr.prior and head == expr.prior:
 				element.append(f"{run[0]}[]{dot}{rest}")
 			else:
 				element.append(path)

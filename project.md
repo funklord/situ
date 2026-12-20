@@ -3098,6 +3098,10 @@ Permitted:
   over its own view, the run walked once; and `unique(r in s.rules:
   r.key)`, no two elements sharing a key, over a bounded run -- in the
   four backends, both walkers and the dissector (26.1170)
+- in a `when`, `any`, `all` and `count` over two names, `all(a, b in s.run:
+  ...)`: each element `b` beside the one before it, `a`, of which the body may
+  read numbers of its own; and `sum(r in s.run: r.n)`, a total 63 bits hold
+  over as many elements as a message has room for (26.1571)
 - in a `when`, `after(c in s.run: p, q)`: an element `p` holds of comes
   after one `q` holds of; a further predicate is what that one comes after
   in turn, eight at most, the run walked once (26.1569)
@@ -10321,6 +10325,59 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1571 A rule asks neighbours, and a total
+
+bbq-predictor checks by hand what its schema could not say: months sorted with
+none twice, and provider runs that sum to the row count. Formats are full of
+both, and a rule asked of one element at a time says neither.
+
+- **`all(a, b in s.run: pred)`**, with `any` and `count`: each element `b`
+  beside the one before it. Records in order, extents that do not overlap,
+  numbers that step by one. `a` is read as the numbers a reader kept from the
+  element before -- scalars of its own, not an arm's or a run's -- so the walk
+  is still one, and the first element, having none before it, is asked nothing.
+  `[ascending]` (26.985) says order of a counted run of one size, and of a key
+  of bytes, which this does not; this says it of any run a rule walks, and may
+  `warn`.
+- **`sum(r in s.run: r.size)`** adds up what each holds. The total is kept in
+  64 bits, so what an element adds may not be negative, and its most times the
+  elements a message has room for may not pass 63 bits: `situc` refuses the
+  rule otherwise, where a wrapping total would accept a wrong one.
+- Both are stated in a shared walk (26.1570) as any rule is. In an image
+  the numbers kept are rows of section 41 whose run is 0xFFFFFFFD, and a
+  `sum`'s row is kind 9, written as 26.1569's 8 is so that an older walker
+  declines it.
+
+**What states them now.** ZIP's central directory: the files it names stand
+before it, so their stated sizes fit there unless two are the same bytes --
+the overlapping bomb, 46 MB that unpack to 4.5 PB (CVE-2019-13232, Info-ZIP's
+unzip). PE's sections ascend and share no memory, which Windows requires to
+load one. TIFF's directory ascends by tag, warned of rather than refused, as
+libtiff does. Held to what is on this machine: 494 archives and 396 PE files
+with no rule raised, and ten TIFFs, one of them out of order.
+
+Not done: a key of bytes between neighbours, git's tree entries by name and
+DNS's by canonical order, which needs two byte runs of unequal length ordered.
+
+**Asked in every context before it was pushed**, the sweep that has found most
+(a rule in an arm, a namespace, beside a constant, over argued elements), it
+and the shared walk had five faults, three of them older:
+
+- an element that takes arguments (0068) was measured and read without them in
+  C, C++ and Rust, which did not compile, and in the Python walker, which
+  raised; TIFF's directory is such a run;
+- a named constant in any `when`, `file.z > lim`, was "names members of `file`
+  and `lim`", two messages;
+- a rule in a namespace named its answers `ns::rule_said`, no identifier;
+- two rules reading one arm in a shared walk declared one local twice in C++;
+- a `sum` through an arm counted the elements whose member was not zero: what
+  26.1548 makes of a bare read is a truth, and a total wants the number.
+
+Held by `test_a_rule_asks_neighbours_and_totals.py`: eleven rules judged by
+hand in the four, both walkers and the dissector, totals past 32 bits, lists
+counted by an argument, each context above, and an archive `zipfile` wrote
+beside the same one naming a file twice.
 
 ### 26.1570 The rules over one run share a walk
 

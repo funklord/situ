@@ -4312,7 +4312,15 @@ class Parser:
 
 		# `any(r in s.rules: r.right == none)`: a rule over a run's
 		# elements, told from a call by the `in` after its first name.
-		if name.text in ast.QUANTIFIERS and self.current.kind is TokenKind.IDENT \
+		# Or of each beside the one before it, `all(a, b in s.rules: ...)`.
+		paired = name.text in ast.QUANTIFIERS \
+			and self.current.kind is TokenKind.IDENT \
+			and self.peek().is_symbol(",") \
+			and self.peek(2).kind is TokenKind.IDENT \
+			and self.peek(3).kind is TokenKind.IDENT \
+			and self.peek(3).text == "in"
+		if paired or name.text in ast.QUANTIFIERS \
+				and self.current.kind is TokenKind.IDENT \
 				and self.peek().kind is TokenKind.IDENT and self.peek().text == "in":
 			if not getattr(self, "in_when", False):
 				raise error(
@@ -4331,6 +4339,19 @@ class Parser:
 					notes = ["one run per rule: an element is compared with "
 					         "its own members, and a rule pairing two runs' "
 					         "elements is not one a reader walks in one pass"])
+			prior = ""
+			if paired:
+				if name.text not in ast.OF_PAIRS:
+					raise error(
+						f"`{name.text}` asks one element at a time",
+						name.span, label = "this names two",
+						notes = ["`any`, `all` and `count` ask an element "
+						         "beside the one before it (26.1571)"])
+				prior = self.advance().text
+				self.advance()
+				if prior == self.current.text:
+					raise error(f"both elements are called `{prior}`",
+					            self.current.span, label = "the same name")
 			var = self.advance()
 			self.advance()
 			run = self.parse_expr()
@@ -4357,7 +4378,8 @@ class Parser:
 			close = self.expect_symbol(")", f"to close `{name.text}`")
 			return ast.Quantified(Span(self.source, name.span.start,
 			                           close.span.end),
-			                      name.text, var.text, run, body, parts)
+			                      name.text, var.text, run, body, parts,
+			                      prior)
 
 		args: list[ast.Expr] = []
 		while not self.current.is_symbol(")"):

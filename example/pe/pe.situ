@@ -161,6 +161,14 @@ when optional_header.section_alignment < optional_header.file_alignment
 when runtime_function.end <= runtime_function.begin
 	refuse empty_function "a runtime function ends where it begins or before";
 
+// "The VAs for sections must be assigned by the linker so that they are in
+// ascending order and adjacent": Windows loads no image whose sections run
+// backwards or over one another, and a reader mapping them one by one has the
+// later over the earlier (26.1571).
+when !all(a, b in pe_header.sections:
+		a.virtual_address + a.virtual_size <= b.virtual_address)
+	refuse sections_overlap "sections ascend in memory and share none of it";
+
 // What a reader relies on, and what one reading PE by hand writes as
 // numbers: where the DOS header says the PE header is, and the fields of
 // the COFF header and the optional header at constant offsets, the

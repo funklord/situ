@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import functools
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -13710,9 +13711,10 @@ class Emitter:
 				# is the constant (26.1170).
 				# A fixed-size element has no `extent()`: its size is the
 				# constant (found 2026-11-24, a bit-field element).
+				handed = self._child_args(struct, rule.run)
 				measured = (f"{rule.element.layout.size_bytes}u"
 				            if rule.element.layout.is_fixed_size
-				            else f"{inner}(sub).extent()")
+				            else f"{inner}(sub{handed}).extent()")
 				start = (f"{rule.run.offset_bits // 8}u"
 				         if rule.run.offset_bits is not None
 				         else f"{run}_offset()")
@@ -13759,12 +13761,12 @@ class Emitter:
 						"",
 						"\t\twhile (n < total && at < raw_.limit) {",
 						*measure,
-						f"\t\t\tconst {inner} a(sub);",
+						f"\t\t\tconst {inner} a(sub{handed});",
 						"\t\t\tstd::uint32_t bt = at + size;",
 						"\t\t\tstd::uint32_t m = n + 1u;",
 						"\t\t\twhile (m < total && bt < raw_.limit) {",
 						*inner_measure,
-						f"\t\t\t\tconst {inner} b(bsub);",
+						f"\t\t\t\tconst {inner} b(bsub{handed});",
 						f"\t\t\t\tif ({same}) {{",
 						"\t\t\t\t\treturn 0u;",
 						"\t\t\t\t}",
@@ -13785,7 +13787,7 @@ class Emitter:
 					"",
 					f"\t/** `{rule.kind}` over `{rule.run.path}`, for"
 					f" `{when.name}`: the run walked once. */",
-					f"\t[[nodiscard]] std::uint32_t {bare_name(rule.helper)}()"
+					f"\t[[nodiscard]] {self._tally([rule])} {bare_name(rule.helper)}()"
 					" const noexcept",
 					"\t{",
 					*self._rule_walk(struct, rule.run, rule.element, outer,
@@ -13804,7 +13806,8 @@ class Emitter:
 				   is ast.Severity.REFUSE else "warns or notes")
 				+ ", the run",
 				"\t * walked once for them all (26.1570). */",
-				f"\tvoid {bare_name(walk.helper)}(std::uint32_t *said)"
+				f"\tvoid {bare_name(walk.helper)}"
+				f"({self._tally(rule for _, rule in walk.rules)} *said)"
 				" const noexcept",
 				"\t{",
 				*self._rule_walk(struct, walk.run, walk.element,
@@ -13819,9 +13822,16 @@ class Emitter:
 
 	@staticmethod
 	def _rule_answer(rule: "traverse.RunRule") -> str:
-		return {"any": "hits != 0u ? 1u : 0u", "all": "hits == n ? 1u : 0u",
+		every = "hits + 1u >= n" if rule.prior else "hits == n"
+		return {"any": "hits != 0u ? 1u : 0u", "all": f"{every} ? 1u : 0u",
 		        "after": "hits != 0u ? 1u : 0u", "count": "hits",
-		        "at": "hits"}[rule.kind]
+		        "at": "hits", "sum": "hits"}[rule.kind]
+
+	@staticmethod
+	def _tally(rules: "Iterable[traverse.RunRule]") -> str:
+		"""What holds the answers of `rules`: a total takes 64 bits."""
+		return "std::uint64_t" if any(one.kind == "sum" for one in rules) \
+			else "std::uint32_t"
 
 	def _rule_parts(self, struct: ResolvedStruct,
 			rule: "traverse.RunRule") -> tuple[list[str], list[str]]:
@@ -13832,15 +13842,18 @@ class Emitter:
 		# `situ_base(raw_)` -- through `sub`, the element's view. Swapping
 		# only `this->` read every element's first byte from the ENCLOSING
 		# struct.
-		asked = [re.sub(r"\braw_\b", "sub", exact.condition(
-			self.schema, self.resolved, rule.element, stage,
-			functools.partial(self._over_fields, rule.element,
-			                  extra = traverse.outer_names(rule)),
-			exact.cpp_cast, rule = rule, outer_of = struct)
-			).replace("this->", "element.") for stage in rule.stages()]
+		def pointed(text: str) -> str:
+			return re.sub(r"\braw_\b", "sub", text).replace("this->", "element.")
+
+		over  = functools.partial(self._over_fields, rule.element,
+		                          extra = traverse.outer_names(rule))
+		asked = [pointed(exact.condition(
+			self.schema, self.resolved, rule.element, stage, over,
+			exact.cpp_cast, rule = rule, outer_of = struct))
+			for stage in rule.stages()]
 		# What the body reads of this struct, each once before the walk, as
 		# the field's own getter answers it (26.1487).
-		outer = ["\t\tstd::uint32_t hits = 0u;"]
+		outer = [f"\t\t{self._tally([rule])} hits = 0u;"]
 		# An element read by position that is not there makes the body false
 		# for every element (26.1488).
 		if any(traverse.positional(read, struct, self.resolved.structs)
@@ -13867,12 +13880,30 @@ class Emitter:
 		# `at` asks element `index` alone (26.1484).
 		if rule.kind == "at":
 			body = f"n == {rule.index}u && ({body})"
+		if rule.kind == "sum":
+			added = pointed(exact.amount(
+				self.schema, self.resolved, rule.element, rule.body, over,
+				exact.cpp_cast, rule, struct))
+			if "\t\tbool present = true;" in outer:
+				added = f"(present ? {added} : 0u)"
+			return outer, [*self._through_arms(rule),
+			               f"\t\t\thits += {added};"]
+		# What the body reads of the element before, kept from it (26.1571).
+		kept = [(f"{traverse.PRIOR}{at}", self._number_type(held.scalar), held)
+		        for at, held in enumerate(rule.prior)
+		        if held.scalar is not None]
+		outer += [f"\t\t{kind} {name} = 0;" for name, kind, _ in kept]
+		if rule.prior:
+			body = f"n != 0u && ({body})"
 		return outer, [
 			*self._through_arms(rule),
 			*early,
 			f"\t\t\t{'} else if' if early else 'if'} ({body}) {{",
 			"\t\t\t\thits += 1u;",
 			"\t\t\t}",
+			*(f"\t\t\t{name} = static_cast<{kind}>"
+			  f"(element.{bare_name(held.name)}());"
+			  for name, kind, held in kept),
 		]
 
 	def _rule_walk(self, struct: ResolvedStruct, held: Placement,
@@ -13884,9 +13915,11 @@ class Emitter:
 		# A run at a static offset has no `_offset()` of its own -- the first
 		# member of a struct is the case -- so its offset is the constant, and
 		# a fixed-size element no `extent()` (26.1170).
+		# What the run hands each element (0068), which its view holds.
+		handed = self._child_args(struct, held)
 		measured = (f"{element.layout.size_bytes}u"
 		            if element.layout.is_fixed_size
-		            else f"{inner}(sub).extent()")
+		            else f"{inner}(sub{handed}).extent()")
 		start = (f"{held.offset_bits // 8}u"
 		         if held.offset_bits is not None else f"{run}_offset()")
 		return [
@@ -13907,7 +13940,7 @@ class Emitter:
 			" &sub) != SITU_OK) {",
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
-			f"\t\t\tconst {inner} element(sub);",
+			f"\t\t\tconst {inner} element(sub{handed});",
 			*asked,
 			"\t\t\tat += size;",
 			"\t\t\tn  += 1u;",
@@ -13930,7 +13963,8 @@ class Emitter:
 			walk = found[0]
 			done.add(walk.helper)
 			lines += [
-				f"\t\tstd::uint32_t {walk.said}[{len(walk.rules)}];",
+				f"\t\t{self._tally(rule for _, rule in walk.rules)}"
+				f" {walk.said}[{len(walk.rules)}];",
 				f"\t\t{bare_name(walk.helper)}({walk.said});",
 			]
 		return lines
@@ -13976,11 +14010,11 @@ class Emitter:
 			arm  = bare_name(local_name(found.element, found.arm))
 			lines += [
 				f"\t\t\t::{self.namespace}::"
-				f"{self._struct_class(found.holder.name)} situ_arm{at};",
+				f"{self._struct_class(found.holder.name)} {name}_situ_arm;",
 				f"\t\t\t{kind} {name} = 0;",
 				f"\t\t\tint {traverse.THERE}{at} = 0;",
-				f"\t\t\tif (element.{arm}(situ_arm{at}) == ::situ::rt::err::ok) {{",
-				f"\t\t\t\t{name} = static_cast<{kind}>(situ_arm{at}."
+				f"\t\t\tif (element.{arm}({name}_situ_arm) == ::situ::rt::err::ok) {{",
+				f"\t\t\t\t{name} = static_cast<{kind}>({name}_situ_arm."
 				f"{bare_name(found.member.name)}());",
 				f"\t\t\t\t{traverse.THERE}{at} = 1;",
 				"\t\t\t}",
@@ -13994,9 +14028,10 @@ class Emitter:
 		accessor, and `present` cleared where either is not there."""
 		run   = bare_name(local_name(struct, found.run))
 		inner = f"::{self.namespace}::{self._struct_class(found.element.name)}"
+		handed = self._child_args(struct, found.run)
 		measured = (f"{found.element.layout.size_bytes}u"
 		            if found.element.layout.is_fixed_size
-		            else f"{inner}(sub).extent()")
+		            else f"{inner}(sub{handed}).extent()")
 		start = (f"{found.run.offset_bits // 8}u"
 		         if found.run.offset_bits is not None else f"{run}_offset()")
 		name  = f"{traverse.OUTER}{at}"
@@ -14040,7 +14075,7 @@ class Emitter:
 			"\t\t\t\t\tbreak;",
 			"\t\t\t\t}",
 			f"\t\t\t\tif (index == {found.index}u) {{",
-			f"\t\t\t\t\tconst {inner} element(sub);",
+			f"\t\t\t\t\tconst {inner} element(sub{handed});",
 			*("\t" + line for line in taken),
 			"\t\t\t\t\tbreak;",
 			"\t\t\t\t}",

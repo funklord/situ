@@ -290,7 +290,7 @@ int main(int argc, char **argv)
 	(void)argc;
 	situ_arena_init(&arena, room, sizeof room);
 	err = situ_central_directory_decode_arena(data + at, size, &arena, &out,
-	                                          count);
+	                                          count, at);
 	printf("err %d %u\n", (int)err, err == SITU_OK ? out.entries.count : 0u);
 	if (err != SITU_OK) {
 		return 0;

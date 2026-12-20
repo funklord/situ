@@ -1221,6 +1221,20 @@ when any(r in permit.rules: r.kind == none) && count(permit.rules) > 1
 `unique(r in run: r.name)` says no two elements share a key, over a run
 whose size bounds how many pairs that is.
 
+`any`, `all` and `count` may name two, the element before and the one in hand,
+which is how records in order and extents that do not overlap are stated, and
+`sum` adds up what each holds, 63 bits being room for every element a message
+can have:
+
+```situ
+when !all(a, b in pe_header.sections:
+          a.virtual_address + a.virtual_size <= b.virtual_address)
+	refuse sections_overlap "sections ascend in memory and share none of it";
+when sum(e in central_directory.entries: 30 + e.name_len + e.compressed)
+		> central_directory.before
+	refuse entries_overlap "two entries are the same bytes of the archive";
+```
+
 `after(x in run: later, earlier)` says an element of one kind comes behind one
 of another, which is how a format's order is refused; a third predicate is what
 the second comes after in turn, so this is image data in two stretches:

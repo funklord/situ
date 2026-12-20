@@ -147,6 +147,9 @@ class Exact:
 		text = self._truth(self.value(expr))
 		return text[1:-1] if wrapped(text) else text
 
+	def unsigned(self, expr: ast.Expr) -> str:
+		return self._as(self.value(expr), "u64")
+
 	def value(self, expr: ast.Expr) -> Value:
 		"""`expr` rendered, and brought back to 64 bits where they hold it."""
 		held = self._value(expr)
@@ -431,6 +434,16 @@ def condition(schema: ast.Schema, resolved: ResolvedSchema,
 	return Exact(leaf, stated, cast).condition(expr)
 
 
+def amount(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, expr: ast.Expr, read: Callable[[str], str],
+		cast: Callable[[str, str], str],
+		rule: "traverse.RunRule", outer_of: ResolvedStruct) -> str:
+	"""`condition` for what a `sum` adds (26.1571): a `u64`."""
+	leaf, stated = _reader(schema, resolved, struct, read, None, rule, outer_of)
+	made = Exact(leaf, stated, cast)
+	return made.unsigned(expr)
+
+
 class Spans:
 	"""The least and most any node of an expression takes, for a language
 	that computes the whole of it in one type."""
@@ -544,8 +557,9 @@ def rust_condition(schema: ast.Schema, resolved: ResolvedSchema,
 		read: Callable[[str, str], str],
 		same: "Mapping[str, object] | None" = None,
 		rule: "traverse.RunRule | None" = None,
-		outer_of: ResolvedStruct | None = None) -> str:
-	"""`condition` for Rust, which converts nothing by itself: every read
+		outer_of: ResolvedStruct | None = None,
+		amount: bool = False) -> str:
+	"""`condition` for Rust, or a `sum`'s body where `amount`, which converts nothing by itself: every read
 	cast to one type that holds each node's range, `read` taking it beside
 	the source. `i64` where that does and no read is one already, which
 	clippy calls a cast to itself, and `i128` otherwise. It was `usize`,
@@ -559,13 +573,17 @@ def rust_condition(schema: ast.Schema, resolved: ResolvedSchema,
 			(INT64[0] + 1, INT64[1] - 1)) for one in spans.leaves) else "i128"
 	typed, _ = _reader(schema, resolved, struct,
 	                   lambda name: read(name, kind), same, rule, outer_of)
+	if amount:
+		return _rust_text(expr, kind, spans, lambda node: typed(node).text,
+		                  amount) + " as u64"
 	return unwrap_parens(_rust_text(expr, kind, spans,
 	                                lambda node: typed(node).text))
 
 
 def _rust_text(expr: ast.Expr, kind: str, spans: Spans,
-		leaf: Callable[[ast.Expr], str]) -> str:
-	"""`expr` in Rust, every leaf of type `kind`."""
+		leaf: Callable[[ast.Expr], str], amount: bool = False) -> str:
+	"""`expr` in Rust, every leaf of type `kind`: a condition, or the number
+	it is where `amount`."""
 	def boolean(node: ast.Expr) -> bool:
 		return isinstance(node, ast.Binary) \
 			and node.op in (*COMPARISONS, *LOGICAL) \
@@ -625,7 +643,7 @@ def _rust_text(expr: ast.Expr, kind: str, spans: Spans,
 			return spelled
 		return leaf(node)
 
-	return truth(expr)
+	return number(expr) if amount else truth(expr)
 
 
 def _relation_leaf(constraint: "Constraint", locals_for: Mapping[str, str]
@@ -740,12 +758,16 @@ def leaf_value(resolved: ResolvedSchema, struct: ResolvedStruct,
 			placement = lifted.found.member
 		if isinstance(lifted, traverse.RunEquality):
 			return Value(text, "int", 0, 1)
+		if isinstance(lifted, traverse.RunRule) and lifted.kind == "sum":
+			return Value(text, "u64", 0, INT64[1])
 		if name == "remaining" or isinstance(lifted, traverse.RunRule):
 			return Value(text, "u32", *UINT32)
 		elif rule is not None and name.startswith(traverse.THERE):
 			return Value(text, None, 0, 1)
 		elif rule is not None and name.startswith(traverse.INNER):
 			placement = rule.inner[int(name[len(traverse.INNER):])].member
+		elif rule is not None and name.startswith(traverse.PRIOR):
+			placement = rule.prior[int(name[len(traverse.PRIOR):])]
 		elif rule is not None and outer_of is not None \
 				and name.startswith(traverse.OUTER):
 			read = rule.outer[int(name[len(traverse.OUTER):])]

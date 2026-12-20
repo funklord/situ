@@ -22,6 +22,12 @@ of every file: regenerate when you take one.
 
 ### Rules
 
+- `all(a, b in s.run: ...)`, `any` and `count` ask each element beside the one
+  before it, and `sum(r in s.run: r.size)` adds the elements up, in every
+  reader. (26.1571)
+- A `when` may read a named constant, `s.len > max_len`, which was refused as a
+  second message. A rule over a run whose elements take arguments compiles in
+  C, C++ and Rust. (26.1571)
 - Two rules or more over one run are asked in one walk of it, in C, C++, Rust
   and Python, where each walked the run by itself: a CONNACK's properties in
   MQTT 5 in a sixth of the instructions, and a smaller object. The answers are
@@ -37,6 +43,11 @@ of every file: regenerate when you take one.
 - `example/png` holds a file's chunks to their order: a palette behind image
   data or a second one, image data in two stretches and a chunk behind IEND are
   refused, an ancillary chunk out of its place warned of. (26.1569)
+- `example/zip` refuses a central directory whose entries state more bytes
+  than stand before it, as an overlapping zip bomb's do (CVE-2019-13232); the
+  directory takes a second argument, `before`, for it. `example/pe` refuses
+  sections out of order or over one another, and `example/tiff` warns of a
+  directory out of order. (26.1571)
 - `example/tls` refuses a ClientHello whose `pre_shared_key` is not its last
   extension, and `example/wasm` a section repeated or out of its order.
   (26.1569)
