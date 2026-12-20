@@ -839,8 +839,11 @@ def _taking(block: str, prefix: str, struct: str, taken: list[str]) -> str:
 	         if not name.endswith((":more", f"_{struct}_fits"))}
 	block = own.sub(lambda m: f"(de {m[1]} ({m[2]}{extra if m[1] in names else ''})",
 	                block)
-	return re.sub(rf"\(({re.escape(prefix)}_{re.escape(struct)}[:_][\w:]+) Msg At\)",
-	              lambda m: f"({m[1]} Msg At{extra if m[1] in names else ''})",
+	# Inside a sized variant's window the bytes are `Fr`, the frame cut
+	# to it: a call there without the arguments bound them to NIL, and
+	# every arm a parameter chooses read as absent (26.1575).
+	return re.sub(rf"\(({re.escape(prefix)}_{re.escape(struct)}[:_][\w:]+) (Msg|Fr) At\)",
+	              lambda m: f"({m[1]} {m[2]} At{extra if m[1] in names else ''})",
 	              block)
 
 
@@ -1815,6 +1818,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		layout = struct.layout
 		begun = len(out)
 		taken: list[str] = []
+		free: dict[str, str] = {}
 		out.append(f"# -- struct {struct.name}")
 		if layout.is_fixed_size and layout.size_bytes is not None:
 			out.append(f"(de {prefix}_{struct.name}_size () {layout.size_bytes})")
@@ -2188,6 +2192,10 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			read[placement.name]  = call
 			calls[placement.name] = \
 				f"({_member(prefix, struct.name, placement.name)} Msg At)"
+			# Read by a parent without the arguments, where it asks none:
+			# DHCP's option length, before its value (26.1575).
+			if "Arg_" not in text:
+				free[placement.name] = calls[placement.name]
 			stated = _constraints(struct, placement, env)
 			if stated is None:
 				complete = _without(missing, f"{placement.path}, whose constraints it cannot state")
@@ -2223,8 +2231,9 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			           " runs as their lengths say.\n"
 			           f"(de {prefix}_{struct.name}:extent (Msg At)\n"
 			           f"\t(default At 0)\n\t{body} )")
-		# What a parent reads of it by name is read without its arguments.
-		reads[struct.name] = {} if taken else calls
+		# What a parent reads of it by name is read without its arguments,
+		# so of a struct that takes some, only what asks none of them.
+		reads[struct.name] = free if taken else calls
 		for placement in layout.placements:
 			if taken:
 				break
