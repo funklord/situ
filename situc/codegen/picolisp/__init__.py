@@ -418,6 +418,13 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 			left, right = go(node.left), go(node.right)
 			if left is None or right is None:
 				return None
+			# A divisor that is not a constant is 0 where the bytes say
+			# so, before anything has validated them: PicoLisp's `/` by
+			# zero is an error, where the walkers answer 0 (26.1581).
+			if node.op in ("/", "%") \
+					and not isinstance(node.right, ast.IntLiteral):
+				return (f"(let D {right} (if (=0 D) 0"
+				        f" ({OPERATORS[node.op]} {left} D)))")
 			if node.op in OPERATORS:
 				return f"({OPERATORS[node.op]} {left} {right})"
 			if node.op in ("<<", ">>") and isinstance(node.right,

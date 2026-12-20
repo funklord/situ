@@ -1,0 +1,83 @@
+"""A size divided by a field is 0 where the field is, before `validate`
+(26.1581).
+
+The solver admits a field as a divisor only where a constraint rules zero
+out, and a constraint holds only of a validated message: ext4's group count,
+blocks over `blocks_per_group [min = 8]`, divided by zero in an accessor
+asked first -- SIGFPE in C and C++, a panic in Rust, `ZeroDivisionError` out
+of Python, an error in PicoLisp. The walkers' programs answer 0, and so do
+the readers now; `validate` still refuses the message.
+"""
+from __future__ import annotations
+
+import importlib.util
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import fourway
+from test_the_picolisp_reader_agrees_with_python import _reads_as_python
+
+ROOT = Path(__file__).resolve().parents[2]
+
+SCHEMA = """target buffer;
+endian big;
+struct s {
+	u8 d [min = 1];
+	u8 n;
+	u8 body[n / d];
+	u8 rest[n % d];
+	u8 tail[remaining];
+}
+"""
+
+#: The divisor zero, then two, each with bytes behind.
+MESSAGES = [bytes.fromhex("0007aabbccdd"), bytes.fromhex("0207aabbccddeeff")]
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_four_readers_answer_zero(tmp_path: Path) -> None:
+	path = tmp_path / "unit.situ"
+	path.write_text(SCHEMA, encoding="ascii")
+	command = fourway.build(tmp_path, path)
+	for data in MESSAGES:
+		said = {one: fourway.answers(argv, data, tmp_path)
+		        for one, argv in command.items()}
+		# Each answers, none dies, and all four alike.
+		assert len(set(said.values())) == 1, (data.hex(), said)
+	zero = next(iter(command.values()))
+	text = fourway.answers(zero, MESSAGES[0], tmp_path)
+	assert "validate 0" not in text.split("-- s\n")[1].split("\n-- ")[0]
+
+
+def test_python_answers_zero_before_validate(tmp_path: Path) -> None:
+	path = tmp_path / "unit.situ"
+	path.write_text(SCHEMA, encoding="ascii")
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                str(path), "--target", "python", "--out", str(tmp_path)],
+	               check=True, capture_output=True, timeout=300)
+	sys.path.insert(0, str(ROOT / "runtime" / "python"))
+	spec = importlib.util.spec_from_file_location("divisor_generated",
+	                                              tmp_path / "unit.py")
+	assert spec is not None and spec.loader is not None
+	module = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(module)
+	data = MESSAGES[0]
+	view = module.s.at(module.Message(bytearray(data)), 0, len(data))
+	assert (len(view.body), len(view.rest), len(view.tail)) == (0, 0, 4)
+	with pytest.raises(module.ConstraintError):
+		view.validate()
+
+
+@pytest.mark.skipif(shutil.which("pil") is None, reason="no PicoLisp")
+def test_picolisp_answers_as_python_does(tmp_path: Path) -> None:
+	path = tmp_path / "unit.situ"
+	path.write_text(SCHEMA, encoding="ascii")
+	path.with_suffix(".vectors").write_text(
+		"".join(f"s case{at} {data.hex(' ')}\n"
+		        for at, data in enumerate(MESSAGES)), encoding="ascii")
+	made = _reads_as_python(path, tmp_path)
+	assert "(=0 D)" in made

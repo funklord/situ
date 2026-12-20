@@ -49,6 +49,7 @@ def over_fields(names: list[str], source: str,
 	invariant 29 is about -- generated code shares a namespace with names the
 	schema chose. A single alternation cannot match its own output.
 	"""
+	source = guard_divisions(source)
 	rewritten = source
 	if names:
 		rewritten = _any_of(tuple(names)).sub(
@@ -171,7 +172,53 @@ def with_sums(source: str, sum_of: Callable[[str], str | None],
 
 #: How many arguments each value builtin takes. `situc.expr` is authoritative
 #: about which exist; this is what a backend has to be able to spell.
-CALL_ARITY = {"min": 2, "max": 2, "align_up": 2, "popcount": 1}
+CALL_ARITY = {"min": 2, "max": 2, "align_up": 2, "popcount": 1,
+              "situ_div0": 2, "situ_mod0": 2}
+
+
+def guard_divisions(source: str) -> str:
+	"""Each `/` and `%` whose divisor is not a constant as a call that is 0
+	where the divisor is, as the walkers' programs divide (26.1581).
+
+	The solver admits such a divisor only where a constraint rules zero out
+	-- ext4's `blocks_per_group [min = 8]` -- and a constraint holds only of
+	a validated message, so an accessor asked before `validate` divided by
+	zero: SIGFPE in C and C++, a panic in Rust, `ZeroDivisionError` out of
+	Python. A bound derived from constraints is a claim about valid messages
+	(26.693). An expression with no such divisor is returned as it came, so
+	its generated code does not move."""
+	if "/" not in source and "%" not in source:
+		return source
+	from situc import ast
+	from situc.diagnostics import Source
+	from situc.parser import Parser
+	from situc.unparse import expr_to_source
+	try:
+		expr = Parser(Source("<expression>", source)).parse_expr()
+	except Exception:
+		return source
+
+	moved = False
+
+	def walk(node: ast.Expr) -> ast.Expr:
+		nonlocal moved
+		if isinstance(node, ast.Binary):
+			left, right = walk(node.left), walk(node.right)
+			if node.op in ("/", "%") and not isinstance(right, ast.IntLiteral):
+				moved = True
+				return ast.Call(node.span,
+				                "situ_div0" if node.op == "/" else "situ_mod0",
+				                (left, right))
+			return ast.Binary(node.span, node.op, left, right)
+		if isinstance(node, ast.Unary):
+			return ast.Unary(node.span, node.op, walk(node.operand))
+		if isinstance(node, ast.Call):
+			return ast.Call(node.span, node.name,
+			                tuple(walk(arg) for arg in node.args))
+		return node
+
+	guarded = walk(expr)
+	return expr_to_source(guarded) if moved else source
 
 
 def wide_shifts(text: str, spelled: str, cast: str) -> str:
@@ -297,6 +344,9 @@ def _all_bits(text: str) -> str:
 def c_spelling(name: str, args: list[str]) -> str:
 	"""C and C++: a conditional operator, and unsigned literals for the flags
 	this project builds generated code under."""
+	if name in ("situ_div0", "situ_mod0"):
+		op = "/" if name == "situ_div0" else "%"
+		return f"(({args[1]}) == 0 ? 0 : ({args[0]}) {op} ({args[1]}))"
 	if name == "popcount":
 		return f"situ_popcount_i64({_all_bits(args[0])})"
 	left, right = args
@@ -315,6 +365,9 @@ def rust_spelling(name: str, args: list[str]) -> str:
 	the reason that matters: generated code that warns teaches a reader to
 	ignore warnings.
 	"""
+	if name in ("situ_div0", "situ_mod0"):
+		op = "checked_div" if name == "situ_div0" else "checked_rem"
+		return f"({args[0]}).{op}({unwrap_parens(args[1])}).unwrap_or(0)"
 	if name == "popcount":
 		return f"({unwrap_parens(_all_bits(args[0]))}).count_ones() as i64"
 	left, right = args
@@ -347,6 +400,9 @@ def unwrap_parens(text: str) -> str:
 
 
 def python_spelling(name: str, args: list[str]) -> str:
+	if name in ("situ_div0", "situ_mod0"):
+		op = "//" if name == "situ_div0" else "%"
+		return f"(({args[0]}) {op} ({args[1]}) if ({args[1]}) else 0)"
 	if name == "popcount":
 		return f"({_all_bits(args[0])}).bit_count()"
 	left, right = args
@@ -356,6 +412,10 @@ def python_spelling(name: str, args: list[str]) -> str:
 
 
 def lua_spelling(name: str, args: list[str]) -> str:
+	if name in ("situ_div0", "situ_mod0"):
+		op = "//" if name == "situ_div0" else "%"
+		return (f"(function(l, r) if r == 0 then return 0 end; "
+		        f"return l {op} r end)(({args[0]}), ({args[1]}))")
 	if name == "popcount":
 		return ("(function(v) local n = 0; while v > 0 do n = n + v % 2; "
 		        f"v = math.floor(v / 2) end; return n end)({args[0]})")

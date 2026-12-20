@@ -10365,6 +10365,21 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1581 A size divided by a field, before `validate`
+
+The solver admits a field as a divisor only where a constraint rules zero
+out, and ext4's group count divides by `blocks_per_group [min = 8]`. A
+constraint holds of a validated message; an accessor asked first, as the
+table's is, divided by zero -- SIGFPE in C and C++, a panic in Rust,
+`ZeroDivisionError` out of Python and an error in PicoLisp -- where the
+walkers' programs answer 0 (26.1433). It is 26.693 again: a bound derived
+from constraints is a claim about valid messages. Each such division is
+spelled to answer 0 now, as the walkers do, and `validate` still refuses the
+message. An expression with no such divisor is rendered as it was: in the
+corpus only ext4's three sites move, so no consumer's generated code does.
+Held by `test_a_divisor_of_zero_is_zero.py`, which fails all three ways with
+the guard taken out, and by a group count of zero in ext4's own test.
+
 ### 26.1580 JPEG in the corpus
 
 Every browser, phone and mail client decodes JPEG, and the corpus had none.

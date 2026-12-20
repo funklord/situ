@@ -54,6 +54,10 @@ of every file: regenerate when you take one.
 - A rule over a run of a stated number, `item items[4]`, compiles in C, C++,
   Rust and Python, which asked such a run for a count it does not have.
   (26.1576)
+- A size, count or place divided by a field is 0 where the field is, before
+  `validate` refuses the message, in C, C++, Rust, Python and PicoLisp, as
+  the walkers already answered: an accessor asked first divided by zero,
+  SIGFPE in C and C++ and a panic in Rust. (26.1581)
 - A variant whose stated size reads `remaining` is refused by name, where
   `situc build` crashed in every language: leave the size out. (26.1578)
 - A rule over a run reads a scalar of a nested struct of the run's owner,
