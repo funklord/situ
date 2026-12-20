@@ -10366,6 +10366,27 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1578 ICMPv6 in the corpus, and a variant sized by the frame
+
+How an IPv6 host finds its router and neighbours, and what netcfgd's links
+carry first, was absent from the corpus. `example/icmpv6` holds RFC 4443's
+message and RFC 4861's neighbour discovery with its options, each framed by a
+length in units of eight bytes. Both ways of trusting that length that have
+been exploited are refused: a length of zero, which loops a reader stepping
+by it, and a DNS servers option (RFC 8106) of even length, CVE-2020-16898,
+where Windows counted (length - 1) / 2 addresses and read the eight bytes left
+over as another option. The addresses have to fill the option, which an even
+length cannot. The vectors are what Linux's own neighbour discovery and
+dnsmasq's router advertisements wrote on a veth pair in a namespace, and
+tshark reads every option, prefix, MTU, server and target as the schema does.
+
+One fault: **`variant body[remaining]` crashed `situc build` in all four
+languages** with an unknown name, each generator's sized-variant code having
+no spelling for the frame's rest. A variant sized so asks nothing an unsized
+one does not -- an arm ending in a `[remaining]` run reads to the frame's end
+already -- so it is refused by name, saying to leave the size out, rather
+than taught to four generators.
+
 ### 26.1577 GIF in the corpus, and a rule reading a nested header
 
 Every browser, mail client and chat program decodes GIF from bytes anybody

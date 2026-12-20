@@ -1448,13 +1448,13 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	# and TLS's suite list typed since, 1950 of 1986; `example/ssh` and
 	# `example/mqtt5` 76, measured 2026-12-17, 2211 of 2258; `example/dhcp`,
 	# `example/gpt` and `example/gif` (26.1575-26.1577) 79, measured
-	# 2026-12-20, 2357 of 2416.
-	assert len(SCHEMAS) == 79, (
+	# 2026-12-20, 2357 of 2416; `example/icmpv6` (26.1578) 80, 2404 of 2463.
+	assert len(SCHEMAS) == 80, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 79; re-measure and re-pin both")
+		f"measured over 80; re-measure and re-pin both")
 
-	assert both >= 2335, (
-		f"the differential compares {both} members, down from 2357; "
+	assert both >= 2380, (
+		f"the differential compares {both} members, down from 2404; "
 		f"C asks about {asked} and the walker renders {walked}")
 	assert both * 100 >= asked * 97, (
 		f"only {100 * both // asked}% of what C asks is compared, "

@@ -266,16 +266,17 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: struct arms to its end -- supported groups and signature algorithms in
 #: the client's, the key share in the server's.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                140,
-	("no-scalar", "struct", "fixed"):            178,
-	("no-scalar", "struct", "unmeasurable"):     173,
+	("scalar", "not-struct", ""):                144,
+	("no-scalar", "struct", "fixed"):            180,
+	("no-scalar", "struct", "unmeasurable"):     180,
 	("no-scalar", "not-struct", ""):              1,
 }
 
 #: `example/dhcp`'s option values, typed by the option's code inside the
 #: length that frames them, added 13 scalar arms, 6 fixed structs and 4
 #: unmeasurable; `example/gif`'s blocks and extensions 2 fixed and 6
-#: unmeasurable (26.1575, 26.1577). None is the opaque cell.
+#: unmeasurable (26.1575, 26.1577); `example/icmpv6`'s messages and options
+#: 4 scalar, 2 fixed and 7 unmeasurable (26.1578). None is the opaque cell.
 #:
 #: `example/pe`'s unwind tail, six arms its flags choose between, added 6
 #: fixed ones (26.1516).

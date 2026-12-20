@@ -99,6 +99,7 @@ RUST_CENSUS = {
 	"dhcp.situ": 4,
 	"gpt.situ": 6,
 	"gif.situ": 8,
+	"icmpv6.situ": 3,
 	# Read, 2026-12-16, when the example arrived (26.1516): the unwind
 	# info's four arms of a fixed struct, each its own bound, `len() - at`
 	# behind `len() < at` in the same condition.

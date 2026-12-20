@@ -54,6 +54,8 @@ of every file: regenerate when you take one.
 - A rule over a run of a stated number, `item items[4]`, compiles in C, C++,
   Rust and Python, which asked such a run for a count it does not have.
   (26.1576)
+- A variant whose stated size reads `remaining` is refused by name, where
+  `situc build` crashed in every language: leave the size out. (26.1578)
 - A rule over a run reads a scalar of a nested struct of the run's owner,
   `gif.screen.width`, and a rule over a `while` run the data places compiles
   in C++, Rust and Python. (26.1577)
@@ -75,6 +77,9 @@ of every file: regenerate when you take one.
   states, with an exchange udhcpc and dhclient had with dnsmasq. (26.1575)
 - `example/gpt`: the GUID partition table, its header held to what the
   kernel asks of one, with tables sfdisk and sgdisk wrote. (26.1576)
+- `example/icmpv6`: ICMPv6 and neighbour discovery, an option's length of
+  zero refused and a DNS servers option of even length too (CVE-2020-16898),
+  with what Linux and dnsmasq wrote. (26.1578)
 - `example/gif`: GIF 89a to its trailer, colour tables sized as their bits
   say and the LZW code size held to what a decoder holds, with files Pillow
   and ImageMagick wrote. (26.1577)

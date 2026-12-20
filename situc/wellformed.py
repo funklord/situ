@@ -63,6 +63,7 @@ def check(schema: ast.Schema) -> None:
 	check_attribute_names(schema)
 	check_types_resolve(schema)
 	check_variant_exhaustiveness(schema)
+	check_variant_sizes(schema)
 	check_codec_bindings(schema)
 	check_tag_coverage(schema)
 	check_replays(schema)
@@ -701,6 +702,41 @@ def check_tlv_grammar(schema: ast.Schema) -> None:
 				_check_end_tag(member)
 				_check_tag_extend(member)
 		_check_nothing_after_a_region(struct)
+
+
+def _reads_remaining(expr: object) -> bool:
+	if isinstance(expr, ast.Remaining):
+		return True
+	if isinstance(expr, ast.NameRef):
+		return expr.name == "remaining"
+	if isinstance(expr, ast.Binary):
+		return _reads_remaining(expr.left) or _reads_remaining(expr.right)
+	if isinstance(expr, ast.Unary):
+		return _reads_remaining(expr.operand)
+	if isinstance(expr, ast.Call):
+		return any(_reads_remaining(arg) for arg in expr.args)
+	return False
+
+
+def check_variant_sizes(schema: ast.Schema) -> None:
+	"""A variant's stated size does not read `remaining`: every generator
+	fell over on the name, `situc build` dying in all four for ICMPv6's
+	`variant body[remaining]` (26.1578). Nor does it need to: an arm whose
+	last member is a `[remaining]` run reads to the frame's end already."""
+	for struct in schema.structs():
+		for member in _in_order(struct.members):
+			if isinstance(member, ast.Variant) and member.size is not None \
+					and _reads_remaining(member.size):
+				raise error(
+					f"`{member.name}` states its size with `remaining`",
+					member.span,
+					label = "a variant's size is a field's, not the frame's",
+					notes = ["an arm whose last member is `[remaining]` "
+					         "reads to the end of the frame already: leave "
+					         "the size out",
+					         "a size is what bounds an arm by a length the "
+					         "message states, MQTT's remaining length "
+					         "(26.1040)"])
 
 
 def _in_order(members: tuple[ast.Member, ...]) -> list[ast.Member]:

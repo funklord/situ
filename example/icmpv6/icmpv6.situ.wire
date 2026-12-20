@@ -1,0 +1,163 @@
+# situ wire signature v4
+# schema: icmpv6.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+struct dns_servers size=6..
+  @0x0000   2         u16        <reserved0>  big
+  @0x0002   4         u32        lifetime  big
+  @0x0006   0..       ipv6_address servers  sized-by=remaining
+  dns_servers refuses: dns_servers_bytes_after when size(dns_servers) < remaining
+  dns_servers refuses: no_server when count(dns_servers.servers) == 0
+
+struct echo size=4..
+  @0x0000   2         u16        identifier  big
+  @0x0002   2         u16        sequence  big
+  @0x0004   0..       u8         data  sized-by=remaining
+
+struct icmpv6 size=4..
+  @0x0000   1         u8         type
+  @0x0001   1         u8         code
+  @0x0002   2         u16        checksum  big
+  @0x0004   0..       variant    body
+  body switch: type
+  body case 128: echo_request echo
+  body case 129: echo_reply echo
+  body case 133: router_solicitation router_solicitation
+  body case 134: router_advertisement router_advertisement
+  body case 135: neighbour_solicitation neighbour_solicitation
+  body case 136: neighbour_advertisement neighbour_advertisement
+  body case default: rest u8
+  body.router_solicitation.options[].body switch: type
+  body.router_solicitation.options[].body case 1: source_link u8
+  body.router_solicitation.options[].body case 2: target_link u8
+  body.router_solicitation.options[].body case 3: prefix prefix_information
+  body.router_solicitation.options[].body case 5: mtu mtu_option
+  body.router_solicitation.options[].body case 25: dns dns_servers
+  body.router_solicitation.options[].body case default: other u8
+  body.router_advertisement.options[].body switch: type
+  body.router_advertisement.options[].body case 1: source_link u8
+  body.router_advertisement.options[].body case 2: target_link u8
+  body.router_advertisement.options[].body case 3: prefix prefix_information
+  body.router_advertisement.options[].body case 5: mtu mtu_option
+  body.router_advertisement.options[].body case 25: dns dns_servers
+  body.router_advertisement.options[].body case default: other u8
+  body.neighbour_solicitation.options[].body switch: type
+  body.neighbour_solicitation.options[].body case 1: source_link u8
+  body.neighbour_solicitation.options[].body case 2: target_link u8
+  body.neighbour_solicitation.options[].body case 3: prefix prefix_information
+  body.neighbour_solicitation.options[].body case 5: mtu mtu_option
+  body.neighbour_solicitation.options[].body case 25: dns dns_servers
+  body.neighbour_solicitation.options[].body case default: other u8
+  body.neighbour_advertisement.options[].body switch: type
+  body.neighbour_advertisement.options[].body case 1: source_link u8
+  body.neighbour_advertisement.options[].body case 2: target_link u8
+  body.neighbour_advertisement.options[].body case 3: prefix prefix_information
+  body.neighbour_advertisement.options[].body case 5: mtu mtu_option
+  body.neighbour_advertisement.options[].body case 25: dns dns_servers
+  body.neighbour_advertisement.options[].body case default: other u8
+  icmpv6 refuses: code when icmpv6.type >= 133 && icmpv6.type <= 137 && icmpv6.code != 0
+
+struct ipv6_address size=16
+  @0x0000   16        u8         octets  big
+
+struct mtu_option size=6
+  @0x0000   2         u16        <reserved0>  big
+  @0x0002   4         u32        mtu  big
+  mtu_option refuses: mtu_option_bytes_after when size(mtu_option) < remaining
+
+struct neighbour_advertisement size=20..
+  @0x0000   1bit      bit        router  msb_first
+  @0x0000:1 1bit      bit        solicited  msb_first
+  @0x0000:2 1bit      bit        override  msb_first
+  @0x0000:3 5bit      u5         <reserved0>  msb_first
+  @0x0001   3         u24        <reserved1>  big
+  @0x0004   16        ipv6_address target  big
+  @0x0014   0..       option     options  sized-by=remaining
+  options[].body switch: type
+  options[].body case 1: source_link u8
+  options[].body case 2: target_link u8
+  options[].body case 3: prefix prefix_information
+  options[].body case 5: mtu mtu_option
+  options[].body case 25: dns dns_servers
+  options[].body case default: other u8
+
+struct neighbour_solicitation size=20..
+  @0x0000   4         u32        <reserved0>  big
+  @0x0004   16        ipv6_address target  big
+  @0x0014   0..       option     options  sized-by=remaining
+  options[].body switch: type
+  options[].body case 1: source_link u8
+  options[].body case 2: target_link u8
+  options[].body case 3: prefix prefix_information
+  options[].body case 5: mtu mtu_option
+  options[].body case 25: dns dns_servers
+  options[].body case default: other u8
+
+struct option size=8..2040
+  @0x0000   1         u8         type
+  @0x0001   1         u8         length  min=1
+  @0x0002   6..2038   variant    body  sized-by=length*8-2
+  body switch: type
+  body case 1: source_link u8
+  body case 2: target_link u8
+  body case 3: prefix prefix_information
+  body case 5: mtu mtu_option
+  body case 25: dns dns_servers
+  body case default: other u8
+
+struct prefix_information size=30
+  @0x0000   1         u8         prefix_length  max=128
+  @0x0001   1bit      bit        on_link  msb_first
+  @0x0001:1 1bit      bit        autonomous  msb_first
+  @0x0001:2 6bit      u6         <reserved0>  msb_first
+  @0x0002   4         u32        valid_lifetime  big
+  @0x0006   4         u32        preferred_lifetime  big
+  @0x000a   4         u32        <reserved1>  big
+  @0x000e   16        ipv6_address prefix  big
+  prefix_information refuses: prefix_information_bytes_after when size(prefix_information) < remaining
+
+struct router_advertisement size=12..
+  @0x0000   1         u8         hop_limit
+  @0x0001   1bit      bit        managed  msb_first
+  @0x0001:1 1bit      bit        other  msb_first
+  @0x0001:2 6bit      u6         flags  msb_first
+  @0x0002   2         u16        router_lifetime  big
+  @0x0004   4         u32        reachable_time  big
+  @0x0008   4         u32        retransmit_timer  big
+  @0x000c   0..       option     options  sized-by=remaining
+  options[].body switch: type
+  options[].body case 1: source_link u8
+  options[].body case 2: target_link u8
+  options[].body case 3: prefix prefix_information
+  options[].body case 5: mtu mtu_option
+  options[].body case 25: dns dns_servers
+  options[].body case default: other u8
+  router_advertisement refuses: lifetimes when any(o in router_advertisement.options: o.type == 3 && o.body.prefix.preferred_lifetime > o.body.prefix.valid_lifetime)
+
+struct router_solicitation size=4..
+  @0x0000   4         u32        <reserved0>  big
+  @0x0004   0..       option     options  sized-by=remaining
+  options[].body switch: type
+  options[].body case 1: source_link u8
+  options[].body case 2: target_link u8
+  options[].body case 3: prefix prefix_information
+  options[].body case 5: mtu mtu_option
+  options[].body case 25: dns dns_servers
+  options[].body case default: other u8
