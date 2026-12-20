@@ -19,6 +19,7 @@
 class QAction;
 class QLabel;
 class QPlainTextEdit;
+class qtkit_find_bar;
 class QTableWidget;
 class QTableWidgetItem;
 
@@ -67,6 +68,10 @@ public:
 	// Puts the caret on the byte at `offset` in the file, which chooses its
 	// field as a click there does. False where no byte shown is at it.
 	bool go_to_byte(qint64 offset);
+	// Chooses a row whose field, value or note holds `text`, capitals or
+	// not: from the row chosen where `anew`, and otherwise the next or the
+	// one before it, round the end. False where none does.
+	bool find(const QString &text, bool forward = true, bool anew = true);
 	// The field chosen in the table, or nothing.
 	QString chosen() const;
 
@@ -112,6 +117,7 @@ private:
 	QTableWidget     *table_   = nullptr;
 	// The bytes under the fields, and the menu's switch for them.
 	QPlainTextEdit   *bytes_      = nullptr;
+	qtkit_find_bar   *find_       = nullptr;
 	QAction          *show_bytes_ = nullptr;
 	// How wide the values and the notes shown would be whole; the values'
 	// is 0 once a person has dragged their column.

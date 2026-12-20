@@ -15,7 +15,9 @@
 #include "version_stamp.h"
 #include "window.h"
 
+#include <qtkit/qtkit_list.h>
 #include <qtkit/qtkit_plain.h>
+#include <qtkit/qtkit_stop_signals.h>
 #include <qtkit/qtkit_theme.h>
 
 #include <QApplication>
@@ -204,8 +206,14 @@ int main(int argc, char **argv)
 	// Not on a terminal: there the terminal's own colours are what qtty
 	// draws with, and the gaps it brings with it (qtkit_style.h), as compact
 	// as the desktop's own programs, would be cells.
-	if (!tui)
+	if (!tui) {
 		qtkit_follow_desktop(application, "SITU_THEME");
+		// A logout asks about unsaved bytes, as closing the window does,
+		// where the signal ended the process and the edits with it.
+		qtkit_on_stop_signals();
+	}
+	// Ctrl+C on a field copies its row, not the one cell the caret is in.
+	qtkit_copy_from_lists(application);
 	QApplication::setApplicationName(QStringLiteral("situ-edit-gui"));
 	// The launcher and the running window as one entry: X11 matches
 	// WM_CLASS against the .desktop's StartupWMClass, Wayland this name.
@@ -296,6 +304,12 @@ int main(int argc, char **argv)
 	                   "window does unasked and a terminal has less room "
 	                   "for: View > Bytes"));
 	parser.addOption(bytes_option);
+	const QCommandLineOption find_option(QStringLiteral("find"),
+	    QStringLiteral("start on the first field whose name, value or note "
+	                   "holds TEXT, as Edit > Find does; again for the next; "
+	                   "with --no-ui, name it and exit"),
+	    QStringLiteral("TEXT"));
+	parser.addOption(find_option);
 	const QCommandLineOption at_option(QStringLiteral("at"),
 	    QStringLiteral("start on the byte at this offset in the file, with "
 	                   "its field chosen; with --no-ui, name the field"),
@@ -467,6 +481,23 @@ int main(int argc, char **argv)
 			std::fprintf(stderr, "situ-edit-gui: --at %s is no byte of this "
 			             "window\n", qPrintable(parser.value(at_option)));
 			return 1;
+		}
+		if (parser.isSet(no_ui)) {
+			std::printf("%s\n", qPrintable(here->chosen()));
+			return 0;
+		}
+	}
+
+	if (parser.isSet(find_option)) {
+		const QStringList wanted = parser.values(find_option);
+		bool first = true;
+		for (const QString &text : wanted) {
+			if (!here->find(text, true, first)) {
+				std::fprintf(stderr, "situ-edit-gui: no field holds %s\n",
+				             qPrintable(text));
+				return 1;
+			}
+			first = false;
 		}
 		if (parser.isSet(no_ui)) {
 			std::printf("%s\n", qPrintable(here->chosen()));

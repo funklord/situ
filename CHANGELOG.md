@@ -64,6 +64,12 @@ of every file: regenerate when you take one.
   extension, and `example/wasm` a section repeated or out of its order.
   (26.1569)
 
+### situ-edit-gui
+
+- Edit > Find looks for a field by its name, value or note, and Ctrl+C copies
+  the rows chosen. Told to stop by a logout or Ctrl-C, it asks about unsaved
+  bytes as closing the window does. On TDE it has the desktop's own font.
+
 ### PicoLisp
 
 - `validate` asks a `when`'s rules over a run's elements, `[fills_frame]`,

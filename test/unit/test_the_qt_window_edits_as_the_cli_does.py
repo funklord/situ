@@ -421,6 +421,25 @@ def test_a_byte_chooses_its_field(window_binary: Path, tmp_path: Path) -> None:
 	assert past.returncode == 1 and "no byte" in past.stderr
 
 
+def test_a_field_is_found_by_what_its_row_says(window_binary: Path,
+		tmp_path: Path) -> None:
+	"""Edit > Find, by name, value or note, capitals or not, and round the
+	end: `--find` again goes on to the next."""
+	schema, message = tmp_path / "find.situ", tmp_path / "find.bin"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct find { u16 Total; u16 first; u16 total_size; }\n")
+	message.write_bytes(bytes.fromhex("0007 4242 0009"))
+	for wanted, field in ((["total"], "Total"), (["total"] * 2, "total_size"),
+	                      (["total"] * 3, "Total"), (["16962"], "first"),
+	                      (["first", "total"], "total_size")):
+		options = [word for one in wanted for word in ("--find", one)]
+		said = _window(window_binary, *options, str(schema), str(message))
+		assert (said.returncode, said.stdout.strip()) == (0, field), wanted
+	none = _window(window_binary, "--find", "absent", str(schema),
+	               str(message))
+	assert none.returncode == 1 and "no field holds absent" in none.stderr
+
+
 @pytest.mark.skipif(not QTTY, reason="qtty is not checked out")
 def test_the_window_marks_the_bytes_the_command_line_prints(
 		window_binary: Path, tmp_path: Path) -> None:
@@ -686,9 +705,15 @@ def test_the_window_is_as_compact_as_the_desktops_own(window_binary: Path,
 		env=dict(os.environ, QT_QPA_PLATFORM="offscreen", SITU_THEME="dark",
 		         SITU_BIN=str(ROOT / "bin"), XDG_CONFIG_HOME=str(tmp_path)))
 	assert done.returncode == 0, done.stderr
-	# One digit to a row in the first column, light on dark.
+	# One digit to a row in the first column, light on dark. In TDE's
+	# eight-point font, which the window takes from the desktop, a `1` or a
+	# `7` has dark lines inside it, so a top within the least pitch the test
+	# allows is the same row's.
 	lit  = [max(row[4:24]) > 150 for row in _grey(picture.read_bytes())]
-	tops = [y for y in range(1, len(lit)) if lit[y] and not lit[y - 1]]
+	tops: list[int] = []
+	for y in range(1, len(lit)):
+		if lit[y] and not lit[y - 1] and (not tops or y - tops[-1] >= 12):
+			tops.append(y)
 	gaps = [after - before for before, after in zip(tops, tops[1:])]
 	pitch = max(set(gaps), key=gaps.count)
 	assert gaps.count(pitch) >= 8, gaps

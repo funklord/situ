@@ -26,6 +26,8 @@
 #include <QTextBlock>
 #include <QVBoxLayout>
 
+#include <qtkit/qtkit_find_bar.h>
+
 namespace {
 
 enum column { offset_column, size_column, name_column, value_column,
@@ -86,6 +88,14 @@ edit_window::edit_window(QWidget *parent, document_hub *hub)
 	split->setStretchFactor(1, 1);
 	split->setCollapsible(0, false);
 	layout->addWidget(split, 1);
+	find_ = new qtkit_find_bar(centre);
+	layout->addWidget(find_);
+	connect(find_, &qtkit_find_bar::search, this,
+	        [this](const QString &text, bool forward, bool anew) {
+		find(text, forward, anew);
+	});
+	connect(find_, &qtkit_find_bar::dismissed, table_,
+	        qOverload<>(&QWidget::setFocus));
 	setCentralWidget(centre);
 
 	QMenu *file = menuBar()->addMenu(tr("&File"));
@@ -106,6 +116,10 @@ edit_window::edit_window(QWidget *parent, document_hub *hub)
 	                &edit_window::insert_dialog);
 	edit->addAction(tr("&Remove Element..."), this,
 	                &edit_window::remove_dialog);
+
+	edit->addSeparator();
+	edit->addAction(tr("&Find..."), QKeySequence::Find,
+	                find_, &qtkit_find_bar::begin);
 
 	QMenu *look = menuBar()->addMenu(tr("&View"));
 	show_bytes_ = look->addAction(tr("&Bytes"));
@@ -426,6 +440,44 @@ bool edit_window::go_to_byte(qint64 offset)
 	QTextCursor caret(line);
 	caret.setPosition(line.position() + column);
 	bytes_->setTextCursor(caret);
+	return true;
+}
+
+bool edit_window::find(const QString &text, bool forward, bool anew)
+{
+	QList<int> rows;
+	for (int row = 0; !text.isEmpty() && row < table_->rowCount(); ++row) {
+		for (const int column : {name_column, value_column, note_column}) {
+			const QTableWidgetItem *cell = table_->item(row, column);
+			if (cell != nullptr
+			    && cell->text().contains(text, Qt::CaseInsensitive)) {
+				rows << row;
+				break;
+			}
+		}
+	}
+	if (rows.isEmpty()) {
+		find_->set_result(0, 0);
+		return false;
+	}
+	// The first at or after where one stands, for words typed anew; past it
+	// or before it, round the end, for the buttons.
+	const int here = table_->currentRow();
+	int which = 0;
+	if (forward) {
+		while (which < rows.size()
+		       && (anew ? rows[which] < here : rows[which] <= here))
+			++which;
+		which %= int(rows.size());
+	} else {
+		which = int(rows.size()) - 1;
+		while (which >= 0 && rows[which] >= here)
+			--which;
+		if (which < 0)
+			which = int(rows.size()) - 1;
+	}
+	table_->setCurrentCell(rows[which], name_column);
+	find_->set_result(which + 1, int(rows.size()));
 	return true;
 }
 
