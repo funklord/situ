@@ -204,6 +204,9 @@ def test_a_covered_write_takes_the_dirty_word() -> None:
 	# Every module imports `Error` and `Result` from the runtime, and a
 	# struct of either name collided with the import (26.1575).
 	"struct result { u8 a; }\nstruct error { u16 b; }\nstruct s { result r; error e; }",
+	# A struct `option` beside a getter that returns the prelude's, an
+	# enum's: the module spells that one by its path (26.1579).
+	"enum k : u8 { a = 1 }\nstruct option { u8 code; k kind; }\nstruct s { option o; k kind; }",
 	# A `[self_as]` wider than a byte, as openmlx4's `0xFFFF`: each hole byte
 	# is its low byte, and Rust declared it a `u8` constant of the whole
 	# value, which does not compile (26.1444).

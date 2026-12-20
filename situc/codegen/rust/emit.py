@@ -579,6 +579,19 @@ def _balanced(text: str) -> bool:
 RUST_TYPES = frozenset({"Error", "Result"})
 
 
+def names_option(resolved: ResolvedSchema) -> bool:
+	"""Whether the schema has a type Rust spells `Option`, which hides the
+	prelude's in the module that defines it and in every one that takes it
+	with a glob (26.1579)."""
+	return any(_pascal(name) == "Option"
+	           for name in (*resolved.structs, *resolved.layout.env.enums))
+
+
+def std_option(resolved: ResolvedSchema) -> str:
+	"""The prelude's `Option`, by its path where the schema has its own."""
+	return "core::option::Option" if names_option(resolved) else "Option"
+
+
 def _run_total(run: Placement, name: str) -> str:
 	"""How many elements a rule walks: a constant has no `_count()`, and
 	every rule over a run of a stated number did not compile (26.1576)."""
@@ -13863,7 +13876,7 @@ class Emitter:
 			"\t\tlet mut follow_total: usize = 0;",
 			"\t\tloop {",
 			"\t\t\tlet mut follow_cur = situ_rt::Cursor::default();",
-			f"\t\t\tlet mut follow_seen: Option<{element}<'_>> = None;",
+			f"\t\t\tlet mut follow_seen: {std_option(self.resolved)}<{element}<'_>> = None;",
 			f"\t\t\twhile let Ok(follow_e) = follow_at.{run}_next(&mut follow_cur) {{",
 			"\t\t\t\tif follow_hops > 0 {",
 			"\t\t\t\t\tfollow_e.validate()?;",
@@ -13936,7 +13949,7 @@ class Emitter:
 			"\t\t\tlet mut follow_total: usize = 0;",
 			"\t\t\tloop {",
 			"\t\t\t\tlet mut follow_cur = situ_rt::Cursor::default();",
-			f"\t\t\t\tlet mut follow_seen: Option<{element}<'_>> = None;",
+			f"\t\t\t\tlet mut follow_seen: {std_option(self.resolved)}<{element}<'_>> = None;",
 			f"\t\t\t\twhile let Ok(follow_e) = follow_at.{run}_next(&mut follow_cur) {{",
 			"\t\t\t\t\tif follow_hops > 0 {",
 			"\t\t\t\t\t\tfollow_e.validate()?;",
@@ -14161,7 +14174,7 @@ class Emitter:
 				"\t/// The default rendering of one id, or `None` for an id",
 				"\t/// this struct does not state. A consumer with its own",
 				"\t/// catalogue keys on the id and never calls this.",
-				"\tpub fn message_text(id: u32) -> Option<&'static str> {",
+				f"\tpub fn message_text(id: u32) -> {std_option(self.resolved)}<&'static str> {{",
 				"\t\tmatch id {",
 			])
 			for when in held:
@@ -14927,7 +14940,7 @@ class Emitter:
 			enum = _pascal(placement.type_name or "")
 			# A field may hold a value no member names; section 8.7 rejects
 			# those on parse, not on read, so the getter says so in its type.
-			return enum if writing else f"Option<{enum}>"
+			return enum if writing else f"{std_option(self.resolved)}<{enum}>"
 		scalar = placement.scalar
 		assert scalar is not None
 		return self._rust_type(scalar)

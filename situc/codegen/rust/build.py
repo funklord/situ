@@ -1197,7 +1197,7 @@ def _seal(struct: ResolvedStruct, part: Part, parts: list[Part]) -> list[str]:
 	        f"\tsitu_at += {part.bytes};",
 	        f"\tlet situ_end = situ_sealed_at + {local}.len();",
 	        "\tlet situ_found = (|| -> Result<(usize, usize, usize, usize, "
-	        "Option<u64>)> {",
+	        "core::option::Option<u64>)> {",
 	        f"\t\tlet situ_whole = {held}::new(&situ_out[..situ_at]{_handed(parts)})?;",
 	        f"\t\tlet (situ_cover, situ_span) = situ_whole.{tag}_covered()?;",
 	        *nonce,

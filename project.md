@@ -10345,12 +10345,11 @@ Three faults, the first of a kind no schema here had:
   generated module imports `Error` and `Result` from the runtime by those
   words, and the struct collided with the import. Each is `Result0` or
   `Error0` now, as `self` is `Self0`; nothing so named compiled before, so no
-  name a consumer used moves. A struct called `option` is the open half:
-  it shadows the prelude's `Option`, harmlessly until
-  the module also returns one -- an enum's getter does -- and then nothing
-  compiles. pcapng's `option` is 1.0's promised `Option`, so renaming it is not
-  free, and spelling the prelude's by path costs some fifty sites in twelve
-  emitters; DHCP's struct is `dhcp_option` meanwhile.
+  name a consumer used moves. A struct called `option` shadows the prelude's
+  `Option` too, harmlessly until the module also returns one -- an enum's
+  getter does -- and pcapng's `option` is 1.0's promised `Option`, so it keeps
+  its name and the module spells the prelude's by path instead (26.1579).
+  DHCP's struct is `dhcp_option`, which says more.
 - **A rule could not read a member of an arm handed arguments**, `o.body.data.
   length`, refused as "not one nested struct". The arm's view is the arm's
   accessor's in every reader; what is asked of it is where the member is, and a
@@ -10365,6 +10364,19 @@ Three faults, the first of a kind no schema here had:
 
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
+
+### 26.1579 A struct called `option` beside the prelude's
+
+A schema's `option` is Rust's `Option`, which hides the prelude's in the
+module that defines it and in each that takes the view with a glob; such a
+module compiled only while it returned no `Option` of its own. Renaming the
+struct would break pcapng's 1.0 API, and a named import of the prelude's, as
+drive.rs makes (26.1518), cannot stand in the module that defines the struct
+and hides the struct's `new` in a builder. So where the schema has a type of
+that name, the view module writes the prelude's as `core::option::Option`,
+decided from the schema; a builder's sealed region and a reassembly's `add`
+write it so always, the same type under its full name. Fewer than ten sites
+are code: the rest of the fifty mentions are comments.
 
 ### 26.1578 ICMPv6 in the corpus, and a variant sized by the frame
 

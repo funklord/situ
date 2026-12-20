@@ -193,7 +193,7 @@ def _table(schema: ast.Schema, held: ast.Reassemble,
 		"\t/// is wanted (a resent piece too). `Constraint` for a piece that",
 		"\t/// cannot be; `Bounds` where it does not fit or no slot is free.",
 		f"\tpub fn add(&mut self, {param}: &{kind}, now: u32)"
-		" -> Result<Option<&[u8]>> {",
+		" -> Result<core::option::Option<&[u8]>> {",
 		"\t\tself.why = Self::WHY_NONE;",
 		*head,
 		*keyed,
@@ -218,7 +218,7 @@ def _table(schema: ast.Schema, held: ast.Reassemble,
 		" index: u32, count: u32,",
 		"\t\tdata: &[u8], now: u32"
 		+ (", deadline: u32" if _attr(held, "expires") is not None else "")
-		+ ") -> Result<Option<&[u8]>> {",
+		+ ") -> Result<core::option::Option<&[u8]>> {",
 		"\t\tself.why = Self::WHY_NONE;",
 		"\t\tlet len = data.len() as u32;",
 		"\t\tif count == 0 || index >= count {",

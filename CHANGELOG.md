@@ -86,6 +86,9 @@ of every file: regenerate when you take one.
 
 ### Rust
 
+- A struct named `option` compiles in Rust beside a getter that returns an
+  `Option`, an enum's: the module spells the prelude's by its path. The
+  struct keeps its name. (26.1579)
 - A struct or enum named `result` or `error` is `Result0` or `Error0`, where it
   collided with the runtime's types every module imports and did not compile.
   An enum's members keep their names. (26.1575)
