@@ -10322,6 +10322,40 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1570 The rules over one run share a walk
+
+Every rule over a run's elements walked the run by itself (26.1170), and a
+format states many of one: MQTT 5 asks nineteen of a CONNACK's properties, each
+allowed once. Validating 105 bytes of them, 22 properties, took 207 thousand
+instructions, nearly all of it measuring the same properties again.
+
+A struct's rules over one run are asked in one walk now, in the four languages:
+one function keeps a tally a rule and hands back all the answers, called before
+the first `when` that reads one. 36 thousand instructions for those 105 bytes
+and 9.9 where 64 for the 35 with no user property (gcc -O2, callgrind); in
+Python 3.4 ms where 14.1; and the object at -Os 48 331 bytes where 62 295.
+
+- **What refuses is apart from what warns or notes**, two walks at most, since
+  `validate` asks the first alone.
+- **A rule alone on its run is written as before**, so is `unique`, whose walk
+  is over pairs. The walkers and the dissector: the dissector's second walk was
+  one for all its rules already, and the C walker keeps one tally to a walk, an
+  array of them being stack it does not have.
+- **Python reads each thing once besides**, having no compiler to see that it
+  may: a member that every element is asked for is held for all the rules that
+  compare it, and `validate` holds a discriminant for the arms that each ask
+  it, where MQTT 5's twenty-eight kinds read it as many times and the scalar
+  ones raised and were caught (26.1214's fault, in the arms it left).
+- **What it costs**: the answers are taken before a `when`'s `&&` could have
+  spared one, so `s.kind == 3 && all(...) && all(...)` walks the run for a
+  message of another kind. One walk, where a message that is accepted saves
+  all but one.
+
+Held by `test_rules_over_one_run_share_a_walk.py`: ten rules over one run, of
+every kind but `unique`, through arms and by position, over members named as the
+walk's own variables are, each answering 400 messages as it does stated alone;
+and six readers agreeing on sixty.
+
 ### 26.1569 A rule asks what an element comes after
 
 The last of plan A (26.1464): PNG's "PLTE before IDAT", refused since 26.1468

@@ -15584,7 +15584,14 @@ class Emitter:
 				return f"UINT64_C({placement.array_count})"
 			return (f"(uint64_t){ident(self.prefix, struct.name, c_name(placement.name), 'len')}"
 			        "(view)")
-		return {name: (length(held.run)
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
+		shared = {name: traverse.walk_of(walks, held)
+		          for name, held in same.items()
+		          if isinstance(held, traverse.RunRule)}
+		return {name: (f"{found[0].said}[{found[1]}]"
+		               if (found := shared.get(name)) is not None else
+		               length(held.run)
 		               if isinstance(held, traverse.RunLength) else
 		               f"{self._matches_helper(struct, held)}(view)"
 		               if isinstance(held, traverse.RunMatches) else
@@ -15629,10 +15636,12 @@ class Emitter:
 			"	size_t held = 0;",
 			"",
 		]
+		walked: set[str] = set()
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
 			lines.extend([
+				*self._shared_walks(struct, same, walked),
 				f"	/* {when.severity.value} {when.name} */",
 				f"	if ({self._when(struct, expr, same)}) {{",
 				"		if (held < cap) {",
@@ -16029,6 +16038,8 @@ class Emitter:
 		element measured by its own extent and asked the rule's body over
 		its own view. `any` and `all` answer 0 or 1, `count` how many."""
 		lines: list[str] = []
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
 		for when in traverse.messages(self.schema, struct.name):
 			_expr, held = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
@@ -16038,39 +16049,13 @@ class Emitter:
 					continue
 				if not isinstance(rule, traverse.RunRule):
 					continue
-				element = rule.element
-				extent  = self._element_extent_call(element)
-				local   = c_name(self._local(struct, rule.run))
-				outers  = traverse.outer_names(rule)
-				through = self._through_arms(rule)
-				asked   = [exact.condition(
-					self.schema, self.resolved, element, stage,
-					functools.partial(self._over_fields, element,
-					                  held = "element", extra = outers),
-					exact.c_cast, rule = rule, outer_of = struct)
-					for stage in rule.stages()]
-				outer   = self._outer_reads(struct, rule)
-				# An element read by position that is not there makes the
-				# body false for every element (26.1488).
-				if any(traverse.positional(read, struct,
-				                           self.resolved.structs)
-				       for read in rule.outer):
-					outer = ["\tint present = 1;", *outer]
-					asked = [f"present && ({body})" for body in asked]
-				# `after` (26.1569): each stage asked of the elements behind
-				# the one that met the stage before it.
-				body = asked[-1]
-				if rule.parts > 1:
-					outer = ["\tuint32_t stage = 0u;", *outer]
-				early = [line for at, one in enumerate(asked[:-1]) for line in (
-					f"\t\t{'} else if' if at else 'if'} (stage == {at}u) {{",
-					f"\t\t\tif ({one}) {{",
-					f"\t\t\t\tstage = {at + 1}u;",
-					"\t\t\t}")]
 				if rule.kind == "unique":
 					lines.extend(self._unique_helper(struct, when, rule,
 					                                 linkage))
 					continue
+				if traverse.walk_of(walks, rule) is not None:
+					continue
+				outer, asked = self._rule_parts(struct, rule)
 				lines.extend([
 					f"/* `{rule.kind}` over `{rule.run.path}`, for `{when.name}`:"
 					" the run walked once. */",
@@ -16081,47 +16066,135 @@ class Emitter:
 					f"uint32_t {ident(self.prefix, struct.name, rule.helper)}"
 					"(situ_view_t view)",
 					"{",
-					f"\tconst uint32_t total = (uint32_t)"
-					f"{ident(self.prefix, struct.name, local, 'count')}(view);",
-					f"\tuint32_t at = {self._base_expression(struct, rule.run)};",
-					"\tuint32_t n = 0u;",
-					"\tuint32_t hits = 0u;",
-					*outer,
-					"",
-					"\twhile (n < total && at < view.limit) {",
-					"\t\tsitu_view_t element;",
-					"\t\tuint32_t    size;",
-					"",
-					"\t\tif (situ_view_sub(view, at, situ_remaining_u32(view.limit,"
-					" at), &element) != SITU_OK) {",
-					"\t\t\tbreak;",
-					"\t\t}",
-					f"\t\tsize = {extent};",
-					"\t\tif (size == 0u || size > situ_remaining_u32(view.limit,"
-					" at)",
-					"\t\t    || situ_view_sub(view, at, size, &element)"
-					" != SITU_OK) {",
-					"\t\t\tbreak;",
-					"\t\t}",
-					*through,
-					# `at` asks element `index` alone (26.1484).
-					*early,
-					(f"\t\tif (n == {rule.index}u && ({body})) {{"
-					 if rule.kind == "at" else
-					 f"\t\t{'} else if' if early else 'if'} ({body}) {{"),
-					"\t\t\thits = hits + 1u;",
-					"\t\t}",
-					"\t\tat = at + size;",
-					"\t\tn  = n + 1u;",
-					"\t}",
-					{"any": "\treturn hits != 0u ? 1u : 0u;",
-					 "all": "\treturn hits == n ? 1u : 0u;",
-					 "after": "\treturn hits != 0u ? 1u : 0u;",
-					 "count": "\treturn hits;",
-					 "at": "\treturn hits;"}[rule.kind],
+					*self._rule_walk(struct, rule.run, rule.element, outer,
+					                 asked),
+					f"\treturn {self._rule_answer(rule)};",
 					"}",
 					"",
 				])
+		for walk in walks:
+			parts = [tuple(traverse.apart(one, at)
+			               for one in self._rule_parts(struct, rule))
+			         for at, (_, rule) in enumerate(walk.rules)]
+			lines.extend([
+				f"/* Every rule over `{walk.run.path}` that "
+				+ ("refuses" if walk.rules[0][0].severity
+				   is ast.Severity.REFUSE else "warns or notes")
+				+ ", the run walked",
+				" * once for them all (26.1570): `said`, in the order they are",
+				" * stated. */",
+				f"{linkage or 'static '}"
+				f"void {ident(self.prefix, struct.name, walk.helper)}"
+				"(situ_view_t view, uint32_t *said)",
+				"{",
+				*self._rule_walk(struct, walk.run, walk.element,
+				                 [line for outer, _ in parts for line in outer],
+				                 [line for _, asked in parts for line in asked]),
+				*(traverse.apart([f"\tsaid[{at}] = {self._rule_answer(rule)};"],
+				                 at)[0]
+				  for at, (_, rule) in enumerate(walk.rules)),
+				"}",
+				"",
+			])
+		return lines
+
+	@staticmethod
+	def _rule_answer(rule: "traverse.RunRule") -> str:
+		"""What a rule's walk says, of its tally."""
+		return {"any": "hits != 0u ? 1u : 0u", "all": "hits == n ? 1u : 0u",
+		        "after": "hits != 0u ? 1u : 0u", "count": "hits",
+		        "at": "hits"}[rule.kind]
+
+	def _rule_parts(self, struct: ResolvedStruct,
+			rule: "traverse.RunRule") -> tuple[list[str], list[str]]:
+		"""A rule's lines before the walk of its run, and those for each
+		element."""
+		element = rule.element
+		asked   = [exact.condition(
+			self.schema, self.resolved, element, stage,
+			functools.partial(self._over_fields, element, held = "element",
+			                  extra = traverse.outer_names(rule)),
+			exact.c_cast, rule = rule, outer_of = struct)
+			for stage in rule.stages()]
+		outer   = ["\tuint32_t hits = 0u;", *self._outer_reads(struct, rule)]
+		# An element read by position that is not there makes the body false
+		# for every element (26.1488).
+		if any(traverse.positional(read, struct, self.resolved.structs)
+		       for read in rule.outer):
+			outer.insert(1, "\tint present = 1;")
+			asked = [f"present && ({body})" for body in asked]
+		# `after` (26.1569): each stage asked of the elements behind the one
+		# that met the stage before it.
+		body = asked[-1]
+		if rule.parts > 1:
+			outer.insert(1, "\tuint32_t stage = 0u;")
+		early = [line for at, one in enumerate(asked[:-1]) for line in (
+			f"\t\t{'} else if' if at else 'if'} (stage == {at}u) {{",
+			f"\t\t\tif ({one}) {{",
+			f"\t\t\t\tstage = {at + 1}u;",
+			"\t\t\t}")]
+		return outer, [
+			*self._through_arms(rule),
+			*early,
+			# `at` asks element `index` alone (26.1484).
+			(f"\t\tif (n == {rule.index}u && ({body})) {{"
+			 if rule.kind == "at" else
+			 f"\t\t{'} else if' if early else 'if'} ({body}) {{"),
+			"\t\t\thits = hits + 1u;",
+			"\t\t}",
+		]
+
+	def _rule_walk(self, struct: ResolvedStruct, run: Placement,
+			element: ResolvedStruct, outer: list[str],
+			asked: list[str]) -> list[str]:
+		"""A run walked once, `asked` of each element over its own view."""
+		return [
+			f"\tconst uint32_t total = (uint32_t)"
+			f"{ident(self.prefix, struct.name, c_name(self._local(struct, run)), 'count')}(view);",
+			f"\tuint32_t at = {self._base_expression(struct, run)};",
+			"\tuint32_t n = 0u;",
+			*outer,
+			"",
+			"\twhile (n < total && at < view.limit) {",
+			"\t\tsitu_view_t element;",
+			"\t\tuint32_t    size;",
+			"",
+			"\t\tif (situ_view_sub(view, at, situ_remaining_u32(view.limit,"
+			" at), &element) != SITU_OK) {",
+			"\t\t\tbreak;",
+			"\t\t}",
+			f"\t\tsize = {self._element_extent_call(element)};",
+			"\t\tif (size == 0u || size > situ_remaining_u32(view.limit,"
+			" at)",
+			"\t\t    || situ_view_sub(view, at, size, &element)"
+			" != SITU_OK) {",
+			"\t\t\tbreak;",
+			"\t\t}",
+			*asked,
+			"\t\tat = at + size;",
+			"\t\tn  = n + 1u;",
+			"\t}",
+		]
+
+	def _shared_walks(self, struct: ResolvedStruct,
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]", done: set[str]) -> list[str]:
+		"""The walks a `when` reads an answer of, asked before the first that
+		does and held for the rest."""
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
+		lines: list[str] = []
+		for rule in same.values():
+			found = traverse.walk_of(walks, rule) \
+				if isinstance(rule, traverse.RunRule) else None
+			if found is None or found[0].helper in done:
+				continue
+			walk = found[0]
+			done.add(walk.helper)
+			lines += [
+				f"\tuint32_t {walk.said}[{len(walk.rules)}];",
+				f"\t{ident(self.prefix, struct.name, walk.helper)}"
+				f"(view, {walk.said});",
+			]
 		return lines
 
 	def _arm_read(self, struct: ResolvedStruct, read: "traverse.ArmRead",
@@ -16876,10 +16949,12 @@ class Emitter:
 		         "\t * is none to name. `messages` names one of these."
 		         " Written on the", "\t * line above the refusal because"
 		         " that is `check`'s contract. */"]
+		walked: set[str] = set()
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
 			lines.extend([
+				*self._shared_walks(struct, same, walked),
 				f"\tif ({self._when(struct, expr, same)}) {{",
 				f"\t\t/* {when.name} */",
 				f"\t\t*which = {_NO_CHECK};",

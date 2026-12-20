@@ -13634,9 +13634,11 @@ class Emitter:
 			return []
 
 		lines = ["\t\t/* What the schema refuses this message over (0051). */"]
+		walked: set[str] = set()
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
+			lines.extend(self._shared_walks(struct, same, walked))
 			lines.extend([
 				f"\t\tif ({self._when(struct, expr, same)}) {{",
 				f"\t\t\t/* {when.name} */",
@@ -13690,6 +13692,8 @@ class Emitter:
 		each element measured by its own extent and asked the rule's body,
 		read through the element's own accessors."""
 		lines: list[str] = []
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
 		for when in traverse.messages(self.schema, struct.name):
 			_expr, held = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
@@ -13774,53 +13778,9 @@ class Emitter:
 						"\t}",
 					])
 					continue
-				# Rendered as the element's own class reads it, then pointed at
-				# the element: its accessors through `element`, and a member
-				# at a static offset -- which this backend loads from the
-				# view directly, `situ_base(raw_)` -- through `sub`, the
-				# element's view. Swapping only `this->` read every
-				# element's first byte from the ENCLOSING struct.
-				asked = [re.sub(r"\braw_\b", "sub", exact.condition(
-					self.schema, self.resolved, rule.element, stage,
-					functools.partial(self._over_fields, rule.element,
-					                  extra = traverse.outer_names(rule)),
-					exact.cpp_cast, rule = rule, outer_of = struct)).replace("this->", "element.")
-					for stage in rule.stages()]
-				# What the body reads of this struct, each once before the
-				# walk, as the field's own getter answers it (26.1487).
-				outer = []
-				for at, read in enumerate(rule.outer):
-					assert isinstance(read, ast.Access)
-					found = traverse.positional(read, struct,
-					                            self.resolved.structs)
-					outer.extend(
-						self._positional_read(struct, found, at)
-						if found is not None else
-						[f"\t\tconst auto {traverse.OUTER}{at} = "
-						 f"{self._over_fields(struct, read.name)};"])
-				# An element read by position that is not there makes the
-				# body false for every element (26.1488).
-				if any(traverse.positional(read, struct,
-				                           self.resolved.structs)
-				       for read in rule.outer):
-					outer = ["\t\tbool present = true;", *outer]
-					asked = [f"present && ({body})" for body in asked]
-				# `after`, as C asks it (26.1569).
-				body = asked[-1]
-				if rule.parts > 1:
-					outer = ["\t\tstd::uint32_t stage = 0u;", *outer]
-				early = [line for at, one in enumerate(asked[:-1]) for line in (
-					f"\t\t\t{'} else if' if at else 'if'} (stage == {at}u) {{",
-					f"\t\t\t\tif ({one}) {{",
-					f"\t\t\t\t\tstage = {at + 1}u;",
-					"\t\t\t\t}")]
-				answer = {"any": "hits != 0u ? 1u : 0u",
-				          "after": "hits != 0u ? 1u : 0u",
-				          "all": "hits == n ? 1u : 0u",
-				          "count": "hits", "at": "hits"}[rule.kind]
-				# `at` asks element `index` alone (26.1484).
-				if rule.kind == "at":
-					body = f"n == {rule.index}u && ({body})"
+				if traverse.walk_of(walks, rule) is not None:
+					continue
+				outer, asked = self._rule_parts(struct, rule)
 				lines.extend([
 					"",
 					f"\t/** `{rule.kind}` over `{rule.run.path}`, for"
@@ -13828,36 +13788,151 @@ class Emitter:
 					f"\t[[nodiscard]] std::uint32_t {bare_name(rule.helper)}()"
 					" const noexcept",
 					"\t{",
-					f"\t\tconst std::uint32_t total = {run}_count();",
-					f"\t\tstd::uint32_t at = {start};",
-					"\t\tstd::uint32_t n = 0u;",
-					"\t\tstd::uint32_t hits = 0u;",
-					*outer,
-					"",
-					"\t\twhile (n < total && at < raw_.limit) {",
-					"\t\t\tsitu_view_t sub;",
-					"\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at,"
-					" situ_remaining_u32(raw_.limit, at), &sub) != SITU_OK) {",
-					"\t\t\t\tbreak;",
-					"\t\t\t}",
-					f"\t\t\tconst std::uint32_t size = {measured};",
-					"\t\t\tif (size == 0u || size > situ_remaining_u32(raw_.limit, at)",
-					"\t\t\t    || situ_view_sub(::situ::rt::view::raw(), at, size,"
-					" &sub) != SITU_OK) {",
-					"\t\t\t\tbreak;",
-					"\t\t\t}",
-					f"\t\t\tconst {inner} element(sub);",
-					*self._through_arms(rule),
-					*early,
-					f"\t\t\t{'} else if' if early else 'if'} ({body}) {{",
-					"\t\t\t\thits += 1u;",
-					"\t\t\t}",
-					"\t\t\tat += size;",
-					"\t\t\tn  += 1u;",
-					"\t\t}",
-					f"\t\treturn {answer};",
+					*self._rule_walk(struct, rule.run, rule.element, outer,
+					                 asked),
+					f"\t\treturn {self._rule_answer(rule)};",
 					"\t}",
 				])
+		for walk in walks:
+			parts = [tuple(traverse.apart(one, at)
+			               for one in self._rule_parts(struct, rule))
+			         for at, (_, rule) in enumerate(walk.rules)]
+			lines.extend([
+				"",
+				f"\t/** Every rule over `{walk.run.path}` that "
+				+ ("refuses" if walk.rules[0][0].severity
+				   is ast.Severity.REFUSE else "warns or notes")
+				+ ", the run",
+				"\t * walked once for them all (26.1570). */",
+				f"\tvoid {bare_name(walk.helper)}(std::uint32_t *said)"
+				" const noexcept",
+				"\t{",
+				*self._rule_walk(struct, walk.run, walk.element,
+				                 [line for outer, _ in parts for line in outer],
+				                 [line for _, asked in parts for line in asked]),
+				*(traverse.apart([f"\t\tsaid[{at}] = {self._rule_answer(rule)};"],
+				                 at)[0]
+				  for at, (_, rule) in enumerate(walk.rules)),
+				"\t}",
+			])
+		return lines
+
+	@staticmethod
+	def _rule_answer(rule: "traverse.RunRule") -> str:
+		return {"any": "hits != 0u ? 1u : 0u", "all": "hits == n ? 1u : 0u",
+		        "after": "hits != 0u ? 1u : 0u", "count": "hits",
+		        "at": "hits"}[rule.kind]
+
+	def _rule_parts(self, struct: ResolvedStruct,
+			rule: "traverse.RunRule") -> tuple[list[str], list[str]]:
+		"""C's: a rule's lines before the walk, and those for each element."""
+		# Rendered as the element's own class reads it, then pointed at the
+		# element: its accessors through `element`, and a member at a static
+		# offset -- which this backend loads from the view directly,
+		# `situ_base(raw_)` -- through `sub`, the element's view. Swapping
+		# only `this->` read every element's first byte from the ENCLOSING
+		# struct.
+		asked = [re.sub(r"\braw_\b", "sub", exact.condition(
+			self.schema, self.resolved, rule.element, stage,
+			functools.partial(self._over_fields, rule.element,
+			                  extra = traverse.outer_names(rule)),
+			exact.cpp_cast, rule = rule, outer_of = struct)
+			).replace("this->", "element.") for stage in rule.stages()]
+		# What the body reads of this struct, each once before the walk, as
+		# the field's own getter answers it (26.1487).
+		outer = ["\t\tstd::uint32_t hits = 0u;"]
+		# An element read by position that is not there makes the body false
+		# for every element (26.1488).
+		if any(traverse.positional(read, struct, self.resolved.structs)
+		       for read in rule.outer):
+			outer.append("\t\tbool present = true;")
+			asked = [f"present && ({body})" for body in asked]
+		if rule.parts > 1:
+			outer.append("\t\tstd::uint32_t stage = 0u;")
+		for at, read in enumerate(rule.outer):
+			assert isinstance(read, ast.Access)
+			found = traverse.positional(read, struct, self.resolved.structs)
+			outer.extend(
+				self._positional_read(struct, found, at)
+				if found is not None else
+				[f"\t\tconst auto {traverse.OUTER}{at} = "
+				 f"{self._over_fields(struct, read.name)};"])
+		# `after`, as C asks it (26.1569).
+		body = asked[-1]
+		early = [line for at, one in enumerate(asked[:-1]) for line in (
+			f"\t\t\t{'} else if' if at else 'if'} (stage == {at}u) {{",
+			f"\t\t\t\tif ({one}) {{",
+			f"\t\t\t\t\tstage = {at + 1}u;",
+			"\t\t\t\t}")]
+		# `at` asks element `index` alone (26.1484).
+		if rule.kind == "at":
+			body = f"n == {rule.index}u && ({body})"
+		return outer, [
+			*self._through_arms(rule),
+			*early,
+			f"\t\t\t{'} else if' if early else 'if'} ({body}) {{",
+			"\t\t\t\thits += 1u;",
+			"\t\t\t}",
+		]
+
+	def _rule_walk(self, struct: ResolvedStruct, held: Placement,
+			element: ResolvedStruct, outer: list[str],
+			asked: list[str]) -> list[str]:
+		"""A run walked once, `asked` of each element over its own view."""
+		run   = bare_name(local_name(struct, held))
+		inner = f"::{self.namespace}::{self._struct_class(element.name)}"
+		# A run at a static offset has no `_offset()` of its own -- the first
+		# member of a struct is the case -- so its offset is the constant, and
+		# a fixed-size element no `extent()` (26.1170).
+		measured = (f"{element.layout.size_bytes}u"
+		            if element.layout.is_fixed_size
+		            else f"{inner}(sub).extent()")
+		start = (f"{held.offset_bits // 8}u"
+		         if held.offset_bits is not None else f"{run}_offset()")
+		return [
+			f"\t\tconst std::uint32_t total = {run}_count();",
+			f"\t\tstd::uint32_t at = {start};",
+			"\t\tstd::uint32_t n = 0u;",
+			*outer,
+			"",
+			"\t\twhile (n < total && at < raw_.limit) {",
+			"\t\t\tsitu_view_t sub;",
+			"\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at,"
+			" situ_remaining_u32(raw_.limit, at), &sub) != SITU_OK) {",
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+			f"\t\t\tconst std::uint32_t size = {measured};",
+			"\t\t\tif (size == 0u || size > situ_remaining_u32(raw_.limit, at)",
+			"\t\t\t    || situ_view_sub(::situ::rt::view::raw(), at, size,"
+			" &sub) != SITU_OK) {",
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+			f"\t\t\tconst {inner} element(sub);",
+			*asked,
+			"\t\t\tat += size;",
+			"\t\t\tn  += 1u;",
+			"\t\t}",
+		]
+
+	def _shared_walks(self, struct: ResolvedStruct,
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]",
+			done: set[str]) -> list[str]:
+		"""C's: the walks a `when` reads an answer of, asked before the first
+		that does (26.1570)."""
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
+		lines: list[str] = []
+		for rule in same.values():
+			found = traverse.walk_of(walks, rule) \
+				if isinstance(rule, traverse.RunRule) else None
+			if found is None or found[0].helper in done:
+				continue
+			walk = found[0]
+			done.add(walk.helper)
+			lines += [
+				f"\t\tstd::uint32_t {walk.said}[{len(walk.rules)}];",
+				f"\t\t{bare_name(walk.helper)}({walk.said});",
+			]
 		return lines
 
 	def _arm_read(self, struct: ResolvedStruct, read: "traverse.ArmRead",
@@ -13984,7 +14059,14 @@ class Emitter:
 		short for them are empty, so nothing is read past it."""
 		def run(placement: Placement, part: str) -> str:
 			return f"this->{bare_name(placement.name)}().{part}()"
-		return {name: (f"static_cast<std::uint64_t>({run(held.run, 'size')})"
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
+		shared = {name: traverse.walk_of(walks, held)
+		          for name, held in same.items()
+		          if isinstance(held, traverse.RunRule)}
+		return {name: (f"{found[0].said}[{found[1]}]"
+		               if (found := shared.get(name)) is not None else
+		               f"static_cast<std::uint64_t>({run(held.run, 'size')})"
 		               if isinstance(held, traverse.RunLength) else
 		               f"this->{self._matches_method(struct, held)}()"
 		               if isinstance(held, traverse.RunMatches) else
@@ -14030,9 +14112,11 @@ class Emitter:
 			"\t{",
 			"\t\tstd::size_t found = 0;",
 		])
+		walked: set[str] = set()
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
+			lines.extend(self._shared_walks(struct, same, walked))
 			lines.extend([
 				f"\t\t/* {when.severity.value} {when.name} */",
 				f"\t\tif ({self._when(struct, expr, same)}) {{",

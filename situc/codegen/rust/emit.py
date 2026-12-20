@@ -6846,6 +6846,8 @@ class Emitter:
 		`when`s (rules over lists, 2026-11-24): the run walked once, each
 		element measured by its own extent and asked the rule's body."""
 		lines: list[str] = []
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
 		for when in traverse.messages(self.schema, struct.name):
 			_expr, held = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
@@ -6911,83 +6913,152 @@ class Emitter:
 						"\t}",
 					])
 					continue
-				asked = [exact.rust_condition(
-					self.schema, self.resolved, rule.element, stage,
-					functools.partial(self._body_read, rule),
-					rule = rule, outer_of = struct)
-					for stage in rule.stages()]
-				body  = asked[-1]
-				# What the body reads of this struct, each once before the
-				# walk (26.1487). Held as `i128`, which no field is, so the
-				# body's own cast is never one of a type to itself.
-				outer = []
-				for at, read in enumerate(rule.outer):
-					assert isinstance(read, ast.Access)
-					found = traverse.positional(read, struct,
-					                            self.resolved.structs)
-					outer.extend(
-						self._positional_read(struct, found, at)
-						if found is not None else
-						[f"\t\tlet {traverse.OUTER}{at} = "
-						 f"{self._over_fields(struct, read.name, 'self', cast='i128')[1:-1]};"])
-				positioned = any(traverse.positional(read, struct,
-				                                     self.resolved.structs)
-				                 for read in rule.outer)
-				if positioned:
-					outer = ["\t\tlet mut present = true;", *outer]
-				answer = {"any": "if hits != 0 { 1 } else { 0 }",
-				          "after": "if hits != 0 { 1 } else { 0 }",
-				          "all": "if hits == n { 1 } else { 0 }",
-				          "count": "hits", "at": "hits"}[rule.kind]
-				# `at` asks element `index` alone (26.1484).
-				if rule.kind == "at":
-					body = f"n == {rule.index} && {body}"
-				# An element read by position that is not there makes the
-				# body false for every element (26.1488).
-				if positioned:
-					body  = f"present && ({body})"
-					asked = [f"present && ({one})" for one in asked]
-				# `after`, as C asks it (26.1569).
-				if rule.parts > 1:
-					outer = ["\t\tlet mut stage = 0u32;", *outer]
-				early = [line for at, one in enumerate(asked[:-1]) for line in (
-					f"\t\t\t{'} else if' if at else 'if'} stage == {at} {{",
-					f"\t\t\t\tif {one} {{",
-					f"\t\t\t\t\tstage = {at + 1};",
-					"\t\t\t\t}")]
+				if traverse.walk_of(walks, rule) is not None:
+					continue
+				outer, asked = self._rule_parts(struct, rule)
 				lines.extend([
 					"",
 					f"\t/// `{rule.kind}` over `{rule.run.path}`, for"
 					f" `{when.name}`: the run walked once.",
 					f"\tfn {_ident(c_name(rule.helper))}(&self) -> usize {{",
-					f"\t\tlet total = self.{run}_count();",
-					f"\t\tlet mut at = {start};",
-					"\t\tlet mut n = 0usize;",
-					"\t\tlet mut hits = 0usize;",
-					*outer,
-					"\t\twhile n < total && at < self.bytes.len() {",
-					f"\t\t\tlet size = {measured('at')};",
-					"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
-					"\t\t\t\tbreak;",
-					"\t\t\t}",
-					# Bound only where the body reads it: `count(f in fs: 1)`
-					# does not, and `-D warnings` refuses it unused.
-					*([f"\t\t\tlet element = {inner} {{ bytes: "
-					   "&self.bytes[at..at + size] };"]
-					  if rule.inner or re.search(r"\belement\b",
-					                             " ".join([body, *early]))
-					  else []),
-					*self._through_arms(rule),
-					*early,
-					f"\t\t\t{'} else if' if early else 'if'} {body} {{",
-					"\t\t\t\thits += 1;",
-					"\t\t\t}",
-					"\t\t\tat += size;",
-					"\t\t\tn += 1;",
-					"\t\t}",
-					f"\t\t{answer}",
+					*self._rule_walk(struct, rule.run, rule.element, outer,
+					                 asked, bool(rule.inner)),
+					f"\t\t{self._rule_answer(rule)}",
 					"\t}",
 				])
+		for walk in walks:
+			parts = [tuple(traverse.apart(one, at)
+			               for one in self._rule_parts(struct, rule))
+			         for at, (_, rule) in enumerate(walk.rules)]
+			lines.extend([
+				"",
+				f"\t/// Every rule over `{walk.run.path}` that "
+				+ ("refuses" if walk.rules[0][0].severity
+				   is ast.Severity.REFUSE else "warns or notes")
+				+ ", the run",
+				"\t/// walked once for them all (26.1570).",
+				f"\tfn {_ident(c_name(walk.helper))}(&self)"
+				f" -> [usize; {len(walk.rules)}] {{",
+				*self._rule_walk(struct, walk.run, walk.element,
+				                 [line for outer, _ in parts for line in outer],
+				                 [line for _, asked in parts for line in asked],
+				                 any(rule.inner for _, rule in walk.rules)),
+				"\t\t[",
+				*(traverse.apart([f"\t\t\t{self._rule_answer(rule)},"], at)[0]
+				  for at, (_, rule) in enumerate(walk.rules)),
+				"\t\t]",
+				"\t}",
+			])
+		return lines
+
+	@staticmethod
+	def _rule_answer(rule: "traverse.RunRule") -> str:
+		return {"any": "if hits != 0 { 1 } else { 0 }",
+		        "after": "if hits != 0 { 1 } else { 0 }",
+		        "all": "if hits == n { 1 } else { 0 }",
+		        "count": "hits", "at": "hits"}[rule.kind]
+
+	def _rule_parts(self, struct: ResolvedStruct,
+			rule: "traverse.RunRule") -> tuple[list[str], list[str]]:
+		"""C's: a rule's lines before the walk, and those for each element."""
+		asked = [exact.rust_condition(
+			self.schema, self.resolved, rule.element, stage,
+			functools.partial(self._body_read, rule),
+			rule = rule, outer_of = struct) for stage in rule.stages()]
+		# What the body reads of this struct, each once before the walk
+		# (26.1487). Held as `i128`, which no field is, so the body's own
+		# cast is never one of a type to itself.
+		outer = ["\t\tlet mut hits = 0usize;"]
+		# An element read by position that is not there makes the body false
+		# for every element (26.1488).
+		positioned = any(traverse.positional(read, struct,
+		                                     self.resolved.structs)
+		                 for read in rule.outer)
+		if positioned:
+			outer.append("\t\tlet mut present = true;")
+		if rule.parts > 1:
+			outer.append("\t\tlet mut stage = 0u32;")
+		for at, read in enumerate(rule.outer):
+			assert isinstance(read, ast.Access)
+			found = traverse.positional(read, struct, self.resolved.structs)
+			outer.extend(
+				self._positional_read(struct, found, at)
+				if found is not None else
+				[f"\t\tlet {traverse.OUTER}{at} = "
+				 f"{self._over_fields(struct, read.name, 'self', cast='i128')[1:-1]};"])
+		body = asked[-1]
+		# `at` asks element `index` alone (26.1484).
+		if rule.kind == "at":
+			body = f"n == {rule.index} && {body}"
+		if positioned:
+			body  = f"present && ({body})"
+			asked = [f"present && ({one})" for one in asked]
+		# `after`, as C asks it (26.1569).
+		early = [line for at, one in enumerate(asked[:-1]) for line in (
+			f"\t\t\t{'} else if' if at else 'if'} stage == {at} {{",
+			f"\t\t\t\tif {one} {{",
+			f"\t\t\t\t\tstage = {at + 1};",
+			"\t\t\t\t}")]
+		return outer, [
+			*self._through_arms(rule),
+			*early,
+			f"\t\t\t{'} else if' if early else 'if'} {body} {{",
+			"\t\t\t\thits += 1;",
+			"\t\t\t}",
+		]
+
+	def _rule_walk(self, struct: ResolvedStruct, held: Placement,
+			element: ResolvedStruct, outer: list[str], asked: list[str],
+			inner_reads: bool) -> list[str]:
+		"""A run walked once, `asked` of each element."""
+		run   = _ident(c_name(local_name(struct, held)))
+		inner = _pascal(element.name)
+		# A fixed-size element has no `extent()`, and a run at a static
+		# offset no `_offset()` (26.1170).
+		size  = (f"{element.layout.size_bytes}usize"
+		         if element.layout.is_fixed_size
+		         else f"{inner} {{ bytes: &self.bytes[at..] }}.extent()")
+		start = (f"{held.offset_bits // 8}usize"
+		         if held.offset_bits is not None else f"self.{run}_offset()")
+		return [
+			f"\t\tlet total = self.{run}_count();",
+			f"\t\tlet mut at = {start};",
+			"\t\tlet mut n = 0usize;",
+			*outer,
+			"\t\twhile n < total && at < self.bytes.len() {",
+			f"\t\t\tlet size = {size};",
+			"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+			# Bound only where the body reads it: `count(f in fs: 1)` does
+			# not, and `-D warnings` refuses it unused.
+			*([f"\t\t\tlet element = {inner} {{ bytes: "
+			   "&self.bytes[at..at + size] };"]
+			  if inner_reads or re.search(r"\belement\b", " ".join(asked))
+			  else []),
+			*asked,
+			"\t\t\tat += size;",
+			"\t\t\tn += 1;",
+			"\t\t}",
+		]
+
+	def _shared_walks(self, struct: ResolvedStruct,
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]",
+			done: set[str]) -> list[str]:
+		"""C's: the walks a `when` reads an answer of, asked before the first
+		that does (26.1570)."""
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
+		lines: list[str] = []
+		for rule in same.values():
+			found = traverse.walk_of(walks, rule) \
+				if isinstance(rule, traverse.RunRule) else None
+			if found is None or found[0].helper in done:
+				continue
+			walk = found[0]
+			done.add(walk.helper)
+			lines += [f"\t\tlet {walk.said} = "
+			          f"self.{_ident(c_name(walk.helper))}();"]
 		return lines
 
 	def _arm_read(self, struct: ResolvedStruct, read: "traverse.ArmRead",
@@ -7092,7 +7163,14 @@ class Emitter:
 		for the run."""
 		def run(placement: Placement) -> str:
 			return f"self.{_ident(placement.name)}()"
-		return {name: (f"({run(held.run)}.len() as u64)"
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
+		shared = {name: traverse.walk_of(walks, held)
+		          for name, held in same.items()
+		          if isinstance(held, traverse.RunRule)}
+		return {name: (f"{found[0].said}[{found[1]}]"
+		               if (found := shared.get(name)) is not None else
+		               f"({run(held.run)}.len() as u64)"
 		               if isinstance(held, traverse.RunLength) else
 		               f"self.{self._matches_method(struct, held)}()"
 		               if isinstance(held, traverse.RunMatches) else
@@ -13839,9 +13917,11 @@ class Emitter:
 			return []
 
 		lines = ["\t\t// What the schema refuses this message over (0051)."]
+		walked: set[str] = set()
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
+			lines.extend(self._shared_walks(struct, same, walked))
 			lines.extend([
 				f"\t\tif {self._when(struct, expr, same)} {{",
 				f"\t\t\t// {when.name}",
@@ -13891,9 +13971,11 @@ class Emitter:
 			  ["\tpub fn messages(&self, ids: &mut [u32]) -> usize {"]),
 			"\t\tlet mut found = 0usize;",
 		])
+		walked: set[str] = set()
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
+			lines.extend(self._shared_walks(struct, same, walked))
 			lines.extend([
 				f"\t\t// {when.severity.value} {when.name}",
 				f"\t\tif {self._when(struct, expr, same)} {{",

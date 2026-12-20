@@ -22,6 +22,12 @@ of every file: regenerate when you take one.
 
 ### Rules
 
+- Two rules or more over one run are asked in one walk of it, in C, C++, Rust
+  and Python, where each walked the run by itself: a CONNACK's properties in
+  MQTT 5 in a sixth of the instructions, and a smaller object. The answers are
+  the same. (26.1570)
+- Python's `validate` reads a variant's discriminant once and not once an arm;
+  with the rule above, those properties in 3.4 ms where 14.1. (26.1570)
 - `after(x in s.run: later, earlier)` in a `when`: an element of one kind
   behind one of another, up to eight in a chain, in the four languages, both
   walkers and the dissector. (26.1569)

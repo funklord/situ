@@ -11520,6 +11520,8 @@ class Emitter:
 		`when`s (rules over lists, 2026-11-24): the run walked once, each
 		element measured by its own extent and asked the rule's body."""
 		lines: list[str] = []
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
 		for when in traverse.messages(self.schema, struct.name):
 			_expr, held = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
@@ -11575,70 +11577,146 @@ class Emitter:
 						"\t\treturn 1",
 					])
 					continue
-				asked = [self._over_fields(rule.element,
-				                           unparse_expr(stage, explicit=True),
-				                           "_element",
-				                           extra = traverse.outer_names(rule))
-				         for stage in rule.stages()]
-				# What the body reads of this struct, each once before the
-				# walk (26.1487).
-				outer: list[str] = []
-				for at, outer_read in enumerate(rule.outer):
-					assert isinstance(outer_read, ast.Access)
-					positioned = traverse.positional(outer_read, struct,
-					                                 self.resolved.structs)
-					outer.extend(
-						self._positional_read(struct, positioned, at)
-						if positioned is not None else
-						[f"\t\t{traverse.OUTER}{at} = "
-						 f"{self._over_fields(struct, outer_read.name, 'self')}"])
-				# An element read by position that is not there makes the
-				# body false for every element (26.1488).
-				if any(traverse.positional(one, struct,
-				                           self.resolved.structs)
-				       for one in rule.outer):
-					outer = ["\t\tpresent = True", *outer]
-					asked = [f"present and ({one})" for one in asked]
-				# `after`, as C asks it (26.1569).
-				body = asked[-1]
-				if rule.parts > 1:
-					outer = ["\t\tstage = 0", *outer]
-				early = [line for at, one in enumerate(asked[:-1]) for line in (
-					f"\t\t\t{'elif' if at else 'if'} stage == {at}:",
-					f"\t\t\t\tif {one}:",
-					f"\t\t\t\t\tstage = {at + 1}")]
-				answer = {"any": "1 if hits else 0",
-				          "after": "1 if hits else 0",
-				          "all": "1 if hits == n else 0",
-				          "count": "hits", "at": "hits"}[rule.kind]
-				# `at` asks element `index` alone (26.1484).
-				if rule.kind == "at":
-					body = f"n == {rule.index} and ({body})"
+				if traverse.walk_of(walks, rule) is not None:
+					continue
+				outer, asked = self._rule_parts(struct, rule)
 				lines.extend([
 					"",
 					f"\tdef _{py_name(rule.helper)}(self) -> int:",
 					f'\t\t"""`{rule.kind}` over `{rule.run.path}`, for'
 					f' `{when.name}`: the run walked once."""',
-					f"\t\ttotal = self.{name}_count",
-					f"\t\tat    = {start}",
-					"\t\tn     = 0",
-					"\t\thits  = 0",
-					*outer,
-					"\t\twhile n < total and at < self._len:",
-					f"\t\t\t_element = {inner}(self._msg, self._at + at,"
-					" self._len - at)",
-					f"\t\t\tsize = {measured}",
-					"\t\t\tif size == 0 or size > self._len - at:",
-					"\t\t\t\tbreak",
-					f"\t\t\t_element = {inner}(self._msg, self._at + at, size)",
-					*self._through_arms(rule),
-					*early,
-					f"\t\t\t{'elif' if early else 'if'} {body}:",
-					"\t\t\t\thits += 1",
-					"\t\t\tat += size",
-					"\t\t\tn  += 1",
-					f"\t\treturn {answer}",
+					*self._rule_walk(struct, rule.run, rule.element, outer,
+					                 asked),
+					f"\t\treturn {self._rule_answer(rule)}",
 				])
+		for walk in walks:
+			parts = [tuple(traverse.apart(one, at)
+			               for one in self._rule_parts(struct, rule))
+			         for at, (_, rule) in enumerate(walk.rules)]
+			lines.extend([
+				"",
+				f"\tdef _{py_name(walk.helper)}(self) -> tuple[int, ...]:",
+				f'\t\t"""Every rule over `{walk.run.path}` that '
+				+ ("refuses" if walk.rules[0][0].severity
+				   is ast.Severity.REFUSE else "warns or notes")
+				+ ", the",
+				'\t\trun walked once for them all (26.1570)."""',
+				*self._rule_walk(struct, walk.run, walk.element,
+				                 [line for outer, _ in parts for line in outer],
+				                 [line for _, asked in parts for line in asked]),
+				"\t\treturn (",
+				*(traverse.apart([f"\t\t\t{self._rule_answer(rule)},"], at)[0]
+				  for at, (_, rule) in enumerate(walk.rules)),
+				"\t\t)",
+			])
+		return lines
+
+	@staticmethod
+	def _rule_answer(rule: "traverse.RunRule") -> str:
+		return {"any": "1 if hits else 0", "after": "1 if hits else 0",
+		        "all": "1 if hits == n else 0", "count": "hits",
+		        "at": "hits"}[rule.kind]
+
+	def _rule_parts(self, struct: ResolvedStruct,
+			rule: "traverse.RunRule") -> tuple[list[str], list[str]]:
+		"""C's: a rule's lines before the walk, and those for each element."""
+		asked = [self._over_fields(rule.element,
+		                           unparse_expr(stage, explicit=True),
+		                           "_element",
+		                           extra = traverse.outer_names(rule))
+		         for stage in rule.stages()]
+		outer = ["\t\thits  = 0"]
+		# An element read by position that is not there makes the body false
+		# for every element (26.1488).
+		if any(traverse.positional(one, struct, self.resolved.structs)
+		       for one in rule.outer):
+			outer.append("\t\tpresent = True")
+			asked = [f"present and ({one})" for one in asked]
+		if rule.parts > 1:
+			outer.append("\t\tstage = 0")
+		# What the body reads of this struct, each once before the walk
+		# (26.1487).
+		for at, outer_read in enumerate(rule.outer):
+			assert isinstance(outer_read, ast.Access)
+			positioned = traverse.positional(outer_read, struct,
+			                                 self.resolved.structs)
+			outer.extend(
+				self._positional_read(struct, positioned, at)
+				if positioned is not None else
+				[f"\t\t{traverse.OUTER}{at} = "
+				 f"{self._over_fields(struct, outer_read.name, 'self')}"])
+		# `after`, as C asks it (26.1569).
+		body = asked[-1]
+		early = [line for at, one in enumerate(asked[:-1]) for line in (
+			f"\t\t\t{'elif' if at else 'if'} stage == {at}:",
+			f"\t\t\t\tif {one}:",
+			f"\t\t\t\t\tstage = {at + 1}")]
+		# `at` asks element `index` alone (26.1484).
+		if rule.kind == "at":
+			body = f"n == {rule.index} and ({body})"
+		return outer, [
+			*self._through_arms(rule),
+			*early,
+			f"\t\t\t{'elif' if early else 'if'} {body}:",
+			"\t\t\t\thits += 1",
+		]
+
+	def _rule_walk(self, struct: ResolvedStruct, run: Placement,
+			element: ResolvedStruct, outer: list[str],
+			asked: list[str]) -> list[str]:
+		"""A run walked once, `asked` of each element over its own view."""
+		# A member several rules compare is read once for each element. Only
+		# one a rule starts with, which every element is asked for, so that
+		# nothing is read that a condition before it had guarded.
+		text = "\n".join(asked)
+		held = [one for one in dict.fromkeys(re.findall(
+			        r"(?m)^\t\t\tif \(*_element\.(\w+)(?![\w.(\[])", text))
+		        if len(re.findall(rf"\b_element\.{one}(?![\w.(\[])", text)) > 1]
+		for one in held:
+			asked = [re.sub(rf"\b_element\.{one}(?![\w.(\[])", f"_e_{one}", line)
+			         for line in asked]
+		name  = py_name(local_name(struct, run))
+		inner = self._made(struct, run, py_name(element.name))
+		# A fixed-size element has no `_extent`, and a run at a static
+		# offset no `_offset` (26.1170).
+		measured = (f"{element.layout.size_bytes}"
+		            if element.layout.is_fixed_size else "_element._extent")
+		start = (f"{run.offset_bits // 8}"
+		         if run.offset_bits is not None else f"self.{name}_offset")
+		return [
+			f"\t\ttotal = self.{name}_count",
+			f"\t\tat    = {start}",
+			"\t\tn     = 0",
+			*outer,
+			"\t\twhile n < total and at < self._len:",
+			f"\t\t\t_element = {inner}(self._msg, self._at + at,"
+			" self._len - at)",
+			f"\t\t\tsize = {measured}",
+			"\t\t\tif size == 0 or size > self._len - at:",
+			"\t\t\t\tbreak",
+			f"\t\t\t_element = {inner}(self._msg, self._at + at, size)",
+			*(f"\t\t\t_e_{one} = _element.{one}" for one in held),
+			*asked,
+			"\t\t\tat += size",
+			"\t\t\tn  += 1",
+		]
+
+	def _shared_walks(self, struct: ResolvedStruct,
+			same: "dict[str, traverse.RunEquality | traverse.RunRule | traverse.RunLength | traverse.RunMatches | traverse.ArmRead]",
+			done: set[str]) -> list[str]:
+		"""C's: the walks a `when` reads an answer of, asked before the first
+		that does (26.1570)."""
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
+		lines: list[str] = []
+		for rule in same.values():
+			found = traverse.walk_of(walks, rule) \
+				if isinstance(rule, traverse.RunRule) else None
+			if found is None or found[0].helper in done:
+				continue
+			walk = found[0]
+			done.add(walk.helper)
+			lines += [f"\t\t{walk.said} = self._{py_name(walk.helper)}()"]
 		return lines
 
 	def _arm_read(self, struct: ResolvedStruct, read: "traverse.ArmRead",
@@ -11727,7 +11805,14 @@ class Emitter:
 		equal and so a refusal that never fired."""
 		def run(placement: Placement) -> str:
 			return f"bytes(self.{py_name(placement.name)})"
-		return {name: (f"len(self.{py_name(held.run.name)})"
+		walks = traverse.shared_walks(self.schema, struct,
+		                              self.resolved.structs)
+		shared = {name: traverse.walk_of(walks, held)
+		          for name, held in same.items()
+		          if isinstance(held, traverse.RunRule)}
+		return {name: (f"{found[0].said}[{found[1]}]"
+		               if (found := shared.get(name)) is not None else
+		               f"len(self.{py_name(held.run.name)})"
 		               if isinstance(held, traverse.RunLength) else
 		               f"self.{self._matches_method(struct, held)}()"
 		               if isinstance(held, traverse.RunMatches) else
@@ -11751,9 +11836,11 @@ class Emitter:
 			return []
 
 		lines = ["\t\t# What the schema refuses this message over (0051)."]
+		walked: set[str] = set()
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
+			lines.extend(self._shared_walks(struct, same, walked))
 			source = unparse_expr(expr, explicit=True)
 			local  = re.sub(rf"\b{re.escape(struct.name)}\.", "", source)
 			lines.extend([
@@ -11791,9 +11878,11 @@ class Emitter:
 			'\t\tat the first (0051)."""',
 			"\t\tfound: _situ_list[int] = []",
 		])
+		walked: set[str] = set()
 		for when in held:
 			expr, same = traverse.run_equalities(
 				when.expr, struct, self.resolved.structs, when.name)
+			lines.extend(self._shared_walks(struct, same, walked))
 			source = unparse_expr(exact.undivided(
 				self.schema, self.resolved, struct, expr, same), explicit=True)
 			local  = re.sub(rf"\b{re.escape(struct.name)}\.", "", source)
@@ -12437,7 +12526,24 @@ class Emitter:
 				                                     arm, member))
 				found.extend(self._chars_check(struct, member))
 				found.extend(self._matches_check(struct, member))
-		return found
+		return self._read_once(found, placement)
+
+	@staticmethod
+	def _read_once(lines: list[str], variant: Placement) -> list[str]:
+		"""The discriminant held for the arms that each ask it: MQTT 5's
+		twenty-eight kinds of property read it as many times (26.1570). Where
+		the first is asked whatever the message holds, so nothing is read
+		that was not."""
+		asks = [at for at, line in enumerate(lines)
+		        if re.match(r"\t\tif self\.\w+ == \d+:$", line)]
+		read = {lines[at].split()[1] for at in asks}
+		if len(asks) < 3 or len(read) != 1:
+			return lines
+		name = f"_kind_{py_name(variant.name)}"
+		told = read.pop()
+		held = [line.replace(told, name, 1) if at in asks else line
+		        for at, line in enumerate(lines)]
+		return [*held[:asks[0]], f"\t\t{name} = {told}", *held[asks[0]:]]
 
 	def _arm_validation(self, struct: ResolvedStruct,
 			placement: Placement, variant: Placement | None = None,
@@ -12693,6 +12799,18 @@ class Emitter:
 		# reason: mypy --strict reads a second assignment to one local as a
 		# type error rather than as a new variable, and the suite runs it
 		# over every generated module.
+		#
+		# Asked first, as `_arm_validation` asks (26.1214): a scalar arm that
+		# is not present raised and was caught.
+		if present not in ("True", "False"):
+			return [
+				f"\t\t# {placement.path}: the arm the discriminant selects",
+				"\t\t# carries its own constraints. A different arm is nothing to",
+				"\t\t# check.",
+				f"\t\tif {present}:",
+				f"\t\t\t{local} = self.{name}",
+				*[f"\t{one}" for one in inner],
+			]
 		return [
 			f"\t\t# {placement.path}: the arm the discriminant selects",
 			"\t\t# carries its own constraints. A different arm is nothing to",

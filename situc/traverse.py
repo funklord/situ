@@ -2922,6 +2922,53 @@ def messages(schema: Schema, struct_name: str) -> list[ast.When]:
 	return list(_owned_whens(schema).get(struct_name, ()))
 
 
+@dataclass(frozen=True)
+class SharedWalk:
+	"""The rules over one run of one struct that a backend asks in one walk
+	of it (26.1570), each answer by its place here."""
+
+	run: Placement
+	element: ResolvedStruct
+	rules: "tuple[tuple[ast.When, RunRule], ...]"
+
+	@property
+	def helper(self) -> str:
+		"""The walk's name, from its first rule's, which nothing else has."""
+		return f"{self.rules[0][1].helper}_walk"
+
+	@property
+	def said(self) -> str:
+		"""What a caller holds the answers in."""
+		return f"{self.rules[0][1].helper}_said"
+
+
+def shared_walks(schema: Schema, struct: ResolvedStruct,
+		structs: dict[str, ResolvedStruct]) -> list[SharedWalk]:
+	"""The walks `struct`'s `when`s share: one for each run two rules or
+	more are over. What refuses a message is apart from what is only said of
+	it, since `validate` asks the first alone; `unique` keeps its own walk,
+	which is one over pairs."""
+	groups: dict[tuple[str, bool], list[tuple[ast.When, RunRule]]] = {}
+	for when in messages(schema, struct.name):
+		_, held = run_equalities(when.expr, struct, structs, when.name)
+		for rule in held.values():
+			if isinstance(rule, RunRule) and rule.kind != "unique":
+				groups.setdefault(
+					(rule.run.path, when.severity is ast.Severity.REFUSE),
+					[]).append((when, rule))
+	return [SharedWalk(held[0][1].run, held[0][1].element, tuple(held))
+	        for held in groups.values() if len(held) > 1]
+
+
+def walk_of(walks: list[SharedWalk], rule: RunRule
+		) -> tuple[SharedWalk, int] | None:
+	"""The shared walk that asks `rule`, and which of its answers is the
+	rule's, or None where the rule walks alone."""
+	return next(((walk, at) for walk in walks
+	             for at, (_, one) in enumerate(walk.rules)
+	             if one.helper == rule.helper), None)
+
+
 #: The last schema `messages` was asked about: its declarations as they
 #: stood, and each struct's rules. Every backend asks per struct, so
 #: deriving the rules each time was quadratic in the schema -- 45 of an
@@ -3151,6 +3198,18 @@ class ArmRead:
 #: there (26.1548).
 INNER = "situ_inner"
 THERE = "situ_there"
+
+#: The names a rule's part of a walk uses, which a shared one tells apart.
+#: Not a member's of the same name, `element.stage()`.
+_WALK_NAMES = re.compile(rf"(?<![.\w])(?:(?:{OUTER}|{INNER}|{THERE})\w*"
+                         r"|present\b|stage\b|hits\b)")
+
+
+def apart(lines: list[str], at: int) -> list[str]:
+	"""A rule's lines with the names that are its own marked as rule `at`'s,
+	so that several stand in one walk."""
+	return [_WALK_NAMES.sub(lambda found: f"r{at}_{found[0]}", line)
+	        for line in lines]
 #: And of the struct a `when` is over (26.1551).
 OWN     = "situ_own"
 OWN_HAS = "situ_has"
