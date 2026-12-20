@@ -1,0 +1,143 @@
+# situ wire signature v4
+# schema: jpeg.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target file
+
+struct component size=3
+  @0x0000   1         u8         id
+  @0x0001   4bit      u4         horizontal  msb_first min=1 max=4
+  @0x0001:4 4bit      u4         vertical  msb_first min=1 max=4
+  @0x0002   1         u8         table  max=3
+
+struct frame_header size=9..771
+  @0x0000   1         u8         precision
+  @0x0001   2         u16        height  big
+  @0x0003   2         u16        width  big min=1
+  @0x0005   1         u8         count  min=1
+  @0x0006   3..765    component  components  big sized-by=count
+  frame_header refuses: frame_header_bytes_after when size(frame_header) < remaining
+
+struct huffman_table size=17..
+  @0x0000   4bit      u4         class  msb_first max=1
+  @0x0000:4 4bit      u4         id  msb_first max=3
+  @0x0001   16        u8         counts  big
+  @0x0011   0..       u8         values  sized-by=sum(counts)
+  huffman_table refuses: huffman_count when sum(huffman_table.counts) > 256
+
+struct huffman_tables size=0..
+  @0x0000   0..       huffman_table tables  sized-by=remaining
+  huffman_tables refuses: huffman_tables_bytes_after when size(huffman_tables) < remaining
+
+struct jpeg size=2..
+  @0x0000   2..       segment    segments  big while=kind!=218
+  ~         0..       u8         trailing  sized-by=remaining
+  segments[].body switch: kind
+  segments[].body case 216: start nothing
+  segments[].body case 218: scan start_of_scan
+  segments[].body case default: segment sized
+  segments[].body.segment.body switch: kind
+  segments[].body.segment.body case 192: baseline frame_header
+  segments[].body.segment.body case 193: extended frame_header
+  segments[].body.segment.body case 194: progressive frame_header
+  segments[].body.segment.body case 196: huffman huffman_tables
+  segments[].body.segment.body case 219: quantisation quantisation_tables
+  segments[].body.segment.body case 221: restart_interval u16
+  segments[].body.segment.body case default: other u8
+  segments[].body.segment.body.quantisation.tables[].values switch: precision
+  segments[].body.segment.body.quantisation.tables[].values case 0: bytes u8
+  segments[].body.segment.body.quantisation.tables[].values case 1: words u16
+  segments[].body.segment.body.quantisation.tables[].values case default: error
+  jpeg refuses: one_frame when count(s in jpeg.segments: s.kind == 0xC0 || s.kind == 0xC1 || s.kind == 0xC2) != 1
+  jpeg refuses: start when count(s in jpeg.segments: s.kind == 0xD8) != 1
+  jpeg refuses: start_first when jpeg.segments[0].kind != 0xD8
+
+struct nothing size=0
+
+struct quantisation_table size=65..129
+  @0x0000   4bit      u4         precision  msb_first max=1
+  @0x0000:4 4bit      u4         id  msb_first max=3
+  @0x0001   64..128   variant    values
+  values switch: precision
+  values case 0: bytes u8
+  values case 1: words u16
+  values case default: error
+
+struct quantisation_tables size=0..
+  @0x0000   0..       quantisation_table tables  sized-by=remaining
+  tables[].values switch: precision
+  tables[].values case 0: bytes u8
+  tables[].values case 1: words u16
+  tables[].values case default: error
+  quantisation_tables refuses: quantisation_tables_bytes_after when size(quantisation_tables) < remaining
+
+struct scan_component size=2
+  @0x0000   1         u8         selector
+  @0x0001   4bit      u4         dc  msb_first max=3
+  @0x0001:4 4bit      u4         ac  msb_first max=3
+
+struct scan_header size=6..12
+  @0x0000   1         u8         count  min=1 max=4
+  @0x0001   2..8      scan_component components  big sized-by=count
+  ~         1         u8         spectral_start
+  ~         1         u8         spectral_end
+  ~         1         u8         approximation
+  scan_header refuses: scan_header_bytes_after when size(scan_header) < remaining
+
+struct segment size=2..
+  @0x0000   1         u8         marker  must_eq=255
+  @0x0001   1         u8         kind
+  @0x0002   0..       variant    body
+  body switch: kind
+  body case 216: start nothing
+  body case 218: scan start_of_scan
+  body case default: segment sized
+  body.segment.body switch: kind
+  body.segment.body case 192: baseline frame_header
+  body.segment.body case 193: extended frame_header
+  body.segment.body case 194: progressive frame_header
+  body.segment.body case 196: huffman huffman_tables
+  body.segment.body case 219: quantisation quantisation_tables
+  body.segment.body case 221: restart_interval u16
+  body.segment.body case default: other u8
+  body.segment.body.quantisation.tables[].values switch: precision
+  body.segment.body.quantisation.tables[].values case 0: bytes u8
+  body.segment.body.quantisation.tables[].values case 1: words u16
+  body.segment.body.quantisation.tables[].values case default: error
+
+struct sized size=2..65535
+  parameter -         u8         kind [stream]
+  @0x0000   2         u16        length  big min=2
+  @0x0002   0..65533  variant    body  sized-by=length-2
+  body switch: kind
+  body case 192: baseline frame_header
+  body case 193: extended frame_header
+  body case 194: progressive frame_header
+  body case 196: huffman huffman_tables
+  body case 219: quantisation quantisation_tables
+  body case 221: restart_interval u16
+  body case default: other u8
+  body.quantisation.tables[].values switch: precision
+  body.quantisation.tables[].values case 0: bytes u8
+  body.quantisation.tables[].values case 1: words u16
+  body.quantisation.tables[].values case default: error
+
+struct start_of_scan size=4..
+  @0x0000   2         u16        length  big min=2
+  @0x0002   0..65533  u8         described  sized-by=length-2 holds=scan_header
+  ~         until:ffd9 u8         data  big

@@ -10365,6 +10365,26 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1580 JPEG in the corpus
+
+Every browser, phone and mail client decodes JPEG, and the corpus had none.
+`example/jpeg` holds T.81's marker segments to the scan of a baseline file:
+each length frames its segment and counts itself, a frame header's
+components fill it, a quantisation table's precision chooses its width, a
+Huffman table holds as many values as its sixteen counts add up to -- a
+length that is a `sum` -- and no more than a byte's 256, and the scan's coded
+data runs to the end of image, which it cannot hold. The vectors are files
+Pillow and ImageMagick wrote; identify agrees on size and sampling, and
+libjpeg's tables, which Pillow hands back unzigzagged, on every value.
+
+Nothing failed this time, which is worth saying because it is the first of
+the run's examples where nothing did. Two things it asked could not be said
+and were said otherwise: a rule inside a rule over a run (`sum` of a table's
+counts within `any` of the tables), stated on the table itself; and a bit
+field after a member of data-dependent size, the scan header's two
+approximation nibbles, read as one byte. PicoLisp declines most of it,
+saying which members, the summed length first.
+
 ### 26.1579 A struct called `option` beside the prelude's
 
 A schema's `option` is Rust's `Option`, which hides the prelude's in the
