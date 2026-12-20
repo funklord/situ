@@ -1525,9 +1525,9 @@ def test_the_comparison_covers_enough_to_be_a_differential() -> None:
 	# THE POPULATION, so the floors cannot decay as the corpus grows. A
 	# new schema fails here, and the message says to re-measure -- which is
 	# the only moment anybody does.
-	assert len(SCHEMAS) == 81, (
+	assert len(SCHEMAS) == 82, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 81. Re-measure and re-pin all three: a floor left "
+		f"measured over 82. Re-measure and re-pin all three: a floor left "
 		f"at an older total goes slack by exactly what the new schemas "
 		f"contribute, which is how this one came to permit a 40% loss")
 
@@ -1581,6 +1581,7 @@ def test_the_comparison_covers_enough_to_be_a_differential() -> None:
 	# being a `while` run of arms that take arguments.
 	# `example/icmpv6` (26.1578) 80, measured the same day: 10962 of 13155,
 	# 18678 walked, 83%; `example/jpeg` (26.1580) 81: 11111 of 13328, 18938
+	# walked, 83%; `example/ext4` (26.1582) 82: 11111 of 13393, 18954
 	# walked, 83%.
 	assert compared >= 11000, (
 		f"the two descriptions are compared over {compared} member-answers, "

@@ -1,0 +1,100 @@
+# situ wire signature v4
+# schema: ext4.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+endian little
+target file
+
+struct descriptors size=0..281470681677825
+  parameter -         u32        count [stream]
+  parameter -         u16        size [stream]
+  @0x0000   0..281470681677825 group_descriptor groups  args size=size sized-by=count
+
+struct ext4 size=2048
+  @0x0000   1024      u8         boot  little
+  @0x0400   1024      superblock super  little
+  ~         0..281470681677825 descriptors table  args count=(super.blocks_count_lo-super.first_data_block+super.blocks_per_group-1)/super.blocks_per_group args size=32+(super.feature_incompat>>7&1)*(super.descriptor_size-32) at=(super.first_data_block+1)*(1024<<super.log_block_size)
+
+struct group_descriptor size=32..65535
+  parameter -         u16        size [stream]
+  @0x0000   4         u32        block_bitmap_lo  little
+  @0x0004   4         u32        inode_bitmap_lo  little
+  @0x0008   4         u32        inode_table_lo  little
+  @0x000c   2         u16        free_blocks_count_lo  little
+  @0x000e   2         u16        free_inodes_count_lo  little
+  @0x0010   2         u16        used_dirs_count_lo  little
+  @0x0012   2         u16        flags  little
+  @0x0014   4         u32        exclude_bitmap_lo  little
+  @0x0018   2         u16        block_bitmap_checksum_lo  little
+  @0x001a   2         u16        inode_bitmap_checksum_lo  little
+  @0x001c   2         u16        itable_unused_lo  little
+  @0x001e   2         u16        checksum  little
+  @0x0020   0..65503  u8         high  sized-by=max(size,32)-32
+
+struct superblock size=1024
+  @0x0000   4         u32        inodes_count  little min=1
+  @0x0004   4         u32        blocks_count_lo  little min=1
+  @0x0008   4         u32        reserved_blocks_count_lo  little
+  @0x000c   4         u32        free_blocks_count_lo  little
+  @0x0010   4         u32        free_inodes_count  little
+  @0x0014   4         u32        first_data_block  little max=1
+  @0x0018   4         u32        log_block_size  little max=6
+  @0x001c   4         u32        log_cluster_size  little
+  @0x0020   4         u32        blocks_per_group  little min=8
+  @0x0024   4         u32        clusters_per_group  little
+  @0x0028   4         u32        inodes_per_group  little min=1
+  @0x002c   4         u32        mount_time  little
+  @0x0030   4         u32        write_time  little
+  @0x0034   2         u16        mount_count  little
+  @0x0036   2         u16        max_mount_count  little
+  @0x0038   2         u16        magic  little must_eq=61267
+  @0x003a   2         u16        state  little
+  @0x003c   2         u16        errors  little
+  @0x003e   2         u16        minor_revision  little
+  @0x0040   4         u32        last_check  little
+  @0x0044   4         u32        check_interval  little
+  @0x0048   4         u32        creator_os  little
+  @0x004c   4         u32        revision  little max=1
+  @0x0050   2         u16        reserved_uid  little
+  @0x0052   2         u16        reserved_gid  little
+  @0x0054   4         u32        first_inode  little
+  @0x0058   2         u16        inode_size  little
+  @0x005a   2         u16        block_group  little
+  @0x005c   4         u32        feature_compat  little
+  @0x0060   4         u32        feature_incompat  little
+  @0x0064   4         u32        feature_ro_compat  little
+  @0x0068   16        u8         uuid  little
+  @0x0078   16        u8         volume_name  little
+  @0x0088   64        u8         last_mounted  little
+  @0x00c8   4         u32        algorithm_bitmap  little
+  @0x00cc   1         u8         prealloc_blocks
+  @0x00cd   1         u8         prealloc_dir_blocks
+  @0x00ce   2         u16        reserved_gdt_blocks  little
+  @0x00d0   16        u8         journal_uuid  little
+  @0x00e0   4         u32        journal_inode  little
+  @0x00e4   4         u32        journal_device  little
+  @0x00e8   4         u32        last_orphan  little
+  @0x00ec   16        u8         hash_seed  little
+  @0x00fc   1         u8         default_hash_version
+  @0x00fd   1         u8         journal_backup_type
+  @0x00fe   2         u16        descriptor_size  little
+  @0x0100   764       u8         rest  little
+  @0x03fc   4         u32        checksum  little
+  superblock refuses: blocks_per_group when superblock.blocks_per_group > 8 << 10 + superblock.log_block_size
+  superblock refuses: descriptor_size when (superblock.feature_incompat & 0x80) != 0 && (superblock.descriptor_size < 64 || superblock.descriptor_size > 1024 || (superblock.descriptor_size & superblock.descriptor_size - 1) != 0)
+  superblock refuses: first_block when superblock.first_data_block != (superblock.log_block_size == 0)
+  superblock refuses: inode_size when superblock.revision == 1 && (superblock.inode_size < 128 || superblock.inode_size > 1024 << superblock.log_block_size || (superblock.inode_size & superblock.inode_size - 1) != 0)
+  superblock refuses: inodes_per_group when superblock.inodes_per_group > 8 << 10 + superblock.log_block_size

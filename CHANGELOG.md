@@ -84,6 +84,8 @@ of every file: regenerate when you take one.
 - `example/icmpv6`: ICMPv6 and neighbour discovery, an option's length of
   zero refused and a DNS servers option of even length too (CVE-2020-16898),
   with what Linux and dnsmasq wrote. (26.1578)
+- `example/ext4`: the superblock and group descriptors, held to the kernel's
+  checks before it mounts, with images mke2fs wrote. (26.1582)
 - `example/jpeg`: a baseline JPEG to its end, each segment framed by its
   length and a Huffman table held to its counts, with files Pillow and
   ImageMagick wrote. (26.1580)

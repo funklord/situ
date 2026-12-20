@@ -10365,6 +10365,31 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1582 ext4 in the corpus
+
+The filesystem every disk here holds, and what diskcfgd looks under, had no
+example. `example/ext4` holds the superblock and the group descriptor table
+after it, placed at the block after the superblock's and as long as the
+block count divided by `blocks_per_group`, with the checks `ext4_fill_super`
+makes before it mounts: the first data block by block size, a group's
+blocks and inodes within one block's bitmap, an inode a power of two, a
+64-bit descriptor at least 64 bytes. The superblock's checksum is there only
+under `metadata_csum`, so it is the caller's. mke2fs writes each vector again
+with every seed and the time given, and dumpe2fs reads the whole images as
+the schema does, group by group.
+
+**Open, found here: the four readers do not hold an argument to its
+parameter's constraints, and the walker does.** ext4's descriptor table first
+said `parameter u16 size [stream, min = 32]`; the builder comparison drew
+`size = 7` and every builder wrote the table, since each ends on its reader's
+`validate_given`, which took 7, while the walker refused it. Python takes
+`parameter u8 n [stream, min = 2]` handed 1 as valid. PNG's image parameters
+and DTLS's `cid_length` are constrained the same way and were never handed
+anything out of range. The readers should refuse, as the walker does: their
+arithmetic was solved against those bounds, as `size - 32` was. ext4's
+parameters state no bounds meanwhile (`max(size, 32) - 32`). dirigent
+situ/27.
+
 ### 26.1581 A size divided by a field, before `validate`
 
 The solver admits a field as a divisor only where a constraint rules zero
