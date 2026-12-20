@@ -2850,6 +2850,9 @@ def _arm_validates(image: Image, view: View, index: int,
 		return ERR_BOUNDS
 	if view.at * 8 + at + wide > view.limit * 8:
 		return ERR_BOUNDS
+	if image.placements[index].size_code != NONE \
+			and _past_its_window(view, chosen, wide):
+		return ERR_BOUNDS
 
 	if arm_type == NONE:
 		return _arm_constraints(image, view, chosen)
@@ -2908,6 +2911,25 @@ def _arm_validates(image: Image, view: View, index: int,
 	# pass -- an arm past this walker's ceiling (26.1043's rule, which this
 	# path predated) validated clean, unjudged (26.1136).
 	return _validate(image, inner, arm_type, found)
+
+
+def _past_its_window(view: View, chosen: int, wide: int) -> bool:
+	"""Whether an arm that is no struct takes more than the size its variant
+	states (26.1573): a number, or a run of them however it is counted. One
+	that runs to the frame's end takes what there is."""
+	image = view.image
+	arm   = image.placements[chosen]
+	if arm.type_struct != NONE or arm.repeat_code != NONE \
+			or chosen in image.delimiters or chosen in image.varints \
+			or arm.located_code != NONE or arm.since \
+			or arm.kind not in (FIELD, RESERVED) \
+			or arm.size_code != NONE and arm.array_count == NONE \
+			and _sizes_in_bytes(image, arm.size_code):
+		return False
+	try:
+		return size_bits(view, chosen) > wide
+	except (Refused, Unplaceable):
+		return False
 
 
 def _elements_validate(view: View, index: int,

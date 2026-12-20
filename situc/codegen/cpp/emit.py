@@ -5667,7 +5667,9 @@ class Emitter:
 		(26.736, 26.1164)."""
 		found = arm_remaining_strides(self.resolved.structs, struct,
 		                              placement)
-		if not found:
+		windows = traverse.arms_in_a_window(self.resolved.structs, struct,
+		                                    placement)
+		if not found and not windows:
 			return []
 		disc  = self._disc(struct, placement)
 		named = [arm.value for arm, _ in arm_members(struct, placement)
@@ -5683,6 +5685,24 @@ class Emitter:
 			lines.extend([
 				f"\t\t/* {placement.path}: the arm is whole {stride}-byte elements */",
 				f"\t\tif (({when}) && ({length}) % {stride}u != 0u) {{",
+				"\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t}",
+			])
+		for arm, member, fixed in windows:
+			if arm.value is not None:
+				when = f"{disc} == {traverse.case_label(arm.value)}"
+			elif named:
+				when = " && ".join(f"{disc} != {traverse.case_label(value)}" for value in named)
+			else:
+				when = "true"
+			needs = (str(fixed) if fixed is not None
+			         else self._raw_length_expression(struct, member))
+			if needs is None:
+				continue
+			lines.extend([
+				f"\t\t/* {member.path}: the arm is inside the size the variant"
+				" states */",
+				f"\t\tif (({when}) && ({length}) < ({needs})) {{",
 				"\t\t\treturn ::situ::rt::err::bounds;",
 				"\t\t}",
 			])
@@ -9069,12 +9089,38 @@ class Emitter:
 		        and held.sized_by is None and held.radix is None
 		        and held.varint is None}
 
+	def _arm_in_window(self, struct: ResolvedStruct,
+			variant: "Placement | None", placement: Placement,
+			lines: list[str]) -> list[str]:
+		"""An arm's accessors, each refusing it where the variant states a
+		size shorter than the arm takes (26.1573)."""
+		if variant is None:
+			found = arm_of(struct, placement)
+			if found is None:
+				return lines
+			variant = found[0]
+		fixed = next((need for _, member, need in traverse.arms_in_a_window(
+			self.resolved.structs, struct, variant)
+			if member is placement), None)
+		length = self._variant_length(struct, variant) \
+			if fixed is not None and not in_a_region(struct, variant) else None
+		if length is None:
+			return lines
+		kept: list[str] = []
+		for at, line in enumerate(lines):
+			kept.append(line)
+			if line == "\t\t}" and lines[at - 1] \
+					== "\t\t\treturn ::situ::rt::err::version;":
+				kept += [f"\t\tif (({length}) < {fixed}u) {{",
+				         "\t\t\treturn ::situ::rt::err::bounds;", "\t\t}"]
+		return kept
+
 	def _arm_member(self, struct: ResolvedStruct, variant: Placement,
 			arm: Arm, placement: Placement) -> list[str]:
 		"""`_arm_member_lines`, less an `if (false)` block: an
 		always-present arm's refusal can never run, and is left out rather
 		than written."""
-		lines = self._arm_member_lines(struct, variant, arm, placement)
+		lines = self._arm_in_window(struct, variant, placement, self._arm_member_lines(struct, variant, arm, placement))
 		kept: list[str] = []
 		closing: str | None = None
 		for line in lines:

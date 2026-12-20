@@ -4577,6 +4577,43 @@ def arm_remaining_strides(structs: dict[str, ResolvedStruct],
 	return found
 
 
+def arms_in_a_window(structs: dict[str, ResolvedStruct],
+		struct: ResolvedStruct, variant: Placement
+		) -> "list[tuple[Arm, Placement, int | None]]":
+	"""Each arm of a variant that states its size whose own size is not that
+	one: how many bytes it takes, or None where the data says (26.1573).
+
+	The variant's size is the arm's window, and a struct arm was held to it
+	(26.1466) where a number or a run was held only to the frame: `body[1]`
+	under a `u32` arm read three bytes of what follows the variant, in every
+	reader, and `validate` had nothing to say."""
+	if variant.kind != "variant" or not states_its_size(variant):
+		return []
+	found: list[tuple[Arm, Placement, int | None]] = []
+	for arm, member in arm_members(struct, variant):
+		if member is None or member.type_name in structs \
+				or member.since is not None or member.pad_to is not None \
+				or member.located is not None or member.delimiters \
+				or member.repeat_while is not None \
+				or member.varint is not None or member.codec is not None \
+				or member.sized_by == "remaining" \
+				or member.kind not in ("field", "reserved"):
+			continue
+		if member.sized_by is not None or member.size_expr is not None:
+			if member.scalar is not None and member.kind == "field":
+				found.append((arm, member, None))
+		elif member.size_bits and member.size_max_bits == member.size_bits \
+				and member.size_bits % BITS_PER_BYTE == 0:
+			found.append((arm, member, member.size_bits // BITS_PER_BYTE))
+	return found
+
+
+def states_its_size(variant: Placement) -> bool:
+	"""Whether a variant says how long it is, `body[length] switch (...)`."""
+	return variant.sized_by is not None or variant.size_expr is not None \
+		or variant.size_ast is not None
+
+
 def remaining_stride(structs: dict[str, ResolvedStruct],
 		placement: Placement) -> int | None:
 	"""The width of one element of a `[remaining]` run, where it is fixed

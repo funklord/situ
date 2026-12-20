@@ -3043,6 +3043,13 @@ static situ_walk_err variant_arm(const situ_walk_image *image,
 	return SITU_WALK_OK;
 }
 
+/* The version a member came with, 0 where it names none. */
+static uint16_t member_since(const situ_walk_image *image, uint32_t index)
+{
+	return u16_at(image->placements
+	              + index * image->placement_stride + 44u);
+}
+
 /* Whether the arm a variant chose carries `[since]` and this message's
  * version predates it. Such an arm is ABSENT and frames as no bytes, the
  * copyright holder's answer to the versioned arm (26.947); `validate`
@@ -7323,6 +7330,35 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 		record(why, index, SITU_WALK_NO_CHECK);
 		*verdict = SITU_WALK_BOUNDS;
 		return SITU_WALK_OK;
+	}
+
+	/* And an arm that is no struct takes no more than the size its variant
+	 * states (26.1573): a number, or a run of them however it is counted.
+	 * One that runs to the frame's end takes what there is. */
+	{
+		situ_walk_placement variant;
+
+		if (situ_walk_placement_at(image, index, &variant) == SITU_WALK_OK
+		    && variant.size_code != SITU_WALK_NONE
+		    && arm_type == SITU_WALK_NONE && arm.kind <= 1u
+		    && arm.repeat_code == SITU_WALK_NONE
+		    && arm.located_code == SITU_WALK_NONE
+		    && member_since(image, chosen) == 0u
+		    && delimiter_rules(image, chosen) == NULL
+		    && varint_rules(image, chosen) == NULL
+		    && (arm.size_code == SITU_WALK_NONE
+		        || arm.array_count != SITU_WALK_NONE
+		        || !size_code_is_bytes(image, arm.size_code))) {
+			uint32_t takes = 0u;
+
+			if (situ_walk_size_bits(image, message, len, shape, chosen,
+			                        &takes) == SITU_WALK_OK
+			    && takes > wide) {
+				record(why, index, SITU_WALK_NO_CHECK);
+				*verdict = SITU_WALK_BOUNDS;
+				return SITU_WALK_OK;
+			}
+		}
 	}
 
 	/* A VARIANT THAT STATES ITS SIZE frames its arm (26.1040): a run in

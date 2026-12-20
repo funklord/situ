@@ -10326,6 +10326,30 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1573 An arm takes no more than the size its variant states
+
+PicoLisp's again: it reads a sized variant's arm in a message cut where the
+window ends, and said NIL where Python answered 3. `variant body[size] switch
+(kind)` with a `size` of one over a `u32` arm handed out that byte and the three
+behind the variant, in every reader, and `validate` accepted the message: a
+field of one option read from the next. A struct arm has been held to the
+window since 26.1466, a run of structs since 26.1040; a number, an enum, a
+float, reserved bits and a run of any of them, counted or sized, were held to
+the frame alone. With an empty window the C walker refused and the other five
+did not.
+
+`validate` refuses it as BOUNDS beside 26.1164's whole elements, in the four
+backends and both walkers, and the accessors of an arm of one size refuse it for
+a caller who did not ask. Its place is `traverse.arms_in_a_window`. An arm that
+runs to the frame's end takes what the window has, as it did.
+
+No schema in this tree or a consumer's has a scalar arm in a sized variant, so
+no verdict of theirs changes.
+
+Held by `test_an_arm_is_inside_the_size_its_variant_states.py`: nine kinds of
+arm in every size from none to seven, the frame ending there and eight bytes
+on, in six readers, and Python's accessors asked without `validate`.
+
 ### 26.1572 A `minimal` varint has one spelling, and `validate` says so
 
 Found by PicoLisp's `validate`, written for MQTT 5 in this run, which refused

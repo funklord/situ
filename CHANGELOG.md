@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### Messages judged differently
 
+- A variant that states its size holds every arm to it: a number, or a run of
+  them, longer than `body[size]` says is SITU_ERR_BOUNDS from `validate` and
+  from its accessor, where both read on into what follows the variant. A struct
+  arm was already. (26.1573)
 - `validate` refuses a varint its schema calls `minimal` where it is spelled in
   more bytes than it needs, with SITU_ERR_CONSTRAINT, in every reader: only the
   getter did. So do the cursors of a `tlv` region whose tag or length is such
