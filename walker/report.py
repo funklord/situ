@@ -3669,6 +3669,12 @@ def _rule_value(view: View, row: int) -> int:
 		run, element = element, image.placements[element].type_struct
 	elif kind > 4:
 		raise vm.VmError("a rule of a kind this walker does not know")
+	# Where the bytes do not place the run, that is the answer, about the
+	# bytes: `_run_elements` says None for it as for a run it cannot walk,
+	# and PE's sections behind a short optional header read as a walker
+	# lacking pair rules (26.1578).
+	if run not in image.indexes:
+		offset_bits(view, run)
 	elements = _run_elements(view, run)
 	if elements is None:
 		raise vm.VmError("a rule over a run this walker does not walk")
