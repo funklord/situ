@@ -313,7 +313,7 @@ does not take it.
 | `situc gen-fuzz` | a libFuzzer harness per parseable struct, for C or (`--target cpp`) C++ |
 | `situc gen-tamper` | the harness that watches a tag's gate refuse: every covered byte and every tag byte flipped one at a time, with refusal required |
 | `situc gen-dissector` | a Wireshark dissector in Lua, over the same traversal the code backends use |
-| `situc gen-derived` | codec implementations from kernel descriptions |
+| `situc gen-derived` | codec implementations from kernel descriptions -- as a source to link, or with `--inline` as a header to include before `<name>.h` or `<name>.hpp`, so that a checksum is compiled with the check that calls it: IPv4's header in 118 instructions where the linked form takes 237 and link-time optimisation 102 (gcc -O2, 26.1568) |
 | `situc gen-codec-tests` | property tests that would falsify a lying codec signature, against the ABI an `impl` binds |
 | `situc dump-ast` | the parsed schema, for when a layout surprises you |
 | `situc import-proto` | a `.proto` read as a description of its wire format, reporting what it could not represent |

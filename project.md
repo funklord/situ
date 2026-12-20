@@ -6005,6 +6005,8 @@ situc map     <schema>            emit capability map
 situc map --check <schema>        compare against committed map, fail on diff
 situc gen-checks <schema>         tests holding the accessors to the map
 situc gen-derived <schema>        implementations from kernel descriptions
+                                  [--inline] as a header compiled with the
+                                  checks that call them (26.1568)
 situc gen-tamper <schema>         the harness that watches a tag's gate refuse
 situc advise  <schema>            ranked design suggestions with costs
 situc explain <schema> <path>     one struct or field's capability vector
@@ -10316,6 +10318,32 @@ header's count reaches it, and that form worked when tried against
 the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
+
+### 26.1568 A derived codec compiled with the check that calls it
+
+A generated check is static inline in `<name>.h` and its codec a function of
+`<name>_derived.c`, so without link-time optimisation the hole, the split and
+the length, all constants at the call, reach the codec as arguments. `situc
+gen-derived --inline` writes the same bodies as static inline functions in
+`<name>_derived.h`, included before `<name>.h`. A function declared with no
+storage class after a static definition keeps the static's linkage (C11
+6.2.2p5, and C++), so the header with the declarations is the same file either
+way and the C emitter did not change. An IPv4 header's check is 118 instructions
+where the linked form takes 237, and 102 with LTO (gcc 14 -O2, callgrind; 183,
+274 and 174 at -Os).
+
+- **It does not include `<name>.h`**, so that `<name>.hpp` can follow it too;
+  included in the wrong order it says so with `#error`.
+- **Each codec is guarded by its name and a digest of its body.** ICMP and IPv4
+  both bind the Internet checksum, and one unit may read both. Two codecs of
+  one name that differ are a duplicate symbol at link time; here the second
+  would have been left out in silence, so it is an `#error`.
+- **Rejected**: a flag on `build` moving the bodies into `<name>.h`, which
+  makes every consumer's copy carry them and turns one choice into two commands
+  that must agree. Rust and Python have their codecs in the calling module.
+
+`-Wredundant-decls`, in neither -Wall nor -Wextra, reports the repeated
+declarations. Held by `test_derived_codecs_inline.py`.
 
 ### 26.1567 A CRC and a byte sum read their spans as memory
 

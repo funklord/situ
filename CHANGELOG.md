@@ -10,6 +10,16 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.08
+
+### Codecs
+
+- `situc gen-derived --inline` writes `<name>_derived.h`, the derived codecs
+  as static inline functions: included before `<name>.h` or `<name>.hpp`, a
+  generated check is compiled with its codec without link-time optimisation.
+  An IPv4 header's in 118 instructions where the linked form takes 237.
+  (26.1568)
+
 ## Since 1.07
 
 ### Codecs

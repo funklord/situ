@@ -333,6 +333,12 @@ def build_parser() -> argparse.ArgumentParser:
 	derived_cmd.add_argument("--prefix", default="situ")
 	derived_cmd.add_argument("--target", choices=("c", "rust", "python"),
 	                         default="c")
+	derived_cmd.add_argument(
+		"--inline", action="store_true",
+		help="write `<name>_derived.h`, the codecs as static inline functions "
+		     "to include before `<name>.h`, so a check is compiled with "
+		     "its codec without link-time optimisation (c, and C++ which "
+		     "links C's; 26.1568)")
 
 	checks_cmd = sub.add_parser(
 		"gen-checks",
@@ -1821,6 +1827,11 @@ def cmd_gen_derived(args: argparse.Namespace) -> int:
 	tiers: a tier-1 signature is a promise nobody checked, and a tier-2 one is
 	computed from the same source as the code.
 	"""
+	if args.inline and args.target != "c":
+		raise SystemExit(
+			f"situc: --inline writes a C header and --target is "
+			f"{args.target}, whose derived codecs are in the module that "
+			f"calls them already.")
 	# Rust and Python generate two families -- polynomial and
 	# ones_complement -- which is what a `checksum ... is <codec>` binding
 	# can name (0053). The other five decline with a note rather than
@@ -1839,7 +1850,12 @@ def cmd_gen_derived(args: argparse.Namespace) -> int:
 	                          getattr(args, "define", None))
 	schema = parse(source)
 	name   = args.schema.stem
-	text   = backend.generate(schema, name, args.prefix)
+	if args.inline:
+		from situc.codegen.c import derived as in_c
+
+		text, suffix = in_c.inline_header(schema, name, args.prefix), "h"
+	else:
+		text = backend.generate(schema, name, args.prefix)
 
 	args.out.mkdir(parents=True, exist_ok=True)
 	target = args.out / f"{name}_derived.{suffix}"

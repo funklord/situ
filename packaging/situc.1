@@ -171,6 +171,9 @@ Property tests from codec signatures.
 .TP
 .B gen-derived
 Implementations from kernel descriptions.
+.B \-\-inline
+writes them as a C header to include before the schema's own, so that a check
+is compiled with its codec.
 .TP
 .B gen-tamper
 The harness that watches a tag's gate refuse: every covered byte flipped,
