@@ -822,7 +822,8 @@ varint_type sqlite_varint {
 
 `transform = zigzag` is the other spelling, for a signed varint. `minimal;`
 demands one encoding per value, which is what makes a varint field canonical
-rather than merely readable.
+rather than merely readable: `validate` refuses a longer spelling, as a member,
+in a run and as a `tlv` region's tag or length.
 
 ### Where a member ends
 

@@ -1335,6 +1335,25 @@ static situ_walk_err decode_varint(const uint8_t *message, uint32_t len,
  * not resolve a marker (26.863, 26.864). */
 #define TLV_UNORDERED (4u | 8u)
 
+/* Bit 4: a `minimal` varint, one spelling to a number (26.1572). */
+#define TLV_MINIMAL 16u
+
+/* Whether a tag or a length read in `used` bytes is in its one spelling,
+ * where `flags` says its varint has one. */
+static int number_spelled(uint32_t max_bytes, uint32_t terminal_bits,
+                          uint8_t flags, uint32_t used, uint64_t value)
+{
+	uint8_t rules[12] = {0};
+
+	if ((flags & TLV_MINIMAL) == 0u) {
+		return 1;
+	}
+	rules[8]  = (uint8_t)max_bytes;
+	rules[9]  = (uint8_t)terminal_bits;
+	rules[10] = (uint8_t)(VARINT_MINIMAL | (flags & VARINT_BIG));
+	return varint_admissible(rules, used, value) == SITU_WALK_OK;
+}
+
 /* A tag or a length, as the image says it is encoded. */
 static situ_walk_err decode_number(const uint8_t *message, uint32_t len,
                                    uint32_t at, uint32_t max_bytes,
@@ -1414,9 +1433,8 @@ static void varint_transform(const uint8_t *rules, uint64_t *value)
 
 /* Refuse a padded encoding where the varint declares `minimal`.
  *
- * The GETTER's refusal, which is the line all four backends draw -- their
- * `_len` answers the encoded length whatever its minimality, and only
- * `_get` refuses. So this is asked at the read sites and never by
+ * The getter's refusal, and `validate`'s (26.1572); `_len` answers the
+ * encoded length whatever its minimality. So this is asked there and never by
  * `situ_walk_varint`, which the width path shares.
  */
 static situ_walk_err varint_admissible(const uint8_t *rules,
@@ -5472,6 +5490,10 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 			*stop = SITU_WALK_BOUNDS;
 			break;
 		}
+		if (!number_spelled(tag_bytes, tag_terminal, row[14], used, tag)) {
+			*stop = SITU_WALK_CONSTRAINT;
+			break;
+		}
 		/* The tag `end` names closes the region: not an item, and where
 		 * the walk stops having read everything (26.1261). */
 		if (has_end && tag == end_tag) {
@@ -5625,6 +5647,11 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 				*stop = SITU_WALK_BOUNDS;
 				break;
 			}
+			if (!number_spelled(tag_bytes, tag_terminal, row[14], size,
+			                    held)) {
+				*stop = SITU_WALK_CONSTRAINT;
+				break;
+			}
 		} else if (rule_kind == TLV_COMPUTED) {
 			/* The row carries the program's offset, and a row written
 			 * before it did carries nothing: read by stride, as the
@@ -5674,6 +5701,11 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 			at += used;
 			if (length > (uint64_t)(len - at)) {
 				*stop = SITU_WALK_BOUNDS;
+				break;
+			}
+			if (!number_spelled(len_bytes, len_terminal, found[22], used,
+			                    length)) {
+				*stop = SITU_WALK_CONSTRAINT;
 				break;
 			}
 			size = (uint32_t)length;
@@ -7732,6 +7764,60 @@ static situ_walk_err remaining_run_walk(const situ_walk_image *elements,
 	return SITU_WALK_OK;
 }
 
+/* Whether a `minimal` varint, or each of a run, is in its one spelling
+ * (26.1572): asked once the member is known to be whole. */
+static situ_walk_err varint_spelled(const situ_walk_image *image,
+                                    const uint8_t *message, uint32_t len,
+                                    uint32_t shape, uint32_t index,
+                                    uint32_t depth, int *spelled)
+{
+	const uint8_t      *rules = varint_rules(image, index);
+	situ_walk_placement held;
+	uint32_t            from = 0u;
+	uint32_t            bits = 0u;
+	situ_walk_err       err;
+
+	*spelled = 1;
+	if (rules == NULL || (rules[10] & VARINT_MINIMAL) == 0u) {
+		return SITU_WALK_OK;
+	}
+	err = situ_walk_placement_at(image, index, &held);
+	if (err == SITU_WALK_OK) {
+		err = offset_bits_deep(image, message, len, shape, index, depth,
+		                       &from);
+	}
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	from /= 8u;
+	if (held.array_count != SITU_WALK_NONE
+	    || held.size_code != SITU_WALK_NONE) {
+		err = varint_run_bits(image, message, len, shape, index, depth,
+		                      from, &bits, NULL, NULL);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+	} else {
+		bits = 8u;	/* the one, wherever it ends */
+	}
+	for (uint32_t at = from; at < from + bits / 8u;) {
+		uint32_t used = 0u;
+		uint64_t raw  = 0u;
+
+		if (decode_varint(message, len, at, rules[8], rules[9],
+		                  (rules[10] & VARINT_BIG) != 0u, &used, &raw)
+		    != SITU_WALK_OK || used == 0u) {
+			return SITU_WALK_OK;	/* whole was asked before */
+		}
+		if (varint_admissible(rules, used, raw) != SITU_WALK_OK) {
+			*spelled = 0;
+			return SITU_WALK_OK;
+		}
+		at += used;
+	}
+	return SITU_WALK_OK;
+}
+
 static situ_walk_err counted_run_fits(const situ_walk_image *image,
                                       const uint8_t *message, uint32_t len,
                                       uint32_t shape, uint32_t index,
@@ -9665,6 +9751,23 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			if (!fits) {
 				record(why, index, CHECK_FITS_FRAME);
 				*verdict = SITU_WALK_BOUNDS;
+				return SITU_WALK_OK;
+			}
+		}
+
+		/* And a `minimal` varint in its one spelling, or each of a run:
+		 * the getter refused a longer one and this did not (26.1572). */
+		{
+			int spelled = 1;
+
+			err = varint_spelled(image, message, len, shape, index, depth,
+			                     &spelled);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			if (!spelled) {
+				record(why, index, SITU_WALK_NO_CHECK);
+				*verdict = SITU_WALK_CONSTRAINT;
 				return SITU_WALK_OK;
 			}
 		}

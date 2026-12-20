@@ -3833,6 +3833,21 @@ class Emitter:
 		return next((decl for decl in self.schema.varints()
 		             if decl.name == placement.tlv_tag_varint), None)
 
+	@staticmethod
+	def _tlv_spelled(declared: "ast.VarintDecl | None", held: str,
+			indent: str) -> list[str]:
+		"""A `minimal` tag or length in its one spelling (26.1572): `30 81 01
+		05` is no DER, whose schema says `minimal`, and every reader took
+		it for `30 01 05`. Asked once the bytes it counts are there."""
+		if declared is None or not declared.minimal:
+			return []
+		return [
+			f"{indent}if (used != situ_{varint_stem(declared)}_len("
+			f"{varint_measure(declared, held, 'u')})) {{",
+			f"{indent}\treturn SITU_ERR_CONSTRAINT;",
+			f"{indent}}}",
+		]
+
 	def _tlv_tag_read(self, placement: Placement,
 			tag_varint: ast.VarintDecl | None) -> list[str]:
 		"""The tag, read as the type the schema named.
@@ -3852,6 +3867,7 @@ class Emitter:
 				"\tif (used == 0u) {",
 				"\t\treturn SITU_ERR_BOUNDS;",
 				"\t}",
+				*self._tlv_spelled(tag_varint, "tag", "\t"),
 			]
 
 		width = (bits + 7) // BITS_PER_BYTE
@@ -4110,6 +4126,7 @@ class Emitter:
 				"\t\t\tif (used == 0u) {",
 				"\t\t\t\treturn SITU_ERR_BOUNDS;",
 				"\t\t\t}",
+				*self._tlv_spelled(tag_varint, "carried", "\t\t\t"),
 				"\t\t\tsize = used;",
 				"\t\t}",
 				"\t\tbreak;",
@@ -4144,6 +4161,7 @@ class Emitter:
 				f"{indent}\tif (length > (uint64_t)(situ_remaining_u32(view.limit, at))) {{",
 				f"{indent}\t\treturn SITU_ERR_BOUNDS;",
 				f"{indent}\t}}",
+				*self._tlv_spelled(declared, "length", indent + "\t"),
 				f"{indent}\tsize = (uint32_t)length;",
 				f"{indent}}}",
 			]
@@ -12023,6 +12041,7 @@ class Emitter:
 			f"\tif ({width} == 0u) {{",
 			"\t\treturn SITU_ERR_BOUNDS;",
 			"\t}",
+			*self._varint_spelled(struct, placement),
 		]
 
 	def _variant_fits(self, struct: ResolvedStruct,
@@ -12346,6 +12365,45 @@ class Emitter:
 			"\t}",
 		]
 
+	def _varint_spelled(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""A `minimal` varint is in its one spelling, and each of a run's.
+
+		The getter refused a longer one and `validate` did not, in every
+		reader, so a message `canonical` by its schema had as many valid
+		forms as its lengths had spellings: DER's and WebSocket's lengths,
+		Bitcoin's counts (26.1572). Asked after the bounds, and of a run
+		through its last element, whose accessor walks past the rest and
+		refuses each."""
+		declared = next((one for one in self.schema.varints()
+		                 if one.name == placement.varint), None)
+		if declared is None or not declared.minimal \
+				or placement.kind != "field":
+			return []
+		if self._gate_type(struct, placement):
+			return []
+		local = c_name(self._local(struct, placement))
+		ctype = "int64_t" if placement.varint_signed else "uint64_t"
+		run   = is_varint_run(placement)
+		count = f"{ident(self.prefix, struct.name, local, 'count')}(view)"
+		read  = (f"{ident(self.prefix, struct.name, local, 'at')}(view,"
+		         f" {count} - 1u, &spelled)" if run else
+		         f"{ident(self.prefix, struct.name, local, 'get')}(view,"
+		         " &spelled)")
+		return [
+			f"\t/* {placement.path}: `{placement.varint}` is `minimal`, so a"
+			" longer",
+			"\t * spelling of the value is refused (26.1572). */",
+			"\t{",
+			f"\t\t{ctype} spelled = 0;",
+			"",
+			(f"\t\tif ({count} != 0u && {read} == SITU_ERR_CONSTRAINT) {{"
+			 if run else f"\t\tif ({read} == SITU_ERR_CONSTRAINT) {{"),
+			"\t\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t\t}",
+			"\t}",
+		]
+
 	def _fits_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""A length the message declares must fit the frame it is in.
@@ -12565,6 +12623,7 @@ class Emitter:
 			" {",
 			"\t\treturn SITU_ERR_BOUNDS;",
 			"\t}",
+			*self._varint_spelled(struct, placement),
 		]
 
 	def _varint_run_fits(self, struct: ResolvedStruct, placement: Placement,
@@ -12594,6 +12653,7 @@ class Emitter:
 			f"\tif (situ_remaining_u32(view.limit, {base}) < {least}(view)) {{",
 			"\t\treturn SITU_ERR_BOUNDS;",
 			"\t}",
+			*self._varint_spelled(struct, placement),
 		]
 
 	def _fixed_extent(self, placement: Placement) -> int | None:

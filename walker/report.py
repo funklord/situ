@@ -30,7 +30,7 @@ from walker.image import (FRAME_CAP, LITTLE, NONE, REMAINING, Image, Tag,
 from walker.walk import (BITS_PER_BYTE, Refused, TooDeep, Unplaceable,
                          OWS, TRIMMED, trim_span as _trim_span,
                          bcd_valid, span_bits, within_pin,
-                         varint_admissible,
+                         varint_admissible, varint_spelled,
                          says_little,
                          Unsupplied, View, child_args, frame_end,
                          acquire, digits_of,
@@ -1692,6 +1692,11 @@ def _validate_here(image: Image, view: View, struct_index: int,
 		# for everything else, so this is asked of every member.
 		if not counted_run_fits(view, index):
 			return fail(ERR_BOUNDS, index, FITS_FRAME)
+
+		# And a `minimal` varint in its one spelling, or each of a run: the
+		# getter refused a longer one and this did not (26.1572).
+		if index in image.varints and not varint_spelled(view, index):
+			return fail(ERR_CONSTRAINT, index)
 
 		# A run of records ends by its own rule before its elements are
 		# asked: an element the frame cut is how the run went unended, and

@@ -446,7 +446,8 @@ struct image_tlv {
 	// offsets and answer confidently.
 	u8   tag_max_bytes;
 	u8   tag_terminal_bits;
-	u8   tag_varint_flags;            // bit 1: big-endian groups (be128)
+	u8   tag_varint_flags;            // bit 1: big-endian groups (be128),
+	                                  // 4: `minimal` (26.1572)
 	u8   tag_pad;
 	// What a `known` key matches (decision 0023), as a program over the
 	// raw tag: the part the region names, or `tag` itself. `none` where the
@@ -514,7 +515,7 @@ struct image_tlv_rule {
 	// an index, for the reason `image_tlv` gives above.
 	u8   length_max_bytes;
 	u8   length_terminal_bits;
-	u8   length_varint_flags;         // bit 1: big-endian groups (be128)
+	u8   length_varint_flags;         // bits as the tag's
 	u8   length_pad;
 	u32  size_code;                   // a `computed` size's program, or `none`
 }

@@ -2122,6 +2122,16 @@ class Emitter:
 			if any(rule.kind == "self_delimiting" for rule in grammar.rules):
 				read.append(tag)
 
+		# And a region's `minimal` tag and lengths, held to one spelling.
+		for shape in self.resolved.structs.values():
+			for placement in shape.layout.placements:
+				grammar = placement.tlv_grammar
+				if grammar is None or not grammar.walkable:
+					continue
+				named = [placement.tlv_tag_varint, grammar.length_type,
+				         *(rule.length_type for rule in grammar.rules)]
+				members = [*members, *(declared[one] for one in named
+				                       if one in declared)]
 		reads   = {varint_stem(decl) for decl in read}
 		lengths = {varint_stem(decl) for decl in members if decl.minimal}
 		written = {varint_stem(decl) for decl in puts}
@@ -2578,6 +2588,7 @@ class Emitter:
 				f'\t\t\traise BoundsError(f"the tag at {{at}} runs past'
 				f' the region")',
 				"\t\ttag, used = read",
+				*self._tlv_spelled(tag_varint, "tag", "\t\t"),
 			]
 
 		width = (bits + 7) // BITS_PER_BYTE
@@ -2793,10 +2804,26 @@ class Emitter:
 				'\t\t\t\traise BoundsError(',
 				'\t\t\t\t\tf"a self-delimiting value at {at} runs past the'
 				' region")',
+				*self._tlv_spelled(tag_varint, "carried[0]", "\t\t\t"),
 				"\t\t\tsize = carried[1]",
 			]
 		return self._tlv_prefixed_size(rule.length_type or "u8", "\t\t\t",
 		                               placement)
+
+	@staticmethod
+	def _tlv_spelled(declared: "ast.VarintDecl | None", held: str,
+			indent: str) -> list[str]:
+		"""A `minimal` tag or length in its one spelling (26.1572): `30 81 01
+		05` is no DER, whose schema says `minimal`, and every reader took
+		it for `30 01 05`. Asked once the bytes it counts are there."""
+		if declared is None or not declared.minimal:
+			return []
+		return [
+			f"{indent}if {'used' if held != 'carried[0]' else 'carried[1]'}"
+			f" != {varint_stem(declared)}_len({varint_measure(declared, held)}):",
+			f"{indent}\traise ConstraintError(",
+			f'{indent}\t\tf"a number at {{at}} is spelled longer than it needs")',
+		]
 
 	def _tlv_prefixed_size(self, length_type: str, indent: str,
 			placement: Placement) -> list[str]:
@@ -2823,6 +2850,7 @@ class Emitter:
 				f'{indent}\traise BoundsError(',
 				f'{indent}\t\tf"a value of {{length}} bytes at {{at}} runs past'
 				f' the region")',
+				*self._tlv_spelled(declared, "length", indent),
 				f"{indent}size = length",
 			]
 
@@ -10404,6 +10432,50 @@ class Emitter:
 		return lines
 
 	def _fits_check(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""What holds this member to the frame, and then to its spelling."""
+		return [*self._fits_the_frame(struct, placement),
+		        *self._varint_spelled(struct, placement)]
+
+	def _varint_spelled(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""A `minimal` varint is in its one spelling, and each of a run's.
+
+		The getter refused a longer one and `validate` did not, in every
+		reader, so a message `canonical` by its schema had as many valid
+		forms as its lengths had spellings: DER's and WebSocket's lengths,
+		Bitcoin's counts (26.1572). Asked after the bounds, and of a run
+		through its last element, whose accessor walks past the rest and
+		refuses each."""
+		declared = next((one for one in self.schema.varints()
+		                 if one.name == placement.varint), None)
+		if declared is None or not declared.minimal \
+				or placement.kind != "field":
+			return []
+		if not self._reads_varint(placement):
+			return []
+		name = py_name(local_name(struct, placement))
+		run  = is_varint_run(placement)
+		read = f"self.{name}_at(self.{name}_count - 1)" if run else f"self.{name}"
+		lines = [
+			"\t\ttry:",
+			f"\t\t\t{read}",
+			"\t\texcept ConstraintError:",
+			"\t\t\traise ConstraintError(",
+			f'\t\t\t\t"{placement.path} is spelled longer than its value'
+			' needs")',
+		]
+		if run:
+			lines = [f"\t\tif self.{name}_count:",
+			         *("\t" + one for one in lines)]
+		return [
+			f"\t\t# {placement.path}: `{placement.varint}` is `minimal`, so a"
+			" longer",
+			"\t\t# spelling of the value is refused (26.1572).",
+			*lines,
+		]
+
+	def _fits_the_frame(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""A length the message declares must fit the frame it is in.
 

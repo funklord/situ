@@ -2002,14 +2002,15 @@ def varint_run_at(view: View, index: int, element: int) -> int:
 		if at >= view.limit:
 			break
 		consumed, raw = decode_varint(view, at, *rules)
+		# Each it passes, as each backend's `_at` refuses one on the way.
+		if index in view.image.varint_minimal \
+				and consumed != _minimal_length(view, index, raw):
+			raise Refused(
+				f"placement {index}[{seen}] is encoded in "
+				f"{consumed} bytes and needs "
+				f"{_minimal_length(view, index, raw)}; `minimal` "
+				f"admits one encoding")
 		if seen == element:
-			if index in view.image.varint_minimal \
-					and consumed != _minimal_length(view, index, raw):
-				raise Refused(
-					f"placement {index}[{element}] is encoded in "
-					f"{consumed} bytes and needs "
-					f"{_minimal_length(view, index, raw)}; `minimal` "
-					f"admits one encoding")
 			return _varint_transform(view, index, raw)
 		at += consumed
 	raise Refused(f"element {element} is past the {count} this run holds")
@@ -2195,9 +2196,8 @@ def _varint_transform(view: View, index: int, raw: int) -> int:
 def varint_admissible(view: View, index: int) -> None:
 	"""Refuse a padded encoding where the varint declares `minimal`.
 
-	The GETTER's refusal, which is the line all four backends draw: their
-	`_len` answers the encoded length whatever its minimality, and only
-	`_get` refuses. Asked by `read_scalar` and by the run's element
+	The getter's refusal and `validate`'s (26.1572): `_len` answers the
+	encoded length whatever its minimality. Asked by `read_scalar` and by the run's element
 	reader, and deliberately not by `varint` itself -- that function
 	serves the width path, where a refusal becomes a zero width and
 	places every later member on top of this one.
@@ -2216,6 +2216,27 @@ def varint_admissible(view: View, index: int) -> None:
 			f"{least}; `minimal` admits one encoding")
 
 
+def varint_spelled(view: View, index: int) -> bool:
+	"""Whether a `minimal` varint, or each of a run, is in its one spelling
+	(26.1572). Asked once the member is known to be whole."""
+	if index not in view.image.varint_minimal:
+		return True
+	try:
+		if not is_run(view.image, index):
+			varint_admissible(view, index)
+			return True
+		rules = view.image.varint_rules[index]
+		at    = view.at + offset_bits(view, index) // BITS_PER_BYTE
+		for _ in range(varint_run_count(view, index)):
+			consumed, raw = decode_varint(view, at, *rules)
+			if consumed != _minimal_length(view, index, raw):
+				return False
+			at += consumed
+	except Refused:
+		return False
+	return True
+
+
 def _minimal_length(view: View, index: int, value: int) -> int:
 	"""How many bytes the minimal encoding of `value` takes.
 
@@ -2223,7 +2244,13 @@ def _minimal_length(view: View, index: int, value: int) -> int:
 	`situ_varint_be_len`: seven bits a byte, and for `be128` a last byte
 	that may carry `terminal_bits` instead.
 	"""
-	max_bytes, terminal, big = view.image.varint_rules[index]
+	return minimal_length(*view.image.varint_rules[index], value)
+
+
+def minimal_length(max_bytes: int, terminal: int, big: bool,
+		value: int) -> int:
+	"""The same of an encoding by its parameters, a `tlv` region's tag and
+	lengths having no placement of their own."""
 	if big and terminal == 0:
 		return next(size for size, bits in ((1, 6), (2, 14), (4, 30))
 		            if value < 1 << bits) if value < 1 << 30 else 8
@@ -2671,6 +2698,10 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 			return count, "bounds"
 		if used == 0:
 			return count, "bounds"
+		# One spelling of a `minimal` tag (26.1572).
+		if index in view.image.tlv_minimal and used != minimal_length(
+				tag_bytes, tag_terminal, tag_big, tag):
+			return count, "constraint"
 		# The tag `end` names closes the region: not an item, and where
 		# the walk stops having read everything (26.1261).
 		if end_tag is not None and tag == end_tag:
@@ -2766,9 +2797,12 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 				return count, "bounds"
 			if size == 0:
 				return count, "bounds"
+			if index in view.image.tlv_minimal and size != minimal_length(
+					tag_bytes, tag_terminal, tag_big, _held):
+				return count, "constraint"
 		elif kind == TLV_PREFIXED:
 			try:
-				width, terminal, big, fixed = length_rule
+				width, terminal, big, fixed, minimal = length_rule
 				used, length = decode_number(view, at, width, terminal,
 				                             tag_big if governed else big,
 				                             fixed)
@@ -2779,6 +2813,9 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 			at += used
 			if length > view.limit - at:
 				return count, "bounds"
+			if minimal and used != minimal_length(width, terminal, big,
+			                                      length):
+				return count, "constraint"
 			size = length
 		else:
 			# `default: error` (TLV_ERROR), and a kind this build does not

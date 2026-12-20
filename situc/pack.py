@@ -1249,6 +1249,8 @@ TLV_BIG = 2
 TLV_NATIVE = 4
 #: Bit 3: the message's own endian marker decides (26.864).
 TLV_MARKER = 8
+#: Bit 4: the varint is `minimal`, one spelling to a number (26.1572).
+TLV_MINIMAL = 16
 
 
 def _varint_params(decl: "ast.VarintDecl | None") -> tuple[int, int, int]:
@@ -1264,7 +1266,7 @@ def _varint_params(decl: "ast.VarintDecl | None") -> tuple[int, int, int]:
 		return 10, 7, 0
 	big = decl.encoding is not ast.VarintEncoding.LEB128
 	return (min(decl.max_bytes, 255), min(decl.terminal_bits, 255),
-	        2 if big else 0)
+	        (2 if big else 0) | (TLV_MINIMAL if decl.minimal else 0))
 
 
 def _tlv_tag_name(placement: "Placement") -> str | None:

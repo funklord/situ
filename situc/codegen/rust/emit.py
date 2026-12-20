@@ -1762,6 +1762,7 @@ class Emitter:
 				f"\t\tlet (tag, used) = situ_rt::{varint_stem(tag_varint)}_get("
 				f"self.bytes, at, {varint_limits(tag_varint)})",
 				"\t\t\t.ok_or(Error::Bounds)?;",
+				*self._tlv_spelled(tag_varint, "tag", "\t\t"),
 			]
 
 		width  = (bits + 7) // 8
@@ -1964,14 +1965,32 @@ class Emitter:
 			return ["\t\t\t\treturn Err(Error::Constraint);"]
 		if rule.kind == "self_delimiting":
 			# The value carries its own extent, so reading it is measuring it.
+			minimal = tag_varint is not None and tag_varint.minimal
 			return [
-				f"\t\t\t\tlet (_, used) = situ_rt::{varint_stem(tag_varint)}_get("
+				f"\t\t\t\tlet ({'carried' if minimal else '_'}, used) ="
+				f" situ_rt::{varint_stem(tag_varint)}_get("
 				f"self.bytes, at, {varint_limits(tag_varint)})",
 				"\t\t\t\t\t.ok_or(Error::Bounds)?;",
+				*self._tlv_spelled(tag_varint, "carried", "\t\t\t\t"),
 				"\t\t\t\tsize = used;",
 			]
 		return self._tlv_prefixed_size(rule.length_type or "u8", "\t\t\t\t",
 		                               placement)
+
+	@staticmethod
+	def _tlv_spelled(declared: "ast.VarintDecl | None", held: str,
+			indent: str) -> list[str]:
+		"""A `minimal` tag or length in its one spelling (26.1572): `30 81 01
+		05` is no DER, whose schema says `minimal`, and every reader took
+		it for `30 01 05`. Asked once the bytes it counts are there."""
+		if declared is None or not declared.minimal:
+			return []
+		return [
+			f"{indent}if used != situ_rt::{varint_stem(declared)}_len("
+			f"{varint_measure(declared, held)}) {{",
+			f"{indent}\treturn Err(Error::Constraint);",
+			f"{indent}}}",
+		]
 
 	def _tlv_prefixed_size(self, length_type: str, indent: str,
 			placement: Placement) -> list[str]:
@@ -1988,6 +2007,7 @@ class Emitter:
 				f"{indent}if length > (self.bytes.len() - at) as u64 {{",
 				f"{indent}\treturn Err(Error::Bounds);",
 				f"{indent}}}",
+				*self._tlv_spelled(declared, "length", indent),
 				f"{indent}size = length as usize;",
 			]
 
@@ -11109,6 +11129,44 @@ class Emitter:
 		return lines
 
 	def _fits_check(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""What holds this member to the frame, and then to its spelling."""
+		return [*self._fits_the_frame(struct, placement),
+		        *self._varint_spelled(struct, placement)]
+
+	def _varint_spelled(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""A `minimal` varint is in its one spelling, and each of a run's.
+
+		The getter refused a longer one and `validate` did not, in every
+		reader, so a message `canonical` by its schema had as many valid
+		forms as its lengths had spellings: DER's and WebSocket's lengths,
+		Bitcoin's counts (26.1572). Asked after the bounds, and of a run
+		through its last element, whose accessor walks past the rest and
+		refuses each."""
+		declared = next((one for one in self.schema.varints()
+		                 if one.name == placement.varint), None)
+		if declared is None or not declared.minimal \
+				or placement.kind != "field":
+			return []
+		if not self._reads_varint(placement):
+			return []
+		name = _ident(c_name(local_name(struct, placement)))
+		run  = is_varint_run(placement)
+		read = (f"self.{_composed(c_name(local_name(struct, placement)) + '_at')}(self.{_composed(c_name(local_name(struct, placement)) + '_count')}() - 1)"
+		        if run else f"self.{name}()")
+		some = (f"self.{_composed(c_name(local_name(struct, placement)) + '_count')}() != 0 && "
+		        if run else "")
+		return [
+			f"\t\t// {placement.path}: `{placement.varint}` is `minimal`, so a"
+			" longer",
+			"\t\t// spelling of the value is refused (26.1572).",
+			f"\t\tif {some}matches!({read}, Err(Error::Constraint)) {{",
+			"\t\t\treturn Err(Error::Constraint);",
+			"\t\t}",
+		]
+
+	def _fits_the_frame(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""A length the message declares must fit the frame it is in.
 

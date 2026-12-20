@@ -6016,6 +6016,47 @@ class Emitter:
 
 	def _fits_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
+		"""What holds this member to the frame, and then to its spelling."""
+		return [*self._fits_the_frame(struct, placement),
+		        *self._varint_spelled(struct, placement)]
+
+	def _varint_spelled(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""A `minimal` varint is in its one spelling, and each of a run's.
+
+		The getter refused a longer one and `validate` did not, in every
+		reader, so a message `canonical` by its schema had as many valid
+		forms as its lengths had spellings: DER's and WebSocket's lengths,
+		Bitcoin's counts (26.1572). Asked after the bounds, and of a run
+		through its last element, whose accessor walks past the rest and
+		refuses each."""
+		declared = next((one for one in self.schema.varints()
+		                 if one.name == placement.varint), None)
+		if declared is None or not declared.minimal \
+				or placement.kind != "field":
+			return []
+		if not self._reads_varint(placement):
+			return []
+		name  = bare_name(local_name(struct, placement))
+		ctype = "std::int64_t" if placement.varint_signed else "std::uint64_t"
+		run   = is_varint_run(placement)
+		read  = (f"{name}_at({name}_count() - 1u, spelled)" if run
+		         else f"{name}(spelled)")
+		return [
+			f"\t\t/* {placement.path}: `{placement.varint}` is `minimal`, so a"
+			" longer",
+			"\t\t * spelling of the value is refused (26.1572). */",
+			"\t\t{",
+			f"\t\t\t{ctype} spelled = 0;",
+			(f"\t\t\tif ({name}_count() != 0u && {read}" if run
+			 else f"\t\t\tif ({read}") + " == ::situ::rt::err::constraint) {",
+			"\t\t\t\treturn ::situ::rt::err::constraint;",
+			"\t\t\t}",
+			"\t\t}",
+		]
+
+	def _fits_the_frame(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
 		"""A length the message declares must fit the frame it is in.
 
 		Nothing checked this in any backend: `u8 opts[hdr.length]` with a
@@ -7813,6 +7854,21 @@ class Emitter:
 		return next((decl for decl in self.schema.varints()
 		             if decl.name == placement.tlv_tag_varint), None)
 
+	@staticmethod
+	def _tlv_spelled(declared: "ast.VarintDecl | None", held: str,
+			indent: str) -> list[str]:
+		"""A `minimal` tag or length in its one spelling (26.1572): `30 81 01
+		05` is no DER, whose schema says `minimal`, and every reader took
+		it for `30 01 05`. Asked once the bytes it counts are there."""
+		if declared is None or not declared.minimal:
+			return []
+		return [
+			f"{indent}if (used != situ_{varint_stem(declared)}_len("
+			f"{varint_measure(declared, held, 'u')})) {{",
+			f"{indent}\treturn ::situ::rt::err::constraint;",
+			f"{indent}}}",
+		]
+
 	def _tlv_tag_read(self, placement: Placement, tag_varint: ast.VarintDecl | None) -> list[str]:
 		"""The tag, read as the type the schema named (26.664).
 
@@ -7828,6 +7884,7 @@ class Emitter:
 				"\t\tif (used == 0u) {",
 				"\t\t\treturn ::situ::rt::err::bounds;",
 				"\t\t}",
+				*self._tlv_spelled(tag_varint, "tag", "\t\t"),
 			]
 
 		width  = (bits + 7) // 8
@@ -8069,6 +8126,7 @@ class Emitter:
 				"\t\t\t\tif (used == 0u) {",
 				"\t\t\t\t\treturn ::situ::rt::err::bounds;",
 				"\t\t\t\t}",
+				*self._tlv_spelled(tag_varint, "carried", "\t\t\t\t"),
 				"\t\t\t\tsize = used;",
 				"\t\t\t}",
 				"\t\t\tbreak;",
@@ -8098,6 +8156,7 @@ class Emitter:
 				f"(situ_remaining_u32(raw_.limit, at))) {{",
 				f"{indent}\t\treturn ::situ::rt::err::bounds;",
 				f"{indent}\t}}",
+				*self._tlv_spelled(declared, "length", indent + "\t"),
 				f"{indent}\tsize = static_cast<std::uint32_t>(length);",
 				f"{indent}}}",
 			]

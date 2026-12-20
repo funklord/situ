@@ -10326,6 +10326,38 @@ the central directory and states its count. It found a third fault, C's
 walk of a run of variable structs counted by an argument declaring no
 argument, and a limit the next entry lifts.
 
+### 26.1572 A `minimal` varint has one spelling, and `validate` says so
+
+Found by PicoLisp's `validate`, written for MQTT 5 in this run, which refused
+`80 00` as a property length where Python accepted it -- and so did the other
+four. `minimal` was the getter's to refuse (26.687, "a canonicality claim
+nothing enforced would be a comment") and no reader's `validate` asked it, so a
+message `canonical` by its map had as many valid forms as its numbers had
+spellings. It is the classic hole: a signature over DER whose lengths may be
+padded verifies over two encodings, Bitcoin Core drops a "non-canonical
+ReadCompactSize()", RFC 6455 says "the minimal number of bytes MUST be used",
+and so does MQTT 5.
+
+- **A member, and each of a run**, in the four backends and both walkers,
+  `SITU_ERR_CONSTRAINT` after the member's bounds: a number cut short is short
+  whatever its spelling. A run is asked through its last element, whose
+  accessor walks past the others and refuses each on the way -- which the
+  Python walker's had not.
+- **A `tlv` region's tag, a self-delimiting value, and a `prefixed` length**,
+  which no getter refused either: `30 81 01 05` was an INTEGER to
+  `example/x509`. The item cursors refuse it, so a reader that does not
+  validate first is not handed it. In an image, bit 4 of the tag's and the
+  length's flags.
+- `_len` still answers the bytes that are there, since what follows is placed
+  by it. A varint not declared `minimal` is read as before, protobuf's among
+  them.
+
+Only this tree's schemas say `minimal` (bitcoin, mqtt5, quic, websocket, x509
+and edges); no consumer's does, so nothing of theirs changes.
+
+Held by `test_a_minimal_varint_has_one_spelling.py`: 29 messages judged by hand
+in six readers, and DER and WebSocket.
+
 ### 26.1571 A rule asks neighbours, and a total
 
 bbq-predictor checks by hand what its schema could not say: months sorted with

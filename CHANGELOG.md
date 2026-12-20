@@ -12,6 +12,14 @@ of every file: regenerate when you take one.
 
 ## Since 1.08
 
+### Messages judged differently
+
+- `validate` refuses a varint its schema calls `minimal` where it is spelled in
+  more bytes than it needs, with SITU_ERR_CONSTRAINT, in every reader: only the
+  getter did. So do the cursors of a `tlv` region whose tag or length is such
+  a varint. DER's lengths, WebSocket's, Bitcoin's and MQTT 5's are the corpus's.
+  (26.1572)
+
 ### Codecs
 
 - `situc gen-derived --inline` writes `<name>_derived.h`, the derived codecs

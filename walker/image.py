@@ -609,12 +609,14 @@ class Image:
 	tlv_policies: dict[int, tuple[int, int,
 	                              dict[int, tuple[int, int, int, int]]]] = \
 		field(default_factory=dict)
+	#: The regions whose tag is a `minimal` varint (26.1572).
+	tlv_minimal: set[int] = field(default_factory=set)
 	#: placement index -> [(label, kind, is_default, size, length_varint)],
 	#: in declaration order, which is the order a selector is matched in.
 	#: 9.5's four ways for a value to say where it ends, the last of them by
 	#: refusing.
 	tlv_rules: dict[int, list[tuple[int, int, int, int,
-	                                tuple[int, int, bool, bool], int]]] = \
+	                                tuple[int, int, bool, bool, bool], int]]] = \
 		field(default_factory=dict)
 	#: placement index -> (entry_bits, count_code, measured_from) for an
 	#: `indexed` region's offset table (section 9.3, decision 0024).
@@ -961,6 +963,8 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 			image.tlvs[where] = (selector, tag_bytes, tag_terminal,
 			                     _number_is_big(tag_flags),
 			                     bool(tag_flags & 1), end_tag)
+			if tag_flags & 16:
+				image.tlv_minimal.add(where)
 
 	if TLV_PARTS in found:
 		at, records, stride = found[TLV_PARTS]
@@ -1045,7 +1049,7 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 			image.tlv_rules.setdefault(where, []).append(
 				(label, kind, default, size,
 				 (len_bytes, len_terminal, _number_is_big(len_flags),
-				  bool(len_flags & 1)), size_code))
+				  bool(len_flags & 1), bool(len_flags & 16)), size_code))
 
 	if INDEXES in found:
 		at, records, stride = found[INDEXES]
