@@ -6274,6 +6274,9 @@ situ/
     imports.py                `import` resolution: relative to the importing
                               file, flat namespace, transitive, and once per
                               compilation whatever the path taken to it
+    holders.py                `at E from a`, `a` a struct the member is
+                              carried in: its start handed down as a
+                              parameter through those between (26.1601)
     ast.py
     unparse.py                an expression back to schema source, for the
                               places a fact has to survive as text: a `while`
