@@ -1,3 +1,22 @@
+situ (1.11) unstable; urgency=high
+
+  * `required` returns on a run whose element takes no bytes, one the message
+    hands a length of zero: a few bytes hung it in C, C++, Rust and Python.
+  * An accessor asked before `validate` holds an arm to its struct's fixed
+    members where an argument is below it: MQTT's PUBLISH of no length,
+    `30 00`, was read past its end in C and C++.
+  * C++'s `validate` checks a nested struct behind a run of structs; the
+    check was dropped with the run's.
+  * A bare `default: opaque;` is measured as `u8 rest[remaining]` is, so a
+    run of such a struct is held to the frame; a run whose element pads by
+    its arm behind a length is refused.
+  * PicoLisp reads a `[remaining]` run placed by `at`, and Python counts no
+    element the frame does not hold.
+  * What follows a struct whose `[remaining]` run is placed by `at` is no
+    longer refused.
+
+ -- situ maintainers <noreply@example.invalid>  Mon, 21 Dec 2026 19:19:49 +0100
+
 situ (1.10) unstable; urgency=medium
 
   * Licensed GPL-3.0-or-later. What situc generates, and the runtime it
