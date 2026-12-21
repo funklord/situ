@@ -493,6 +493,9 @@ class Placement:
 	#: from where this struct begins in the message, not from its start
 	#: (26.1600). Every reader adds that start to `located`'s value.
 	located_from_self: bool		= False
+	#: Set where `at E from a` was rewritten to `a`'s start handed down plus
+	#: `E` (26.1601): `a`. Rust's start is an address.
+	located_handed: str | None	= None
 	#: `entry(block = hdr.block) e`: what the parent hands the child, as
 	#: (parameter, source) in the order written (0068). Source text, as
 	#: `located` is, because every backend renders it with `_over_fields`
@@ -3245,6 +3248,7 @@ class Solver:
 			located_bytes      = self._located_bytes(member),
 			located_from_self  = getattr(member, "located_from", None)
 			                     is not None,
+			located_handed     = getattr(member, "located_handed", None),
 			arguments          = self.arguments_of(member, state),
 			arguments_ast      = tuple(
 				(arg.name, arg.value)
@@ -3908,7 +3912,14 @@ class Solver:
 			assert arg.value is not None
 			scalar = wanted[arg.name].type_ref.scalar
 			assert scalar is not None, "check_parameters refuses a struct"
-			value  = interval_of(arg.value, env)
+			# Where this struct begins, handed down to a member counted
+			# from it (26.1601): a place in the message.
+			if isinstance(arg.value, ast.Call) and arg.value.name == "offset" \
+					and len(arg.value.args) == 1 \
+					and isinstance(arg.value.args[0], ast.NameRef):
+				value = Interval(0, VIEW_BYTES_MAX)
+			else:
+				value  = interval_of(arg.value, env)
 			room   = scalar_interval(scalar.bits, scalar.signed)
 			if not value.lo_known or value.hi is None \
 					or room.hi is None or value.lo < room.lo or value.hi > room.hi:

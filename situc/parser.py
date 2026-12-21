@@ -714,6 +714,10 @@ class Parser:
 		_qualify_own_enum_arms(schema)
 		_type_marker_parameters(schema)
 		_fold_relation_constants(schema)
+		# Before the checks, so a start it hands down is held to every rule
+		# a parameter written by hand is (26.1601).
+		from situc import holders
+		holders.hand_down(schema)
 		wellformed.check(schema)
 		_number_enum_parameters(schema)
 		return schema
@@ -3301,6 +3305,7 @@ class Parser:
 		                 scaled  = scaled,
 		                 located = field.located,
 		                 located_from = field.located_from,
+		                 located_handed = field.located_handed,
 		                 skip    = field.skip)
 
 	def parse_peek(self) -> ast.Field:

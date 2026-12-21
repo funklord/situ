@@ -4763,32 +4763,12 @@ def check_located_names(schema: ast.Schema) -> None:
 				_check_located(member, located, seen | consts | enums)
 				_check_located_run(member, structs)
 				_check_located_unsealed(member, located, struct, decls)
-				_check_located_from(member, struct)
 				named = getattr(member, "name", None)
 				if named is not None:
 					placed.add(named)
 			named = getattr(member, "name", None)
 			if named is not None:
 				seen.add(named)
-
-
-def _check_located_from(member: ast.Member, struct: ast.StructDecl) -> None:
-	"""`at E from s` counts from where `s` begins: the member's own struct.
-
-	One it is carried in would have to be handed its start by every struct
-	between the two, which no reader carries yet; it is refused by name
-	rather than read as the message's start (26.1600)."""
-	counted = getattr(member, "located_from", None)
-	if counted is None or counted == struct.name:
-		return
-	raise error(
-		f"`at ... from {counted}` counts from a struct `{getattr(member, 'name', '?')}` "
-		f"is not declared in",
-		member.span,
-		label = f"`{struct.name}` holds this member",
-		notes = [f"`from {struct.name}` counts from where this struct begins; "
-		         "from a struct it is carried in is not built yet (26.1600)",
-		         "without `from`, `at` counts from the message"])
 
 
 def _check_reads_no_located(member: ast.Member, placed: set[str]) -> None:
@@ -5268,6 +5248,12 @@ def _check_arguments(struct: ast.StructDecl, member: ast.Field,
 			# the result as it bounds a size.
 			if call.name in ("max", "min"):
 				continue
+			# A struct handing down where it begins, to a member counted
+			# from it two structs down (26.1601).
+			if call.name == "offset" and len(call.args) == 1 \
+					and isinstance(call.args[0], ast.NameRef) \
+					and call.args[0].name == struct.name:
+				continue
 			raise error(
 				f"`{call.name}` is not something an argument may call",
 				call.span,
@@ -5277,6 +5263,9 @@ def _check_arguments(struct: ast.StructDecl, member: ast.Field,
 				 "`min` (decision 0068, 26.1182)"])
 		for path in paths_in(arg.value):
 			head = path.split(".")[0]
+			# `offset(s)` of its own struct, allowed above: the struct.
+			if head == struct.name:
+				continue
 			if head not in known:
 				listed = ", ".join(sorted(known)[:6]) or "nothing"
 				raise error(

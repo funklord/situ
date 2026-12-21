@@ -19,6 +19,10 @@ of every file: regenerate when you take one.
   A second reading of the struct's own bytes, `tos old at 1 from ip`, keeps
   the struct's builder. In all five languages, both walkers and the
   dissector. (26.1600)
+- `at E from a` where `a` is a struct the member is carried in, through any
+  structs and runs between: each takes `a`'s start as a parameter,
+  `a_start`, and hands it on. In C, C++, Rust, Python and both walkers;
+  PicoLisp and the dissector decline the structs between, by name. (26.1601)
 
 ## Since 1.11
 

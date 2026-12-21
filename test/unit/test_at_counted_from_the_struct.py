@@ -68,11 +68,11 @@ def test_six_readers_count_from_the_struct(tmp_path: Path) -> None:
 		assert said == dict.fromkeys(said, verdict), (struct, message.hex())
 
 
-def test_only_its_own_struct_for_now() -> None:
-	"""One it is carried in would have to be handed its start by each struct
-	between; refused by name rather than read from the message."""
-	text = SCHEMA.replace("at 1 from ip", "at 1 from link")
-	with pytest.raises(SituError, match = "counts from a struct `old` is not"):
+def test_a_struct_that_does_not_carry_it_is_refused() -> None:
+	"""`from link`, which carries `ip`, is a holder's start handed down
+	(26.1601); `from tos`, which does not, is refused by name."""
+	text = SCHEMA.replace("at 1 from ip", "at 1 from tos")
+	with pytest.raises(SituError, match = "`tos` does not hold `ip`"):
 		parsed = parse_text(text)
 		resolve(parsed, solve(parsed))
 

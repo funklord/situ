@@ -848,6 +848,7 @@ chunk  parts[] while (hdr.kind != 0); // or a field of a struct each element hol
 chunk  body[] while (size != 0);      // `hex u32 size until "\r\n"`: HTTP's, digits too
 u8   pixels[n] at file.pixel_offset;  // placed where the data says, from the message
 tos  old at 1 from ip;                // from where this struct begins: a second reading
+val  far at off from head;            // or one it is carried in, through those between
 u32  crc @ 0x1c;                      // assert the offset the solver computed
 ```
 

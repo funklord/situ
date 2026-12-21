@@ -483,6 +483,10 @@ class Field(Member):
 	#: begins rather than from the message (26.1600). The member's own struct
 	#: for now; one it is carried in is not yet a place.
 	located_from: str | None	= None
+	#: Set by `holders` where it rewrote `at E from a`, `a` a struct this one
+	#: is carried in, to `at a_start + E`: `a` (26.1601). Rust reads it, the
+	#: start it is handed being an address there.
+	located_handed: str | None	= None
 	#: `u8 kind skip;` -- a run of bytes that precedes this member and
 	#: belongs to it. Before `until` in the declaration because it says
 	#: where the member *begins*, and the two are read in the order the

@@ -2099,6 +2099,13 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	arguments_blob = bytearray()
 	for owner, placement in rows:
 		for name, expr in placement.arguments_ast:
+			# A struct handing down where it begins (26.1601): the walker's
+			# own frame start, as a rule's `offset(s)` is.
+			if isinstance(expr, ast.Call) and expr.name == "offset" \
+					and len(expr.args) == 1 \
+					and isinstance(expr.args[0], ast.NameRef) \
+					and expr.args[0].name == owner:
+				expr = ast.Call(expr.span, traverse.HERE, ())
 			parameter = placement_index.get(
 				f"{placement.type_name}.{name}")
 			if parameter is None:

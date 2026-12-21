@@ -10377,6 +10377,50 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1601 `at E from a`, `a` a struct the member is carried in: the design {#at-from-a-holder}
+
+Status:  settled 2026-12-22, built but for PicoLisp and the dissector
+Decides: at-from-a-holder
+
+What TIFF's values need, and fuzznet's EXIF with them: an entry's offset
+counts from the TIFF header, two structs up, through a run (`ifd.entries`)
+and a member placed by `at` (`first at ifd_offset`). Worked through before
+building, because the obvious way fails where it is needed:
+
+- **A distance handed down fails at a run.** Each struct between could pass
+  its child how far it is from `a`; but an argument is evaluated once for a
+  whole run, and every element is at another distance. So what goes down is
+  `a`'s START IN THE MESSAGE, the same for every element: an implicit
+  parameter, `offset(a)` in `a` and passed on unchanged by each struct
+  between, and the member's place that parameter plus `E`.
+- **Rust cannot compute a start in the message where an argument is
+  evaluated**: its struct holds only its own bytes, and only a located
+  accessor is handed the message. There the parameter carries `a`'s bytes'
+  ADDRESS (`as_ptr() as usize`), and the located accessor, which has the
+  message, takes the message's address from it. C and C++ reach the message
+  through the view's `owner`, Python through the view, both walkers and
+  PicoLisp hold it already.
+- `offset(own struct)` as an argument expression is today refused by
+  `check_member_arguments` and rendered by every backend's `_over_fields`
+  (26.1045), so the first step is the parameter's plumbing, held by a test
+  whose verdicts fail without it, as 26.1600's do.
+
+**Built, the same night, in the four languages and both walkers**
+(`situc/holders.py`): a rewrite of the parsed schema before it is checked, so
+what it adds is held to every rule a parameter written by hand is. Each struct
+between takes `parameter u64 a_start [stream]` and hands it on; `a` hands
+`offset(a)`, which arguments may now call of their own struct; the member is
+placed at `a_start + E` from the message. `u64` because in Rust the start is
+an address, there being no message where an argument is evaluated, and the
+located accessor takes the message's from it. PicoLisp declines the structs
+between and says so, and the dissector the member that hands it on. Held by
+`test_at_counted_from_a_holder.py`, its holder carried behind three bytes and
+its member two structs down through a run.
+
+Left: PicoLisp and the dissector; TIFF's values and `example/tiff` written
+with it, against libtiff's reading. A struct between, viewed alone, takes the
+start as any parameter is taken: its caller states it.
+
 ### 26.1600 `at E from s`, counted from the member's own struct
 
 The holder's choice (2026-12-21) of 26.1599's two ways: (a), an `at` counted

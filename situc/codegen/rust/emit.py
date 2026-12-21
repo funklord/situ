@@ -11487,6 +11487,11 @@ class Emitter:
 		"""
 		name   = _ident(c_name(local_name(struct, placement)))
 		offset = self._over_fields(struct, placement.located or "", "self")
+		if placement.located_handed is not None:
+			# A holder's start handed down is its bytes' address in Rust
+			# (26.1601): the message's address taken from the sum.
+			offset = (f"(({offset}) as usize).wrapping_sub("
+			          "msg.as_ptr() as usize)")
 		if placement.located_from_self:
 			# Counted from this struct's start: where its bytes begin in the
 			# message, which a frame cut from another buffer does not have,
@@ -13388,6 +13393,15 @@ class Emitter:
 			# say it fits (26.904). In `i64`, or `length - 4` panics in a
 			# debug build on the message whose `[min]` it reads.
 			bounds = handed_range(struct, one, source)
+			# Where this struct begins, handed to a member counted from it
+			# further down (26.1601): its bytes' ADDRESS, there being no
+			# message here to measure from. The located accessor, which has
+			# the message, takes the message's address from it.
+			if re.fullmatch(rf"offset\(\s*{re.escape(struct.name)}\s*\)",
+			                source.strip()):
+				found.append((self._argument_ident(one),
+				              f"{held}.bytes.as_ptr() as usize as u64"))
+				continue
 			# `remaining` from the member's start, signed: C's copy says why
 			# (26.993).
 			extra  = None
