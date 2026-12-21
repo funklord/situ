@@ -1,3 +1,24 @@
+situ (1.09) unstable; urgency=medium
+
+  * Rules over a run's elements ask an element beside the one before
+    (`all(a, b in run: ...)`), add the elements up (`sum`), and say what
+    comes after what (`after`), all of a struct's rules over one run in one
+    walk: ZIP's overlapping entries (CVE-2019-13232) and PNG's chunk order
+    are refused.
+  * `validate` refuses a `minimal` varint spelled longer than it need be,
+    and an arm longer than the size its variant states.
+  * Six examples: DHCP, GPT, GIF, ICMPv6 (CVE-2020-16898), JPEG and ext4,
+    each read as an independent tool reads it, and the faults writing them
+    found: a size divided by a field is 0 before `validate` rather than a
+    crash, a struct named `option` or `result` compiles in Rust, a variant
+    sized by `remaining` is refused by name rather than crashing.
+  * Wireshark dissectors register their experts under `situ.`, as their
+    fields: a filter that names one changes.
+  * situ-edit-gui: Edit > Find, copying rows, and unsaved bytes kept across
+    a logout.
+
+ -- situ maintainers <noreply@example.invalid>  Mon, 21 Dec 2026 02:36:11 +0100
+
 situ (1.08) unstable; urgency=medium
 
   * The generated Internet checksum, CRCs and byte sums read their spans as
