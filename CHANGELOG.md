@@ -30,6 +30,9 @@ of every file: regenerate when you take one.
 
 ### Layout
 
+- A run of a struct nothing can measure, one with an arm that pads behind a
+  length the message sets, is refused by name. `validate` said OK of it
+  without looking, in C, C++, Rust and Python. (26.1594)
 - A struct whose `[remaining]` run is placed by `at` does not take the rest of
   the frame it is in: what follows it was refused as having no bytes.
   (26.1592)

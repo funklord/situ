@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "test" / "unit"))
 import pytest						# noqa: E402
 
 import fourway						# noqa: E402
-from situc.diagnostics import Source			# noqa: E402
+from situc.diagnostics import SituError, Source		# noqa: E402
 from situc.layout import solve				# noqa: E402
 from situc.parser import parse				# noqa: E402
 from situc.resolve import resolve			# noqa: E402
@@ -73,3 +73,19 @@ def test_a_run_of_it_is_held_to_the_frame(tmp_path: Path) -> None:
 		if said != dict.fromkeys(said, verdict):
 			wrong.append((struct, message.hex(), verdict, said))
 	assert not wrong
+
+
+@pytest.mark.parametrize("run", ("r[n]", 'r[] until ";"', "r[2]"))
+def test_a_run_nobody_measures_is_refused(run: str) -> None:
+	"""An arm that pads from a run-time offset has no length in any backend,
+	and `validate` said OK of a run of them without looking (26.1594). In a
+	struct by itself it stands."""
+	def ask(member: str) -> None:
+		parsed = parse(Source("pad.situ", "target buffer;\nendian big;\n"
+			"struct el { u8 k; u8 n; u8 b[n]; variant v switch (k) {\n"
+			"	case 1: pad_to(4); default: error; } }\n"
+			f"struct w {{ u8 n; {member} }}\n"))
+		resolve(parsed, solve(parsed))
+	ask("")
+	with pytest.raises(SituError, match = "whose length nothing can work out"):
+		ask(f"el {run};")

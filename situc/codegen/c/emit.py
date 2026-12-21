@@ -12808,7 +12808,15 @@ class Emitter:
 		chain = "0u"		# no arm matched
 		for arm, member in reversed(arm_members(struct, placement)):
 			if member is None and arm.opaque:
-				member = traverse.rest_as_a_run(placement)
+				# The run `traverse.rest_as_a_run` says, from where the
+				# VARIANT starts: C has no offset function under its name,
+				# and `_base_expression` knows whose to ask.
+				start = running if running is not None \
+					else self._base_expression(struct, placement)
+				chain = "(" + self._framed(
+					struct, placement, held,
+					f"situ_remaining_u32({held}.limit, {start})") + ")"
+				continue
 			if member is None:
 				continue		# `default: error`; falls to the zero above
 			if member.located is not None:

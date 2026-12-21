@@ -10369,6 +10369,17 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1594 A run no reader can check is no schema
+
+What 26.1593 left: an arm that pads from a run-time offset has no length in
+any backend (26.889), so a run of its struct had no accessor and, in
+`validate`, a comment where the check would be. Two elements declared and one
+there was OK to four readers and BOUNDS to both walkers. A `validate` that
+cannot look has to say so, and saying it to whoever calls it is too late:
+the schema is refused, naming the arm, as a recursion through such an arm is.
+None of 373 runs of structs in the corpus and in five consumers' schemas is
+one.
+
 ### 26.1593 A bare `opaque` arm is a `[remaining]` one
 
 Seventy-two schemas, each kind of run by each way an element can be empty,
@@ -10380,8 +10391,11 @@ measured since; with no extent, C, C++, Rust and Python each had a comment
 where the check would be. It is measured as the run it is
 (`traverse.rest_as_a_run`), which each backend already renders, and the
 walkers read it from the arm's row, which says a default that is no error and
-selects no member. No image changes its format. What is still declined, an
-arm padded at a run-time offset (26.889), keeps the comment.
+selects no member. No image changes its format. It takes what 26.1382 held to
+the element's minimum: in `u8 n; open_end held[n]; u8 last;` an element whose
+arm is the open one has taken `last`, and the message is BOUNDS, as it always
+was with the arm spelled `u8 any[remaining]`. 26.1414 had already refused a
+member behind such an arm for being that spelling's equal.
 
 Held by `test_a_bare_opaque_arm_is_the_rest.py`.
 

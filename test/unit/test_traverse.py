@@ -12,6 +12,7 @@ import pytest
 
 from pathlib import Path
 
+from situc.diagnostics import SituError			# noqa: E402
 from situc.ast import Schema
 from situc.layout import solve
 from situc.parser import parse_text
@@ -439,20 +440,28 @@ def test_a_variant_can_be_when_every_arm_can() -> None:
 		"case 1: u32 b; default: error; } }", "s")
 
 
-def test_an_opaque_default_arm_cannot_be() -> None:
+def test_an_opaque_default_arm_can_be() -> None:
 	"""It swallows whatever is left, which is `[remaining]` spelled
-	differently and refused for the same reason."""
-	assert not measurable(
+	differently. Refused for that one's reason once, and measured by it
+	since (26.907, 26.1593)."""
+	assert measurable(
 		"struct s { u8 k; variant v switch (k) { case 0: u8 a; "
 		"default: opaque; } }", "s")
 
 
 def test_an_arm_that_ends_in_the_frame_can_be() -> None:
-	"""That arm's length is the view's, as a member's is (26.907); the opaque
-	arm above is the one with none."""
+	"""That arm's length is the view's, as a member's is (26.907)."""
 	assert measurable(
 		"struct s { u8 k; variant v switch (k) { case 0: u8 a; "
 		"case 1: u8 rest[remaining]; default: error; } }", "s")
+
+
+def test_an_arm_that_pads_behind_a_length_cannot_be() -> None:
+	"""How far it reaches depends on where it starts, which the message says,
+	and framing measures a member by itself (26.889)."""
+	assert not measurable(
+		"struct s { u8 k; u8 n; u8 b[n]; variant v switch (k) { "
+		"case 0: pad_to(4); default: error; } }", "s")
 
 
 def test_a_remaining_member_is_measured_by_its_view() -> None:
@@ -465,8 +474,8 @@ def test_a_remaining_member_is_measured_by_its_view() -> None:
 def test_it_asks_the_same_of_a_nested_struct() -> None:
 	"""The bug that produced this function. `name`'s extent is its labels'
 	extent, so a parent holding one is only as measurable as it is."""
-	body = ("struct inner { u8 k; variant v switch (k) { case 0: u8 a; "
-	        "default: opaque; } }\n"
+	body = ("struct inner { u8 k; u8 n; u8 b[n]; variant v switch (k) { case 0: pad_to(4); "
+	        "default: error; } }\n"
 	        "struct outer { inner one; u16 after; }")
 
 	assert not measurable(body, "outer")
@@ -474,13 +483,14 @@ def test_it_asks_the_same_of_a_nested_struct() -> None:
 
 def test_an_element_reached_only_through_a_run_is_still_asked() -> None:
 	"""A run walks by adding its element's extent, so an element that cannot
-	be measured makes the run unwalkable -- and the parent holding the run
-	unmeasurable in turn."""
-	body = ("struct e { u8 k; variant v switch (k) { case 0: u8 a; "
-	        "default: opaque; } }\n"
+	be measured makes the run unwalkable: refused, since no `validate` could
+	hold it to the frame (26.1594)."""
+	body = ("struct e { u8 k; u8 n; u8 b[n]; variant v switch (k) { case 0: pad_to(4); "
+	        "default: error; } }\n"
 	        "struct outer { e run[] while (k == 0) max 8; }")
 
-	assert not measurable(body, "outer")
+	with pytest.raises(SituError, match = "whose length nothing can work out"):
+		measurable(body, "outer")
 
 
 # -- what sizes a member, and who decides -----------------------------------
