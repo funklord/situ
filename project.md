@@ -10365,6 +10365,24 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1586 PicoLisp reads what the message puts elsewhere
+
+26.1560 counted 162 members PicoLisp could not follow. Asked again by what
+stops each struct first, since all behind it falls with it, an offset it
+cannot follow stopped eight, and a member placed by `at` stopped the six a
+program would open first: ZIP's directory, GPT's table, ELF's headers, a
+bitmap's pixels. `x:place` is where the message says it stands, from the
+message's start and unclamped as the others read it; `x` is the struct's
+offset or the run's bytes, NIL where the message does not hold them whole;
+`x:args` what a struct taking arguments is handed, a list for `apply`.
+`validate` asks a struct there and not a run, which may point anywhere in a
+valid message (9.8). A place read from a scalar the data moves is declined:
+there the others refuse a frame that ends before it (26.654).
+
+The differential passed at first with ZIP's directory declined, comparing
+nothing of it; it now requires that each schema with such a member had one
+where a message put it.
+
 ### 26.1585 A recursion's bound, said in stack
 
 0054 has an author state "a stack to budget" and counts it in levels; nothing

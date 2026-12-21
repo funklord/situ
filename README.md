@@ -2156,7 +2156,11 @@ the one selected, or the message ends first. A run has `:count`, and `:at` or
 `:value` by index; one of bytes is a list, and `:len` is how many it says. A
 struct's `:extent` is how many bytes it takes, and its `parameter`s follow the
 offset, `(situ_a_data_data Msg At Size)`. A variant that states its size is
-read in the message `:frame` hands out, cut where it ends. `validate` is there
+read in the message `:frame` hands out, cut where it ends. A member placed by
+`at` is its offset, or its bytes for a run, and NIL where the message does not
+hold it; `:place` is where it is said to stand, and `:args` what a struct
+taking arguments is handed: `(apply situ_partition_table_validate (cons Msg
+(situ_disk_table Msg) (situ_disk_table:args Msg)))` (26.1586). `validate` is there
 only where it asks everything the schema states, rules over a run's elements
 among it; one that asks how much of the frame is left takes a message that ends
 there. Whatever a struct is missing the file says

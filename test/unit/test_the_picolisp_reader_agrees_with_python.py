@@ -63,7 +63,8 @@ def _python_answers(module: object, struct: str, fields: list[str],
 		runs: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
 		counted: list[str] | None = None,
 		values: list[str] | None = None,
-		given: dict[str, int] | None = None) -> list[str] | None:
+		given: dict[str, int] | None = None,
+		elsewhere: dict[str, bool] | None = None) -> list[str] | None:
 	cls = getattr(module, struct.replace("::", "_"))
 	msg = getattr(module, "Message")(bytearray(data))
 	try:
@@ -115,6 +116,16 @@ def _python_answers(module: object, struct: str, fields: list[str],
 		try:
 			said.append(f"{local} {getattr(view, py_name(local))._at}")
 		except Exception:				# noqa: BLE001
+			said.append(f"{local} -1")
+	# Placed by `at`: Python hands out the bytes and says where beside them,
+	# and raises where the message does not hold them (26.1586).
+	for local, whole in (elsewhere or {}).items():
+		try:
+			there = bytes(getattr(view, py_name(local)))
+			said.append(f"{local} " + (
+				str(getattr(view, f"{py_name(local)}_offset")) if whole
+				else " ".join(map(str, there))))
+		except getattr(module, "SituError"):
 			said.append(f"{local} -1")
 	if validates:
 		try:
@@ -227,11 +238,22 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 					and placement.type_name not in resolved.structs \
 					and f"(de {pil(shape.name, local)} (Msg At)" in text:
 				asked.setdefault(shape.name, []).append(local)
+	# Placed by `at`: whether a struct, whose offset is asked, or bytes.
+	elsewhere: dict[str, dict[str, bool]] = {}
+	for shape in resolved.structs.values():
+		for placement in shape.layout.placements:
+			if f"(de {pil(shape.name, placement.name)}:place (Msg At)" in text \
+					and placement.path == f"{shape.name}.{placement.name}":
+				elsewhere.setdefault(shape.name, {})[placement.name] = \
+					placement.type_name in resolved.structs
+				if placement.name in asked.setdefault(shape.name, []):
+					asked[shape.name].remove(placement.name)
 	# Struct arms: an offset where selected, NIL where not.
 	arms: dict[str, list[str]] = {}
 	for shape in resolved.structs.values():
 		for placement in shape.layout.placements:
-			if placement.type_name not in resolved.structs:
+			if placement.type_name not in resolved.structs \
+					or placement.name in elsewhere.get(shape.name, {}):
 				continue
 			local = c_name(local_name(shape, placement))
 			if f"(de {pil(shape.name, local)} (Msg At)" in text:
@@ -278,7 +300,7 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 				vectors.setdefault(case.struct, []).append(bytes(case.data))
 	rng     = random.Random(schema.stem)
 	module  = _python(schema, tmp_path / "py")
-	compared = 0
+	compared, landed = 0, 0
 	drawn    = [one for one in fourway.cut_vectors(schema) if len(one) < 2000]
 	for struct, fields in sorted(asked.items()):
 		least = resolved.structs[struct].layout.size_bits // 8
@@ -341,6 +363,11 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 			for local in arms.get(struct, []):
 				lines.append(f'(prinl "{local} " (or ({pil(struct, local)}'
 				             f' Msg) -1))')
+			for local, placed in elsewhere.get(struct, {}).items():
+				lines.append(f'(prinl "{local} " (if ({pil(struct, local)}'
+				             + (f' Msg) ({pil(struct, local)} Msg) -1))' if placed else
+				                f':len Msg) (glue " " ({pil(struct, local)}'
+				                ' Msg)) -1))'))
 			if struct in validates:
 				lines.append(f'(prinl "validate " (if (situ_{struct}_validate'
 				             f' Msg) 1 0))')
@@ -362,7 +389,8 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 			                       counted.get(struct, []),
 			                       values.get(struct, []),
 			                       {argument_spelling(one.name, py_name): value
-			                        for one, value in zip(wanted, values_)})
+			                        for one, value in zip(wanted, values_)},
+			                       elsewhere.get(struct))
 			if want is None:
 				continue
 			got  = [line.rstrip() for line in block.strip().split("\n")]
@@ -371,7 +399,11 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 			              if pair[0] != pair[1]), (len(got), len(want)))
 			assert got == want, (struct, data.hex(), first)
 			compared += 1
+			landed += any(line.startswith(f"{local} ") and line != f"{local} -1"
+			              for local in elsewhere.get(struct, {}) for line in want)
 	assert compared, "no buffer reached both readers"
+	assert not elsewhere or schema.stem in ("unit", "edges") or landed, \
+		"no buffer had a member where it was placed"
 	return text
 
 
@@ -565,3 +597,39 @@ def test_a_member_named_as_its_structs_function_moves(tmp_path: Path) -> None:
 		 f" (situ_section_header_size_ '({' '.join(map(str, header))})))",
 		 "-bye"], capture_output=True, text=True, timeout=60)
 	assert ran.stdout.split() == ["64", str(0x1234)], ran.stdout + ran.stderr
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_directory_placed_elsewhere_is_walked(tmp_path: Path) -> None:
+	"""ZIP's directory from its end record, its entries counted by what the
+	record hands it: the archive's names, as `zipfile` lists them (26.1586).
+	And a directory said to stand past the archive is NIL."""
+	import io
+	import zipfile
+	held = io.BytesIO()
+	with zipfile.ZipFile(held, "w") as archive:
+		for name in ("one.txt", "two/three.txt", "four"):
+			archive.writestr(name, name * 3)
+	whole = held.getvalue()
+	end   = whole.rindex(b"PK\x05\x06")
+	away  = whole[:end + 16] + b"\xff\xff\xff\x7f" + whole[end + 20:]
+	path  = ROOT / "example" / "zip" / "zip.situ"
+	parsed = load_schema(path)
+	(tmp_path / "zip.l").write_text(generate(
+		parsed, resolve(parsed, solve(parsed)), "zip").text, encoding="ascii")
+	(tmp_path / "drive.l").write_text(
+		'(load "zip.l")\n' + "".join(f"""
+(setq Msg '({' '.join(map(str, data))}))
+(ifn (situ_archive_directory Msg)
+	(prinl "none")
+	(let (O @  Args (situ_archive_directory:args Msg))
+		(for I (car Args)
+			(let E (apply situ_central_directory_entries:at
+					(append (list Msg O (dec I)) Args) )
+				(prinl (pack (mapcar char (situ_cd_entry_name Msg E)))) ) ) ) )
+""" for data in (whole, away)) + "(bye)\n", encoding="ascii")
+	ran = subprocess.run([PIL or "pil", "drive.l"], cwd=tmp_path,
+	                     capture_output=True, text=True, timeout=60)
+	assert ran.returncode == 0, ran.stderr
+	assert ran.stdout.split() == ["one.txt", "two/three.txt", "four", "none"], \
+		ran.stdout + ran.stderr

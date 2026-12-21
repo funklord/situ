@@ -12,6 +12,12 @@ of every file: regenerate when you take one.
 
 ## Since 1.09
 
+### PicoLisp
+
+- A member placed by `at` is read: a struct's offset with what it is handed
+  beside it, and a run's bytes. ZIP's and ZIP64's directory, GPT's table,
+  ELF's program and section headers and a bitmap's pixels. (26.1586)
+
 ### Recursive structs
 
 - Python's readers raise `DepthError` where the interpreter's frames run out

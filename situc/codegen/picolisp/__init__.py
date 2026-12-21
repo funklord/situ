@@ -33,7 +33,8 @@ from situc.expr import evaluate
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
-from situc.traverse import (arguments, arm_members, depth_limit, format_depth,
+from situc.traverse import (arguments, arm_members, depth_limit,
+                            fields_named, format_depth,
                             handed_range, holds_of, is_recursive, local_name, messages, pinned_runs,
                             run_equalities, positional, ArmRead, Positional,
                             RunEquality, RunLength, RunMatches, RunRule,
@@ -400,10 +401,13 @@ def _varint(prefix: str, struct: ResolvedStruct, placement: Placement,
 
 
 def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
-		read: Mapping[str, str], at: str, constants: dict[str, int]) -> str | None:
+		read: Mapping[str, str], at: str, constants: dict[str, int],
+		place: bool = False) -> str | None:
 	"""A size's arithmetic as PicoLisp, every member it reads held to
 	`LEAF_MAX` as in the other backends, or None where it reads one this
-	slice does not or uses an operator it has not."""
+	slice does not or uses an operator it has not. A `place` in the message
+	is the members' own values and may be below zero, which whoever reads
+	there refuses, as in the others (26.1586)."""
 	def go(node: ast.Expr) -> str | None:
 		if isinstance(node, ast.IntLiteral):
 			return str(node.value)
@@ -412,7 +416,8 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 		if isinstance(node, (ast.NameRef, ast.Access)):
 			name = expr_to_source(node)
 			if name in read:
-				return f"(max {-LEAF_MAX} (min {LEAF_MAX} {read[name]}))"
+				return read[name] if place else \
+					f"(max {-LEAF_MAX} (min {LEAF_MAX} {read[name]}))"
 			return str(constants[name]) if name in constants else None
 		if isinstance(node, ast.Binary):
 			left, right = go(node.left), go(node.right)
@@ -443,7 +448,87 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 		return None
 
 	found = go(expr)
-	return None if found is None else f"(max 0 {found})"
+	return found if found is None or place else f"(max 0 {found})"
+
+
+def _placed(prefix: str, struct: ResolvedStruct, placement: Placement,
+		structs: dict[str, ResolvedStruct], extents: set[str],
+		validated: set[str], read: Mapping[str, str],
+		constants: dict[str, int]) -> tuple[str, str | None] | None:
+	"""A member the message puts elsewhere, `at` an offset from the message's
+	start: ZIP's directory, GPT's table, a bitmap's pixels (26.1586).
+
+	A struct is its offset, where the message holds all it says it is, and a
+	run its bytes; NIL where it does not reach, as the others raise. Beside
+	it `:place`, where it is said to stand whatever is there, and of a struct
+	taking arguments `:args`, what this one hands it, for its functions to be
+	applied to. With `validate`'s question of it, empty for a run, which may
+	stand anywhere the place admits in a valid message, and None where it is
+	more than this asks; and None for a member this does not reach."""
+	if placement.located_ast is None or placement.kind != "field" \
+			or placement.codec is not None or placement.since is not None \
+			or placement.delimiters or placement.repeat_while is not None \
+			or placement.skip or placement.peek or placement.attrs:
+		return None
+	# A place read from behind a run the data sizes is no place where the
+	# frame ends first, which the others ask and a getter's 0 does not say.
+	if any(named.scalar is not None and named.offset_bits is None
+	       for named in fields_named(struct, placement.located or "")):
+		return None
+	place = _size(prefix, struct, placement.located_ast, read, "0",
+	              constants, place=True)
+	if place is None:
+		return None
+	local = _member(prefix, struct.name, placement.name)
+	where = (f"(de {local}:place (Msg At)\n\t(default At 0)\n"
+	         f"\t{place} )\n")
+	inner = structs.get(placement.type_name or "")
+	if inner is None:
+		if placement.scalar is None or placement.scalar.bits != 8 \
+				or placement.scalar.kind is not ScalarKind.UINT:
+			return None
+		size = (str(placement.array_count)
+		        if placement.array_count is not None else
+		        _size(prefix, struct, placement.length_ast, read, "0", constants)
+		        if placement.length_ast is not None else None)
+		if size is None:
+			return None
+		out = (f"# {placement.path}: bytes the message holds elsewhere\n"
+		       + where +
+		       f"(de {local}:len (Msg At)\n\t(default At 0)\n"
+		       f"\t(let (O ({local}:place Msg At)  N {size})\n"
+		       f"\t\t(and (ge0 O) (>= (- (length Msg) O) N) N) ) )\n"
+		       f"(de {local} (Msg At)\n\t(default At 0)\n"
+		       f"\t(let N ({local}:len Msg At)\n"
+		       f"\t\t(and N (head N (nth Msg (inc ({local}:place Msg At))))) ) )")
+		return out, ""
+	if placement.array_count is not None or placement.sized_by is not None \
+			or placement.size_expr is not None:
+		return None
+	given = _handed(struct, placement, inner, read, constants)
+	if given is None or not (inner.layout.is_fixed_size
+	                         or inner.name in extents):
+		return None
+	handed = f"{local}:args" if given else ""
+
+	def asked(name: str) -> str:
+		"""A function of the struct, there, with what it is handed."""
+		called = f"{prefix}_{inner.name}{name}"
+		return (f"(apply {called} (cons Msg O ({handed} Msg At)))" if handed
+		        else f"({called} Msg O)")
+
+	size   = (str(inner.layout.size_bytes) if inner.layout.is_fixed_size
+	          else asked(":extent"))
+	out = (f"# {placement.path}: a {inner.name} the message holds elsewhere\n"
+	       + where
+	       + (f"(de {handed} (Msg At)\n\t(default At 0)\n"
+	          f"\t(list{given}) )\n" if handed else "")
+	       + f"(de {local} (Msg At)\n\t(default At 0)\n"
+	       f"\t(let O ({local}:place Msg At)\n"
+	       f"\t\t(and (<= 0 O (length Msg)) (>= (- (length Msg) O) {size})"
+	       f" (>= (- (length Msg) O) {size_floor(structs, inner.name)}) O) ) )")
+	return out, (f"(let O ({local} Msg At) (and O {asked('_validate')}))"
+	             if inner.name in validated else None)
 
 
 def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -2127,6 +2212,18 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# `peek` is read where the next one is, so the one after either
 			# starts where it did (edges' `located_tail` read `tail` two
 			# bytes late until it did).
+			elsewhere = (_placed(prefix, struct, placement, structs_by_name,
+			                     extents, validated, calls, constants)
+			             if direct and placement.located is not None else None)
+			if elsewhere is not None:
+				text, there = elsewhere
+				out.append(text)
+				placed.append(placement.path)
+				if there is None:
+					complete = _without(missing, f"{placement.path}, a struct with no validate here")
+				elif there:
+					checks.append(f"\t\t{there}")
+				continue
 			if direct and (placement.located is not None or placement.peek
 			               and placement.from_end is not None):
 				out.append(f"# No getter for {placement.path}: "
