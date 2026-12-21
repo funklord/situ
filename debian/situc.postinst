@@ -1,0 +1,13 @@
+#!/bin/sh
+# /usr/lib is root's, so python3 cannot keep the bytecode of what it runs
+# from there: without this each `situc` compiled all of itself again, 6.6 s
+# where 0.6 is its own work.
+set -e
+
+if [ "$1" = configure ] && command -v py3compile >/dev/null 2>&1; then
+	for dir in situc walker editor; do
+		py3compile -p situc "/usr/lib/$dir"
+	done
+fi
+
+#DEBHELPER#

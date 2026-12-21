@@ -1,0 +1,9 @@
+#!/bin/sh
+# What the postinst wrote, which dpkg does not know of.
+set -e
+
+if command -v py3clean >/dev/null 2>&1; then
+	py3clean -p situc
+fi
+
+#DEBHELPER#

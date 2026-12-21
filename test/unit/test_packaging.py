@@ -392,3 +392,20 @@ def test_an_installed_program_finds_its_modules(program: str,
 		+ output[:400])
 	assert "Traceback" not in output, (
 		f"{program} crashed from an installed prefix:\n" + output[:400])
+
+
+def test_what_the_package_installs_is_compiled_there() -> None:
+	"""/usr/lib is root's, so python3 keeps no bytecode of what it runs from
+	it: without the postinst each `situc` compiled all of itself again, ten
+	times what its own work took. Each directory of modules is named there,
+	and the prerm takes what it wrote, which dpkg does not know of."""
+	installed = {line.removeprefix("usr/lib/")
+	             for line in (DEBIAN / "situc.install").read_text().split()
+	             if line.startswith("usr/lib/")}
+	script = (DEBIAN / "situc.postinst").read_text(encoding="ascii")
+	named  = re.search(r"for dir in ([\w ]+); do", script)
+	assert named is not None and set(named[1].split()) == installed
+	assert "py3clean -p situc" in \
+		(DEBIAN / "situc.prerm").read_text(encoding="ascii")
+	for script_name in ("situc.postinst", "situc.prerm"):
+		assert "#DEBHELPER#" in (DEBIAN / script_name).read_text()
