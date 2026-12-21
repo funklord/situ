@@ -9166,6 +9166,12 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			return err;
 		}
 		if (err != SITU_WALK_OK) {
+			/* A run placed by `at` is where the message says, past this
+			 * frame or before it: `report._validate` has it (26.1591). */
+			if (held.located_code != SITU_WALK_NONE
+			    && held.type_struct == SITU_WALK_NONE) {
+				continue;
+			}
 			record(why, index, SITU_WALK_NO_CHECK);
 			*verdict = SITU_WALK_BOUNDS;
 			return SITU_WALK_OK;
@@ -9632,6 +9638,16 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 		for (uint32_t c = 0u; c < rows; c++) {
 			const uint8_t *row = checks + c * image->constraint_stride;
 
+			/* The size a variant states, in a row before its arms': too
+			 * long for the frame is short, whatever arm it names
+			 * (26.1591). */
+			if (row[12] == CHECK_FITS_FRAME
+			    && arm_rows(image, index, &on_arms) != NULL
+			    && (at / 8u > len || (wide + 7u) / 8u > len - at / 8u)) {
+				record(why, index, CHECK_FITS_FRAME);
+				*verdict = SITU_WALK_BOUNDS;
+				return SITU_WALK_OK;
+			}
 			if (row[12] != CHECK_ARM_SELECTED) {
 				continue;
 			}

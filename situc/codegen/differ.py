@@ -658,7 +658,9 @@ def asks(struct: ResolvedStruct, structs: set[str],
 				# message's -- so this needs no bounds question, which is what
 				# keeps it askable where Rust returns a `Result` and C does
 				# not.
-				found.append(Ask(Probe.ELEMENT, local))
+				found.append(Ask(Probe.ELEMENT, local,
+				                 bits=max(8, scalar.bits),
+				                 signed=scalar.signed))
 		elif kind is Member.VARIABLE and indexed_elements(placement) \
 				and scalar is not None \
 				and (scalar.is_bcd or _one_integer(placement.type_name)):
@@ -2128,8 +2130,10 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		        "\t\t\t\t}",
 		        "\t\t\t}"]
 	if ask.probe is Probe.ELEMENT:
-		return [f'\t\t\tprintf("{ask.local}[0] %lld\\n",'
-		        f' (long long){call.format("get")}(view, 0u));']
+		form, cast = (("%lld", "long long") if ask.signed
+		              else ("%llu", "unsigned long long"))
+		return [f'\t\t\tprintf("{ask.local}[0] {form}\\n",'
+		        f' ({cast}){call.format("get")}(view, 0u));']
 	if ask.probe is Probe.RUN_ELEMENT:
 		return ["\t\t\t{",
 		        f"\t\t\t\tconst uint32_t n = {call.format('count')}(view);",
@@ -2715,8 +2719,10 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        "\t\t\t\t}",
 		        "\t\t\t}"]
 	if ask.probe is Probe.ELEMENT:
-		return [f'\t\t\tstd::printf("{ask.local}[0] %lld\\n",'
-		        f" static_cast<long long>(view.{call}(0)));"]
+		form, cast = (("%lld", "long long") if ask.signed
+		              else ("%llu", "unsigned long long"))
+		return [f'\t\t\tstd::printf("{ask.local}[0] {form}\\n",'
+		        f" static_cast<{cast}>(view.{call}(0)));"]
 	if ask.probe is Probe.RUN_ELEMENT:
 		return ["\t\t\t{",
 		        f"\t\t\t\tconst std::uint32_t count = view.{call}_count();",
@@ -3158,7 +3164,8 @@ def _rust_ask(ask: Ask) -> list[str]:
 		# caller's own and the count is the schema's, so the first element is
 		# always there and the two shapes agree about it.
 		return [f'\t\t\t\tprintln!("{ask.local}[0] {{}}",'
-		        f" view.{call}(0).map(|held| held as i64).unwrap_or(0));"]
+		        f" view.{call}(0).map(|held| held as"
+		        f" {'i64' if ask.signed else 'u64'}).unwrap_or(0));"]
 	if ask.probe is Probe.RUN_ELEMENT:
 		# The count is the message's here, so there may be no first element:
 		# Rust says that with `Err(Bounds)` where C returns zero, and the

@@ -32,6 +32,14 @@ of every file: regenerate when you take one.
 - A rule over a run of a stated number behind a member the data sizes compiles
   in C++, Rust and Python. (26.1587)
 
+### The walkers
+
+- Both walkers judge a struct with a run placed by `at` as the generated
+  readers do, wherever it lands: at an offset past 2^29 bytes the C walker
+  said BOUNDS, and before the message's start both did. (26.1591)
+- A variant of a stated size the frame does not hold is BOUNDS to both, where
+  a value naming no arm came first. (26.1591)
+
 ### PicoLisp
 
 - A member placed by `at` is read: a struct's offset with what it is handed

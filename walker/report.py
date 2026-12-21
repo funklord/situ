@@ -1569,6 +1569,12 @@ def _validate_here(image: Image, view: View, struct_index: int,
 			# blocks, all of them do.
 			break
 		except Refused:
+			# A run placed by `at` is where the message says, past this
+			# frame by construction, and before it as well: its accessor
+			# asks the message, and no backend's `validate` does (26.1591).
+			placed = image.placements[index]
+			if placed.located_code != NONE and placed.type_struct == NONE:
+				continue
 			# The ordinary case: the frame does not reach it.
 			return fail(ERR_BOUNDS, index)
 

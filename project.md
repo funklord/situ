@@ -10369,6 +10369,24 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1591 Where a located run lands, and a sized variant's room
+
+The other ten of the disagreements 26.1589's sweep found were the walkers
+against the four languages, of two kinds:
+
+- **A run placed by `at`** reaches past the frame by construction (9.8), and
+  no backend's `validate` asks where. The C walker took an offset its bits
+  could not hold for a short message, and both walkers one before the
+  message's start. Both pass over it now, as the C walker did already for a
+  length it could not hold.
+- **A variant that states its size**, where the frame is shorter and the
+  value names no arm: the languages hold the size first and say BOUNDS, the
+  walkers said VERSION. The image carries the frame check in a row before
+  the arms', so one packed by an older `situc` keeps the old answer.
+
+Held by `test_the_walkers_place_and_fit_as_the_readers.py`, whose verdicts are
+counted from the schema.
+
 ### 26.1590 A schema remembers its declarations by kind
 
 `edges.situ` for Rust passed half as many calls again as 1.0's `situc` made,

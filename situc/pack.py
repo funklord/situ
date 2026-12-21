@@ -3353,6 +3353,15 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				# an unknown discriminant is permitted and only the arm
 				# has to validate, 0 where it is a refusal as well.
 				permissive = traverse.unmatched_values_pass(placement)
+				# A size the variant states is held to the frame before an
+				# arm is asked for, as the readers hold it: a value naming
+				# no arm in a frame too short is short (26.1591).
+				stated = members.get(placement.path)
+				if isinstance(stated, ast.Variant) \
+						and stated.size is not None \
+						and not isinstance(stated.size, ast.Remaining) \
+						and placement.located is None:
+					constraints_blob += _struct.pack("<IqBxxx", at, 0, 6)
 				constraints_blob += _struct.pack(
 					"<IqBxxx", at, 1 if permissive else 0, 8)
 				# A struct-typed arm runs its own `validate` when it is
