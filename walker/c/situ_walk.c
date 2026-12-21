@@ -3100,6 +3100,32 @@ static situ_walk_err variant_bits(const situ_walk_image *image,
 		                out);
 	}
 	*out = 0u;
+	if (chosen != SITU_WALK_NONE) {
+		return SITU_WALK_OK;
+	}
+	/* A bare `default: opaque` selects no member and holds the rest of the
+	 * frame, as `default: u8 rest[remaining]` does (26.1593). */
+	uint32_t       count = 0u;
+	const uint8_t *rows  = arm_rows(image, index, &count);
+
+	for (uint32_t i = 0u; rows != NULL && i < count; i++) {
+		const uint8_t *row = rows + i * image->arm_stride;
+
+		if ((row[20] & (ARM_DEFAULT | ARM_ERROR)) == ARM_DEFAULT
+		                && u32_at(row + 4) == SITU_WALK_NONE) {
+			const uint32_t room = len > 0x1fffffffu ? 0xffffffffu
+			                                        : len * 8u;
+			uint32_t       off  = 0u;
+
+			err = offset_bits_deep(image, message, len, shape, index,
+			                       depth, &off);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			*out = off >= room ? 0u : room - off;
+			break;
+		}
+	}
 	return SITU_WALK_OK;
 }
 

@@ -820,6 +820,11 @@ def _variant_bits(view: View, index: int, depth: int = 0) -> int:
 		if chosen == NONE or _arm_predates(view, chosen):
 			return 0
 		return _arm_bits(view, index, chosen, depth)
+	# A bare `default: opaque` selects no member and holds the rest of the
+	# frame, as `default: u8 rest[remaining]` does (26.1593).
+	if any(flags & 3 == 1 and arm == NONE for _, arm, flags in arms):
+		room = (view.limit - view.at) * BITS_PER_BYTE
+		return max(0, room - offset_bits(view, index))
 	# No arm matches and the default selects nothing. The extent is zero
 	# rather than a refusal: a discriminant naming no arm is a malformed
 	# message, and saying so is `validate`'s job, not the extent's. C's

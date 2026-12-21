@@ -3965,8 +3965,9 @@ def _ends_in_the_frame(structs: dict[str, ResolvedStruct],
 		# runs to `remaining` runs to the variant's end, not the view's.
 		if placement.size_expr is not None:
 			continue
-		arms = [member for _, member in arm_members(struct, placement)
-		        if member is not None]
+		arms = [rest_as_a_run(placement) if member is None else member
+		        for arm, member in arm_members(struct, placement)
+		        if member is not None or arm.opaque]
 		if arms and (all if always else any)(reaches(one) for one in arms):
 			return True
 	return False
@@ -4163,7 +4164,7 @@ def _variant_is_measurable(structs: dict[str, ResolvedStruct],
 
 	An `opaque` default consumes whatever is left, so a variant carrying one
 	is exactly as long as the view it was handed -- `[remaining]` by another
-	spelling, and refused for the same reason.
+	spelling, and measured as one (26.1593).
 
 	**Asked of the arm, not of the variant's maximum.** This read
 	`variant.size_max_bits is None`, which is true of an `opaque` arm and
@@ -4188,6 +4189,14 @@ def _variant_is_measurable(structs: dict[str, ResolvedStruct],
 	return _arms_are_measurable(structs, struct, variant, seen)
 
 
+def rest_as_a_run(variant: Placement) -> Placement:
+	"""What a bare `opaque` arm holds, as the run of bytes it is: `u8
+	rest[remaining]` where the variant starts, declared by no name (26.1593)."""
+	return dataclasses.replace(
+		variant, kind = "field", type_name = "u8", sized_by = "remaining",
+		size_expr = None, arm_cases = (), discriminant = None)
+
+
 def _arms_are_measurable(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct, variant: Placement,
 		seen: frozenset[str] = frozenset()) -> bool:
@@ -4196,10 +4205,8 @@ def _arms_are_measurable(structs: dict[str, ResolvedStruct],
 	for arm, member in arm_members(struct, variant):
 		if member is None:
 			# `default: error` selects nothing, so there is no length to
-			# know; `default: opaque` selects everything left, which is
-			# `[remaining]` under another name.
-			if arm.opaque:
-				return False
+			# know; a bare `opaque` selects everything left, which is
+			# `[remaining]` under another name and as measurable (26.1593).
 			continue
 		if member.is_fixed_size:
 			continue

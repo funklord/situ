@@ -10369,6 +10369,22 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1593 A bare `opaque` arm is a `[remaining]` one
+
+Seventy-two schemas, each kind of run by each way an element can be empty,
+asked of six readers with a time limit: where the element is a variant whose
+default is a bare `opaque`, C's `validate` accepted sixty-five elements in
+three bytes and both walkers did not. `_variant_is_measurable` declined such
+an arm "for the same reason" as a `[remaining]` one, and those have been
+measured since; with no extent, C, C++, Rust and Python each had a comment
+where the check would be. It is measured as the run it is
+(`traverse.rest_as_a_run`), which each backend already renders, and the
+walkers read it from the arm's row, which says a default that is no error and
+selects no member. No image changes its format. What is still declined, an
+arm padded at a run-time offset (26.889), keeps the comment.
+
+Held by `test_a_bare_opaque_arm_is_the_rest.py`.
+
 ### 26.1592 A walk that asks the element, and an element of nothing
 
 26.1589's lens, a walk over a struct's members that takes a located one for

@@ -20,6 +20,14 @@ of every file: regenerate when you take one.
   Regenerate where a schema has such a run. A counted run of such elements
   ends at the first, where it went round once for each one declared. (26.1592)
 
+### Variants
+
+- A bare `default: opaque;` is as long as what is left of the frame, as
+  `default: u8 rest[remaining];` is. A struct with one was measured by no
+  reader: a run of it had no accessor, `validate` said OK of more elements
+  than the frame holds, and one ended by a delimiter did not compile. Both
+  walkers took the arm for nothing. (26.1593)
+
 ### Layout
 
 - A struct whose `[remaining]` run is placed by `at` does not take the rest of

@@ -6319,6 +6319,8 @@ class Emitter:
 		held  = self._disc(struct, placement)
 		chain = "0u"
 		for arm, member in reversed(arm_members(struct, placement)):
+			if member is None and arm.opaque:
+				member = traverse.rest_as_a_run(placement)
 			if member is None:
 				continue		# `default: error`; falls to the zero above
 			if member.located is not None:
