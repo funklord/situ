@@ -809,6 +809,12 @@ def _value_attrs(placement: Placement) -> bool:
 def classify_check(struct: ResolvedStruct, placement: Placement,
 		structs: Container[str]) -> Check:
 	"""What to validate for this member, in the order that is safe."""
+	# A parameter is the caller's argument, which the message does not
+	# carry: its bound is the solver's, and `validate` reads the message
+	# (26.805). The four readers emitted nothing for one and the walkers
+	# refused an argument outside it, ext4's `size [min = 32]` (26.1584).
+	if placement.parameter:
+		return Check.NOTHING
 	# A delimited member's check is that its delimiter is there, and a run's
 	# is nothing -- the walk that finds the terminator is the check. Neither
 	# is `REPEATED`, which would validate an encoding over a length that has

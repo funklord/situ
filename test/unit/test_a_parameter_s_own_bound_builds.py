@@ -88,3 +88,28 @@ def test_no_backend_checks_it_and_the_ids_agree(tmp_path: Path) -> None:
 	ran = subprocess.run([str(tmp_path / "rust" / "r")], capture_output=True,
 	                     text=True)
 	assert ran.stdout.split() == ["true"], ran.stdout + ran.stderr
+
+
+@pytest.mark.parametrize("args, message, struct", [
+	# `b` above its `[max = 10]`, and `u`'s below its `[min = 1]`.
+	((11,), bytes([7]), "t"),
+	((0,), bytes([5]), "u"),
+])
+def test_neither_walker_checks_it(tmp_path: Path, args: "tuple[int, ...]",
+		message: bytes, struct: str) -> None:
+	"""The walkers held an argument to its parameter's bound where the four
+	readers do not, and ext4's descriptor table, built for an argument below
+	its `[min]`, was valid to four and refused by the walker (26.1584)."""
+	from every_schema import load_schema
+	from situc.layout import solve
+	from situc.resolve import resolve
+	from test_walker_c import COMPILER, c_verdict, image_for, python_verdict
+	schema = tmp_path / "unit.situ"
+	schema.write_text(SCHEMA, encoding="ascii")
+	parsed = load_schema(schema)
+	names  = list(resolve(parsed, solve(parsed)).structs)
+	shape  = names.index(struct)
+	blob   = image_for(schema)
+	assert python_verdict(blob, message, shape, args) == "0"
+	if COMPILER is not None:
+		assert c_verdict(tmp_path, blob, message, shape, args=args) == "0"

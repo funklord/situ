@@ -54,6 +54,9 @@ of every file: regenerate when you take one.
 - A rule over a run of a stated number, `item items[4]`, compiles in C, C++,
   Rust and Python, which asked such a run for a count it does not have.
   (26.1576)
+- Both walkers take an argument outside its parameter's `[min]` or `[max]`,
+  as the four readers do: the bound is the solver's, and `validate` reads the
+  message (26.805). They refused one. (26.1584)
 - A generated Wireshark dissector registers its experts under `situ.`, as its
   fields: `situ.png_file.palette_too_long` where it was
   `png_file.palette_too_long`.

@@ -422,7 +422,12 @@ def test_no_schema_states_a_constraint_the_classifier_silences(
 	# `[max]` on a coded region bounds what decoding gives, and the decode
 	# enforces it -- three backends, refusing past it -- where no
 	# `validate` could, the bytes not existing until decoded (26.1503).
+	# And a parameter's bound is the solver's, which reads it, and no
+	# description's to check: `validate` reads the message, which does not
+	# carry the argument (26.805, 26.1584).
 	def stated(placement: Placement) -> set[str]:
+		if placement.parameter:
+			return set()
 		said = {a.name for a in placement.attrs} & STATED
 		return said - {"max"} if placement.kind == "coded" else said
 

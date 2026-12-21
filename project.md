@@ -10365,6 +10365,22 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1584 The walkers leave a parameter's bound to the solver, as the readers do
+
+ext4's descriptor table first said `parameter u16 size [stream, min = 32]`,
+and the builder comparison drew `size = 7`: every builder wrote the table,
+each ending on its reader's `validate_given`, which took 7, and the walker
+refused it. It looked like four readers missing a check. It was the walker
+going against 26.805, which settled on 26.545's ground that a parameter's
+bound is kept for the solver and that `validate` does not check it, since it
+reads the message and the message does not carry the argument. The shared
+classifier had no case for a parameter, so the packed image carried the
+bound and both walkers checked it; it says `NOTHING` for one now, as each
+reader already did, and no reader's generated code moves. PNG's image
+parameters and DTLS's `cid_length` are bounded the same way and were never
+handed anything outside. `test_a_parameter_s_own_bound_builds.py` asks both
+walkers now, and fails without the change.
+
 ### 26.1583 A dissector's expert under `situ.`
 
 Every field a generated dissector registers is `situ.<struct>.<member>`, and
@@ -10389,17 +10405,9 @@ under `metadata_csum`, so it is the caller's. mke2fs writes each vector again
 with every seed and the time given, and dumpe2fs reads the whole images as
 the schema does, group by group.
 
-**Open, found here: the four readers do not hold an argument to its
-parameter's constraints, and the walker does.** ext4's descriptor table first
-said `parameter u16 size [stream, min = 32]`; the builder comparison drew
-`size = 7` and every builder wrote the table, since each ends on its reader's
-`validate_given`, which took 7, while the walker refused it. Python takes
-`parameter u8 n [stream, min = 2]` handed 1 as valid. PNG's image parameters
-and DTLS's `cid_length` are constrained the same way and were never handed
-anything out of range. The readers should refuse, as the walker does: their
-arithmetic was solved against those bounds, as `size - 32` was. ext4's
-parameters state no bounds meanwhile (`max(size, 32) - 32`). dirigent
-situ/27.
+Found here, and closed by 26.1584: the walkers held an argument to its
+parameter's bound and the four readers did not. ext4's parameters state no
+bounds, its high half `max(size, 32) - 32`, which reads the same either way.
 
 ### 26.1581 A size divided by a field, before `validate`
 

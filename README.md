@@ -1221,6 +1221,9 @@ when any(r in permit.rules: r.kind == none) && count(permit.rules) > 1
 `any`, `all`, `count(r in run: pred)` and `count(run)`, the run walked once;
 `unique(r in run: r.name)` says no two elements share a key, over a run
 whose size bounds how many pairs that is.
+A rule's body reads its element's members and constants, and a number of
+the struct the run is in, read once before the walk: `s.limit`, or through
+a header nested in it, as GIF's `gif.screen.width` is.
 
 `any`, `all` and `count` may name two, the element before and the one in hand,
 which is how records in order and extents that do not overlap are stated, and
