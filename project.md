@@ -10369,6 +10369,21 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1598 What the drawn schemas ask, kept
+
+The generator behind 26.1592-26.1597 is a test now,
+`test_drawn_schemas_are_read_alike.py`: forty seeds, the schemas that found
+the faults written out beside them, each failing on 1.09, and `SITU_DRAWN` for
+other seeds. A new construct is added to it when it lands.
+
+The aims were walked over the same schemas. Every command and every layer in
+four languages, twenty in all, over 132 of them: none fell over. Every set of
+generated checks that `gen-checks` wrote, 122, built and passed in four
+languages; the ten it would not write have no struct without an argument, so
+nothing for a harness to call. What was not good enough is that `validate`
+answers OK over a run whose elements no reader can measure (26.1382) and said
+so only in a comment: `situc build` says it, by name. No example has one.
+
 ### 26.1597 The comment that outlived its check
 
 Five hundred schemas drawn on what was to be released, and one where C++'s

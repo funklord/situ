@@ -4076,6 +4076,19 @@ def _has_computable_extent(structs: dict[str, ResolvedStruct],
 	return True
 
 
+def unwalked_runs(structs: dict[str, ResolvedStruct]
+		) -> list[tuple[str, str]]:
+	"""Each run no `validate` looks into, and its element: a struct whose
+	codec states no length, so that no reader knows where the next one
+	starts (26.1382). Said when the code is built, since `validate` answers
+	OK over one it has not read (26.1598)."""
+	return [(member.path, member.type_name or "")
+	        for struct in structs.values() for member in own_members(struct)
+	        if member.kind == "field" and is_struct_run(structs, member)
+	        and not has_computable_extent(structs,
+	                                      structs[member.type_name or ""])]
+
+
 def unmatched_values_pass(variant: Placement) -> bool:
 	"""Whether some arm accepts a discriminant no `case` names.
 

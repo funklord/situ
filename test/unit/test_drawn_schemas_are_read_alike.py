@@ -1,0 +1,261 @@
+"""Schemas drawn with the constructs the corpus seldom puts together, read
+alike by the four languages and both walkers (26.1598).
+
+`test_random_schemas_compile.py` holds that what is drawn compiles; this holds
+that it is read the same: parameters, open arms, every kind of run, members
+placed by `at`, in each other. On 2026-12-21 some two thousand of them found
+a hang, a read past the message and a validator that accepted too much, none
+of which the corpus could reach. The schemas that found them are in FOUND.
+
+A new construct goes into `_schema` the day it lands. Set SITU_DRAWN to
+`FROM:TO` for other seeds than the ones here, before a release say.
+"""
+
+from __future__ import annotations
+
+import os
+import random
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "test" / "unit"))
+
+import pytest						# noqa: E402
+
+import fourway						# noqa: E402
+from situc.diagnostics import SituError			# noqa: E402
+from situc.layout import solve				# noqa: E402
+from situc.parser import parse_text			# noqa: E402
+from situc.resolve import resolve			# noqa: E402
+from test_walker_c import (VERDICT, _build_driver, c_verdict,	# noqa: E402
+                           image_for, python_verdict)
+
+HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
+
+#: What each found first, and the message that showed it.
+FOUND = {
+	"a floor of nothing under an arm (26.1595)": (
+		"struct s0 { parameter u8 k [stream]; i16 m0; }\n"
+		"struct s1 { s0(k = 1) m0; s0(k = 1) m1; bit a; u7 b; }\n"
+		"struct s3 { u8 m0; variant m1[m0] switch (m0) { case 1: s1 am1;"
+		" case 2: u32 bm1; default: opaque; } s1 rest[remaining]; }\n",
+		"012c7a2c013b09ff"),
+	"a member past the frame's end (26.1596)": (
+		"struct s0 { u8 rest[remaining]; }\n"
+		"struct s1 { u64 m0[2]; s0 m1; }\n"
+		"struct s4 { u8 m0; s1 rest[remaining]; }\n", "000009013bfffa"),
+	"the check behind a run (26.1597)": (
+		'struct s0 { u8 m0; u8 m3[] until ","; }\n'
+		'struct s2 { s0 m0[] until ";" | end; u8 rest[remaining]; }\n'
+		'struct s4 { u8 n; s0 m1[] until ";"; s2 m3; }\n', "003b0003043b0204"),
+	"a run placed past what a u32 of bits holds (26.1591)": (
+		"struct s0 { u24 m0 [min = 1]; u64 m1; u16 m2; u8 m3[2] at m1; }\n",
+		"0102ff3b00db05012c09402c2c"),
+	"an open arm behind a length (26.1594)": (
+		"struct s1 { parameter u8 k [stream]; u8 m0; u8 m1[m0]; variant m3"
+		" switch (k) { case 1: u64 a; case 2: i32 b; default: opaque; } }\n"
+		"struct s2 { u8 n; s1(k = n) one[2]; }\n", "0301ff0200"),
+}
+
+
+def _seeds() -> range:
+	low, _, high = os.environ.get("SITU_DRAWN", "0:40").partition(":")
+	return range(int(low), int(high))
+
+
+def _schema(choose: random.Random) -> str:
+	"""Two to five structs, each of members that may hold the ones before."""
+	lines: list[str] = []
+	names: list[str] = []
+	argued: set[str] = set()
+	fields: dict[str, list[str]] = {}
+
+	def scalar() -> str:
+		return choose.choice(
+			["u8", "u8", "u8", "u16", "u24", "i16", "u32", "i32", "u64"])
+
+	for at in range(choose.randrange(2, 6)):
+		name = f"s{at}"
+		members: list[str] = []
+		held: list[str] = []
+		if choose.random() < .35 and at < 4:
+			members.append("parameter u8 k [stream];")
+			held.append("k")
+			argued.add(name)
+
+		def number() -> str:
+			return choose.choice(held) if held else str(choose.randrange(1, 4))
+
+		def use(struct: str) -> str:
+			return f"{struct}(k = {number()})" if struct in argued else struct
+
+		for one in range(choose.randrange(1, 5)):
+			field = f"m{one}"
+			kind  = choose.randrange(17)
+			if kind < 4:
+				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
+				members.append(f"{scalar()} {field}{rule};")
+				held.append(field)
+			elif kind == 4:
+				members.append(
+					f"{choose.choice(['u8', scalar()])} {field}[{number()}];")
+			elif kind == 5:
+				end  = choose.choice([",", ";"])
+				more = choose.choice(["", " | end", " max 5"])
+				members.append(f'u8 {field}[] until "{end}"{more};')
+			elif kind == 6:
+				members.append(f"bit {field}a; u7 {field}b;")
+			elif kind == 7 and held:
+				size = choose.choice(["1", "2", "remaining", number()])
+				members.append(f"u8 {field}[{size}] at {number()};")
+			elif kind in (8, 9) and held and names:
+				last = choose.choice([
+					"error", "opaque", "opaque", f"u8 c{field}",
+					f"u8 c{field}[remaining]",
+					f"{use(choose.choice(names))} c{field}"])
+				size = choose.choice(["", "", f"[{number()}]"])
+				members.append(
+					f"variant {field}{size} switch ({number()}) {{ case 1: "
+					f"{use(choose.choice(names))} a{field}; case 2: "
+					f"{scalar()} b{field}; default: {last}; }}")
+			elif names:
+				struct = choose.choice(names)
+				of     = use(struct)
+				reads  = [read for read in fields[struct] if read != "k"]
+				more   = choose.choice(["", " | end"])
+				cap    = choose.choice(["", " max 4"])
+				asks   = choose.choice(["== 1", "!= 0", "< 3"])
+				members.append({
+					11: f"{of} {field}[{number()}];",
+					12: f'{of} {field}[] until ";"{more};',
+					13: f"{of} {field}[] while ({choose.choice(reads)} {asks})"
+					    f"{cap};" if reads else f"{of} {field};",
+					14: f"{of} {field} at {number()};",
+					15: f"{of} {field}[2];",
+					16: f"{of} {field}[{number()}];",
+				}.get(kind, f"{of} {field};"))
+		if choose.random() < .3:
+			of = use(choose.choice(names)) if names and choose.random() < .5 \
+				else "u8"
+			members.append(f"{of} rest[remaining];")
+		lines.append(f"struct {name} {{ {' '.join(members)} }}")
+		names.append(name)
+		fields[name] = held
+	return "\n".join(lines) + "\n"
+
+
+def _message(choose: random.Random) -> bytes:
+	return bytes(
+		choose.choice((0, 0, 1, 1, 2, 3, 5, 9, 44, 59, 59, 255,
+		               choose.randrange(256)))
+		for _ in range(choose.randrange(0, 22)))
+
+
+def _read_alike(text: str, messages: list[bytes], where: Path) -> int:
+	"""How many verdicts six readers were asked for, all of them agreeing.
+	Every question of the driver is compared among the four."""
+	schema = where / "unit.situ"
+	schema.write_text(HEAD + text, encoding="ascii")
+	parsed = parse_text(HEAD + text)
+	shapes = list(resolve(parsed, solve(parsed)).structs)
+	try:
+		four = fourway.build(where, schema)
+	except (SituError, fourway.BuildFailed) as error:
+		if "every struct this harness could compare" in str(error):
+			pytest.skip("each struct takes an argument")
+		raise
+	if len(four) < 4:
+		pytest.skip("nothing here to ask")
+	image  = image_for(schema)
+	walker = _build_driver(where, image, VERDICT)
+	asked  = 0
+	for at, message in enumerate(messages):
+		said = {name: fourway.answers(command, message, where)
+		        for name, command in four.items()}
+		assert len(set(said.values())) == 1, (text, message.hex(), next(
+			dict(zip(said, row)) for row in zip(
+				*(one.splitlines() for one in said.values()))
+			if len(set(row)) > 1))
+		for index, struct in enumerate(shapes):
+			part = said["c"].split(f"-- {struct}\n")
+			if len(part) < 2:
+				continue
+			verdict = next((
+				line.split()[1]
+				for line in part[1].split("\n-- ")[0].splitlines()
+				if line.startswith("validate ")), None)
+			if verdict is None:
+				continue
+			walked = {python_verdict(image, message, index)}
+			if at < 4:
+				walked.add(c_verdict(where, image, message, index, walker))
+			asked += 1
+			assert walked <= {verdict, "cannot-say"}, \
+				(text, message.hex(), struct, verdict, walked)
+	return asked
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+@pytest.mark.parametrize("what", FOUND)
+def test_what_was_found_is_read_alike(what: str, tmp_path: Path) -> None:
+	text, message = FOUND[what]
+	choose = random.Random(1)
+	assert _read_alike(text, [bytes.fromhex(message)]
+	                   + [_message(choose) for _ in range(12)], tmp_path)
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+@pytest.mark.parametrize("seed", _seeds())
+def test_a_drawn_schema_is_read_alike(seed: int, tmp_path: Path) -> None:
+	choose = random.Random(seed)
+	text   = _schema(choose)
+	try:
+		parsed = parse_text(HEAD + text)
+		resolve(parsed, solve(parsed))
+	except SituError:
+		pytest.skip("not a schema: most of what is drawn says so by name")
+	_read_alike(text, [_message(choose) for _ in range(10)], tmp_path)
+
+
+def test_enough_is_drawn_that_is_a_schema() -> None:
+	"""A generator whose schemas are all refused asks nothing and passes."""
+	taken = 0
+	for seed in range(40):
+		try:
+			parsed = parse_text(HEAD + _schema(random.Random(seed)))
+			resolve(parsed, solve(parsed))
+			taken += 1
+		except SituError:
+			pass
+	assert taken >= 12, taken
+
+
+@pytest.mark.skipif(shutil.which("cc") is None, reason="needs a C compiler")
+def test_the_build_says_what_validate_does_not_look_into(
+		tmp_path: Path) -> None:
+	"""An element whose codec states no length: `validate` answers OK over a
+	run of them it has not read, and the build has to say so. And `--out`
+	naming a file is a sentence, not a traceback."""
+	schema = tmp_path / "apart.situ"
+	schema.write_text(
+		"target buffer;\nendian big;\n"
+		"codec apart { expansion = ratio_bounded(2, 1); }\n"
+		'impl apart extern "my_apart";\n'
+		"struct e { u8 n; coded body(apart) { u8 q[n]; } }\n"
+		"struct s { u8 n; e items[n]; }\n")
+
+	def build(out: Path) -> "subprocess.CompletedProcess[str]":
+		return subprocess.run(
+			[sys.executable, str(ROOT / "bin/situc"), "build", "--target", "c",
+			 str(schema), "--out", str(out)], capture_output=True, text=True)
+
+	said = build(tmp_path / "out")
+	assert said.returncode == 0 \
+		and "`validate` does not look into `s.items`" in said.stderr
+	said = build(schema)
+	assert said.returncode == 1 and "Traceback" not in said.stderr \
+		and "File exists" in said.stderr, said.stderr

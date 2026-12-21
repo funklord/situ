@@ -1395,8 +1395,15 @@ def _cmd_build(args: argparse.Namespace) -> int:
 				print(f"situc: no builder for `{name}`: {why}",
 				      file=sys.stderr)
 
+	from situc import traverse
+	for run, element in traverse.unwalked_runs(resolved.structs):
+		print(f"situc: `validate` does not look into `{run}`: one "
+		      f"`{element}` cannot be measured, so where the next begins is "
+		      "not known. It holds a count to what the frame has room for, "
+		      "and the elements' own rules are the caller's to ask.",
+		      file=sys.stderr)
+
 	if args.target in ("c", "cpp", "rust"):
-		from situc import traverse
 		for cycle, levels in traverse.deep_recursions(parse(source),
 		                                              resolved.structs):
 			named = ", ".join(f"`{one}`" for one in cycle)
@@ -2369,6 +2376,14 @@ def main(argv: list[str] | None = None) -> int:
 		return handler(args)
 	except SituError as exc:
 		_report(args, [exc.diagnostic])
+		return 1
+	except (FileExistsError, FileNotFoundError, NotADirectoryError,
+	        IsADirectoryError, PermissionError) as exc:
+		# Where the output goes, mostly: `--out` naming a file, or a place
+		# that is not there or not ours. A traceback says it worse.
+		if exc.filename is None:
+			raise
+		print(f"situc: {exc.filename}: {exc.strerror}", file=sys.stderr)
 		return 1
 
 

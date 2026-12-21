@@ -10,6 +10,16 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.11
+
+### Building
+
+- `situc build` names each run `validate` does not look into, one whose
+  elements' codec states no length, where only the generated code's comment
+  did. (26.1598)
+- An output or input path that cannot be used is a sentence and not a
+  traceback. (26.1598)
+
 ## Since 1.10
 
 ### Framing
