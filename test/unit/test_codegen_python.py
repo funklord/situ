@@ -845,13 +845,12 @@ def test_validate_reports_a_short_frame_before_the_digits(tmp_path: Path) -> Non
 # -- a member nothing can measure -------------------------------------------
 
 UNMEASURABLE = """
+codec apart { expansion = ratio_bounded(2, 1); }
+impl apart extern "my_apart";
 struct label {
 	u2 form;
 	u6 rest;
-	variant body switch (form) {
-		case 0:  u8 text[rest];
-		default: opaque;
-	}
+	coded body(apart) { u8 text[rest]; }
 }
 struct name { label labels[] while (form == 0 && rest != 0) max 8; }
 struct question { name qname; u16 qtype; }
@@ -861,9 +860,9 @@ struct question { name qname; u16 qtype; }
 def test_an_unmeasurable_nested_member_gets_no_accessor(tmp_path: Path) -> None:
 	"""A struct whose extent nothing can compute gets no accessor.
 
-`label` ends in an `opaque` default arm, which swallows whatever is left, so
-one is exactly as long as the view it was handed; `name` is a run of those, so
-its own length is unknown in turn; and `question.qname` is one of *those*. Each backend emitted
+`label` ends in a region whose codec says no more than how much it may add
+(an `opaque` arm stood here until one was measured, 26.1593); `name` is a run
+of those, so its own length is unknown in turn; and `question.qname` is one of *those*. Each backend emitted
 the accessor anyway and reached for an extent it had declined to emit --
 an `AttributeError` on first access here.
 

@@ -6835,10 +6835,10 @@ def test_the_skipped_harness_compiles_and_runs(tmp_path: Path) -> None:
 		assert run.returncode == 0, run.stderr
 
 
-# -- a counted run of a struct nothing can measure (26.471) -----------------
+# -- a counted run of a struct that takes the rest (26.471, 26.1593) --------
 
 #: `m` ends in a bare `opaque` default, so one is as long as the view it was
-#: handed. `outer` COUNTS them, which is the spelling that reached the
+#: handed, which nothing measured at first. `outer` COUNTS them, which is the spelling that reached the
 #: unguarded branch; the `while` form of the same shape has always been fine.
 SWALLOWING_RUN = """
 struct m {

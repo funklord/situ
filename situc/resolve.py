@@ -887,10 +887,13 @@ def _refuse_a_run_nobody_measures(result: ResolvedSchema,
 		structs: dict[str, ast.StructDecl]) -> None:
 	"""A run is walked by what each element measures, and checked by the walk.
 
-	Where an element has no extent the four backends declined the accessor
-	and left a comment where `validate` would hold the run to the frame, so a
-	message declaring more elements than it has was OK to all four and
-	BOUNDS to the walkers (26.1594). Nobody's schema had one: refused.
+	An element that pads by its arm behind a length the message sets has no
+	extent in any backend, so the four declined the accessor and left a
+	comment where `validate` would hold the run to the frame: a message
+	declaring more elements than it has was OK to all four and BOUNDS to the
+	walkers (26.1594). Nobody's schema had one: refused. An element whose
+	codec states no length keeps its schema and its comment (26.1382), the
+	rest of such a message being worth reading.
 	"""
 	from situc.traverse import arm_alignments, has_computable_extent, \
 		is_struct_run, own_members
@@ -900,22 +903,20 @@ def _refuse_a_run_nobody_measures(result: ResolvedSchema,
 			element = result.structs.get(member.type_name or "")
 			if element is None or member.kind != "field" \
 					or not is_struct_run(result.structs, member) \
-					or element.layout.is_fixed_size \
 					or has_computable_extent(result.structs, element):
 				continue
-			pads = next((one for one in own_members(element)
-			             if arm_alignments(element, one) is not None), None)
-			raise error(
-				f"`{member.path}` is a run of `{element.name}`, whose length "
-				"nothing can work out",
-				structs[name].span,
-				label = "a run is walked by what each element measures",
-				notes = [f"`{pads.path}` pads by its arm, behind a length the "
-				         "message sets, and how far that reaches depends on "
-				         "where it starts (26.889): `pad_to` as a member of "
-				         "the struct is measured"] if pads is not None else
-				        ["a codec that expands without a bound, or a member "
-				         "of such a struct, leaves it without one"])
+			for one in own_members(element):
+				if arm_alignments(element, one) is None:
+					continue
+				raise error(
+					f"`{member.path}` is a run of `{element.name}`, whose "
+					"length nothing can work out",
+					structs[name].span,
+					label = "a run is walked by what each element measures",
+					notes = [f"`{one.path}` pads by its arm, behind a length "
+					         "the message sets, and how far that reaches "
+					         "depends on where it starts (26.889): `pad_to` "
+					         "as a member of the struct is measured"])
 
 
 def _check_required_alignment(decl: ast.StructDecl, layout: StructLayout) -> None:

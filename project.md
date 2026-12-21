@@ -10424,6 +10424,9 @@ any backend (26.889), so a run of its struct had no accessor and, in
 there was OK to four readers and BOUNDS to both walkers. A `validate` that
 cannot look has to say so, and saying it to whoever calls it is too late:
 the schema is refused, naming the arm, as a recursion through such an arm is.
+An element whose codec states no length is not: 26.1382 has its run's accessor
+declined with the reason in the header, and what is beside it is worth
+reading. `validate` still holds only the count to such elements' minimum.
 None of 373 runs of structs in the corpus and in five consumers' schemas is
 one.
 
