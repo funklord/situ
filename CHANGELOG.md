@@ -17,6 +17,9 @@ of every file: regenerate when you take one.
 - `situc build` names each run `validate` does not look into, one whose
   elements' codec states no length, where only the generated code's comment
   did. (26.1598)
+- `situc map` and `situc build` warn of a member `at` a constant in a struct
+  another holds away from the message's start, where it reads that struct's
+  bytes: IPv4's `tos at 1` behind Ethernet reads the link header. (26.1599)
 - An output or input path that cannot be used is a sentence and not a
   traceback. (26.1598)
 

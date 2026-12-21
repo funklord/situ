@@ -10369,6 +10369,37 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1599 A second reading of one span, and where `at` counts from {#second-reading}
+
+Status:  open
+Decides: second-reading
+
+What a consumer asked on 2026-12-17 (its proposition A1, situ/9): one byte
+read two ways, IPv4's byte 1 as RFC 2474's DSCP and ECN and as RFC 791's
+precedence and TOS bits. Today's spelling, `type_of_service tos at 1`, is
+right only where the struct begins the message: `at` counts from the
+message (9.8). Behind a 14-byte Ethernet header it reads the link header's
+byte, precedence 1 for 5, measured, and nothing said so. It says so now, as a
+warning from `map` and `build`; none of 181 schemas of the corpus and five
+consumers has the shape.
+
+**Why it is wanted, measured.** Not the IPv4 byte alone. The same limit keeps
+fuzznet's EXIF directories out of its schema: EXIF counts its offsets from
+the TIFF header inside a JPEG segment, `at` from the file, so fuzznet follows
+them in C ("WHAT C KEEPS"), and `example/tiff`'s `first at ifd_offset` is
+right only for a TIFF that is the whole file. Formats that count from a
+container and not the file are common: TIFF in EXIF, a DNS message in a TCP
+stream, ELF in an `ar`, a filesystem in a partition.
+
+**The two ways, and whose decision it is.** (a) an `at` counted from a named
+struct, its own or one it is in: small to say, general, and what EXIF needs;
+every reader's located arithmetic gains a base. (b) a declared second
+reading, `reading type_of_service tos over dscp .. ecn`, held to the same
+extent and to one wire entry, checked only when asked, so an old reading's
+rules refuse nothing valid under the new. (b) is what the consumer would
+take; (a) serves more formats. Both add grammar, which is the holder's to
+decide; neither is begun.
+
 ### 26.1598 What the drawn schemas ask, kept
 
 The generator behind 26.1592-26.1597 is a test now,

@@ -4076,6 +4076,34 @@ def _has_computable_extent(structs: dict[str, ResolvedStruct],
 	return True
 
 
+def placed_from_the_message(structs: dict[str, ResolvedStruct]
+		) -> list[tuple[str, int, str, int | None]]:
+	"""Each member `at` a constant in a struct another one holds away from
+	the message's start: the place, its bytes, the member holding it and at
+	what offset (None where that is not one number). `at` counts from the
+	MESSAGE (9.8), so behind a 14-byte link header IPv4's `tos at 1` reads
+	the link header's byte (26.1599)."""
+	found: list[tuple[str, int, str, int | None]] = []
+	for inner in structs.values():
+		placed = [one for one in own_members(inner)
+		          if one.located is not None and one.located_bytes is not None]
+		if not placed:
+			continue
+		for outer in structs.values():
+			for holder in own_members(outer):
+				if holder.type_name != inner.name or holder.kind != "field":
+					continue
+				where = holder.offset_bits // BITS_PER_BYTE \
+					if holder.offset_bits is not None \
+					and not is_struct_run(structs, holder) else None
+				if where == 0 and holder.located is None:
+					continue
+				for one in placed:
+					found.append((one.path, one.located_bytes or 0,
+					              holder.path, where))
+	return found
+
+
 def unwalked_runs(structs: dict[str, ResolvedStruct]
 		) -> list[tuple[str, str]]:
 	"""Each run no `validate` looks into, and its element: a struct whose
