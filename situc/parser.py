@@ -3300,6 +3300,7 @@ class Parser:
 		                 radix   = radix,
 		                 scaled  = scaled,
 		                 located = field.located,
+		                 located_from = field.located_from,
 		                 skip    = field.skip)
 
 	def parse_peek(self) -> ast.Field:
@@ -3399,12 +3400,13 @@ class Parser:
 		until    = self.parse_until()
 		repeat   = self.parse_while()
 		located  = self.parse_located()
+		counted  = getattr(self, "_located_from", None) if located else None
 		pin      = self.parse_pin()
 		attrs    = self.parse_attrs()
 		self._expect_field_terminator(array)
 		return ast.Field(self.span_from(start), name.text, type_ref, array, pin,
 		                 attrs, until, repeat, located=located, skip=skip,
-		                 arguments=arguments)
+		                 arguments=arguments, located_from=counted)
 
 	def parse_member_arguments(self) -> tuple[ast.Attr, ...]:
 		"""`entry(block = hdr.block)`: what a parent hands its child (0068).
@@ -3486,7 +3488,13 @@ class Parser:
 			return None
 
 		self.advance()
-		return self.parse_expr()
+		where = self.parse_expr()
+		self._located_from = None
+		if self.current.is_ident("from"):
+			self.advance()
+			self._located_from = self.expect_ident(
+				"the struct the offset is counted from").text
+		return where
 
 	def parse_while(self) -> ast.While | None:
 		"""`while (next_header == 43 || next_header == 44)`.

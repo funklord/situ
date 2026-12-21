@@ -3563,6 +3563,13 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 	driver = next((entry.placement for entry in struct.entries
 	               if entry.placement.path == target), None)
 
+	# Counted from this struct, whose bytes are this dissector's `tvb`: a
+	# constant is an offset in it as it stands (26.1600).
+	if placement.located_from_self \
+			and isinstance(placement.located_ast, ast.IntLiteral):
+		return _located_lines(resolved, struct, placement, field, name,
+		                      str(placement.located_ast.value))
+
 	if driver is None or driver.offset_bits is None \
 			or driver.offset_bits % BITS_PER_BYTE \
 			or driver.size_bits is None or driver.size_bits % BITS_PER_BYTE \
@@ -3581,6 +3588,12 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 	where  = (f"situ_uint(tvb, {_at(base, driver.offset_bits // BITS_PER_BYTE)}, "
 	          f"{driver.size_bits // BITS_PER_BYTE}, {little})")
 
+	return _located_lines(resolved, struct, placement, field, name, where)
+
+
+def _located_lines(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, field: str, name: str, where: str) -> list[str]:
+	"""The rows of a member placed at `where`, an offset in `tvb`."""
 	local  = _lua(name)
 	# Measured where it is placed, not at the cursor: a struct the data
 	# sizes was measured from `at`, which is wherever the walk had got to

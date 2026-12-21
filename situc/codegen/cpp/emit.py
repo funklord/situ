@@ -10878,6 +10878,12 @@ class Emitter:
 		# was undefined in 32 bits and cut to the low half.
 		wide   = self._over_fields(struct, placement.located or "",
 		                           bounded = True)
+		if placement.located_from_self:
+			# Counted from this struct's start: where the view begins in the
+			# message (26.1600).
+			start  = "static_cast<std::uint32_t>(situ_base(raw_) - msg->base)"
+			offset = f"({start} + ({offset}))"
+			wide   = f"(static_cast<std::int64_t>({start}) + ({wide}))"
 		length = self._length_expression(struct, placement)
 		if length is None and placement.is_fixed_size \
 				and placement.size_bits % BITS_PER_BYTE == 0:

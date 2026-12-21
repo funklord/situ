@@ -479,6 +479,10 @@ class Field(Member):
 	#: sense: it contributes nothing to the enclosing struct's extent, and
 	#: nothing is placed after it.
 	located: Expr | None		= None
+	#: `at ifd_offset from tiff_header`: counted from where that struct
+	#: begins rather than from the message (26.1600). The member's own struct
+	#: for now; one it is carried in is not yet a place.
+	located_from: str | None	= None
 	#: `u8 kind skip;` -- a run of bytes that precedes this member and
 	#: belongs to it. Before `until` in the declaration because it says
 	#: where the member *begins*, and the two are read in the order the

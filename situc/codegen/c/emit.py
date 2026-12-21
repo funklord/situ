@@ -11638,6 +11638,8 @@ class Emitter:
 		offset, length = self._located_texts(struct, placement)
 		wide   = self._over_fields(struct, placement.located or "", "view",
 		                           bounded = True)
+		if placement.located_from_self:
+			wide = f"((int64_t)(situ_base(view) - msg->base) + ({wide}))"
 		if length is None:
 			return [
 				f"/* No accessor for `{placement.name}`: it is placed by"
@@ -11654,6 +11656,10 @@ class Emitter:
 		it handed the view alone, and an `at` over a parameter took one
 		(26.1360)."""
 		offset = self._over_fields(struct, placement.located or "", "view")
+		if placement.located_from_self:
+			# Counted from this struct's start: where the view begins in the
+			# message (26.1600).
+			offset = f"((uint32_t)(situ_base(view) - msg->base) + ({offset}))"
 		length = (str(placement.size_bits // BITS_PER_BYTE)
 		          if placement.is_fixed_size
 		          and placement.size_bits % BITS_PER_BYTE == 0

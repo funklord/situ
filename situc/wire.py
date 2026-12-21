@@ -544,6 +544,8 @@ def _constraints(placement: Placement, env: Env) -> list[str]:
 		# the one fact rendered with the author's spaces, inside a line
 		# whose facts are space-delimited.
 		facts.append(f"at={_valued_source(placement.located_ast, placement.located, env)}")
+		if placement.located_from_self:
+			facts.append("at_from=struct")
 	# Where a run stops, which is the boundary between this member and the
 	# next. Nothing else ends one, so the condition is the width.
 	if placement.repeat_while is not None:

@@ -568,6 +568,8 @@ def member_to_source(member: ast.Member) -> str:
 		         _while_to_source(getattr(member, "repeat", None))]
 		if member.located is not None:
 			parts.append(f" at {expr_to_source(member.located)}")
+			if getattr(member, "located_from", None):
+				parts.append(f" from {member.located_from}")
 		from_end = getattr(member, "from_end", None)
 		if from_end is not None:
 			back = expr_to_source(from_end)

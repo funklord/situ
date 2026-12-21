@@ -2531,6 +2531,19 @@ def covered_ends(struct: "ResolvedStruct", tag: Placement) -> list[Placement]:
 	        and entry.placement.path not in skip]
 
 
+def rereads(struct: "ResolvedStruct", placement: Placement) -> bool:
+	"""Whether a member is a second reading of the struct's own bytes:
+	`at` a constant from the struct (26.1600), wholly inside what every
+	message of it holds. A writer writes those bytes through the members
+	they belong to, so this one is nothing to write (26.1600)."""
+	if not placement.located_from_self or placement.size_bits is None \
+			or not isinstance(placement.located_ast, ast.IntLiteral):
+		return False
+	# The layout's size is the fewest bits any message of it holds.
+	return placement.located_ast.value * BITS_PER_BYTE \
+		+ placement.size_bits <= struct.layout.size_bits
+
+
 def late_position_refusals(struct: "ResolvedStruct") -> list[str]:
 	"""Why a member's POSITION is not one a forward writer can know.
 
@@ -2580,6 +2593,8 @@ def late_position_refusals(struct: "ResolvedStruct") -> list[str]:
 		# to state: SQLite fills a page from its end, so the offsets are
 		# the sender's choice and are READ back, not predicted (26.1195).
 		if held.index_table is not None and held is members[-1]:
+			continue
+		if rereads(struct, held):
 			continue
 		if held.located:
 			bad.append(f"`{local_name(struct, held)}` is located by an "

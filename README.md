@@ -846,7 +846,8 @@ u8   method[]  until " " max 16;      // bounded, so it stays allocatable
 nlattr attrs[] while (nla_len >= 4);  // while a predicate over each element holds
 chunk  parts[] while (hdr.kind != 0); // or a field of a struct each element holds
 chunk  body[] while (size != 0);      // `hex u32 size until "\r\n"`: HTTP's, digits too
-u8   pixels[n] at file.pixel_offset;  // placed where the data says
+u8   pixels[n] at file.pixel_offset;  // placed where the data says, from the message
+tos  old at 1 from ip;                // from where this struct begins: a second reading
 u32  crc @ 0x1c;                      // assert the offset the solver computed
 ```
 

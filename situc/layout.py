@@ -489,6 +489,10 @@ class Placement:
 	#: from the start of the message. It joins no offset chain and contributes
 	#: nothing to the enclosing extent -- see section 9.8.
 	located: str | None		= None
+	#: `at ... from s`, `s` the member's own struct: `located` is counted
+	#: from where this struct begins in the message, not from its start
+	#: (26.1600). Every reader adds that start to `located`'s value.
+	located_from_self: bool		= False
 	#: `entry(block = hdr.block) e`: what the parent hands the child, as
 	#: (parameter, source) in the order written (0068). Source text, as
 	#: `located` is, because every backend renders it with `_over_fields`
@@ -3239,6 +3243,8 @@ class Solver:
 			located            = _located_source(member),
 			located_ast        = _located_tree(member),
 			located_bytes      = self._located_bytes(member),
+			located_from_self  = getattr(member, "located_from", None)
+			                     is not None,
 			arguments          = self.arguments_of(member, state),
 			arguments_ast      = tuple(
 				(arg.name, arg.value)
@@ -3851,6 +3857,10 @@ class Solver:
 	def _located_bytes(self, member: ast.Field | ast.Reserved) -> int | None:
 		"""An `at` no member decides, as its value (26.888)."""
 		located = getattr(member, "located", None)
+		# Counted from the struct, a constant is no message offset: the
+		# struct's own start is added at every read (26.1600).
+		if getattr(member, "located_from", None) is not None:
+			return None
 		if located is None or set(paths_in(located)) \
 				- set(self.result.env.named_constants):
 			return None

@@ -175,7 +175,7 @@ byte_set	= char { "|" char } ;
 (* `at expr` places the member where the data says, measured from the start of
  * the message. Distinct from `pin`, which asserts the offset the solver
  * computed and places nothing -- section 9.8. *)
-located		= "at" expr ;
+located		= "at" expr [ "from" ident ] ;
 repeat		= "while" "(" expr ")" [ "|" "end" ] [ "max" expr ] ;	(* section 8.6.6 *)
 (* Section 8.6.2 and decision 0056. `decimal`, `hex` and `octal` read an
  * integer; `scaled` reads a decimal that may carry a point and an

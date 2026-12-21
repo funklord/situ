@@ -10,6 +10,16 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.12
+
+### Placing
+
+- `at E from s` places a member `E` bytes from where its own struct `s`
+  begins rather than from the message: right wherever the struct is carried.
+  A second reading of the struct's own bytes, `tos old at 1 from ip`, keeps
+  the struct's builder. In all five languages, both walkers and the
+  dissector. (26.1600)
+
 ## Since 1.11
 
 ### Building

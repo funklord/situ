@@ -2461,6 +2461,9 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			parts.append(Part(ZERO, held, local, size))
 			continue
 
+		# A second reading of bytes the members around it write (26.1600).
+		if traverse.rereads(struct, held):
+			continue
 		if held.located:
 			# `late_position_refusals` let it through: the struct's
 			# trailing members, each placed by an expression (26.1015).

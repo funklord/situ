@@ -2075,6 +2075,11 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			if expr is None:
 				continue
 			where = placement.type_name if scope else owner
+			# `at E from s`: where this frame starts, which the walker
+			# holds, and then E (26.1600).
+			if target is located_at and placement.located_from_self:
+				expr = ast.Binary(expr.span, "+",
+				                  ast.Call(expr.span, traverse.HERE, ()), expr)
 			start = len(program.code)
 			try:
 				program.compile(expr, lambda p: resolve_path(p, where),

@@ -111,7 +111,8 @@ def _schema(choose: random.Random) -> str:
 				members.append(f"bit {field}a; u7 {field}b;")
 			elif kind == 7 and held:
 				size = choose.choice(["1", "2", "remaining", number()])
-				members.append(f"u8 {field}[{size}] at {number()};")
+				base = choose.choice(["", "", f" from {name}"])
+				members.append(f"u8 {field}[{size}] at {number()}{base};")
 			elif kind in (8, 9) and held and names:
 				last = choose.choice([
 					"error", "opaque", "opaque", f"u8 c{field}",
@@ -134,7 +135,8 @@ def _schema(choose: random.Random) -> str:
 					12: f'{of} {field}[] until ";"{more};',
 					13: f"{of} {field}[] while ({choose.choice(reads)} {asks})"
 					    f"{cap};" if reads else f"{of} {field};",
-					14: f"{of} {field} at {number()};",
+					14: f"{of} {field} at {number()}"
+					    f"{choose.choice(['', f' from {name}'])};",
 					15: f"{of} {field}[2];",
 					16: f"{of} {field}[{number()}];",
 				}.get(kind, f"{of} {field};"))

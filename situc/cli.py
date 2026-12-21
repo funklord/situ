@@ -981,8 +981,8 @@ def _from_the_message(resolved: ResolvedSchema) -> list[Diagnostic]:
 			"bytes there",
 			notes=["`at` counts from the message (9.8), which is right only "
 			       "for a struct the message begins with",
-			       "a second reading of a struct's own bytes has no spelling "
-			       "yet (26.1599)"]))
+			       "`at E from s` counts from where the struct begins "
+			       "(26.1600)"]))
 	return said
 
 

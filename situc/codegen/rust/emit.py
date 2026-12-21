@@ -11487,6 +11487,12 @@ class Emitter:
 		"""
 		name   = _ident(c_name(local_name(struct, placement)))
 		offset = self._over_fields(struct, placement.located or "", "self")
+		if placement.located_from_self:
+			# Counted from this struct's start: where its bytes begin in the
+			# message, which a frame cut from another buffer does not have,
+			# and the bounds check below then refuses (26.1600).
+			offset = ("(self.bytes.as_ptr() as usize).wrapping_sub("
+			          f"msg.as_ptr() as usize).wrapping_add({offset})")
 		length = self._length_expression(struct, placement)
 		if length is None and placement.is_fixed_size \
 				and placement.size_bits % BITS_PER_BYTE == 0:

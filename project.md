@@ -1362,7 +1362,7 @@ field         = [ "peek" ] [ radix ] type_ref [ arguments ] ident [ array_spec ]
                 [ skip ] [ until | repeat ] [ located ] [ pin ] [ attrs ] ";" ;
 arguments     = "(" argument { "," argument } ")" ;   (* decision 0068 *)
 argument      = ident "=" expr ;
-located       = "at" expr ;                  (* decision 0042 *)
+located       = "at" expr [ "from" ident ] ; (* 0042; `from` the member's own struct, 26.1600 *)
 repeat        = "while" "(" expr ")" [ "|" "end" ] [ "max" expr ] ;   (* section 8.6.6, 26.927 *)
 radix         = "decimal" | "hex" | "octal" | "scaled" ;   (* section 8.6.2, 0056 *)
 reserved      = "reserved" scalar_type [ array_spec ] [ attrs ] ";" ;
@@ -3055,6 +3055,14 @@ situ_err_t situ_bmp_pixels_view(const situ_msg_t *msg, situ_view_t view,
 The alternative was a fourth word in every view, growing the core type by half
 for a construct few schemas use. Taking both is the honest signature: the view
 reads the offset field, the message says where zero is.
+
+**`at E from s` counts from where `s` begins** (26.1600), `s` the member's own
+struct: an offset a format counts from its own header, as TIFF's are, and a
+second reading of the struct's own bytes, `tos old at 1 from ip`, stay right
+wherever the struct is carried. Every reader adds the struct's start to `E`;
+the walkers' image carries it as `offset(s) + E`, an expression they already
+answered. A struct it is carried in is refused by name: each struct between
+would have to hand down its start.
 
 **What it does not do is follow a pointer.** The DNS case needs the offset
 resolved *and* the parser re-entered there with a cycle check and a budget,
@@ -10369,9 +10377,33 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1600 `at E from s`, counted from the member's own struct
+
+The holder's choice (2026-12-21) of 26.1599's two ways: (a), an `at` counted
+from a named struct. Built for the member's own struct; one it is carried in
+waits, since each struct between the two would have to hand down where it
+begins, which is what TIFF's values need (their offsets count from the header
+two structs up) and the EXIF case in fuzznet with them.
+
+Each reader adds the struct's start to the offset: Python `self._at`, C and
+C++ the view's base less the message's, Rust its slice's place in the message
+(a slice cut from another buffer lands out of bounds and is refused), PicoLisp
+`At`, the dissector nothing, its buffer being the struct's. The walkers need no
+new bit: the packer writes `offset(s) + E`, which they answered for rules
+since 26.1045. The map says `DataPlaced` for a constant too, as it should: the
+place may lie past the struct's frame, as TIFF's first directory does, so it is
+checked against the message at every read. A builder writes nothing for a
+second reading inside the struct's fixed bytes (`traverse.rereads`), so IPv4
+with one keeps its builder.
+
+Over 181 schemas of the corpus and five consumers, every target, the
+dissector, the image, the map and the wire contract come out byte for byte as
+before. Held by `test_at_counted_from_the_struct.py`, whose verdicts fail with
+`from` taken away, and by the drawn schemas, which use it now.
+
 ### 26.1599 A second reading of one span, and where `at` counts from {#second-reading}
 
-Status:  open
+Status:  settled 2026-12-21 (26.1600)
 Decides: second-reading
 
 What a consumer asked on 2026-12-17 (its proposition A1, situ/9): one byte

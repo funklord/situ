@@ -479,6 +479,9 @@ def _placed(prefix: str, struct: ResolvedStruct, placement: Placement,
 	              constants, place=True)
 	if place is None:
 		return None
+	# Counted from this struct's start, which is `At` (26.1600).
+	if placement.located_from_self:
+		place = f"(+ At {place})"
 	local = _member(prefix, struct.name, placement.name)
 	where = (f"(de {local}:place (Msg At)\n\t(default At 0)\n"
 	         f"\t{place} )\n")

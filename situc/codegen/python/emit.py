@@ -6223,6 +6223,10 @@ class Emitter:
 		"""
 		name   = py_name(local_name(struct, placement))
 		offset = self._over_fields(struct, placement.located or "", "self")
+		if placement.located_from_self:
+			# Counted from this struct's start, which is the view's place in
+			# the message (26.1600).
+			offset = f"self._at + ({offset})"
 		length = self._length_expression(struct, placement)
 		if length is None and placement.is_fixed_size \
 				and placement.size_bits % BITS_PER_BYTE == 0:
@@ -13209,6 +13213,8 @@ class Emitter:
 			# where the message places them.
 			if placement.located is not None and inner is not None:
 				offset = self._over_fields(struct, placement.located, "self")
+				if placement.located_from_self:
+					offset = f"self._at + ({offset})"
 				held   = py_name(inner.name)
 				fixed  = inner.layout.is_fixed_size
 				return [
