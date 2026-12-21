@@ -10369,6 +10369,22 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1597 The comment that outlived its check
+
+Five hundred schemas drawn on what was to be released, and one where C++'s
+`validate` said OK and the other three CONSTRAINT. The one-pass walk drops the
+block checking a run it has walked, and the comment above it by taking lines
+that start with a star; a comment's own lines start with a space and a star,
+so they stayed. The next block has no comment, `_walked_into` read the run's
+above it, and the check of the member behind the run went as well. In 1.10 and
+before. Compared with comments stripped, over 182 schemas of the corpus and
+five consumers no check comes back, and one line of code does: CBOR's
+`*which_ = no_check;`, which starts with a star and had been taken for one.
+
+Every differential had this in reach, and the corpus holds no run of structs
+with a nested struct behind it that the walk descends one of and not the
+other. Held by `test_cpp_checks_what_follows_a_run.py`.
+
 ### 26.1596 A length measured from the wrong end, twice
 
 The same drawn schemas, 600 more of them to six readers and 420 to PicoLisp,

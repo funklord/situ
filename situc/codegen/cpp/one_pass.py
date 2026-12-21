@@ -895,6 +895,18 @@ class OnePass:
 				return [out[at]]
 		return []
 
+	@staticmethod
+	def _uncomment(out: list[str]) -> None:
+		"""Takes away the comment ending just above, whole. A line of one
+		begins with a space and a star, and the run's was left behind: the
+		block after it was read as the run's own and its check dropped, so
+		`validate` took what the member behind the run refuses (26.1597)."""
+		if not out or not out[-1].rstrip().endswith("*/"):
+			return
+		while out:
+			if out.pop().lstrip("\t ").startswith("/*"):
+				return
+
 	def _drop(self, lines: list[str]) -> list[str]:
 		"""Without the blocks that check a child of the cycle, which phase one
 		has done, nor the guards true by having got here."""
@@ -903,8 +915,7 @@ class OnePass:
 		while at < len(lines):
 			line = lines[at]
 			if line in ("\tif (!true) {", "\tif (!(true)) {"):
-				while out and out[-1].lstrip("\t").startswith(("/*", "*")):
-					out.pop()
+				self._uncomment(out)
 				at = lines.index("\t}", at) + 1
 				continue
 			if line != "\t{":
@@ -918,8 +929,7 @@ class OnePass:
 			       and "arm.validate()" in text
 			       for armed in self.leaf_checked):
 				# An arm the walk validated where it measured it (26.1223).
-				while out and out[-1].lstrip("\t").startswith(("/*", "*")):
-					out.pop()
+				self._uncomment(out)
 				at = end + 1
 				continue
 			if not any(".check_below(nullptr)" in one
@@ -934,8 +944,7 @@ class OnePass:
 				if code.startswith("return ") and code not in (
 						"return e;", "return got;", "return inner;"):
 					raise Refused(f"a child's block refuses otherwise: {code}")
-			while out and out[-1].lstrip("\t").startswith(("/*", "*")):
-				out.pop()
+			self._uncomment(out)
 			at = end + 1
 		return out
 

@@ -33,6 +33,13 @@ of every file: regenerate when you take one.
 - PicoLisp reads `u8 far[remaining] at off` from `off` to the message's end; it
   was nothing wherever `off` is not 0. (26.1596)
 
+### Checks
+
+- C++'s `validate` checks a nested struct behind a run of structs that ends at
+  a delimiter or by its own condition. The check was dropped with the run's,
+  so it accepted what the other languages refuse. No schema among the examples
+  or the known consumers lost one. (26.1597)
+
 ### Variants
 
 - A bare `default: opaque;` is as long as what is left of the frame, as
