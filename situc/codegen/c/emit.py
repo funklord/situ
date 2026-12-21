@@ -8764,6 +8764,14 @@ class Emitter:
 			"\t\tsitu_err_t e;",
 		]
 
+		empty = [] if not traverse.may_be_empty(
+			self.resolved.structs, element.name) else [
+			"\t\t/* An element of no bytes is followed by itself: the run ends here,",
+			"\t\t * as every walk of it does (26.1592). */",
+			"\t\tif (part == 0u) {",
+			"\t\t\tbreak;",
+			"\t\t}",
+		]
 		if placement.repeat_while is not None:
 			body.extend([
 				"\t\tsitu_view_t element;",
@@ -8870,6 +8878,7 @@ class Emitter:
 				f" {minimum}));",
 				"\t\t\treturn SITU_ERR_TRUNCATED;",
 				"\t\t}",
+				*empty,
 				"\t\tat  = situ_need_u32(at, part);",
 				"\t\tpos = situ_need_u32(pos, part);",
 				"\t\tn = n + 1u;",
@@ -8916,6 +8925,7 @@ class Emitter:
 				"\t\t\t*need = situ_need_u32(at, part);",
 				"\t\t\treturn SITU_ERR_TRUNCATED;",
 				"\t\t}",
+				*empty,
 				"\t\tat  = situ_need_u32(at, part);",
 				"\t\tpos = situ_need_u32(pos, part);",
 			])

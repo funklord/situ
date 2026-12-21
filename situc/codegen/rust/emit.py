@@ -9215,6 +9215,14 @@ class Emitter:
 		count   = "total"
 		body: list[str] = []
 
+		empty = [] if not traverse.may_be_empty(
+			self.resolved.structs, element.name) else [
+			"\t\t\t// An element of no bytes is followed by itself: the run ends",
+			"\t\t\t// here, as every walk of it does (26.1592).",
+			"\t\t\tif part == 0 {",
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+		]
 		if placement.repeat_while is not None:
 			# `have` rather than `self.bytes`: framing is an associated
 			# function over a slice, and what has arrived is the only limit
@@ -9295,6 +9303,7 @@ class Emitter:
 				f"\t\t\t\t\t\t                  {floor})));",
 				"\t\t\t\t}",
 				"\t\t\t};",
+				*empty,
 				"\t\t\tat  = situ_rt::need(at, part);",
 				"\t\t\tpos = situ_rt::need(pos, part);",
 				"\t\t\tseen += 1;",
@@ -9326,6 +9335,7 @@ class Emitter:
 				"\t\t\t}",
 				"",
 				*read,
+				*empty,
 				"\t\t\tat  = situ_rt::need(at, part);",
 				"\t\t\tpos = situ_rt::need(pos, part);",
 			])

@@ -10369,6 +10369,30 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1592 A walk that asks the element, and an element of nothing
+
+26.1589's lens, a walk over a struct's members that takes a located one for
+its own bytes, asked of every such walk in `traverse` and `layout`:
+
+- **`may_be_empty`** said an element of nothing but located members holds
+  bytes. Asking what relies on that found the worse fault, which needs no
+  located member: `required` frames a delimited run by each element's own
+  `required`, and an element answering "whole, of zero bytes" left the walk
+  where it was, for ever. `e(n = n) r[] until ";"` over a message whose `n`
+  is zero hung all four languages. The `while` walk had been given the guard
+  on 2026-11-24, for this very reason, and its two neighbours not. The
+  element behind one of no bytes starts on the same bytes and is as empty, so
+  the run ends there, as each accessor's walk ends, and `validate` says it was
+  never closed; in a counted run the elements left add nothing. The guard is
+  written where an element may be empty: sexpr and PNG in the corpus.
+- **`ends_in_the_frame`** and the solver's `closes_the_frame` took a located
+  `[remaining]` run for the end of the struct's frame. `rest one; u8 z;` was
+  refused, z having "no bytes", with its bytes right behind `one`.
+- **`has_computable_extent`** asked a located struct's own extent.
+
+Held by `test_a_located_member_is_no_part_of_the_frame.py`, each message in a
+process with a time limit.
+
 ### 26.1591 Where a located run lands, and a sized variant's room
 
 The other ten of the disagreements 26.1589's sweep found were the walkers

@@ -10,6 +10,22 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.10
+
+### Framing
+
+- `required` returns for a delimited run whose element takes no bytes, as one
+  whose length the message hands it as zero: it never did, in C, C++, Rust or
+  Python, on any message that put bytes other than the delimiter there.
+  Regenerate where a schema has such a run. A counted run of such elements
+  ends at the first, where it went round once for each one declared. (26.1592)
+
+### Layout
+
+- A struct whose `[remaining]` run is placed by `at` does not take the rest of
+  the frame it is in: what follows it was refused as having no bytes.
+  (26.1592)
+
 ## Since 1.09
 
 ### Licence

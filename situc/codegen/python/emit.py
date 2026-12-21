@@ -8697,6 +8697,13 @@ class Emitter:
 		count   = f"{py_name(local_name(struct, placement))}_total"
 		body: list[str] = []
 
+		empty = [] if not traverse.may_be_empty(
+			self.resolved.structs, element.name) else [
+			"\t\t\t# An element of no bytes is followed by itself: the run ends",
+			"\t\t\t# here, as every walk of it does (26.1592).",
+			"\t\t\tif part == 0:",
+			"\t\t\t\tbreak",
+		]
 		if placement.repeat_while is not None:
 			# `have` rather than the view's length: this is framing, so the
 			# bound is what has arrived. C's framing view sets `limit` to
@@ -8763,6 +8770,7 @@ class Emitter:
 				"\t\t\t\t\tmin(at + short.needed",
 				f"\t\t\t\t\t+ ({count} - seen - 1) * {floor},"
 				" 0xFFFFFFFF)) from None",
+				*empty,
 				"\t\t\tat  = min(at + part, 0xFFFFFFFF)",
 				"\t\t\tpos = min(pos + part, 0xFFFFFFFF)",
 				"\t\t\tseen += 1",
@@ -8792,6 +8800,7 @@ class Emitter:
 				"\t\t\t\tbreak",
 				"",
 				*read,
+				*empty,
 				"\t\t\tat  = min(at + part, 0xFFFFFFFF)",
 				"\t\t\tpos = min(pos + part, 0xFFFFFFFF)",
 			])

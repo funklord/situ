@@ -4361,6 +4361,14 @@ class Emitter:
 		minimum = f"{framing_floor(self.resolved.structs, element)}u"
 		body    = ["\t\t\tstd::uint32_t part = 0;"]
 
+		empty = [] if not traverse.may_be_empty(
+			self.resolved.structs, element.name) else [
+			"\t\t\t// An element of no bytes is followed by itself: the run ends",
+			"\t\t\t// here, as every walk of it does (26.1592).",
+			"\t\t\tif (part == 0u) {",
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+		]
 		if placement.repeat_while is not None:
 			body.extend([
 				"\t\t\tsitu_view_t raw;",
@@ -4433,6 +4441,7 @@ class Emitter:
 				f"\t\t\t\t                          {minimum}));",
 				"\t\t\t\treturn ::situ::rt::err::truncated;",
 				"\t\t\t}",
+				*empty,
 				"\t\t\tat  = situ_need_u32(at, part);",
 				"\t\t\tpos = situ_need_u32(pos, part);",
 				"\t\t\tn += 1;",
@@ -4466,6 +4475,7 @@ class Emitter:
 				"\t\t\t}",
 				"",
 				*read,
+				*empty,
 				"\t\t\tat  = situ_need_u32(at, part);",
 				"\t\t\tpos = situ_need_u32(pos, part);",
 			])

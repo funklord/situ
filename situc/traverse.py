@@ -1924,6 +1924,8 @@ def _may_be_empty(structs: dict[str, "ResolvedStruct"], name: str,
 	seen = seen | {name}
 	paths = {entry.placement.path: entry.placement for entry in struct.entries}
 	for member in own_members(struct):
+		if member.located is not None:
+			continue		# elsewhere in the message, none of this one's
 		if fixed_span_bits(member) > 0:
 			return False
 		if member.arm_cases:
@@ -3953,6 +3955,8 @@ def _ends_in_the_frame(structs: dict[str, ResolvedStruct],
 			and ends_in_the_frame(structs, inner, seen, always)
 
 	for placement in own_members(struct):
+		if placement.located is not None:
+			continue		# its end is the message's, not this frame's
 		if placement.kind != "variant":
 			if reaches(placement):
 				return True
@@ -4016,7 +4020,8 @@ def _has_computable_extent(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct, seen: frozenset[str]) -> bool:
 	"""`has_computable_extent`, asked afresh."""
 	for placement in own_members(struct):
-		if placement.is_fixed_size:
+		# One placed by `at` is no part of the sum (26.1592).
+		if placement.is_fixed_size or placement.located is not None:
 			continue
 		if placement.sized_by == "remaining":
 			continue

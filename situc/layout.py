@@ -4170,6 +4170,10 @@ class Solver:
 		if name not in self.structs or member.until is not None \
 				or getattr(member, "repeat", None) is not None:
 			return
+		# Placed by `at`, it is elsewhere in the message and the rest it
+		# takes is from there: this frame goes on (26.1592).
+		if getattr(member, "located", None) is not None:
+			return
 		# In an arm, the arm is one of several: a message of another arm
 		# satisfies the schema, so nothing here makes every message wrong.
 		if state.nested:
@@ -4329,7 +4333,8 @@ class Solver:
 			# Not in an arm: the run is one arm's, so what follows the
 			# variant cannot be taken off it (26.782). The rest is
 			# `_leave_the_tail`'s to judge, once it is placed.
-			if not last and state.nested:
+			elsewhere = getattr(member, "located", None) is not None
+			if not last and state.nested and not elsewhere:
 				raise error(
 					"`[remaining]` must be the last member of its frame",
 					member.array.span,
@@ -4337,7 +4342,8 @@ class Solver:
 					notes = ["a member after this one would have no bytes to "
 					         "occupy (project.md section 8.5)"],
 				)
-			if not state.nested and state.closed_span is None:
+			if not state.nested and state.closed_span is None \
+					and not elsewhere:
 				state.closed_span = member.array.span
 			# As many as the frame holds, of what takes none of it: every
 			# reader divided by the element's size (26.1588).
