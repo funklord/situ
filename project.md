@@ -10369,6 +10369,26 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1595 A floor of nothing under an arm
+
+Seven hundred schemas drawn with the newer shapes, parameters and open arms
+and every kind of run, and two on which Rust refused an arm the other three
+handed out. Rust was right: `size_floor`, what each accessor holds a sub-view
+to since 26.1466, answered 0 for a struct with a `parameter` anywhere below
+it, because edges' `negotiated` is shorter than its layout's minimum when its
+own is zero. So a five-byte struct in a variant stating one byte came out as a
+view of one, whose getters trust the five. MQTT's and MQTT 5's PUBLISH has the
+shape: `30 00` gave an empty body, and reading its topic's length read past
+the message (AddressSanitizer), where the caller asked before `validate`,
+which refuses it.
+
+The floor is now what no argument moves: all of a struct of one size, and the
+constant `extent_parts` sums for another. Rust held an arm to its layout's
+minimum, the number 26.1466 found refuses whole ones, and takes this one. Six
+examples gain the guard: DHCP, HTTP/2, JPEG, pcapng and both MQTTs. Some 3700
+packets of them, mostly random, changed no answer, so the two MQTTs were
+found by asking for the packet and not by drawing it.
+
 ### 26.1594 A run no reader can check is no schema
 
 What 26.1593 left: an arm that pads from a run-time offset has no length in

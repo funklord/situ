@@ -9917,8 +9917,14 @@ class Emitter:
 		crate outright (26.1240)."""
 		held_struct = next((one for one in self.resolved.structs.values()
 		                    if _pascal(one.name) == rust_name), None)
-		if held_struct is not None and held_struct.layout.size_bytes == 0:
-			return ""
+		if held_struct is not None:
+			# The other three's figure: an argument may make a whole one
+			# shorter than the constant says (26.1466, 26.1595).
+			floor = traverse.size_floor(self.resolved.structs, held_struct.name)
+			if floor == 0:
+				return ""
+			if floor != held_struct.layout.size_bytes:
+				return f" || {held} < {floor}"
 		return f" || {held} < {rust_name}::{constant}"
 
 	def _rule_start(self, struct: ResolvedStruct, run: Placement,

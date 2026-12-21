@@ -237,11 +237,23 @@ def size_floor(structs: Mapping[str, ResolvedStruct], name: str | None) -> int:
 	A struct that takes a `parameter` is measured with its arguments, and
 	its layout's minimum is not one: edges' `negotiated` with `block = 0`
 	is shorter than its `size_bytes`, so a floor there refused a whole one.
+	What no argument moves is still there: all of a struct of one size, and
+	every fixed member of another, which its getters read without asking. A
+	floor of nothing handed five bytes out in a view of one, and C read past
+	the message (26.1595).
 	"""
 	held = structs.get(name or "")
-	if held is None or any(one.parameter for one in held.layout.placements):
+	if held is None:
 		return 0
-	return held.layout.size_bytes
+	if held.layout.is_fixed_size \
+			or not any(one.parameter for one in held.layout.placements):
+		return held.layout.size_bytes
+	whole = dict(structs)
+	parts = extent_parts(whole, held)
+	if parts is None:
+		return 0
+	tail = versioned_tail(whole, held)
+	return max(0, parts[0] - (tail[1] if tail else 0))
 
 
 def region_of(struct: ResolvedStruct, placement: Placement) -> Placement | None:

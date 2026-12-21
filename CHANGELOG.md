@@ -20,6 +20,14 @@ of every file: regenerate when you take one.
   Regenerate where a schema has such a run. A counted run of such elements
   ends at the first, where it went round once for each one declared. (26.1592)
 
+### Accessors
+
+- An arm, or a nested struct, whose own struct has a `parameter` below it is
+  refused where it is too short for its fixed members. A variant that states
+  its size handed one out, and a C or C++ getter asked before `validate` read
+  past the message: MQTT's PUBLISH of no length, `30 00`. `validate` refused
+  it all along. Regenerate where a caller may not validate first. (26.1595)
+
 ### Variants
 
 - A bare `default: opaque;` is as long as what is left of the frame, as
