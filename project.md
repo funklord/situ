@@ -10369,6 +10369,17 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1590 A schema remembers its declarations by kind
+
+`edges.situ` for Rust passed half as many calls again as 1.0's `situc` made,
+the line `test_what_1_0_promised_still_holds.py` draws. No commit did it: the
+one that crossed added 3%. `Schema.structs()` and its nineteen kin each
+scanned every declaration at each of the thousands of times a build asks.
+They are remembered now while the declarations are the same objects, by
+identity, since `kernels` and `namespaces` put others in their place: 21.6
+million calls to 18.9, the generated files the same. The record in
+`test/compat/cost.json` stays as it was.
+
 ### 26.1589 A member placed by `at` is no part of where the next one is
 
 Random messages over 500 of the schemas drawn for 26.1588, each asked of the

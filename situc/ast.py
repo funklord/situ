@@ -11,8 +11,11 @@ against this tree, never by re-parsing.
 
 from __future__ import annotations
 
+import operator
+
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any, TypeVar
 
 from situc.diagnostics import Span
 from situc.types import ScalarType
@@ -2407,12 +2410,21 @@ class Relation(Decl):
 	attrs: tuple[Attr, ...] = ()
 
 
+_Kind = TypeVar("_Kind")
+
+
 @dataclass
 class Schema(Node):
 	"""One parsed source file."""
 
 	span: Span
 	decls: list[Decl] = field(default_factory=list)
+
+	def __post_init__(self) -> None:
+		# What `_of` remembers, and the declarations it was read from: no
+		# fields, so no walk over a node's fields or its dump meets them.
+		self._seen: list[Decl] = []
+		self._kinds: dict[type, list[Any]] = {}
 
 	@property
 	def root(self) -> str:
@@ -2426,35 +2438,52 @@ class Schema(Node):
 		"""
 		return self.span.source.path
 
+	def _of(self, kind: type[_Kind]) -> list[_Kind]:
+		"""The declarations of one kind, in order: a list the caller may keep.
+
+		Remembered while `decls` holds the same objects. Scanned at each of
+		the thousands of times a build asks, they were a seventh of what it
+		costs (26.1590); compared by identity, since `kernels` puts a filled
+		declaration in place of one that may equal it."""
+		if len(self._seen) != len(self.decls) \
+				or not all(map(operator.is_, self._seen, self.decls)):
+			self._seen  = list(self.decls)
+			self._kinds = {}
+		held = self._kinds.get(kind)
+		if held is None:
+			held = self._kinds[kind] = [
+				decl for decl in self.decls if isinstance(decl, kind)]
+		return list(held)
+
 	def structs(self) -> list[StructDecl]:
-		return [decl for decl in self.decls if isinstance(decl, StructDecl)]
+		return self._of(StructDecl)
 
 	def enums(self) -> list[EnumDecl]:
-		return [decl for decl in self.decls if isinstance(decl, EnumDecl)]
+		return self._of(EnumDecl)
 
 	def token_sets(self) -> list[TokensDecl]:
-		return [decl for decl in self.decls if isinstance(decl, TokensDecl)]
+		return self._of(TokensDecl)
 
 	def policies(self) -> list[PolicyDecl]:
-		return [decl for decl in self.decls if isinstance(decl, PolicyDecl)]
+		return self._of(PolicyDecl)
 
 	def registries(self) -> list[RegistryDecl]:
-		return [decl for decl in self.decls if isinstance(decl, RegistryDecl)]
+		return self._of(RegistryDecl)
 
 	def consts(self) -> list[ConstDecl]:
-		return [decl for decl in self.decls if isinstance(decl, ConstDecl)]
+		return self._of(ConstDecl)
 
 	def follows(self) -> list[Follow]:
-		return [decl for decl in self.decls if isinstance(decl, Follow)]
+		return self._of(Follow)
 
 	def joins(self) -> list[Join]:
-		return [decl for decl in self.decls if isinstance(decl, Join)]
+		return self._of(Join)
 
 	def grammars(self) -> list[GrammarDecl]:
-		return [decl for decl in self.decls if isinstance(decl, GrammarDecl)]
+		return self._of(GrammarDecl)
 
 	def invariants(self) -> list[Invariant]:
-		return [decl for decl in self.decls if isinstance(decl, Invariant)]
+		return self._of(Invariant)
 
 	def whens(self) -> list[When]:
 		"""What the schema says of a message, and what its invariants imply.
@@ -2495,34 +2524,34 @@ class Schema(Node):
 		return found
 
 	def relations(self) -> list[Relation]:
-		return [decl for decl in self.decls if isinstance(decl, Relation)]
+		return self._of(Relation)
 
 	def identifies(self) -> list[Identify]:
-		return [decl for decl in self.decls if isinstance(decl, Identify)]
+		return self._of(Identify)
 
 	def sequences(self) -> list[Sequence]:
-		return [decl for decl in self.decls if isinstance(decl, Sequence)]
+		return self._of(Sequence)
 
 	def replays(self) -> list[Replay]:
-		return [decl for decl in self.decls if isinstance(decl, Replay)]
+		return self._of(Replay)
 
 	def reassemblies(self) -> list[Reassemble]:
-		return [decl for decl in self.decls if isinstance(decl, Reassemble)]
+		return self._of(Reassemble)
 
 	def requirements(self) -> list[Requirement]:
-		return [decl for decl in self.decls if isinstance(decl, Requirement)]
+		return self._of(Requirement)
 
 	def markers(self) -> list[EndianMarkerDecl]:
-		return [decl for decl in self.decls if isinstance(decl, EndianMarkerDecl)]
+		return self._of(EndianMarkerDecl)
 
 	def varints(self) -> list[VarintDecl]:
-		return [decl for decl in self.decls if isinstance(decl, VarintDecl)]
+		return self._of(VarintDecl)
 
 	def codecs(self) -> list[CodecDecl]:
-		return [decl for decl in self.decls if isinstance(decl, CodecDecl)]
+		return self._of(CodecDecl)
 
 	def impls(self) -> list[ImplDecl]:
-		return [decl for decl in self.decls if isinstance(decl, ImplDecl)]
+		return self._of(ImplDecl)
 
 	@property
 	def strictness(self) -> Strictness:
