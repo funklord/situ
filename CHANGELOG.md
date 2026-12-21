@@ -28,6 +28,11 @@ of every file: regenerate when you take one.
   past the message: MQTT's PUBLISH of no length, `30 00`. `validate` refused
   it all along. Regenerate where a caller may not validate first. (26.1595)
 
+- Python counts no element of a `[remaining]` run whose fixed members the frame
+  does not hold, where a member behind them made it seem to fit. (26.1596)
+- PicoLisp reads `u8 far[remaining] at off` from `off` to the message's end; it
+  was nothing wherever `off` is not 0. (26.1596)
+
 ### Variants
 
 - A bare `default: opaque;` is as long as what is left of the frame, as

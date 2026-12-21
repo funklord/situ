@@ -487,7 +487,15 @@ def _placed(prefix: str, struct: ResolvedStruct, placement: Placement,
 		if placement.scalar is None or placement.scalar.bits != 8 \
 				or placement.scalar.kind is not ScalarKind.UINT:
 			return None
-		size = (str(placement.array_count)
+		# `[remaining]` is what the MESSAGE has from there, not this struct's
+		# frame (26.1596); inside arithmetic it is not read here.
+		rest = placement.sized_by == "remaining"
+		if rest and (placement.tail_bytes or placement.tail_ast is not None) \
+				or not rest and placement.length_ast is not None \
+				and "remaining" in expr_to_source(placement.length_ast):
+			return None
+		size = ("(max 0 (- (length Msg) O))" if rest else
+		        str(placement.array_count)
 		        if placement.array_count is not None else
 		        _size(prefix, struct, placement.length_ast, read, "0", constants)
 		        if placement.length_ast is not None else None)

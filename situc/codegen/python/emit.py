@@ -5647,12 +5647,12 @@ class Emitter:
 			return self._marked_copy(struct, [
 				"", f"\tdef {name}_extent_from(self, start: int) -> int:",
 				f"\t\treturn {make}(self._msg, self._at + start,",
-				f"\t\t\tself._len - start{args})._extent"])
+				f"\t\t\tmax(0, self._len - start){args})._extent"])
 		held = ["",
 		        f"\tdef {name}_extent_from_at(self, start: int,"
 		        " depth: int) -> int:",
 		        f"\t\treturn {make}(self._msg, self._at + start,",
-		        f"\t\t\tself._len - start{args})._extent_at(depth + 1)"]
+		        f"\t\t\tmax(0, self._len - start){args})._extent_at(depth + 1)"]
 		return [*held, *self._marked_copy(struct, held)]
 
 	def _arm_extent_from(self, struct: ResolvedStruct, placement: Placement,
@@ -6395,7 +6395,7 @@ class Emitter:
 					'\t\tat this depth in the recursion."""',
 					f"\t\tstart = self._at + ({start})",
 					f"\t\treturn {make}(self._msg, start,",
-					f"\t\t\tself._len - ({start}){args})._extent_at(depth + 1)",
+					f"\t\t\tmax(0, self._len - ({start})){args})._extent_at(depth + 1)",
 				]),
 				*self._nested_extent_from(struct, placement, name, make, args,
 				                          deep),
@@ -6410,7 +6410,7 @@ class Emitter:
 					"\t\tstart, and each earlier member did the same, so one",
 					'\t\taccess cost 3**k (26.555)."""',
 					f"\t\treturn {make}(self._msg, self._at + start,",
-					f"\t\t\tself._len - start{args})._extent",
+					f"\t\t\tmax(0, self._len - start){args})._extent",
 				]),
 				"", "\t@property",
 				f"\tdef {name}_extent(self) -> int:",

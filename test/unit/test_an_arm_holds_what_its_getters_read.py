@@ -101,3 +101,21 @@ def test_a_publish_of_no_length_has_no_body(example: str,
 	done = subprocess.run([str(tmp_path / "ask")], capture_output=True,
 	                      text=True, timeout=60)
 	assert done.returncode == 0, done.stderr[:600]
+
+
+def test_a_member_past_the_frame_measures_nothing(tmp_path: Path) -> None:
+	"""Behind sixteen fixed bytes a four-byte frame does not have, Python
+	measured the member over minus twelve, and the element came out as long
+	as the frame: one where the other three count none (26.1596)."""
+	if not all(map(shutil.which, ("cc", "c++", "rustc"))):
+		pytest.skip("needs a C, a C++ and a Rust compiler")
+	schema = tmp_path / "short.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct tail { u8 rest[remaining]; }\n"
+	                  "struct item { u64 head[2]; tail body; }\n"
+	                  "struct held { u8 n; item items[remaining]; }\n")
+	for language, command in fourway.build(tmp_path, schema).items():
+		for size, count in ((4, 0), (15, 0), (16, 1), (20, 1)):
+			said = fourway.answers(command, b"\1" * (1 + size), tmp_path)
+			part = said.split("-- held\n")[1].split("\n-- ")[0]
+			assert f"items count={count}" in part, (language, size, part[:200])

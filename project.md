@@ -10369,6 +10369,17 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1596 A length measured from the wrong end, twice
+
+The same drawn schemas, 600 more of them to six readers and 420 to PicoLisp,
+which none had been. Python measured a nested member over a negative length
+where the frame ended before it, and the element holding it came out as long
+as the frame; two of its neighbours had the `max(0, ...)` and four did not.
+PicoLisp's `[remaining]` run placed by `at` counted what is left from the
+struct's own start and not from the place, so it read nothing; that was new
+in 26.1586, whose test placed no such run. The comparison asks a placed struct
+of Python as a view now, as PicoLisp hands one out, rather than as its bytes.
+
 ### 26.1595 A floor of nothing under an arm
 
 Seven hundred schemas drawn with the newer shapes, parameters and open arms

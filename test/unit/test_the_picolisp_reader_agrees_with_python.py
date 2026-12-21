@@ -121,11 +121,14 @@ def _python_answers(module: object, struct: str, fields: list[str],
 	# and raises where the message does not hold them (26.1586).
 	for local, whole in (elsewhere or {}).items():
 		try:
-			there = bytes(getattr(view, py_name(local)))
+			# A struct is asked as one: its bytes alone are handed out where
+			# they are fewer than it can be, and its view is not (26.1596).
+			there = getattr(view, py_name(local) + ("_view" if whole else ""))
 			said.append(f"{local} " + (
 				str(getattr(view, f"{py_name(local)}_offset")) if whole
-				else " ".join(map(str, there))))
-		except getattr(module, "SituError"):
+				else " ".join(map(str, bytes(there)))))
+		except Exception:				# noqa: BLE001
+			# A module imports the errors it raises, not their base.
 			said.append(f"{local} -1")
 	if validates:
 		try:
@@ -633,3 +636,19 @@ def test_a_directory_placed_elsewhere_is_walked(tmp_path: Path) -> None:
 	assert ran.returncode == 0, ran.stderr
 	assert ran.stdout.split() == ["one.txt", "two/three.txt", "four", "none"], \
 		ran.stdout + ran.stderr
+
+
+def test_the_rest_from_a_place_is_the_messages(tmp_path: Path) -> None:
+	"""`u8 far[remaining] at off` is what the message has from `off`, and was
+	measured from the struct's own start: nothing, wherever `off` is not 0
+	(26.1596)."""
+	schema = tmp_path / "rest.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct held { u8 off; u8 far[remaining] at off; }\n")
+	_reads_as_python(schema, tmp_path)
+	ran = subprocess.run([PIL or "pil", str(tmp_path / "rest.l"),
+	                      "-prog (println (situ_held_far '(3 9 9 7 8)))"
+	                      " (println (situ_held_far '(5 9 9 7 8)))"
+	                      " (println (situ_held_far '(6 9 9 7 8)))", "-bye"],
+	                     capture_output=True, text=True, timeout=60)
+	assert ran.stdout.split("\n")[:3] == ["(7 8)", "NIL", "NIL"], ran.stdout
