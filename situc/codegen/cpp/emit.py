@@ -2371,7 +2371,7 @@ class Emitter:
 		table its screen sizes)."""
 		if run.offset_bits is not None:
 			return f"{run.offset_bits // 8}u"
-		if run.repeat_while is not None:
+		if run.repeat_while is not None or run.array_count is not None:
 			chain = self._offset_expression(struct, run)
 			assert chain is not None, run.path
 			return chain

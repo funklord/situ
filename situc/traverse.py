@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from collections.abc import Callable, Container, Mapping, Sequence
+from collections.abc import Callable, Container, Iterator, Mapping, Sequence
 import dataclasses
 import functools
 from dataclasses import dataclass
@@ -3444,6 +3444,40 @@ def rule_run_fault(structs: dict[str, ResolvedStruct],
 	return None
 
 
+def _nodes(expr: ast.Expr) -> Iterator[ast.Expr]:
+	"""An expression and all it is made of, a rule over a run not entered:
+	what its body reads is the rule's."""
+	yield expr
+	if isinstance(expr, ast.Binary):
+		yield from _nodes(expr.left)
+		yield from _nodes(expr.right)
+	elif isinstance(expr, ast.Unary):
+		yield from _nodes(expr.operand)
+	elif isinstance(expr, ast.Call):
+		for arg in expr.args:
+			yield from _nodes(arg)
+
+
+def _totals(expr: ast.Expr) -> bool:
+	"""Whether a rule over a run, or a call that walks one, is part of it."""
+	return any(isinstance(node, ast.Quantified) or isinstance(node, ast.Call)
+	           and node.name in ("count", "matches", "sum")
+	           for node in _nodes(expr))
+
+
+def beside_a_total(expr: ast.Expr) -> bool:
+	"""Whether one comparison reads an element by its position and a total
+	over a run: the element is asked in a walk of its own, which holds no
+	other walk's answer (26.1587)."""
+	if isinstance(expr, ast.Binary) and expr.op in ("&&", "||"):
+		return beside_a_total(expr.left) or beside_a_total(expr.right)
+	if isinstance(expr, ast.Unary) and expr.op == "!":
+		return beside_a_total(expr.operand)
+	return _totals(expr) and any(
+		isinstance(node, ast.Access) and isinstance(node.base, ast.Index)
+		for node in _nodes(expr))
+
+
 def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 		structs: dict[str, ResolvedStruct] | None = None,
 		named: str = "rule") -> tuple[ast.Expr,
@@ -3534,24 +3568,40 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 			return node.base.base, node.base.index.value, node.name
 		return None
 
-	def indexed(node: ast.Binary) -> ast.Expr | None:
-		"""A comparison reading one element of a run by its position
-		(26.1484): lifted whole as a rule of kind `at`, its body the same
-		comparison over that element."""
-		if node.op not in ("==", "!=", "<", "<=", ">", ">="):
+	def indexed(node: ast.Expr) -> ast.Expr | None:
+		"""A comparison reading an element of a run by its position (26.1484):
+		lifted whole as a rule of kind `at`, its body the same comparison over
+		that element. What else it reads -- a member, another position, of
+		this run or the next -- is read before the walk, as a rule's body
+		reads its struct (26.1487), and a position not there makes the
+		comparison false (26.1587). A number standing alone is asked whether
+		it is zero, as a truth is."""
+		first = next((got for got in map(element_at, _nodes(node))
+		              if got is not None), None)
+		if first is None or _totals(node):
 			return None
-		sides = [element_at(node.left), element_at(node.right)]
-		if (sides[0] is None) == (sides[1] is None):
-			return None
-		run_expr, position, field = sides[0] or sides[1]  # type: ignore[misc]
-		other = node.right if sides[0] is not None else node.left
-		if any("." in path and path.split(".")[0] in structs_named
-		       for path in paths_in(other)):
-			return None
-		local = ast.NameRef(node.span, field)
-		body = (dataclasses.replace(node, left=local) if sides[0] is not None
-		        else dataclasses.replace(node, right=local))
-		got = lifted("at", run_expr, "situ_element", body, node.span)
+		if not (isinstance(node, ast.Binary) and node.op in (
+				"==", "!=", "<", "<=", ">", ">=")):
+			node = ast.Binary(node.span, "!=", node,
+			                  ast.IntLiteral(node.span, 0, "0"))
+		run_expr, position, _ = first
+
+		def local(one: ast.Expr) -> ast.Expr:
+			got = element_at(one)
+			if got is not None and got[1] == position \
+					and paths_in(got[0]) == paths_in(run_expr):
+				return ast.NameRef(one.span, got[2])
+			if isinstance(one, ast.Binary):
+				return dataclasses.replace(one, left = local(one.left),
+				                           right = local(one.right))
+			if isinstance(one, ast.Unary):
+				return dataclasses.replace(one, operand = local(one.operand))
+			if isinstance(one, ast.Call):
+				return dataclasses.replace(
+					one, args = tuple(local(arg) for arg in one.args))
+			return one
+
+		got = lifted("at", run_expr, "situ_element", local(node), node.span)
 		if got is None:
 			return None
 		name = got.left.name if isinstance(got, ast.Binary) \
@@ -3560,8 +3610,6 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 		if name is not None and isinstance(rule, RunRule):
 			found[name] = dataclasses.replace(rule, index=int(position))
 		return got
-
-	structs_named = set(structs or {})
 
 	def own_arms(node: ast.Expr) -> ast.Expr:
 		"""`s.variant.arm.member` read through the struct's own variant."""
@@ -3607,10 +3655,12 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 			got = lifted("count", node.args[0], "situ_element",
 			             ast.IntLiteral(node.span, 1, "1"), node.span)
 			return got if got is not None else node
-		if isinstance(node, ast.Binary):
+		if not (isinstance(node, ast.Binary) and node.op in ("&&", "||")
+		        or isinstance(node, ast.Unary) and node.op == "!"):
 			at = indexed(node)
 			if at is not None:
 				return at
+		if isinstance(node, ast.Binary):
 			left, right = run(node.left), run(node.right)
 			if node.op in ("==", "!=") and left is not None \
 					and right is not None:

@@ -10365,6 +10365,26 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1587 A position in a rule, and a sweep of rules over runs
+
+Every kind of run a rule may walk -- counted, stated, to the frame's end,
+`while` -- against every kind of rule and of what a body reads outside its
+element, two element shapes, 276 structs in one build, 12297 verdicts of six
+readers. They agree on each. Getting it to build found two faults:
+
+- **`s.run[N].member` crashed all four generators** wherever it was more than
+  one side of a comparison with a constant: arithmetic on it, a member or
+  another position beside it, standing alone as a truth. `situc map` took
+  each. The comparison is lifted as it was, a rule asked of that one element,
+  and what else it reads is read before the walk as any body's outer reads
+  are, which was already there to use. An element not there still makes the
+  comparison false. Beside a total over a run it is refused by name: two
+  walks, neither holding the other's answer.
+- **A rule over a run of a stated number that the data moves** did not compile
+  in C++, Rust or Python: 26.1576 gave such a run its number and 26.1577 gave
+  a `while` run its start, and each stopped at the example that found it. A
+  fix reaching one kind of a thing is a reason to ask the other kinds.
+
 ### 26.1586 PicoLisp reads what the message puts elsewhere
 
 26.1560 counted 162 members PicoLisp could not follow. Asked again by what

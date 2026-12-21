@@ -12,6 +12,14 @@ of every file: regenerate when you take one.
 
 ## Since 1.09
 
+### Rules
+
+- `s.run[N].member` in a `when` may stand in arithmetic, beside a member or
+  another position, or alone as a truth; each crashed `situc build`. Compared
+  with a total over a run it is refused by name. (26.1587)
+- A rule over a run of a stated number behind a member the data sizes compiles
+  in C++, Rust and Python. (26.1587)
+
 ### PicoLisp
 
 - A member placed by `at` is read: a struct's offset with what it is handed

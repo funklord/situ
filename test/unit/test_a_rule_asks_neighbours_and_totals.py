@@ -378,6 +378,31 @@ when !unique(e in file.items: e.k) refuse twice "w";
 when any(e in file.items: e.k + 2 == file.items[2].k) refuse step "s";
 """, ("00 010205 00", "0"), ("00 010502 00", "2"), ("00 030406 00", "2"),
 		("00 000000 00", "2"), ("00 010105 00", "2"), ("00 010203 00", "2")),
+	# An element by its position in arithmetic, beside a member, a nested
+	# one and another position: each crashed four generators, a bare
+	# comparison with a constant alone being lifted (26.1587). An element
+	# not there makes its comparison false, so `!` of it is true.
+	"by_position": ("""struct head { u8 w; }
+struct item { u8 k; u8 v; }
+struct file { u8 n; head h; item r[n]; u8 tail[remaining]; }
+when file.r[0].v + 1 > 9 refuse high "h";
+when file.r[0].k == file.r[1].k refuse same "s";
+when file.r[1].v > file.h.w && file.n < 3 refuse wide "w";
+when file.r[2].k & 1 refuse odd "o";
+when file.n == 4 && !(file.r[4].k < 9) refuse absent "a";
+""", ("00 00", "0"), ("01 00 0108", "0"), ("01 00 0109", "2"),
+		("02 05 0100 0205", "0"), ("02 05 0100 0206", "2"),
+		("02 05 0100 0100", "2"), ("03 00 0100 0200 0400", "0"),
+		("03 00 0100 0207 0400", "0"), ("03 00 0100 0200 0500", "2"),
+		("04 00 0100 0200 0400 0400", "2")),
+	# A run of a stated number the data moves: its rule asked `_offset`,
+	# which C++, Rust and Python do not write for one (26.1587).
+	"stated_and_moved": ("""struct item { u8 k; }
+struct file { u8 n; u8 pad[n]; item r[2]; u8 tail; }
+when any(a, b in file.r: a.k > b.k) refuse order "o";
+when !unique(e in file.r: e.k) refuse twice "t";
+""", ("00 0102 00", "0"), ("02 0909 0102 00", "0"), ("02 0102 0201 00", "2"),
+		("01 09 0303 00", "2")),
 	# A scalar of a nested struct, read before the walk, over a `while` run
 	# the data places: GIF's screen width and its blocks (26.1577).
 	"outer_through_a_nested_struct": ("""struct head { u8 w; u8 h; }
@@ -450,6 +475,31 @@ when any(e in file.items: e.v.data.length < 2) refuse short "s";
 def test_the_dissector_reads_a_nested_header(tmp_path: Path) -> None:
 	"""The dissector reads `file.hd.w` before the walk too (26.1577)."""
 	text, *cases = CONTEXTS["outer_through_a_nested_struct"]
+	path = tmp_path / "unit.situ"
+	path.write_text(f"target buffer;\nendian big;\n{text}", encoding="ascii")
+	said = _tshark(tmp_path, path, "file",
+	               [bytes.fromhex(told) for told, _ in cases])
+	assert ["Expert Info" in frame for frame in said] \
+		== [want == "2" for _, want in cases]
+
+
+def test_a_position_beside_a_total_is_refused(tmp_path: Path) -> None:
+	"""Two walks in one comparison, neither holding the other's answer: it
+	crashed `situc build` (26.1587)."""
+	path = tmp_path / "unit.situ"
+	path.write_text(HEAD + "sum(e in file.extents: e.size) > "
+	                "file.extents[0].size refuse rule \"no\";\n",
+	                encoding="ascii")
+	with pytest.raises(SituError, match = "compared with a total over a run"):
+		check(parse(Source(str(path), path.read_text())))
+
+
+def test_the_dissector_asks_by_position(tmp_path: Path) -> None:
+	"""All but the bits of a member in a rule's body, which it declines and
+	says so where the rule would be."""
+	text, *cases = CONTEXTS["by_position"]
+	text  = text.replace('when file.r[2].k & 1 refuse odd "o";\n', "")
+	cases = [(told, want) for told, want in cases if told != "03 00 0100 0200 0500"]
 	path = tmp_path / "unit.situ"
 	path.write_text(f"target buffer;\nendian big;\n{text}", encoding="ascii")
 	said = _tshark(tmp_path, path, "file",

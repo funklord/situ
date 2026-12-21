@@ -23,7 +23,7 @@ from situc.diagnostics import Diagnostic, Label, Severity, SituError, Span, erro
 from situc.expr import (Interval, build_env, comparison_order, evaluate,
                         let_field_intervals, signed_operation)
 from situc.invariant import BUILTINS, paths_in
-from situc.traverse import ARGUMENT_PREFIX
+from situc.traverse import ARGUMENT_PREFIX, beside_a_total
 from situc.types import (MAX_WIDTH, NUMERIC_BOUNDS, TEXT_ENCODINGS, ScalarKind,
                          is_scalar_name, literal_bytes, lookup)
 
@@ -3056,6 +3056,14 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 	# body reads it (26.1488): `run[N].variant.arm.member`.
 	positioned = re.fullmatch(r"(\w+)\[(\d+)\]\.([\w.]+)", field)
 	if positioned is not None:
+		if beside_a_total(held.expr):
+			raise error(
+				f"`{struct.name}.{field}` is compared with a total over a run",
+				held.span, label = "two walks in one comparison",
+				notes = ["one element is asked in a walk of its own, which "
+				         "holds no other walk's answer (26.1587)",
+				         "say it inside the rule, whose body may read "
+				         "`s.run[N].member`, or in two comparisons"])
 		run = _find_member(struct, positioned.group(1))
 		element = structs.get(run.type_ref.name) \
 			if isinstance(run, ast.Field) \

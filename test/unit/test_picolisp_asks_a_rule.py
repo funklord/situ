@@ -36,7 +36,8 @@ for _name, (_rule, *_cases) in arms.RULES.items():
 		f'{arms.HEAD}{_rule}\n\trefuse rule "no";\n',
 		[text for text, _ in _cases])
 # A member of an argued arm, and a run of a stated number (26.1575, 26.1576).
-for _name in ("through_an_argued_arm", "of_a_stated_number"):
+for _name in ("through_an_argued_arm", "of_a_stated_number", "by_position",
+              "stated_and_moved"):
 	_text, *_cases = neighbours.CONTEXTS[_name]
 	SCHEMAS[f"contexts-{_name}"] = (f"target buffer;\nendian big;\n{_text}",
 	                                [told for told, _ in _cases])
