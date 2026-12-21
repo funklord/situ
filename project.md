@@ -10365,6 +10365,37 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1585 A recursion's bound, said in stack
+
+0054 has an author state "a stack to budget" and counts it in levels; nothing
+said what a level is. The generated readers recurse, one struct a level, so
+the C target's "no recursion" (20.1) holds for every schema but a recursive
+one, and there the stack is bounded by the author's number. A Java class
+file's constant pool is counted in slots, a long or a double taking two; said
+as a recursion that subtracts each entry's width from what is left, it read
+javac's classes as javap does and, at `[limit = 65535]`, overflowed an 8 MB
+stack on a class of some thousands of constants, inside its limit. Python was
+worse and nearer: CPython's own 1000 frames ran out before `[limit]` did, and
+`RecursionError` left `validate` past every caller catching `SituError`.
+
+- **A level is at most 512 bytes** in C, C++ and Rust: the largest frame gcc
+  gives a recursive struct's function in the corpus is 368 bytes at -O2 and
+  208 at -Os. `situc build` says the stack where a cycle's bound takes more
+  than a megabyte, naming the cycle and the figure. Said and not refused:
+  the number is the author's (0054), and a megabyte is nothing on a server.
+- **Python answers `DepthError`**, which 0054 made for this, a message well
+  formed and deeper than this program follows. Inside each recursive method
+  rather than round the calls that enter it: a parent's one-pass check goes
+  straight into a child's, and a `try` is no frame.
+
+Not made iterative: `check` and the probes would each carry a stack of their
+own, bounded by the same number, to save perhaps two thirds of it, in code
+26.1175 to 26.1200 made linear with care. The case that wants a large bound
+is a list and not a tree, and a list wants a run. **What cannot be said is a
+run counted in something else than elements**, the class file's slots; one
+format is known that needs it, so it is written here and not designed.
+`bounded_stack` stays undischarged: a measured ceiling is no proof.
+
 ### 26.1584 The walkers leave a parameter's bound to the solver, as the readers do
 
 ext4's descriptor table first said `parameter u16 size [stream, min = 32]`,

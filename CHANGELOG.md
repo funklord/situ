@@ -10,6 +10,16 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.09
+
+### Recursive structs
+
+- Python's readers raise `DepthError` where the interpreter's frames run out
+  before `[depth]` or `[limit]` does, where `RecursionError` left `validate`,
+  `required` and the accessors. (26.1585)
+- `situc build` says how much stack a recursion may take in C, C++ and Rust
+  where its bound makes that more than a megabyte. (26.1585)
+
 ## Since 1.08
 
 ### Messages judged differently

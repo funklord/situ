@@ -1403,6 +1403,18 @@ def _cmd_build(args: argparse.Namespace) -> int:
 				print(f"situc: no builder for `{name}`: {why}",
 				      file=sys.stderr)
 
+	if args.target in ("c", "cpp", "rust"):
+		from situc import traverse
+		for cycle, levels in traverse.deep_recursions(parse(source),
+		                                              resolved.structs):
+			named = ", ".join(f"`{one}`" for one in cycle)
+			print(f"situc: {named}: followed {levels} levels deep, and the "
+			      f"generated reader recurses: up to "
+			      f"{levels * traverse.STACK_PER_LEVEL >> 10} KiB of stack, at "
+			      f"{traverse.STACK_PER_LEVEL} bytes a level. A smaller "
+			      "`[limit]` bounds it, and answers DEPTH past that.",
+			      file=sys.stderr)
+
 	if args.layer in ("relate", "frame", "converse", "drive"):
 		from situc import relation as relation_module
 

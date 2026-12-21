@@ -476,13 +476,15 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# Rust: found by reading the module back (`mangle`, 0062 amended). What
 	# no rename mends is still refused, by the same reading.
 	from situc.codegen import mangle
+	from situc.codegen.python.deep import follow_no_further
 	from situc.codegen.python.offset_once import rewrite
 
 	schema, resolved = interior.expand(schema, resolved)
 
 	def emit() -> str:
-		return rewrite(Emitter(schema, resolved, basename, materialize,
-		                       messages, one_pass).module())
+		return follow_no_further(rewrite(
+			Emitter(schema, resolved, basename, materialize, messages,
+			        one_pass).module()), resolved)
 
 	module = mangle.generated(schema, resolved, "python", emit,
 	                          lambda text: text)

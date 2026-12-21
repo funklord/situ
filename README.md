@@ -2305,7 +2305,10 @@ rule cannot go on claiming a CVE.
   own so that a receiver does not log its own configuration as an attack
   (decision 0054). A format that sets no maximum, such as a list that ends
   on a sentinel, states `[limit]` alone, and no nesting of it is ever
-  called malformed (26.1047).
+  called malformed (26.1047). The bound is also the stack: a compiled reader
+  recurses, taking up to 512 bytes a level, and `situc build` says so where
+  that comes to more than a megabyte. Python answers `DepthError` where its
+  own frames run out first (26.1585).
 - No parser inside a field. A field whose text holds an expression language
   is not a layout; situ describes the layout around it (section 8.6.5). A
   regular `grammar` checks a field's bytes and builds nothing.

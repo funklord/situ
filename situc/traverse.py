@@ -6179,6 +6179,33 @@ def format_depth(schema: "ast.Schema", name: str) -> int | None:
 	return _stated(schema, name, "depth")
 
 
+#: What one level of a recursion takes of the stack, at most: the largest
+#: frame gcc gives a generated function of a recursive struct in the corpus
+#: is 368 bytes at -O2 and 208 at -Os, and a level is one struct's. A bound
+#: `test_a_recursion_says_what_stack_it_takes` measures (26.1585).
+STACK_PER_LEVEL = 512
+
+#: The stack a build says nothing about: a megabyte, below what a main
+#: thread has anywhere and above what a small thread or a device may.
+STACK_UNSAID = 1 << 20
+
+
+def deep_recursions(schema: "ast.Schema",
+		structs: dict[str, "ResolvedStruct"]) -> list[tuple[list[str], int]]:
+	"""Each cycle whose bound lets a compiled reader take more stack than
+	`STACK_UNSAID`, and how many levels it follows. 0054 asks an author for
+	"a stack to budget" and counts it in levels; this is the bytes."""
+	found: list[tuple[list[str], int]] = []
+	for name in structs:
+		cycle = recursion_cycle(structs, name)
+		if not cycle or cycle[0] != name:
+			continue
+		levels = max(depth_limit(schema, one) for one in cycle)
+		if levels * STACK_PER_LEVEL > STACK_UNSAID:
+			found.append((cycle, levels))
+	return found
+
+
 def depth_limit(schema: "ast.Schema", name: str) -> int:
 	"""How deep a build follows a recursion before it stops measuring.
 
