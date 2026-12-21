@@ -4946,6 +4946,12 @@ def framing_gaps(structs: dict[str, ResolvedStruct],
 	gaps: list[int] = []
 	run_bits = 0
 	for placement in own_members(struct):
+		# A located member is where the message puts it and no part of this
+		# sum, as `extent_parts` says. Counted here, a fixed one failed the
+		# proof below and a measured one shifted every gap after it, and
+		# C's `required` looked for a delimiter in the wrong place (26.1589).
+		if placement.located is not None:
+			continue
 		if occupies_fixed_bytes(placement) \
 				and not has_a_versioned_arm(struct, placement):
 			run_bits += fixed_span_bits(placement)

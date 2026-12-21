@@ -10369,6 +10369,17 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1589 A member placed by `at` is no part of where the next one is
+
+Random messages over 500 of the schemas drawn for 26.1588, each asked of the
+four languages and both walkers. Five differed in `required`, C alone against
+three, and all five had a located member beside a delimited one.
+`traverse.framing_gaps` counted the located member's bytes where
+`extent_parts` does not: a fixed one failed the function's own proof, and C
+fell back to its running total as an offset; a measured one shifted every
+position behind it. C then searched for the delimiter from the wrong byte.
+Held by `test_required_steps_over_a_located_member.py`.
+
 ### 26.1588 What takes no bytes does not fill a frame
 
 Schemas drawn at random, 800 of them, and each `situc map` took built in every

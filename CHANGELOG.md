@@ -17,6 +17,13 @@ of every file: regenerate when you take one.
 - A `[remaining]` run of a struct that takes no bytes is refused, where every
   reader divided by the element's size of zero. (26.1588)
 
+### Framing
+
+- C's `required` finds a delimited member where the struct also has one placed
+  by `at`. It searched from the wrong byte, so it asked for more of a message
+  that was whole, or took a later delimiter for the member's. C++, Rust and
+  Python were right. (26.1589)
+
 ### Rules
 
 - `s.run[N].member` in a `when` may stand in arithmetic, beside a member or
