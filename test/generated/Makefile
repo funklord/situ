@@ -469,11 +469,12 @@ test: all
 	@# that had just stopped being unreachable. An input below the floor is
 	@# not a weak test of a struct, it is no test of it. 1024 since ustar
 	@# (26.948), whose header is one 512-byte block; 2048 since gitidx,
-	@# whose index is 1072 bytes before it holds a single object.
+	@# whose index is 1072 bytes before it holds a single object; 4096 since
+	@# ext4 (26.1582), whose boot sector and superblock are 2048 together.
 	@for t in $(FUZZ_BINS); do \
 		echo "--- $$t (smoke)"; \
 		for i in 0 1 2 3 4 5 6 7; do \
-			head -c 2048 /dev/urandom | { case "$$t" in /*) "$$t";; *) "./$$t";; esac; } \
+			head -c 4096 /dev/urandom | { case "$$t" in /*) "$$t";; *) "./$$t";; esac; } \
 				|| exit 1; \
 		done; \
 	done
