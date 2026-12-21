@@ -184,8 +184,8 @@ def test_a_half_written_build_writes_no_dependency_list(
 	(out / "lone.h").mkdir(parents=True)
 	deps = out / "lone.d"
 
-	with pytest.raises(OSError):
-		build(schema, out, deps)
+	# Refused with the path named, not a traceback (26.1598).
+	assert build(schema, out, deps) == 1
 	assert not deps.exists()
 
 
