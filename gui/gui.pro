@@ -44,6 +44,10 @@ isEmpty(QTKIT_DIR): QTKIT_DIR = $$ROOT/qtkit
 # went on saying the old one (26.1407). Written only when it moves, and qmake
 # run again when the file does.
 INCLUDEPATH += $$OUT_PWD
+# qtty.pri turns off the scan of INCLUDEPATH and asks for the same in
+# DEPENDPATH: without it no object depended on the version's header or on
+# qtkit's, and a package said 1.10 around a window that said 1.09.
+DEPENDPATH += $$OUT_PWD $$QTKIT_DIR/include
 SITU_VERSION = $$cat($$ROOT/VERSION, singleline)
 VERSION_LINE = "$${LITERAL_HASH}define SITU_VERSION \"$$SITU_VERSION\""
 VERSION_WAS = $$cat($$OUT_PWD/version_stamp.h, lines)
