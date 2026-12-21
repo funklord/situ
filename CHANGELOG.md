@@ -12,6 +12,11 @@ of every file: regenerate when you take one.
 
 ## Since 1.09
 
+### Layout
+
+- A `[remaining]` run of a struct that takes no bytes is refused, where every
+  reader divided by the element's size of zero. (26.1588)
+
 ### Rules
 
 - `s.run[N].member` in a `when` may stand in arithmetic, beside a member or

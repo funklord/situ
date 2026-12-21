@@ -4339,6 +4339,20 @@ class Solver:
 				)
 			if not state.nested and state.closed_span is None:
 				state.closed_span = member.array.span
+			# As many as the frame holds, of what takes none of it: every
+			# reader divided by the element's size (26.1588).
+			element = self.result.structs.get(member.type_ref.name)
+			if element is not None and element.is_fixed_size \
+					and element.size_bits == 0:
+				raise error(
+					f"`{member.type_ref.name}` takes no bytes, so no number of "
+					"them fills the frame",
+					member.array.span,
+					label = "as many as fit is any number",
+					notes = ["a member placed by `at` is elsewhere in the "
+					         "message and takes none of its struct's bytes",
+					         "say how many there are, or leave the run out"],
+				)
 			# The frame's extent is not known here, and for a top-level struct
 			# it is not known at all. Unbounded is the honest answer -- unless
 			# the schema states a smaller one, which is what `max N` is for

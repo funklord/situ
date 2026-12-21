@@ -19,6 +19,9 @@ from pathlib import Path
 import pytest
 
 import fourway
+from situc.diagnostics import SituError, Source
+from situc.layout import solve
+from situc.parser import parse
 from test_the_picolisp_reader_agrees_with_python import _reads_as_python
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -81,3 +84,24 @@ def test_picolisp_answers_as_python_does(tmp_path: Path) -> None:
 		        for at, data in enumerate(MESSAGES)), encoding="ascii")
 	made = _reads_as_python(path, tmp_path)
 	assert "(=0 D)" in made
+
+
+@pytest.mark.parametrize("element, taken", [
+	("struct item { }", False),
+	("struct item { u8 a at 2; }", False),
+	("struct item { u8 a; }", True),
+])
+def test_what_takes_no_bytes_does_not_fill_a_frame(element: str,
+		taken: bool) -> None:
+	"""`item r[remaining]` is the frame over the element's size, and of none
+	every reader divided by zero: SIGFPE on any message (26.1588). A count
+	the message states is a number, whatever the element takes."""
+	def asked(size: str) -> None:
+		solve(parse(Source("unit.situ", f"target buffer;\nendian big;\n{element}"
+		                   f"\nstruct f {{ u8 n; item r[{size}]; }}\n")))
+	asked("n")
+	if taken:
+		asked("remaining")
+		return
+	with pytest.raises(SituError, match = "takes no bytes, so no number"):
+		asked("remaining")

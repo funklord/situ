@@ -65,8 +65,9 @@ def test_json_value_asks_for_its_arm_once() -> None:
 	assert re.search(r"got = !\((?:at_once_\d+|this->kind\(\)) != 34u\)"
 	                 r" \? body_as_string\(arm\)"
 	                 r" : ::situ::rt::err::version;", texts["cpp"])
-	assert re.search(r"\n\t\tif at_once_\d+ == 34:\n\t\t\ttry:\n"
-	                 r"\t\t\t\t_arm_body_as_string = self\.body_as_string\n",
+	# Inside the `try` a recursive method has for its frames (26.1585).
+	assert re.search(r"\n\t\t\tif at_once_\d+ == 34:\n\t\t\t\ttry:\n"
+	                 r"\t\t\t\t\t_arm_body_as_string = self\.body_as_string\n",
 	                 texts["python"])
 
 

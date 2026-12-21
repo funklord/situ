@@ -10365,6 +10365,16 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1588 What takes no bytes does not fill a frame
+
+Schemas drawn at random, 800 of them, and each `situc map` took built in every
+language and compiled under the strict flags: 452 with no generator falling
+over, and one shape that did not compile. `item r[remaining]` counts the frame
+over the element's size, and an element of no bytes -- an empty struct, or one
+whose only member is placed by `at` -- made that a division by zero in every
+reader, SIGFPE in C on any message where the compiler let it by. No count is
+right, so it is refused; `item r[n]` states one and stands.
+
 ### 26.1587 A position in a rule, and a sweep of rules over runs
 
 Every kind of run a rule may walk -- counted, stated, to the frame's end,
