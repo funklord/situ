@@ -652,3 +652,24 @@ def test_the_rest_from_a_place_is_the_messages(tmp_path: Path) -> None:
 	                      " (println (situ_held_far '(6 9 9 7 8)))", "-bye"],
 	                     capture_output=True, text=True, timeout=60)
 	assert ran.stdout.split("\n")[:3] == ["(7 8)", "NIL", "NIL"], ran.stdout
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+@pytest.mark.parametrize("seed", range(12))
+def test_a_drawn_schema_reads_as_python(seed: int, tmp_path: Path) -> None:
+	"""Schemas drawn with the constructs the corpus seldom puts together,
+	read as Python reads them: PicoLisp's `[remaining]` run placed by `at`
+	read nothing until such a draw (26.1596)."""
+	import test_drawn_schemas_are_read_alike as drawn
+	from situc.diagnostics import SituError
+	from situc.parser import parse_text
+
+	text = drawn.HEAD + drawn._schema(random.Random(seed))
+	try:
+		parsed = parse_text(text)
+		resolve(parsed, solve(parsed))
+	except SituError:
+		pytest.skip("not a schema: most of what is drawn says so by name")
+	schema = tmp_path / "drawn.situ"
+	schema.write_text(text, encoding="ascii")
+	_reads_as_python(schema, tmp_path)
