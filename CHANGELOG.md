@@ -12,6 +12,17 @@ of every file: regenerate when you take one.
 
 ## Since 1.09
 
+### Licence
+
+- situ is GPL-3.0-or-later. Generated code, and the files under `runtime/` it
+  needs, may be used under any terms; `walker/` may not. `LICENSE` and
+  `LICENSE-EXCEPTION` have the text.
+
+### Installed
+
+- The Debian package compiles `situc` when it is installed. Each run compiled
+  all of it again, ten times what the work itself took.
+
 ### Layout
 
 - A `[remaining]` run of a struct that takes no bytes is refused, where every

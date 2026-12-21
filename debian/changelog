@@ -1,3 +1,25 @@
+situ (1.10) unstable; urgency=medium
+
+  * Licensed GPL-3.0-or-later. What situc generates, and the runtime it
+    needs, may be used under any terms; libsitu-walk is GPL alone.
+  * C's `required` finds a delimited member where the struct also has one
+    placed by `at`: it asked for more of a message that was whole.
+  * `s.run[N].member` stands in arithmetic in a rule, and a rule over a run
+    of a stated number compiles where the data moves the run.
+  * PicoLisp reads a member placed by `at`: ZIP's directory, GPT's table,
+    ELF's headers and a bitmap's pixels.
+  * Python's readers raise DepthError where the interpreter's frames run
+    out, and `situc build` says what stack a recursion may take in C, C++
+    and Rust.
+  * Both walkers judge a run placed by `at`, and a variant of a stated
+    size, as the generated readers do.
+  * An installed situc is compiled once, at installation, rather than at
+    each run: 6.6 s was 0.6 s of work.
+  * A `[remaining]` run of what takes no bytes is refused, not divided by
+    zero.
+
+ -- situ maintainers <noreply@example.invalid>  Mon, 21 Dec 2026 18:16:13 +0100
+
 situ (1.09) unstable; urgency=medium
 
   * Rules over a run's elements ask an element beside the one before
