@@ -306,6 +306,10 @@ def _rewrite_member(member: ast.Member,
 		               array    = array_of(member.array),
 		               pin      = expr_of(member.pin),
 		               located  = expr_of(member.located),
+		               # `at E from tiff_file` names a struct, which in a
+		               # block is the block's (26.1601).
+		               located_from = (None if member.located_from is None
+		                               else name_of(member.located_from)),
 		               until    = until_of(member.until),
 		               repeat   = repeat_of(member.repeat),
 		               attrs    = _rewrite_attrs(member.attrs, name_of))

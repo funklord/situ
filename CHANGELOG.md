@@ -22,6 +22,8 @@ of every file: regenerate when you take one.
 - An argument that reads a member placed by `at` is refused, as a length, a
   rule and an offset reading one already were: C handed on its value and
   Python its bytes. No schema in the tree did. (26.1603)
+- `at E from S` inside a namespace, imported or written there, counts from
+  the block's `S`; 1.13 refused it, saying `S` names no struct. (26.1604)
 
 ## Since 1.12
 

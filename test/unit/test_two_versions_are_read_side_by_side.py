@@ -96,6 +96,20 @@ def test_a_rule_inside_a_namespace_names_its_struct() -> None:
 	        if isinstance(decl, ast.When)] == ["n::wide"]
 
 
+def test_an_at_inside_a_namespace_counts_from_its_struct() -> None:
+	"""`at off from h` written in a block named a struct that had been
+	renamed: "`at ... from h` names no struct", in 1.13 (26.1604)."""
+	schema = parse_text("target buffer;\nendian big;\nnamespace n {\n"
+	                    "struct v { u8 x; }\n"
+	                    "struct e { u8 off; v far at off from h; }\n"
+	                    "struct h { u8 m; e one; }\n}\n")
+	held = next(decl for decl in schema.decls
+	            if isinstance(decl, ast.StructDecl) and decl.name == "n::e")
+	far = next(member for member in held.members
+	           if getattr(member, "name", None) == "far")
+	assert getattr(far, "located_handed", None) == "n::h"
+
+
 def test_a_namespace_beside_an_import(tmp_path: Path) -> None:
 	"""A file holding an import and a namespace block crashed comparing the
 	block's text (`cannot unparse NamespaceDecl`), in 1.06 as before."""

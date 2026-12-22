@@ -10380,6 +10380,20 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1604 `at E from S` inside a namespace names the block's struct
+
+Status:  settled 2026-12-22
+
+`namespace tiff { import "tiff.situ"; }` refused `at ifd_offset from
+tiff_file` with "names no struct": flattening (`situc/namespaces.py`)
+qualifies every struct and every reference to one, and the struct a member
+counts from was a name it did not know to rewrite, so it still said
+`tiff_file` beside `tiff::tiff_file`. In 1.13, which shipped the form; found
+by `test_two_versions_are_read_side_by_side.py[pcap-tiff]` once the example
+used it (26.1605). The rewrite qualifies it as it does a type, which also
+unqualifies it for the unparser. Held by
+`test_an_at_inside_a_namespace_counts_from_its_struct`.
+
 ### 26.1603 An argument reads no member placed by `at`
 
 Status:  settled 2026-12-22
