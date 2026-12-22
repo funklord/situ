@@ -21,6 +21,7 @@ guessing between two candidates is what section 17.0 forbids.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -98,6 +99,28 @@ def unqualify(decl: ast.Decl, namespace: str) -> ast.Decl:
 	return found
 
 
+def _member_names(decl: ast.StructDecl) -> frozenset[str]:
+	"""Every member name in `decl`, arms and blocks included: what a bare
+	name in an argument reads before a type of the same name."""
+	found: set[str] = set()
+
+	def walk(value: object) -> None:
+		if isinstance(value, ast.Member):
+			named = getattr(value, "name", None)
+			if isinstance(named, str):
+				found.add(named)
+		if isinstance(value, (list, tuple)):
+			for one in value:
+				walk(one)
+		elif dataclasses.is_dataclass(value) and not isinstance(value, type):
+			for field in dataclasses.fields(value):
+				if field.name != "span":
+					walk(getattr(value, field.name))
+
+	walk(decl.members)
+	return frozenset(found)
+
+
 def _declared_names(decls: list[ast.Decl]) -> list[str]:
 	found = []
 	for decl in decls:
@@ -123,7 +146,8 @@ def rewrite(decl: ast.Decl, name_of: Callable[[str], str]) -> ast.Decl:
 	if isinstance(decl, ast.StructDecl):
 		return replace(decl,
 		               name    = name_of(decl.name),
-		               members = tuple(_rewrite_member(member, name_of)
+		               members = tuple(_rewrite_member(member, name_of,
+		                                               _member_names(decl))
 		                               for member in decl.members),
 		               attrs   = _rewrite_attrs(decl.attrs, name_of))
 
@@ -249,7 +273,8 @@ def _rewrite_items(items: tuple[ast.SequenceItem, ...],
 
 
 def _rewrite_member(member: ast.Member,
-		name_of: Callable[[str], str]) -> ast.Member:
+		name_of: Callable[[str], str],
+		fields: frozenset[str] = frozenset()) -> ast.Member:
 
 	def expr_of(expr: ast.Expr | None) -> ast.Expr | None:
 		return None if expr is None else _rewrite_expr(expr, name_of)
@@ -317,8 +342,14 @@ def _rewrite_member(member: ast.Member,
 		               repeat   = repeat_of(member.repeat),
 		               attrs    = _rewrite_attrs(member.attrs, name_of),
 		               # `p(k = WIDE) q`: a constant the block declares, as
-		               # in a length (26.1604).
-		               arguments = _rewrite_attrs(member.arguments, name_of))
+		               # in a length -- and a field of the struct before
+		               # any type of the same name: `ifd(order = byte_order)`
+		               # names TIFF's marker field, beside the marker type
+		               # (26.1604).
+		               arguments = _rewrite_attrs(
+		                   member.arguments,
+		                   lambda name: name if name in fields
+		                   else name_of(name)))
 
 	if isinstance(member, ast.Reserved):
 		return replace(member,
@@ -367,7 +398,7 @@ def _rewrite_member(member: ast.Member,
 			arm,
 			value  = expr_of(arm.value),
 			member = None if arm.member is None
-			         else _rewrite_member(arm.member, name_of),
+			         else _rewrite_member(arm.member, name_of, fields),
 		) for arm in member.arms)
 		# `variant v [W]`: a size naming the block's constant (26.1604).
 		return replace(member, discriminant = discriminant, arms = arms,
@@ -379,24 +410,24 @@ def _rewrite_member(member: ast.Member,
 		               codec   = name_of(member.codec),
 		               args    = _rewrite_attrs(member.args, name_of),
 		               until   = until_of(member.until),
-		               members = tuple(_rewrite_member(inner, name_of)
+		               members = tuple(_rewrite_member(inner, name_of, fields)
 		                               for inner in member.members),
 		               attrs   = _rewrite_attrs(member.attrs, name_of))
 
 	if isinstance(member, ast.Authenticated):
 		return replace(member,
-		               members = tuple(_rewrite_member(inner, name_of)
+		               members = tuple(_rewrite_member(inner, name_of, fields)
 		                               for inner in member.members),
 		               attrs   = _rewrite_attrs(member.attrs, name_of))
 
 	if isinstance(member, ast.PositionalBlock):
-		return replace(member, members = tuple(_rewrite_member(inner, name_of)
+		return replace(member, members = tuple(_rewrite_member(inner, name_of, fields)
 		                                       for inner in member.members))
 
 	if isinstance(member, ast.Indexed):
 		return replace(member,
 		               args    = _rewrite_attrs(member.args, name_of),
-		               members = tuple(_rewrite_member(inner, name_of)
+		               members = tuple(_rewrite_member(inner, name_of, fields)
 		                               for inner in member.members))
 
 	if isinstance(member, ast.Tlv):

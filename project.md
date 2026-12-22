@@ -10491,7 +10491,11 @@ arguments. Rewritten as a member's attributes are, held by
 member field the rewrite skipped, two more: a sized variant's size
 (`variant v [W]`) and a peek's distance from the end (`peek u8 c at end -
 W`); the rest are numbers, flags and member names. Held by
-`test_every_expression_inside_a_namespace_names_its_constant`.
+`test_every_expression_inside_a_namespace_names_its_constant`. And an
+argument's bare name is the struct's own field before a type of the same
+name: rewritten blind, `ifd(order = byte_order)` named TIFF's marker type
+in place of the marker field, and pcap's `magic` the same, which
+`test_every_example_generates_in_a_namespace.py` found at once.
 
 ### 26.1603 An argument reads no member placed by `at`
 
