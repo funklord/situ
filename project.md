@@ -10416,6 +10416,28 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1617 The dissector's extent leaves out a member placed by `at`
+
+Status:  settled 2026-12-22
+
+Found by the gate of 26.1612, whose own test pinned the old answer: the
+located chain's dissector test listed exactly the rows a dissector showed
+while it declined the chain's located arm. Its intent was its first
+assertion, that the dissector consumes this section's ten bytes and no
+more, which still held; the rows now include each following section, where
+`next` puts it, and the test says so.
+
+Reading why the arm-less chain showed no section after the first found the
+fault: the dissector's extent function walked `own_members` and added a
+member placed by `at` as though it followed in the frame, `n = n +
+chain_extent(tvb, n)` after `data`, so a chain measured itself through
+every section after it, and the following section, measured that way, ran
+past the message and was not shown. Section 9.8 has a located member add
+nothing, as `traverse.extent_parts` already does for the four. Held by
+`test_what_follows_a_chain_in_the_dissector_is_where_it_is`, a byte behind
+a chain shown at 10, which fails without the fix; of the 181 schemas only
+`edges`' `located_tail` changes, its extent `1 + n + 2` where it was 4.
+
 ### 26.1616 Drawn holders: a parameter read past a run, and a holder's start in Rust
 
 Status:  settled 2026-12-22

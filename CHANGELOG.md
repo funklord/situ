@@ -54,6 +54,10 @@ of every file: regenerate when you take one.
   UDP. A struct of no bytes in an arm is called where it places members,
   and an arm placed `at E from s` or `from a` is read where it says; both
   were stepped over. (26.1610)
+- A struct holding a member placed by `at` measures without it, as every
+  reader does: a chain of sections counted each next section into its
+  own extent, so whatever followed a chain was placed past the message,
+  and `edges`' `located_tail` measured two bytes too long. (26.1617)
 - A bit field of a struct carried in another is read where it sits in the
   message: GIF's screen flags were read at the screen's own offset 4, in
   the file's version, so the dissector counted no global colour table.

@@ -5419,6 +5419,11 @@ def _extent_steps(resolved: ResolvedSchema,
 		for placement in own_members(struct):
 			if added is not None and placement.since:
 				continue		# by version, below (26.768)
+			# Placed by `at`, it is elsewhere in the message and adds
+			# nothing (9.8): a chain's `following` was added after `data`,
+			# so its extent ran on through every section after it (26.1617).
+			if placement.located is not None:
+				continue
 			# A field a later length reads, at an offset only this walk
 			# knows: read where it stands, as the body reads it at `at`.
 			if placement.path in capturable \

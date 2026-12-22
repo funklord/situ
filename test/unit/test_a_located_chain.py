@@ -519,7 +519,9 @@ def test_the_dissector_steps_over_the_frame_alone(tmp_path: Path,
 		text: str) -> None:
 	"""The sixth reader. The next section is not this one's bytes, so the
 	dissector steps over head and data and no further: a located arm was
-	read as nine bytes of the frame where the four measure it as none."""
+	read as nine bytes of the frame where the four measure it as none. It
+	shows the sections after it where `next` puts them, each its own head
+	and data, as it shows any member placed by `at` (26.1612)."""
 	from test_dissector import LUA, read_back
 	from situc.cli import analyse
 	from situc.dissector import generate
@@ -536,8 +538,37 @@ def test_the_dissector_steps_over_the_frame_alone(tmp_path: Path,
 	message = _sections((0, 2, 10), (10, 1, 19), (19, 0, END))
 	used, rows = read_back(lua, "chain", message)
 	assert used == 10, rows
-	assert [name for name, *_ in rows] == ["hdr.size", "hdr.next",
-	                                       "chain.data"], rows
+	assert [name for name, at, *_ in rows if at < 10] \
+		== ["hdr.size", "hdr.next", "chain.data"], rows
+	heads = [at for name, at, *_ in rows if name == "hdr.size"]
+	assert heads == [0, 10, 19], rows
+
+
+@pytest.mark.parametrize("text", [SCHEMA, SENTINEL], ids=list(SHAPE_IDS[:2]))
+def test_what_follows_a_chain_in_the_dissector_is_where_it_is(
+		tmp_path: Path, text: str) -> None:
+	"""The dissector's extent of a chain added `following` after `data`, as
+	though it were this section's bytes, and so ran on through every section
+	after it: a member behind a chain was placed past the message (26.1617).
+	A member placed by `at` adds nothing, as the four measure it."""
+	from test_dissector import LUA, read_back
+	from situc.cli import analyse
+	from situc.dissector import generate
+	from situc.parser import parse
+
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	schema = tmp_path / "chain.situ"
+	schema.write_text(text + "struct outer { chain c; u8 tail; }\n",
+	                  encoding="ascii")
+	source, resolved, _ = analyse(schema)
+	lua = tmp_path / "chain.lua"
+	lua.write_text(generate(parse(source), resolved, "chain"),
+	               encoding="ascii")
+	message = bytearray(_sections((0, 2, 11), (11, 0, END)))
+	message[10] = 0x77
+	_, rows = read_back(lua, "outer", bytes(message))
+	assert ("outer.tail", 10, 1, "119") in rows, rows
 
 
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="no C compiler")
