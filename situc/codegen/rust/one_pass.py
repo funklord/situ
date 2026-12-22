@@ -811,8 +811,11 @@ class OnePass:
 				continue
 			for one in block:
 				code = one.strip()
+				# `return Err(other);` since the arm check is a block with a
+				# statement per refusal (26.1602).
 				if code.startswith("return ") and code not in (
-						"return Err(e);", "return Err(other),"):
+						"return Err(e);", "return Err(other),",
+						"return Err(other);"):
 					raise Refused(f"a child's block refuses otherwise: {code}")
 			while out and comment(out[-1]):
 				out.pop()

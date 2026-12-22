@@ -10421,7 +10421,11 @@ differently in those three and in nothing else.
 Python's pattern names the arm's local; C++'s takes `inner`; Rust's arm
 check is a block with each refusal a statement, since `*which` is set on the
 line above one and a `match` arm has no line above. The refusal names the
-variant, as C's always did. Held by
+variant, as C's always did. Rust's one-pass checks (26.1210) read the
+generated check as text and refused a child's block returning otherwise than
+they knew, so the block form at first cost MQTT, GIF and Matroska theirs:
+`return Err(other);` is one they know now, and `test_a_generated_length_never_wraps`'s
+census, which had fallen, is where it was. Held by
 `test_a_run_validates_what_its_arms_refuse.py`, against C and both walkers,
 whose verdicts each case was chosen to tell from the other reading.
 
