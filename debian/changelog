@@ -1,3 +1,14 @@
+situ (1.15) unstable; urgency=medium
+
+  * PicoLisp reads a field whose byte order a marker states, in its struct
+    or handed in as an argument: TIFF's header, directories and entries, and
+    pcap's header and records, which it declined. It reads the marker and
+    validates a struct holding one against the values the marker declares.
+  * PicoLisp counts `at E from a` from a struct the member is carried in,
+    through the structs between and a run of them, which it declined.
+
+ -- situ maintainers <noreply@example.invalid>  Tue, 22 Dec 2026 15:18:19 +0100
+
 situ (1.14) unstable; urgency=high
 
   * A run of structs whose only refusal is inside a variant arm is validated
