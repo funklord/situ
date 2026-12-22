@@ -405,8 +405,10 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 			landed += any(line.startswith(f"{local} ") and line != f"{local} -1"
 			              for local in elsewhere.get(struct, {}) for line in want)
 	assert compared, "no buffer reached both readers"
-	assert not elsewhere or schema.stem in ("unit", "edges") or landed, \
-		"no buffer had a member where it was placed"
+	# A drawn schema lands one by chance: one counted from a holder, viewed
+	# alone, is at an argument the buffers know nothing of (26.1618).
+	assert not elsewhere or schema.stem in ("unit", "edges", "drawn") \
+		or landed, "no buffer had a member where it was placed"
 	return text
 
 
@@ -673,3 +675,30 @@ def test_a_drawn_schema_reads_as_python(seed: int, tmp_path: Path) -> None:
 	schema = tmp_path / "drawn.situ"
 	schema.write_text(text, encoding="ascii")
 	_reads_as_python(schema, tmp_path)
+
+
+def test_a_placed_struct_shorter_than_it_can_be_is_not_there(
+		tmp_path: Path) -> None:
+	"""`s0` is at least four bytes, `m0 [min = 1]` asking one of `m1`, and
+	measures three where `m0` is 0. PicoLisp held the rest of the message to
+	the four and handed out the offset; Python refuses, as the others do: a
+	struct placed by `at` is no shorter than it can be (26.1618). A drawn
+	holder schema found it."""
+	if PIL is None:
+		pytest.skip("no PicoLisp")
+	schema = tmp_path / "unit.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct s0 { u24 m0 [min = 1]; u8 m1[m0]; }\n"
+	                  "struct s1 { u8 m0; s0 m2 at m0; }\n", encoding="ascii")
+	_reads_as_python(schema, tmp_path)
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                "--target", "picolisp", str(schema), "--out",
+	                str(tmp_path / "pl")], check=True, capture_output=True)
+	driver = tmp_path / "one.l"
+	driver.write_text(f'(load "{tmp_path / "pl" / "unit.l"}")\n'
+	                  "(prinl (or (situ_s1_m2 (list 2 0 0 0 0 0)) -1))\n"
+	                  "(prinl (or (situ_s1_m2 (list 2 0 0 0 1 9)) -1))\n"
+	                  "(bye)\n", encoding="ascii")
+	said = subprocess.run([PIL or "pil", str(driver)], capture_output=True,
+	                      text=True, timeout=60).stdout.split()
+	assert said == ["-1", "2"], said

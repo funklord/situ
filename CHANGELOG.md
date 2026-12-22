@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp refuses a struct placed by `at` that measures shorter than it can
+  be, as the other readers do: it held the rest of the message to the
+  struct's least size, not the struct's own extent, and handed out the
+  offset. (26.1618)
 - A member placed by `at` an expression that reads a `parameter` declared
   after a member of varying size is read in every language: C called an
   offset function the parameter has none of, and did not compile, and

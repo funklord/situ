@@ -10416,6 +10416,27 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1618 PicoLisp holds a placed struct to its least size by its extent
+
+Status:  settled 2026-12-22
+
+The drawn holder schemas, read by PicoLisp against Python (26.1616): of 119,
+one disagreed, and not over a holder. `s0 { u24 m0 [min = 1]; u8 m1[m0]; }`
+is at least four bytes, and measures three where `m0` is 0; placed by `at`
+in a six-byte message, Python refuses, "s0 needs at least 4 bytes; 3
+given", as C, C++ and Rust do, and PicoLisp handed out the offset. Its
+placed struct held the rest of the message to the least size where the
+others hold the struct's extent to it, as PicoLisp's own sized arms do. The
+extent is measured once, then held to both. Held by
+`test_a_placed_struct_shorter_than_it_can_be_is_not_there`, which fails
+without it; PicoLisp output changes for ELF, GPT, TIFF and ZIP, in that
+check alone.
+
+Four other drawn seeds failed the reader test's own guard, that some buffer
+landed a placed member: one counted from a holder, its struct viewed alone,
+is at an argument the drawn buffers know nothing of. A drawn schema is
+exempt, as `edges` is.
+
 ### 26.1617 The dissector's extent leaves out a member placed by `at`
 
 Status:  settled 2026-12-22

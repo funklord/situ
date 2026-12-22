@@ -588,8 +588,14 @@ def _placed(prefix: str, struct: ResolvedStruct, placement: Placement,
 	          f"\t(list{given}) )\n" if handed else "")
 	       + f"(de {local} (Msg At)\n\t(default At 0)\n"
 	       f"\t(let O ({local}:place Msg At)\n"
-	       f"\t\t(and (<= 0 O (length Msg)) (>= (- (length Msg) O) {size})"
-	       f" (>= (- (length Msg) O) {size_floor(structs, inner.name)}) O) ) )")
+	       # No shorter than the struct can be, as its extent says, where it
+	       # held the rest of the message to that: `u24 m0 [min = 1]; u8
+	       # m1[m0]` with `m0` 0 measures 3 where it is at least 4, and the
+	       # others refuse it (26.1618).
+	       f"\t\t(and (<= 0 O (length Msg))\n"
+	       f"\t\t\t(let N {size}\n"
+	       f"\t\t\t\t(and (>= (- (length Msg) O) N)"
+	       f" (>= N {size_floor(structs, inner.name)}) O) ) ) ) )")
 	return out, (f"(let O ({local} Msg At) (and O {asked('_validate')}))"
 	             if inner.name in validated else None)
 
