@@ -1,3 +1,13 @@
+situ (1.13) unstable; urgency=medium
+
+  * `at E from s` places a member E bytes from where its own struct s begins,
+    not from the message: right wherever the struct is carried.
+  * `at E from a`, where a is a struct the member is carried in: each struct
+    between takes a's start as a parameter and hands it on. In C, C++, Rust,
+    Python and both walkers; PicoLisp and the dissector decline it by name.
+
+ -- situ maintainers <noreply@example.invalid>  Tue, 22 Dec 2026 02:02:22 +0100
+
 situ (1.12) unstable; urgency=medium
 
   * `situc map` and `situc build` warn of a member `at` a constant in a struct
