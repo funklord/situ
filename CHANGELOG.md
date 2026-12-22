@@ -19,6 +19,9 @@ of every file: regenerate when you take one.
   pcap's header and records, where it declined each. (26.1609)
 - PicoLisp reads the marker itself and validates a struct with one, holding
   the marker to the values it declares. (26.1609)
+- PicoLisp counts `at E from a` from a struct the member is carried in,
+  through the structs between and a run of them, where it declined each.
+  (26.1601)
 
 ## Since 1.13
 

@@ -10598,7 +10598,7 @@ whose verdicts each case was chosen to tell from the other reading.
 
 ### 26.1601 `at E from a`, `a` a struct the member is carried in: the design {#at-from-a-holder}
 
-Status:  settled 2026-12-22, built but for PicoLisp and the dissector
+Status:  settled 2026-12-22, built but for the dissector
 Decides: at-from-a-holder
 
 What TIFF's values need, and fuzznet's EXIF with them: an entry's offset
@@ -10636,8 +10636,13 @@ between and says so, and the dissector the member that hands it on. Held by
 `test_at_counted_from_a_holder.py`, its holder carried behind three bytes and
 its member two structs down through a run.
 
-Left: PicoLisp and the dissector. TIFF's values are written with it and held
-to Pillow and libtiff (26.1605). A struct between, viewed alone, takes the
+Left: the dissector. TIFF's values are written with it and held to Pillow
+and libtiff (26.1605). PicoLisp counts from a holder since 2026-12-22: a
+place may read a parameter, which it reads as `Arg_` and the name; a run of
+structs of one size taking arguments is validated, each element handed
+them through a lambda, PicoLisp binding dynamically; and `offset(s)` handed
+by `s` itself is `At`. Held by `test_picolisp_counts_from_the_holder`, the
+holder test's five verdicts. A struct between, viewed alone, takes the
 start as any parameter is taken: its caller states it.
 
 ### 26.1600 `at E from s`, counted from the member's own struct

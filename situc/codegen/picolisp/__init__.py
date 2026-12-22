@@ -520,7 +520,10 @@ def _placed(prefix: str, struct: ResolvedStruct, placement: Placement,
 		return None
 	# A place read from behind a run the data sizes is no place where the
 	# frame ends first, which the others ask and a getter's 0 does not say.
+	# A parameter is in no frame and has no offset: it is `Arg_` and its
+	# name, a holder's start among them (26.1601).
 	if any(named.scalar is not None and named.offset_bits is None
+	       and not named.parameter
 	       for named in fields_named(struct, placement.located or "")):
 		return None
 	place = _size(prefix, struct, placement.located_ast, read, "0",
@@ -682,7 +685,8 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 			or not (inner.layout.is_fixed_size and inner.layout.size_bytes
 			        or inner.name in extents) or placement.delimiters \
 			or placement.repeat_while is not None or placement.codec \
-			or placement.located is not None or placement.arguments \
+			or placement.located is not None \
+			or placement.arguments and not inner.layout.is_fixed_size \
 			or placement.attrs or placement.sized_by == "remaining" \
 			or placement.remaining_cap is not None or placement.tail_bytes \
 			or placement.tail_ast is not None:
@@ -963,6 +967,14 @@ def _handed(struct: ResolvedStruct, placement: Placement,
 		value = by_name.get(wanted.name)
 		if isinstance(value, ast.IntLiteral):
 			given += f" {value.value}"
+			continue
+		# `offset(s)` of this struct, which a holder hands down as its start
+		# (26.1601): where it begins in the message, `At`.
+		if isinstance(value, ast.Call) and value.name == "offset" \
+				and len(value.args) == 1 \
+				and isinstance(value.args[0], ast.NameRef) \
+				and value.args[0].name == struct.name:
+			given += " At"
 			continue
 		name = expr_to_source(value) \
 			if isinstance(value, (ast.NameRef, ast.Access)) else ""
@@ -2157,9 +2169,19 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				cursor = names.name(
 					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
 				need = None if need_at is None else f"(+ {need_at} {span})"
-				if placement.type_name in validated:
-					checks.append("\t\t" + each % (
-						f"{prefix}_{placement.type_name}_validate"))
+				element = structs_by_name.get(placement.type_name or "")
+				handed = (_handed(struct, placement, element, read, constants)
+				          if placement.arguments and element is not None
+				          else "")
+				if placement.type_name in validated and handed is not None:
+					# An element taking arguments is validated with what the
+					# run hands it, as every backend does (0068): a holder's
+					# start is one (26.1601).
+					element_check = (
+						f"((M A) ({prefix}_{placement.type_name}_validate"
+						f" M A{handed}))" if handed else
+						f"{prefix}_{placement.type_name}_validate")
+					checks.append("\t\t" + each % element_check)
 				else:
 					complete = _without(missing, f"{placement.path}, a run of structs with no validate here")
 				continue
@@ -2285,8 +2307,13 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# `peek` is read where the next one is, so the one after either
 			# starts where it did (edges' `located_tail` read `tail` two
 			# bytes late until it did).
+			# With the struct's arguments as `Arg_`, which `calls` has not:
+			# a holder's start is one (26.1601).
+			with_arguments = {**calls, **{
+				name: one for name, one in read.items()
+				if one.startswith("Arg_")}}
 			elsewhere = (_placed(prefix, struct, placement, structs_by_name,
-			                     extents, validated, calls, constants)
+			                     extents, validated, with_arguments, constants)
 			             if direct and placement.located is not None else None)
 			if elsewhere is not None:
 				text, there = elsewhere

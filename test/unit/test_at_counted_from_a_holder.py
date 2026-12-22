@@ -9,6 +9,7 @@ which byte each reader took.
 
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 
@@ -84,4 +85,26 @@ def test_the_source_says_from_as_written() -> None:
 	text  = unparse(first)
 	assert "at off from head" in text and "head_start" not in text, text
 	assert unparse(parse_text(text)) == text
+
+
+@pytest.mark.skipif(shutil.which("pil") is None, reason="needs PicoLisp")
+def test_picolisp_counts_from_the_holder(tmp_path: Path) -> None:
+	"""PicoLisp declined the structs between (26.1601's left half): a place
+	reading their `head_start` and a run of structs taking it. Now it
+	hands the start down as the others do, and says what they say."""
+	import subprocess
+	schema = tmp_path / "held.situ"
+	schema.write_text(SCHEMA)
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                "--target", "picolisp", str(schema), "--out",
+	                str(tmp_path / "pl")], check=True, capture_output=True)
+	for struct, message, verdict in CASES:
+		driver = tmp_path / "drive.l"
+		driver.write_text(
+			f'(load "{tmp_path / "pl" / "held.l"}")\n'
+			f"(setq M '({' '.join(map(str, message))}))\n"
+			f'(prinl (if (situ_{struct}_validate M 0) "0" "2"))\n(bye)\n')
+		said = subprocess.run(["pil", str(driver)], capture_output=True,
+		                      text=True, timeout=30).stdout.split()[-1]
+		assert said == verdict, (struct, message.hex(), said)
 
