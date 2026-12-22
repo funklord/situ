@@ -591,11 +591,14 @@ def _placed(prefix: str, struct: ResolvedStruct, placement: Placement,
 	       # No shorter than the struct can be, as its extent says, where it
 	       # held the rest of the message to that: `u24 m0 [min = 1]; u8
 	       # m1[m0]` with `m0` 0 measures 3 where it is at least 4, and the
-	       # others refuse it (26.1618).
+	       # others refuse it (26.1618). The least the others' view takes,
+	       # its layout's, a struct with arguments too: `size_floor` is
+	       # 0 for `u8 m0[] until ";"` beside a parameter, its terminator
+	       # being no fixed member, where every view asks for the byte.
 	       f"\t\t(and (<= 0 O (length Msg))\n"
 	       f"\t\t\t(let N {size}\n"
 	       f"\t\t\t\t(and (>= (- (length Msg) O) N)"
-	       f" (>= N {size_floor(structs, inner.name)}) O) ) ) ) )")
+	       f" (>= N {inner.layout.size_bytes}) O) ) ) ) )")
 	return out, (f"(let O ({local} Msg At) (and O {asked('_validate')}))"
 	             if inner.name in validated else None)
 

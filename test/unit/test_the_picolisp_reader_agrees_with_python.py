@@ -702,3 +702,32 @@ def test_a_placed_struct_shorter_than_it_can_be_is_not_there(
 	said = subprocess.run([PIL or "pil", str(driver)], capture_output=True,
 	                      text=True, timeout=60).stdout.split()
 	assert said == ["-1", "2"], said
+
+
+def test_a_placed_struct_with_arguments_is_held_to_its_least(
+		tmp_path: Path) -> None:
+	"""A struct taking an argument was held to `size_floor`, which is 0 for
+	`u8 m0[] until ";"` beside a parameter, the terminator being no fixed
+	member; every other reader's view takes the layout's least, one byte,
+	and refused a place at the message's end that PicoLisp handed out
+	(26.1618). Drawn, seed 1067."""
+	if PIL is None:
+		pytest.skip("no PicoLisp")
+	schema = tmp_path / "unit.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct s0 { parameter u8 k [stream];"
+	                  " u8 m0[] until \";\" max 5; }\n"
+	                  "struct s1 { s0(k = 2) m0 at 2; u16 m1; }\n",
+	                  encoding="ascii")
+	_reads_as_python(schema, tmp_path)
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                "--target", "picolisp", str(schema), "--out",
+	                str(tmp_path / "pl")], check=True, capture_output=True)
+	driver = tmp_path / "one.l"
+	driver.write_text(f'(load "{tmp_path / "pl" / "unit.l"}")\n'
+	                  "(prinl (or (situ_s1_m0 (list 255 52)) -1))\n"
+	                  "(prinl (or (situ_s1_m0 (list 255 52 59)) -1))\n"
+	                  "(bye)\n", encoding="ascii")
+	said = subprocess.run([PIL or "pil", str(driver)], capture_output=True,
+	                      text=True, timeout=60).stdout.split()
+	assert said == ["-1", "2"], said

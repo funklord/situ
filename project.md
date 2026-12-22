@@ -10458,6 +10458,14 @@ extent is measured once, then held to both. Held by
 without it; PicoLisp output changes for ELF, GPT, TIFF and ZIP, in that
 check alone.
 
+A wider draw, 1500 seeds read by both, found the floor itself wrong for a
+struct taking an argument: `size_floor` is 0 for `u8 m0[] until ";"` beside a
+parameter, its terminator being no fixed member, while every other reader's
+view takes the layout's least, one byte, and refuses a place at the
+message's end. A placed struct is held to its layout's least now, as those
+views are. Held by `test_a_placed_struct_with_arguments_is_held_to_its_least`;
+no corpus schema changes.
+
 Four other drawn seeds failed the reader test's own guard, that some buffer
 landed a placed member: one counted from a holder, its struct viewed alone,
 is at an argument the drawn buffers know nothing of. A drawn schema is
