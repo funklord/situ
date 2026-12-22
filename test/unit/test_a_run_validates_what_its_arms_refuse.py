@@ -48,6 +48,16 @@ struct head  { u8 magic; dir d; }
 struct link  { u8 pad[3]; head h; }
 """
 
+#: An arm placed by `at` and chosen by a parameter: C passed the parameter
+#: twice and its header did not compile, and Rust called a `validate_in` the
+#: arm's plain struct has not (26.1607).
+LOCATED = """target buffer;
+endian big;
+struct val  { u8 v [max = 9]; }
+struct pick { parameter u8 far [stream]; variant w switch (far) { case 1: val out at 3; default: u8 here; } }
+struct head { u8 k; pick(far = k > 1) p; }
+"""
+
 #: schema, struct, message, verdict.
 CASES = [
 	(PLAIN, "head", "aa010705", "0"),
@@ -59,11 +69,16 @@ CASES = [
 	(PLACED, "link", "505050aa0102040a", "2"),	# through the parameter
 	(PLACED, "link", "505050aa0101ee05", "0"),	# inline: nothing placed
 	(PLACED, "head", "aa01070005", "2"),	# at 0 is the header's 0xAA
+	(LOCATED, "head", "0205ee05", "0"),
+	(LOCATED, "head", "0205ee0a", "2"),	# 10, placed at 3, over the max
+	(LOCATED, "head", "01ee", "0"),		# the other arm
+	(LOCATED, "head", "0205", "1"),		# placed past the end
 ]
 
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
-@pytest.mark.parametrize("text", [PLAIN, PLACED], ids=["plain", "placed"])
+@pytest.mark.parametrize("text", [PLAIN, PLACED, LOCATED],
+                         ids=["plain", "placed", "located"])
 def test_six_readers_refuse_inside_an_arm_of_a_run(tmp_path: Path,
 		text: str) -> None:
 	schema = tmp_path / "arm.situ"

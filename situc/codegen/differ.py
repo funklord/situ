@@ -1178,7 +1178,11 @@ def _arms(struct: ResolvedStruct, variant: Placement,
 			one = (member.array_count is None and member.sized_by is None
 			       and not data_sized(member) and not member.delimiters
 			       and member.repeat_while is None)
+			# Nor one placed by `at`, whose view is the message's and
+			# takes it, which this probe does not hand: C's driver did
+			# not compile (26.1607).
 			if inner is not None and one and not member.arguments \
+					and member.located is None \
 					and not (inner.layout.is_fixed_size
 					         and inner.layout.size_bytes == 0) \
 					and not arguments(inner) \

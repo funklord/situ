@@ -30,6 +30,9 @@ of every file: regenerate when you take one.
   Python its bytes. No schema in the tree did. (26.1603)
 - `at E from S` inside a namespace, imported or written there, counts from
   the block's `S`; 1.13 refused it, saying `S` names no struct. (26.1604)
+- An arm placed by `at` in a struct whose discriminant is a parameter
+  compiles in C, which passed the parameter twice, and validates in Rust,
+  which called a `validate_in` the arm's struct need not have. (26.1607)
 
 ## Since 1.12
 

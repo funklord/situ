@@ -17265,8 +17265,12 @@ class Emitter:
 		# question, so the call and the definition cannot disagree.
 		# A located arm is reached from the message, through the view's
 		# owner, as a located member is (26.1044).
+		# Its arguments are left to the plumbing (26.1535), which gives the
+		# accessor what its body reads and completes each call short of it:
+		# passed here as well, a parameter choosing the arm went twice and
+		# the header did not compile (26.1607).
 		call = (f"{ident(self.prefix, struct.name, local, 'view')}"
-		        f"(view.owner, view, &arm{self._member_args(struct, placement)})"
+		        "(view.owner, view, &arm)"
 		        if placement.located is not None else
 		        f"{ident(self.prefix, struct.name, local, 'view')}"
 		        f"(view, &arm{self._member_args(struct, placement)})")

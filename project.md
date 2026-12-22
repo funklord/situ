@@ -10380,6 +10380,29 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1607 An arm placed by `at`, chosen by a parameter
+
+Status:  settled 2026-12-22
+
+Found trying TIFF's values in the example itself (26.1605): `variant where switch
+(far) { case 1: value_bytes out at 8 from ifd_entry; ... }` with `far` a
+parameter. Three readers could not take it:
+
+- **C's header did not compile**: the validator passed the arm's view the
+  struct's arguments, its accessor took none until the plumbing (26.1535)
+  saw its body read `arg_far`, and the plumbing then completed the call as
+  well, so `arg_far` went twice. The call passes none now and the plumbing
+  completes it, as it does every call short of its callee.
+- **Rust called `validate_in(msg)`** on the arm, which only a struct
+  reaching a member placed by `at` has; it asks `_element_validate`, which
+  knows, as a run's element is validated.
+- **The differential's C driver asked the arm as a nested struct**, without
+  the message its view takes. It is left unasked, as an arm taking
+  arguments is.
+
+Held by `test_a_run_validates_what_its_arms_refuse.py[located]`, six readers
+by verdict. The 181 schemas generate as before.
+
 ### 26.1605 TIFF's values, counted from the TIFF header
 
 Status:  settled 2026-12-22

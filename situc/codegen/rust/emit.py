@@ -10150,7 +10150,10 @@ class Emitter:
 			# refused it (26.1602).
 			*([f"\t\tmatch self.{name}_view(msg) {{",
 			   "\t\t\tOk(arm) => {",
-			   "\t\t\t\tarm.validate_in(msg)?;"]
+			   # `validate_in` only where the arm reaches a member `at`
+			   # places: a plain struct has none (26.1607).
+			   f"\t\t\t\tarm."
+			   f"{self._element_validate(struct, placement.type_name)}?;"]
 			  if placement.located is not None else
 			  [f"\t\tmatch {scrutinee} {{",
 			   "\t\t\tOk(arm) => {",
