@@ -1,3 +1,20 @@
+situ (1.14) unstable; urgency=high
+
+  * A run of structs whose only refusal is inside a variant arm is validated
+    in C++, Rust and Python, as C and both walkers did: an arm's `[max]`
+    passed in those three.
+  * `at E from S`, an argument, a sized variant's size and a peek's distance
+    from the end name the namespace block's struct or constant; 1.13 refused
+    them inside a namespace.
+  * An argument reading a member placed by `at` is refused: C handed on its
+    value and Python its bytes.
+  * An arm placed by `at` and chosen by a parameter compiles in C and
+    validates in Rust; a holder's start compiles under clang.
+  * `situc dump-ast --format source` prints `at E from S` as written.
+  * `example/tiff` counts from the TIFF header and reads every entry's value.
+
+ -- situ maintainers <noreply@example.invalid>  Tue, 22 Dec 2026 05:39:32 +0100
+
 situ (1.13) unstable; urgency=medium
 
   * `at E from s` places a member E bytes from where its own struct s begins,

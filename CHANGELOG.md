@@ -54,6 +54,10 @@ of every file: regenerate when you take one.
 - An arm placed by `at` in a struct whose discriminant is a parameter
   compiles in C, which passed the parameter twice, and validates in Rust,
   which called a `validate_in` the arm's struct need not have. (26.1607)
+- C++ writes `validate_below()` beside `check_below()` for a struct in a
+  recursion cycle, as it writes `validate()` beside `check()`. (26.1602)
+- Rust's accessor for a member counted from its own struct wraps the offset
+  in one pair of parentheses, which rustc warned of. (26.1605)
 
 ## Since 1.12
 
