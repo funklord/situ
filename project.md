@@ -10416,6 +10416,34 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1611 PicoLisp builds a struct whose byte order a marker states
+
+Status:  settled 2026-12-22, as Python's builder
+
+26.1609 gave PicoLisp getters for a marker's scope and left the builder,
+which declined a struct for any attribute of its own (situ/41). It builds
+one whose only attribute is `[endian]`, as Python's does: the marker is an
+argument, one of the values it declares, written as its bytes stand; each
+member it governs is written in the order that value says, or the order an
+argument typed by a marker says, `Arg_order`, which goes first as Python's
+`arg_order` does; and a member of fixed value in its scope, TIFF's `magic
+[must_eq = 42]`, is written as the schema's and is no argument, as in C and
+Python (26.1007). So TIFF's header and a pcap record build; the pcap header
+does not, its `packets` being a run of structs, which no PicoLisp builder
+takes. `[endian = big]` alone, which only decides how a member reads, no
+longer declines a builder: two structs of fuzznet's flac and one of its
+exif gain one.
+
+`test_the_picolisp_builder_agrees_with_python.py` now draws a marker's
+values from those it declares, mostly, where nearly every random one was
+refused by both, and finds an argument as `Arg_` and its name; TIFF and pcap
+fail it with the order inverted. Of the 181 schemas, PicoLisp output changes
+for five: TIFF and pcap, the reasons `edges` gives for structs it still does
+not build, and fuzznet's flac and exif, whose new builders agree with Python's
+by the same test. Measuring this also showed the comparison script counting
+two failed builds as a difference: openmlx4's `mfa` has no PicoLisp at all,
+which the 1.15 notice had said changed, and the notice was corrected.
+
 ### 26.1610 The dissector counts from a struct the member is carried in
 
 Status:  settled 2026-12-22, `from a` and `from s` in arms; a bare `at` in an arm declined

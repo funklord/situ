@@ -1495,7 +1495,8 @@ def _argument(name: str) -> str:
 
 def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 		enums: set[str], validated: bool = False,
-		attributed: bool = False) -> str:
+		attributed: set[str] | None = None,
+		schema: ast.Schema | None = None, env: object = None) -> str:
 	"""`<s>_build`: the arguments in schema order, the message as a list
 	of bytes -- or NIL where the Python builder raises: a value wider than
 	its field, a run longer than its length field can say. A length a run
@@ -1504,11 +1505,18 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 	Only for a struct of plain integers and byte runs sized by one of its
 	fields or running to its end, with no constraint, enum or `when` to
 	check: the Python builder validates what it wrote, and this has no
-	validate for anything more."""
+	validate for anything more.
+
+	A byte order a marker states (8.3) is written as it says: the marker
+	from its argument, as its bytes stand, and each member it governs in
+	the order that value says, or the order an argument typed by a marker
+	says -- `Arg_order` for a pcap record, first, as Python's `arg_order`.
+	A member of fixed value there is written as the schema's, and is no
+	argument: TIFF's `magic`, as in C and Python (26.1007)."""
 	why = f"# No builder for {struct.name}: "
 	if struct.name in ruled:
 		return why + "a `when` reads it."
-	if attributed:
+	if (attributed or set()) - {"endian"}:
 		return why + "it carries an attribute of its own."
 	direct = [held for held in struct.layout.placements
 	          if held.path == f"{struct.name}.{held.name}"]
@@ -1521,12 +1529,62 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 	# The members of a byte several share, as `(value, bits)`, until they
 	# fill whole bytes.
 	packed: list[tuple[str, int]] = []
+	# Whether the marker says little-endian, by the name a member's marker
+	# is (26.1609's getters read the same).
+	little: dict[str, str] = {}
 	for index, held in enumerate(direct):
 		scalar = held.scalar
+		decl = next((one for one in (schema.decls if schema else ())
+		             if isinstance(one, ast.EndianMarkerDecl)
+		             and one.name == held.type_name), None)
+		# The marker, or an argument typed by one: one of its values, the
+		# first written big-endian as it stands.
+		if decl is not None and scalar is not None \
+				and (held.kind == "marker" or held.parameter) \
+				and {attr.name for attr in held.attrs} <= {"stream"}:
+			values = " ".join(str(one) for one in
+			                  marker_literals(decl, "little", env)
+			                  + marker_literals(decl, "big", env))
+			lows = " ".join(str(one) for one in
+			                marker_literals(decl, "little", env))
+			arg = f"Arg_{held.name}" if held.parameter \
+				else _argument(held.name)
+			little[held.name] = f"(member {arg} '({lows}))"
+			if held.parameter:
+				args.insert(0, arg)
+				continue
+			args.append(arg)
+			checks.append(f"(member {arg} '({values}))")
+			parts.append(f"({prefix}_write_be {arg}"
+			             f" {scalar.bits // BITS_PER_BYTE})")
+			continue
 		# A pad, a reserved run, a region: none is an argument Python
 		# takes as bytes (edges' `pad_random(2, 6)`, refused there).
 		if held.kind != "field" or held.peek:
 			return why + f"`{held.name}` is not a member this builds."
+		chosen = little.get(held.marker or "") \
+			if held.marker is not None else None
+		if held.marker is not None and scalar is not None \
+				and scalar.bits > BITS_PER_BYTE and chosen is None \
+				and not held.parameter:
+			return why + f"`{held.name}` is in an order this cannot say."
+		width = (scalar.bits // BITS_PER_BYTE) if scalar is not None else 0
+		order = "le" if _order(held) == "little" else "be"
+
+		def write(value: str, width: int = width) -> str:
+			"""`value` written `width` bytes wide in this member's order."""
+			if chosen is None or width == 1:
+				return f"({prefix}_write_{order} {value} {width})"
+			return (f"(if {chosen} ({prefix}_write_le {value} {width})"
+			        f" ({prefix}_write_be {value} {width}))")
+		pinned = next((attr.value.value for attr in held.attrs
+		               if attr.name == "must_eq"
+		               and isinstance(attr.value, ast.IntLiteral)), None)
+		if chosen is not None and pinned is not None and scalar is not None \
+				and {attr.name for attr in held.attrs} == {"must_eq"} \
+				and _readable(struct, held, True) is None:
+			parts.append(write(str(pinned)))
+			continue
 		# A check this file's `validate` asks is asked of what was built,
 		# as Python validates what it wrote; any other is not built.
 		# Any other attribute declines: `[holds]` (edges) asks a check of
@@ -1554,13 +1612,12 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 				checks.append(f"(<= (length {arg}) {held.remaining_cap})")
 			parts.append(arg)
 			continue
-		if _readable(struct, held) is not None or scalar is None:
+		if _readable(struct, held, chosen is not None) is not None \
+				or scalar is None:
 			return why + f"`{held.name}` is not a member this builds."
-		width = scalar.bits // BITS_PER_BYTE
-		order = "le" if _order(held) == "little" else "be"
 		if packed or _in_bits(held):
 			if held.name in sizing or held.shares_byte \
-					or held.bit_order is None:
+					or held.bit_order is None or chosen is not None:
 				return why + f"`{held.name}` is not a member this builds."
 			low, high = ((-(1 << (scalar.bits - 1)),
 			              (1 << (scalar.bits - 1)) - 1) if scalar.signed
@@ -1588,13 +1645,13 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 		if held.name in sizing:
 			run = _argument(sizing[held.name])
 			checks.append(f"(<= (length {run}) {(1 << scalar.bits) - 1})")
-			parts.append(f"({prefix}_write_{order} (length {run}) {width})")
+			parts.append(write(f"(length {run})"))
 			continue
 		low, high = ((-(1 << (scalar.bits - 1)), (1 << (scalar.bits - 1)) - 1)
 		             if scalar.signed else (0, (1 << scalar.bits) - 1))
 		args.append(arg)
 		checks.append(f"(num? {arg}) (>= {arg} {low}) (<= {arg} {high})")
-		parts.append(f"({prefix}_write_{order} {arg} {width})")
+		parts.append(write(arg))
 	if packed:
 		return why + "its last byte is not whole."
 	if set(sizing) - {held.name for held in direct}:
@@ -2472,7 +2529,9 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				variants.append((struct, placement))
 		out.append(_builder(prefix, struct, ruled, enums,
 		                    complete and layout.is_fixed_size,
-		                    bool(struct_attrs.get(struct.name))))
+		                    {attr.name for attr in
+		                     struct_attrs.get(struct.name, ())},
+		                    schema, env))
 		rules = _rules(prefix, schema, struct, read, constants, places, reads,
 		               structs_by_name, "\n".join(out), {
 			               **sizes, "": str(layout.size_bytes)

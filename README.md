@@ -2165,7 +2165,10 @@ taking arguments is handed: `(apply situ_partition_table_validate (cons Msg
 (situ_disk_table Msg) (situ_disk_table:args Msg)))` (26.1586). `validate` is there
 only where it asks everything the schema states, rules over a run's elements
 among it; one that asks how much of the frame is left takes a message that ends
-there. Whatever a struct is missing the file says
+there. A member whose byte order an `endian_marker` states is read in the
+order the marker's value says, and a builder takes the marker's value and writes
+each member so, `(situ_tiff_header_build 18761 8)` for TIFF's little-endian
+header (26.1609, 26.1611). Whatever a struct is missing the file says
 where it would have been, and why: `# No validate for record: record.body,
 which it cannot read.` (26.1560). A member named like one of its struct's own
 functions, `size` beside `situ_section_header_size`, takes a trailing `_`, as

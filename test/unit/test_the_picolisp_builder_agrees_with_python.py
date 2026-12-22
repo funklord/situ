@@ -53,9 +53,15 @@ def test_a_rule_it_does_not_ask_leaves_no_validate() -> None:
 		assert ("(de situ_s_build" in text) == builds, rule
 
 
-def _value(rng: random.Random, struct: object, name: str) -> object:
+def _value(rng: random.Random, struct: object, name: str,
+		markers: dict[str, list[int]] | None = None) -> object:
 	held = next(one for one in struct.layout.placements	# type: ignore[attr-defined]
 	            if one.name == name)
+	# A marker, or an argument typed by one: mostly one of its values, or
+	# nearly every call is refused by both, and that compares little.
+	values = (markers or {}).get(held.type_name or "")
+	if values and rng.random() < 0.85:
+		return rng.choice(values)
 	if held.scalar is not None and held.element_bits == 8 \
 			and (held.sized_by is not None):
 		size = rng.choice([0, 1, 5, 17, 300])
@@ -102,12 +108,20 @@ def test_picolisp_builds_what_python_builds(schema: Path,
 	finally:
 		sys.path.remove(str(out))
 
+	from situc import ast
+	from situc.traverse import marker_literals
+	markers = {decl.name: marker_literals(decl, "little",
+	                                      resolved.layout.env)
+	           + marker_literals(decl, "big", resolved.layout.env)
+	           for decl in parsed.decls
+	           if isinstance(decl, ast.EndianMarkerDecl)}
 	rng = random.Random(schema.stem)
 	compared = refused = 0
 	for name, args in built:
 		struct = resolved.structs[name]
-		fields = [arg.lower().rstrip("_") for arg in args]
-		calls  = [[_value(rng, struct, field) for field in fields]
+		# `Arg_order`, a struct's argument, is `arg_order` to Python too.
+		fields = [arg.lower().removeprefix("arg_").rstrip("_") for arg in args]
+		calls  = [[_value(rng, struct, field, markers) for field in fields]
 		          for _ in range(12)]
 		lines  = ["(load (opt))"]
 		for call in calls:

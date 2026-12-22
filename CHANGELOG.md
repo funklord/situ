@@ -12,6 +12,16 @@ of every file: regenerate when you take one.
 
 ## Since 1.15
 
+### Building
+
+- PicoLisp builds a struct whose byte order an endian marker states: it takes
+  the marker's value, writes the marker as it stands and each member in the
+  order it says, and a member of fixed value there as the schema's, as
+  Python's builder does: TIFF's header and a pcap record, whose order is
+  its argument, first. (26.1611)
+- PicoLisp builds a struct whose only attribute is `[endian = big]` or
+  `[endian = little]`; it declined any struct attribute. (26.1611)
+
 ### The dissector
 
 - A generated Wireshark dissector counts `at E from a` from a struct the
