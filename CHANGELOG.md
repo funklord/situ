@@ -19,6 +19,9 @@ of every file: regenerate when you take one.
   or a member it places by `at` outside the message, passed in those three.
   The refusal now names the variant, as C's does. Rust's arm check is a block
   with a statement per refusal rather than one `match` line each. (26.1602)
+- An argument that reads a member placed by `at` is refused, as a length, a
+  rule and an offset reading one already were: C handed on its value and
+  Python its bytes. No schema in the tree did. (26.1603)
 
 ## Since 1.12
 

@@ -1648,13 +1648,16 @@ def test_a_located_scalar_run_or_one_struct_is_untouched(member: str) -> None:
 	("u8 v at off; u8 d[v];", "`v` is read here, and `v` is placed"),
 	("u8 v at off; u8 w [max = v];", "`v` is read here"),
 	("u8 v at off; u8 w at v;", "`v` is read here"),
-], ids=["struct-field", "scalar", "rule", "offset"])
+	("u8 v at off; takes(x = v) w;", "`v` is read here"),
+], ids=["struct-field", "scalar", "rule", "offset", "argument"])
 def test_nothing_reads_a_located_member_as_though_framed(body: str,
 		said: str) -> None:
-	"""A length, a rule and an offset are read over the frame: the first
-	read frame byte 2 in C, inside `d` itself, and the second built a header
-	calling a `_v_offset` nobody emits."""
+	"""A length, a rule, an offset and an argument are read over the frame:
+	the first read frame byte 2 in C, inside `d` itself, the second built a
+	header calling a `_v_offset` nobody emits, and the last handed on the
+	member's bytes in Python where C handed on its value (26.1603)."""
 	text = rendered(BUFFER + "struct plain { u8 k; u8 n; }\n"
+	                "struct takes { parameter u8 x [stream]; u8 d[x]; }\n"
 	                f"struct s {{ u8 off; {body} }}\n")
 	assert said in text, text
 

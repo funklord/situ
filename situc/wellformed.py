@@ -4772,7 +4772,8 @@ def check_located_names(schema: ast.Schema) -> None:
 
 
 def _check_reads_no_located(member: ast.Member, placed: set[str]) -> None:
-	"""A length, a rule or an offset may not read a member placed by `at`.
+	"""A length, a rule, an offset or an argument may not read a member
+	placed by `at`.
 
 	Each is read over this struct's frame, and a located member is wherever
 	the message puts it (9.8). Nothing refused it, and the backends read it
@@ -4794,6 +4795,11 @@ def _check_reads_no_located(member: ast.Member, placed: set[str]) -> None:
 	located = getattr(member, "located", None)
 	if located is not None:
 		exprs.append(located)
+	# An argument too: C read the member's value and Python handed on its
+	# bytes, `offset = offset` with `offset` placed by `at` (26.1603).
+	exprs.extend(attr.value for attr in getattr(member, "arguments", ())
+	             if isinstance(attr.value, ast.Expr)
+	             and not isinstance(attr.value, ast.IntLiteral))
 	for expr in exprs:
 		for path in paths_in(expr):
 			head = path.split(".")[0].split("[")[0]
@@ -4802,7 +4808,7 @@ def _check_reads_no_located(member: ast.Member, placed: set[str]) -> None:
 					f"`{path}` is read here, and `{head}` is placed by `at`",
 					expr.span,
 					label = f"`{head}` is not in this struct's frame",
-					notes = ["a length, a rule and an offset are read over "
+					notes = ["a length, a rule, an offset and an argument are read over "
 					         "the struct's frame, and a located member is "
 					         "wherever the message puts it (9.8)",
 					         "read the field the offset is computed from, or "

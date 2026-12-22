@@ -10380,6 +10380,25 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1603 An argument reads no member placed by `at`
+
+Status:  settled 2026-12-22
+
+The next shape found writing TIFF's values: `elsewhere(offset = offset)`
+with `u32 offset at 8 from ifd_entry`, a second reading of the value's four
+bytes, handed down as the place of the bytes they point to. Accepted, and C
+handed on the member's value while Python handed on its bytes, a
+`memoryview` that failed at the first sum. A length, a rule and an offset
+reading such a member were refused already (`_check_reads_no_located`, 9.8),
+and an argument is the same read over the same frame, so it joins them. The
+181 schemas map as before. Held by `test_wellformed.py`'s
+`test_nothing_reads_a_located_member_as_though_framed[argument]`.
+
+Not taken: reading a located scalar wherever an expression may. It is one
+reading in C and none in Python, and each expression site would need it;
+TIFF's values do without it (26.1602's schema switches on the type and reads
+the offset in the arm).
+
 ### 26.1602 A run validates what its elements' arms refuse
 
 Status:  settled 2026-12-22
