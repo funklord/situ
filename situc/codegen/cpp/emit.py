@@ -13444,6 +13444,18 @@ class Emitter:
 			called = "validate_below()"
 		else:
 			return lines
+		# `validate_below` beside `check_below`, as `validate` is beside
+		# `check`: a struct whose checks came to name a member had its
+		# `validate_below` turn into `check_below`, and `edges`'
+		# `linked_list` lost a method 1.0 declared (26.1602).
+		plain = ([
+			"",
+			"\t/** `check_below` without saying which member refused. */",
+			"\t[[nodiscard]] ::situ::rt::err validate_below() const noexcept",
+			"\t{",
+			"\t\treturn check_below(nullptr);",
+			"\t}",
+		] if called == "check_below(which_)" else [])
 		return [
 			*lines[:start],
 			"\t/* The checks without the nesting probe, for a level of the",
@@ -13452,6 +13464,7 @@ class Emitter:
 			"\t{",
 			*head,
 			*lines[probe + len(depth):end],
+			*plain,
 			"",
 			signed,
 			"\t{",

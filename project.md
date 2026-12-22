@@ -10528,7 +10528,11 @@ variant, as C's always did. Rust's one-pass checks (26.1210) read the
 generated check as text and refused a child's block returning otherwise than
 they knew, so the block form at first cost MQTT, GIF and Matroska theirs:
 `return Err(other);` is one they know now, and `test_a_generated_length_never_wraps`'s
-census, which had fallen, is where it was. Held by
+census, which had fallen, is where it was. And C++ turns a recursive
+struct's `validate_below` into `check_below` once its checks name a member,
+so `edges`' `linked_list`, its arm now named, lost the `validate_below` 1.0
+declared (`test_what_1_0_promised_still_holds`); C++ writes both now, as it
+writes `validate` beside `check`. Held by
 `test_a_run_validates_what_its_arms_refuse.py`, against C and both walkers,
 whose verdicts each case was chosen to tell from the other reading.
 
