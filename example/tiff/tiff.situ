@@ -88,9 +88,11 @@ when !all(a, b in ifd.entries: a.tag < b.tag)
 
 // The header and the directory it points to. The header alone stays
 // `tiff_header`, fixed at eight bytes, which is what a reader meets first.
+// Every offset in a TIFF counts from this header, which is the message's
+// start in a .tif and is not in EXIF, a TIFF in a JPEG's APP1 (26.1605).
 struct tiff_file [endian = from(byte_order)] {
 	endian_marker            byte_order;
 	u16                      magic       [must_eq = 42];
 	u32                      ifd_offset;
-	ifd(order = byte_order)  first       at ifd_offset;
+	ifd(order = byte_order)  first       at ifd_offset from tiff_file;
 }

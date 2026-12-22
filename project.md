@@ -10380,6 +10380,35 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1605 TIFF's values, counted from the TIFF header
+
+Status:  settled 2026-12-22
+
+`example/tiff` placed its first directory `at ifd_offset`, from the
+message, which is right for a .tif and wrong wherever a TIFF is carried:
+EXIF is one, in a JPEG's APP1, and every offset in it counts from the TIFF
+header (TIFF 6.0, section 2). It says `from tiff_file` now.
+
+The values themselves are written in
+`test_tiff_values_read_as_pillow_reads_them.py`, over the example's text:
+`value` switches on the type, each arm handing `value_of` the byte count
+and whether it exceeds four, and that one switches between the four bytes
+and an `elsewhere` holding the offset and the bytes `at offset from
+tiff_file`. Every value of ImageMagick's two TIFFs, one in each byte order,
+reads as Pillow's parser reads it and as `tiffdump` prints it, alone and
+carried 16 bytes in; without either `from`, the carried cases fail.
+
+Not in the example, because it replaces the entry: `value.shorts` and
+`value.long` are the arms the example's builders write, and three tests
+hold them. Two ways that kept the entry were tried and are recorded: an
+`elsewhere` beside `value` handed `offset` from a second reading of the
+four bytes (`u32 offset at 8 from ifd_entry`) is refused, an argument
+reading a located member (26.1603); and a second variant beside `value`,
+its out-of-line arm a struct placed `at 8 from ifd_entry` over the same
+bytes, reads right but leaves `ifd_entry` with two variants, for which no
+backend writes the arms' builders. Writing them is what would let the
+example carry the values. Found on the way: 26.1602, 26.1603, 26.1604.
+
 ### 26.1604 `at E from S` inside a namespace names the block's struct
 
 Status:  settled 2026-12-22
@@ -10483,8 +10512,8 @@ between and says so, and the dissector the member that hands it on. Held by
 `test_at_counted_from_a_holder.py`, its holder carried behind three bytes and
 its member two structs down through a run.
 
-Left: PicoLisp and the dissector; TIFF's values and `example/tiff` written
-with it, against libtiff's reading. A struct between, viewed alone, takes the
+Left: PicoLisp and the dissector. TIFF's values are written with it and held
+to Pillow and libtiff (26.1605). A struct between, viewed alone, takes the
 start as any parameter is taken: its caller states it.
 
 ### 26.1600 `at E from s`, counted from the member's own struct

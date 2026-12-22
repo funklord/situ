@@ -40,7 +40,7 @@ struct tiff_file size=8
   @0x0000   2         byte_order byte_order
   @0x0002   2         u16        magic  endian-from=byte_order must_eq=42
   @0x0004   4         u32        ifd_offset  endian-from=byte_order
-  ~         6..786426 ifd        first  args order=byte_order endian-from=byte_order at=ifd_offset
+  ~         6..786426 ifd        first  args order=byte_order endian-from=byte_order at=ifd_offset at_from=struct
   first.entries[].value switch: type
   first.entries[].value case 3: shorts u16
   first.entries[].value case default: long u32

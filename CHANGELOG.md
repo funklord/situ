@@ -12,6 +12,12 @@ of every file: regenerate when you take one.
 
 ## Since 1.13
 
+### Examples
+
+- `example/tiff` counts its first directory from the TIFF header, `at
+  ifd_offset from tiff_file`, so a TIFF carried in a message, as EXIF is in a
+  JPEG, is read where it is. A .tif reads as before. (26.1605)
+
 ### Judging
 
 - A run of structs whose only refusal is inside a variant arm is validated
