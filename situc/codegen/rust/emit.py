@@ -11508,8 +11508,12 @@ class Emitter:
 			# Counted from this struct's start: where its bytes begin in the
 			# message, which a frame cut from another buffer does not have,
 			# and the bounds check below then refuses (26.1600).
+			# One pair of parentheses fewer where the offset is wrapped in
+			# one whole: the call's are enough, and rustc warns of the
+			# other, which `-D warnings` refuses (26.1600).
+			unwrapped = offset[1:-1] if _balanced(offset) else offset
 			offset = ("(self.bytes.as_ptr() as usize).wrapping_sub("
-			          f"msg.as_ptr() as usize).wrapping_add({offset})")
+			          f"msg.as_ptr() as usize).wrapping_add({unwrapped})")
 		length = self._length_expression(struct, placement)
 		if length is None and placement.is_fixed_size \
 				and placement.size_bits % BITS_PER_BYTE == 0:

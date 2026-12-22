@@ -10432,6 +10432,11 @@ bytes, reads right but leaves `ifd_entry` with two variants, for which no
 backend writes the arms' builders. Writing them is what would let the
 example carry the values. Found on the way: 26.1602, 26.1603, 26.1604.
 
+The example's `from tiff_file` was the corpus's first, and Rust's accessor
+for it wrapped the offset in a second pair of parentheses, which rustc warns
+of and `test_four_builders_place_the_tables_alike`, under `-D warnings`,
+refused. One pair now.
+
 ### 26.1604 `at E from S` inside a namespace names the block's struct
 
 Status:  settled 2026-12-22
