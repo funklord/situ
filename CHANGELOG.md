@@ -22,6 +22,12 @@ of every file: regenerate when you take one.
   header's start, `tiff_file_start`, in their readers and builders; a .tif
   passes 0. (26.1606)
 
+### Tools
+
+- `situc dump-ast --format source` prints `at E from S` as written, where
+  1.13 printed the parameters a holder's start is handed down through.
+  (26.1608)
+
 ### Building
 
 - A struct holding a variant of no bytes beside another keeps a builder per

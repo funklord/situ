@@ -10416,6 +10416,21 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1608 `from` survives a round trip
+
+Status:  settled 2026-12-22
+
+`holders.hand_down` rewrites the parsed schema (26.1601), and the unparser
+printed the rewrite: each struct between with its `a_start` parameter, the
+arguments handing it on, and `at a_start + E` in place of `at E from a`.
+Equivalent, and not what was written, so `situc dump-ast --format source`
+gave back plumbing and `test_examples.py`'s round trip failed on
+`example/tiff`, the first example with a holder. In 1.13 for every holder.
+The schema keeps its declarations as written, `as_written`, beside the
+rewritten ones, which every other pass reads; the unparser prints those.
+Held by `test_at_counted_from_a_holder.py`'s
+`test_the_source_says_from_as_written`.
+
 ### 26.1607 An arm placed by `at`, chosen by a parameter
 
 Status:  settled 2026-12-22

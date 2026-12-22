@@ -717,7 +717,10 @@ class Parser:
 		# Before the checks, so a start it hands down is held to every rule
 		# a parameter written by hand is (26.1601).
 		from situc import holders
+		written = list(schema.decls)
 		holders.hand_down(schema)
+		if schema.decls != written:
+			schema.as_written = written
 		wellformed.check(schema)
 		_number_enum_parameters(schema)
 		return schema

@@ -90,7 +90,11 @@ def unparse(schema: ast.Schema) -> str:
 	lines: list[str] = []
 	previous: str | None = None
 
-	for namespace, decls in _by_namespace(schema.decls):
+	# As written: a `from` is printed as the author wrote it and not as the
+	# parameters it was threaded through (26.1608).
+	written = schema.as_written if schema.as_written is not None \
+		else schema.decls
+	for namespace, decls in _by_namespace(written):
 		if namespace:
 			if lines:
 				lines.append("")

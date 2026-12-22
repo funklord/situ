@@ -2433,6 +2433,11 @@ class Schema(Node):
 		# fields, so no walk over a node's fields or its dump meets them.
 		self._seen: list[Decl] = []
 		self._kinds: dict[type, list[Any]] = {}
+		#: The declarations before `holders.hand_down` threaded each `at E
+		#: from a` through the structs between: what the author wrote, which
+		#: the unparser prints so that `from` survives a round trip
+		#: (26.1608). None where nothing was handed down.
+		self.as_written: list[Decl] | None = None
 
 	@property
 	def root(self) -> str:

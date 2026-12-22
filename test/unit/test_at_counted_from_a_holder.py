@@ -72,3 +72,16 @@ def test_a_struct_that_does_not_hold_it_is_refused() -> None:
 	with pytest.raises(SituError, match = "does not hold"):
 		parsed = parse_text(text)
 		resolve(parsed, solve(parsed))
+
+
+def test_the_source_says_from_as_written() -> None:
+	"""The unparser printed the schema the holders had been threaded
+	through: the start parameters, the arguments handing them on, and
+	`at head_start + off` in place of `at off from head`, so a round trip
+	lost `from` (26.1608)."""
+	from situc.unparse import unparse
+	first = parse_text(SCHEMA)
+	text  = unparse(first)
+	assert "at off from head" in text and "head_start" not in text, text
+	assert unparse(parse_text(text)) == text
+
