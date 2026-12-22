@@ -14,8 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
-- PicoLisp reads a field whose byte order a marker field of its struct
-  states: TIFF's and pcap's headers, where it declined each. (26.1609)
+- PicoLisp reads a field whose byte order a marker states, in its struct
+  or handed in as an argument: TIFF's header, directory and entries, and
+  pcap's header and records, where it declined each. (26.1609)
 
 ## Since 1.13
 

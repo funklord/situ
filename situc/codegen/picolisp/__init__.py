@@ -349,16 +349,27 @@ class Marked:
 	at: int
 	width: int
 	little: tuple[int, ...]
+	#: `Arg_order` where the marker is handed in as an argument -- TIFF's
+	#: directory, a pcap record -- the value as the caller read it.
+	argument: str | None = None
 
 
 def _marked(schema: ast.Schema, struct: ResolvedStruct,
 		placement: Placement, env: object) -> Marked | None:
 	"""The marker field of this struct that states `placement`'s byte order,
-	at an offset it does not move from. None for one handed in as an
-	argument, which no getter here takes, and for none at all."""
-	if placement.marker is None \
-			or marker_argument(struct, placement) is not None:
+	at an offset it does not move from, or the argument it is handed in;
+	None for none at all."""
+	if placement.marker is None:
 		return None
+	given = marker_argument(struct, placement)
+	if given is not None:
+		typed = next((one for one in schema.decls
+		              if isinstance(one, ast.EndianMarkerDecl)
+		              and one.name == given.type_name), None)
+		if typed is None:
+			return None
+		return Marked(0, 0, tuple(marker_literals(typed, "little", env)),
+		              argument=f"Arg_{given.name}")
 	held = next((one for one in struct.layout.placements
 	             if one.path == f"{struct.name}.{placement.marker}"), None)
 	decl = next((one for one in schema.decls
@@ -597,8 +608,9 @@ def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
 		# order is known (8.3). It precedes the member, so a frame holding
 		# the member holds it.
 		little = " ".join(str(one) for one in marked.little)
-		read = (f"(if (member ({prefix}_read_be Msg (+ At {marked.at})"
-		        f" {marked.width}) '({little}))"
+		said   = marked.argument or \
+			f"({prefix}_read_be Msg (+ At {marked.at}) {marked.width})"
+		read = (f"(if (member {said} '({little}))"
 		        f" ({prefix}_read_le Msg O {width})"
 		        f" ({prefix}_read_be Msg O {width}))")
 	if scalar.signed:

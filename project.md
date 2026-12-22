@@ -10418,7 +10418,7 @@ What it took:
 
 ### 26.1609 PicoLisp reads a field whose byte order a marker states
 
-Status:  settled 2026-12-22, getters only
+Status:  settled 2026-12-22, getters only, from a field or an argument
 
 PicoLisp declined every field in a marker's scope, "its byte order is the
 host's", so it read nothing of TIFF or pcap past the marker: the first thing
@@ -10431,9 +10431,14 @@ member, so a frame holding the member holds it. Five schemas gain getters:
 `test_the_picolisp_reader_agrees_with_python.py`, whose TIFF and pcap cases
 fail with the order choice inverted.
 
-Left: a marker handed in as an argument (TIFF's `ifd`, a pcap record), which
-needs PicoLisp to take arguments in a getter; the marker field's own getter;
-`validate` and the builder, which still decline the struct.
+A marker handed in as an argument too -- TIFF's directory and entries, a
+pcap record: PicoLisp's functions take a struct's arguments as `Arg_` and
+the name, and the getter asks the value as the caller read it, as Python
+asks `arg_order`. TIFF's directory reads 15 entries in either order, as
+tiffdump does.
+
+Left: the marker field's own getter, and `validate` and the builder, which
+still decline the struct.
 
 ### 26.1608 `from` survives a round trip
 
