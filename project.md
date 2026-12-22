@@ -10416,6 +10416,25 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1609 PicoLisp reads a field whose byte order a marker states
+
+Status:  settled 2026-12-22, getters only
+
+PicoLisp declined every field in a marker's scope, "its byte order is the
+host's", so it read nothing of TIFF or pcap past the marker: the first thing
+26.1601's holders would need there (situ/35). A field whose order a marker
+field of its own struct states now has a getter, which reads the marker's
+bytes as they stand and takes the order their value says against the
+marker's little literals, as the other four do (8.3). The marker precedes the
+member, so a frame holding the member holds it. Five schemas gain getters:
+`edges`, TIFF, pcap and two consumers'. Held by
+`test_the_picolisp_reader_agrees_with_python.py`, whose TIFF and pcap cases
+fail with the order choice inverted.
+
+Left: a marker handed in as an argument (TIFF's `ifd`, a pcap record), which
+needs PicoLisp to take arguments in a getter; the marker field's own getter;
+`validate` and the builder, which still decline the struct.
+
 ### 26.1608 `from` survives a round trip
 
 Status:  settled 2026-12-22

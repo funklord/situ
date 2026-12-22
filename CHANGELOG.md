@@ -10,6 +10,13 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.14
+
+### Reading
+
+- PicoLisp reads a field whose byte order a marker field of its struct
+  states: TIFF's and pcap's headers, where it declined each. (26.1609)
+
 ## Since 1.13
 
 ### Examples

@@ -40,7 +40,8 @@ from situc.traverse import (arguments, arm_members, depth_limit,
                             RunEquality, RunLength, RunMatches, RunRule,
                             INNER, OUTER, PRIOR, THERE,
                             reaches_a_cycle, recursion_cycle,
-                            reserved_constraint, size_floor)
+                            reserved_constraint, size_floor,
+                            marker_argument, marker_literals)
 from situc.codegen.c.names import c_name
 from situc.codegen.picolisp import varint
 from situc import __version__
@@ -297,8 +298,12 @@ def _order(placement: Placement) -> str | None:
 	return str(getattr(placement.endian, "value", placement.endian))
 
 
-def _readable(struct: ResolvedStruct, placement: Placement) -> str | None:
-	"""Why this member has no getter here, or None where it has one."""
+def _readable(struct: ResolvedStruct, placement: Placement,
+		marked: bool = False) -> str | None:
+	"""Why this member has no getter here, or None where it has one.
+
+	`marked`: its byte order is a marker field's of this struct, which the
+	getter reads first (`_marked`)."""
 	scalar = placement.scalar
 	if placement.path != f"{struct.name}.{placement.name}":
 		return "it is inside another member, which this slice does not reach"
@@ -330,9 +335,41 @@ def _readable(struct: ResolvedStruct, placement: Placement) -> str | None:
 	if _in_bits(placement):
 		return None if placement.bit_order is not None \
 			else "no bit order says which bits it is"
-	if scalar.bits > BITS_PER_BYTE and _order(placement) not in ("big", "little"):
+	if scalar.bits > BITS_PER_BYTE and _order(placement) not in ("big", "little") \
+			and not marked:
 		return "its byte order is the host's"
 	return None
+
+
+@dataclass(frozen=True)
+class Marked:
+	"""Where the marker stating a member's byte order sits in its struct,
+	and the values that say little-endian (section 8.3)."""
+
+	at: int
+	width: int
+	little: tuple[int, ...]
+
+
+def _marked(schema: ast.Schema, struct: ResolvedStruct,
+		placement: Placement, env: object) -> Marked | None:
+	"""The marker field of this struct that states `placement`'s byte order,
+	at an offset it does not move from. None for one handed in as an
+	argument, which no getter here takes, and for none at all."""
+	if placement.marker is None \
+			or marker_argument(struct, placement) is not None:
+		return None
+	held = next((one for one in struct.layout.placements
+	             if one.path == f"{struct.name}.{placement.marker}"), None)
+	decl = next((one for one in schema.decls
+	             if isinstance(one, ast.EndianMarkerDecl)
+	             and held is not None and one.name == held.type_name), None)
+	if held is None or decl is None or held.offset_bits is None \
+			or held.offset_bits % BITS_PER_BYTE or held.size_bits % BITS_PER_BYTE:
+		return None
+	return Marked(held.offset_bits // BITS_PER_BYTE,
+	              held.size_bits // BITS_PER_BYTE,
+	              tuple(marker_literals(decl, "little", env)))
 
 
 def _in_bits(placement: Placement) -> bool:
@@ -543,7 +580,7 @@ def _placed(prefix: str, struct: ResolvedStruct, placement: Placement,
 
 
 def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
-		at: str) -> tuple[str, str]:
+		at: str, marked: Marked | None = None) -> tuple[str, str]:
 	"""A getter reading at `at`, an offset in the struct -- a number, or an
 	expression over `Msg` and `At` where lengths the data chose come
 	first -- and answering 0 where the frame does not hold the whole
@@ -554,6 +591,16 @@ def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
 	width = scalar.bits // BITS_PER_BYTE
 	order = "le" if _order(placement) == "little" else "be"
 	read  = f"({prefix}_read_{order} Msg O {width})"
+	if marked is not None:
+		# The marker's bytes as they stand, against what says little-endian,
+		# as the other four read it: it has to be readable before its own
+		# order is known (8.3). It precedes the member, so a frame holding
+		# the member holds it.
+		little = " ".join(str(one) for one in marked.little)
+		read = (f"(if (member ({prefix}_read_be Msg (+ At {marked.at})"
+		        f" {marked.width}) '({little}))"
+		        f" ({prefix}_read_le Msg O {width})"
+		        f" ({prefix}_read_be Msg O {width}))")
 	if scalar.signed:
 		read = f"({prefix}_signed {read} {width})"
 	value = f"(let O (+ At {at}) (if (>= (- (length Msg) O) {width}) {read} 0))"
@@ -2273,7 +2320,9 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				if {attr.name for attr in placement.attrs} - {"self_as"}:
 					complete = _without(missing, f"{placement.path}, a checksum it does not compute")
 				continue
-			reason = _readable(struct, placement) if at is not None \
+			marked = _marked(schema, struct, placement, env)
+			reason = _readable(struct, placement, marked is not None) \
+				if at is not None \
 				else "its offset is one this slice cannot follow"
 			if direct and placement.peek:
 				# Read and not spent: what follows starts here too. One at a
@@ -2301,7 +2350,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			assert at is not None
 			text, load = (_bit_getter(prefix, struct, placement, at, bit)
 			              if bit or _in_bits(placement)
-			              else _getter(prefix, struct, placement, at))
+			              else _getter(prefix, struct, placement, at, marked))
 			out.append(text)
 			call = names.name("V", load, placement.name)
 			read[placement.name]  = call
