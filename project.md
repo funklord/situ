@@ -10416,6 +10416,35 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1612 The dissector reads a bare `at E` in the message
+
+Status:  settled 2026-12-22
+
+Found building 26.1610 (situ/43). A bare `at E` counts from the message in
+every reader, and the dissector read it in the sub-tvb of the struct holding
+it, whose offset 0 is that struct's: right for the outermost struct, which is
+where BMP's pixels, ZIP's central directory and ELF's tables sit, and wrong
+for one carried in another, `v` at 3 + `off` behind three bytes, and absent
+where that ran past the struct. It is read as 26.1610's are now, in the
+message the outermost dissector records; a length read from the struct's
+own fields, BMP's `info.image_size`, and what the member is handed, ZIP's
+`count`, are read before `tvb` names the message.
+
+That let an arm placed by a bare `at` be dissected too, which 26.1610 left
+declined because a chain of them could recurse without end: `edges`'
+`linked_list`, its last link pointing at its first. Each struct reached
+through a member placed by `at` that may hold itself now goes as deep as
+its `[limit]` or `[depth]`, counted per message in `situ_root.deep`; five
+links of `linked_list [limit = 4]`, as Python's `validate` takes, and the
+sixth not, as it refuses. Held by `test_a_place_from_the_message_is_read_there`
+(both halves fail without their part), and in tshark over UDP.
+
+The bookkeeping is emitted only where something reads it: ELF, ext4 and GPT
+have bare `at` members the dissector declines for other reasons, and the
+file is written again without it there. Dissector output changes for BMP,
+TIFF and ZIP (where the reads move into the block) and for `edges` and
+openmlx4's `fs2`, whose chains are shown now; 176 others are as before.
+
 ### 26.1611 PicoLisp builds a struct whose byte order a marker states
 
 Status:  settled 2026-12-22, as Python's builder

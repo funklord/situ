@@ -104,6 +104,33 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		basename: str) -> str:
 	"""The whole schema as a dissector.
 
+	Written again without the message's bookkeeping (26.1050) where that
+	came out unread: a member placed by `at` asks for it, and is declined
+	in ELF and GPT for other reasons (26.1612).
+	"""
+	global _UNROOTED
+	text = _generate(schema, resolved, basename)
+	if _ROOTED and not _ROOT_READ.search(text):
+		_UNROOTED = True
+		try:
+			text = _generate(schema, resolved, basename)
+		finally:
+			_UNROOTED = False
+	return text
+
+
+#: A read of the message `situ_root` records, other than its recording.
+_ROOT_READ = re.compile(r"= situ_root\.message\b|situ_root\.base \+|"
+                        r"- situ_root\.base\b")
+
+#: Set while `generate` writes a file again with no reader of the message.
+_UNROOTED = False
+
+
+def _generate(schema: ast.Schema, resolved: ResolvedSchema,
+		basename: str) -> str:
+	"""The whole schema as a dissector, `generate`'s first draft.
+
 	There is no `prefix` here, unlike the C backends: Lua names come from the
 	struct names, and Wireshark abbrevs are already namespaced by the protocol
 	they hang off.
@@ -155,16 +182,17 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	# A checksum over the message ahead of it sums from the MESSAGE's first
 	# byte, and a nested dissector sees a sub-tvb (26.1050).
 	global _ROOTED
-	# And a member counted from a struct it is carried in (26.1601): that
-	# struct hands down where it starts in the message, and the member is
-	# read there, neither of which a sub-tvb can say alone.
+	# And a member counted from a struct it is carried in (26.1601), which
+	# hands down where it starts in the message, or from the message
+	# itself (26.1612): it is read there, which a sub-tvb cannot say.
 	_ROOTED = any(one.tag.tag_before for held in _CHECKED.values()
 	              for one in held) \
-		or any(entry.placement.located_handed is not None
+		or not _UNROOTED and any(entry.placement.located is not None
+		       and not entry.placement.located_from_self
 		       for struct in resolved.structs.values()
 		       for entry in struct.entries)
 	if _ROOTED:
-		lines.extend(ROOT_HELPER)
+		lines.extend(ROOT_HELPER + WITHIN_HELPER)
 
 	# Only where something scans. A helper nobody calls is dead Lua in a file
 	# a user is expected to read before trusting it.
@@ -291,6 +319,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	if _ROOTED:
 		text = re.sub(r'Dissector\.get\(("[^"]+")\):call\(',
 		              r'situ_root.call(\1, ', text)
+		if "situ_root.within(" not in text:
+			text = text.replace("\n".join(WITHIN_HELPER) + "\n", "") \
+				.replace("\t\tsitu_root.deep = {}\n", "") \
+				.replace(", deep = {} }", " }")
 	return _within_lua_locals(text)
 
 
@@ -2443,6 +2475,7 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 		f"function {proto}.dissector(tvb, pinfo, tree)",
 		*(["\tif not situ_root.nested then",
 		   "\t\tsitu_root.message, situ_root.base = tvb, tvb:offset()",
+		   "\t\tsitu_root.deep = {}",
 		   "\tend"] if _ROOTED else []),
 		f"\tif tvb:len() < {layout.size_bytes} then",
 		"\t\treturn 0",
@@ -3606,23 +3639,7 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if where is None or not _ROOTED:
 			return [f"\t-- {placement.path}: placed at `{placement.located}`,"
 			        " which this dissector cannot read"]
-		# What it is handed is read here, in this struct's bytes, before
-		# `tvb` names the message.
-		handed = None
-		if placement.arguments:
-			handed = _handed(struct, placement, "0")
-			if handed is None:
-				return _uncomputable(placement.path, "an argument it is"
-				                     " handed reads what this dissector"
-				                     " cannot")
-		head, *rest = _located_lines(resolved, struct, placement, field,
-		                             name, where, handed)
-		local = _lua(name)
-		return [head, rest[0],
-		        *([f"\tlocal {local}_args = {handed}"] if handed else []),
-		        "\tdo",
-		        "\t\tlocal tvb = situ_root.message",
-		        *(f"\t{line}" for line in rest[1:]), "\tend"]
+		return _in_message(resolved, struct, placement, field, name, where)
 
 	# Counted from this struct, whose bytes are this dissector's `tvb`: a
 	# constant is an offset in it as it stands (26.1600).
@@ -3649,7 +3666,41 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 	where  = (f"situ_uint(tvb, {_at(base, driver.offset_bits // BITS_PER_BYTE)}, "
 	          f"{driver.size_bits // BITS_PER_BYTE}, {little})")
 
+	# A bare `at E` counts from the message, which is this struct's tvb
+	# only where it is the outermost (26.1612).
+	if not placement.located_from_self and _ROOTED:
+		return _in_message(resolved, struct, placement, field, name, where)
 	return _located_lines(resolved, struct, placement, field, name, where)
+
+
+def _in_message(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, field: str, name: str,
+		where: str) -> list[str]:
+	"""A member at `where`, a place in the message, read in the message the
+	outermost dissector recorded rather than in this struct's sub-tvb,
+	whose offset 0 is its own first byte (26.1610)."""
+	# What it is handed is read here, in this struct's bytes, before `tvb`
+	# names the message.
+	handed = None
+	if placement.arguments:
+		handed = _handed(struct, placement, "0")
+		if handed is None:
+			return _uncomputable(placement.path, "an argument it is handed"
+			                     " reads what this dissector cannot")
+	head, *rest = _located_lines(resolved, struct, placement, field, name,
+	                             where, handed)
+	local = _lua(name)
+	# A length read from this struct's fields, BMP's `info.image_size`, is
+	# read here too; one measured where the member is, in the message.
+	# What it is handed, read above, where its extent is measured too.
+	if handed is not None:
+		rest[1] = rest[1].replace(handed, f"{local}_args")
+	own = [] if f"{local}_at" in rest[1] else [rest.pop(1)]
+	return [head, rest[0], *own,
+	        *([f"\tlocal {local}_args = {handed}"] if handed else []),
+	        "\tdo",
+	        "\t\tlocal tvb = situ_root.message",
+	        *(f"\t{line}" for line in rest[1:]), "\tend"]
 
 
 def _located_lines(resolved: ResolvedSchema, struct: ResolvedStruct,
@@ -3690,6 +3741,13 @@ def _located_lines(resolved: ResolvedSchema, struct: ResolvedStruct,
 		elif placement.arguments:
 			nested = _handing_call(struct, placement, "0",
 			                       f"function() return {nested} end")
+		# A struct that may hold itself through this member goes as deep
+		# as its `[limit]` and no further, as the readers do: nothing else
+		# stops a chain whose last link points at its first.
+		depth = _DEPTHS.get(placement.type_name or "")
+		if nested is not None and depth is not None and _ROOTED:
+			nested = (f"situ_root.within(\"{placement.type_name}\", {depth},"
+			          f" function() return {nested} end)")
 	lines.extend([
 		f"\tif {local}_at + {extent} <= tvb:len() then",
 		*([f"\t\tlocal {local}_tree = subtree:add({field},"
@@ -4478,12 +4536,32 @@ ROOT_HELPER = [
 	"-- The message, recorded where the outermost dissector is entered: a",
 	"-- checksum over everything before it sums from its first byte, and a",
 	"-- member counted from a struct it is carried in is read in it.",
-	"local situ_root = { nested = false, message = nil, base = 0 }",
+	"local situ_root = { nested = false, message = nil, base = 0, deep = {} }",
 	"situ_root.call = function (name, tvb, pinfo, tree)",
 	"\tlocal was = situ_root.nested",
 	"\tsitu_root.nested = true",
 	"\tlocal got = Dissector.get(name):call(tvb, pinfo, tree)",
 	"\tsitu_root.nested = was",
+	"\treturn got",
+	"end",
+]
+
+#: A depth for a struct reached through a member placed by `at`, which
+#: nothing else bounds (26.1612); dropped from a file that calls it nowhere.
+WITHIN_HELPER = [
+	"-- A struct reached through a member placed by `at` that may hold",
+	"-- itself, `depth` deep at most, as its `[limit]` says.",
+	"situ_root.within = function (name, depth, f)",
+	"\tlocal was = situ_root.deep[name] or 0",
+	"\tif was >= depth then",
+	"\t\treturn 0",
+	"\tend",
+	"\tsitu_root.deep[name] = was + 1",
+	"\tlocal ok, got = pcall(f)",
+	"\tsitu_root.deep[name] = was",
+	"\tif not ok then",
+	"\t\terror(got, 0)",
+	"\tend",
 	"\treturn got",
 	"end",
 ]
@@ -5643,14 +5721,11 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 		field = f"{_lua(struct.name)}.fields.{name}"
 		test  = ("else" if arm.value is None
 		         else f"{'if' if first else 'elseif'} arm == {arm.value} then")
-		# Placed by `at` counted from a struct, it is read there, as a
-		# member outside an arm is: TIFF's `value_at.where.out`, a value
-		# counted from its entry, showed nothing (26.1610). Not a bare
-		# `at`, counted from the message: a nested dissector would read it
-		# in its own sub-tvb, and a chain of them (`edges.linked_list`)
-		# would recurse with no `[limit]` (situ/43).
-		if member.located is not None and (member.located_handed is not None
-		                                   or member.located_from_self):
+		# Placed by `at`, it is read where it says, as a member outside an
+		# arm is: TIFF's `value_at.where.out`, a value counted from its
+		# entry, showed nothing (26.1610), and so did a chain of them,
+		# `edges.linked_list`, which goes as deep as its `[limit]`.
+		if member.located is not None:
 			lines.extend([f"\t{test}",
 			              *(f"\t{line}" for line in
 			                _located_body(resolved, struct, member, field,

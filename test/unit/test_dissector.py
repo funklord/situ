@@ -268,9 +268,11 @@ def test_the_blocks_balance() -> None:
 		# are correct and are not blocks.
 		plain = re.sub(r'"[^"]*"', '""', body)
 
-		# `do` is not counted: `for ... do` is one block with two keywords, and
-		# no bare `do ... end` is emitted.
-		opens = len(re.findall(r"\b(function|if|for|while)\b", plain))
+		# `do` is counted only alone on its line: `for ... do` is one block
+		# with two keywords, and a bare `do ... end` reads a member placed
+		# by `at` in the message (26.1610).
+		opens = len(re.findall(r"\b(function|if|for|while)\b", plain)) \
+			+ len(re.findall(r"^\s*do\s*$", plain, re.M))
 		ends  = len(re.findall(r"\bend\b", plain))
 
 		assert opens == ends, f"{path.name}: {opens} blocks opened, {ends} closed"

@@ -34,6 +34,13 @@ of every file: regenerate when you take one.
   UDP. A struct of no bytes in an arm is called where it places members,
   and an arm placed `at E from s` or `from a` is read where it says; both
   were stepped over. (26.1610)
+- A member placed by a bare `at E` is read E bytes into the message, as
+  every reader reads it, in a struct the dissector reaches inside another:
+  it was read E bytes into that struct, and then not at all where that was
+  past its end. A chain of them in an arm is followed, as deep as the
+  struct's `[limit]` and no further, a cycle too: `edges.linked_list`,
+  openmlx4's `fs2` image sections. BMP's pixels and ZIP's central directory
+  read as before. (26.1612)
 - An argument that is a comparison, `far = count * 4 > 4`, is handed as 1
   or 0, as in C; the dissector handed Lua's boolean, and it raised. (26.1610)
 

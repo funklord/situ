@@ -60,3 +60,54 @@ def test_wireshark_shows_a_nested_array_and_a_map(tmp_path: Path) -> None:
 	# The numbers, not their bytes: a varint is shown as what it spells
 	# (26.941), and Wireshark takes the 64-bit value the dissector builds.
 	assert ran.stdout.splitlines() == ["1,2,3,4,5\t", "1,2,3\t61,62"]
+
+
+#: A place counted from the message, in a struct carried three bytes in.
+PLACED = """target buffer;
+endian big;
+struct inner { u8 off; u8 v at off; }
+struct outer { u8 pad[3]; inner i; }
+"""
+
+
+def _chain(links: int) -> bytes:
+	"""`edges.linked_list`'s links two bytes apart, each `next` the place
+	of the one after it in the message, the last 0."""
+	return b"".join(bytes([2 * (at + 1) if at < links - 1 else 0, 0x10 + at])
+	                for at in range(links))
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_a_place_from_the_message_is_read_there(tmp_path: Path) -> None:
+	"""A bare `at E` counts from the message, and a struct carried in
+	another is handed a sub-tvb whose offset 0 is its own: `v` was read
+	at 3 + `off` (situ/43, 26.1612). And a chain of them, which the
+	dissector stepped over in an arm, follows each link to where it is,
+	as deep as `[limit = 4]` lets Python's `validate` go and no further,
+	a cycle included."""
+	from situc.dissector import generate
+	from situc.layout import solve
+	from situc.parser import parse_text
+	from situc.resolve import resolve
+	from test_dissector import read_back
+	parsed = parse_text(PLACED)
+	lua = tmp_path / "placed.lua"
+	lua.write_text(generate(parsed, resolve(parsed, solve(parsed)), "placed"),
+	               encoding="ascii")
+	_, rows = read_back(lua, "outer", bytes([0xEE, 0xEE, 0xEE, 1, 0x55]))
+	assert [row for row in rows if row[0] == "inner.v"] \
+		== [("inner.v", 1, 1, "238")], rows
+
+	edges = dissect(tmp_path, ROOT / "test" / "schema" / "edges.situ",
+	                "linked_list", _chain(3))[1]
+	assert [value for field, _, _, value in edges
+	        if field == "linked_list.value"] == ["16", "17", "18"], edges
+	for links, shown in ((5, 5), (6, 5)):
+		rows = dissect(tmp_path, ROOT / "test" / "schema" / "edges.situ",
+		               "linked_list", _chain(links))[1]
+		assert len([row for row in rows if row[0] == "linked_list.value"]) \
+			== shown, (links, rows)
+	cycle = dissect(tmp_path, ROOT / "test" / "schema" / "edges.situ",
+	                "linked_list", bytes([2, 0x10, 2, 0x11]))[1]
+	assert [value for field, _, _, value in cycle
+	        if field == "linked_list.value"] == ["16"] + ["17"] * 4, cycle
