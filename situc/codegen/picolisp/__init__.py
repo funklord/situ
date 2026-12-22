@@ -2001,6 +2001,9 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		unasked = sorted(
 			{attr.name for attr in struct_attrs.get(struct.name, ())}
 			- {"allow_straddle", "fills_frame"}
+			# `[endian]` decides how a member reads, which its getter does,
+			# from a marker too (26.1609): nothing for `validate` to ask.
+			- {"endian"}
 			- ({"depth", "limit"} if struct.name in nests else set()))
 		complete = not unasked or _without(
 			missing, f"the struct's [{', '.join(unasked)}]")
@@ -2336,6 +2339,30 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			reason = _readable(struct, placement, marked is not None) \
 				if at is not None \
 				else "its offset is one this slice cannot follow"
+			# The marker itself: its bytes as they stand, big-endian, which
+			# is what a member hands a struct taking its order, and one of
+			# the values it declares, as `validate` asks (8.3, 26.1609).
+			marker_decl = next((one for one in schema.decls
+			                 if isinstance(one, ast.EndianMarkerDecl)
+			                 and one.name == placement.type_name), None) \
+				if placement.kind == "marker" else None
+			if direct and marker_decl is not None and at is not None \
+					and not bit and placement.size_bits % BITS_PER_BYTE == 0:
+				marker_width = placement.size_bits // BITS_PER_BYTE
+				marker_name = _member(prefix, struct.name, placement.name)
+				marker_read = (f"(let O (+ At {at}) (if (>= (- (length Msg) O) {marker_width})"
+				         f" ({prefix}_read_be Msg O {marker_width}) 0))")
+				out.append(f"# {placement.path}: the marker at {at}, as it stands\n"
+				           f"(de {marker_name} (Msg At)\n\t(default At 0)\n\t{marker_read} )\n")
+				call = names.name("V", marker_read, placement.name)
+				read[placement.name]  = call
+				calls[placement.name] = f"({marker_name} Msg At)"
+				free[placement.name]  = calls[placement.name]
+				marker_values = [*marker_literals(marker_decl, "little", env),
+				          *marker_literals(marker_decl, "big", env)]
+				checks.append(f"\t\t(member {call}"
+				              f" '({' '.join(map(str, marker_values))}))")
+				continue
 			if direct and placement.peek:
 				# Read and not spent: what follows starts here too. One at a
 				# known offset has to be there, as the struct's least size

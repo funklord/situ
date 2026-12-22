@@ -10437,8 +10437,15 @@ the name, and the getter asks the value as the caller read it, as Python
 asks `arg_order`. TIFF's directory reads 15 entries in either order, as
 tiffdump does.
 
-Left: the marker field's own getter, and `validate` and the builder, which
-still decline the struct.
+The marker field has its getter too, its bytes as they stand read
+big-endian, which is what a member hands a struct taking its order; and
+`validate` holds it to the values it declares, as the other four do, and
+no longer declines a struct for its `[endian]`, which only decides how a
+member reads. TIFF's header validates as Python's does on both orders, a
+wrong marker, a wrong magic and a short frame; dropping the big-endian
+literals fails the reader test's TIFF case.
+
+Left: the builder, which still declines a marker struct.
 
 ### 26.1608 `from` survives a round trip
 
