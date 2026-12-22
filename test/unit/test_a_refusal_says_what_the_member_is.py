@@ -99,6 +99,9 @@ CLAIMS: tuple[tuple[str, Claim], ...] = (
 	                  and (pl.scalar.signed
 	                       or pl.endian is ast.Endian.NATIVE))),
 	("is located by an expression", lambda pl, res: bool(pl.located)),
+	# Placed from a struct that holds this one, whose start is outside the
+	# bytes a builder of this one writes (26.1606).
+	("is counted from `", lambda pl, res: pl.located_handed is not None),
 	("is an index table", lambda pl, res: pl.index_table is not None),
 	# A capped run of BYTES is built as a span since 26.1119; the refusal
 	# is left to runs of wider elements.
