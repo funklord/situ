@@ -173,6 +173,32 @@ end
 -- above per tvb; this makes it reachable from a range made by any of them.
 getmetatable(range("", 0, 0, 0)).Tvb = Tvb
 
+-- -- ByteArray ------------------------------------------------------------
+
+--- Wireshark's ByteArray, as far as a join uses it (26.1620): appended to
+--- from a range's bytes -- a string here, a ByteArray there -- and made a
+--- tvb of its own, a data source whose offsets start again at 0.
+ByteArray = {}
+ByteArray.__index = ByteArray
+
+function ByteArray.new()
+	return setmetatable({ data = "" }, ByteArray)
+end
+
+function ByteArray:append(more)
+	self.data = self.data .. (type(more) == "table" and more.data or more)
+end
+
+function ByteArray:len()
+	return #self.data
+end
+
+function ByteArray:tvb(name)
+	local made = Tvb(self.data, 0)
+	return setmetatable({}, { __index = { range = function()
+		return made() end, len = function() return #self.data end } })
+end
+
 -- -- the tree -------------------------------------------------------------
 
 --- What Wireshark displays for a field: the masked bits, shifted down, and

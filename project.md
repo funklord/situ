@@ -10416,6 +10416,30 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1620 The dissector shows a join as a data source of its own
+
+Status:  settled 2026-12-22, joined bytes only; not inflated
+
+The goal-gap walk at the end of the run: every layer of every language
+generates, and both scaffolds serve all four, so what a user could not do
+was in the extra readers, and the dissector's was a join (situ/46). The
+struct holding the run walks it again once it is dissected, each element's
+condition and take read where the element stands through the reads its
+rules use, appends the taken bytes to a `ByteArray`, and adds that as a tvb
+of its own, which Wireshark shows in a tab, as it does a reassembled
+stream. Nothing past `[max]`, as the others refuse. A take's length is a
+field of its element or, for a run to the end of a variant's window, the
+window's size; an element with no extent here, a condition this file cannot
+read, or a take at no constant place declines with a comment.
+
+Held by `test_the_dissector_shows_the_join`, every PngSuite image's IDAT
+bodies as joined by hand, and none with `[max]` one byte short, and by
+Wireshark itself with the PNG carried in UDP; both fail with the condition
+inverted. The harness's Wireshark stub gained a `ByteArray`. Not done:
+inflating it, which `TvbRange:uncompress` could where a codec says zlib --
+nobody has asked, and the joined bytes are what a reader inflates.
+Dissector output changes for PNG alone.
+
 ### 26.1619 The dissector holds a place and a count to the message
 
 Status:  settled 2026-12-22
@@ -13082,7 +13106,8 @@ concatenated by hand, which inflate to the bytes `image_data` validates;
 C++ and Rust join the same bytes; a buffer one byte short is refused in
 all four. Taking every chunk, or the wrong ones, fails all fifteen.
 
-Not yet: the walkers and the dissector, which neither join nor decode;
+Not yet: the walkers, which neither join nor decode (the dissector joins
+since 26.1620, and PicoLisp since 26.1613);
 a join's decode in one call, which would want a scratch buffer beside
 the output; interlaced images.
 

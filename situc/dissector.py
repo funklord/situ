@@ -152,6 +152,11 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 	_ENUMS.clear()
 	_ENUMS.update(resolved.layout.env.enums)
 	_BYTE_ENUMS.clear()
+	_JOINS.clear()
+	_JOINS.update({struct.name: {joined.run.path: joined for joined in
+	                             traverse.join_of(schema, resolved.structs,
+	                                              struct)}
+	               for struct in resolved.structs.values()})
 	_BYTE_ENUMS.update(resolved.layout.env.byte_enums)
 	_RESOLVED.clear()
 	_RESOLVED.append(resolved)
@@ -1789,6 +1794,12 @@ def _proto(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	fields  = [_field(resolved, struct, placement) for placement in shown]
 	fields  = [line for line in fields if line]
+	# A join's bytes, one row in a data source of their own (26.1620).
+	fields += [f"{_lua(struct.name)}.fields.{_lua(_local(struct, joined.run))}"
+	           f"_join = ProtoField.bytes(\"situ.{struct.name}."
+	           f"{_local(struct, joined.run)}.join\", \""
+	           f"{_local(struct, joined.run)}, joined\")"
+	           for joined in _JOINS.get(struct.name, {}).values()]
 
 	# The table always, even when nothing goes in it. A struct whose only
 	# member is a nested one shows no field of its own -- and the body still
@@ -2579,11 +2590,14 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 		rules = _run_rules(struct).get(placement.path, [])
 		spelled = _byte_checks(resolved, struct, placement)
 		asked = _asked_grammars(resolved, struct, placement)
-		if (order is not None or rules or spelled or asked) \
-				and _LOST not in body:
+		joined = _JOINS.get(struct.name, {}).get(placement.path)
+		if (order is not None or rules or spelled or asked
+		    or joined is not None) and _LOST not in body:
 			lines.append(f"\tlocal {_lua(_local(struct, placement))}_first = at")
 		lines.extend(line for line in body if line != _LOST)
 		lost = _LOST in body
+		if joined is not None and not lost:
+			lines.extend(_join_lines(resolved, struct, joined))
 		if order is not None and not lost:
 			lines.extend(_order_check(struct, placement, order))
 		if spelled and not lost:
@@ -5254,6 +5268,78 @@ def _run_span(resolved: ResolvedSchema, struct: ResolvedStruct,
 		"	end",
 		"	return at - start",
 		"end",
+	]
+
+
+#: Each struct's `join`s, by the path of the run each joins (26.1508).
+_JOINS: dict[str, dict[str, "traverse.Joined"]] = {}
+
+
+def _join_lines(resolved: ResolvedSchema, struct: ResolvedStruct,
+		joined: "traverse.Joined") -> list[str]:
+	"""A join's bytes as a data source of their own (26.1620): the run
+	walked again once dissected, each element's condition and take read
+	where the element stands, the taken bytes appended in order, and the
+	whole shown in a tab of its own, as Wireshark shows a reassembled
+	stream. Nothing past the join's `[max]`, as the others refuse there.
+
+	Declined, saying so, where an element has no extent here, the condition
+	reads what this file cannot, or the take is not a byte run at a
+	constant place in its element with a length this can read."""
+	run, element, take = joined.run, joined.element, joined.take
+	name  = _lua(_local(struct, run))
+	field = f"{_lua(struct.name)}.fields.{name}_join"
+	why   = f"\t-- {run.path}: its join is not shown, "
+	if _extent_terms(resolved, element) is None:
+		return [why + f"`{element.name}` having no extent here"]
+	test = "true" if joined.condition is None else _over_fields(
+		element, expr_to_source(joined.condition), "e",
+		tree = joined.condition)
+	if test is None:
+		return [why + "its condition reading what this cannot"]
+	if take.offset_bits is None or take.offset_bits % BITS_PER_BYTE:
+		return [why + f"`{take.path}` standing at no constant place"]
+	# How long the take is: as a field of the element says, or, a run to
+	# the end of a variant's window, as the window says.
+	holder = next((one.placement for one in element.entries
+	               if take.path.startswith(one.placement.path + ".")
+	               and one.placement.kind == "variant"), None)
+	source = take.size_expr or (
+		take.sized_by if take.sized_by not in (None, "remaining") else
+		(holder.size_expr or holder.sized_by)
+		if holder is not None and take.sized_by == "remaining" else None)
+	length = None if source is None else \
+		_over_fields(element, source, "e")
+	if length is None:
+		return [why + f"`{take.path}` having no length this can read"]
+	return [
+		f"\t-- {run.path}: the join's bytes, a data source of their own",
+		"\tdo",
+		"\t\tlocal joined, over = ByteArray.new(), false",
+		f"\t\tlocal e = {name}_first",
+		"\t\twhile e < at do",
+		f"\t\t\tlocal size = {_extent_name(element)}(tvb, e)",
+		"\t\t\tif size <= 0 or e + size > at then break end",
+		f"\t\t\tif {test} then",
+		f"\t\t\t\tlocal take_at = e + {take.offset_bits // BITS_PER_BYTE}",
+		f"\t\t\t\tlocal take_n = {length}",
+		"\t\t\t\tif take_n < 0 or take_at + take_n > e + size then"
+		" break end",
+		f"\t\t\t\tif joined:len() + take_n > {joined.most} then",
+		"\t\t\t\t\tover = true",
+		"\t\t\t\t\tbreak",
+		"\t\t\t\tend",
+		"\t\t\t\tif take_n > 0 then",
+		"\t\t\t\t\tjoined:append(tvb(take_at, take_n):bytes())",
+		"\t\t\t\tend",
+		"\t\t\tend",
+		"\t\t\te = e + size",
+		"\t\tend",
+		"\t\tif not over and joined:len() > 0 then",
+		f"\t\t\tsubtree:add({field}, joined:tvb(\"{run.path}, joined\")"
+		":range())",
+		"\t\tend",
+		"\tend",
 	]
 
 

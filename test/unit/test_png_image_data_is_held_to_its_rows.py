@@ -431,3 +431,66 @@ def test_picolisp_joins_the_same_stream(tmp_path: Path) -> None:
 	                              f"[max = {len(_idat(image)) - 1}]"),
 	                 encoding="utf-8")
 	assert _lisp_join(small, tmp_path / "small", image) == "NIL"
+
+
+def _dissector(source: Path, where: Path) -> Path:
+	from situc.cli import analyse
+	from situc.dissector import generate
+	from situc.parser import parse
+	text, resolved, _ = analyse(source)
+	lua = where / "png.lua"
+	lua.write_text(generate(parse(text), resolved, "png"), encoding="ascii")
+	return lua
+
+
+@pytest.mark.skipif(not IMAGES, reason="no PngSuite (matplotlib's tests)")
+def test_the_dissector_shows_the_join(tmp_path: Path) -> None:
+	"""The dissector shows the join as a data source of its own, the IDAT
+	stream a reader of the capture would inflate (26.1620): every image's
+	bodies in order, and nothing with `[max]` one byte short."""
+	from test_dissector import LUA, _read_all
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	lua = _dissector(SCHEMA, tmp_path)
+	for image in IMAGES:
+		_, rows, _ = _read_all(lua, "png_file", image.read_bytes())
+		joined = [value for field, _, _, value in rows
+		          if field == "png_file.chunks.join"]
+		assert joined == [_idat(image).hex()], image
+	image = IMAGES[0]
+	small = tmp_path / "small"
+	small.mkdir()
+	text = SCHEMA.read_text(encoding="utf-8").replace(
+		"[max = 268435456]", f"[max = {len(_idat(image)) - 1}]")
+	(small / "png.situ").write_text(text, encoding="utf-8")
+	_, rows, _ = _read_all(_dissector(small / "png.situ", small), "png_file",
+	                       image.read_bytes())
+	assert not [row for row in rows if row[0] == "png_file.chunks.join"], rows
+
+
+@pytest.mark.skipif(not IMAGES or shutil.which("tshark") is None
+                    or shutil.which("text2pcap") is None,
+                    reason="needs PngSuite, tshark and text2pcap")
+def test_wireshark_shows_the_join(tmp_path: Path) -> None:
+	"""In Wireshark, the PNG carried in UDP: ByteArray and its tvb are the
+	real API's, which the harness only stands in for."""
+	image = IMAGES[3]
+	data  = image.read_bytes()
+	script = tmp_path / "bound.lua"
+	script.write_text(_dissector(SCHEMA, tmp_path).read_text(encoding="ascii")
+	                  + 'DissectorTable.get("udp.port"):add(9999, png_file)\n',
+	                  encoding="ascii")
+	dump = tmp_path / "png.hex"
+	dump.write_text("".join(f"{at:06x} {data[at:at + 16].hex(' ')}\n"
+	                        for at in range(0, len(data), 16)),
+	                encoding="ascii")
+	capture = tmp_path / "png.pcap"
+	subprocess.run(["text2pcap", "-q", "-u", "1000,9999", str(dump),
+	                str(capture)], check=True, capture_output=True)
+	shown = subprocess.run(["tshark", "-r", str(capture), "-X",
+	                        f"lua_script:{script}", "-T", "fields", "-e",
+	                        "situ.png_file.chunks.join"],
+	                       capture_output=True, text=True, timeout=120)
+	assert "Lua: Error" not in shown.stderr, shown.stderr
+	said = shown.stdout.strip().splitlines()[-1].replace(":", "")
+	assert said == _idat(image).hex()

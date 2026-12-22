@@ -48,6 +48,9 @@ of every file: regenerate when you take one.
 
 ### The dissector
 
+- A `join` is shown as a data source of its own, as Wireshark shows a
+  reassembled stream: PNG's IDAT bodies joined in order, `png_file.chunks.join`,
+  and nothing past the join's `[max]`. (26.1620)
 - A generated Wireshark dissector counts `at E from a` from a struct the
   member is carried in: the struct hands down where it starts in the
   message, `tvb:offset()` less the outermost dissector's, and the member is
