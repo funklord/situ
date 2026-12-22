@@ -1,3 +1,19 @@
+situ (1.16) unstable; urgency=medium
+
+  * The Wireshark dissector reads a member counted from a struct it is
+    carried in, a bare `at` from the message, places given by an expression
+    (ELF64's tables, GPT's, ZIP64's directory), a shift by a field (GIF's
+    colour tables), and shows a `join` as a data source of its own. It holds
+    places and counts to the message, and a nested bit field and a located
+    member's extent are measured where they are.
+  * PicoLisp builds a struct a marker orders, reads byte-run enums and
+    joins; a placed struct is held to its least size as the others hold it.
+  * A place reading a parameter declared after a run compiles in C and reads
+    in C++, Rust and Python; a struct carried where its holder is not is
+    refused by name.
+
+ -- situ maintainers <noreply@example.invalid>  Tue, 22 Dec 2026 20:17:03 +0100
+
 situ (1.15) unstable; urgency=medium
 
   * PicoLisp reads a field whose byte order a marker states, in its struct
