@@ -312,7 +312,10 @@ def _rewrite_member(member: ast.Member,
 		                               else name_of(member.located_from)),
 		               until    = until_of(member.until),
 		               repeat   = repeat_of(member.repeat),
-		               attrs    = _rewrite_attrs(member.attrs, name_of))
+		               attrs    = _rewrite_attrs(member.attrs, name_of),
+		               # `p(k = WIDE) q`: a constant the block declares, as
+		               # in a length (26.1604).
+		               arguments = _rewrite_attrs(member.arguments, name_of))
 
 	if isinstance(member, ast.Reserved):
 		return replace(member,

@@ -42,7 +42,8 @@ of every file: regenerate when you take one.
   rule and an offset reading one already were: C handed on its value and
   Python its bytes. No schema in the tree did. (26.1603)
 - `at E from S` inside a namespace, imported or written there, counts from
-  the block's `S`; 1.13 refused it, saying `S` names no struct. (26.1604)
+  the block's `S`; 1.13 refused it, saying `S` names no struct. So does an
+  argument naming a constant of the block, `p(k = WIDE) q`. (26.1604)
 - An arm placed by `at` in a struct whose discriminant is a parameter
   compiles in C, which passed the parameter twice, and validates in Rust,
   which called a `validate_in` the arm's struct need not have. (26.1607)

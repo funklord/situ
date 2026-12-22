@@ -110,6 +110,21 @@ def test_an_at_inside_a_namespace_counts_from_its_struct() -> None:
 	assert getattr(far, "located_handed", None) == "n::h"
 
 
+def test_an_argument_inside_a_namespace_names_its_constant() -> None:
+	"""`p(k = WIDE) q` written in a block: the length beside it found the
+	block's `WIDE`, the argument did not -- "`WIDE` is not in scope here",
+	in 1.13 as before (26.1604)."""
+	schema = parse_text("target buffer;\nendian big;\nnamespace n {\n"
+	                    "const WIDE = 3;\n"
+	                    "struct p { parameter u8 k [stream]; u8 d[k]; }\n"
+	                    "struct s { u8 a; p(k = WIDE) q; u8 e[WIDE]; }\n}\n")
+	held = next(decl for decl in schema.decls
+	            if isinstance(decl, ast.StructDecl) and decl.name == "n::s")
+	q = next(member for member in held.members
+	         if getattr(member, "name", None) == "q")
+	assert "n::WIDE" in str(getattr(q, "arguments"))
+
+
 def test_a_namespace_beside_an_import(tmp_path: Path) -> None:
 	"""A file holding an import and a namespace block crashed comparing the
 	block's text (`cannot unparse NamespaceDecl`), in 1.06 as before."""
