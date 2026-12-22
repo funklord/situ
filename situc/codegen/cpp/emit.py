@@ -1420,8 +1420,15 @@ class Emitter:
 			if start is not None and re.search(r"\bremaining\b", source):
 				extra = {"remaining": "static_cast<std::int64_t>("
 				         f"situ_remaining_u32(raw_.limit, {start}))"}
+			plain = self._over_fields(struct, source, extra=extra) \
+				if bounds is None else ""
+			# `offset(s)` is `std::int64_t` and never below zero; handed to
+			# a holder's `u64` start it is cast, as C's is (26.1606).
+			if bounds is None and re.search(r"\boffset\(", source) \
+					and not held.scalar.signed:
+				plain = f"static_cast<{self._ctype(held.scalar)}>({plain})"
 			found += ", " + (
-				self._over_fields(struct, source, extra=extra)
+				plain
 				if bounds is None else
 				f"static_cast<{self._ctype(held.scalar)}>(situ_clamp_i64("
 				f"{self._over_fields(struct, source, bounded=True, extra=extra)},"

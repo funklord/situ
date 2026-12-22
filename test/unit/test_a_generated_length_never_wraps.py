@@ -113,7 +113,7 @@ RUST_CENSUS = {
 	"ustar.situ": 1,
 	# Read, 2026-11-12: the first directory's located accessor, `msg.len()
 	# - n`, behind `n > msg.len()` (26.968).
-	"tiff.situ": 1,
+	"tiff.situ": 3,		# +2, its values' located accessors, guarded (26.1606)
 	# Read 2026-12-01 (26.1210): the flat one-pass walk lifts an arm's view
 	# into a helper, a copy of its body, `len() - at` behind `len() < at`.
 	# 6 -> 11 with SOA and NAPTR record data (the old schema still counts 6

@@ -19263,7 +19263,15 @@ class Emitter:
 			         f"(int64_t)situ_remaining_u32(view.limit, {start})"}
 		bounds = traverse.handed_range(struct, parameter, source)
 		if bounds is None:
-			return self._over_fields(struct, source, held, extra=extra)
+			value = self._over_fields(struct, source, held, extra=extra)
+			# `offset(s)` is this view's distance from the message's start,
+			# rendered `int64_t` and never below zero: handed to a holder's
+			# `u64` start (26.1601) it is cast, which clang's sign check
+			# otherwise refuses (26.1606).
+			if re.search(r"\boffset\(", source) and parameter.scalar \
+					is not None and not parameter.scalar.signed:
+				return f"({self._ctype(parameter.scalar)})({value})"
+			return value
 		assert parameter.scalar is not None
 		value = self._over_fields(struct, source, held, bounded=True,
 		                          extra=extra)

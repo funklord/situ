@@ -1521,6 +1521,23 @@ def _claimed_tag(struct: ResolvedStruct, disc: Placement,
 	return part
 
 
+def _choosing(variants: list[Placement]) -> list[Placement]:
+	"""The variants a builder chooses an arm of.
+
+	Beside another, a variant taking no bytes of the frame is no choice: its
+	arms are views placed elsewhere or nothing, and it switches on what the
+	others write. TIFF's entry reads its value's four bytes through one
+	variant and the bytes they point to through another, and with both
+	counted its builders were one taking each arm as a value, which cannot
+	hand `shorts`, a run (26.1606). Alone it stays a choice, as FS2's chain
+	is: its arms name the builders.
+	"""
+	if len(variants) < 2:
+		return variants
+	return [held for held in variants
+	        if not (held.is_fixed_size and held.size_bits == 0)]
+
+
 def arms(struct: ResolvedStruct) -> list[Choice]:
 	"""What a builder of this struct may choose, or nothing with no variant.
 
@@ -1532,8 +1549,8 @@ def arms(struct: ResolvedStruct) -> list[Choice]:
 	`default: error` is no choice: no message has that arm, so its builder
 	could only ever refuse (26.883).
 	"""
-	variants = [held for held in traverse.own_members(struct)
-	            if held.kind == "variant"]
+	variants = _choosing([held for held in traverse.own_members(struct)
+	                      if held.kind == "variant"])
 	if len(variants) > 1:
 		return [EACH]
 	if not variants:
@@ -1969,7 +1986,7 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 	# must hold. A `peek`ed discriminant is not written at all: a peek does
 	# not consume, so those bytes belong to the arm that follows and
 	# writing them here would write them twice.
-	variants = [held for held in members if held.kind == "variant"]
+	variants = _choosing([held for held in members if held.kind == "variant"])
 	chosen: dict[str, Arm] = {}
 	if isinstance(arm, Arm):
 		chosen = {one.path: arm for one in variants}
@@ -2249,6 +2266,8 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			parts.append(Part(PEEKED, held, local))
 			continue
 
+		if held.kind == "variant" and held not in variants:
+			continue	# takes no bytes, beside one that does (26.1606)
 		if held.kind == "variant":
 			if arm is None:
 				return [], f"`{traverse.local_name(struct, held)}` is a " \
@@ -2464,6 +2483,15 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 		# A second reading of bytes the members around it write (26.1600).
 		if traverse.rereads(struct, held):
 			continue
+		if held.located and held.located_handed is not None:
+			# Counted from a struct that holds this one (26.1601): its start
+			# is outside the bytes a builder of this struct writes, so C's
+			# put TIFF's out-of-line value at the holder's offset into its
+			# own buffer (26.1606).
+			return [], f"`{traverse.local_name(struct, held)}` is counted " \
+			           f"from `{held.located_handed}`, which holds this " \
+			           "struct, and a builder of this struct alone does " \
+			           "not write there"
 		if held.located:
 			# `late_position_refusals` let it through: the struct's
 			# trailing members, each placed by an expression (26.1015).

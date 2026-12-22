@@ -10380,6 +10380,42 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1606 TIFF's values in the example
+
+Status:  settled 2026-12-22
+
+`ifd_entry` keeps `value` and gains `far`, a second variant on `type`: each
+arm hands `value_at` the value's byte count and whether it exceeds four,
+and that one switches between nothing, the value being in the four bytes,
+and `value_bytes` placed `at 8 from ifd_entry` over the same four, whose
+`offset` places the `data` `at offset from tiff_file`. `far` takes no byte of
+the frame, so the entry is twelve bytes as before. Held to Pillow and
+libtiff by `test_tiff_values_read_as_pillow_reads_them.py`, now reading the
+example itself, alone and carried; without either `from` the carried
+cases fail.
+
+What it took:
+
+- **A builder chooses an arm of the variants that take bytes.** With two
+  variants a builder was one taking each arm as a value, which cannot hand
+  `shorts`, a run, so `build_ifd_entry_shorts` and `_long` were gone. A
+  variant of no bytes beside another is now no choice (`c/build.py`,
+  `_choosing`), and is not written; alone it stays one, as FS2's chain is.
+  The 181 schemas build as before.
+- **No builder of a struct a member is counted from a holder in**: C's put
+  TIFF's out-of-line value at the holder's offset into its own buffer. Every
+  backend declines `value_bytes` now, naming the holder.
+- **`ifd` and `ifd_entry` take `tiff_file_start`**, the holder's parameter
+  (26.1601), in their readers and builders. A builder does not read it; a
+  caller writing a .tif passes 0. No consumer imports the example: fuzznet's
+  EXIF keeps its own copy of these structs.
+- **C and C++ handed `offset(s)`, an `int64_t`, to a `u64` start** uncast,
+  which clang's sign check refuses; it is cast where the parameter is
+  unsigned. In 1.13 for every holder, unseen because no corpus schema had
+  one.
+- The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
+  1 -> 3, both read: struct arms of no bytes, and guarded located reads.
+
 ### 26.1607 An arm placed by `at`, chosen by a parameter
 
 Status:  settled 2026-12-22
@@ -10421,16 +10457,12 @@ tiff_file`. Every value of ImageMagick's two TIFFs, one in each byte order,
 reads as Pillow's parser reads it and as `tiffdump` prints it, alone and
 carried 16 bytes in; without either `from`, the carried cases fail.
 
-Not in the example, because it replaces the entry: `value.shorts` and
-`value.long` are the arms the example's builders write, and three tests
-hold them. Two ways that kept the entry were tried and are recorded: an
-`elsewhere` beside `value` handed `offset` from a second reading of the
+In the example since 26.1606. Two ways were tried first and are recorded:
+an `elsewhere` beside `value` handed `offset` from a second reading of the
 four bytes (`u32 offset at 8 from ifd_entry`) is refused, an argument
-reading a located member (26.1603); and a second variant beside `value`,
-its out-of-line arm a struct placed `at 8 from ifd_entry` over the same
-bytes, reads right but leaves `ifd_entry` with two variants, for which no
-backend writes the arms' builders. Writing them is what would let the
-example carry the values. Found on the way: 26.1602, 26.1603, 26.1604.
+reading a located member (26.1603); and replacing `value` costs the arms
+the example's builders write, which three tests hold. Found on the way:
+26.1602, 26.1603, 26.1604.
 
 The example's `from tiff_file` was the corpus's first, and Rust's accessor
 for it wrapped the offset in a second pair of parentheses, which rustc warns

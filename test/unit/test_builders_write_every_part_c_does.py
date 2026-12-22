@@ -74,7 +74,8 @@ def test_an_arm_holds_a_run_of_wider_elements(tmp_path: Path) -> None:
 	out  = bytearray(16)
 	for order, wire in ((0x4949, "020103000200000008001000"),
 	                    (0x4D4D, "010200030000000200080010")):
-		size = tiff.build_ifd_entry_shorts(out, order, 0x0102, 2, [8, 16])
+		# 0, the TIFF header's start, which a builder does not read.
+		size = tiff.build_ifd_entry_shorts(out, 0, order, 0x0102, 2, [8, 16])
 		assert out[:size].hex() == wire
 
 

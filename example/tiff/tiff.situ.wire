@@ -18,34 +18,207 @@
 target buffer
 
 struct ifd size=6..786426
+  parameter -         u64        tiff_file_start [stream]
   parameter -         byte_order order [stream]
   @0x0000   2         u16        count  endian-from=order
-  @0x0002   0..786420 ifd_entry  entries  args order=order endian-from=order sized-by=count
+  @0x0002   0..786420 ifd_entry  entries  args order=order args tiff_file_start=tiff_file_start endian-from=order sized-by=count
   ~         4         u32        next  endian-from=order
   entries[].value switch: type
   entries[].value case 3: shorts u16
   entries[].value case default: long u32
+  entries[].far switch: type
+  entries[].far case 1: as_byte value_at
+  entries[].far case 2: as_ascii value_at
+  entries[].far case 3: as_short value_at
+  entries[].far case 4: as_long value_at
+  entries[].far case 5: as_rational value_at
+  entries[].far case 6: as_sbyte value_at
+  entries[].far case 7: as_undefined value_at
+  entries[].far case 8: as_sshort value_at
+  entries[].far case 9: as_slong value_at
+  entries[].far case 10: as_srational value_at
+  entries[].far case 11: as_float value_at
+  entries[].far case 12: as_double value_at
+  entries[].far case default: unknown no_bytes
+  entries[].far.as_byte.where switch: far
+  entries[].far.as_byte.where case 1: out value_bytes
+  entries[].far.as_byte.where case default: here no_bytes
+  entries[].far.as_ascii.where switch: far
+  entries[].far.as_ascii.where case 1: out value_bytes
+  entries[].far.as_ascii.where case default: here no_bytes
+  entries[].far.as_short.where switch: far
+  entries[].far.as_short.where case 1: out value_bytes
+  entries[].far.as_short.where case default: here no_bytes
+  entries[].far.as_long.where switch: far
+  entries[].far.as_long.where case 1: out value_bytes
+  entries[].far.as_long.where case default: here no_bytes
+  entries[].far.as_rational.where switch: far
+  entries[].far.as_rational.where case 1: out value_bytes
+  entries[].far.as_rational.where case default: here no_bytes
+  entries[].far.as_sbyte.where switch: far
+  entries[].far.as_sbyte.where case 1: out value_bytes
+  entries[].far.as_sbyte.where case default: here no_bytes
+  entries[].far.as_undefined.where switch: far
+  entries[].far.as_undefined.where case 1: out value_bytes
+  entries[].far.as_undefined.where case default: here no_bytes
+  entries[].far.as_sshort.where switch: far
+  entries[].far.as_sshort.where case 1: out value_bytes
+  entries[].far.as_sshort.where case default: here no_bytes
+  entries[].far.as_slong.where switch: far
+  entries[].far.as_slong.where case 1: out value_bytes
+  entries[].far.as_slong.where case default: here no_bytes
+  entries[].far.as_srational.where switch: far
+  entries[].far.as_srational.where case 1: out value_bytes
+  entries[].far.as_srational.where case default: here no_bytes
+  entries[].far.as_float.where switch: far
+  entries[].far.as_float.where case 1: out value_bytes
+  entries[].far.as_float.where case default: here no_bytes
+  entries[].far.as_double.where switch: far
+  entries[].far.as_double.where case 1: out value_bytes
+  entries[].far.as_double.where case default: here no_bytes
 
 struct ifd_entry size=12
+  parameter -         u64        tiff_file_start [stream]
   parameter -         byte_order order [stream]
   @0x0000   2         u16        tag  endian-from=order
   @0x0002   2         u16        type  endian-from=order
   @0x0004   4         u32        count  endian-from=order
   @0x0008   4         variant    value
+  @0x000c   0         variant    far
   value switch: type
   value case 3: shorts u16
   value case default: long u32
+  far switch: type
+  far case 1: as_byte value_at
+  far case 2: as_ascii value_at
+  far case 3: as_short value_at
+  far case 4: as_long value_at
+  far case 5: as_rational value_at
+  far case 6: as_sbyte value_at
+  far case 7: as_undefined value_at
+  far case 8: as_sshort value_at
+  far case 9: as_slong value_at
+  far case 10: as_srational value_at
+  far case 11: as_float value_at
+  far case 12: as_double value_at
+  far case default: unknown no_bytes
+  far.as_byte.where switch: far
+  far.as_byte.where case 1: out value_bytes
+  far.as_byte.where case default: here no_bytes
+  far.as_ascii.where switch: far
+  far.as_ascii.where case 1: out value_bytes
+  far.as_ascii.where case default: here no_bytes
+  far.as_short.where switch: far
+  far.as_short.where case 1: out value_bytes
+  far.as_short.where case default: here no_bytes
+  far.as_long.where switch: far
+  far.as_long.where case 1: out value_bytes
+  far.as_long.where case default: here no_bytes
+  far.as_rational.where switch: far
+  far.as_rational.where case 1: out value_bytes
+  far.as_rational.where case default: here no_bytes
+  far.as_sbyte.where switch: far
+  far.as_sbyte.where case 1: out value_bytes
+  far.as_sbyte.where case default: here no_bytes
+  far.as_undefined.where switch: far
+  far.as_undefined.where case 1: out value_bytes
+  far.as_undefined.where case default: here no_bytes
+  far.as_sshort.where switch: far
+  far.as_sshort.where case 1: out value_bytes
+  far.as_sshort.where case default: here no_bytes
+  far.as_slong.where switch: far
+  far.as_slong.where case 1: out value_bytes
+  far.as_slong.where case default: here no_bytes
+  far.as_srational.where switch: far
+  far.as_srational.where case 1: out value_bytes
+  far.as_srational.where case default: here no_bytes
+  far.as_float.where switch: far
+  far.as_float.where case 1: out value_bytes
+  far.as_float.where case default: here no_bytes
+  far.as_double.where switch: far
+  far.as_double.where case 1: out value_bytes
+  far.as_double.where case default: here no_bytes
+
+struct no_bytes size=0
 
 struct tiff_file size=8
   @0x0000   2         byte_order byte_order
   @0x0002   2         u16        magic  endian-from=byte_order must_eq=42
   @0x0004   4         u32        ifd_offset  endian-from=byte_order
-  ~         6..786426 ifd        first  args order=byte_order endian-from=byte_order at=ifd_offset at_from=struct
+  ~         6..786426 ifd        first  args order=byte_order args tiff_file_start=offset(tiff_file) endian-from=byte_order at=ifd_offset at_from=struct
   first.entries[].value switch: type
   first.entries[].value case 3: shorts u16
   first.entries[].value case default: long u32
+  first.entries[].far switch: type
+  first.entries[].far case 1: as_byte value_at
+  first.entries[].far case 2: as_ascii value_at
+  first.entries[].far case 3: as_short value_at
+  first.entries[].far case 4: as_long value_at
+  first.entries[].far case 5: as_rational value_at
+  first.entries[].far case 6: as_sbyte value_at
+  first.entries[].far case 7: as_undefined value_at
+  first.entries[].far case 8: as_sshort value_at
+  first.entries[].far case 9: as_slong value_at
+  first.entries[].far case 10: as_srational value_at
+  first.entries[].far case 11: as_float value_at
+  first.entries[].far case 12: as_double value_at
+  first.entries[].far case default: unknown no_bytes
+  first.entries[].far.as_byte.where switch: far
+  first.entries[].far.as_byte.where case 1: out value_bytes
+  first.entries[].far.as_byte.where case default: here no_bytes
+  first.entries[].far.as_ascii.where switch: far
+  first.entries[].far.as_ascii.where case 1: out value_bytes
+  first.entries[].far.as_ascii.where case default: here no_bytes
+  first.entries[].far.as_short.where switch: far
+  first.entries[].far.as_short.where case 1: out value_bytes
+  first.entries[].far.as_short.where case default: here no_bytes
+  first.entries[].far.as_long.where switch: far
+  first.entries[].far.as_long.where case 1: out value_bytes
+  first.entries[].far.as_long.where case default: here no_bytes
+  first.entries[].far.as_rational.where switch: far
+  first.entries[].far.as_rational.where case 1: out value_bytes
+  first.entries[].far.as_rational.where case default: here no_bytes
+  first.entries[].far.as_sbyte.where switch: far
+  first.entries[].far.as_sbyte.where case 1: out value_bytes
+  first.entries[].far.as_sbyte.where case default: here no_bytes
+  first.entries[].far.as_undefined.where switch: far
+  first.entries[].far.as_undefined.where case 1: out value_bytes
+  first.entries[].far.as_undefined.where case default: here no_bytes
+  first.entries[].far.as_sshort.where switch: far
+  first.entries[].far.as_sshort.where case 1: out value_bytes
+  first.entries[].far.as_sshort.where case default: here no_bytes
+  first.entries[].far.as_slong.where switch: far
+  first.entries[].far.as_slong.where case 1: out value_bytes
+  first.entries[].far.as_slong.where case default: here no_bytes
+  first.entries[].far.as_srational.where switch: far
+  first.entries[].far.as_srational.where case 1: out value_bytes
+  first.entries[].far.as_srational.where case default: here no_bytes
+  first.entries[].far.as_float.where switch: far
+  first.entries[].far.as_float.where case 1: out value_bytes
+  first.entries[].far.as_float.where case default: here no_bytes
+  first.entries[].far.as_double.where switch: far
+  first.entries[].far.as_double.where case 1: out value_bytes
+  first.entries[].far.as_double.where case default: here no_bytes
 
 struct tiff_header size=8
   @0x0000   2         byte_order byte_order
   @0x0002   2         u16        magic  endian-from=byte_order must_eq=42
   @0x0004   4         u32        ifd_offset  endian-from=byte_order
+
+struct value_at size=0
+  parameter -         u64        ifd_entry_start [stream]
+  parameter -         u64        tiff_file_start [stream]
+  parameter -         byte_order order [stream]
+  parameter -         u64        n [stream]
+  parameter -         u8         far [stream]
+  @0x0000   0         variant    where
+  where switch: far
+  where case 1: out value_bytes
+  where case default: here no_bytes
+
+struct value_bytes size=4
+  parameter -         u64        tiff_file_start [stream]
+  parameter -         byte_order order [stream]
+  parameter -         u64        n [stream]
+  @0x0000   4         u32        offset  endian-from=order
+  ~         0..18446744073709551615 u8         data  endian-from=order sized-by=n at=tiff_file_start+offset

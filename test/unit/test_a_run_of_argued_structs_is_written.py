@@ -97,7 +97,9 @@ int main(int argc, char **argv)
 		return 5;
 	}
 	at = wrote;
-	if (situ_ifd_build(out + at, (uint32_t)sizeof out - at, 0x4949u,
+	/* The header's start, 0, which a value placed from it reads and a
+	 * builder does not (26.1606). */
+	if (situ_ifd_build(out + at, (uint32_t)sizeof out - at, 0u, 0x4949u,
 	                   entries, 96u, 0u, &wrote) != SITU_OK || wrote != 102u
 	    || out[at] != 8 || out[at + 1] != 0) {
 		return 6;
@@ -110,7 +112,7 @@ int main(int argc, char **argv)
 	/* The order is the argument's: under `MM` the count is big-endian.
 	 * (The entries themselves are twelve fixed bytes, which read in the
 	 * other order are other numbers rather than an error.) */
-	if (situ_ifd_build(out, sizeof out, 0x4D4Du, entries, 96u, 0u, &wrote)
+	if (situ_ifd_build(out, sizeof out, 0u, 0x4D4Du, entries, 96u, 0u, &wrote)
 	    != SITU_OK || out[0] != 0 || out[1] != 8) {
 		return 8;
 	}

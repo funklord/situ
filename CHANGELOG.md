@@ -17,6 +17,19 @@ of every file: regenerate when you take one.
 - `example/tiff` counts its first directory from the TIFF header, `at
   ifd_offset from tiff_file`, so a TIFF carried in a message, as EXIF is in a
   JPEG, is read where it is. A .tif reads as before. (26.1605)
+- `example/tiff` reads every entry's value, `far`: in its four bytes or at
+  the offset they hold, by type and count. `ifd` and `ifd_entry` take the
+  header's start, `tiff_file_start`, in their readers and builders; a .tif
+  passes 0. (26.1606)
+
+### Building
+
+- A struct holding a variant of no bytes beside another keeps a builder per
+  arm of the other, where it had one taking every arm as a value. A struct
+  with a member counted from a holder has no builder: what it would place is
+  outside the bytes it writes. (26.1606)
+- C and C++ cast `offset(s)` handed to a holder's unsigned start, which clang
+  refused as a sign change. (26.1606)
 
 ### Judging
 

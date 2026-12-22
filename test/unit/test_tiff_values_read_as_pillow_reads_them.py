@@ -2,19 +2,15 @@
 
 An entry's value is in its last four bytes when its count of its type fits
 there, and otherwise those bytes are where it is, counted from the TIFF
-header (TIFF 6.0, section 2). `example/tiff` reads the four bytes and stops,
-so this writes the rest with what 26.1601 built: an arm per type, handing
-the entry's count and a flag saying whether the value is elsewhere, and
-there the bytes `at offset from tiff_file`. Written over the example's text
-rather than beside it, so the header, the directory and the byte order are
-the example's own; the entry is replaced, which is why the example does not
-carry it -- its `shorts` and `long` arms are what its builders write.
+header (TIFF 6.0, section 2). `example/tiff`'s `far` reads them so, with
+what 26.1601 built: an arm per type, handing on the byte count and whether
+it exceeds four, and there the bytes `at offset from tiff_file`.
 
 Every value of both of ImageMagick's TIFFs, one of each byte order, is held
 to what Pillow's own TIFF parser reads, and to `tiffdump` where libtiff's
 tools are installed. Then the same files carried 16 bytes into a message, as
 EXIF is in a JPEG: counted from the message, every value elsewhere would be
-read 16 bytes early (26.1605).
+read 16 bytes early (26.1605, 26.1606).
 """
 
 from __future__ import annotations
@@ -38,13 +34,6 @@ import oracles						# noqa: E402
 
 PIL = pytest.importorskip("PIL.Image")
 
-#: The entry as the example has it.
-ENTRY = """	variant value switch (type) {
-		case 3:  u16 shorts[2];
-		default: u32 long;
-	}
-}"""
-
 #: Each type's width in bytes (TIFF 6.0, section 2, "Types").
 WIDTH = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8,
          11: 4, 12: 8}
@@ -53,46 +42,21 @@ WIDTH = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8,
 CODE = {1: "B", 2: "B", 3: "H", 4: "I", 5: "II", 6: "b", 7: "B", 8: "h",
         9: "i", 10: "ii", 11: "f", 12: "d"}
 
-ARMS = "".join(f"\t\tcase {t}: value_of(order = order, n = count * {w}, "
-               f"far = count * {w} > 4) v{t};\n" for t, w in WIDTH.items())
-
-VALUES = f"""	variant value switch (type) {{
-{ARMS}		default: nothing unknown;
-	}}
-}}
-
-struct nothing {{ }}
-
-struct value_of [endian = from(order)] {{
-	parameter byte_order order [stream];
-	parameter u64 n [stream];
-	parameter u8 far [stream];
-	variant where switch (far) {{
-		case 1:  elsewhere(order = order, n = n) out;
-		default: u8 inline[4];
-	}}
-}}
-
-struct elsewhere [endian = from(order)] {{
-	parameter byte_order order [stream];
-	parameter u64 n [stream];
-	u32 offset;
-	u8 data[n] at offset from tiff_file;
-}}"""
+#: Each type's arm of `far`, by its name in the specification.
+NAME = {1: "byte", 2: "ascii", 3: "short", 4: "long", 5: "rational",
+        6: "sbyte", 7: "undefined", 8: "sshort", 9: "slong",
+        10: "srational", 11: "float", 12: "double"}
 
 
 @pytest.fixture(scope="module")
 def reader(tmp_path_factory: pytest.TempPathFactory) -> Any:
-	tmp  = tmp_path_factory.mktemp("tiff")
-	text = (ROOT / "example" / "tiff" / "tiff.situ").read_text(encoding="utf-8")
-	assert text.count(ENTRY) == 1, "the example's entry moved"
-	schema = tmp / "values.situ"
-	schema.write_text(text.replace(ENTRY, VALUES), encoding="utf-8")
+	tmp    = tmp_path_factory.mktemp("tiff")
+	schema = ROOT / "example" / "tiff" / "tiff.situ"
 	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
 	                "--target", "python", str(schema), "--out", str(tmp / "py")],
 	               check=True, capture_output=True)
-	spec = importlib.util.spec_from_file_location("values",
-	                                              tmp / "py" / "values.py")
+	spec = importlib.util.spec_from_file_location("tiff",
+	                                              tmp / "py" / "tiff.py")
 	assert spec is not None and spec.loader is not None
 	module = importlib.util.module_from_spec(spec)
 	spec.loader.exec_module(module)
@@ -120,9 +84,12 @@ def situ_reads(module: Any, image: bytes, before: int) -> dict[int, tuple[int, i
 	read: dict[int, tuple[int, int, tuple[Any, ...], bool]] = {}
 	for index in range(directory.count):
 		entry = directory.entries(index)
-		value = getattr(entry, f"value_v{entry.type}")
+		value = getattr(entry, f"far_as_{NAME[entry.type]}")
 		far   = value.arg_far == 1
-		raw   = bytes(value.where_out.data if far else value.where_inline)
+		# In place, the entry's last four bytes, which `value` reads one
+		# way for a SHORT and another for the rest.
+		raw   = bytes(value.where_out_view.data if far
+		              else msg.buffer[entry._at + 8:entry._at + 12])
 		read[entry.tag] = (entry.type, entry.count,
 		                   struct.unpack_from(order + CODE[entry.type] * entry.count, raw),
 		                   far)

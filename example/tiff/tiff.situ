@@ -62,6 +62,12 @@ require in_place(tiff_header.ifd_offset);
 // it is two `u16`s rather than a `u32` -- read as one, a big-endian file's
 // width of 3 is 196608. Everything else is read as the `u32` the field is:
 // a LONG, or the offset of a value too big for four bytes.
+//
+// That is `far`: by type, the value's width, and where `count` of them
+// take more than four bytes the four are an offset, counted from the TIFF
+// header, to where they are (section 2, "Value/Offset"). It reads the same
+// four bytes as `value` and adds none, so the builders write `value`'s
+// arms (26.1606).
 struct ifd_entry [endian = from(order)] {
 	parameter byte_order order [stream];
 	u16 tag;
@@ -71,7 +77,43 @@ struct ifd_entry [endian = from(order)] {
 		case 3:  u16 shorts[2];
 		default: u32 long;
 	}
+	variant far switch (type) {
+		case 1 : value_at(order = order, n = count * 1, far = count * 1 > 4) as_byte;
+		case 2 : value_at(order = order, n = count * 1, far = count * 1 > 4) as_ascii;
+		case 3 : value_at(order = order, n = count * 2, far = count * 2 > 4) as_short;
+		case 4 : value_at(order = order, n = count * 4, far = count * 4 > 4) as_long;
+		case 5 : value_at(order = order, n = count * 8, far = count * 8 > 4) as_rational;
+		case 6 : value_at(order = order, n = count * 1, far = count * 1 > 4) as_sbyte;
+		case 7 : value_at(order = order, n = count * 1, far = count * 1 > 4) as_undefined;
+		case 8 : value_at(order = order, n = count * 2, far = count * 2 > 4) as_sshort;
+		case 9 : value_at(order = order, n = count * 4, far = count * 4 > 4) as_slong;
+		case 10: value_at(order = order, n = count * 8, far = count * 8 > 4) as_srational;
+		case 11: value_at(order = order, n = count * 4, far = count * 4 > 4) as_float;
+		case 12: value_at(order = order, n = count * 8, far = count * 8 > 4) as_double;
+		default: no_bytes unknown;
+	}
 }
+
+// A value of `n` bytes: `out`, at the offset in the entry's four, when it
+// is more than four of them, and nothing to add when it is in them.
+struct value_at [endian = from(order)] {
+	parameter byte_order order [stream];
+	parameter u64 n [stream];
+	parameter u8 far [stream];
+	variant where switch (far) {
+		case 1:  value_bytes(order = order, n = n) out at 8 from ifd_entry;
+		default: no_bytes here;
+	}
+}
+
+struct value_bytes [endian = from(order)] {
+	parameter byte_order order [stream];
+	parameter u64 n [stream];
+	u32 offset;
+	u8 data[n] at offset from tiff_file;
+}
+
+struct no_bytes { }
 
 struct ifd [endian = from(order)] {
 	parameter byte_order order [stream];

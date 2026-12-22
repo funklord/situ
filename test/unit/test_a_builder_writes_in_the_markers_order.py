@@ -91,8 +91,10 @@ int main(void)
 	    != SITU_ERR_CONSTRAINT) {
 		return 3;
 	}
-	if (situ_ifd_entry_build_long(buf, sizeof buf, 0x4949u, 256u, 4u, 1u,
-	                              640u, &wrote) != SITU_OK
+	/* 0, the TIFF header's start, which only a value placed from it
+	 * reads (26.1606). */
+	if (situ_ifd_entry_build_long(buf, sizeof buf, 0u, 0x4949u, 256u, 4u,
+	                              1u, 640u, &wrote) != SITU_OK
 	    || wrote != 12u || memcmp(buf, entry, 12u) != 0) {
 		return 4;
 	}

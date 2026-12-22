@@ -265,9 +265,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: extension variants (26.1562, 26.1565), each a `data` byte run beside
 #: struct arms to its end -- supported groups and signature algorithms in
 #: the client's, the key share in the server's.
+#: And 181 -> 196, no new cell, read 2026-12-22: TIFF's values (26.1606),
+#: `far`'s twelve types and its default, and `where`'s value placed by
+#: `at` and nothing beside it -- each a struct arm of no bytes in the frame.
 ARM_SHAPES = {
 	("scalar", "not-struct", ""):                148,
-	("no-scalar", "struct", "fixed"):            181,
+	("no-scalar", "struct", "fixed"):            196,
 	("no-scalar", "struct", "unmeasurable"):     187,
 	("no-scalar", "not-struct", ""):              1,
 }
