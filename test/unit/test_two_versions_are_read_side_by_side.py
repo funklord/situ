@@ -125,6 +125,22 @@ def test_an_argument_inside_a_namespace_names_its_constant() -> None:
 	assert "n::WIDE" in str(getattr(q, "arguments"))
 
 
+@pytest.mark.parametrize("body", [
+	"u8 k; variant v [W] switch (k) { case 1: u16 a; default: u8 b; } u8 z;",
+	"u8 a; peek u8 c at end - W; u8 rest[remaining];",
+], ids=["sized-variant", "peek-at-end"])
+def test_every_expression_inside_a_namespace_names_its_constant(
+		body: str) -> None:
+	"""A variant's size and a peek's distance from the end were the last
+	two expressions flattening did not visit: "`W` is not in scope here",
+	"is not a compile-time constant", in 1.13 as before (26.1604)."""
+	from situc.layout import solve
+	from situc.resolve import resolve
+	schema = parse_text("target buffer;\nendian big;\nnamespace n {\n"
+	                    f"const W = 4;\nstruct s {{ {body} }}\n}}\n")
+	assert "n::s" in resolve(schema, solve(schema)).structs
+
+
 def test_a_namespace_beside_an_import(tmp_path: Path) -> None:
 	"""A file holding an import and a namespace block crashed comparing the
 	block's text (`cannot unparse NamespaceDecl`), in 1.06 as before."""

@@ -306,6 +306,9 @@ def _rewrite_member(member: ast.Member,
 		               array    = array_of(member.array),
 		               pin      = expr_of(member.pin),
 		               located  = expr_of(member.located),
+		               # `peek u8 c at end - T`: a constant of the block, as in
+		               # a length (26.1604).
+		               from_end = expr_of(member.from_end),
 		               # `at E from tiff_file` names a struct, which in a
 		               # block is the block's (26.1601).
 		               located_from = (None if member.located_from is None
@@ -366,7 +369,9 @@ def _rewrite_member(member: ast.Member,
 			member = None if arm.member is None
 			         else _rewrite_member(arm.member, name_of),
 		) for arm in member.arms)
+		# `variant v [W]`: a size naming the block's constant (26.1604).
 		return replace(member, discriminant = discriminant, arms = arms,
+		               size  = expr_of(member.size),
 		               attrs = _rewrite_attrs(member.attrs, name_of))
 
 	if isinstance(member, (ast.Coded, ast.Sealed)):

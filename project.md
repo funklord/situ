@@ -10487,7 +10487,11 @@ The next name of the same kind: an argument, `p(k = WIDE) q`, which the
 rewrite did not visit either, so a constant the block declares was out of
 scope there and in scope in the length beside it -- since 0068 introduced
 arguments. Rewritten as a member's attributes are, held by
-`test_an_argument_inside_a_namespace_names_its_constant`.
+`test_an_argument_inside_a_namespace_names_its_constant`. Asked of every
+member field the rewrite skipped, two more: a sized variant's size
+(`variant v [W]`) and a peek's distance from the end (`peek u8 c at end -
+W`); the rest are numbers, flags and member names. Held by
+`test_every_expression_inside_a_namespace_names_its_constant`.
 
 ### 26.1603 An argument reads no member placed by `at`
 
