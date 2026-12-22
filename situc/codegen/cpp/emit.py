@@ -194,7 +194,10 @@ _NO_CHECK_CPP = "0xFFFFFFFFu"
 #: it was the test comparing the two backends' published ids: cpio_header
 #: came out with two members in C++ and ten in C.
 _REFUSES = re.compile(
-	r"\s*return (?:::situ::rt::err::(?!ok\b)\w+|e);\s*$")
+	# `inner`: the arm a variant selects, refusing through its own validator;
+	# missed, a run of elements whose only refusal was there was never
+	# walked (26.1602).
+	r"\s*return (?:::situ::rt::err::(?!ok\b)\w+|e|inner);\s*$")
 
 WORD_WIDTHS = (8, 16, 32, 64)
 

@@ -344,6 +344,10 @@ _PROPAGATES = re.compile(
 	# top already ran (26.1175) refuses exactly as `validate` does.
 	r"\s*(?:self\.[\w.]+(?:\(\))?\.validate(?:_below)?\(\)|_ = self\.\w+"
 	r"|_\w+_element\.validate(?:_below)?\(\)"
+	# The arm a variant selects, held under a local named for the arm:
+	# a run of elements whose only refusal was inside one was never walked,
+	# while C and both walkers refused it (26.1602).
+	r"|_arm_\w+\.validate(?:_below)?\(\)"
 	# A struct placed by `at`: its bytes from the message, then the struct
 	# taken over them and validated (26.967) -- both name the member.
 	r"|_bytes = self\.\w+|\w+\.at\(self\._msg, .*\)\.validate\(\))\s*$")

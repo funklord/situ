@@ -10144,14 +10144,23 @@ class Emitter:
 			"\t\t// this arm not fitting the frame is malformed.",
 			# A located arm is placed from the message, which `validate_in`
 			# carries and hands on (26.1044).
+			# Each refusal a statement of its own, as `_REFUSES` reads one and
+			# as `*which` is set above it: a run of elements whose only
+			# refusal was here was never walked, where C and both walkers
+			# refused it (26.1602).
 			*([f"\t\tmatch self.{name}_view(msg) {{",
-			   "\t\t\tOk(arm) => arm.validate_in(msg)?,"]
+			   "\t\t\tOk(arm) => {",
+			   "\t\t\t\tarm.validate_in(msg)?;"]
 			  if placement.located is not None else
 			  [f"\t\tmatch {scrutinee} {{",
-			   f"\t\t\tOk(arm) => arm."
-			   f"{self._element_validate(struct, placement.type_name)}?,"]),
+			   "\t\t\tOk(arm) => {",
+			   f"\t\t\t\tarm."
+			   f"{self._element_validate(struct, placement.type_name)}?;"]),
+			"\t\t\t}",
 			"\t\t\tErr(Error::Version) => {}",
-			"\t\t\tErr(other) => return Err(other),",
+			"\t\t\tErr(other) => {",
+			"\t\t\t\treturn Err(other);",
+			"\t\t\t}",
 			"\t\t}",
 		]
 

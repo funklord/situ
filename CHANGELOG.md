@@ -10,6 +10,16 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.13
+
+### Judging
+
+- A run of structs whose only refusal is inside a variant arm is validated
+  in C++, Rust and Python, as C and both walkers always did: an arm's `[max]`,
+  or a member it places by `at` outside the message, passed in those three.
+  The refusal now names the variant, as C's does. Rust's arm check is a block
+  with a statement per refusal rather than one `match` line each. (26.1602)
+
 ## Since 1.12
 
 ### Placing

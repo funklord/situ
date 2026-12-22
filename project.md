@@ -10380,6 +10380,32 @@ Three faults, the first of a kind no schema here had:
 Held by `test_dhcp_reads_as_tshark_reads_it.py`: the ten messages against
 tshark's dissector, option by option, and twelve option lists made by hand.
 
+### 26.1602 A run validates what its elements' arms refuse
+
+Status:  settled 2026-12-22
+
+Found writing TIFF's values with 26.1601, whose entries choose an arm by type
+and count and place the value from the header: a value outside the file
+passed in C++, Rust and Python, and C and both walkers refused it. Not the
+placement: an arm's own `[max]` in an element of a run passed too.
+
+Those three walk a run's elements only where the element's `check` can
+refuse, and read that from its lines (`_REFUSES`, Python's `_PROPAGATES`).
+The arm a variant selects refuses through its own validator, and the line it
+does so by matched neither: Python's `_arm_x_r.validate()`, C++'s `return
+inner;`, Rust's `Ok(arm) => arm.validate()?,`. So an element whose every
+constraint was behind a variant was taken as unable to refuse. A struct
+holding the variant directly was validated, which is why the corpus, where
+each such variant is one, never showed it: 67 of 181 schemas generate
+differently in those three and in nothing else.
+
+Python's pattern names the arm's local; C++'s takes `inner`; Rust's arm
+check is a block with each refusal a statement, since `*which` is set on the
+line above one and a `match` arm has no line above. The refusal names the
+variant, as C's always did. Held by
+`test_a_run_validates_what_its_arms_refuse.py`, against C and both walkers,
+whose verdicts each case was chosen to tell from the other reading.
+
 ### 26.1601 `at E from a`, `a` a struct the member is carried in: the design {#at-from-a-holder}
 
 Status:  settled 2026-12-22, built but for PicoLisp and the dissector
