@@ -183,3 +183,34 @@ def test_a_changed_header_fails_its_crc(gpt: Any) -> None:
 	data[512 + 56] ^= 1
 	with pytest.raises(gpt.ChecksumError):
 		_read(gpt, bytes(data))
+
+
+@pytest.mark.skipif(SFDISK is None, reason="no sfdisk")
+def test_the_dissector_shows_the_table_sfdisk_wrote(tmp_path: Path) -> None:
+	"""`table at header.entries_lba * sector` is a product, and the
+	dissector placed a member only by one field: the table was a comment
+	(26.1614). Each entry sfdisk wrote is shown where the header says."""
+	from situc.cli import analyse
+	from situc.dissector import generate
+	from situc.parser import parse
+	from test_dissector import LUA, _read_all
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	image = tmp_path / "small.img"
+	_sfdisk(image, SFDISK_SMALL)
+	source, resolved, _ = analyse(ROOT / "example" / "gpt" / "gpt.situ")
+	lua = tmp_path / "gpt.lua"
+	lua.write_text(generate(parse(source), resolved, "gpt"), encoding="ascii")
+	_, rows, _ = _read_all(lua, "disk", image.read_bytes()[:4096])
+	said = json.loads(subprocess.run(
+		[SFDISK or "sfdisk", "--json", str(image)], check=True,
+		capture_output=True, text=True, timeout=60).stdout)["partitiontable"]
+	firsts = [int(value) for field, _, _, value in rows
+	          if field == "partition_entry.first_lba"]
+	lasts  = [int(value) for field, _, _, value in rows
+	          if field == "partition_entry.last_lba"]
+	shown  = [(first, last - first + 1) for first, last in zip(firsts, lasts)
+	          if first]
+	assert shown == [(one["start"], one["size"])
+	                 for one in said["partitions"]], rows
+	assert len(firsts) == 4			# table-length: 4

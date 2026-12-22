@@ -45,6 +45,10 @@ of every file: regenerate when you take one.
   UDP. A struct of no bytes in an arm is called where it places members,
   and an arm placed `at E from s` or `from a` is read where it says; both
   were stepped over. (26.1610)
+- A member placed by `at` an expression, or by a field wider than four
+  bytes, is dissected: ELF64's program and section headers, GPT's partition
+  table at `header.entries_lba * sector`, ZIP64's central directory. Each
+  was a comment saying it could not be read. (26.1614)
 - A member placed by a bare `at E` is read E bytes into the message, as
   every reader reads it, in a struct the dissector reaches inside another:
   it was read E bytes into that struct, and then not at all where that was

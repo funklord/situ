@@ -3648,21 +3648,34 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return _located_lines(resolved, struct, placement, field, name,
 		                      str(placement.located_ast.value))
 
+	def otherwise(why: str) -> list[str]:
+		"""The place as an expression over the struct's fields, as any
+		size is read: ELF64's `phoff`, a u64, and GPT's `header.entries_lba
+		* sector` (26.1614). Declined, saying `why`, where one is not."""
+		where = _over_fields(struct, placement.located or "", "0",
+		                     tree = placement.located_ast)
+		if where is None:
+			return [f"\t-- {placement.path}: placed by `{placement.located}`,"
+			        f" {why}"]
+		if not placement.located_from_self and _ROOTED:
+			return _in_message(resolved, struct, placement, field, name,
+			                   where)
+		return _located_lines(resolved, struct, placement, field, name, where)
+
 	if driver is None or driver.offset_bits is None \
 			or driver.offset_bits % BITS_PER_BYTE \
 			or driver.size_bits is None or driver.size_bits % BITS_PER_BYTE \
 			or driver.size_bits // BITS_PER_BYTE > 4 or _host_order(driver):
-		return [f"\t-- {placement.path}: placed by `{placement.located}`, "
-		        f"which this dissector cannot read at a constant offset"]
+		return otherwise("which this dissector cannot read at a constant"
+		                 " offset")
 
 	little = _little(driver)
 	if little is None:
-		return [f"\t-- {placement.path}: placed by `{placement.located}`, "
-		        f"whose byte order this dissector cannot read"]
+		return otherwise("whose byte order this dissector cannot read")
 	base = _base_of(struct, driver)
 	if base is None:
-		return [f"\t-- {placement.path}: placed by `{placement.located}`, "
-		        f"which this dissector cannot read at a constant offset"]
+		return otherwise("which this dissector cannot read at a constant"
+		                 " offset")
 	where  = (f"situ_uint(tvb, {_at(base, driver.offset_bits // BITS_PER_BYTE)}, "
 	          f"{driver.size_bits // BITS_PER_BYTE}, {little})")
 

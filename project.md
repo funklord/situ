@@ -10416,6 +10416,27 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1614 The dissector places a member by an expression
+
+Status:  settled 2026-12-22
+
+Found walking the dissector's declines over the 181 schemas: it placed a
+member by `at` only where the place was one field of at most four bytes at
+a constant offset, so ELF64's `programs at phoff` and `sections at shoff`,
+both u64, GPT's `table at header.entries_lba * sector` and ZIP64's
+directory were comments in Wireshark. The place is now any expression over
+the struct's fields that a size may be (`_over_fields`), read in the message
+(26.1612); the one-field path stays where it applies, so nothing it placed
+moves. ext4's `(first_data_block + 1) * (1024 << log_block_size)` shifts by a
+field, which decision 0021 keeps out of this file, and stays declined, as
+does `edges`' `located_tail`, placed by a field behind a run.
+
+Held by `test_a_dissector_shows_an_elf_files_tables.py`, `/bin/true`'s
+program and section headers as readelf reads them, through the harness and
+in tshark over UDP; and by the GPT table sfdisk writes, each entry's first
+LBA and size as `sfdisk --json` says. All three fail without the change.
+Dissector output changes for ELF, GPT and ZIP alone.
+
 ### 26.1613 PicoLisp joins, and reads a byte-run enum
 
 Status:  settled 2026-12-22
