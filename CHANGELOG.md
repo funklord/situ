@@ -45,6 +45,13 @@ of every file: regenerate when you take one.
   UDP. A struct of no bytes in an arm is called where it places members,
   and an arm placed `at E from s` or `from a` is read where it says; both
   were stepped over. (26.1610)
+- A bit field of a struct carried in another is read where it sits in the
+  message: GIF's screen flags were read at the screen's own offset 4, in
+  the file's version, so the dissector counted no global colour table.
+  And a size, place or rule may shift by a field, compare and join
+  conditions, and name a member of a member, as the readers do: GIF's
+  colour tables, and so every block after them, are dissected, where the
+  dissector stopped at the first; ext4's group table is placed. (26.1615)
 - A member placed by `at` an expression, or by a field wider than four
   bytes, is dissected: ELF64's program and section headers, GPT's partition
   table at `header.entries_lba * sector`, ZIP64's central directory. Each

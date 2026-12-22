@@ -1213,6 +1213,9 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 		return str(node.code)
 	if isinstance(node, ast.NameRef):
 		return names.get(node.name)
+	# A member of a member, `super.log_block_size`, by its path.
+	if isinstance(node, ast.Access):
+		return names.get(expr_to_source(node))
 	if isinstance(node, ast.Unary) and node.op == "-":
 		inner = _lua_expr(node.operand, names, widths)
 		return None if inner is None else f"(-{inner})"
@@ -1224,15 +1227,40 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 		if any(arg is None for arg in args):
 			return None
 		return f"math.{node.name}({args[0]}, {args[1]})"
+	if isinstance(node, ast.Unary) and node.op == "!":
+		inner = _lua_truth(node.operand, names, widths)
+		return None if inner is None else f"(not {inner})"
 	if not isinstance(node, ast.Binary):
 		return None
-	left = _lua_expr(node.left, names, widths)
+	# A comparison or a logical operator is Lua's boolean: a rule's
+	# condition. Where a number is wanted it is 1 or 0 (`_lua_number`).
+	if node.op in _LUA_COMPARE:
+		left, right = (_lua_number(node.left, names, widths),
+		               _lua_number(node.right, names, widths))
+		if left is None or right is None:
+			return None
+		return f"({left} {_LUA_COMPARE[node.op]} {right})"
+	if node.op in ("&&", "||"):
+		left, right = (_lua_truth(node.left, names, widths),
+		               _lua_truth(node.right, names, widths))
+		if left is None or right is None:
+			return None
+		return f"({left} {'and' if node.op == '&&' else 'or'} {right})"
+	left = _lua_number(node.left, names, widths)
 	if left is None:
 		return None
 	right_literal = node.right.value \
 		if isinstance(node.right, ast.IntLiteral) else None
 	if node.op in (">>", "<<"):
-		if right_literal is None or not 0 <= right_literal < 48:
+		if right_literal is None:
+			# By a field: ext4's `8 << (10 + log_block_size)`. A power of
+			# two is exact as a float to 2^1023, and a shift past 48 is
+			# past any frame, which is all a place or a bound needs.
+			by = _lua_number(node.right, names, widths)
+			if by is None or node.op == ">>":
+				return None
+			return f"({left} * 2 ^ math.min({by}, 64))"
+		if not 0 <= right_literal < 48:
 			return None
 		scale = 1 << right_literal
 		return (f"math.floor({left} / {scale})" if node.op == ">>"
@@ -1247,7 +1275,7 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 			return None		# holes in the mask: not two remainders
 		top = f"({left} % {1 << high})"
 		return top if low == 0 else f"({top} - ({left} % {1 << low}))"
-	right = _lua_expr(node.right, names, widths)
+	right = _lua_number(node.right, names, widths)
 	if right is None:
 		return None
 	if node.op in ("+", "-", "*", "%"):
@@ -1274,6 +1302,37 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 		return (f"(function (q) if q < 0 then return math.ceil(q) end"
 		        f" return math.floor(q) end)({left} / {right})")
 	return None
+
+
+#: A schema comparison as Lua spells it.
+_LUA_COMPARE = {"==": "==", "!=": "~=", "<": "<", "<=": "<=", ">": ">",
+                ">=": ">="}
+
+
+def _lua_truth(node: "ast.Expr", names: dict[str, str],
+		widths: dict[str, int] | None = None) -> str | None:
+	"""`node` as a Lua condition: a number is true where it is not 0."""
+	held = _lua_expr(node, names, widths)
+	if held is None:
+		return None
+	if _is_truth(node):
+		return held
+	return f"({held} ~= 0)"
+
+
+def _lua_number(node: "ast.Expr", names: dict[str, str],
+		widths: dict[str, int] | None = None) -> str | None:
+	"""`node` as a Lua number: a truth is 1 or 0, as in C."""
+	held = _lua_expr(node, names, widths)
+	if held is None or not _is_truth(node):
+		return held
+	return f"({held} and 1 or 0)"
+
+
+def _is_truth(node: "ast.Expr") -> bool:
+	return isinstance(node, ast.Binary) and node.op in (*_LUA_COMPARE, "&&",
+	                                                     "||") \
+		or isinstance(node, ast.Unary) and node.op == "!"
 
 
 def _tlv_number(type_name: str | None, placement: Placement,
@@ -3140,6 +3199,35 @@ def _order_check(struct: ResolvedStruct, placement: Placement,
 	]
 
 
+def _local_tree(node: "ast.Expr", struct: ResolvedStruct) -> "ast.Expr":
+	"""`node` with its struct's own name taken off each path, as `local` is
+	spelled: `gpt_header.entries_lba` is `entries_lba`, and a member of a
+	member `header.entries_lba`, the names `_over_fields` reads by."""
+	def path(one: "ast.Expr") -> str | None:
+		if isinstance(one, ast.NameRef):
+			return one.name
+		if isinstance(one, ast.Access):
+			base = path(one.base)
+			return None if base is None else f"{base}.{one.name}"
+		return None
+
+	def go(one: "ast.Expr") -> "ast.Expr":
+		if isinstance(one, ast.Access):
+			spelled = path(one)
+			if spelled is not None \
+					and spelled.startswith(f"{struct.name}."):
+				return ast.NameRef(one.span,
+				                   spelled[len(struct.name) + 1:])
+			return one
+		if isinstance(one, ast.Binary):
+			return dataclasses.replace(one, left = go(one.left),
+			                           right = go(one.right))
+		if isinstance(one, ast.Unary):
+			return dataclasses.replace(one, operand = go(one.operand))
+		return one
+	return go(node)
+
+
 def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 	"""Add the expert info for every message whose predicate holds.
 
@@ -3224,7 +3312,14 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 			extra["situ_struct_extent"] = "at"
 		# `remaining` from the struct's start is its whole frame, as both
 		# walkers and the four backends read it in a `when`.
-		shown  = _over_fields(struct, local, "0", extra = extra)
+		# The tree, where the text has an operator only it can spell: a
+		# truth, since Lua's `if 0` holds (26.1615).
+		tree = _local_tree(expr, struct)
+		if not _is_truth(tree):
+			tree = ast.Binary(tree.span, "!=", tree,
+			                  ast.IntLiteral(tree.span, 0, "0"))
+		shown  = _over_fields(struct, local, "0", extra = extra,
+		                      tree = tree)
 		if shown is None or not _plain(struct, expr, same):
 			# A rule past what a Lua number holds exactly -- a sum of two
 			# `u64`s, an unsigned 64-bit `let` -- or with a bitwise operator:
@@ -4492,7 +4587,13 @@ def _read_bits(placement: Placement, base: str) -> str | None:
 	if position is None or position.straddles:
 		return None
 
-	byte = f"situ_uint(tvb, {_at(base, position.byte)}, 1, false)"
+	# The byte from `offset_bits`, as every whole-byte read here is:
+	# `bit_position.byte` counts from the field's own struct, so GIF's
+	# `screen.global_table` was read at byte 4 of the file where the screen
+	# puts it at 10, and the colour table counted none (26.1615).
+	if off % BITS_PER_BYTE != position.offset_in_byte:
+		return None
+	byte = f"situ_uint(tvb, {_at(base, off // BITS_PER_BYTE)}, 1, false)"
 	if position.shift:
 		byte = f"math.floor({byte} / {1 << position.shift})"
 	return f"({byte} % {1 << position.width})"

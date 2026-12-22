@@ -10416,6 +10416,38 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1615 The dissector spells a shift by a field, and reads a nested bit field where it is
+
+Status:  settled 2026-12-22
+
+The dissector's arithmetic, `_lua_expr`, the tree a size, a place and now
+a rule reach where their text has an operator only the tree can spell, had
+no comparison, no `&&` or `||`, no member of a member and no shift by a
+field. GIF's colour tables are `2 << table_size` entries, so the dissector
+stopped at the first, and every block after it went undissected. Each is
+spelled now: a comparison is Lua's boolean and 1 or 0 where a number is
+wanted, as in C; a shift by a field is a power of two, its exponent held to
+64, exact as a float and past any frame beyond; a rule's tree is compared
+with 0 first, since Lua's `if 0` holds. ZIP's, MQTT's and fix_row's rules
+with a `&` are plain arithmetic now rather than UInt64, which they were
+sent to for the `&` alone.
+
+Spelling GIF's count found a fault older than any of it: a bit field's
+byte was `bit_position.byte`, counted from the field's own struct, where
+every whole-byte read counts from `offset_bits`. So `screen.global_table`,
+at byte 10 of the file, was read at 4, the version's last digit, whose top
+bit is clear, and the table counted none. A bit field's byte is its
+`offset_bits` now, and one whose bit disagrees with its position is
+declined. Held by `test_the_dissector_shows_every_image`: every image of
+the four GIF vectors where identify puts it, every block one, in tshark too;
+it fails with HEAD's dissector, and with the byte alone put back, where an
+unknown block is a byte and the walk finds the images anyway.
+
+GPT's `entries_inside` and ext4's two bitmap rules still decline, as
+arithmetic that may need more than 64 bits; ext4's group table is placed,
+as bytes, its argument being one this cannot read. Dissector output changes
+for GIF, ext4, GPT, ZIP, MQTT, MQTT 5 and fix_row.
+
 ### 26.1614 The dissector places a member by an expression
 
 Status:  settled 2026-12-22
