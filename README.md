@@ -852,6 +852,15 @@ val  far at off from head;            // or one it is carried in, through those 
 u32  crc @ 0x1c;                      // assert the offset the solver computed
 ```
 
+`at E from a`, `a` a struct the member is carried in, makes each struct between
+take `a`'s start as a `[stream]` parameter, `a_start`, and hand it on; `a`
+hands its own. Reading one of those structs alone, its caller says where `a`
+starts: an offset into the message in C, C++, Python and PicoLisp, and in Rust
+an address, the message's own plus that offset, since a Rust view holds no
+message (26.1601). Wireshark reads it as a preference, or from the struct that
+hands it down. A struct carried where no `a` is cannot be read so, and is
+refused by name.
+
 `before` is `until`'s other half: `until` is a TERMINATOR and the delimiter
 belongs to the member, `before` is a SEPARATOR and it belongs to neither
 side. A CRLF is the first; the comma in `{"a":1,"b":2}` is the second.
