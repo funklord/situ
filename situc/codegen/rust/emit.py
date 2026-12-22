@@ -10044,6 +10044,9 @@ class Emitter:
 		None where the question does not arise: a statically placed member is
 		inside the frame by the check that made the view (20.2).
 		"""
+		# A parameter is in no frame: its value is the caller's (26.1616).
+		if placement.parameter:
+			return None
 		if traverse.out_of_the_parents_reach(
 				struct, self.resolved.structs, placement) \
 				and plain_steps(struct, placement):

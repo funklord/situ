@@ -14,6 +14,15 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- A member placed by `at` an expression that reads a `parameter` declared
+  after a member of varying size is read in every language: C called an
+  offset function the parameter has none of, and did not compile, and
+  C++, Rust and Python refused where the frame ended before the
+  parameter's nominal place, which takes no bytes. (26.1616)
+- A struct carried where no holder its member counts from is, is refused
+  by name: "`h` is a `head`, which counts from the `link` it is carried
+  in, and `loose` carries it in no `link`", where the refusal named
+  `link_start`, which nobody wrote. (26.1616)
 - PicoLisp reads a field typed by a byte-run enum, PNG's `chunk_type :
   u8[4]`, as its bytes and `:word`, the run read first byte most
   significant, and a variant switches on it; a closed one is held to its

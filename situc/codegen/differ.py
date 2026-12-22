@@ -110,6 +110,7 @@ from situc.codegen.rust.emit import _pascal
 from situc.capability import Axis
 from situc.types import ScalarKind, WidthError, lookup
 from situc.diagnostics import SituError, error
+from situc.holders import start_of
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import (
@@ -2979,9 +2980,13 @@ def _rust(resolved: ResolvedSchema, prefix: str) -> str:
 		if name in framing:
 			lines.extend(_rust_framing(name))
 
+	# A holder's start is an address in Rust and an offset in the others
+	# (26.1601): the same offset into this message, as Rust is handed it.
+	starts = {start_of(one) for one in resolved.structs}
 	for struct in skipped_of(resolved):
 		name = struct.name
-		handed = "".join(f", {value}" for _, value in argued(struct))
+		handed = "".join(f", raw.as_ptr() as u64 + {value}" if arg in starts
+		                 else f", {value}" for arg, value in argued(struct))
 		lines.extend([
 			"\t{",
 			f'\t\tprintln!("-- argued {name}");',

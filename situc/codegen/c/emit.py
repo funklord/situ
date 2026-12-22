@@ -6041,7 +6041,12 @@ class Emitter:
 		what remains to ask is whether the member *fits* there. It is the same
 		bargain 26.27 struck for lengths: the accessor answers safely, and
 		`validate` reports the message as malformed.
+
+		A parameter is in no frame, past a run or not: its value is the
+		caller's (26.1616).
 		"""
+		if placement.parameter:
+			return None
 		if traverse.out_of_the_parents_reach(
 				struct, self.resolved.structs, placement) \
 				and plain_steps(struct, placement) and not gated:

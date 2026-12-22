@@ -9831,6 +9831,9 @@ class Emitter:
 	def _fits(self, struct: ResolvedStruct, placement: Placement,
 			bytes_: int) -> str | None:
 		"""Whether a fixed-size member at a *dynamic* offset is in the view."""
+		# A parameter is in no frame: its value is the caller's (26.1616).
+		if placement.parameter:
+			return None
 		if traverse.out_of_the_parents_reach(
 				struct, self.resolved.structs, placement) \
 				and plain_steps(struct, placement):

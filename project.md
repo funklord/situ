@@ -10416,6 +10416,40 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1616 Drawn holders: a parameter read past a run, and a holder's start in Rust
+
+Status:  settled 2026-12-22
+
+The drawn schemas (26.1598) counted `at` from the message or the member's
+own struct, never from a struct holding it, the newest shape; drawn, a
+holder a later struct did not hold was refused, eleven in two thousand
+draws. So a member counted from the next struct drawn makes that struct
+hold this one, and some forty in two thousand resolve with a holder. Over
+six thousand seeds, three things:
+
+A place that reads a `parameter` declared after a member of varying size,
+`u8 x[] until ";" | end; parameter u8 k [stream]; u8 m0[remaining] at k;`:
+each backend asked that the frame reach the parameter's nominal offset
+before reading the place, a guard written for a field (26.654). C called
+`situ_s2_k_offset`, which a parameter has none of, and did not compile;
+C++, Rust and Python refused wherever the run ran to the frame's end. A
+parameter is in no frame: each backend's `_fits` answers None for one,
+where the guard is asked, so no caller can ask it again. No corpus schema
+has the shape; the four backends' output over the 181 is as before.
+
+A struct carried where no holder of its member is -- `head` in a `loose`
+holding no `link` -- has no start to hand down, and the refusal named
+`link_start`, the parameter 26.1601 adds, which the writer never saw. It
+is refused at that member now, naming the member, its struct and the
+holder it is missing.
+
+And sixty-nine disagreements that were the harness's own: a struct between
+a holder and its member, viewed alone, is handed its holder's start, which
+is an offset in C, C++ and Python and an address in Rust, as 26.1601 chose,
+and the differential handed Rust the offset. The Rust driver hands
+`raw.as_ptr() as u64 +` the offset now. Both drawn finds are in FOUND, and
+each fails without its fix.
+
 ### 26.1615 The dissector spells a shift by a field, and reads a nested bit field where it is
 
 Status:  settled 2026-12-22

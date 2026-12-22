@@ -167,3 +167,16 @@ def test_wireshark_counts_from_the_holder(tmp_path: Path) -> None:
 		assert "Lua: Error" not in got.stderr, got.stderr
 		assert got.stdout.split()[-1].split(",") == shown, \
 			(struct, message.hex(), got.stdout)
+
+
+def test_one_carried_where_no_holder_is_is_refused_by_name() -> None:
+	"""`head` carried outside any `link` has no start to hand down, and
+	what was refused was `link_start`, a parameter nobody wrote; drawn
+	schemas found it (26.1616)."""
+	text = SCHEMA.replace("from head", "from link") \
+		+ "struct loose { u8 n; head h; }\n"
+	with pytest.raises(SituError, match = "`h` is a `head`, which counts "
+	                   "from the `link` it is carried in, and `loose` "
+	                   "carries it in no `link`"):
+		parsed = parse_text(text)
+		resolve(parsed, solve(parsed))

@@ -59,6 +59,15 @@ FOUND = {
 		"struct s1 { parameter u8 k [stream]; u8 m0; u8 m1[m0]; variant m3"
 		" switch (k) { case 1: u64 a; case 2: i32 b; default: opaque; } }\n"
 		"struct s2 { u8 n; s1(k = n) one[2]; }\n", "0301ff0200"),
+	"a place read from a parameter after a run (26.1616)": (
+		'struct s0 { u8 m0; }\n'
+		'struct s2 { u8 x[] until ";" | end; parameter u8 k [stream];'
+		' u8 m0[remaining] at k; }\n', "01ff02"),
+	"a holder's start, an address to Rust (26.1616)": (
+		"struct s0 { u8 rest[remaining]; }\n"
+		"struct s1 { bit m0a; u7 m0b; s0 m1 at 2 from s2; s0 m2; }\n"
+		"struct s2 { u16 m0; s1 hs1; u8 rest[remaining]; }\n",
+		"ff2c01010301052c00093b00050503"),
 }
 
 
@@ -78,7 +87,11 @@ def _schema(choose: random.Random) -> str:
 		return choose.choice(
 			["u8", "u8", "u8", "u16", "u24", "i16", "u32", "i32", "u64"])
 
-	for at in range(choose.randrange(2, 6)):
+	#: The structs one drawn later is to hold, as a member counted from
+	#: it asked (26.1601).
+	holding: dict[str, list[str]] = {}
+	drawn = choose.randrange(2, 6)
+	for at in range(drawn):
 		name = f"s{at}"
 		members: list[str] = []
 		held: list[str] = []
@@ -92,6 +105,17 @@ def _schema(choose: random.Random) -> str:
 
 		def use(struct: str) -> str:
 			return f"{struct}(k = {number()})" if struct in argued else struct
+
+		def counted() -> str:
+			"""Where `at` counts from: the message, this struct, or the
+			next one drawn, which then holds it (26.1601)."""
+			base = choose.choice(["", "", f" from {name}", "holder"])
+			if base != "holder":
+				return base
+			if at + 1 >= drawn:
+				return ""
+			holding.setdefault(f"s{at + 1}", []).append(name)
+			return f" from s{at + 1}"
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
@@ -111,8 +135,7 @@ def _schema(choose: random.Random) -> str:
 				members.append(f"bit {field}a; u7 {field}b;")
 			elif kind == 7 and held:
 				size = choose.choice(["1", "2", "remaining", number()])
-				base = choose.choice(["", "", f" from {name}"])
-				members.append(f"u8 {field}[{size}] at {number()}{base};")
+				members.append(f"u8 {field}[{size}] at {number()}{counted()};")
 			elif kind in (8, 9) and held and names:
 				last = choose.choice([
 					"error", "opaque", "opaque", f"u8 c{field}",
@@ -135,11 +158,13 @@ def _schema(choose: random.Random) -> str:
 					12: f'{of} {field}[] until ";"{more};',
 					13: f"{of} {field}[] while ({choose.choice(reads)} {asks})"
 					    f"{cap};" if reads else f"{of} {field};",
-					14: f"{of} {field} at {number()}"
-					    f"{choose.choice(['', f' from {name}'])};",
+					14: f"{of} {field} at {number()}{counted()};",
 					15: f"{of} {field}[2];",
 					16: f"{of} {field}[{number()}];",
 				}.get(kind, f"{of} {field};"))
+		for carried in dict.fromkeys(holding.get(name, [])):
+			members.insert(choose.randrange(len(members) + 1),
+			               f"{use(carried)} h{carried};")
 		if choose.random() < .3:
 			of = use(choose.choice(names)) if names and choose.random() < .5 \
 				else "u8"

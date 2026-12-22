@@ -111,6 +111,19 @@ def _handed(member: ast.Member, owner: str,
 			held.located))
 	needs = wanted.get(_type_of(held) or "", set())
 	given = {arg.name for arg in held.arguments}
+	# Carried where no holder is: nothing has a start to hand it, and
+	# what was refused was the parameter's name, which nobody wrote.
+	for one in sorted(needs):
+		if start_of(one) not in given and owner != one \
+				and one not in wanted.get(owner, set()):
+			raise error(
+				f"`{held.name}` is a `{_type_of(held)}`, which counts from "
+				f"the `{one}` it is carried in, and `{owner}` carries it in "
+				f"no `{one}`", held.span,
+				label = f"not inside a `{one}`",
+				notes = ["`at E from a` counts from a struct the member is "
+				         "carried in; carried elsewhere, it has no such "
+				         "start (26.1601)"])
 	extra = tuple(
 		ast.Attr(held.span, start_of(one), _start_here(held.span, one, owner))
 		for one in sorted(needs) if start_of(one) not in given)
