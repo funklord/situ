@@ -155,8 +155,14 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	# A checksum over the message ahead of it sums from the MESSAGE's first
 	# byte, and a nested dissector sees a sub-tvb (26.1050).
 	global _ROOTED
+	# And a member counted from a struct it is carried in (26.1601): that
+	# struct hands down where it starts in the message, and the member is
+	# read there, neither of which a sub-tvb can say alone.
 	_ROOTED = any(one.tag.tag_before for held in _CHECKED.values()
-	              for one in held)
+	              for one in held) \
+		or any(entry.placement.located_handed is not None
+		       for struct in resolved.structs.values()
+		       for entry in struct.entries)
 	if _ROOTED:
 		lines.extend(ROOT_HELPER)
 
@@ -2031,14 +2037,41 @@ def _handed(struct: ResolvedStruct, placement: Placement,
 		value = _over_fields(struct, source, base,
 		                     extra = (None if remaining is None
 		                              else {"remaining": remaining}))
+		# Where this struct starts in the message, which a holder hands
+		# down (26.1601): the sub-tvb's place in the one the outermost
+		# dissector recorded, and `base` into it.
+		if source.replace(" ", "") == f"offset({struct.name})" and _ROOTED:
+			value = ("(tvb:offset() - situ_root.base)" if base == "0"
+			         else f"(tvb:offset() - situ_root.base + {base})")
 		if value is None:
 			return None
+		# A comparison is a number to the struct taking it, 1 or 0, as in
+		# C; Lua's is a boolean, and `math.min(255, true)` raises. TIFF's
+		# `far = count * W > 4` was the first, reached once a holder's
+		# start could be handed beside it (26.1610).
+		if _COMPARES.search(_top_level(source)):
+			value = f"(({value}) and 1 or 0)"
 		# Held as the backends hold it (`traverse.handed_range`, 26.904).
 		bounds = traverse.handed_range(struct, inner[name], source)
 		if bounds is not None:
 			value = f"math.max({bounds[0]}, math.min({bounds[1]}, {value}))"
 		parts.append(f"{_lua(name)} = {value}")
 	return "{" + ", ".join(parts) + "}"
+
+
+#: A comparison or a logical operator, not a shift.
+_COMPARES = re.compile(r"(?<![<>])(?:[<>]=?|==|!=|&&|\|\|)(?![<>])")
+
+
+def _top_level(source: str) -> str:
+	"""`source` with what is inside brackets taken out."""
+	depth, kept = 0, []
+	for char in source:
+		depth += char in "(["
+		if depth == 0:
+			kept.append(char)
+		depth -= char in ")]"
+	return "".join(kept)
 
 
 def _handing_call(struct: ResolvedStruct, placement: Placement, base: str,
@@ -3563,6 +3596,34 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 	driver = next((entry.placement for entry in struct.entries
 	               if entry.placement.path == target), None)
 
+	# Counted from a struct it is carried in (26.1601): the place is in the
+	# message, from that struct's start, which it handed down -- so it is
+	# read in the message the outermost dissector recorded, not in this
+	# struct's sub-tvb, whose offset 0 is its own first byte.
+	if placement.located_handed is not None:
+		where = _over_fields(struct, placement.located or "", "0",
+		                     tree = placement.located_ast)
+		if where is None or not _ROOTED:
+			return [f"\t-- {placement.path}: placed at `{placement.located}`,"
+			        " which this dissector cannot read"]
+		# What it is handed is read here, in this struct's bytes, before
+		# `tvb` names the message.
+		handed = None
+		if placement.arguments:
+			handed = _handed(struct, placement, "0")
+			if handed is None:
+				return _uncomputable(placement.path, "an argument it is"
+				                     " handed reads what this dissector"
+				                     " cannot")
+		head, *rest = _located_lines(resolved, struct, placement, field,
+		                             name, where, handed)
+		local = _lua(name)
+		return [head, rest[0],
+		        *([f"\tlocal {local}_args = {handed}"] if handed else []),
+		        "\tdo",
+		        "\t\tlocal tvb = situ_root.message",
+		        *(f"\t{line}" for line in rest[1:]), "\tend"]
+
 	# Counted from this struct, whose bytes are this dissector's `tvb`: a
 	# constant is an offset in it as it stands (26.1600).
 	if placement.located_from_self \
@@ -3592,8 +3653,12 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 
 def _located_lines(resolved: ResolvedSchema, struct: ResolvedStruct,
-		placement: Placement, field: str, name: str, where: str) -> list[str]:
-	"""The rows of a member placed at `where`, an offset in `tvb`."""
+		placement: Placement, field: str, name: str, where: str,
+		handed: str | None = None) -> list[str]:
+	"""The rows of a member placed at `where`, an offset in `tvb`.
+
+	`handed`, where the caller read the member's arguments already: they
+	are then `<name>_args`, a table the caller declared."""
 	local  = _lua(name)
 	# Measured where it is placed, not at the cursor: a struct the data
 	# sizes was measured from `at`, which is wherever the walk had got to
@@ -3619,7 +3684,10 @@ def _located_lines(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if inner is not None:
 		nested = (f"Dissector.get(\"{placement.type_name}\"):call("
 		          f"tvb({local}_at, {extent}):tvb(), pinfo, {local}_tree)")
-		if placement.arguments:
+		if handed is not None:
+			nested = (f"handing({_lua(placement.type_name or '')}_arg,"
+			          f" {local}_args, function() return {nested} end)")
+		elif placement.arguments:
 			nested = _handing_call(struct, placement, "0",
 			                       f"function() return {nested} end")
 	lines.extend([
@@ -4407,8 +4475,9 @@ _ROOTED = False
 #: has met the main chunk's two hundred before (26.518).
 ROOT_HELPER = [
 	"",
-	"-- The message a checksum over everything before it sums from its",
-	"-- first byte, recorded where the outermost dissector is entered.",
+	"-- The message, recorded where the outermost dissector is entered: a",
+	"-- checksum over everything before it sums from its first byte, and a",
+	"-- member counted from a struct it is carried in is read in it.",
 	"local situ_root = { nested = false, message = nil, base = 0 }",
 	"situ_root.call = function (name, tvb, pinfo, tree)",
 	"\tlocal was = situ_root.nested",
@@ -5574,6 +5643,20 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 		field = f"{_lua(struct.name)}.fields.{name}"
 		test  = ("else" if arm.value is None
 		         else f"{'if' if first else 'elseif'} arm == {arm.value} then")
+		# Placed by `at` counted from a struct, it is read there, as a
+		# member outside an arm is: TIFF's `value_at.where.out`, a value
+		# counted from its entry, showed nothing (26.1610). Not a bare
+		# `at`, counted from the message: a nested dissector would read it
+		# in its own sub-tvb, and a chain of them (`edges.linked_list`)
+		# would recurse with no `[limit]` (situ/43).
+		if member.located is not None and (member.located_handed is not None
+		                                   or member.located_from_self):
+			lines.extend([f"\t{test}",
+			              *(f"\t{line}" for line in
+			                _located_body(resolved, struct, member, field,
+			                              name))])
+			first = False
+			continue
 		shown = bool(_field(resolved, struct, member)) \
 			and member.located is None
 		# Little-endian as a member outside an arm is: this said `add`
@@ -5599,6 +5682,13 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 			call = _handing_call(struct, member, "0",
 			                     f"function() return {call} end") or ""
 			nested = bool(call)
+		# A struct of no bytes is still called where it places members by
+		# `at`, which read elsewhere: TIFF's `value_at` is one, the values
+		# its entries point at (26.1610). Otherwise the empty arm shows
+		# nothing and is not called.
+		placing = nested and any(
+			entry.placement.located is not None
+			for entry in resolved.structs[member.type_name or ""].entries)
 		lines.extend([
 			f"\t{test}" if arm.value is None else f"\t{test}",
 			f"\t\tlocal n = {length}",
@@ -5607,6 +5697,7 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 				f"\t\t\t{adder}{field}, tvb(at, n))",
 				"\t\tend",
 			] if shown else [
+				"\t\tif tvb:len() >= at + n then" if placing else
 				"\t\tif n > 0 and tvb:len() >= at + n then",
 				f"\t\t\t{call}",
 				"\t\tend",

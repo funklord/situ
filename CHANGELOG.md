@@ -10,6 +10,23 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.15
+
+### The dissector
+
+- A generated Wireshark dissector counts `at E from a` from a struct the
+  member is carried in: the struct hands down where it starts in the
+  message, `tvb:offset()` less the outermost dissector's, and the member is
+  read there, in the message. It declined the member and every struct
+  between. (26.1610)
+- So `example/tiff`'s dissector shows every value an entry points at, read
+  where its offset says from the TIFF header, the file alone or carried in
+  UDP. A struct of no bytes in an arm is called where it places members,
+  and an arm placed `at E from s` or `from a` is read where it says; both
+  were stepped over. (26.1610)
+- An argument that is a comparison, `far = count * 4 > 4`, is handed as 1
+  or 0, as in C; the dissector handed Lua's boolean, and it raised. (26.1610)
+
 ## Since 1.14
 
 ### Reading

@@ -10416,6 +10416,38 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1610 The dissector counts from a struct the member is carried in
+
+Status:  settled 2026-12-22, `from a` and `from s` in arms; a bare `at` in an arm declined
+
+26.1601's last reader. Wireshark hands each nested dissector a sub-tvb whose
+offset 0 is its own struct's first byte, so neither half of a holder could be
+said: `head` could not hand `offset(head)` down, and `dir` fell back to its
+preference, 0; and `far`, at `head_start + off`, is a place in the message,
+not in the entry's bytes. Both now go through the message the outermost
+dissector records (`situ_root`, 26.1050's, emitted where a holder is too):
+`offset(s)` handed by `s` is `tvb:offset() - situ_root.base`, and the member
+is read with `tvb` rebound to `situ_root.message` for its rows. What it is
+handed in turn is read before that, in its own struct's bytes. Held by
+`test_the_dissector_counts_from_the_holder`, the holder test's five cases,
+and by Wireshark itself with the message carried in UDP, where a start
+counted from the frame reads 42 bytes late (both fail without it).
+
+TIFF's values reached two more gaps on the way, both fixed: `value_at` is a
+struct of no bytes in each type's arm, and an arm called a struct only where
+it had some; and its arm `out at 8 from ifd_entry` is located, which an arm
+stepped over. So the dissector shows every value an entry points at, held to
+Pillow on both of ImageMagick's TIFFs, through the harness and in tshark over
+UDP. And `far = count * W > 4` was handed as a Lua boolean, on which
+`math.min` raises: a comparison handed as an argument is 1 or 0, as in C.
+
+A bare `at E` in an arm stays declined, by choice. It counts from the
+message, but a nested dissector would read it in its own sub-tvb, as one
+outside an arm already does (situ/43); and `edges.linked_list`, a chain of
+them, would recurse with nothing holding it to its `[limit]`. Dissector
+output changes for TIFF alone of the 181 schemas, and the comment over
+`situ_root` for `edges` and openmlx4's `vpd`.
+
 ### 26.1609 PicoLisp reads a field whose byte order a marker states
 
 Status:  settled 2026-12-22, getters only, from a field or an argument
@@ -10598,7 +10630,7 @@ whose verdicts each case was chosen to tell from the other reading.
 
 ### 26.1601 `at E from a`, `a` a struct the member is carried in: the design {#at-from-a-holder}
 
-Status:  settled 2026-12-22, built but for the dissector
+Status:  settled 2026-12-22, built
 Decides: at-from-a-holder
 
 What TIFF's values need, and fuzznet's EXIF with them: an entry's offset
@@ -10631,13 +10663,14 @@ between takes `parameter u64 a_start [stream]` and hands it on; `a` hands
 `offset(a)`, which arguments may now call of their own struct; the member is
 placed at `a_start + E` from the message. `u64` because in Rust the start is
 an address, there being no message where an argument is evaluated, and the
-located accessor takes the message's from it. PicoLisp declines the structs
-between and says so, and the dissector the member that hands it on. Held by
+located accessor takes the message's from it. PicoLisp declined the structs
+between at first, and the dissector the member that hands it on. Held by
 `test_at_counted_from_a_holder.py`, its holder carried behind three bytes and
 its member two structs down through a run.
 
-Left: the dissector. TIFF's values are written with it and held to Pillow
-and libtiff (26.1605). PicoLisp counts from a holder since 2026-12-22: a
+The dissector counts from a holder since 2026-12-22 (26.1610). TIFF's
+values are written with it and held to Pillow and libtiff (26.1605).
+PicoLisp counts from a holder since 2026-12-22: a
 place may read a parameter, which it reads as `Arg_` and the name; a run of
 structs of one size taking arguments is validated, each element handed
 them through a lambda, PicoLisp binding dynamically; and `offset(s)` handed

@@ -174,3 +174,103 @@ def test_every_value_reads_as_libtiff_reads_it(reader: Any,
 		our_kind, our_count, values, _ = ours[tag]
 		assert (our_kind, our_count) == (kind, count), tag
 		assert close(said, numbers(kind, values)), (tag, said, values)
+
+
+def dissector_reads(rows: list[tuple[str, str]], order: str) -> dict[int, tuple[int, list[float] | str]]:
+	"""tag: (type, values) of each entry whose value the dissector showed
+	elsewhere, from its rows in order: `(field, value)`, the value of
+	`value_bytes.data` its bytes in hex."""
+	read: dict[int, tuple[int, list[float] | str]] = {}
+	tag = kind = count = 0
+	for field, value in rows:
+		if field == "ifd_entry.tag":
+			tag = int(value)
+		elif field == "ifd_entry.type":
+			kind = int(value)
+		elif field == "ifd_entry.count":
+			count = int(value)
+		elif field == "value_bytes.data":
+			raw = bytes.fromhex(value)
+			if kind == 2:
+				read[tag] = (kind, raw.split(b"\0")[0].decode("latin-1"))
+			else:
+				values = struct.unpack_from(("<" if order == "little" else ">")
+				                            + CODE[kind] * count, raw)
+				read[tag] = (kind, numbers(kind, values))
+	return read
+
+
+def _held_to_pillow(read: dict[int, tuple[int, list[float] | str]],
+		path: Path) -> None:
+	theirs = pillow_reads(path)
+	far = {tag for tag, (kind, said) in theirs.items()
+	       if (len(said) + 1 if isinstance(said, str) else
+	           len(said) * (2 if kind in (5, 10) else 1)) * WIDTH[kind] > 4}
+	assert set(read) == far, set(read) ^ far
+	for tag, (kind, said) in read.items():
+		assert theirs[tag][0] == kind, tag
+		want = theirs[tag][1]
+		assert said == want if isinstance(want, str) \
+			else close(want, said), (tag, said, want)		# type: ignore[arg-type]
+	assert len(read) >= 3, read
+
+
+@pytest.mark.parametrize("order", ["little", "big"])
+def test_the_dissector_shows_every_value_elsewhere(images: dict[str, bytes],
+		tmp_path: Path, order: str) -> None:
+	"""The dissector stepped over `far`: `value_at` is a struct of no
+	bytes, which an arm called only where it had some, and its arm is
+	placed `at 8 from ifd_entry`, counted from a struct it is carried in
+	(26.1610). Each value elsewhere is shown where its offset says."""
+	from test_dissector import LUA, _read_all
+	from situc.cli import analyse
+	from situc.dissector import generate
+	from situc.parser import parse
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	source, resolved, _ = analyse(ROOT / "example" / "tiff" / "tiff.situ")
+	lua = tmp_path / "tiff.lua"
+	lua.write_text(generate(parse(source), resolved, "tiff"), encoding="ascii")
+	path = tmp_path / "read.tif"
+	path.write_bytes(images[order])
+	_, rows, _ = _read_all(lua, "tiff_file", images[order])
+	_held_to_pillow(dissector_reads([(row[0], row[3]) for row in rows], order),
+	                path)
+
+
+@pytest.mark.skipif(shutil.which("tshark") is None
+                    or shutil.which("text2pcap") is None,
+                    reason="needs tshark and text2pcap")
+@pytest.mark.parametrize("order", ["little", "big"])
+def test_wireshark_shows_every_value_elsewhere(images: dict[str, bytes],
+		tmp_path: Path, order: str) -> None:
+	"""The same in Wireshark, the file carried in UDP, 42 bytes into the
+	frame: a place counted from the frame would read 42 bytes early."""
+	from situc.cli import analyse
+	from situc.dissector import generate
+	from situc.parser import parse
+	source, resolved, _ = analyse(ROOT / "example" / "tiff" / "tiff.situ")
+	script = tmp_path / "tiff.lua"
+	script.write_text(generate(parse(source), resolved, "tiff")
+	                  + 'DissectorTable.get("udp.port"):add(9999, tiff_file)\n',
+	                  encoding="ascii")
+	image = images[order]
+	path  = tmp_path / "read.tif"
+	path.write_bytes(image)
+	dump  = tmp_path / "tiff.hex"
+	dump.write_text("".join(f"{at:06x} {image[at:at + 16].hex(' ')}\n"
+	                        for at in range(0, len(image), 16)),
+	                encoding="ascii")
+	capture = tmp_path / "tiff.pcap"
+	subprocess.run(["text2pcap", "-q", "-u", "1000,9999", str(dump),
+	                str(capture)], check=True, capture_output=True)
+	shown = subprocess.run(["tshark", "-r", str(capture), "-X",
+	                        f"lua_script:{script}", "-T", "pdml"],
+	                       capture_output=True, text=True, timeout=120)
+	assert "Lua: Error" not in shown.stderr, shown.stderr
+	rows = [(found[1].removeprefix("situ."), found[2]) for found in re.finditer(
+		r'<field name="(situ\.(?:ifd_entry\.(?:tag|type|count)'
+		r'|value_bytes\.data))"[^>]*?show="([^"]*)"', shown.stdout)]
+	# pdml shows bytes as `aa:bb:...`, the harness as `aabb...`.
+	rows = [(field, value.replace(":", "")) for field, value in rows]
+	_held_to_pillow(dissector_reads(rows, order), path)

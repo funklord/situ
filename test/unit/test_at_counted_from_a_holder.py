@@ -108,3 +108,62 @@ def test_picolisp_counts_from_the_holder(tmp_path: Path) -> None:
 		                      text=True, timeout=30).stdout.split()[-1]
 		assert said == verdict, (struct, message.hex(), said)
 
+
+
+#: What `val.v` shows for each of CASES, counted by hand: the byte at the
+#: header's start plus each entry's `off`, in the message.
+SHOWN = [["5"], ["10"], ["6", "7"], ["170"], ["5"]]
+
+
+def _dissector(tmp_path: Path) -> Path:
+	from situc.dissector import generate
+	parsed = parse_text(SCHEMA)
+	lua = tmp_path / "held.lua"
+	lua.write_text(generate(parsed, resolve(parsed, solve(parsed)), "held"),
+	               encoding = "ascii")
+	return lua
+
+
+def test_the_dissector_counts_from_the_holder(tmp_path: Path) -> None:
+	"""The dissector declined `far` (26.1601's left half): `head` handed no
+	start down, so `dir` fell back to its preference of 0, and nothing read
+	a place in the message rather than in the entry's own bytes. Each
+	struct is handed a sub-tvb whose offset 0 is its own, so the start is
+	the sub-tvb's place in the message the outermost dissector recorded."""
+	from test_dissector import LUA, read_back
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	lua = _dissector(tmp_path)
+	for (struct, message, _), shown in zip(CASES, SHOWN):
+		_, rows = read_back(lua, struct, message)
+		said = [value for field, _, _, value in rows if field == "val.v"]
+		assert said == shown, (struct, message.hex(), rows)
+
+
+@pytest.mark.skipif(shutil.which("tshark") is None
+                    or shutil.which("text2pcap") is None,
+                    reason = "needs tshark and text2pcap")
+def test_wireshark_counts_from_the_holder(tmp_path: Path) -> None:
+	"""The real consumer, with the message carried in UDP: its tvb starts
+	42 bytes into the frame, so a start that was the frame's and not the
+	message's would read past the end and show nothing."""
+	import subprocess
+	lua = _dissector(tmp_path)
+	script = tmp_path / "bound.lua"
+	for (struct, message, _), shown in zip(CASES, SHOWN):
+		script.write_text(lua.read_text(encoding = "ascii")
+		                  + f'DissectorTable.get("udp.port"):add(9999,'
+		                  f" {struct})\n", encoding = "ascii")
+		dump = tmp_path / "held.hex"
+		dump.write_text("0000 " + message.hex(" ") + "\n", encoding = "ascii")
+		capture = tmp_path / "held.pcap"
+		subprocess.run(["text2pcap", "-q", "-u", "1000,9999", str(dump),
+		                str(capture)], check = True, capture_output = True)
+		got = subprocess.run(["tshark", "-r", str(capture), "-X",
+		                      f"lua_script:{script}", "-T", "fields",
+		                      "-e", "situ.val.v"],
+		                     capture_output = True, text = True,
+		                     timeout = 120)
+		assert "Lua: Error" not in got.stderr, got.stderr
+		assert got.stdout.split()[-1].split(",") == shown, \
+			(struct, message.hex(), got.stdout)
