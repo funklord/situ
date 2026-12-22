@@ -12,6 +12,17 @@ of every file: regenerate when you take one.
 
 ## Since 1.15
 
+### Reading
+
+- PicoLisp reads a field typed by a byte-run enum, PNG's `chunk_type :
+  u8[4]`, as its bytes and `:word`, the run read first byte most
+  significant, and a variant switches on it; a closed one is held to its
+  members. It declined each, and so read no PNG chunk. (26.1613)
+- PicoLisp reads an arm of a sized variant whose struct it cannot measure
+  alone: the arm is the window. (26.1613)
+- PicoLisp joins: `situ_png_file_chunks:join` is the IDAT stream, as in
+  the other four, and NIL past the join's `[max]`. (26.1613)
+
 ### Building
 
 - PicoLisp builds a struct whose byte order an endian marker states: it takes

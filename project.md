@@ -10416,6 +10416,38 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1613 PicoLisp joins, and reads a byte-run enum
+
+Status:  settled 2026-12-22
+
+A join (26.1508) is the other four's, and PicoLisp said "does not join yet"
+(situ/23). Measured first, the join was not what stopped it: PicoLisp walked
+no PNG chunk at all, because `kind` is a byte-run enum, `chunk_type :
+u8[4]`, which it declined as "a run", so `body`, the variant switching on
+it, had no arms, `chunk` no `:extent` and `png_file.chunks` no run. So, in
+order:
+
+A field typed by a byte-run enum of at most eight bytes is its bytes, with
+`:len`, as any run of them, and `:word`, the run read first byte most
+significant and 0 where the frame does not hold it all, as Python compares
+it (26.1468). An arm, a rule and a join read the word; a member's constant
+is its word too, `situ_chunk_type_idat`; and a closed one is held to its
+members' words in `validate`. cpio's, ustar's and `edges`' magics read too.
+
+An arm of a sized variant is its window, so a struct arm whose struct this
+file cannot measure alone, most of PNG's bodies, is taken where the window
+says rather than declining the variant (JPEG's segment bodies too).
+
+Then `<run>:join`: one walk over the offsets the run's `:count` finds, the
+condition and the take through the element's own getters, the bytes in
+order as a list, NIL past `[max]` -- the others refuse there -- and, as for
+any run of bytes, where nothing was taken. Held by
+`test_picolisp_joins_the_same_stream`: over PngSuite's fifteen images the
+IDAT bodies joined by hand, and NIL with `[max]` one byte short; it fails
+with the condition inverted. `chunk` still has no `validate` here: its CRC
+and most of its arms are more than this file asks. PicoLisp output changes
+for PNG, JPEG, cpio, ustar and `edges`; the other 176 are as before.
+
 ### 26.1612 The dissector reads a bare `at E` in the message
 
 Status:  settled 2026-12-22
@@ -13209,8 +13241,8 @@ a member, JSON's whitespace, moves what follows, the layout's offset does not
 say so, and a key with a space before its quote was read a byte early. Such a
 member has no getter now.
 
-What is left is wanted by nobody yet: sealed regions, relations and joins, and
-the shapes above. Whose `tr()` reaches PicoLisp text is tolk's design, not
+What is left is wanted by nobody yet: sealed regions and relations (joins
+since 26.1613), and the shapes above. Whose `tr()` reaches PicoLisp text is tolk's design, not
 situ's.
 
 ### 26.1504 PNG's iTXt, compressed when its flag says so

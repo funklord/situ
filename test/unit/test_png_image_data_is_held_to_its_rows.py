@@ -382,3 +382,52 @@ def test_a_join_that_can_be_made_parses() -> None:
 	from situc.parser import parse_text
 	parse_text(JOIN_BASE
 	           + "join file.recs when (kind == k.a) take (data) [max = 8];\n")
+
+
+PIL_LISP = shutil.which("pil")
+
+
+def _lisp_join(source: Path, tmp_path: Path, image: Path) -> str:
+	"""What PicoLisp's `situ_png_file_chunks:join` answers for `image`:
+	the joined bytes' length and `_sum`, or NIL."""
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                "--target", "picolisp", str(source), "--out",
+	                str(tmp_path / "pl")], check=True, capture_output=True,
+	               timeout=300)
+	driver = tmp_path / "join.l"
+	driver.write_text(
+		f'(load "{tmp_path / "pl" / f"{source.stem}.l"}")\n'
+		f'(setq M (make (in "{image}" (while (rd 1) (link @)))))\n'
+		"(let J (situ_png_file_chunks:join M 0)\n"
+		"\t(if J\n"
+		"\t\t(let S 0\n"
+		"\t\t\t(for B J (setq S (& (+ (* S 31) B) 4294967295)))\n"
+		"\t\t\t(prinl (length J) \" \" S) )\n"
+		"\t\t(prinl \"NIL\") ) )\n(bye)\n", encoding="ascii")
+	ran = subprocess.run([PIL_LISP or "pil", str(driver)], capture_output=True,
+	                     text=True, timeout=120)
+	assert ran.returncode == 0, ran.stderr[-2000:]
+	return ran.stdout.strip()
+
+
+@pytest.mark.skipif(not IMAGES or PIL_LISP is None,
+                    reason="needs PngSuite and PicoLisp")
+def test_picolisp_joins_the_same_stream(tmp_path: Path) -> None:
+	"""PicoLisp's join (26.1613) gives the IDAT bodies in order, as the four
+	others do; and past its `[max]` it answers NIL, where they refuse.
+	It could not reach a chunk's type, a byte-run enum, so it walked no
+	chunk at all."""
+	for image in IMAGES:
+		want = _idat(image)
+		assert _lisp_join(SCHEMA, tmp_path, image) \
+			== f"{len(want)} {_sum(want)}", image
+	# The same schema with a bound the first image's stream passes.
+	image = IMAGES[0]
+	small = tmp_path / "small" / "png.situ"
+	small.parent.mkdir()
+	text = SCHEMA.read_text(encoding="utf-8")
+	assert text.count("[max = 268435456]") == 1
+	small.write_text(text.replace("[max = 268435456]",
+	                              f"[max = {len(_idat(image)) - 1}]"),
+	                 encoding="utf-8")
+	assert _lisp_join(small, tmp_path / "small", image) == "NIL"

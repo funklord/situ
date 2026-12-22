@@ -41,7 +41,8 @@ from situc.traverse import (arguments, arm_members, depth_limit,
                             INNER, OUTER, PRIOR, THERE,
                             reaches_a_cycle, recursion_cycle,
                             reserved_constraint, size_floor,
-                            marker_argument, marker_literals)
+                            marker_argument, marker_literals, run_word,
+                            join_of, Joined)
 from situc.codegen.c.names import c_name
 from situc.codegen.picolisp import varint
 from situc import __version__
@@ -905,7 +906,17 @@ def _closed_enums(schema: ast.Schema, env: object) -> dict[str, list[int]]:
 	number, so a field of it gets no validate here."""
 	found: dict[str, list[int]] = {}
 	for decl in schema.decls:
-		if not isinstance(decl, ast.EnumDecl) or decl.width is not None:
+		if not isinstance(decl, ast.EnumDecl):
+			continue
+		# A byte-run enum's members as their words (26.1468).
+		runs = getattr(env, "byte_enums", {}).get(decl.name)
+		if decl.width is not None and runs is not None \
+				and all(len(run) <= 8 for run in runs.values()):
+			found[decl.name] = ([] if decl.default is ast.EnumDefault.PASS
+			                    else [int.from_bytes(run, "big")
+			                          for run in runs.values()])
+			continue
+		if decl.width is not None:
 			continue
 		values: list[int] = []
 		for member in decl.members:
@@ -921,8 +932,13 @@ def _closed_enums(schema: ast.Schema, env: object) -> dict[str, list[int]]:
 
 
 def _enum_constants(schema: ast.Schema, env: object) -> dict[str, int]:
-	"""Each integer enum's members as a rule spells them, `kind.low`."""
+	"""Each integer enum's members as a rule spells them, `kind.low`, and a
+	byte-run enum's as their words (26.1468)."""
 	found: dict[str, int] = {}
+	for name, runs in getattr(env, "byte_enums", {}).items():
+		for member, run in runs.items():
+			if len(run) <= 8:
+				found[f"{name}.{member}"] = int.from_bytes(run, "big")
 	for decl in schema.decls:
 		if not isinstance(decl, ast.EnumDecl) or decl.width is not None:
 			continue
@@ -947,6 +963,14 @@ def _enums(prefix: str, schema: ast.Schema, env: object) -> list[str]:
 				value = evaluate(member.value, env)  # type: ignore[arg-type]
 			except SituError:
 				value = None
+			run = getattr(env, "byte_enums", {}).get(decl.name, {}) \
+				.get(member.name)
+			if not isinstance(value, int) and run is not None \
+					and len(run) <= 8:
+				# Its word, which a `:word` getter answers (26.1468).
+				lines.append(f"(de {prefix}_{decl.name}_{member.name} ()"
+				             f" {int.from_bytes(run, 'big')})")
+				continue
 			if not isinstance(value, int):
 				lines.append(f"# No constant for {decl.name}.{member.name}:"
 				             " its value is not a number.")
@@ -1404,6 +1428,11 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 				size = f"({prefix}_{inner.name}:extent Msg (+ At {at}){given})"
 				fits = (f"(>= {room} {size}) (>= {size}"
 				        f" {size_floor(structs, inner.name)})")
+			elif stated:
+				# In a window the arm is the window, whatever its struct
+				# would measure: PNG's chunk bodies, some of which this
+				# file cannot measure alone.
+				size = window
 			else:
 				return None
 			if stated:
@@ -1666,6 +1695,57 @@ def _builder(prefix: str, struct: ResolvedStruct, ruled: set[str],
 	        f"(de {prefix}_{struct.name}_build ({' '.join(args)})\n"
 	        f"\t(and {' '.join(checks) or 'T'}\n"
 	        f"\t\t{built} ) )")
+
+
+def _join(prefix: str, struct: ResolvedStruct, joined: Joined, text: str,
+		constants: Mapping[str, int]) -> str:
+	"""`<run>:join`: of each element of the run meeting the condition, the
+	byte run it takes, in order, as a list; NIL past the `[max]`, as the
+	others refuse there -- and, as for any run of bytes, where it is empty.
+
+	It walks the run once, the elements' offsets as its `:count` finds
+	them, so it reads what that reads; and the condition and the take go
+	through the element's own getters, so a join this file cannot read is
+	said, not guessed."""
+	run     = joined.run
+	element = joined.element
+	local   = _member(prefix, struct.name, run.name)
+	why     = f"# No join for {run.path}: "
+	counted = re.search(rf"\(de {re.escape(local)}:count \(Msg At\)\n"
+	                    r"\t\(default At 0\)\n\t\(let \((.*)\)\n"
+	                    r"\t\t\(length \(car (V_\d+)\)\) \) \)", text)
+	if counted is None:
+		return why + "this file does not walk the run."
+	# What the condition reads of an element, by its own getters.
+	reads: dict[str, str] = {}
+	for held in element.layout.placements:
+		if held.path != f"{element.name}.{held.name}":
+			continue
+		name = _member(prefix, element.name, held.name)
+		for function, call in ((f"{name}:word", f"({name}:word Msg E)"),
+		                       (name, f"({name} Msg E)")):
+			if f"(de {function} (Msg At)" in text:
+				reads.setdefault(held.name, call)
+	test = "T" if joined.condition is None else \
+		_truth(joined.condition, reads, constants)
+	if test is None:
+		return why + "its condition reads what this file does not."
+	take = _member(prefix, element.name,
+	               c_name(local_name(element, joined.take)))
+	if f"(de {take} (Msg At)" not in text:
+		return why + f"it takes `{joined.take.path}`, which this file does not read."
+	return (f"# {run.path}: of each element meeting the join's condition, its"
+	        f" `{joined.take.name}`, in order; NIL past {joined.most} bytes"
+	        " (26.1508).\n"
+	        f"(de {local}:join (Msg At)\n"
+	        "\t(default At 0)\n"
+	        f"\t(let ({counted[1]}  Out NIL  Len 0)\n"
+	        f"\t\t(for E (car {counted[2]})\n"
+	        f"\t\t\t(when {test}\n"
+	        f"\t\t\t\t(let Take ({take} Msg E)\n"
+	        "\t\t\t\t\t(inc 'Len (length Take))\n"
+	        "\t\t\t\t\t(push 'Out Take) ) ) )\n"
+	        f"\t\t(and (<= Len {joined.most}) (apply append (flip Out))) ) )")
 
 
 def _ruled(schema: ast.Schema, names: set[str]) -> set[str]:
@@ -2466,6 +2546,39 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					need, _ = _past(need_at, bit, size)
 				else:
 					cursor, need, pending = None, None, 0
+			# A byte-run enum, PNG's `chunk_type : u8[4]`: its bytes, and
+			# its word, the run read first byte most significant, which an
+			# arm and a rule compare (26.1468) -- 0 where the frame does not
+			# hold it all, as Python's is.
+			word = run_word(env.byte_enums, placement) \
+				if direct and reason is not None and at is not None \
+				and not bit and placement.offset_bits is not None else None
+			if word is not None:
+				local = _member(prefix, struct.name, placement.name)
+				load  = (f"(let O (+ At {at}) (if (>= (- (length Msg) O) {word})"
+				         f" ({prefix}_read_be Msg O {word}) 0))")
+				# Its bytes as any run of them, and how many it says.
+				out.append(f"# {placement.path}: a {placement.type_name}, {word}"
+				           f" bytes at {at}, and its word\n"
+				           f"(de {local}:len (Msg At)\n\t(default At 0)\n"
+				           f"\t{word} )\n"
+				           f"(de {local} (Msg At)\n\t(default At 0)\n"
+				           f"\t(head {word} (nth Msg (inc (+ At {at})))) )\n"
+				           f"(de {local}:word (Msg At)\n\t(default At 0)\n"
+				           f"\t{load} )\n")
+				call = names.name("V", load, placement.name)
+				read[placement.name]  = call
+				calls[placement.name] = f"({local}:word Msg At)"
+				free[placement.name]  = calls[placement.name]
+				members = closed.get(placement.type_name or "")
+				if members is None:
+					complete = _without(missing, f"{placement.path}, an enum it cannot hold to its members")
+				elif members:
+					checks.append(f"\t\t(member {call}"
+					              f" '({' '.join(map(str, members))}))")
+				if {attr.name for attr in placement.attrs}:
+					complete = _without(missing, f"{placement.path}, whose constraints it cannot state")
+				continue
 			if reason is not None:
 				out.append(f"# No getter for {placement.path}: {reason}.")
 				complete = _without(missing, f"{placement.path}, which it cannot read")
@@ -2588,11 +2701,12 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	for struct, placement in variants:
 		out.extend(_arms(prefix, struct, placement, resolved.structs,
 		                 extents))
-	# A `join` (26.1508) is the other four's; said here rather than left
-	# out without a word.
-	for held in schema.joins():
-		out.append(f"# No join for {expr_to_source(held.run)}: this backend"
-		           " does not join yet (26.1508).")
+	# A `join` (26.1508): where this file walks the run and reads what the
+	# condition and the take ask, as the other four join; said otherwise.
+	for struct in resolved.structs.values():
+		for joined in join_of(schema, resolved.structs, struct):
+			out.append(_join(prefix, struct, joined, "\n".join(out),
+			                 constants))
 	out[4:4] = [*varint.runtime(prefix, families),
 	            *_words(prefix, env.grammars, "\n".join(out))]
 	return Emitted("\n".join(out) + "\n", name), has_extent, has_validate

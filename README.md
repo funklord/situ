@@ -2168,7 +2168,11 @@ among it; one that asks how much of the frame is left takes a message that ends
 there. A member whose byte order an `endian_marker` states is read in the
 order the marker's value says, and a builder takes the marker's value and writes
 each member so, `(situ_tiff_header_build 18761 8)` for TIFF's little-endian
-header (26.1609, 26.1611). Whatever a struct is missing the file says
+header (26.1609, 26.1611). A byte-run enum, PNG's `chunk_type : u8[4]`, is
+its bytes, and `:word` the number an arm or a rule compares, the run read first
+byte most significant; and a `join` is the run's `:join`, the bytes it takes as
+a list, NIL past its `[max]`: `(situ_png_file_chunks:join Msg)` is the IDAT
+stream (26.1613). Whatever a struct is missing the file says
 where it would have been, and why: `# No validate for record: record.body,
 which it cannot read.` (26.1560). A member named like one of its struct's own
 functions, `size` beside `situ_section_header_size`, takes a trailing `_`, as
