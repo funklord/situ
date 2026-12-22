@@ -3857,7 +3857,12 @@ def _located_lines(resolved: ResolvedSchema, struct: ResolvedStruct,
 			nested = (f"situ_root.within(\"{placement.type_name}\", {depth},"
 			          f" function() return {nested} end)")
 	lines.extend([
-		f"\tif {local}_at + {extent} <= tvb:len() then",
+		# Each held to the message on its own: a place past it made the
+		# rest of the message a negative length, and a u64 place a float
+		# no range takes, while their sum still came to `tvb:len()`
+		# (26.1619).
+		f"\tif {local}_at >= 0 and {extent} >= 0"
+		f" and {local}_at + {extent} <= tvb:len() then",
 		*([f"\t\tlocal {local}_tree = subtree:add({field},"
 		   f" tvb({local}_at, {extent}))",
 		   f"\t\t{nested}"] if nested is not None else
@@ -5588,6 +5593,21 @@ def _measured_terms(resolved: ResolvedSchema,
 	return constant, terms
 
 
+def _clamped(count: str, each: int) -> str:
+	"""`count` elements of `each` bytes, the count held to one more than the
+	frame holds, as a run's body holds it (26.1442): a u64 count read as a
+	Lua integer wraps past 2^63 when multiplied, and a walk handed the
+	negative end read before the frame (26.1619)."""
+	# Only where a count can reach that far: a 64-bit read, or a shift by
+	# a field. A u32 times any element is exact, and the file is read.
+	wide = re.search(r"situ_s?wide\(| \^ ", count) is not None
+	held = f"math.max(0, math.min({count}, tvb:len() + 1))" if wide \
+		else count
+	if each == 1:
+		return held
+	return f"{held} * {each}" if wide else f"({count}) * {each}"
+
+
 def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement, base: str = "at",
 		where: str | None = None) -> str | None:
@@ -5706,16 +5726,14 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		rendered = _over_fields(struct, placement.size_expr, base,
 		                        tree=placement.size_ast)
 		each     = element_bytes(placement)
-		return None if rendered is None else (
-			rendered if each == 1 else f"({rendered}) * {each}")
+		return None if rendered is None else _clamped(rendered, each)
 
 	if placement.sized_by is not None and placement.sized_by != "remaining":
 		count = _over_fields(struct, placement.sized_by, base)
 		if count is None:
 			return None
 		width = _element_bytes(resolved, placement)
-		return None if width is None else (
-			count if width == 1 else f"({count}) * {width}")
+		return None if width is None else _clamped(count, width)
 
 	nested = resolved.structs.get(placement.type_name or "")
 	if nested is not None and not nested.layout.is_fixed_size \

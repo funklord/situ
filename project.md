@@ -10416,6 +10416,32 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1619 The dissector holds a place and a count to the message
+
+Status:  settled 2026-12-22
+
+The drawn holder schemas read by the dissector against the walker
+(`test_dissector.compare`): 115 of 119 agreed, and the four were three
+shapes, none of them a holder's.
+
+A member placed by `at` was guarded by `at + n <= tvb:len()` alone. A
+`[remaining]` run placed past the message has the rest of it as its length,
+`tvb:len() - at`, negative, and the sum is `tvb:len()` exactly, so a row of
+negative length was shown; older than today. And a u64 place, which
+26.1614 let through, is a float above 2^53 that no range takes, and Lua
+raised. The place and the length are each held to the message now.
+
+A count read from a u64 times an element of nine bytes is a Lua 5.4
+integer past 2^63, which wraps negative, and the extent function then
+walked a delimited run from before the frame. A count that can reach so far,
+a 64-bit read or a shift by a field, is held to one more than the frame
+holds, as a run's body holds it (26.1442); the others are left as they
+were, to keep the file readable. Held by
+`test_a_dissector_holds_a_place_to_the_message.py`, one test a shape, each
+failing without its part; all 119 agree with the walker now. Dissector
+output changes for eleven of the 181: BMP, ELF, ext4, GIF, GPT, ISOBMFF,
+TIFF, ZIP, `edges`, openmlx4's `fs2` and fuzznet's `sidecar`.
+
 ### 26.1618 PicoLisp holds a placed struct to its least size by its extent
 
 Status:  settled 2026-12-22

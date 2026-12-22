@@ -58,6 +58,11 @@ of every file: regenerate when you take one.
   UDP. A struct of no bytes in an arm is called where it places members,
   and an arm placed `at E from s` or `from a` is read where it says; both
   were stepped over. (26.1610)
+- A place or a count the message puts out of reach shows nothing and raises
+  nothing: a run placed past the message was shown with a negative length,
+  a u64 place above 2^53 raised in Wireshark, and a u64 count of wide
+  elements wrapped past 2^63, so the walk after it read before the frame.
+  (26.1619)
 - A struct holding a member placed by `at` measures without it, as every
   reader does: a chain of sections counted each next section into its
   own extent, so whatever followed a chain was placed past the message,
