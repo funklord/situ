@@ -64,7 +64,8 @@ def _python_answers(module: object, struct: str, fields: list[str],
 		counted: list[str] | None = None,
 		values: list[str] | None = None,
 		given: dict[str, int] | None = None,
-		elsewhere: dict[str, bool] | None = None) -> list[str] | None:
+		elsewhere: dict[str, bool] | None = None,
+		says: bool = False) -> list[str] | None:
 	cls = getattr(module, struct.replace("::", "_"))
 	msg = getattr(module, "Message")(bytearray(data))
 	try:
@@ -136,6 +137,11 @@ def _python_answers(module: object, struct: str, fields: list[str],
 			said.append("validate 1")
 		except Exception:				# noqa: BLE001
 			said.append("validate 0")
+	if says:
+		named = {getattr(cls, one): one[4:].lower() for one in dir(cls)
+		         if one.startswith("MSG_")}
+		said.append("messages " + " ".join(named[one]
+		                                   for one in view.messages()))
 	return said
 
 
@@ -292,6 +298,9 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 		pytest.skip("no member this slice reads")
 	validates = {struct for struct in asked
 	             if f"(de situ_{struct}_validate (Msg At)" in text}
+	# And what each says of the message, by name (26.1631).
+	says = {struct for struct in asked
+	        if f"(de situ_{struct}_messages (Msg At)" in text}
 	(tmp_path / f"{schema.stem}.l").write_text(written, encoding="ascii")
 
 	vectors: dict[str, list[bytes]] = {}
@@ -374,6 +383,9 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 			if struct in validates:
 				lines.append(f'(prinl "validate " (if (situ_{struct}_validate'
 				             f' Msg) 1 0))')
+			if struct in says:
+				lines.append(f'(prinl "messages " (glue " "'
+				             f' (situ_{struct}_messages Msg)))')
 			if wanted:
 				lines[begun:] = [_given(line, struct, values_)
 				                 for line in lines[begun:]]
@@ -393,7 +405,7 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 			                       values.get(struct, []),
 			                       {argument_spelling(one.name, py_name): value
 			                        for one, value in zip(wanted, values_)},
-			                       elsewhere.get(struct))
+			                       elsewhere.get(struct), struct in says)
 			if want is None:
 				continue
 			got  = [line.rstrip() for line in block.strip().split("\n")]

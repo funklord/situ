@@ -2114,9 +2114,9 @@ to disagree.
 
 ### PicoLisp
 
-`--target picolisp` is a fifth, younger and smaller: reading, `validate` and
-builders of structs of numbers and bytes, and no sealed regions, relations or
-generated tests. A message is a list of bytes. Each accessor takes it and the offset of
+`--target picolisp` is a fifth, younger and smaller: reading, `validate`,
+`messages` -- the names of the rules that hold -- and builders of structs of
+numbers and bytes, and no sealed regions, relations or generated tests. A message is a list of bytes. Each accessor takes it and the offset of
 its struct, 0 where left out:
 
 ```

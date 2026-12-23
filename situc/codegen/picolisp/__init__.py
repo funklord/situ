@@ -1318,6 +1318,13 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		return None
 	walk = names.name("V", walk, f"the walk of {placement.name}")
 	places[placement.name] = f"(car {walk})"
+	# A run of fixed elements to the frame's end spans what is left, a part
+	# of an element and all, as the other readers measure it: TLS's
+	# `size(all)` against its length, and what follows a struct that ends
+	# in one (26.1631). Elements each saying their size are walked.
+	spans = (f"(max 0 (- (length Msg) At {at}))"
+	         if placement.sized_by == "remaining" and inner.layout.is_fixed_size
+	         else f"(- (cadr {walk}) At {at})")
 	return (f"{head}"
 	        f"(de {local}:count (Msg At)\n\t(default At 0)\n"
 	        f"\t(length (car {walk})) )\n"
@@ -1326,7 +1333,7 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"(de {local}:span (Msg At)\n\t(default At 0)\n"
 	        f"\t(- (cadr {walk}) At {at}) )\n"
 	        f"(de {local}:ended (Msg At)\n\t(default At 0)\n"
-	        f"\t(caddr {walk}) )"), f"(- (cadr {walk}) At {at})", (
+	        f"\t(caddr {walk}) )"), spans, (
 		f"(and (caddr {walk})"
 		f" (fully '((O) (%s Msg O)) (car {walk})))")
 
@@ -1788,23 +1795,59 @@ def _rules(prefix: str, schema: ast.Schema, struct: ResolvedStruct,
 	for rule in messages(schema, struct.name):
 		if rule.severity is not ast.Severity.REFUSE:
 			continue
-		expr, lifted = run_equalities(rule.expr, struct, structs, rule.name)
-		known = {f"{struct.name}.{name}": call for name, call in read.items()}
-		known["remaining"] = "(- (length Msg) At)"
-		known.update({f"size({struct.name}{'.' if name else ''}{name})": size
-		              for name, size in sizes.items()})
-		for name, held in lifted.items():
-			said = _lifted(prefix, struct, held, known, constants, places,
-			               reads, structs, text)
-			if said is None:
-				return None
-			known[name] = said
-		asked = _truth(expr, known, constants,
-		               divides = not _signed(struct, structs, lifted))
+		asked = _rule(prefix, rule, struct, read, constants, places, reads,
+		              structs, text, sizes)
 		if asked is None:
 			return None
 		found.append(f"\t\t# {rule.name}\n\t\t(not {asked})")
 	return found
+
+
+def _messages(prefix: str, schema: ast.Schema, struct: ResolvedStruct,
+		read: Mapping[str, str], constants: Mapping[str, int],
+		places: Mapping[str, str], reads: Mapping[str, Mapping[str, str]],
+		structs: dict[str, ResolvedStruct], text: str,
+		sizes: Mapping[str, str]) -> str | None:
+	"""`messages`, every rule over this struct whose predicate holds, by
+	name, in declaration order and without stopping at the first (0051,
+	26.1631): the other four answer it, and PicoLisp asked its `refuse`s
+	in `validate` alone, so a `warn` or a `note` was said by no PicoLisp
+	reader. None where a rule asks what this does not, or there is none."""
+	held = messages(schema, struct.name)
+	if not held:
+		return None
+	said = []
+	for rule in held:
+		asked = _rule(prefix, rule, struct, read, constants, places, reads,
+		              structs, text, sizes)
+		if asked is None:
+			return None
+		said.append(f"\t\t(when {asked} (link \"{rule.name}\"))")
+	return (f"# What the schema says of {struct.name}: the name of each rule"
+	        " that holds.\n"
+	        f"(de {prefix}_{struct.name}_messages (Msg At)\n"
+	        f"\t(default At 0)\n\t(make\n" + "\n".join(said) + " ) )")
+
+
+def _rule(prefix: str, rule: ast.When, struct: ResolvedStruct,
+		read: Mapping[str, str], constants: Mapping[str, int],
+		places: Mapping[str, str], reads: Mapping[str, Mapping[str, str]],
+		structs: dict[str, ResolvedStruct], text: str,
+		sizes: Mapping[str, str]) -> str | None:
+	"""One rule's predicate as PicoLisp, true where it holds, or None."""
+	expr, lifted = run_equalities(rule.expr, struct, structs, rule.name)
+	known = {f"{struct.name}.{name}": call for name, call in read.items()}
+	known["remaining"] = "(- (length Msg) At)"
+	known.update({f"size({struct.name}{'.' if name else ''}{name})": size
+	              for name, size in sizes.items()})
+	for name, held in lifted.items():
+		said = _lifted(prefix, struct, held, known, constants, places,
+		               reads, structs, text)
+		if said is None:
+			return None
+		known[name] = said
+	return _truth(expr, known, constants,
+	              divides = not _signed(struct, structs, lifted))
 
 
 def _signed(struct: ResolvedStruct, structs: dict[str, ResolvedStruct],
@@ -2702,6 +2745,14 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			why = "; ".join(missing[:3]) + ("; and more" if missing[3:] else "") \
 				if missing else "no extent it can measure"
 			out.append(f"# No validate for {struct.name}: {why}.")
+		# A size it cannot measure is no size: `NIL` is below every number
+		# in PicoLisp, and sPLT's `bytes_after` held of every body.
+		measured = (str(layout.size_bytes) if layout.is_fixed_size else need)
+		said = _messages(prefix, schema, struct, read, constants, places,
+		                 reads, structs_by_name, "\n".join(out),
+		                 {**sizes, **({"": measured} if measured else {})})
+		if said is not None:
+			out.append(said)
 		out[begun:] = [names.bind("\n".join(out[begun:]) + "\n").rstrip("\n")]
 		if taken:
 			out[begun:] = [_taking("\n".join(out[begun:]), prefix,

@@ -10416,6 +10416,34 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1631 PicoLisp says what the schema says of a message
+
+Status:  settled 2026-12-23
+
+The goal-gap walk after 26.1630: every rule of a schema reaches C, C++,
+Rust and Python as `messages`, and PicoLisp asked its `refuse` rules in
+`validate` alone, so a `warn` or a `note` was said by no PicoLisp reader.
+`situ_<s>_messages` now answers, for each struct whose every rule it can
+read, the names of the rules that hold, in declaration order and without
+stopping at the first. Names rather than numbers, decided here: a list
+of strings is what a PicoLisp caller prints or matches, and the other
+readers' numbers are only their declaration order.
+
+Held by `test_the_picolisp_reader_agrees_with_python`, which compares it
+with Python's `messages` by name over every corpus schema's buffers. Its
+first runs found two places where PicoLisp measured otherwise than the
+others, invisible while only `validate` asked, its verdict being refusal
+either way:
+
+- **A run of fixed-size structs to the frame's end** spans what is left
+  of the frame, a part of an element and all, as Python measures it; it
+  was the whole elements walked. TLS's `signature_list_length` compares
+  `size(all)` with the length field. A run of elements that each say
+  their size is still walked, as Python walks it.
+- **A struct it cannot measure** has no size for a rule: its size was the
+  text `NIL`, which is below every number, so sPLT's `bytes_after` held
+  of every body. Such a rule declines.
+
 ### 26.1630 Python's rules shift by 64 or more to 0
 
 Status:  settled 2026-12-23

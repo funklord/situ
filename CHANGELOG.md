@@ -14,6 +14,11 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp answers `situ_<s>_messages`: the names of the rules that hold
+  of a message, every severity, as the other readers' `messages`. And a
+  run of fixed-size structs to the frame's end spans what is left of the
+  frame, as the other readers measure it, where a rule asks its size.
+  (26.1631)
 - Python's `messages` takes a shift by 64 or more to be 0, as every other
   reader does: it computed the shift exactly, so on a frame past a field's
   `[max]` it answered otherwise and could build a number of billions of
