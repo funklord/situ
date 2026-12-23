@@ -30,7 +30,9 @@ import re
 from situc import __version__, ast
 from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters)
-from situc.codegen.c.vectors import Case, _check, _symbol
+from situc.codegen.c.names import c_name
+from situc.codegen.c.vectors import Case, _check, _symbol, vector_steps
+from situc.traverse import local_name
 from situc.resolve import ResolvedSchema
 
 
@@ -83,27 +85,40 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],
 			              f" ({validate} Msg))")
 			validated += 1
 		for path, value in case.expectations:
-			if "." in path:
-				decline("a field inside a nested struct")
-				continue
-			read = getter(case.struct, path)
+			# Through each nested struct, whose getter answers its offset,
+			# or NIL where the frame does not hold it, and which its own
+			# getters take (26.1636).
+			steps = vector_steps(resolved, case.struct, path)
+			at, owner = "Msg", case.struct
+			for step in steps[:-1]:
+				held = next((one for one in resolved.structs[owner].layout.placements
+				             if c_name(local_name(resolved.structs[owner], one))
+				             == step and one.type_name in resolved.structs), None)
+				outer = getter(owner, step)
+				if held is None or outer is None or held.array_count is not None:
+					owner = ""
+					break
+				at = f"Msg ({outer} {at})"
+				owner = held.type_name or ""
+			read = getter(owner, steps[-1]) if owner else None
 			if read is None:
-				decline("a field with no PicoLisp getter")
+				decline("a field inside a nested struct" if "." in path
+				        else "a field with no PicoLisp getter")
 				continue
-			raw = byte_run(resolved, case, path, value)
+			raw = byte_run(resolved, case, path, value, nested=True)
 			if raw is not None and defined(f"{read}:len"):
 				want = " ".join(str(one) for one in raw)
 				checks.append(f"(check \"{case.name} {path}\""
-				              f" (= ({read} Msg) '({want})))")
+				              f" (= ({read} {at}) '({want})))")
 				compared += 1
 				continue
 			literal = comparable(resolved, case, path, value, constants,
-			                     text=True)
+			                     nested=True, text=True)
 			if literal is None or raw is not None:
 				decline("a value this target does not compare")
 				continue
 			checks.append(f"(check \"{case.name} {path}\""
-			              f" (= ({read} Msg) {int(literal, 0)}))")
+			              f" (= ({read} {at}) {int(literal, 0)}))")
 			compared += 1
 		if not checks:
 			decline("a vector of a struct with no validate here")

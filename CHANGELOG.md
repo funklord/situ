@@ -23,7 +23,8 @@ of every file: regenerate when you take one.
 ### Test scaffolding
 
 - `situc gen-tests --target picolisp` writes golden-vector tests over the
-  PicoLisp accessors, run as `pil <name>_vectors.l -bye`. (26.1635)
+  PicoLisp accessors, run as `pil <name>_vectors.l -bye`, a field inside
+  a nested struct included. (26.1635, 26.1636)
 
 ## Since 1.16
 

@@ -10416,6 +10416,21 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1636 PicoLisp's vector suite reaches a nested field
+
+Status:  settled 2026-12-23
+
+26.1635's suite declined every expectation inside a nested struct, 14 of
+them. PicoLisp's getter of a nested struct answers its offset, or NIL
+where the frame does not hold it, and the struct's own getters take that
+offset, so the suite now walks the accessor steps the other targets walk
+(`vector_steps`) and chains the getters: NTP's `transmit.seconds` is
+`(situ_timestamp_seconds Msg (situ_ntp_packet_transmit Msg))`. Over the
+corpus 601 checks, all passing, from 554; 11 nested expectations are still
+declined, through a run or a struct with no getter here. Held by
+`test_a_picolisp_vector_suite_reaches_a_nested_field`, which also fails the
+suite with that one expectation changed.
+
 ### 26.1635 Golden-vector tests in PicoLisp
 
 Status:  settled 2026-12-23

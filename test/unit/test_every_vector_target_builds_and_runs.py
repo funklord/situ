@@ -102,6 +102,26 @@ def test_the_picolisp_vector_suite_runs(schema: Path, tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("pil") is None, reason="needs PicoLisp")
+def test_a_picolisp_vector_suite_reaches_a_nested_field(tmp_path: Path) -> None:
+	"""Through the nested struct's getter, which answers its offset
+	(26.1636): NTP's timestamps are structs, and `transmit.seconds` was
+	declined. Changed alone, it fails."""
+	schema = ROOT / "example" / "ntp" / "ntp.situ"
+	emit(schema, "picolisp", tmp_path)
+	suite = tmp_path / "ntp_vectors.l"
+	text  = suite.read_text()
+	asked = "(situ_timestamp_seconds Msg (situ_ntp_packet_transmit Msg))"
+	assert asked in text
+	suite.write_text(re.sub(re.escape(asked) + r" (\d+)\)",
+	                        lambda m: f"{asked} {int(m.group(1)) + 1})",
+	                        text, count=1))
+	done = subprocess.run(["pil", str(suite), "-bye"], capture_output=True,
+	                      text=True, cwd=tmp_path, timeout=120)
+	assert done.returncode == 1, done.stdout
+	assert "transmit.seconds" in done.stdout
+
+
+@pytest.mark.skipif(shutil.which("pil") is None, reason="needs PicoLisp")
 def test_a_picolisp_vector_suite_fails_a_wrong_vector(tmp_path: Path) -> None:
 	"""A suite that cannot fail is not one: ARP's sender address changed in
 	its expectation alone is a failure, and the exit says so."""
