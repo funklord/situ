@@ -1131,6 +1131,23 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 		return _truth(ast.Binary(expr.span, "!=", expr, ast.IntLiteral(
 			expr.span, 0, "0")), reads, constants, divides, taken=True)
 
+	def unsigned(node: ast.Expr) -> bool:
+		"""Whether it cannot be below zero: built of what is read, where
+		nothing read is signed, and of numbers that are not, by what keeps
+		them so."""
+		if isinstance(node, ast.IntLiteral):
+			return node.value >= 0
+		if isinstance(node, (ast.CharLiteral, ast.Remaining, ast.Call)):
+			return isinstance(node, ast.CharLiteral) or isinstance(
+				node, ast.Remaining) or node.name == "size"
+		if isinstance(node, (ast.NameRef, ast.Access)):
+			name = expr_to_source(node)
+			return constants.get(name, 0) >= 0
+		if isinstance(node, ast.Binary) \
+				and node.op in ("+", "*", "/", "%", "&", "|", ">>", "<<"):
+			return unsigned(node.left) and unsigned(node.right)
+		return False
+
 	def number(node: ast.Expr) -> str | None:
 		if isinstance(node, ast.IntLiteral):
 			return str(node.value)
@@ -1152,14 +1169,19 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			by   = node.right.value
 			return None if left is None else \
 				f"(>> {by if node.op == '>>' else -by} {left})"
-		# By a number above zero, of what cannot be below it.
+		# Of what cannot be below zero, by what cannot be either, where
+		# PicoLisp's rounding to zero is everyone's: by a constant, or by
+		# what is 0 where it is zero, as every reader answers (26.1633).
+		# SSH's `(packet_length + 4) % 8`, GPT's `/ sector`.
 		if isinstance(node, ast.Binary) and node.op in ("/", "%") and divides \
-				and isinstance(node.right, ast.IntLiteral) \
-				and node.right.value > 0 \
-				and isinstance(node.left, (ast.NameRef, ast.Access)):
-			left = number(node.left)
-			return None if left is None else \
-				f"({node.op} {left} {node.right.value})"
+				and unsigned(node.left) and unsigned(node.right):
+			left, right = number(node.left), number(node.right)
+			if left is None or right is None:
+				return None
+			if isinstance(node.right, ast.IntLiteral):
+				return (f"({node.op} {left} {right})"
+				        if node.right.value > 0 else "0")
+			return f"(if (=0 {right}) 0 ({node.op} {left} {right}))"
 		# A truth is 1 or 0 where a number is wanted (26.1552).
 		if isinstance(node, ast.Binary) and node.op in (*COMPARED, "&&", "||") \
 				or isinstance(node, ast.Unary) and node.op == "!":

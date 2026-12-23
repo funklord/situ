@@ -10416,6 +10416,22 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1633 PicoLisp divides what cannot be negative
+
+Status:  settled 2026-12-23
+
+PicoLisp's `/` and `%` round to zero, which is every reader's rounding
+where neither side is below zero, and it divided only a field by a
+positive constant. SSH's `(packet_length + 4) % 8 != 0` was "a rule it
+cannot ask", so `packet` had no `validate`. Now an expression built of
+reads, where nothing read is signed, and of numbers that are not, by
+`+`, `*`, `/`, `%`, `&`, `|` and the shifts, is divided -- by a constant,
+or by such an expression, answering 0 where it is zero, as Python's
+rewrite and the compiled readers do. Held by
+`test_a_rule_divides_what_cannot_be_negative`, refused, warned and noted
+as Python says them; it fails with the old file, and without the zero
+guard. GPT's header still declines: `sector - 1` may be below zero.
+
 ### 26.1632 PicoLisp adds up a run of bytes in a rule
 
 Status:  settled 2026-12-23

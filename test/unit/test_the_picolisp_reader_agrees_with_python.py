@@ -550,6 +550,24 @@ when behind.k == kind.low && behind.last != 0 refuse low "low with more";
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_rule_divides_what_cannot_be_negative(tmp_path: Path) -> None:
+	"""`%` and `/` of a sum, and by a field that may be zero, where nothing
+	read is signed (26.1633): SSH's `(packet_length + 4) % 8` had no
+	`validate` here. A zero divisor answers 0, as every reader does."""
+	schema = tmp_path / "divided.situ"
+	schema.write_text("""target buffer;
+endian big;
+struct packet { u8 length; u8 pad; u8 step; u8 count; }
+when (packet.length + 4) % 8 != 0 refuse blocks "whole blocks";
+when packet.count / packet.step > packet.pad warn many "many";
+when (packet.count + packet.pad) % packet.step == 1 note odd "odd";
+""", encoding="ascii")
+	text = _reads_as_python(schema, tmp_path)
+	assert "(de situ_packet_validate" in text
+	assert "(de situ_packet_messages" in text
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_rule_adds_up_a_run_of_bytes(tmp_path: Path) -> None:
 	"""`sum(run)` of bytes, as fuzznet's records refuse a first record
 	naming a predecessor (26.1632): the struct had no `validate` and no

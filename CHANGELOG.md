@@ -10,6 +10,14 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.17
+
+### Reading
+
+- PicoLisp divides in a rule what cannot be below zero, by a constant or
+  by a field, a zero divisor answering 0: SSH's packet is validated.
+  (26.1633)
+
 ## Since 1.16
 
 ### Reading
