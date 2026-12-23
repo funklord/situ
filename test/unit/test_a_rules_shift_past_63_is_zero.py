@@ -125,3 +125,28 @@ def test_a_compiled_reader_shifts_alike(target: str, tmp_path: Path) -> None:
 	said = [[int(one) for one in line.split()]
 	        for line in done.stdout.decode().splitlines()]
 	assert said == [_wanted(n, v) for n, v in _messages()]
+
+
+@pytest.mark.skipif(shutil.which("pil") is None, reason="no PicoLisp")
+def test_picolisp_shifts_alike(tmp_path: Path) -> None:
+	"""PicoLisp shifted by a constant alone, and a rule shifting by a field
+	was one it could not ask: ext4's superblock had no `validate` (26.1634).
+	Its `messages` now says what the others say, past `[max]` too."""
+	(tmp_path / "s.situ").write_text(SCHEMA, encoding="ascii")
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                str(tmp_path / "s.situ"), "--target", "picolisp",
+	                "--out", str(tmp_path)], check=True, capture_output=True)
+	assert "(de situ_s_messages" in (tmp_path / "s.l").read_text()
+	lines = ["(load (opt))"]
+	for n, v in _messages():
+		lines.append(f"(prinl (glue \" \" (situ_s_messages"
+		             f" '({' '.join(str(one) for one in _bytes(n, v))}))))")
+	lines.append("(bye)")
+	(tmp_path / "drive.l").write_text("\n".join(lines) + "\n",
+	                                  encoding="ascii")
+	ran = subprocess.run(["pil", str(tmp_path / "drive.l"),
+	                      str(tmp_path / "s.l")], capture_output=True,
+	                     text=True, timeout=60)
+	assert ran.returncode == 0, ran.stderr[-2000:]
+	assert ran.stdout.splitlines() == [
+		" ".join(f"r{at}" for at in _wanted(n, v)) for n, v in _messages()]

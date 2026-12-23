@@ -17,6 +17,8 @@ of every file: regenerate when you take one.
 - PicoLisp divides in a rule what cannot be below zero, by a constant or
   by a field, a zero divisor answering 0: SSH's packet is validated.
   (26.1633)
+- PicoLisp shifts in a rule by a field, 0 for 64 or more: ext4's
+  superblock is validated. (26.1634)
 
 ## Since 1.16
 

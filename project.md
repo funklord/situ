@@ -10416,6 +10416,21 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1634 PicoLisp shifts by a field
+
+Status:  settled 2026-12-23
+
+PicoLisp shifted in a rule by a constant alone, so ext4's
+`8 << (10 + log_block_size)` was a rule it could not ask and the
+superblock had no `validate`. A shift by a field is spelled now, 0 where
+the amount is 64 or more or below zero, as every reader answers since
+26.1630 -- PicoLisp's integers are as exact as Python's, and the same
+amount past `[max]` would have built the same number. Held by
+`test_a_rules_shift_past_63_is_zero`, which gains PicoLisp: its
+`messages` over the amounts to 2^32 - 1 says what the four others and the
+walker say; it fails with the old file, and with the guard let through to
+69. The builder test's rule it cannot ask becomes `popcount`.
+
 ### 26.1633 PicoLisp divides what cannot be negative
 
 Status:  settled 2026-12-23

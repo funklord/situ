@@ -1169,6 +1169,17 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			by   = node.right.value
 			return None if left is None else \
 				f"(>> {by if node.op == '>>' else -by} {left})"
+		# By a field: 0 where the amount is 64 or more, or below zero, as
+		# every reader answers (26.1630, 26.1634). ext4's
+		# `8 << (10 + log_block_size)`, and its superblock had no validate.
+		if isinstance(node, ast.Binary) and node.op in ("<<", ">>") \
+				and divides and unsigned(node.left):
+			left, amount = number(node.left), number(node.right)
+			if left is None or amount is None:
+				return None
+			shift = amount if node.op == ">>" else f"(- {amount})"
+			return (f"(if (and (>= {amount} 0) (> 64 {amount}))"
+			        f" (>> {shift} {left}) 0)")
 		# Of what cannot be below zero, by what cannot be either, where
 		# PicoLisp's rounding to zero is everyone's: by a constant, or by
 		# what is 0 where it is zero, as every reader answers (26.1633).

@@ -46,10 +46,12 @@ def test_a_rule_it_does_not_ask_leaves_no_validate() -> None:
 			("", True, True),
 			("invariant s.total == s.a + s.b;\n", False, False),
 			('when s.a > s.b refuse low "low";\n', True, False),
-			# Divided since 26.1633, neither side below zero; a shift by a
-			# field is still a rule it does not ask.
+			# Divided since 26.1633, neither side below zero, and shifted
+			# by a field since 26.1634; `popcount` is still a rule it does
+			# not ask.
 			('when s.a / s.b > 1 refuse low "low";\n', True, False),
-			('when s.a << (s.b & 7) > 1 refuse low "low";\n', False, False)):
+			('when s.a << (s.b & 7) > 1 refuse low "low";\n', True, False),
+			('when popcount(s.a) > 3 refuse low "low";\n', False, False)):
 		schema = parse_text(f"target buffer;\nendian big;\n{body}{rule}")
 		text   = generate(schema, resolve(schema, solve(schema)), "x").text
 		assert ("(de situ_s_validate" in text) == has, rule
