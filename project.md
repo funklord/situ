@@ -10416,6 +10416,24 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1641 PicoLisp reads an arm of numbers in a marker's order
+
+Status:  settled 2026-12-23
+
+fuzznet reads EXIF from PicoLisp, and its `ifd_entry` -- TIFF's entry,
+`u16 shorts[2]` or `u32 long` in the order the file's marker states --
+had no `validate`, nor the `ifd` holding a run of them. PicoLisp's
+variant read an arm of one number in a fixed order or a run of bytes:
+not a fixed count of wider numbers, and not a number in a marker's order.
+An arm of either reads now, the count as `:count` and element I as
+`:value`, NIL where another arm is or I is outside, and each number in the
+order its marker or the argument handing it says, as the struct's own
+fields read. Every struct of fuzznet's EXIF has a `validate` here now,
+and the reader comparison agrees with Python over it. Held by
+`test_an_arm_of_numbers_in_a_markers_order`, TIFF's entry in both orders
+read as Python reads it; it fails with the old file, and its little-endian
+half without the marker.
+
 ### 26.1640 PicoLisp hands `min` and `max`, and holds a pad to the frame
 
 Status:  settled 2026-12-23

@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import pytest
 
@@ -547,6 +547,55 @@ when behind.k == kind.low && behind.last != 0 refuse low "low with more";
 	text = _reads_as_python(schema, tmp_path)
 	for struct in ("wide", "signed", "whole", "warned", "behind", "outer"):
 		assert f"(de situ_{struct}_validate" in text, struct
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+@pytest.mark.parametrize("order, entries", [
+	(0x4D4D, ["0001 0003 00000002 1234 5678", "0001 0004 00000001 89abcdef"]),
+	(0x4949, ["0100 0300 02000000 3412 7856", "0100 0400 01000000 efcdab89"]),
+], ids=["big", "little"])
+def test_an_arm_of_numbers_in_a_markers_order(tmp_path: Path, order: int,
+		entries: list[str]) -> None:
+	"""TIFF's entry holds `u16 shorts[2]` or `u32 long`, in the order the
+	file's marker states; PicoLisp read no arm of numbers wider than a byte
+	and no arm in a marker's order (26.1641); fuzznet's EXIF, whose entry
+	is this and no more, had no `validate` for it. Each value as Python's."""
+	from situc.codegen.picolisp import generate as pil_generate
+	schema = ROOT / "example" / "tiff" / "tiff.situ"
+	parsed = load_schema(schema)
+	text = pil_generate(parsed, resolve(parsed, solve(parsed)), "tiff").text
+	assert "(de situ_ifd_entry_value_shorts:value" in text
+	(tmp_path / "tiff.l").write_text(text, encoding="ascii")
+	module: Any = _python(schema, tmp_path / "py")
+	messages = [bytes.fromhex(one) for one in entries]
+	lines = ["(load (opt))"]
+	for data in messages:
+		lines.append(f"(setq Msg '({' '.join(map(str, data))}))")
+		lines.append("(prinl (glue \" \" (list"
+		             + "".join(f" (or (situ_ifd_entry_value_shorts:value Msg 0"
+		                       f" {at} 0 {order}) \"-\")" for at in (0, 1))
+		             + f" (or (situ_ifd_entry_value_long Msg 0 0 {order})"
+		             " \"-\"))))")
+	lines.append("(bye)")
+	(tmp_path / "drive.l").write_text("\n".join(lines) + "\n",
+	                                  encoding="ascii")
+	ran = subprocess.run([PIL or "pil", str(tmp_path / "drive.l"),
+	                      str(tmp_path / "tiff.l")], capture_output=True,
+	                     text=True, timeout=60)
+	assert ran.returncode == 0, ran.stderr[-1000:]
+	for data, line in zip(messages, ran.stdout.splitlines(), strict=True):
+		view = module.ifd_entry.at(module.Message(bytearray(data)), 0,
+		                           arg_tiff_file_start=0, arg_order=order)
+		def said(read: "Callable[[], Any]") -> str:
+			try:
+				return str(int(read()))
+			except Exception:				# noqa: BLE001
+				return "-"			# another arm, as PicoLisp's NIL
+		want = [said(lambda: view.value_shorts(0)),
+		        said(lambda: view.value_shorts(1)),
+		        said(lambda: view.value_long)]
+		assert line.split(" ") == want, (data.hex(), line, want)
+		assert "-" in want and want != ["-"] * 3
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")

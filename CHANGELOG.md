@@ -28,6 +28,8 @@ of every file: regenerate when you take one.
 - PicoLisp hands an argument `min` and `max` -- pcapng's blocks are read
   and validated -- and holds a pad to the frame in its measure, as the
   other readers do. (26.1640)
+- PicoLisp reads a variant's arm of a fixed count of numbers, and an arm
+  in a marker's order: TIFF's and EXIF's entries. (26.1641)
 
 ### Test scaffolding
 

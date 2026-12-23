@@ -1437,10 +1437,12 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		read: Mapping[str, str],
 		constants: dict[str, int], names: Names,
 		framed: set[str], env: object,
-		closed: dict[str, list[int]]) -> Chosen | None:
-	"""A variant at `at` whose arms are each one struct, one integer or a
-	run of bytes, or reserved, or nothing; None where an arm is anything
-	else. `ask` reads its discriminant.
+		closed: dict[str, list[int]],
+		schema: ast.Schema | None = None) -> Chosen | None:
+	"""A variant at `at` whose arms are each one struct, one integer, a
+	fixed count of them, or a run of bytes, or reserved, or nothing; None
+	where an arm is anything else. `ask` reads its discriminant. An
+	integer's order may be a marker's, `schema` saying which (26.1641).
 
 	One that states its size is a window: its arm is read in a message cut
 	where the window ends, `name:frame`, which its struct's functions are
@@ -1492,6 +1494,9 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			and member.located is None and member.codec is None \
 			and member.since is None and member.pinned_bits is None
 		ask_of: str | None = None
+		marked = (_marked(schema, struct, member, env)
+		          if schema is not None and member.scalar is not None
+		          else None)
 		taken = (None if plain or member.scalar is None
 		         or {attr.name for attr in member.attrs} - STATED
 		         or member.scalar.bits != 8 else
@@ -1511,7 +1516,9 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			ask_of = None if asks is None else (
 				f"(and (>= {room} {size}) {' '.join(one.strip() for one in asks)})"
 				if asks else f"(>= {room} {size})")
-		elif not plain:
+		elif not plain and not (member.array_count is not None
+		                        and member.scalar is not None
+		                        and member.scalar.bits in (16, 32, 64)):
 			return None
 		elif inner is not None and member.kind == "field" \
 				and not member.attrs:
@@ -1557,13 +1564,18 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 				and member.varint is None and member.radix is None \
 				and not (member.peek or member.skip or member.trimmed) \
 				and (member.scalar.bits == 8
-				     or _order(member) in ("big", "little")):
+				     or _order(member) in ("big", "little")
+				     or marked is not None):
 			width = member.scalar.bits // BITS_PER_BYTE
 			size  = str(width)
 			order = "le" if _order(member) == "little" else "be"
 			load  = f"({prefix}_read_{order} Msg (+ At {at}) {width})"
 			if member.scalar.signed:
 				load = f"({prefix}_signed {load} {width})"
+			if marked is not None:
+				# In the order its marker states, as the struct's own
+				# fields read: EXIF's entry, in the file's (26.1641).
+				load = _getter(prefix, struct, member, at, marked)[1]
 			texts.append(f"(de {name} (Msg At)\n\t(default At 0)\n"
 			             f"\t(and {chosen} (>= {room} {width}) {load}) )")
 			held_to = _constraints(struct, member, env)
@@ -1578,6 +1590,30 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 					tests.append(f"(member B '({' '.join(map(str, members))}))")
 				ask_of = (f"({name} Msg At)" if not tests else
 				          f"(let B ({name} Msg At) (and B {' '.join(tests)}))")
+		elif member.kind == "field" and member.scalar is not None \
+				and member.scalar.kind in (ScalarKind.UINT, ScalarKind.SINT) \
+				and not member.scalar.is_bcd and not member.scalar.frac_bits \
+				and member.scalar.bits in (16, 32, 64) \
+				and member.array_count is not None \
+				and member.sized_by is None and member.size_expr is None \
+				and member.repeat_while is None and not member.delimiters \
+				and member.varint is None and member.radix is None \
+				and not member.attrs \
+				and not (member.peek or member.skip or member.trimmed) \
+				and (_order(member) in ("big", "little") or marked is not None):
+			# A fixed count of integers wider than a byte, EXIF's `u16
+			# shorts[2]`: `:count` and `:value`, element I, NIL where another
+			# arm is or I is outside (26.1641).
+			width = member.scalar.bits // BITS_PER_BYTE
+			count = member.array_count
+			size  = str(width * count)
+			value = _getter(prefix, struct, member, f"(+ {at} (* I {width}))",
+			                marked)[1]
+			texts.append(f"(de {name}:count (Msg At)\n\t(default At 0)\n"
+			             f"\t(and {chosen} {count}) )\n"
+			             f"(de {name}:value (Msg At I)\n\t(default At 0)\n"
+			             f"\t(and {chosen} (>= I 0) (< I {count}) {value}) )")
+			ask_of = f"(>= {room} {size})"
 		else:
 			return None
 		whole = whole and ask_of is not None
@@ -2535,7 +2571,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			chosen = (_variant(prefix, struct, placement, at,
 			                   read[placement.discriminant or ""],
 			                   structs_by_name, extents, validated, enums,
-			                   read, constants, names, framed, env, closed)
+			                   read, constants, names, framed, env, closed,
+			                   schema)
 			          if direct and at is not None and not bit
 			          and placement.kind == "variant"
 			          and placement.discriminant in read else None)
