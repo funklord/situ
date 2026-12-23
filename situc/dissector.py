@@ -2570,7 +2570,9 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# file has been wrong about twice already.
 	lost = False
 	capturable = {held.path for held in _capturable(struct, members)}
+	wide = {held.path for held in _wide_capturable(struct, members)}
 	_captured.clear()
+	_captured_wide.clear()
 	_starts.clear()
 	checked = _CHECKED.get(struct.name, [])
 	for placement in members:
@@ -2578,6 +2580,12 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 			lines.extend(_check_marks(struct, checked, placement, "before"))
 		if placement.path in capturable and not lost:
 			lines.append(f"\t{_capture_line(placement, 'at')}")
+		if placement.path in wide and not lost:
+			read = _u64_at(placement, "at", 0)
+			if read is not None:
+				name = f"{_lua(placement.name)}_wide"
+				lines.append(f"\tlocal {name} = {read}")
+				_captured_wide[placement.path] = name
 		if lost:
 			lines.append(f"\t-- {placement.path}: not shown, because the"
 			             " member above it has no extent this")
@@ -2614,6 +2622,7 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 	lines.extend(_message_calls(struct, lost))
 	lines.extend(["", "\treturn at", "end"])
 	_captured.clear()
+	_captured_wide.clear()
 	_starts.clear()
 	return lines
 
@@ -4386,6 +4395,11 @@ def _at(base: str, offset: int) -> str:
 #: Empty outside `_dissector`, because only its walk has a cursor (26.900).
 _captured: dict[str, str] = {}
 
+#: A field of five to eight bytes a rule reads, recorded as a `UInt64` at
+#: the cursor where only the walk knows its place: path -> local. Apart
+#: from `_captured`, whose locals are Lua numbers.
+_captured_wide: dict[str, str] = {}
+
 #: Where a nested struct the body passed at a measured offset starts: member
 #: path -> local. Its fields' `offset_bits` are from that start (26.1436).
 _starts: dict[str, str] = {}
@@ -4447,23 +4461,51 @@ def _capturable(struct: ResolvedStruct,
 	# And what a `when` reads: pcapng's `trailing_length` sits behind the
 	# block's body, and the rule comparing it with `total_length` was
 	# declined as reading what this cannot (26.1435).
-	named = " ".join([*(held.sized_by or held.size_expr or held.discriminant
-	                    or "" for held in members),
-	                  *(source for entry in struct.entries
-	                    for _, source in entry.placement.arguments),
-	                  *(expr_to_source(when.expr)
-	                    for when in _MESSAGES.get(struct.name, []))])
+	driving = " ".join([*(held.sized_by or held.size_expr or held.discriminant
+	                      or "" for held in members),
+	                    *(source for entry in struct.entries
+	                      for _, source in entry.placement.arguments)])
+	ruled = " ".join(expr_to_source(when.expr)
+	                 for when in _MESSAGES.get(struct.name, []))
+	named = f"{driving} {ruled}"
+	# A signed one only for a rule, which `_over_fields` reads through
+	# `situ_signed`: png's `pcal_body.zero` and `most` follow a name, and
+	# `empty_range` comparing them was a comment. A signed length or
+	# discriminant is still left to decline where it was.
 	return [held for held in members
 	        if _varint_value(held) is not None and held.offset_bits is None
 	        and re.search(rf"\b{re.escape(held.name)}\b", named)
 	        or held.kind == "field" and held.scalar is not None
 	        and held.offset_bits is None and held.array_count is None
-	        and not held.scalar.signed and held.radix is None
+	        and (not held.scalar.signed
+	             or re.search(rf"\b{re.escape(held.name)}\b", ruled)
+	             and not re.search(rf"\b{re.escape(held.name)}\b", driving))
+	        and held.radix is None
 	        and held.located is None and held.since is None
 	        and held.size_bits in (8, 16, 24, 32)
 	        and not _host_order(held)
 	        and held.marker is None
 	        and re.search(rf"\b{re.escape(held.name)}\b", named)]
+
+
+def _wide_capturable(struct: ResolvedStruct,
+		members: list[Placement]) -> list[Placement]:
+	"""A field of five to eight bytes a rule of the struct reads, where only
+	the walk knows its place (26.1621).
+
+	`_capturable` keeps Lua numbers, exact below 2^53; a `u64` past a
+	variable member was then read by no one, and every rule naming it was a
+	comment -- two in three of two hundred drawn rules, behind one
+	delimited name. `_rule_wide` reads it as the `UInt64` recorded here.
+	"""
+	ruled = " ".join(expr_to_source(when.expr)
+	                 for when in _MESSAGES.get(struct.name, []))
+	return [held for held in members
+	        if held.kind == "field" and held.scalar is not None
+	        and held.offset_bits is None and held.array_count is None
+	        and 32 < held.size_bits <= 64
+	        and held.located is None and held.since is None
+	        and re.search(rf"\b{re.escape(held.name)}\b", ruled)]
 
 
 def _capture_line(placement: Placement, spot: str) -> str:
@@ -4963,22 +5005,30 @@ def _read_u64(placement: Placement, base: str) -> str | None:
 	its value modulo 2^64 as every reader computes it; a narrower signed
 	one would need extending and is declined.
 	"""
-	if placement.scalar is None or placement.offset_bits is None \
+	if placement.path in _captured_wide:
+		return _captured_wide[placement.path]
+	if placement.offset_bits is None or placement.offset_bits % BITS_PER_BYTE:
+		return None
+	return _u64_at(placement, base, placement.offset_bits // BITS_PER_BYTE)
+
+
+def _u64_at(placement: Placement, base: str, first: int) -> str | None:
+	"""`_read_u64`'s read, of the field standing `first` bytes from `base`:
+	its own offset, or the cursor where the body records one (26.1621)."""
+	if placement.scalar is None \
 			or placement.radix is not None or placement.delimiters \
 			or placement.marker is not None or placement.parameter \
 			or placement.path in _captured or _varint_value(placement) is not None \
 			or _host_order(placement):
 		return None
 	width = placement.size_bits
-	off   = placement.offset_bits
-	if off % BITS_PER_BYTE or width % BITS_PER_BYTE \
+	if width % BITS_PER_BYTE \
 			or not 32 < width <= 64 \
 			or (placement.scalar.signed and width != 64):
 		return None
 	little = _little(placement, base)
 	if little is None:
 		return None
-	first = off // BITS_PER_BYTE
 	rest  = width // BITS_PER_BYTE - 4
 	if little == "true":
 		low  = f"situ_uint(tvb, {_at(base, first)}, 4, true)"
@@ -5549,14 +5599,18 @@ def _capturing() -> Iterator[None]:
 	that body, which mean nothing inside the extent function.
 	"""
 	saved = dict(_captured)
+	saved_wide = dict(_captured_wide)
 	starts = dict(_starts)
 	_captured.clear()
+	_captured_wide.clear()
 	_starts.clear()
 	try:
 		yield
 	finally:
 		_captured.clear()
 		_captured.update(saved)
+		_captured_wide.clear()
+		_captured_wide.update(saved_wide)
 		_starts.clear()
 		_starts.update(starts)
 

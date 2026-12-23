@@ -10,6 +10,15 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.16
+
+### The dissector
+
+- A rule reading a signed field, or one of five to eight bytes, that stands
+  after a member of varying size is checked: both were read by no rule
+  there, and the rule was a comment. PNG's `empty_range` is now shown.
+  (26.1621)
+
 ## Since 1.15
 
 ### Reading

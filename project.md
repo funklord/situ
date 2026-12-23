@@ -10416,6 +10416,34 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1621 The dissector reads a rule's fields behind a variable member
+
+Status:  settled 2026-12-23
+
+The dissector rules it still wrote as comments, counted over the 181
+schemas at 1.16: 13 "its discriminant is not one this dissector can read"
+and 3 past 64 bits. The first lens was the drawn rules of
+`test_a_whens_arithmetic_is_exact` with a delimited name put in front of
+the fields, so that only the walk knows where they are: 121 of 200 were
+declined, against 78 with the fields placed. Two kinds of field were read
+by no rule there:
+
+- **A signed field.** `_capturable` records a field at the cursor for a
+  length, a discriminant or a rule, and left out a signed one, which a
+  length cannot be. One a rule alone names is recorded now and read
+  through `situ_signed`; one a length or a switch names still declines
+  where it did. PNG's `empty_range` compares `pcal_body.zero` and `most`,
+  two `i32`s after the calibration's name, and was a comment.
+- **A field of five to eight bytes.** A Lua number is exact below 2^53,
+  so those are not recorded as one; `_rule_wide` reads them as a `UInt64`
+  and needed a fixed offset. One a rule names is recorded as a `UInt64`
+  at the cursor now (`_captured_wide`).
+
+Behind the name 86 are declined; the eight more than placed apply `min`,
+`max`, `align_up` or `popcount` to a 64-bit field, which `_rule_wide` does
+not spell, and are comments rather than wrong. The test now runs both ways
+and fails with the old file at 121. Dissector output changes for PNG alone.
+
 ### 26.1620 The dissector shows a join as a data source of its own
 
 Status:  settled 2026-12-22, joined bytes only; not inflated

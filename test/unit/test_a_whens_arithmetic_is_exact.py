@@ -315,15 +315,28 @@ def test_python_and_the_walker_are_exact(
 		for held in _values()], "the walker")
 
 
+#: A delimited name in front of the fields, so that only the walk knows
+#: where they are: the dissector reads them where it passes them, and a
+#: `u64` or a signed field there was read by no rule (26.1621).
+LEAD = 'u8 lead[] until "\\0" max 8;'
+
+
 @pytest.mark.skipif(shutil.which("tshark") is None
                     or shutil.which("text2pcap") is None,
                     reason="needs tshark and text2pcap")
+@pytest.mark.parametrize("lead", [False, True], ids=["placed", "behind_a_name"])
 def test_a_dissector_is_exact_or_says_nothing(
 		drawn: tuple[Path, list[tuple[str, Term, Term]]],
-		tmp_path: Path) -> None:
+		tmp_path: Path, lead: bool) -> None:
 	"""Wireshark's Lua has signed 64-bit integers and `UInt64`, so a rule
 	past both is a comment in the script, and any other is right."""
 	path, rules = drawn
+	if lead:
+		text = path.read_text().replace("struct s {\n",
+		                                f"struct s {{\n\t{LEAD}\n")
+		path = tmp_path / "rules.situ"
+		path.write_text(text, encoding="ascii")
+	front = b"ab\0" if lead else b""
 	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"),
 	                "gen-dissector", str(path), "--out", str(tmp_path)],
 	               check=True, capture_output=True, cwd=ROOT)
@@ -334,7 +347,7 @@ def test_a_dissector_is_exact_or_says_nothing(
 	script.write_text(text + 'DissectorTable.get("wtap_encap")'
 	                  ":add(wtap.USER0, s)\n")
 	(tmp_path / "all.hex").write_text("".join(
-		f"0000 {_bytes(held).hex(' ')}\n" for held in _values()))
+		f"0000 {(front + _bytes(held)).hex(' ')}\n" for held in _values()))
 	subprocess.run(["text2pcap", "-q", "-l", "147", "all.hex", "all.pcap"],
 	               cwd=tmp_path, check=True, capture_output=True)
 	shown = subprocess.run(
