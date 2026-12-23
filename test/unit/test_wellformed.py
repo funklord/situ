@@ -3047,6 +3047,11 @@ REFUSING = {
 	"situc.codegen.python.fuzz",
 	"situc.codegen.rust.checks",
 	"situc.codegen.rust.fuzz",
+	# And PicoLisp's vector suite (26.1635), refusing a struct with a
+	# parameter as the four others do. Unnamed until the full gate a day
+	# later: the targeted runs that held it picked tests by its language,
+	# and this one is about every generator.
+	"situc.codegen.picolisp.vectors",
 }
 
 #: What a generator DOES with a schema carrying a `parameter`, measured
@@ -3383,6 +3388,8 @@ SHAPES = {
 	"situc.codegen.python.fuzz":    ("schema", "resolved", "name"),
 	"situc.codegen.rust.checks":    ("schema", "resolved", "name"),
 	"situc.codegen.rust.fuzz":      ("schema", "resolved", "name"),
+	# PicoLisp's vector suite, the vectors shape (26.1635).
+	"situc.codegen.picolisp.vectors": ("schema", "resolved", "cases", "name"),
 }
 
 
