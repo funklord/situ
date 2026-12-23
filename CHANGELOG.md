@@ -25,6 +25,9 @@ of every file: regenerate when you take one.
 - A rule counting the elements of a run whose elements hold no field the
   dissector reads as a number -- sixteen bytes of an address -- is checked;
   ICMPv6's `no_server` was a comment. (26.1623)
+- A rule reading `offset(s)`, where the struct it is on sits in the
+  message, is checked: FS2's `backwards`, a chain link pointing at or
+  before itself, was a comment. (26.1624)
 
 ## Since 1.15
 

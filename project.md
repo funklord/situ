@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1624 The dissector reads a struct's own place in a rule
+
+Status:  settled 2026-12-23
+
+`offset(s)` in a `when` on `s` is where this one sits in the message
+(26.1045), FS2's "the list must go forward": every reader held it but the
+dissector, which had no spelling for it and wrote openmlx4's `backwards`
+as a comment. Since 26.1610 the outermost dissector records the message
+and its base in `situ_root`, and a holder hands `offset(s)` down as the
+sub-tvb's place less that base; a rule reads the same now, and a rule
+asking it makes the file keep `situ_root`, as a checksum over the message
+does. Held by `test_a_located_chain`'s chain that links 0 -> 20 -> 10:
+said once, by the link at 20, and of no forward chain; the old file says
+nothing. In tshark with openmlx4's `middle_goes_back` from fs2.refused it
+is said, and of fs2.vectors' four chains none. Dissector output changes
+for openmlx4's FS2 alone.
+
 ### 26.1623 The dissector counts elements it reads nothing of
 
 Status:  settled 2026-12-23

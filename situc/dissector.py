@@ -192,6 +192,9 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 	# itself (26.1612): it is read there, which a sub-tvb cannot say.
 	_ROOTED = any(one.tag.tag_before for held in _CHECKED.values()
 	              for one in held) \
+		or any(re.search(rf"\boffset\(\s*{re.escape(name)}\s*\)",
+		                 expr_to_source(when.expr))
+		       for name, held in _MESSAGES.items() for when in held) \
 		or not _UNROOTED and any(entry.placement.located is not None
 		       and not entry.placement.located_from_self
 		       for struct in resolved.structs.values()
@@ -3341,6 +3344,13 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 			local = re.sub(rf"\bsize\(\s*{re.escape(struct.name)}\s*\)",
 			               "situ_struct_extent", local)
 			extra["situ_struct_extent"] = "at"
+		# Where this struct sits in the message (26.1624): its sub-tvb's
+		# place less the message's, which the outermost dissector recorded.
+		# FS2's `backwards` refuses a chain link pointing at or before it.
+		if _ROOTED:
+			local = re.sub(rf"\boffset\(\s*{re.escape(struct.name)}\s*\)",
+			               "situ_struct_offset", local)
+			extra["situ_struct_offset"] = "(tvb:offset() - situ_root.base)"
 		# A member's size, as the body measured it (26.1622); one it did not
 		# measure stays `size(...)`, a call no reader here spells, and the
 		# rule declines.

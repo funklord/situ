@@ -544,6 +544,30 @@ def test_the_dissector_steps_over_the_frame_alone(tmp_path: Path,
 	assert heads == [0, 10, 19], rows
 
 
+@pytest.mark.parametrize("name", ["forward", "backward"])
+def test_the_dissector_says_a_link_goes_backwards(tmp_path: Path,
+		name: str) -> None:
+	"""`offset(chain)` in the dissector is the link's place in the message,
+	its sub-tvb's less the outermost's (26.1624): the rule was a comment.
+	Said once, by the link at 20 pointing at 10, and of no forward chain."""
+	from test_dissector import LUA, read_back_experts
+	from situc.cli import analyse
+	from situc.dissector import generate
+	from situc.parser import parse
+
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	schema = tmp_path / "chain.situ"
+	schema.write_text(FORWARD, encoding="ascii")
+	source, resolved, _ = analyse(schema)
+	lua = tmp_path / "chain.lua"
+	lua.write_text(generate(parse(source), resolved, "chain"),
+	               encoding="ascii")
+	said = [abbrev for abbrev, _, _
+	        in read_back_experts(lua, "chain", GONE[name][0])]
+	assert said == (["chain.backwards"] if name == "backward" else []), said
+
+
 @pytest.mark.parametrize("text", [SCHEMA, SENTINEL], ids=list(SHAPE_IDS[:2]))
 def test_what_follows_a_chain_in_the_dissector_is_where_it_is(
 		tmp_path: Path, text: str) -> None:
