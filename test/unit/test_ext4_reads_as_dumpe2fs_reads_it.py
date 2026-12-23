@@ -159,3 +159,46 @@ def test_a_group_count_divided_by_zero(ext4: Any) -> None:
 	assert view.table_view.groups_count == 0
 	with pytest.raises(ext4.ConstraintError):
 		view.validate()
+
+
+def _dissected_groups(data: bytes, tmp_path: Path) -> "list[tuple[str, ...]]":
+	"""Each group descriptor's three blocks as the dissector shows them."""
+	from test_dissector import LUA, read_back
+	from situc.cli import analyse
+	from situc.dissector import generate
+	from situc.parser import parse
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	source, resolved, _ = analyse(ROOT / "example" / "ext4" / "ext4.situ")
+	lua = tmp_path / "ext4.lua"
+	lua.write_text(generate(parse(source), resolved, "ext4"), encoding="ascii")
+	_, rows = read_back(lua, "ext4", data)
+	shown = [value for field, _, _, value in rows
+	         if field in ("group_descriptor.block_bitmap_lo",
+	                      "group_descriptor.inode_bitmap_lo",
+	                      "group_descriptor.inode_table_lo")]
+	return [tuple(shown[at:at + 3]) for at in range(0, len(shown), 3)]
+
+
+@pytest.mark.parametrize("name", [name for name, _ in _vectors()])
+def test_the_dissector_shows_every_group(ext4: Any, name: str,
+		tmp_path: Path) -> None:
+	"""The group count divides by `blocks_per_group`, which the dissector
+	did not spell in what it hands the table, so the table was a row of
+	bytes (26.1626). Each group now, as Python reads it."""
+	data = dict(_vectors())[name]
+	table = _view(ext4, data).table_view
+	read = [tuple(str(one) for one in (group.block_bitmap_lo,
+	                                   group.inode_bitmap_lo,
+	                                   group.inode_table_lo))
+	        for group in (table.groups(index)
+	                      for index in range(table.groups_count))]
+	assert read
+	assert _dissected_groups(data, tmp_path) == read
+
+
+def test_the_dissector_divides_a_group_count_by_zero(tmp_path: Path) -> None:
+	"""`blocks_per_group` zero is no group, as `situ_div0` answers: Lua's
+	division by zero is infinite."""
+	data = _changed(dict(_vectors())["ext4_1k"], 32, bytes(4))
+	assert _dissected_groups(data, tmp_path) == []

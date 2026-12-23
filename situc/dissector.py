@@ -1306,6 +1306,13 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 	# block's trailer after them -- went undissected (26.1435). Exact while
 	# both are below 2^53, which a length here is; section 10 has already
 	# refused a divisor that may be zero.
+	# A divisor that is not a constant is 0 where it is zero, as the
+	# readers' `situ_div0` answers: Lua's is infinite. ext4's group count
+	# divides by `blocks_per_group`, handed to its descriptors (26.1626).
+	if node.op == "/" and not isinstance(node.right, ast.IntLiteral):
+		return (f"(function (l, r) if r == 0 then return 0 end"
+		        f" local q = l / r if q < 0 then return math.ceil(q) end"
+		        f" return math.floor(q) end)({left}, {right})")
 	if node.op == "/":
 		return (f"(function (q) if q < 0 then return math.ceil(q) end"
 		        f" return math.floor(q) end)({left} / {right})")
@@ -2126,6 +2133,21 @@ def _argument_tables(resolved: ResolvedSchema, roots: list[str]) -> list[str]:
 	return lines
 
 
+def _source_tree(source: str) -> "ast.Expr | None":
+	"""An argument's text parsed again, for what only the tree spells:
+	`/` truncating, which PNG's interlaced passes hand each scanline as its
+	stride, and every pass went unshown (26.1626). None where it does not
+	parse, and the text alone is read, as before."""
+	if not _UNSPELLABLE.search(source):
+		return None
+	from situc.diagnostics import Source, SituError
+	from situc.parser import Parser
+	try:
+		return Parser(Source("<argument>", source)).parse_expr()
+	except SituError:
+		return None
+
+
 def _handed(struct: ResolvedStruct, placement: Placement,
 		base: str, remaining: str | None = None) -> str | None:
 	"""What a member hands its child, as a Lua table over `base` (0068).
@@ -2141,7 +2163,8 @@ def _handed(struct: ResolvedStruct, placement: Placement,
 		# (26.993): elsewhere the argument declines as any unread name does.
 		value = _over_fields(struct, source, base,
 		                     extra = (None if remaining is None
-		                              else {"remaining": remaining}))
+		                              else {"remaining": remaining}),
+		                     tree = _source_tree(source))
 		# Where this struct starts in the message, which a holder hands
 		# down (26.1601): the sub-tvb's place in the one the outermost
 		# dissector recorded, and `base` into it.

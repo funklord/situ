@@ -10416,6 +10416,39 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1626 The dissector hands a child what it divides
+
+Status:  settled 2026-12-23
+
+What a member hands its child (0068) was read from the argument's text,
+and the text alone has no spelling for `/` that truncates as the readers'
+does: `_lua_expr` has, over the expression's tree, and was not given one.
+So three members went unshown, each with everything inside it:
+
+- **MQTT's PUBLISH body**, handed `qos = flags / 2 % 4`: topic, packet
+  identifier and payload were stepped over as bytes.
+- **ext4's group descriptor table**, handed a group count that divides by
+  `blocks_per_group`: a row of bytes, and no group.
+- **PNG's interlaced passes**, each handed its scanline stride: no pass,
+  and `interlaced_data_bytes_after` a comment.
+
+The argument's text is parsed again where it holds what only the tree
+spells. And a divisor that is not a constant is 0 where it is zero, as the
+readers' `situ_div0` answers; Lua's quotient is infinite. ext4 refuses a
+zero `blocks_per_group`, so the table of such a message is no group.
+
+Held by three tests, each failing with the old file:
+`test_an_mqtt_publish_states_its_identifier` (QoS 0 and 1: topic,
+identifier and payload where they stand), `test_ext4_reads_as_dumpe2fs`
+(each group's three blocks as Python reads them, for both images, and
+none with the divisor zero -- that one fails without the guard), and
+`test_an_interlaced_image_is_its_passes` (five sizes: the passes whole are
+nothing, a byte past them is `bytes_after`). The Lua stub takes several
+preferences now, comma-separated, as interlaced data needs three. The
+vector differential does not reach a body handed an argument, so it
+compared 18 MQTT members either way. Dissector output changes for MQTT,
+MQTT 5, ext4 and PNG.
+
 ### 26.1625 The dissector reads through an arm of varying size
 
 Status:  settled 2026-12-23

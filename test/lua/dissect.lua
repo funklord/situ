@@ -537,13 +537,16 @@ end
 -- A preference the caller sets, applied after the chunk has run so it
 -- overrides the default the generated file assigned. What is being checked
 -- is that the dissector READS the preference rather than the capture.
+-- Several, separated by commas: PNG's interlaced data takes three.
 if pref ~= nil then
-	local name, value = pref:match("^([%w_]+)=(%d+)$")
-	if name == nil then
-		io.stderr:write(("not a preference: %s\n"):format(pref))
-		os.exit(2)
+	for one in pref:gmatch("[^,]+") do
+		local name, value = one:match("^([%w_]+)=(%d+)$")
+		if name == nil then
+			io.stderr:write(("not a preference: %s\n"):format(one))
+			os.exit(2)
+		end
+		by_struct[proto].prefs[name] = tonumber(value)
 	end
-	by_struct[proto].prefs[name] = tonumber(value)
 end
 
 local pinfo = { cols = {} }

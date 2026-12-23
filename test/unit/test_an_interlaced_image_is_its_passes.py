@@ -105,6 +105,34 @@ def test_the_passes_are_the_grid(png_module: tuple[object, object],
 			== "refused", (width, height)
 
 
+def test_the_dissector_holds_the_passes_to_the_frame(tmp_path: Path) -> None:
+	"""Each pass hands its scanlines `stride = ((width + 7) / 8 * bits + 7)
+	/ 8`, which the dissector did not spell, so no pass was shown and the
+	frame's end was nothing it could hold the data to (26.1626). A byte
+	past the passes is `interlaced_data_bytes_after` now, and the passes
+	whole are nothing; the dimensions are its preferences."""
+	from test_dissector import LUA, _read_all
+	from situc.cli import analyse
+	from situc.dissector import generate as dissector
+	from situc.parser import parse
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	source, resolved, _ = analyse(PNG)
+	lua = tmp_path / "png.lua"
+	lua.write_text(dissector(parse(source), resolved, "png"),
+	               encoding="ascii")
+	for width, height, bits in ((1, 1, 8), (3, 5, 1), (9, 2, 24),
+	                            (17, 13, 48), (8, 8, 64)):
+		data = _data(width, height, bits)
+		pref = f"width={width},height={height},bits={bits}"
+		for message, want in ((data, []),
+		                      (data + b"\0",
+		                       ["interlaced_data.interlaced_data_bytes_after"])):
+			_, _, said = _read_all(lua, "interlaced_data", message, pref)
+			assert [abbrev for abbrev, _, _ in said] == want, \
+				(width, height, bits)
+
+
 @pytest.mark.skipif(COMPILER is None, reason="no C compiler")
 def test_both_walkers_take_the_passes(tmp_path: Path) -> None:
 	parsed = load_schema(PNG)

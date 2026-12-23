@@ -31,6 +31,10 @@ of every file: regenerate when you take one.
 - A rule over a run's elements that reads a member through an element's
   arm of varying size is checked: only an arm of fixed size was read.
   GIF's `outside`, an image beyond the screen, was a comment. (26.1625)
+- A member handed an argument that divides is shown: the dissector did not
+  spell the argument and stepped over the member as bytes. MQTT's PUBLISH
+  body, ext4's group descriptors and PNG's interlaced passes are shown,
+  and a divisor of zero gives zero, as in the other readers. (26.1626)
 
 ## Since 1.15
 

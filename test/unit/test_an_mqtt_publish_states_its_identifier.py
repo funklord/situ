@@ -109,3 +109,28 @@ def test_a_subscription_s_reserved_bits_are_checked(mqtt: ModuleType,
 	"""3.8.3.1: bits 7-2 are zero, and 3 is no QoS."""
 	with pytest.raises(mqtt.ConstraintError):
 		subscribe(mqtt, last)
+
+
+@pytest.mark.parametrize("flags, packet_id", [(0x30, None), (0x32, 7)])
+def test_the_dissector_shows_a_publish(tmp_path: Any, flags: int,
+		packet_id: "int | None") -> None:
+	"""A PUBLISH hands its body `qos = flags / 2 % 4`, which the dissector
+	did not spell, so the body was stepped over unshown (26.1626). Its
+	topic, its identifier where QoS asks one, and its payload, where they
+	are."""
+	from test_dissector import LUA, read_back
+	from situc.dissector import generate as dissector
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	source, resolved, _ = analyse(ROOT / "example" / "mqtt" / "mqtt.situ")
+	lua = tmp_path / "mqtt.lua"
+	lua.write_text(dissector(parse(source), resolved, "mqtt"),
+	               encoding="ascii")
+	ident = b"" if packet_id is None else packet_id.to_bytes(2, "big")
+	body = b"\x00\x08sensor/t" + ident + b"21.5"
+	_, rows = read_back(lua, "packet", bytes([flags, len(body)]) + body)
+	shown = {field: (at, value) for field, at, _, value in rows}
+	assert shown["publish_body.topic"] == (4, b"sensor/t".hex())
+	assert shown["publish_body.payload"] == (12 + len(ident), b"21.5".hex())
+	if packet_id is not None:
+		assert shown["ident_body.packet_id"] == (12, str(packet_id))
