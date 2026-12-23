@@ -173,7 +173,7 @@ def with_sums(source: str, sum_of: Callable[[str], str | None],
 #: How many arguments each value builtin takes. `situc.expr` is authoritative
 #: about which exist; this is what a backend has to be able to spell.
 CALL_ARITY = {"min": 2, "max": 2, "align_up": 2, "popcount": 1,
-              "situ_div0": 2, "situ_mod0": 2}
+              "situ_div0": 2, "situ_mod0": 2, "situ_shl0": 2, "situ_shr0": 2}
 
 
 def guard_divisions(source: str) -> str:
@@ -186,8 +186,18 @@ def guard_divisions(source: str) -> str:
 	zero: SIGFPE in C and C++, a panic in Rust, `ZeroDivisionError` out of
 	Python. A bound derived from constraints is a claim about valid messages
 	(26.693). An expression with no such divisor is returned as it came, so
-	its generated code does not move."""
-	if "/" not in source and "%" not in source:
+	its generated code does not move.
+
+	And each shift by what is not a constant, as the walkers' programs
+	shift: 0 where the amount is 64 or more or below zero (26.1642). The solver admits such an amount where a `[max]` keeps it
+	below 64, and that too holds only of a validated message: ext4's table
+	sits at `(first_data_block + 1) * (1024 << log_block_size)`, which an
+	accessor computes before `validate`. Past the bound C and C++ shifted
+	out of range, which is undefined, Rust masked the amount, and Python
+	built the number whole -- a quarter of a gigabyte for one call at
+	2^32 - 1 -- and refused where the other three placed the table."""
+	if "/" not in source and "%" not in source and "<<" not in source \
+			and ">>" not in source:
 		return source
 	from situc import ast
 	from situc.diagnostics import Source
@@ -208,6 +218,11 @@ def guard_divisions(source: str) -> str:
 				moved = True
 				return ast.Call(node.span,
 				                "situ_div0" if node.op == "/" else "situ_mod0",
+				                (left, right))
+			if node.op in ("<<", ">>") and not isinstance(right, ast.IntLiteral):
+				moved = True
+				return ast.Call(node.span,
+				                "situ_shl0" if node.op == "<<" else "situ_shr0",
 				                (left, right))
 			return ast.Binary(node.span, node.op, left, right)
 		if isinstance(node, ast.Unary):
@@ -347,6 +362,12 @@ def c_spelling(name: str, args: list[str]) -> str:
 	if name in ("situ_div0", "situ_mod0"):
 		op = "/" if name == "situ_div0" else "%"
 		return f"(({args[1]}) == 0 ? 0 : ({args[0]}) {op} ({args[1]}))"
+	if name in ("situ_shl0", "situ_shr0"):
+		# Unsigned, so a bit shifted out is gone rather than undefined, and
+		# an amount below zero is as far past 63 as any.
+		op = "<<" if name == "situ_shl0" else ">>"
+		return (f"((uint64_t)({args[1]}) > 63u ? 0 : (int64_t)((uint64_t)"
+		        f"({args[0]}) {op} (uint64_t)({args[1]})))")
 	if name == "popcount":
 		return f"situ_popcount_i64({_all_bits(args[0])})"
 	left, right = args
@@ -368,6 +389,14 @@ def rust_spelling(name: str, args: list[str]) -> str:
 	if name in ("situ_div0", "situ_mod0"):
 		op = "checked_div" if name == "situ_div0" else "checked_rem"
 		return f"({args[0]}).{op}({unwrap_parens(args[1])}).unwrap_or(0)"
+	if name in ("situ_shl0", "situ_shr0"):
+		# A plain shift, typed by where it stands -- a literal has no type
+		# of its own to call `checked_shl` on -- by an amount held below 64,
+		# which is all Rust checks of a shift.
+		op = "<<" if name == "situ_shl0" else ">>"
+		left = args[0] if args[0].isdigit() else f"({unwrap_parens(args[0])})"
+		return (f"(match u32::try_from({unwrap_parens(args[1])})"
+		        f" {{ Ok(by) if by < 64 => {left} {op} by, _ => 0 }})")
 	if name == "popcount":
 		return f"({unwrap_parens(_all_bits(args[0]))}).count_ones() as i64"
 	left, right = args
@@ -403,6 +432,10 @@ def python_spelling(name: str, args: list[str]) -> str:
 	if name in ("situ_div0", "situ_mod0"):
 		op = "//" if name == "situ_div0" else "%"
 		return f"(({args[0]}) {op} ({args[1]}) if ({args[1]}) else 0)"
+	if name in ("situ_shl0", "situ_shr0"):
+		op = "<<" if name == "situ_shl0" else ">>"
+		return (f"((({args[0]}) {op} ({args[1]})) if 0 <= ({args[1]}) < 64"
+		        f" else 0)")
 	if name == "popcount":
 		return f"({_all_bits(args[0])}).bit_count()"
 	left, right = args
@@ -416,6 +449,10 @@ def lua_spelling(name: str, args: list[str]) -> str:
 		op = "//" if name == "situ_div0" else "%"
 		return (f"(function(l, r) if r == 0 then return 0 end; "
 		        f"return l {op} r end)(({args[0]}), ({args[1]}))")
+	if name in ("situ_shl0", "situ_shr0"):
+		by = "2 ^ r" if name == "situ_shl0" else "2 ^ -r"
+		return (f"(function(l, r) if r < 0 or r >= 64 then return 0 end; "
+		        f"return math.floor(l * {by}) end)(({args[0]}), ({args[1]}))")
 	if name == "popcount":
 		return ("(function(v) local n = 0; while v > 0 do n = n + v % 2; "
 		        f"v = math.floor(v / 2) end; return n end)({args[0]})")

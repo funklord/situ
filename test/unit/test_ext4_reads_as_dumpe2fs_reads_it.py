@@ -202,3 +202,36 @@ def test_the_dissector_divides_a_group_count_by_zero(tmp_path: Path) -> None:
 	division by zero is infinite."""
 	data = _changed(dict(_vectors())["ext4_1k"], 32, bytes(4))
 	assert _dissected_groups(data, tmp_path) == []
+
+
+@pytest.mark.parametrize("log", [64, 70, 2**32 - 1])
+def test_a_table_placed_by_a_shift_past_63(ext4: Any, log: int) -> None:
+	"""The table sits at `(first_data_block + 1) * (1024 << log_block_size)`,
+	asked before `validate`, so past `[max = 6]`: Python built the number
+	whole, a quarter of a gigabyte at 2^32 - 1, and refused where C, C++
+	and Rust -- C undefined -- placed the table. A shift by 64 or more is 0
+	in every layout expression now, as the walkers' programs shift it
+	(26.1642): the table is at 0, and asked at once."""
+	import time
+	data = _changed(dict(_vectors())["ext4_1k"], 24, log.to_bytes(4, "little"))
+	began = time.monotonic()
+	assert _view(ext4, data).table_offset == 0
+	assert time.monotonic() - began < 1
+
+
+@pytest.mark.skipif(not __import__("fourway").COMPLETE,
+                    reason="needs gcc, g++ and rustc")
+def test_the_four_place_the_table_alike_past_63(tmp_path: Path) -> None:
+	"""The same, asked of the four compiled and generated readers."""
+	import fourway
+	command = fourway.build(tmp_path, ROOT / "example" / "ext4" / "ext4.situ")
+	for log in (64, 2**32 - 1):
+		data = _changed(dict(_vectors())["ext4_1k"], 24,
+		                log.to_bytes(4, "little"))
+		said = set()
+		for argv in command.values():
+			answer = fourway.answers(argv, data, tmp_path)
+			section = answer[answer.index("-- ext4\n"):].split("\n-- ")[0]
+			said.add(next(line for line in section.splitlines()
+			              if line.startswith("table ")))
+		assert len(said) == 1, (log, said)

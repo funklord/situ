@@ -10,6 +10,16 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.18
+
+### Reading
+
+- A size or place that shifts by a field answers 0 for an amount of 64 or
+  more, in every language, as the walkers do: ext4's table past
+  `log_block_size`'s bound was placed by three readers and refused by
+  Python, which built a number of billions of bits; C's shift was
+  undefined. (26.1642)
+
 ## Since 1.17
 
 ### Reading

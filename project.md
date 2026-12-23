@@ -10416,6 +10416,35 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1642 A layout's shift by 64 or more is 0 in every reader
+
+Status:  settled 2026-12-23 for amounts of 64 or more; open below that
+
+The lens of 26.1630 -- a shift a constraint keeps below 64, asked before
+anything validated it -- turned to layout expressions. ext4's table sits
+at `(first_data_block + 1) * (1024 << log_block_size)`, which the
+accessor computes before `validate`; past `[max = 6]` the four-way
+harness had C, C++ and Rust placing the table and Python refusing it, and
+it was worse than a disagreement: C's `INT64_C(1024) << n` is undefined
+from 53, Rust's shift checks only its amount and masked it in release,
+and Python built the number whole, a quarter of a gigabyte for one call at
+2^32 - 1.
+
+`guard_divisions`, the rewrite 26.1581 made for a zero divisor, now turns
+each shift by what is not a constant into `situ_shl0` / `situ_shr0`, spelled
+per language: 0 where the amount is 64 or more or below zero, as the
+walkers' programs shift; below that C and C++ shift unsigned (defined),
+Rust plainly by an amount held below 64, Python and Lua whole. Held by
+`test_a_table_placed_by_a_shift_past_63` (Python at 64, 70 and 2^32 - 1:
+the table at 0, at once) and `test_the_four_place_the_table_alike_past_63`;
+both fail with the old file.
+
+Open: a result of 2^63 or more below an amount of 64 -- `log_block_size`
+53 to 63 here -- wraps in C, C++ and Rust and is the whole number in
+Python and the walkers, which refuse a place past the message where the
+three may wrap one to 0. No valid message has such a place; closing it
+needs a rule for overflow in layout arithmetic as a whole, not for shifts.
+
 ### 26.1641 PicoLisp reads an arm of numbers in a marker's order
 
 Status:  settled 2026-12-23
