@@ -72,7 +72,7 @@ TEST_PY_SHARDS := $(addprefix test-py-,$(shell $(PYTHON) -c 'print(*range($(TEST
 	fuzz-walker-c-differ fuzz-python \
 	fuzz-rust test-codec-san \
 	veryclean distclean style style-source style-tool style-docs hooks walk-c walk-lib gui gui-example install-gui screenshots FORCE \
-	cross cross-test install uninstall clean deb-clean help deb deb-check
+	cross cross-test install uninstall clean deb-clean help deb deb-check deb-install-check
 
 all: runtime
 
@@ -108,10 +108,12 @@ help:
 	@echo '  uninstall  remove what install put there'
 	@echo '  deb        build situc and libsitu-dev .deb packages'
 	@echo '  deb-check  build them, then install into a scratch root and run'
+	@echo '  deb-install-check  build them, then install them in throwaway'
+	@echo '             hull machines by emerge and apt (host-test)'
 	@echo '  clean      remove the build tree'
 	@echo ''
 	@echo 'Variables: CC AR LD CFLAGS CROSS_COMPILE ARCH BUILD_ROOT PYTHON'
-	@echo '           PREFIX DESTDIR (install)  DEB_BUILD_DIR (deb)'
+	@echo '           PREFIX DESTDIR (install)  DEB_BUILD_DIR (deb)  HOST_TEST'
 
 runtime:
 	@$(MAKE) --no-print-directory -C runtime/c BUILD_DIR='$(BUILD_DIR)/runtime'
@@ -801,6 +803,32 @@ deb-check: deb
 	@'$(DEB_DIR)/root/usr/bin/situc' verify \
 		'$(CURDIR)/example/arp/arp.situ' '$(CURDIR)/example/arp/arp.vectors'
 	@echo 'deb-check: the installed situc built a schema against the installed runtime'
+
+# The packages installed where a user would install them, before debrepo is
+# given them (holder, 2026-12-23: testing on a spare machine "is a mistake",
+# hull being for exactly this). `host-test` puts the three into a throwaway
+# Devuan machine with debrepo as its source -- by emerge and by apt, two
+# machines at once -- and passes only where both installs held, `dpkg
+# --audit` is silent, each package is at its file's version and the check
+# below passed in each: the programs say this version, the module is
+# compiled, and an installed example is mapped and built. The examples are
+# installed without their vectors, and the image has no compiler, so
+# `verify` and the C build stay in `deb-check`. The debug symbols are not tested:
+# `debrepo add --untested` for them. `host-test` is the guidelines' tool
+# until debrepo's package carries it; HOST_TEST= names another.
+HOST_TEST ?= $(HOME)/.claude/tool/host-test
+deb-install-check: deb
+	@command -v '$(HOST_TEST)' >/dev/null 2>&1 || [ -x '$(HOST_TEST)' ] || { \
+		echo "deb-install-check: no host-test at $(HOST_TEST); give HOST_TEST=" >&2; exit 1; }
+	@'$(HOST_TEST)' '$(DEB_DIR)'/situc_$(VERSION)_all.deb \
+		'$(DEB_DIR)'/libsitu-dev_$(VERSION)_amd64.deb \
+		'$(DEB_DIR)'/situ-edit-gui_$(VERSION)_amd64.deb -- \
+		"situc --version | head -1 | grep -qx 'situc $(VERSION)' && \
+		 QT_QPA_PLATFORM=offscreen situ-edit-gui --version | head -1 | grep -qx 'situ-edit-gui $(VERSION)' && \
+		 test \$$(find /usr/lib/situc -name '*.pyc' | wc -l) -gt 100 && \
+		 situc map /usr/share/situc/example/arp/arp.situ >/dev/null && \
+		 situc build --target python /usr/share/situc/example/arp/arp.situ --out /tmp/arp >/dev/null 2>&1 && \
+		 test -s /tmp/arp/arp.py"
 
 clean: deb-clean
 	@$(MAKE) --no-print-directory -C runtime/c BUILD_DIR='$(BUILD_DIR)/runtime' clean
