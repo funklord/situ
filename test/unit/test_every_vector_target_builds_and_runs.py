@@ -1,4 +1,5 @@
-"""The three vector targets added at 26.829, built and run over the corpus.
+"""The vector targets added at 26.829, and PicoLisp's (26.1635), built and run
+over the corpus.
 
 `gen-tests` reached C alone until this run, and section 1 names four
 languages. The C suite is built and run by `make test-c`; these three were
@@ -78,6 +79,44 @@ def test_the_python_vector_suite_runs(schema: Path, tmp_path: Path) -> None:
 	assert done.returncode == 0, done.stderr[-2000:]
 	# A suite that ran nothing exits 0 as loudly as one that ran everything.
 	assert "Ran 0 tests" not in done.stderr, done.stderr
+
+
+@pytest.mark.skipif(shutil.which("pil") is None, reason="needs PicoLisp")
+@pytest.mark.parametrize("schema", vector_schemas(), ids=lambda p: p.stem)
+def test_the_picolisp_vector_suite_runs(schema: Path, tmp_path: Path) -> None:
+	"""The fifth reader's suite (26.1635), run as Python's is: PicoLisp has
+	no compiler either. It exits 1 on a failed check, and its last line
+	says how many it asked, which is held to what its header promised."""
+	emit(schema, "picolisp", tmp_path)
+	suite = tmp_path / f"{schema.stem}_vectors.l"
+	done = subprocess.run(["pil", str(suite), "-bye"], capture_output=True,
+	                      text=True, cwd=tmp_path, timeout=120)
+	assert done.returncode == 0, (done.stdout + done.stderr)[-2000:]
+	header = re.search(r"# (\d+) vector\(s\) asked to validate, (\d+) field",
+	                   suite.read_text())
+	assert header is not None
+	said = re.search(r"ok (\d+) of (\d+)", done.stdout)
+	assert said is not None, done.stdout
+	assert said.group(1) == said.group(2) \
+		== str(int(header.group(1)) + int(header.group(2))), done.stdout
+
+
+@pytest.mark.skipif(shutil.which("pil") is None, reason="needs PicoLisp")
+def test_a_picolisp_vector_suite_fails_a_wrong_vector(tmp_path: Path) -> None:
+	"""A suite that cannot fail is not one: ARP's sender address changed in
+	its expectation alone is a failure, and the exit says so."""
+	schema = ROOT / "example" / "arp" / "arp.situ"
+	emit(schema, "picolisp", tmp_path)
+	suite = tmp_path / "arp_vectors.l"
+	text  = suite.read_text()
+	wrong = text.replace("(= (situ_arp_packet_hardware_type Msg) 1)",
+	                     "(= (situ_arp_packet_hardware_type Msg) 2)", 1)
+	assert wrong != text
+	suite.write_text(wrong)
+	done = subprocess.run(["pil", str(suite), "-bye"], capture_output=True,
+	                      text=True, cwd=tmp_path, timeout=120)
+	assert done.returncode == 1, done.stdout
+	assert "FAILED " in done.stdout
 
 
 @pytest.mark.skipif(RUSTC is None, reason="needs rustc")

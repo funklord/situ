@@ -20,6 +20,11 @@ of every file: regenerate when you take one.
 - PicoLisp shifts in a rule by a field, 0 for 64 or more: ext4's
   superblock is validated. (26.1634)
 
+### Test scaffolding
+
+- `situc gen-tests --target picolisp` writes golden-vector tests over the
+  PicoLisp accessors, run as `pil <name>_vectors.l -bye`. (26.1635)
+
 ## Since 1.16
 
 ### Reading

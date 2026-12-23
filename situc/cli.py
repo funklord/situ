@@ -257,8 +257,10 @@ def build_parser() -> argparse.ArgumentParser:
 	# which makes it the first of the four artifacts to reach all four of
 	# the languages section 1 names.
 	tests_cmd.add_argument(
-		"--target", choices=("c", "cpp", "python", "rust"), default="c",
-		help="language of the generated suite (c, cpp, python, rust)")
+		"--target", choices=("c", "cpp", "python", "rust", "picolisp"),
+		default="c",
+		help="language of the generated suite (c, cpp, python, rust,"
+		     " picolisp)")
 
 	codec_cmd = sub.add_parser(
 		"gen-codec-tests", help="generate property tests from codec signatures")
@@ -1603,6 +1605,9 @@ def cmd_gen_tests(args: argparse.Namespace) -> int:
 	elif target_name == "cpp":
 		from situc.codegen.cpp import vectors as cpp_vectors
 		emit = cpp_vectors.generate
+	elif target_name == "picolisp":
+		from situc.codegen.picolisp import vectors as picolisp_vectors
+		emit = picolisp_vectors.generate
 
 	source, resolved, outcomes = analyse(args.schema, getattr(args, "define", None))
 	cases = vectors.parse_vectors(read_source(args.vectors))
@@ -1619,7 +1624,8 @@ def cmd_gen_tests(args: argparse.Namespace) -> int:
 		text = typed.calls(text, parse(source), resolved, name, args.prefix)
 
 	args.out.mkdir(parents=True, exist_ok=True)
-	suffix = {"rust": "rs", "python": "py", "cpp": "cpp"}.get(target_name, "c")
+	suffix = {"rust": "rs", "python": "py", "cpp": "cpp",
+	          "picolisp": "l"}.get(target_name, "c")
 	target = args.out / f"{name}_vectors.{suffix}"
 	target.write_text(text, encoding="ascii")
 	print(f"situc: wrote {target} ({len(cases)} vectors)", file=sys.stderr)

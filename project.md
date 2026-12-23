@@ -10416,6 +10416,32 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1635 Golden-vector tests in PicoLisp
+
+Status:  settled 2026-12-23
+
+Test scaffolding is one of section 1's four artifacts, and `gen-tests`
+reached the four languages it names but not the fifth reader, so a
+PicoLisp consumer -- openmlx4's mfa, fuzznet's FLAC and EXIF -- had no
+suite from its own vectors: its generated file first ran at its first
+call, as Python's did before 26.829. `situc gen-tests --target picolisp`
+writes `<name>_vectors.l`, run beside the generated file as
+`pil <name>_vectors.l -bye`. It reads the one vector file through the C
+backend's parser and checker, as the Rust and Python halves do, and asks
+what the PicoLisp file can answer: `validate` where it writes one taking
+the message alone, and each expectation of the struct's own scalars and
+byte runs where it writes the getter. The rest is counted in the header
+with why -- a field inside a nested struct, a field with no getter, a
+struct with no `validate` -- and it prints one line per failure and
+`ok N of M`, exiting 1 where anything failed.
+
+Over the corpus's 70 vector files: 554 checks, all passing; 18 files ask
+nothing yet, their vectors' structs having neither a PicoLisp `validate`
+nor a getter of a field they name. Held by
+`test_the_picolisp_vector_suite_runs` for every vector file, which holds
+the last line to the header's count, and by a suite whose expectation is
+changed alone failing with exit 1.
+
 ### 26.1634 PicoLisp shifts by a field
 
 Status:  settled 2026-12-23

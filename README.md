@@ -2034,7 +2034,8 @@ it asks a question a hand-written test would have to be remembered to ask:
   beside -- every member the map calls writable has a setter, and every
   member it calls unwritable says why.
 - `gen-tests` turns hex vectors into golden tests, so a corpus somebody else
-  produced becomes a build failure when the schema stops describing it.
+  produced becomes a build failure when the schema stops describing it --
+  in C, C++, Rust, Python or PicoLisp (`--target`).
 - `gen-fuzz` emits a libFuzzer harness per parseable struct, for the C
   accessors and -- `--target cpp` -- for the C++ ones. `make fuzz` runs those
   and a third set over the embedded walker, all under ASan: three sets
@@ -2116,7 +2117,9 @@ to disagree.
 
 `--target picolisp` is a fifth, younger and smaller: reading, `validate`,
 `messages` -- the names of the rules that hold -- and builders of structs of
-numbers and bytes, and no sealed regions, relations or generated tests. A message is a list of bytes. Each accessor takes it and the offset of
+numbers and bytes, and golden-vector tests (`situc gen-tests --target
+picolisp`, run as `pil <name>_vectors.l -bye`); no sealed regions or
+relations. A message is a list of bytes. Each accessor takes it and the offset of
 its struct, 0 where left out:
 
 ```
