@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1629 The dissector sums a run the data places
+
+Status:  settled 2026-12-23
+
+`sum(run)` in a rule was read only for a run at a constant offset, and
+cpio's file data follows its name: `sum_mismatch` was a comment. And a
+rule with `&` in it is spelled from its tree, which still held the
+`sum(...)` call the text had lifted out, so even a placed run would have
+been declined. The body measures a run a rule sums where it has no fixed
+place, as it measures a member a rule sizes (26.1622), and the sum starts
+where the measure did; the tree's calls become the names the text gave
+them, left to right. Held by `test_a_cpio_entry_adds_up`: GNU cpio's
+`newc` and `newc_crc` entries are nothing to the dissector, and the entry
+with one bit of its file changed is `sum_mismatch`, as to the four
+backends and both walkers; the old file says nothing of it. Dissector
+output changes for cpio alone.
+
 ### 26.1628 The dissector reads through a `default` arm
 
 Status:  settled 2026-12-23

@@ -40,6 +40,9 @@ of every file: regenerate when you take one.
   every ISO-BMFF box body and PNG's sPLT entries are shown. (26.1627)
 - A rule over a run's elements that reads through an element's `default`
   arm is checked: DHCP's `short_identifier` was a comment. (26.1628)
+- A rule summing a run whose place the data decides is checked: cpio's
+  `sum_mismatch` over the file data after the name was a comment.
+  (26.1629)
 
 ## Since 1.15
 

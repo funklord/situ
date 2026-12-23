@@ -4480,16 +4480,22 @@ _measured: dict[str, str] = {}
 
 def _sized_by_rule(struct: ResolvedStruct,
 		members: list[Placement]) -> set[str]:
-	"""The members of `struct` a rule of its own asks `size(...)` of, that
-	the body's cursor passes: not one placed by `at`, which moves nothing,
-	nor one only some versions carry (26.1622)."""
-	asked = {name for when in _MESSAGES.get(struct.name, [])
-	         for name in re.findall(r"\bsize\(\s*(?:" + re.escape(struct.name)
-	                                + r"\.)?(\w+)\s*\)",
-	                                expr_to_source(when.expr))}
+	"""The members of `struct` a rule of its own asks `size(...)` of, or a
+	`sum(...)` of at no fixed place, that the body's cursor passes: not one
+	placed by `at`, which moves nothing, nor one only some versions carry
+	(26.1622, 26.1629)."""
+	def asked(call: str) -> set[str]:
+		return {name for when in _MESSAGES.get(struct.name, [])
+		        for name in re.findall(rf"\b{call}\(\s*(?:"
+		                               + re.escape(struct.name)
+		                               + r"\.)?(\w+)\s*\)",
+		                               expr_to_source(when.expr))}
+	sized, summed = asked("size"), asked("sum")
+	# A run a `sum` reads where only the walk knows its start (26.1629).
 	return {held.path for held in members
-	        if held.name in asked and held.located is None
-	        and held.since is None}
+	        if (held.name in sized
+	            or held.name in summed and held.offset_bits is None)
+	        and held.located is None and held.since is None}
 
 #: Where a nested struct the body passed at a measured offset starts: member
 #: path -> local. Its fields' `offset_bits` are from that start (26.1436).
@@ -5157,6 +5163,11 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 		except UnknownName:
 			return None
 		extra = {**(extra or {}), **sums}
+		# And in the tree, where the caller has one: the calls in the
+		# order the text named them, `situ_call_<n>` (26.1629). cpio's
+		# `sum(data) & 0xFFFFFFFF` is spelled only from the tree.
+		if tree is not None:
+			tree = _sums_named(tree, len(sums))
 
 	reads: dict[str, str] = {}
 	for entry in struct.entries:
@@ -5261,6 +5272,44 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 		return None		# names something this cannot read
 
 
+def _sums_named(tree: "ast.Expr", count: int) -> "ast.Expr | None":
+	"""`tree` with its `sum(run)` calls as the names `with_sums` gave them in
+	the text, left to right; None where the two do not count alike."""
+	calls: list[ast.Call] = []
+
+	def find(node: "ast.Expr") -> None:
+		if isinstance(node, ast.Call):
+			if node.name == "sum":
+				calls.append(node)
+				return
+			for one in node.args:
+				find(one)
+		elif isinstance(node, ast.Binary):
+			find(node.left)
+			find(node.right)
+		elif isinstance(node, ast.Unary):
+			find(node.operand)
+	find(tree)
+	if len(calls) != count:
+		return None
+	order = {id(call): at for at, call in enumerate(
+		sorted(calls, key=lambda call: call.span.start))}
+
+	def swap(node: "ast.Expr") -> "ast.Expr":
+		if isinstance(node, ast.Call):
+			if id(node) in order:
+				return ast.NameRef(node.span, f"situ_call_{order[id(node)]}")
+			return dataclasses.replace(node, args=tuple(swap(one)
+			                                            for one in node.args))
+		if isinstance(node, ast.Binary):
+			return dataclasses.replace(node, left=swap(node.left),
+			                           right=swap(node.right))
+		if isinstance(node, ast.Unary):
+			return dataclasses.replace(node, operand=swap(node.operand))
+		return node
+	return swap(tree)
+
+
 def _sum_read(struct: ResolvedStruct, run: str, base: str) -> str | None:
 	"""`sum(run)` as Lua, where the run sits at a constant offset.
 
@@ -5269,7 +5318,17 @@ def _sum_read(struct: ResolvedStruct, run: str, base: str) -> str | None:
 	"""
 	member = next((entry.placement for entry in struct.entries
 	               if entry.placement.path == f"{struct.name}.{run}"), None)
-	if member is None or member.offset_bits is None:
+	if member is None:
+		return None
+	# Where the body measured it (26.1622), a run the data places: cpio's
+	# file data follows its name, and `sum_mismatch` was a comment
+	# (26.1629).
+	start = (str(member.offset_bits // BITS_PER_BYTE)
+	         if member.offset_bits is not None
+	         and member.offset_bits % BITS_PER_BYTE == 0 else
+	         f"{_measured[member.name]}_from"
+	         if base == "0" and member.name in _measured else None)
+	if start is None:
 		return None
 	count = (str(member.array_count) if member.array_count is not None
 	         else _over_fields(struct, member.size_expr or member.sized_by or "",
@@ -5280,8 +5339,8 @@ def _sum_read(struct: ResolvedStruct, run: str, base: str) -> str | None:
 	little = _little(member, base)
 	if little is None:
 		return None
-	return (f"situ_sum(tvb, {_at(base, member.offset_bits // BITS_PER_BYTE)},"
-	        f" {count}, {width}, {little})")
+	at = (_at(base, int(start)) if start.isdigit() else start)
+	return f"situ_sum(tvb, {at}, {count}, {width}, {little})"
 
 
 def _extent_functions(resolved: ResolvedSchema) -> list[str]:

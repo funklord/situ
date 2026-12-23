@@ -65,6 +65,28 @@ def test_both_walkers_add_it_up(tmp_path: Path) -> None:
 		assert c_verdict(tmp_path, image, data, shape) == verdict, label
 
 
+def test_the_dissector_adds_it_up(tmp_path: Path) -> None:
+	"""The sixth reader. The file data follows the name, at no offset the
+	dissector could name, and `& 0xFFFFFFFF` is spelled from the tree
+	alone, which still held `sum(data)`: the rule was a comment (26.1629).
+	The body's own measure of `data` is where the sum starts now."""
+	from test_dissector import LUA, read_back_experts
+	from situc.cli import analyse
+	from situc.dissector import generate
+	from situc.parser import parse
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	source, resolved, _ = analyse(SCHEMA)
+	lua = tmp_path / "cpio.lua"
+	lua.write_text(generate(parse(source), resolved, "cpio"),
+	               encoding = "ascii")
+	for label, (data, verdict) in messages().items():
+		said = [abbrev for abbrev, _, _
+		        in read_back_experts(lua, "cpio_entry", data)]
+		assert said == (["cpio_entry.sum_mismatch"] if verdict == "2"
+		                else []), label
+
+
 def test_a_byte_enum_in_a_when_is_a_diagnostic() -> None:
 	"""It was `UnknownName` out of the generator."""
 	with pytest.raises(SituError) as caught:
