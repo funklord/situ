@@ -814,12 +814,12 @@ deb-check: deb
 # compiled, and an installed example is mapped and built. The examples are
 # installed without their vectors, and the image has no compiler, so
 # `verify` and the C build stay in `deb-check`. The debug symbols are not tested:
-# `debrepo add --untested` for them. `host-test` is the guidelines' tool
-# until debrepo's package carries it; HOST_TEST= names another.
-HOST_TEST ?= $(HOME)/.claude/tool/host-test
+# `debrepo add --untested` for them. `host-test` is debrepo-client's,
+# installed (from 0.11); HOST_TEST= names another.
+HOST_TEST ?= host-test
 deb-install-check: deb
-	@command -v '$(HOST_TEST)' >/dev/null 2>&1 || [ -x '$(HOST_TEST)' ] || { \
-		echo "deb-install-check: no host-test at $(HOST_TEST); give HOST_TEST=" >&2; exit 1; }
+	@command -v '$(HOST_TEST)' >/dev/null 2>&1 || { \
+		echo "deb-install-check: no $(HOST_TEST); install debrepo-client 0.11 or later, or give HOST_TEST=" >&2; exit 1; }
 	@'$(HOST_TEST)' '$(DEB_DIR)'/situc_$(VERSION)_all.deb \
 		'$(DEB_DIR)'/libsitu-dev_$(VERSION)_amd64.deb \
 		'$(DEB_DIR)'/situ-edit-gui_$(VERSION)_amd64.deb -- \
