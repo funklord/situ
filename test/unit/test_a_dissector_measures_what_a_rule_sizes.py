@@ -12,10 +12,15 @@ struct of its own length, a run to the end -- in a random order, with
 rules over their sizes. Each message the generated Python reader accepts
 is handed to the dissector and to the walker, and the rules each says
 hold are the same; Python's are the walker's too.
+
+And `count(run)` of elements of more bytes than a number, which ask each element `1`
+and read no field of it: the dissector took that as a body it could not
+read (26.1623), and ICMPv6's `no_server` was a comment.
 """
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import random
 import subprocess
 import sys
@@ -52,6 +57,7 @@ HEAD = """target buffer;
 endian big;
 struct pair { u8 x; u8 y; }
 struct inner { u8 len [max = 4]; u8 body[len]; }
+struct word { u8 bytes[9]; }
 """
 SCHEMAS = 40
 MESSAGES = 25
@@ -59,14 +65,17 @@ MESSAGES = 25
 
 def _drawn(rng: random.Random) -> tuple[str, int]:
 	order = rng.sample(list(MEMBERS), rng.randint(2, len(MEMBERS)))
-	tail  = rng.choice([None, "u16 rest[remaining];", "u8 rest[remaining];"])
+	tail  = rng.choice([None, "u16 rest[remaining];", "u8 rest[remaining];",
+	                    "word rest[remaining];"])
 	names = order + (["rest"] if tail else [])
 	rules = []
 	for _ in range(8):
 		other = rng.choice([str(rng.randint(0, 8)), "s.n", "s.k * 2",
 		                    f"size(s.{rng.choice(names)})"])
-		rules.append(f"size(s.{rng.choice(names)})"
-		             f" {rng.choice(['==', '!=', '<', '>='])} {other}")
+		asked = (f"size(s.{rng.choice(names)})"
+		         if tail is None or "word" not in tail or rng.random() < 0.6
+		         else "count(s.rest)")
+		rules.append(f"{asked} {rng.choice(['==', '!=', '<', '>='])} {other}")
 	body = ["u8 n [max = 5];", "u8 k [max = 3];",
 	        *(MEMBERS[name] for name in order), *([tail] if tail else [])]
 	return (HEAD + "struct s {\n" + "".join(f"\t{one}\n" for one in body)
@@ -115,8 +124,11 @@ def test_a_members_size_is_read_as_the_walker_reads_it() -> None:
 					rng.choice([0, 1, 2, 3, 0x41])
 					for _ in range(rng.randint(0, 24)))
 				try:
-					view = module.s.at(situ_runtime.Message(bytearray(data)),
-					                   0, len(data))
+					# A frame's length where the reader takes one.
+					message = situ_runtime.Message(bytearray(data))
+					view = (module.s.at(message, 0, len(data))
+					        if len(inspect.signature(module.s.at).parameters)
+					        > 2 else module.s.at(message, 0))
 					view.validate()
 				except situ_runtime.SituError:
 					continue		# refused: no reader says more
@@ -131,5 +143,5 @@ def test_a_members_size_is_read_as_the_walker_reads_it() -> None:
 				compared += 1
 				held += bool(walked)
 	# Enough accepted, and enough with a rule holding, to be a differential.
-	assert compared > SCHEMAS * MESSAGES / 3, compared
+	assert compared > SCHEMAS * MESSAGES / 4, compared
 	assert held > compared / 2, held

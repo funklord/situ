@@ -22,6 +22,9 @@ of every file: regenerate when you take one.
   the bytes the dissector walked across it: only `size` of the struct
   itself was read, and the rule was a comment. TLS's list lengths and
   fuzznet's `empty_name` are now shown. (26.1622)
+- A rule counting the elements of a run whose elements hold no field the
+  dissector reads as a number -- sixteen bytes of an address -- is checked;
+  ICMPv6's `no_server` was a comment. (26.1623)
 
 ## Since 1.15
 

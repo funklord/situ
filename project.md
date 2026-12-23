@@ -10416,6 +10416,19 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1623 The dissector counts elements it reads nothing of
+
+Status:  settled 2026-12-23
+
+`count(run)` is a rule over the run's elements whose body is `1`, tallied
+by walking them again (26.1170). `_over_fields` refused any expression
+when the struct it reads over had no field it could read, before looking
+at whether the expression named one, and an element of sixteen bytes --
+ICMPv6's `ipv6_address` -- has none: `no_server` was a comment. An
+expression naming nothing is read now. The drawn test of 26.1622 gained a
+run to the frame's end of nine-byte elements and `count` over it; the old
+file declines those rules. Dissector output changes for ICMPv6 alone.
+
 ### 26.1622 The dissector measures a member a rule sizes
 
 Status:  settled 2026-12-23
