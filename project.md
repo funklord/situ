@@ -10416,6 +10416,37 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1622 The dissector measures a member a rule sizes
+
+Status:  settled 2026-12-23
+
+The dissector spelled `size(s)`, the struct's own extent, as its cursor,
+and no member's size at all: a rule asking one was a comment. TLS's
+`group_list_length` and `signature_list_length`, fuzznet's `empty_name`
+and `edges`' `derived_total_contradicted` were. The body now records the
+cursor before and after a member a rule of the struct sizes, and the rule
+reads the difference. Not one placed by `at`, which moves no cursor, nor
+one only some versions carry; a member after the cursor is lost is not
+measured, and its rule declines as before.
+
+The cursor's move is the dissector's own extent of the member, which the
+row differentials already hold to the walker's. For the rules, a new
+drawn test (`test_a_dissector_measures_what_a_rule_sizes`): forty structs
+of every member kind a cursor passes in random order, eight size rules
+each, 25 random messages; where the generated Python accepts one, the
+dissector's experts equal the walker's messages, and Python's equal the
+walker's. 1600 messages of 200 schemas agreed in scratch; with the size
+off by one, 54 of 88 differed. Dissector output changes for TLS, edges
+and fuzznet's permit.
+
+The instrument that came first, kept in scratch: every example's vectors
+and six mutations of each, the dissector's experts against the walker's
+messages. Its first run agreed vacuously -- the experts' names lack the
+`situ.` it filtered on -- and after the fix 37 messages where a rule
+holds agree; three differ on frames whose own length field is past the
+frame (an MQTT varint cut short, a pcapng `total_length`, a ZIP name
+length), which no reader accepts and the dissector shows as it can.
+
 ### 26.1621 The dissector reads a rule's fields behind a variable member
 
 Status:  settled 2026-12-23

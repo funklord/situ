@@ -2571,8 +2571,10 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 	lost = False
 	capturable = {held.path for held in _capturable(struct, members)}
 	wide = {held.path for held in _wide_capturable(struct, members)}
+	sized = _sized_by_rule(struct, members)
 	_captured.clear()
 	_captured_wide.clear()
+	_measured.clear()
 	_starts.clear()
 	checked = _CHECKED.get(struct.name, [])
 	for placement in members:
@@ -2594,6 +2596,11 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 			continue
 
 		body = _member(resolved, struct, placement)
+		if placement.path in sized and _LOST not in body:
+			measure = f"{_lua(_local(struct, placement))}_size"
+			body = [f"\tlocal {measure}_from = at", *body,
+			        f"\tlocal {measure} = at - {measure}_from"]
+			_measured[placement.name] = measure
 		order = _ORDERED.get(struct.name, {}).get(placement.path)
 		rules = _run_rules(struct).get(placement.path, [])
 		spelled = _byte_checks(resolved, struct, placement)
@@ -2623,6 +2630,7 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 	lines.extend(["", "\treturn at", "end"])
 	_captured.clear()
 	_captured_wide.clear()
+	_measured.clear()
 	_starts.clear()
 	return lines
 
@@ -3333,6 +3341,13 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 			local = re.sub(rf"\bsize\(\s*{re.escape(struct.name)}\s*\)",
 			               "situ_struct_extent", local)
 			extra["situ_struct_extent"] = "at"
+		# A member's size, as the body measured it (26.1622); one it did not
+		# measure stays `size(...)`, a call no reader here spells, and the
+		# rule declines.
+		for member, measure in _measured.items():
+			local = re.sub(rf"\bsize\(\s*{re.escape(member)}\s*\)",
+			               measure, local)
+			extra[measure] = measure
 		# `remaining` from the struct's start is its whole frame, as both
 		# walkers and the four backends read it in a `when`.
 		# The tree, where the text has an operator only it can spell: a
@@ -4399,6 +4414,24 @@ _captured: dict[str, str] = {}
 #: the cursor where only the walk knows its place: path -> local. Apart
 #: from `_captured`, whose locals are Lua numbers.
 _captured_wide: dict[str, str] = {}
+
+#: A member a rule asks the size of, measured by the body as the cursor's
+#: move across it: name -> local (26.1622).
+_measured: dict[str, str] = {}
+
+
+def _sized_by_rule(struct: ResolvedStruct,
+		members: list[Placement]) -> set[str]:
+	"""The members of `struct` a rule of its own asks `size(...)` of, that
+	the body's cursor passes: not one placed by `at`, which moves nothing,
+	nor one only some versions carry (26.1622)."""
+	asked = {name for when in _MESSAGES.get(struct.name, [])
+	         for name in re.findall(r"\bsize\(\s*(?:" + re.escape(struct.name)
+	                                + r"\.)?(\w+)\s*\)",
+	                                expr_to_source(when.expr))}
+	return {held.path for held in members
+	        if held.name in asked and held.located is None
+	        and held.since is None}
 
 #: Where a nested struct the body passed at a measured offset starts: member
 #: path -> local. Its fields' `offset_bits` are from that start (26.1436).

@@ -18,6 +18,10 @@ of every file: regenerate when you take one.
   after a member of varying size is checked: both were read by no rule
   there, and the rule was a comment. PNG's `empty_range` is now shown.
   (26.1621)
+- A rule asking the size of one of the struct's members is checked, from
+  the bytes the dissector walked across it: only `size` of the struct
+  itself was read, and the rule was a comment. TLS's list lengths and
+  fuzznet's `empty_name` are now shown. (26.1622)
 
 ## Since 1.15
 
