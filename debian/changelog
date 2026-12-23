@@ -1,3 +1,23 @@
+situ (1.17) unstable; urgency=medium
+
+  * The Wireshark dissector checks rules it wrote out as comments: a
+    member's size or count, a struct's own place in the message, a sum
+    over a run the data places, a field behind a member of varying size,
+    and a read through an element's arm of varying size or its default.
+    TLS's list lengths, FS2's backwards link, GIF's image outside the
+    screen, cpio's checksum, DHCP's client identifier and ICMPv6's empty
+    server list are said.
+  * It shows what it stepped over: every ICMPv6 body, every ISO-BMFF box
+    body, MQTT's PUBLISH body, ext4's group descriptors and PNG's
+    interlaced passes and sPLT entries.
+  * Python's rules take a shift by 64 or more to be zero, as every other
+    reader does; a frame past a field's bound could build a number of
+    billions of bits.
+  * PicoLisp answers messages, the names of the rules that hold, and adds
+    up a run of bytes in a rule: fuzznet's records are validated.
+
+ -- situ maintainers <noreply@example.invalid>  Wed, 23 Dec 2026 10:41:41 +0100
+
 situ (1.16) unstable; urgency=medium
 
   * The Wireshark dissector reads a member counted from a struct it is
