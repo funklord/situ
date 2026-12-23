@@ -43,7 +43,7 @@ from situc.traverse import (arguments, arm_members, depth_limit, summed_width,
                             reserved_constraint, size_floor,
                             marker_argument, marker_literals, run_word,
                             join_of, Joined, element_lead,
-                            must_be_terminated)
+                            must_be_terminated, spelling_check)
 from situc.codegen.c.names import c_name
 from situc.codegen.picolisp import varint
 from situc import __version__
@@ -114,6 +114,50 @@ RUNTIME = """\
 (de {p}_trim (L Set)
 	(let Kept (seek '((X) (not (member (car X) Set))) L)
 		(flip (seek '((X) (not (member (car X) Set))) (reverse Kept))) ) )
+
+# The digits of L as an exact decimal, (Significand Exponent), the value
+# being Significand times ten to the Exponent: [-] digit+ [. digit+]
+# [(e | E) [+ | -] digit+], as Python's `parse_scaled` reads it. NIL for
+# a byte the grammar does not have, a significand outside LOW and HIGH,
+# an exponent past 10^9 as it is read, or a power outside 32 bits.
+(de {p}_scaled (L Low High)
+	(let (Neg (= (car L) 45)  M 0  F 0  E 0  N 0  Ok T)
+		(when Neg (pop 'L))
+		(while (and L (<= 48 (car L) 57))
+			(setq M (+ (* M 10) (- (pop 'L) 48)))
+			(inc 'N) )
+		(when (=0 N) (off Ok))
+		(when (and Ok (= (car L) 46))
+			(pop 'L)
+			(setq N 0)
+			(while (and L (<= 48 (car L) 57))
+				(setq M (+ (* M 10) (- (pop 'L) 48)))
+				(inc 'F)
+				(inc 'N) )
+			(when (=0 N) (off Ok)) )
+		(when (and Ok (member (car L) '(101 69)))
+			(pop 'L)
+			(let Down (= (car L) 45)
+				(when (member (car L) '(43 45)) (pop 'L))
+				(setq N 0)
+				(while (and Ok L (<= 48 (car L) 57))
+					(if (> E 1000000000)
+						(off Ok)
+						(setq E (+ (* E 10) (- (pop 'L) 48)))
+						(inc 'N) ) )
+				(when (=0 N) (off Ok))
+				(when Down (setq E (- E))) ) )
+		(let V (if Neg (- M) M)
+			(and Ok (not L) (<= Low V High)
+				(<= -2147483648 (- E F) 2147483647)
+				(list V (- E F)) ) ) ) )
+
+# Whether decimal digits are the one spelling of their value, as Python's
+# `digits_minimal` asks it: a `-` skipped, then no digits, or a zero with
+# a digit after it, is another spelling.
+(de {p}_minimal (L)
+	(when (= (car L) 45) (pop 'L))
+	(and L (not (and (= (car L) 48) (<= 48 (cadr L) 57))) T) )
 
 # A run of N structs from O, each as long as SIZE says: a number, or the
 # function that measures one. With STOP, where element STOP starts, or NIL;
@@ -682,6 +726,33 @@ def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t{value} )\n"), value
 
 
+#: What a `scaled` number may state and still be read here: the whitespace
+#: `[trim]` takes and the spelling of its integer part (26.1645).
+SCALED_ATTRS = ("trim", "leading_zeros", "minimal")
+
+
+def _scaled(placement: Placement) -> bool:
+	"""Whether a `scaled` number is read here as Python reads it: decimal
+	digits in a significand's range, nothing asked of the pair but that it
+	parses, and a spelling rule no wider than `digits_minimal`'s. A bound
+	on the pair or a sign spelling would be a check this does not make."""
+	return placement.scaled and placement.radix == 10 \
+		and placement.radix_min is not None \
+		and placement.radix_max is not None \
+		and not placement.radix_signs \
+		and all(attr.name in SCALED_ATTRS for attr in placement.attrs) \
+		and spelling_check(placement) in (None, ("digits_minimal", None))
+
+
+def _digits(prefix: str, placement: Placement, length: str, at: str) -> str:
+	"""A scanned member's bytes, without what `[trim]` takes."""
+	value = f"(head {length} (nth Msg (inc (+ At {at}))))"
+	if placement.trimmed:
+		value = (f"({prefix}_trim {value}"
+		         f" '({' '.join(map(str, placement.trim_set))}))")
+	return value
+
+
 def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 		at: str, digits: bool = False) -> tuple[str, str] | None:
 	"""A byte run that ends at a delimiter -- a NUL-ended keyword -- as the
@@ -697,8 +768,9 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 	so the span stops short of it. `[trim]` takes the whitespace at either
 	end out of the value and leaves the span as it is (26.1643).
 
-	With DIGITS, a number written in them, JSON's: only where it ends,
-	which is how far its struct reaches, and no value."""
+	With DIGITS, a number written in them: where it ends, which is how far
+	its struct reaches, and its value only where it is `scaled` and read
+	as Python reads it (26.1645)."""
 	scalar = placement.scalar
 	if not placement.delimiters or placement.kind != "field" \
 			or scalar is None \
@@ -725,7 +797,7 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 		        f" '{delims} {placement.delimiter_escape})")
 	span = ("(+ (car S) (cdr S))" if placement.delimiter_consumed
 	        else "(car S)")
-	if digits:
+	if digits and not _scaled(placement):
 		return (f"# {placement.path}: digits at {at}, to the first of"
 		        f" {list(placement.delimiters)}, which this does not read\n"
 		        f"(de {local}:scan (Msg At)\n"
@@ -734,10 +806,31 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 		        f"(de {local}:span (Msg At)\n"
 		        f"\t(default At 0)\n"
 		        f"\t(let S ({local}:scan Msg At) {span}) )"), scan
-	value = f"(head ({local}:len Msg At) (nth Msg (inc (+ At {at}))))"
-	if placement.trimmed:
-		value = (f"({prefix}_trim {value}"
-		         f" '({' '.join(map(str, placement.trim_set))}))")
+	if digits:
+		# An exact decimal, as Python's property answers it: the pair, NIL
+		# where the digits do not parse; and the two halves where nothing
+		# may fail, 0 there (26.1645). No `:len`, which says a run of bytes.
+		held = _digits(prefix, placement,
+		               f"(car ({local}:scan Msg At))", at)
+		return (f"# {placement.path}: a decimal at {at}, to the first of"
+		        f" {list(placement.delimiters)}, as (significand exponent)\n"
+		        f"(de {local}:scan (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t{scan} )\n"
+		        f"(de {local}:span (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t(let S ({local}:scan Msg At) {span}) )\n"
+		        f"(de {local} (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t({prefix}_scaled {held} {placement.radix_min}"
+		        f" {placement.radix_max}) )\n"
+		        f"(de {local}:significand (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t(or (car ({local} Msg At)) 0) )\n"
+		        f"(de {local}:exponent (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t(or (cadr ({local} Msg At)) 0) )"), scan
+	value = _digits(prefix, placement, f"({local}:len Msg At)", at)
 	return (f"# {placement.path}: bytes at {at}, to the first of"
 	        f" {list(placement.delimiters)}\n"
 	        f"(de {local}:scan (Msg At)\n"
@@ -2502,8 +2595,20 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# where the delimiter is its own (`must_be_terminated`).
 				if must_be_terminated(placement):
 					checks.append(f"\t\t(gt0 (cdr {scan}))")
-				if digits:
+				if digits and not _scaled(placement):
 					complete = _without(missing, f"{placement.path}, a number written in digits")
+					continue
+				if digits:
+					# Spelled as Python's `digits_minimal` asks, and parsed:
+					# reading it is the check (26.1645).
+					assert at is not None
+					held = names.name("V", _digits(prefix, placement,
+					                               f"(car {scan})", at),
+					                  f"the digits of {placement.name}")
+					if spelling_check(placement):
+						checks.append(f"\t\t({prefix}_minimal {held})")
+					checks.append(f"\t\t({prefix}_scaled {held}"
+					              f" {placement.radix_min} {placement.radix_max})")
 					continue
 				asks = _run_checks(prefix, struct, placement, at or "0",
 				                   f"(car {scan})", structs_by_name,

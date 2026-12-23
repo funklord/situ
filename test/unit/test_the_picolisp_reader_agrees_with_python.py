@@ -84,7 +84,13 @@ def _python_answers(module: object, struct: str, fields: list[str],
 				held = "NIL"
 		else:
 			try:
-				held = str(int(getattr(view, py_name(field))))
+				read = getattr(view, py_name(field))
+				# A `scaled` number is a pair, and its halves are asked
+				# where nothing may fail (26.1645).
+				held = (f"{read[0]} {read[1]}"
+				        f" {getattr(view, py_name(field) + '_significand')}"
+				        f" {getattr(view, py_name(field) + '_exponent')}"
+				        if isinstance(read, tuple) else str(int(read)))
 			except (getattr(module, "BoundsError"),
 			        getattr(module, "ConstraintError"),
 			        getattr(module, "VersionError")):
@@ -354,6 +360,12 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 				elif (struct, field) in runs:
 					lines.append(f'(prinl "{field} " (glue " "'
 					             f' ({pil(struct, field)} Msg)))')
+				elif f"(de {pil(struct, field)}:significand (Msg At)" in text:
+					lines.append(f'(prinl "{field} " (if ({pil(struct, field)}'
+					             f' Msg) (glue " " (append @ (list'
+					             f' ({pil(struct, field)}:significand Msg)'
+					             f' ({pil(struct, field)}:exponent Msg))))'
+					             ' "NIL"))')
 				else:
 					lines.append(f'(prinl "{field} " (or ({pil(struct, field)}'
 					             ' Msg) "NIL"))')
@@ -673,11 +685,87 @@ def test_a_kind_peeked_behind_whitespace_is_read(tmp_path: Path) -> None:
 	where = tmp_path / "json"
 	where.mkdir()
 	text = _reads_as_python(ROOT / "example" / "json" / "json.situ", where)
-	# The number is digits this does not read, so the value is measured
-	# and not validated; its string is both.
+	# The value is measured and validated, its number and its string too.
 	assert "(de situ_value:extent (Msg At)" in text
 	assert "(de situ_value_body_as_number (Msg At)" in text
 	assert "(de situ_text_validate (Msg At)" in text
+
+
+#: JSON numbers at the edges of what `parse_scaled` and `[leading_zeros =
+#: refused]` take: the significand at i64's ends and one past, by digits
+#: and by a fraction; the power of ten at 32 bits and one past, and the
+#: exponent where its reading stops; the spellings the grammar refuses.
+EDGE_NUMBERS = [
+	b"0", b"-0", b"1e3", b"1E+3", b"1e-3", b"0e0", b"-0e3", b"0.1", b"-0.5",
+	b"1.50", b"12.5", b"-3.25e2", b"01", b"00.5", b"-01", b"0.05",
+	b"9223372036854775807", b"9223372036854775808",
+	b"-9223372036854775808", b"-9223372036854775809",
+	b"0.9223372036854775807", b"0.9223372036854775808",
+	b"1e1000000000", b"1e10000000000", b"1e2147483647", b"1e2147483648",
+	b"0.1e-2147483647", b"0.1e-2147483648",
+	b"1.", b".5", b"-", b"", b"1e", b"1e+", b"+1", b"1x", b"1e+-3", b"--1",
+	b" 12 ", b"\n-0.0e0\t", b"1 2", b"12,", b"7}", b"-1]",
+]
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_json_number_reads_as_python_reads_it(tmp_path: Path) -> None:
+	"""A `scaled` number was digits PicoLisp measured and did not read, so
+	JSON's number and every struct holding one had no `validate` (26.1645).
+	Its significand and power of ten, and the verdict, are Python's at
+	each edge the grammar and the two ranges have."""
+	schema = ROOT / "example" / "json" / "json.situ"
+	parsed = load_schema(schema)
+	text   = generate(parsed, resolve(parsed, solve(parsed)), "json").text
+	for struct in ("value", "object", "array", "members", "member",
+	               "elements", "element", "number"):
+		assert f"(de situ_{struct}_validate (Msg At)" in text, struct
+	(tmp_path / "json.l").write_text(text, encoding="ascii")
+	module: Any = _python(schema, tmp_path / "py")
+	lines = ["(load (opt))"]
+	for data in EDGE_NUMBERS:
+		lines += [f"(setq Msg '({' '.join(map(str, data))}))",
+		          '(prinl (if (situ_number_value Msg) (glue " " @) "NIL") " "'
+		          ' (situ_number_value:significand Msg) " "'
+		          ' (situ_number_value:exponent Msg) " "'
+		          ' (if (situ_number_validate Msg) 1 0) " "'
+		          ' (if (situ_value_validate Msg) 1 0))']
+	lines.append("(bye)")
+	(tmp_path / "drive.l").write_text("\n".join(lines) + "\n",
+	                                  encoding="ascii")
+	ran = subprocess.run([PIL or "pil", str(tmp_path / "drive.l"),
+	                      str(tmp_path / "json.l")],
+	                     capture_output=True, text=True, timeout=120)
+	assert ran.returncode == 0, ran.stderr[-2000:]
+	want = []
+	for data in EDGE_NUMBERS:
+		view = module.number.at(module.Message(bytearray(data)), 0, len(data))
+		try:
+			pair = "{} {}".format(*view.value)
+		except module.ConstraintError:
+			pair = "NIL"
+		said = [pair, str(view.value_significand), str(view.value_exponent)]
+		for one in (view, module.value.at(module.Message(bytearray(data)),
+		                                  0, len(data))):
+			try:
+				one.validate()
+				said.append("1")
+			except Exception:				# noqa: BLE001
+				said.append("0")
+		want.append(" ".join(said))
+	got = ran.stdout.rstrip("\n").split("\n")
+	assert len(got) == len(want)
+	for data, mine, theirs in zip(EDGE_NUMBERS, got, want):
+		assert mine == theirs, data
+	# And Python is right where it is easy to say so, which keeps the two
+	# from agreeing on nothing.
+	answers = dict(zip(EDGE_NUMBERS, want))
+	assert answers[b"0"] == "0 0 0 0 1 1"
+	assert answers[b"-3.25e2"] == "-325 0 -325 0 1 1"
+	assert answers[b"0.9223372036854775807"].startswith("9223372036854775807 -19")
+	for refused in (b"01", b"9223372036854775808", b"0.9223372036854775808",
+	                b"1e2147483648", b"1e10000000000", b"+1", b".5"):
+		assert answers[refused].endswith(" 0 0"), refused
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")

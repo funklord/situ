@@ -10416,6 +10416,26 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1645 PicoLisp reads a `scaled` number, and JSON validates
+
+Status:  settled 2026-12-23
+
+What kept JSON's `value` and the seven structs holding it without a
+PicoLisp `validate` after 26.1643 was `number`: `scaled i64` digits, which
+PicoLisp measured and did not read. `situ_scaled` reads them as Python's
+`parse_scaled` does -- `[-] digit+ [. digit+] [(e|E) [+|-] digit+]`, the
+significand in the type's range, the exponent read no further than 10^9,
+the power of ten in 32 bits -- and `situ_minimal` is `digits_minimal`,
+for `[leading_zeros = refused]`. The getter answers `(significand
+exponent)` or NIL, as Python's property answers the pair or raises, with
+`:significand` and `:exponent` 0 where the digits do not parse. Every
+struct of `example/json` validates (108 to 100 `No validate` lines over
+the examples). Declined still: a bound or a sign spelling on a scaled
+number, and a spelling rule beyond `digits_minimal`'s; an integer text
+number is still measured and not read. Held by
+`test_a_json_number_reads_as_python_reads_it`, which fails with the old
+file, and fails on `01` with `situ_minimal` answering T.
+
 ### 26.1644 The dissector asks GPT's `outside` of every entry, in `UInt64`
 
 Status:  settled 2026-12-23

@@ -27,6 +27,8 @@ of every file: regenerate when you take one.
 - PicoLisp reads a member behind whitespace (`skip`), a peeked one
   among them: s-expressions are read and validated, and JSON's values
   measured and their arms selected; its numbers are not read. (26.1643)
+- PicoLisp reads a `scaled` number exactly, as a significand and a power
+  of ten, and refuses what Python refuses: JSON is validated. (26.1645)
 
 ## Since 1.17
 
