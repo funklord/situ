@@ -1,3 +1,18 @@
+situ (1.18) unstable; urgency=medium
+
+  * PicoLisp gets golden-vector tests: situc gen-tests --target picolisp,
+    run as pil <name>_vectors.l -bye, a field inside a nested struct
+    included.
+  * PicoLisp reads and validates more: a pad, a run whose elements take
+    arguments (pcap), a size that sums a run or shifts by a field (Ogg,
+    GIF), min and max in what a member hands (pcapng), an arm of numbers
+    in a marker's order (TIFF, fuzznet's EXIF), and rules that divide or
+    shift by a field (SSH, ext4).
+  * make deb-install-check installs the packages in throwaway hull
+    machines, by emerge and by apt.
+
+ -- situ maintainers <noreply@example.invalid>  Wed, 23 Dec 2026 16:29:14 +0100
+
 situ (1.17) unstable; urgency=medium
 
   * The Wireshark dissector checks rules it wrote out as comments: a
