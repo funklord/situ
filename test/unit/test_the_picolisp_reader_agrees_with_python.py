@@ -550,6 +550,23 @@ when behind.k == kind.low && behind.last != 0 refuse low "low with more";
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_rule_adds_up_a_run_of_bytes(tmp_path: Path) -> None:
+	"""`sum(run)` of bytes, as fuzznet's records refuse a first record
+	naming a predecessor (26.1632): the struct had no `validate` and no
+	`messages` here. Held to Python's, warned and refused."""
+	schema = tmp_path / "summed.situ"
+	schema.write_text("""target buffer;
+endian big;
+struct record { u8 seq; u8 prev[4]; u8 n [max = 4]; u8 tail[n]; }
+when record.seq == 1 && sum(record.prev) != 0 refuse named "a predecessor";
+when sum(record.tail) > 300 warn heavy "heavy";
+""", encoding="ascii")
+	text = _reads_as_python(schema, tmp_path)
+	assert "(de situ_record_validate" in text
+	assert "(de situ_record_messages" in text
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_place_is_worked_out_once(tmp_path: Path) -> None:
 	"""Where a member starts behind others is a sum over where the one before
 	it starts, which each length asked for again: flog's record took 14 ms

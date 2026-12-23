@@ -10416,6 +10416,27 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1632 PicoLisp adds up a run of bytes in a rule
+
+Status:  settled 2026-12-23
+
+Of the structs PicoLisp writes no `validate` for, eight were "a rule it
+cannot ask". Three are fuzznet's records -- `fzn_record`, `fzn_roster`,
+`fzn_revocation` -- whose rule refuses a first record naming a predecessor
+by `sum(prev) != 0`, and PicoLisp had no spelling of `sum`. A run of bytes
+it hands out is added up now, `(apply + ...)`; JPEG's `sum(counts) > 256`
+comes with it. Held by `test_a_rule_adds_up_a_run_of_bytes`, a record in
+that shape held to Python, refused and warned, which the old file has no
+`validate` for; and over the three fuzznet schemas, outside the corpus,
+the reader test's comparison agrees with Python in every reading, verdict
+and message, and fails with one added to the sum.
+
+Still declined: ustar's checksum (`sum` of text numbers, which this file
+reads as numbers and not characters), cpio's (its data at no fixed
+place), GPT's header (a division by a parameter), SSH's packet (`%` of a
+sum), ext4's superblock (a shift by a field), DNS names (`follow`) and
+`edges`' `let_rule`.
+
 ### 26.1631 PicoLisp says what the schema says of a message
 
 Status:  settled 2026-12-23

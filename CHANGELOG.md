@@ -19,6 +19,9 @@ of every file: regenerate when you take one.
   run of fixed-size structs to the frame's end spans what is left of the
   frame, as the other readers measure it, where a rule asks its size.
   (26.1631)
+- PicoLisp adds up a run of bytes in a rule, `sum(run)`: fuzznet's
+  records and JPEG's Huffman tables are validated, and their rules said.
+  (26.1632)
 - Python's `messages` takes a shift by 64 or more to be 0, as every other
   reader does: it computed the shift exactly, so on a frame past a field's
   `[max]` it answered otherwise and could build a number of billions of

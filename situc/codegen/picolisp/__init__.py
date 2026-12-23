@@ -33,7 +33,7 @@ from situc.expr import evaluate
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
-from situc.traverse import (arguments, arm_members, depth_limit,
+from situc.traverse import (arguments, arm_members, depth_limit, summed_width,
                             fields_named, format_depth,
                             handed_range, holds_of, is_recursive, local_name, messages, pinned_runs,
                             run_equalities, positional, ArmRead, Positional,
@@ -1840,6 +1840,18 @@ def _rule(prefix: str, rule: ast.When, struct: ResolvedStruct,
 	known["remaining"] = "(- (length Msg) At)"
 	known.update({f"size({struct.name}{'.' if name else ''}{name})": size
 	              for name, size in sizes.items()})
+	# `sum(run)` of a run of bytes this file hands out, its bytes added
+	# (26.1632): fuzznet's records refuse a first record naming a
+	# predecessor by `sum(prev) != 0`, and had no `validate` here.
+	for placement in struct.layout.placements:
+		getter = f"{prefix}_{struct.name}_{placement.name}"
+		if placement.path == f"{struct.name}.{placement.name}" \
+				and placement.scalar is not None \
+				and placement.scalar.bits == 8 and summed_width(placement) == 1 \
+				and f"(de {getter}:len (Msg At)" in text \
+				and f"(de {getter} (Msg At)" in text:
+			known[f"sum({struct.name}.{placement.name})"] = \
+				f"(apply + ({getter} Msg At))"
 	for name, held in lifted.items():
 		said = _lifted(prefix, struct, held, known, constants, places,
 		               reads, structs, text)
