@@ -625,6 +625,62 @@ def test_a_run_hands_its_elements_their_arguments(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_kind_peeked_behind_whitespace_is_read(tmp_path: Path) -> None:
+	"""A `skip` member was one PicoLisp could not place, so JSON's value
+	and an s-expression, which peek their kind behind whitespace, had no
+	arm, no extent and no `validate` (26.1643). The lead is counted where
+	the member starts, a run ended by `)` looks past an element's lead,
+	and an escaped quote is content: read as Python reads them."""
+	where = tmp_path / "sexpr"
+	where.mkdir()
+	text = _reads_as_python(ROOT / "example" / "sexpr" / "sexpr.situ", where)
+	for struct in ("sexpr", "list", "text", "symbol"):
+		assert f"(de situ_{struct}_validate (Msg At)" in text, struct
+	# What Python answers of each, and the lead is what decides them.
+	module: Any = _python(ROOT / "example" / "sexpr" / "sexpr.situ",
+	                      tmp_path / "py")
+	cases = [b" (a )", b'(a "x\\"y")', b"\t(a(b))", b"( a", b"  "]
+	lines = ["(load (opt))"]
+	for data in cases:
+		lines += [f"(setq Msg '({' '.join(map(str, data))}))",
+		          '(prinl (situ_sexpr:extent Msg) " "'
+		          ' (if (situ_sexpr_validate Msg) 1 0) " "'
+		          ' (situ_list_items:count Msg (situ_lead Msg 0'
+		          " '(32 9 13 10))))"]
+	lines.append("(bye)")
+	(where / "drive.l").write_text("\n".join(lines) + "\n", encoding="ascii")
+	ran = subprocess.run([PIL or "pil", str(where / "drive.l"),
+	                      str(where / "sexpr.l")],
+	                     capture_output=True, text=True, timeout=120)
+	assert ran.returncode == 0, ran.stderr[-2000:]
+	want = []
+	for data in cases:
+		view = module.sexpr.at(module.Message(bytearray(data)), 0, len(data))
+		try:
+			view.validate()
+			valid = 1
+		except Exception:				# noqa: BLE001
+			valid = 0
+		lead = len(data) - len(data.lstrip(b" \t"))
+		items = (module.list.at(module.Message(bytearray(data)), lead,
+		                        len(data) - lead).items_count
+		         if data[lead:lead + 1] == b"(" else 0)
+		want.append(f"{view._extent} {valid} {items}")
+	assert ran.stdout.split() == " ".join(want).split()
+	# `(a )` is one item: the space is the lead of the `)`.
+	assert want[:3] == [f"{len(cases[0])} 1 1", f"{len(cases[1])} 1 2",
+	                    f"{len(cases[2])} 1 2"]
+	where = tmp_path / "json"
+	where.mkdir()
+	text = _reads_as_python(ROOT / "example" / "json" / "json.situ", where)
+	# The number is digits this does not read, so the value is measured
+	# and not validated; its string is both.
+	assert "(de situ_value:extent (Msg At)" in text
+	assert "(de situ_value_body_as_number (Msg At)" in text
+	assert "(de situ_text_validate (Msg At)" in text
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_pad_is_measured_as_python_measures_it(tmp_path: Path) -> None:
 	"""`pad_to(n)` had no spelling here, so a struct holding one had no
 	extent and no `validate`, and RIFF's chunks were unread (26.1637). Its

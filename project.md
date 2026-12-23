@@ -10443,6 +10443,25 @@ copies of GPT's vector against Python's `messages()`: each fails with the
 old file, and the two past 2^63 without the twin. Real tshark 4.4 agreed
 on all ten. Of the examples' dissectors only GPT's changes.
 
+### 26.1643 PicoLisp reads a member behind whitespace
+
+Status:  settled 2026-12-23
+
+JSON's `value` and an s-expression peek their kind behind whitespace,
+`peek u8 kind skip`, and PicoLisp placed no member after a `skip`: both
+had no arm, no extent and no `validate`, nor anything holding them. The
+lead is counted where the member starts now and the member read past it,
+as Python's `_lead` reads it, the cursor and the extent with it; a peek
+spends its lead and not its byte (0057). The arms needed three shapes
+too: a scan with an escape of one delimiter, a `before` that leaves its
+delimiter to the next member, and `[trim]` on the value; and a run ended
+by `)` looks for it past an element's lead (26.995), so `(a )` is one
+item. Every struct of `example/sexpr` validates. JSON's `text` does, and
+the rest of JSON is measured, its arms selected, and not validated: its
+number is digits (`scaled i64`), which PicoLisp does not read. Held by
+`test_a_kind_peeked_behind_whitespace_is_read`, which fails with the old
+file, and without the run's lead.
+
 ### 26.1642 A layout's shift by 64 or more is 0 in every reader
 
 Status:  settled 2026-12-23

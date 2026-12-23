@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from situc import ast, chars, grammar
 from situc.diagnostics import Diagnostic, SituError
@@ -42,7 +42,8 @@ from situc.traverse import (arguments, arm_members, depth_limit, summed_width,
                             reaches_a_cycle, recursion_cycle,
                             reserved_constraint, size_floor,
                             marker_argument, marker_literals, run_word,
-                            join_of, Joined)
+                            join_of, Joined, element_lead,
+                            must_be_terminated)
 from situc.codegen.c.names import c_name
 from situc.codegen.picolisp import varint
 from situc import __version__
@@ -59,6 +60,14 @@ RUNTIME = """\
 # The reads every getter below shares: a message is a list of byte values.
 (de {p}_byte (Msg At)
 	(or (car (nth Msg (inc At))) 0) )
+
+# How many bytes from AT are in SET: the whitespace a `skip` member owns.
+(de {p}_lead (Msg At Set)
+	(let (L (nth Msg (inc At))  N 0)
+		(while (and L (member (car L) Set))
+			(inc 'N)
+			(pop 'L) )
+		N ) )
 
 (de {p}_read_be (Msg At Width)
 	(let N 0
@@ -89,6 +98,22 @@ RUNTIME = """\
 					(inc 'I)
 					(pop 'L) ) ) )
 		(or Found (cons Limit 0)) ) )
+
+# The same of one delimiter DELIM where ESC makes the byte after it content,
+# itself included.
+(de {p}_scan_escaped (Msg At Limit Delim Esc)
+	(let (L (head Limit (nth Msg (inc At)))  I 0  N (length Delim)  Found NIL)
+		(while (and (not Found) (<= (+ I N) Limit))
+			(cond
+				((= (car L) Esc) (inc 'I 2) (setq L (cddr L)))
+				((= Delim (head N L)) (setq Found (cons I N)))
+				(T (inc 'I) (pop 'L)) ) )
+		(or Found (cons Limit 0)) ) )
+
+# L without the bytes of SET at either end: what `[trim]` leaves of a value.
+(de {p}_trim (L Set)
+	(let Kept (seek '((X) (not (member (car X) Set))) L)
+		(flip (seek '((X) (not (member (car X) Set))) (reverse Kept))) ) )
 
 # A run of N structs from O, each as long as SIZE says: a number, or the
 # function that measures one. With STOP, where element STOP starts, or NIL;
@@ -169,14 +194,16 @@ RUNTIME = """\
 		(list (flip Found) O (or Ended (and Cap (= N Cap)))) ) )
 
 # The same of a run one of DELIMS ends, where an element would start; the
-# last of them ends past the delimiter.
-(de {p}_until (Msg O Size Delims)
+# last of them ends past the delimiter. With LEAD, the bytes an element
+# would skip first, which a delimiter may stand behind (26.995).
+(de {p}_until (Msg O Size Delims Lead)
 	(let (End (length Msg)  Found NIL  Bad NIL  Ended NIL)
 		(while (and (< O End) (not Bad) (not Ended))
-			(let (L (nth Msg (inc O))
+			(let (W (if Lead ({p}_lead Msg O Lead) 0)
+					L (nth Msg (inc (+ O W)))
 					D (find '((X) (= X (head (length X) L))) Delims) )
 				(if D
-					(prog (on Ended) (inc 'O (length D)))
+					(prog (on Ended) (inc 'O (+ W (length D))))
 					(let S (if (num? Size) Size (apply Size (list Msg O)))
 						(if (or (=0 S) (> S (- End O)))
 							(on Bad)
@@ -656,23 +683,35 @@ def _getter(prefix: str, struct: ResolvedStruct, placement: Placement,
 
 
 def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
-		at: str) -> tuple[str, str] | None:
+		at: str, digits: bool = False) -> tuple[str, str] | None:
 	"""A byte run that ends at a delimiter -- a NUL-ended keyword -- as the
 	other backends scan it: at most `min(cap, frame - start)` bytes, the
 	content to the earliest delimiter or the whole window, and the next
 	member after the delimiter where one was found. None for the shapes
 	this slice leaves: quotes, escapes, a delimiter not consumed, a scan
-	the end may stand in for, and anything trimmed or skipped."""
+	the end may stand in for, and anything skipped.
+
+	An escape is read as Python's `scan` reads it, of one delimiter: the
+	byte after it is content, itself included, so `"x\\"y"` is one
+	string. A delimiter `before` rather than `until` is the next member's,
+	so the span stops short of it. `[trim]` takes the whitespace at either
+	end out of the value and leaves the span as it is (26.1643).
+
+	With DIGITS, a number written in them, JSON's: only where it ends,
+	which is how far its struct reaches, and no value."""
 	scalar = placement.scalar
 	if not placement.delimiters or placement.kind != "field" \
-			or scalar is None or scalar.bits != 8 \
-			or placement.type_name != "u8" \
-			or placement.element_bits != 8 or placement.radix is not None \
+			or scalar is None \
+			or (placement.radix is None if digits else
+			    scalar.bits != 8 or placement.type_name != "u8"
+			    or placement.element_bits != 8
+			    or placement.radix is not None) \
 			or placement.delimiter_quote is not None \
 			or placement.delimiter_escape is not None \
-			or not placement.delimiter_consumed or placement.delimiter_or_end \
-			or placement.skip or placement.trim_set or placement.codec \
-			or placement.located is not None:
+			and len(placement.delimiters) != 1 \
+			or placement.delimiter_or_end \
+			or placement.skip or placement.trimmed and not placement.trim_set \
+			or placement.codec or placement.located is not None:
 		return None
 	local  = f"{_member(prefix, struct.name, placement.name)}"
 	window = "(max 0 (- (length Msg) At {at}))".format(at=at)
@@ -681,6 +720,24 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 	delims = " ".join("(" + " ".join(str(byte) for byte in one) + ")"
 	                  for one in placement.delimiters)
 	scan = f"({prefix}_scan Msg (+ At {at}) {window} '({delims}))"
+	if placement.delimiter_escape is not None:
+		scan = (f"({prefix}_scan_escaped Msg (+ At {at}) {window}"
+		        f" '{delims} {placement.delimiter_escape})")
+	span = ("(+ (car S) (cdr S))" if placement.delimiter_consumed
+	        else "(car S)")
+	if digits:
+		return (f"# {placement.path}: digits at {at}, to the first of"
+		        f" {list(placement.delimiters)}, which this does not read\n"
+		        f"(de {local}:scan (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t{scan} )\n"
+		        f"(de {local}:span (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t(let S ({local}:scan Msg At) {span}) )"), scan
+	value = f"(head ({local}:len Msg At) (nth Msg (inc (+ At {at}))))"
+	if placement.trimmed:
+		value = (f"({prefix}_trim {value}"
+		         f" '({' '.join(map(str, placement.trim_set))}))")
 	return (f"# {placement.path}: bytes at {at}, to the first of"
 	        f" {list(placement.delimiters)}\n"
 	        f"(de {local}:scan (Msg At)\n"
@@ -691,10 +748,10 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t(car ({local}:scan Msg At)) )\n"
 	        f"(de {local}:span (Msg At)\n"
 	        f"\t(default At 0)\n"
-	        f"\t(let S ({local}:scan Msg At) (+ (car S) (cdr S))) )\n"
+	        f"\t(let S ({local}:scan Msg At) {span}) )\n"
 	        f"(de {local} (Msg At)\n"
 	        f"\t(default At 0)\n"
-	        f"\t(head ({local}:len Msg At) (nth Msg (inc (+ At {at})))) )"), scan
+	        f"\t{value} )"), scan
 
 
 def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -1322,8 +1379,10 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 			found.append(f"\t\t({prefix}_{ENCODINGS[named]} {held_})")
 		elif attr.name == "matches":
 			found.append(f"\t\t({prefix}_word:{c_name(named)} {held_})")
+	# `[trim]` says what the value is, not what its bytes may be.
+	# And `[escape]` how its scan reads, which `_scanned` does.
 	return found if stated <= {"must_eq", "chars", "holds", "encoding",
-	                           "matches"} else None
+	                           "matches", "trim", "escape"} else None
 
 
 def _measure(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -1377,7 +1436,11 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		# The longest first, as every reader takes it.
 		delims = " ".join("(" + " ".join(map(str, one)) + ")" for one in
 		                  sorted(placement.delimiters, key=len, reverse=True))
-		walk = f"({prefix}_until Msg (+ At {at}) {size} '({delims}))"
+		# Behind the whitespace an element would skip, where its first
+		# member skips some (26.995): `(a )` is one item.
+		lead = element_lead(structs, placement)
+		walk = (f"({prefix}_until Msg (+ At {at}) {size} '({delims})"
+		        + (f" '({' '.join(map(str, lead))}))" if lead else ")"))
 		head = (f"# {placement.path}: {inner.name}s at {at}, to one of"
 		        f" {list(placement.delimiters)}\n")
 	elif placement.sized_by == "remaining":
@@ -2352,7 +2415,10 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		need: str | None = "0"
 		# How many bits of the byte at `cursor` the members before took.
 		pending = 0
-		# Once a member skips what is ahead of it, no place is known here.
+		# Once a member skips what is ahead of it, a place is the cursor
+		# rather than the layout's, which counts the members alone; and
+		# where the cursor is lost too, none is known here.
+		led   = False
 		loose = False
 		# Where each element of a run of structs starts, by the run's name.
 		places: dict[str, str] = {}
@@ -2380,7 +2446,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			bit = 0
 			if loose:
 				pass
-			elif direct and placement.offset_bits is not None \
+			elif direct and not led and placement.offset_bits is not None \
 					and not placement.frame_base_dynamic:
 				at = str(placement.offset_bits // BITS_PER_BYTE)
 				bit = placement.offset_bits % BITS_PER_BYTE
@@ -2389,7 +2455,24 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# What is skipped ahead of a member moves it and all behind it, and
 			# the layout counts the members alone: a JSON key with a space
 			# before its quote was read a byte early.
-			if direct and placement.skip:
+			# Where the cursor is known, the lead is counted there and the
+			# member read past it as one with none, as Python's `_lead` has
+			# it: JSON's value and an s-expression peek their kind behind
+			# whitespace (26.1643).
+			this_led = False
+			if direct and placement.skip and at is not None and not bit:
+				base = at if at.isdigit() else need
+				lead = names.name(
+					"S", f"({prefix}_lead Msg (+ At {at})"
+					     f" '({' '.join(map(str, placement.skip))}))",
+					f"the lead of {placement.name}")
+				at   = names.name("C", f"(+ {at} {lead})",
+				                  f"where {placement.name} starts")
+				need = None if base is None else f"(+ {base} {lead})"
+				placement = replace(placement, skip=())
+				led  = True
+				this_led = True
+			elif direct and placement.skip:
 				loose = True
 				at    = None
 			if direct:
@@ -2397,18 +2480,31 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				before_pad = None
 			scanned = (_scanned(prefix, struct, placement, at)
 			           if direct and at is not None and not bit else None)
+			# Digits this does not read still end where they end, so the
+			# struct is measured and has no `validate` (26.1643).
+			digits  = scanned is None and direct and at is not None \
+				and not bit and placement.radix is not None
+			if digits:
+				assert at is not None
+				scanned = _scanned(prefix, struct, placement, at, digits=True)
 			ends = f"the end of {placement.name}"
 			if scanned is not None:
 				text, scan = scanned
 				out.append(text)
 				scan = names.name("V", scan)
-				span = names.name("S", f"(+ (car {scan}) (cdr {scan}))")
+				span = names.name("S", f"(+ (car {scan}) (cdr {scan}))"
+				                  if placement.delimiter_consumed
+				                  else f"(car {scan})")
 				sizes[placement.name] = span
 				cursor = names.name("C", f"(+ {at} {span})", ends)
 				need = None if need_at is None else f"(+ {need_at} {span})"
-				# Ended by its delimiter rather than by the frame or its cap.
-				# What an attribute says of its bytes is not asked here.
-				checks.append(f"\t\t(gt0 (cdr {scan}))")
+				# Ended by its delimiter rather than by the frame or its cap,
+				# where the delimiter is its own (`must_be_terminated`).
+				if must_be_terminated(placement):
+					checks.append(f"\t\t(gt0 (cdr {scan}))")
+				if digits:
+					complete = _without(missing, f"{placement.path}, a number written in digits")
+					continue
 				asks = _run_checks(prefix, struct, placement, at or "0",
 				                   f"(car {scan})", structs_by_name,
 				                   validated | framed)
@@ -2742,10 +2838,15 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				              f" '({' '.join(map(str, marker_values))}))")
 				continue
 			if direct and placement.peek:
-				# Read and not spent: what follows starts here too. One at a
+				# Read and not spent: what follows starts here too -- past
+				# its lead, which is spent (0057). One at a
 				# known offset has to be there, as the struct's least size
 				# says; one behind a run is not asked after.
-				if placement.offset_bits is not None and at is not None:
+				# Behind a lead it is asked after, as Python asks it.
+				if this_led:
+					cursor = at
+				if (placement.offset_bits is not None or this_led) \
+						and at is not None:
 					checks.append(f"\t\t(>= (- (length Msg) At {at})"
 					              f" {(bit + placement.size_bits + 7) // 8})")
 			elif direct:

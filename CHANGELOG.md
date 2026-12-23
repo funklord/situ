@@ -24,6 +24,9 @@ of every file: regenerate when you take one.
 - The dissector checks GPT's `outside`, each entry's `u64` sectors against
   the usable range in `UInt64`, exact past 2^53 and 2^63; it was a comment.
   (26.1644)
+- PicoLisp reads a member behind whitespace (`skip`), a peeked one
+  among them: s-expressions are read and validated, and JSON's values
+  measured and their arms selected; its numbers are not read. (26.1643)
 
 ## Since 1.17
 
