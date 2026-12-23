@@ -3003,19 +3003,34 @@ def _through_arm(found: "traverse.Positional", name: str) -> list[str] | None:
 	            None) if variant is not None else None
 	holder = found.holder.layout
 	if variant is None or case is None or found.arm.offset_bits is None \
-			or found.arm.offset_bits % 8 or not holder.is_fixed_size:
+			or found.arm.offset_bits % 8:
+		return None
+	# What the read needs of the arm: all of a fixed one; of one that
+	# varies, its bytes as far as the member, which stands at a fixed
+	# place in it -- GIF's `image.left`, ahead of its colour table, and
+	# `outside` was a comment (26.1625). The element was measured whole,
+	# so a message the readers accept holds the arm.
+	member = next((one for one in found.holder.layout.placements
+	               if one.path == f"{found.holder.name}.{found.member.name}"),
+	              None)
+	if holder.is_fixed_size:
+		need = holder.size_bytes
+	elif member is not None and member.offset_bits is not None \
+			and variant.size_expr is None:
+		need = -(-(member.offset_bits + member.size_bits) // 8)
+	else:
 		return None
 	start = found.arm.offset_bits // 8
 	chosen = _over_fields(element, variant.discriminant or "", "at",
 	                      extra=RUN_EXTRA)
 	stated = (_over_fields(element, variant.size_expr, "at")
-	          if variant.size_expr is not None else str(holder.size_bytes))
+	          if variant.size_expr is not None else str(need))
 	value = _over_fields(found.holder, found.member.name, f"(at + {start})")
 	if chosen is None or stated is None or value is None:
 		return None
 	return [
 		f"if ({chosen}) == {case} and ({stated}) >= "
-		f"{holder.size_bytes} and size >= {start + holder.size_bytes} then",
+		f"{need} and size >= {start + need} then",
 		f"\t{name} = {value}",
 		f"\t{name}_found = true",
 		"end",

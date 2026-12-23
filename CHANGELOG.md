@@ -28,6 +28,9 @@ of every file: regenerate when you take one.
 - A rule reading `offset(s)`, where the struct it is on sits in the
   message, is checked: FS2's `backwards`, a chain link pointing at or
   before itself, was a comment. (26.1624)
+- A rule over a run's elements that reads a member through an element's
+  arm of varying size is checked: only an arm of fixed size was read.
+  GIF's `outside`, an image beyond the screen, was a comment. (26.1625)
 
 ## Since 1.15
 

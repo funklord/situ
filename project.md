@@ -10416,6 +10416,27 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1625 The dissector reads through an arm of varying size
+
+Status:  settled 2026-12-23
+
+A rule over a run's elements reading through an element's arm (26.1548),
+GIF's `outside` over `b.body.image.left`, was tallied only where the arm's
+struct was of fixed size: the guard asked the element for all of it. GIF's
+`image` carries its colour table and data, so the rule was a comment. Where
+the arm varies and the variant states no size, the read now asks for the
+arm's bytes as far as the member, which stands at a fixed place in it; the
+element was measured whole by the walk, so a message the readers accept
+holds the arm. A stated size, or a member at no fixed place in the arm,
+still declines.
+
+Held by `test_gif_reads_as_identify_reads_it`: Pillow's GIF with the image
+moved one pixel right is `outside` to the dissector as to Python, and the
+file as written is nothing; the old file says nothing of either. The
+vector sweep (26.1622) over GIF's vectors and sixty mutations of each: 244
+agree with the walker, 46 with a rule holding, none differ. Dissector
+output changes for GIF alone.
+
 ### 26.1624 The dissector reads a struct's own place in a rule
 
 Status:  settled 2026-12-23

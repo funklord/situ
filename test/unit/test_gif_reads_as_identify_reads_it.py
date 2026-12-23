@@ -135,6 +135,22 @@ def test_an_image_beyond_its_screen_is_warned_of(gif: Any) -> None:
 	assert _view(gif, _pil()).messages() == []
 
 
+def test_the_dissector_warns_of_an_image_beyond_its_screen(
+		tmp_path: Path) -> None:
+	"""The image's `left` stands ahead of its colour table, so in an arm
+	of no fixed size, and the dissector read through fixed arms alone:
+	`outside` was a comment (26.1625)."""
+	from test_dissector import LUA, read_back_experts
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	data = bytearray(_pil())
+	data[IMAGE + 1] = 1
+	lua = _lua(tmp_path)
+	assert [abbrev for abbrev, _, _
+	        in read_back_experts(lua, "gif", bytes(data))] == ["gif.outside"]
+	assert read_back_experts(lua, "gif", _pil()) == []
+
+
 def _dissected(rows: "list[tuple[str, str]]") -> "list[str]":
 	"""Each image as identify's `%w %h %X %Y` says it, from the rows a
 	dissector showed, in order: `(field, value)`."""
