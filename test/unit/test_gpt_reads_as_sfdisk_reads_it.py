@@ -214,3 +214,60 @@ def test_the_dissector_shows_the_table_sfdisk_wrote(tmp_path: Path) -> None:
 	assert shown == [(one["start"], one["size"])
 	                 for one in said["partitions"]], rows
 	assert len(firsts) == 4			# table-length: 4
+
+
+def _entry(at: int, first: int, last: int) -> "list[tuple[int, bytes]]":
+	"""Entry `at`'s first and last sectors, as `_changed` takes them."""
+	where = 1024 + 128 * at
+	return [(where + 32, first.to_bytes(8, "little")),
+	        (where + 40, last.to_bytes(8, "little"))]
+
+
+def _usable(first: int, last: int) -> "list[tuple[int, bytes]]":
+	return [(512 + 40, first.to_bytes(8, "little")),
+	        (512 + 48, last.to_bytes(8, "little"))]
+
+
+@pytest.mark.parametrize("changes, outside", [
+	([],                                          False),
+	(_entry(0, 33, 1023),                         True),	# before `first`
+	(_entry(1, 1024, 2048),                       True),	# past `last`
+	(_entry(1, 1500, 1400),                       True),	# backwards
+	(_entry(2, 5, (1 << 64) - 1),                 False),	# a zero type
+	# Past what a Lua number holds: 2^53 + 1 is a float's 2^53, and past
+	# 2^63 the number handed is a float that is not the value (26.1644).
+	(_usable(34, (1 << 53) + 1) + _entry(1, 1024, (1 << 53) + 1), False),
+	(_usable(34, 1 << 53) + _entry(1, 1024, (1 << 53) + 1),       True),
+	(_usable(34, (1 << 64) - 2) + _entry(1, 1024, (1 << 64) - 2), False),
+	(_usable(34, (1 << 64) - 2) + _entry(1, 1024, (1 << 64) - 1), True),
+	(_usable(34, (1 << 64) - 1)
+	 + _entry(1, (1 << 64) - 1, (1 << 64) - 1),                    False),
+], ids=["vector", "before", "past", "backwards", "unused", "2^53",
+        "past-2^53", "2^64-2", "past-2^64-2", "2^64-1"])
+def test_the_dissector_says_outside_where_the_reader_does(gpt: Any,
+		tmp_path: Path, changes: "list[tuple[int, bytes]]",
+		outside: bool) -> None:
+	"""GPT's `outside` compares `u64` sectors with the usable range the
+	table is handed, and the dissector wrote it as a comment (26.1644):
+	in `UInt64` now, each element and both bounds whole."""
+	from situc.cli import analyse
+	from situc.dissector import generate
+	from situc.parser import parse
+	from test_dissector import LUA, read_back_experts
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	data = _vector("sfdisk_small")
+	for at, value in changes:
+		data = _changed(data, at, value)
+	disk = gpt.disk.at(gpt.Message(bytearray(data)), 0)
+	table = disk.table_view
+	python = table.MSG_OUTSIDE in table.messages()
+	# Each case asks what it was written to ask.
+	assert python == outside
+	source, resolved, _ = analyse(ROOT / "example" / "gpt" / "gpt.situ")
+	lua = tmp_path / "gpt.lua"
+	text = generate(parse(source), resolved, "gpt")
+	assert "partition_table_e.outside)" in text
+	lua.write_text(text, encoding="ascii")
+	said = [abbrev for abbrev, _, _ in read_back_experts(lua, "disk", data)]
+	assert ("partition_table.outside" in said) == python, said

@@ -10416,6 +10416,33 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1644 The dissector asks GPT's `outside` of every entry, in `UInt64`
+
+Status:  settled 2026-12-23
+
+`outside` compares each entry's `u64` sectors with the `u64` usable range
+the header hands the table, and the dissector wrote it as a comment: a
+run rule's body was spelled only in Lua numbers, which are not the value
+past 2^63 (a float), and `_plain` declined it. `_tally_wide` now spells
+such a body through `_rule_wide`'s machinery, `_wide_value`, over the
+element at `at`: comparisons, `&&`, `||` and `!` of fields, literals and
+the outer reads, each a `UInt64` of a known kind. Arithmetic, lets, an
+`after`'s stages, `sum`, arms and the element before still decline.
+
+A handed `u64` parameter reaches the child as `situ_wide`'s number, a
+float past 2^63, so a holder whose child's run rule reads one hands it
+whole beside it, `["<name>:w64"] = UInt64(...)`, a key no parameter can
+spell; `false` where the source is not a field or a parameter
+`_wide_value` spells, and the child then reads the number, exact below
+2^63. As a preference, which is 32 bits, it is read from the number.
+Without the twin, a usable range ending at 2^64 - 1 became 0 and the
+dissector said `outside` where no reader did.
+
+Held by `test_the_dissector_says_outside_where_the_reader_does`, ten
+copies of GPT's vector against Python's `messages()`: each fails with the
+old file, and the two past 2^63 without the twin. Real tshark 4.4 agreed
+on all ten. Of the examples' dissectors only GPT's changes.
+
 ### 26.1642 A layout's shift by 64 or more is 0 in every reader
 
 Status:  settled 2026-12-23

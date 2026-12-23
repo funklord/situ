@@ -21,6 +21,9 @@ of every file: regenerate when you take one.
   undefined. (26.1642)
 - The dissector's shift by a field answers 0 for 64 or more too, so
   ext4's table past the bound is shown where the readers place it. (26.1642)
+- The dissector checks GPT's `outside`, each entry's `u64` sectors against
+  the usable range in `UInt64`, exact past 2^53 and 2^63; it was a comment.
+  (26.1644)
 
 ## Since 1.17
 

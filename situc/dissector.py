@@ -1632,6 +1632,7 @@ def _message_setup(schema: ast.Schema, resolved: ResolvedSchema) -> None:
 	_MESSAGES.clear()
 	_ORDERED.clear()
 	_TALLIED.clear()
+	_WIDE_WANTED.clear()
 	for name, struct in resolved.structs.items():
 		held = messages_of(schema, name)
 		if held:
@@ -2142,6 +2143,11 @@ def _source_tree(source: str) -> "ast.Expr | None":
 	parse, and the text alone is read, as before."""
 	if not _UNSPELLABLE.search(source):
 		return None
+	return _parsed(source)
+
+
+def _parsed(source: str) -> "ast.Expr | None":
+	"""`source` parsed as an expression, or None where it does not parse."""
 	from situc.diagnostics import Source, SituError
 	from situc.parser import Parser
 	try:
@@ -2186,6 +2192,17 @@ def _handed(struct: ResolvedStruct, placement: Placement,
 		if bounds is not None:
 			value = f"math.max({bounds[0]}, math.min({bounds[1]}, {value}))"
 		parts.append(f"{_lua(name)} = {value}")
+		# A `u64` handed whole beside the number (26.1644), which past
+		# 2^63 is a float and not the value: `<name>:w64`, a key no
+		# parameter can have, where a rule over a run reads it. False
+		# where the source is not one `_wide_value` spells, so that a
+		# holder further out cannot leave its own there.
+		if bounds is None and name in _wide_wanted(placement.type_name or ""):
+			tree = _parsed(source)
+			wide = (None if tree is None else
+			        _wide_value(struct, tree, base, {}))
+			parts.append(f"[\"{_lua(name)}:w64\"] = "
+			             f"{wide[0] if wide and wide[1] != 's' else 'false'}")
 	return "{" + ", ".join(parts) + "}"
 
 
@@ -2797,6 +2814,41 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 _TALLIED: set[str] = set()
 
 
+#: `_wide_wanted`'s answers for the schema being generated.
+_WIDE_WANTED: dict[str, set[str]] = {}
+
+
+def _wide_wanted(name: str, seen: frozenset[str] = frozenset()) -> set[str]:
+	"""The `u64` parameters of struct `name` a rule over one of its runs
+	reads, or which it hands on to a struct whose rule does: what its
+	holder hands whole beside the number (26.1644)."""
+	if name in _WIDE_WANTED:
+		return _WIDE_WANTED[name]
+	struct = _STRUCTS.get(name)
+	if struct is None or name in seen:
+		return set()
+	params = {held.name for held in traverse.arguments(struct)
+	          if held.scalar is not None and not held.scalar.signed
+	          and held.size_bits == 64}
+	wanted: set[str] = set()
+	if params:
+		for rules in _run_rules(struct).values():
+			for rule in rules:
+				wanted.update(path for path in
+				              (traverse.outer_path(read)
+				               for read in rule.outer
+				               if isinstance(read, ast.Access))
+				              if path in params)
+		for held in own_members(struct):
+			if not held.arguments or held.type_name is None:
+				continue
+			on = _wide_wanted(held.type_name, seen | {name})
+			wanted.update(source.strip() for taken, source in held.arguments
+			              if taken in on and source.strip() in params)
+	_WIDE_WANTED[name] = wanted
+	return wanted
+
+
 def _run_rules(struct: ResolvedStruct) -> "dict[str, list[traverse.RunRule]]":
 	"""The rules over a run's elements this struct's `when`s ask, by run."""
 	found: dict[str, list[traverse.RunRule]] = {}
@@ -2825,7 +2877,8 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 	           if element is not None else None)
 	if element is None or stride is None:
 		return []
-	bodies = []
+	bodies: list[tuple[str, str, list[str], list[str],
+	                   list[tuple[str, str | None]], str]] = []
 	keys = []
 	outers: list[str] = []
 	for rule in rules:
@@ -2900,6 +2953,16 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		           for stage in rule.stages()]
 		if None in read_as or not _plain(element, rule.body, None, rule,
 		                                 struct):
+			# Past what a Lua number holds exactly -- GPT's `u64` sectors
+			# against the usable range it is handed -- the body is
+			# spelled whole in `UInt64` (26.1644), or the rule declines.
+			wide = (None if found_flags else
+			        _tally_wide(struct, rule, tally))
+			if wide is None:
+				continue
+			wide_outer, shown = wide
+			outers.extend(outer + wide_outer)
+			bodies.append((tally, shown, through, [], kept, rule.kind))
 			continue
 		outers.extend(outer)
 		*early, shown = [translate_operators(one or "", conj=" and ",
@@ -2965,6 +3028,68 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		_TALLIED.add(tally)
 	lines.extend([f"\t\t{run}_p = at + size", "\tend"])
 	return lines
+
+
+def _tally_wide(struct: ResolvedStruct, rule: "traverse.RunRule",
+		tally: str) -> tuple[list[str], str] | None:
+	"""A run rule's body over one element, spelled in `UInt64` by
+	`_wide_value`, with what it reads of the struct the run is in: the
+	lines reading those before the walk, and the truth each element is
+	asked. None where any of it is not one of the comparisons spelled
+	there (26.1644).
+
+	Only a body asked once of each element, true or false: an `after`'s
+	stages, a `sum`'s number, a read through an arm or of the element
+	before are each declined as before. A 64-bit `[stream]` parameter is
+	read as the holder handed it in `UInt64`, `<name>:w64` beside the Lua
+	number in `<type>_arg` (`_handed`), or, as a preference, which is 32
+	bits, from the number.
+	"""
+	if rule.kind not in ("all", "any", "count", "at") or rule.parts != 1 \
+			or rule.inner or rule.prior:
+		return None
+	lines: list[str] = []
+	named: dict[str, tuple[str, str]] = {}
+	for k, read in enumerate(rule.outer):
+		path = traverse.outer_path(read)
+		held = next((one for one in struct.layout.placements
+		             if one.path == f"{struct.name}.{path}"), None)
+		if held is None or held.scalar is None:
+			return None
+		signed = held.scalar.signed
+		if held.parameter and held.size_bits > 32:
+			wide = (None if "." in path else
+			        _wide_parameter(struct, held, f"{tally}_outer{k}"))
+			if wide is None:
+				return None
+			value, kind = wide, "u"
+		elif held.parameter:
+			value, kind = f"situ_w64({tally}_outer{k})", "s" if signed else "n"
+		else:
+			spelled = _wide_value(struct, read)
+			if spelled is None:
+				return None
+			value, kind = spelled
+		lines.append(f"\tlocal {tally}_outer{k}_w64 = {value}")
+		named[f"{traverse.OUTER}{k}"] = (f"{tally}_outer{k}_w64", kind)
+	body = _wide_value(rule.element, rule.body, "at", named)
+	if body is None:
+		return None
+	shown = f"{body[0]} ~= situ_zero64"
+	if rule.kind == "at":
+		shown = f"{tally}_n == {(rule.index or 0) + 1} and ({shown})"
+	return lines, shown
+
+
+def _wide_parameter(struct: ResolvedStruct, held: Placement,
+		number: str) -> str | None:
+	"""A `u64` `[stream]` parameter of `struct` as a `UInt64`, or None: as
+	the holder handed it whole (`_handed`), or else from `number`, its Lua
+	number, which is exact as a preference holds one, in 32 bits."""
+	if held.scalar is None or held.scalar.signed or held.size_bits != 64:
+		return None
+	return (f"(rawget({_lua(struct.name)}_arg, \"{_lua(held.name)}:w64\")"
+	        f" or situ_w64({number}))")
 
 
 def _unique_key(element: ResolvedStruct, key: Placement) -> str | None:
@@ -3449,6 +3574,15 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 
 
 def _rule_wide(struct: ResolvedStruct, expr: "ast.Expr") -> str | None:
+	"""A `when` spelled whole in `UInt64`, as `_wide_value` spells it, or
+	None: it holds where the value is not zero."""
+	spelled = _wide_value(struct, expr)
+	return None if spelled is None else f"{spelled[0]} ~= situ_zero64"
+
+
+def _wide_value(struct: ResolvedStruct, expr: "ast.Expr", base: str = "0",
+		named: "Mapping[str, tuple[str, str]] | None" = None
+		) -> tuple[str, str] | None:
 	"""A `when` that reads a 64-bit `let`, spelled whole in `UInt64`, or
 	None (26.1151, 26.1153).
 
@@ -3467,8 +3601,16 @@ def _rule_wide(struct: ResolvedStruct, expr: "ast.Expr") -> str | None:
 	which is two's complement ordering, and an `s` against a `u` asks first
 	whether it is negative. Declined is what 64 bits do not hold, and
 	anything outside the arithmetic, comparisons and `&&`, `||`, `!`.
+
+	With `named` (26.1644), `expr` is over one element of a run, or an
+	argument's source, read over `base`: its paths are bare, `first_lba`
+	and `header.first_usable`, a name in `named` is already a `UInt64` of
+	the kind given, and only the comparisons are spelled -- a let, which
+	the element's own body computes, and arithmetic are declined.
 	"""
-	lets = {let.name: let for let in _LETS.get(struct.name, [])}
+	element = named is not None
+	lets = ({} if element else
+	        {let.name: let for let in _LETS.get(struct.name, [])})
 	fields = {entry.placement.path[len(struct.name) + 1:]: entry.placement
 	          for entry in struct.entries}
 	sign = "UInt64(0, 2147483648)"
@@ -3497,12 +3639,23 @@ def _rule_wide(struct: ResolvedStruct, expr: "ast.Expr") -> str | None:
 			raise Declined(held)
 		width = placement.size_bits
 		signed = placement.scalar.signed
+		if element and placement.parameter and width > 32:
+			# A parameter of the struct handing it on, as it was handed.
+			number = _over_fields(struct, held, base)
+			wide = (None if number is None or "." in held else
+			        _wide_parameter(struct, placement, number))
+			if wide is None:
+				raise Declined(held)
+			return wide, "u"
 		if width > 32:
-			base  = _base_of(struct, placement) if "." in held else "0"
-			whole = None if base is None else _read_u64(placement, base)
+			start = _base_of(struct, placement) if "." in held else "0"
+			# A member's own start is `base`; a nested one's recorded
+			# start is the struct's, and only where `base` is too.
+			start = base if start == "0" else start if base == "0" else None
+			whole = None if start is None else _read_u64(placement, start)
 			kind = "s" if signed else "u"
 		else:
-			whole = _over_fields(struct, held, "0")
+			whole = _over_fields(struct, held, base)
 			whole = None if whole is None else f"situ_w64({whole})"
 			kind = "s" if signed else "n"
 		if whole is None:
@@ -3512,9 +3665,14 @@ def _rule_wide(struct: ResolvedStruct, expr: "ast.Expr") -> str | None:
 	def go(node: "ast.Expr") -> tuple[str, str]:
 		if isinstance(node, ast.IntLiteral):
 			return literal(node.value)
+		if isinstance(node, ast.NameRef) and element \
+				and node.name in (named or {}):
+			return (named or {})[node.name]
 		if isinstance(node, ast.NameRef):
 			return name(node.name)
 		written = expr_to_source(node)
+		if element and isinstance(node, ast.Access) and written in fields:
+			return name(written)
 		if isinstance(node, ast.Access) \
 				and written.startswith(f"{struct.name}."):
 			return name(written[len(struct.name) + 1:])
@@ -3525,6 +3683,8 @@ def _rule_wide(struct: ResolvedStruct, expr: "ast.Expr") -> str | None:
 			raise Declined(node.name)
 		if isinstance(node, ast.Unary):
 			inner, kind = go(node.operand)
+			if element and node.op != "!":
+				raise Declined("arithmetic over an element")
 			if node.op == "-":
 				if kind == "u":
 					raise Declined("the negation of a 64-bit unsigned value")
@@ -3557,6 +3717,8 @@ def _rule_wide(struct: ResolvedStruct, expr: "ast.Expr") -> str | None:
 					left  = f"({left}):bxor({sign})"
 					right = f"({right}):bxor({sign})"
 				return f"situ_b64({left} {compared} {right})", "n"
+			if element:
+				raise Declined("arithmetic over an element")
 			# The bits are right modulo 2^64, and say the number where one
 			# of the two 64-bit types holds every number it can be.
 			held = _rule_of(struct, node).of(node)
@@ -3582,7 +3744,7 @@ def _rule_wide(struct: ResolvedStruct, expr: "ast.Expr") -> str | None:
 		raise Declined(type(node).__name__)
 
 	try:
-		return f"{go(expr)[0]} ~= situ_zero64"
+		return go(expr)
 	except Declined:
 		return None
 
