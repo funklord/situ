@@ -377,6 +377,17 @@ def c_spelling(name: str, args: list[str]) -> str:
 	return f"((({left}) {comparison} ({right})) ? ({left}) : ({right}))"
 
 
+def cpp_spelling(name: str, args: list[str]) -> str:
+	"""C++: C's, but casts its own way, which `-Wold-style-cast` holds it
+	to."""
+	if name in ("situ_shl0", "situ_shr0"):
+		op = "<<" if name == "situ_shl0" else ">>"
+		by = f"static_cast<std::uint64_t>({args[1]})"
+		return (f"({by} > 63u ? 0 : static_cast<std::int64_t>("
+		        f"static_cast<std::uint64_t>({args[0]}) {op} {by}))")
+	return c_spelling(name, args)
+
+
 def rust_spelling(name: str, args: list[str]) -> str:
 	"""`core::cmp` rather than a conditional expression.
 

@@ -51,7 +51,7 @@ from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
 from situc.names import (
-	with_sums, UnknownName, c_spelling, expand_calls, over_fields, render_delimiter,
+	with_sums, UnknownName, c_spelling, cpp_spelling, expand_calls, over_fields, render_delimiter,
 	wide_shifts,
 )
 from situc.propagate import Resolved
@@ -5454,7 +5454,7 @@ class Emitter:
 
 		return wide_shifts(expand_calls(
 			over_fields([*by_name, *consts, *(extra or {})], source, read),
-			c_spelling), "std::int64_t{{{}}}", "static_cast<std::int64_t>({})")
+			cpp_spelling), "std::int64_t{{{}}}", "static_cast<std::int64_t>({})")
 
 	def _nested_text_values(self, struct: ResolvedStruct) -> list[str]:
 		"""The non-failing read of a *nested* text number.
