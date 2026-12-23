@@ -19,6 +19,8 @@ of every file: regenerate when you take one.
   (26.1633)
 - PicoLisp shifts in a rule by a field, 0 for 64 or more: ext4's
   superblock is validated. (26.1634)
+- PicoLisp measures `pad_to(n)`, its bytes held to zero: RIFF's chunks
+  are read and the file validated. (26.1637)
 
 ### Test scaffolding
 

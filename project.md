@@ -10416,6 +10416,24 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1637 PicoLisp measures a pad
+
+Status:  settled 2026-12-23
+
+Of the vector files PicoLisp's suite asked nothing of, RIFF's was the
+plainest case: its chunk ends in `pad_to(2)`, which had no spelling here,
+so `chunk` had no extent, the run of them was unread and `riff` had no
+`validate`. A pad's length is now the bytes from its own place in the
+struct, unclamped, to the next multiple of n, as every reader measures it
+(0043); its bytes are reserved, `[must_be_zero]` unless it says otherwise,
+and a pad the frame ends inside asks only for the bytes there are -- the
+walker and Python accept `0001aa` for `u16 used; u8 data[used];
+pad_to(4);`, and PicoLisp's `validate` asked for the whole extent until
+it learned the struct's size short of a trailing pad. Both were found by
+comparing it with Python over `padded.situ` and pcapng. Held by
+`test_a_pad_is_measured_as_python_measures_it` and the reader comparison
+over every corpus schema.
+
 ### 26.1636 PicoLisp's vector suite reaches a nested field
 
 Status:  settled 2026-12-23

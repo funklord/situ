@@ -550,6 +550,23 @@ when behind.k == kind.low && behind.last != 0 refuse low "low with more";
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_pad_is_measured_as_python_measures_it(tmp_path: Path) -> None:
+	"""`pad_to(n)` had no spelling here, so a struct holding one had no
+	extent and no `validate`, and RIFF's chunks were unread (26.1637). Its
+	bytes are reserved and zero, and a pad the frame ends inside asks
+	only for the bytes there are."""
+	text = _reads_as_python(ROOT / "test" / "schema" / "padded.situ",
+	                        tmp_path)
+	for struct in ("aligned_header", "trailing_pad"):
+		assert f"(de situ_{struct}_validate" in text, struct
+	riff = tmp_path / "riff"
+	riff.mkdir()
+	text = _reads_as_python(ROOT / "example" / "riff" / "riff.situ", riff)
+	assert "(de situ_chunk:extent" in text
+	assert "(de situ_riff_validate" in text
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_rule_divides_what_cannot_be_negative(tmp_path: Path) -> None:
 	"""`%` and `/` of a sum, and by a field that may be zero, where nothing
 	read is signed (26.1633): SSH's `(packet_length + 4) % 8` had no

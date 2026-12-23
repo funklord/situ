@@ -2277,6 +2277,10 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		placed: list[str] = []
 		# What reads each member a size may name, as a number.
 		read: dict[str, str] = {}
+		# What the struct declares short of a trailing pad, which the
+		# frame need not hold: every reader checks the pad bytes there
+		# are and asks no more (26.1637).
+		before_pad: str | None = None
 		for placement in layout.placements:
 			# A run's element is placed in a frame of its own -- `recs[]`
 			# at 0 -- so it is no member of this struct's sequence, and an
@@ -2305,6 +2309,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				at    = None
 			if direct:
 				need_at = at if at is not None and at.isdigit() else need
+				before_pad = None
 			scanned = (_scanned(prefix, struct, placement, at)
 			           if direct and at is not None and not bit else None)
 			ends = f"the end of {placement.name}"
@@ -2497,6 +2502,28 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					complete = _without(missing, f"{placement.path}, a variant whose arms it cannot check")
 				else:
 					checks.append(f"\t\t{chosen.check}")
+				continue
+			# A pad reads nothing: its length is the bytes from its own
+			# place in the struct to the next multiple of n, unclamped, as
+			# every reader measures it (0043, 26.1637). RIFF's chunk ends in
+			# `pad_to(2)`, and no chunk had an extent here.
+			if direct and placement.pad_to is not None and at is not None \
+					and not bit and need_at is not None:
+				n = placement.pad_to
+				span = names.name("S", f"(% (- {n} (% {need_at} {n})) {n})")
+				sizes[placement.name] = span
+				out.append(f"# {placement.path}: padding to a multiple of {n}.")
+				# Reserved, so `[must_be_zero]` unless it says otherwise,
+				# as Python and C hold a pad's bytes.
+				policy = reserved_constraint(placement.attrs)
+				if policy is not None:
+					want = "=0" if policy == "must_be_zero" else "'((B) (= B 255))"
+					checks.append(f"\t\t(fully {want} (head {span}"
+					              f" (nth Msg (inc (+ At {at})))))")
+				cursor = names.name(
+					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
+				need = f"(+ {need_at} {span})"
+				before_pad = need_at
 				continue
 			# Bits or bytes nothing names: no getter, and what its policy
 			# says of them is a check.
@@ -2775,7 +2802,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# How deep this one is, counted from the first `validate` called.
 			deep  = "" if bound is None else (
 				f"(<= (or {prefix}_down 0) {bound})\n\t\t")
-			takes = (need if bound is None
+			takes = ((before_pad or need) if bound is None
 			         else f"({prefix}_{struct.name}:extent Msg At)")
 			text  = (f"(and\n\t\t(>= (- (length Msg) At) {takes})"
 			         + (f"\n{body}" if body else "") + " )")
