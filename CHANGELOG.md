@@ -35,6 +35,9 @@ of every file: regenerate when you take one.
   spell the argument and stepped over the member as bytes. MQTT's PUBLISH
   body, ext4's group descriptors and PNG's interlaced passes are shown,
   and a divisor of zero gives zero, as in the other readers. (26.1626)
+- A variant at the end of its struct whose arm is a run to the end of the
+  frame is shown: the whole variant was stepped over. Every ICMPv6 body,
+  every ISO-BMFF box body and PNG's sPLT entries are shown. (26.1627)
 
 ## Since 1.15
 

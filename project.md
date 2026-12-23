@@ -10416,6 +10416,30 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1627 The dissector shows an arm that runs to the frame's end
+
+Status:  settled 2026-12-23
+
+The last variant of a struct gave an arm the rest of the frame where the
+arm was one struct ending in it (26.981), and declined the whole variant
+where the arm was a run to the end -- `u8 rest[remaining]`. That is
+ICMPv6's `default` arm, so every ICMPv6 message's body went unshown, its
+options and target address with it; ISO-BMFF's `to_end`, so no box body
+at all; and PNG's sPLT entries, so `splt_body_bytes_after` was a comment.
+Such an arm takes the rest of the frame now, as a run to the end outside an
+arm does.
+
+Not whole elements. That was the first version, so that a part of an sPLT
+entry would be `bytes_after`; the generated Python refuses such a body as
+BOUNDS and says nothing, so the dissector says nothing either. Held by
+`test_a_dissector_shows_an_arm_to_the_frames_end`: every option of every
+ICMPv6 vector where Python reads it, and the neighbour messages' target,
+each box body as long as Python's, and sPLT with 0, 1 or 5 bytes past its
+entries silent as Python is. The first two fail with the old file. The
+vector differential compares the top struct's members only, so it compared
+33 ICMPv6 members before and after. Dissector output changes for ICMPv6,
+ISO-BMFF and PNG.
+
 ### 26.1626 The dissector hands a child what it divides
 
 Status:  settled 2026-12-23

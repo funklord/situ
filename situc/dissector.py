@@ -6075,6 +6075,14 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 				and ends_in_the_frame(resolved.structs,
 				                      resolved.structs[member.type_name]):
 			length = "math.max(0, tvb:len() - at)"
+		# And a run to the end of the frame -- ICMPv6's `rest`, ISO-BMFF's
+		# `to_end`, PNG's sPLT entries: the variant was declined whole, and
+		# every ICMPv6 body with it (26.1627). The rest of the frame, as a
+		# run to the end outside an arm takes it: a part of an element is
+		# no `bytes_after` to the readers, which refuse it as BOUNDS.
+		if length is None and last and member.sized_by == "remaining" \
+				and not member.tail_bytes and member.tail_source is None:
+			length = "math.max(0, tvb:len() - at)"
 		if length is None:
 			return _uncomputable(placement.path, "one arm has no length"
 			                     " this dissector can compute")
