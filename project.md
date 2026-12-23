@@ -10416,6 +10416,24 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1640 PicoLisp hands `min` and `max`, and holds a pad to the frame
+
+Status:  settled 2026-12-23
+
+pcapng's block hands its packet `body_length = max(total_length, 12) -
+12`, and what PicoLisp hands an argument had no spelling for `min` or
+`max`, so the block's body was unread and `file` had no `validate`. Both
+are spelled now, in a rule too, and a `min` or `max` of what cannot be
+below zero cannot be either.
+
+Comparing the arm with Python then found 26.1637 wrong: a pad's length
+in a struct's measure is held to the frame -- Python's `_extent` aligns
+with `align_up` clamped to the view -- so an `enhanced_packet` in 63
+bytes of frame measures 63 and its arm is there, where PicoLisp measured
+64 and said it was not. Unclamped is `required`'s rule (26.730), not the
+measure's. Held by the reader comparison over pcapng, RIFF, `padded` and
+`edges`.
+
 ### 26.1639 PicoLisp sums and shifts in a size
 
 Status:  settled 2026-12-23
@@ -10455,8 +10473,9 @@ Of the vector files PicoLisp's suite asked nothing of, RIFF's was the
 plainest case: its chunk ends in `pad_to(2)`, which had no spelling here,
 so `chunk` had no extent, the run of them was unread and `riff` had no
 `validate`. A pad's length is now the bytes from its own place in the
-struct, unclamped, to the next multiple of n, as every reader measures it
-(0043); its bytes are reserved, `[must_be_zero]` unless it says otherwise,
+struct to the next multiple of n, held to the frame as Python's measure
+holds it (0043; first written unclamped, corrected by 26.1640); its bytes
+are reserved, `[must_be_zero]` unless it says otherwise,
 and a pad the frame ends inside asks only for the bytes there are -- the
 walker and Python accept `0001aa` for `u16 used; u8 data[used];
 pad_to(4);`, and PicoLisp's `validate` asked for the whole extent until

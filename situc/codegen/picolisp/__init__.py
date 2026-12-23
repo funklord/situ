@@ -1158,6 +1158,8 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 		them so."""
 		if isinstance(node, ast.IntLiteral):
 			return node.value >= 0
+		if isinstance(node, ast.Call) and node.name in ("min", "max"):
+			return all(unsigned(one) for one in node.args)
 		if isinstance(node, (ast.CharLiteral, ast.Remaining, ast.Call)):
 			return isinstance(node, ast.CharLiteral) or isinstance(
 				node, ast.Remaining) or node.name == "size"
@@ -1219,6 +1221,13 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 				or isinstance(node, ast.Unary) and node.op == "!":
 			held = _truth(node, reads, constants, divides)
 			return None if held is None else f"(if {held} 1 0)"
+		# `min` and `max`, PicoLisp's own: pcapng hands its packet
+		# `body_length = max(total_length, 12) - 12` (26.1640).
+		if isinstance(node, ast.Call) and node.name in ("min", "max") \
+				and len(node.args) == 2:
+			one, two = number(node.args[0]), number(node.args[1])
+			return None if one is None or two is None else \
+				f"({node.name} {one} {two})"
 		# `size(s)` and `size(s.m)`, worked out where they stand.
 		if isinstance(node, ast.Call):
 			return reads.get(expr_to_source(node))
@@ -2550,7 +2559,11 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			if direct and placement.pad_to is not None and at is not None \
 					and not bit and need_at is not None:
 				n = placement.pad_to
-				span = names.name("S", f"(% (- {n} (% {need_at} {n})) {n})")
+				# Held to the frame, as Python's measure is: a pad the frame
+				# ends inside is the bytes there are (26.1640).
+				span = names.name("S", f"(max 0 (- (min (+ {need_at}"
+				                  f" (% (- {n} (% {need_at} {n})) {n}))"
+				                  f" (- (length Msg) At)) {need_at}))")
 				sizes[placement.name] = span
 				out.append(f"# {placement.path}: padding to a multiple of {n}.")
 				# Reserved, so `[must_be_zero]` unless it says otherwise,

@@ -25,6 +25,9 @@ of every file: regenerate when you take one.
   pcap's records, and the file is validated. (26.1638)
 - PicoLisp states a size that sums a run or shifts by a field: Ogg's
   pages and GIF's colour tables are read and validated. (26.1639)
+- PicoLisp hands an argument `min` and `max` -- pcapng's blocks are read
+  and validated -- and holds a pad to the frame in its measure, as the
+  other readers do. (26.1640)
 
 ### Test scaffolding
 
