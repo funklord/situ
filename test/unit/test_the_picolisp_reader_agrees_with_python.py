@@ -550,6 +550,18 @@ when behind.k == kind.low && behind.last != 0 refuse low "low with more";
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_run_hands_its_elements_their_arguments(tmp_path: Path) -> None:
+	"""pcap's records take the file's byte order, and each measures itself:
+	the walk called `:extent` with the message alone, so the run was
+	declined (26.1638). Measured with the order handed, and read as Python
+	reads it."""
+	text = _reads_as_python(ROOT / "example" / "pcap" / "pcap.situ",
+	                        tmp_path)
+	assert "(situ_record:extent M O " in text
+	assert "(de situ_pcap_validate (Msg At)" in text
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_pad_is_measured_as_python_measures_it(tmp_path: Path) -> None:
 	"""`pad_to(n)` had no spelling here, so a struct holding one had no
 	extent and no `validate`, and RIFF's chunks were unread (26.1637). Its

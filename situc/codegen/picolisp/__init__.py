@@ -696,7 +696,6 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 			        or inner.name in extents) or placement.delimiters \
 			or placement.repeat_while is not None or placement.codec \
 			or placement.located is not None \
-			or placement.arguments and not inner.layout.is_fixed_size \
 			or placement.attrs or placement.sized_by == "remaining" \
 			or placement.remaining_cap is not None or placement.tail_bytes \
 			or placement.tail_ast is not None:
@@ -715,14 +714,17 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	else:
 		return None
 	local = f"{_member(prefix, struct.name, placement.name)}"
+	measured = _measure(prefix, struct, placement, inner, read, constants)
+	if measured is None:
+		return None
 	many  = names.name("V", f"(max 0 {count})", f"the count of {placement.name}")
 	places[placement.name] = (
 		f"({prefix}_places Msg (+ At {at}) {many} "
 		+ (f"{inner.layout.size_bytes}" if inner.layout.is_fixed_size
-		   else f"'{prefix}_{inner.name}:extent") + ")")
+		   else measured) + ")")
 	if not inner.layout.is_fixed_size:
 		walk = f"({prefix}_walk Msg (+ At {at}) {many}" \
-			f" '{prefix}_{inner.name}:extent"
+			f" {measured}"
 		return (f"# {placement.path}: {placement.type_name}s at {at}, as many"
 		        f" as {placement.size_expr or placement.sized_by or count}"
 		        " says, each measured\n"
@@ -736,7 +738,7 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		        f"\t(default At 0)\n"
 		        f"\t(- (cdr {walk})) At {at}) )"), f"(- (cdr {walk})) At {at})", (
 			f"({prefix}_each Msg (+ At {at}) {many}"
-			f" '{prefix}_{inner.name}:extent '%s)")
+			f" {measured} '%s)")
 	size  = inner.layout.size_bytes
 	# Held to the frame however the count is stated, as every other
 	# reader's element is: a data count was held only to itself, copying
@@ -1296,17 +1298,33 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 	                           "matches"} else None
 
 
+def _measure(prefix: str, struct: ResolvedStruct, placement: Placement,
+		inner: ResolvedStruct, read: Mapping[str, str],
+		constants: Mapping[str, int]) -> str | None:
+	"""What a walk calls to measure one element of a run of `inner`: its
+	`:extent`, or where the run hands the element arguments, a function
+	handing them, as a fixed element's check is handed them (26.1638). pcap's
+	records take the file's byte order, and the run of them was unread."""
+	if not placement.arguments:
+		return f"'{prefix}_{inner.name}:extent"
+	handed = _handed(struct, placement, inner, read, constants)
+	if handed is None:
+		return None
+	return f"'((M O) ({prefix}_{inner.name}:extent M O{handed}))"
+
+
 def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		at: str, names: Names, structs: dict[str, ResolvedStruct], extents: set[str],
 		reads: Mapping[str, Mapping[str, str]],
 		constants: dict[str, int],
-		places: dict[str, str]) -> tuple[str, str, str] | None:
+		places: dict[str, str],
+		read: Mapping[str, str]) -> tuple[str, str, str] | None:
 	"""A run of structs that ends after the element its condition denies, or
 	at a delimiter where one would start, or with the frame: the same
 	accessors as a counted one and `name:ended`, how many bytes it takes, and what `validate` asks,
 	`%s` standing for an element's."""
 	inner = structs.get(placement.type_name or "")
-	if inner is None or placement.repeat_or_end or placement.arguments \
+	if inner is None or placement.repeat_or_end \
 			or {attr.name for attr in placement.attrs} - {"non_canonical"} \
 			or placement.remaining_cap is not None or placement.tail_bytes \
 			or placement.tail_ast is not None \
@@ -1318,8 +1336,11 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 			        or inner.name in extents):
 		return None
 	local = f"{_member(prefix, struct.name, placement.name)}"
+	measured = _measure(prefix, struct, placement, inner, read, constants)
+	if measured is None:
+		return None
 	size  = (str(inner.layout.size_bytes) if inner.layout.is_fixed_size
-	         else f"'{prefix}_{inner.name}:extent")
+	         else measured)
 	if placement.delimiters:
 		if placement.repeat_ast is not None or placement.delimiter_cap \
 				or placement.delimiter_quote is not None \
@@ -1368,7 +1389,7 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"(de {local}:ended (Msg At)\n\t(default At 0)\n"
 	        f"\t(caddr {walk}) )"), spans, (
 		f"(and (caddr {walk})"
-		f" (fully '((O) (%s Msg O)) (car {walk})))")
+		f" (fully '((O) ('%s Msg O)) (car {walk})))")
 
 
 @dataclass(frozen=True)
@@ -2398,7 +2419,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					and placement.kind == "field":
 				counted = _while_run(prefix, struct, placement, at, names,
 				                     structs_by_name, extents, reads, constants,
-				                     places)
+				                     places, read)
 			if counted is not None:
 				text, span, each = counted
 				out.append(text)

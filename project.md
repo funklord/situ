@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1638 PicoLisp hands a run's elements their arguments
+
+Status:  settled 2026-12-23
+
+A run of structs that each measure themselves and take arguments was
+declined: the walk calls the element's `:extent` with the message and an
+offset alone. pcap's `record(order = magic) packets[remaining]` is one, so
+`pcap` had no `validate`. The walk now calls a function handing the
+arguments, `'((M O) (situ_record:extent M O V_1))`, as a fixed element's
+check is already handed them -- in a counted run and in one to the frame's
+end or a condition. The check of a run's elements is called quoted, so a
+function stands where a name did. Held by
+`test_a_run_hands_its_elements_their_arguments` and the reader comparison
+over the corpus; the gate on 2ec5a7a7 (before this) passed but for the two
+known NAS gaps and a shard whose pytest temporary root another shard
+pruned, which passes alone.
+
 ### 26.1637 PicoLisp measures a pad
 
 Status:  settled 2026-12-23

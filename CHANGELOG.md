@@ -21,6 +21,8 @@ of every file: regenerate when you take one.
   superblock is validated. (26.1634)
 - PicoLisp measures `pad_to(n)`, its bytes held to zero: RIFF's chunks
   are read and the file validated. (26.1637)
+- PicoLisp reads a run of self-measuring structs that take arguments:
+  pcap's records, and the file is validated. (26.1638)
 
 ### Test scaffolding
 
