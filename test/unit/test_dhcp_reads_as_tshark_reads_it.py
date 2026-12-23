@@ -145,6 +145,35 @@ def test_an_options_length_frames_its_value(dhcp: Any, options: bytes,
 		view.validate()
 
 
+@pytest.mark.parametrize("identifier, short", [
+	(b"\x3d\x01\x01", True),
+	(b"\x3d\x07\x01\x3a\xe5\xf6\x3b\x11\x20", False),
+	(b"", False),
+])
+def test_the_dissector_says_a_short_identifier(dhcp: Any, tmp_path: Path,
+		identifier: bytes, short: bool) -> None:
+	"""`o.body.data.length` is read through the option's `default` arm,
+	which names no case, and the dissector read through a named one alone:
+	`short_identifier` was a comment (26.1628). Said as Python says it."""
+	sys.path.insert(0, str(ROOT / "test" / "unit"))
+	from test_dissector import LUA, read_back_experts
+	from situc.cli import analyse
+	from situc.dissector import generate
+	from situc.parser import parse
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	source, resolved, _ = analyse(ROOT / "example" / "dhcp" / "dhcp.situ")
+	lua = tmp_path / "dhcp.lua"
+	lua.write_text(generate(parse(source), resolved, "dhcp"),
+	               encoding="ascii")
+	data = _with(_vectors()[0][1], b"\x35\x01\x01" + identifier + b"\xff")
+	view = _view(dhcp, data)
+	python = view.MSG_SHORT_IDENTIFIER in view.messages()
+	said = "message.short_identifier" in [
+		abbrev for abbrev, _, _ in read_back_experts(lua, "message", data)]
+	assert said == python == short
+
+
 #: dhcp.situ reaches `relate` with `answers`, and no driver builds it:
 #: `test_a_schema_above_view_is_compiled_at_its_reach` counts it compiled
 #: here, by this name.

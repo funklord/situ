@@ -10416,6 +10416,21 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1628 The dissector reads through a `default` arm
+
+Status:  settled 2026-12-23
+
+A rule over a run's elements reading through an element's arm (26.1548)
+found the arm's case value to test the discriminant against, and the
+`default` arm has none: DHCP's `short_identifier` reads
+`o.body.data.length` through it, and was a comment. The default is chosen
+where the discriminant is none of the cases the other arms name, which is
+what the read now asks; a variant with a second arm of no value still
+declines. Held by `test_dhcp_reads_as_tshark_reads_it`: a client
+identifier of one byte is `short_identifier` to the dissector as to
+Python, one of seven bytes and none at all are not; the old file says
+nothing of the first. Dissector output changes for DHCP alone.
+
 ### 26.1627 The dissector shows an arm that runs to the frame's end
 
 Status:  settled 2026-12-23

@@ -38,6 +38,8 @@ of every file: regenerate when you take one.
 - A variant at the end of its struct whose arm is a run to the end of the
   frame is shown: the whole variant was stepped over. Every ICMPv6 body,
   every ISO-BMFF box body and PNG's sPLT entries are shown. (26.1627)
+- A rule over a run's elements that reads through an element's `default`
+  arm is checked: DHCP's `short_identifier` was a comment. (26.1628)
 
 ## Since 1.15
 

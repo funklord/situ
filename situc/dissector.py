@@ -3021,12 +3021,20 @@ def _through_arm(found: "traverse.Positional", name: str) -> list[str] | None:
 	assert found.arm is not None
 	variant = next((one for one in element.layout.placements
 	                if one.path == found.arm.path.rsplit(".", 1)[0]), None)
-	case = next((arm.value for arm, member in arm_members(element, variant)
+	arms = arm_members(element, variant) if variant is not None else []
+	mine = next((arm for arm, member in arms
 	             if member is not None and member.path == found.arm.path),
-	            None) if variant is not None else None
+	            None)
+	# The `default` arm is the one no case names: DHCP's options read
+	# `o.body.data.length` through it, and `short_identifier` was a
+	# comment (26.1628).
+	others = [arm.value for arm, _ in arms
+	          if arm is not mine and arm.value is not None]
 	holder = found.holder.layout
-	if variant is None or case is None or found.arm.offset_bits is None \
-			or found.arm.offset_bits % 8:
+	if variant is None or mine is None or found.arm.offset_bits is None \
+			or found.arm.offset_bits % 8 \
+			or mine.value is None and any(arm.value is None and arm is not mine
+			                              for arm, _ in arms):
 		return None
 	# What the read needs of the arm: all of a fixed one; of one that
 	# varies, its bytes as far as the member, which stands at a fixed
@@ -3051,8 +3059,10 @@ def _through_arm(found: "traverse.Positional", name: str) -> list[str] | None:
 	value = _over_fields(found.holder, found.member.name, f"(at + {start})")
 	if chosen is None or stated is None or value is None:
 		return None
+	picked = (f"({chosen}) == {mine.value}" if mine.value is not None else
+	          " and ".join(f"({chosen}) ~= {one}" for one in others) or "true")
 	return [
-		f"if ({chosen}) == {case} and ({stated}) >= "
+		f"if {picked} and ({stated}) >= "
 		f"{need} and size >= {start + need} then",
 		f"\t{name} = {value}",
 		f"\t{name}_found = true",
