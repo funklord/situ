@@ -19,6 +19,8 @@ of every file: regenerate when you take one.
   `log_block_size`'s bound was placed by three readers and refused by
   Python, which built a number of billions of bits; C's shift was
   undefined. (26.1642)
+- The dissector's shift by a field answers 0 for 64 or more too, so
+  ext4's table past the bound is shown where the readers place it. (26.1642)
 
 ## Since 1.17
 

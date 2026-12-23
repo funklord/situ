@@ -1262,12 +1262,14 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 	if node.op in (">>", "<<"):
 		if right_literal is None:
 			# By a field: ext4's `8 << (10 + log_block_size)`. A power of
-			# two is exact as a float to 2^1023, and a shift past 48 is
-			# past any frame, which is all a place or a bound needs.
+			# two is exact as a float to 2^1023, and 0 for an amount of 64
+			# or more, as every reader shifts (26.1642): `2 ^ min(by, 64)`
+			# put ext4's table past the frame where the others place it at 0.
 			by = _lua_number(node.right, names, widths)
 			if by is None or node.op == ">>":
 				return None
-			return f"({left} * 2 ^ math.min({by}, 64))"
+			return (f"(function (l, b) if b < 0 or b >= 64 then return 0 end"
+			        f" return l * 2 ^ b end)({left}, {by})")
 		if not 0 <= right_literal < 48:
 			return None
 		scale = 1 << right_literal

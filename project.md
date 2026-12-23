@@ -10439,6 +10439,11 @@ Rust plainly by an amount held below 64, Python and Lua whole. Held by
 the table at 0, at once) and `test_the_four_place_the_table_alike_past_63`;
 both fail with the old file.
 
+The dissector spells its own shift by a field where it reads the tree,
+and that was `left * 2 ^ math.min(by, 64)`: ext4's table past the bound
+stood past the frame. It is 0 for 64 or more now too, held by
+`test_the_dissector_places_the_table_past_63` (its groups are Python's).
+
 Open: a result of 2^63 or more below an amount of 64 -- `log_block_size`
 53 to 63 here -- wraps in C, C++ and Rust and is the whole number in
 Python and the walkers, which refuse a place past the message where the

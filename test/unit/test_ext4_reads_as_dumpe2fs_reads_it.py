@@ -235,3 +235,19 @@ def test_the_four_place_the_table_alike_past_63(tmp_path: Path) -> None:
 			said.add(next(line for line in section.splitlines()
 			              if line.startswith("table ")))
 		assert len(said) == 1, (log, said)
+
+
+def test_the_dissector_places_the_table_past_63(ext4: Any,
+		tmp_path: Path) -> None:
+	"""The dissector's own shift by a field was `2 ^ min(by, 64)`, so the
+	table past the bound stood past the frame where the readers place it
+	at 0 (26.1642). Its groups there are Python's."""
+	data = _changed(dict(_vectors())["ext4_1k"], 24, (64).to_bytes(4, "little"))
+	table = _view(ext4, data).table_view
+	read = [tuple(str(one) for one in (group.block_bitmap_lo,
+	                                   group.inode_bitmap_lo,
+	                                   group.inode_table_lo))
+	        for group in (table.groups(index)
+	                      for index in range(table.groups_count))]
+	assert read
+	assert _dissected_groups(data, tmp_path) == read
