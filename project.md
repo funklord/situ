@@ -10416,6 +10416,36 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1630 Python's rules shift by 64 or more to 0
+
+Status:  settled 2026-12-23
+
+Found while asking why the dissector declines ext4's `blocks_per_group`
+as past 64 bits. A shift in a `when` by 64 or more is 0 in the walker
+(`SHL`, `SHR`), in C and C++ (`situ_int128_shl`) and in Rust (its guard),
+and the spans `situc.exact` computes clamp the amount at 63; situc refuses
+an amount not provably below 64, and the proof is the field's `[max]`.
+But `messages` is asked of frames nobody has validated, where `[max]`
+does not hold, and Python's `<<` is exact: ext4's
+`8 << (10 + log_block_size)`, over a superblock whose `log_block_size` is
+2^32 - 1, built an integer of 2^32 bits -- 0.9 s and 559 MB for one call
+-- and from 54 on Python said `blocks_per_group` and `inodes_per_group`
+did not hold where the walker and C say they do.
+
+`exact.undivided`, Python's rewrite of a rule for a zero divisor (under
+26.1490), now spells a shift whose amount may leave 0 to 63 with the
+amount held to 0..63 and multiplied by two indicators, in `min` and `max`
+only. Held by `test_a_rules_shift_past_63_is_zero`: five rules shifting
+by a field `[max = 53]` and by it plus 10, over amounts to 2^32 - 1 and
+values to 2^64 - 1; Python, the walker, C, C++ and Rust say the same
+rules hold, and Python within a second. The old file fails at 54.
+Generated Python changes for ext4 alone; the lets were already guarded.
+
+The dissector's three rules past 64 bits (GPT's `entries_inside` and
+`outside`, ext4's two) stay comments: the spans take each field over its
+whole type for this same reason, and a tally over `u64` elements has no
+`UInt64` spelling yet.
+
 ### 26.1629 The dissector sums a run the data places
 
 Status:  settled 2026-12-23

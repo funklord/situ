@@ -12,6 +12,14 @@ of every file: regenerate when you take one.
 
 ## Since 1.16
 
+### Reading
+
+- Python's `messages` takes a shift by 64 or more to be 0, as every other
+  reader does: it computed the shift exactly, so on a frame past a field's
+  `[max]` it answered otherwise and could build a number of billions of
+  bits -- ext4's `blocks_per_group` over `log_block_size` 2^32 - 1 took
+  half a gigabyte. (26.1630)
+
 ### The dissector
 
 - A rule reading a signed field, or one of five to eight bytes, that stands

@@ -525,6 +525,8 @@ def undivided(schema: ast.Schema, resolved: ResolvedSchema,
 	left  = undivided(schema, resolved, struct, expr.left, same)
 	right = undivided(schema, resolved, struct, expr.right, same)
 	held  = dataclasses.replace(expr, left = left, right = right)
+	if expr.op in ("<<", ">>"):
+		return _unshifted(schema, resolved, struct, expr, held, same)
 	if expr.op not in ("/", "%") or rule_spans(
 			schema, resolved, struct, expr.right, same).of(expr.right).low > 0:
 		return held
@@ -533,6 +535,43 @@ def undivided(schema: ast.Schema, resolved: ResolvedSchema,
 		expr.span, "*", dataclasses.replace(held, right = ast.Call(
 			expr.span, "max", (right, one))),
 		ast.Call(expr.span, "min", (right, one)))
+
+
+def _unshifted(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, expr: ast.Binary, held: ast.Binary,
+		same: "Mapping[str, object] | None") -> ast.Expr:
+	"""A shift whose amount may leave 0 to 63, as 0 there, for Python
+	(26.1630): every other reader answers 0 -- the walker's `SHL` and
+	`SHR`, C's and C++'s `situ_int128_shl`, Rust's guard, the spans above,
+	which clamp the amount at 63 -- and Python's `<<` is exact. ext4's
+	`8 << (10 + log_block_size)` over a superblock nobody had validated
+	built an integer of 2^32 bits, half a gigabyte, and answered otherwise
+	than C from 54 on.
+
+	In `min` and `max` alone, which every renderer spells: the amount held
+	to 0..63, times 1 where it is at least 0 and 1 where it is below 64."""
+	by = rule_spans(schema, resolved, struct, expr.right, same).of(expr.right)
+	if 0 <= by.low and by.high <= 63:
+		return held
+	span = expr.span
+
+	def number(value: int) -> ast.IntLiteral:
+		return ast.IntLiteral(span, value, str(value))
+
+	def call(name: str, *args: ast.Expr) -> ast.Call:
+		return ast.Call(span, name, tuple(args))
+
+	amount = held.right
+	inside = call("min", call("max", amount, number(0)), number(63))
+	shifted = dataclasses.replace(held, right = inside)
+	at_least = call("min", call("max", ast.Binary(span, "+", amount,
+	                                              number(1)), number(0)),
+	                number(1))
+	below = call("min", call("max", ast.Binary(span, "-", number(64),
+	                                           amount), number(0)),
+	             number(1))
+	return ast.Binary(span, "*", ast.Binary(span, "*", shifted, at_least),
+	                  below)
 
 
 def too_wide(schema: ast.Schema, resolved: ResolvedSchema,
