@@ -485,7 +485,26 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 			                                          ast.IntLiteral):
 				by = node.right.value
 				return f"(>> {by if node.op == '>>' else -by} {left})"
+			# By a field: 0 where the amount is 64 or more or below zero, as
+			# the walkers' programs answer (26.1639). GIF's colour table
+			# counts `local_table * (2 << table_size)`.
+			if node.op in ("<<", ">>"):
+				shift = "D" if node.op == ">>" else "(- D)"
+				return (f"(let D {right} (if (and (>= D 0) (> 64 D))"
+				        f" (>> {shift} {left}) 0))")
 			return None
+		# `sum(run)` of a run of bytes of this struct, by its getter: Ogg's
+		# body is `sum(lacing)` bytes (26.1639).
+		if isinstance(node, ast.Call) and node.name == "sum" \
+				and len(node.args) == 1 \
+				and isinstance(node.args[0], (ast.NameRef, ast.Access)):
+			run = expr_to_source(node.args[0]).rpartition(".")[2]
+			held = next((one for one in struct.layout.placements
+			             if one.path == f"{struct.name}.{run}"), None)
+			if held is None or held.scalar is None or held.scalar.bits != 8 \
+					or summed_width(held) != 1 or held.offset_bits is None:
+				return None
+			return f"(apply + ({prefix}_{struct.name}_{run} Msg At))"
 		if isinstance(node, ast.Call) and node.name in ("min", "max",
 		                                                "align_up"):
 			args = [go(arg) for arg in node.args]

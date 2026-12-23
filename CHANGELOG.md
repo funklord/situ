@@ -23,6 +23,8 @@ of every file: regenerate when you take one.
   are read and the file validated. (26.1637)
 - PicoLisp reads a run of self-measuring structs that take arguments:
   pcap's records, and the file is validated. (26.1638)
+- PicoLisp states a size that sums a run or shifts by a field: Ogg's
+  pages and GIF's colour tables are read and validated. (26.1639)
 
 ### Test scaffolding
 

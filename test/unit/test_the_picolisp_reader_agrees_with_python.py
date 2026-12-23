@@ -550,6 +550,20 @@ when behind.k == kind.low && behind.last != 0 refuse low "low with more";
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_size_sums_and_shifts_by_a_field(tmp_path: Path) -> None:
+	"""A size that adds up a run, Ogg's `body[sum(lacing)]`, or shifts by
+	a field, GIF's `local_table * (2 << table_size)` colours, was one
+	PicoLisp could not state, and neither struct had a `validate`
+	(26.1639). Read as Python reads them."""
+	for name, struct in (("ogg", "page"), ("gif", "image")):
+		where = tmp_path / name
+		where.mkdir()
+		text = _reads_as_python(ROOT / "example" / name / f"{name}.situ",
+		                        where)
+		assert f"(de situ_{struct}_validate (Msg At)" in text, name
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_run_hands_its_elements_their_arguments(tmp_path: Path) -> None:
 	"""pcap's records take the file's byte order, and each measures itself:
 	the walk called `:extent` with the message alone, so the run was

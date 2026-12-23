@@ -10416,6 +10416,20 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1639 PicoLisp sums and shifts in a size
+
+Status:  settled 2026-12-23
+
+A size PicoLisp could not state left its struct unmeasured, and with it
+everything after it. Ogg's page sizes its body `sum(lacing)`, and GIF's
+image and screen count their colour tables `local_table * (2 <<
+table_size)`. A size now adds up a run of bytes of its struct through the
+run's getter, and shifts by a field to 0 where the amount is 64 or more or
+below zero, as the walkers' programs answer. Every Ogg and GIF struct has
+a `validate` here now. Held by `test_a_size_sums_and_shifts_by_a_field`
+and the reader comparison over the corpus, which fails with one added to
+the sum.
+
 ### 26.1638 PicoLisp hands a run's elements their arguments
 
 Status:  settled 2026-12-23
