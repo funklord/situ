@@ -363,11 +363,17 @@ def c_spelling(name: str, args: list[str]) -> str:
 		op = "/" if name == "situ_div0" else "%"
 		return f"(({args[1]}) == 0 ? 0 : ({args[0]}) {op} ({args[1]}))"
 	if name in ("situ_shl0", "situ_shr0"):
-		# Unsigned, so a bit shifted out is gone rather than undefined, and
-		# an amount below zero is as far past 63 as any.
-		op = "<<" if name == "situ_shl0" else ">>"
-		return (f"((uint64_t)({args[1]}) > 63u ? 0 : (int64_t)((uint64_t)"
-		        f"({args[0]}) {op} (uint64_t)({args[1]})))")
+		# Unsigned, so nothing is undefined, and an amount below zero is as
+		# far past 63 as any. A left shift is held to `SITU_LEAF_MAX` as a
+		# leaf is, so it neither wraps nor overflows what it is added to or
+		# multiplied by: Python and the walkers take it whole, and a place
+		# or a size past that is past every message in all of them
+		# (26.1642).
+		by, left = f"(uint64_t)({args[1]})", f"(uint64_t)({args[0]})"
+		if name == "situ_shr0":
+			return f"({by} > 63u ? 0 : (int64_t)({left} >> {by}))"
+		return (f"({by} > 63u ? 0 : {left} > ((uint64_t)SITU_LEAF_MAX >> {by})"
+		        f" ? (int64_t)SITU_LEAF_MAX : (int64_t)({left} << {by}))")
 	if name == "popcount":
 		return f"situ_popcount_i64({_all_bits(args[0])})"
 	left, right = args
@@ -381,10 +387,15 @@ def cpp_spelling(name: str, args: list[str]) -> str:
 	"""C++: C's, but casts its own way, which `-Wold-style-cast` holds it
 	to."""
 	if name in ("situ_shl0", "situ_shr0"):
-		op = "<<" if name == "situ_shl0" else ">>"
 		by = f"static_cast<std::uint64_t>({args[1]})"
-		return (f"({by} > 63u ? 0 : static_cast<std::int64_t>("
-		        f"static_cast<std::uint64_t>({args[0]}) {op} {by}))")
+		left = f"static_cast<std::uint64_t>({args[0]})"
+		if name == "situ_shr0":
+			return (f"({by} > 63u ? 0 : static_cast<std::int64_t>({left}"
+			        f" >> {by}))")
+		limit = "static_cast<std::uint64_t>(SITU_LEAF_MAX)"
+		return (f"({by} > 63u ? 0 : {left} > ({limit} >> {by})"
+		        f" ? static_cast<std::int64_t>(SITU_LEAF_MAX)"
+		        f" : static_cast<std::int64_t>({left} << {by}))")
 	return c_spelling(name, args)
 
 
@@ -404,10 +415,14 @@ def rust_spelling(name: str, args: list[str]) -> str:
 		# A plain shift, typed by where it stands -- a literal has no type
 		# of its own to call `checked_shl` on -- by an amount held below 64,
 		# which is all Rust checks of a shift.
-		op = "<<" if name == "situ_shl0" else ">>"
 		left = args[0] if args[0].isdigit() else f"({unwrap_parens(args[0])})"
+		if name == "situ_shr0":
+			return (f"(match u32::try_from({unwrap_parens(args[1])})"
+			        f" {{ Ok(by) if by < 64 => {left} >> by, _ => 0 }})")
+		# Held to `LEAF_MAX` as a leaf is, as C's is (26.1642).
 		return (f"(match u32::try_from({unwrap_parens(args[1])})"
-		        f" {{ Ok(by) if by < 64 => {left} {op} by, _ => 0 }})")
+		        f" {{ Ok(by) if by < 64 => if {left} > (0x7FFF_FFFF >> by)"
+		        f" {{ 0x7FFF_FFFF }} else {{ {left} << by }}, _ => 0 }})")
 	if name == "popcount":
 		return f"({unwrap_parens(_all_bits(args[0]))}).count_ones() as i64"
 	left, right = args

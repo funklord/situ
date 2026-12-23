@@ -10418,7 +10418,7 @@ What it took:
 
 ### 26.1642 A layout's shift by 64 or more is 0 in every reader
 
-Status:  settled 2026-12-23 for amounts of 64 or more; open below that
+Status:  settled 2026-12-23
 
 The lens of 26.1630 -- a shift a constraint keeps below 64, asked before
 anything validated it -- turned to layout expressions. ext4's table sits
@@ -10444,11 +10444,16 @@ and that was `left * 2 ^ math.min(by, 64)`: ext4's table past the bound
 stood past the frame. It is 0 for 64 or more now too, held by
 `test_the_dissector_places_the_table_past_63` (its groups are Python's).
 
-Open: a result of 2^63 or more below an amount of 64 -- `log_block_size`
-53 to 63 here -- wraps in C, C++ and Rust and is the whole number in
-Python and the walkers, which refuse a place past the message where the
-three may wrap one to 0. No valid message has such a place; closing it
-needs a rule for overflow in layout arithmetic as a whole, not for shifts.
+Below 64 a result past 2^63 -- `log_block_size` 53 to 63 here -- wrapped
+in C, C++ and Rust and was the whole number in Python and the walkers,
+which refuse a place past the message where the three wrapped one to 0.
+Closed the way layout arithmetic is kept alike already: a left shift's
+result is held to `LEAF_MAX` in C, C++ and Rust, as a leaf is, so it
+neither wraps nor overflows what it is added to or multiplied by, and a
+place or size past that is past every message in all of them. Python stays
+whole: its rules take this spelling too, and must be exact (26.1630). In a
+valid message no corpus shift by a field passes 2^16. The four-way test
+asks 21, 53, 60, 64 and 2^32 - 1; without the hold it splits at 53.
 
 ### 26.1641 PicoLisp reads an arm of numbers in a marker's order
 

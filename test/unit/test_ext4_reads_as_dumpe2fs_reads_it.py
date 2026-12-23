@@ -222,10 +222,13 @@ def test_a_table_placed_by_a_shift_past_63(ext4: Any, log: int) -> None:
 @pytest.mark.skipif(not __import__("fourway").COMPLETE,
                     reason="needs gcc, g++ and rustc")
 def test_the_four_place_the_table_alike_past_63(tmp_path: Path) -> None:
-	"""The same, asked of the four compiled and generated readers."""
+	"""The same, asked of the four compiled and generated readers -- and
+	below 64 too, where the result passes what C, C++ and Rust hold a leaf
+	to: they wrapped it, and placed the table where Python and the walkers
+	refused it past the message (26.1642)."""
 	import fourway
 	command = fourway.build(tmp_path, ROOT / "example" / "ext4" / "ext4.situ")
-	for log in (64, 2**32 - 1):
+	for log in (21, 53, 60, 64, 2**32 - 1):
 		data = _changed(dict(_vectors())["ext4_1k"], 24,
 		                log.to_bytes(4, "little"))
 		said = set()
