@@ -10416,6 +10416,20 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1649 Python reads a long run of leading zeros
+
+Status:  settled 2026-12-24
+
+Python's `parse_uint` handed a text number's whole run to `int`, which
+refuses a string of more than 4300 digits: `0` * 4301 + `5` was no number
+where C's `situ_parse_uint`, digit by digit, and PicoLisp's `situ_uint`
+read 5. The worker of 26.1647 found it porting the parser. The digits are
+checked first, as before, then parsed without their leading zeros; a run of
+more than 64 significant digits passes 2^64 in every base it takes and is
+refused before `int` sees it. Only a field with no length cap fed more than
+4300 bytes could tell. Held by `test_a_long_run_of_digits_is_its_number`,
+which fails with the old runtime.
+
 ### 26.1647 PicoLisp reads an integer written in digits
 
 Status:  settled 2026-12-24

@@ -821,16 +821,23 @@ def parse_uint(data: memoryview | bytes, radix: int, limit: int) -> int | None:
 	if not raw:
 		return None
 
-	try:
-		value = int(raw.decode("ascii"), radix)
-	except ValueError:
-		return None
-
 	# `int` accepts a sign, whitespace and an `0x` prefix, none of which are
 	# digits. Checking the bytes rather than trusting the parse keeps this the
 	# same language the C runtime accepts, which is the point of having one
 	# answer per schema rather than one per backend.
 	if not all(chr(byte) in DIGITS[:radix] for byte in raw.lower()):
+		return None
+
+	# Without its leading zeros, and no longer than any limit can be: `int`
+	# refuses a string of more than 4300 digits, so 4301 zeros and a 5 was
+	# no number where the other readers read 5 (26.1647's worker found it).
+	# 64 digits pass 2^64 in every base this takes.
+	significant = raw.lstrip(b"0") or b"0"
+	if len(significant) > 64:
+		return None
+	try:
+		value = int(significant.decode("ascii"), radix)
+	except ValueError:
 		return None
 
 	return value if 0 <= value <= limit else None

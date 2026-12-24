@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Python reads a text number led by more than 4300 zeros as its digits
+  say, as C does; it refused one. (26.1649)
 - PicoLisp reads an integer written in digits -- delimited, fixed-width,
   `[padded]`, signed, counted by a field or the frame -- and refuses what
   Python refuses: cpio's header, HTTP's chunk and SMTP's reply line are
