@@ -64,8 +64,8 @@ EQ, NE, LT, LE, GT, GE, LAND, LOR = range(0x20, 0x28)
 MIN, MAX, ALIGN_UP, POPCOUNT = range(0x30, 0x34)
 #: The rest of the program computes as a named value does (26.1059):
 #: modulo 2^64 on the bits, `/` `%` `>>` unsigned, and `/` and `%` by zero
-#: 0 -- `traverse.LetSpelling`, which all four backends spell. A length is
-#: never computed this way: its division by zero is still refused.
+#: 0 -- `traverse.LetSpelling`, which all four backends spell. A length
+#: divides by zero to 0 as well (26.1675).
 WRAP = 0x0C
 #: Whether a token member spells one arm (26.1082): the placement, a flags
 #: byte (bit 0 folds ASCII case), the arm's length and its bytes. 1 or 0.
@@ -131,18 +131,21 @@ def _align_up(value: int, to: int) -> int:
 	return ((value + to - 1) // to) * to
 
 
-#: Every binary operator, by opcode. Division and modulo by zero raise rather
-#: than returning zero: a length computed from a division nobody checked is a
-#: buffer overrun in whatever reads it next.
+#: Every binary operator, by opcode. Division and modulo by zero are 0, as
+#: the four readers divide (26.1581, 26.1675): the solver admits a field as
+#: a divisor where a constraint rules zero out, which holds only of a
+#: validated message, and `validate` refuses one that breaks it. Raising
+#: here ended the whole listing over ext4's `blocks_per_group` of 0, and
+#: the C walker called every member after it malformed.
 def _div(a: int, b: int) -> int:
 	if b == 0:
-		raise VmError("division by zero")
+		return 0
 	return abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
 
 
 def _mod(a: int, b: int) -> int:
 	if b == 0:
-		raise VmError("modulo by zero")
+		return 0
 	return a - _div(a, b) * b
 
 

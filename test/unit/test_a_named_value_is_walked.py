@@ -5,7 +5,7 @@ one, so the two independent readers of a layout -- and everything built on
 them, situ-edit and the listing -- could not say what `.mfa`'s 48-bit
 offset is. The image carries each `let` as a program now, opening with
 `WRAP`: the backends' arithmetic, modulo 2^64 with `/` and `%` by zero 0,
-where a length's division by zero is still refused.
+and a length divides by zero to 0 as well (26.1675).
 
 Pinned here: the values of `edges`' `assembled`, worked by hand, in both
 walkers, and the two walkers against each other over random messages. The

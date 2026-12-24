@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Both walkers divide a length by zero to 0, as the four readers do
+  (26.1581): the Python walker's listing ended at an ext4 superblock with
+  `blocks_per_group` 0, and the C walker called what followed malformed.
+  (26.1675)
 - PicoLisp validates a byte run ending `until " " | end`, as Python
   does; PNG's pCAL parameters validate. (26.1674)
 - PicoLisp validates a run of structs ending `| end`, as Python does;

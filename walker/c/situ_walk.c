@@ -11322,11 +11322,12 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			break;
 		case 0x13u:
 		case 0x14u:
-			/* Division by zero raises rather than answering zero: a length
-			 * computed from an unchecked division is a buffer overrun in
-			 * whatever reads it next. */
+			/* Division by zero is 0, as the four readers divide (26.1581,
+			 * 26.1675): a constraint rules the divisor out only of a
+			 * validated message, and `validate` refuses one that breaks
+			 * it. A length of 0 reads nothing, so nothing overruns. */
 			if (b.mag == 0u) {
-				return SITU_WALK_MALFORMED;
+				break;
 			}
 			if (op == 0x13u) {
 				r.neg = (a.neg != b.neg);

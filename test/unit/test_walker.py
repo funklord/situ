@@ -189,15 +189,18 @@ def _run(code: bytes, remaining: int = 0) -> int:
 	              lambda i: 0, remaining)
 
 
-def test_the_evaluator_refuses_division_by_zero() -> None:
-	"""A length from an unchecked division is an overrun in whatever reads
-	it next, so it raises rather than yielding zero."""
+def test_the_evaluator_divides_by_zero_to_zero() -> None:
+	"""As the four readers divide (26.1581): this raised, so that a length
+	from an unchecked division could not overrun what read it next, and
+	ended the whole listing instead, over ext4's `blocks_per_group` of 0.
+	Every read here is bounds-checked, and a length of 0 reads nothing
+	(26.1675)."""
 	import struct as _s
-	code = (bytes([vm.PUSH]) + _s.pack("<q", 8)
-	        + bytes([vm.PUSH]) + _s.pack("<q", 0)
-	        + bytes([vm.DIV, vm.END]))
-	with pytest.raises(vm.VmError):
-		_run(code)
+	for op in (vm.DIV, vm.MOD):
+		code = (bytes([vm.PUSH]) + _s.pack("<q", 8)
+		        + bytes([vm.PUSH]) + _s.pack("<q", 0)
+		        + bytes([op, vm.END]))
+		assert _run(code) == 0
 
 
 def test_the_evaluator_refuses_a_program_without_end() -> None:

@@ -10416,6 +10416,57 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1675 Both walkers divide a length by zero to 0
+
+Status:  settled 2026-12-24
+
+The sweep of 26.1650 extended: every scalar the walker places in a message
+-- at a computed offset, inside a nested struct, an arm or the first
+elements of a run, and every bit field across bytes -- set to 0, 1, 63 to
+65, all ones, the top bit, the signed maximum and its `[min]`/`[max]` +-1,
+over situ's examples, `test/schema`, `std` and the consumer schemas
+(fuzznet, openmlx4, diskcfgd, bbq-predictor); and the Python walker's
+listing compared with each of the four on every input, not only where they
+disagreed: 181 schemas, 1378 structs, 153615 inputs -- 58585 of them from
+22594 scalars the walker placed -- and 42 million member lines compared
+between the walker and a reader. Five faults it found are settled here and
+in the records above, with a sixth the PicoLisp worker found (26.1679); two
+disagreements are open:
+
+- A variant arm inside a checksum's covered span is not asked whether its
+  declared length fits the frame: the four readers sum openmlx4's
+  `gph_section` over what the frame holds, `crc.covered 0+61`, where the
+  Python walker refuses it, as 26.1058 says each declared length is asked.
+  The same span over a plain run is refused by all five.
+- A `[remaining] max N` cap is asked before the members by the Python
+  walker, and by Rust where its offset is static; C, C++ and Python ask it
+  in member order. So bbq's bodies are BOUNDS in the walker and CONSTRAINT
+  in the four, and with `u8 t[remaining] max 0` behind a `reserved u8
+  [must_be_zero]`, over `01 00`, Rust says 1 where C, C++ and Python say
+  2. Which order is the answer is a decision, not this record's.
+
+26.1581 spelled each reader's division by a field to answer 0 "as the
+walkers do". Neither walker did: `vm._div` raised `VmError`, which ended
+the Python walker's whole listing over an ext4 superblock with
+`blocks_per_group` 0, and the C walker called the run and every member
+after it malformed. Both divide and take a remainder by zero to 0 now, as
+the four readers and a `let` do; `validate` still refuses the message for
+the `[min]` it breaks. 26.1059's "a length's division by zero is still
+refused" is superseded, and `test_walker` asks 0 where it asked the raise,
+whose reason -- a length nobody checked overruns what reads it -- does not
+hold of a walk that bounds every read. Held by
+`test_a_walker_divides_by_zero_to_zero`, whose three cases fail with the
+old files.
+
+The sweep met one schema it could not drive: fuzznet's `notes_local.situ`
+has a `struct import`, which the Python module spells `import_`, and the
+four-way driver wrote `unit.import.at(...)`, which Python cannot parse, so
+nothing built on `differ` had compared that schema. The Python driver
+spells a struct as the module does, `py_name`; the schema's 38 structs
+were swept with the rest after it. Held by
+`test_a_struct_named_by_a_python_keyword_is_driven`, which fails with the
+old driver.
+
 ### 26.1674 PicoLisp reads a byte run the frame's end may end
 
 Status:  settled 2026-12-24
