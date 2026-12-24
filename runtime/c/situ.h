@@ -1181,6 +1181,18 @@ static inline uint32_t situ_need_mul_u32(uint32_t count, uint32_t each)
 	return each != 0u && count > UINT32_MAX / each ? UINT32_MAX : count * each;
 }
 
+/* Where element `index` of a run starts: `base + index * stride`, or
+ * UINT32_MAX where that passes 2^32, which no view reaches. A count the
+ * message chose may be 2^31 elements of 32 bytes, and the plain product
+ * wrapped to an element inside the frame: element 2^27 of fuzznet's verify
+ * memo was element 0 (26.1677).
+ */
+static inline uint32_t situ_element_u32(uint32_t base, uint32_t index, uint32_t stride)
+{
+	return stride != 0u && index > (UINT32_MAX - base) / stride
+	       ? UINT32_MAX : base + index * stride;
+}
+
 /* How many bytes of padding reach the next multiple of `n` (decision 0043).
  *
  * Unsaturated, and that is the whole reason it is its own function: a READER

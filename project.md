@@ -10416,6 +10416,34 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1677 C and C++ saturate a run's bytes and an element's place at 2^32
+
+Status:  settled 2026-12-24
+
+C and C++ held a run's count to `SITU_LEAF_MAX` and multiplied it by its
+element's width in 32 bits, saying the hold made the product safe; it is
+not, from three bytes an element. fuzznet's verify memo, `u32 count` then
+32-byte digests then `u8 signature[64]`, with a count of 0x40000001 is a
+run of 2^35 + 32 bytes, and C and C++ placed the signature at byte 37,
+inside the frame, where Rust, Python and the walker place it past it. The
+product saturates now, `situ_need_mul_u32`, as `required`'s already did
+(26.743), and an `indexed` region's entries with it.
+
+The element accessors had the same product, `base + index * stride`: with
+that count, element 0x08000000 of the digests -- below the count, so a
+caller looping to it is doing what the schema says (invariant 41) -- was
+element 0 in C's and C++'s `_at`, and C's getter of a `u32` run answered
+element 0's value at index 0x40000000. `situ_element_u32` saturates the
+place at 2^32 - 1, which no view reaches, so each is refused, or zero, as
+past the frame; an index table's entry is placed by it too. C++'s scalar
+runs bound the index by a count held to the frame and were right; Rust and
+Python place in 64 bits. The sweep of 26.1675 found the first as one
+disagreement among 3000 inputs; the second was read off the same emitter.
+Held by `test_a_run_past_2_to_the_32_places_what_follows`, a run of
+structs and of `u32`s in all four, and
+`test_an_element_past_2_to_the_32_is_not_the_first`, in C and C++, which
+fail with the old emitters.
+
 ### 26.1676 Both walkers hold a token arm to its spellings
 
 Status:  settled 2026-12-24

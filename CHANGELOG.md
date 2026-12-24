@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- C and C++ saturate a run's bytes and an element's place at 2^32: a count
+  of 0x40000001 32-byte elements placed what follows inside the frame, and
+  element 0x08000000 was element 0. (26.1677)
 - Both walkers hold a token arm to its set's spellings, as the four readers
   do: fuzznet's remote permit passed a word no rule spells. (26.1676)
 - The four-way differential spells a struct a Python keyword names as the

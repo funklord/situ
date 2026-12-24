@@ -4531,7 +4531,7 @@ class Emitter:
 			f"static inline situ_err_t {offset}(situ_view_t view, uint32_t index,",
 			"\t\tuint32_t *out)",
 			"{",
-			f"\tuint32_t at = {start} + index * {width}u;",
+			f"\tuint32_t at = situ_element_u32({start}, index, {width}u);",
 			"",
 			f"\tif (index >= {counter}(view)) {{",
 			"\t\treturn SITU_ERR_BOUNDS;",
@@ -13121,9 +13121,7 @@ class Emitter:
 		if entry is not None:
 			table = self._count_expression(struct, placement, held,
 			                               leaf_bounded=leaf_bounded)
-			if not leaf_bounded:
-				return f"situ_need_mul_u32((uint32_t){table}, {entry}u)"
-			return f"(uint32_t){table} * {entry}u"
+			return f"situ_need_mul_u32((uint32_t){table}, {entry}u)"
 
 		element_bits = placement.element_bits
 		if element_bits is None:
@@ -13163,11 +13161,12 @@ class Emitter:
 		# through the multiplication rather than the addition. Rust and
 		# Python answered 4294967295 and C and C++ the wrapped figure, and
 		# the corpus differential found it on `pickle_wstring` (26.743).
-		# The accessors keep the plain product: their count is held to
-		# `SITU_LEAF_MAX` first, which this caller asks not to be.
-		if not leaf_bounded:
-			return f"situ_need_mul_u32((uint32_t){count}, {element}u)"
-		return f"(uint32_t){count} * {element}u"
+		# And the accessors saturate it too: their count is held to
+		# `SITU_LEAF_MAX` first, and 2^31 - 1 elements of more than two
+		# bytes still wrap. fuzznet's verify memo, 0x40000001 digests of
+		# 32 bytes, placed its signature at byte 37 where Rust, Python and
+		# the walker place it past the frame (26.1677).
+		return f"situ_need_mul_u32((uint32_t){count}, {element}u)"
 
 	def _region_length(self, struct: ResolvedStruct, region: Placement,
 			held: str = "view") -> str | None:
@@ -14167,7 +14166,8 @@ class Emitter:
 			"\t\treturn SITU_ERR_BOUNDS;",
 			"\t}",
 			"",
-			"\treturn situ_view_sub(view, base + index * stride, stride, out);",
+			"\treturn situ_view_sub(view, situ_element_u32(base, index, stride),"
+			" stride, out);",
 			"}",
 		])
 		return lines
@@ -14677,8 +14677,8 @@ class Emitter:
 			]
 
 		body = [
-			f"\treturn situ_in_bounds({held}, {base} + index * {stride}u,"
-			f" {stride}u)",
+			f"\treturn situ_in_bounds({held},"
+			f" situ_element_u32({base}, index, {stride}u), {stride}u)",
 			f"\t\t? ({ctype})({load})",
 			f"\t\t: ({ctype})0;",
 		]

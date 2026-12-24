@@ -1817,7 +1817,8 @@ def test_array_of_structs_gets_an_indexed_element_view() -> None:
 	header, _ = emit("struct R { u32 id; u16 v; } struct S { u8 n; R rs[n]; }")
 	assert "situ_S_rs_at(situ_view_t view, uint32_t index, situ_view_t *out)" in header
 	assert "const uint32_t stride = SITU_R_SIZE_FIXED;" in header
-	assert "situ_view_sub(view, base + index * stride, stride, out)" in header
+	assert ("situ_view_sub(view, situ_element_u32(base, index, stride),"
+	        " stride, out)") in header
 
 
 def test_dynamic_array_gets_a_runtime_count() -> None:

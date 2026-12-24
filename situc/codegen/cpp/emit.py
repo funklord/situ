@@ -6681,9 +6681,7 @@ class Emitter:
 						       leaf_bounded=leaf_bounded)
 			if table is None:
 				return None
-			if not leaf_bounded:
-				return f"situ_need_mul_u32({table}, {entry}u)"
-			return f"({table}) * {entry}"
+			return f"situ_need_mul_u32({table}, {entry}u)"
 
 		count = self._count_expression(struct, placement,
 						       leaf_bounded=leaf_bounded)
@@ -6698,10 +6696,9 @@ class Emitter:
 		# Saturating for `required`, as C's twin says at length: a count
 		# times a width wrapped in `std::uint32_t`, and `pickle_wstring`
 		# answered 2578195176 where Rust and Python saturate at 4294967295
-		# (26.743).
-		if not leaf_bounded:
-			return f"situ_need_mul_u32({count}, {element}u)"
-		return f"({count}) * {element}"
+		# (26.743). And for the accessors, whose count held to
+		# `SITU_LEAF_MAX` still wraps past two bytes an element (26.1677).
+		return f"situ_need_mul_u32({count}, {element}u)"
 
 	def _count_expression(self, struct: ResolvedStruct,
 			placement: Placement,
@@ -7262,7 +7259,8 @@ class Emitter:
 			"",
 			"\t\tsitu_view_t raw;",
 			f"\t\tconst situ_err_t e = situ_view_sub(::situ::rt::view::raw(),",
-			f"\t\t\t{name}_offset() + index * {inner}::size_bytes,",
+			f"\t\t\tsitu_element_u32({name}_offset(), index,"
+			f" {inner}::size_bytes),",
 			f"\t\t\t{inner}::size_bytes, &raw);",
 			"",
 			"\t\tif (e == SITU_OK) {",
@@ -7455,7 +7453,8 @@ class Emitter:
 			f"\t[[nodiscard]] ::situ::rt::err {name}_offset(std::uint32_t index,",
 			"\t\t\tstd::uint32_t &out) const noexcept",
 			"\t{",
-			f"\t\tconst std::uint32_t at = {start} + index * {width}u;",
+			f"\t\tconst std::uint32_t at = situ_element_u32({start}, index,"
+			f" {width}u);",
 			"",
 			f"\t\tif (index >= {name}_count()) {{",
 			"\t\t\treturn ::situ::rt::err::bounds;",

@@ -1561,7 +1561,7 @@ def test_an_element_of_a_counted_run_is_bounded(target: str) -> None:
 	hundred bytes past an eight-byte frame."""
 	source = sources(WIDE_RUN)[target]
 	bounded = {
-		"c":      "situ_in_bounds(view, 1u + index * 2u, 2u)",
+		"c":      "situ_in_bounds(view, situ_element_u32(1u, index, 2u), 2u)",
 		"cpp":    "index < a_count() ?",
 		"python": "if not 0 <= index < self.a_count:",
 		"rust":   "if index >= self.a_count() {",
