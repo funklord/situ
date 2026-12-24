@@ -3293,7 +3293,7 @@ def _python_framing(name: str) -> list[str]:
 		f"\tif k > {FRAMING_PREFIXES} and k != len(raw):",
 		"\t\tcontinue",
 		"\ttry:",
-		f"\t\tline.append(f\"*{{unit.{c_name(name)}.required(bytes(raw[:k]))}}\")",
+		f"\t\tline.append(f\"*{{unit.{py_name(name)}.required(bytes(raw[:k]))}}\")",
 		"\texcept situ_runtime.TruncatedError as short:",
 		"\t\tline.append(str(short.needed))",
 		"\texcept situ_runtime.SituError:",
@@ -3332,7 +3332,7 @@ def _python(resolved: ResolvedSchema, prefix: str) -> str:
 		lines.extend([
 			f'print("-- {name}")',
 			"try:",
-			f"\tview = unit.{c_name(name)}.at(msg, 0"
+			f"\tview = unit.{py_name(name)}.at(msg, 0"
 			f"{'' if fixed else ', len(raw)'})",
 			"except situ_runtime.BoundsError:",
 			'\tprint("no-view")',
@@ -3367,7 +3367,7 @@ def _python(resolved: ResolvedSchema, prefix: str) -> str:
 		lines.extend([
 			f'print("-- argued {name}")',
 			"try:",
-			f"\tview = unit.{c_name(name)}.at(msg, 0"
+			f"\tview = unit.{py_name(name)}.at(msg, 0"
 			f"{'' if fixed else ', len(raw)'}{handed})",
 			"except situ_runtime.BoundsError:",
 			'\tprint("no-view")',
@@ -3407,7 +3407,7 @@ def _python_writes(resolved: ResolvedSchema) -> list[str]:
 		lines.extend([
 			f'print("-- write {struct.name}")',
 			"try:",
-			f"\tview = unit.{c_name(struct.name)}.at(msg, 0"
+			f"\tview = unit.{py_name(struct.name)}.at(msg, 0"
 			f"{'' if fixed else ', len(raw)'})",
 			"except situ_runtime.BoundsError:",
 			"\tpass",

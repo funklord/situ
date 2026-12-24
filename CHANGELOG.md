@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The four-way differential spells a struct a Python keyword names as the
+  Python module does: fuzznet's `struct import` was compared by nothing.
+  (26.1675)
 - Both walkers divide a length by zero to 0, as the four readers do
   (26.1581): the Python walker's listing ended at an ext4 superblock with
   `blocks_per_group` 0, and the C walker called what followed malformed.
