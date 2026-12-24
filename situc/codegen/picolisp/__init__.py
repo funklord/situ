@@ -43,7 +43,8 @@ from situc.traverse import (arguments, arm_members, depth_limit, summed_width,
                             reserved_constraint, size_floor,
                             marker_argument, marker_literals, run_word,
                             join_of, Joined, element_lead,
-                            must_be_terminated, spelling_check)
+                            must_be_terminated, spelling_check,
+                            cap_bytes, remaining_stride)
 from situc.codegen.c.names import c_name
 from situc.codegen.picolisp import varint
 from situc import __version__
@@ -1213,7 +1214,10 @@ def _run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t(and (>= I 0) (< I ({local}:count Msg At))\n"
 	        f"\t\t{read} ) )",
 	        f"(max 0 {span})",
-	        not remaining and placement.remaining_cap is None)
+	        # `[remaining]` is the frame's to size, and what `validate` asks
+	        # of it is whole elements and its cap in bytes, both stated by
+	        # the caller (26.736, 26.1469); a cap with no width in bytes is not.
+	        placement.remaining_cap is None or cap_bytes(placement) is not None)
 
 
 def _past(at: str | None, bit: int, size: int) -> tuple[str | None, int]:
@@ -2950,9 +2954,17 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				if asks is None or not whole:
 					complete = _without(missing, f"{placement.path}, a run it cannot check whole")
 				checks += asks or []
-				# `[remaining] max 4`: held to its cap, as `validate` holds it.
+				# `[remaining] max 4`: held to its cap, as `validate` holds it --
+				# in bytes, which a cap of `u16`s is twice (26.1469).
 				if placement.remaining_cap is not None:
-					checks.append(f"\t\t(<= {span} {placement.remaining_cap})")
+					capped = cap_bytes(placement) if placement.element_bits != 8 \
+						else placement.remaining_cap
+					checks.append(f"\t\t(<= {span} {capped})")
+				# And whole elements: a `u16` run over three bytes is one
+				# element and a byte nobody read, which Python refuses (26.736).
+				stride = remaining_stride(structs_by_name, placement)
+				if stride is not None:
+					checks.append(f"\t\t(=0 (% {span} {stride}))")
 				continue
 			declared = varints.get(placement.varint or "") \
 				if direct and at is not None else None

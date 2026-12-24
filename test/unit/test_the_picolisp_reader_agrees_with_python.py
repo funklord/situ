@@ -1147,3 +1147,57 @@ def test_a_placed_struct_with_arguments_is_held_to_its_least(
 	said = subprocess.run([PIL or "pil", str(driver)], capture_output=True,
 	                      text=True, timeout=60).stdout.split()
 	assert said == ["-1", "2"], said
+
+
+def _verdicts_as_python(schema: Path, tmp_path: Path,
+		cases: dict[str, list[bytes]]) -> None:
+	"""Read as Python reads it, and each struct's `validate` asked of
+	`cases`, the edges a shape turns on, as Python's: both verdicts among
+	them, so that a check asked of nothing cannot pass."""
+	text = _reads_as_python(schema, tmp_path)
+	module: Any = _python(schema, tmp_path / "edges")
+	lines = []
+	for struct, buffers in cases.items():
+		assert f"(de situ_{struct}_validate (Msg At)" in text, struct
+		lines += [f"(prinl (if (situ_{struct}_validate"
+		          f" '({' '.join(map(str, data))})) 1 0))" for data in buffers]
+	(tmp_path / "verdicts.l").write_text("\n".join([*lines, "(bye)"]) + "\n",
+	                                     encoding="ascii")
+	ran = subprocess.run([PIL or "pil", str(tmp_path / f"{schema.stem}.l"),
+	                      str(tmp_path / "verdicts.l")], capture_output=True,
+	                     text=True, timeout=120)
+	assert ran.returncode == 0, ran.stderr[-2000:]
+	got = iter(ran.stdout.split())
+	for struct, buffers in cases.items():
+		cls  = getattr(module, struct)
+		want = []
+		for data in buffers:
+			try:
+				view = cls.at(module.Message(bytearray(data)), 0, len(data))
+				view.validate()
+				want.append("1")
+			except Exception:				# noqa: BLE001
+				want.append("0")
+		said = [next(got) for _ in buffers]
+		assert said == want, (struct, said, want)
+		assert set(want) == {"0", "1"}, (struct, want)
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_run_of_wide_elements_to_the_end_is_checked(tmp_path: Path) -> None:
+	"""`u16 id[remaining]` is whole elements, and `max 3` caps it at three of
+	them, six bytes: PicoLisp asked neither, and DTLS's cipher suites and
+	PNG's hIST had no `validate` (26.1648)."""
+	schema = tmp_path / "wide.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct suites { u16 id[remaining]; }\n"
+	                  "struct capped { u8 k; u16 v[remaining] max 3; }\n"
+	                  "struct trios  { u24 v[remaining]; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"suites": [b"", b"\1", b"\1\2", b"\1\2\3", b"\1\2\3\4"],
+		"capped": [b"\0", b"\0\1", b"\0" + bytes(6), b"\0" + bytes(7),
+		           b"\0" + bytes(8)],
+		"trios":  [b"", b"\1\2", b"\1\2\3", b"\1\2\3\4", bytes(6)],
+	})
+

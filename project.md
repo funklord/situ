@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1648 PicoLisp checks a run of wide elements to the frame's end
+
+Status:  settled 2026-12-24
+
+A `[remaining]` run of integers wider than a byte, DTLS's `u16 id
+[remaining]` and PNG's hIST `u16 frequency[remaining] max 256`, left its
+struct without a PicoLisp `validate`: the run was read, and what Python's
+`validate` asks of it was not. Both are asked now, as Python asks them
+(`_fits_the_frame`): the bytes to the frame's end are whole elements
+(`remaining_stride`, 26.736), and a cap is held in bytes, `cap_bytes`, so
+hIST's 256 is 512 (26.1469); a byte run's cap is its count, as before. A
+cap with no width in bytes is declined still. `cipher_suites` and
+`hist_body` validate; `client_hello`, which holds the suites, does not,
+for a `holds` of a struct declared after it and its extensions' variant.
+Held by `test_a_run_of_wide_elements_to_the_end_is_checked`, whose
+verdicts at each edge are Python's, which fails with the old file and
+with either check taken out.
 ### 26.1653 C++ and Python hold a reserved run of wide elements
 
 Status:  settled 2026-12-24
