@@ -49,6 +49,9 @@ from situc.codegen import record_open, record_simple
 from situc.codegen.c.names import c_name
 from situc.codegen.picolisp import varint
 from situc import __version__
+from situc.layout import ValueRule
+from situc.traverse import tlv_admitted_tags, tlv_single_tags, tlv_typed_tags
+from situc.types import lookup
 
 #: What one member read into a size expression is held to, as the other
 #: backends hold it (the runtimes' `LEAF_MAX`).
@@ -688,6 +691,228 @@ def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"(de {local}:count (Msg At)\n\t(default At 0)\n\t(car {walk}) )\n"
 	        f"(de {local}:len (Msg At)\n\t(default At 0)\n\t(cadr {walk}) )"
 	        ), name, checks
+
+
+def _plain(expr: ast.Expr) -> bool:
+	"""Whether a tag's arithmetic is the same number here as in Python:
+	over values that cannot be negative, and with nothing Python raises
+	over, a divisor or a shift that is not a literal (26.1672)."""
+	if isinstance(expr, (ast.IntLiteral, ast.NameRef)):
+		return True
+	if not isinstance(expr, ast.Binary):
+		return False
+	if expr.op in ("/", "%", "<<", ">>") \
+			and not isinstance(expr.right, ast.IntLiteral):
+		return False
+	return expr.op in ("+", "*", "/", "%", "&", "|", "^", "<<", ">>") \
+		and _plain(expr.left) and _plain(expr.right)
+
+
+def _tlv(prefix: str, struct: ResolvedStruct, placement: Placement, at: str,
+		varints: Mapping[str, ast.VarintDecl], constants: dict[str, int],
+		structs: dict[str, ResolvedStruct], validated: set[str],
+		families: set[str]) -> str | None:
+	"""A `tlv` region to the frame's end, walked as Python's `_whole` walks
+	it (26.1672): each item's tag, its parts, its value's extent as the
+	dispatch says, and what `known`, `unknown = error`, `duplicate_tags =
+	error`, `ordering = ascending` and a `type` ask of it, every item whole
+	and the last ending where the frame does. `:whole` says so. None where
+	this does not walk it: a tag extended past itself, an `end` tag, an
+	order a marker states, arithmetic Python raises over."""
+	grammar = placement.tlv_grammar
+	if grammar is None or not grammar.walkable or grammar.extend \
+			or grammar.end is not None or placement.attrs \
+			or placement.marker is not None:
+		return None
+	order = _order(placement)
+	local = _member(prefix, struct.name, placement.name)
+	fail  = f"(throw '{local} NIL)"
+
+	def number(width: int) -> str | None:
+		"""A scalar of `width` bytes at `P`, in the region's order."""
+		if width > 1 and order not in ("big", "little"):
+			return None
+		return f"({prefix}_read_{'le' if order == 'little' else 'be'} Msg P {width})"
+
+	def varint_at(name: str | None) -> tuple[ast.VarintDecl, str, str] | None:
+		"""A declared varint's reader and what it takes after `Msg At`."""
+		declared = varints.get(name or "")
+		if declared is None:
+			return None
+		family, tail = varint.family(declared)
+		families.add(family)
+		return declared, family, tail
+
+	def spelled(found: tuple[ast.VarintDecl, str, str], value: str,
+			used: str) -> str:
+		"""A `minimal` one in its one spelling, as `_tlv_spelled` asks."""
+		declared, family, tail = found
+		return (f"(unless (= {used} ({prefix}_vi_{family}:len {value} {tail}))"
+		        f" {fail})" if declared.minimal else "")
+
+	def held(head: str, body: list[str]) -> list[str]:
+		"""`head`, and `body` inside it, what is empty left out."""
+		inside = [f"\t{one}" for one in body if one]
+		return [head, *inside[:-1], inside[-1] + " )"]
+
+	lines: list[str] = []
+	tag_varint = None
+	if placement.tlv_tag_bits is None:
+		tag_varint = varint_at(placement.tlv_tag_varint)
+		if tag_varint is None:
+			return None
+		_, family, tail = tag_varint
+		lines += [*held(f"(let R ({prefix}_vi_{family} Msg P {tail})",
+		                [f"(unless R {fail})",
+		                 "(setq Tag (car R)  Used (cdr R))"]),
+		          spelled(tag_varint, "Tag", "Used")]
+	else:
+		width = (placement.tlv_tag_bits + 7) // BITS_PER_BYTE
+		read = number(width)
+		if read is None:
+			return None
+		lines += [f"(when (< (- Len P) {width}) {fail})",
+		          f"(setq Tag {read}  Used {width})"]
+	lines.append("(inc 'P Used)")
+	# The parts, as Python's item holds them: decoded from the tag as they
+	# stand, and carried ones from the item before, `nonneg` of bounded
+	# leaves, starting at 0.
+	parts = {"tag": "Tag"}
+	for index, part in enumerate(grammar.tag_decode):
+		if part.value is None or not _plain(part.value):
+			return None
+		said = _size(prefix, struct, part.value, {"tag": "Tag"}, "0",
+		             constants, place=True)
+		if said is None:
+			return None
+		parts[part.name] = f"Part_{index}"
+		lines.append(f"(setq Part_{index} {said})")
+	decoded = dict(parts)
+	carried: list[tuple[str, str]] = []
+	for index, part in enumerate(grammar.tag_running):
+		if part.value is None or not _plain(part.value):
+			return None
+		said = _size(prefix, struct, part.value,
+		             {**decoded, "previous": f"Run_{index}"}, "0", constants)
+		if said is None:
+			return None
+		carried.append((f"Run_{index}", f"(min {0xFFFFFFFF} {said})"))
+		parts[part.name] = f"Next_{index}"
+
+	def prefixed(length_type: str | None) -> list[str] | None:
+		"""`prefixed(T)`: a length in T, then that many bytes."""
+		found = varint_at(length_type or "u8")
+		if found is not None:
+			_, family, tail = found
+			return held(f"(let R ({prefix}_vi_{family} Msg P {tail})",
+			            [f"(unless R {fail})",
+			             "(setq Size (car R))",
+			             "(inc 'P (cdr R))",
+			             f"(when (> Size (- Len P)) {fail})",
+			             spelled(found, "Size", "(cdr R)")])
+		scalar = lookup(length_type or "u8")
+		if scalar is None or scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT):
+			return None
+		width = (scalar.bits + 7) // BITS_PER_BYTE
+		read = number(width)
+		if read is None:
+			return None
+		return [f"(when (< (- Len P) {width}) {fail})",
+		        f"(setq Size {read})",
+		        f"(inc 'P {width})"]
+
+	def rule_lines(rule: ValueRule) -> list[str] | None:
+		if rule.kind == "fixed":
+			return [f"(setq Size {rule.size})"]
+		if rule.kind == "error":
+			return [fail]
+		if rule.kind == "computed":
+			if rule.value is None or not _plain(rule.value):
+				return None
+			said = _size(prefix, struct, rule.value, decoded, "0", constants)
+			return None if said is None else [f"(setq Size (min {0xFFFFFFFF} {said}))"]
+		if rule.kind == "self_delimiting":
+			if tag_varint is None:
+				return None
+			_, family, tail = tag_varint
+			return held(f"(let R ({prefix}_vi_{family} Msg P {tail})",
+			            [f"(unless R {fail})",
+			             spelled(tag_varint, "(car R)", "(cdr R)"),
+			             "(setq Size (cdr R))"])
+		return prefixed(rule.length_type)
+
+	if grammar.selector is None:
+		sized = prefixed(grammar.length_type)
+		if sized is None:
+			return None
+		lines += sized
+	else:
+		chosen = parts.get(grammar.selector)
+		if chosen is None or chosen.startswith("Next_"):
+			return None
+		arms: list[str] = []
+		for rule in grammar.rules:
+			if rule.label is None:
+				continue
+			body = rule_lines(rule)
+			if body is None:
+				return None
+			arms.append(f"\t((= {chosen} {rule.label})\n\t\t"
+			            + "\n\t\t".join(one for one in body if one) + " )")
+		default = next((rule for rule in grammar.rules if rule.label is None),
+		               None)
+		body = rule_lines(default) if default is not None else [fail]
+		if body is None:
+			return None
+		arms.append("\t(T\n\t\t" + "\n\t\t".join(one for one in body if one) + " )")
+		lines.append("(cond\n" + "\n".join(arms) + " )")
+	lines.append(f"(when (> Size (- Len P)) {fail})")
+	for name, value in carried:
+		lines.append(f"(setq {name.replace('Run_', 'Next_')} {value})")
+	keyed = parts.get(grammar.identity or "", "Tag") if grammar.identity \
+		else "Tag"
+	admitted = tlv_admitted_tags(placement)
+	if admitted is not None:
+		lines.append(f"(unless (member {keyed} '({' '.join(map(str, admitted))})) {fail})")
+	single = tlv_single_tags(placement)
+	if single:
+		lines.append(f"(when (member {keyed} '({' '.join(map(str, single))}))"
+		             f" (when (member {keyed} Seen) {fail}) (push 'Seen {keyed}))")
+	if placement.tlv_ordered:
+		lines.append(f"(when (< {keyed} Last) {fail})")
+		lines.append(f"(setq Last {keyed})")
+	for typed in tlv_typed_tags(placement, structs):
+		if typed.most is not None:
+			lines.append(f"(when (and (= {keyed} {typed.tag}) (> Size {typed.most})) {fail})")
+			continue
+		lines.append(f"(when (and (= {keyed} {typed.tag}) (n0 (% Size {typed.element_bytes}))) {fail})")
+		if typed.struct is not None:
+			if typed.struct not in validated:
+				return None
+			lines.append(f"(when (= {keyed} {typed.tag})\n"
+			             f"\t(for (K 0 (> Size K) (+ K {typed.element_bytes}))\n"
+			             f"\t\t(unless ({prefix}_{typed.struct}_validate Msg (+ P K)) {fail}) ) )")
+	lines.append("(inc 'P Size)")
+	for name, _ in carried:
+		lines.append(f"(setq {name} {name.replace('Run_', 'Next_')})")
+	symbols = ["Tag", "Used", "Size",
+	           *(f"Part_{index}" for index in range(len(grammar.tag_decode))),
+	           *(f"Next_{index}" for index in range(len(carried)))]
+	state = " ".join([f"P (+ At {at})", *(f"{name} 0" for name, _ in carried),
+	                  "Seen NIL", "Last 0"])
+	walked = "\n".join("\t\t\t\t\t" + line.replace("\n", "\n\t\t\t\t\t")
+	                   for line in lines if line)
+	return (f"# {placement.path}: a tlv region from {at} to the frame's end,"
+	        " T where every item is whole and admitted and the last ends"
+	        " where the frame does\n"
+	        f"(de {local}:whole (Msg At)\n"
+	        f"\t(default At 0)\n"
+	        f"\t(let (Len (length Msg)  {state})\n"
+	        f"\t\t(catch '{local}\n"
+	        f"\t\t\t(loop\n"
+	        f"\t\t\t\t(T (>= P Len) T)\n"
+	        f"\t\t\t\t(let ({' '.join(f'{one} 0' for one in symbols)})\n"
+	        f"{walked} ) ) ) ) )")
 
 
 def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
@@ -3298,6 +3523,37 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				stride = remaining_stride(structs_by_name, placement)
 				if stride is not None:
 					checks.append(f"\t\t(=0 (% {span} {stride}))")
+				continue
+			# A tlv region to the frame's end, walked whole (26.1672).
+			region = (_tlv(prefix, struct, placement, at, varints, constants,
+			               structs_by_name, validated | framed | ahead,
+			               families)
+			          if direct and at is not None and not bit
+			          and placement.kind == "tlv"
+			          and placement is layout.placements[-1] else None)
+			if region is not None:
+				out.append(region)
+				span = names.name("S", f"(max 0 (- (length Msg) At {at}))")
+				sizes[placement.name] = span
+				cursor = names.name(
+					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
+				need = None if need_at is None else f"(+ {need_at} {span})"
+				checks.append(f"\t\t({_member(prefix, struct.name, placement.name)}"
+				              ":whole Msg At)")
+				continue
+			if direct and placement.kind == "tlv":
+				held_by = placement.tlv_grammar
+				out.append(f"# No getter for {placement.path}: " + (
+					"its tag reads on past itself" if held_by and held_by.extend
+					else "an `end` tag closes it" if held_by
+					and held_by.end is not None
+					else "a marker states its byte order"
+					if placement.marker is not None
+					else "a member follows it"
+					if placement is not layout.placements[-1]
+					else "a part, a length or a `type` it does not ask") + ".")
+				complete = _without(missing, f"{placement.path}, a tlv region it does not walk")
+				cursor, need, pending = None, None, 0
 				continue
 			declared = varints.get(placement.varint or "") \
 				if direct and at is not None else None

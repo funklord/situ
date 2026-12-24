@@ -10416,6 +10416,29 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1672 PicoLisp walks a tlv region whole
+
+Status:  settled 2026-12-24
+
+A `tlv` region was declined by PicoLisp, which read no item, so QUIC's
+`transport_parameters` and `http3_frames`, X.509's `items`, protobuf's
+`proto_message` and edges' `tagged_options` and `typed_tlv` had no
+`validate`. A region that ends the struct is walked now as Python's
+`_whole` walks it: the tag, scalar or a declared varint, `minimal` in its
+one spelling; its decoded parts and carried ones; the value's extent,
+prefixed or by the dispatch, fixed, computed, self-delimiting or an error;
+and what `known` with `unknown = error`, a tag admitted once, `ordering =
+ascending` and a `type` ask of each item, every item whole and the last
+ending where the frame does. Declined, and said so in the file: a tag that
+reads on past itself and an `end` tag (CoAP), an order a marker states
+(edges' `marked_tag`), a `type` struct with no `validate` here (openmlx4's
+`image_info`), and arithmetic Python raises over, a divisor or a shift
+that is not a literal. Held by `test_a_tlv_region_is_walked_whole`, which
+fails with the old file and with each of the `minimal`, once, ascending,
+`type` and carried checks taken out. The corpus comparison skipped a
+struct with a `validate` and no getter, protobuf's message among them, and
+asks its verdict now: with an `error` arm read as empty, protobuf fails.
+
 ### 26.1671 PicoLisp walks a run of varints
 
 Status:  settled 2026-12-24

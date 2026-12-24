@@ -300,6 +300,11 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 			if f"(de {pil(shape.name, placement.name)}:value (Msg At I)" in text:
 				values.setdefault(shape.name, []).append(placement.name)
 				asked.setdefault(shape.name, [])
+	# And a struct with a `validate` and no getter, a tlv region alone:
+	# its verdict is asked, which protobuf's message was not (26.1672).
+	for shape in resolved.structs.values():
+		if f"(de situ_{shape.name}_validate (Msg At)" in text:
+			asked.setdefault(shape.name, [])
 	if not asked:
 		pytest.skip("no member this slice reads")
 	validates = {struct for struct in asked
@@ -1698,3 +1703,91 @@ def test_a_run_of_varints_is_walked(tmp_path: Path) -> None:
 	(tmp_path / "stated").mkdir()
 	assert "# No validate for fixed: fixed.x, a run of varints of a stated" \
 		" count;" in _reads_as_python(stated, tmp_path / "stated")
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_tlv_region_is_walked_whole(tmp_path: Path) -> None:
+	"""A `tlv` region to the frame's end is every item whole and admitted,
+	the last ending where the frame does, as Python's `_whole` walks it:
+	scalar and varint tags, a `minimal` one in its one spelling, lengths
+	prefixed or dispatched on a part, carried parts, `known` with
+	`unknown = error`, a tag admitted once, `ordering = ascending`, and a
+	`type` the value is held to. PicoLisp walked no region, and QUIC's
+	transport parameters, X.509's items and protobuf's message had no
+	`validate` (26.1672)."""
+	schema = tmp_path / "tlv.situ"
+	schema.write_text(
+		"target buffer;\n"
+		"endian big;\n"
+		"varint_type m { encoding = leb128; max_bits = 32; minimal; }\n"
+		"varint_type v { encoding = leb128; max_bits = 64; }\n"
+		"struct pair { u8 a; u8 b [max = 9]; }\n"
+		"struct plain {\n"
+		"\tu8 h;\n"
+		"\ttlv items (\n"
+		"\t\ttag_type = u8, length_type = u8,\n"
+		"\t\tknown = {\n"
+		"\t\t\t1 : { name = one,   type = pair },\n"
+		"\t\t\t2 : { name = two,   type = u16, form = number },\n"
+		"\t\t\t3 : { name = three, type = u16, form = run },\n"
+		"\t\t},\n"
+		"\t\tunknown = error\n"
+		"\t);\n"
+		"}\n"
+		"struct spelled {\n"
+		"\ttlv items (\n"
+		"\t\ttag_type = m,\n"
+		"\t\ttag_decode = { id = tag },\n"
+		"\t\ttag_identity = id,\n"
+		"\t\tvalue_size = switch (id) { default: prefixed(m) },\n"
+		"\t\tduplicate_tags = allowed,\n"
+		"\t);\n"
+		"}\n"
+		"struct wired {\n"
+		"\ttlv fields (\n"
+		"\t\ttag_type = v,\n"
+		"\t\ttag_decode = { field = tag >> 3, wire = tag & 0x7 },\n"
+		"\t\ttag_identity = field,\n"
+		"\t\tvalue_size = switch (wire) {\n"
+		"\t\t\tcase 0: self_delimiting,\n"
+		"\t\t\tcase 1: 8,\n"
+		"\t\t\tcase 2: prefixed(v),\n"
+		"\t\t\tcase 5: 4,\n"
+		"\t\t\tdefault: error,\n"
+		"\t\t},\n"
+		"\t\tduplicate_tags = allowed,\n"
+		"\t);\n"
+		"}\n"
+		"struct running {\n"
+		"\tu8 h;\n"
+		"\ttlv options (\n"
+		"\t\ttag_type = u8,\n"
+		"\t\ttag_decode = { delta = tag >> 4, length = tag & 0x0F },\n"
+		"\t\ttag_running = { number = previous + delta },\n"
+		"\t\ttag_identity = number,\n"
+		"\t\tvalue_size = switch (delta) { default: length },\n"
+		"\t\tknown = { 1 : { name = a, type = u8 }, 3 : { name = c, type = u8 } },\n"
+		"\t);\n"
+		"}\n"
+		"struct ordered {\n"
+		"\ttlv items (\n"
+		"\t\ttag_type = u8, length_type = u8,\n"
+		"\t\tduplicate_tags = allowed,\n"
+		"\t\tordering = ascending,\n"
+		"\t);\n"
+		"}\n",
+		encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"plain":   [b"\0", b"\0\1\2\5\5", b"\0\1\2\5\x0a", b"\0\1\3\5\5\5",
+		            b"\0\4\0", b"\0\2\2\0\1", b"\0\2\3\0\0\0",
+		            b"\0\3\3\0\0\0", b"\0\3\2\0\0", b"\0\2\0\2\0",
+		            b"\0\1\2\5", b"\0\1", b""],
+		"spelled": [b"", b"\1\0", b"\x81\0\0", b"\1\x80\0", b"\1\2ab",
+		            b"\1\3ab", b"\xff"],
+		"wired":   [b"\x08\x96\1", b"\x08\x96", b"\x0d\0\0\0\0",
+		            b"\x0d\0\0\0", b"\x0b", b"\x12\2ab", b"\x12\3ab",
+		            b"\x09" + bytes(8), b"\x09" + bytes(7)],
+		"running": [b"\0", b"\0\x10", b"\0\x10\x20", b"\0\x10\0", b"\0\x20",
+		            b"\0\x11a\x21bc", b"\0\x11a\x21b", b"\0\x12a"],
+		"ordered": [b"\1\0\2\0", b"\2\0\1\0", b"\1\0\1\0", b"\1\1"],
+	})

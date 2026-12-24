@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp validates a `tlv` region that ends its struct, every item
+  whole and admitted, as Python does; QUIC's transport parameters, X.509's
+  items and protobuf's message validate. (26.1672)
 - PicoLisp validates a run of varints a field counts or the frame ends,
   as Python does; WebAssembly's function section and HTTP/3's settings
   validate. (26.1671)
