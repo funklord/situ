@@ -35,6 +35,9 @@ of every file: regenerate when you take one.
   IPv4's headers, validate. (26.1660)
 - PicoLisp reads a pinned run, `u8 body[used] [size = 16]`, and validates
   its length within the pin. (26.1661)
+- PicoLisp asks a `[trim]` member's `[chars]` and `[matches]` of the
+  trimmed value, as Python does, and validates a `[case_insensitive]` run;
+  HTTP's header field and request head validate. (26.1662)
 - Rust refuses a member placed by `at` past the message where the
   offset passes 64 bits, as C, C++ and Python do: GPT's table at an
   `entries_lba` past 2^55 panicked with overflow checks and without

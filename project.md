@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1662 PicoLisp asks a trimmed value's class of the value
+
+Status:  settled 2026-12-24
+
+Python asks `[chars]` and `[matches]` of a member's property, which for a
+`[trim]` member is the value with its whitespace taken off, and
+`[encoding]` of the raw bytes. PicoLisp asked all three of the raw bytes,
+which no struct showed because the one that would, HTTP's `header_field`
+(`value ... [trim, matches = http_field_value]`), was declined over its
+name's `[case_insensitive]`, an attribute that says how a run compares
+and that `validate` asks nothing of in any language. Both are as Python
+has them now: a class and a grammar are asked of the trimmed value, and
+`[case_insensitive]` asks nothing. `header_field` and `request_head`
+validate; `response_head` waits on `status_line`'s digits. Held by
+`test_a_trimmed_value_is_what_its_class_is_asked_of`, which fails with the
+old file and with the class asked of the raw bytes.
+
 ### 26.1661 PicoLisp reads a pinned run
 
 Status:  settled 2026-12-24

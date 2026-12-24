@@ -1667,10 +1667,14 @@ def _spelled(prefix: str, decl: ast.TokensDecl,
 
 def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 		at: str, size: str, structs: dict[str, ResolvedStruct],
-		validated: set[str]) -> list[str] | None:
+		validated: set[str], value: str | None = None) -> list[str] | None:
 	"""What `validate` asks for a byte run's attributes, or None where one
-	is not asked here. The run is `size` bytes at `at`."""
+	is not asked here. The run is `size` bytes at `at`; VALUE, where its
+	getter hands out less -- `[trim]` -- is what a class and a grammar are
+	asked of, as Python asks them of the property and an encoding of the
+	raw bytes (26.1662)."""
 	held_ = f"(head {size} (nth Msg (inc (+ At {at}))))"
+	said  = value or held_
 	stated = {attr.name for attr in placement.attrs}
 	found: list[str] = []
 	if "must_eq" in stated:
@@ -1693,7 +1697,7 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 				spans.append([byte, byte])
 		tests = " ".join(f"(= B {low})" if low == high else f"(<= {low} B {high})"
 		                 for low, high in spans)
-		found.append(f"\t\t(fully '((B) (or {tests})) {held_})")
+		found.append(f"\t\t(fully '((B) (or {tests})) {said})")
 	if "holds" in stated:
 		name  = holds_of(placement)
 		inner = structs.get(name or "")
@@ -1714,13 +1718,14 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 				return None
 			found.append(f"\t\t({prefix}_{ENCODINGS[named]} {held_})")
 		elif attr.name == "matches":
-			found.append(f"\t\t({prefix}_word:{c_name(named)} {held_})")
+			found.append(f"\t\t({prefix}_word:{c_name(named)} {said})")
 	# `[trim]` says what the value is, not what its bytes may be.
 	# And `[escape]` how its scan reads, which `_scanned` does.
 	# `[secret]` that it is erased when done with, which `validate` does not
-	# ask in any language (14.6).
+	# ask in any language (14.6); `[case_insensitive]` how it compares.
 	return found if stated <= {"must_eq", "chars", "holds", "encoding",
-	                           "matches", "trim", "escape", "secret"} else None
+	                           "matches", "trim", "escape", "secret",
+	                           "case_insensitive"} else None
 
 
 def _measure(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -2905,7 +2910,10 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					continue
 				asks = _run_checks(prefix, struct, placement, at or "0",
 				                   f"(car {scan})", structs_by_name,
-				                   validated | framed | ahead)
+				                   validated | framed | ahead,
+				                   _digits(prefix, placement, f"(car {scan})",
+				                           at or "0")
+				                   if placement.trimmed else None)
 				if spelled:
 					checks.append(spelled % f"(head (car {scan}) (nth Msg (inc (+ At {at}))))")
 				if asks is None or placement.arguments:

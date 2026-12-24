@@ -1397,3 +1397,26 @@ def test_a_pinned_run_takes_its_pin(tmp_path: Path) -> None:
 		"after": [b"\0\0\0\0\1", b"\1\7\1\5\6\0", b"\1\7\1\5\6\2",
 		          b"\1\7\1\5\1", b"\0\3\0\0\0"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_trimmed_value_is_what_its_class_is_asked_of(tmp_path: Path) -> None:
+	"""A `[trim]` member's class and grammar are asked of the value its
+	getter hands out, the whitespace taken off, and its encoding of the
+	bytes as they stand, as Python asks them; and `[case_insensitive]`
+	asks nothing. PicoLisp asked a grammar of the bytes, and declined HTTP's
+	header field over its case-insensitive name (26.1662)."""
+	schema = tmp_path / "trimmed.situ"
+	schema.write_text("""target buffer;
+endian big;
+grammar word = "[ab]+";
+struct field  { u8 name[] until ":" [case_insensitive, encoding = ascii];
+	u8 value[] until "\\n" [trim, matches = word]; }
+struct ranged { u8 v[] until ";" [trim, chars = "a-c", encoding = ascii]; u8 tail; }
+""", encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"field":  [b"x:ab\n", b"x: ab \n", b"x: a b\n", b"x:\t\tb\n", b"x: \n",
+		           b"\xc8:ab\n", b"x:ab", b"x: c\n", b"X: ba\t\n"],
+		"ranged": [b"ab;\0", b" ab ;\0", b"a b;\0", b"\t;\0", b"abd;\0",
+		           b" \xa0;\0", b"ab;"],
+	})
