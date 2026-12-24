@@ -1229,3 +1229,33 @@ def test_a_run_of_utf16_is_checked(tmp_path: Path) -> None:
 		       b"\xd8\0\0a\0", b"\0a\xdc\0\0", be[:3]],
 	})
 
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_walk_stops_where_its_terminator_has_no_room(tmp_path: Path) -> None:
+	"""A run of records `until "\\r\\n"` looks for an element only where two
+	bytes are left, as Python's walk does: PicoLisp counted a `\\r` the frame
+	ends in as one more, which HTTP's head shows once its request line is
+	read (26.1655)."""
+	schema = tmp_path / "walk.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct field { u8 name[] until \":\"; }\n"
+	                  "struct head  { u8 k; field fields[] until \"\\r\\n\"; }\n",
+	                  encoding="ascii")
+	_reads_as_python(schema, tmp_path)
+	module: Any = _python(schema, tmp_path / "edges")
+	cases = [b"\0:\r", b"\0\r\r", b"\0a:\r", b"\0a:b:\r", b"\0a:\r\n",
+	         b"\0a:\r\nx", b"\0a:b", b"\0\r\n", b"\0ab"]
+	lines = [f"(prinl (situ_head_fields:count '({' '.join(map(str, data))}))"
+	         f' " " (situ_head_fields:span \'({" ".join(map(str, data))})))'
+	         for data in cases]
+	(tmp_path / "count.l").write_text("\n".join([*lines, "(bye)"]) + "\n",
+	                                  encoding="ascii")
+	ran = subprocess.run([PIL or "pil", str(tmp_path / "walk.l"),
+	                      str(tmp_path / "count.l")], capture_output=True,
+	                     text=True, timeout=60)
+	assert ran.returncode == 0, ran.stderr[-2000:]
+	want = []
+	for data in cases:
+		view = module.head.at(module.Message(bytearray(data)), 0, len(data))
+		want.append(f"{view.fields_count} {view.fields_span}")
+	assert ran.stdout.splitlines() == want, (ran.stdout, want)

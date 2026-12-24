@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1655 PicoLisp's record walk stops where its terminator has no room
+
+Status:  settled 2026-12-24
+
+A run of structs `until "\r\n"` was walked by PicoLisp's `situ_until` to
+the frame's last byte, so a frame ending in `\r` had one element more
+than Python's, whose one-terminator walk (`record_simple`, as C's
+`_record_prologue`) looks for an element only where the terminator has
+room. HTTP's `request_head` showed it once its request line was read
+(26.1656); the corpus suite passed with the old walk, so no buffer it draws
+had reached one before. 26.1647 had made the same fix from its side,
+asking the room wherever a run has one terminator; Python asks it only
+where `record_simple` holds, so the two were joined on that predicate,
+with a byte of room elsewhere. Held
+by `test_a_walk_stops_where_its_terminator_has_no_room`, the count and
+span at each edge as Python's, which fails with the old walk.
+
 ### 26.1654 PicoLisp checks a run of UTF-16
 
 Status:  settled 2026-12-24

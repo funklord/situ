@@ -45,6 +45,7 @@ from situc.traverse import (arguments, arm_members, depth_limit, summed_width,
                             join_of, Joined, element_lead,
                             must_be_terminated, spelling_check,
                             cap_bytes, remaining_stride)
+from situc.codegen import record_open, record_simple
 from situc.codegen.c.names import c_name
 from situc.codegen.picolisp import varint
 from situc import __version__
@@ -1748,10 +1749,13 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		# Behind the whitespace an element would skip, where its first
 		# member skips some (26.995): `(a )` is one item.
 		lead = element_lead(structs, placement)
-		# Room for the one terminator where an element would start, or a
-		# byte where there are several, as `_record_guard` has it.
+		# Room for the one terminator where an element would start, where
+		# Python's walk asks for it (`_record_guard`, `record_simple`), and
+		# a byte otherwise: a frame ending in `\r` of `\r\n` is no element
+		# more (26.1647, 26.1655).
 		room = (len(placement.delimiters[0])
-		        if len(placement.delimiters) == 1 else 1)
+		        if record_simple(tuple(placement.delimiters),
+		                         record_open(placement)) else 1)
 		walk = (f"({prefix}_until Msg (+ At {at}) {size} '({delims}) {room}"
 		        + (f" '({' '.join(map(str, lead))}))" if lead else ")"))
 		head = (f"# {placement.path}: {inner.name}s at {at}, to one of"
