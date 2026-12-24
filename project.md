@@ -10416,6 +10416,22 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1657 PicoLisp reads the rest of a frame short of a tail
+
+Status:  settled 2026-12-24
+
+`u8 body[remaining]` with members of one size behind it -- edges'
+`sealed_leaf`, `ciphertext | tag`, and `holds_to_the_tail` -- is the frame
+less those members (`tail_bytes`), and PicoLisp read no such run, so
+neither struct had a `validate`. It is measured as Python measures it,
+`max(0, len - at - tail)`, and what follows is read past it. Bytes only:
+Python holds a wider run's whole elements and its cap to the frame's end
+(`_fits_the_frame` asks `_len - at`), not to the tail, which is a question
+for that check rather than one this backend settles by copying it; and a
+tail the data sizes (`tail_ast`, RTP's padding) is declined still. Held by
+`test_the_rest_short_of_a_tail_is_read`, which fails with the old file
+and with the tail one byte short.
+
 ### 26.1656 PicoLisp reads a token as its bytes, and holds it to its spellings
 
 Status:  settled 2026-12-24

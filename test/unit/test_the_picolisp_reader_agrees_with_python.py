@@ -1288,3 +1288,26 @@ def test_a_walk_stops_where_its_terminator_has_no_room(tmp_path: Path) -> None:
 		view = module.head.at(module.Message(bytearray(data)), 0, len(data))
 		want.append(f"{view.fields_count} {view.fields_span}")
 	assert ran.stdout.splitlines() == want, (ran.stdout, want)
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_the_rest_short_of_a_tail_is_read(tmp_path: Path) -> None:
+	"""`u8 body[remaining]` with members of one size behind it is the frame
+	less them, `ciphertext | tag`, and what follows is read past it.
+	PicoLisp read no such run, and edges' `sealed_leaf` and
+	`holds_to_the_tail` had no `validate` (26.1657)."""
+	schema = tmp_path / "tail.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct pair  { u8 k [max = 2]; u8 v; }\n"
+	                  "struct pairs { pair all[remaining]; }\n"
+	                  "struct leaf  { u8 n; u8 body[remaining]; u8 tag[2];"
+	                  " u16 seq [max = 9]; }\n"
+	                  "struct held  { u8 body[remaining] [holds = pairs];"
+	                  " u8 crc [max = 1]; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"leaf": [b"\0\1\2\0\0", b"\0\1\2\0\x09", b"\0\1\2\0\x0a",
+		         b"\0\7\1\2\0\x09", b"\0\7\1\2\1\0", b"\0\1\2\0"],
+		"held": [b"\0", b"\1", b"\2", b"\0\0\0", b"\0\0\1", b"\3\0\0",
+		         b"\0\0\0\0\0", b"\0\0\2\0\0", b"\0\0\0"],
+	})

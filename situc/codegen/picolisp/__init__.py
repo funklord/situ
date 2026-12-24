@@ -1145,6 +1145,12 @@ def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
 	if placement.sized_by == "remaining" and not placement.tail_bytes \
 			and placement.tail_ast is None:
 		return f"(max 0 (- (length Msg) At {at}))"
+	# Short of members of one size behind it, `ciphertext | tag`, as Python
+	# measures it (26.1657): bytes only, since Python holds a wider run's
+	# whole elements and cap to the frame's end rather than to the tail.
+	if placement.sized_by == "remaining" and placement.tail_ast is None \
+			and scalar.bits == BITS_PER_BYTE and placement.remaining_cap is None:
+		return f"(max 0 (- (length Msg) At {at} {placement.tail_bytes}))"
 	if placement.sized_by is not None and placement.sized_by in read:
 		return f"(min {LEAF_MAX} {read[placement.sized_by]})"
 	return None
