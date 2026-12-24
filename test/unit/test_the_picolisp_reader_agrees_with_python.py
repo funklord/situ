@@ -1375,3 +1375,25 @@ def test_a_run_holds_a_struct_declared_after_it(tmp_path: Path) -> None:
 	text = (tmp_path / "ahead.l").read_text(encoding="ascii")
 	assert "(de situ_loose_validate" not in text
 	assert "(de situ_lost_validate" not in text
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_pinned_run_takes_its_pin(tmp_path: Path) -> None:
+	"""`body[used] [size = 4]` occupies four bytes whatever `used` says,
+	hands out `used` of them, and `validate` refuses a `used` past the
+	pin. PicoLisp read no pinned run, and edges' `pinned` had no
+	`validate` (26.1661)."""
+	schema = tmp_path / "pin.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct fixed { u8 used; u8 body[used] [size = 4]; u8 tail [max = 1]; }\n"
+	                  "struct rest  { u8 used; u8 body[used] [size = 2]; u8 more[remaining]; }\n"
+	                  "struct after { u8 n; u8 lead[n]; u8 used; u8 body[used] [size = 2];"
+	                  " u8 tail [max = 1]; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"fixed": [b"\0\0\0\0\0\0", b"\4\1\2\3\4\1", b"\5\1\2\3\4\1",
+		          b"\3\1\2\3\4\2", b"\2\1\2\0\0", b"\xff\0\0\0\0\0"],
+		"rest":  [b"\0\0\0", b"\2\1\2", b"\3\1\2", b"\1\1\2\3", b"\1\1"],
+		"after": [b"\0\0\0\0\1", b"\1\7\1\5\6\0", b"\1\7\1\5\6\2",
+		          b"\1\7\1\5\1", b"\0\3\0\0\0"],
+	})

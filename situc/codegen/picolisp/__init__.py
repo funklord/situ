@@ -3021,13 +3021,32 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			if elements is not None and placement.scalar is not None:
 				placement = replace(placement,
 				                    type_name=placement.scalar.name)
+			# `body[used] [size = 16]` occupies its pin whatever `used` says,
+			# hands out `used` bytes of it at most, and is held to it, as
+			# Python's `validate` holds it (26.1661). Bytes only.
+			pin = (placement.pinned_bits // BITS_PER_BYTE
+			       if direct and placement.pinned_bits is not None
+			       and placement.pinned_bits % BITS_PER_BYTE == 0
+			       and placement.element_bits == BITS_PER_BYTE
+			       and placement.array_count is None
+			       and placement.sized_by != "remaining" else None)
+			if pin is not None:
+				# What the pin says is said here, and of it nothing else.
+				placement = replace(placement, pinned_bits=None, attrs=tuple(
+					attr for attr in placement.attrs if attr.name != "size"))
 			length = (_run_length(prefix, struct, placement, read, at,
 			                      constants)
 			          if direct and at is not None and not bit else None)
+			unpinned = length if pin is not None else None
+			if unpinned is not None:
+				length = f"(min {pin} {unpinned})"
 			if length is not None and at is not None:
 				local = f"{_member(prefix, struct.name, placement.name)}"
 				text, span, whole = _run(prefix, struct, placement, length, at)
 				out.append(text)
+				if unpinned is not None:
+					span = str(pin)
+					checks.append(f"\t\t(<= {unpinned} {pin})")
 				span = names.name("S", span)
 				sizes[placement.name] = span
 				cursor = names.name(

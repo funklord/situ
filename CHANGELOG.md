@@ -33,6 +33,8 @@ of every file: regenerate when you take one.
 - PicoLisp validates a run holding a struct declared after it, as one
   declared before; DTLS's hello and handshake message, and TCP's and
   IPv4's headers, validate. (26.1660)
+- PicoLisp reads a pinned run, `u8 body[used] [size = 16]`, and validates
+  its length within the pin. (26.1661)
 - Rust refuses a member placed by `at` past the message where the
   offset passes 64 bits, as C, C++ and Python do: GPT's table at an
   `entries_lba` past 2^55 panicked with overflow checks and without

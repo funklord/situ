@@ -10416,6 +10416,21 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1661 PicoLisp reads a pinned run
+
+Status:  settled 2026-12-24
+
+`u8 body[used] [size = 16]` occupies its pin, sixteen bytes, whatever
+`used` says; Python hands out `min(used, 16)` of them and its `validate`
+refuses a `used` past the pin. PicoLisp read no pinned run, so edges'
+`pinned` had no `validate`. It reads one so now: `:len` and the bytes are
+the length held to the pin, what follows starts past the pin, and
+`validate` asks that the length is within it. Bytes only, of a length the
+data or arithmetic states. Held by `test_a_pinned_run_takes_its_pin`,
+which fails with the old file, with the check taken out, and where the
+member after it, behind a run, is placed past the length rather than the
+pin.
+
 ### 26.1660 PicoLisp asks a struct a run holds though it is declared after
 
 Status:  settled 2026-12-24
