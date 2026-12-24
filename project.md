@@ -10416,6 +10416,22 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1676 Both walkers hold a token arm to its spellings
+
+Status:  settled 2026-12-24
+
+fuzznet's remote permit reads each word as `rule`, whose default arm is a
+`rule_word ... until " " | end`, a token set with `default = error`. The
+four readers refuse a word no rule spells, and both walkers passed it: the
+packer wrote a token member's membership rows (0055) and none for a token
+arm, which `_arm_constraints` and the C walker's arm checks already read as
+they read a byte-run enum arm's. It writes them now, behind the
+discriminant as the readers ask them. The sweep of 26.1675 found it as
+`validate 0` against `validate 2` over 381 inputs. Held by
+`test_a_token_arm_is_one_of_its_spellings`, a default arm and a case arm,
+and a set that passes, against the four readers; the walkers' cases fail
+with the old packer.
+
 ### 26.1675 Both walkers divide a length by zero to 0
 
 Status:  settled 2026-12-24

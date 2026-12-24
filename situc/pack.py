@@ -3470,6 +3470,23 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					"<IqBxxx", at, len(pinned), 14)))
 				continue
 
+			# A token arm (0055) is one of its set's spellings, as a token
+			# member is above, and in the same rows: the four backends ask
+			# it behind the discriminant, and with no row both walkers
+			# passed fuzznet's `rule` over a word no rule spells (26.1676).
+			if placement.type_name in tokens and placement.delimiters \
+					and traverse.arm_of(rstruct, placement) is not None:
+				token_runs = tuple(resolved.layout.env
+				                   .token_sets[placement.type_name].values())
+				if any(len(run) > PINNED_OCTETS for run in token_runs):
+					whole = False
+					continue
+				for run in token_runs:
+					arm_pinned.append((at, _struct.pack(
+						f"<IB{PINNED_OCTETS}s", at, len(run), run)))
+				arm_checks.append((at, _struct.pack(
+					"<IqBxxx", at, len(token_runs), 14)))
+
 			# A RUN arm's span constraints -- a terminator, a declared
 			# encoding (26.425). The four backends check these behind the
 			# discriminant since 26.422, and the packer wrote no row, so

@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Both walkers hold a token arm to its set's spellings, as the four readers
+  do: fuzznet's remote permit passed a word no rule spells. (26.1676)
 - The four-way differential spells a struct a Python keyword names as the
   Python module does: fuzznet's `struct import` was compared by nothing.
   (26.1675)
