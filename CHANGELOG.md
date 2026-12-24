@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp validates a run of structs ending `| end`, as Python does;
+  ID3's tag validates. (26.1673)
 - PicoLisp validates a `tlv` region that ends its struct, every item
   whole and admitted, as Python does; QUIC's transport parameters, X.509's
   items and protobuf's message validate. (26.1672)

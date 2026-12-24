@@ -1791,3 +1791,21 @@ def test_a_tlv_region_is_walked_whole(tmp_path: Path) -> None:
 		            b"\0\x11a\x21bc", b"\0\x11a\x21b", b"\0\x12a"],
 		"ordered": [b"\1\0\2\0", b"\2\0\1\0", b"\1\0\1\0", b"\1\1"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_run_the_frame_may_end_is_walked(tmp_path: Path) -> None:
+	"""`w ws[] while (n != 0) | end` ends where an element denies it or at
+	exactly the frame's end, and `until "\\0" | end` is asked no end at all,
+	each element held to its own checks and the frame to the struct's
+	least, as Python's `validate` asks: PicoLisp declined both, and ID3's
+	tag and edges' `to_the_end` had no `validate` (26.1673)."""
+	schema = tmp_path / "ended.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct w { u8 n [max = 3]; u8 b[n]; }\n"
+	                  "struct ender { u8 h; w ws[] while (n != 0) | end; }\n"
+	                  "struct padded { u8 h; w ws[] until \"\\0\" | end; }\n",
+	                  encoding="ascii")
+	cases = [b"", b"\0", b"\0\0", b"\0\1a", b"\0\1a\0", b"\0\1a\0x",
+	         b"\0\4abcd", b"\0\2a", b"\0\1a\1b", b"\0\1a\3"]
+	_verdicts_as_python(schema, tmp_path, {"ender": cases, "padded": cases})

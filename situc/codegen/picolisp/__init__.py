@@ -2055,14 +2055,16 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	accessors as a counted one and `name:ended`, how many bytes it takes, and what `validate` asks,
 	`%s` standing for an element's."""
 	inner = structs.get(placement.type_name or "")
+	# `while (c) | end` only where a condition asks it (26.1673).
 	if inner is None or placement.repeat_or_end \
+			and placement.repeat_ast is None \
 			or {attr.name for attr in placement.attrs} - {"non_canonical"} \
 			or placement.remaining_cap is not None \
 			and (placement.sized_by != "remaining"
 			     or cap_bytes(placement) is None) \
 			or placement.tail_bytes \
 			or placement.tail_ast is not None \
-			or placement.delimiter_or_end \
+			or placement.delimiter_or_end and not placement.delimiters \
 			or not placement.delimiter_consumed \
 			or placement.codec is not None or placement.located is not None \
 			or placement.since is not None or placement.skip \
@@ -2124,6 +2126,16 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	spans = (f"(max 0 (- (length Msg) At {at}))"
 	         if placement.sized_by == "remaining" and inner.layout.is_fixed_size
 	         else f"(- (cadr {walk}) At {at})")
+	# `| end`: a walk that reached the frame's end ended the run, as Python's
+	# `_ended` has it; of `until "\0" | end`, ID3's frames, Python's
+	# `validate` asks no end at all (`must_be_terminated`). And the frame
+	# holds the struct's least, which no element need make up: Python's
+	# `SIZE_MIN` (26.1673).
+	ended = (f"(or (caddr {walk}) (>= (cadr {walk}) (length Msg)))"
+	         if placement.repeat_or_end else f"(caddr {walk})")
+	asked = ("T" if placement.delimiter_or_end else ended)
+	least = (f" (>= (- (length Msg) At) {struct.layout.size_bits // BITS_PER_BYTE})"
+	         if placement.repeat_or_end or placement.delimiter_or_end else "")
 	return (f"{head}"
 	        f"(de {local}:count (Msg At)\n\t(default At 0)\n"
 	        f"\t(length (car {walk})) )\n"
@@ -2132,8 +2144,8 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"(de {local}:span (Msg At)\n\t(default At 0)\n"
 	        f"\t(- (cadr {walk}) At {at}) )\n"
 	        f"(de {local}:ended (Msg At)\n\t(default At 0)\n"
-	        f"\t(caddr {walk}) )"), spans, (
-		f"(and (caddr {walk})"
+	        f"\t{ended} )"), spans, (
+		f"(and{least} {asked}"
 		# `[remaining] max 256` holds the rest to its cap, in bytes, as
 		# Python's `validate` holds it: PNG's palette (26.1469, 26.1664).
 		+ (f" (<= (max 0 (- (length Msg) At {at})) {cap_bytes(placement)})"

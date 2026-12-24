@@ -10416,6 +10416,21 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1673 PicoLisp walks a run the frame's end may end
+
+Status:  settled 2026-12-24
+
+`while (c) | end` and `until "\0" | end` were declined by PicoLisp's run
+of structs, so edges' `to_the_end` and ID3's `id3_tag` had no `validate`.
+Both are walked now as Python walks them. The first ended where an
+element denies the condition or at exactly the frame's end, Python's
+`_ended`; of the second Python's `validate` asks no end at all
+(`must_be_terminated`), a frame that ends inside a frame of ID3's
+included. Each element is held to its own `validate`, and the frame to the
+struct's least, Python's `SIZE_MIN`, which no element need make up here.
+Held by `test_a_run_the_frame_may_end_is_walked`, which fails with the old
+file and with each of the three taken out.
+
 ### 26.1672 PicoLisp walks a tlv region whole
 
 Status:  settled 2026-12-24
