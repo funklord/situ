@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp validates a struct sized by `|`, `&` or `^`, as Python does;
+  ID3's frames validate. (26.1670)
 - PicoLisp holds a reserved variant arm, bytes or a pad, to its policy,
   as Python does. (26.1669)
 - PicoLisp validates a sized variant with an `opaque` arm, the arm being

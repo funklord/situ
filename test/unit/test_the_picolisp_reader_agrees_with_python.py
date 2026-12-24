@@ -1633,3 +1633,31 @@ def test_a_reserved_arm_is_held_to_its_policy(tmp_path: Path) -> None:
 		         b"\4\0\0\0\0", b"\4\0\1\0\0", b"\4\0\0\0", b"\x09\5\0",
 		         b"\x09\6\0"],
 	})
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_size_is_bitwise(tmp_path: Path) -> None:
+	"""`|`, `&` and `^` in a size, over fields and bit fields, are Python's:
+	PicoLisp asked no bitwise size, and ID3's frames, four 7-bit fields
+	`(size_0 << 21) | ...`, had no `validate` (26.1670). The solver refuses
+	an operand that may be negative, so the magnitudes PicoLisp's own take
+	are Python's two's complement."""
+	schema = tmp_path / "bitwise.situ"
+	schema.write_text("target buffer;\nendian big;\nbit_order msb_first;\n"
+	                  "struct ored  { u8 a; u8 b; u8 c[a | b]; }\n"
+	                  "struct anded { u8 a; u8 b; u8 c[(a & b) + 1]; }\n"
+	                  "struct xored { u8 a; u8 b; u8 c[a ^ b]; }\n"
+	                  "struct id3   { reserved u1; u7 s0; reserved u1; u7 s1;"
+	                  " u8 c[(s0 << 7) | s1]; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		# 5 | 3 is 7, where their sum is 8.
+		"ored":  [b"\5\3" + bytes(6), b"\5\3" + bytes(7), b"\5\3" + bytes(8),
+		          b"\0\0", b"\4\1" + bytes(4)],
+		# 6 & 3 is 2, and one more.
+		"anded": [b"\6\3\0\0", b"\6\3\0\0\0", b"\6\3", b"\1\2\0"],
+		# 6 ^ 3 is 5, where their difference is 3.
+		"xored": [b"\6\3" + bytes(3), b"\6\3" + bytes(4), b"\6\3" + bytes(5),
+		          b"\7\7"],
+		"id3":   [b"\0\0", b"\0\2a", b"\0\2ab", b"\1\0" + bytes(127),
+		          b"\1\0" + bytes(128), b"\x80\0", b"\0\x80"],
+	})

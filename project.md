@@ -10416,6 +10416,18 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1670 PicoLisp reads a size over `|`, `&` and `^`
+
+Status:  settled 2026-12-24
+
+ID3's frame is `u8 content[(size_0 << 21) | (size_1 << 14) | ...]`, four
+7-bit fields, and PicoLisp's sizes had no bitwise operator, so ID3's and
+fuzznet's `id3v24_frame` and edges' `arithmetic` had no `validate`. They
+are PicoLisp's `&`, `|` and `x|` now. Those take the magnitude where
+Python's are two's complement, which never shows: the solver refuses a
+size whose operand may be negative, as it refuses one for `>>`. Held by
+`test_a_size_is_bitwise`, which fails with the old file.
+
 ### 26.1669 PicoLisp holds a reserved arm to its policy
 
 Status:  settled 2026-12-24

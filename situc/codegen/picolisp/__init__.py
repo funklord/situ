@@ -428,8 +428,11 @@ COMPARED = {"==": "=", "!=": "<>", "<": "<", "<=": "<=", ">": ">", ">=": ">="}
 INTEGERS = (ScalarKind.UINT, ScalarKind.SINT, ScalarKind.BIT)
 
 #: The operators of a size, with PicoLisp's name for each. `/` truncates and
-#: integers have no width there.
-OPERATORS = {"+": "+", "-": "-", "*": "*", "/": "/", "%": "%"}
+#: integers have no width there. PicoLisp's bitwise ones take magnitudes
+#: where Python's are two's complement, and the solver refuses an operand
+#: that may be negative, as it does for `>>` (26.1670).
+OPERATORS = {"+": "+", "-": "-", "*": "*", "/": "/", "%": "%",
+             "&": "&", "|": "|", "^": "x|"}
 
 
 @dataclass
