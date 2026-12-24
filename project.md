@@ -10416,6 +10416,25 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1660 PicoLisp asks a struct a run holds though it is declared after
+
+Status:  settled 2026-12-24
+
+A run of bytes `[holds = s]` asks `s`'s `validate` of the run, and
+PicoLisp could only where `s` came first in the file: its structs are
+written in order, and `validated` knew only those already written. DTLS's
+`client_hello` holds `cipher_suites`, and `extensions` its list, both
+declared after them, so neither had a `validate`, nor `message`, which
+holds the hello; nor TCP's and IPv4's headers, which hold their options.
+Every struct a run holds is taken on trust now, for the
+run's check alone, as `asked` takes a recursive one, and the fixed point
+in `_fixed` drops whichever turns out to have none and writes the file
+again; a nested member or an arm is not asked so, since there a struct
+whose `validate` asks the frame's end (`framed`) is not interchangeable
+with one that does not. Held by
+`test_a_run_holds_a_struct_declared_after_it`, which fails with the old
+file, and with the trust left unchecked calls a `validate` never written.
+
 ### 26.1659 PicoLisp reads a `[secret]` run
 
 Status:  settled 2026-12-24

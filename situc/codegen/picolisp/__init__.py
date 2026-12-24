@@ -2593,12 +2593,19 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 def _fixed(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		prefix: str, nests: Mapping[str, int]) -> Emitted:
 	sized, asked = set(nests), set(nests)
+	# What a run of bytes holds is asked of the run alone, so a struct held
+	# before it is declared -- DTLS's hello holds the cipher suites after
+	# it -- is taken on trust there, as long as it is written (26.1660).
+	ahead = {held for struct in resolved.structs.values()
+	         for placement in struct.layout.placements
+	         if (held := holds_of(placement)) in resolved.structs}
 	while True:
 		made, extents, validated = _generate(schema, resolved, name, prefix,
-		                                     nests, sized, asked)
-		if sized <= extents and asked <= validated:
+		                                     nests, sized, asked, ahead)
+		if sized <= extents and asked <= validated and ahead <= validated:
 			return made
-		sized, asked = sized & extents, asked & validated
+		sized, asked, ahead = (sized & extents, asked & validated,
+		                       ahead & validated)
 
 
 def _defined_twice(text: str) -> set[str]:
@@ -2685,7 +2692,7 @@ class Names:
 
 def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		prefix: str, nests: Mapping[str, int], sized: set[str],
-		asked: set[str]) -> tuple[Emitted, set[str], set[str]]:
+		asked: set[str], ahead: set[str]) -> tuple[Emitted, set[str], set[str]]:
 	env  = resolved.layout.env
 	constants = dict(env.named_constants)
 	constants.update(_enum_constants(schema, env))
@@ -2898,7 +2905,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					continue
 				asks = _run_checks(prefix, struct, placement, at or "0",
 				                   f"(car {scan})", structs_by_name,
-				                   validated | framed)
+				                   validated | framed | ahead)
 				if spelled:
 					checks.append(spelled % f"(head (car {scan}) (nth Msg (inc (+ At {at}))))")
 				if asks is None or placement.arguments:
@@ -3030,7 +3037,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# which the extent below asks, and what its attributes say
 				# of its bytes.
 				asks = _run_checks(prefix, struct, placement, at, span,
-				                   structs_by_name, validated | framed)
+				                   structs_by_name, validated | framed | ahead)
 				if spelled:
 					checks.append(spelled % f"(head {span} (nth Msg (inc (+ At {at}))))")
 				if elements:

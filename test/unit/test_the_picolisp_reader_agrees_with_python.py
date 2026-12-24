@@ -1350,3 +1350,28 @@ def test_a_secret_run_is_read_and_checked(tmp_path: Path) -> None:
 		"held": [b"\0\0\5", b"\0\0\6", b"\1\x09\0\5", b"\2\x09\0\5", b"\1\x09\0",
 		         b"\3\1\2\3\0\0"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_run_holds_a_struct_declared_after_it(tmp_path: Path) -> None:
+	"""A run of bytes that holds a struct declared after it asks that
+	struct's `validate` of the run, as one declared before it is asked:
+	DTLS's hello holds its cipher suites so, and had no `validate`. And one
+	whose held struct has none is declined still (26.1660)."""
+	schema = tmp_path / "ahead.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct holder { u8 n; u8 body[n] [holds = pairs]; u8 tail; }\n"
+	                  "struct rest   { u8 body[remaining] [holds = pairs]; }\n"
+	                  "struct pairs  { pair all[remaining]; }\n"
+	                  "struct pair   { u8 k [max = 2]; u8 v; }\n"
+	                  "struct lost   { u8 n; u8 body[n] [holds = loose]; }\n"
+	                  "struct loose  { u8 k; f32 v; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"holder": [b"\0\0", b"\2\2\0\0", b"\2\3\0\0", b"\1\0\0", b"\3\0\0\0\0",
+		           b"\4\0\0\1\1\0", b"\4\0\0\1\1"],
+		"rest":   [b"", b"\0", b"\0\0", b"\3\0", b"\0\0\2\x09"],
+	})
+	text = (tmp_path / "ahead.l").read_text(encoding="ascii")
+	assert "(de situ_loose_validate" not in text
+	assert "(de situ_lost_validate" not in text
