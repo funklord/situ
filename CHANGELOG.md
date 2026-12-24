@@ -22,6 +22,10 @@ of every file: regenerate when you take one.
   held against was an `i32` shifted as far, which panicked with overflow
   checks and without them let the product wrap, so ext4's table at a
   `log_block_size` past its `[max]` could be read from offset 0. (26.1651)
+- C, C++ and Rust read a mask, a shift right or an `|` of fields whole
+  and hold its result, as Python and the walkers read it: ext4's
+  descriptors at a `feature_incompat` of 0x80000000 were measured 64
+  bytes long, its held 0x7FFFFFFF having bit 7 set. (26.1652)
 - Python reads a text number led by more than 4300 zeros as its digits
   say, as C does; it refused one. (26.1649)
 - PicoLisp reads an integer written in digits -- delimited, fixed-width,

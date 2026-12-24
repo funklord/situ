@@ -10416,6 +10416,37 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1652 A bitwise operand is read whole, and its result held
+
+Status:  settled 2026-12-24
+
+C, C++ and Rust hold each leaf of a size expression to `LEAF_MAX`, so a
+sum or a product cannot overflow, and a bound past it is past every
+message (14.2b) -- true of what only grows. ext4's descriptor size is
+`32 + ((feature_incompat >> 7) & 1) * (desc_size - 32)`, and at
+`feature_incompat` 0x80000000 the held 0x7FFFFFFF has bit 7 set: the three
+measured 64-byte descriptors where Python and the walker, exact, measure
+32 (the sweep of 26.1650, a disagreement no reader refused).
+
+`guard_divisions` now wraps each bitwise subexpression of reads and
+constants (`&`, `|`, `^`, `>>`, and `situ_shr0`) as `situ_bits(...)`,
+spelled per language as its unsigned reads whole and the result held as
+one leaf -- it cannot pass the widest read in it, so nothing overflows --
+and as itself, parenthesised, where nothing in it was held (a rule,
+Python's layouts, Lua). Rendered with every operator parenthesised, as the
+layout's own source is: the first try printed situ's grouping and
+Python's table read `32 + f >> 7 & 1 * ...`. Not lifted, and so as before:
+a subexpression with a signed read held (a negative operand of a mask is
+a shape no schema has), and one with `+`, `-`, `*`, `<<`, `/` or `%`
+inside, where a whole read could overflow; and a `sum(...)` or
+`size(...)`, which is a value and no leaf -- the first try held cpio's
+`sum(data) & 0xFFFFFFFF`, a checksum, to `LEAF_MAX` in Python's rule. A
+`u64` past 2^63 in one reads negative in C, C++ and Rust and is held to
+`LEAF_MAX`. Across the corpus the generated code moved in ext4, mqtt,
+mqtt5, pe and edges, each a flag or a count masked out of a field. Held by
+`test_ext4s_descriptor_size_reads_bit_7_whole` against the walker, which
+fails with the old file at 0x80000000 and 0xFFFFFF7F.
+
 ### 26.1651 Rust holds a shift by 32 to 52 as C does
 
 Status:  settled 2026-12-24

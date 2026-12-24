@@ -97,3 +97,33 @@ def test_ext4s_table_shifted_32_to_52(ext4: Built, log: int,
 	said = _said(command, data, where, "ext4", "table")
 	assert len(set(said.values())) == 1, said
 	assert said["c"].startswith("table ok=0"), said
+
+
+def _walked(schema: str, data: bytes, struct: str, probe: str) -> str:
+	"""The walker's line for `probe` in `struct`'s section: the reference."""
+	from situc import pack
+	from situc.cli import analyse
+	from situc.parser import parse
+	from walker import report
+	from walker.image import load
+	source, resolved, _ = analyse(ROOT / schema)
+	image   = load(pack.pack(parse(source), resolved, metadata=True)[0])
+	listing = report.listing(image, data)
+	section = listing[listing.index(f"-- {struct}\n"):].split("\n-- ")[0]
+	return next(line for line in section.splitlines()
+	            if line.startswith(probe + " "))
+
+
+@pytest.mark.parametrize("incompat", [0x80000000, 0xFFFFFF7F, 0x80000080])
+def test_ext4s_descriptor_size_reads_bit_7_whole(ext4: Built,
+		incompat: int) -> None:
+	"""`32 + ((feature_incompat >> 7) & 1) * (desc_size - 32)`: C, C++ and
+	Rust held `feature_incompat` to `LEAF_MAX` before the mask, and
+	0x7FFFFFFF has bit 7 set, so at 0x80000000 they measured 64-byte
+	descriptors where Python and the walker measure 32 (26.1652)."""
+	command, where = ext4
+	data = _vector("example/ext4/ext4.situ", "ext4", "ext4_1k")
+	data = _set(data, 1024 + 96, incompat, 4)
+	said = _said(command, data, where, "ext4", "table")
+	said["walker"] = _walked("example/ext4/ext4.situ", data, "ext4", "table")
+	assert len(set(said.values())) == 1, said
