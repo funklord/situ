@@ -1608,3 +1608,28 @@ def test_an_opaque_arm_is_its_window(tmp_path: Path) -> None:
 		"holder":  [b"\2\1a\x7e\0", b"\2\1a\x7e\2", b"\2\1a\x7e",
 		            b"\x05\0\x7e\1", b"\x05\2\x7e\0\x7e\1"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_reserved_arm_is_held_to_its_policy(tmp_path: Path) -> None:
+	"""A reserved arm, bytes or a pad, is in the frame where it is the arm
+	selected and holds what its policy says, as Python asks of it: zero,
+	all ones, or anything where it is preserved. PicoLisp asked nothing of
+	it, and edges' `arm_holder` and `padded_arm` had no `validate`
+	(26.1669)."""
+	schema = tmp_path / "reserved.situ"
+	schema.write_text(
+		"target buffer;\nendian big;\n"
+		"struct held {\n\tu8 kind;\n\tvariant body switch (kind) {\n"
+		"\t\tcase 1: reserved u8 [must_be_zero];\n"
+		"\t\tcase 2: reserved u16 [must_be_one];\n"
+		"\t\tcase 3: reserved u8 [preserve];\n"
+		"\t\tcase 4: pad_to(4);\n\t\tdefault: u8 other [max = 5];\n\t}\n"
+		"\tu8 after;\n}\n",
+		encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"held": [b"\1\0\0", b"\1\1\0", b"\1\0", b"\2\xff\xff\0",
+		         b"\2\xff\xfe\0", b"\2\xff\xff", b"\3\x5a\0", b"\3\x5a",
+		         b"\4\0\0\0\0", b"\4\0\1\0\0", b"\4\0\0\0", b"\x09\5\0",
+		         b"\x09\6\0"],
+	})

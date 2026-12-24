@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp holds a reserved variant arm, bytes or a pad, to its policy,
+  as Python does. (26.1669)
 - PicoLisp validates a sized variant with an `opaque` arm, the arm being
   its window, as Python does. (26.1668)
 - PicoLisp validates a variant arm placed by `at`, in the message, as

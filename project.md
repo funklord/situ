@@ -10416,6 +10416,20 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1669 PicoLisp holds a reserved arm to its policy
+
+Status:  settled 2026-12-24
+
+`case 1: reserved u8 [must_be_zero]` and `case 1: pad_to(4)` were read
+by PicoLisp's variant, which asked nothing of them, and so declined the
+check: edges' `arm_holder` and `padded_arm` had no `validate`. Where
+such an arm is the one selected, Python's `validate` holds it to the
+frame and to its policy -- zero, all ones, nothing where it is
+`[preserve]` -- and PicoLisp asks the same, as of reserved bits outside a
+variant. A pad whose length the data decides, radiotap's alignments,
+stays declined. Held by `test_a_reserved_arm_is_held_to_its_policy`,
+which fails with the old file and with the policy not asked.
+
 ### 26.1668 PicoLisp takes an `opaque` arm as its window
 
 Status:  settled 2026-12-24

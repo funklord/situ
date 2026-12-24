@@ -2114,6 +2114,12 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		elif member.kind == "reserved" and member.size_bits % 8 == 0 \
 				and member.size_max_bits == member.size_bits:
 			size = str(member.size_bits // 8)
+			# In the frame, and what its policy says of its bytes, as
+			# Python asks of the arm selected: edges' `arm_holder`, a pad.
+			held = _reserved(prefix, member, at, 0)
+			if held is not None:
+				ask_of = (f"(and (>= {room} {size}) {held})" if held
+				          else f"(>= {room} {size})")
 		elif member.kind == "field" and member.scalar is not None \
 				and member.scalar.kind in (ScalarKind.UINT, ScalarKind.SINT) \
 				and not member.scalar.is_bcd and not member.scalar.frac_bits \
