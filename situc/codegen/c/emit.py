@@ -159,7 +159,7 @@ from situc.traverse import (a_struct_behind_the_gate,
 	walk_order,
 	held_here,
 	holds_of,
-	walks_to_the_frame_end,
+	walks_to_the_frame_end, varints_the_schema_counts,
 )
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.unparse import expr_to_source as unparse_expr
@@ -12534,6 +12534,20 @@ class Emitter:
 		run_fits = run_fits + self._arm_run_elements(struct, placement)
 		run_fits = run_fits + self._arm_tails(struct, placement)
 		run_fits = run_fits + self._varint_whole(struct, placement)
+
+		# A run of varints the schema counts, whose last the struct's
+		# minimum does not cover (26.1679).
+		if varints_the_schema_counts(placement):
+			least = ident(self.prefix, struct.name,
+			              c_name(self._local(struct, placement)), "span_min")
+			run_fits = run_fits + [
+				f"\t/* {placement.path}: every varint the schema counts is in",
+				"\t * the frame, the last not cut short (26.1679). */",
+				"\tif (situ_remaining_u32(view.limit,"
+				f" {self._base_expression(struct, placement)}) < {least}(view)) {{",
+				"\t\treturn SITU_ERR_BOUNDS;",
+				"\t}",
+			]
 
 		if not declares_its_own_length(placement):
 			extent = self._fixed_extent(placement)

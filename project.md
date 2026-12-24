@@ -10416,6 +10416,24 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1679 A run of varints the schema counts is held to the frame
+
+Status:  settled 2026-12-24
+
+`lv pair[2]` declares no length of its own, so `declares_its_own_length`
+said no and no reader held the run to the frame; 26.735's `_span_min` test
+was asked only of a run the message counts. A struct's minimum counts each
+varint one byte, so the last can be cut short inside it: `07 01 81`
+validated in C, C++, Rust and Python while both walkers refused it and
+`required` said four bytes. `varints_the_schema_counts` names the shape,
+and each reader holds the frame against `_span_min` for it, as for a
+counted one. `pair count=2 span=1` over those bytes is right, and all six
+print it: `_span` is how far the walk reached, which places what follows,
+and `_span_min` what the run needs. Found by the PicoLisp worker, which
+declined `v x[2]` for want of Python's answer; PicoLisp may follow now.
+Held by `test_a_counted_run_of_varints_is_whole`, whose four readers'
+cases fail with the check taken out; the walkers' already passed.
+
 ### 26.1678 Both walkers measure a tag's span over its own struct
 
 Status:  settled 2026-12-24

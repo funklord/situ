@@ -156,7 +156,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	spelling_check,
 	held_here,
 	holds_of,
-	walks_to_the_frame_end,
+	walks_to_the_frame_end, varints_the_schema_counts,
 	inside_a_nested_member,
 )
 from situc.types import ScalarKind, ScalarType, lookup, pinned_shown
@@ -11371,6 +11371,19 @@ class Emitter:
 		run_fits = run_fits + self._arm_run_elements(struct, placement)
 		run_fits = run_fits + self._arm_tails(struct, placement)
 		run_fits = run_fits + self._varint_whole(struct, placement)
+
+		# A run of varints the schema counts, whose last the struct's
+		# minimum does not cover (26.1679).
+		if varints_the_schema_counts(placement) and at is not None:
+			least = _composed(c_name(local_name(struct, placement)) + "_span_min")
+			run_fits = run_fits + [
+				f"\t\t// {placement.path}: every varint the schema counts is",
+				"\t\t// in the frame, the last not cut short (26.1679).",
+				f"\t\tif situ_rt::remaining(self.bytes.len(), {at})"
+				f" < self.{least}() {{",
+				"\t\t\treturn Err(Error::Bounds);",
+				"\t\t}",
+			]
 
 		if not declares_its_own_length(placement):
 			extent = (placement.size_bits // BITS_PER_BYTE

@@ -6772,6 +6772,22 @@ def pinned_bytes(placement: Placement) -> int | None:
 	return placement.pinned_bits // 8
 
 
+def varints_the_schema_counts(placement: Placement) -> bool:
+	"""Whether this is a run of varints whose count the schema states.
+
+	`lv pair[2]` declares no length of its own, so `declares_its_own_length`
+	says no and no reader held it to the frame -- but a struct's minimum
+	counts each varint one byte, so the last one can be cut short inside
+	the frame: `07 01 81` validated in all four readers while the walker,
+	and `required`, said the second element is not there (26.1679).
+	"""
+	return (is_varint_run(placement)
+	        and not declares_its_own_length(placement)
+	        and not walks_to_the_frame_end(placement)
+	        and not placement.delimiters
+	        and placement.located is None)
+
+
 def declares_its_own_length(placement: Placement) -> bool:
 	"""Whether the message, rather than the schema, says how long this is.
 
