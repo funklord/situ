@@ -152,12 +152,84 @@ RUNTIME = """\
 				(<= -2147483648 (- E F) 2147483647)
 				(list V (- E F)) ) ) ) )
 
-# Whether decimal digits are the one spelling of their value, as Python's
-# `digits_minimal` asks it: a `-` skipped, then no digits, or a zero with
-# a digit after it, is another spelling.
-(de {p}_minimal (L)
-	(when (= (car L) 45) (pop 'L))
-	(and L (not (and (= (car L) 48) (<= 48 (cadr L) 57))) T) )
+# What byte B is worth as a digit of RADIX, either case, or NIL: the
+# digits Python's `parse_uint` takes and `digit_of` asks after.
+(de {p}_digit (B Radix)
+	(let D (cond
+			((not (num? B)) NIL)
+			((<= 48 B 57) (- B 48))
+			((<= 97 B 122) (- B 87))
+			((<= 65 B 90) (- B 55)) )
+		(and D (> Radix D) D) ) )
+
+# Digits of RADIX as Python's `parse_uint` reads them: at least one, every
+# byte a digit, and the value no more than LIMIT; NIL otherwise. A value
+# past LIMIT stays past it whatever follows, so the read stops there.
+(de {p}_uint (L Radix Limit)
+	(let V 0
+		(and L
+			(fully '((B)
+					(let D ({p}_digit B Radix)
+						(and D (<= (setq V (+ (* V Radix) D)) Limit)) ) )
+				L )
+			V ) ) )
+
+# The same with one leading `+` taken, as Python's `parse_uint_plus`.
+(de {p}_uint_plus (L Radix Limit)
+	({p}_uint (if (and (cdr L) (= (car L) 43)) (cdr L) L) Radix Limit) )
+
+# The digits of a `[padded]` field, as Python's `padded_digits` has them:
+# up to the first NUL or space, every byte after that a NUL or a space;
+# a field of padding alone is a zero, and a malformed one no digits.
+(de {p}_padded (L)
+	(let D NIL
+		(while (and L (not (member (car L) '(0 32))))
+			(push 'D (pop 'L)) )
+		(cond
+			((find '((B) (not (member B '(0 32)))) L) NIL)
+			(D (flip D))
+			(T (list 48)) ) ) )
+
+# A signed text number as Python's `parse_int` reads it: an optional `-`,
+# then digits, the magnitude within LOW or HIGH as the sign says, and no
+# `-0`.
+(de {p}_int (L Radix Low High)
+	(let Neg (= (car L) 45)
+		(when Neg (pop 'L))
+		(let V ({p}_uint L Radix (if Neg (- Low) High))
+			(cond
+				((not V) NIL)
+				((not Neg) V)
+				((=0 V) NIL)
+				(T (- V)) ) ) ) )
+
+# And with the sign spellings SIGNS admits, as `parse_int_signs`: 1 a
+# leading `+`, 2 a `-0`.
+(de {p}_int_signs (L Radix Low High Signs)
+	(cond
+		((and (bit? 1 Signs) (cdr L) (= (car L) 43)
+				(not (member (cadr L) '(43 45))) )
+			({p}_int (cdr L) Radix Low High) )
+		((and (bit? 2 Signs) (cdr L) (= (car L) 45)
+				(fully '((B) (= B 48)) (cdr L)) )
+			0 )
+		(T ({p}_int L Radix Low High)) ) )
+
+# Whether digits keep the spelling RULES, as Python's `digits_spelled` asks:
+# 1 refuses a leading zero, 2 an upper-case digit, 4 a lower-case one, the
+# two cases only above radix ten. A `-` is skipped first, and a `+` where
+# PLUS is: `digits_minimal` is RULES 3 without it.
+(de {p}_spelled (L Radix Rules Plus)
+	(when (or (= (car L) 45) (and Plus (= (car L) 43)))
+		(pop 'L) )
+	(and L
+		(not (and (bit? 1 Rules) (cdr L) (= (car L) 48)
+				({p}_digit (cadr L) Radix) ) )
+		(or (<= Radix 10)
+			(and
+				(not (and (bit? 2 Rules) (find '((B) (<= 65 B 70)) L)))
+				(not (and (bit? 4 Rules) (find '((B) (<= 97 B 102)) L))) ) )
+		T ) )
 
 # A run of N structs from O, each as long as SIZE says: a number, or the
 # function that measures one. With STOP, where element STOP starts, or NIL;
@@ -239,10 +311,12 @@ RUNTIME = """\
 
 # The same of a run one of DELIMS ends, where an element would start; the
 # last of them ends past the delimiter. With LEAD, the bytes an element
-# would skip first, which a delimiter may stand behind (26.995).
-(de {p}_until (Msg O Size Delims Lead)
+# would skip first, which a delimiter may stand behind (26.995). No element
+# starts with fewer than ROOM bytes left, the one delimiter's width, as
+# every reader walks such a run: one byte left beside a CR LF is none.
+(de {p}_until (Msg O Size Delims Room Lead)
 	(let (End (length Msg)  Found NIL  Bad NIL  Ended NIL)
-		(while (and (< O End) (not Bad) (not Ended))
+		(while (and (<= (+ O Room) End) (not Bad) (not Ended))
 			(let (W (if Lead ({p}_lead Msg O Lead) 0)
 					L (nth Msg (inc (+ O W)))
 					D (find '((X) (= X (head (length X) L))) Delims) )
@@ -744,6 +818,77 @@ def _scaled(placement: Placement) -> bool:
 		and spelling_check(placement) in (None, ("digits_minimal", None))
 
 
+#: What an integer text number may state and still be read here: its
+#: spelling, the sign spellings and the padding the runtime's parsers take,
+#: the whitespace `[trim]` takes, and the bounds `validate` compares
+#: (26.1647).
+TEXT_ATTRS = ("minimal", "leading_zeros", "hex_case", "plus_sign",
+              "negative_zero", "padded", "trim", *CHECKED)
+
+
+def _unread_digits(placement: Placement) -> str | None:
+	"""Why an integer text number is not read here as Python reads it, or
+	None where it is: digits of a plain integer in a radix the runtime's
+	parsers know, stating nothing they do not take."""
+	scalar = placement.scalar
+	if placement.scaled or placement.radix is None:
+		return "it is not an integer written in digits"
+	if scalar is None or scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT) \
+			or scalar.is_bcd or scalar.frac_bits:
+		return f"`{placement.type_name}` is not a plain integer"
+	if not 2 <= placement.radix <= 16:
+		return f"base {placement.radix} has digits Python's parse does not"
+	unknown = sorted({attr.name for attr in placement.attrs} - set(TEXT_ATTRS))
+	if unknown:
+		return f"its digits state [{', '.join(unknown)}], which this does not read"
+	return None
+
+
+def _parse_digits(prefix: str, placement: Placement, digits: str) -> str:
+	"""The number `digits` spell, NIL where Python's parse raises: the
+	runtime function `_uint_parser` or the signed form would pick, over
+	the same range (26.1647)."""
+	scalar = placement.scalar
+	assert scalar is not None and placement.radix is not None
+	radix = placement.radix
+	if scalar.signed:
+		if placement.radix_signs:
+			return (f"({prefix}_int_signs {digits} {radix}"
+			        f" {placement.radix_min} {placement.radix_max}"
+			        f" {placement.radix_signs})")
+		return (f"({prefix}_int {digits} {radix}"
+		        f" {placement.radix_min} {placement.radix_max})")
+	if placement.radix_padded:
+		return (f"({prefix}_uint ({prefix}_padded {digits}) {radix}"
+		        f" {placement.radix_max})")
+	if placement.radix_signs & 1:
+		return f"({prefix}_uint_plus {digits} {radix} {placement.radix_max})"
+	return f"({prefix}_uint {digits} {radix} {placement.radix_max})"
+
+
+def _spelling(prefix: str, placement: Placement, digits: str) -> str | None:
+	"""Whether `digits` keep the member's spelling rules, as Python's
+	`digits_minimal` or `digits_spelled` asks; None where it states none."""
+	check = spelling_check(placement)
+	if check is None:
+		return None
+	radix = placement.radix or 10
+	if check[0] == "digits_minimal":
+		return f"({prefix}_spelled {digits} {radix} 3)"
+	return f"({prefix}_spelled {digits} {radix} {check[1]} T)"
+
+
+def _text_bounds(struct: ResolvedStruct, placement: Placement, value: str,
+		env: object) -> list[str] | None:
+	"""`[must_eq]`, `[min]` and `[max]` of a text number's VALUE, as
+	`validate` lines; None where one is not a constant this states."""
+	stated = _constraints(struct, placement, env)
+	if stated is None:
+		return None
+	test = {"must_eq": "=", "min": ">=", "max": "<="}
+	return [f"\t\t({test[kind]} {value} {bound})" for kind, bound in stated]
+
+
 def _digits(prefix: str, placement: Placement, length: str, at: str) -> str:
 	"""A scanned member's bytes, without what `[trim]` takes."""
 	value = f"(head {length} (nth Msg (inc (+ At {at}))))"
@@ -769,8 +914,8 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 	end out of the value and leaves the span as it is (26.1643).
 
 	With DIGITS, a number written in them: where it ends, which is how far
-	its struct reaches, and its value only where it is `scaled` and read
-	as Python reads it (26.1645)."""
+	its struct reaches, and its value where it is read as Python reads it,
+	`scaled` (26.1645) or an integer (26.1647)."""
 	scalar = placement.scalar
 	if not placement.delimiters or placement.kind != "field" \
 			or scalar is None \
@@ -797,15 +942,35 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 		        f" '{delims} {placement.delimiter_escape})")
 	span = ("(+ (car S) (cdr S))" if placement.delimiter_consumed
 	        else "(car S)")
-	if digits and not _scaled(placement):
+	unread = (None if not digits or _scaled(placement)
+	          else _unread_digits(placement))
+	if unread is not None:
 		return (f"# {placement.path}: digits at {at}, to the first of"
-		        f" {list(placement.delimiters)}, which this does not read\n"
+		        f" {list(placement.delimiters)}, which this does not read:"
+		        f" {unread}\n"
 		        f"(de {local}:scan (Msg At)\n"
 		        f"\t(default At 0)\n"
 		        f"\t{scan} )\n"
 		        f"(de {local}:span (Msg At)\n"
 		        f"\t(default At 0)\n"
 		        f"\t(let S ({local}:scan Msg At) {span}) )"), scan
+	if digits and not placement.scaled:
+		# The number, NIL where Python's property raises (26.1647). No
+		# `:len`, which says a run of bytes.
+		held = _digits(prefix, placement,
+		               f"(car ({local}:scan Msg At))", at)
+		return (f"# {placement.path}: digits at {at}, to the first of"
+		        f" {list(placement.delimiters)}, a {placement.type_name}"
+		        f" in base {placement.radix}\n"
+		        f"(de {local}:scan (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t{scan} )\n"
+		        f"(de {local}:span (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t(let S ({local}:scan Msg At) {span}) )\n"
+		        f"(de {local} (Msg At)\n"
+		        f"\t(default At 0)\n"
+		        f"\t{_parse_digits(prefix, placement, held)} )"), scan
 	if digits:
 		# An exact decimal, as Python's property answers it: the pair, NIL
 		# where the digits do not parse; and the two halves where nothing
@@ -965,6 +1130,31 @@ def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
 		return f"(max 0 (- (length Msg) At {at}))"
 	if placement.sized_by is not None and placement.sized_by in read:
 		return f"(min {LEAF_MAX} {read[placement.sized_by]})"
+	return None
+
+
+def _text_width(prefix: str, struct: ResolvedStruct, placement: Placement,
+		read: dict[str, str], at: str, constants: dict[str, int]) -> str | None:
+	"""How many bytes of digits a text number not ended by a delimiter
+	holds, as Python's `_length_expression` says it: the width it states,
+	or what a field, a sum over one or the frame says, never negative; None
+	where this cannot say (26.1647)."""
+	if placement.array_count is not None:
+		return str(placement.array_count)
+	if placement.remaining_cap is not None:
+		return None
+	if placement.size_expr is not None:
+		if placement.length_ast is None or placement.tail_bytes \
+				or placement.tail_ast is not None:
+			return None
+		said = _size(prefix, struct, placement.length_ast, read, at, constants)
+		return None if said is None else f"(max 0 {said})"
+	# Less what the members after it take, duration's `14d` (26.1077).
+	if placement.sized_by == "remaining" and placement.tail_ast is None:
+		tail = f" {placement.tail_bytes}" if placement.tail_bytes else ""
+		return f"(max 0 (- (length Msg) At {at}{tail}))"
+	if placement.sized_by is not None and placement.sized_by in read:
+		return f"(max 0 (min {LEAF_MAX} {read[placement.sized_by]}))"
 	return None
 
 
@@ -1532,7 +1722,11 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		# Behind the whitespace an element would skip, where its first
 		# member skips some (26.995): `(a )` is one item.
 		lead = element_lead(structs, placement)
-		walk = (f"({prefix}_until Msg (+ At {at}) {size} '({delims})"
+		# Room for the one terminator where an element would start, or a
+		# byte where there are several, as `_record_guard` has it.
+		room = (len(placement.delimiters[0])
+		        if len(placement.delimiters) == 1 else 1)
+		walk = (f"({prefix}_until Msg (+ At {at}) {size} '({delims}) {room}"
 		        + (f" '({' '.join(map(str, lead))}))" if lead else ")"))
 		head = (f"# {placement.path}: {inner.name}s at {at}, to one of"
 		        f" {list(placement.delimiters)}\n")
@@ -2595,8 +2789,34 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# where the delimiter is its own (`must_be_terminated`).
 				if must_be_terminated(placement):
 					checks.append(f"\t\t(gt0 (cdr {scan}))")
-				if digits and not _scaled(placement):
+				if digits and not _scaled(placement) \
+						and _unread_digits(placement) is not None:
 					complete = _without(missing, f"{placement.path}, a number written in digits")
+					continue
+				if digits and not placement.scaled:
+					# Spelled as the schema says, parsed, and within what it
+					# states, as Python's `validate` asks them (26.1647); and
+					# read by what it sizes as its `_value`, 0 where the
+					# digits do not parse.
+					assert at is not None
+					digit_bytes = names.name(
+						"V", _digits(prefix, placement, f"(car {scan})", at),
+						f"the digits of {placement.name}")
+					digit_call = names.name(
+						"V", _parse_digits(prefix, placement, digit_bytes),
+						placement.name)
+					digit_local = _member(prefix, struct.name, placement.name)
+					read[placement.name]  = f"(or {digit_call} 0)"
+					calls[placement.name] = f"(or ({digit_local} Msg At) 0)"
+					free[placement.name]  = calls[placement.name]
+					digit_spelled = _spelling(prefix, placement, digit_bytes)
+					if digit_spelled is not None:
+						checks.append(f"\t\t{digit_spelled}")
+					checks.append(f"\t\t{digit_call}")
+					digit_bounds = _text_bounds(struct, placement, digit_call, env)
+					if digit_bounds is None:
+						complete = _without(missing, f"{placement.path}, whose constraints it cannot state")
+					checks += digit_bounds or []
 					continue
 				if digits:
 					# Spelled as Python's `digits_minimal` asks, and parsed:
@@ -2606,7 +2826,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					                               f"(car {scan})", at),
 					                  f"the digits of {placement.name}")
 					if spelling_check(placement):
-						checks.append(f"\t\t({prefix}_minimal {held})")
+						checks.append(f"\t\t({prefix}_spelled {held} 10 3)")
 					checks.append(f"\t\t({prefix}_scaled {held}"
 					              f" {placement.radix_min} {placement.radix_max})")
 					continue
@@ -2913,6 +3133,75 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				need, _ = _past(need_at, 0, placement.size_bits)
 				if {attr.name for attr in placement.attrs} - {"self_as"}:
 					complete = _without(missing, f"{placement.path}, a checksum it does not compute")
+				continue
+			# Digits in a width the schema or the message states: cpio's
+			# `hex u32 ino[8]`, ustar's `[padded]` octal, as many as a field
+			# says or the frame leaves. The number, NIL where Python's
+			# property raises; and in `validate` its spelling, that it
+			# parses and what it states, as Python's asks (26.1647).
+			digit_width = (_text_width(prefix, struct, placement, read, at,
+			                           constants)
+			               if direct and at is not None and not bit
+			               and placement.kind == "field"
+			               and placement.radix is not None
+			               and not placement.delimiters
+			               and _unread_digits(placement) is None
+			               and not (placement.peek or placement.skip
+			                        or placement.trimmed or placement.codec
+			                        or placement.located is not None
+			                        or placement.since is not None
+			                        or placement.register is not None
+			                        or placement.from_end is not None
+			                        or placement.shares_byte
+			                        or getattr(placement.on_read, "value",
+			                                   "none") != "none")
+			               else None)
+			if digit_width is not None:
+				assert at is not None
+				digit_fixed = placement.array_count is not None
+				digit_local = _member(prefix, struct.name, placement.name)
+				digit_width = names.name("S", digit_width)
+				digit_bytes = f"(head {digit_width} (nth Msg (inc (+ At {at}))))"
+				digit_read = _parse_digits(prefix, placement, digit_bytes)
+				# All of them or none, where the message counts them: Python
+				# raises BoundsError for digits the frame cuts short, and
+				# parses what a width it states leaves of them.
+				if not digit_fixed:
+					digit_read = (f"(and (>= (max 0 (- (length Msg) At {at}))"
+					              f" {digit_width}) {digit_read})")
+				out.append(f"# {placement.path}: "
+				           + (f"{placement.array_count} digits at {at}" if digit_fixed
+				              else f"digits at {at}, as many as the message says")
+				           + f", a {placement.type_name} in base {placement.radix}\n"
+				           f"(de {digit_local} (Msg At)\n"
+				           f"\t(default At 0)\n"
+				           f"\t{digit_read} )")
+				digit_call = names.name("V", digit_read, placement.name)
+				read[placement.name]  = f"(or {digit_call} 0)"
+				calls[placement.name] = f"(or ({digit_local} Msg At) 0)"
+				if "Arg_" not in names.bound(digit_read):
+					free[placement.name] = calls[placement.name]
+				if digit_fixed:
+					cursor, pending = _past(at, 0, placement.size_bits)
+					cursor = names.name("C", cursor or "0", ends)
+					need, _ = _past(need_at, 0, placement.size_bits)
+				else:
+					sizes[placement.name] = digit_width
+					cursor = names.name(
+						"C", f"(min (+ {at} {digit_width}) (- (length Msg) At))",
+						ends)
+					need = (None if need_at is None
+					        else f"(+ {need_at} {digit_width})")
+				digit_spelled = _spelling(
+					prefix, placement,
+					names.name("V", digit_bytes, f"the digits of {placement.name}"))
+				if digit_spelled is not None:
+					checks.append(f"\t\t{digit_spelled}")
+				checks.append(f"\t\t{digit_call}")
+				digit_bounds = _text_bounds(struct, placement, digit_call, env)
+				if digit_bounds is None:
+					complete = _without(missing, f"{placement.path}, whose constraints it cannot state")
+				checks += digit_bounds or []
 				continue
 			marked = _marked(schema, struct, placement, env)
 			reason = _readable(struct, placement, marked is not None) \

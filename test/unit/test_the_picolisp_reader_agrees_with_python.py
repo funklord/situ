@@ -768,6 +768,139 @@ def test_a_json_number_reads_as_python_reads_it(tmp_path: Path) -> None:
 		assert answers[refused].endswith(" 0 0"), refused
 
 
+#: Integer text numbers at their edges (26.1647), a struct for each shape
+#: Python's parsers take: every radix, the type's maximum and one past it,
+#: leading zeros where they are refused and where not, both cases above
+#: ten, the sign spellings, a `[padded]` field's, and no digits at all.
+TEXT_NUMBERS = """\
+target buffer;
+endian big;
+bit_order msb_first;
+
+struct dec      { decimal u16  v until "," max 24; }
+struct dec_min  { decimal u16  v until "," max 24 [minimal]; }
+struct ranged   { decimal u8   v until "," max 24 [min = 10, max = 200]; }
+struct hexed    { hex u32      v until "," max 24; }
+struct upper    { hex u32      v until "," max 24 [hex_case = upper]; }
+struct lower    { hex u32      v until "," max 24 [minimal]; }
+struct no_zero  { hex u32      v until "," max 24 [leading_zeros = refused]; }
+struct plus     { decimal u16  v until "," max 24 [plus_sign]; }
+struct negative { decimal i16  v until "," max 24 [minimal]; }
+struct signs    { decimal i16  v until "," max 24 [plus_sign, negative_zero]; }
+struct wide     { hex u32      v[8]; }
+struct padded   { octal u32    v[8] [padded]; }
+struct narrow   { decimal u3   v[1]; }
+struct counted  { u8 n; decimal u32 v[n] [minimal]; }
+struct rest     { decimal u32  v[remaining] [minimal, max = 4000000000]; }
+"""
+
+DELIMITED = [
+	b"0", b"00", b"007", b"7", b"65535", b"65536", b"200", b"201", b"9",
+	b"10", b"255", b"256", b"ffffffff", b"FFFFFFFF", b"100000000", b"aB",
+	b"Ab", b"ab", b"0a", b"0A", b"0x10", b"g", b"-0", b"-00", b"-1", b"-007",
+	b"-32768", b"-32769", b"32767", b"32768", b"+5", b"+05", b"+-5", b"+",
+	b"+0", b"-", b"--1", b"", b" 1", b"1 ", b"1_0", b"\xd9\xa3",
+	b"99999999999999999999", b"18446744073709551616",
+]
+WIDE = [
+	b"0000ffff", b"FFFFFFFF", b"ffffffff", b"00000000", b"0000000g",
+	b"  0000ff", b"0000ff  ", b"-0000001", b"+0000001", b"0x00ffff",
+]
+PADDED = [
+	b"0000644\0", b"0000644 ", b"000644\0 ", b"00006 4\0", b"\0" * 8,
+	b" " * 8, b"77777777", b"00000008", b"0000000x", b"\x00000644\x00",
+	b"7\0\0\0\0\0\0\0",
+]
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_text_number_reads_as_python_reads_it(tmp_path: Path) -> None:
+	"""An integer written in digits was measured here and never read, so
+	no struct holding one had a `validate`, cpio's and ustar's headers
+	among them (26.1647). The value, NIL where Python's property raises,
+	and the verdict are Python's at each edge."""
+	schema = tmp_path / "digits.situ"
+	schema.write_text(TEXT_NUMBERS, encoding="ascii")
+	parsed = load_schema(schema)
+	text   = generate(parsed, resolve(parsed, solve(parsed)), "digits").text
+	cases: list[tuple[str, bytes]] = []
+	for struct in ("dec", "dec_min", "ranged", "hexed", "upper", "lower",
+	               "no_zero", "plus", "negative", "signs"):
+		cases += [(struct, one + b",") for one in DELIMITED]
+		# And one the frame ends, which `validate` refuses.
+		cases.append((struct, b"12"))
+	cases += [("wide", one) for one in WIDE]
+	cases += [("padded", one) for one in PADDED]
+	cases += [("narrow", bytes([one])) for one in b"0789aA-"]
+	for one in (b"", b"0", b"7", b"07", b"4294967295", b"4294967296", b"1x"):
+		cases += [("counted", bytes([len(one)]) + one),
+		          ("counted", bytes([len(one) + 1]) + one)]
+		cases.append(("rest", one))
+	cases.append(("rest", b"4000000000"))
+	cases.append(("rest", b"4000000001"))
+	for struct in {struct for struct, _ in cases}:
+		assert f"(de situ_{struct}_v (Msg At)" in text, struct
+		assert f"(de situ_{struct}_validate (Msg At)" in text, struct
+	(tmp_path / "digits.l").write_text(text, encoding="ascii")
+	module: Any = _python(schema, tmp_path / "py")
+	lines = ["(load (opt))"]
+	for struct, data in cases:
+		lines += [f"(setq Msg '({' '.join(map(str, data))}))",
+		          f'(prinl (or (situ_{struct}_v Msg) "NIL") " "'
+		          f' (if (situ_{struct}_validate Msg) 1 0))']
+	lines.append("(bye)")
+	(tmp_path / "drive.l").write_text("\n".join(lines) + "\n",
+	                                  encoding="ascii")
+	ran = subprocess.run([PIL or "pil", str(tmp_path / "drive.l"),
+	                      str(tmp_path / "digits.l")],
+	                     capture_output=True, text=True, timeout=120)
+	assert ran.returncode == 0, ran.stderr[-2000:]
+	want = []
+	for struct, data in cases:
+		cls = getattr(module, struct)
+		msg = module.Message(bytearray(data))
+		view = (cls.at(msg, 0, len(data))
+		        if "length" in inspect.signature(cls.at).parameters
+		        else cls.at(msg, 0))
+		try:
+			value = str(view.v)
+		except (module.ConstraintError, module.BoundsError):
+			value = "NIL"
+		try:
+			view.validate()
+			value += " 1"
+		except Exception:				# noqa: BLE001
+			value += " 0"
+		want.append(value)
+	got = ran.stdout.rstrip("\n").split("\n")
+	assert len(got) == len(want)
+	for case, mine, theirs in zip(cases, got, want):
+		assert mine == theirs, case
+	# And Python is right where it is easy to say so, which keeps the two
+	# from agreeing on nothing.
+	answers = dict(zip(cases, want))
+	assert answers[("dec", b"65535,")] == "65535 1"
+	assert answers[("dec", b"65536,")] == "NIL 0"
+	assert answers[("dec", b"007,")] == "7 1"
+	assert answers[("dec_min", b"007,")] == "7 0"
+	assert answers[("ranged", b"201,")] == "201 0"
+	assert answers[("hexed", b"FFFFFFFF,")] == "4294967295 1"
+	assert answers[("upper", b"aB,")] == "171 0"
+	assert answers[("lower", b"aB,")] == "171 0"
+	assert answers[("lower", b"ab,")] == "171 1"
+	assert answers[("negative", b"-32768,")] == "-32768 1"
+	assert answers[("negative", b"-0,")] == "NIL 0"
+	assert answers[("signs", b"-0,")] == "0 1"
+	assert answers[("signs", b"+5,")] == "5 1"
+	assert answers[("plus", b"+5,")] == "5 1"
+	assert answers[("padded", b"0000644\0")] == "420 1"
+	assert answers[("padded", b"\0" * 8)] == "0 1"
+	assert answers[("padded", b"00006 4\0")] == "NIL 0"
+	assert answers[("narrow", b"8")] == "NIL 0"
+	assert answers[("counted", b"\x0207")] == "7 0"
+	assert answers[("counted", b"\x031x")] == "NIL 0"
+
+
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_pad_is_measured_as_python_measures_it(tmp_path: Path) -> None:
 	"""`pad_to(n)` had no spelling here, so a struct holding one had no

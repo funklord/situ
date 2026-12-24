@@ -10,6 +10,16 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.19
+
+### Reading
+
+- PicoLisp reads an integer written in digits -- delimited, fixed-width,
+  `[padded]`, signed, counted by a field or the frame -- and refuses what
+  Python refuses: cpio's header, HTTP's chunk and SMTP's reply line are
+  validated. A run of records ended by a two-byte terminator no longer
+  takes the frame's last byte for an element. (26.1647)
+
 ## Since 1.18
 
 ### Reading

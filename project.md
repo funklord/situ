@@ -10416,6 +10416,36 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1647 PicoLisp reads an integer written in digits
+
+Status:  settled 2026-12-24
+
+A `decimal`, `hex` or `octal` integer was digits PicoLisp measured and
+did not read, so no struct holding one had a `validate`. It is read now as
+Python reads it, through runtime twins of Python's parsers: `situ_uint`
+(`parse_uint`: one digit or more, either case, no more than the field's
+range), `situ_uint_plus`, `situ_padded` (`padded_digits`), `situ_int` and
+`situ_int_signs`, and `situ_spelled` (`digits_spelled`, and
+`digits_minimal` as rules 3 with no `+` skipped; it replaces
+`situ_minimal`). Delimited, of a fixed width, or as many as a field, a
+sum or the frame says: the getter answers the number, NIL where Python's
+property raises -- digits the frame cuts short of a counted width among
+them -- and `validate` asks the spelling, the parse and `[min]`, `[max]`
+and `[must_eq]`. What a size reads of one is its `_value`, 0 where the
+digits do not parse. Gained a `validate`: cpio's `cpio_header`, HTTP's
+`chunk`, SMTP's `reply_line`, fuzznet permit's `numeric`, and eleven of
+edges' (100 -> 97 `No validate` over the examples); cpio's and ustar's
+vector suites compare 16 and 18 fields where they compared 4 and 2.
+Declined still, and said where they would be: a text number in an arm, a
+radix outside 2..16, and an attribute none of those parsers takes.
+
+`chunk` measured exposed a fault in `situ_until`: it took the frame's
+last byte for an element of a run of records ended by `\r\n`, where
+every reader stops short of the terminator's width (`_record_guard`).
+It leaves that room now. Held by `test_a_text_number_reads_as_python_reads_it`,
+the value and verdict at each radix's edges, which fails with the old
+emitter and with `situ_int` taking `-0`.
+
 ### 26.1646 The dissector compares what may pass 2^64
 
 Status:  settled 2026-12-24
