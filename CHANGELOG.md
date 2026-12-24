@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp refuses a discriminant no `case` of a variant without a
+  `default` names, as Python does; ICMP's message validates. (26.1665)
 - PicoLisp validates a `[remaining]` run of integers wider than a byte:
   whole elements, and a cap counted in elements, as Python does; DTLS's
   cipher suites and PNG's hIST validate. (26.1648)

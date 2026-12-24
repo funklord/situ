@@ -10416,6 +10416,20 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1665 PicoLisp refuses a discriminant no `case` names
+
+Status:  settled 2026-12-24
+
+A variant with no `default` arm -- allowed only over an enum it covers
+-- means `default: error` (`unmatched_values_pass`), and Python's
+`validate` refuses a discriminant no `case` names, however the enum
+reads it. PicoLisp's variant took the absence of a default to mean it had
+no check at all, so ICMP's `icmp_message` had no `validate`; it now
+refuses as Python does. Held by
+`test_a_variant_with_no_default_refuses_what_no_case_names`, over a
+`default = pass` enum, which fails with the old file and with the
+refusal turned to a pass.
+
 ### 26.1664 PicoLisp holds a run of structs to the frame's end to its cap
 
 Status:  settled 2026-12-24

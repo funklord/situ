@@ -1478,3 +1478,26 @@ def test_a_capped_run_of_structs_holds_its_cap(tmp_path: Path) -> None:
 		"walked": [b"\0", b"\0\0", b"\0\2ab\1c", b"\0\2ab\1c\0", b"\0\3abc",
 		           b"\0\2a", b"\0\0\0\0"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_variant_with_no_default_refuses_what_no_case_names(
+		tmp_path: Path) -> None:
+	"""A variant with no `default` is one with `default: error`: a
+	discriminant no `case` names is refused, as Python refuses it, though
+	its enum lets the value pass. PicoLisp
+	took a variant without a default to have no check, and ICMP's message
+	had no `validate` (26.1665)."""
+	schema = tmp_path / "bare.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "enum kinds : u8 { p = 1, raw = 2, w = 3, default = pass, }\n"
+	                  "struct pair { u8 a [max = 3]; u8 b; }\n"
+	                  "struct bare {\n\tkinds kind;\n\tvariant body switch (kind) {\n"
+	                  "\t\tcase kinds.p: pair p;\n\t\tcase kinds.raw: u8 raw[2];\n"
+	                  "\t\tcase kinds.w: u16 w [min = 5];\n\t}\n\tu8 after;\n}\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"bare": [b"", b"\1", b"\1\3\0\0", b"\1\4\0\0", b"\1\3\0",
+		         b"\2ab\0", b"\2a", b"\3\0\5\0", b"\3\0\4\0", b"\0\0\0\0",
+		         b"\4\0\0\0", b"\xff\0\0\0"],
+	})

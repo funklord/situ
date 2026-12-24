@@ -1891,7 +1891,10 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 	texts, sizes, checks = [f"# {variant.path} at {at}: which arm"
 	                        f" `{variant.discriminant}` selects."], [], []
 	last, refused = "0", "NIL"
-	whole = any(arm.value is None for arm in variant.arm_cases)
+	# A discriminant no `case` names is refused where no arm takes it, a
+	# variant with no `default` as one with `default: error`, as Python's
+	# `validate` refuses it (`unmatched_values_pass`): ICMP's body.
+	whole = True
 	for arm, member in arm_members(struct, variant):
 		test = "T" if arm.value is None else f"(= V {arm.value})"
 		if member is None:
