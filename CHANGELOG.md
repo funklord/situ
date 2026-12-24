@@ -27,6 +27,8 @@ of every file: regenerate when you take one.
   request line and SMTP's command validate. (26.1656)
 - PicoLisp reads `u8 body[remaining]` with members of one size behind it,
   the frame less them, and what follows it. (26.1657)
+- PicoLisp reads a run of bytes an enum types, and validates each as one
+  of its members where unknown values are an error. (26.1658)
 - Rust refuses a member placed by `at` past the message where the
   offset passes 64 bits, as C, C++ and Python do: GPT's table at an
   `entries_lba` past 2^55 panicked with overflow checks and without

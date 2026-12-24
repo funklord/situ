@@ -1311,3 +1311,26 @@ def test_the_rest_short_of_a_tail_is_read(tmp_path: Path) -> None:
 		"held": [b"\0", b"\1", b"\2", b"\0\0\0", b"\0\0\1", b"\3\0\0",
 		         b"\0\0\0\0\0", b"\0\0\2\0\0", b"\0\0\0"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_run_of_an_enum_holds_its_members(tmp_path: Path) -> None:
+	"""A run of bytes an enum types is its bytes, each one of the enum's
+	members where unknown values are an error and anything where they
+	pass. PicoLisp read no such run, and fuzznet's `fzn_reconcile_held`
+	had no `validate` (26.1658)."""
+	schema = tmp_path / "said.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "enum has : u8 { no = 0, other = 1, same = 2, }\n"
+	                  "enum open : u8 { a = 7, default = pass, }\n"
+	                  "struct held { u8 n [max = 4]; has v[n]; u8 tail; }\n"
+	                  "struct rest { open v[remaining]; }\n"
+	                  "struct pair { has v[2]; open w[remaining]; }\n"
+	                  "struct one  { has k; u8 n; has v[n]; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"held": [b"\0\0", b"\1\0\0", b"\1\2\0", b"\1\3\0", b"\3\0\1\2\x09",
+		         b"\3\0\1\xff\0", b"\2\0\0", b"\4\2\2\2\2\0"],
+		"pair": [b"\0\0", b"\2\1\7\x08", b"\3\0", b"\0\4\x09", b"\0"],
+		"one":  [b"\0\0", b"\3\0", b"\2\1\1", b"\2\1\3", b"\x89\1\1"],
+	})

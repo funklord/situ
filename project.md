@@ -10416,6 +10416,20 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1658 PicoLisp reads a run of an enum's bytes, each held to its members
+
+Status:  settled 2026-12-24
+
+A run of bytes an integer enum types, fuzznet's `fzn_reconcile_has
+has[count]`, had no PicoLisp getter, so `fzn_reconcile_held` had no
+`validate`. It is read as its bytes, as Python hands them out, and where
+the enum refuses unknown values each byte is one of its members, as
+Python's `_array_check` asks it (26.1013); `default = pass` asks nothing.
+Bytes only, and not a byte-run enum's (`u8[4]` words), which Python asks
+nothing of here; a run of wider elements is declined still. Held by
+`test_a_run_of_an_enum_holds_its_members`, which fails with the old file
+and with the membership taken out.
+
 ### 26.1657 PicoLisp reads the rest of a frame short of a tail
 
 Status:  settled 2026-12-24

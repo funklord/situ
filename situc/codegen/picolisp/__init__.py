@@ -2993,6 +2993,22 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				else:
 					complete = _without(missing, f"{placement.path}, a run of structs with no validate here")
 				continue
+			# A run of bytes an integer enum types: its bytes, and each one of
+			# the enum's members where it is closed, as Python asks a run of
+			# an `error` enum (26.1013, 26.1658).
+			elements = closed.get(placement.type_name or "") \
+				if direct and placement.type_name in enums \
+				and placement.scalar is not None \
+				and placement.scalar.bits == BITS_PER_BYTE \
+				and placement.element_bits == BITS_PER_BYTE \
+				and placement.kind == "field" and not placement.delimiters \
+				and (placement.array_count is not None
+				     or placement.sized_by is not None
+				     or placement.size_expr is not None) \
+				and placement.type_name not in env.byte_enums else None
+			if elements is not None and placement.scalar is not None:
+				placement = replace(placement,
+				                    type_name=placement.scalar.name)
 			length = (_run_length(prefix, struct, placement, read, at,
 			                      constants)
 			          if direct and at is not None and not bit else None)
@@ -3012,6 +3028,9 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				                   structs_by_name, validated | framed)
 				if spelled:
 					checks.append(spelled % f"(head {span} (nth Msg (inc (+ At {at}))))")
+				if elements:
+					checks.append(f"\t\t(fully '((B) (member B '({' '.join(map(str, elements))})))"
+					              f" (head {span} (nth Msg (inc (+ At {at})))))")
 				if asks is None or not whole:
 					complete = _without(missing, f"{placement.path}, a run it cannot check whole")
 				checks += asks or []
