@@ -1231,6 +1231,35 @@ def test_a_run_of_utf16_is_checked(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_token_is_one_of_its_spellings(tmp_path: Path) -> None:
+	"""A member a token set types is its bytes, and one of the set's
+	spellings where unknown ones are an error: delimited, counted and to
+	the frame's end, case folded where the set says so. PicoLisp read no
+	token, and HTTP's request line and SMTP's command had no `validate`
+	(26.1656)."""
+	schema = tmp_path / "said.situ"
+	schema.write_text("""target buffer;
+endian big;
+tokens word { on = "on", off = "off", one = "1", default = error, }
+tokens verb [case_insensitive] { helo = "HELO", quit = "Quit", default = error, }
+tokens open { get = "GET", default = pass, }
+struct ended   { verb v until " " max 6 [encoding = ascii]; u8 tail; }
+struct counted { u8 n [max = 4]; word w[n]; u8 rest[remaining]; }
+struct rest    { word w[remaining]; }
+struct passed  { open o until " " max 4; u8 tail; }
+""", encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"ended":   [b"HELO x", b"helo x", b"HeLo x", b"quit x", b"QUIT x",
+		            b"HELP x", b"HEL x", b"HELO", b"HELO\xc8 x", b"[uit x",
+		            b"QUI@ x"],
+		"counted": [b"\2on", b"\3off", b"\1" b"1", b"\0", b"\2of", b"\2ON",
+		            b"\3on", b"\2o", b"\4offx"],
+		"rest":    [b"on", b"off", b"", b"1", b"0", b"onn", b"of"],
+		"passed":  [b"GET x", b"PUT x", b"x", b"TOOLONG x"],
+	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_walk_stops_where_its_terminator_has_no_room(tmp_path: Path) -> None:
 	"""A run of records `until "\\r\\n"` looks for an element only where two
 	bytes are left, as Python's walk does: PicoLisp counted a `\\r` the frame

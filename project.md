@@ -10416,6 +10416,22 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1656 PicoLisp reads a token as its bytes, and holds it to its spellings
+
+Status:  settled 2026-12-24
+
+A member a token set types (0055) -- HTTP's method and version, SMTP's
+verb, edges' `flag_word` runs -- had no PicoLisp getter, so its struct had
+no `validate`. It is read as the byte run it is, delimited, counted or to
+the frame's end, as Python hands out its bytes; and where the set says
+`default = error`, `validate` asks that the bytes are one of its
+spellings, the whole run, folded to ASCII lower case where the set is
+`[case_insensitive]`, as Python's `which` finds it. `default = pass` asks
+nothing. HTTP's `request_line` and SMTP's `command` validate, and edges'
+`flag_cell` and `counted_word`; `status_line` and `reply_line` wait on
+their digits. Held by `test_a_token_is_one_of_its_spellings`, which fails
+with the old file and with the case folding taken out.
+
 ### 26.1655 PicoLisp's record walk stops where its terminator has no room
 
 Status:  settled 2026-12-24

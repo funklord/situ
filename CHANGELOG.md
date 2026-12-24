@@ -22,6 +22,9 @@ of every file: regenerate when you take one.
 - PicoLisp's run of structs to a two-byte terminator stops where the
   terminator has no room, as Python's does: a frame ending in `\r` read one
   element more. (26.1655)
+- PicoLisp reads a member a token set types, as its bytes, and validates
+  it as one of the set's spellings where unknown ones are an error; HTTP's
+  request line and SMTP's command validate. (26.1656)
 - Rust refuses a member placed by `at` past the message where the
   offset passes 64 bits, as C, C++ and Python do: GPT's table at an
   `entries_lba` past 2^55 panicked with overflow checks and without

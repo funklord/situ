@@ -1639,6 +1639,23 @@ def _words(prefix: str, grammars: "Mapping[str, grammar.Dfa]",
 	return found
 
 
+def _spelled(prefix: str, decl: ast.TokensDecl,
+		arms: Mapping[str, bytes]) -> str:
+	"""What `validate` asks of a run a token set types, `%s` standing for
+	its bytes: one of the set's spellings, as Python's `which` finds it --
+	the whole run, folded to ASCII lower case where the set ignores case --
+	and nothing where an unknown spelling is `pass` (0055)."""
+	if decl.effective_default is not ast.EnumDefault.ERROR:
+		return ""
+	held = "%s"
+	if decl.case_insensitive:
+		held = "(mapcar '((B) (if (<= 65 B 90) (+ B 32) B)) %s)"
+	words = " ".join("(" + " ".join(map(str, run.lower() if decl.case_insensitive
+	                                    else run)) + ")"
+	                 for run in arms.values())
+	return f"\t\t(member {held} '({words}))"
+
+
 def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 		at: str, size: str, structs: dict[str, ResolvedStruct],
 		validated: set[str]) -> list[str] | None:
@@ -2674,6 +2691,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	has_validate: set[str] = set()
 	reads: dict[str, dict[str, str]] = {}
 	enums = {decl.name for decl in schema.decls if isinstance(decl, ast.EnumDecl)}
+	tokens = {decl.name: decl for decl in schema.token_sets()}
 	closed = _closed_enums(schema, env)
 	ruled = _ruled(schema, set(resolved.structs))
 	out_enums = _enums(prefix, schema, env)
@@ -2795,6 +2813,13 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			if direct:
 				need_at = at if at is not None and at.isdigit() else need
 				before_pad = None
+			# A member a token set types is a run of bytes, read as one, and
+			# one of the set's spellings where it says `default = error`.
+			spelled = (_spelled(prefix, tokens[placement.type_name or ""],
+			                    env.token_sets[placement.type_name or ""])
+			           if direct and placement.type_name in tokens else None)
+			if spelled is not None:
+				placement = replace(placement, type_name="u8")
 			scanned = (_scanned(prefix, struct, placement, at)
 			           if direct and at is not None and not bit else None)
 			# Digits this does not read still end where they end, so the
@@ -2863,6 +2888,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				asks = _run_checks(prefix, struct, placement, at or "0",
 				                   f"(car {scan})", structs_by_name,
 				                   validated | framed)
+				if spelled:
+					checks.append(spelled % f"(head (car {scan}) (nth Msg (inc (+ At {at}))))")
 				if asks is None or placement.arguments:
 					complete = _without(missing, f"{placement.path}, a run whose elements it cannot check")
 				checks += asks or []
@@ -2977,6 +3004,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# of its bytes.
 				asks = _run_checks(prefix, struct, placement, at, span,
 				                   structs_by_name, validated | framed)
+				if spelled:
+					checks.append(spelled % f"(head {span} (nth Msg (inc (+ At {at}))))")
 				if asks is None or not whole:
 					complete = _without(missing, f"{placement.path}, a run it cannot check whole")
 				checks += asks or []
