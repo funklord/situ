@@ -10416,6 +10416,20 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1654 PicoLisp checks a run of UTF-16
+
+Status:  settled 2026-12-24
+
+`[encoding = utf16le]` or `utf16be` over a run of `u16`s was an encoding
+PicoLisp's `validate` did not ask, so pickle's `pickle_wstring` and edges'
+`utf16` had none. `situ_utf16` asks it of the run's bytes, as Python's
+`utf16le_valid` and `utf16be_valid` decode them strictly: whole code units,
+a high surrogate followed by a low one, and neither alone; the order is
+the encoding's, not the run's. Only over `u16`s: Python asks UTF-16 of no
+byte run. Held by `test_a_run_of_utf16_is_checked`, at odd lengths, lone
+and swapped surrogates and a pair cut short, which fails with the old
+file and with a lone low surrogate let through.
+
 ### 26.1648 PicoLisp checks a run of wide elements to the frame's end
 
 Status:  settled 2026-12-24

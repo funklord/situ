@@ -273,6 +273,21 @@ RUNTIME = """\
 (de {p}_ascii (L)
 	(fully '((B) (<= B 127)) L) )
 
+# UTF-16 as Python's strict decoder reads it: whole code units, and a
+# surrogate only as the first of a pair followed by the second (0044).
+(de {p}_utf16 (L Big)
+	(let Ok (not (bit? 1 (length L)))
+		(while (and Ok L)
+			(let U (if Big (+ (* 256 (pop 'L)) (pop 'L)) (+ (pop 'L) (* 256 (pop 'L))))
+				(cond
+					((<= 56320 U 57343) (off Ok))
+					((<= 55296 U 56319)
+						(setq Ok (and L
+							(<= 56320
+								(if Big (+ (* 256 (pop 'L)) (pop 'L)) (+ (pop 'L) (* 256 (pop 'L))))
+								57343 ) ) ) ) ) ) )
+		Ok ) )
+
 # Whether a run of bytes is a word of a grammar: its DFA as the class of each
 # byte value, a row of next states for each state, and those that accept.
 (de {p}_word (L Classes Rows Accept)
@@ -1597,6 +1612,8 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 
 #: How an `[encoding]` is asked, by its name.
 ENCODINGS = {"utf8": "utf8", "ascii": "ascii"}
+#: And UTF-16's, of a run of `u16`s: whether its code units are big-endian.
+UTF16 = {"utf16le": "NIL", "utf16be": "T"}
 
 
 def _words(prefix: str, grammars: "Mapping[str, grammar.Dfa]",
@@ -1660,7 +1677,12 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 		             f"\t\t\t({prefix}_{inner.name}_validate M (+ At {at})) )")
 	for attr in placement.attrs:
 		named = getattr(attr.value, "name", "")
-		if attr.name == "encoding":
+		if attr.name == "encoding" and named in UTF16 \
+				and placement.element_bits == 16:
+			# Over the run's bytes, as Python's `utf16le_valid` asks them,
+			# whatever order the run's own numbers are read in (0044).
+			found.append(f"\t\t({prefix}_utf16 {held_} {UTF16[named]})")
+		elif attr.name == "encoding":
 			if named not in ENCODINGS:
 				return None
 			found.append(f"\t\t({prefix}_{ENCODINGS[named]} {held_})")

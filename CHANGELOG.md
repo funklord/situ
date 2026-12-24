@@ -17,6 +17,8 @@ of every file: regenerate when you take one.
 - PicoLisp validates a `[remaining]` run of integers wider than a byte:
   whole elements, and a cap counted in elements, as Python does; DTLS's
   cipher suites and PNG's hIST validate. (26.1648)
+- PicoLisp validates a run of `u16`s in UTF-16, as Python decodes it;
+  pickle's wide string validates. (26.1654)
 - Rust refuses a member placed by `at` past the message where the
   offset passes 64 bits, as C, C++ and Python do: GPT's table at an
   `entries_lba` past 2^55 panicked with overflow checks and without

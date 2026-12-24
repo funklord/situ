@@ -1172,8 +1172,12 @@ def _verdicts_as_python(schema: Path, tmp_path: Path,
 		cls  = getattr(module, struct)
 		want = []
 		for data in buffers:
+			msg = module.Message(bytearray(data))
 			try:
-				view = cls.at(module.Message(bytearray(data)), 0, len(data))
+				# A struct of one size is viewed without a length.
+				view = (cls.at(msg, 0, len(data))
+				        if "length" in inspect.signature(cls.at).parameters
+				        else cls.at(msg, 0))
 				view.validate()
 				want.append("1")
 			except Exception:				# noqa: BLE001
@@ -1199,5 +1203,29 @@ def test_a_run_of_wide_elements_to_the_end_is_checked(tmp_path: Path) -> None:
 		"capped": [b"\0", b"\0\1", b"\0" + bytes(6), b"\0" + bytes(7),
 		           b"\0" + bytes(8)],
 		"trios":  [b"", b"\1\2", b"\1\2\3", b"\1\2\3\4", bytes(6)],
+	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_run_of_utf16_is_checked(tmp_path: Path) -> None:
+	"""`[encoding = utf16le]` over a `u16` run is Python's strict decoder:
+	whole units, a high surrogate followed by a low one and neither alone.
+	PicoLisp asked no UTF-16, and pickle's wide string had no `validate`
+	(26.1654)."""
+	schema = tmp_path / "wide.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct le { u8 n; u16 s[n] [encoding = utf16le]; }\n"
+	                  "struct be { u16 s[2] [encoding = utf16be]; u8 t; }\n",
+	                  encoding="ascii")
+	pair = "\ud83d\ude00"
+	le, be = (pair.encode("utf-16-le", "surrogatepass"),
+	          pair.encode("utf-16-be", "surrogatepass"))
+	_verdicts_as_python(schema, tmp_path, {
+		"le": [b"\0", b"\1a\0", b"\1\0\xd8", b"\1\0\xdc", b"\2" + le,
+		       b"\2" + le[2:] + le[:2], b"\2" + le[:2] + b"a\0",
+		       b"\2a\0\0\xd8", b"\1\xff\xdb", b"\1\0\xe0", b"\1\xff\xdf",
+		       b"\2" + le[:3]],
+		"be": [b"\0a\0b\0", be + b"\0", be[2:] + be[:2] + b"\0",
+		       b"\xd8\0\0a\0", b"\0a\xdc\0\0", be[:3]],
 	})
 
