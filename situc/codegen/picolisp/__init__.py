@@ -2013,8 +2013,18 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 	for arm, member in arm_members(struct, variant):
 		test = "T" if arm.value is None else f"(= V {arm.value})"
 		if member is None:
-			if arm.opaque:
+			# `opaque`: the window, whatever is in it, which Python asks
+			# nothing of but to fit the frame, as the window is asked to
+			# below. Outside a window it is no shape a variant has here.
+			if arm.opaque and not stated:
 				return None
+			if arm.opaque:
+				if arm.value is None:
+					last, refused = window, "T"
+				else:
+					sizes.append(f"({test} {window})")
+					checks.append(f"({test} T)")
+				continue
 			# `default: error`: no arm, no bytes, and a refusal.
 			if arm.value is not None:
 				sizes.append(f"({test} 0)")

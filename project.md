@@ -10416,6 +10416,20 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1668 PicoLisp takes an `opaque` arm as its window
+
+Status:  settled 2026-12-24
+
+`default: opaque` in a variant that states its size is the window,
+whatever is in it, and Python's `validate` asks nothing of it but that
+the window fit the frame. PicoLisp declined any variant with an `opaque`
+arm, so edges' `opaque_arm_section` and `after_opaque_arm` had no
+`validate`; such an arm is now the window, valued or default, and what
+follows starts behind it. Outside a window it stays declined. ZIP's
+`local_file` keeps no `validate` for its other arm, a `deflated` with
+none. Held by `test_an_opaque_arm_is_its_window`, which fails with the
+old file and with the arm refused.
+
 ### 26.1667 PicoLisp checks an arm the message holds elsewhere
 
 Status:  settled 2026-12-24

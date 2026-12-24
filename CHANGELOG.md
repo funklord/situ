@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp validates a sized variant with an `opaque` arm, the arm being
+  its window, as Python does. (26.1668)
 - PicoLisp validates a variant arm placed by `at`, in the message, as
   Python does; TIFF's entries, directories and file validate. (26.1667)
 - PicoLisp validates a variant arm that is a run of structs, as Python

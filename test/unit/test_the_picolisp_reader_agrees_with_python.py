@@ -1581,3 +1581,30 @@ def test_an_arm_the_message_holds_elsewhere_is_checked_there(
 		"rec":     [b"\1\0", b"\1\0\0\1\2", b"\1\0\0\4\2", b"\1\0\0\1",
 		            b"\0\0", b"\0", b"\2\0\0\x09\x09"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_an_opaque_arm_is_its_window(tmp_path: Path) -> None:
+	"""An `opaque` arm of a variant that states its size is the window,
+	whatever is in it, as Python asks nothing of it but to fit the frame:
+	what follows starts behind it. PicoLisp declined the variant, and
+	edges' `opaque_arm_section` and the struct holding it had no
+	`validate` (26.1668)."""
+	schema = tmp_path / "opaque.situ"
+	schema.write_text(
+		"target buffer;\nendian big;\n"
+		"struct pair { u8 a [max = 3]; u8 b; }\n"
+		"struct section {\n\tu8 kind;\n\tu8 len;\n"
+		"\tvariant payload[len] switch (kind) {\n"
+		"\t\tcase 0: u8 raw[remaining];\n\t\tcase 1: pair p;\n"
+		"\t\tcase 2: opaque;\n\t\tdefault: opaque;\n\t}\n"
+		"\tu8 tail [must_eq = 0x7e];\n}\n"
+		"struct holder { section one; u8 end [max = 1]; }\n",
+		encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"section": [b"\0\0\x7e", b"\0\2ab\x7e", b"\0\2ab", b"\0\2ab\0",
+		            b"\1\2\1\0\x7e", b"\1\2\4\0\x7e", b"\2\3abc\x7e",
+		            b"\2\3ab\x7e", b"\x09\1z\x7e", b"\x09\1z\0", b"\x09\5ab"],
+		"holder":  [b"\2\1a\x7e\0", b"\2\1a\x7e\2", b"\2\1a\x7e",
+		            b"\x05\0\x7e\1", b"\x05\2\x7e\0\x7e\1"],
+	})
