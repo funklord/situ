@@ -38,6 +38,9 @@ of every file: regenerate when you take one.
 - PicoLisp asks a `[trim]` member's `[chars]` and `[matches]` of the
   trimmed value, as Python does, and validates a `[case_insensitive]` run;
   HTTP's header field and request head validate. (26.1662)
+- PicoLisp validates a struct whose argument states `[min]` or `[max]`,
+  asking nothing of the argument, as Python does; GPT's partition table
+  and PNG's interlaced data validate. (26.1663)
 - Rust refuses a member placed by `at` past the message where the
   offset passes 64 bits, as C, C++ and Python do: GPT's table at an
   `entries_lba` past 2^55 panicked with overflow checks and without

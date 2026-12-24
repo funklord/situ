@@ -10416,6 +10416,21 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1663 PicoLisp takes an argument's bounds as the caller's
+
+Status:  settled 2026-12-24
+
+`parameter u32 count [stream, max = 16384]` states what a caller hands
+in, and PicoLisp declined a struct whose parameter carried `[min]` or
+`[max]`, as a check it did not make: GPT's `partition_table` and PNG's
+`interlaced_data` had no `validate`. Python's `validate` asks nothing of
+an argument's bounds -- handed `k = 5` against `max = 3` it passes
+(measured) -- so PicoLisp asks nothing either, and both structs validate.
+Whether a bound on an argument should be asked by the struct it is handed
+to, in every backend, is not this record's to say; it records what Python
+does. Held by `test_an_arguments_bounds_are_the_callers`, its verdicts
+over arguments 0 to 5 as Python's, which fails with the old file.
+
 ### 26.1662 PicoLisp asks a trimmed value's class of the value
 
 Status:  settled 2026-12-24

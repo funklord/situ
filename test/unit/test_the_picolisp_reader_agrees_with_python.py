@@ -1420,3 +1420,40 @@ struct ranged { u8 v[] until ";" [trim, chars = "a-c", encoding = ascii]; u8 tai
 		"ranged": [b"ab;\0", b" ab ;\0", b"a b;\0", b"\t;\0", b"abd;\0",
 		           b" \xa0;\0", b"ab;"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_an_arguments_bounds_are_the_callers(tmp_path: Path) -> None:
+	"""`parameter u8 k [stream, min = 1, max = 3]` states what its caller
+	hands in, and Python's `validate` asks nothing of it: PicoLisp declined
+	the struct, and GPT's partition table and PNG's interlaced data had no
+	`validate`. Handed 0 to 5, its verdicts are Python's (26.1663)."""
+	schema = tmp_path / "given.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct given { parameter u8 k [stream, min = 1, max = 3];"
+	                  " u8 v[k]; u8 tail [max = 1]; }\n",
+	                  encoding="ascii")
+	text = _reads_as_python(schema, tmp_path)
+	assert "(de situ_given_validate (Msg At)" in text
+	module: Any = _python(schema, tmp_path / "edges")
+	cases = [(k, bytes(n)) for k in range(6) for n in range(2, 8)]
+	lines = [f"(prinl (if (situ_given_validate '({' '.join(map(str, data))}) 0 {k})"
+	         " 1 0))" for k, data in cases]
+	(tmp_path / "verdicts.l").write_text("\n".join([*lines, "(bye)"]) + "\n",
+	                                     encoding="ascii")
+	ran = subprocess.run([PIL or "pil", str(tmp_path / "given.l"),
+	                      str(tmp_path / "verdicts.l")], capture_output=True,
+	                     text=True, timeout=60)
+	assert ran.returncode == 0, ran.stderr[-2000:]
+	want = []
+	for k, data in cases:
+		view = module.given.at(module.Message(bytearray(data)), 0, len(data),
+		                       arg_k=k)
+		try:
+			view.validate()
+			want.append("1")
+		except module.SituError:
+			want.append("0")
+	assert ran.stdout.split() == want
+	assert {"0", "1"} == set(want)
+	assert "1" in {one for (k, _), one in zip(cases, want) if k > 3}

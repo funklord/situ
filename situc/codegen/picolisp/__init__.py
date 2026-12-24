@@ -3202,8 +3202,11 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					read[placement.name] = taken[-1]
 				out.append(f"# {placement.path} is the argument {taken[-1]}"
 				           " and takes no bytes.")
+				# Its bounds are the caller's to keep: Python's `validate` asks
+				# nothing of an argument's `[min]` or `[max]` (26.1663).
 				if not whole_number or placement.type_name in enums \
-						or {attr.name for attr in placement.attrs} - {"stream"}:
+						or {attr.name for attr in placement.attrs} \
+						- {"stream", "min", "max"}:
 					complete = _without(missing, f"{placement.path}, an argument it does not check")
 				continue
 			# A member `at` an offset stands elsewhere in the message, and a
