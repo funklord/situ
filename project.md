@@ -10416,6 +10416,27 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1650 Rust places a member by an `at` held as C holds it
+
+Status:  settled 2026-12-24
+
+A sweep of the compiled readers -- C and C++ under ASan and UBSan, Rust
+with overflow checks and debug assertions -- over every example's vectors
+and test/schema, each with byte flips, cuts, extensions and every
+fixed-offset scalar set to 0, 1, 63 to 65, all ones, the top bit and its
+`[min]`/`[max]` +-1: 77 schemas, 445 structs, 35445 inputs, the four
+listings compared on each.
+
+GPT's `table at header.entries_lba * sector` was computed in `usize` by
+Rust, every leaf read whole: past 2^55 the product overflowed, a panic
+with overflow checks and without them the table placed at 0, a 512-byte
+table read from the MBR where C, C++ and Python refuse it past the
+message. C holds each leaf to `SITU_LEAF_MAX` and sums in `int64_t`
+(26.1037); Rust's located accessor does the same now, `at_wide: i64`,
+refused below zero or past the message, except where the start is a
+holder's address handed down. Held by `test_gpts_table_past_2_to_the_55`,
+which fails with the old file (Rust `table ok=1 extent=512`).
+
 ### 26.1649 Python reads a long run of leading zeros
 
 Status:  settled 2026-12-24

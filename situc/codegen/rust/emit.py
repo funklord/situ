@@ -11501,6 +11501,15 @@ class Emitter:
 		lifetime the signature has to say out loud.
 		"""
 		name   = _ident(c_name(local_name(struct, placement)))
+		# Wide and held, as C's `at_wide` is: every leaf to `LEAF_MAX` and
+		# the sum in `i64`, refused below zero or past the message. In
+		# `usize` GPT's `entries_lba * sector` overflowed for a sector
+		# number past 2^55 -- a panic with overflow checks, and without
+		# them the table placed at 0, where C and Python refuse (26.1650).
+		# Not for a holder's start handed down, which is an address.
+		wide   = (None if placement.located_handed is not None else
+		          self._over_fields(struct, placement.located or "", "self",
+		                            cast="i64", bounded=True))
 		offset = self._over_fields(struct, placement.located or "", "self")
 		if placement.located_handed is not None:
 			# A holder's start handed down is its bytes' address in Rust
@@ -11517,6 +11526,9 @@ class Emitter:
 			unwrapped = offset[1:-1] if _balanced(offset) else offset
 			offset = ("(self.bytes.as_ptr() as usize).wrapping_sub("
 			          f"msg.as_ptr() as usize).wrapping_add({unwrapped})")
+			if wide is not None:
+				wide = ("((self.bytes.as_ptr() as usize).wrapping_sub("
+				        f"msg.as_ptr() as usize) as i64 + {wide})")
 		length = self._length_expression(struct, placement)
 		if length is None and placement.is_fixed_size \
 				and placement.size_bits % BITS_PER_BYTE == 0:
@@ -11580,7 +11592,12 @@ class Emitter:
 			*(["\t\tif !(" + " && ".join(reaches) + ") {",
 			   "\t\t\treturn Err(Error::Bounds);",
 			   "\t\t}"] if reaches else []),
-			f"\t\tlet at = {self._unparen(offset)};",
+			*([f"\t\tlet at = {self._unparen(offset)};"] if wide is None else [
+			   f"\t\tlet at_wide: i64 = {self._unparen(wide)};",
+			   "\t\tif at_wide < 0 || at_wide as u64 > msg.len() as u64 {",
+			   "\t\t\treturn Err(Error::Bounds);",
+			   "\t\t}",
+			   "\t\tlet at = at_wide as usize;"]),
 			f"\t\tlet n  = {self._unparen(length)};",
 			"",
 			"\t\tif n > msg.len() || at > msg.len() - n {",

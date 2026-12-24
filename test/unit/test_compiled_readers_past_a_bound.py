@@ -1,0 +1,76 @@
+"""The compiled readers asked about frames nobody has validated (26.1650).
+
+A constraint the solver relies on -- `[max]`, `[min]` -- holds only of a
+validated message, and an accessor is asked before `validate`. A sweep of the
+C, C++ and Rust readers under sanitizers and overflow checks, over every
+example's vectors with each fixed-offset scalar set to its edges, found what
+each test here asks: the same frame, the four answering alike, and as the
+walker answers.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import fourway					# noqa: E402
+
+#: What `fourway.build` made, and where.
+Built = tuple[dict[str, list[str]], Path]
+
+pytestmark = pytest.mark.skipif(not fourway.COMPLETE,
+                                reason="needs gcc, g++ and rustc")
+
+
+def _vector(schema: str, struct: str, name: str | None = None) -> bytes:
+	"""The first vector of `struct` in `schema`'s file, or the one named."""
+	path = (ROOT / schema).with_suffix(".vectors")
+	for line in path.read_text(encoding="utf-8").splitlines():
+		words = line.split()
+		if len(words) > 2 and words[0] == struct \
+				and (name is None or words[1] == name):
+			return bytes.fromhex("".join(words[2:]))
+	raise AssertionError(f"no vector of {struct} in {path}")
+
+
+def _set(data: bytes, at: int, value: int, width: int) -> bytes:
+	changed = bytearray(data)
+	changed[at:at + width] = value.to_bytes(width, "little")
+	return bytes(changed)
+
+
+def _said(command: dict[str, list[str]], data: bytes, where: Path,
+		struct: str, probe: str) -> dict[str, str]:
+	"""Each reader's line for `probe` in `struct`'s section."""
+	said = {}
+	for target, argv in command.items():
+		answer  = fourway.answers(argv, data, where)
+		section = answer[answer.index(f"-- {struct}\n"):].split("\n-- ")[0]
+		said[target] = next(line for line in section.splitlines()
+		                    if line.startswith(probe + " "))
+	return said
+
+
+@pytest.fixture(scope="module")
+def gpt(tmp_path_factory: pytest.TempPathFactory) -> Built:
+	where = tmp_path_factory.mktemp("gpt")
+	return fourway.build(where, ROOT / "example/gpt/gpt.situ"), where
+
+
+@pytest.mark.parametrize("lba", [2**55, 2**55 + 1, 2**63, 2**64 - 1])
+def test_gpts_table_past_2_to_the_55(gpt: Built,
+		lba: int) -> None:
+	"""`table at header.entries_lba * sector`: Rust multiplied in `usize`,
+	so past 2^55 it panicked under overflow checks and without them
+	placed the table at 0 -- where `* 512` wrapped -- and C, C++ and Python
+	refuse it past the message (26.1650)."""
+	command, where = gpt
+	data = _set(_vector("example/gpt/gpt.situ", "disk"), 512 + 72, lba, 8)
+	said = _said(command, data, where, "disk", "table")
+	assert len(set(said.values())) == 1, said
+	assert said["c"].startswith("table ok=0"), said
