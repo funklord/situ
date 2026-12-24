@@ -505,6 +505,13 @@ def _covered_overruns(view: View, first: int, last: int) -> bool:
 	for index in range(first, last + 1):
 		if index in own and index > tail:
 			continue
+		# Nor a placement of another struct, numbered between the own
+		# members and a region's: SSH's `packet` arms sit between
+		# `sealed_packet`'s `mac` and its body's members, and measured in
+		# this view the key exchange's proposal ran past the frame, so a
+		# span every backend answered was refused (26.1678).
+		if not _of_the_struct(image, own, index):
+			continue
 		try:
 			width = size_bits(view, index)
 			end = offset_bits(view, index) + width
@@ -518,6 +525,19 @@ def _covered_overruns(view: View, first: int, last: int) -> bool:
 		# nested probe holds it to (26.1466).
 		if _short_of_its_type(view, index, width):
 			return True
+	return False
+
+
+def _of_the_struct(image: Image, own: set[int], index: int) -> bool:
+	"""Whether a placement is one of the struct's own members, or inside a
+	region one of them holds, however deep."""
+	for _ in range(len(image.placements)):	# a bound: the chain is the image's
+		if index in own:
+			return True
+		owner = image.region_owner.get(index)
+		if owner is None or owner == index:
+			return False
+		index = owner
 	return False
 
 

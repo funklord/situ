@@ -10448,6 +10448,34 @@ static const uint8_t *region_row(const situ_walk_image *image, uint32_t index)
 	return NULL;
 }
 
+/* Whether placement `index` is one of `shape`'s own members, or inside a
+ * region one of them holds, however deep -- `walk.py`'s `_of_the_struct`.
+ * A tag's span runs over placement indices, and a sealed region's members
+ * are numbered after other structs' arms (26.1678). */
+static int of_the_struct(const situ_walk_image *image, uint32_t shape,
+                         uint32_t index)
+{
+	uint32_t first = 0u, count = 0u;
+
+	if (situ_walk_members(image, shape, &first, &count) != SITU_WALK_OK) {
+		return 0;
+	}
+	for (uint32_t step = 0u; step <= image->region_count; step++) {
+		const uint8_t *row;
+
+		if (index >= first && index - first < count) {
+			return 1;
+		}
+		row = region_row(image, index);
+		if (row == NULL || u32_at(row + 4) == SITU_WALK_NONE
+		                || u32_at(row + 4) == index) {
+			return 0;
+		}
+		index = u32_at(row + 4);
+	}
+	return 0;
+}
+
 /* The last OWN member a tag's span reaches: `last` where it is one of the
  * struct's own members, else the region holding it -- `walk.py`'s
  * `_covered_overruns` asks the same (26.1140). `last` where neither says. */
@@ -11710,6 +11738,9 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 		uint32_t at_bits = 0u, wide_bits = 0u;
 		if (i >= own_first && i - own_first < own_count && i > tail) {
 			continue;
+		}
+		if (!of_the_struct(image, shape, i)) {
+			continue;		/* another struct's (26.1678) */
 		}
 		if (situ_walk_offset_bits(image, message, len, shape, i, &at_bits)
 		                != SITU_WALK_OK

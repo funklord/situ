@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1678 Both walkers measure a tag's span over its own struct
+
+Status:  settled 2026-12-24
+
+A tag's covered span is asked member by member whether each declared
+length fits the frame (26.1058), and the walk ran over placement indices
+from the span's first to its last. A sealed region's members are numbered
+after other structs' arms, so SSH's `sealed_packet`, whose tag covers its
+length and its sealed body, ran through `packet`'s payload arms, measured
+them in its own view, found the key exchange's proposal past the frame,
+and refused a span all four readers answer: `mac.covered refused` against
+`0+32`, twelve inputs of the sweep of 26.1675. Each walker skips a
+placement that is neither the struct's own nor inside a region one of them
+holds. Held by `test_a_tag_s_span_is_its_own_structs`, another struct's
+200-byte arm numbered inside the span, against the four readers; both
+walkers' cases fail with the old files.
+
 ### 26.1677 C and C++ saturate a run's bytes and an element's place at 2^32
 
 Status:  settled 2026-12-24

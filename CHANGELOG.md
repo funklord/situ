@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Both walkers measure a tag's covered span over its own struct's members:
+  SSH's sealed packet ran through another struct's arms and refused a span
+  the four readers answer. (26.1678)
 - C and C++ saturate a run's bytes and an element's place at 2^32: a count
   of 0x40000001 32-byte elements placed what follows inside the frame, and
   element 0x08000000 was element 0. (26.1677)
