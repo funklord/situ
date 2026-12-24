@@ -10416,6 +10416,22 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1674 PicoLisp reads a byte run the frame's end may end
+
+Status:  settled 2026-12-24
+
+`u8 key[] until " " | end`, a delimiter or the frame's end closing it, was
+declined by PicoLisp's scan, so fuzznet's `local_grant`, `group_grant`,
+`user_grant`, `host_rule`, `group_name` and `group_list`, PNG's
+`pcal_parameter` and `pcal_body` and edges' `last_line` had no `validate`.
+It is the scan of `until`, to the first delimiter within the cap and the
+frame, or the whole window, and `validate` does not ask it to have found
+the delimiter, as Python's asks nothing of it (`must_be_terminated`); what
+the run says of its bytes, a token's spelling and what follows it are
+asked as before. Digits and an escape the end may stand in for stay
+declined. Held by `test_a_byte_run_the_frame_may_end_is_read`, which fails
+with the old file and with the delimiter asked for.
+
 ### 26.1673 PicoLisp walks a run the frame's end may end
 
 Status:  settled 2026-12-24

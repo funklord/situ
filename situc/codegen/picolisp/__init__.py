@@ -1225,8 +1225,10 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 	other backends scan it: at most `min(cap, frame - start)` bytes, the
 	content to the earliest delimiter or the whole window, and the next
 	member after the delimiter where one was found. None for the shapes
-	this slice leaves: quotes, escapes, a delimiter not consumed, a scan
-	the end may stand in for, and anything skipped.
+	this slice leaves: quotes, a delimiter not consumed, digits or an
+	escape the end may stand in for, and anything skipped. `until " " |
+	end` is the same scan, which `validate` does not ask to have found its
+	delimiter, as Python's asks nothing of it (26.1674).
 
 	An escape is read as Python's `scan` reads it, of one delimiter: the
 	byte after it is content, itself included, so `"x\\"y"` is one
@@ -1248,6 +1250,7 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 			or placement.delimiter_escape is not None \
 			and len(placement.delimiters) != 1 \
 			or placement.delimiter_or_end \
+			and (placement.delimiter_escape is not None or digits) \
 			or placement.skip or placement.trimmed and not placement.trim_set \
 			or placement.codec or placement.located is not None:
 		return None

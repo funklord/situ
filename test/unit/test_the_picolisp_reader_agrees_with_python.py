@@ -1639,6 +1639,7 @@ def test_a_reserved_arm_is_held_to_its_policy(tmp_path: Path) -> None:
 		         b"\x09\6\0"],
 	})
 
+
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_size_is_bitwise(tmp_path: Path) -> None:
 	"""`|`, `&` and `^` in a size, over fields and bit fields, are Python's:
@@ -1809,3 +1810,28 @@ def test_a_run_the_frame_may_end_is_walked(tmp_path: Path) -> None:
 	cases = [b"", b"\0", b"\0\0", b"\0\1a", b"\0\1a\0", b"\0\1a\0x",
 	         b"\0\4abcd", b"\0\2a", b"\0\1a\1b", b"\0\1a\3"]
 	_verdicts_as_python(schema, tmp_path, {"ender": cases, "padded": cases})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_byte_run_the_frame_may_end_is_read(tmp_path: Path) -> None:
+	"""`u8 key[] until " " | end` is the bytes to the delimiter or to the
+	frame's end, under its cap, and `validate` asks it to have found
+	neither, as Python's asks nothing of it: what it says of its bytes and
+	what follows it are asked. PicoLisp declined the scan, and fuzznet's
+	grants and PNG's pCAL parameter had no `validate` (26.1674)."""
+	schema = tmp_path / "ended.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "tokens w { r = \"r\", rw = \"rw\", default = error, }\n"
+	                  "struct keyed { u8 k[] until \" \" | end max 4"
+	                  " [chars = \"0-9\"]; }\n"
+	                  "struct tail { u8 k[] until \";\" | end; u8 t [max = 5]; }\n"
+	                  "struct granted { u8 s[2] [must_eq = \"u:\"];"
+	                  " w rights until \" \" | end; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"keyed":   [b"", b"12", b"12 x", b"1a", b"1234", b"12345", b"1234 ",
+		            b" "],
+		"tail":    [b"ab;\1", b"ab;\6", b"ab;", b"ab", b";\0", b""],
+		"granted": [b"u:r", b"u:rw", b"u:rx", b"u:r more", b"u:", b"x:r",
+		            b"u:rw "],
+	})

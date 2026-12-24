@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp validates a byte run ending `until " " | end`, as Python
+  does; PNG's pCAL parameters validate. (26.1674)
 - PicoLisp validates a run of structs ending `| end`, as Python does;
   ID3's tag validates. (26.1673)
 - PicoLisp validates a `tlv` region that ends its struct, every item
