@@ -10416,6 +10416,25 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1666 PicoLisp walks an arm that is a run of structs
+
+Status:  settled 2026-12-24
+
+`case content_type.handshake: handshake_fragment pieces[remaining]`, an
+arm that is a run of structs, was declined by PicoLisp's variant, so
+DTLS's `plain_record`, PNG's `splt_body` and openmlx4's VPD had no
+`validate`. Such an arm is checked now as Python's `validate` walks it:
+to the window's or the frame's end, every element whole and through its
+own validator; a count of fixed elements held to the frame; a count in a
+window walked only as far as the window goes, which Python accepts short
+of the count -- `situ_upto`. Two shapes stay declined: a count of
+elements that measure themselves outside a window, behind which Python
+reads no member (edges' `unwalkable_arm`), and elements that can be of no
+bytes, where Python's walk stops and these would not. Held by
+`test_an_arm_that_is_a_run_of_structs_is_walked`, which fails with the
+old file, with the window's count walked as `situ_each`, and with the
+whole-elements test taken out.
+
 ### 26.1665 PicoLisp refuses a discriminant no `case` names
 
 Status:  settled 2026-12-24

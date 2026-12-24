@@ -1501,3 +1501,50 @@ def test_a_variant_with_no_default_refuses_what_no_case_names(
 		         b"\2ab\0", b"\2a", b"\3\0\5\0", b"\3\0\4\0", b"\0\0\0\0",
 		         b"\4\0\0\0", b"\xff\0\0\0"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_an_arm_that_is_a_run_of_structs_is_walked(tmp_path: Path) -> None:
+	"""An arm that is a run of structs -- to the end of the variant's
+	window or of the frame, or as many as a count says, with arguments or
+	without -- holds every element whole, each through its own validator,
+	as Python walks it. PicoLisp declined such an arm, and DTLS's record and
+	PNG's suggested palette had no `validate` (26.1666)."""
+	schema = tmp_path / "walked.situ"
+	schema.write_text(
+		"target buffer;\nendian big;\n"
+		"struct rec { u8 len [max = 3]; u8 body[len]; }\n"
+		"struct trio { u8 a [max = 9]; u8 b; u8 c; }\n"
+		"struct given { parameter u8 w [stream]; u8 k [max = 5]; u8 v[w]; }\n"
+		"struct windowed {\n\tu8 kind;\n\tu8 length;\n"
+		"\tvariant body[length] switch (kind) {\n"
+		"\t\tcase 1: rec all[remaining];\n\t\tcase 2: trio t[remaining];\n"
+		"\t\tdefault: u8 data[remaining];\n\t}\n\tu8 after;\n}\n"
+		"struct ended {\n\tu8 kind;\n\tvariant body switch (kind) {\n"
+		"\t\tcase 1: trio t[remaining];\n\t\tdefault: error;\n\t}\n}\n"
+		"struct counted {\n\tu8 kind;\n\tu8 n [max = 3];\n\tu8 length;\n"
+		"\tvariant body[length] switch (kind) {\n"
+		"\t\tcase 1: rec recs[n];\n\t\tcase 2: given(w = 2) gs[n];\n"
+		"\t\tdefault: u8 raw[remaining];\n\t}\n\tu8 after;\n}\n"
+		"struct fixed {\n\tu8 kind;\n\tu8 n [max = 3];\n"
+		"\tvariant body switch (kind) {\n"
+		"\t\tcase 1: trio t[n];\n\t\tcase 2: trio two[2];\n"
+		"\t\tdefault: u8 raw;\n\t}\n\tu16 after;\n}\n",
+		encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"windowed": [b"\1\0\0", b"\1\3\2ab\0", b"\1\3\4abc\0", b"\1\3\3ab\0",
+		             b"\1\4\1a\0b\0", b"\1\4\1a\0b", b"\1\3\2ab",
+		             b"\2\3\1\2\3\0", b"\2\3\x0a\2\3\0", b"\2\4\1\2\3\4\0",
+		             b"\2\6\1\2\3\4\5\6\0", b"\3\2xy\0", b"\3\2xy"],
+		"ended":    [b"\1", b"\1\1\2\3", b"\1\x0a\2\3", b"\1\1\2", b"\1\1\2\3\4",
+		             b"\2\1\2\3", b"\1\1\2\3\2\2\2"],
+		"counted":  [b"\1\0\0\0", b"\1\2\3\1a\0\0", b"\1\2\4\1a\0\0\0",
+		             b"\1\2\2\1a\0", b"\1\2\6\1a\4bcd\0", b"\1\1\3\2a",
+		             b"\2\2\6\1ab\2cd\0", b"\2\2\6\6ab\2cd\0",
+		             b"\2\2\5\1ab\2c\0", b"\3\0\2xy\0", b"\3\0\2xy"],
+		"fixed":    [b"\1\0\0\0", b"\1\1\1\2\3\0\0", b"\1\1\x0a\2\3\0\0",
+		             b"\1\2\1\2\3\4\5\6\0\0", b"\1\2\1\2\3\4\5\6\0",
+		             b"\1\4\0\0", b"\2\0\1\2\3\4\5\6\0\0",
+		             b"\2\0\1\2\3\4\x0b\6\0\0", b"\2\0\1\2\3\4\5",
+		             b"\3\0\7\0\0", b"\3\0\7\0"],
+	})

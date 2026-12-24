@@ -369,6 +369,19 @@ RUNTIME = """\
 					(inc 'K) ) ) )
 		Ok ) )
 
+# Whether each of up to N structs from O, as far as the frame goes, is
+# whole in it and passes CHECK: a count in a window the window may end
+# first, as Python's walk of it stops there.
+(de {p}_upto (Msg O N Size Check)
+	(let (K 0  End (length Msg)  Ok T)
+		(while (and Ok (< K N) (< O End))
+			(let S (if (num? Size) Size (apply Size (list Msg O)))
+				(if (or (> S (- End O)) (not (apply Check (list Msg O))))
+					(off Ok)
+					(inc 'O S)
+					(inc 'K) ) ) )
+		Ok ) )
+
 # N as WIDTH bytes, most significant first or last; a negative N as its
 # two's complement.
 (de {p}_write_be (N Width)
@@ -1840,6 +1853,70 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		+ f" (fully '((O) ('%s Msg O)) (car {walk})))")
 
 
+def _arm_run(prefix: str, struct: ResolvedStruct, member: Placement,
+		inner: ResolvedStruct, at: str, read: Mapping[str, str],
+		structs: dict[str, ResolvedStruct],
+		extents: set[str], validated: set[str],
+		constants: dict[str, int], window: str) -> tuple[str, str | None] | None:
+	"""An arm that is a run of structs, to the end of the frame or of the
+	variant's `window`, or as many as a count says: how many bytes it
+	takes, and what `validate` asks of it -- every element in the frame
+	and each through its own validator, as Python's `validate` walks it --
+	or None where it is another shape. DTLS's handshake fragments, PNG's
+	suggested palette. The arm is read by nothing here: no accessor."""
+	# Python's walk stops at an element of no bytes where these refuse
+	# or go on: none can be one.
+	if member.kind != "field" or member.scalar is not None or member.attrs \
+			or not size_floor(structs, inner.name) \
+			or member.delimiters or member.repeat_while is not None \
+			or member.repeat_or_end or member.codec is not None \
+			or member.located is not None or member.since is not None \
+			or member.pinned_bits is not None \
+			or member.remaining_cap is not None or member.tail_bytes \
+			or member.tail_ast is not None \
+			or not (inner.layout.is_fixed_size and inner.layout.size_bytes
+			        or inner.name in extents):
+		return None
+	measured = _measure(prefix, struct, member, inner, read, constants)
+	handed   = _handed(struct, member, inner, read, constants)
+	if measured is None or handed is None:
+		return None
+	fixed = inner.layout.is_fixed_size
+	size  = str(inner.layout.size_bytes) if fixed else measured
+	check = None if inner.name not in validated else (
+		f"'((M O) ({prefix}_{inner.name}_validate M O{handed}))" if handed
+		else f"'{prefix}_{inner.name}_validate")
+	start = f"(+ At {at})"
+	if member.sized_by == "remaining" and member.array_count is None:
+		# Elements that measure themselves end where the last does, which
+		# only a window states; the frame's end is that of fixed ones.
+		if not window and not fixed:
+			return None
+		walk = f"({prefix}_rest Msg {start} {size})"
+		return (window or f"(max 0 (- (length Msg) At {at}))",
+		        None if check is None else
+		        f"(let W {walk} (and (caddr W)"
+		        f" (fully '((O) ({check} Msg O)) (car W))))")
+	if member.array_count is not None:
+		count = str(member.array_count)
+	elif member.sized_by is not None and member.sized_by in read:
+		count = f"(min {LEAF_MAX} {read[member.sized_by]})"
+	else:
+		return None
+	many = f"(max 0 {count})"
+	if window:
+		# The arm is the window, and the count is walked as far as it goes.
+		return (window, None if check is None else
+		        f"({prefix}_upto Msg {start} {many} {size} {check})")
+	# A count of elements that measure themselves places nothing after it
+	# in Python, which reads no member behind such an arm (edges'
+	# `unwalkable_arm`).
+	if not fixed:
+		return None
+	return (f"(* {size} {many})", None if check is None else
+	        f"({prefix}_each Msg {start} {many} {size} {check})")
+
+
 @dataclass(frozen=True)
 class Chosen:
 	"""A variant whose every arm is measured: its accessors, how many bytes
@@ -1924,7 +2001,12 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		         or {attr.name for attr in member.attrs} - STATED
 		         or member.scalar.bits != 8 else
 		         _run_length(prefix, struct, member, read, at, constants))
-		if taken is not None:
+		walked = (_arm_run(prefix, struct, member, inner, at, read, structs,
+		                   extents, validated, constants, window)
+		          if inner is not None and not plain else None)
+		if walked is not None:
+			size, ask_of = walked
+		elif taken is not None:
 			# Bytes, as many as a length says or the frame holds: the list
 			# where this is the arm, and `:len`, the length said, NIL where
 			# another is. An empty list is NIL too.
