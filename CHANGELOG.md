@@ -41,6 +41,8 @@ of every file: regenerate when you take one.
 - PicoLisp validates a struct whose argument states `[min]` or `[max]`,
   asking nothing of the argument, as Python does; GPT's partition table
   and PNG's interlaced data validate. (26.1663)
+- PicoLisp validates a `[remaining] max N` run of structs, held to its cap
+  in bytes; PNG's palette validates. (26.1664)
 - Rust refuses a member placed by `at` past the message where the
   offset passes 64 bits, as C, C++ and Python do: GPT's table at an
   `entries_lba` past 2^55 panicked with overflow checks and without

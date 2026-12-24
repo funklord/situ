@@ -10416,6 +10416,20 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1664 PicoLisp holds a run of structs to the frame's end to its cap
+
+Status:  settled 2026-12-24
+
+`palette_entry entries[remaining] max 256`, PNG's PLTE, was declined by
+PicoLisp's walk over its cap, so `plte_body` had no `validate`. The walk
+already refuses a frame that ends inside an element, which is Python's
+whole-elements check for elements of one size; the cap is asked now as
+Python asks it, the rest of the frame against `cap_bytes`, 768 for the
+palette (26.1469); the count is not capped, as Python's is not. Held by
+`test_a_capped_run_of_structs_holds_its_cap`, over elements of one size
+and ones that measure themselves, which fails with the old file and with
+the cap taken out.
+
 ### 26.1663 PicoLisp takes an argument's bounds as the caller's
 
 Status:  settled 2026-12-24

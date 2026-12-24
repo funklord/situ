@@ -1457,3 +1457,24 @@ def test_an_arguments_bounds_are_the_callers(tmp_path: Path) -> None:
 	assert ran.stdout.split() == want
 	assert {"0", "1"} == set(want)
 	assert "1" in {one for (k, _), one in zip(cases, want) if k > 3}
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_capped_run_of_structs_holds_its_cap(tmp_path: Path) -> None:
+	"""`entry entries[remaining] max 2` is whole elements to the frame's end,
+	each validated, and no more than two of them, counted in bytes, as
+	Python holds it: PicoLisp declined the cap, and PNG's palette had no
+	`validate` (26.1664)."""
+	schema = tmp_path / "capped.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct entry { u8 k [max = 2]; u8 v; }\n"
+	                  "struct table { entry entries[remaining] max 2; }\n"
+	                  "struct sized { u8 n [max = 2]; u8 b[n]; }\n"
+	                  "struct walked { u8 h; sized all[remaining] max 2; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"table":  [b"", b"\0\0", b"\2\7\1\1", b"\2\7\1\1\0\0", b"\3\0",
+		           b"\0", b"\0\0\0"],
+		"walked": [b"\0", b"\0\0", b"\0\2ab\1c", b"\0\2ab\1c\0", b"\0\3abc",
+		           b"\0\2a", b"\0\0\0\0"],
+	})

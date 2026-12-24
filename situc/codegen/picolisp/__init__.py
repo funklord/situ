@@ -1756,7 +1756,10 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	inner = structs.get(placement.type_name or "")
 	if inner is None or placement.repeat_or_end \
 			or {attr.name for attr in placement.attrs} - {"non_canonical"} \
-			or placement.remaining_cap is not None or placement.tail_bytes \
+			or placement.remaining_cap is not None \
+			and (placement.sized_by != "remaining"
+			     or cap_bytes(placement) is None) \
+			or placement.tail_bytes \
 			or placement.tail_ast is not None \
 			or placement.delimiter_or_end \
 			or not placement.delimiter_consumed \
@@ -1830,7 +1833,11 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"(de {local}:ended (Msg At)\n\t(default At 0)\n"
 	        f"\t(caddr {walk}) )"), spans, (
 		f"(and (caddr {walk})"
-		f" (fully '((O) ('%s Msg O)) (car {walk})))")
+		# `[remaining] max 256` holds the rest to its cap, in bytes, as
+		# Python's `validate` holds it: PNG's palette (26.1469, 26.1664).
+		+ (f" (<= (max 0 (- (length Msg) At {at})) {cap_bytes(placement)})"
+		   if placement.remaining_cap is not None else "")
+		+ f" (fully '((O) ('%s Msg O)) (car {walk})))")
 
 
 @dataclass(frozen=True)
