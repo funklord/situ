@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp validates a run of varints a field counts or the frame ends,
+  as Python does; WebAssembly's function section and HTTP/3's settings
+  validate. (26.1671)
 - PicoLisp validates a struct sized by `|`, `&` or `^`, as Python does;
   ID3's frames validate. (26.1670)
 - PicoLisp holds a reserved variant arm, bytes or a pad, to its policy,

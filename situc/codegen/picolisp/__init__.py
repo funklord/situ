@@ -630,6 +630,66 @@ def _varint(prefix: str, struct: ResolvedStruct, placement: Placement,
 		f"(let R %s (and R {spelled}{value}))")
 
 
+def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
+		at: str, declared: ast.VarintDecl, read: Mapping[str, str]
+		) -> tuple[str, str, list[str]] | None:
+	"""A run of varints, walked as Python's `_span` walks it (26.1671): the
+	whole ones from `at`, as many as the run says or, `[remaining]`, to the
+	frame's end, stopping where the frame ends or one is cut short. Its
+	text, its family, and the checks `validate` asks: every one the count
+	says, or the walk reaching the frame's end; and of a `minimal` one, no
+	element spelled longer than it needs (26.1572). None where this does
+	not walk it."""
+	if placement.kind != "field" or placement.scalar is not None \
+			or placement.type_name != declared.name \
+			or placement.size_expr is not None or placement.delimiters \
+			or placement.repeat_while is not None or placement.codec \
+			or placement.located is not None or placement.peek \
+			or placement.skip or placement.trimmed or placement.attrs \
+			or placement.since is not None or placement.from_end is not None \
+			or placement.pinned_bits is not None:
+		return None
+	rest = placement.sized_by == "remaining"
+	if rest and (placement.tail_bytes or placement.tail_ast is not None
+	             or placement.remaining_cap is not None):
+		return None
+	# The count as Python's `_count` holds it, `nonneg(leaf(n))`. A count
+	# the schema states is not: Python's `validate` asks no such run to be
+	# whole, and `v x[2]` with its second element cut short validates there.
+	counted = placement.sized_by if placement.array_count is None else None
+	bound = ("NIL" if rest else
+	         f"(max 0 (min {LEAF_MAX} {read[counted]}))"
+	         if counted is not None and counted in read else None)
+	if bound is None:
+		return None
+	name, tail = varint.family(declared)
+	local = _member(prefix, struct.name, placement.name)
+	walk  = f"({local}:walk Msg At)"
+	long_ = (f"\t\t\t(unless (= (cdr R) ({prefix}_vi_{name}:len (car R) {tail}))"
+	         " (setq Long T))\n" if declared.minimal else "")
+	checks = [f"(= (cadr {walk}) (max 0 (- (length Msg) At {at})))" if rest
+	          else f"(= (car {walk}) {bound})"]
+	if declared.minimal:
+		checks.append(f"(not (cddr {walk}))")
+	return (f"# {placement.path}: {declared.name}s at {at}, as many as"
+	        f" {'the frame holds' if rest else 'the run says'}, as (Count"
+	        " Bytes . Long): how many are whole, the bytes they take, and"
+	        " whether one is spelled longer than it needs\n"
+	        f"(de {local}:walk (Msg At)\n"
+	        f"\t(default At 0)\n"
+	        f"\t(let (O (+ At {at})  N {bound}  Seen 0  Took 0  R NIL  Long NIL)\n"
+	        f"\t\t(while (and (or (not N) (< Seen N))"
+	        f" (< (+ O Took) (length Msg))\n"
+	        f"\t\t\t\t(setq R ({prefix}_vi_{name} Msg (+ O Took) {tail})) )\n"
+	        f"{long_}"
+	        f"\t\t\t(inc 'Took (cdr R))\n"
+	        f"\t\t\t(inc 'Seen) )\n"
+	        f"\t\t(cons Seen Took Long) ) )\n"
+	        f"(de {local}:count (Msg At)\n\t(default At 0)\n\t(car {walk}) )\n"
+	        f"(de {local}:len (Msg At)\n\t(default At 0)\n\t(cadr {walk}) )"
+	        ), name, checks
+
+
 def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 		read: Mapping[str, str], at: str, constants: dict[str, int],
 		place: bool = False) -> str | None:
@@ -3241,6 +3301,32 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				continue
 			declared = varints.get(placement.varint or "") \
 				if direct and at is not None else None
+			walked = (_varint_run(prefix, struct, placement, at, declared,
+			                      read)
+			          if declared is not None and at is not None and not bit
+			          and placement.scalar is None else None)
+			if declared is not None and placement.scalar is None \
+					and placement.array_count is not None:
+				out.append(f"# No getter for {placement.path}: a run of"
+				           " varints of a stated count, which Python's"
+				           " validate does not hold whole.")
+				complete = _without(missing, f"{placement.path}, a run of varints of a stated count")
+				# Nor is what follows it placed here.
+				cursor, need, pending = None, None, 0
+				continue
+			if walked is not None:
+				run_text, run_family, run_checks = walked
+				families.add(run_family)
+				out.append(run_text)
+				span = names.name(
+					"S", f"({_member(prefix, struct.name, placement.name)}:len"
+					     " Msg At)")
+				sizes[placement.name] = span
+				cursor = names.name(
+					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
+				need = None if need_at is None else f"(+ {need_at} {span})"
+				checks += [f"\t\t{one}" for one in run_checks]
+				continue
 			number = (_varint(prefix, struct, placement, at, declared)
 			          if declared is not None and at is not None
 			          and (not bit or declared.shared_bits) else None)

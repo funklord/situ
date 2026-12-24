@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1671 PicoLisp walks a run of varints
+
+Status:  settled 2026-12-24
+
+`uleb type_index[count]`, WebAssembly's function section, and `quic_varint
+pairs[remaining]`, HTTP/3's settings, were declined by PicoLisp, which read
+one varint and no run of them; edges' `varint_run` and `countless_varints`
+with them. It walks the run now as Python's `_span` does, whole elements
+from its start, as many as the count says or to the frame's end, and asks
+what Python's `validate` asks: every one the count says, or the walk
+reaching the frame's end, and of a `minimal` varint, no element spelled
+longer than it needs. `v x[2]` is declined: Python's `validate` does not
+ask a run of a stated count to be whole, and passes one whose second
+element the frame cuts short, which looks like a gap in Python rather than
+a rule to copy. Held by `test_a_run_of_varints_is_walked`, which fails with
+the old file and with the `minimal` check taken out.
+
 ### 26.1670 PicoLisp reads a size over `|`, `&` and `^`
 
 Status:  settled 2026-12-24
