@@ -10416,6 +10416,24 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1651 Rust holds a shift by 32 to 52 as C does
+
+Status:  settled 2026-12-24
+
+26.1642's Rust spelling of a shift by a field held it against
+`0x7FFF_FFFF >> by`, and that literal is typed by what it is compared
+with: beside a literal left operand, `1024 << log_block_size`, it is an
+`i32`, so from 32 the bound's own shift panicked under overflow checks
+(the sweep of 26.1650 found it in ext4's `table`) and without them was
+masked to `by & 31`. From 32 to 52 the masked bound is above 1024, the
+shift went unheld, and `(first_data_block + 1) *` it wrapped `usize`: at
+`log_block_size` 40 and `first_data_block` 16383 the product is 2^64,
+and Rust read the descriptor table at 0 where the others refuse it. The
+bound is shifted by `by.min(31)` now, 0 from 31 on as it is at 31. The
+four-way test of 26.1642 asked 53 and 60, where the masked bound happens
+to hold. Held by `test_ext4s_table_shifted_32_to_52`, three of whose five
+cases fail with the old file.
+
 ### 26.1650 Rust places a member by an `at` held as C holds it
 
 Status:  settled 2026-12-24

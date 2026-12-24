@@ -74,3 +74,26 @@ def test_gpts_table_past_2_to_the_55(gpt: Built,
 	said = _said(command, data, where, "disk", "table")
 	assert len(set(said.values())) == 1, said
 	assert said["c"].startswith("table ok=0"), said
+
+
+@pytest.fixture(scope="module")
+def ext4(tmp_path_factory: pytest.TempPathFactory) -> Built:
+	where = tmp_path_factory.mktemp("ext4")
+	return fourway.build(where, ROOT / "example/ext4/ext4.situ"), where
+
+
+@pytest.mark.parametrize("log, first", [(32, 2**22 - 1), (40, 2**14 - 1),
+                                        (52, 3), (31, 0), (60, 0)])
+def test_ext4s_table_shifted_32_to_52(ext4: Built, log: int,
+		first: int) -> None:
+	"""`(first_data_block + 1) * (1024 << log_block_size)`: Rust held the
+	shift against `0x7FFF_FFFF >> by`, a literal typed `i32`, so from 32
+	the bound's own shift panicked under overflow checks and was masked
+	without them. Unheld, the product wrapped to 0 and the table was read
+	there, where the others refuse it past the message (26.1651)."""
+	command, where = ext4
+	data = _vector("example/ext4/ext4.situ", "ext4", "ext4_1k")
+	data = _set(_set(data, 1024 + 24, log, 4), 1024 + 20, first, 4)
+	said = _said(command, data, where, "ext4", "table")
+	assert len(set(said.values())) == 1, said
+	assert said["c"].startswith("table ok=0"), said

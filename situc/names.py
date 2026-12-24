@@ -419,9 +419,14 @@ def rust_spelling(name: str, args: list[str]) -> str:
 		if name == "situ_shr0":
 			return (f"(match u32::try_from({unwrap_parens(args[1])})"
 			        f" {{ Ok(by) if by < 64 => {left} >> by, _ => 0 }})")
-		# Held to `LEAF_MAX` as a leaf is, as C's is (26.1642).
+		# Held to `LEAF_MAX` as a leaf is, as C's is (26.1642). The bound's
+		# literal is typed by `left`, and a literal left is an `i32`: a
+		# shift of it by 32 or more panicked under overflow checks and
+		# was masked without them, so from 32 to 52 the product went
+		# unheld and wrapped -- ext4's table read at 0 (26.1651). Past 30
+		# the bound is 0, as it is shifted 31.
 		return (f"(match u32::try_from({unwrap_parens(args[1])})"
-		        f" {{ Ok(by) if by < 64 => if {left} > (0x7FFF_FFFF >> by)"
+		        f" {{ Ok(by) if by < 64 => if {left} > (0x7FFF_FFFF >> by.min(31))"
 		        f" {{ 0x7FFF_FFFF }} else {{ {left} << by }}, _ => 0 }})")
 	if name == "popcount":
 		return f"({unwrap_parens(_all_bits(args[0]))}).count_ones() as i64"

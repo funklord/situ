@@ -18,6 +18,10 @@ of every file: regenerate when you take one.
   offset passes 64 bits, as C, C++ and Python do: GPT's table at an
   `entries_lba` past 2^55 panicked with overflow checks and without
   them was read from offset 0. (26.1650)
+- Rust holds a shift by a field of 32 to 52 as C does: the bound it was
+  held against was an `i32` shifted as far, which panicked with overflow
+  checks and without them let the product wrap, so ext4's table at a
+  `log_block_size` past its `[max]` could be read from offset 0. (26.1651)
 - Python reads a text number led by more than 4300 zeros as its digits
   say, as C does; it refused one. (26.1649)
 - PicoLisp reads an integer written in digits -- delimited, fixed-width,
