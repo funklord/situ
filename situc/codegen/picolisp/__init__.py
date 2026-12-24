@@ -403,7 +403,10 @@ RUNTIME = """\
 
 #: What a run states that changes nothing about its bytes: each is a check,
 #: and a struct with one `_run_checks` does not ask gets no `validate` here.
-STATED = frozenset({"must_eq", "holds", "matches", "chars", "encoding"})
+#: `[secret]` says the run is erased when done with, which reading asks
+#: nothing of.
+STATED = frozenset({"must_eq", "holds", "matches", "chars", "encoding",
+                    "secret"})
 
 #: And of a condition.
 COMPARED = {"==": "=", "!=": "<>", "<": "<", "<=": "<=", ">": ">", ">=": ">="}
@@ -1714,8 +1717,10 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 			found.append(f"\t\t({prefix}_word:{c_name(named)} {held_})")
 	# `[trim]` says what the value is, not what its bytes may be.
 	# And `[escape]` how its scan reads, which `_scanned` does.
+	# `[secret]` that it is erased when done with, which `validate` does not
+	# ask in any language (14.6).
 	return found if stated <= {"must_eq", "chars", "holds", "encoding",
-	                           "matches", "trim", "escape"} else None
+	                           "matches", "trim", "escape", "secret"} else None
 
 
 def _measure(prefix: str, struct: ResolvedStruct, placement: Placement,

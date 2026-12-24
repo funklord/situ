@@ -29,6 +29,7 @@ of every file: regenerate when you take one.
   the frame less them, and what follows it. (26.1657)
 - PicoLisp reads a run of bytes an enum types, and validates each as one
   of its members where unknown values are an error. (26.1658)
+- PicoLisp reads a `[secret]` run, and erases nothing. (26.1659)
 - Rust refuses a member placed by `at` past the message where the
   offset passes 64 bits, as C, C++ and Python do: GPT's table at an
   `entries_lba` past 2^55 panicked with overflow checks and without

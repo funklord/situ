@@ -1334,3 +1334,19 @@ def test_a_run_of_an_enum_holds_its_members(tmp_path: Path) -> None:
 		"pair": [b"\0\0", b"\2\1\7\x08", b"\3\0", b"\0\4\x09", b"\0"],
 		"one":  [b"\0\0", b"\3\0", b"\2\1\1", b"\2\1\3", b"\x89\1\1"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_secret_run_is_read_and_checked(tmp_path: Path) -> None:
+	"""`[secret]` says a run is erased when done with, which reading and
+	`validate` ask nothing of in any language; PicoLisp read no such run,
+	and edges' `secret_run` had no `validate` (26.1659)."""
+	schema = tmp_path / "said.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct held { u8 n; u8 key[n] [secret];"
+	                  " u16 tail [max = 5]; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"held": [b"\0\0\5", b"\0\0\6", b"\1\x09\0\5", b"\2\x09\0\5", b"\1\x09\0",
+		         b"\3\1\2\3\0\0"],
+	})

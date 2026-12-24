@@ -10416,6 +10416,19 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1659 PicoLisp reads a `[secret]` run
+
+Status:  settled 2026-12-24
+
+`[secret]` says a run is erased when its reader is done with it (14.6),
+which neither reading nor `validate` asks anything of in any language; it
+was an attribute PicoLisp did not know, so edges' `secret_run` had no
+getter for `key` or `tail` and no `validate`. A secret run is read as any
+run of its shape, and PicoLisp, whose messages are lists the collector
+owns, erases nothing and says so here: a caller who needs the bytes gone
+holds the list. Held by `test_a_secret_run_is_read_and_checked`, which
+fails with the old file.
+
 ### 26.1658 PicoLisp reads a run of an enum's bytes, each held to its members
 
 Status:  settled 2026-12-24
