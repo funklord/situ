@@ -14,15 +14,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "runtime" / "python"))
 
-import situ_runtime						# noqa: E402
 
 
 def test_leading_zeros_past_python_s_digit_limit() -> None:
+	import situ_runtime					# type: ignore[import-not-found]
 	assert situ_runtime.parse_uint(b"0" * 4301 + b"5", 10, 255) == 5
 	assert situ_runtime.parse_uint(b"0" * 9000, 8, 7) == 0
 
 
 def test_what_it_refused_it_still_refuses() -> None:
+	import situ_runtime
 	for raw, radix, limit in ((b"", 10, 9), (b" 1", 10, 9), (b"0x1", 16, 9),
 	                          (b"1" * 65, 2, 2**64 - 1), (b"256", 10, 255),
 	                          (b"1" + b"0" * 5000, 10, 2**64 - 1)):
