@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp validates a variant arm placed by `at`, in the message, as
+  Python does; TIFF's entries, directories and file validate. (26.1667)
 - PicoLisp validates a variant arm that is a run of structs, as Python
   walks it; DTLS's record and PNG's sPLT validate. (26.1666)
 - PicoLisp refuses a discriminant no `case` of a variant without a

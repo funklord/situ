@@ -1548,3 +1548,36 @@ def test_an_arm_that_is_a_run_of_structs_is_walked(tmp_path: Path) -> None:
 		             b"\2\0\1\2\3\4\x0b\6\0\0", b"\2\0\1\2\3\4\5",
 		             b"\3\0\7\0\0", b"\3\0\7\0"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_an_arm_the_message_holds_elsewhere_is_checked_there(
+		tmp_path: Path) -> None:
+	"""An arm that is one struct placed by `at` takes none of the variant's
+	bytes, and where it is the arm it is in the message and valid there,
+	as Python asks its view: an offset read beside it, or one from the
+	struct holding the variant. PicoLisp declined such an arm, and TIFF's
+	`value_at`, `ifd_entry`, `ifd` and `tiff_file` had no `validate`
+	(26.1667)."""
+	schema = tmp_path / "far.situ"
+	schema.write_text(
+		"target buffer;\nendian big;\n"
+		"struct pair { u8 a [max = 3]; u8 b; }\n"
+		"struct none_here { }\n"
+		"struct holder {\n\tu8 kind;\n\tu8 where;\n"
+		"\tvariant body switch (kind) {\n"
+		"\t\tcase 1: pair far at where;\n\t\tdefault: u8 raw [max = 5];\n"
+		"\t}\n\tu8 after;\n}\n"
+		"struct sel {\n\tparameter u8 far [stream];\n"
+		"\tvariant where switch (far) {\n"
+		"\t\tcase 1: pair out at 3 from rec;\n\t\tdefault: none_here here;\n"
+		"\t}\n}\n"
+		"struct rec { u8 far; sel(far = far) s; u8 tail; }\n",
+		encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"holder": [b"\1\3\0", b"\1\3\0\1\2", b"\1\3\0\4\2", b"\1\3\0\1",
+		           b"\1\4\0\1\2", b"\1\0\0", b"\1\2\0\0", b"\1\xff\0",
+		           b"\2\0\5\0", b"\2\0\6\0", b"\2\0\5"],
+		"rec":     [b"\1\0", b"\1\0\0\1\2", b"\1\0\0\4\2", b"\1\0\0\1",
+		            b"\0\0", b"\0", b"\2\0\0\x09\x09"],
+	})

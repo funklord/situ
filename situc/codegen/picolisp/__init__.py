@@ -1853,6 +1853,44 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		+ f" (fully '((O) ('%s Msg O)) (car {walk})))")
 
 
+def _arm_elsewhere(prefix: str, struct: ResolvedStruct, member: Placement,
+		inner: ResolvedStruct, read: Mapping[str, str],
+		validated: set[str],
+		constants: dict[str, int]) -> tuple[str, str | None] | None:
+	"""An arm that is one struct the message holds elsewhere, `at` a place:
+	none of the variant's bytes, and where it is the arm, in the message
+	and valid there, as Python's view of the arm is asked -- TIFF's value
+	beyond its entry. Its bytes and its place are read by nothing here.
+	None where it is more: a struct of no one size, a place this cannot
+	work out."""
+	if member.located_ast is None or member.kind != "field" or member.attrs \
+			or member.codec is not None or member.since is not None \
+			or member.delimiters or member.repeat_while is not None \
+			or member.skip or member.peek or member.array_count is not None \
+			or member.sized_by is not None or member.size_expr is not None \
+			or not inner.layout.is_fixed_size \
+			or inner.layout.size_bytes is None:
+		return None
+	# A place read from behind what the data sizes is no place where the
+	# frame ends first, as `_placed` says.
+	if any(named.scalar is not None and named.offset_bits is None
+	       and not named.parameter
+	       for named in fields_named(struct, member.located or "")):
+		return None
+	place = _size(prefix, struct, member.located_ast, read, "0", constants,
+	              place=True)
+	given = _handed(struct, member, inner, read, constants)
+	if place is None or given is None:
+		return None
+	if member.located_from_self:
+		place = f"(+ At {place})"
+	# The message's, not the frame's: Python holds the place to its buffer.
+	return "0", None if inner.name not in validated else (
+		f"(let O {place} (and (ge0 O)"
+		f" (>= (- (length Msg) O) {inner.layout.size_bytes})"
+		f" ({prefix}_{inner.name}_validate Msg O{given})))")
+
+
 def _arm_run(prefix: str, struct: ResolvedStruct, member: Placement,
 		inner: ResolvedStruct, at: str, read: Mapping[str, str],
 		structs: dict[str, ResolvedStruct],
@@ -2003,7 +2041,12 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		         _run_length(prefix, struct, member, read, at, constants))
 		walked = (_arm_run(prefix, struct, member, inner, at, read, structs,
 		                   extents, validated, constants, window)
-		          if inner is not None and not plain else None)
+		          if inner is not None and not plain
+		          and member.located is None else None)
+		# In a window the message is cut there, and Python's is not.
+		if inner is not None and member.located is not None and not stated:
+			walked = _arm_elsewhere(prefix, struct, member, inner, read,
+			                        validated, constants)
 		if walked is not None:
 			size, ask_of = walked
 		elif taken is not None:

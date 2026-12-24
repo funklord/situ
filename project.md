@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1667 PicoLisp checks an arm the message holds elsewhere
+
+Status:  settled 2026-12-24
+
+`case 1: value_bytes(...) out at 8 from ifd_entry`, an arm that is one
+struct placed by `at`, was declined by PicoLisp's variant, so TIFF's
+`value_at` had no `validate`, nor, behind it, `ifd_entry`, `ifd` and
+`tiff_file`. Such an arm takes none of the variant's bytes; where it is
+the arm, Python's view of it holds the place to the message's buffer, not
+the frame, and asks the struct's `validate` there, and PicoLisp asks the
+same. It stays declined in a window, whose message PicoLisp cuts where
+Python's is not, and for a struct of no one size. No accessor is written
+for the arm. Held by
+`test_an_arm_the_message_holds_elsewhere_is_checked_there`, an offset
+read beside the arm and one from the holding struct, which fails with
+the old file and with the arm's `validate` not asked.
+
 ### 26.1666 PicoLisp walks an arm that is a run of structs
 
 Status:  settled 2026-12-24
