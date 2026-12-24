@@ -309,6 +309,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		              "appears on a wire."])
 
 	lines.extend(_registration(resolved, roots))
+	if any(_OUT64_CALL.search(line) for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = OUT64_HELPER
 	if any(_LET64_CALL.search(line) for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = LET64_HELPER
 	if any("situ_bcd(" in line for line in lines[let64_at:]):
@@ -633,7 +635,11 @@ def _as_number(placement: Placement, read: str) -> str:
 
 
 #: A name LET64_HELPER defines, as the finished script would call it.
-_LET64_CALL = re.compile(r"\bsitu_(?:zero64|w64|div64|mod64|shl64|shr64|b64)\b")
+_LET64_CALL = re.compile(r"\bsitu_(?:zero64|w64|div64|mod64|shl64|shr64|b64"
+                         r"|carry64|shlout64|mulout64)\b")
+
+#: A name OUT64_HELPER defines.
+_OUT64_CALL = re.compile(r"\bsitu_(?:carry64|shlout64|mulout64)\b")
 
 #: A named value's arithmetic in Wireshark's `UInt64`, which every
 #: Wireshark's Lua has and which computes modulo 2^64 as the backends do
@@ -669,6 +675,24 @@ LET64_HELPER = [
 	"local function situ_b64(held)",
 	"\tif held then return UInt64(1, 0) end",
 	"\treturn situ_zero64",
+	"end",
+]
+
+#: Whether an unsigned sum, shift or product reaches 2^64, where a rule
+#: compares what may pass 64 bits (26.1646). After LET64_HELPER, whose
+#: `situ_zero64` it reads.
+OUT64_HELPER = [
+	"-- Whether an unsigned sum, shift or product reaches 2^64.",
+	"local function situ_carry64(a, b)",
+	"\treturn a + b < a",
+	"end",
+	"local function situ_shlout64(a, b)",
+	"\tif b >= UInt64(64, 0) or b == situ_zero64 then return false end",
+	"\treturn a:rshift(64 - b:tonumber()) ~= situ_zero64",
+	"end",
+	"local function situ_mulout64(a, b)",
+	"\tif a == situ_zero64 then return false end",
+	"\treturn (a * b) / a ~= b",
 	"end",
 ]
 
@@ -3599,8 +3623,11 @@ def _wide_value(struct: ResolvedStruct, expr: "ast.Expr", base: str = "0",
 	`s`, possibly negative; `u`, possibly 2^63 or more -- and a comparison
 	with an `s` side orders signed, by flipping the sign bit of both,
 	which is two's complement ordering, and an `s` against a `u` asks first
-	whether it is negative. Declined is what 64 bits do not hold, and
-	anything outside the arithmetic, comparisons and `&&`, `||`, `!`.
+	whether it is negative. A sum, product or left shift that may pass
+	2^64 carries whether it did beside its bits, and is compared as above
+	every 64-bit number where it did (26.1646). Declined is the rest of
+	what 64 bits do not hold, and anything outside the arithmetic,
+	comparisons and `&&`, `||`, `!`.
 
 	With `named` (26.1644), `expr` is over one element of a run, or an
 	argument's source, read over `base`: its paths are bare, `first_lba`
@@ -3662,46 +3689,76 @@ def _wide_value(struct: ResolvedStruct, expr: "ast.Expr", base: str = "0",
 			raise Declined(held)
 		return whole, kind
 
-	def go(node: "ast.Expr") -> tuple[str, str]:
+	def go(node: "ast.Expr") -> tuple[str, str, str | None]:
+		"""The node as `UInt64`, its kind, and, where it may reach 2^64,
+		a Lua truth saying it did (26.1646): an unsigned sum, shift or
+		product, whose bits are then the number's modulo 2^64, and whose
+		number, being 2^64 or more, is above every one 64 bits hold."""
 		if isinstance(node, ast.IntLiteral):
-			return literal(node.value)
+			return (*literal(node.value), None)
 		if isinstance(node, ast.NameRef) and element \
 				and node.name in (named or {}):
-			return (named or {})[node.name]
+			return (*(named or {})[node.name], None)
 		if isinstance(node, ast.NameRef):
-			return name(node.name)
+			return (*name(node.name), None)
 		written = expr_to_source(node)
 		if element and isinstance(node, ast.Access) and written in fields:
-			return name(written)
+			return (*name(written), None)
 		if isinstance(node, ast.Access) \
 				and written.startswith(f"{struct.name}."):
-			return name(written[len(struct.name) + 1:])
+			return (*name(written[len(struct.name) + 1:]), None)
 		if isinstance(node, ast.Access) and isinstance(node.base, ast.NameRef):
 			members = _ENUMS.get(node.base.name)
 			if members is not None and node.name in members:
-				return literal(members[node.name])
+				return (*literal(members[node.name]), None)
 			raise Declined(node.name)
 		if isinstance(node, ast.Unary):
-			inner, kind = go(node.operand)
+			inner, kind, out = go(node.operand)
 			if element and node.op != "!":
 				raise Declined("arithmetic over an element")
+			if node.op == "!":
+				zero = f"{inner} == situ_zero64"
+				if out is not None:
+					zero = f"not ({out}) and {zero}"
+				return f"situ_b64({zero})", "n", None
+			if out is not None:
+				raise Declined("the negation of what may pass 64 bits")
 			if node.op == "-":
 				if kind == "u":
 					raise Declined("the negation of a 64-bit unsigned value")
-				return f"(situ_zero64 - {inner})", "s"
+				return f"(situ_zero64 - {inner})", "s", None
 			if node.op == "~":
 				if kind == "u":
 					raise Declined("the complement of a 64-bit value")
-				return f"({inner}):bnot()", "s"
-			return f"situ_b64({inner} == situ_zero64)", "n"
+				return f"({inner}):bnot()", "s", None
+			raise Declined(node.op)
 		if isinstance(node, ast.Binary):
-			(left, lk), (right, rk) = go(node.left), go(node.right)
+			(left, lk, lo), (right, rk, ro) = go(node.left), go(node.right)
 			if node.op in ("&&", "||"):
 				word = "and" if node.op == "&&" else "or"
-				return (f"situ_b64({left} ~= situ_zero64 {word}"
-				        f" {right} ~= situ_zero64)"), "n"
+				# What reached 2^64 is not zero.
+				lt = f"{left} ~= situ_zero64"
+				rt = f"{right} ~= situ_zero64"
+				lt = lt if lo is None else f"({lo} or {lt})"
+				rt = rt if ro is None else f"({ro} or {rt})"
+				return f"situ_b64({lt} {word} {rt})", "n", None
 			compared = {"==": "==", "!=": "~=", "<": "<", "<=": "<=",
 			            ">": ">", ">=": ">="}.get(node.op)
+			if compared is not None and (lo is not None or ro is not None):
+				# One side reached 2^64 or not; where it did, it is above
+				# the other, which 64 bits hold unsigned, and where it did
+				# not, both are their bits.
+				if lo is not None and ro is not None:
+					raise Declined("two sides that may pass 64 bits")
+				if "s" in (lk, rk):
+					raise Declined("a signed side against more than 64 bits")
+				out = lo if lo is not None else ro
+				above = ((">", ">=", "~=") if lo is not None else
+				         ("<", "<=", "~="))
+				plain = f"{left} {compared} {right}"
+				return ((f"situ_b64({out} or {plain})"
+				         if compared in above else
+				         f"situ_b64(not ({out}) and {plain})"), "n", None)
 			if compared is not None and {lk, rk} == {"s", "u"}:
 				# A negative number is below every unsigned one, and one
 				# that is not negative is its own bits.
@@ -3710,24 +3767,24 @@ def _wide_value(struct: ResolvedStruct, expr: "ast.Expr", base: str = "0",
 				plain = f"{left} {compared} {right}"
 				return ((f"situ_b64({one} >= {sign} or {plain})"
 				         if compared in below else
-				         f"situ_b64({one} < {sign} and {plain})"), "n")
+				         f"situ_b64({one} < {sign} and {plain})"), "n", None)
 			if compared is not None:
 				kind = "s" if "s" in (lk, rk) else "n"
 				if kind == "s" and compared not in ("==", "~="):
 					left  = f"({left}):bxor({sign})"
 					right = f"({right}):bxor({sign})"
-				return f"situ_b64({left} {compared} {right})", "n"
+				return f"situ_b64({left} {compared} {right})", "n", None
 			if element:
 				raise Declined("arithmetic over an element")
 			# The bits are right modulo 2^64, and say the number where one
 			# of the two 64-bit types holds every number it can be.
 			held = _rule_of(struct, node).of(node)
-			if held.within(exact.INT64):
+			if lo is None and ro is None and held.within(exact.INT64):
 				kind = "n" if held.low >= 0 else "s"
-			elif held.within(exact.UINT64):
+			elif lo is None and ro is None and held.within(exact.UINT64):
 				kind = "u"
 			else:
-				raise Declined("more than 64 bits")
+				return outgrown(node.op, left, lk, lo, right, rk, ro)
 			spelled = {"+": f"({left} + {right})", "-": f"({left} - {right})",
 			           "*": f"({left} * {right})",
 			           "/": f"situ_div64({left}, {right})",
@@ -3740,13 +3797,51 @@ def _wide_value(struct: ResolvedStruct, expr: "ast.Expr", base: str = "0",
 			if spelled is not None:
 				if "s" in (lk, rk) and node.op in ("/", "%", ">>"):
 					raise Declined("a signed division or shift")
-				return spelled, kind
+				return spelled, kind, None
 		raise Declined(type(node).__name__)
 
+	def outgrown(op: str, left: str, lk: str, lo: str | None,
+			right: str, rk: str, ro: str | None
+			) -> tuple[str, str, str | None]:
+		"""An operation over unsigned operands whose number may reach 2^64,
+		as its bits and whether it did (26.1646). A sum or a product of
+		numbers not below zero reaches it where either operand did, the
+		other not being zero for a product, or where the bits carry; a
+		shift by below 64 where the operand did or bits shift out, and by
+		64 or more is 0. Anything else -- a difference, a quotient, a
+		signed operand -- is not decided by whether it did, and declines."""
+		if "s" in (lk, rk):
+			raise Declined("a signed operand past 64 bits")
+		if op == "+":
+			out = f"situ_carry64({left}, {right})"
+			out = " or ".join([*(one for one in (lo, ro) if one), out])
+			return f"({left} + {right})", "u", f"({out})"
+		if op == "<<" and ro is None:
+			# A count of 64 or more leaves 0, whatever the operand was.
+			out = f"situ_shlout64({left}, {right})"
+			if lo is not None:
+				out = f"{right} < UInt64(64, 0) and ({lo} or {out})"
+			return f"situ_shl64({left}, {right})", "u", f"({out})"
+		if op == "*":
+			lt = f"{left} ~= situ_zero64"
+			rt = f"{right} ~= situ_zero64"
+			lt = lt if lo is None else f"({lo} or {lt})"
+			rt = rt if ro is None else f"({ro} or {rt})"
+			parts = []
+			if lo is not None:
+				parts.append(f"({lo} and {rt})")
+			if ro is not None:
+				parts.append(f"({ro} and {lt})")
+			parts.append(f"situ_mulout64({left}, {right})")
+			return f"({left} * {right})", "u", f"({' or '.join(parts)})"
+		raise Declined("more than 64 bits")
+
 	try:
-		return go(expr)
+		value, kind, out = go(expr)
 	except Declined:
 		return None
+	# A value, not a comparison: what reached 2^64 has no 64 bits to be.
+	return None if out is not None else (value, kind)
 
 
 def _let_reads(struct: ResolvedStruct) -> dict[str, str]:

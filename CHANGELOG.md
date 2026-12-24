@@ -29,6 +29,9 @@ of every file: regenerate when you take one.
   measured and their arms selected; its numbers are not read. (26.1643)
 - PicoLisp reads a `scaled` number exactly, as a significand and a power
   of ten, and refuses what Python refuses: JSON is validated. (26.1645)
+- The dissector checks a rule one side of which may pass 2^64, where a
+  sum, product or shift of unsigned numbers is all that passes: ext4's
+  two bitmap rules and GPT's `entries_inside` were comments. (26.1646)
 
 ## Since 1.17
 

@@ -10416,6 +10416,28 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1646 The dissector compares what may pass 2^64
+
+Status:  settled 2026-12-24
+
+`_wide_value` declined any node the interval analysis said might pass 64
+bits, so three rules stayed comments: ext4's `blocks_per_group` and
+`inodes_per_group` (`x > 8 << (10 + log_block_size)`) and GPT's
+`entries_inside` (`entries_lba + ... > first_usable`). A sum, product or
+left shift of operands not below zero is spelled now as its bits modulo
+2^64 and a Lua truth saying it reached 2^64 (`situ_carry64`,
+`situ_mulout64`, `situ_shlout64`, in `OUT64_HELPER`, emitted only where
+used); a number that did is above every one 64 bits hold, so a comparison
+with one such side is `out or plain` or `not out and plain`, and `!`,
+`&&`, `||` read it as not zero. A shift by 64 or more is 0 whatever its
+operand was. Declined still, as not decided by the flag: a difference,
+quotient, remainder or bitwise operation of what may have passed, a signed
+operand beside one, two sides that may both pass, and a value not
+compared (an argument handed on). No example declines for 64 bits now.
+Held by `test_a_dissector_compares_past_64_bits` against Python's
+`messages`, which fails with the old file and with each flag held false;
+checked once in tshark.
+
 ### 26.1645 PicoLisp reads a `scaled` number, and JSON validates
 
 Status:  settled 2026-12-23
