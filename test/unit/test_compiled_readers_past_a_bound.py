@@ -127,3 +127,26 @@ def test_ext4s_descriptor_size_reads_bit_7_whole(ext4: Built,
 	said = _said(command, data, where, "ext4", "table")
 	said["walker"] = _walked("example/ext4/ext4.situ", data, "ext4", "table")
 	assert len(set(said.values())) == 1, said
+
+
+@pytest.fixture(scope="module")
+def pe(tmp_path_factory: pytest.TempPathFactory) -> Built:
+	where = tmp_path_factory.mktemp("pe")
+	return fourway.build(where, ROOT / "example/pe/pe.situ"), where
+
+
+@pytest.mark.parametrize("data", ["0107010007012500", "0107010007010080",
+                                  "0107010007010000", "0107030007010000"
+                                  "0000000000"])
+def test_pes_unwind_padding_is_held_to_zero(pe: Built,
+		data: str) -> None:
+	"""`reserved u16 [code_count & 1]`: C++ and Python checked a reserved
+	run only of bytes, so a nonzero pad after an odd count of codes passed
+	their `validate` and C's, Rust's and the walker's refused it
+	(26.1653). The last two are zero, and every reader admits them."""
+	command, where = pe
+	packet = bytes.fromhex(data)
+	said = _said(command, packet, where, "unwind_info", "validate")
+	said["walker"] = _walked("example/pe/pe.situ", packet, "unwind_info",
+	                         "validate")
+	assert len(set(said.values())) == 1, said

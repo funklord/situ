@@ -10416,6 +10416,19 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1653 C++ and Python hold a reserved run of wide elements
+
+Status:  settled 2026-12-24
+
+PE's `reserved u16 [code_count & 1]`, the unwind codes' padding to four
+bytes, is `must_be_zero` by default; C, Rust and the walker refuse it
+nonzero, and C++'s and Python's `validate` passed it: both checked a
+reserved run only where its element is a byte, and `_reserved_check`
+already counted the bytes of any whole-byte element. The sweep of 26.1650
+found it as a `validate 2` against `validate 0` over 8 bytes. Held by
+`test_pes_unwind_padding_is_held_to_zero` against the walker; its two
+nonzero cases fail with the old files.
+
 ### 26.1652 A bitwise operand is read whole, and its result held
 
 Status:  settled 2026-12-24

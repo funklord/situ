@@ -26,6 +26,9 @@ of every file: regenerate when you take one.
   and hold its result, as Python and the walkers read it: ext4's
   descriptors at a `feature_incompat` of 0x80000000 were measured 64
   bytes long, its held 0x7FFFFFFF having bit 7 set. (26.1652)
+- C++ and Python hold a `reserved` run of elements wider than a byte to
+  its pattern, as C and Rust do: PE's unwind padding, `reserved u16
+  [code_count & 1]`, passed their `validate` nonzero. (26.1653)
 - Python reads a text number led by more than 4300 zeros as its digits
   say, as C does; it refused one. (26.1649)
 - PicoLisp reads an integer written in digits -- delimited, fixed-width,

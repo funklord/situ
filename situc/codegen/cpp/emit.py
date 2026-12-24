@@ -16264,8 +16264,9 @@ class Emitter:
 		second thing to be wrong about what `[encoding = utf8]` means.
 		"""
 		if placement.kind == "reserved":
-			if scalar.bits != BITS_PER_BYTE:
-				return []
+			# Whatever its element: `reserved u16 [code_count & 1]`, PE's
+			# unwind padding, went unchecked here and C, Rust and the
+			# walker refuse it nonzero (26.1653). The check counts bytes.
 			return [*self._pad_bounds_checks(struct, placement),
 			        *self._reserved_checks(struct, placement)]
 
