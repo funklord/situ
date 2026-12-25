@@ -10416,6 +10416,25 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1699 A checksum over a number no reader can read is not checked
+
+Status:  settled 2026-12-25
+
+flac's `frame_header` sums `frame_fields`, which holds a UTF-8 coded
+number. Where its first byte is 0xFF there is no number, the struct has no
+extent, and both walkers refuse the sum; the dissector's extent function
+added the varint's width of 0 and went on, so the span was the four bytes
+before the number and tshark said `Bad, should be ...`. Found by the
+tshark sweep of 26.1697, on six mutations of flac's vectors. In a schema
+whose dissector checks a checksum, an extent's varint is read through
+`situ_whole`, which counts a width of none as a run cut short (26.1031's
+`situ_check.short`), so no span holding it is summed. Emitted only where
+called: flac and `edges` change. Held by
+`test_a_dissector_sums_no_unreadable_number`: a UTF-8 and a two-byte
+LEB128 number inside a summed struct over 160 drawn frames, the verdict and
+the wanted sum against the walker's, and flac's header with no number,
+which fails with the old file.
+
 ### 26.1698 A run of fixed-size records cut short ends the dissection
 
 Status:  settled 2026-12-25

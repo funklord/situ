@@ -313,6 +313,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = OUT64_HELPER
 	if any(_LET64_CALL.search(line) for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = LET64_HELPER
+	if any("situ_whole(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = WHOLE_HELPER
 	if any("situ_bcd(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = BCD_HELPER
 	if any("situ_signed(" in line for line in lines[let64_at:]):
@@ -334,6 +336,19 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 				.replace("\t\tsitu_root.deep = {}\n", "") \
 				.replace(", deep = {} }", " }")
 	return _within_lua_locals(text)
+
+
+#: A varint's width in an extent where a checksum is checked, a width of
+#: none counted as a run cut short: what follows the number cannot be placed,
+#: so no span holding it is summed (26.1699). Only where it is called.
+WHOLE_HELPER = [
+	"",
+	"-- A varint's width in an extent; none is a span cut short (26.1699).",
+	"local function situ_whole(width)",
+	"\tif width == 0 then situ_check.short = situ_check.short + 1 end",
+	"\treturn width",
+	"end",
+]
 
 
 READ_HELPER = [
@@ -6276,6 +6291,12 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	decl = _one_varint(placement)
 	if decl is not None:
+		# A number no reader can read has no width, and an extent holding
+		# one is none a checksum may sum: flac's `frame_header` with a
+		# coded number of 0xFF was summed over the four bytes before it
+		# and called Bad where the readers refuse the sum (26.1699).
+		if _CHECKED:
+			return f"situ_whole({_varint_name(decl)}(tvb, {where}))"
 		# The parentheses keep the width and drop the value.
 		return f"({_varint_name(decl)}(tvb, {where}))"
 

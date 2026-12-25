@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The dissector checks no checksum over a struct holding a number that
+  cannot be read: flac's frame header with a coded number of 0xFF was
+  called Bad where the readers refuse the sum. (26.1699)
 - The dissector shows nothing after a run of fixed-size records the frame
   cuts short: `message`'s trailer was shown over the cut record's bytes.
   (26.1698)
