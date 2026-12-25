@@ -10433,6 +10433,27 @@ walk of 26.790. Rust's sized-arm walks measure each element over
 `test_a_sized_arms_element_is_measured_within_it`, four messages against
 the four readers and the walker; Rust's case fails with the old emitter.
 
+### 26.1687 The C walker asks `[ascending]` after a run's elements
+
+Status:  settled 2026-12-25
+
+`validate` answers its first failure, so the order of its checks is part
+of the answer (26.1681). The four readers and the Python walker ask a
+run's keys in order after each element's own `validate` (26.789) and after
+an enum run's membership (26.1013); 26.985 put the order after "the run's
+own checks" and said no more. The C walker asked it ahead of both. So
+`pair items[count] [ascending = key]` out of order, with a later element
+whose discriminant names no arm, was CONSTRAINT in the C walker and
+VERSION in the other five. Over fuzznet's manifest, pairs out of order
+with a `state` past its `[max]`, the two walkers named `ascending` and the
+run's element (seven inputs of the sweep of 26.1683), and over an enum run
+breaking both rules `ascending` and `enum_each`; an element with a
+`default: error` arm makes the split a verdict. The C walker asks
+the order last of the run's own checks now, as the others do. Held by
+`test_a_run_is_ordered_after_its_elements`, a run of structs and of an
+enum over eight messages, verdict and identity, against the four readers
+and both walkers; the C walker's case fails with the old walker.
+
 ### 26.1686 A refusal inside an arm's run names the variant in both walkers
 
 Status:  settled 2026-12-25

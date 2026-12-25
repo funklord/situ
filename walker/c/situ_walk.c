@@ -9401,64 +9401,6 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			}
 		}
 
-		/* A run whose keys ascend: each above the one before, compared as
-		 * the four backends compare it -- bytes first byte first, or the
-		 * number they spell (26.985). The run's own checks came first, so
-		 * an element past the frame is not compared. */
-		for (uint32_t o = 0u; o < image->ordering_count; o++) {
-			const uint8_t *row = image->orderings + o * image->ordering_stride;
-
-			if (u32_at(row) != index) {
-				continue;
-			}
-			const uint32_t step   = u32_at(row + 4);
-			const uint32_t key_at = u32_at(row + 8);
-			const uint32_t width  = u32_at(row + 12);
-			const uint8_t  order  = row[16];
-			const int      little = row[17] != 0u;
-			const uint32_t first_byte  = at / 8u;
-			const uint32_t element_count  = step == 0u ? 0u : (wide / 8u) / step;
-
-			if (first_byte > len || element_count > (len - first_byte) / (step ? step : 1u)
-			    || key_at + width > step || (width > 8u && order != 0u)) {
-				break;
-			}
-			for (uint32_t element = 1u; element < element_count; element++) {
-				const uint8_t *prev = message + first_byte + (element - 1u) * step + key_at;
-				const uint8_t *next = prev + step;
-				int            rank = 0;
-
-				if (order == 0u) {
-					for (uint32_t k = 0u; k < width && rank == 0; k++) {
-						rank = (int)next[k] - (int)prev[k];
-					}
-				} else {
-					uint64_t a = 0u, b = 0u;
-					for (uint32_t k = 0u; k < width; k++) {
-						const uint32_t from = little ? width - 1u - k : k;
-						a = (a << 8) | prev[from];
-						b = (b << 8) | next[from];
-					}
-					if (order == 2u && width < 8u) {
-						const uint64_t sign = (uint64_t)1u << (width * 8u - 1u);
-						a = (a ^ sign) - sign;
-						b = (b ^ sign) - sign;
-					}
-					if (order == 2u) {
-						rank = (int64_t)b > (int64_t)a ? 1
-						       : (int64_t)b < (int64_t)a ? -1 : 0;
-					} else {
-						rank = b > a ? 1 : b < a ? -1 : 0;
-					}
-				}
-				if (rank <= 0) {
-					record(why, index, CHECK_ASCENDING);
-					*verdict = SITU_WALK_CONSTRAINT;
-					return SITU_WALK_OK;
-				}
-			}
-		}
-
 		/* A run of an enum: every element one of its members, read in the
 		 * run's own byte order as the backends' indexed getters read it
 		 * (26.1013). After the run's own checks, so the elements are in
@@ -9854,6 +9796,68 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			if (element != SITU_WALK_OK) {
 				*verdict = element;
 				return SITU_WALK_OK;
+			}
+		}
+
+		/* A run whose keys ascend: each above the one before, compared as
+		 * the four backends compare it -- bytes first byte first, or the
+		 * number they spell (26.985). The run's own checks came first, so
+		 * an element past the frame is not compared -- and its elements'
+		 * own and an enum run's membership too, as the four and the
+		 * Python walk ask them: asked ahead of them, a run out of order
+		 * was CONSTRAINT where an element naming no arm made it VERSION
+		 * in the other five (26.1687). */
+		for (uint32_t o = 0u; o < image->ordering_count; o++) {
+			const uint8_t *row = image->orderings + o * image->ordering_stride;
+
+			if (u32_at(row) != index) {
+				continue;
+			}
+			const uint32_t step   = u32_at(row + 4);
+			const uint32_t key_at = u32_at(row + 8);
+			const uint32_t width  = u32_at(row + 12);
+			const uint8_t  order  = row[16];
+			const int      little = row[17] != 0u;
+			const uint32_t first_byte  = at / 8u;
+			const uint32_t element_count  = step == 0u ? 0u : (wide / 8u) / step;
+
+			if (first_byte > len || element_count > (len - first_byte) / (step ? step : 1u)
+			    || key_at + width > step || (width > 8u && order != 0u)) {
+				break;
+			}
+			for (uint32_t element = 1u; element < element_count; element++) {
+				const uint8_t *prev = message + first_byte + (element - 1u) * step + key_at;
+				const uint8_t *next = prev + step;
+				int            rank = 0;
+
+				if (order == 0u) {
+					for (uint32_t k = 0u; k < width && rank == 0; k++) {
+						rank = (int)next[k] - (int)prev[k];
+					}
+				} else {
+					uint64_t a = 0u, b = 0u;
+					for (uint32_t k = 0u; k < width; k++) {
+						const uint32_t from = little ? width - 1u - k : k;
+						a = (a << 8) | prev[from];
+						b = (b << 8) | next[from];
+					}
+					if (order == 2u && width < 8u) {
+						const uint64_t sign = (uint64_t)1u << (width * 8u - 1u);
+						a = (a ^ sign) - sign;
+						b = (b ^ sign) - sign;
+					}
+					if (order == 2u) {
+						rank = (int64_t)b > (int64_t)a ? 1
+						       : (int64_t)b < (int64_t)a ? -1 : 0;
+					} else {
+						rank = b > a ? 1 : b < a ? -1 : 0;
+					}
+				}
+				if (rank <= 0) {
+					record(why, index, CHECK_ASCENDING);
+					*verdict = SITU_WALK_CONSTRAINT;
+					return SITU_WALK_OK;
+				}
 			}
 		}
 

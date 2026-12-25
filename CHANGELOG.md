@@ -17,6 +17,10 @@ of every file: regenerate when you take one.
 - Rust measures an element of a run in a sized arm within the arm, as
   the other readers do: one whose words ran out at the variant's end read
   past it and was BOUNDS. (26.1688)
+- The C walker asks a run's `[ascending]` after its elements and an enum
+  run's membership, as the four readers and the Python walker do: a run
+  out of order whose later element named no arm was CONSTRAINT where they
+  said VERSION. (26.1687)
 - The Python walker names the variant for a refusal inside the run an arm
   holds, as the C walker does: DTLS's fragment of an unknown type was
   named by its own `type`. (26.1686)
@@ -33,16 +37,6 @@ of every file: regenerate when you take one.
   its rule and the next cut by the record's length, were CONSTRAINT where
   the walkers said BOUNDS, and `until ";"` with no `;` in the arm passed
   in C. (26.1683)
-
-### Testing
-
-- The walker's differential asks each struct at its own minimum length
-  and over its schema's vectors, not only at 128 bytes: ext4's superblock
-  and FAT's boot sector are compared with C now, and the overlap is 2607
-  of the 2623 members C asks, 99%, from 93%. (26.1730)
-
-### Reading
-
 - The dissector marks a member the frame cuts short MALFORMED,
   `<member>_fits_frame`, as every reader refuses it: a run clamped to the
   frame's end, a nested struct, an arm, a number or a field past it were
@@ -89,6 +83,14 @@ of every file: regenerate when you take one.
 - PicoLisp follows dnsname's pointers as Python does, through the whole
   message, and `name` and the ten structs holding one have a `validate`.
   (26.1690)
+
+### Testing
+
+- The walker's differential asks each struct at its own minimum length
+  and over its schema's vectors, not only at 128 bytes: ext4's superblock
+  and FAT's boot sector are compared with C now, and the overlap is 2607
+  of the 2623 members C asks, 99%, from 93%. (26.1730)
+
 ### Performance
 
 - PicoLisp's walks cost what their runs do: a function that walks holds
