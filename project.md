@@ -10433,6 +10433,31 @@ walk of 26.790. Rust's sized-arm walks measure each element over
 `test_a_sized_arms_element_is_measured_within_it`, four messages against
 the four readers and the walker; Rust's case fails with the old emitter.
 
+### 26.1686 A refusal inside an arm's run names the variant in both walkers
+
+Status:  settled 2026-12-25
+
+Which check refused is half of `validate`'s answer (0051). A run of
+structs names the run when an element refuses (26.789), and a run in an
+arm names the variant (26.790), which the C walker records. The Python
+walker's `_arm_validates` handed the run to `_elements_validate` and let
+the element's own identity stand, so the walkers agreed a message was
+malformed and named different members: DTLS's handshake fragment of an
+unknown type was `type` in Python and `body` in C, 47 inputs of the sweep
+of 26.1683. It records the variant after the element's refusal now, as a
+run outside an arm records the run. Held by
+`test_a_refusal_in_an_arms_run_names_the_variant`, a counted, a
+`[remaining]` and a sized arm's run beside a plain run and a struct arm,
+against both walkers; it fails with the old walker.
+
+Two other arm shapes name different members in the two walkers, and no
+record says which is right, so they are left as they are: an arm that is
+an enum scalar holding an unknown value (C names the arm with its
+`enum_known`, Python the variant), and a delimited run in an arm whose
+terminator is missing (C names the arm with `terminated`, Python the
+variant). 26.383 holds the same granularity -- the arm or the variant --
+open between the generated backends as a decision rather than a fix.
+
 ### 26.1685 `required` says an arm's length and an arithmetic size whole
 
 Status:  settled 2026-12-25

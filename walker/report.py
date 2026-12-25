@@ -2886,8 +2886,8 @@ def _arm_validates(image: Image, view: View, index: int,
 		if run.element_bits == NONE \
 				and not counted_run_fits(view, chosen, start_bits=at):
 			return ERR_BOUNDS
-		return _elements_validate(view, chosen,
-		                          _run_elements(view, chosen, at), found)
+		return _arm_elements_validate(view, index, chosen,
+		                              _run_elements(view, chosen, at), found)
 	# And a run that a condition or a terminator ends, which carries
 	# neither a count nor a size program: it was validated as its first
 	# record, so `kv kvs[] until "\n"` refused a cut `kv` as a missing
@@ -2902,8 +2902,8 @@ def _arm_validates(image: Image, view: View, index: int,
 		if ends is not None and not record_run_ended(view, chosen) \
 				and not (ends == 1 and while_run_reaches_end(view, chosen)):
 			return ERR_CONSTRAINT
-		return _elements_validate(view, chosen,
-		                          _run_elements(view, chosen, at), found)
+		return _arm_elements_validate(view, index, chosen,
+		                              _run_elements(view, chosen, at), found)
 	# A variant stating its size is the arm's window (26.1040): `remaining`
 	# inside it ends where the variant does, as in the four backends.
 	# And one that states none is its struct's own extent, measured above
@@ -2968,6 +2968,21 @@ def _elements_validate(view: View, index: int,
 		if verdict is None or verdict:
 			return verdict
 	return OK
+
+
+def _arm_elements_validate(view: View, variant: int, run: int,
+		elements: list[tuple[int, int]] | None,
+		found: list[tuple[int, int]] | None) -> int | None:
+	"""`_elements_validate` for the run an arm holds: a refusal names the
+	variant, as the C walker's `arm_validates` records it and as a run
+	outside an arm names the run (26.789, 26.790). The element's own
+	identity was left standing, so the two walkers named different members
+	for every refusal inside such a run -- DTLS's handshake fragment of an
+	unknown type was `type` here and `body` there (26.1686)."""
+	verdict = _elements_validate(view, run, elements, found)
+	if verdict and found is not None:
+		found.append((variant, NONE))
+	return verdict
 
 
 def _indexed_elements(view: View, index: int) -> list[tuple[int, int]] | None:
