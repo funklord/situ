@@ -10809,6 +10809,41 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1730 The walker's probes reach every struct's own extent
+
+Status:  settled 2026-12-25
+
+`test_the_two_descriptions_overlap_enough_to_be_a_differential` counts the
+members C asks about that the walker also renders, and every buffer it
+rendered over was 128 bytes long. A struct longer than that cannot be
+acquired, so ext4's superblock, 1024 bytes after a 1024-byte boot block,
+was never rendered, nor FAT's 512-byte boot sector: the share's floor came
+down to 95% for ext4 (26.1582) and 93% for FAT (26.1703), and the two
+formats' main headers were compared by nobody in that count.
+
+Each struct is now asked the three fills at 128 bytes, as before, and
+again at its own minimum where that is longer, and over the vectors its
+schema gives it by name -- a fill reaches the fixed part and stops, and a
+vector is where a format puts what follows, ext4's descriptor table a
+block past the superblock. Additive, so no struct is asked less than it
+was. Over the 83 schemas the overlap went from 2465 of 2623 asked (93%)
+to 2607 (99%): ext4 from 0 of 51 to 51, FAT from 26 of 74 to 72, and
+gitidx, gpt, ustar, dhcp, mpegts and png gained members their fixed parts
+had held past 128 bytes. The floors are 2600 and 99%. The 16 left are
+runs C asks whole and the walker renders by element, FAT's and GPT's
+UTF-16 names among them, and sealed or placed bodies; nine are
+`test/schema/edges`'s.
+
+The value differential, `test_the_walker_agrees_with_the_compiled_backends`,
+is asked the same buffers, so that what the count counts is what is
+compared: its draws are under 1200 bytes and `cut_vectors` takes a
+schema's three shortest vectors, which for FAT are a table pair, a time
+and a date. Measured on the NAS: ext4's new buffers made 412
+comparisons over 53 members, its superblock's among them, FAT's 793 over
+85 in eleven structs, its boot sector, both BPBs and the FSInfo sector
+among them, gpt's 348 and ustar's 95, and C and the walker disagreed on
+none.
+
 ### 26.1710 The checks of 1.19 and 1.20 cost what 1.18's did
 
 Status:  settled 2026-12-25

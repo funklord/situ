@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Callable
 
 import pytest
 
@@ -340,8 +341,20 @@ def test_the_walker_agrees_with_the_compiled_backends(
 	          for name, struct in resolved.structs.items()
 	          if argued_values(struct)}
 
+	# And the buffers the overlap below counts with, so that what it counts
+	# is what is compared here (26.1730): each struct's fills at its own
+	# minimum where that passes 128 bytes, and every vector whole. A draw
+	# is shorter than 1200 bytes and `cut_vectors` takes the corpus's three
+	# shortest, so ext4's superblock and FAT's boot sector were compared
+	# only when a draw happened to be long enough.
+	sized = list(dict.fromkeys(
+		[probe for index in range(len(image.structs))
+		 for probe in probes_for(image, index) if len(probe) > PROBE_LENGTH]
+		+ [vector for held in vectors_by_struct(schema).values()
+		   for vector in held if vector]))
+
 	for packet in ([draw(rng) for _ in range(12)] + versioned + stamped
-	               + cut_vectors(schema)):
+	               + cut_vectors(schema) + sized):
 		answer   = answers(command["c"], packet, tmp_path)
 		compiled = _by_member(answer)
 		walked   = _by_member(report.listing(image, packet, prefix=ahead,
@@ -1286,22 +1299,74 @@ NOT_A_MEMBER = frozenset({"validate", "no-view"})
 #: their union.
 #:
 #: More than one because the number moves with the probe's CONTENT and not
-#: only with its length (26.252). The length is load-bearing -- a struct
-#: longer than the probe cannot be acquired, so the walker renders nothing
-#: for it and the overlap falls with nothing wrong on either side; 96 bytes
-#: could not see SQLite's 100-byte file header and took the share from 91%
-#: to 87%. But a buffer with no zero byte in it cannot terminate a delimited
-#: scan either, so at 128 bytes `dnsname`'s name eats the whole probe and
-#: its `question` fields fall off the end that `cpio` needed the length for.
-#: One buffer answers for one shape of input.
+#: only with its length (26.252). A buffer with no zero byte in it cannot
+#: terminate a delimited scan, so at 128 bytes `dnsname`'s name eats the
+#: whole probe and its `question` fields fall off the end that `cpio`
+#: needed the length for. One buffer answers for one shape of input.
 #:
 #: Non-repeating within a 251 cycle so a field read at the wrong offset is
 #: unlikely to find the value it should have.
-PROBES = (
-	bytes((index % 251) + 1 for index in range(128)),
-	bytes(((index % 251) + 1) if index % 16 else 0 for index in range(128)),
-	bytes(128),
+FILLS: tuple[Callable[[int], int], ...] = (
+	lambda index: (index % 251) + 1,
+	lambda index: ((index % 251) + 1) if index % 16 else 0,
+	lambda index: 0,
 )
+
+#: The length every struct is asked at, whatever its own extent.
+PROBE_LENGTH = 128
+
+
+def probes_for(image: Image, struct_index: int) -> list[bytes]:
+	"""Each fill at 128 bytes, and again at the struct's own minimum where
+	that is longer (26.1730).
+
+	The length is load-bearing -- a struct longer than the probe cannot be
+	acquired, so the walker renders nothing for it and the overlap falls
+	with nothing wrong on either side. One length for the whole corpus
+	could not reach ext4's superblock, 1024 bytes after a 1024-byte boot
+	block, or FAT's 512-byte boot sector, so the length is the struct's.
+	128 stays for every struct, so a struct that was reached is asked the
+	same buffers it was.
+	"""
+	minimum = image.structs[struct_index].size_min_bits
+	lengths = [PROBE_LENGTH]
+	if minimum != NONE and (minimum + BITS_PER_BYTE - 1) // BITS_PER_BYTE \
+			> PROBE_LENGTH:
+		lengths.append((minimum + BITS_PER_BYTE - 1) // BITS_PER_BYTE)
+	return [bytes(fill(index) for index in range(length))
+	        for length in lengths for fill in FILLS]
+
+
+def vectors_by_struct(path: Path) -> dict[str, list[bytes]]:
+	"""The schema's own vectors, by the struct each names.
+
+	A fill reaches a struct's fixed part and stops there: a member placed
+	at a length or an offset the data carries is where a pattern says, and
+	ext4's descriptor table sits a block past its superblock. A vector is a
+	real message, so what it places is where the format puts it.
+	"""
+	from situc.cli import read_source
+	from situc.codegen.c.vectors import parse_vectors
+
+	beside = path.with_suffix(".vectors")
+	found: dict[str, list[bytes]] = {}
+	if beside.exists():
+		for case in parse_vectors(read_source(beside)):
+			found.setdefault(case.struct, []).append(case.data)
+	return found
+
+
+def walked_members(path: Path, image: Image) -> set[tuple[str, str]]:
+	"""Every `(struct, member)` the walker renders over the probes."""
+	vectors = vectors_by_struct(path)
+	walked  = set()
+	for struct_index, _ in enumerate(image.structs):
+		name = image.struct_name(struct_index)
+		for probe in probes_for(image, struct_index) + vectors.get(name, []):
+			for line in report.listing_of(image, probe, struct_index):
+				if line.strip() and line.split()[0] not in NOT_A_MEMBER:
+					walked.add((name, line.split()[0]))
+	return walked
 
 
 def compared_members() -> tuple[int, int, int]:
@@ -1311,9 +1376,21 @@ def compared_members() -> tuple[int, int, int]:
 	about, and `report.listing` is what the walker answers. No compilation,
 	so this runs everywhere rather than only where four toolchains do.
 	"""
+	asked_total = walked_total = both_total = 0
+	for _, asked, walked in compared_by_schema():
+		asked_total  += len(asked)
+		walked_total += len(walked)
+		both_total   += len(asked & walked)
+	return asked_total, walked_total, both_total
+
+
+def compared_by_schema() -> list[tuple[Path, set[tuple[str, str]],
+                                       set[tuple[str, str]]]]:
+	"""`compared_members`, one schema at a time: what C asks, and what the
+	walker renders."""
 	from situc.codegen import differ
 
-	asked_total = walked_total = both_total = 0
+	found = []
 	for path in SCHEMAS:
 		parsed   = load_schema(path)
 		resolved = resolve(parsed, solve(parsed))
@@ -1323,21 +1400,8 @@ def compared_members() -> tuple[int, int, int]:
 		            for ask in differ.asks(held, names, resolved.structs)}
 
 		blob, _ = packer.pack(parsed, resolved, metadata=True)
-		image   = load(blob)
-		walked  = set()
-		for probe in PROBES:
-			where = ""
-			for line in report.listing(image, probe).split("\n"):
-				if line.startswith("-- "):
-					where = line[3:]
-					continue
-				if line.strip() and line.split()[0] not in NOT_A_MEMBER:
-					walked.add((where, line.split()[0]))
-
-		asked_total  += len(asked)
-		walked_total += len(walked)
-		both_total   += len(asked & walked)
-	return asked_total, walked_total, both_total
+		found.append((path, asked, walked_members(path, load(blob))))
+	return found
 
 
 def test_the_writes_are_compared_at_all() -> None:
@@ -1453,24 +1517,28 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	# `example/gpt` and `example/gif` (26.1575-26.1577) 79, measured
 	# 2026-12-20, 2357 of 2416; `example/icmpv6` (26.1578) 80, 2404 of 2463;
 	# `example/jpeg` (26.1580) 81, 2439 of 2498; `example/ext4` (26.1582)
-	# 82, 2439 of 2549, 95%. ext4 adds 51 asks and no overlap, and not for
-	# want of a walker: its superblock is 1024 bytes at byte 1024, and every
-	# probe below is 128 bytes long, so nothing reaches it. The share's
-	# floor came down to 95 for that, and only for that. `example/fat`
-	# (26.1703) 83, measured 2026-12-25, 2465 of 2623, 93%, for the same
-	# reason: 74 asks and 26 compared more than at 82, which reach its
-	# directory entries, times, dates and table pairs and none of the boot
-	# sector, 512 bytes. The floor came down to 93 for that.
+	# 82, 2439 of 2549, 95%; `example/fat` (26.1703) 83, 2465 of 2623,
+	# 93%. Those two came down for want of a probe rather than a walker:
+	# every probe was 128 bytes long, so ext4's superblock, 1024 bytes at
+	# byte 1024, and FAT's 512-byte boot sector were never reached. Each
+	# struct is asked at its own minimum too now, and over its own vectors
+	# (26.1730): measured 2026-12-25 over 83, 2607 of 2623, 99% -- ext4 51
+	# of 51, FAT 72 of 74, and gitidx, gpt, ustar, dhcp, mpegts and png a
+	# member or more each that their fixed parts had held past 128 bytes.
+	# What is left is 16 members, nine of them `test/schema/edges`'s, that
+	# no probe length reaches -- FAT's and GPT's UTF-16 names, runs C asks
+	# whole and the walker renders by element, and sealed or placed bodies
+	# among them.
 	assert len(SCHEMAS) == 83, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
 		f"measured over 83; re-measure and re-pin both")
 
-	assert both >= 2440, (
-		f"the differential compares {both} members, down from 2465; "
+	assert both >= 2600, (
+		f"the differential compares {both} members, down from 2607; "
 		f"C asks about {asked} and the walker renders {walked}")
-	assert both * 100 >= asked * 93, (
+	assert both * 100 >= asked * 99, (
 		f"only {100 * both // asked}% of what C asks is compared, "
-		f"down from 93%")
+		f"down from 99%")
 
 
 def test_the_walk_checks_a_pinned_byte_run() -> None:

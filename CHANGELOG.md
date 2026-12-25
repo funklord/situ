@@ -12,6 +12,13 @@ of every file: regenerate when you take one.
 
 ## Since 1.20
 
+### Testing
+
+- The walker's differential asks each struct at its own minimum length
+  and over its schema's vectors, not only at 128 bytes: ext4's superblock
+  and FAT's boot sector are compared with C now, and the overlap is 2607
+  of the 2623 members C asks, 99%, from 93%. (26.1730)
+
 ### Reading
 
 - Rust divides a size by a field as 0 where the field is, before
