@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Both walkers place nothing behind a varint inside a coded or sealed
+  region, whose width is the codec's output, as the four decline it: a
+  tag placed from the ciphertext refused edges' `sealed_self_sized`.
+  (26.1737)
 - Python reads a member through a sealed region's gate as 0 where the
   frame does not reach it, as C, C++ and Rust do: a `u16` with one byte
   left read that byte. (26.1689)

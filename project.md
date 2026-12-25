@@ -11036,6 +11036,28 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1737 A varint inside a coded region places nothing
+
+Status:  settled 2026-12-25
+
+A varint's width is in its own continuation bits, and inside a coded or
+sealed region those are the codec's output: the region's extent, the tag
+after it and everything past cannot be read from the plain view, and the
+four decline them (26.570), holding the struct to its least size and no
+more. Both walkers read the groups out of the ciphertext, placed edges'
+`sealed_self_sized` tag from them, and refused the sweep's message as
+BOUNDS where the four said 0 -- "the tag was located from a number no
+sender wrote", 26.570's own words for the fault it fixed in C. 26.1142
+accepted the overlong case of the same struct as unfixable; it was this.
+Both walkers decline such a varint's width now (`Unplaceable`,
+`SITU_WALK_UNSUPPORTED`), and `validate` stops placing members there, as
+it does behind any member nothing can place. A delimited member and a
+`while` run inside a coded region are the same kind
+(`length_is_transform_output`), and no schema puts one there; they are
+not asked yet. Held by `test_a_varint_the_codec_wrote_places_nothing`,
+five messages against the four readers and both walkers; both walkers'
+cases fail with the old files.
+
 ### 26.1689 Python reads a gated member past the frame as 0
 
 Status:  settled 2026-12-25

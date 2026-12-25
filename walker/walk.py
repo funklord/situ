@@ -484,6 +484,14 @@ def content_bits(view: View, index: int, depth: int = 0) -> int:
 			return max(0, _evaluate(view, placement.size_code)) \
 				* BITS_PER_BYTE
 		return _variant_bits(view, index, depth)
+	if index in view.image.varints and index in view.image.region_codec:
+		# Inside a coded or sealed region those bytes are the codec's
+		# output, so the width is in the plaintext and not here: the four
+		# decline the region's extent and everything placed after it
+		# (26.570), and reading the groups out of ciphertext held a tag to
+		# a length no sender wrote (26.1737).
+		raise Unplaceable(f"placement {index} is a varint whose width is "
+		                  "the codec's output")
 	if index in view.image.varints:
 		# A varint's width is in its own bytes. The record's `size_bits` is
 		# the minimum -- one byte -- so summing that placed everything after

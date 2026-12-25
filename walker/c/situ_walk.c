@@ -1765,6 +1765,8 @@ static situ_walk_err read_deep(const situ_walk_image *image,
                                uint32_t depth, uint64_t *out);
 
 static const uint8_t *region_row(const situ_walk_image *image, uint32_t index);
+static int behind_codec_output(const situ_walk_image *image, uint32_t first,
+                               uint32_t index);
 static uint32_t spanned(const situ_walk_image *image, uint32_t index,
                         const situ_walk_placement *held, uint32_t wide);
 static int size_code_is_bytes(const situ_walk_image *image, uint32_t code_at);
@@ -4096,6 +4098,15 @@ static situ_walk_err content_bits_deep(const situ_walk_image *image,
 	 * lower bound, and taking it would place everything after one at the
 	 * wrong offset. */
 	if (varint_rules(image, index) != NULL) {
+		/* Inside a coded or sealed region those bytes are the codec's
+		 * output, so the width is in the plaintext and not here: the four
+		 * decline the region's extent and all placed after it (26.570),
+		 * and reading the groups out of ciphertext held a tag to a length
+		 * no sender wrote (26.1737). */
+		const uint8_t *row = region_row(image, index);
+		if (row != NULL && u32_at(row + 8) != SITU_WALK_NONE) {
+			return SITU_WALK_UNSUPPORTED;
+		}
 		uint32_t at = 0u;
 		err = offset_bits_deep(image, message, len, shape, index, depth,
 		                       &at);
@@ -9155,6 +9166,14 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			continue;
 		}
 
+		/* Behind a varint the codec wrote, nothing is placed: its width is
+		 * in the plaintext (26.1737). The Python walk's `Unplaceable`
+		 * stops its member walk there and answers for what came before,
+		 * as the four decline everything past the region (26.570). */
+		if (behind_codec_output(image, first, index)) {
+			break;
+		}
+
 		/* Every member is *placed*, not only the constrained ones: a struct
 		 * whose later members the frame does not reach is BOUNDS before any
 		 * constraint is asked. */
@@ -10435,6 +10454,26 @@ static const uint8_t *region_row(const situ_walk_image *image, uint32_t index)
 		}
 	}
 	return NULL;
+}
+
+/* Whether a member from `first` to `index` is a coded or sealed region
+ * holding a varint: its width is in the plaintext, so neither the region's
+ * extent nor anything after it is placed from these bytes (26.570,
+ * 26.1737). `walk.py` raises `Unplaceable` at the varint for the same. */
+static int behind_codec_output(const situ_walk_image *image, uint32_t first,
+                               uint32_t index)
+{
+	for (uint32_t i = 0u; i < image->region_count; i++) {
+		const uint8_t *row   = image->regions + i * image->region_stride;
+		const uint32_t owner = u32_at(row + 4);
+
+		if (owner >= first && owner <= index
+		    && u32_at(row + 8) != SITU_WALK_NONE
+		    && varint_rules(image, u32_at(row)) != NULL) {
+			return 1;
+		}
+	}
+	return 0;
 }
 
 /* Whether placement `index` is one of `shape`'s own members, or inside a
