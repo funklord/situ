@@ -2004,3 +2004,29 @@ def test_an_arm_ended_by_a_delimiter_is_scanned(tmp_path: Path) -> None:
 		"capped":    [b"\1ab;\0", b"\1abc;\0", b"\1abcd;\0", b"\1a1;\0",
 		              b"\1;\0", b"\1ab"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_run_ended_before_a_delimiter_is_walked(tmp_path: Path) -> None:
+	"""`w ws[] before "\\xFD" | "\\xFF\\xFE" | end` is elements until one of
+	the delimiters stands where the next would, which the run leaves for
+	what follows, or the frame ends; each element held to its own checks,
+	and nothing asked of whether a delimiter came, as Python's `validate`
+	walks it. PicoLisp declined a run of structs `before` a delimiter, and
+	matroska's open cluster, and the four structs holding one, had no
+	`validate` (26.1694)."""
+	schema = tmp_path / "before.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct w { u8 n [max = 3]; u8 b[n]; }\n"
+	                  "struct cut { u8 h; w ws[] before \"\\xFD\" | \"\\xFF\\xFE\""
+	                  " | end; }\n"
+	                  "struct plain { u8 h; w ws[] before \"\\xFD\";"
+	                  " u8 t [must_eq = 0xFD]; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"cut":   [b"\0", b"\0\1a", b"\0\1a\xfd", b"\0\1a\xff\xfe",
+		          b"\0\1a\xff", b"\0\4abcd", b"\0\1a\2bc", b"\0\xfd\4",
+		          b"\0\1a\3b"],
+		"plain": [b"\0\1a\xfd", b"\0\1a", b"\0\xfd", b"\0\1a\xfe",
+		          b"\0\4abcd\xfd", b"\0\1a\2bc\xfd"],
+	})

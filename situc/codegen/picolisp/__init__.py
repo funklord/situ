@@ -419,6 +419,27 @@ RUNTIME = """\
 					(>> Off ({p}_read_le Msg At N)) ) ) ) ) )
 """
 
+#: A run of structs one of DELIMS ends `before`, where an element would
+#: start: the delimiter is the next member's and is not taken, and it is
+#: looked for wherever a byte is left, as Python's walk looks (26.1694).
+#: Written only into a file that walks one.
+BEFORE = """# Where each element of a run from O starts until one of DELIMS stands
+# where the next would, which the run leaves for what follows: where the
+# last ends, and whether a delimiter ended it.
+(de {p}_before (Msg O Size Delims)
+	(let (End (length Msg)  Found NIL  Bad NIL  Ended NIL)
+		(while (and (< O End) (not Bad) (not Ended))
+			(let L (nth Msg (inc O))
+				(if (find '((X) (= X (head (length X) L))) Delims)
+					(on Ended)
+					(let S (if (num? Size) Size (apply Size (list Msg O)))
+						(if (or (=0 S) (> S (- End O)))
+							(on Bad)
+							(push 'Found O)
+							(inc 'O S) ) ) ) ) )
+		(list (flip Found) O Ended) ) )
+"""
+
 #: What a run states that changes nothing about its bytes: each is a check,
 #: and a struct with one `_run_checks` does not ask gets no `validate` here.
 #: `[secret]` says the run is erased when done with, which reading asks
@@ -2073,6 +2094,8 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 			or placement.tail_ast is not None \
 			or placement.delimiter_or_end and not placement.delimiters \
 			or not placement.delimiter_consumed \
+			and not (placement.delimiters and not element_lead(structs, placement)
+			         and placement.repeat_ast is None) \
 			or placement.codec is not None or placement.located is not None \
 			or placement.since is not None or placement.skip \
 			or not (inner.layout.is_fixed_size and inner.layout.size_bytes
@@ -2104,6 +2127,11 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		                         record_open(placement)) else 1)
 		walk = (f"({prefix}_until Msg (+ At {at}) {size} '({delims}) {room}"
 		        + (f" '({' '.join(map(str, lead))}))" if lead else ")"))
+		# `before`: the delimiter is the next member's, so the run stops
+		# short of it, and looks for it wherever a byte is left, as
+		# Python's walk does (26.1694).
+		if not placement.delimiter_consumed:
+			walk = f"({prefix}_before Msg (+ At {at}) {size} '({delims}))"
 		head = (f"# {placement.path}: {inner.name}s at {at}, to one of"
 		        f" {list(placement.delimiters)}\n")
 	elif placement.sized_by == "remaining":
@@ -2140,7 +2168,11 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	# `SIZE_MIN` (26.1673).
 	ended = (f"(or (caddr {walk}) (>= (cadr {walk}) (length Msg)))"
 	         if placement.repeat_or_end else f"(caddr {walk})")
-	asked = ("T" if placement.delimiter_or_end else ended)
+	# Nor of one `before` its delimiter, which is the next member's
+	# (`must_be_terminated`).
+	asked = ("T" if placement.delimiter_or_end
+	         or placement.delimiters and not placement.delimiter_consumed
+	         else ended)
 	least = (f" (>= (- (length Msg) At) {struct.layout.size_bits // BITS_PER_BYTE})"
 	         if placement.repeat_or_end or placement.delimiter_or_end else "")
 	return (f"{head}"
@@ -4338,6 +4370,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		for joined in join_of(schema, resolved.structs, struct):
 			out.append(_join(prefix, struct, joined, "\n".join(out),
 			                 constants))
+	if f"({prefix}_before " in "\n".join(out):
+		out[4:4] = [BEFORE.format(p=prefix)]
 	out[4:4] = [*varint.runtime(prefix, families),
 	            *_words(prefix, env.grammars, "\n".join(out))]
 	return Emitted("\n".join(out) + "\n", name), has_extent, has_validate

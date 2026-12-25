@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp walks a run of structs that ends `before` a delimiter, and
+  matroska's open cluster and the four structs holding one gain a
+  `validate`. (26.1694)
 - PicoLisp scans an arm of bytes to a delimiter, or a token set's word
   ended by one, as Python asks it: fuzznet's grants and permits and
   edges' delimited arms gain a `validate`. (26.1693)

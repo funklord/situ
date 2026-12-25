@@ -10416,6 +10416,26 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1694 PicoLisp walks a run of structs ended before a delimiter
+
+Status:  settled 2026-12-25
+
+`element children[] before "\x1F\x43\xB6\x75" | ... | end`, matroska's
+open cluster, is elements until one of the delimiters stands where the
+next would start, which the run leaves for what follows, or the frame
+ends. PicoLisp walked such a run only `until` a delimiter it takes, so
+the open cluster had no `validate`, nor the wide cluster, the cluster,
+the segment's child or the document holding it. `situ_before` walks it
+as Python's `_children_walk_from` does: a delimiter looked for wherever
+a byte is left, an element that is empty or overruns the frame ending
+the walk, and each element held to its own `validate`; and `validate`
+asks nothing of whether a delimiter came, as Python asks nothing of a
+`before` (`must_be_terminated`). The function is written only into a
+file that walks such a run. A run whose elements skip a lead first, or
+that ends on a condition too, stays declined. The census goes from 96
+to 91. Held by `test_a_run_ended_before_a_delimiter_is_walked`, which
+fails with the old file and with the delimiter taken by the walk.
+
 ### 26.1693 PicoLisp scans an arm ended by a delimiter
 
 Status:  settled 2026-12-25
