@@ -642,7 +642,8 @@ def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	text, its family, and the checks `validate` asks: every one the count
 	says, or the walk reaching the frame's end; and of a `minimal` one, no
 	element spelled longer than it needs (26.1572). None where this does
-	not walk it."""
+	not walk it. The frame's end is measured once: `(length Msg)` walks
+	the list, and asked per element it made the walk quadratic."""
 	if placement.kind != "field" or placement.scalar is not None \
 			or placement.type_name != declared.name \
 			or placement.size_expr is not None or placement.delimiters \
@@ -681,9 +682,9 @@ def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        " whether one is spelled longer than it needs\n"
 	        f"(de {local}:walk (Msg At)\n"
 	        f"\t(default At 0)\n"
-	        f"\t(let (O (+ At {at})  N {bound}  Seen 0  Took 0  R NIL  Long NIL)\n"
-	        f"\t\t(while (and (or (not N) (< Seen N))"
-	        f" (< (+ O Took) (length Msg))\n"
+	        f"\t(let (O (+ At {at})  End (length Msg)  N {bound}  Seen 0  Took 0"
+	        "  R NIL  Long NIL)\n"
+	        f"\t\t(while (and (or (not N) (< Seen N)) (< (+ O Took) End)\n"
 	        f"\t\t\t\t(setq R ({prefix}_vi_{name} Msg (+ O Took) {tail})) )\n"
 	        f"{long_}"
 	        f"\t\t\t(inc 'Took (cdr R))\n"

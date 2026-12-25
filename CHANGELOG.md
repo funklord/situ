@@ -10,6 +10,17 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.20
+
+### Performance
+
+- PicoLisp's walk of a run of varints of a stated count, or to the
+  frame's end, measures the message once rather than once per element:
+  200 elements cost 6.2 times what 50 did, and 4.3 times now. (26.1709)
+- The checks 1.19 and 1.20 added cost no vector of the corpus 1.05 times
+  what 1.18 did in C, C++, Rust or Python, and no run shape they touched
+  grows faster than its elements. (26.1710)
+
 ## Since 1.19
 
 ### Reading

@@ -10416,6 +10416,62 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1710 The checks of 1.19 and 1.20 cost what 1.18's did
+
+Status:  settled 2026-12-25
+
+Since 1.18 the readers gained shift guards (26.1642), bitwise operands
+read whole (26.1652), Rust's held `at` (26.1650), saturating products
+(26.1677), counted varint runs held to the frame (26.1679), a covered
+arm's fit (26.1680) and the cap asked in member order (26.1681). Each
+example's C, C++, Rust and Python reader was built at 1.18 (609bf865)
+and at 1.20 (4d2fb7fc), and the four-way drivers -- every getter,
+`validate`, `required` over the prefixes, the write pass -- run over the
+352 vectors of the 70 examples that have them, counted in instructions by
+callgrind between client requests around one call, the second of two;
+`perf` is closed on these machines. No vector costs 1.05 times what it
+did. The most, per backend: C 1.0027 (`message`), C++ 1.0141 (`gitidx`,
+whose counts are multiplied through `situ_need_mul_u32` and placed
+through `situ_element_u32`), Rust 1.0094 (`elf`, the held `at`), each
+outside the system libraries; summed over the corpus C, C++ and Rust are
+within 0.0001 of 1.18. Python's most is 1.040, on TLS, whose module did
+not change: the same tree measured twice differs by up to 4.3% there
+(51,141,681 and 53,327,555), so Python reads as unchanged; over the corpus
+it is 1.0016. 23 of the 70 examples' generated code changed at all.
+
+Nothing grew faster than its input either. At n and 4n elements -- a
+run of varints a constant counts and one a field counts, a covered
+variant's `u16 w[n]` arm and `u8 b[n * 2]` default, `u32 x[count]`, a run
+of 3-byte structs, of structs that measure themselves, and `[remaining]
+max` runs of structs and of bytes -- every reader's ratio lies between
+1.07 and 3.64 with the driver's fixed share in it, 1.18 and 1.20 within
+1% of each other. PicoLisp's validates that 1.18 had cost the same to the
+instruction at 1.20 over TLS, PNG, SQLite and ZIP, and TLS grown from 411
+to 1011 bytes costs 4.42 times more in both. Its runs of structs grow 7.9
+to 8.6 times for four times the elements, in 1.18 as in 1.20: every
+element read is `(nth Msg At)` of a message held as a list. Making them
+linear means holding the message some other way, which is the PicoLisp
+backend's design to decide, not a fault of the week's checks. The one
+new quadratic was 26.1709's.
+
+### 26.1709 PicoLisp measures the frame once in a walk of varints
+
+Status:  settled 2026-12-25
+
+The walk PicoLisp took up for a run of varints (26.1671), and for one of
+a stated count (26.1682), asked `(length Msg)` in its loop's
+condition, once per element. A PicoLisp message is a list, so each asking
+walks the whole of it: `u8 lead; lv x[N]` validated in 816,148
+instructions at 50 elements and 5,053,648 at 200, 6.19 times, where
+`u16 c; lv x[c]`, whose function asks the length twice and so has it
+hoisted, grew 4.28 times. The walk binds the frame's end once now:
+681,966 and 2,956,266, 4.33 times, the counted run's figure. The checks
+and their verdicts are unchanged. Held by
+`test_a_picolisp_varint_run_measures_the_frame_once`, the `length`s one
+`validate` asks at 8 and 32 elements for a stated, a `[remaining]` and a
+counted run; the first two fail with the old walk (19 against 67, 17
+against 65).
+
 ### 26.1682 PicoLisp walks a run of varints of a stated count
 
 Status:  settled 2026-12-25
