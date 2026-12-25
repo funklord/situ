@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Rust divides a size by a field as 0 where the field is, before
+  `validate`, also where the size holds a comparison: `(n > 0) * (n / d)`
+  panicked on `d` of 0 where C, C++ and Python answered. (26.1704)
 - The dissector marks a `minimal` number spelled longer than it needs
   MALFORMED, `<member>_spelling`, as every reader refuses it: MQTT 5's
   remaining length `ff 00` was shown as well formed. A run of numbers and a

@@ -56,6 +56,26 @@ def test_four_readers_answer_zero(tmp_path: Path) -> None:
 	assert "validate 0" not in text.split("-- s\n")[1].split("\n-- ")[0]
 
 
+#: The same division beside a comparison, which a size reads as 0 or 1:
+#: FAT's table is twelve bits an entry or sixteen by a count of clusters,
+#: a division compared with 4085. Rust marked the comparison in the source
+#: before the division was guarded, the guard could not parse the marks,
+#: and the division went out bare: a panic on a FAT32 boot sector read as
+#: a volume (26.1704).
+COMPARED = SCHEMA.replace("u8 body[n / d];", "u8 body[(n > 0) * (n / d)];")
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_a_division_beside_a_comparison_answers_zero(tmp_path: Path) -> None:
+	path = tmp_path / "unit.situ"
+	path.write_text(COMPARED, encoding="ascii")
+	command = fourway.build(tmp_path, path)
+	for data in MESSAGES:
+		said = {one: fourway.answers(argv, data, tmp_path)
+		        for one, argv in command.items()}
+		assert len(set(said.values())) == 1, (data.hex(), said)
+
+
 def test_python_answers_zero_before_validate(tmp_path: Path) -> None:
 	path = tmp_path / "unit.situ"
 	path.write_text(SCHEMA, encoding="ascii")

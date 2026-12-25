@@ -10642,6 +10642,25 @@ resource whose pointer's labels run past its `[holds]` frame, every
 branch of Python's walk among the verdicts but the hop count, which the
 byte total reaches first from a name at the frame's start; it fails with
 the old file, and with the whole message left unbound.
+### 26.1704 Rust guards a division beside a comparison in a size
+
+Status:  settled 2026-12-25
+
+A division by a field is 0 where the field is, before `validate`, in every
+reader (26.1581), and Rust's sizes missed it where the same expression held
+a comparison. Rust marks each comparison a size reads as a number in situ's
+source before rendering it (26.1367), and the guard parses that source to
+rewrite each `/` and `%`: the marks do not parse, so the guard handed the
+expression back as it came and the division went out bare. FAT's table is
+twelve bits an entry or sixteen by a cluster count, a division by
+`sectors_per_cluster [min = 1]` compared with 4085 (26.1703), and a FAT32
+boot sector read as a volume panicked with `attempt to divide by zero`
+where C, C++ and Python answered. The guard runs first now where there is
+a comparison to mark, and only there, since guarding twice lifts a bitwise
+leaf twice. Over the other 82 schemas no Rust moves. Held by
+`test_a_division_beside_a_comparison_answers_zero`, which panicked in Rust
+before.
+
 ### 26.1710 The checks of 1.19 and 1.20 cost what 1.18's did
 
 Status:  settled 2026-12-25

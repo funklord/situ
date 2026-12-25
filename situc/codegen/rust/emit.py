@@ -45,8 +45,8 @@ from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
 from situc.names import (
-	with_sums, UnknownName, expand_calls, over_fields, render_delimiter, rust_spelling,
-	unwrap_parens,
+	with_sums, UnknownName, expand_calls, guard_divisions, over_fields,
+	render_delimiter, rust_spelling, unwrap_parens,
 )
 from situc.propagate import Resolved
 from situc.invariant import derived as derived_by
@@ -7575,10 +7575,17 @@ class Emitter:
 			return leaf(f"{held}.{_ident(c_name(name))}()",
 			            held_at.scalar is not None and held_at.scalar.signed)
 
+		# Guarded before the comparisons are marked: `over_fields` guards
+		# by parsing the source, which the marks are not, so a division
+		# beside a comparison went out bare and panicked on a divisor of
+		# zero -- FAT's table kind, a cluster count compared with 4085
+		# (26.1704). Only where there is a mark: guarding twice lifts a
+		# bitwise leaf twice.
+		marked = _mark_comparisons(source) if cast == "i64" else source
+		if marked != source:
+			marked = _mark_comparisons(guard_divisions(source))
 		rendered = expand_calls(
-			over_fields([*by_path, *consts, *(extra or {})],
-			            _mark_comparisons(source) if cast == "i64" else source,
-			            read),
+			over_fields([*by_path, *consts, *(extra or {})], marked, read),
 			rust_spelling)
 		# A size is a number throughout, and a comparison in one is 0 or 1,
 		# as it is in C, C++, Python and a `let` here -- but Rust's `>` is a
