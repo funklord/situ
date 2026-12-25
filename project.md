@@ -11036,6 +11036,27 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1715 The drivers ask a dirty bit only where its tag has accessors
+
+Status:  settled 2026-12-25
+
+A covered variant with a run of records in an arm, `case 5: inner
+items[n]`, has no length, so `crc` after it has no accessor in C, C++, Rust
+or Python -- `offset_unresolvable` says so, and the read pass asks nothing
+of it. `_is_dirty` is one of the tag's accessors in all four, emitted with
+the others or not at all, but `differ.writes` asked it beside every
+covered write regardless: the C driver called `situ_s_crc_is_dirty` and
+C++ `crc_is_dirty`, which neither defines, so `fourway.build` failed and
+the differential could not build such a schema at all. The setters of the
+members `crc` covers are there in all four and still mark the bit.
+`writes` keeps a covered write's tags to those `offset_unresolvable`
+places -- the predicate `asks` uses for the tag's read accessors, not a
+second one -- and a write with none left is asked without the `dirty=`
+claim, in all four drivers. `test_the_differ_asks_for_setters_that_exist`
+asks every `_is_dirty` the differ wants of the C header, over the corpus
+and this shape, and `test_an_arm_in_a_covered_span_fits` builds the shape
+four ways and holds the four to each other and to both walkers' verdicts;
+both fail with the old `differ.py`.
 ### 26.1730 The walker's probes reach every struct's own extent
 
 Status:  settled 2026-12-25

@@ -88,6 +88,9 @@ of every file: regenerate when you take one.
 
 ### Testing
 
+- The four-way drivers build for a covered variant with a run of records
+  in an arm: they asked for the dirty bit of a tag none of the four can
+  place, which no backend defines. (26.1715)
 - The walker's differential asks each struct at its own minimum length
   and over its schema's vectors, not only at 128 bytes: ext4's superblock
   and FAT's boot sector are compared with C now, and the overlap is 2607

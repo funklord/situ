@@ -984,6 +984,19 @@ def writes(struct: ResolvedStruct,
 	# is given up here is one claim and not the case.
 	named: dict[str, str] = _tag_accessors(struct)
 
+	# The tags whose `_is_dirty` a driver may call. It belongs to the tag's
+	# accessor family in all four backends, emitted with the tag's other
+	# accessors or not at all, so it exists exactly where the read pass asks
+	# the tag: where something can place it. Behind a variant with a run of
+	# structs in an arm nothing can, and the drivers asked C for
+	# `situ_s_crc_is_dirty` and C++ for `crc_is_dirty`, which neither
+	# defines (26.1715). The setter is still there and still marks the bit,
+	# so the write is asked and the claim about the bit is not.
+	dirty_asked = {entry.placement.name for entry in struct.entries
+	               if entry.placement.kind in ("tag", "checksum")
+	               and not offset_unresolvable(structs_by_name or {}, struct,
+	                                           entry.placement)}
+
 	# Nothing after a region whose interior cannot be measured from outside
 	# it: no backend can place what follows, and the read pass stops there
 	# for the same reason.
@@ -1061,7 +1074,9 @@ def writes(struct: ResolvedStruct,
 			continue		# an invariant's obligation, not a tag's
 		found.append(Ask(kind, c_name(local_name(struct, placement)),
 		                 _pattern(scalar.bits, scalar.signed), 0,
-		                 scalar.signed, inside=tuple(covers)))
+		                 scalar.signed,
+		                 inside=tuple(one for one in covers
+		                              if one in dirty_asked)))
 
 	# And a covered field of a *nested* struct, which the loop above cannot
 	# see: `own_entries` drops a dotted path. Its setter is on the parent in
@@ -1114,7 +1129,9 @@ def writes(struct: ResolvedStruct,
 
 		found.append(Ask(Probe.COVERED, c_name(local_name(struct, placement)),
 		                 _pattern(scalar.bits, scalar.signed), 0,
-		                 scalar.signed, inside=tuple(covers)))
+		                 scalar.signed,
+		                 inside=tuple(one for one in covers
+		                              if one in dirty_asked)))
 
 	return found
 
@@ -1983,9 +2000,13 @@ def _c_writes(resolved: ResolvedSchema, prefix: str) -> list[str]:
 				# right split -- the write has to mark a bit that lives in
 				# the message and the read does not. The buffer at the end
 				# is what says the bytes landed.
+				lines.append(f"\t\t\t{setter}(&msg, view, {ask.count}u);")
+				# No tag to ask where none can be placed (26.1715).
+				if not ask.inside:
+					lines.append(f'\t\t\tprintf("{ask.local} <- {ask.count}\\n");')
+					continue
 				tag = ask.inside[0]
 				lines.extend([
-					f"\t\t\t{setter}(&msg, view, {ask.count}u);",
 					f'\t\t\tprintf("{ask.local} <- {ask.count} dirty=%d\\n",',
 					f"\t\t\t\t{ident(prefix, struct.name, tag, 'is_dirty')}"
 					"(&msg) ? 1 : 0);",
@@ -2565,8 +2586,12 @@ def _cpp_writes(resolved: ResolvedSchema) -> list[str]:
 			call = bare_name(ask.local)
 			if ask.probe is Probe.COVERED:
 				name = c_name(struct.name)
+				lines.append(f"\t\t\tview.set_{call}(msg, {ask.count});")
+				if not ask.inside:
+					lines.append(f'\t\t\tstd::printf("{ask.local} <- '
+					             f'{ask.count}\\n");')
+					continue
 				lines.extend([
-					f"\t\t\tview.set_{call}(msg, {ask.count});",
 					f'\t\t\tstd::printf("{ask.local} <- {ask.count}'
 					' dirty=%d\\n",',
 					f"\t\t\t\t::situ::{name}::"
@@ -3042,9 +3067,14 @@ def _rust_writes(resolved: ResolvedSchema) -> list[str]:
 		])
 		for ask in asked:
 			if ask.probe is Probe.COVERED:
-				lines.extend([
+				lines.append(
 					f"\t\t\tview.{rust_composed('set_' + ask.local)}"
-					f"(&mut dirty, {ask.count});",
+					f"(&mut dirty, {ask.count});")
+				if not ask.inside:
+					lines.append(f'\t\t\tprintln!("{ask.local} <- '
+					             f'{ask.count}");')
+					continue
+				lines.extend([
 					f'\t\t\tprintln!("{ask.local} <- {ask.count}'
 					' dirty={}",',
 					f"\t\t\t\tif unit::{_pascal(struct.name)}::"
@@ -3416,8 +3446,11 @@ def _python_writes(resolved: ResolvedSchema) -> list[str]:
 		for ask in asked:
 			call = py_name(ask.local)
 			if ask.probe is Probe.COVERED:
+				lines.append(f"\tview.set_{call}(msg, {ask.count})")
+				if not ask.inside:
+					lines.append(f'\tprint("{ask.local} <- {ask.count}")')
+					continue
 				lines.extend([
-					f"\tview.set_{call}(msg, {ask.count})",
 					f'\tprint("{ask.local} <- {ask.count}",',
 					# Called, because this backend spells it as a method and
 					# the bound method is truthy: this printed `dirty=1`

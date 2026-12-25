@@ -24,7 +24,8 @@ import fourway						# noqa: E402
 from situc import pack as packer			# noqa: E402
 from situc.cli import analyse				# noqa: E402
 from situc.parser import parse				# noqa: E402
-from test_walker_c import COMPILER, _build_driver, _run_driver	# noqa: E402
+from test_walker_c import (COMPILER, VERDICT, _build_driver,	# noqa: E402
+                           _run_driver, c_verdict, python_verdict)
 from walker import report				# noqa: E402
 from walker.image import load				# noqa: E402
 
@@ -58,6 +59,23 @@ struct s {
 	checksum u8 crc[1] covers(body) is crc8_smbus;
 }
 """
+
+#: And an arm that is a run of records, which no backend walks: the variant
+#: has no length then, so `crc` after it has no accessor in any of the four,
+#: and the drivers asked for its dirty bit anyway and did not compile
+#: (26.1715).
+RUN_ARM = SCHEMA.replace("\t\t\tcase 4: u8 fixed[6];\n",
+                         "\t\t\tcase 4: u8 fixed[6];\n"
+                         "\t\t\tcase 5: inner items[n];\n")
+
+#: (message, validate): the run whole, cut inside an element, cut between
+#: two, and declaring more than there are -- each with the tag byte or not.
+RUN_CASES = [
+	("050000", "0"), ("050101aa00", "0"), ("050101aa", "1"),
+	("050102aa", "1"), ("0502000000", "0"), ("050201aa", "1"),
+	("050201aa01bb", "1"), ("050201aa01bbcc", "0"), ("05ff00", "1"),
+	("0501ffaa", "1"),
+]
 
 #: (message, covered, sum): whole arms summed, and each arm past the
 #: frame refused.
@@ -105,6 +123,31 @@ def test_the_four_hold_the_arm_as_the_walker_does(tmp_path: Path) -> None:
 		for name, argv in command.items():
 			said = _section(fourway.answers(argv, data, tmp_path), "s")
 			assert covered in said and summed in said, (name, message, said)
+
+
+@pytest.mark.skipif(not fourway.COMPLETE or COMPILER is None,
+                    reason="needs all four toolchains")
+def test_a_run_of_records_in_the_arm_builds_and_agrees(tmp_path: Path) -> None:
+	"""The four build, agree, and validate as both walkers do."""
+	path = tmp_path / "unit.situ"
+	path.write_text(RUN_ARM, encoding="ascii")
+	assert RUN_ARM != SCHEMA
+	command = fourway.build(tmp_path, path)
+	blob = _image(path)
+	shape = load(blob).struct_names.index("s")
+	verdicts = tmp_path / "verdict"
+	verdicts.mkdir()
+	drive = _build_driver(verdicts, blob, VERDICT)
+	for message, verdict in RUN_CASES:
+		data = bytes.fromhex(message)
+		said = {name: _section(fourway.answers(argv, data, tmp_path), "s")
+		        for name, argv in command.items()}
+		assert len({tuple(lines) for lines in said.values()}) == 1, \
+			(message, said)
+		assert f"validate {verdict}" in said["c"], (message, said["c"])
+		assert python_verdict(blob, data, shape) == verdict, message
+		assert c_verdict(verdicts, blob, data, shape, drive=drive) \
+			== verdict, message
 
 
 @pytest.mark.skipif(COMPILER is None, reason="needs a C compiler")

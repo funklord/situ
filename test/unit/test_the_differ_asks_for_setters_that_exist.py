@@ -41,7 +41,9 @@ from every_schema import SCHEMAS, ids, load_schema
 from situc.codegen import differ
 from situc.codegen.c import generate as generate_c
 from situc.codegen.c.names import c_name, ident
+from situc.diagnostics import Source
 from situc.layout import solve
+from situc.parser import parse
 from situc.resolve import resolve
 from situc.traverse import local_name
 
@@ -49,6 +51,37 @@ from situc.traverse import local_name
 #: form beside it. The name is what a driver writes, so the name is what
 #: this compares.
 DEFINED = re.compile(r"static inline \w+[\s*]+(situ_\w+_set)\(")
+
+#: And the dirty bit's query, which a covered write is asked beside.
+DIRTY = re.compile(r"static inline int (situ_\w+_is_dirty)\(")
+
+#: A tag nothing can place: `case 5` is a run of structs in an arm, which no
+#: backend walks, so the variant has no length and `crc` after it has no
+#: accessor in any of the four -- `_is_dirty` included. The setters of the
+#: members it covers are there and mark the bit all the same (26.1715).
+UNPLACED_TAG = """target buffer;
+endian big;
+codec crc8_smbus {
+	kernel = polynomial(width = 8, poly = 0x07);
+}
+impl crc8_smbus derived;
+struct inner {
+	u8 m;
+	u8 d[m];
+}
+struct s {
+	authenticated body {
+		u8 k;
+		u8 n;
+		variant v switch (k) {
+			case 3: u32 four;
+			case 5: inner items[n];
+			default: u8 b[n];
+		}
+	}
+	checksum u8 crc[1] covers(body) is crc8_smbus;
+}
+"""
 
 
 @pytest.mark.parametrize("path", SCHEMAS, ids=ids(SCHEMAS))
@@ -81,6 +114,47 @@ def test_every_write_the_differ_asks_has_a_setter(path) -> None:  # type: ignore
 		f"{missing}. Either the emitter should emit one or the differ "
 		f"should not ask -- and which it is depends on whether the member "
 		f"has a byte to write (26.818, 26.820)")
+
+
+def _dirty_missing(schema, resolved) -> list[str]:  # type: ignore[no-untyped-def]
+	"""Each `_is_dirty` the differ asks a covered write beside that the C
+	header does not define, by the name the C driver calls."""
+	defined = set(DIRTY.findall(generate_c(schema, resolved, "situ").header))
+	return [f"{struct.name}.{ask.local} -> {tag}"
+	        for struct in differ.structs_of(resolved)
+	        for ask in differ.writes(struct, resolved.structs)
+	        if ask.probe is differ.Probe.COVERED
+	        for tag in ask.inside
+	        if ident("situ", struct.name, tag, "is_dirty") not in defined]
+
+
+@pytest.mark.parametrize("path", SCHEMAS, ids=ids(SCHEMAS))
+def test_every_dirty_bit_the_differ_asks_has_a_query(path) -> None:  # type: ignore[no-untyped-def]
+	"""The same question of the claim a covered write makes: the tag's
+	`_is_dirty` is part of its accessor family, and a driver that asks one
+	nothing defines does not compile (26.1715)."""
+	schema   = load_schema(path)
+	resolved = resolve(schema, solve(schema))
+	missing  = _dirty_missing(schema, resolved)
+	assert not missing, (
+		f"{path.name}: the differ asks whether these tags are dirty and C "
+		f"defines no query for them: {missing}")
+
+
+def test_a_tag_nothing_places_is_not_asked_dirty() -> None:
+	"""The shape the corpus lacks: a covered write before a tag nothing can
+	place. The setters are asked, and the bit is not (26.1715)."""
+	schema   = parse(Source("unplaced.situ", UNPLACED_TAG))
+	resolved = resolve(schema, solve(schema))
+	struct   = resolved.structs["s"]
+	asked    = {ask.local: ask for ask in differ.writes(struct, resolved.structs)}
+
+	assert not _dirty_missing(schema, resolved)
+	# Not by asking nothing: the covered setters are still written.
+	assert asked["n"].probe is differ.Probe.COVERED
+	assert asked["n"].inside == ()
+	assert "situ_s_n_set" in DEFINED.findall(
+		generate_c(schema, resolved, "situ").header)
 
 
 def test_the_comparison_is_not_vacuous() -> None:
