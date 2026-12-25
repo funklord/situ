@@ -6932,7 +6932,13 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	lines.extend([
 		f"\tfor i = 0, {name}_n - 1 do",
-		f"\t\tif tvb:len() < at + {each} then{_bump()} break end",
+		# Cut short, the cursor goes to the frame's end, as a counted run
+		# of bytes is clamped there and as every reader places what
+		# follows: left after the last whole element, `message`'s
+		# `trailer[remaining]` was shown over a record's first bytes
+		# where the others find none (26.1698).
+		f"\t\tif tvb:len() < at + {each} then{_bump()} at = tvb:len()"
+		" break end",
 		f"\t\tDissector.get(\"{placement.type_name}\"):call("
 		f"tvb(at, {each}):tvb(), pinfo, subtree)",
 		f"\t\tat = at + {each}",

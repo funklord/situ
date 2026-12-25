@@ -10416,6 +10416,25 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1698 A run of fixed-size records cut short ends the dissection
+
+Status:  settled 2026-12-25
+
+`message`'s `recs[hdr.rec_count]` in a frame holding fewer records than it
+declares stopped the dissector's cursor after the last whole record, and
+`trailer[remaining]` was shown from there over the cut record's bytes,
+where the walker places the trailer past the records and finds none.
+Found by the tshark sweep of 26.1697. A counted run of bytes cut short has
+always taken the cursor to the frame's end (clamped); a run of fixed-size
+elements does now, so nothing after it is shown. A run of records each
+saying how long it is keeps its cursor where the walk stopped, as the
+walker places what follows there too; the two shapes are answered
+differently by the walker, which is its question and not this one's.
+Dissector output changes for twelve schemas, each by that one statement.
+Held by `test_a_dissector_ends_a_run_cut_short`: both shapes over short
+frames against the walker, and `message` with two records declared and one
+byte for them, which fails with the old file.
+
 ### 26.1697 The dissector counts a truth as 1 or 0
 
 Status:  settled 2026-12-25

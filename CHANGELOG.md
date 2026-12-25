@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The dissector shows nothing after a run of fixed-size records the frame
+  cuts short: `message`'s trailer was shown over the cut record's bytes.
+  (26.1698)
 - The dissector reads a comparison inside arithmetic or another comparison
   as 1 or 0: ext4's `first_block` rule held for every superblock, so
   tshark called both real file systems malformed. (26.1697)
