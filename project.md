@@ -10416,6 +10416,30 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1685 `required` says an arm's length and an arithmetic size whole
+
+Status:  settled 2026-12-25
+
+26.651 reads a length unbounded where `required` asks: a need the message
+states, not one held to 2^31 - 1 that a caller can meet and then be handed
+a body cut short. 26.1355 and 26.1536 said a sized variant's own size
+whole where 64 bits hold it, sums of fields no wider than 32 bits, and a
+product over bounded ones. Two lengths still went through the bound in
+all four readers: an arm's, whose `_length_expression` was called without
+`leaf_bounded`, and a run sized by arithmetic, whose branch passed
+`bounded=True` whatever its caller asked. The sweep of 26.1683 found it
+over openmlx4's FS2 sections, `case section_type.emt: u8
+bytes[align_up(hdr.size, 4)]` with a size of 0x8CDFD000: C, C++ and Rust
+required 2147483668 and Python 2363478036 -- Python's arm path reaches
+the nested header's field another way, and was right there and wrong for
+a discriminant of the struct's own. Both lengths follow `leaf_bounded` now,
+by `traverse.stays_whole` as a variant's size does; placement keeps its
+bound. SSH's sealed interior, whose `required` three bytes of 0xFF settled
+while its length was held, reads the fourth byte now, and leaves
+`test_required_over_the_corpus`'s list of lengths read late. Held by `test_a_need_in_an_arm_is_said_whole`, eight messages
+over four structs with the need written out, in all four; it fails with
+the old emitters.
+
 ### 26.1684 The C walker counts a negative length as no elements
 
 Status:  settled 2026-12-25

@@ -12904,8 +12904,11 @@ class Emitter:
 				# restarts the counter at every level -- the run's span and
 				# the ordinary nested member both carry it, and the arm was
 				# the third member kind that reaches a recursive type.
+				# Unbounded where `required` asks, as the variant's own
+				# size is (26.651, 26.1355): an arm `u8 b[n]` held its `n`
+				# to 2^31 - 1 there, a need a caller can meet (26.1685).
 				length = (
-					f"({self._length_expression(struct, member, held, running=running, depth=depth)})")
+					f"({self._length_expression(struct, member, held, running=running, depth=depth, leaf_bounded=leaf_bounded)})")
 
 			# An arm the message's version predates is ABSENT, and frames
 			# as no bytes: the holder's answer to the versioned arm
@@ -13143,9 +13146,15 @@ class Emitter:
 		# which is a length counted in units and about as common as a length
 		# gets.
 		if placement.size_expr is not None:
-			# Bounded leaves, signed arithmetic, one clamp (14.2b).
+			# Bounded leaves, signed arithmetic, one clamp (14.2b) -- and
+			# where `required` asks, said whole where 64 bits hold it, as a
+			# lone field and a sized variant's size are (26.651, 26.1536):
+			# `b[align_up(n, 4)]` asked for 2^31 of a message stating 2.4
+			# gigabytes (26.1685).
+			whole = not leaf_bounded and traverse.stays_whole(
+				struct, placement.size_expr)
 			rendered = self._over_fields(struct, placement.size_expr, held,
-			                             bounded=True,
+			                             bounded=not whole, widened=whole,
 			                             extra=self._remaining_from(
 			                                 struct, placement, held))
 			each     = element_bytes(placement)

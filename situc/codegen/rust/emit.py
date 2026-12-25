@@ -11791,9 +11791,11 @@ class Emitter:
 				          f"_span_from({running})")
 			else:
 				# The depth travels into the arm too, or a tagged tree
-				# restarts the counter at every level of itself.
+				# restarts the counter at every level of itself. Unbounded
+				# where `required` asks (26.651, 26.1685).
 				rendered = self._length_expression(struct, member, running,
-				                                   depth=depth)
+				                                   depth=depth,
+				                                   leaf_bounded=leaf_bounded)
 				if rendered is None:
 					return None
 				# A branch body is a block and `-D warnings` rejects
@@ -12112,6 +12114,12 @@ class Emitter:
 				                            extra=self._remaining_from(struct, placement))
 			except UnknownName:
 				return None
+			# Said whole where `required` asks and 64 bits hold it, as a
+			# sized variant's size is (26.651, 26.1536, 26.1685).
+			if not leaf_bounded and traverse.stays_whole(
+					struct, placement.size_expr):
+				counted = counted.replace("situ_rt::leaf_u(",
+				                          "situ_rt::saturate_i64(")
 			each    = element_bytes(placement)
 			signed  = counted if each == 1 else f"({counted}) * {each}"
 			return f"situ_rt::nonneg({signed})"

@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- `required` says an arm's length and a run's arithmetic size as the
+  message states them, as it says a lone field and a sized variant's
+  size: `u8 b[align_up(n, 4)]` with `n` past 2^31 asked for 2^31 and a
+  few bytes, in all four. (26.1685)
 - The C walker counts a run whose length goes negative as holding no
   element, as 14.2b and every other reader do: BLE's `value[length - 1]`
   with a `length` of 0 was refused. (26.1684)

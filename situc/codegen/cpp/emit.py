@@ -6363,7 +6363,8 @@ class Emitter:
 
 	def _variant_length(self, struct: ResolvedStruct, placement: Placement,
 			depth: str | None = None,
-			running: str | None = None) -> str | None:
+			running: str | None = None,
+			leaf_bounded: bool = True) -> str | None:
 		"""How many bytes the selected arm occupies, as one expression.
 
 		A conditional chain rather than a statement `switch`, because callers
@@ -6414,8 +6415,10 @@ class Emitter:
 			else:
 				# The depth travels into the arm too, or a tagged tree
 				# restarts the counter at every level of itself.
+				# Unbounded where `required` asks (26.651, 26.1685).
 				rendered = self._length_expression(struct, member, running,
-				                                   depth=depth)
+				                                   depth=depth,
+				                                   leaf_bounded=leaf_bounded)
 				if rendered is None:
 					return None
 				length = f"({rendered})"
@@ -6587,7 +6590,8 @@ class Emitter:
 			# Where the arms are measured from: `arm_offset` says when.
 			return self._variant_length(struct, placement, depth,
 			                            arm_offset(struct, placement,
-			                                       running, depth))
+			                                       running, depth),
+			                            leaf_bounded)
 
 		# A run inside a variant arm has no length here, because the arm
 		# emitter has no walk: an arm is emitted by a family of its own, and
@@ -6638,6 +6642,12 @@ class Emitter:
 				                            extra=self._remaining_from(struct, placement))
 			except UnknownName:
 				return None
+			# Said whole where `required` asks and 64 bits hold it, as
+			# `_stated_size` says a variant's (26.651, 26.1685).
+			if not leaf_bounded and traverse.stays_whole(
+					struct, placement.size_expr):
+				counted = counted.replace("::situ::rt::leaf_u(",
+				                          "::situ::rt::saturate_i64(")
 			each    = element_bytes(placement)
 			signed  = counted if each == 1 else f"({counted}) * {each}"
 			return f"::situ::rt::nonneg({signed})"

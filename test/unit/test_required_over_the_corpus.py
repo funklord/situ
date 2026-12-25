@@ -577,10 +577,9 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# `required` asks for the padding's length before it adds them up.
 	("ssh.situ", "situ_packet_required"): "a length that cancels",
 	# And its sealed packet's, whose first three bytes of 0xFF already put it
-	# past what arithmetic over a length is held to.
+	# past what arithmetic over a length is held to. Its interior's length
+	# is said whole since 26.1685, so the fourth byte counts there.
 	("ssh.situ", "situ_sealed_packet_required"): "a length settled by three bytes",
-	("ssh.situ", "situ_sealed_packet_body_inside_required"):
-		"a length settled by three bytes",
 	# WebSocket's 64-bit length, the same: with its top seven bytes 0xFF it
 	# is past `max_bits = 63` and any frame, and the eighth is still asked.
 	("websocket.situ", "situ_frame_required"): "a 64-bit length settled by seven bytes",

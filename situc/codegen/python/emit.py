@@ -10835,7 +10835,8 @@ class Emitter:
 
 	def _variant_length(self, struct: ResolvedStruct, placement: Placement,
 			depth: str | None = None,
-			running: str | None = None) -> str | None:
+			running: str | None = None,
+			leaf_bounded: bool = True) -> str | None:
 		"""How many bytes the selected arm occupies, as one expression.
 
 		A conditional chain rather than a statement `switch`, because callers
@@ -10883,9 +10884,11 @@ class Emitter:
 				length = str(member.size_bits // BITS_PER_BYTE)
 			else:
 				# The depth travels into the arm too, or a tagged tree
-				# restarts the counter at every level of itself.
+				# restarts the counter at every level of itself. Unbounded
+				# where `required` asks (26.651, 26.1685).
 				rendered = self._length_expression(struct, member, running,
-				                                   depth=depth)
+				                                   depth=depth,
+				                                   leaf_bounded=leaf_bounded)
 				if rendered is None:
 					return None
 				length = f"({rendered})"
@@ -11099,7 +11102,8 @@ class Emitter:
 			# Where the arms are measured from: `arm_offset` says when.
 			return self._variant_length(struct, placement, depth,
 			                            arm_offset(struct, placement,
-			                                       running, depth))
+			                                       running, depth),
+			                            leaf_bounded)
 
 		# A run inside a variant arm has no length here, because the arm
 		# emitter has no walk: an arm is emitted by a family of its own,
@@ -11167,9 +11171,13 @@ class Emitter:
 			# and this arithmetic runs where there is none. The renderer
 			# raises `UnknownName` for exactly those names, and this
 			# function already answers None for a length it cannot form.
+			# Said whole where `required` asks and 64 bits hold it, as a
+			# sized variant's size is (26.651, 26.1536, 26.1685).
+			whole = not leaf_bounded and traverse.stays_whole(
+				struct, placement.size_expr)
 			try:
 				counted = self._over_fields(struct, placement.size_expr,
-				                            "self", bounded=True,
+				                            "self", bounded=not whole,
 				                            extra=self._remaining_from(struct, placement))
 			except UnknownName:
 				return None
