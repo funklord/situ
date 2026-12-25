@@ -11036,6 +11036,60 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1734 The dissector checks the selected arm's bytes
+
+Status:  settled 2026-12-25
+
+The other half 26.1485 left: an arm's member. `_arm_selects` asks the
+arm the discriminant selects what a member is asked -- its class, its
+grammar, its delimiter, its encoding, a text number's spelling and its
+digits, in that order -- and the dissector asked none of it. Each is
+asked now over the arm's span where the frame holds it, as the packer
+writes an arm's rows, and raises `<member>_<check>` named by the arm's
+path, `held.line_terminated`; a delimited arm's content is what its
+scan finds, and its encoding is asked where an arm's row is written --
+a delimited arm, one with a count or one the data sizes. A trimmed
+delimited arm's digits are not asked. The walker names the variant and
+no check for a refusal inside an arm, so the sweep cannot tell these
+from other refusals there; MQTT 5's topic name, `[matches]` and
+`[encoding]`, is the one such arm in the examples. Held by
+`test_a_dissector_checks_an_arms_bytes`: six arms, each in a frame the
+walker accepts and one it refuses, in tshark; it fails with the old
+file, and with the arm's delimiter check reversed.
+
+### 26.1733 The dissector checks a delimited run's bytes, and an encoding
+
+Status:  settled 2026-12-25
+
+26.1485 left a delimited run's `[chars]` and `[matches]`: `at` is past
+its delimiter when the check runs. They are asked now over its content,
+from where it starts to its delimiter, untrimmed, as `_span_bytes`
+reads it, under the experts a counted run raises. And no run was held to
+its `[encoding]` at all. A run with a count, one the data sizes and a
+delimited one are now, where the packer writes the row (`ENCODING_CODE`;
+not `from(f)`, whose encoding the message names): `<run>_encoding`,
+ASCII, and UTF-8 and UTF-16 as the strict decoder the walker asks
+refuses them -- an overlong form, a surrogate, a code past U+10FFFF, an
+odd count of bytes, a lone surrogate. Found by the sweep of 26.1731:
+HTTP's method, version and target, SMTP's verb, SSH's software version,
+MQTT's and MQTT 5's strings, pickle's wide strings.
+
+Unflagged after: `encoding` 64 -> 0, `chars` 21 -> 0, `matches` 16 -> 0.
+With 26.1731, 26.1732 and 26.1734, a refusal inside an element of a run,
+which the walker names the run for with no check, 433 -> 70, and every
+refusal the dissector was silent on 4,358 -> 2,635 of 15,853. No frame
+the walker accepts gains an expert: of 19,990, one carries tshark's own
+`_ws.type_length.mismatch`, dhcp's, before and after. Left, each its own
+check: 1,932 BOUNDS, 106 VERSION and 70 CONSTRAINT the walker names no
+check for, 275 `fits_frame`, 192 `arm_selected` (26.1731), 36
+`terminated` in netlink and 18 `digits_minimal` in JSON (26.1731,
+26.1732), 5 `follow` and 1 `enum_known`. Held by
+`test_a_dissector_checks_a_delimited_runs_bytes`: a delimited run's
+class, grammar and UTF-8, and a counted and a sized run's ASCII, UTF-8
+and UTF-16, each held and broken, against the walker's verdict and
+check, in tshark; it fails with the old file, and with UTF-8's `E0`
+lead taking a second byte below `A0`.
+
 ### 26.1732 The dissector holds a text number to its digits
 
 Status:  settled 2026-12-25
@@ -16069,7 +16123,8 @@ sized or to the end -- its bytes from where it starts to where the
 dissection stands after it -- is held to its class (a 256-entry table)
 and its grammar (the DFA's tables, the one every reader runs), with
 MALFORMED expert info where it fails. A delimited run, whose `at` is past
-its delimiter, and an arm's member are not checked yet. Held by
+its delimiter, and an arm's member were not checked until 26.1733 and
+26.1734. Held by
 `test_a_dissector_checks_a_runs_bytes.py` in tshark.
 
 ### 26.1484 A rule reads one element of a run by its position

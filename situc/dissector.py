@@ -328,6 +328,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = BCD_HELPER
 	if any("situ_digits_refused(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = DIGITS_CHECK_HELPER
+	if any("situ_encoded(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = ENCODING_HELPER
 	if any("situ_signed(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = SIGNED_HELPER
 	if any("situ_swide(" in line for line in lines[let64_at:]):
@@ -628,6 +630,92 @@ DIGITS_CHECK_HELPER = [
 	"\t\treturn \"digits\"",
 	"\tend",
 	"\treturn nil",
+	"end",
+	"",
+]
+
+
+#: Whether a run's bytes are in the encoding its `[encoding]` names
+#: (26.1733), by the packer's code: 0 ascii, 1 utf8, 2 utf16le, 3 utf16be.
+#: What the walker asks of Python's strict decoder, which refuses what each
+#: runtime validator refuses: an overlong form, a surrogate or a code past
+#: U+10FFFF in UTF-8, an odd byte count or a lone surrogate in UTF-16.
+ENCODING_HELPER = [
+	"-- Whether the bytes from `first` to `stop` are in the encoding `code`",
+	"-- names, as every reader asks it (situ 26.1733): 0 ascii, 1 utf8,",
+	"-- 2 utf16le and 3 utf16be.",
+	"local function situ_encoded(tvb, first, stop, code)",
+	"\tif stop > tvb:len() then",
+	"\t\tstop = tvb:len()",
+	"\tend",
+	"\tlocal text = stop > first and tvb(first, stop - first):raw() or \"\"",
+	"\tlocal n = #text",
+	"\tlocal i = 1",
+	"\tif code == 0 then",
+	"\t\twhile i <= n do",
+	"\t\t\tif text:byte(i) > 127 then",
+	"\t\t\t\treturn false",
+	"\t\t\tend",
+	"\t\t\ti = i + 1",
+	"\t\tend",
+	"\telseif code == 1 then",
+	"\t\twhile i <= n do",
+	"\t\t\tlocal c = text:byte(i)",
+	"\t\t\tlocal need, low, high = 0, 128, 191",
+	"\t\t\tif c < 128 then",
+	"\t\t\t\tneed = 0",
+	"\t\t\telseif c >= 194 and c <= 223 then",
+	"\t\t\t\tneed = 1",
+	"\t\t\telseif c == 224 then",
+	"\t\t\t\tneed, low = 2, 160",
+	"\t\t\telseif c == 237 then",
+	"\t\t\t\tneed, high = 2, 159",
+	"\t\t\telseif c >= 225 and c <= 239 then",
+	"\t\t\t\tneed = 2",
+	"\t\t\telseif c == 240 then",
+	"\t\t\t\tneed, low = 3, 144",
+	"\t\t\telseif c >= 241 and c <= 243 then",
+	"\t\t\t\tneed = 3",
+	"\t\t\telseif c == 244 then",
+	"\t\t\t\tneed, high = 3, 143",
+	"\t\t\telse",
+	"\t\t\t\treturn false",
+	"\t\t\tend",
+	"\t\t\tif i + need > n then",
+	"\t\t\t\treturn false",
+	"\t\t\tend",
+	"\t\t\tfor k = 1, need do",
+	"\t\t\t\tlocal b = text:byte(i + k)",
+	"\t\t\t\tif b < (k == 1 and low or 128)",
+	"\t\t\t\t\t\tor b > (k == 1 and high or 191) then",
+	"\t\t\t\t\treturn false",
+	"\t\t\t\tend",
+	"\t\t\tend",
+	"\t\t\ti = i + need + 1",
+	"\t\tend",
+	"\telseif code == 2 or code == 3 then",
+	"\t\tif n % 2 == 1 then",
+	"\t\t\treturn false",
+	"\t\tend",
+	"\t\tlocal pending = false",
+	"\t\twhile i < n do",
+	"\t\t\tlocal a, b = text:byte(i), text:byte(i + 1)",
+	"\t\t\tlocal unit = code == 2 and a + b * 256 or a * 256 + b",
+	"\t\t\tif pending then",
+	"\t\t\t\tif unit < 56320 or unit > 57343 then",
+	"\t\t\t\t\treturn false",
+	"\t\t\t\tend",
+	"\t\t\t\tpending = false",
+	"\t\t\telseif unit >= 55296 and unit <= 56319 then",
+	"\t\t\t\tpending = true",
+	"\t\t\telseif unit >= 56320 and unit <= 57343 then",
+	"\t\t\t\treturn false",
+	"\t\t\tend",
+	"\t\t\ti = i + 2",
+	"\t\tend",
+	"\t\treturn not pending",
+	"\tend",
+	"\treturn true",
 	"end",
 	"",
 ]
@@ -3749,10 +3837,11 @@ def _byte_checked(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement) -> tuple[str, ...]:
 	"""Which of `[chars]` and `[matches]` this member carries and this
 	dissector checks (26.1485): a run of the struct's own, counted, sized
-	or to the end -- its bytes are from where it starts to `at` -- and not
-	a delimited one, whose `at` is past its delimiter."""
+	or to the end -- its bytes are from where it starts to `at` -- or a
+	delimited one, its content from where it starts to its delimiter
+	(26.1733)."""
 	from situc import chars, grammar
-	if "." in _local(struct, placement) or placement.delimiters \
+	if "." in _local(struct, placement) \
 			or placement.scalar is None or placement.scalar.bits != 8:
 		return ()
 	found = []
@@ -3922,18 +4011,27 @@ def _grammar_answers(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 
 def _byte_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
-		placement: Placement) -> list[str]:
+		placement: Placement,
+		span: tuple[str, str] | None = None) -> list[str]:
 	"""The run's bytes against its class and its grammar, as the six other
 	readers check them, and expert info where they are not (26.1485).
+	`span` is where its bytes start and end, `<run>_first` and `at` where
+	it is None; a delimited run's are its content's, which `_delimited`
+	gives (26.1733), and `at` is past its delimiter after it.
 
 	A `while` and no `for`: a dissector's blocks are counted by their
 	opening keyword, as `_order_check` says."""
 	from situc import chars, grammar
 	kinds = _byte_checked(resolved, struct, placement)
-	if not kinds:
+	code  = _encoding_code(struct, placement)
+	if not (kinds or code is not None) \
+			or (span is None) == bool(placement.delimiters):
 		return []
 	run   = _lua(_local(struct, placement))
 	proto = _lua(struct.name)
+	first, end = span or (f"{run}_first", "at")
+	if not kinds:
+		return _encoding_check(struct, placement, code, first, end)
 	lines = [f"\t-- {placement.path}: its bytes' class and grammar (26.1485)"]
 	if "chars" in kinds:
 		held = chars.of(placement.attrs)
@@ -3942,8 +4040,8 @@ def _byte_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 		                  for one in range(256))
 		lines.extend([
 			f"\tlocal {run}_class = {{{table}}}",
-			f"\tlocal {run}_ci = {run}_first",
-			f"\twhile {run}_ci < at and {run}_ci < tvb:len() do",
+			f"\tlocal {run}_ci = {first}",
+			f"\twhile {run}_ci < {end} and {run}_ci < tvb:len() do",
 			f"\t\tif not {run}_class[tvb({run}_ci, 1):uint() + 1] then",
 			f"\t\t\tsubtree:add_proto_expert_info({proto}_e.{run}_chars)",
 			"\t\t\tbreak",
@@ -3963,8 +4061,8 @@ def _byte_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 			f"\tlocal {run}_table = {{{', '.join(map(str, dfa.table))}}}",
 			f"\tlocal {run}_accepts = {{{accepting}}}",
 			f"\tlocal {run}_state = 0",
-			f"\tlocal {run}_mi = {run}_first",
-			f"\twhile {run}_mi < at and {run}_mi < tvb:len() do",
+			f"\tlocal {run}_mi = {first}",
+			f"\twhile {run}_mi < {end} and {run}_mi < tvb:len() do",
 			f"\t\t{run}_state = {run}_table[{run}_state * {dfa.class_count}"
 			f" + {run}_classes[tvb({run}_mi, 1):uint() + 1] + 1]",
 			f"\t\t{run}_mi = {run}_mi + 1",
@@ -3973,7 +4071,40 @@ def _byte_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 			f"\t\tsubtree:add_proto_expert_info({proto}_e.{run}_matches)",
 			"\tend",
 		])
-	return lines
+	return lines + _encoding_check(struct, placement, code, first, end)
+
+
+def _encoding_code(struct: ResolvedStruct,
+		placement: Placement) -> int | None:
+	"""The encoding a run of the struct's own is held to, as the packer's
+	code for it, where the packer writes the row: a run with a declared
+	count, one the data sizes, or a delimited one (26.1733). None for
+	`from(f)`, whose encoding the message names, and for one no row can
+	state."""
+	from situc.pack import ENCODING_CODE
+	if "." in _local(struct, placement) \
+			or not (placement.delimiters or placement.array_count
+			        or data_sized(placement)):
+		return None
+	said = next((one for one in placement.attrs if one.name == "encoding"),
+	            None)
+	name = getattr(said.value, "name", None) if said is not None else None
+	return ENCODING_CODE.get(name) if name is not None else None
+
+
+def _encoding_check(struct: ResolvedStruct, placement: Placement,
+		code: int | None, first: str, end: str) -> list[str]:
+	"""The bytes from `first` to `end` in the encoding `code` names, and
+	`<run>_encoding` where they are not, named as the walker names the
+	check (26.1733)."""
+	if code is None:
+		return []
+	local = _local(struct, placement)
+	said  = f"`{local}` is not in its encoding"
+	return [f"\t-- {struct.name}.{local}: in its encoding? (26.1733)",
+	        f"\tif not situ_encoded(tvb, {first}, {end}, {code}) then",
+	        f"\t\t{_raise(struct, local, 'encoding', said)}",
+	        "\tend"]
 
 
 def _order_check(struct: ResolvedStruct, placement: Placement,
@@ -7163,6 +7294,8 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 			*([
 				"\t\tif n > 0 and tvb:len() >= at + n then",
 				f"\t\t\t{adder}{field}, tvb(at, n))",
+				*(f"\t\t{line}" for line
+				  in _arm_checks(resolved, struct, member)),
 				*cut,
 				"\t\tend",
 			] if shown else [
@@ -7188,6 +7321,91 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return lines
 
 
+def _arm_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
+		member: Placement) -> list[str]:
+	"""What `validate` holds the selected arm's bytes to, `n` of them from
+	`at` (26.1734): its class, its grammar, its delimiter, its encoding
+	and a text number's digits -- the rows the packer writes for an arm,
+	asked of the arm's span as `_arm_selects` asks them. A delimited
+	arm's content is what its scan finds."""
+	from situc import chars, grammar
+	from situc.pack import ENCODING_CODE
+	local = _local(struct, member)
+	name  = _lua(local)
+	lines: list[str] = []
+	stop  = "at + n"
+	if member.delimiters:
+		lines.append(f"\tlocal {name}_len, {name}_end ="
+		             f" {_scan_call(member, 'at')}")
+		stop = f"at + {name}_len"
+	# The bytes' class and grammar, each as a run of the struct's own has
+	# them checked (26.1485), and in that order.
+	held = chars.of(member.attrs) \
+		if member.scalar is not None and member.scalar.bits == 8 else None
+	if held is not None:
+		table = ", ".join("true" if one in held else "false"
+		                  for one in range(256))
+		said = f"`{local}` holds a byte outside its class"
+		lines.extend([
+			f"\tlocal {name}_class = {{{table}}}",
+			f"\tlocal {name}_ci = at",
+			f"\twhile {name}_ci < {stop} and {name}_ci < tvb:len() do",
+			f"\t\tif not {name}_class[tvb({name}_ci, 1):uint() + 1] then",
+			f"\t\t\t{_raise(struct, local, 'chars', said)}",
+			"\t\t\tbreak",
+			"\t\tend",
+			f"\t\t{name}_ci = {name}_ci + 1",
+			"\tend"])
+	matched = grammar.of(member.attrs, resolved.layout.env.grammars) \
+		if member.scalar is not None and member.scalar.bits == 8 else None
+	if matched is not None:
+		dfa = matched[1]
+		accepting = ", ".join(
+			"true" if (dfa.accepting[state >> 3] >> (state & 7)) & 1
+			else "false" for state in range(dfa.states))
+		said = f"`{local}` is not a word of its grammar"
+		lines.extend([
+			f"\tlocal {name}_classes = {{{', '.join(map(str, dfa.classes))}}}",
+			f"\tlocal {name}_table = {{{', '.join(map(str, dfa.table))}}}",
+			f"\tlocal {name}_accepts = {{{accepting}}}",
+			f"\tlocal {name}_state = 0",
+			f"\tlocal {name}_mi = at",
+			f"\twhile {name}_mi < {stop} and {name}_mi < tvb:len() do",
+			f"\t\t{name}_state = {name}_table[{name}_state * {dfa.class_count}"
+			f" + {name}_classes[tvb({name}_mi, 1):uint() + 1] + 1]",
+			f"\t\t{name}_mi = {name}_mi + 1",
+			"\tend",
+			f"\tif not {name}_accepts[{name}_state + 1] then",
+			f"\t\t{_raise(struct, local, 'matches', said)}",
+			"\tend"])
+	if member.delimiters and traverse.must_be_terminated(member):
+		said = f"`{local}` does not end at its delimiter"
+		lines.extend([f"\tif not {name}_end then",
+		              f"\t\t{_raise(struct, local, 'terminated', said)}",
+		              "\tend"])
+	# An encoding where the packer writes its row for an arm: a delimited
+	# one, or a run with a count or one the data sizes.
+	said_as = next((one for one in member.attrs if one.name == "encoding"),
+	               None)
+	spelling = getattr(said_as.value, "name", None) \
+		if said_as is not None else None
+	code = ENCODING_CODE.get(spelling) if spelling is not None else None
+	if code is not None and (member.delimiters or member.array_count
+	                         or data_sized(member)):
+		lines.extend(_encoding_check(struct, member, code, "at", stop))
+	# A text number's digits; not a trimmed one's, whose digits start
+	# past what `[trim]` removes.
+	if not member.trimmed:
+		lines.extend(_digits_checks(
+			resolved, struct, member, "at",
+			f"{name}_len" if member.delimiters else "n",
+			delimited=bool(member.delimiters)))
+	return lines
+
+
+#: The field names an arithmetic size expression mentions. `relation.paths_in`
+#: walks an AST and this has only the rendered text, which is what the
+#: placement carries by the time a dissector sees it.
 def paths_in_expr(source: str) -> list[str]:
 	return re.findall(r"[A-Za-z_][A-Za-z0-9_.]*", source)
 
@@ -7455,8 +7673,8 @@ def _scanned_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 	`<name>_len` long, once its scan has run, in the walker's order: its
 	delimiter, where the readers require one (`must_be_terminated`, the
 	packer's row) -- a member none ends ran to the frame's end or its cap
-	(26.1731) -- and, where it is there, a text number's digits
-	(26.1732)."""
+	(26.1731) -- and, where it is there, a text number's digits, then
+	the content's class, grammar and encoding (26.1733)."""
 	local = _local(struct, placement)
 	name  = _lua(local)
 	ended = traverse.must_be_terminated(placement)
@@ -7467,11 +7685,14 @@ def _scanned_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 		              f"\t\t{_raise(struct, local, 'terminated', said)}",
 		              "\tend"])
 	# A text number's digits are what `[trim]` leaves, as `digits_of`
-	# reads them.
+	# reads them; the other three read the content untrimmed, as
+	# `_span_bytes` does.
 	at, width = ((f"{name}_at", f"{name}_shown") if placement.trimmed
 	             else ("at", f"{name}_len"))
-	content = _digits_checks(resolved, struct, placement, at, width,
-	                         delimited=True)
+	content = [*_digits_checks(resolved, struct, placement, at, width,
+	                           delimited=True),
+	           *_byte_checks(resolved, struct, placement,
+	                         ("at", f"at + {name}_len"))]
 	if content and ended:
 		return [*lines, f"\tif {name}_end then",
 		        *(f"\t{line}" for line in content), "\tend"]

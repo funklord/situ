@@ -26,6 +26,11 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The dissector checks a delimited run's `[chars]` and `[matches]`, over
+  its content, and the selected arm's, and holds a run to its
+  `[encoding]`, `<member>_encoding`: an HTTP method with a byte past 0x7F
+  or an MQTT topic with an overlong UTF-8 form was shown as well formed.
+  (26.1733, 26.1734)
 - The dissector marks a text number the readers refuse MALFORMED,
   `<member>_digits` where its bytes do not parse in its radix or pass its
   ceiling and `<member>_digits_minimal` where they are not its one
