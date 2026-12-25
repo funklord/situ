@@ -2030,3 +2030,27 @@ def test_a_run_ended_before_a_delimiter_is_walked(tmp_path: Path) -> None:
 		"plain": [b"\0\1a\xfd", b"\0\1a", b"\0\xfd", b"\0\1a\xfe",
 		          b"\0\4abcd\xfd", b"\0\1a\2bc\xfd"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_bcd_number_reads_as_python_reads_it(tmp_path: Path) -> None:
+	"""A packed BCD number is its digits' nibbles read as decimal, in its
+	bits as they stand -- `bcd2 seconds [bits = 7]`, `bcd1 [bits = 3]`, a
+	`bcd4` of two bytes -- and `validate` asks no nibble above nine and
+	what it states of the value, as Python's `bcd_valid` and bounds ask.
+	PicoLisp read no BCD, and the RTC's clock and frame and the firmware's
+	build time had no `validate` (26.1695)."""
+	schema = tmp_path / "bcd.situ"
+	schema.write_text("target buffer;\nendian big;\nbit_order msb_first;\n"
+	                  "struct clock { u1 halt; bcd2 seconds [bits = 7, max = 59];"
+	                  " reserved u5 [must_be_zero]; bcd1 day [bits = 3, min = 1];"
+	                  " bcd4 year; bcd2 month [max = 12]; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"clock": [b"\x59\x01\x20\x25\x12", b"\x5a\x01\x20\x25\x12",
+		          b"\x60\x01\x20\x25\x12", b"\xd9\x01\x20\x25\x12",
+		          b"\x00\x00\x20\x25\x12", b"\x00\x07\x20\x25\x12",
+		          b"\x00\x01\x2a\x25\x12", b"\x00\x01\x20\x25\x13",
+		          b"\x00\x01\x20\x25\x0a", b"\x00\x01\x99\x99\x00",
+		          b"\x00\x01\x20\x25"],
+	})

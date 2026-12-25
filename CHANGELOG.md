@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp reads a packed BCD number, `bcd2 seconds [bits = 7]` among
+  them, and asks each digit a decimal one, as Python does. (26.1695)
 - PicoLisp walks a run of structs that ends `before` a delimiter, and
   matroska's open cluster and the four structs holding one gain a
   `validate`. (26.1694)

@@ -535,10 +535,13 @@ def _readable(struct: ResolvedStruct, placement: Placement,
 			or getattr(placement.on_read, "value", "none") != "none" \
 			or placement.register is not None:
 		return "reading it is more than a load"
-	if scalar.kind not in INTEGERS \
-			or scalar.is_bcd or scalar.frac_bits:
+	if scalar.kind not in INTEGERS and not scalar.is_bcd \
+			or scalar.frac_bits or scalar.is_bcd and scalar.signed:
 		return f"`{placement.type_name}` is not a plain integer"
-	if scalar.bits > 64 or placement.size_bits != scalar.bits:
+	# A BCD number may be narrower than its digits, `bcd2 seconds [bits =
+	# 7]`: its bits, read as its digits (26.1695).
+	if scalar.bits > 64 or placement.size_bits != scalar.bits \
+			and not (scalar.is_bcd and placement.size_bits < scalar.bits):
 		return "its width is not its type's"
 	if _in_bits(placement):
 		return None if placement.bit_order is not None \
@@ -615,6 +618,34 @@ def _bit_getter(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"(de {_member(prefix, struct.name, placement.name)} (Msg At)\n"
 	        f"\t(default At 0)\n"
 	        f"\t{read} )\n"), read
+
+
+def _bcd(prefix: str, struct: ResolvedStruct, placement: Placement,
+		at: str, bit: int, marked: Marked | None) -> tuple[str, str, str]:
+	"""A packed BCD number's getter, its value as Python's `bcd_decode`
+	reads it -- each of its digits' nibbles, the lowest last, whatever
+	its bits say past them -- and what `validate` asks, `bcd_valid`: no
+	nibble of its digits above nine (26.1695). Its bits as they stand,
+	`[bits = 7]` too."""
+	scalar = placement.scalar
+	assert scalar is not None
+	width = placement.size_bits
+	if bit or _in_bits(placement):
+		msb = "T" if placement.bit_order is ast.BitOrder.MSB_FIRST else "NIL"
+		raw = f"({prefix}_bits Msg (+ At {at}) {bit} {width} {msb})"
+	else:
+		raw = _getter(prefix, struct, placement, at, marked)[1]
+	digits = range(scalar.digits)
+	value = " ".join(f"(* {10 ** i} (& 15 (>> {4 * i} R)))" if i else "(& 15 R)"
+	                 for i in digits)
+	valid = " ".join(f"(> 10 (& 15 (>> {4 * i} R)))" if i else "(> 10 (& 15 R))"
+	                 for i in digits)
+	value = f"(let R {raw} (+ {value}))"
+	return (f"# {placement.path}: {placement.type_name}, {scalar.digits} decimal"
+	        f" digits in {width} bits at {at}\n"
+	        f"(de {_member(prefix, struct.name, placement.name)} (Msg At)\n"
+	        f"\t(default At 0)\n"
+	        f"\t{value} )\n"), value, f"(let R {raw} (and {valid}))"
 
 
 def _varint(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -4231,8 +4262,15 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			text, load = (_bit_getter(prefix, struct, placement, at, bit)
 			              if bit or _in_bits(placement)
 			              else _getter(prefix, struct, placement, at, marked))
+			packed = None
+			if placement.scalar is not None and placement.scalar.is_bcd:
+				text, load, packed = _bcd(prefix, struct, placement, at, bit,
+				                          marked)
 			out.append(text)
 			call = names.name("V", load, placement.name)
+			# Each digit a decimal one, as Python's `bcd_valid` asks.
+			if packed is not None:
+				checks.append(f"\t\t{packed}")
 			read[placement.name]  = call
 			calls[placement.name] = \
 				f"({_member(prefix, struct.name, placement.name)} Msg At)"

@@ -10416,6 +10416,25 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1695 PicoLisp reads a packed BCD number
+
+Status:  settled 2026-12-25
+
+A `bcd2`, `bcd1` or `bcd4` member had no getter here, and its struct no
+`validate`: the RTC's wall clock and the firmware's build time in
+openmlx4's FS2 image. Python reads one as
+`bcd_decode` does, each of its digits' nibbles as decimal from the
+lowest, in its bits as they stand -- `bcd2 seconds [bits = 7]` is seven
+bits read as two digits -- and its `validate` asks `bcd_valid`, no
+nibble of its digits above nine, before the bounds the schema states of
+the value. PicoLisp reads and asks the same: the bits or bytes as a
+plain member of that width would be read, then the digits, inline, so
+no other file changes. A signed BCD type, which no schema has, stays
+declined. The census goes from 91 to 89. Held by
+`test_a_bcd_number_reads_as_python_reads_it` over a seven-bit, a
+three-bit and a two-byte BCD with bounds, which fails with the old file
+and with a nibble of ten let through.
+
 ### 26.1694 PicoLisp walks a run of structs ended before a delimiter
 
 Status:  settled 2026-12-25
