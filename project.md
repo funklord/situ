@@ -10416,6 +10416,21 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1696 PicoLisp reads a fixed-point number as its stored integer
+
+Status:  settled 2026-12-25
+
+`q8_8` and `uq16_16` had no getter here, and the RTC's calibration no
+`validate`, nor its frame, which holds the calibration. Every backend
+hands one out as the integer stored, the scale left to the header (the
+compiler says so of the type), and Python's `validate` asks nothing of
+one that states no bound. PicoLisp reads it as the integer it is,
+signed where the type is, and declines one that states a bound, which
+would be in the type's own units. The census goes from 89 to 87. Held
+by `test_a_fixed_point_number_is_its_stored_integer`, signed and
+unsigned and in both byte orders, which fails with the old file and
+with the sign of a `q` type dropped.
+
 ### 26.1695 PicoLisp reads a packed BCD number
 
 Status:  settled 2026-12-25

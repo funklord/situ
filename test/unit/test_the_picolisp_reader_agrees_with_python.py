@@ -2054,3 +2054,22 @@ def test_a_bcd_number_reads_as_python_reads_it(tmp_path: Path) -> None:
 		          b"\x00\x01\x20\x25\x0a", b"\x00\x01\x99\x99\x00",
 		          b"\x00\x01\x20\x25"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_fixed_point_number_is_its_stored_integer(tmp_path: Path) -> None:
+	"""`q8_8` and `uq16_16` are handed out as the integer stored, the
+	scale the header's, signed where the type is, as every backend reads
+	them; `validate` asks nothing of one that states no bound. PicoLisp
+	read no fixed-point number, and the RTC's calibration had no
+	`validate` (26.1696)."""
+	schema = tmp_path / "fixed.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct cal { q8_8 trim; uq16_16 hz; u8 tag [max = 3]; }\n"
+	                  "struct small [endian = little] { q8_8 trim; uq8_8 gain; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"cal":   [bytes(7), b"\xff\xff" + bytes(4) + b"\3",
+		          b"\x80\0\xff\xff\xff\xff\4", bytes(6)],
+		"small": [bytes(4), b"\xff\xff\xff\xff", bytes(3)],
+	})

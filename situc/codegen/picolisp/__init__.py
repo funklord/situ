@@ -535,8 +535,14 @@ def _readable(struct: ResolvedStruct, placement: Placement,
 			or getattr(placement.on_read, "value", "none") != "none" \
 			or placement.register is not None:
 		return "reading it is more than a load"
-	if scalar.kind not in INTEGERS and not scalar.is_bcd \
-			or scalar.frac_bits or scalar.is_bcd and scalar.signed:
+	# A fixed-point number is its stored integer, as every backend hands
+	# it out, the scale the header's (26.1696); one with a bound stated in
+	# its own units is not compared here.
+	fixed = scalar.kind in (ScalarKind.SFIXED, ScalarKind.UFIXED) \
+		and not placement.attrs
+	if scalar.kind not in INTEGERS and not scalar.is_bcd and not fixed \
+			or scalar.frac_bits and not fixed \
+			or scalar.is_bcd and scalar.signed:
 		return f"`{placement.type_name}` is not a plain integer"
 	# A BCD number may be narrower than its digits, `bcd2 seconds [bits =
 	# 7]`: its bits, read as its digits (26.1695).
