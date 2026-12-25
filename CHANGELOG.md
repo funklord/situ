@@ -14,6 +14,12 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Both walkers name the variant, and no check, for a refusal of an arm
+  or of anything it holds that is not a struct of its own, as 26.790 and
+  the readers' `check` do: the C walker named the arm and its check, and
+  a struct arm short of its least was the arm's in both. A counted run
+  past 2^29 elements is `fits_frame` in the C walker, as below that
+  count. (26.1740)
 - The Python walker counts a measurement's depth from the root, as the C
   walker does: json's `[[[]` was BOUNDS past the ceiling the C walker
   declines it at. (26.1739)

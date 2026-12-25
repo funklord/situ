@@ -11036,6 +11036,42 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1740 A refusal anywhere in an arm names the variant {#arm-refusal-names-the-variant}
+
+Status:  settled 2026-12-25
+Decides: arm-refusal-identity
+
+Which check refused is half of `validate`'s answer (0051), and for an arm
+there were two answers. 26.790 put an arm's refusals in the variant's own
+group "as every other refusal about an arm does"; C++, Rust and Python's
+`check` name the variant; the Python walker records the variant and no
+check for a bare refusal of its arm (26.1237) and for an element of its
+run (26.1686). The C walker named the ARM, with the arm's check, so the
+sweep of 26.1683 found three shapes the walkers named apart: DHCP's
+overload option past its `[max]` (`value_overload` and `max` in C,
+`value` in Python), a delimited arm with no terminator (`body_pairs` and
+`terminated` against `body`), and -- once the Python walker named it too
+-- a struct arm measured short of its least, which both named by the arm.
+26.383 held the granularity open between the generated backends as a
+decision; this is it, by 26.790: **a refusal of an arm, of anything the
+arm holds that is not a struct of its own, or of the arm's run, names the
+variant, and no check**, the arm being no member a reader can name. A
+nested struct in an arm keeps its own members' identity, as any nested
+struct does. Both walkers follow it now. Generated C's `check` still has
+an id per arm -- public constants a consumer may compare against -- and
+moving them is its own change, left with this rule's owner; the
+comparison 26.383 carved out holds it out as before.
+
+Beside it, gitidx's `names` under a count of 0x08000000: a counted run
+past the frame is `fits_frame` in both walkers below 2^29 elements, and
+above it, where the C walker's bits no longer count it, it named no
+check. It names `fits_frame` there too. Held by
+`test_an_arms_own_refusal_names_the_variant`, an enum arm, a scalar arm
+past `[max]`, a delimited and a `while` arm unended, a struct arm short of
+its least, json's and DHCP's messages, and a counted run at four counts,
+against both walkers; the C walker's cases fail with the old walker and
+the struct arm's with the old Python walker.
+
 ### 26.1739 Both walkers count a measurement's depth from the root
 
 Status:  settled 2026-12-25

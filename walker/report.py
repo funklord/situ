@@ -1980,8 +1980,10 @@ def _validate_here(image: Image, view: View, struct_index: int,
 						return fail(ERR_BOUNDS, index)
 					inner_struct = arm_placement.type_struct
 					floor = image.structs[inner_struct].size_min_bits
+					# Named on the variant, as every refusal of an arm is
+					# (26.1740).
 					if floor != NONE and wide * BITS_PER_BYTE < floor:
-						return fail(ERR_BOUNDS, arm)
+						return fail(ERR_BOUNDS, index)
 					# What follows the variant, before the arm's own
 					# checks, as the four order it: a variant they cannot
 					# measure has the fixed members after it held to the

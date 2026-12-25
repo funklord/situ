@@ -7237,7 +7237,7 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 				return err;
 			}
 			if (err != SITU_WALK_OK) {
-				record(why, chosen, SITU_WALK_NO_CHECK);
+				record(why, index, SITU_WALK_NO_CHECK);
 				*verdict = SITU_WALK_BOUNDS;
 				return SITU_WALK_OK;
 			}
@@ -7430,9 +7430,18 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 	 * descend into and its own rows are what say whether it holds -- asking
 	 * nothing was 26.417's gap, and it is why json's `yes` arm, pinned to
 	 * `[must_eq = "rue"]`, accepted `txyz` for as long as the file existed. */
+	/* A refusal of the arm's own names the variant, and no check: the
+	 * readers group an arm's refusals under the variant (26.790) and the
+	 * Python walk records them so (26.1237, 26.1686). DHCP's overload
+	 * option past its `[max]` was `value_overload` with `max` here and
+	 * `value` there (26.1740). */
 	if (arm_type == SITU_WALK_NONE) {
-		return arm_constraints(image, message, len, shape, chosen, &arm,
-		                       verdict, why);
+		err = arm_constraints(image, message, len, shape, chosen, &arm,
+		                      verdict, why);
+		if (err == SITU_WALK_OK && *verdict != SITU_WALK_OK) {
+			record(why, index, SITU_WALK_NO_CHECK);
+		}
+		return err;
 	}
 	/* A RUN of records in the arm is not one record: it was validated as
 	 * its first element, and a later one overrunning the frame went unseen
@@ -7523,7 +7532,7 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 				return err;
 			}
 			if (err != SITU_WALK_OK || !ended) {
-				record(why, chosen, CHECK_TERMINATED);
+				record(why, index, SITU_WALK_NO_CHECK);
 				*verdict = err != SITU_WALK_OK ? SITU_WALK_BOUNDS
 				                               : SITU_WALK_CONSTRAINT;
 				return SITU_WALK_OK;
@@ -7563,7 +7572,7 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 		/* Named here, as `report.py` names it: inside, the struct has no
 		 * member to blame for being short. */
 		if (least != SITU_WALK_NONE && wide < least) {
-			record(why, chosen, SITU_WALK_NO_CHECK);
+			record(why, index, SITU_WALK_NO_CHECK);
 			*verdict = SITU_WALK_BOUNDS;
 			return SITU_WALK_OK;
 		}
@@ -9247,6 +9256,16 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 					                == CHECK_FITS_FRAME) {
 						named = CHECK_FITS_FRAME;
 					}
+				}
+				/* And a run the message counts, whose every element is held
+				 * to the frame whatever its rows say -- `fits_frame` below a
+				 * count of 2^29 elements, and so above it: gitidx's `names`
+				 * under a count of 0x08000000 named no check here and
+				 * `fits_frame` in `report.py` (26.1740). */
+				if (held.size_code != SITU_WALK_NONE
+				    && (held.type_struct != SITU_WALK_NONE
+				        || varint_rules(image, index) != NULL)) {
+					named = CHECK_FITS_FRAME;
 				}
 				record(why, index, named);
 				*verdict = SITU_WALK_BOUNDS;
