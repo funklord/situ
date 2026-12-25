@@ -10416,6 +10416,19 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1742 PicoLisp holds a count in a sized arm to the window
+
+Status:  settled 2026-12-25
+
+26.1683 made the four readers walk a sized arm's run before its elements,
+so a count the arm's window ends before is refused, as the walkers always
+did. PicoLisp's `situ_upto` still walked such a count only as far as the
+window went and passed it (26.1666): `01 02 02 01 61 00`, a window of two
+bytes holding one of two records, was PicoLisp 1 and Python 0. The gate at
+3d6f28cc found it in `test_an_arm_that_is_a_run_of_structs_is_walked`.
+`situ_upto` answers true only once all N elements are whole, and the walk
+is asked where the elements carry no check of their own too.
+
 ### 26.1688 Rust measures a sized arm's element within the arm
 
 Status:  settled 2026-12-25
@@ -11467,8 +11480,8 @@ DTLS's `plain_record`, PNG's `splt_body` and openmlx4's VPD had no
 `validate`. Such an arm is checked now as Python's `validate` walks it:
 to the window's or the frame's end, every element whole and through its
 own validator; a count of fixed elements held to the frame; a count in a
-window walked only as far as the window goes, which Python accepts short
-of the count -- `situ_upto`. Two shapes stay declined: a count of
+window walked only as far as the window goes, which Python accepted short
+of the count -- `situ_upto` (until 26.1742). Two shapes stay declined: a count of
 elements that measure themselves outside a window, behind which Python
 reads no member (edges' `unwalkable_arm`), and elements that can be of no
 bytes, where Python's walk stops and these would not. Held by

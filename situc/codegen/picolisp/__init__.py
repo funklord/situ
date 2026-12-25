@@ -455,9 +455,9 @@ RUNTIME = """\
 					(inc 'K) ) ) )
 		Ok ) )
 
-# Whether each of up to N structs from O, as far as the frame goes, is
-# whole in it and passes CHECK: a count in a window the window may end
-# first, as Python's walk of it stops there.
+# Whether all N structs from O are whole in the frame and pass CHECK: a
+# count in a window the window ends first is refused, as every reader
+# walks a sized arm's run since 26.1683 (26.1742).
 (de {p}_upto (Msg O N Size Check)
 	(let (K 0  End (length Msg)  Ok T)
 		(while (and Ok (< K N) (< O End))
@@ -466,7 +466,7 @@ RUNTIME = """\
 					(off Ok)
 					(inc 'O S)
 					(inc 'K) ) ) )
-		Ok ) )
+		(and Ok (= K N)) ) )
 
 # N as WIDTH bytes, most significant first or last; a negative N as its
 # two's complement.
@@ -2400,9 +2400,11 @@ def _arm_run(prefix: str, struct: ResolvedStruct, member: Placement,
 		return None
 	many = f"(max 0 {count})"
 	if window:
-		# The arm is the window, and the count is walked as far as it goes.
-		return (window, None if check is None else
-		        f"({prefix}_upto Msg {start} {many} {size} {check})")
+		# The arm is the window, and every element the count names has to
+		# be whole in it, as Python walks a sized arm's run (26.1683).
+		every = "'((M O) T)" if check is None else check
+		return (window,
+		        f"({prefix}_upto Msg {start} {many} {size} {every})")
 	# A count of elements that measure themselves places nothing after it
 	# in Python, which reads no member behind such an arm (edges'
 	# `unwalkable_arm`).

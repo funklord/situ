@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp refuses a count in a sized arm the arm ends before, as the
+  other readers do since 26.1683. (26.1742)
 - Rust measures an element of a run in a sized arm within the arm, as
   the other readers do: one whose words ran out at the variant's end read
   past it and was BOUNDS. (26.1688)
