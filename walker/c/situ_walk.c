@@ -11740,6 +11740,17 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 		if (((uint64_t)at_bits + wide_bits + 7u) / 8u > len) {
 			return SITU_WALK_BOUNDS;
 		}
+		/* A counted run of records measures as far as its walk reached, so
+		 * one whose element the frame cuts ends inside it and was summed;
+		 * `validate` asks the run this, as `walk.py` does here (26.1716). */
+		{
+			int fits = 1;
+
+			if (counted_run_fits(image, message, len, shape, i, 0u, &fits)
+			                == SITU_WALK_OK && !fits) {
+				return SITU_WALK_BOUNDS;
+			}
+		}
 		/* A nested struct shorter than any of its type is no view, and each
 		 * backend's `_covered` asks for the view (26.1071): the floor the
 		 * row's fifth word carries (26.577, 26.1466) -- not where the

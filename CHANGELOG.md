@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Both walkers refuse a tag's span over a counted run of records whose
+  element the frame cuts, as C, C++, Rust and Python do: they summed the
+  span up to the cut element. (26.1716)
 - PicoLisp refuses a count in a sized arm the arm ends before, as the
   other readers do since 26.1683. (26.1742)
 - Rust measures an element of a run in a sized arm within the arm, as

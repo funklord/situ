@@ -520,6 +520,15 @@ def _covered_overruns(view: View, first: int, last: int) -> bool:
 		if view.at + (end + BITS_PER_BYTE - 1) // BITS_PER_BYTE > view.limit \
 				or not within_pin(view, index):
 			return True
+		# A counted run of records measures as far as its walk reached, so
+		# one whose element the frame cuts ends inside it and summed: `01
+		# 02 aa` under `{ u8 n; inner items[n]; }` covered the count alone,
+		# where the four refuse. `validate` asks the run this (26.1716).
+		try:
+			if not counted_run_fits(view, index):
+				return True
+		except (Refused, Unplaceable, TooDeep):
+			pass
 		# A nested struct shorter than any of its type is no view, and each
 		# backend's `_covered` asks for the view (26.1071): the floor the
 		# nested probe holds it to (26.1466).

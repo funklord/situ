@@ -11036,6 +11036,30 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1716 A counted run of records the frame cuts is no covered span
+
+Status:  settled 2026-12-25
+
+`{ u8 n; inner items[n]; }` under a tag, with `inner` a length and its
+bytes: `01 02 aa` declares one record of two bytes and holds one. C, C++,
+Rust and Python refuse `crc.covered` and `crc.sum`; both walkers answered
+`crc.covered 0+1` and summed the count alone. A run of records measures
+as far as its walk reached, which places what follows it, so a cut
+element ended the run inside the frame and `_covered_overruns` found
+nothing past it. 26.1058 says which is right: a sum over less than the
+sender covered is no checksum of the message. `validate` already asked
+the run `counted_run_fits`, and the span's check asks it of each member
+now, in `report.py` and `situ_walk.c`. Found running the six over
+26.1715's shape. Held by `test_a_cut_record_ends_no_covered_span`, whose
+walker cases fail with the old files and whose four passed already.
+
+The same run as a variant's ARM is not held yet: with `case 5: inner
+items[n]` both walkers still answer `05 01 02 aa` `crc.covered 0+2`, where
+26.1680 holds a selected arm to the frame. None of the four has an
+accessor for that `crc` (26.1715), so nothing disagrees with the walkers
+there, and the C walker has no arm selection outside `arm_selects` to ask
+it with. Open.
+
 ### 26.1715 The drivers ask a dirty bit only where its tag has accessors
 
 Status:  settled 2026-12-25
