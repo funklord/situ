@@ -1249,13 +1249,13 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 	if isinstance(node, ast.Access):
 		return names.get(expr_to_source(node))
 	if isinstance(node, ast.Unary) and node.op == "-":
-		inner = _lua_expr(node.operand, names, widths)
+		inner = _lua_number(node.operand, names, widths)
 		return None if inner is None else f"(-{inner})"
 	# `min` and `max` are Lua's own; pcapng's options are `max(... , 0)`
 	# around a quotient, which is what sends them here (26.1435).
 	if isinstance(node, ast.Call) and node.name in ("min", "max") \
 			and len(node.args) == 2:
-		args = [_lua_expr(arg, names, widths) for arg in node.args]
+		args = [_lua_number(arg, names, widths) for arg in node.args]
 		if any(arg is None for arg in args):
 			return None
 		return f"math.{node.name}({args[0]}, {args[1]})"
@@ -3457,6 +3457,10 @@ def _local_tree(node: "ast.Expr", struct: ResolvedStruct) -> "ast.Expr":
 			                           right = go(one.right))
 		if isinstance(one, ast.Unary):
 			return dataclasses.replace(one, operand = go(one.operand))
+		# `max(s.a > 1, s.b)`: a call's arguments are paths too.
+		if isinstance(one, ast.Call):
+			return dataclasses.replace(
+				one, args = tuple(go(arg) for arg in one.args))
 		return one
 	return go(node)
 
@@ -5511,7 +5515,12 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 		if re.search(rf"\b{re.escape(local)}\b", source):
 			return None
 
-	if _UNSPELLABLE.search(source):
+	# A truth used as a number, `first_data_block != (log_block_size ==
+	# 0)`, is 1 or 0 to every reader and Lua's `true` to the text: `1 ~=
+	# true` holds, so ext4's every real superblock was refused (26.1697).
+	# The tree spells it as a number.
+	if _UNSPELLABLE.search(source) \
+			or (tree is not None and _counts_a_truth(tree)):
 		# The tree, where the caller has it: shifts by constants, masks of
 		# contiguous bits and `|` over disjoint bits are arithmetic, and
 		# anything else is still declined (26.940).
@@ -5529,6 +5538,26 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 			lua_spelling)
 	except KeyError:
 		return None		# names something this cannot read
+
+
+def _counts_a_truth(node: "ast.Expr") -> bool:
+	"""Whether a comparison, `&&`, `||` or `!` in `node` is an operand of
+	arithmetic or of a comparison, where it means 1 or 0 and Lua's text
+	would hand on its boolean."""
+	children: list[ast.Expr] = []
+	if isinstance(node, ast.Binary):
+		children = [node.left, node.right]
+		if node.op not in ("&&", "||") and any(map(_is_truth, children)):
+			return True
+	elif isinstance(node, ast.Unary):
+		children = [node.operand]
+		if node.op != "!" and _is_truth(node.operand):
+			return True
+	elif isinstance(node, ast.Call) and node.name in ("min", "max"):
+		children = list(node.args)
+		if any(map(_is_truth, children)):
+			return True
+	return any(map(_counts_a_truth, children))
 
 
 def _sums_named(tree: "ast.Expr", count: int) -> "ast.Expr | None":

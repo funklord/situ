@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The dissector reads a comparison inside arithmetic or another comparison
+  as 1 or 0: ext4's `first_block` rule held for every superblock, so
+  tshark called both real file systems malformed. (26.1697)
 - PicoLisp reads a fixed-point number as the integer stored, as every
   backend hands it out. (26.1696)
 - PicoLisp reads a packed BCD number, `bcd2 seconds [bits = 7]` among

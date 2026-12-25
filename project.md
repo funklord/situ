@@ -10416,6 +10416,24 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1697 The dissector counts a truth as 1 or 0
+
+Status:  settled 2026-12-25
+
+ext4's `first_data_block != (log_block_size == 0)` was written in Lua as
+`x ~= (y == 0)`, a number against a boolean, which always differs: tshark
+called both file systems of `ext4.vectors` malformed (`first_block`) where
+every reader accepts them. Found by running the generated dissectors in
+tshark over every example's vectors and about thirty mutations of each,
+held to the walker's verdict and values. A rule whose text has a
+comparison, `&&`, `||` or `!` as an operand of arithmetic, of a
+comparison, of a negation or of `min`/`max` is now spelled from its tree,
+where such an operand is `(... and 1 or 0)`; the tree also takes the
+struct's name off a call's arguments, which it had left whole, and `-` and
+`min`/`max` ask a number of their operands. Dissector output changes for
+ext4 alone. Held by `test_a_dissector_counts_a_truth_as_a_number`: five
+rules of that shape over sixteen messages against the walker's `messages`,
+and both ext4 vectors, which fails with the old file.
 ### 26.1696 PicoLisp reads a fixed-point number as its stored integer
 
 Status:  settled 2026-12-25
