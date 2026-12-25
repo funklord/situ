@@ -326,6 +326,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = WHOLE_HELPER
 	if any("situ_bcd(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = BCD_HELPER
+	if any("situ_digits_refused(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = DIGITS_CHECK_HELPER
 	if any("situ_signed(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = SIGNED_HELPER
 	if any("situ_swide(" in line for line in lines[let64_at:]):
@@ -454,6 +456,178 @@ DIGITS_HELPER = [
 	"\t\treturn 0",
 	"\tend",
 	"\treturn value",
+	"end",
+	"",
+]
+
+
+#: Whether a text number's bytes are one `validate` refuses (26.1732): the
+#: walker's `digits_of`, `spelled` and `parse_digits` -- or
+#: `parse_scaled_digits` -- over the same bytes, in the same order.
+DIGITS_CHECK_HELPER = [
+	"-- Why `validate` refuses a text number's bytes, or nil (situ 26.1732):",
+	"-- \"digits_minimal\" where its `[minimal]` spelling is not the one, and",
+	"-- \"digits\" where they do not parse in the radix or pass the ceiling,",
+	"-- asked in that order as every reader asks them. `spelling` is the",
+	"-- packer's row, the radix with the rules above its low byte, or nil;",
+	"-- `top` the ceiling and `low` the least value's magnitude, as digits",
+	"-- in the radix, so a number of any width compares exactly. The digits",
+	"-- the frame does not hold, or none at all, are refused at the first",
+	"-- question asked.",
+	"local function situ_digits_over(digits, limit)",
+	"\tif #digits ~= #limit then",
+	"\t\treturn #digits > #limit",
+	"\tend",
+	"\tfor i = 1, #digits do",
+	"\t\tlocal a, b = digits:byte(i), limit:byte(i)",
+	"\t\tif a ~= b then",
+	"\t\t\treturn a > b",
+	"\t\tend",
+	"\tend",
+	"\treturn false",
+	"end",
+	"",
+	"local function situ_digits_refused(tvb, at, width, spelling, base, signed,",
+	"\t\tscaled, padded, top, low)",
+	"\tlocal first = spelling and \"digits_minimal\" or \"digits\"",
+	"\tif at < 0 or at + width > tvb:len() then",
+	"\t\treturn first",
+	"\tend",
+	"\tlocal text = width > 0 and tvb(at, width):raw() or \"\"",
+	"\tif padded then",
+	"\t\tlocal stop = #text",
+	"\t\tfor i = 1, #text do",
+	"\t\t\tlocal byte = text:byte(i)",
+	"\t\t\tif byte == 0 or byte == 32 then",
+	"\t\t\t\tstop = i - 1",
+	"\t\t\t\tbreak",
+	"\t\t\tend",
+	"\t\tend",
+	"\t\tlocal rest = true",
+	"\t\tfor i = stop + 1, #text do",
+	"\t\t\tlocal byte = text:byte(i)",
+	"\t\t\tif byte ~= 0 and byte ~= 32 then",
+	"\t\t\t\trest = false",
+	"\t\t\tend",
+	"\t\tend",
+	"\t\tif not rest then",
+	"\t\t\ttext = \"\"",
+	"\t\telseif stop == 0 then",
+	"\t\t\ttext = \"0\"",
+	"\t\telse",
+	"\t\t\ttext = text:sub(1, stop)",
+	"\t\tend",
+	"\tend",
+	"\tif #text == 0 then",
+	"\t\treturn first",
+	"\tend",
+	"\tif spelling then",
+	"\t\tlocal radix = spelling % 256",
+	"\t\tlocal rules = math.floor(spelling / 256)",
+	"\t\tlocal said = text",
+	"\t\tif said:sub(1, 1) == \"-\" or (rules ~= 0 and said:sub(1, 1) == \"+\") then",
+	"\t\t\tsaid = said:sub(2)",
+	"\t\tend",
+	"\t\tif rules == 0 then",
+	"\t\t\trules = 3",
+	"\t\tend",
+	"\t\tif #said == 0 then",
+	"\t\t\treturn \"digits_minimal\"",
+	"\t\tend",
+	"\t\tif rules % 2 == 1 and #said > 1 and said:byte(1) == 48 then",
+	"\t\t\tlocal next = tonumber(said:sub(2, 2), 36)",
+	"\t\t\tif next ~= nil and next < radix then",
+	"\t\t\t\treturn \"digits_minimal\"",
+	"\t\t\tend",
+	"\t\tend",
+	"\t\tif radix > 10 and math.floor(rules / 2) % 2 == 1",
+	"\t\t\t\tand said:find(\"[A-F]\") then",
+	"\t\t\treturn \"digits_minimal\"",
+	"\t\tend",
+	"\t\tif radix > 10 and math.floor(rules / 4) % 2 == 1",
+	"\t\t\t\tand said:find(\"[a-f]\") then",
+	"\t\t\treturn \"digits_minimal\"",
+	"\t\tend",
+	"\tend",
+	"\tlocal negative = text:sub(1, 1) == \"-\" and (signed or scaled)",
+	"\tif negative then",
+	"\t\ttext = text:sub(2)",
+	"\tend",
+	"\tlocal magnitude = {}",
+	"\tif scaled then",
+	"\t\tlocal i = 1",
+	"\t\twhile i <= #text and text:find(\"^%d\", i) do",
+	"\t\t\tmagnitude[#magnitude + 1] = text:sub(i, i)",
+	"\t\t\ti = i + 1",
+	"\t\tend",
+	"\t\tif i == 1 then",
+	"\t\t\treturn \"digits\"",
+	"\t\tend",
+	"\t\tlocal fraction = 0",
+	"\t\tif text:sub(i, i) == \".\" then",
+	"\t\t\ti = i + 1",
+	"\t\t\tlocal from = i",
+	"\t\t\twhile i <= #text and text:find(\"^%d\", i) do",
+	"\t\t\t\tmagnitude[#magnitude + 1] = text:sub(i, i)",
+	"\t\t\t\tfraction = fraction + 1",
+	"\t\t\t\ti = i + 1",
+	"\t\t\tend",
+	"\t\t\tif i == from then",
+	"\t\t\t\treturn \"digits\"",
+	"\t\t\tend",
+	"\t\tend",
+	"\t\tlocal exponent = 0",
+	"\t\tlocal marker = text:sub(i, i)",
+	"\t\tif marker == \"e\" or marker == \"E\" then",
+	"\t\t\ti = i + 1",
+	"\t\t\tlocal down = text:sub(i, i) == \"-\"",
+	"\t\t\tif down or text:sub(i, i) == \"+\" then",
+	"\t\t\t\ti = i + 1",
+	"\t\t\tend",
+	"\t\t\tlocal from = i",
+	"\t\t\twhile i <= #text and text:find(\"^%d\", i) do",
+	"\t\t\t\tif exponent > 1000000000 then",
+	"\t\t\t\t\treturn \"digits\"",
+	"\t\t\t\tend",
+	"\t\t\t\texponent = exponent * 10 + text:byte(i) - 48",
+	"\t\t\t\ti = i + 1",
+	"\t\t\tend",
+	"\t\t\tif i == from then",
+	"\t\t\t\treturn \"digits\"",
+	"\t\t\tend",
+	"\t\t\tif down then",
+	"\t\t\t\texponent = -exponent",
+	"\t\t\tend",
+	"\t\tend",
+	"\t\tif i <= #text or exponent - fraction < -2147483648",
+	"\t\t\t\tor exponent - fraction > 2147483647 then",
+	"\t\t\treturn \"digits\"",
+	"\t\tend",
+	"\telse",
+	"\t\tif negative and #text == 0 then",
+	"\t\t\treturn \"digits\"",
+	"\t\tend",
+	"\t\tfor i = 1, #text do",
+	"\t\t\tlocal digit = tonumber(text:sub(i, i), 16)",
+	"\t\t\tif digit == nil or digit >= base then",
+	"\t\t\t\treturn \"digits\"",
+	"\t\t\tend",
+	"\t\t\tmagnitude[#magnitude + 1] = (\"0123456789abcdef\"):sub(digit + 1,",
+	"\t\t\t                                                     digit + 1)",
+	"\t\tend",
+	"\tend",
+	"\tlocal digits = (table.concat(magnitude)):gsub(\"^0+\", \"\")",
+	"\tif negative and digits == \"\" and not scaled then",
+	"\t\treturn \"digits\"",
+	"\tend",
+	"\tif negative and digits ~= \"\" then",
+	"\t\tif not signed or situ_digits_over(digits, low) then",
+	"\t\t\treturn \"digits\"",
+	"\t\tend",
+	"\telseif situ_digits_over(digits, top) then",
+	"\t\treturn \"digits\"",
+	"\tend",
+	"\treturn nil",
 	"end",
 	"",
 ]
@@ -4876,6 +5050,8 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			         if placement.radix_padded else "")
 			return [
 				f"\tsubtree:add({field}, tvb({first}, {count}){shown})",
+				*_digits_checks(resolved, struct, placement, str(first),
+				                str(count)),
 				*_value_checks(resolved, struct, placement,
 				               _value_at(placement, None),
 				               _beyond(struct, first + count)),
@@ -4894,6 +5070,8 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 				f"\t-- {placement.path}: {digits} digits", *seek,
 				f"\tif tvb:len() >= at + {digits} then",
 				f"\t\tsubtree:add({field}, tvb(at, {digits}){shown})",
+				*(f"\t{line}" for line in _digits_checks(
+					resolved, struct, placement, "at", str(digits))),
 				"\tend",
 				*_value_checks(resolved, struct, placement,
 				               _value_at(placement, "at"),
@@ -5147,7 +5325,8 @@ def _terminators(placement: Placement) -> str:
 
 
 def _record_walk(resolved: ResolvedSchema, placement: Placement,
-		element: ResolvedStruct, dissect: str | None) -> list[str]:
+		element: ResolvedStruct, dissect: str | None,
+		unended: tuple[str, str] | None = None) -> list[str]:
 	"""A run of records to its terminator, walked from `at` (26.930).
 
 	The walk every reader makes: where a terminator stands the run ends,
@@ -5155,6 +5334,8 @@ def _record_walk(resolved: ResolvedSchema, placement: Placement,
 	element starts, is measured, and is dissected when `dissect` names the
 	call. An element of no extent or one the frame does not hold ends the
 	walk, the two bounds every generated walk carries (invariant 24).
+	`unended` is a flag's name and the statement raised where the walk
+	stopped and no terminator stood (26.1731).
 	"""
 	# Past the element's lead, where it has one (26.995): the whitespace
 	# before `)` is the lead of an element that turned out to be the
@@ -5162,7 +5343,9 @@ def _record_walk(resolved: ResolvedSchema, placement: Placement,
 	lead = traverse.element_lead(resolved.structs, placement)
 	past = ([f"\t\tlocal past = situ_skip(tvb, at, {{"
 	         + ", ".join(str(one) for one in lead) + "})"] if lead else [])
+	flag, unended_raise = unended if unended is not None else ("", "")
 	return [
+		*([f"\tlocal {flag} = false"] if flag else []),
 		"\twhile at < tvb:len() do",
 		*past,
 		f"\t\tlocal took = situ_stands(tvb, at{' + past' if lead else ''},"
@@ -5171,6 +5354,7 @@ def _record_walk(resolved: ResolvedSchema, placement: Placement,
 		*(["\t\t\tat = at + past"] if lead else []),
 		*(["\t\t\tat = at + took"] if placement.delimiter_consumed else
 		  ["\t\t\t-- `before`: the terminator is the next member's"]),
+		*([f"\t\t\t{flag} = true"] if flag else []),
 		"\t\t\tbreak",
 		"\t\tend",
 		f"\t\tlocal size = {_element_stride(resolved, element)}",
@@ -5181,6 +5365,9 @@ def _record_walk(resolved: ResolvedSchema, placement: Placement,
 		*([f"\t\t{dissect}"] if dissect else []),
 		"\t\tat = at + size",
 		"\tend",
+		*([f"\tif not {flag} then",
+		   f"\t\t{unended_raise}",
+		   "\tend"] if flag else []),
 	]
 
 
@@ -7001,9 +7188,6 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return lines
 
 
-#: The field names an arithmetic size expression mentions. `relation.paths_in`
-#: walks an AST and this has only the rendered text, which is what the
-#: placement carries by the time a dissector sees it.
 def paths_in_expr(source: str) -> list[str]:
 	return re.findall(r"[A-Za-z_][A-Za-z0-9_.]*", source)
 
@@ -7091,9 +7275,18 @@ def _run(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	cap   = placement.repeat_cap
 	guard = "" if cap is None else f" and n < {cap}"
+	# Ended by its condition, or by its cap, which the walker counts as an
+	# end; `| end` lets a walk that reached the frame's end end it too, and
+	# not one stopped short of it (26.927, 26.1731).
+	flag, unended = _unended(struct, placement) or ("", "")
+	stopped = " and ".join(
+		[f"not {flag}"]
+		+ ([f"n < {cap}"] if cap is not None else [])
+		+ (["at < tvb:len()"] if placement.repeat_or_end else []))
 	return [
 		f"\t-- {placement.path}: walked, not indexed", *seek,
 		"\tlocal n = 0",
+		*([f"\tlocal {flag} = false"] if flag else []),
 		f"\twhile at < tvb:len(){guard} do",
 		f"\t\tlocal size = {_element_stride(resolved, element)}",
 		*_stop_short(),
@@ -7103,8 +7296,10 @@ def _run(resolved: ResolvedSchema, struct: ResolvedStruct,
 		"tvb(at, size):tvb(), pinfo, subtree)",
 		"\t\tat = at + size",
 		f"\t\tif not ({_run_condition(resolved, struct, placement)}) then"
-		" break end",
+		+ (f" {flag} = true" if flag else "") + " break end",
 		"\tend",
+		*([f"\tif {stopped} then", f"\t\t{unended}", "\tend"]
+		  if flag else []),
 	]
 
 
@@ -7211,7 +7406,8 @@ def _delimited(resolved: ResolvedSchema, struct: ResolvedStruct,
 			f"{shown}, walked", *seek,
 			*_record_walk(resolved, placement, element,
 			              f"Dissector.get(\"{placement.type_name}\"):call("
-			              "tvb(at, size):tvb(), pinfo, subtree)"),
+			              "tvb(at, size):tvb(), pinfo, subtree)",
+			              _unended(struct, placement)),
 		]
 
 	# EVERY alternative, not just the first. `placement.delimiter` is the
@@ -7237,6 +7433,7 @@ def _delimited(resolved: ResolvedSchema, struct: ResolvedStruct,
 		  [f"\tif {name}_len > 0 then",
 		   f"\t\tsubtree:add({field}, tvb(at, {name}_len))",
 		   "\tend"]),
+		*_scanned_checks(resolved, struct, placement),
 		f"\tat = at + {name}_len",
 		# Three conditions, and this had none of them. The delimiter is
 		# consumed because it was FOUND rather than because the buffer had
@@ -7250,6 +7447,113 @@ def _delimited(resolved: ResolvedSchema, struct: ResolvedStruct,
 		*([f"\t\tat = at + {name}_took", "\tend"]
 		  if placement.delimiter_consumed else []),
 	]
+
+
+def _scanned_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""What `validate` holds a delimited member's content to, from `at`,
+	`<name>_len` long, once its scan has run, in the walker's order: its
+	delimiter, where the readers require one (`must_be_terminated`, the
+	packer's row) -- a member none ends ran to the frame's end or its cap
+	(26.1731) -- and, where it is there, a text number's digits
+	(26.1732)."""
+	local = _local(struct, placement)
+	name  = _lua(local)
+	ended = traverse.must_be_terminated(placement)
+	lines: list[str] = []
+	if ended:
+		said = f"`{local}` does not end at its delimiter"
+		lines.extend([f"\tif not {name}_end then",
+		              f"\t\t{_raise(struct, local, 'terminated', said)}",
+		              "\tend"])
+	# A text number's digits are what `[trim]` leaves, as `digits_of`
+	# reads them.
+	at, width = ((f"{name}_at", f"{name}_shown") if placement.trimmed
+	             else ("at", f"{name}_len"))
+	content = _digits_checks(resolved, struct, placement, at, width,
+	                         delimited=True)
+	if content and ended:
+		return [*lines, f"\tif {name}_end then",
+		        *(f"\t{line}" for line in content), "\tend"]
+	return lines + content
+
+
+def _base_digits(value: int, base: int) -> str:
+	"""`value`, not negative, as lower-case digits in `base`."""
+	text = ""
+	while True:
+		value, digit = divmod(value, base)
+		text = "0123456789abcdef"[digit] + text
+		if not value:
+			return text
+
+
+def _digits_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, at: str, width: str,
+		delimited: bool = False) -> list[str]:
+	"""A text number's bytes, `width` of them from `at`, against what
+	`validate` holds them to (26.1732): `digits_minimal` where its
+	`[minimal]` spelling is not the one, `digits` where they do not parse
+	or pass its ceiling, named as the walker names the checks.
+
+	Where the packer writes the rows, and with what it writes in them: a
+	member of `TEXT_NUMBER`'s check or a delimited one, the spelling row
+	`_spelled` where `spelling_check` asks one, and the ceiling of
+	`digits_ceiling` -- `radix_max`, the least value its negation. Not
+	where the walkers decline, `[plus_sign]` and `-0` admitted, or a
+	ceiling no row holds."""
+	from situc.pack import _spelled, digits_ceiling
+	scalar = placement.scalar
+	radix  = placement.radix
+	if radix is None or scalar is None or placement.radix_signs 			or digits_ceiling(placement) is None:
+		return []
+	if not delimited and traverse.classify_check(
+			struct, placement, resolved.structs) \
+			is not traverse.Check.TEXT_NUMBER:
+		return []
+	base = 10 if placement.scaled else radix
+	if not 2 <= base <= 16:
+		return []
+	ceiling = placement.radix_max
+	assert ceiling is not None
+	spelling = (str(_spelled(placement))
+	            if traverse.spelling_check(placement) else "nil")
+	padded = not placement.delimiters \
+		and (placement.radix_padded or placement.trimmed)
+	top = _base_digits(ceiling, base)
+	low = _base_digits(ceiling + 1, base) if scalar.signed else top
+	local = _local(struct, placement)
+	name  = _lua(local)
+	flags = ", ".join("true" if one else "false"
+	                  for one in (scalar.signed, placement.scaled, padded))
+	lines = [f"\t-- {struct.name}.{local}: its digits, as `validate` reads"
+	         " them (26.1732)",
+	         f"\tlocal {name}_refused = situ_digits_refused(tvb, {at}, {width},",
+	         f"\t\t{spelling}, {radix}, {flags}, \"{top}\", \"{low}\")"]
+	if spelling != "nil":
+		said = f"`{local}` is not in its one spelling"
+		lines.extend([f"\tif {name}_refused == \"digits_minimal\" then",
+		              f"\t\t{_raise(struct, local, 'digits_minimal', said)}",
+		              "\tend"])
+	said = f"`{local}` is not a number its digits can hold"
+	lines.extend([f"\tif {name}_refused == \"digits\" then",
+	              f"\t\t{_raise(struct, local, 'digits', said)}",
+	              "\tend"])
+	return lines
+
+
+def _unended(struct: ResolvedStruct,
+		placement: Placement) -> tuple[str, str] | None:
+	"""A run of records the readers require to end by its own rule
+	(`asks_its_end`, the packer's row): its flag's name and the expert
+	`terminated` raised where its walk stopped without that end, named
+	as the walker names the check (26.1731)."""
+	if not traverse.asks_its_end(placement):
+		return None
+	local = _local(struct, placement)
+	return (f"{_lua(local)}_ended",
+	        _raise(struct, local, "terminated",
+	               f"`{local}` does not end by its own rule"))
 
 
 def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,

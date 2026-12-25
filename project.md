@@ -11036,6 +11036,75 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1732 The dissector holds a text number to its digits
+
+Status:  settled 2026-12-25
+
+The second group 26.1701 left: a text number whose bytes the readers
+refuse, `digits` -- they do not parse in the radix, or pass the ceiling
+-- and `digits_minimal`, not its one `[minimal]` spelling. The sweep of
+26.1731 found 585 and 20 such frames shown as well formed, nearly all of
+them JSON's numbers and cpio's hexadecimal header fields. Each raises
+`<member>_digits` or `<member>_digits_minimal` now, MALFORMED, and the
+value is shown as before. A Lua function asks what the walker asks, in
+its order -- `digits_of` (the bytes, as `[padded]` and `[trim]` leave
+them), `spelled`, then `parse_digits` or `parse_scaled_digits` -- with
+the packer's rows as it writes them: the spelling `_spelled` gives where
+`spelling_check` asks one, and the ceiling of `digits_ceiling`,
+`radix_max`, the least value its negation less one. The ceiling is
+compared as digits in the radix, so a number of any width is compared
+exactly whether Lua's numbers are 64-bit or doubles. Asked of a fixed
+width at a fixed offset and at one the walk decides, and of a delimited
+number once its delimiter is there. Not where the walkers decline:
+`[plus_sign]` or `-0` admitted, a ceiling no row holds, a radix outside
+2 to 16.
+
+Unflagged after: `digits` 585 -> 0, `digits_minimal` 20 -> 18. The 18 are
+JSON values that begin at a delimiter: a number of no bytes, in an arm
+measured at none, which the dissector does not call (26.1702) -- to
+`may_be_empty` a number may be empty, to its digits it may not. Held by
+`test_a_dissector_holds_a_text_number_to_its_digits`: decimal,
+hexadecimal and octal, `[padded]`, `[minimal]`, signed and scaled, at a
+fixed offset, a walked one and a delimiter, each at its ceiling and past
+it, against the walker's verdict and check, in tshark; it fails with the
+old file, and with a number at its ceiling counted past it. Making the
+digit-by-digit comparison's `>` a `>=` did not fail it: that comparison
+is reached only where two digits differ, so the edge is equality, which
+the second sabotage moved.
+
+### 26.1731 The dissector says where a run does not end
+
+Status:  settled 2026-12-25
+
+26.1701 left `terminated` unflagged: a delimiter that never comes, the
+walker's own check. Swept again by 26.1701's method -- every example's
+vectors and a hundred mutations of each through tshark, each frame's
+MALFORMED experts against the walker's `failed_check`, here 35,843
+frames of which the walker refuses 15,853 -- 708 refused as `terminated`
+carried no expert. Most were runs of records: CBOR's indefinite items,
+JSON's members, s-expressions, GIF's sub-blocks, DHCP's options; the
+rest delimited members, SLIP's datagram, SMTP's verb and argument,
+HTTP's and SSH's lines. Each raises `<member>_terminated` now, MALFORMED,
+where the packer writes the row: a member by `must_be_terminated`
+(`until`, not `before` and not `| end`), a run of records by
+`asks_its_end`. A run's walk ends at its terminator or when its
+condition fails, and at a `while` run's cap, which the walker counts as
+an end; a `| end` run is refused only where its walk stopped short of
+the frame's end. Unflagged after: 708 -> 36, every one netlink's
+attributes, whose message is `endian native` and is not dissected. No
+frame the walker accepts gains an expert. Held by
+`test_a_dissector_flags_a_run_that_does_not_end`: a member, a capped
+one, a run of records and a `while` run, each ended and not, and the
+`| end` forms, against the walker's verdict and check, in tshark; it
+fails with the old file, and with the `| end` clause taken out.
+
+26.1701 said whether a discriminant no arm takes is MALFORMED (code 3,
+192 frames here) is a presentation question 0051 leaves open. 0051 does
+not speak of it: it decides `when`'s severities and gives a member's
+check an identity. The code is 26.89's -- a message this build cannot
+read, not one that breaks a rule -- and how a dissector shows one is
+decided nowhere yet.
+
 ### 26.1736 Ten of the sixteen were compared and counted under another name
 
 Status:  settled 2026-12-25

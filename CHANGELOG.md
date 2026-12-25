@@ -26,6 +26,15 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The dissector marks a text number the readers refuse MALFORMED,
+  `<member>_digits` where its bytes do not parse in its radix or pass its
+  ceiling and `<member>_digits_minimal` where they are not its one
+  `[minimal]` spelling: a JSON number of `1e` or `12.` was shown as well
+  formed. (26.1732)
+- The dissector marks a run that does not end as the readers require
+  MALFORMED, `<member>_terminated`: a delimited member whose delimiter
+  never comes, a run of records with no terminator, a `while` run the
+  frame stops before its condition does. (26.1731)
 - Both walkers refuse a tag's span over a counted run of records whose
   element the frame cuts, as C, C++, Rust and Python do: they summed the
   span up to the cut element. (26.1716)
