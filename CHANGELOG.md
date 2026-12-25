@@ -52,6 +52,13 @@ of every file: regenerate when you take one.
   (26.1690)
 ### Performance
 
+- PicoLisp's walks cost what their runs do: a function that walks holds
+  the message for its call, reading on from the tail it last reached, and
+  a `[holds]` run's or sized variant's frame cuts the message short in
+  place for the call rather than copying it. A run of 800 structs cost 11.7
+  to 14.5 times what 200 did, and 3.9 to 4.1 times now; TLS's vectors
+  cost 0.57 of what they did. The API is unchanged: a list of bytes in.
+  (26.1725, 26.1726)
 - PicoLisp's walk of a run of varints of a stated count, or to the
   frame's end, measures the message once rather than once per element:
   200 elements cost 6.2 times what 50 did, and 4.3 times now. (26.1709)

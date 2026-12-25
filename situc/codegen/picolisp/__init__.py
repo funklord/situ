@@ -64,7 +64,85 @@ LEAF_MAX = (1 << 31) - 1
 CHECKED = ("must_eq", "min", "max")
 
 RUNTIME = """\
-# The reads every getter below shares: a message is a list of byte values.
+# A message is a list of byte values, so reaching the byte at an offset is
+# a walk from its head, and its length a walk of all of it. Within a call
+# of a function below that walks -- each runs inside {p}_in -- the message
+# is held as (Msg Off Tail Len Marks Top): the tail last reached and where
+# it starts, the length once it is asked, and the tail at each 64th byte
+# up to Top, the furthest passed, kept in an `enum` tree. A read at or past
+# the last one walks on from there, and one behind it from the mark at or
+# before it, so a walk over a run costs what the run does, not its square
+# (26.1725). Outside every such call nothing is held, and a list changed
+# between two calls is read anew. T stands where nothing is held, as no
+# message is T.
+(setq *{p}_held (list T 0 NIL NIL NIL 0))
+
+(de {p}_in "Prg"
+	(if (== Msg (car *{p}_held))
+		(run "Prg")
+		(let *{p}_held (list Msg 0 Msg NIL NIL 0)
+			(run "Prg") ) ) )
+
+# The tail of M from AT, as `(nth M (inc At))` is. Near the head a walk
+# costs less than asking what is held, and nothing is held from there; a
+# mark is only ever a byte of the message, so a frame cut short (below)
+# shares them, and answers nothing at or past its end.
+(de {p}_at (M At)
+	(if (or (>= 128 At) (n== M (car *{p}_held)))
+		(nth M (+ At 1))
+		(let (H *{p}_held  Off (cadr H)  L (caddr H)  Top (get H 6))
+			(cond
+				((and (cadddr H) (>= At (cadddr H))) NIL)
+				(T
+					(when (> Off At)
+						(setq Off (* 64 (/ At 64))
+							L (if (=0 Off) M (car (enum? (get H 5) (/ Off 64)))) ) )
+					(while (and L (>= At (+ Top 64)))
+						(inc 'Top 64)
+						(setq L (nth L (- Top Off -1))  Off Top)
+						(if L
+							(set (enum (nth H 5) (/ Top 64)) L  (nth H 6) Top)
+							(dec 'Top 64) ) )
+					(setq L (nth L (- At Off -1)))
+					(set (cdr H) At  (cddr H) L)
+					L ) ) ) ) )
+
+# FUN of SRC cut short at END, as `(FUN (head END SRC))`, the frame of a
+# `[holds]` run or of a sized variant: SRC itself, its cell before END
+# ended there for the call and mended after, so a cut costs its step and
+# not END, as a copy did (26.1726). A message END does not cut short is
+# handed as it is, and one cut to nothing as `head` cuts it. What FUN
+# answers that ends where the cut did is copied before the mend, so
+# nothing handed back runs past the frame.
+(de {p}_cut ("Src" "End" "Fun")
+	(let ("H" (if (== "Src" (car *{p}_held))
+				*{p}_held
+				(list "Src" 0 "Src" NIL NIL 0) )
+			"Off" (if (> "End" (cadr "H")) (cadr "H") 0)
+			"Tail" (if (=0 "Off") "Src" (caddr "H"))
+			"C" (and (gt0 "End") ({p}_at "Src" (dec "End"))) )
+		(cond
+			((le0 "End") ("Fun" (head "End" "Src")))
+			((not (cdr "C")) ("Fun" "Src"))
+			(T
+				(let "D" (cdr "C")
+					(finally (con "C" "D")
+						(con "C" NIL)
+						(let (*{p}_held (list "Src" "Off" "Tail" "End"
+									(get "H" 5) (get "H" 6) )
+								"R" ("Fun" "Src") )
+							(if (and (pair "R") (== "C" (tail 1 "R")))
+								(copy "R")
+								"R" ) ) ) ) ) ) ) )
+
+# How many bytes M holds, as `(length M)` says.
+(de {p}_len (M)
+	(let H *{p}_held
+		(if (== M (car H))
+			(or (cadddr H) (set (cdddr H) (length M)))
+			(length M) ) ) )
+
+# The reads every getter below shares.
 (de {p}_byte (Msg At)
 	(or (car (nth Msg (inc At))) 0) )
 
@@ -76,16 +154,19 @@ RUNTIME = """\
 			(pop 'L) )
 		N ) )
 
+# A number of WIDTH bytes from AT, its bytes taken from one tail; one
+# before the message's start, or past its end, is 0.
 (de {p}_read_be (Msg At Width)
-	(let N 0
+	(let (N 0  L ({p}_at Msg (max 0 At)))
 		(for I Width
-			(setq N (| (>> -8 N) ({p}_byte Msg (+ At I -1)))) )
+			(setq N (| (>> -8 N) (if (lt0 (+ At I -1)) 0 (or (pop 'L) 0)))) )
 		N ) )
 
 (de {p}_read_le (Msg At Width)
-	(let N 0
+	(let (N 0  L ({p}_at Msg (max 0 At)))
 		(for I Width
-			(setq N (| N (>> (- (* 8 (dec I))) ({p}_byte Msg (+ At I -1))))) )
+			(setq N (| N (>> (- (* 8 (dec I)))
+					(if (lt0 (+ At I -1)) 0 (or (pop 'L) 0)) ))) )
 		N ) )
 
 # Where the first of DELIMS -- each a list of bytes -- begins within LIMIT
@@ -2070,8 +2151,8 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 		if inner is None or inner.name not in validated or arguments(inner):
 			return None
 		# Its frame is the run, so the message it is asked of ends there.
-		found.append(f"\t\t(let {_bound(prefix, 'M', f'(head (+ At {at} {size}) Msg)')}\n"
-		             f"\t\t\t({prefix}_{inner.name}_validate M (+ At {at})) )")
+		found.append("\t\t" + _cut(prefix, "M", f"(+ At {at} {size})",
+		             f"\n\t\t\t({prefix}_{inner.name}_validate M (+ At {at}))"))
 	for attr in placement.attrs:
 		named = getattr(attr.value, "name", "")
 		if attr.name == "encoding" and named in UTF16 \
@@ -2594,11 +2675,12 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			checks.append(f"({test} {ask_of})")
 	if stated:
 		# Each function asks of the window what it would of the frame.
-		cut = f"(head (+ At {at} {window}) Msg)"
+		end = f"(+ At {at} {window})"
+		cut = f"(head {end} Msg)"
 
 		def inside_it(found: "re.Match[str]") -> str:
-			return (f"{found[1]}(let {_bound(prefix, 'Fr', cut)}\n\t\t"
-			        + re.sub(r"\bMsg\b", "Fr", found[2]) + " ) )")
+			return (found[1] + _cut(prefix, "Fr", end, "\n\t\t"
+			        + re.sub(r"\bMsg\b", "Fr", found[2])) + " )")
 		texts = [re.sub(
 			r"(?s)(\(de \S+ \(Msg At\)\n\t\(default At 0\)\n\t)(.*?) \)(?=\n\(de |\Z)",
 			inside_it, text) for text in texts]
@@ -2610,7 +2692,8 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		                f"(cond {' '.join(checks)} (T {refused}))")
 		return Chosen("\n".join(texts), window, (
 			f"(and (>= (- (length Msg) At {at}) {window})"
-			f" (let (V {ask} {_whole(prefix)}Fr {cut}) {inside}))") if whole else None)
+			f" (let V {ask} {_cut(prefix, 'Fr', end, ' ' + inside)}))")
+			if whole else None)
 	texts.append(f"(de {local}:span (Msg At)\n\t(default At 0)\n"
 	             f"\t(let V {ask}\n\t\t(cond {' '.join(sizes)} (T {last})) ) )")
 	return Chosen("\n".join(texts),
@@ -2862,6 +2945,15 @@ def _whole(prefix: str) -> str:
 	"""What a frame cut short binds ahead of `M` or `Fr`: the whole
 	message, where a `follow` may read past the frame (26.1690)."""
 	return f"{prefix}_whole (or {prefix}_whole Msg)  " if _followed[0] else ""
+
+
+def _cut(prefix: str, name: str, end: str, body: str) -> str:
+	"""`body` with `name` bound to the message cut short at `end`: by
+	`<p>_cut`, which ends the message there for the call (26.1726), or a
+	copy where a `follow` may read the whole message past the frame."""
+	if _followed[0]:
+		return f"(let {_bound(prefix, name, f'(head {end} Msg)')}{body} )"
+	return f"({prefix}_cut Msg {end} '(({name}){body}))"
 
 
 def _bound(prefix: str, name: str, value: str) -> str:
@@ -3375,6 +3467,79 @@ def _fixed(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			return made
 		sized, asked, ahead = (sized & extents, asked & validated,
 		                       ahead & validated)
+
+
+def _form_end(text: str, start: int) -> int:
+	"""Where the form opening at `start` ends, just past its parenthesis:
+	a transient symbol's text and a comment hold none that count."""
+	depth, at = 0, start
+	while at < len(text):
+		here = text[at]
+		if here == '"':
+			at += 1
+			while text[at] != '"':
+				at += 2 if text[at] == "\\" else 1
+		elif here == "#" and text[at - 1] in " \t\n(":
+			at = text.index("\n", at)
+			continue
+		elif here == "(":
+			depth += 1
+		elif here == ")":
+			depth -= 1
+			if depth == 0:
+				return at + 1
+		at += 1
+	raise ValueError(f"no end to the form at {start}")
+
+
+#: A function of a message, as this file writes one.
+_OF_A_MESSAGE = re.compile(r"(?m)^\(de \S+ (?=\(Msg[ )])")
+#: A read of a message, or of the frame a cut made of it.
+_NTH = re.compile(r"\(nth (Msg|Fr) \(inc ")
+_LENGTH = re.compile(r"\(length (Msg|Fr)\)")
+
+
+#: What a function of a message may call and still read only where it is
+#: asked: each reads a byte, a number or a varint at an offset given it.
+_LEAVES = re.compile(r"(?:let|nth|length|head|\S+_(?:byte|read_be|read_le|vi_\w+))")
+_CALLED = re.compile(r"\(('?\S+) (?:Msg|M|Fr)\b")
+
+
+def _held(text: str, prefix: str) -> str:
+	"""Each function of a message that calls one more than a read run
+	inside `<p>_in`, which holds the message for the call (26.1725); a
+	function that only reads is held by its caller's. Its text is
+	unchanged otherwise."""
+	out: list[str] = []
+	done = 0
+	for found in _OF_A_MESSAGE.finditer(text):
+		params = _form_end(text, found.end())
+		close  = _form_end(text, found.start()) - 1
+		if all(_LEAVES.fullmatch(called) for called
+		       in _CALLED.findall(text, params, close)):
+			continue
+		out += [text[done:params], f" ({prefix}_in",
+		        text[params:close].rstrip(), " ) )"]
+		done = close + 1
+	return "".join(out) + text[done:]
+
+
+def _reached(text: str, prefix: str) -> str:
+	"""Every `(nth Msg (inc AT))` as `(<p>_at Msg AT)`, and every `(length
+	Msg)` as `(<p>_len Msg)`, and the same of a frame `Fr`: the same
+	values, from what the call holds."""
+	out: list[str] = []
+	done = 0
+	while found := _NTH.search(text, done):
+		inc = found.start() + len(f"(nth {found[1]} ")
+		end = _form_end(text, inc)
+		if text[end] != ")":
+			raise ValueError(f"`nth` of more than an offset at {found.start()}")
+		out += [text[done:found.start()], f"({prefix}_at {found[1]} ",
+		        _reached(text[inc + len("(inc "):end - 1], prefix), ")"]
+		done = end + 1
+	return _LENGTH.sub(lambda one: f"({prefix}_len {one[1]})",
+	                   "".join(out) + text[done:])
 
 
 def _defined_twice(text: str) -> set[str]:
@@ -4414,8 +4579,11 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		for joined in join_of(schema, resolved.structs, struct):
 			out.append(_join(prefix, struct, joined, "\n".join(out),
 			                 constants))
+	# The runtime's functions are not held: each is called from one that is.
+	out[5:] = [_held("\n".join(out[5:]), prefix)]
 	if f"({prefix}_before " in "\n".join(out):
 		out[4:4] = [BEFORE.format(p=prefix)]
 	out[4:4] = [*varint.runtime(prefix, families),
 	            *_words(prefix, env.grammars, "\n".join(out))]
-	return Emitted("\n".join(out) + "\n", name), has_extent, has_validate
+	return (Emitted(_reached("\n".join(out), prefix) + "\n", name),
+	        has_extent, has_validate)

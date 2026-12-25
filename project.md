@@ -10642,6 +10642,102 @@ resource whose pointer's labels run past its `[holds]` frame, every
 branch of Python's walk among the verdicts but the hop count, which the
 byte total reaches first from a name at the frame's start; it fails with
 the old file, and with the whole message left unbound.
+### 26.1726 PicoLisp cuts a frame short in the message itself
+
+Status:  settled 2026-12-25
+
+A `[holds]` run's frame, and a sized variant's, was a copy of the message
+up to the frame's end, `(head (+ At at size) Msg)`: every element of a
+run of such structs copied everything ahead of it. A run shaped as TLS's
+extensions, whose body is a sized variant, cost 14.5 times as much at 800
+as at 200 in the old file, and with only 26.1725's held message still
+10.4 times at 200 what it did at 50. `<p>_cut` hands the message itself, its
+cell before the frame's end ended there for the call and mended after by
+`finally`, so a throw or an error mends it too: the cut costs its step,
+every reader inside it sees the list a copy was, and the call holds it
+with its length, the cursor it had, and the same marks, a mark being only
+a byte of the message. What the call answers that ends at the cut cell is
+copied before the mend. A schema with a `follow` keeps the copy: its
+chain reads the whole message beside the frame (26.1690), which a cut in
+place would end too.
+
+The cost is a list changed while the call runs. Nothing generated keeps
+a reference past the call, and the list is whole again when it returns,
+however it returns; a program that reads the same list from another
+coroutine during a `validate` would see it cut, and none can, as nothing
+generated yields. Options measured or rejected: a frame as the message
+with its end beside it, read through `<p>_at` and `<p>_len` only -- each
+helper that walks a tail (`<p>_lead`, the varint readers, every `(head N
+tail)`) reads until the list ends, and would read past the frame;
+handing the frame's own bytes with `At` moved to 0 -- names the function
+binds ahead of the cut are offsets from the message's start, so one
+function would mix two origins.
+
+Held by `test_a_picolisp_walk_costs_what_its_run_does`'s `sized` and
+`holds` shapes, which fail with the old file (3,149,056 cells at 256
+elements against 197,440 at 64, and 790,018 against 50,050); the reader
+and builder agreements over the corpus are unchanged.
+
+### 26.1725 PicoLisp holds the message for a walk
+
+Status:  settled 2026-12-25
+
+26.1710 left PicoLisp's runs of structs growing 7.9 to 8.6 times for four
+times the elements: a message is a list, every read `(nth Msg (inc At))`
+from its head, and every frame check `(length Msg)` over all of it, so a
+walk over n elements cost n squared. The representation was the backend's
+to decide; the aim is generated code that costs what its input costs
+(26.1196-26.1218 treat a quadratic walk as a defect), and the API stays: a
+caller hands a list of byte values, as respec reads a file, and gets the
+same answers.
+
+Each generated function that calls more than a read runs inside
+`<p>_in`, which holds the message for the outermost call as (Msg Off Tail
+Len Marks Top) in a dynamic variable, so it is gone when the call
+returns, however it returns, and a list changed between two calls is read
+anew; a call on another list holds that one and gives the first back. In
+the file every `(nth Msg (inc AT))` is `(<p>_at Msg AT)` and every
+`(length Msg)` is `(<p>_len Msg)`, written by one pass over the finished
+text. `<p>_at` walks on from the tail last reached, and behind it from the
+nearest 64th byte, whose tails an `enum` tree keeps as a walk passes them,
+so a step back costs at most 63 cells and a lookup; `<p>_len` measures
+once. Within 128 bytes of the head it walks from the head, which costs
+less than asking (the helper's call is about the cost of walking 100
+cells, by callgrind). A number's bytes are taken from one tail.
+
+Options measured: a cursor alone, walking from the head where a read went
+back, left the sized variant's run at 7.6 times the cells for four times
+the elements, every nested function re-reading its struct's header behind
+the cursor. The first cut, holding the message in every function and
+calling the helper for each byte, cost SQLite's two header vectors 41%
+more than the old file (333,177 instructions against 236,511); holding it
+only where a function walks, a number's bytes from one tail, and the head
+below 128 bring them to 220,835. Rejected unmeasured: a native buffer
+(`byte` over `native` memory) reads in O(1), but every tail a reader walks
+would become an address, and memory handed out must be freed by a caller
+that never asked for it; passing a cursor through the walks changes every
+signature the backend writes.
+
+Measured by callgrind over one `validate`, instructions, old and new:
+
+| run of 200 -> 800      | old             | new            |
+|------------------------|-----------------|----------------|
+| `u16 c; e x[c]`, 3-byte e | 2.38M -> 28.2M (11.8x) | 1.00M -> 3.93M (3.93x) |
+| e measures itself       | 8.39M -> 98.3M (11.7x) | 4.71M -> 19.5M (4.14x) |
+| `e x[remaining]`        | 5.54M -> 65.3M (11.8x) | 3.11M -> 12.9M (4.14x) |
+| TLS-like sized variant  | 30.5M -> 442M (14.5x)  | 8.70M -> 35.5M (4.08x) |
+| `[holds]` run           | 11.3M -> 144M (12.8x)  | 4.82M -> 19.9M (4.14x) |
+
+Over every vector of the corpus with a PicoLisp `validate`: TLS
+10,789,948 -> 6,127,925, SQLite 236,511 -> 220,835, ZIP 1,699,460 ->
+1,522,146, WASM 2,111,035 -> 1,856,142, and PNG's one signature 14,852 ->
+16,974, the helpers' calls on eight bytes. Verdicts are unchanged.
+
+Held by `test_a_picolisp_walk_costs_what_its_run_does`: the cells `nth`,
+`length` and `head` walk in one `validate` at 64 and 256 elements of five
+run shapes stay within 4.5 times; with the old file each grows 15.5 to
+16 times (`fixed` 12,873 -> 198,921).
+
 ### 26.1704 Rust guards a division beside a comparison in a size
 
 Status:  settled 2026-12-25
