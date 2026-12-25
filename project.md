@@ -11036,6 +11036,53 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1736 Ten of the sixteen were compared and counted under another name
+
+Status:  settled 2026-12-25
+
+26.1730 left 16 members C asks about that the overlap count did not see
+the walker render. Each, and why:
+
+- **Ten are a fixed run's first element**: FAT's `long_entry.name_middle`
+  and `name_last`, GPT's `partition_entry.name`, gitidx's
+  `pack_index.fanout`, radiotap's `he.he_data`, and `edges`' `deltas`,
+  `samples`, `marks`, `utf16.be` and `utf16.le`. The differ's `ELEMENT`
+  probe prints `name[0] <value>` and the walker prints the same line, so
+  the value differential has compared them all along; the count keyed
+  the ask as `name`. It keys it as printed now. Neither side asks past
+  element 0: the probe is the differ's, one element of every fixed run
+  wider than a byte, and `situ-walk-c` places the run whole and renders
+  no element of it. That is what is asked of every reader, not a walker
+  gap.
+- **One is spelled two ways**: `edges.arm_holder`'s reserved arm is
+  `body_<reserved0>` to the walker and `body_reserved0` to the drivers,
+  `c_name` taking the brackets off. Neither the count nor the value
+  differential could meet them; both key a member without its brackets
+  now, and the walker and C agree on it.
+- **One was reached by no fill**: `edges.stuffed_then_field.after` sits
+  behind a coded body ending at 0xC0, and the rising fills reach 0x80 at
+  their last byte, so no probe held a byte above it. A fourth fill falls
+  from 0xFF and renders it.
+- **Four are the walker's, and stay uncompared**: PNG's `chunk.body_data`,
+  the default arm under a four-byte enum, which the arm listing reads
+  through `_value_of` where `chosen_arm` reads it as its word, so it
+  refuses and prints no line -- and a scalar arm under such an enum
+  would read `ok=0 value=0` where C reads the arm, which no schema here
+  has; `ssh.sealed_packet.body` and `edges.sealed_self_sized.body`,
+  gates whose interior declares checks the image does not carry, which
+  both walkers decline by design; and
+  `edges.unverified.body_seq`, inside a sealed region waived
+  `[allow_unverified_read]`, which has no gate to render through and is
+  left out of the scalars as though it had one.
+
+The 128-byte fills were in the count and not in the value differential,
+which asked them of nobody: a member a fill reached and no draw did was
+counted compared and was not. The differential asks the fills now, and
+records what it compared, and the overlap test refuses a member it
+counts that no run compared, where the differential ran in the same
+session. Measured 2026-12-25 over 83 schemas: 2619 of 2623, from 2607;
+the floors are 2615 and 99.8%.
+
 ### 26.1716 A counted run of records the frame cuts is no covered span
 
 Status:  settled 2026-12-25

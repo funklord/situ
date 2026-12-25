@@ -12,6 +12,18 @@ of every file: regenerate when you take one.
 
 ## Since 1.20
 
+### Testing
+
+- The walker's overlap count keys a run's first element as the drivers
+  print it, `name[0]`, and a reserved member without its brackets, and a
+  fill falling from 0xFF joins the probes, which the value differential
+  now asks too: 2619 of the 2623 members C asks are compared, from 2607.
+  (26.1736)
+- The walker's differential asks each struct at its own minimum length
+  and over its schema's vectors, not only at 128 bytes: ext4's superblock
+  and FAT's boot sector are compared with C now, and the overlap is 2607
+  of the 2623 members C asks, 99%, from 93%. (26.1730)
+
 ### Reading
 
 - Both walkers refuse a tag's span over a counted run of records whose

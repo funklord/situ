@@ -37,6 +37,7 @@ from walker import report, vm                      # noqa: E402
 from walker.image import NONE, Image, load                 # noqa: E402
 from situc.codegen.differ import writes as differ_writes  # noqa: E402
 from situc.codegen.differ import schema_prefix     # noqa: E402
+from situc.codegen.differ import Ask, Probe        # noqa: E402
 from walker import walk as walk_module             # noqa: E402
 from walker.walk import (BITS_PER_BYTE, Refused, View,  # noqa: E402
                          acquire, offset_bits, parameters_of, read_scalar,
@@ -306,6 +307,7 @@ def test_the_walker_agrees_with_the_compiled_backends(
 	rng     = random.Random(20260807)
 	checked = 0
 	written = 0
+	compared: set[tuple[str, str]] = set()
 
 	# Random bytes reach a version field's low values about once in 256, so
 	# the `[since]` gate -- whose whole behaviour is "is this member even
@@ -346,10 +348,12 @@ def test_the_walker_agrees_with_the_compiled_backends(
 	# minimum where that passes 128 bytes, and every vector whole. A draw
 	# is shorter than 1200 bytes and `cut_vectors` takes the corpus's three
 	# shortest, so ext4's superblock and FAT's boot sector were compared
-	# only when a draw happened to be long enough.
+	# only when a draw happened to be long enough. The 128-byte fills as
+	# well, which the overlap counts and this asked nobody until 26.1736:
+	# what a fill reached and no draw did was counted compared and was not.
 	sized = list(dict.fromkeys(
 		[probe for index in range(len(image.structs))
-		 for probe in probes_for(image, index) if len(probe) > PROBE_LENGTH]
+		 for probe in probes_for(image, index)]
 		+ [vector for held in vectors_by_struct(schema).values()
 		   for vector in held if vector]))
 
@@ -392,6 +396,7 @@ def test_the_walker_agrees_with_the_compiled_backends(
 				f"  walker: {walked[key]!r}\n  C:      {compiled[key]!r}\n"
 				f"  buffer: {packet.hex()}")
 			checked += 1
+			compared.add((key[0].removeprefix("argued "), key[1]))
 
 		# Except a sum. The differ asks one only where every reader computes
 		# it, so a sum C answers and this walker does not -- a value or
@@ -410,6 +415,10 @@ def test_the_walker_agrees_with_the_compiled_backends(
 	# have no member this subset renders, which is a true answer rather than
 	# a silent one. The corpus-wide floor below is what keeps the whole thing
 	# from passing while rendering nothing.
+	#
+	# Recorded only once every buffer is through, so a schema that failed
+	# part of the way does not read as one that compared too little.
+	MEMBERS_COMPARED[str(schema)] = compared
 	if not checked:
 		pytest.skip(f"{schema.name}: no member both this walker and C probe")
 
@@ -419,6 +428,10 @@ def test_the_walker_agrees_with_the_compiled_backends(
 #: How many write comparisons each schema contributed (26.589). Module
 #: level, so the floor below can refuse a sweep that compared none.
 WRITES_COMPARED: dict[str, int] = {}
+
+#: Which `(struct, member)` keys each schema's value comparison compared,
+#: so the overlap below can see that what it counts was compared (26.1736).
+MEMBERS_COMPARED: dict[str, set[tuple[str, str]]] = {}
 
 #: C's own write log: `-- write <struct>` then a line per member it stored.
 _WRITE_HEAD  = re.compile(r"^-- write (\S+)$")
@@ -600,8 +613,22 @@ def _by_member(text: str) -> dict[tuple[str, str], str]:
 			continue
 		if not line or " " not in line:
 			continue
-		found[(where, line.split(" ", 1)[0])] = line
+		name, rest = line.split(" ", 1)
+		found[(where, member_key(name))] = f"{member_key(name)} {rest}"
 	return found
+
+
+def member_key(printed: str) -> str:
+	"""A member's name as the drivers print it, whoever printed it.
+
+	The walker names a reserved member `body_<reserved0>`, the compiler's own
+	label, and the drivers `body_reserved0`, as `c_name` strips the brackets
+	off an identifier: the same member under two names, so the comparison
+	intersected it away and nobody compared `edges`' reserved arm (26.1736).
+	The line is held under the same spelling, its name being part of what
+	is compared.
+	"""
+	return printed.replace("<", "").replace(">", "")
 
 
 #: The header of the first entry in `example/cpio/cpio.vectors`, which GNU
@@ -1306,10 +1333,17 @@ NOT_A_MEMBER = frozenset({"validate", "no-view"})
 #:
 #: Non-repeating within a 251 cycle so a field read at the wrong offset is
 #: unlikely to find the value it should have.
+#:
+#: And one falling from 0xFF, because the rising two reach 0x80 at their
+#: 128th byte: no byte above it was in any probe, so a delimiter up there
+#: never ended a scan and nothing after one was rendered. `edges`'
+#: `stuffed_then_field` ends its coded body at 0xC0 and its `after` was
+#: rendered over none of the three (26.1736).
 FILLS: tuple[Callable[[int], int], ...] = (
 	lambda index: (index % 251) + 1,
 	lambda index: ((index % 251) + 1) if index % 16 else 0,
 	lambda index: 0,
+	lambda index: 0xFF - index % 251,
 )
 
 #: The length every struct is asked at, whatever its own extent.
@@ -1365,29 +1399,30 @@ def walked_members(path: Path, image: Image) -> set[tuple[str, str]]:
 		for probe in probes_for(image, struct_index) + vectors.get(name, []):
 			for line in report.listing_of(image, probe, struct_index):
 				if line.strip() and line.split()[0] not in NOT_A_MEMBER:
-					walked.add((name, line.split()[0]))
+					walked.add((name, member_key(line.split()[0])))
 	return walked
 
 
-def compared_members() -> tuple[int, int, int]:
-	"""What C is asked, what the walker renders, and the overlap.
+def printed_key(ask: Ask) -> str:
+	"""The key an ask's line is printed under, which is what the value
+	differential intersects.
+
+	An element of a fixed run is printed `name[0]`, by the drivers and by the
+	walker alike, and this counted it as `name`: ten members the comparison
+	asks about -- FAT's and GPT's UTF-16 names, gitidx's fan-out, radiotap's
+	HE data and five of `edges` -- read as never compared (26.1736).
+	"""
+	return ask.local + "[0]" if ask.probe is Probe.ELEMENT else ask.local
+
+
+def compared_by_schema() -> list[tuple[Path, set[tuple[str, str]],
+                                       set[tuple[str, str]]]]:
+	"""What C is asked and what the walker renders, one schema at a time.
 
 	Both sides statically: `differ.asks` is what the generated probe asks
 	about, and `report.listing` is what the walker answers. No compilation,
 	so this runs everywhere rather than only where four toolchains do.
 	"""
-	asked_total = walked_total = both_total = 0
-	for _, asked, walked in compared_by_schema():
-		asked_total  += len(asked)
-		walked_total += len(walked)
-		both_total   += len(asked & walked)
-	return asked_total, walked_total, both_total
-
-
-def compared_by_schema() -> list[tuple[Path, set[tuple[str, str]],
-                                       set[tuple[str, str]]]]:
-	"""`compared_members`, one schema at a time: what C asks, and what the
-	walker renders."""
 	from situc.codegen import differ
 
 	found = []
@@ -1395,7 +1430,7 @@ def compared_by_schema() -> list[tuple[Path, set[tuple[str, str]],
 		parsed   = load_schema(path)
 		resolved = resolve(parsed, solve(parsed))
 		names    = {held.name for held in resolved.structs.values()}
-		asked    = {(held.name, ask.local)
+		asked    = {(held.name, printed_key(ask))
 		            for held in differ.structs_of(resolved)
 		            for ask in differ.asks(held, names, resolved.structs)}
 
@@ -1479,7 +1514,23 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	count, so the overlap cannot shrink, and a share of what C asks, so
 	adding schemas that only one side speaks about cannot dilute it.
 	"""
-	asked, walked, both = compared_members()
+	asked = walked = both = 0
+	uncompared: list[str] = []
+	for path, asking, walking in compared_by_schema():
+		asked  += len(asking)
+		walked += len(walking)
+		both   += len(asking & walking)
+		# Where the value comparison ran in this session, what is counted
+		# here has to be what it compared: the count is static and the
+		# comparison runs C, and 26.1730 had them asked different buffers.
+		if str(path) in MEMBERS_COMPARED:
+			uncompared += [f"{path.stem}: {where}.{member}"
+			               for where, member in sorted(asking & walking)
+			               if (where, member)
+			               not in MEMBERS_COMPARED[str(path)]]
+	assert not uncompared, (
+		f"{len(uncompared)} members counted as compared were compared by "
+		f"no run of the value differential: {uncompared[:20]}")
 
 	# RE-PINNED 2026-10-08, and the reason is the finding rather than the
 	# numbers. This was measured at 617 and floored at 610 -- about 1% of
@@ -1525,20 +1576,27 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	# (26.1730): measured 2026-12-25 over 83, 2607 of 2623, 99% -- ext4 51
 	# of 51, FAT 72 of 74, and gitidx, gpt, ustar, dhcp, mpegts and png a
 	# member or more each that their fixed parts had held past 128 bytes.
-	# What is left is 16 members, nine of them `test/schema/edges`'s, that
-	# no probe length reaches -- FAT's and GPT's UTF-16 names, runs C asks
-	# whole and the walker renders by element, and sealed or placed bodies
-	# among them.
+	# Of the 16 that left, ten were compared all along and counted under
+	# another name: a fixed run's first element is printed `name[0]` and
+	# was counted as `name` -- FAT's and GPT's UTF-16 names, gitidx's
+	# fan-out, radiotap's HE data, five of `edges`. One more was spelled
+	# two ways, the walker's `body_<reserved0>` against C's
+	# `body_reserved0`; and `edges`' `after`, behind a body ending at 0xC0,
+	# was rendered over no fill, none reaching a byte above 0x80 (26.1736).
+	# Measured 2026-12-25, 2619 of 2623. The four left are the walker's:
+	# PNG's default arm under a four-byte enum, two sealed gates whose
+	# interior declares checks the image does not carry, and a member of
+	# a sealed region waived `[allow_unverified_read]`.
 	assert len(SCHEMAS) == 83, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
 		f"measured over 83; re-measure and re-pin both")
 
-	assert both >= 2600, (
-		f"the differential compares {both} members, down from 2607; "
+	assert both >= 2615, (
+		f"the differential compares {both} members, down from 2619; "
 		f"C asks about {asked} and the walker renders {walked}")
-	assert both * 100 >= asked * 99, (
-		f"only {100 * both // asked}% of what C asks is compared, "
-		f"down from 99%")
+	assert both * 1000 >= asked * 998, (
+		f"only {1000 * both // asked / 10}% of what C asks is compared, "
+		f"down from 99.8%")
 
 
 def test_the_walk_checks_a_pinned_byte_run() -> None:
