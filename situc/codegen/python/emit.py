@@ -9975,7 +9975,46 @@ class Emitter:
 			f"\t\tif self._len - ({base}) < ({length}):",
 			f'\t\t\traise BoundsError("{placement.path}: the arm it selects is'
 				' outside the frame")',
-		] + self._arm_strides(struct, placement, length)
+		] + self._arm_strides(struct, placement, length) \
+		  + self._sized_arm_runs(struct, placement, base, length)
+
+	def _sized_arm_runs(self, struct: ResolvedStruct, placement: Placement,
+			base: str, length: str) -> list[str]:
+		"""A run of records an arm of a sized variant holds, walked to the
+		end the variant states before any of its elements is validated.
+
+		C's `_sized_arm_runs` says why (26.1683): `_arms_fit`'s walk, with
+		the variant's end for the frame's.
+		"""
+		disc  = self._disc(struct, placement, "self")
+		arms  = arm_members(struct, placement)
+		named = [arm.value for arm, _ in arms if arm.value is not None]
+		lines: list[str] = []
+		for arm, member in arms:
+			if member is None or not is_struct_run(self.resolved.structs,
+			                                       member):
+				continue
+			walk = (self._arm_run_walk(struct, member, base)
+			        or self._arm_ended_walk(struct, member, base, 0))
+			if walk is None:
+				continue
+			if arm.value is not None:
+				when = f"{disc} == {arm.value}"
+			elif named:
+				when = " and ".join(f"{disc} != {value}" for value in named)
+			else:
+				when = "True"
+			# Named for the member, as the walk's own locals are.
+			end = (f"{py_name(local_name(struct, member)).replace('.', '_')}"
+			       "_arm_end")
+			lines.extend([
+				f"\t\t# {member.path}: the run as the arm's frame ends it,",
+				"\t\t# before its elements (26.1683).",
+				f"\t\tif {when}:",
+				f"\t\t\t{end} = ({base}) + ({length})",
+				*[re.sub(r"\bself\._len\b", end, line) for line in walk],
+			])
+		return lines
 
 	def _arm_strides(self, struct: ResolvedStruct, placement: Placement,
 			length: str) -> list[str]:
@@ -10140,9 +10179,20 @@ class Emitter:
 			# refused (openmlx4, 2026-11-19).
 			if placement.size_expr is not None:
 				size = self._stated_size(struct, placement.size_expr)
+				# A `while` or delimited run's walk reads the frame's end
+				# as the view's: the variant's goes in its place (26.1683).
+				end  = (f"_{py_name(local_name(struct, member)).replace('.', '_')}"
+				        "_arm_end")
 				walk = self._element_validation(
-					struct, member, base, end=f"({base}) + max(0, {size})",
-					overrun=member.path)
+					struct, member, base, end=end,
+					# A record past the variant ends a `while` or a
+					# delimited run, as it does anywhere (26.680).
+					overrun=(member.path if member.repeat_while is None
+					         and not member.delimiters else None))
+				walk = [
+					f"\t\t{end} = min(self._len, ({base}) + max(0, {size}))",
+					*[re.sub(r"\bself\._len\b", end, line) for line in walk],
+				] if walk else walk
 			else:
 				walk = self._element_validation(struct, member, base)
 			if not any(_REFUSES.match(one) or _PROPAGATES.match(one) for one in walk):

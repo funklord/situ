@@ -12,6 +12,15 @@ of every file: regenerate when you take one.
 
 ## Since 1.20
 
+### Reading
+
+- C, C++, Rust and Python walk a run of records in the arm of a sized
+  variant to the variant's end before validating its elements, as both
+  walkers and every other run do: DTLS's handshake fragments, one breaking
+  its rule and the next cut by the record's length, were CONSTRAINT where
+  the walkers said BOUNDS, and `until ";"` with no `;` in the arm passed
+  in C. (26.1683)
+
 ### Testing
 
 - The walker's differential asks each struct at its own minimum length

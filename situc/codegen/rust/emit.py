@@ -10684,7 +10684,47 @@ class Emitter:
 			f"\t\tif self.bytes.len().saturating_sub({base}) < ({length}) {{",
 			"\t\t\treturn Err(Error::Bounds);",
 			"\t\t}",
-		] + self._arm_strides(struct, placement, length)
+		] + self._arm_strides(struct, placement, length) \
+		  + self._sized_arm_runs(struct, placement, base, length)
+
+	def _sized_arm_runs(self, struct: ResolvedStruct, placement: Placement,
+			base: str, length: str) -> list[str]:
+		"""A run of records an arm of a sized variant holds, walked to the
+		end the variant states before any of its elements is validated.
+
+		C's `_sized_arm_runs` says why (26.1683): `_arms_fit`'s walk, with
+		the variant's end for the frame's.
+		"""
+		disc  = self._disc(struct, placement)
+		arms  = arm_members(struct, placement)
+		named = [arm.value for arm, _ in arms if arm.value is not None]
+		lines: list[str] = []
+		for arm, member in arms:
+			if member is None or not is_struct_run(self.resolved.structs,
+			                                       member):
+				continue
+			walk = (self._arm_run_walk(struct, member, base)
+			        or self._arm_ended_walk(struct, member, base, 0))
+			if walk is None:
+				continue
+			if arm.value is not None:
+				when = f"{disc} == {arm.value}"
+			elif named:
+				when = " && ".join(f"{disc} != {value}" for value in named)
+			else:
+				when = "true"
+			lines.extend([
+				f"\t\t// {member.path}: the run as the arm's frame ends it,",
+				"\t\t// before its elements (26.1683).",
+				f"\t\tif {when} {{",
+				"\t\t\tlet arm_end = usize::saturating_add("
+				f"{self._unparen(base)}, {self._unparen(length)})"
+				".min(self.bytes.len());",
+				*[line.replace("self.bytes.len()", "arm_end")
+				  for line in walk],
+				"\t\t}",
+			])
+		return lines
 
 	def _arm_strides(self, struct: ResolvedStruct, placement: Placement,
 			length: str) -> list[str]:
@@ -10852,10 +10892,22 @@ class Emitter:
 				size = self._over_fields(struct, placement.size_expr, "self",
 				                         cast="i64", bounded=True)
 				walk = self._element_validation(
-					struct, member, base,
-					limit=(f"usize::saturating_add({self._unparen(base)}, "
-					       f"situ_rt::nonneg({size})).min(self.bytes.len())"),
-					overrun=True)
+					struct, member, base, limit="arm_end",
+					# A record past the variant ends a `while` or a
+					# delimited run, as it does anywhere (26.680).
+					overrun=(member.repeat_while is None
+					         and not member.delimiters))
+				# A `while` or delimited run's walk reads the frame's end
+				# as the view's: the variant's goes in its place (26.1683).
+				walk = [
+					"\t\t{",
+					"\t\t\tlet arm_end = usize::saturating_add("
+					f"{self._unparen(base)}, situ_rt::nonneg({size}))"
+					".min(self.bytes.len());",
+					*[line.replace("self.bytes.len()", "arm_end")
+					  for line in walk],
+					"\t\t}",
+				] if walk else walk
 			else:
 				walk = self._element_validation(struct, member, base)
 			if not any(_REFUSES.match(one) for one in walk):

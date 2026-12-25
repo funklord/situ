@@ -12121,7 +12121,56 @@ class Emitter:
 			f"\tif (situ_remaining_u32(view.limit, {base}) < ({length})) {{",
 			"\t\treturn SITU_ERR_BOUNDS;",
 			"\t}",
-		] + self._arm_strides(struct, placement, length)
+		] + self._arm_strides(struct, placement, length) \
+		  + self._sized_arm_runs(struct, placement, base, length)
+
+	def _sized_arm_runs(self, struct: ResolvedStruct, placement: Placement,
+			base: str, length: str) -> list[str]:
+		"""A run of records an arm of a sized variant holds, walked to the
+		end the variant states before any of its elements is validated.
+
+		`_arms_fit` walks such a run where the variant states no size; a
+		stated one framed only the elements (26.1040), so the run's own
+		questions came after them or not at all. A record cut by the
+		variant's end was BOUNDS only once every record before it had
+		validated, where the walkers and every other run ask the frame first
+		(26.789, 26.790), and a run a terminator or a `while` ends was never
+		asked whether it ended: C passed `until ";"` with no `;` in the arm,
+		C++, Rust and Python called it BOUNDS, and both walkers CONSTRAINT,
+		as for the same run anywhere else (26.1683). The walk is
+		`_arms_fit`'s, with the variant's end for the frame's.
+		"""
+		disc  = self._disc(struct, placement, "view")
+		arms  = arm_members(struct, placement)
+		named = [arm.value for arm, _ in arms if arm.value is not None]
+		lines: list[str] = []
+		for arm, member in arms:
+			if member is None or not is_struct_run(self.resolved.structs,
+			                                       member):
+				continue
+			walk = (self._arm_run_walk(struct, member, base)
+			        or self._arm_ended_walk(struct, member, base, 0))
+			if walk is None:
+				continue
+			if arm.value is not None:
+				when = f"{disc} == {traverse.case_label(arm.value)}"
+			elif named:
+				when = " && ".join(f"{disc} != {traverse.case_label(value)}" for value in named)
+			else:
+				when = "1"
+			lines.extend([
+				f"\t/* {member.path}: the run as the arm's frame ends it,"
+				" before its",
+				"\t * elements (26.1683). */",
+				f"\tif ({when}) {{",
+				f"\t\tconst uint32_t arm_end = situ_advance_u32({base},"
+				f" {length}, view.limit);",
+				"",
+				*[re.sub(r"\bview\.limit\b", "arm_end", line)
+				  for line in walk],
+				"\t}",
+			])
+		return lines
 
 	def _arm_strides(self, struct: ResolvedStruct, placement: Placement,
 			length: str) -> list[str]:
@@ -19888,10 +19937,18 @@ class Emitter:
 			if placement.size_expr is not None:
 				size = ("situ_nonneg_u32(" + self._over_fields(
 					struct, placement.size_expr, "view", bounded=True) + ")")
+				# A `while` or delimited run's walk reads the frame's end
+				# as the view's, so the variant's is put in its place: the
+				# bytes after the variant are no elements (26.1683).
 				walk = self._element_validation(
-					struct, member, base,
-					limit=f"situ_advance_u32({base}, {size}, view.limit)",
-					overrun=True)
+					struct, member, base, limit="arm_end", overrun=True)
+				walk = [
+					walk[0], walk[1], walk[2], walk[3],
+					f"\t\tconst uint32_t arm_end = situ_advance_u32({base},"
+					f" {size}, view.limit);",
+					*[re.sub(r"\bview\.limit\b", "arm_end", line)
+					  for line in walk[4:]],
+				] if len(walk) > 4 and walk[3] == "\t{" else walk
 			else:
 				walk = self._element_validation(struct, member, base)
 			if not any(_REFUSES.match(one) for one in walk):

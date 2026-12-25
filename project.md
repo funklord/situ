@@ -10416,6 +10416,40 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1683 A run in a sized arm ends as a run anywhere does
+
+Status:  settled 2026-12-25
+
+A third sweep: the C walker beside the Python walker and the four readers
+on every input, aimed at later elements and nested extents (the inputs of
+26.1675 and, beside them, each run's last record cut, doubled and
+dropped, and every scalar inside the last and middle elements set to its
+edges). `variant body[n]` frames its arm (26.1040), and the four readers
+held only the arm's elements to that frame: `_arms_fit`, which walks a
+run of records in an arm for its own questions, runs only where the
+variant states no size. So in a sized arm the run's questions came after
+its elements or not at all. DTLS's `plain_record`, whose second
+handshake fragment breaks its `past_message` rule and whose third the
+record's length cuts, was CONSTRAINT in the four and BOUNDS in both
+walkers; and `frag pieces[] until ";"` with no `;` in the arm passed in C,
+was BOUNDS in C++, Rust and Python and CONSTRAINT in the walkers.
+
+The walkers answer what the same run answers at the top level, in a
+nested struct and in an arm the variant does not size -- measured for
+`until`, `until | end` and `while` in each, all six readers alike there
+-- and what 26.789 and 26.790 order:
+the run's frame first, then its elements. Each reader's `_variant_fits`
+now walks such a run with `_arms_fit`'s own walk, the variant's end in
+the frame's place, before the elements: a record past the arm is BOUNDS,
+a run its terminator or `while` did not end is CONSTRAINT, and `| end`
+lets the arm's end end it. The element walk of a `while` or delimited run
+reads the variant's end too, and a record past it ends such a run rather
+than refusing it (26.680), as C and the walkers had it, where C++, Rust
+and Python called `until ";" | end` cut by the arm BOUNDS. In the corpus
+only DTLS's generated code moves. Held by
+`test_a_run_in_a_sized_arm_ends_as_anywhere`, six shapes over fourteen
+messages against the four readers and both walkers; the four's case fails
+with the old emitters, and both walkers' passed already.
 ### 26.1702 A member the frame cuts short is malformed to the dissector
 
 Status:  settled 2026-12-25
