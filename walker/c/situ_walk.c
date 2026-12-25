@@ -5979,8 +5979,12 @@ situ_walk_err situ_walk_count(const situ_walk_image *image,
 	if (err != SITU_WALK_OK) {
 		return err;
 	}
+	/* A length that goes negative reads as zero (14.2b): the run holds no
+	 * element, as its width here and every other reader's count say. This
+	 * answered BOUNDS, so BLE's `value[length - 1]` with a `length` of 0 was
+	 * refused where the four print `len=0` (26.1684). */
 	if (count < 0) {
-		return SITU_WALK_BOUNDS;
+		count = 0;
 	}
 
 	/* The leaf's bound, which the backends hold a count to at every width of

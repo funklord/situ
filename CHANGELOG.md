@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The C walker counts a run whose length goes negative as holding no
+  element, as 14.2b and every other reader do: BLE's `value[length - 1]`
+  with a `length` of 0 was refused. (26.1684)
 - C, C++, Rust and Python walk a run of records in the arm of a sized
   variant to the variant's end before validating its elements, as both
   walkers and every other run do: DTLS's handshake fragments, one breaking

@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1684 The C walker counts a negative length as no elements
+
+Status:  settled 2026-12-25
+
+14.2b reads a length that goes negative as zero, and every reader holds a
+run there: the four print `value len=0` for BLE's `value[length - 1]` with
+a `length` of 0, the Python walker's listing says so, and the C walker's
+own width is 0. Its `situ_walk_count` alone answered BOUNDS, so a device
+asking that run how many elements it holds was refused where the others
+say none -- found by the sweep of 26.1683, comparing the C walker's
+counts with the Python walker's on every input, which no test had done
+over the corpus. The count is 0 now, and an element of it is BOUNDS as
+past any count. Held by `test_a_walker_counts_a_negative_length_as_none`,
+a `length - 1` and a `(n - 5) * 2` of `u16`, each at zero, below and
+above it, against both walkers' counts and widths; it fails with the old
+walker.
+
 ### 26.1683 A run in a sized arm ends as a run anywhere does
 
 Status:  settled 2026-12-25
