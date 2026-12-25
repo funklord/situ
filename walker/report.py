@@ -1470,55 +1470,23 @@ def _validate_here(image: Image, view: View, struct_index: int,
 		if view.limit - view.at < need:
 			return fail(ERR_BOUNDS)
 
-	# The mirror of that floor, and only where the cap was DECLARED: a
+	# The mirror of that floor, and only where a cap was DECLARED: a
 	# `[remaining] max N` run takes the whole remainder, so a frame past
-	# the bound holds a run past it too (0059). Every bounded struct has a
-	# maximum and is read out of a longer buffer every day, which is why
-	# the flag rather than `size_max_bits` is the condition.
-	for index in image.members(shape):
-		capped = image.placements[index]
-		# `offset_bits` as well as `size_max_bits`, because the reach is a sum
-		# of the two and NONE is a sentinel rather than a number. A cap after
-		# a variable member -- `u16 len; u8 v[len]; u8 tail[remaining] max
-		# 470` -- has a data-decided offset, so this added 0xFFFFFFFF to 3760
-		# and called it a bound. Python's integers made that merely vacuous;
-		# the C walker's `uint32_t` wrapped it to 470 and refused valid
-		# 471-byte messages, so the two walkers disagreed in opposite
-		# directions on one missing condition (26.558).
-		#
-		# Skipping is honest and is not the whole answer: where the offset is
-		# data-decided this walk cannot bound the member statically at all,
-		# and the image carries no maximum for the STRUCT to compare against
-		# instead. That is recorded for the holder rather than decided here.
-		#
-		# And THIS half of the condition changes no verdict, measured by
-		# removing it and watching the suite stay green: Python's integers
-		# make the sum vacuous where C's wrap made it wrong. It is here so
-		# the two walkers share one condition rather than agreeing by
-		# accident, which is how they came to differ in the first place.
-		if not capped.text_flags & FRAME_CAP \
-				or capped.size_max_bits == NONE:
-			continue
-		at = capped.offset_bits
-		if at == NONE:
-			# ASKED OF THE MESSAGE rather than skipped. The comment above
-			# said this walk "cannot bound the member statically at all",
-			# which is true and was read as cannot bound it: `offset_bits`
-			# computes a data-decided offset from the bytes, which is what
-			# every other check in this function already does.
-			#
-			# Skipping left the cap unenforced wherever anything variable
-			# precedes the run -- `u8 n; u8 d[n]; u8 t[remaining] max 2`
-			# accepted a six-byte frame with `t` four bytes long, in all
-			# four backends and both walkers. 0059 is explicit that such a
-			# cap refuses rather than truncates (26.681).
-			try:
-				at = offset_bits(view, index)
-			except (Refused, Unplaceable, TooDeep):
-				continue
-		reach = at + capped.size_max_bits
-		if view.limit - view.at > (reach + BITS_PER_BYTE - 1) // BITS_PER_BYTE:
-			return fail(ERR_BOUNDS)
+	# the struct's maximum holds a run past its cap (0059). Every bounded
+	# struct has a maximum and is read out of a longer buffer every day,
+	# which is why the image carries this ceiling only for a struct with
+	# such a run -- the condition each backend's `SIZE_MAX` check has.
+	#
+	# The STRUCT's ceiling, not the run's. This asked each capped run's own
+	# reach here, ahead of the members, so behind a variable member --
+	# bbq's bodies, `u16 count [max = 4096]; ... u8 trailing[remaining]
+	# max 0` -- a frame within the struct's maximum was BOUNDS for the run
+	# where all four backends, asking the run in its place, found the
+	# count first and said CONSTRAINT. The run's own cap is asked in
+	# member order below (26.1681).
+	if shape.size_max_bytes != NONE \
+			and view.limit - view.at > shape.size_max_bytes:
+		return fail(ERR_BOUNDS)
 
 	for index in image.members(image.structs[struct_index]):
 		# A `[since]` member is there only in a message whose own version
@@ -1597,6 +1565,20 @@ def _validate_here(image: Image, view: View, struct_index: int,
 				continue
 			# The ordinary case: the frame does not reach it.
 			return fail(ERR_BOUNDS, index)
+
+		# A `[remaining] max N` run's own cap, in its place: behind a
+		# variable member the struct's ceiling above is looser than the
+		# run's, and a member before it that breaks a rule is the answer
+		# first, as in every backend (26.681, 26.1681). `offset_bits` as
+		# well as `size_max_bits`, both being numbers here only where not
+		# NONE (26.558); the offset is asked of the message where the
+		# bytes decide it.
+		capped = image.placements[index]
+		if capped.text_flags & FRAME_CAP and capped.size_max_bits != NONE:
+			reach = at + capped.size_max_bits
+			if view.limit - view.at \
+					> (reach + BITS_PER_BYTE - 1) // BITS_PER_BYTE:
+				return fail(ERR_BOUNDS, index)
 
 		# A varint the frame cuts short. Its width is zero so that the
 		# lax reader goes on placing what follows, which is that reader's

@@ -14,6 +14,12 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Both walkers ask a `[remaining] max N` run's cap in member order, after
+  the frame's own ceiling, which the image carries now: bbq-predictor's
+  bodies were BOUNDS for the run where the four readers found the count
+  first. And C, C++ and Python take the rest of the message as the frame
+  of a struct a `max 0` run makes fixed, so a byte past it is refused.
+  (26.1681)
 - C, C++, Rust and Python hold the arm a covered variant selects to the
   frame before answering the span: openmlx4's `gph_section` declaring more
   dwords than the buffer holds had its CRC summed over what was there,

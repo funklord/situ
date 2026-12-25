@@ -10416,6 +10416,48 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1681 A run's cap is asked in member order
+
+Status:  settled 2026-12-25
+Decides: validate-order
+
+The second open item of 26.1675. `validate` answers its first failure, so
+the order of its checks decides which refusal a message earns (26.89,
+0051). No record stated the order for a `[remaining] max N` cap; what the
+readers do elsewhere is one rule, and it is the decision now: the frame
+first -- the struct's minimum, and its maximum where a declared cap puts
+one, `SIZE_MAX`, which no member is at fault for -- then each member in
+turn, everything asked of a member in its place. 26.789 says the same of
+a run's elements, and C, C++ and Python already asked a run's cap in its
+`_fits_check` (26.681). Member order is also the order a reader walks.
+
+Measured over the three shapes, the sweep's account was not quite the
+fault. At a static offset all six agree: the run's cap is the struct's
+`SIZE_MAX`, asked first by all. Behind a variable member both walkers
+asked each capped run's reach ahead of the members, so bbq-predictor's
+bodies -- `u16 count [max = 4096]`, ..., `trailing[remaining] max 0` --
+were BOUNDS for the run in the walkers and CONSTRAINT for the count in
+the four; the walkers were wrong. And `u8 t[remaining] max 0` makes its
+struct fixed, so C, C++ and Python cut its root view to the struct's
+size, the frame never held a byte past the cap, and `01 00` was 2 for the
+reserved byte where Rust and both walkers said 1 for the frame. Rust was
+right there, by 0059 -- a frame past the cap is malformed -- and 26.1063's
+rule: a struct reading `remaining` takes the rest of the message as its
+frame. Rust asked nothing out of order and is unchanged.
+
+- `traverse.takes_its_frame` holds for a struct with a capped run, so a
+  fixed one's root view in C, C++ and Python is the rest of the message
+  and its `SIZE_MAX` check refuses `00 00`.
+- The image's struct row carries the frame's ceiling in bytes, appended
+  (stride 24): `SIZE_MAX` where a backend asks it, `none` elsewhere and in
+  an older image. Both walkers ask it where they asked each run's reach,
+  and a run's own cap in the member loop, at the run.
+
+Held by `test_a_cap_is_asked_in_member_order`, a fixed, a static and a
+run-placed cap over thirteen messages against the four readers and both
+walkers; each of the old walker, the old C walker, the old packer and the
+old `takes_its_frame` fails it.
+
 ### 26.1680 An arm a tag covers is held to the frame
 
 Status:  settled 2026-12-25
@@ -10548,7 +10590,9 @@ disagreements were left open, each settled since where it says:
   in member order. So bbq's bodies are BOUNDS in the walker and CONSTRAINT
   in the four, and with `u8 t[remaining] max 0` behind a `reserved u8
   [must_be_zero]`, over `01 00`, Rust says 1 where C, C++ and Python say
-  2. Which order is the answer is a decision, not this record's.
+  2. Which order is the answer is a decision, not this record's. Settled
+  in 26.1681: member order, the frame first; the walkers were wrong
+  behind a variable member, and C, C++ and Python about the fixed struct.
 
 26.1581 spelled each reader's division by a field to answer 0 "as the
 walkers do". Neither walker did: `vm._div` raised `VmError`, which ended

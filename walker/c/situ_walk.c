@@ -8951,56 +8951,25 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 		return err;
 	}
 
-	/* The mirror of that floor, and only where the cap was DECLARED: a
-	 * `[remaining] max N` run takes the whole remainder, so a frame past
-	 * the bound holds a run past it too (0059). Every bounded struct has a
-	 * maximum and is read out of a longer buffer every day, which is why
-	 * the flag rather than `size_max_bits` is the condition. */
-	for (uint32_t i = 0u; i < count; i++) {
-		situ_walk_placement capped;
+	/* The mirror of that floor, and only where a cap was DECLARED: a
+	 * `[remaining] max N` run takes the whole remainder, so a frame past the
+	 * struct's maximum holds a run past its cap (0059). The image carries
+	 * this ceiling only for a struct with such a run, the condition each
+	 * backend's `SIZE_MAX` check has; an image packed before the row grew
+	 * it has none, and the run's own cap below still refuses.
+	 *
+	 * The STRUCT's ceiling, not the run's. This asked each capped run's own
+	 * reach here, ahead of the members, so behind a variable member -- bbq's
+	 * bodies -- a frame within the struct's maximum was BOUNDS for the run
+	 * where all four backends, asking the run in its place, found a count
+	 * past its `[max]` first and said CONSTRAINT (26.1681). */
+	if (image->struct_stride >= 24u) {
+		const uint32_t ceiling = u32_at(entry + 20);
 
-		err = situ_walk_placement_at(image, first + i, &capped);
-		if (err != SITU_WALK_OK) {
-			return err;
-		}
-		/* `offset_bits` as well, because the reach below is a sum of the
-		 * two and NONE is a sentinel rather than a number. A cap after a
-		 * variable member has a data-decided offset, and
-		 * `0xFFFFFFFF + 3760 + 7` wraps to 3766 here -- so this refused
-		 * every frame over 470 bytes for a struct whose maximum is 66,007,
-		 * while the Python walk's arbitrary-precision sum made the same
-		 * line merely vacuous. One missing condition, two walkers wrong in
-		 * opposite directions (26.558). */
-		if ((capped.text_flags & SITU_WALK_FRAME_CAP) == 0u
-		                || capped.size_max_bits == SITU_WALK_NONE) {
-			continue;
-		}
-		{
-			/* ASKED OF THE MESSAGE where the offset is data-decided,
-			 * rather than skipped. Skipping left the cap unenforced
-			 * wherever anything variable precedes the run: `u8 n;
-			 * u8 d[n]; u8 t[remaining] max 2` accepted a six-byte frame
-			 * with `t` four bytes long, here and in all four backends.
-			 * 0059 is explicit that such a cap refuses rather than
-			 * truncates (26.681).
-			 *
-			 * The wrap the comment above describes is gone with the
-			 * sentinel: `offset_bits_deep` answers in bits from the
-			 * bytes, so there is no 0xFFFFFFFF to add. */
-			uint32_t at = capped.offset_bits;
-
-			if (at == SITU_WALK_NONE) {
-				err = offset_bits_deep(image, message, len, shape,
-				                       first + i, depth, &at);
-				if (err != SITU_WALK_OK) {
-					continue;
-				}
-			}
-			if (len > (at + capped.size_max_bits + 7u) / 8u) {
-				record(why, SITU_WALK_NONE, SITU_WALK_NO_CHECK);
-				*verdict = SITU_WALK_BOUNDS;
-				return SITU_WALK_OK;
-			}
+		if (ceiling != SITU_WALK_NONE && len > ceiling) {
+			record(why, SITU_WALK_NONE, SITU_WALK_NO_CHECK);
+			*verdict = SITU_WALK_BOUNDS;
+			return SITU_WALK_OK;
 		}
 	}
 
@@ -9270,6 +9239,18 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 				*verdict = SITU_WALK_BOUNDS;
 				return SITU_WALK_OK;
 			}
+		}
+		/* A `[remaining] max N` run's own cap, in its place: behind a
+		 * variable member the struct's ceiling above is looser than the
+		 * run's, and a member before it that breaks a rule is the answer
+		 * first, as in every backend (26.681, 26.1681). Summed in 64 bits:
+		 * a cap near 2^32 bits must not wrap to a small reach (26.558). */
+		if ((held.text_flags & SITU_WALK_FRAME_CAP) != 0u
+		    && held.size_max_bits != SITU_WALK_NONE
+		    && (uint64_t)len > ((uint64_t)at + held.size_max_bits + 7u) / 8u) {
+			record(why, index, SITU_WALK_NO_CHECK);
+			*verdict = SITU_WALK_BOUNDS;
+			return SITU_WALK_OK;
 		}
 		/* The frame has to reach the member -- where its offset is dynamic,
 		 * which is `report._validate`'s rule (`fixed and not offset_known`)

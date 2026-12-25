@@ -1542,7 +1542,7 @@ class Emitter:
 				   "\t\t}",
 				   "\t\tconst situ_err_t e = situ_view_at(whole, offset,"
 				   " whole->size - offset, &raw);"]
-				  if traverse.takes_its_frame(self.schema, struct.name) else
+				  if traverse.takes_its_frame(self.schema, struct) else
 				  ["\t\tconst situ_err_t e = situ_view_at(owner.raw(), offset,"
 				   " size_bytes, &raw);"]),
 				"",

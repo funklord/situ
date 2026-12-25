@@ -7612,7 +7612,7 @@ def _token_comparison(expr: "ast.Binary",
 	return None
 
 
-def takes_its_frame(schema: "ast.Schema", name: str) -> bool:
+def takes_its_frame(schema: "ast.Schema", struct: "ResolvedStruct") -> bool:
 	"""Whether a fixed-size struct's root view is the rest of the message
 	rather than its own size (26.1063).
 
@@ -7624,8 +7624,15 @@ def takes_its_frame(schema: "ast.Schema", name: str) -> bool:
 	struct's root view takes the rest of the message, which is what Rust's
 	`new` and the walkers already hand it; a nested one is still cut by its
 	parent to its own extent, where the rule holds by construction
-	(26.981)."""
-	return any(_reads_the_frame(when.expr) for when in messages(schema, name))
+	(26.981).
+
+	And a `[remaining] max N` run, which reads the frame as such a `when`
+	does: `u8 t[remaining] max 0` makes its struct fixed, and cut to its
+	size the frame could never hold a byte past the cap, so C, C++ and
+	Python accepted `00 00` that Rust and both walkers refuse as a frame
+	past the struct's maximum (0059, 26.1681)."""
+	return frame_cap(struct) is not None or any(
+		_reads_the_frame(when.expr) for when in messages(schema, struct.name))
 
 
 def _reads_the_frame(expr: object) -> bool:

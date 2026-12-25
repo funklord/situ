@@ -2595,7 +2595,7 @@ class Emitter:
 				   "\t}",
 				   "\treturn situ_view_at(msg, offset, msg->size - offset,"
 				   " out);"]
-				  if traverse.takes_its_frame(self.schema, name) else
+				  if traverse.takes_its_frame(self.schema, struct) else
 				  [f"\treturn situ_view_at(msg, offset, "
 				   f"{macro(self.prefix, name, 'SIZE_FIXED')}, out);"]),
 				"}",

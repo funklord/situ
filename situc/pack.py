@@ -80,7 +80,7 @@ BOUND_BY = {"must_eq": 19, "min": 20, "max": 21}
 NONE		= 0xFFFFFFFF
 HEADER_BYTES	= 20
 SECTION_BYTES	= 16
-STRUCT_BYTES	= 20
+STRUCT_BYTES	= 24
 PLACEMENT_BYTES	= 50
 ARM_BYTES	= 24
 DELIMITER_BYTES	= 36
@@ -3883,8 +3883,23 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		# the first sixteen bytes of a row and steps by the section's own
 		# stride is unaffected -- which is how `walker/image.py` reads
 		# every section.
-		structs_blob += _struct.pack("<IIIII", first, count, _u32(size),
-		                             flags, _u32(rstruct.layout.size_bits))
+		#
+		# AND THE CEILING a declared cap puts on the frame, where each
+		# backend's `check` asks it ahead of the members: `view.limit >
+		# SIZE_MAX` (0059). Behind a variable member the run's own cap is
+		# asked again in its place, and member order decides which refusal
+		# a message earns (26.1681); without the struct's maximum a walker
+		# could ask only the run's, and asked it first.
+		# In BYTES, as `SIZE_MAX` is: a ceiling in bits passes 32 at half a
+		# gigabyte. One no frame length can pass is none.
+		ceiling = traverse.enforceable_max(rstruct)
+		if traverse.frame_cap(rstruct) is None \
+				or rstruct.layout.register is not None \
+				or ceiling is None or ceiling >= NONE:
+			ceiling = None
+		structs_blob += _struct.pack("<IIIIII", first, count, _u32(size),
+		                             flags, _u32(rstruct.layout.size_bits),
+		                             _u32(ceiling))
 
 	#
 	# A TAG'S OWN CODEC JOINS IT TOO (26.579). `checksum u8 crc[4]

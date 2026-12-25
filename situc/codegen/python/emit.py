@@ -1874,7 +1874,7 @@ class Emitter:
 					   "\t\treturn acquire(cls, msg, offset,"
 					   " len(msg.buffer) - offset)"
 					   "  # type: ignore[return-value]"]
-					  if traverse.takes_its_frame(self.schema, struct.name)
+					  if traverse.takes_its_frame(self.schema, struct)
 					  else ["\t\treturn acquire(cls, msg, offset,"
 					        " cls.SIZE_BYTES)"
 					        "  # type: ignore[return-value]"]),

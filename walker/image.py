@@ -330,6 +330,11 @@ class Struct:
 	#: carries as `SIZE_MIN` and this image did not (26.577). `NONE` only
 	#: for an image packed before the row grew the field.
 	size_min_bits: int = NONE
+	#: The frame's ceiling in BYTES where a `[remaining] max N` run puts one
+	#: and every backend's `check` asks it first, `SIZE_MAX` (26.1681).
+	#: `NONE` where there is none, and for an image packed before the row
+	#: grew the field.
+	size_max_bytes: int = NONE
 
 	@property
 	def validatable(self) -> bool:
@@ -764,7 +769,8 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 			# an image packed before the field existed gives `NONE` and
 			# the checks that want it decline rather than reading a
 			# neighbouring row's bytes (26.577).
-			struct_row = "<IIIII" if stride >= 20 else "<IIII"
+			struct_row = ("<IIIIII" if stride >= 24
+			              else "<IIIII" if stride >= 20 else "<IIII")
 			image.structs.append(Struct(*_struct.unpack_from(
 				struct_row, blob, at + i * stride)))
 	for at, records, stride in [found.get(PLACEMENTS, (0, 0, 0))]:
