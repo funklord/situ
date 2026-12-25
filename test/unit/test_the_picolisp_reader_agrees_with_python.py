@@ -1968,3 +1968,39 @@ def test_a_rest_capped_at_none_is_held_to_it(tmp_path: Path) -> None:
 		"closed": [b"\0", b"\0x", b"\1a", b"\1ab", b"\2a", b""],
 		"wide":   [b"\0", b"\0\0", b"\0\0\0", b""],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_an_arm_ended_by_a_delimiter_is_scanned(tmp_path: Path) -> None:
+	"""An arm of bytes to a delimiter, `until` or `before`, capped or to
+	the frame's end, or a token set's word ended by one, is scanned as a
+	member is, and Python's `validate` asks of the arm selected that its
+	own delimiter is there and what it states of its bytes; what follows
+	is placed past it. PicoLisp declined the arm, and edges'
+	`delimited_arm` and fuzznet's grants and permits had no `validate`
+	(26.1693)."""
+	schema = tmp_path / "armed.situ"
+	schema.write_text(
+		"target buffer;\nendian big;\n"
+		"tokens w { r = \"r\", rw = \"rw\", default = error, }\n"
+		"struct lined { u8 pick; variant held switch (pick) {"
+		" case 1: u8 line[] until \"\\n\" [encoding = utf8];"
+		" case 2: u8 fixed[3]; default: error; } u8 after [max = 5]; }\n"
+		"struct separated { u8 pick; variant held switch (pick) {"
+		" case 1: u8 line[] before \",\"; case 2: u8 fixed[3];"
+		" default: error; } u8 after; }\n"
+		"struct ended { u8 pick; variant held switch (pick) {"
+		" case 1: w word until \" \" | end; default: error; } }\n"
+		"struct capped { u8 pick; variant held switch (pick) {"
+		" case 1: u8 k[] until \";\" max 3 [chars = \"a-z\"];"
+		" default: error; } u8 t; }\n",
+		encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"lined":     [b"\1ab\n\5", b"\1ab\n\6", b"\1ab", b"\1\xff\n\0",
+		              b"\2abc\0", b"\2ab", b"\3\0\0", b"\1\n", b"\1\n\0"],
+		"separated": [b"\1ab,", b"\1ab", b"\1,", b"\2abcd", b"\2abc"],
+		"ended":     [b"\1r", b"\1rw", b"\1rx", b"\1r ", b"\1rw more",
+		              b"\1", b"\2r"],
+		"capped":    [b"\1ab;\0", b"\1abc;\0", b"\1abcd;\0", b"\1a1;\0",
+		              b"\1;\0", b"\1ab"],
+	})

@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp scans an arm of bytes to a delimiter, or a token set's word
+  ended by one, as Python asks it: fuzznet's grants and permits and
+  edges' delimited arms gain a `validate`. (26.1693)
 - PicoLisp holds `u8 trailing[remaining] max 0` to no bytes left, as
   Python's `validate` does; a byte past the last member passed before,
   in bbq-predictor's bodies among others. (26.1692)

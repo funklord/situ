@@ -2364,7 +2364,37 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		if inner is not None and member.located is not None and not stated:
 			walked = _arm_elsewhere(prefix, struct, member, inner, read,
 			                        validated, constants)
-		if walked is not None:
+		# Bytes to a delimiter, or a token set's word ended by one: the
+		# scan a member of the struct is scanned by, from the arm, and
+		# what Python's `validate` asks of the arm selected -- its
+		# delimiter found where it is the arm's own, and what it states of
+		# its bytes (26.1692). No getter: the arm is asked, not read.
+		words = {decl.name: decl for decl in schema.token_sets()} \
+			if schema is not None else {}
+		spelled_as = (_spelled(prefix, words[member.type_name or ""],
+		                       getattr(env, "token_sets")[member.type_name or ""])
+		              if member.type_name in words else None)
+		bytes_of = replace(member, type_name="u8") \
+			if spelled_as is not None else member
+		scanned = (_scanned(prefix, struct, bytes_of, at)
+		           if walked is None and member.delimiters
+		           and member.kind == "field" and member.radix is None
+		           and bytes_of.type_name == "u8" else None)
+		if scanned is not None:
+			scan  = scanned[1]
+			size  = (f"(let S {scan} (+ (car S) (cdr S)))"
+			         if member.delimiter_consumed else f"(let S {scan} (car S))")
+			asks  = _run_checks(prefix, struct, bytes_of, at, "(car S)", structs,
+			                    validated)
+			if asks is None:
+				return None
+			found = ([*(["(gt0 (cdr S))"] if must_be_terminated(bytes_of) else []),
+			          *(one.strip() for one in asks)])
+			if spelled_as is not None:
+				found.append(spelled_as.strip()
+				             % f"(head (car S) (nth Msg (inc (+ At {at}))))")
+			ask_of = f"(let S {scan} (and (>= {room} {size}) {' '.join(found)}))"
+		elif walked is not None:
 			size, ask_of = walked
 		elif taken is not None:
 			# Bytes, as many as a length says or the frame holds: the list

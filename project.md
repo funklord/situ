@@ -10416,6 +10416,26 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1693 PicoLisp scans an arm ended by a delimiter
+
+Status:  settled 2026-12-25
+
+An arm of bytes to a delimiter, `u8 line[] until "\n"`, `before ","`,
+capped or `| end`, or a token set's word ended by one, was declined, and
+its variant with it: edges' `delimited_arm` and `separated_arm`, and
+fuzznet's `grant`, whose `any=` arm is `anyone_word anyone until " " |
+end`, and so `permit` and the remote permit's rules. PicoLisp scans it
+as it scans such a member (`_scanned`), from the arm, and asks of the
+arm selected what Python's `validate` asks: its delimiter found where
+it is the arm's own (`must_be_terminated`), what it states of its bytes
+-- an encoding, a class of characters, one of the set's spellings --
+and its span inside the frame; what follows is placed past it. The arm
+has no getter, as a member of bytes to a delimiter has one: it is asked,
+not read. A number written in digits to a delimiter, edges'
+`wide_delim_arm`, stays declined. The census goes from 102 to 96.
+Held by `test_an_arm_ended_by_a_delimiter_is_scanned`, which
+fails with the old file and with the delimiter's check taken out.
+
 ### 26.1692 PicoLisp holds a rest capped at none to it
 
 Status:  settled 2026-12-25
