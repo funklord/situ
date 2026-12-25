@@ -10416,6 +10416,24 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1692 PicoLisp holds a rest capped at none to it
+
+Status:  settled 2026-12-25
+
+`u8 trailing[remaining] max 0` is solved as a run of no elements, fixed
+at no bytes, and both Python's getter and PicoLisp's hand out none. But
+Python's `validate` holds the bytes left to the cap, `longer than its
+declared cap of 0`, and PicoLisp held the run's own length to it, which
+is 0 whatever is left: a byte past the last member passed. bbq-predictor
+says so of every body, `Trailing bytes after the last column are an
+error`, and its columns, stations, index, month and head bodies all
+passed trailing bytes in PicoLisp. Found by `_reads_as_python` over
+bbq.situ once 26.1691 gave its file a `validate` and so moved the
+random draws onto the columns; the fault was there before. The cap is
+now asked of the bytes left where the solver fixed the run at none. The
+census does not move. Held by `test_a_rest_capped_at_none_is_held_to_it`
+over bytes and `u16`s, which fails with the old file.
+
 ### 26.1691 PicoLisp asks a coded or sealed region as Python does
 
 Status:  settled 2026-12-25

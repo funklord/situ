@@ -1950,3 +1950,21 @@ def test_a_coded_region_is_its_window(tmp_path: Path) -> None:
 		                b"\0\5\0"],
 		"texty":       [b"a\0", b"a\0bcd", b"a", b"\0" + bytes(12)],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_rest_capped_at_none_is_held_to_it(tmp_path: Path) -> None:
+	"""`u8 trailing[remaining] max 0` is the bytes left, which have to be
+	none, as Python's `validate` refuses `longer than its declared cap of
+	0`. The solver counts it as no elements, and PicoLisp took that count
+	for its length, so a byte past the last member passed: bbq-predictor's
+	columns and bodies, which say trailing bytes are an error (26.1692)."""
+	schema = tmp_path / "closed.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct closed { u8 n; u8 b[n]; u8 trailing[remaining] max 0; }\n"
+	                  "struct wide { u8 h; u16 t[remaining] max 0; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"closed": [b"\0", b"\0x", b"\1a", b"\1ab", b"\2a", b""],
+		"wide":   [b"\0", b"\0\0", b"\0\0\0", b""],
+	})

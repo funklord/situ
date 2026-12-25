@@ -3762,7 +3762,13 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				if placement.remaining_cap is not None:
 					capped = cap_bytes(placement) if placement.element_bits != 8 \
 						else placement.remaining_cap
-					checks.append(f"\t\t(<= {span} {capped})")
+					# `max 0` is a run of no bytes, as the solver sizes it and
+					# its getter hands it out, and the bytes left are held to
+					# none all the same, as Python's `validate` holds them
+					# (26.1692): bbq-predictor's `trailing`.
+					held = (f"(max 0 (- (length Msg) At {at}))"
+					        if placement.array_count is not None else span)
+					checks.append(f"\t\t(<= {held} {capped})")
 				# And whole elements: a `u16` run over three bytes is one
 				# element and a byte nobody read, which Python refuses (26.736).
 				stride = remaining_stride(structs_by_name, placement)

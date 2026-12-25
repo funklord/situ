@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp holds `u8 trailing[remaining] max 0` to no bytes left, as
+  Python's `validate` does; a byte past the last member passed before,
+  in bbq-predictor's bodies among others. (26.1692)
 - PicoLisp asks a `coded` or `sealed` region as Python does, without
   decoding: its size, the size the message states, its interior put
   through a closed-form expansion, or the bytes to its delimiter; and a
