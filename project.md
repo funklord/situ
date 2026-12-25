@@ -11036,6 +11036,54 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1735 The dissector says where no arm takes a discriminant
+
+Status:  settled 2026-12-25
+Decides: dissector-version-severity
+
+26.1731 found no record deciding how the dissector shows a discriminant
+no arm takes, and it showed nothing. Decided by the holder: as Wireshark
+shows bytes a dissector does not know how to decode, an expert in the
+UNDECODED group at WARN, not MALFORMED at ERROR. 26.89 defines the code:
+under `default: error`, or no default, such a value is VERSION, a message
+this build cannot read rather than one that breaks a rule; MALFORMED stays
+the rule breaks' (0051, 26.1485, 26.1701). It is the first expert of the
+group here; a checksum is CHECKSUM, a `when` PROTOCOL.
+
+`<variant>_arm_selected` now, named as the walker names the check, over
+the discriminant's bytes (`add_tvb_expert_info`) where the struct places
+them and on the struct's tree where it does not. Asked as the readers ask
+it: not where some arm takes every value (`unmatched_values_pass`); every
+`case` takes its value, `case 3: error` too, which the walker reads as an
+arm selecting nothing; a byte-run enum is its word, first byte most
+significant (26.1468), as the arms already compared it; and a
+discriminant the frame does not hold is BOUNDS to the walker and not
+asked -- by its bytes where the struct places it, elsewhere by the frame
+reaching the variant, which the discriminant precedes. A closed enum as
+the discriminant is refused as `enum_known` first; the dissector says
+both.
+
+Swept as 26.1731 sweeps: every example's vectors and a hundred seeded
+mutations of each, 34,927 frames through tshark (radiotap's 752 of 909,
+the walk being slow there), PDML against the walker's `failed_check`.
+The walker names `arm_selected` for 300: 195 VERSION and 105 CONSTRAINT,
+protobuf's and CoAP's `tlv` items no rule admits (26.737), which are not
+this. Unflagged by any situ expert: `arm_selected` 294 -> 105, the 105
+CONSTRAINT; VERSION, counting a refusal inside a run's element, which
+the walker names the run for, 309 -> 4 of 365, each a DNS message's
+`answers`, not yet looked into. No frame the walker accepts gains an
+expert: of 12,115, none carries a situ MALFORMED or UNDECODED expert,
+and the one UNDECODED among them is tshark's own
+`_ws.string.trailing_stray_characters`, SMTP's, before and after. Held
+by `test_a_dissector_says_no_arm_takes_a_value`: a number, a byte-run
+enum and a discriminant at a walked offset, each taken and not, a `case`
+that selects nothing, a permissive default and a discriminant the frame
+cuts, against the walker's verdict, group and severity in tshark; it
+fails with the old file, and with the walked discriminant asked past the
+frame's end. The Lua harness standing in for Wireshark
+(`test/lua/dissect.lua`) learns `add_tvb_expert_info` and the UNDECODED
+group; without them 15 of `test_dissector`'s tests fail.
+
 ### 26.1734 The dissector checks the selected arm's bytes
 
 Status:  settled 2026-12-25
@@ -11157,7 +11205,7 @@ fails with the old file, and with the `| end` clause taken out.
 not speak of it: it decides `when`'s severities and gives a member's
 check an identity. The code is 26.89's -- a message this build cannot
 read, not one that breaks a rule -- and how a dissector shows one is
-decided nowhere yet.
+decided in 26.1735: UNDECODED, at WARN.
 
 ### 26.1736 Ten of the sixteen were compared and counted under another name
 

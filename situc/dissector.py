@@ -1501,24 +1501,39 @@ def _spelling_check(struct: ResolvedStruct, placement: Placement,
 _CLOSED: dict[str, tuple[int, ...]] = {}
 
 #: Every expert a body may raise for its values and its frame (26.1701),
-#: tag -> text, written as the body is. `_proto` writes the body first and
-#: declares the ones its text raises.
-_PENDING: dict[str, tuple[str, str]] = {}
+#: tag -> (name, text, group and severity), written as the body is.
+#: `_proto` writes the body first and declares the ones its text raises.
+_PENDING: dict[str, tuple[str, str, str]] = {}
 
 #: The experts each struct's body raises of those, by struct name.
-_RAISED: dict[str, dict[str, tuple[str, str]]] = {}
+_RAISED: dict[str, dict[str, tuple[str, str, str]]] = {}
+
+#: A message that breaks a rule, as `refuse` is (0051).
+_MALFORMED = "expert.group.MALFORMED, expert.severity.ERROR"
+
+#: A message this build cannot read (26.1735): a discriminant no arm
+#: takes is VERSION to the readers (26.89), not a broken rule, and
+#: Wireshark's word for bytes a dissector does not know how to decode is
+#: UNDECODED, at WARN.
+_UNDECODED = "expert.group.UNDECODED, expert.severity.WARN"
 
 #: The statement that says a member is cut short by the frame, for the
 #: member whose body is being written; empty outside one (26.1702).
 _CUT: list[str] = []
 
 
-def _raise(struct: ResolvedStruct, local: str, kind: str, text: str) -> str:
+def _raise(struct: ResolvedStruct, local: str, kind: str, text: str,
+		group: str = _MALFORMED, over: str | None = None) -> str:
 	"""The statement adding the expert `<local>_<kind>` to the tree, named
-	as a run's class and grammar are, its text kept for the declaration."""
+	as a run's class and grammar are, its text kept for the declaration.
+	`over` is the Lua range of the bytes it is about, where it is said of
+	other bytes than the subtree's."""
 	tag = f"{_lua(local)}_{kind}"
-	_PENDING[tag] = (f"{local}_{kind}", text)
-	return f"subtree:add_proto_expert_info({_lua(struct.name)}_e.{tag})"
+	_PENDING[tag] = (f"{local}_{kind}", text, group)
+	expert = f"{_lua(struct.name)}_e.{tag}"
+	if over is not None:
+		return f"subtree:add_tvb_expert_info({expert}, {over})"
+	return f"subtree:add_proto_expert_info({expert})"
 
 
 def _value_tests(resolved: ResolvedSchema, struct: ResolvedStruct,
@@ -2506,8 +2521,10 @@ def _proto(resolved: ResolvedSchema, struct: ResolvedStruct,
 	_PENDING.clear()
 	body = _dissector(resolved, struct, members)
 	text = "\n".join(body)
+	# Raised alone, or over the bytes it names (26.1735).
 	_RAISED[struct.name] = {tag: said for tag, said in _PENDING.items()
-	                        if f"{proto}_e.{tag})" in text}
+	                        if f"{proto}_e.{tag})" in text
+	                        or f"{proto}_e.{tag}, " in text}
 	_PENDING.clear()
 	lines.extend(_conversation_fields(struct))
 	lines.extend(_experts(struct))
@@ -3507,11 +3524,12 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 			' one spelling", expert.group.MALFORMED, expert.severity.ERROR)')
 	# A value `validate` refuses, and a member the frame cuts short
 	# (26.1701, 26.1702), as the body raised them.
-	for tag, (named, said) in raised.items():
+	# A discriminant no arm takes, UNDECODED (26.1735).
+	for tag, (named, said, group) in raised.items():
 		lines.append(
 			f"{proto}_e.{tag} = ProtoExpert.new("
 			f'"situ.{struct.name}.{named}", "{_lua_string(said)}", '
-			"expert.group.MALFORMED, expert.severity.ERROR)")
+			f"{group})")
 	for when in held:
 		group, severity = _EXPERT[when.severity]
 		lines.append(
@@ -7164,6 +7182,50 @@ def _variant_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return chain
 
 
+def _no_arm_taken(struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""A discriminant no arm takes, under `default: error` or no default
+	(26.1735): `<variant>_arm_selected`, as the walker names it, over the
+	discriminant's bytes where the struct places them.
+
+	The readers call it VERSION, a message this build cannot read rather
+	than one that breaks a rule (26.89), so it is UNDECODED at WARN, not
+	MALFORMED. `arm` is the discriminant as every arm compares it, a
+	byte-run enum's run as its word (26.1468), and every case is asked,
+	one that selects no member too: `case 3: error;` takes its value, as
+	the walker reads it. A
+	discriminant the frame does not hold is not asked, as the walker
+	calls that BOUNDS: where the struct places it, by its bytes, and
+	elsewhere by the frame reaching the variant, which it precedes."""
+	if traverse.unmatched_values_pass(placement):
+		return []
+	local  = _local(struct, placement)
+	values = [arm.value for arm in traverse.matched_values(placement)
+	          if arm.value is not None]
+	test   = " and ".join(["arm ~= nil",
+	                       *(f"arm ~= {value}" for value in values)])
+	# Read before the variant (9.6), so a frame that ends before the
+	# variant starts may not hold it: `situ_uint` answers zero there.
+	over: str | None = None
+	held = f"tvb:len() >= at and {test}"
+	named = next((entry.placement for entry in struct.entries
+	              if entry.placement.path
+	              == f"{struct.name}.{placement.discriminant}"), None)
+	if named is not None and named.offset_bits is not None \
+			and named.offset_bits % BITS_PER_BYTE == 0 \
+			and named.size_bits % BITS_PER_BYTE == 0 and named.size_bits:
+		start  = named.offset_bits // BITS_PER_BYTE
+		length = named.size_bits // BITS_PER_BYTE
+		over   = f"tvb({start}, {length})"
+		held   = f"tvb:len() >= {start + length} and {test}"
+	said = (f"`{local}`: no arm takes this value of"
+	        f" `{placement.discriminant}`, a message this dissector"
+	        " cannot read")
+	return [f"\tif {held} then",
+	        f"\t\t{_raise(struct, local, 'arm_selected', said, _UNDECODED, over)}",
+	        "\tend"]
+
+
 def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement, seek: list[str]) -> list[str]:
 	"""The arm the discriminant selects, and only that one.
@@ -7196,7 +7258,8 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	lines = [f"\t-- {placement.path}: whichever arm"
 	         f" `{placement.discriminant}` selects", *seek,
-	         f"\tlocal arm = {held}"]
+	         f"\tlocal arm = {held}",
+	         *_no_arm_taken(struct, placement)]
 	last = own_members(struct)[-1] is placement
 
 	first = True

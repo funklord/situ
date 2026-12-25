@@ -12,20 +12,13 @@ of every file: regenerate when you take one.
 
 ## Since 1.20
 
-### Testing
-
-- The walker's overlap count keys a run's first element as the drivers
-  print it, `name[0]`, and a reserved member without its brackets, and a
-  fill falling from 0xFF joins the probes, which the value differential
-  now asks too: 2619 of the 2623 members C asks are compared, from 2607.
-  (26.1736)
-- The walker's differential asks each struct at its own minimum length
-  and over its schema's vectors, not only at 128 bytes: ext4's superblock
-  and FAT's boot sector are compared with C now, and the overlap is 2607
-  of the 2623 members C asks, 99%, from 93%. (26.1730)
-
 ### Reading
 
+- The dissector says where no arm takes a discriminant, under `default:
+  error` or no default, `<variant>_arm_selected`, over the
+  discriminant's bytes: UNDECODED at WARN rather than MALFORMED, since
+  the readers call it a message this build cannot read, not one that
+  breaks a rule. It showed nothing. (26.1735)
 - The dissector checks a delimited run's `[chars]` and `[matches]`, over
   its content, and the selected arm's, and holds a run to its
   `[encoding]`, `<member>_encoding`: an HTTP method with a byte past 0x7F
@@ -117,6 +110,15 @@ of every file: regenerate when you take one.
 
 ### Testing
 
+- The walker's overlap count keys a run's first element as the drivers
+  print it, `name[0]`, and a reserved member without its brackets, and a
+  fill falling from 0xFF joins the probes, which the value differential
+  now asks too: 2619 of the 2623 members C asks are compared, from 2607.
+  (26.1736)
+- The walker's differential asks each struct at its own minimum length
+  and over its schema's vectors, not only at 128 bytes: ext4's superblock
+  and FAT's boot sector are compared with C now, and the overlap is 2607
+  of the 2623 members C asks, 99%, from 93%. (26.1730)
 - The four-way drivers build for a covered variant with a run of records
   in an arm: they asked for the dirty bit of a tag none of the four can
   place, which no backend defines. (26.1715)

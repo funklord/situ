@@ -333,6 +333,13 @@ Tree.add_proto_expert_info = function(self, held)
 	return self
 end
 
+--- The same said of a byte range, which Wireshark highlights: where no arm
+--- takes a discriminant, over its bytes (26.1735). Listed as the other is,
+--- since what is checked is what was said.
+Tree.add_tvb_expert_info = function(self, held, item)
+	return Tree.add_proto_expert_info(self, held)
+end
+
 Tree.add_le = function(self, field, item)
 	if field.abbr ~= nil and item ~= nil then
 		rows[#rows + 1] = ("%s\t%d\t%d\t%s"):format(
@@ -387,7 +394,7 @@ ProtoField = {
 
 expert = {
 	group    = { MALFORMED = "MALFORMED", PROTOCOL = "PROTOCOL",
-	             CHECKSUM = "CHECKSUM" },
+	             CHECKSUM = "CHECKSUM", UNDECODED = "UNDECODED" },
 	severity = { ERROR = "ERROR", WARN = "WARN", NOTE = "NOTE",
 	             CHAT = "CHAT" },
 }
