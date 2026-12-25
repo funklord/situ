@@ -10416,6 +10416,29 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1690 PicoLisp follows a pointer as Python does
+
+Status:  settled 2026-12-25
+
+dnsname's `follow name.labels when (form == 3) at (...)` (26.1475) was
+the one `follow` in the corpus, and PicoLisp declined any struct one
+names: `name`, and so the ten structs holding a name, `message` among
+them, had no `validate`. `<run>:follow` walks the chain as Python's
+`_follow` does: the run walked by its own condition at each place, each
+element behind a pointer whole by its own `validate` (on the element's
+bytes alone) and the run there present and ended, the pointer strictly
+backward of the element holding it, at most `hops` of them and `total`
+bytes of the elements that are no pointer. A pointer is read in the
+whole message, as Python's `len(self._msg.buffer)`: a `[holds]` run or
+an arm's window that cuts the frame binds `situ_whole` beside its cut,
+in a schema with a `follow` only, so no other file changes. The census
+over the 180 schemas that generate (openmlx4's `mfa` is refused at the
+view layer) goes from 146 `No validate for` lines to 135. Held by
+`test_a_followed_pointer_is_walked_as_python_walks_it` over names and a
+resource whose pointer's labels run past its `[holds]` frame, every
+branch of Python's walk among the verdicts but the hop count, which the
+byte total reaches first from a name at the frame's start; it fails with
+the old file, and with the whole message left unbound.
 ### 26.1710 The checks of 1.19 and 1.20 cost what 1.18's did
 
 Status:  settled 2026-12-25

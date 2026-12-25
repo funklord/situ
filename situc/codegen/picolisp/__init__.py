@@ -30,6 +30,7 @@ from situc import ast, chars, grammar
 from situc.diagnostics import Diagnostic, SituError
 from situc.unparse import expr_to_source
 from situc.expr import evaluate
+from situc.invariant import paths_in
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
@@ -42,7 +43,7 @@ from situc.traverse import (arguments, arm_members, depth_limit, summed_width,
                             reaches_a_cycle, recursion_cycle,
                             reserved_constraint, size_floor,
                             marker_argument, marker_literals, run_word,
-                            join_of, Joined, element_lead,
+                            join_of, Joined, element_lead, follow_of,
                             must_be_terminated, spelling_check,
                             cap_bytes, remaining_stride)
 from situc.codegen import record_open, record_simple
@@ -2010,7 +2011,7 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 		if inner is None or inner.name not in validated or arguments(inner):
 			return None
 		# Its frame is the run, so the message it is asked of ends there.
-		found.append(f"\t\t(let M (head (+ At {at} {size}) Msg)\n"
+		found.append(f"\t\t(let {_bound(prefix, 'M', f'(head (+ At {at} {size}) Msg)')}\n"
 		             f"\t\t\t({prefix}_{inner.name}_validate M (+ At {at})) )")
 	for attr in placement.attrs:
 		named = getattr(attr.value, "name", "")
@@ -2496,7 +2497,7 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		cut = f"(head (+ At {at} {window}) Msg)"
 
 		def inside_it(found: "re.Match[str]") -> str:
-			return (f"{found[1]}(let Fr {cut}\n\t\t"
+			return (f"{found[1]}(let {_bound(prefix, 'Fr', cut)}\n\t\t"
 			        + re.sub(r"\bMsg\b", "Fr", found[2]) + " ) )")
 		texts = [re.sub(
 			r"(?s)(\(de \S+ \(Msg At\)\n\t\(default At 0\)\n\t)(.*?) \)(?=\n\(de |\Z)",
@@ -2509,7 +2510,7 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		                f"(cond {' '.join(checks)} (T {refused}))")
 		return Chosen("\n".join(texts), window, (
 			f"(and (>= (- (length Msg) At {at}) {window})"
-			f" (let (V {ask} Fr {cut}) {inside}))") if whole else None)
+			f" (let (V {ask} {_whole(prefix)}Fr {cut}) {inside}))") if whole else None)
 	texts.append(f"(de {local}:span (Msg At)\n\t(default At 0)\n"
 	             f"\t(let V {ask}\n\t\t(cond {' '.join(sizes)} (T {last})) ) )")
 	return Chosen("\n".join(texts),
@@ -2751,6 +2752,114 @@ def _join(prefix: str, struct: ResolvedStruct, joined: Joined, text: str,
 	        f"\t\t(and (<= Len {joined.most}) (apply append (flip Out))) ) )")
 
 
+#: Whether this schema states a `follow`: a struct reached through its
+#: pointer is read in the whole message, which a `[holds]` run or an arm's
+#: window would otherwise have cut short, so those bind it as `_whole`.
+_followed: list[bool] = [False]
+
+
+def _whole(prefix: str) -> str:
+	"""What a frame cut short binds ahead of `M` or `Fr`: the whole
+	message, where a `follow` may read past the frame (26.1690)."""
+	return f"{prefix}_whole (or {prefix}_whole Msg)  " if _followed[0] else ""
+
+
+def _bound(prefix: str, name: str, value: str) -> str:
+	"""`let`'s binding of `name` to a frame cut short, the whole message
+	beside it where a `follow` may read past it."""
+	return f"({_whole(prefix)}{name} {value})" if _followed[0] \
+		else f"{name} {value}"
+
+
+def _chain(prefix: str, schema: ast.Schema,
+		structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
+		text: str, constants: Mapping[str, int]) -> tuple[str, str] | str:
+	"""`<run>:follow`, the chain a pointer at the end of the run starts, as
+	Python's `_follow` walks it (26.1475, 26.1690), and the call `validate`
+	asks; or why this file does not walk it.
+
+	Through the whole message, each pointer strictly backward of the
+	element holding it, at most `hops` of them and `total` bytes of the
+	elements that are no pointer: behind a pointer the run has to be there,
+	each element whole by its own `validate`, and to end. dnsname's `name`
+	asked it, and the eleven structs holding a name had no `validate`."""
+	held = follow_of(schema, structs, struct)
+	if held is None:
+		return "a `follow` this file cannot place"
+	run     = held.run
+	element = held.element
+	local   = _member(prefix, struct.name, run.name)
+	# The run as its own accessors walk it, from where it sits in the
+	# struct: Python's `_next` walks it so, at each place the chain reaches.
+	more = f"{local}:more"
+	fixed = element.layout.is_fixed_size and element.layout.size_bytes
+	size = (str(element.layout.size_bytes) if fixed
+	        else f"'{prefix}_{element.name}:extent")
+	if run.repeat_ast is None or run.repeat_or_end or run.arguments \
+			or run.offset_bits is None or run.offset_bits % BITS_PER_BYTE \
+			or f"(de {more} (Msg At Next)" not in text \
+			or not fixed and f"(de {size[1:]} (Msg At)" not in text:
+		return "its run is not one this file walks to its condition"
+	at, cap = str(run.offset_bits // BITS_PER_BYTE), str(run.repeat_cap or "NIL")
+	def measure(at: str) -> str:
+		return size if size.isdigit() else f"({size.lstrip(chr(39))} Fr {at})"
+
+	valid = f"{prefix}_{element.name}_validate"
+	if f"(de {valid} (Msg At)" not in text:
+		return f"`{element.name}` has no validate here"
+	# What the condition and the offset read of an element, by its getters.
+	reads: dict[str, str] = {}
+	signed = False
+	for placement in element.layout.placements:
+		getter = _member(prefix, element.name,
+		                 c_name(local_name(element, placement)))
+		if f"(de {getter} (Msg At)" in text:
+			reads[placement.path.partition(".")[2]] = f"({getter} Fr @E@)"
+			signed = signed or bool(placement.scalar and placement.scalar.signed)
+	if signed:
+		return "an element reads a signed number, which its shifts would not"
+	condition = _truth(held.condition_expr, reads, constants, True) \
+		if held.condition_expr is not None else None
+	offset = _truth(held.offset_expr, reads, constants, True, amount=True) \
+		if held.offset_expr is not None else None
+	if condition is None or offset is None:
+		return "its condition or its offset reads what this file does not"
+	# The run's own condition, of the last element: behind a pointer, one
+	# that would go on has not ended.
+	going = f"({more} Fr Last (+ Last {measure('Last')}))"
+	return (f"# {run.path} is followed (26.1475): a pointer strictly backward"
+	        f" of its element, at most {held.hops} of them and {held.total}"
+	        " bytes behind them, through the whole message.\n"
+	        f"(de {local}:follow (Msg At)\n"
+	        "\t(default At 0)\n"
+	        f"\t(let (W (or {prefix}_whole Msg)  Fr Msg  To At  Hops 0  Total 0"
+	        "  Ok T  Go T)\n"
+	        "\t\t(while (and Ok Go)\n"
+	        f"\t\t\t(let (Found ({prefix}_while Fr (+ To {at}) {size} '{more}"
+	        f" {cap})  Last NIL)\n"
+	        "\t\t\t\t(for E (car Found)\n"
+	        "\t\t\t\t\t(when Ok\n"
+	        f"\t\t\t\t\t\t(let S {measure('E')}\n"
+	        "\t\t\t\t\t\t\t(when (and (> Hops 0)\n"
+	        f"\t\t\t\t\t\t\t\t\t(not ({valid} (head (+ E S) Fr) E)) )\n"
+	        "\t\t\t\t\t\t\t\t(off Ok) )\n"
+	        f"\t\t\t\t\t\t\t(unless {condition.replace('@E@', 'E')}\n"
+	        "\t\t\t\t\t\t\t\t(inc 'Total S)\n"
+	        f"\t\t\t\t\t\t\t\t(when (> Total {held.total}) (off Ok)) ) )\n"
+	        "\t\t\t\t\t\t(setq Last E) ) )\n"
+	        "\t\t\t\t(cond\n"
+	        "\t\t\t\t\t((not Ok))\n"
+	        "\t\t\t\t\t((not Last) (when (> Hops 0) (off Ok)) (off Go))\n"
+	        f"\t\t\t\t\t((and (> Hops 0) {going}) (off Ok))\n"
+	        f"\t\t\t\t\t((not {condition.replace('@E@', 'Last')}) (off Go))\n"
+	        f"\t\t\t\t\t(T (let Next {offset.replace('@E@', 'Last')}\n"
+	        "\t\t\t\t\t\t(inc 'Hops)\n"
+	        f"\t\t\t\t\t\t(if (or (>= Next Last) (> Hops {held.hops}))\n"
+	        "\t\t\t\t\t\t\t(off Ok)\n"
+	        "\t\t\t\t\t\t\t(setq To Next  Fr W) ) ) ) ) ) )\n"
+	        "\t\tOk ) )"), f"({local}:follow Msg At)"
+
+
 def _ruled(schema: ast.Schema, names: set[str]) -> set[str]:
 	"""The structs some `when`, `invariant` or `follow` reads: `validate`
 	asks each, which this slice does not, so they get none here. dnsname's
@@ -2768,13 +2877,21 @@ def _rules(prefix: str, schema: ast.Schema, struct: ResolvedStruct,
 		read: Mapping[str, str], constants: Mapping[str, int],
 		places: Mapping[str, str], reads: Mapping[str, Mapping[str, str]],
 		structs: dict[str, ResolvedStruct], text: str,
-		sizes: Mapping[str, str]) -> list[str] | None:
+		sizes: Mapping[str, str], chained: str | None = None
+		) -> list[str] | None:
 	"""What `validate` asks for the rules over this struct, or None where one
 	asks what this does not. PicoLisp's integers have no width, so the
 	arithmetic is the rule's own. A `warn` and a `note` refuse nothing
-	(0051). `text` is what is written so far, which says what can be read."""
+	(0051). `text` is what is written so far, which says what can be read.
+	`chained`: the call that walks this struct's own `follow` (26.1690)."""
 	found: list[str] = []
 	for decl in schema.decls:
+		if isinstance(decl, ast.Follow) and chained is not None \
+				and paths_in(decl.run)[0].partition(".")[0] == struct.name:
+			if chained:
+				found.append(f"\t\t# {expr_to_source(decl.run)} is followed\n"
+				             f"\t\t{chained}")
+			continue
 		if isinstance(decl, (ast.Invariant, ast.Follow)) and re.search(
 				rf"(?<![\w.]){re.escape(struct.name)}(?!\w)",
 				decl.span.source.text[decl.span.start:decl.span.end]):
@@ -3033,6 +3150,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	that does not, and the rest are written again without it."""
 	nests  = _nests(schema, resolved.structs)
 	_moved.clear()
+	_followed[0] = bool(schema.follows())
 	try:
 		# Each round moves at least one more member, so this bounds the
 		# schemas with more colliding members than it, as `mangle` does.
@@ -3049,6 +3167,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		return made
 	finally:
 		_moved.clear()
+		_followed[0] = False
 
 
 def _fixed(schema: ast.Schema, resolved: ResolvedSchema, name: str,
@@ -3992,10 +4111,21 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		                    {attr.name for attr in
 		                     struct_attrs.get(struct.name, ())},
 		                    schema, env))
+		chained: str | None = None
+		if follow_of(schema, structs_by_name, struct) is not None:
+			chain = _chain(prefix, schema, structs_by_name, struct,
+			               "\n".join(out), constants)
+			if isinstance(chain, str):
+				complete = _without(missing, f"its `follow`, as {chain}")
+				chained = ""
+			else:
+				out.append(chain[0])
+				chained = chain[1]
 		rules = _rules(prefix, schema, struct, read, constants, places, reads,
 		               structs_by_name, "\n".join(out), {
 			               **sizes, "": str(layout.size_bytes)
-			               if layout.is_fixed_size else need or "NIL"})
+			               if layout.is_fixed_size else need or "NIL"},
+		               chained)
 		if rules is None:
 			complete = _without(missing, "a rule it cannot ask")
 		else:

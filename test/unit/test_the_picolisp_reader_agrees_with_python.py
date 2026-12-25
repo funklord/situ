@@ -1861,3 +1861,24 @@ def test_a_byte_run_the_frame_may_end_is_read(tmp_path: Path) -> None:
 		"granted": [b"u:r", b"u:rw", b"u:rx", b"u:r more", b"u:", b"x:r",
 		            b"u:rw "],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_followed_pointer_is_walked_as_python_walks_it(
+		tmp_path: Path) -> None:
+	"""dnsname's `follow`: a name's last label a pointer strictly backward
+	of it, the labels there each whole and ending, at most 127 pointers and
+	255 bytes behind them, through the whole message -- past the frame a
+	`[holds]` run cuts, where a pointer's labels run on past it. PicoLisp
+	asked no `follow`, and the eleven structs holding a name had no
+	`validate` (26.1690)."""
+	schema = ROOT / "example" / "dnsname" / "dnsname.situ"
+	head = b"\0\0\2\0\1\0\0\0\4\0\2"
+	_verdicts_as_python(schema, tmp_path, {
+		"name":     [b"\0", b"\3abc\0", b"\1\0\xc0\1", b"\1\0\xc0\2",
+		             b"\xc0\0", b"\1a\xc0\0", b"\1\x40\xc0\1",
+		             b"\1\5\xc0\1", b"\2\1\0\xc0\1", b"\2\0\1\xc0\1",
+		             b"\1\0\xc0", b"\x40", b"\3ab"],
+		"resource": [head + b"\xc0\x08\0", head + b"\xc0\x08",
+		             head + b"\xc0\x0b\0", head + b"\xc0\x07\0"],
+	})

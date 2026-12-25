@@ -12,6 +12,11 @@ of every file: regenerate when you take one.
 
 ## Since 1.20
 
+### Reading
+
+- PicoLisp follows dnsname's pointers as Python does, through the whole
+  message, and `name` and the ten structs holding one have a `validate`.
+  (26.1690)
 ### Performance
 
 - PicoLisp's walk of a run of varints of a stated count, or to the
