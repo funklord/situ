@@ -600,6 +600,16 @@ def _run_total(run: Placement, name: str) -> str:
 	return f"self.{name}_count()"
 
 
+def _framed_by_arm(line: str) -> str:
+	"""A walk's line with a sized variant's end, `arm_end`, for the
+	frame's: the bound it is held to, and the bytes each element is
+	measured over. Measured over the rest of the message, a `sentence`
+	whose words run out at the variant's end read on past it and was
+	BOUNDS where the other five validate it whole (26.1688)."""
+	return (line.replace("self.bytes.len()", "arm_end")
+	        .replace("&self.bytes[at..]", "&self.bytes[at..arm_end]"))
+
+
 def _pascal(name: str) -> str:
 	"""A type's name: a struct `result` is `Result0`, as `self` is `Self0`."""
 	pascal = _pascal_part(name)
@@ -10720,8 +10730,7 @@ class Emitter:
 				"\t\t\tlet arm_end = usize::saturating_add("
 				f"{self._unparen(base)}, {self._unparen(length)})"
 				".min(self.bytes.len());",
-				*[line.replace("self.bytes.len()", "arm_end")
-				  for line in walk],
+				*[_framed_by_arm(line) for line in walk],
 				"\t\t}",
 			])
 		return lines
@@ -10904,8 +10913,7 @@ class Emitter:
 					"\t\t\tlet arm_end = usize::saturating_add("
 					f"{self._unparen(base)}, situ_rt::nonneg({size}))"
 					".min(self.bytes.len());",
-					*[line.replace("self.bytes.len()", "arm_end")
-					  for line in walk],
+					*[_framed_by_arm(line) for line in walk],
 					"\t\t}",
 				] if walk else walk
 			else:

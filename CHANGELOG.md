@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Rust measures an element of a run in a sized arm within the arm, as
+  the other readers do: one whose words ran out at the variant's end read
+  past it and was BOUNDS. (26.1688)
 - `required` says an arm's length and a run's arithmetic size as the
   message states them, as it says a lone field and a sized variant's
   size: `u8 b[align_up(n, 4)]` with `n` past 2^31 asked for 2^31 and a

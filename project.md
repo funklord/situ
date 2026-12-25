@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1688 Rust measures a sized arm's element within the arm
+
+Status:  settled 2026-12-25
+
+`variant body[n]` is its arm's frame (26.1040). C, C++ and Python measure
+each element of the arm's run over the bytes to the variant's end, and the
+walkers likewise; Rust's walks held the run to that end and measured each
+element over `&self.bytes[at..]`, the rest of the message. So a `sentence`
+of words claiming 130 of them, two there, read on past the variant into
+the byte after it and was BOUNDS for the run, where the other five measure
+it whole within the arm and refuse its `count [max = 6]` -- found by the
+sweep of 26.1683 over a matrix of nested runs, and as old as the element
+walk of 26.790. Rust's sized-arm walks measure each element over
+`&self.bytes[at..arm_end]` now. Held by
+`test_a_sized_arms_element_is_measured_within_it`, four messages against
+the four readers and the walker; Rust's case fails with the old emitter.
+
 ### 26.1685 `required` says an arm's length and an arithmetic size whole
 
 Status:  settled 2026-12-25
