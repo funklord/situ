@@ -10416,6 +10416,34 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1700 The dissector holds a `minimal` number to its one spelling
+
+Status:  settled 2026-12-25
+
+Six readers refuse a padded spelling of a `minimal` varint (26.1572), and
+the dissector, which shows the verdicts of 26.1485's kind as MALFORMED
+expert info, said nothing: MQTT 5's remaining length `ff 00` is 127 in two
+bytes, CONSTRAINT to every reader, and tshark showed the packet as well
+formed. Found by the tshark sweep of 26.1697, in mqtt5 and `edges`.
+
+A member that is one `minimal` number now carries an expert,
+`<member>_spelling`, raised where its width is not the one its value
+needs. The widths are asked of the Python runtime's `_len` for the form,
+the function every reader is held to, at generation time, as `situ verify`
+loads it: the values at which the one spelling grows a byte, checked to be
+a step function at each step and at values between, and compared in Lua as
+a few constants. A value Lua 5.4 holds negative is past 2^63 and so past
+every step. The value is still shown as the bytes spell it; the walker
+lists 0 for one its getter refuses (26.1134), a driver's convention rather
+than a reading. Not checked yet: a run of varints, a `tlv` region's tags
+and lengths, and a signed form, whose read hands on its zigzag form;
+`ebml_id` and `bijective128` have no padded spelling to find. Dissector
+output changes for bitcoin, mqtt5, websocket, x509 and `edges`. Held by
+`test_a_dissector_holds_a_minimal_number_to_its_spelling`: thirteen forms
+over 200 drawn numbers each, the expert against the walker's
+`varint_spelled`, every form meeting a padded spelling, and MQTT 5's
+`ff 00`; it fails with the old file, and with each step's `>=` made `>`.
+
 ### 26.1699 A checksum over a number no reader can read is not checked
 
 Status:  settled 2026-12-25

@@ -32,7 +32,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 from collections.abc import Mapping
-from typing import Iterator
+from typing import Callable, Iterator, cast
 
 from situc import traverse
 from situc import __version__
@@ -1118,6 +1118,106 @@ def _signed_varint(placement: Placement) -> bool:
 	return decl is not None and (
 		decl.transform is not None
 		or decl.encoding is ast.VarintEncoding.SLEB128)
+
+
+#: The Python runtime, whose `_len` functions say how long each form's one
+#: spelling of a number is; loaded once, as `situ verify` loads it.
+_RUNTIME: list[dict[str, object]] = []
+
+
+def _least_widths(decl: ast.VarintDecl) -> tuple[int, list[int]] | None:
+	"""Where a `minimal` varint's one spelling grows by a byte: its width at
+	0, and each value from which it is a byte wider (26.1700).
+
+	Asked of the runtime's own `_len`, which every reader holds a `minimal`
+	number to (26.1572), at generation time, so the Lua compares the value
+	with a few constants rather than restating fifteen encodings. None where
+	that is not a step function of the value -- checked at each step and at
+	values drawn between -- or where a step is past 2^63, which a Lua 5.4
+	integer cannot be compared with exactly: it holds one from 2^63 on as
+	negative, past every step.
+	"""
+	import random
+
+	from situc.codegen.varint import varint_stem
+	from situc.verify import runtime_source
+
+	if not _RUNTIME:
+		module: dict[str, object] = {"__name__": "situ_runtime_dissector"}
+		exec(runtime_source(), module)			# noqa: S102
+		_RUNTIME.append(module)
+	found = _RUNTIME[0].get(f"{varint_stem(decl)}_len")
+	if not callable(found):
+		return None
+	measure = cast("Callable[..., int]", found)
+	extra: tuple[int, ...] = ()
+	if decl.encoding is ast.VarintEncoding.BE128:
+		extra = (decl.max_bytes, decl.terminal_bits)
+	elif decl.encoding in ast.PREFIXED:
+		extra = (decl.prefix or 0,)
+	top = (1 << decl.max_bits) - 1
+
+	def least(value: int) -> int:
+		return measure(value, *extra)
+
+	base = least(0)
+	steps: list[int] = []
+	for width in range(base + 1, least(top) + 1):
+		low, high = 0, top
+		while low < high:
+			middle = (low + high) // 2
+			if least(middle) >= width:
+				high = middle
+			else:
+				low = middle + 1
+		steps.append(low)
+
+	def spelled(value: int) -> int:
+		return base + sum(value >= step for step in steps)
+
+	draws = random.Random(decl.max_bits)
+	probes = [0, top, *steps, *(step - 1 for step in steps),
+	          *(draws.randrange(top + 1) for _ in range(256))]
+	if any(spelled(one) != least(one) for one in probes) \
+			or any(step > 1 << 63 for step in steps):
+		return None
+	return base, steps
+
+
+def _spelled_varints(struct: ResolvedStruct) \
+		-> list[tuple[Placement, tuple[int, list[int]]]]:
+	"""The struct's own `minimal` varint members this dissector holds to
+	their one spelling (26.1700): one number each, not a run's or a
+	region's, and not a signed one, whose read hands on its zigzag form."""
+	held = []
+	for placement in own_members(struct):
+		decl = _one_varint(placement)
+		if decl is None or not decl.minimal or _signed_varint(placement):
+			continue
+		widths = _least_widths(decl)
+		if widths is not None:
+			held.append((placement, widths))
+	return held
+
+
+def _spelling_check(struct: ResolvedStruct, placement: Placement,
+		name: str) -> list[str]:
+	"""The expert for a `minimal` number spelled longer than it needs: its
+	width against the one the value's steps give (26.1700). A value Lua
+	5.4 holds negative is past 2^63, and so past every step."""
+	found = [widths for one, widths in _spelled_varints(struct)
+	         if one.path == placement.path]
+	if not found:
+		return []
+	base, steps = found[0]
+	# A step two bytes wide at once, CompactSize's 0xFD, is said once.
+	least = f"{base}" + "".join(
+		f" + (({name}_v < 0 or {name}_v >= {step}) and {steps.count(step)}"
+		" or 0)" for step in sorted(set(steps)))
+	return [f"\tif {name}_w ~= {least} then",
+	        f"\t\tsubtree:add_proto_expert_info({_lua(struct.name)}_e."
+	        f"{name}_spelling)",
+	        "\tend"]
 
 
 def _varint_value(placement: Placement) -> ast.VarintDecl | None:
@@ -2804,7 +2904,9 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 	spelled = [(entry.placement, kind) for entry in struct.entries
 	           for kind in _byte_checked(_RESOLVED[0], struct, entry.placement)] \
 		if _RESOLVED else []
-	if not held and not ordered and not checked and not spelled:
+	minimal = _spelled_varints(struct)
+	if not held and not ordered and not checked and not spelled \
+			and not minimal:
 		return []
 
 	proto = _lua(struct.name)
@@ -2839,6 +2941,13 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 			f"{proto}_e.{run}_{kind} = ProtoExpert.new("
 			f'"situ.{struct.name}.{run}_{kind}", "`{_local(struct, placement)}` '
 			f'{said}", expert.group.MALFORMED, expert.severity.ERROR)')
+	# A `minimal` number in a longer spelling than its one (26.1700).
+	for placement, _ in minimal:
+		run = _local(struct, placement)
+		lines.append(
+			f"{proto}_e.{_lua(run)}_spelling = ProtoExpert.new("
+			f'"situ.{struct.name}.{run}_spelling", "`{run}` is not in its'
+			' one spelling", expert.group.MALFORMED, expert.severity.ERROR)')
 	for when in held:
 		group, severity = _EXPERT[when.severity]
 		lines.append(
@@ -4365,6 +4474,7 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			(f"\tsubtree:add({field}, tvb(at, {name}_w),"
 			 f" {'situ_s64' if _signed_varint(placement) else 'situ_u64'}"
 			 f"({name}_v))"),
+			*_spelling_check(struct, placement, name),
 			f"\tat = at + {name}_w",
 		]
 	if placement.varint is not None:

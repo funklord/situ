@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The dissector marks a `minimal` number spelled longer than it needs
+  MALFORMED, `<member>_spelling`, as every reader refuses it: MQTT 5's
+  remaining length `ff 00` was shown as well formed. A run of numbers and a
+  `tlv` region's tags and lengths are not checked yet. (26.1700)
 - The dissector checks no checksum over a struct holding a number that
   cannot be read: flac's frame header with a coded number of 0xFF was
   called Bad where the readers refuse the sum. (26.1699)
