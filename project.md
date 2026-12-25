@@ -10416,6 +10416,21 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1682 PicoLisp walks a run of varints of a stated count
+
+Status:  settled 2026-12-25
+
+`v x[2]` was declined by PicoLisp (26.1671) for want of Python's answer:
+its `validate` passed the run with its last element cut short. Since
+26.1679 Python holds it whole, every element the count says read in full
+within the frame, so PicoLisp walks it as it walks `v x[n]`, with the
+constant for the count: every element whole, none past `max_bytes`, a
+`minimal` one in its one spelling, and what follows placed behind the
+walk. No schema of the corpus has the shape, so the `No validate for`
+census over its 181 stays at 147. Held by
+`test_a_run_of_varints_a_count_states_is_whole`, by a constant and by a
+field with a count of 0, whose verdicts are Python's, both among them; it
+fails with the old file.
 ### 26.1681 A run's cap is asked in member order
 
 Status:  settled 2026-12-25
@@ -10681,10 +10696,10 @@ with them. It walks the run now as Python's `_span` does, whole elements
 from its start, as many as the count says or to the frame's end, and asks
 what Python's `validate` asks: every one the count says, or the walk
 reaching the frame's end, and of a `minimal` varint, no element spelled
-longer than it needs. `v x[2]` is declined: Python's `validate` does not
-ask a run of a stated count to be whole, and passes one whose second
-element the frame cuts short, which looks like a gap in Python rather than
-a rule to copy. Held by `test_a_run_of_varints_is_walked`, which fails with
+longer than it needs. `v x[2]` was declined: Python's `validate` did not
+ask a run of a stated count to be whole, and passed one whose second
+element the frame cuts short, a gap in Python (26.1679); PicoLisp walks it
+since 26.1682. Held by `test_a_run_of_varints_is_walked`, which fails with
 the old file and with the `minimal` check taken out.
 
 ### 26.1670 PicoLisp reads a size over `|`, `&` and `^`

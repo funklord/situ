@@ -14,6 +14,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp walks a run of varints of a stated count, `v x[2]`, each
+  element whole, as Python holds it; it declined one before. (26.1682)
 - Both walkers ask a `[remaining] max N` run's cap in member order, after
   the frame's own ceiling, which the image carries now: bbq-predictor's
   bodies were BOUNDS for the run where the four readers found the count

@@ -1675,8 +1675,8 @@ def test_a_run_of_varints_is_walked(tmp_path: Path) -> None:
 	whole ones to the frame's end, as Python's `validate` holds them; an
 	element's spelling it does not ask, `minimal` or not. PicoLisp walked
 	no run of varints, and WebAssembly's function section and HTTP/3's
-	settings had no `validate` (26.1671). `v x[2]` it declines: Python's
-	`validate` does not ask that run to be whole."""
+	settings had no `validate` (26.1671). A count the schema states is
+	`test_a_run_of_varints_a_count_states_is_whole`'s."""
 	schema = tmp_path / "varints.situ"
 	schema.write_text("target buffer;\nendian big;\n"
 	                  "varint_type v { encoding = leb128; max_bits = 32; }\n"
@@ -1697,13 +1697,39 @@ def test_a_run_of_varints_is_walked(tmp_path: Path) -> None:
 		"settings": [b"", b"\x40\1\5", b"\x40", b"\xc0" + bytes(7),
 		             b"\xc0" + bytes(6), b"\x80\0\0\0\x25"],
 	})
-	stated = tmp_path / "stated.situ"
-	stated.write_text("target buffer;\nendian big;\n"
-	                  "varint_type v { encoding = leb128; max_bits = 32; }\n"
-	                  "struct fixed { u8 h; v x[2]; u8 t; }\n", encoding="ascii")
-	(tmp_path / "stated").mkdir()
-	assert "# No validate for fixed: fixed.x, a run of varints of a stated" \
-		" count;" in _reads_as_python(stated, tmp_path / "stated")
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_run_of_varints_a_count_states_is_whole(tmp_path: Path) -> None:
+	"""`v x[2]`, by a constant, and `v x[n]`, by a field, hold every
+	element the count says, the last not cut short, and what follows is
+	placed behind them, as Python's `validate` holds them since 26.1679;
+	a `minimal` element in its one spelling, an element longer than its
+	`max_bytes` refused, and a count of 0 is no element. PicoLisp declined
+	a count the schema states, for want of Python's answer (26.1682)."""
+	schema = tmp_path / "stated.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "varint_type v { encoding = leb128; max_bits = 32;"
+	                  " max_bytes = 5; }\n"
+	                  "varint_type m { encoding = leb128; max_bits = 32;"
+	                  " minimal; }\n"
+	                  "struct fixed  { u8 h; v x[2]; u8 t; }\n"
+	                  "struct lead   { v x[3]; }\n"
+	                  "struct canon  { u8 h; m x[2]; }\n"
+	                  "struct by_field { u8 n; v x[n]; u8 t; }\n",
+	                  encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"fixed":    [b"\0\1\2\3", b"\0\x81\1\2\3", b"\0\1\x81\1\3",
+		             b"\0\x81\x81\x81", b"\0\1\x81\x81", b"\0\1\x81\1",
+		             b"\0\xff\xff\xff\xff\xff\1\2\3",
+		             b"\0\xff\xff\xff\xff\x0f\2\3", b"\0\1\2"],
+		"lead":     [b"\1\2\3", b"\x81\1\2\3", b"\1\2\x83",
+		             b"\1\x82\x83", b"\1\2", b"\1\2\3\4"],
+		"canon":    [b"\0\0\0", b"\0\x80\0\0", b"\0\0\x80\0",
+		             b"\0\0\x80", b"\0\x81\1\x7f"],
+		"by_field": [b"\0\5", b"\0", b"\2\1\x81", b"\2\1\x81\1",
+		             b"\2\1\x81\1\x09", b"\1\x81\x81\x81\x81\x81\1\0"],
+	})
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")

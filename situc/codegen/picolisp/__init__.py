@@ -656,11 +656,12 @@ def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	if rest and (placement.tail_bytes or placement.tail_ast is not None
 	             or placement.remaining_cap is not None):
 		return None
-	# The count as Python's `_count` holds it, `nonneg(leaf(n))`. A count
-	# the schema states is not: Python's `validate` asks no such run to be
-	# whole, and `v x[2]` with its second element cut short validates there.
+	# The count as Python's `_count` holds it, `nonneg(leaf(n))`, or the
+	# one the schema states, which Python holds whole too since 26.1679:
+	# `v x[2]` with its second element cut short is refused (26.1682).
 	counted = placement.sized_by if placement.array_count is None else None
-	bound = ("NIL" if rest else
+	bound = ("NIL" if rest else str(placement.array_count)
+	         if placement.array_count is not None else
 	         f"(max 0 (min {LEAF_MAX} {read[counted]}))"
 	         if counted is not None and counted in read else None)
 	if bound is None:
@@ -3576,15 +3577,6 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			                      read)
 			          if declared is not None and at is not None and not bit
 			          and placement.scalar is None else None)
-			if declared is not None and placement.scalar is None \
-					and placement.array_count is not None:
-				out.append(f"# No getter for {placement.path}: a run of"
-				           " varints of a stated count, which Python's"
-				           " validate does not hold whole.")
-				complete = _without(missing, f"{placement.path}, a run of varints of a stated count")
-				# Nor is what follows it placed here.
-				cursor, need, pending = None, None, 0
-				continue
 			if walked is not None:
 				run_text, run_family, run_checks = walked
 				families.add(run_family)
