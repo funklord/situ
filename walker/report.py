@@ -27,7 +27,7 @@ from collections.abc import Mapping, Sequence
 from walker import vm
 from walker.image import (FRAME_CAP, LITTLE, NONE, REMAINING, Image, Tag,
                           _string_at)
-from walker.walk import (BITS_PER_BYTE, Refused, TooDeep, Unplaceable,
+from walker.walk import (BITS_PER_BYTE, DESCENT, Refused, TooDeep, Unplaceable,
                          OWS, TRIMMED, trim_span as _trim_span,
                          bcd_valid, span_bits, within_pin,
                          varint_admissible, varint_spelled,
@@ -1337,6 +1337,10 @@ def _validate(image: Image, view: View, struct_index: int,
 		except TooDeep:
 			return None
 	walk.descent += 1
+	# Its members are measured from where it sits, as the C walker carries
+	# its `depth` into each walk (26.1739).
+	outer = DESCENT.depth
+	DESCENT.depth = walk.descent - 1
 	try:
 		verdict = _validate_here(image, view, struct_index, found)
 		if verdict == OK and struct_index in image.follows:
@@ -1347,6 +1351,7 @@ def _validate(image: Image, view: View, struct_index: int,
 				found.append((image.follows[struct_index][0], FOLLOW))
 	finally:
 		walk.descent -= 1
+		DESCENT.depth = outer
 	if verdict == OK:
 		walk.clean.add(asked)
 	return verdict

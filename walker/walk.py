@@ -16,6 +16,7 @@ being the shape of the interface and becomes data a caller may consult.
 from __future__ import annotations
 
 import sys
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
@@ -3384,6 +3385,20 @@ def while_holds(sub: View, code: int, extent: int) -> bool:
 WALK_DEPTH_MAX = 8
 
 
+class _Descent(threading.local):
+	"""How deep the struct whose members are being measured sits, where a
+	`validate` has descended to it: `report._validate` sets it, PER THREAD
+	as its own state is (26.1136). A measurement starts its `depth` at 0,
+	so without it each nested `validate` restarted the count one level down
+	-- 26.112's fault -- and followed json's `[[[]` past the ceiling that
+	the C walker, carrying its `depth` into the walk, refused (26.1739)."""
+
+	depth = 0
+
+
+DESCENT = _Descent()
+
+
 def _ceiling(image: Image, shape: int) -> int:
 	"""What this walker will follow for `shape`.
 
@@ -3702,7 +3717,7 @@ def struct_extent(view: View, depth: int = 0) -> int:
 	# descriptions disagreed by one about every recursive schema. Found by
 	# comparing a mutual pair against the generated code; the direct case
 	# had it too and nothing had put the two side by side.
-	if depth > _ceiling(view.image, view.struct):
+	if depth + DESCENT.depth > _ceiling(view.image, view.struct):
 		raise TooDeep(
 			"nested deeper than this walker follows: the schema's `[limit]` "
 			"where it states one, and this build's ceiling otherwise")

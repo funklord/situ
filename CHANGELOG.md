@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The Python walker counts a measurement's depth from the root, as the C
+  walker does: json's `[[[]` was BOUNDS past the ceiling the C walker
+  declines it at. (26.1739)
 - Both walkers measure a variant that states its size whatever its arms
   hold, as the four do: a sized arm's unended `while` run beside an arm
   of unmeasurable records was BOUNDS for the member after it, where the

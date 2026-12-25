@@ -11036,6 +11036,25 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1739 Both walkers count a measurement's depth from the root
+
+Status:  settled 2026-12-25
+
+A walker follows a schema only to its own ceiling, `WALK_DEPTH_MAX`, and
+declines past it rather than measure short (json.situ says why). The C
+walker carries `validate`'s `depth` into every measurement it makes; the
+Python walker started each at 0, so every nested `validate` restarted the
+count one level down -- 26.112's fault, "the counter restarts one level
+down and bounds nothing". json's `[[[]`, whose cut array is framed by its
+arm and so reaches nine structs, was BOUNDS in the Python walker and
+`cannot-say` in C, while the four, at `[depth = 64]`, say 1. The Python
+walker measures from where `validate` stands now (`walk.DESCENT`, set by
+`report._validate`), and both decline it; with the ceiling raised past it
+both answer 1, as the four do. Held by
+`test_a_walk_counts_its_depth_from_the_root`, six json messages at the
+walkers' ceiling and at 64, against the four readers and both walkers;
+the Python walker's case fails with the old files.
+
 ### 26.1738 A sized variant holds what follows it after its arm
 
 Status:  settled 2026-12-25
