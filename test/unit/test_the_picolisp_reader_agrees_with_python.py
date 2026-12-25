@@ -1882,3 +1882,71 @@ def test_a_followed_pointer_is_walked_as_python_walks_it(
 		"resource": [head + b"\xc0\x08\0", head + b"\xc0\x08",
 		             head + b"\xc0\x0b\0", head + b"\xc0\x07\0"],
 	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_coded_region_is_its_window(tmp_path: Path) -> None:
+	"""A `coded` or `sealed` region is asked as Python's `validate` asks it,
+	without decoding: one of a fixed size is that size, one whose codec has
+	a closed form is its interior put through the expansion -- `ratio`,
+	`+N`, `ratio_padded` -- and has to fit the frame, one ended by a
+	delimiter has to find it, one whose size the message states is that
+	many bytes, and a tag behind a sealed one is its bytes.
+	What follows is placed past it, and an interior run behind a length
+	the message chose is measured all the same. PicoLisp read no region,
+	and edges'
+	codec structs and the corpus's sealed records had no `validate`
+	(26.1691)."""
+	schema = tmp_path / "regions.situ"
+	codec = "granularity = byte; seekable = linear; invertible; deterministic;"
+	schema.write_text(
+		"target buffer;\nendian big;\n"
+		f"codec doubling {{ expansion = ratio_exact(2, 1); {codec} }}\n"
+		"impl doubling extern \"my_doubling\";\n"
+		f"codec plus3 {{ expansion = +3; {codec} }}\n"
+		"impl plus3 extern \"my_plus3\";\n"
+		f"codec base64ish {{ expansion = ratio_padded(4, 3); {codec} }}\n"
+		"impl base64ish extern \"my_base64ish\";\n"
+		"codec stuffing { kernel = stuffing(worst_case = 2, per = 1,"
+		" unit = byte, code = slip); }\n"
+		"impl stuffing extern \"my_stuffing\";\n"
+		"codec aead { length_preserving; seekable; authenticated;"
+		" invertible; deterministic; }\n"
+		"impl aead extern \"my_aead\";\n"
+		"codec squeeze { kernel = lz77(code = zlib); }\n"
+		"impl squeeze derived;\n"
+		"struct doubled { u8 n; coded body(doubling) { u8 c[n]; }"
+		" u8 t [max = 5]; }\n"
+		"struct grown { u8 n; coded body(plus3) { u8 c[n]; } }\n"
+		"struct padded { u8 n; coded body(base64ish) { u8 c[n]; } u8 t; }\n"
+		"struct fixed_coded { u8 h [max = 9]; coded body(doubling)"
+		" { u8 c[2]; } u8 t; }\n"
+		"struct stuffed { u8 h; coded body(stuffing) until \"\\xC0\""
+		" { u8 c[remaining]; } u16 after [max = 7]; }\n"
+		"struct sealed_tail { u8 n; sealed body(aead) { u16 v[n]; u8 k; }"
+		" tag u8 mac[4] covers(body); }\n"
+		"struct behind { u8 n; u8 a[n]; u8 len [min = 2]; sealed body(aead)"
+		" { u8 c[len - 2]; } tag u8 mac[2]; }\n"
+		"struct stated { u8 n; u8 m; coded body(squeeze) [size = n]"
+		" { u8 c[m]; } u8 t; }\n"
+		"struct texty { u8 k[] until \"\\0\"; coded body(squeeze)"
+		" [size = remaining, max = 9] { u8 c[remaining]; } }\n",
+		encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"doubled":     [b"\0\0", b"\0\6", b"\1ab\5", b"\1ab\6", b"\1ab",
+		                b"\1a\5", b"\2abcd\0", b"\2abc\0", b"\xff\0"],
+		"grown":       [b"\0abc", b"\0ab", b"\2abcde", b"\2abcd"],
+		"padded":      [b"\0\0", b"\1abcd\0", b"\1abc\0", b"\3abcd\0",
+		                b"\4abcdefgh\0", b"\4abcdefg\0"],
+		"fixed_coded": [bytes(6), b"\x0a" + bytes(5), bytes(5)],
+		"stuffed":     [b"\0\xc0\0\7", b"\0\xc0\0\x08", b"\0ab\xc0\0\1",
+		                b"\0ab\0\1", b"\0ab\xc0\0", b"\0\xc0"],
+		"sealed_tail": [b"\0\0" + bytes(4), b"\0\0" + bytes(3),
+		                b"\1abc" + bytes(4), b"\1abc" + bytes(3),
+		                b"\2abcde" + bytes(4), b"\2abcd" + bytes(4)],
+		"behind":      [b"\0\2xy", b"\0\2x", b"\1a\4bcxy", b"\1a\4bcx",
+		                b"\1a\0xy", b"\2ab\3cxy", b"\2ab\3xy"],
+		"stated":      [b"\0\0\0", b"\2\7ab\0", b"\2\0ab", b"\3\0ab\0",
+		                b"\0\5\0"],
+		"texty":       [b"a\0", b"a\0bcd", b"a", b"\0" + bytes(12)],
+	})

@@ -44,6 +44,7 @@ from situc.traverse import (arguments, arm_members, depth_limit, summed_width,
                             reserved_constraint, size_floor,
                             marker_argument, marker_literals, run_word,
                             join_of, Joined, element_lead, follow_of,
+                            region_extent,
                             must_be_terminated, spelling_check,
                             cap_bytes, remaining_stride)
 from situc.codegen import record_open, record_simple
@@ -2860,6 +2861,95 @@ def _chain(prefix: str, schema: ast.Schema,
 	        "\t\tOk ) )"), f"({local}:follow Msg At)"
 
 
+#: What a region may say that Python's `validate` asks nothing of: which
+#: tag it is read behind, that it may be read unverified, how many bytes
+#: decoding it may give, and its encoded size, which is its extent.
+REGION_SAID = frozenset({"allow_unverified_read", "tag_order", "max", "size"})
+
+
+def _region(prefix: str, struct: ResolvedStruct, region: Placement,
+		read: Mapping[str, str], at: str, codecs: Mapping[str, object],
+		structs: dict[str, ResolvedStruct], constants: dict[str, int]
+		) -> tuple[str, str, list[str]] | None:
+	"""A `coded` or `sealed` region as Python's `validate` asks it (26.776,
+	26.1691): its text, how many bytes it takes, and its checks, `%s`
+	standing for that many. Its interior is the codec's output, which
+	nothing here decodes, and Python asks nothing of it either: a region of
+	one size is its size, one whose codec has a closed form is its
+	interior's extent put through the expansion and has to fit the frame,
+	and one ended by a delimiter is the bytes to it, which has to be there.
+	None for the rest -- an expansion with no closed form, a version's
+	tail, a size the message states -- which Python measures otherwise or
+	not at all."""
+	local = _member(prefix, struct.name, region.name)
+	if {attr.name for attr in region.attrs} - REGION_SAID:
+		return None
+	if region.delimiters:
+		plain = replace(region, kind="field", type_name="u8",
+		                scalar=lookup("u8"), element_bits=BITS_PER_BYTE,
+		                codec=None, attrs=())
+		scanned = _scanned(prefix, struct, plain, at)
+		if scanned is None:
+			return None
+		text, scan = scanned
+		return (f"# {region.path}: a {region.kind} region at {at}, the bytes"
+		        f" to one of {list(region.delimiters)}\n{text}",
+		        f"(let S {scan} (+ (car S) (cdr S)))" if plain.delimiter_consumed
+		        else f"(car {scan})",
+		        [f"\t\t(gt0 (cdr {scan}))"] if must_be_terminated(plain) else [])
+	said = f"# {region.path}: a {region.kind} region at {at}, its interior the codec's"
+	if region.is_fixed_size:
+		if region.size_bits % BITS_PER_BYTE:
+			return None
+		return said, str(region.size_bits // BITS_PER_BYTE), []
+	rule = region_extent(struct, region, codecs.get(region.type_name or ""),
+	                     structs)
+	if rule is None or rule.version is not None:
+		return None
+	terms = [str(rule.constant)]
+	for member in rule.variable:
+		if not member.element_bits or member.element_bits % BITS_PER_BYTE:
+			return None
+		# Where it starts asks only `remaining`, which one behind a length
+		# the message chose has no place for here -- but the size the
+		# message states for the region's own bytes (26.1498) starts where
+		# the region does.
+		if member.path == region.path:
+			member = replace(member, attrs=(), offset_bits=None)
+		own = member.path == region.path
+		placed = member.offset_bits is not None \
+			and member.offset_bits % BITS_PER_BYTE == 0
+		if not placed and not own and (member.sized_by == "remaining" or re.search(
+				r"\bremaining\b", expr_to_source(member.length_ast)
+				if member.length_ast is not None else "")):
+			return None
+		# The interior names its region's codec; its length is the
+		# member's own, read from outside the region.
+		count = _run_length(prefix, struct, replace(member, codec=None), read,
+		                    str((member.offset_bits or 0) // BITS_PER_BYTE)
+		                    if placed and not own else at, constants)
+		if count is None:
+			return None
+		width = (member.element_bits or 0) // BITS_PER_BYTE
+		terms.append(count if width == 1 else f"(* {count} {width})")
+	inner = f"(+ {' '.join(terms)})"
+	# Python's `nonneg`, once, as its `_region_length` clamps.
+	length = {
+		"preserving": inner,
+		"add": f"(+ {inner} {rule.add})",
+		"ratio": f"(/ (* {inner} {rule.out}) {rule.into})",
+		"padded": f"(* (/ (+ {inner} {rule.group_in - 1}) {rule.group_in})"
+		          f" {rule.group_out})",
+	}.get(rule.kind)
+	if length is None:
+		return None
+	if rule.kind != "preserving" or rule.variable:
+		length = f"(max 0 (min 4294967295 {length}))"
+	return (f"{said}, {length} bytes\n"
+	        f"(de {local}:span (Msg At)\n\t(default At 0)\n\t{length} )"), \
+		length, [f"\t\t(>= (- (length Msg) At {at}) %s)"]
+
+
 def _ruled(schema: ast.Schema, names: set[str]) -> set[str]:
 	"""The structs some `when`, `invariant` or `follow` reads: `validate`
 	asks each, which this slice does not, so they get none here. dnsname's
@@ -3277,6 +3367,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	constants = dict(env.named_constants)
 	constants.update(_enum_constants(schema, env))
 	varints = {decl.name: decl for decl in schema.varints()}
+	codecs: dict[str, object] = {decl.name: decl for decl in schema.codecs()}
 	families: set[str] = set()
 	# The structs given a `validate`, and what reads each struct's members.
 	validated: set[str] = set(asked)
@@ -3504,6 +3595,24 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					     or placement.type_name in structs_by_name):
 				at = names.name("C", f"(min {at} (- (length Msg) At))",
 				                names.said.get(at, ""))
+			# A coded or sealed region is its window and nothing in it, as
+			# Python's `validate` asks it: the interior is the codec's to
+			# give, so its members are no checks here (26.1691).
+			window = (_region(prefix, struct, placement, read, at, codecs,
+			                  structs_by_name, constants)
+			          if direct and at is not None and not bit
+			          and placement.kind in ("coded", "sealed") else None)
+			if window is not None:
+				text, occupies, asks = window
+				placed.append(placement.path)
+				out.append(text)
+				occupies = names.name("S", occupies)
+				sizes[placement.name] = occupies
+				checks += [ask.replace("%s", occupies) for ask in asks]
+				cursor = names.name(
+					"C", f"(min (+ {at} {occupies}) (- (length Msg) At))", ends)
+				need = None if need_at is None else f"(+ {need_at} {occupies})"
+				continue
 			nested = structs_by_name.get(placement.type_name or "") \
 				if direct and at is not None and not bit \
 				and placement.kind == "field" \
@@ -3870,8 +3979,9 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# A checksum or a signature, as its bytes: all of them or none. In
 			# every language whether it is right is asked of the bytes it
 			# covers, by a call of its own, and `validate` asks that it is
-			# there, which the extent does.
-			if direct and placement.kind == "checksum" and at is not None \
+			# there, which the extent does. A sealed region's tag too, which
+			# only opening the region checks (26.1691).
+			if direct and placement.kind in ("checksum", "tag") and at is not None \
 					and not bit and placement.size_bits \
 					and placement.size_bits % BITS_PER_BYTE == 0 \
 					and placement.size_max_bits == placement.size_bits \

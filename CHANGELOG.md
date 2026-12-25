@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp asks a `coded` or `sealed` region as Python does, without
+  decoding: its size, the size the message states, its interior put
+  through a closed-form expansion, or the bytes to its delimiter; and a
+  tag behind one is its bytes. 33 structs gain a `validate`. (26.1691)
 - PicoLisp follows dnsname's pointers as Python does, through the whole
   message, and `name` and the ten structs holding one have a `validate`.
   (26.1690)

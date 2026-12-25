@@ -10416,6 +10416,33 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1691 PicoLisp asks a coded or sealed region as Python does
+
+Status:  settled 2026-12-25
+
+PicoLisp read no `coded` or `sealed` region, nor a `tag` behind one, so
+every struct holding one had no `validate`: edges' codec structs, DTLS's
+records, SSH's packet, SLIP's frame, SMTP's data block and more. Python's
+`validate` decodes nothing (26.776): a region of one size is that size;
+one whose codec has a closed form is its interior's extent put through
+the expansion -- `ratio`, `+N`, `ratio_padded`, `nonneg` once, as
+`_region_length` has it -- and has to fit the frame; one ended by a
+delimiter is the bytes to it, which have to be there; and what follows
+is placed past it. A size the message states for the encoded bytes
+(26.1498) is the region's extent whatever the codec, `[size = remaining]`
+from where the region starts: zip's and PNG's deflated bodies are held
+to it, not inflated. PicoLisp asks the same, by `region_extent` as
+Python does, and a tag is its bytes, as a checksum already was. An
+interior member behind a length the message chose is measured all the
+same, where its length asks no `remaining`: DTLS's `inner[length - 24]`.
+Declined, saying so: an expansion with no closed form (edges'
+`stuffed_opaque_tail`, `sealed_self_sized`), past which Python places
+nothing; a stated size this file cannot read (gzip's member); a
+version's tail. The census goes from 135 to 102, bbq-predictor's file
+among the 33. Held by `test_a_coded_region_is_its_window`, each kind
+at the edges its expansion turns on, both verdicts among them; it fails
+with the old file, and with `ratio_padded`'s rounding taken out.
+
 ### 26.1690 PicoLisp follows a pointer as Python does
 
 Status:  settled 2026-12-25
