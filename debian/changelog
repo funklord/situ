@@ -1,3 +1,20 @@
+situ (1.20) unstable; urgency=medium
+
+  * Readers checked by sanitizers and against the walker over mutated
+    messages: Rust no longer panics on a place or shift past 2^32; C, C++
+    and Rust read a mask of fields whole; C and C++ hold a run's bytes and
+    an element's place at 2^32; every reader refuses a counted varint run
+    cut short, an arm a checksum covers that leaves the frame, and a
+    reserved run of wide elements that is not zero.
+  * The walkers divide a length by zero to 0, as the readers do, ask a
+    capped run's cap in member order, and read token arms.
+  * Python reads a text number led by more than 4300 zeros.
+  * PicoLisp reads integer text numbers, tokens, UTF-16, wide and pinned
+    runs, varint runs, tlv regions, variant arms and runs a frame's end
+    may end: about 100 more structs are validated.
+
+ -- situ maintainers <noreply@example.invalid>  Fri, 25 Dec 2026 07:03:34 +0100
+
 situ (1.19) unstable; urgency=medium
 
   * A size or place that shifts by a field answers 0 for an amount of 64
