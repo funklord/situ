@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Both walkers measure a variant that states its size whatever its arms
+  hold, as the four do: a sized arm's unended `while` run beside an arm
+  of unmeasurable records was BOUNDS for the member after it, where the
+  four say CONSTRAINT. (26.1738)
 - Both walkers place nothing behind a varint inside a coded or sealed
   region, whose width is the codec's output, as the four decline it: a
   tag placed from the ciphertext refused edges' `sealed_self_sized`.

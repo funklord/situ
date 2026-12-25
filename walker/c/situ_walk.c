@@ -7113,11 +7113,18 @@ static situ_walk_err run_elements_validate(const situ_walk_image *image,
  * frame before the arm's own checks (26.779, `_arm_tails`); asked of every
  * variant here, pcapng's `block` cut a byte short with a nonzero pad in its
  * packet was BOUNDS where the four say CONSTRAINT (26.1236).
- * `report._variant_unmeasured`. */
+ * `report._variant_unmeasured`. A variant stating its size is measured
+ * whatever its arms hold: the four hold the tail first only where it states
+ * none (26.1683, 26.1738). */
 static int variant_unmeasured(const situ_walk_image *image, uint32_t index)
 {
-	uint32_t arms = 0u;
+	uint32_t            arms = 0u;
+	situ_walk_placement variant;
 
+	if (situ_walk_placement_at(image, index, &variant) != SITU_WALK_OK
+	    || variant.size_code != SITU_WALK_NONE) {
+		return 0;
+	}
 	if (situ_walk_arms(image, index, &arms) != SITU_WALK_OK) {
 		return 0;
 	}

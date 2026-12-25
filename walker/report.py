@@ -2753,7 +2753,14 @@ def _variant_unmeasured(image: Image, index: int) -> bool:
 	follows is reached after it, like any member. Asked of every variant
 	here, the tail came first in both walkers, and pcapng's `block` cut a
 	byte short with a nonzero pad in its packet was BOUNDS here and
-	CONSTRAINT in the four (26.1236)."""
+	CONSTRAINT in the four (26.1236).
+
+	A variant stating its size is measured whatever its arms hold: the
+	four hold the tail arm by arm only where it states none (26.1683), so
+	a sized arm's unended `while` run was CONSTRAINT there and BOUNDS here
+	beside an arm of unmeasurable records (26.1738)."""
+	if image.placements[index].size_code != NONE:
+		return False
 	_selects, arms = image.arms.get(index, (NONE, []))
 	for _value, selected, _flags in arms:
 		if selected == NONE:

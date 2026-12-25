@@ -11036,6 +11036,38 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1738 A sized variant holds what follows it after its arm
+
+Status:  settled 2026-12-25
+
+The four hold the fixed members after a variant to the frame arm by arm,
+ahead of the arm's own checks, only where they cannot measure the
+variant (26.779, 26.1236), and a variant stating its size they measure
+whatever its arms hold: `_arms_fit` runs only where it states none
+(26.1683). Both walkers' `variant_unmeasured` asked only whether some arm
+held a run of records with no closed form, so a `book` whose sized
+variant had such an arm beside `ruled`, a struct arm holding a `while`
+run, held `after` first: a run the arm's end cut, with `after` past the
+frame, was BOUNDS in both walkers and CONSTRAINT in the four -- the sweep
+of 26.1683, over a matrix of nested runs. A variant stating its size is
+measured in both walkers now. Held by
+`test_a_sized_variant_holds_its_tail_after_its_arm`, eight messages over
+a sized and an unsized variant, verdict and identity, against the four
+readers and both walkers; both walkers' cases fail with the old files.
+
+The same sweep set two shapes of a run the frame cuts side by side, and
+they place the member after it apart: `pair items[n]`, fixed-size
+records, puts `after` past the `n` records declared, beyond the frame,
+where all four read 0 and both walkers list nothing; `word items[n]`,
+records sized by their own bytes, puts it where the walk stopped, and all
+six read the byte there. That is kept: a fixed-size run's extent is
+`count` times its record, known without walking, and a self-sized run's
+only by walking -- 26.1679's `_span`, "how far the walk reached, which
+places what follows", where `_span_min` is what the run needs. Held by
+`test_a_cut_run_places_what_follows_by_its_kind`, seven messages over the
+two shapes against the four readers and both walkers, which passed as
+written, being a record of what is.
+
 ### 26.1737 A varint inside a coded region places nothing
 
 Status:  settled 2026-12-25
