@@ -10416,6 +10416,31 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1680 An arm a tag covers is held to the frame
+
+Status:  settled 2026-12-25
+
+The first open item of 26.1675. Each reader's `_covered` asks every length
+a covered member declares to fit the frame before it answers (26.1058),
+and `covered_members` leaves the arms out, being the members that place
+the span's ends (26.579). A variant's own fit was asked only where the
+message declares its size, `variant body[length]` (26.1489), so in a
+variant sized by its arms the arm the discriminant selects was asked by
+nobody: openmlx4's `gph_section`, a header declaring more dwords than a
+61-byte buffer holds, had its CRC summed over what was there,
+`crc.covered 0+61`, in C, C++, Rust and Python. Both walkers refused it,
+and the same run outside a variant was refused by all six. 26.1058 says
+which is right -- a sum over bytes the sender never covered is no
+checksum of the message -- so the walkers were. `covered_variants` names
+every covered variant now, and each reader's `_covered_fits` asks it the
+check `validate` makes, `_variant_fits` (26.777): the selected arm, the
+default included, fits the frame. A member after the variant was asked
+already, being placed past the arm, so a span reaching past the variant
+was refused; `gph_section`'s arm ends its span. Held by
+`test_an_arm_in_a_covered_span_fits`, five kinds of arm against the
+four readers and both walkers; the four's case fails with the old
+`traverse.py`, and both walkers' passed already.
+
 ### 26.1679 A run of varints the schema counts is held to the frame
 
 Status:  settled 2026-12-24
@@ -10510,13 +10535,14 @@ disagreed: 181 schemas, 1378 structs, 153615 inputs -- 58585 of them from
 22594 scalars the walker placed -- and 42 million member lines compared
 between the walker and a reader. Five faults it found are settled here and
 in the records above, with a sixth the PicoLisp worker found (26.1679); two
-disagreements are open:
+disagreements were left open, each settled since where it says:
 
 - A variant arm inside a checksum's covered span is not asked whether its
   declared length fits the frame: the four readers sum openmlx4's
   `gph_section` over what the frame holds, `crc.covered 0+61`, where the
   Python walker refuses it, as 26.1058 says each declared length is asked.
-  The same span over a plain run is refused by all five.
+  The same span over a plain run is refused by all five. Settled in
+  26.1680: the walkers were right, and the four ask it now.
 - A `[remaining] max N` cap is asked before the members by the Python
   walker, and by Rust where its offset is static; C, C++ and Python ask it
   in member order. So bbq's bodies are BOUNDS in the walker and CONSTRAINT

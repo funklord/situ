@@ -14,6 +14,10 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- C, C++, Rust and Python hold the arm a covered variant selects to the
+  frame before answering the span: openmlx4's `gph_section` declaring more
+  dwords than the buffer holds had its CRC summed over what was there,
+  where both walkers refused it. (26.1680)
 - C, C++, Rust and Python hold a run of varints the schema counts,
   `lv pair[2]`, to the frame: a last element cut short validated. (26.1679)
 - Both walkers measure a tag's covered span over its own struct's members:

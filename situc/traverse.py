@@ -2499,20 +2499,23 @@ def float_bits(placement: Placement) -> int:
 
 def covered_variants(struct: "ResolvedStruct",
 		tag: Placement) -> list[Placement]:
-	"""The variants a tag's coverage holds whose size the message declares,
-	`variant body[length]` (26.1489).
+	"""The variants a tag's coverage holds, each asked to fit the frame.
 
 	`covered_members` takes fields, and arms not at all, so a declared size
 	nothing else asks was never held to the frame: PNG's chunk claiming
 	1.4 GB in a 776-byte buffer had its CRC summed over the bytes there,
-	where `u8 data[length]` before it was refused by every backend."""
+	where `u8 data[length]` before it was refused by every backend
+	(26.1489). Taken then only where the message declares the size,
+	`variant body[length]`, which left the arm a variant sized by its arms
+	selects asked by nobody: openmlx4's `gph_section` declaring more dwords
+	than the frame holds was summed where both walkers refused it
+	(26.1680)."""
 	if not tag.tag_covers:
 		return []
 	skip = arm_paths(struct)
 	return [entry.placement for entry in struct.entries
 	        if set(entry.placement.regions) & set(tag.tag_covers)
 	        and entry.placement.kind == "variant"
-	        and entry.placement.size_expr is not None
 	        and entry.placement.path not in skip]
 
 

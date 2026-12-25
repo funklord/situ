@@ -10513,8 +10513,9 @@ class Emitter:
 			lines.extend(self._fits_check(struct, member))
 		# And a coded or sealed region's extent, which is the codec's and
 		# declared by no member above (26.1071).
-		# And a variant whose size the message declares, which no member
-		# above declares (26.1489).
+		# And a variant: its declared size (26.1489), or the arm its
+		# discriminant selects, which `covered_members` leaves out with
+		# the arms (26.1680).
 		for variant in covered_variants(struct, placement):
 			lines.extend(self._fits_check(struct, variant))
 		for region in covered_regions(struct, placement):
