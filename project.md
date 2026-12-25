@@ -10661,6 +10661,58 @@ leaf twice. Over the other 82 schemas no Rust moves. Held by
 `test_a_division_beside_a_comparison_answers_zero`, which panicked in Rust
 before.
 
+### 26.1703 FAT in the corpus
+
+Status:  settled 2026-12-25
+
+Every SD card, USB stick, camera card and EFI system partition is FAT, and
+the corpus had none. `example/fat` holds a FAT12 or FAT16 volume to the end
+of its root directory -- the boot sector, the first allocation table after
+the reserved sectors, the root directory after every table -- and a FAT32
+volume's boot and FSInfo sectors, from `include/uapi/linux/msdos_fs.h` and
+fatgen103, with the BPB checks the kernel and the specification make. It
+was chosen for three shapes the corpus had little of. A FAT12 table is
+twelve-bit entries two to three bytes, so the odd one of each pair starts
+in the middle of a byte and crosses into the next: `bit_order lsb_first`
+over a little-endian stream, where pe's relocations cross one byte and
+usb's token is three bytes in all. A file's time and date are bit fields
+across a little-endian word, the minute and the month the ones that cross.
+And which table there is is no field: the volume hands its table a kind,
+12 or 16, computed from five fields of the boot sector as a cluster count
+compared with 4085, and the table's variant switches on it. mtools 4.0.48
+writes each vector again under a held clock, and minfo, mdir and mshowfat
+read the images as the schema does: the BPB, every name, long name, size,
+date and time in the root directory, and each file's chain through twelve-
+and sixteen-bit tables.
+
+Four backends and both walkers agree over the vectors, cut short at eleven
+places each and mutated forty ways each, 325 messages; Rust did not until
+26.1704. The walker's comparison with C drops to 93% of what C asks, as it
+dropped to 95 for ext4: its probes are 128 bytes and the boot sector is
+512, so they reach the entries, times, dates and table pairs and nothing of
+the volume. Said otherwise, because the language could not say them:
+
+- **A variant switches on a field, not on an expression.** fatgen103 tells
+  a long-name slot by `(attr & 0x3F) == 0x0F`; the schema switches on the
+  attribute byte, so a slot with either high bit set reads as a short
+  entry. A `let` cannot stand in: it is substituted where it is used, and
+  the variant reports its definition as "needs a field".
+- **A `let` reads its own struct's fields and is read by nothing outside
+  it.** The cluster count wanted to be the boot sector's `let`, read by the
+  volume as `boot.clusters`; the volume cannot name it, nor can a `let` of
+  the volume read `boot.total_sectors_16`. The expression is written out in
+  the argument, and again in the `when` that refuses a volume too small for
+  its tables.
+- **Two things are the caller's.** A long name's checksum over its alias is
+  a rotate-and-add no kernel here computes, and relates two elements of a
+  run; a FAT32 root directory and every subdirectory are cluster chains,
+  which is a walk through the table rather than a place.
+
+And one the advisor gets wrong: it offers to pad the table's two arms to
+the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
+are as long as the table and the larger worst case is four gigabytes. The
+difference of two worst cases is not the cost of padding to one.
+
 ### 26.1710 The checks of 1.19 and 1.20 cost what 1.18's did
 
 Status:  settled 2026-12-25

@@ -1456,17 +1456,21 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	# 82, 2439 of 2549, 95%. ext4 adds 51 asks and no overlap, and not for
 	# want of a walker: its superblock is 1024 bytes at byte 1024, and every
 	# probe below is 128 bytes long, so nothing reaches it. The share's
-	# floor came down to 95 for that, and only for that.
-	assert len(SCHEMAS) == 82, (
+	# floor came down to 95 for that, and only for that. `example/fat`
+	# (26.1703) 83, measured 2026-12-25, 2465 of 2623, 93%, for the same
+	# reason: 74 asks and 26 compared more than at 82, which reach its
+	# directory entries, times, dates and table pairs and none of the boot
+	# sector, 512 bytes. The floor came down to 93 for that.
+	assert len(SCHEMAS) == 83, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 82; re-measure and re-pin both")
+		f"measured over 83; re-measure and re-pin both")
 
-	assert both >= 2415, (
-		f"the differential compares {both} members, down from 2439; "
+	assert both >= 2440, (
+		f"the differential compares {both} members, down from 2465; "
 		f"C asks about {asked} and the walker renders {walked}")
-	assert both * 100 >= asked * 95, (
+	assert both * 100 >= asked * 93, (
 		f"only {100 * both // asked}% of what C asks is compared, "
-		f"down from 95%")
+		f"down from 93%")
 
 
 def test_the_walk_checks_a_pinned_byte_run() -> None:

@@ -1,0 +1,263 @@
+// FAT: the boot sector, the first allocation table and the root directory
+// of a FAT12 or FAT16 volume, and a FAT32 volume's boot and FSInfo sectors.
+//
+// SOURCE. The layouts are `struct fat_boot_sector`, `struct
+// fat_boot_fsinfo`, `struct msdos_dir_entry` and `struct msdos_dir_slot` in
+// the kernel's include/uapi/linux/msdos_fs.h, read on the machine this was
+// written on, and so are the constants cited by name below. Which of the
+// three a volume is, and the checks on its geometry, are Microsoft's FAT
+// specification (fatgen103, "FAT Type Determination"): a FAT32 volume is
+// the one whose 16-bit FAT length is zero, and the others are FAT12 below
+// MAX_FAT12 + 1 = 4085 clusters, FAT16 from there. The vectors are images
+// mtools 4.0.48 wrote, and the test reads them back with minfo, mdir and
+// mshowfat.
+//
+// WHY THIS ONE. Every SD card, USB stick, EFI system partition and camera
+// card is one, and a filesystem is a message from whoever last held it.
+// Three shapes this directory had little of. The allocation table's entries
+// are twelve bits, two to three bytes, so the second of each pair starts
+// in the middle of a byte and crosses into the next: `bit_order lsb_first`
+// over a little-endian stream. A file's time and date are bit fields
+// across the two bytes of a little-endian word. And which kind of table there is at all
+// is no field: it is a count of clusters, a division over five fields of
+// the boot sector, so the table's variant switches on a parameter the
+// volume computes for it.
+//
+// WHICH SUBSET. What a reader needs before the first file: the geometry,
+// the first table, and the root directory a FAT12 or FAT16 volume keeps in
+// a region of its own. A FAT32 root directory is a cluster chain, and so is
+// every subdirectory: following one is a walk through the table, entry by
+// entry, which a layout places nothing for. A long name's checksum over
+// its short alias is a rotate-and-add, `((sum & 1) << 7) + (sum >> 1) +
+// byte`, which no kernel here computes, and it relates two entries of the
+// run besides; both are the caller's.
+
+target file;
+endian little;
+bit_order lsb_first;
+
+// fatgen103: a volume of fewer clusters than this is FAT12. msdos_fs.h's
+// MAX_FAT12 is 0xFF4, the last FAT12 cluster number a volume may use.
+const fat12_clusters = 4085;
+const deleted_flag = 0xE5;		// DELETED_FLAG
+
+// The extended BPB of a FAT12 or FAT16 volume, at byte 36: `fat16` in the
+// union. The boot code is the rest of the sector before the signature.
+struct bpb16 {
+	u8  drive_number;
+	u8  state;
+	u8  signature;				// 0x29 when the three after it are there
+	u32 volume_id;
+	u8  volume_label[11];
+	u8  fs_type[8];				// "FAT12   ", but nothing reads it
+	u8  boot_code[448];
+}
+
+// `fat32` in the union: the 32-bit FAT length, where the root directory's
+// chain starts, and where the FSInfo and backup boot sectors are; then the
+// same extended BPB as FAT16 has, 28 bytes later.
+struct bpb32 {
+	u32 sectors_per_fat_32 [min = 1];
+	u16 flags;				// bit 7: only one FAT is active
+	u8  version_minor;
+	u8  version_major [must_eq = 0];
+	u32 root_cluster [min = 2];
+	u16 fsinfo_sector;
+	u16 backup_boot_sector;
+	reserved u8[12];
+	u8  drive_number;
+	u8  state;
+	u8  signature;
+	u32 volume_id;
+	u8  volume_label[11];
+	u8  fs_type[8];
+	u8  boot_code[420];
+}
+
+// `struct fat_boot_sector`, and the 0xAA55 that closes the sector.
+struct boot_sector {
+	u8  jump[3];
+	u8  system_id[8];
+	u16 bytes_per_sector [min = 512, max = 4096];
+	u8  sectors_per_cluster [min = 1];
+	u16 reserved_sectors [min = 1];
+	u8  fat_count [min = 1];
+	u16 root_entries;
+	u16 total_sectors_16;
+	u8  media;
+	u16 sectors_per_fat_16;
+	u16 sectors_per_track;
+	u16 heads;
+	u32 hidden_sectors;
+	u32 total_sectors_32;
+	variant extended switch (sectors_per_fat_16) {
+		case 0: bpb32 fat32;
+		default: bpb16 fat16;
+	}
+	u16 signature [must_eq = 0xAA55];
+
+}
+
+// The kernel's checks on the BPB before it mounts, and fatgen103's.
+when (boot_sector.bytes_per_sector & (boot_sector.bytes_per_sector - 1)) != 0
+	refuse sector_size "a sector is a power of two from 512 to 4096 bytes";
+when (boot_sector.sectors_per_cluster
+		    & (boot_sector.sectors_per_cluster - 1)) != 0
+	refuse cluster_size "a cluster is a power of two of sectors";
+when boot_sector.media != 0xF0 && boot_sector.media < 0xF8
+	refuse media "the media byte is 0xF0 or 0xF8 to 0xFF";
+when boot_sector.root_entries * 32 % boot_sector.bytes_per_sector != 0
+	refuse root_entries "the root directory fills whole sectors";
+when boot_sector.total_sectors_16 == 0 && boot_sector.total_sectors_32 == 0
+	refuse no_sectors "a volume has sectors";
+
+// Two entries of a FAT12 table in three bytes, least significant first:
+// the even one is the first byte and the low half of the second, the odd
+// one the high half of the second and the third. 0 is free, 0xFF7 a bad
+// cluster (BAD_FAT12), 0xFF8 and above the end of a chain (EOF_FAT12).
+struct fat12_pair [allow_straddle] {
+	u12 even;
+	u12 odd;
+}
+
+// A FAT12 table: pairs as far as its sectors hold them, and the one or two
+// bytes after the last pair.
+struct fat12_table {
+	parameter u32 bytes [stream];
+	fat12_pair pairs[bytes / 3];
+	u8 tail[bytes % 3];
+}
+
+// The first allocation table, as long as its sectors and read as the
+// volume's kind: 12 bits an entry or 16.
+struct allocation_table {
+	parameter u8 bits [stream];
+	parameter u32 bytes [stream];
+	variant entries switch (bits) {
+		case 12: fat12_table(bytes = bytes) fat12;
+		case 16: u16 fat16[bytes / 2];
+		default: error;
+	}
+}
+
+// A time, two seconds to a step, and a date counted from 1980: bit fields
+// of one little-endian word each, the minute and the month across its two
+// bytes.
+struct dos_time [allow_straddle] {
+	u5 two_seconds [max = 29];
+	u6 minute [max = 59];
+	u5 hour [max = 23];
+}
+
+struct dos_date [allow_straddle] {
+	u5 day;
+	u4 month [max = 12];
+	u7 year;				// since 1980
+}
+
+// The rest of `struct msdos_dir_entry` after the attribute byte: an 8.3
+// name's file.
+struct short_entry {
+	u8       lowercase;			// CASE_LOWER_BASE 8, CASE_LOWER_EXT 16
+	u8       created_centiseconds [max = 199];
+	dos_time created_time;
+	dos_date created_date;
+	dos_date accessed_date;
+	u16      first_cluster_high;		// FAT32's; zero on FAT12 and FAT16
+	dos_time written_time;
+	dos_date written_date;
+	u16      first_cluster;
+	u32      size;
+}
+
+// The rest of `struct msdos_dir_slot`: thirteen UTF-16 units of a long
+// name, in three pieces around the fields a short entry has there.
+struct long_entry {
+	u8  kind [must_eq = 0];
+	u8  alias_checksum;
+	u16 name_middle[6];
+	u16 first_cluster [must_eq = 0];
+	u16 name_last[2];
+}
+
+// One 32-byte entry. The first byte is a short name's first character, or
+// DELETED_FLAG, or 0 where the directory ends; in a long-name slot it is
+// the slot's number, 0x40 on the last. The attribute byte is at 11 in both,
+// and ATTR_EXT, ATTR_RO | ATTR_HIDDEN | ATTR_SYS | ATTR_VOLUME, says a slot.
+// fatgen103 masks off the two high bits before comparing, which a variant
+// cannot: it switches on a field, not on an expression over one, so a slot
+// with either of them set is read here as a short entry.
+struct directory_entry {
+	u8  first;
+	u8  name[10];
+	u8  attributes;
+	variant rest switch (attributes) {
+		case 0x0F: long_entry long_name;
+		default: short_entry short_name;
+	}
+}
+
+struct root_directory {
+	parameter u16 count [stream];
+	directory_entry entries[count];
+}
+
+// A FAT12 or FAT16 volume to the end of its root directory: the boot
+// sector, the first table after the reserved sectors, the root directory
+// after every table.
+struct volume {
+	boot_sector boot;
+
+	// FAT16 from fat12_clusters clusters: what is left after the reserved
+	// sectors, every table and the root directory's sectors, in clusters. A
+	// small volume says its size in 16 bits, and a large one in 32 with the
+	// 16 zero; a volume too small for its tables has none, which `no_data`
+	// refuses. Written out here rather than named by a `let`, which reads
+	// only the struct's own fields and is read by nothing outside it.
+	allocation_table(bits = 12 + 4 * (max(boot.total_sectors_16
+	                                      + (boot.total_sectors_16 == 0)
+	                                        * boot.total_sectors_32
+	                                      - boot.reserved_sectors
+	                                      - boot.fat_count
+	                                        * boot.sectors_per_fat_16
+	                                      - (boot.root_entries * 32
+	                                         + boot.bytes_per_sector - 1)
+	                                        / boot.bytes_per_sector, 0)
+	                                  / boot.sectors_per_cluster
+	                                  >= fat12_clusters),
+	                 bytes = boot.sectors_per_fat_16 * boot.bytes_per_sector)
+	                table at boot.reserved_sectors * boot.bytes_per_sector;
+	root_directory(count = boot.root_entries)
+	              root at (boot.reserved_sectors
+	                       + boot.fat_count * boot.sectors_per_fat_16)
+	                      * boot.bytes_per_sector;
+}
+
+when volume.boot.sectors_per_fat_16 == 0
+	refuse fat32 "a FAT32 volume's root directory is a cluster chain";
+when volume.boot.total_sectors_16
+		+ (volume.boot.total_sectors_16 == 0) * volume.boot.total_sectors_32
+		< volume.boot.reserved_sectors
+		  + volume.boot.fat_count * volume.boot.sectors_per_fat_16
+		  + volume.boot.root_entries * 32 / volume.boot.bytes_per_sector
+	refuse no_data "the tables and the root directory fit the volume";
+
+// `struct fat_boot_fsinfo`: a FAT32 volume's hint of its free clusters, in
+// the sector the boot sector's `fsinfo_sector` names. 0xFFFFFFFF in either
+// count is "unknown".
+struct fsinfo {
+	u32 signature1 [must_eq = 0x41615252];	// FAT_FSINFO_SIG1, "RRaA"
+	reserved u8[480];
+	u32 signature2 [must_eq = 0x61417272];	// FAT_FSINFO_SIG2, "rrAa"
+	u32 free_clusters;
+	u32 next_cluster;
+	reserved u8[12];
+	u32 trail [must_eq = 0xAA550000];
+}
+
+require size(boot_sector) == 512;
+require size(bpb16) == size(bpb32);
+require offset(boot_sector.sectors_per_fat_16) == 22;
+require size(directory_entry) == 32;
+require size(fat12_pair) == 3;
+require size(fsinfo) == 512;

@@ -1,0 +1,161 @@
+# situ wire signature v4
+# schema: fat.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order lsb_first
+endian little
+target file
+
+struct allocation_table size=0..4294967297
+  parameter -         u8         bits [stream]
+  parameter -         u32        bytes [stream]
+  @0x0000   0..4294967297 variant    entries
+  entries switch: bits
+  entries case 12: fat12 fat12_table
+  entries case 16: fat16 u16
+  entries case default: error
+
+struct boot_sector size=512
+  @0x0000   3         u8         jump  little
+  @0x0003   8         u8         system_id  little
+  @0x000b   2         u16        bytes_per_sector  little min=512 max=4096
+  @0x000d   1         u8         sectors_per_cluster  min=1
+  @0x000e   2         u16        reserved_sectors  little min=1
+  @0x0010   1         u8         fat_count  min=1
+  @0x0011   2         u16        root_entries  little
+  @0x0013   2         u16        total_sectors_16  little
+  @0x0015   1         u8         media
+  @0x0016   2         u16        sectors_per_fat_16  little
+  @0x0018   2         u16        sectors_per_track  little
+  @0x001a   2         u16        heads  little
+  @0x001c   4         u32        hidden_sectors  little
+  @0x0020   4         u32        total_sectors_32  little
+  @0x0024   474       variant    extended
+  @0x01fe   2         u16        signature  little must_eq=43605
+  extended switch: sectors_per_fat_16
+  extended case 0: fat32 bpb32
+  extended case default: fat16 bpb16
+  boot_sector refuses: cluster_size when (boot_sector.sectors_per_cluster & boot_sector.sectors_per_cluster - 1) != 0
+  boot_sector refuses: media when boot_sector.media != 0xF0 && boot_sector.media < 0xF8
+  boot_sector refuses: no_sectors when boot_sector.total_sectors_16 == 0 && boot_sector.total_sectors_32 == 0
+  boot_sector refuses: root_entries when boot_sector.root_entries * 32 % boot_sector.bytes_per_sector != 0
+  boot_sector refuses: sector_size when (boot_sector.bytes_per_sector & boot_sector.bytes_per_sector - 1) != 0
+
+struct bpb16 size=474
+  @0x0000   1         u8         drive_number
+  @0x0001   1         u8         state
+  @0x0002   1         u8         signature
+  @0x0003   4         u32        volume_id  little
+  @0x0007   11        u8         volume_label  little
+  @0x0012   8         u8         fs_type  little
+  @0x001a   448       u8         boot_code  little
+
+struct bpb32 size=474
+  @0x0000   4         u32        sectors_per_fat_32  little min=1
+  @0x0004   2         u16        flags  little
+  @0x0006   1         u8         version_minor
+  @0x0007   1         u8         version_major  must_eq=0
+  @0x0008   4         u32        root_cluster  little min=2
+  @0x000c   2         u16        fsinfo_sector  little
+  @0x000e   2         u16        backup_boot_sector  little
+  @0x0010   12        u8         <reserved0>  little
+  @0x001c   1         u8         drive_number
+  @0x001d   1         u8         state
+  @0x001e   1         u8         signature
+  @0x001f   4         u32        volume_id  little
+  @0x0023   11        u8         volume_label  little
+  @0x002e   8         u8         fs_type  little
+  @0x0036   420       u8         boot_code  little
+
+struct directory_entry size=32
+  @0x0000   1         u8         first
+  @0x0001   10        u8         name  little
+  @0x000b   1         u8         attributes
+  @0x000c   20        variant    rest
+  rest switch: attributes
+  rest case 15: long_name long_entry
+  rest case default: short_name short_entry
+
+struct dos_date size=2
+  @0x0000   5bit      u5         day  lsb_first
+  @0x0000:5 4bit      u4         month  lsb_first max=12
+  @0x0001:1 7bit      u7         year  lsb_first
+
+struct dos_time size=2
+  @0x0000   5bit      u5         two_seconds  lsb_first max=29
+  @0x0000:5 6bit      u6         minute  lsb_first max=59
+  @0x0001:3 5bit      u5         hour  lsb_first max=23
+
+struct fat12_pair size=3
+  @0x0000   12bit     u12        even  little lsb_first
+  @0x0001:4 12bit     u12        odd  little lsb_first
+
+struct fat12_table size=0..4294967297
+  parameter -         u32        bytes [stream]
+  @0x0000   0..4294967295 fat12_pair pairs  sized-by=bytes/3
+  ~         0..2      u8         tail  sized-by=bytes%3
+
+struct fsinfo size=512
+  @0x0000   4         u32        signature1  little must_eq=1096897106
+  @0x0004   480       u8         <reserved0>  little
+  @0x01e4   4         u32        signature2  little must_eq=1631679090
+  @0x01e8   4         u32        free_clusters  little
+  @0x01ec   4         u32        next_cluster  little
+  @0x01f0   12        u8         <reserved1>  little
+  @0x01fc   4         u32        trail  little must_eq=2857697280
+
+struct long_entry size=20
+  @0x0000   1         u8         kind  must_eq=0
+  @0x0001   1         u8         alias_checksum
+  @0x0002   12        u16        name_middle  little
+  @0x000e   2         u16        first_cluster  little must_eq=0
+  @0x0010   4         u16        name_last  little
+
+struct root_directory size=0..2097120
+  parameter -         u16        count [stream]
+  @0x0000   0..2097120 directory_entry entries  sized-by=count
+  entries[].rest switch: attributes
+  entries[].rest case 15: long_name long_entry
+  entries[].rest case default: short_name short_entry
+
+struct short_entry size=20
+  @0x0000   1         u8         lowercase
+  @0x0001   1         u8         created_centiseconds  max=199
+  @0x0002   2         dos_time   created_time  little
+  @0x0004   2         dos_date   created_date  little
+  @0x0006   2         dos_date   accessed_date  little
+  @0x0008   2         u16        first_cluster_high  little
+  @0x000a   2         dos_time   written_time  little
+  @0x000c   2         dos_date   written_date  little
+  @0x000e   2         u16        first_cluster  little
+  @0x0010   4         u32        size  little
+
+struct volume size=512
+  @0x0000   512       boot_sector boot  little
+  ~         0..4294967297 allocation_table table  args bits=12+4*(max(boot.total_sectors_16+(boot.total_sectors_16==0)*boot.total_sectors_32-boot.reserved_sectors-boot.fat_count*boot.sectors_per_fat_16-(boot.root_entries*32+boot.bytes_per_sector-1)/boot.bytes_per_sector,0)/boot.sectors_per_cluster>=fat12_clusters) args bytes=boot.sectors_per_fat_16*boot.bytes_per_sector at=boot.reserved_sectors*boot.bytes_per_sector
+  ~         0..2097120 root_directory root  args count=boot.root_entries at=(boot.reserved_sectors+boot.fat_count*boot.sectors_per_fat_16)*boot.bytes_per_sector
+  boot.extended switch: sectors_per_fat_16
+  boot.extended case 0: fat32 bpb32
+  boot.extended case default: fat16 bpb16
+  table.entries switch: bits
+  table.entries case 12: fat12 fat12_table
+  table.entries case 16: fat16 u16
+  table.entries case default: error
+  root.entries[].rest switch: attributes
+  root.entries[].rest case 15: long_name long_entry
+  root.entries[].rest case default: short_name short_entry
+  volume refuses: fat32 when volume.boot.sectors_per_fat_16 == 0
+  volume refuses: no_data when volume.boot.total_sectors_16 + (volume.boot.total_sectors_16 == 0) * volume.boot.total_sectors_32 < volume.boot.reserved_sectors + volume.boot.fat_count * volume.boot.sectors_per_fat_16 + volume.boot.root_entries * 32 / volume.boot.bytes_per_sector

@@ -59,6 +59,13 @@ of every file: regenerate when you take one.
   what 1.18 did in C, C++, Rust or Python, and no run shape they touched
   grows faster than its elements. (26.1710)
 
+### Corpus
+
+- `example/fat`: a FAT12 or FAT16 volume to its root directory, its table's
+  twelve-bit entries crossing their middle byte and its kind switched on a
+  cluster count, and FAT32's boot and FSInfo sectors, with volumes mtools
+  wrote. (26.1703)
+
 ## Since 1.19
 
 ### Reading

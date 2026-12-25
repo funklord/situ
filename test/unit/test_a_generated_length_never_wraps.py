@@ -101,6 +101,10 @@ RUST_CENSUS = {
 	"gif.situ": 8,
 	"icmpv6.situ": 3,
 	"ext4.situ": 2,
+	# Read, 2026-12-25, when the example arrived (26.1703): ten fixed
+	# structs' bounds, `len() - at` behind `len() < at`, and the two located
+	# tables', `msg.len() - n` behind `n > msg.len()`.
+	"fat.situ": 12,
 	# Read, 2026-12-16, when the example arrived (26.1516): the unwind
 	# info's four arms of a fixed struct, each its own bound, `len() - at`
 	# behind `len() < at` in the same condition.

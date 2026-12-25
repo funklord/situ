@@ -1373,6 +1373,9 @@ UNORACLED = {
 	             "ImageMagick's files in test_jpeg_reads_as_libjpeg_reads_it",
 	"ext4":      "mke2fs writes the vectors again and dumpe2fs reads the "
 	             "images in test_ext4_reads_as_dumpe2fs_reads_it",
+	"fat":       "mtools writes the vectors again and minfo, mdir and "
+	             "mshowfat read the images in "
+	             "test_fat_reads_as_mtools_reads_it",
 	"bitcoin":   "no node here; the genesis coinbase's hash is recomputed in "
 	             "test_a_marked_integer_says_its_own_width",
 	# As edges, and for a construct rather than a format: `import` had no
