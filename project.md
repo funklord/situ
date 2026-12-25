@@ -11036,6 +11036,35 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1741 Three lines the Python walker's listing missed or misspelled
+
+Status:  settled 2026-12-25
+
+Found beside the sweep of 26.1683 by the worker who fixed
+`test_walker`'s keys; all three are the listing's, not `validate`'s.
+
+- **An arm under a byte-run enum.** `chosen_arm` reads a variant's
+  discriminant with `walk.discriminant`, a run as its word; the listing's
+  `_arm_values` and `_arm_runs` read it through `_value_of`, which
+  refuses a run. So `variant body[length] switch (kind)`, `kind` a
+  `u8[2]` enum, printed `body_one ok=0 value=0` where the four print
+  `ok=1 value=123`, and no `body_data` line at all; png's `chunk.
+  body_data` is the corpus's one such arm. `_switched_on` reads a run as
+  `discriminant` does now. The C walker's arms agree with the four
+  there already.
+- **The interior of a waived sealed region.** `[allow_unverified_read]`
+  leaves no gate to open, so `_gates` skips the region and every backend
+  reads its scalars where they sit, under the whole name: edges'
+  `unverified.body_seq`. `_scalars` asks a struct's own members only,
+  and nothing listed it. `_waived` lists them now.
+- **A reserved member's name.** `_local` printed `<reserved0>` where the
+  drivers print `reserved0`, as `c_name` spells it; the harness had
+  learned to strip the brackets. It prints `reserved0` now.
+
+Held by `test_the_listing_reads_what_the_drivers_print`, the three
+shapes over five messages against the four readers' lines; each fails
+with the old walker.
+
 ### 26.1740 A refusal anywhere in an arm names the variant {#arm-refusal-names-the-variant}
 
 Status:  settled 2026-12-25

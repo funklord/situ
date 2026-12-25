@@ -25,8 +25,8 @@ import threading
 from collections.abc import Mapping, Sequence
 
 from walker import vm
-from walker.image import (FRAME_CAP, LITTLE, NONE, REMAINING, Image, Tag,
-                          _string_at)
+from walker.image import (FRAME_CAP, LITTLE, NONE, PROGRAM, REMAINING, Image,
+                          Tag, _string_at)
 from walker.walk import (BITS_PER_BYTE, DESCENT, Refused, TooDeep, Unplaceable,
                          OWS, TRIMMED, trim_span as _trim_span,
                          bcd_valid, span_bits, within_pin,
@@ -95,7 +95,10 @@ def _local(image: Image, index: int) -> str:
 	not a check that examined nothing, but a check whose two sides were
 	talking about different names.
 	"""
-	return image.name_of(index).split(".", 1)[-1].replace(".", "_")
+	# A reserved member's `<reserved0>` is `reserved0` there, as `c_name`
+	# spells it (26.1741).
+	return image.name_of(index).split(".", 1)[-1].replace(".", "_") \
+		.replace("<", "").replace(">", "")
 
 
 def _scalars(image: Image, struct_index: int) -> list[int]:
@@ -722,6 +725,18 @@ def _gates(image: Image, struct_index: int) -> list[int]:
 	return found
 
 
+def _waived(image: Image, struct_index: int) -> list[int]:
+	"""Sealed regions the schema waived with `[allow_unverified_read]`.
+
+	No gate to open (`_gates`), so every backend reads the interior's
+	scalars where they sit, under the member's whole name -- edges'
+	`unverified.body_seq` -- and this listed none of them (26.1741)."""
+	return [index for index in image.members(image.structs[struct_index])
+	        if image.placements[index].kind == REGION
+	        and image.region_flags.get(index, 0) & SEALED
+	        and image.region_flags.get(index, 0) & UNVERIFIED_OK]
+
+
 def _text_numbers(image: Image, struct_index: int) -> list[int]:
 	"""Text numbers -- digits read as a value -- that are a member here.
 
@@ -900,7 +915,14 @@ def _arm_values(image: Image, struct_index: int) \
 def _switched_on(view: View, arm: int, selects: int) -> int:
 	"""What the variant holding `arm` switches on: a member, as a switch reads
 	it, or how many bytes its frame has left. Every arm of the second kind was
-	left out of the listing, so nothing compared one (26.1546)."""
+	left out of the listing, so nothing compared one (26.1546).
+
+	A byte-run enum is switched on as its word, as `chosen_arm` reads it:
+	`_value_of` refuses a run, so png's `chunk.body_data` was listed as
+	no arm selected, or not at all (26.1741)."""
+	if selects != REMAINING and selects & PROGRAM == 0 \
+			and is_run(view.image, selects):
+		return discriminant(view, selects)
 	if selects != REMAINING:
 		return _value_of(view, selects)
 	variant = next(index for index, (_, arms) in view.image.arms.items()
@@ -3194,6 +3216,13 @@ def _members(image: Image, view: View, struct_index: int,
 			# says so in its own way; what is comparable is that the line
 			# is absent rather than wrong, so nothing is printed.
 			continue
+	for region in _waived(image, struct_index):
+		for index in _gated(image, region):
+			try:
+				lines.append(f"{_local(image, index)}"
+				             f" {read_scalar(view, index)}")
+			except Refused:
+				continue
 
 	for index in image.markers:
 		if index not in image.members(image.structs[struct_index]):

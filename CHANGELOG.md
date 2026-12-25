@@ -14,6 +14,11 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The Python walker's listing reads an arm under a byte-run enum, lists
+  the scalars of a sealed region the schema waived with
+  `[allow_unverified_read]`, and spells a reserved member `reserved0`,
+  as the drivers print them: png's `chunk.body_data` was listed as not
+  selected. (26.1741)
 - Both walkers name the variant, and no check, for a refusal of an arm
   or of anything it holds that is not a struct of its own, as 26.790 and
   the readers' `check` do: the C walker named the arm and its check, and
