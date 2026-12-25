@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Python reads a member through a sealed region's gate as 0 where the
+  frame does not reach it, as C, C++ and Rust do: a `u16` with one byte
+  left read that byte. (26.1689)
 - The dissector says where no arm takes a discriminant, under `default:
   error` or no default, `<variant>_arm_selected`, over the
   discriminant's bytes: UNDECODED at WARN rather than MALFORMED, since

@@ -14099,9 +14099,19 @@ class Emitter:
 				                             None, None))
 				continue
 
+			# Held to the frame as the plain getter is: a member behind a
+			# run the message sizes can begin inside the last bytes, and a
+			# slice of one byte read as a `u16` was a number no other
+			# reader gives -- C, C++ and Rust answer 0 there (26.1689).
+			fits = self._fits(struct, placement,
+			                  max(1, scalar.bits // BITS_PER_BYTE))
 			lines.extend([
 				"", "\t\t@property",
 				f"\t\tdef {field_name}(self) -> {self._hint(placement)}:",
+				*([] if fits is None else [
+					f"\t\t\tif not ({through_gate(fits)}):",
+					"\t\t\t\treturn 0",
+				]),
 				f"\t\t\treturn {self._load(placement, scalar, at).replace('self.', 'self._view.')}",
 			])
 

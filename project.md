@@ -11036,6 +11036,19 @@ the larger, priced at "1 byte typical, 3 bytes worst case", where both arms
 are as long as the table and the larger worst case is four gigabytes. The
 difference of two worst cases is not the cost of padding to one.
 
+### 26.1689 Python reads a gated member past the frame as 0
+
+Status:  settled 2026-12-25
+
+The plain getter of a member behind a run the message sizes answers 0
+where the frame does not reach it, in all four. Python's getter through
+a sealed region's gate had no such guard and read whatever slice was
+there: edges' `sealed_run`, fifteen `vals` in 32 bytes, put `trailer` at
+byte 31 and read its one byte as 32 where C, C++ and Rust say 0 (found by
+the sweep of 26.1683). The gate's scalar getter asks the plain getter's
+`_fits` now. Held by `test_a_gated_member_past_the_frame_reads_zero`,
+five messages against the four; Python's case fails with the old emitter.
+
 ### 26.1735 The dissector says where no arm takes a discriminant
 
 Status:  settled 2026-12-25
