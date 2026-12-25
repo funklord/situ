@@ -10416,6 +10416,82 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1702 A member the frame cuts short is malformed to the dissector
+
+Status:  settled 2026-12-25
+
+The sweep of 26.1701 found 3,823 frames the walker refuses as
+`fits_frame`, and 2,485 BOUNDS it names no check for, shown by the
+dissector without a word: a run clamped to the frame's end, a record run
+stopped after its last whole element, a nested struct or an arm not shown
+at all, a field past the end, a number the frame cuts. Each raises
+`<member>_fits_frame` now, MALFORMED, and shows what it showed before. The
+places are the ones that already counted a run cut short for a checksum
+(26.1031's `situ_check.short`), and five more: a nested struct, an arm, a
+field after a variable member, a length the data decides, and a varint or
+a `tlv` item the frame cuts. Three narrowings, each the readers' own: a
+struct or an arm measured at no bytes is cut only where it cannot be empty
+(`may_be_empty`); a delimited run of records only where the readers ask
+how it ended (`asks_its_end`) -- id3's `frames[] until "\0" | end` stops
+at the tag's padding and every reader accepts it; and nothing after a
+count this file cannot read, whose rest is shown raw and whose cursor is
+the frame's end by default -- gitidx's two checksums were called cut.
+Unflagged after: `fits_frame` 3,823 -> 233, BOUNDS 2,485 -> 713. What
+is left is shapes the dissector does not walk: a run shown raw
+(isobmff's `box boxes[remaining]`), one stepped over inside an arm,
+JSON's and CBOR's arms ended by a delimiter, a `tlv` length the frame
+cuts. Held by `test_a_dissector_flags_a_member_cut_short`: eight shapes
+cut and whole, against the walker's verdict, in tshark; it fails with
+the old file.
+
+### 26.1701 The dissector says why `validate` refuses a value
+
+Status:  settled 2026-12-25
+
+26.1485 set the dissector to check what the readers check, MALFORMED
+where a message fails, and it did so for a run's class and grammar. Run
+through tshark over every example's vectors and a hundred mutations of
+each -- 35,786 frames, PDML read against the walker's `validate` and the
+check it names -- it was silent on every value check: of 12,591 frames
+the walker refuses and the dissector shows, 11,584 carried no expert,
+among them 1,472 `must_eq`, 312 `enum_known`, 411 `must_be_zero`, 122
+reserved runs, 183 `max` and 56 `min`.
+
+Each is an expert of its own now, `<member>_min`, `_max`, `_must_eq`,
+`_enum_known`, `_must_be_zero` and `_must_be_one`, named for the check
+as the walker names it, a reserved run's `zero_run` by the attribute it
+states. The value is still shown as it stands; the expert says why it is
+refused. Asked as the packer asks them, not derived again:
+`classify_check` says whether a member is held to its bounds, to a
+reserved pattern or to a marker's literals; `reserved_constraint` which
+pattern; a bound is the attribute folded in the layout's environment,
+and one the type keeps (`bound_cannot_fail`) is not asked; an enum is
+closed by its `effective_default`; a run's bytes are `pinned_runs`, a
+`[must_eq]` or a `preamble`; a marker's are `marker_literals`. A bit
+field across bytes at a fixed offset is read as its row's mask reads it:
+flac's `u14 sync`. Not asked: a bound over fields, one past 2^53 on a
+field wider than 52 bits (a float to Lua 5.2), a signed varint, a float,
+and a bit field at an offset the walk decides. A three-bit `bcd1` was
+read as no digits, so the RTC's weekday was 0 to a rule and to its
+`[min = 1]`; a BCD number's digits are its type's now.
+
+Unflagged after: `min`, `max`, `must_eq`, `must_be_zero` and reserved
+runs none; `enum_known` 2, dtls's handshake fragments, a run inside an
+arm the dissector steps over. No frame the walker accepts gains an expert:
+the three of 20,140 that carry one are dhcp's, tshark's own
+`_ws.type_length.mismatch`, before and after. Left, each its own check
+and not this one's: a delimiter not found (`terminated`, 644), a text
+number's digits (565), a discriminant no arm takes (165; code 3 is a
+message this build cannot read, and whether that is MALFORMED is a
+presentation question 0051 leaves open), `[encoding]` (53), and
+`[chars]`/`[matches]` on a run not the struct's own (41). Dissector
+output changes for 75 of 82 schemas. Held by
+`test_a_dissector_holds_a_value_to_its_check`: every check at a fixed
+offset and at one the walk decides, a straddling bit field, a run a
+`[must_eq]` and a `preamble` state, a reserved run and a byte-order
+marker, against the walker's verdict and the check it names, in tshark;
+it fails with the old file.
+
 ### 26.1700 The dissector holds a `minimal` number to its one spelling
 
 Status:  settled 2026-12-25

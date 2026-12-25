@@ -21,6 +21,16 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The dissector marks a member the frame cuts short MALFORMED,
+  `<member>_fits_frame`, as every reader refuses it: a run clamped to the
+  frame's end, a nested struct, an arm, a number or a field past it were
+  shown, or left out, without a word. (26.1702)
+- The dissector marks a value `validate` refuses MALFORMED, one expert
+  per check: `<member>_min`, `_max`, `_must_eq` (a run's stated bytes and
+  a `preamble` too), `_enum_known` (a closed enum, a byte-order marker),
+  `_must_be_zero` and `_must_be_one`. The value is shown as before. A
+  BCD number narrower than its digits, the RTC's `bcd1 weekday [bits =
+  3]`, reads as its digit rather than as 0. (26.1701)
 - Rust divides a size by a field as 0 where the field is, before
   `validate`, also where the size holds a comparison: `(n > 0) * (n / d)`
   panicked on `d` of 0 where C, C++ and Python answered. (26.1704)

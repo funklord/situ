@@ -151,6 +151,15 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 	_CONSTS.update(resolved.layout.env.consts)
 	_ENUMS.clear()
 	_ENUMS.update(resolved.layout.env.enums)
+	_CLOSED.clear()
+	for decl in schema.enums():
+		named = [resolved.layout.env.enums.get(decl.name, {}).get(one.name)
+		         for one in decl.members]
+		if decl.effective_default is ast.EnumDefault.ERROR \
+				and named and all(isinstance(one, int) for one in named):
+			_CLOSED[decl.name] = tuple(sorted({cast(int, one)
+			                                   for one in named}))
+	_RAISED.clear()
 	_BYTE_ENUMS.clear()
 	_JOINS.clear()
 	_JOINS.update({struct.name: {joined.run.path: joined for joined in
@@ -646,7 +655,10 @@ def _as_number(placement: Placement, read: str) -> str:
 	for packed decimal (26.1396 in the backends, 26.1428 here)."""
 	if placement.scalar is None or not placement.scalar.is_bcd:
 		return read
-	return f"situ_bcd({read}, {placement.scalar.bits // 4})"
+	# Its digits, which the type names, and not its bits over four: `bcd1
+	# weekday [bits = 3]` is one digit in three bits, and was read as none,
+	# so the RTC's weekday was 0 to a rule and to its `[min = 1]` (26.1701).
+	return f"situ_bcd({read}, {placement.scalar.digits})"
 
 
 #: A name LET64_HELPER defines, as the finished script would call it.
@@ -1220,6 +1232,262 @@ def _spelling_check(struct: ResolvedStruct, placement: Placement,
 	        "\tend"]
 
 
+#: Each enum that refuses a value it does not name, as the values it does
+#: (26.1701): section 8.7's `default = error`, which an unstated default is
+#: -- `EnumDecl.effective_default`, the packer's question too. An enum one
+#: of whose members has no number is left out, as the packer declines it.
+_CLOSED: dict[str, tuple[int, ...]] = {}
+
+#: Every expert a body may raise for its values and its frame (26.1701),
+#: tag -> text, written as the body is. `_proto` writes the body first and
+#: declares the ones its text raises.
+_PENDING: dict[str, tuple[str, str]] = {}
+
+#: The experts each struct's body raises of those, by struct name.
+_RAISED: dict[str, dict[str, tuple[str, str]]] = {}
+
+#: The statement that says a member is cut short by the frame, for the
+#: member whose body is being written; empty outside one (26.1702).
+_CUT: list[str] = []
+
+
+def _raise(struct: ResolvedStruct, local: str, kind: str, text: str) -> str:
+	"""The statement adding the expert `<local>_<kind>` to the tree, named
+	as a run's class and grammar are, its text kept for the declaration."""
+	tag = f"{_lua(local)}_{kind}"
+	_PENDING[tag] = (f"{local}_{kind}", text)
+	return f"subtree:add_proto_expert_info({_lua(struct.name)}_e.{tag})"
+
+
+def _value_tests(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, value: str,
+		wraps: bool = False) -> list[tuple[str, str, str]]:
+	"""What `validate` asks of a member's value, as `(kind, test, text)`,
+	each test a Lua condition on `value` that holds where it is refused
+	(26.1701).
+
+	The packer's questions, asked as it asks them: `classify_check` says
+	whether the member is held to its bounds or to a reserved pattern,
+	`reserved_constraint` which pattern, a bound is the attribute folded
+	in the layout's environment, and an enum is closed by its effective
+	default. A bound the type already keeps (`bound_cannot_fail`) is not
+	asked, nor one Lua cannot compare exactly: past 2^53 a 5.2 number is a
+	float. `wraps` says `value` is a varint's, which Lua 5.4 holds negative
+	past 2^63 (26.1700).
+	"""
+	from situc.diagnostics import SituError
+	from situc.expr import evaluate
+	from situc.types import ScalarKind
+
+	local = _local(struct, placement)
+	check = traverse.classify_check(struct, placement, resolved.structs)
+	bits  = placement.size_bits or 0
+	if check is traverse.Check.RESERVED:
+		policy = traverse.reserved_constraint(placement.attrs)
+		if policy is None or placement.pad_to is not None or bits <= 0:
+			return []
+		if policy == "must_be_one":
+			if bits > 52:
+				return []
+			return [("must_be_one", f"{value} ~= {(1 << bits) - 1}",
+			         f"`{local}` is not all ones, as its"
+			         " [must_be_one] says")]
+		return [("must_be_zero", f"{value} ~= 0",
+		         f"`{local}` is not zero, as reserved bits must be")]
+	# A marker states one of its literals (26.964), the walker's membership
+	# row for it.
+	if check is traverse.Check.MARKER:
+		decl = _MARKERS.get(placement.type_name or "")
+		if decl is None:
+			return []
+		try:
+			literals = sorted({one for order in ("little", "big")
+			                   for one in traverse.marker_literals(
+			                       decl, order, resolved.layout.env)})
+		except (SituError, TypeError, ValueError):
+			return []
+		table = ", ".join(f"[{one}] = true" for one in literals)
+		return [("enum_known", f"not ({{{table}}})[{value}]",
+		         f"`{local}` states neither byte order")]
+	if check not in (traverse.Check.CONSTRAINED,
+	                 traverse.Check.TEXT_NUMBER):
+		return []
+	if placement.scalar is not None \
+			and placement.scalar.kind is ScalarKind.FLOAT:
+		return []
+	wide = bits > 52 or placement.varint is not None
+	found: list[tuple[str, str, str]] = []
+	for attr in placement.attrs:
+		if attr.name not in ("must_eq", "min", "max") or attr.value is None \
+				or isinstance(attr.value, ast.StringLiteral):
+			continue
+		try:
+			held = int(evaluate(attr.value, resolved.layout.env))
+		except (SituError, TypeError, ValueError):
+			continue	# a bound over fields: not asked here
+		if traverse.bound_cannot_fail(placement, attr.name, held) \
+				or wide and abs(held) >= 1 << 53:
+			continue
+		if attr.name == "must_eq":
+			found.append(("must_eq", f"{value} ~= {held}",
+			              f"`{local}` is not {held}, as its [must_eq] says"))
+		elif attr.name == "min":
+			test = f"{value} < {held}"
+			if wraps:
+				test = f"({value} >= 0 and {test})"
+			found.append(("min", test,
+			              f"`{local}` is below its [min] of {held}"))
+		else:
+			test = f"{value} > {held}"
+			if wraps:
+				test = f"({value} < 0 or {test})"
+			found.append(("max", test,
+			              f"`{local}` is above its [max] of {held}"))
+	closed = _CLOSED.get(placement.type_name or "")
+	if closed is not None:
+		table = ", ".join(f"[{one}] = true" for one in closed)
+		found.append(("enum_known", f"not ({{{table}}})[{value}]",
+		              f"`{local}` is no value `{placement.type_name}`"
+		              " names"))
+	return found
+
+
+def _value_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, value: str | None, held: str = "",
+		wraps: bool = False) -> list[str]:
+	"""MALFORMED expert info where the member's value is one `validate`
+	refuses (26.1701), under `held`, the Lua condition that its bytes are
+	in the frame where that is not already known.
+
+	The value is shown as it stands; this says why it is refused, as a
+	run's class and grammar do (26.1485). `value` None is a read this file
+	cannot make, and nothing is checked."""
+	if value is None:
+		return []
+	tests = _value_tests(resolved, struct, placement, value, wraps)
+	if not tests:
+		return []
+	local = _local(struct, placement)
+	# Named as the field is, without the brackets of a reserved member's
+	# own name, which a reader of the Lua takes for a comparison.
+	lines = [f"\t-- {struct.name}.{local}: what `validate` holds it to"
+	         " (26.1701)"]
+	inner = "\t\t" if held else "\t"
+	if held:
+		lines.append(f"\tif {held} then")
+	for kind, test, text in tests:
+		lines.extend([f"{inner}if {test} then",
+		              f"{inner}\t{_raise(struct, local, kind, text)}",
+		              f"{inner}end"])
+	if held:
+		lines.append("\tend")
+	return lines
+
+
+def _beyond(struct: ResolvedStruct, end: int) -> str:
+	"""The condition that a member ending at byte `end` is in the frame,
+	or "" where the struct's least size already says so."""
+	if end <= struct.layout.size_bytes:
+		return ""
+	return f"tvb:len() >= {end}"
+
+
+def _straddling(placement: Placement) -> str | None:
+	"""A bit field across bytes at a fixed offset, as its bits: the bytes
+	it touches assembled in its bit order, as its row's mask is (26.375),
+	then shifted and masked. flac's `u14 sync` is one (26.1701)."""
+	off, width = placement.offset_bits, placement.size_bits
+	scalar = placement.scalar
+	if off is None or not width or scalar is None \
+			or not scalar.is_bit_packed:
+		return None
+	first = off // BITS_PER_BYTE
+	count = (off + width - 1) // BITS_PER_BYTE - first + 1
+	if count > 4:
+		return None
+	if placement.bit_order is ast.BitOrder.LSB_FIRST:
+		shift = off - first * BITS_PER_BYTE
+		read  = f"situ_uint(tvb, {first}, {count}, true)"
+	else:
+		shift = (first + count) * BITS_PER_BYTE - off - width
+		read  = f"situ_uint(tvb, {first}, {count}, false)"
+	if shift:
+		read = f"math.floor({read} / {1 << shift})"
+	return f"({read} % {1 << width})"
+
+
+def _run_checks(struct: ResolvedStruct, placement: Placement,
+		length: str) -> list[str]:
+	"""A run of bytes from `at`, `length` long, against what `validate`
+	holds it to (26.1701): the bytes a `[must_eq]` or a `preamble` states,
+	one of them for each alternative `pinned_runs` gives, or zeros for a
+	reserved run, unless its policy is `preserve` or `unknown`. A reserved
+	run of ones is checked by no reader, and not here."""
+	local = _local(struct, placement)
+	run   = _lua(local)
+	pinned = traverse.pinned_runs(placement)
+	if pinned is not None:
+		if not all(pinned) or len({len(one) for one in pinned}) != 1:
+			return []
+		width = len(pinned[0])
+		same  = " or ".join(
+			"(" + " and ".join(f"situ_uint(tvb, at + {at}, 1, false) =="
+			                   f" {byte}" for at, byte in enumerate(one))
+			+ ")" for one in pinned)
+		said   = "the bytes" if len(pinned) == 1 else "any of the runs"
+		raised = _raise(struct, local, "must_eq",
+		                f"`{local}` is not {said} it is stated to hold")
+		return [f"\t-- {struct.name}.{local}: {said} it is stated to hold"
+		        " (26.1701)",
+		        f"\tif tvb:len() >= at + {width} and not ({same}) then",
+		        f"\t\t{raised}",
+		        "\tend"]
+	if placement.kind != "reserved" \
+			or traverse.reserved_constraint(placement.attrs) != "must_be_zero":
+		return []
+	raised = _raise(struct, local, "must_be_zero",
+	                f"`{local}` is not zero, as reserved bytes must be")
+	return [f"\t-- {struct.name}.{local}: zeros, as reserved bytes must be"
+	        " (26.1701)",
+	        f"\tlocal {run}_zi = at",
+	        f"\twhile {run}_zi < at + {length} and {run}_zi < tvb:len() do",
+	        f"\t\tif situ_uint(tvb, {run}_zi, 1, false) ~= 0 then",
+	        f"\t\t\t{raised}",
+	        "\t\t\tbreak",
+	        "\t\tend",
+	        f"\t\t{run}_zi = {run}_zi + 1",
+	        "\tend"]
+
+
+def _value_at(placement: Placement, start: str | None) -> str | None:
+	"""The member's value as `validate` compares it, read from `start`, or
+	from its own offset where `start` is None; None where this cannot read
+	it. A signed field of up to four bytes as the signed number it is, and
+	a reserved one as its bits (26.1701)."""
+	if start is not None:
+		# Where the walk placed it: whole bytes from `start`.
+		if not placement.size_bits or placement.size_bits % BITS_PER_BYTE:
+			return None
+		placement = dataclasses.replace(placement, offset_bits=0)
+	bits = _read_bits(placement, start or "0")
+	if bits is None and start is None:
+		bits = _straddling(placement)
+	if bits is None or placement.scalar is None:
+		return None
+	if placement.kind == "reserved":
+		return bits
+	scalar = placement.scalar
+	if scalar.signed and placement.radix is None:
+		if placement.size_bits > 32:
+			# Only a whole-byte read sign-extends past four bytes.
+			if placement.size_bits % BITS_PER_BYTE \
+					or (placement.offset_bits or 0) % BITS_PER_BYTE:
+				return None
+			return bits
+		return f"situ_signed({bits}, {1 << placement.size_bits})"
+	return _as_number(placement, bits)
+
+
 def _varint_value(placement: Placement) -> ast.VarintDecl | None:
 	"""The varint type of a member whose VALUE this can hand a length.
 
@@ -1642,6 +1910,9 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 		tables.append(f"\tlocal {local}_typed = {{"
 		              + ", ".join(f'[{one.tag}] = Dissector.get("{one.type_name}")'
 		                          for one in typed) + "}")
+	# An item the frame holds less of than it says, or whose number the
+	# frame cuts, ends the region cut short (26.1702).
+	cut = f" {_CUT[0]}" if _CUT else ""
 	shown = [f"\t\tsubtree:add({field}, tvb(start, at - start))"]
 	if known:
 		shown = [
@@ -1663,7 +1934,7 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 		"\twhile at < tvb:len() do",
 		"\t\tlocal start = at",
 		f"\t\tlocal tag_w, _, tag = {tag}",
-		"\t\tif tag_w == 0 then break end",
+		f"\t\tif tag_w == 0 then{cut} break end",
 		# The tag `end` names closes the region and is its own last bytes;
 		# what follows is read after it (26.1261).
 		*([f"\t\tif tag == {grammar.end} then at = at + tag_w;"
@@ -1673,7 +1944,7 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 		*parts,
 		"\t\tlocal size = 0",
 		*chain,
-		"\t\tif size > tvb:len() - at then at = start; break end",
+		f"\t\tif size > tvb:len() - at then{cut} at = start; break end",
 		"\t\tat = at + size",
 		*shown,
 		"\tend",
@@ -1968,12 +2239,20 @@ def _proto(resolved: ResolvedSchema, struct: ResolvedStruct,
 	lines.extend(fields)
 	lines.extend(_let_fields(struct))
 	lines.extend(_check_fields(struct))
+	# The body first, so that each expert it raises for a value or a cut
+	# is declared above it (26.1701).
+	_PENDING.clear()
+	body = _dissector(resolved, struct, members)
+	text = "\n".join(body)
+	_RAISED[struct.name] = {tag: said for tag, said in _PENDING.items()
+	                        if f"{proto}_e.{tag})" in text}
+	_PENDING.clear()
 	lines.extend(_conversation_fields(struct))
 	lines.extend(_experts(struct))
 	lines.extend(_preferences(struct))
 	lines.append("")
 
-	lines.extend(_dissector(resolved, struct, members))
+	lines.extend(body)
 	lines.append("")
 	return lines
 
@@ -2234,6 +2513,11 @@ def _bitmask(placement: Placement, width: int) -> int | None:
 #: Emitted in place of a member whose extent this dissector cannot compute.
 #: `_dissector` reads it and stops placing members that follow the cursor.
 _LOST = "\t-- (the cursor stops here)"
+
+#: A count this file cannot read, the rest of the frame shown in its place:
+#: the cursor after it is the frame's end by default rather than by the
+#: message, so nothing after it is said to be cut short (26.1702).
+_RAW = "\t-- the rest of the frame is shown raw"
 
 
 def _argument_tables(resolved: ResolvedSchema, roots: list[str]) -> list[str]:
@@ -2563,7 +2847,7 @@ def _check_marks(struct: ResolvedStruct, checked: list[Checked],
 	return lines
 
 
-def _bump() -> str:
+def _bump(cut: bool = True) -> str:
 	"""The statement that counts a run cut short by the frame, where a tag
 	is checked; nothing where none is, since `situ_check` is then absent.
 
@@ -2574,14 +2858,18 @@ def _bump() -> str:
 	other reader refuses. Each place a run stops short adds one, and a
 	check runs only where its span added none (cb6ce2ac, the walkers').
 	"""
-	return " situ_check.short = situ_check.short + 1" if _CHECKED else ""
+	counted = " situ_check.short = situ_check.short + 1" if _CHECKED else ""
+	# And, in a body, the member's expert (26.1702): the frame holds less
+	# of it than the message says there is.
+	return counted + (f" {_CUT[0]}" if _CUT and cut else "")
 
 
-def _stop_short() -> list[str]:
+def _stop_short(cut: bool = True) -> list[str]:
 	"""An element walk's stop: no progress ends it, an element reaching past
-	the frame ends it as cut short."""
+	the frame ends it as cut short -- malformed where `cut` says the
+	readers refuse a run that stops so (26.1702)."""
 	return ["\t\tif size == 0 then break end",
-	        f"\t\tif at + size > tvb:len() then{_bump()} break end"]
+	        f"\t\tif at + size > tvb:len() then{_bump(cut)} break end"]
 
 
 def _after(struct: ResolvedStruct, one: str, other: str) -> bool:
@@ -2753,6 +3041,7 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# generator that nothing in the tree exercises -- which is the thing this
 	# file has been wrong about twice already.
 	lost = False
+	guessed = False
 	capturable = {held.path for held in _capturable(struct, members)}
 	wide = {held.path for held in _wide_capturable(struct, members)}
 	sized = _sized_by_rule(struct, members)
@@ -2779,7 +3068,12 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 			             " offset is unknown")
 			continue
 
+		_CUT[:] = [] if guessed else [_raise(
+			struct, _local(struct, placement), "fits_frame",
+			f"`{_local(struct, placement)}` is cut short by the frame")]
 		body = _member(resolved, struct, placement)
+		_CUT.clear()
+		guessed = guessed or _RAW in body
 		if placement.path in sized and _LOST not in body:
 			measure = f"{_lua(_local(struct, placement))}_size"
 			body = [f"\tlocal {measure}_from = at", *body,
@@ -2905,8 +3199,9 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 	           for kind in _byte_checked(_RESOLVED[0], struct, entry.placement)] \
 		if _RESOLVED else []
 	minimal = _spelled_varints(struct)
+	raised  = _RAISED.get(struct.name, {})
 	if not held and not ordered and not checked and not spelled \
-			and not minimal:
+			and not minimal and not raised:
 		return []
 
 	proto = _lua(struct.name)
@@ -2948,6 +3243,13 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 			f"{proto}_e.{_lua(run)}_spelling = ProtoExpert.new("
 			f'"situ.{struct.name}.{run}_spelling", "`{run}` is not in its'
 			' one spelling", expert.group.MALFORMED, expert.severity.ERROR)')
+	# A value `validate` refuses, and a member the frame cuts short
+	# (26.1701, 26.1702), as the body raised them.
+	for tag, (named, said) in raised.items():
+		lines.append(
+			f"{proto}_e.{tag} = ProtoExpert.new("
+			f'"situ.{struct.name}.{named}", "{_lua_string(said)}", '
+			"expert.group.MALFORMED, expert.severity.ERROR)")
 	for when in held:
 		group, severity = _EXPERT[when.severity]
 		lines.append(
@@ -4439,6 +4741,8 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 		unit = placement.pad_to
 		return [f"\t-- {placement.path}: pad to the next multiple of {unit}",
 		        *seek,
+		        *_run_checks(struct, placement,
+		                     f"(({unit} - at % {unit}) % {unit})"),
 		        f"\tat = at + (({unit} - at % {unit}) % {unit})"]
 
 	# Before the nested-struct case. A run of records names a struct type and
@@ -4469,12 +4773,16 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			# Returned from rather than run to the frame's end, which
 			# still drew a zero-length row for a run the number sized.
 			f"\tif {name}_w == 0 then",
+			*([f"\t\t{_CUT[0]}"] if _CUT else []),
 			"\t\treturn at",
 			"\tend",
 			(f"\tsubtree:add({field}, tvb(at, {name}_w),"
 			 f" {'situ_s64' if _signed_varint(placement) else 'situ_u64'}"
 			 f"({name}_v))"),
 			*_spelling_check(struct, placement, name),
+			*_value_checks(resolved, struct, placement,
+			               None if _signed_varint(placement)
+			               else f"{name}_v", wraps=True),
 			f"\tat = at + {name}_w",
 		]
 	if placement.varint is not None:
@@ -4541,9 +4849,15 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			dissect, measure = got, sized
 		if size == "size":
 			lines.append(f"\tlocal size = {measure}")
+		# A struct that cannot be empty measured at none is a number the
+		# frame cut (`may_be_empty`), as the readers take it.
+		empty = size == "size" \
+			and not traverse.may_be_empty(resolved.structs, nested.name)
 		lines.extend([
-			f"\tif tvb:len() >= at + {size} then",
+			f"\tif tvb:len() >= at + {size}"
+			+ (" and size > 0" if empty and _CUT else "") + " then",
 			f"\t\t{dissect}",
+			*([f"\telse {_CUT[0]}"] if _CUT else []),
 			"\tend",
 			f"\tat = at + {size}",
 		])
@@ -4562,6 +4876,9 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			         if placement.radix_padded else "")
 			return [
 				f"\tsubtree:add({field}, tvb({first}, {count}){shown})",
+				*_value_checks(resolved, struct, placement,
+				               _value_at(placement, None),
+				               _beyond(struct, first + count)),
 				f"\tat = {first + count}",
 			]
 		# At an offset the walk decides, the same width from `at`. It fell
@@ -4578,8 +4895,11 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 				f"\tif tvb:len() >= at + {digits} then",
 				f"\t\tsubtree:add({field}, tvb(at, {digits}){shown})",
 				"\tend",
+				*_value_checks(resolved, struct, placement,
+				               _value_at(placement, "at"),
+				               f"tvb:len() >= at + {digits}"),
 				*([f"\tif at + {digits} > tvb:len() then{_bump()} end"]
-				  if _CHECKED else []),
+				  if _CHECKED or _CUT else []),
 				f"\tat = math.min(at + {digits}, tvb:len())",
 			]
 
@@ -4657,6 +4977,9 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			                 f"{opener}{field}, tvb(tvb:len() - {back}, {wide}))",
 			                 f"tvb:len() - {back}", str(wide), order),
 			"\tend",
+			*_value_checks(resolved, struct, placement,
+			               _value_at(placement, f"tvb:len() - {back}"),
+			               f"tvb:len() >= {back}"),
 		]
 
 	if span is None:
@@ -4695,6 +5018,7 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 				f"\t\tat = at + {name}_n",
 				"\telse",
 				"\t\tat = tvb:len()",
+				*([f"\t\t{_CUT[0]}"] if _CUT else []),
 				"\tend",
 			]
 		return [
@@ -4704,6 +5028,7 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			f"\tif tvb:len() >= at + {width} then",
 			"\t\t" + _timed(placement, f"{opener}{field}, tvb(at, {width}))",
 			                 "at", str(width), order),
+			*([f"\telse {_CUT[0]}"] if _CUT else []),
 			"\tend",
 			# A peeked member is SHOWN and not spent (0057): its lead is
 			# gone -- `seek` took it -- and its own byte belongs to whatever
@@ -4715,6 +5040,14 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			# was all that was left and `value` reported a byte too many.
 			*([] if placement.peek or placement.shares_byte
 			  else [f"\tat = at + {width}"]),
+			# Where it was read: `width` back, or here for one not spent.
+			*(_value_checks(resolved, struct, placement,
+			                _value_at(placement, "at"),
+			                f"tvb:len() >= at + {width}")
+			  if placement.peek or placement.shares_byte else
+			  _value_checks(resolved, struct, placement,
+			                _value_at(placement, f"at - {width}"),
+			                "at <= tvb:len()")),
 		]
 
 	first, count = span
@@ -4722,6 +5055,9 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 		*note,
 		"\t" + _timed(placement, f"{opener}{field}, tvb({first}, {count}))",
 		              str(first), str(count), order),
+		*_value_checks(resolved, struct, placement,
+		               _value_at(placement, None),
+		               _beyond(struct, first + count)),
 		# `peek` for the reason above. This branch appears to be
 		# unobservable rather than merely untested: a peeked member is
 		# always a discriminant, a variant either follows and assigns `at`
@@ -4838,7 +5174,10 @@ def _record_walk(resolved: ResolvedSchema, placement: Placement,
 		"\t\t\tbreak",
 		"\t\tend",
 		f"\t\tlocal size = {_element_stride(resolved, element)}",
-		*_stop_short(),
+		# `| end` lets an element the frame cuts end the run, where the
+		# readers do not ask how it ended (`asks_its_end`): id3's frames
+		# stop at the tag's padding.
+		*_stop_short(traverse.asks_its_end(placement)),
 		*([f"\t\t{dissect}"] if dissect else []),
 		"\t\tat = at + size",
 		"\tend",
@@ -6622,17 +6961,28 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placing = nested and any(
 			entry.placement.located is not None
 			for entry in resolved.structs[member.type_name or ""].entries)
+		# An arm the frame holds less of than its length (26.1702), or
+		# none of, where the arm cannot be empty: a number the frame cuts
+		# measures no bytes (`may_be_empty`).
+		empty = member.type_name in resolved.structs \
+			and not traverse.may_be_empty(resolved.structs,
+			                              member.type_name or "")
+		cut = ["\t\telseif tvb:len() < at + n"
+		       + (" or n == 0" if empty else "") + " then",
+		       f"\t\t\t{_CUT[0]}"] if _CUT else []
 		lines.extend([
 			f"\t{test}" if arm.value is None else f"\t{test}",
 			f"\t\tlocal n = {length}",
 			*([
 				"\t\tif n > 0 and tvb:len() >= at + n then",
 				f"\t\t\t{adder}{field}, tvb(at, n))",
+				*cut,
 				"\t\tend",
 			] if shown else [
 				"\t\tif tvb:len() >= at + n then" if placing else
 				"\t\tif n > 0 and tvb:len() >= at + n then",
 				f"\t\t\t{call}",
+				*cut,
 				"\t\tend",
 			] if nested else [
 				f"\t\t-- `{member.name}` has no field of its own to add",
@@ -6927,7 +7277,7 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return [
 			f"\t-- {placement.path}: "
 			f"{_count_declined(resolved, struct, placement)};",
-			"\t-- the rest of the frame is shown raw",
+			_RAW,
 			*seek,
 			"\tif tvb:len() > at then",
 			f"\t\tsubtree:add({field}, tvb(at))",
@@ -7011,7 +7361,7 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			f"\t\t{name}_k = {name}_k + 1",
 			"\tend",
 			*([f"\tif {name}_k < {name}_n then{_bump()} end"]
-			  if _CHECKED else []),
+			  if _CHECKED or _CUT else []),
 		]
 	if each is None:
 		return _uncomputable(placement.path, "elements of no fixed size")
@@ -7047,6 +7397,7 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			f"\tif tvb:len() >= at + {name}_len then",
 			f"\t\tsubtree:add({field}, tvb(at, {name}_len))",
 			"\tend",
+			*_run_checks(struct, placement, f"{name}_len"),
 			# Clamped, because the length is the message's claim and not the
 			# frame's: the `if` above already declines to *show* bytes that
 			# are not there, and the advance below went on to count them
@@ -7054,7 +7405,7 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			# UDP header declaring a length of 24 reported consuming 24 --
 			# and the run walking it is the same shape.
 			*([f"\tif at + {footprint or name + '_len'} > tvb:len()"
-			   f" then{_bump()} end"] if _CHECKED else []),
+			   f" then{_bump()} end"] if _CHECKED or _CUT else []),
 			(f"\tat = math.min(at + {footprint}, tvb:len())"
 			 if footprint is not None else
 			 f"\tat = math.min(at + {name}_len, tvb:len())"),
