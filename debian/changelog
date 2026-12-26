@@ -1,3 +1,21 @@
+situ (1.21) unstable; urgency=medium
+
+  * The four readers walk a sized arm's run before its elements, say an
+    arm's need whole in `required`, and Rust measures an arm's element
+    within the arm and guards a division beside a comparison.
+  * The walkers: a covered span over a cut run is refused, a negative
+    length counts no elements, a sized variant is measured, a varint a
+    codec wrote places nothing, depth counts from the root, and a
+    refusal of an arm names the variant.
+  * The Wireshark dissector flags refused values, members cut short, runs
+    that do not end, refused digits and encodings, and a discriminant no
+    arm takes (as undecoded); ext4 superblocks are no longer malformed.
+  * PicoLisp validates pointers, coded regions, delimited arms, BCD and
+    fixed-point numbers, and its walks cost what the message does.
+  * example/fat: FAT12/16/32, checked against mtools.
+
+ -- situ maintainers <noreply@example.invalid>  Sat, 26 Dec 2026 04:39:40 +0100
+
 situ (1.20) unstable; urgency=medium
 
   * Readers checked by sanitizers and against the walker over mutated
