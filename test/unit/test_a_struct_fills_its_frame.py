@@ -78,7 +78,8 @@ def test_both_walkers_refuse_bytes_after_it(tmp_path: Path) -> None:
 @pytest.mark.skipif(LUA is None, reason = "needs lua")
 def test_the_dissector_says_bytes_follow(tmp_path: Path) -> None:
 	"""Its expert info where `validate` refuses for this alone, and nowhere
-	else: a short frame is cut off, not followed by anything."""
+	else: a short frame is cut off, not followed by anything -- the arm the
+	frame cuts says so as a member cut short (26.1702)."""
 	from situc.dissector import generate
 	schema = parse_text(SCHEMA, path = "m.situ")
 	lua = tmp_path / "m.lua"
@@ -86,7 +87,8 @@ def test_the_dissector_says_bytes_follow(tmp_path: Path) -> None:
 	               encoding = "ascii")
 	for label, (data, verdict) in MESSAGES.items():
 		said = [one[0] for one in read_back_experts(lua, "m", data)]
-		assert said == (["m.m_bytes_after"] if verdict == "2" else []), label
+		want = {"2": ["m.m_bytes_after"], "1": ["m.body_fits_frame"]}
+		assert said == want.get(verdict, []), label
 
 
 @pytest.mark.skipif(LUA is None, reason = "needs lua")
