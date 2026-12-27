@@ -104,6 +104,7 @@ of every file: regenerate when you take one.
   (26.1789)
 ### The dissector
 
+- `u4 all[remaining] max 3` of three nibbles is not past its `max`. (26.1804)
 - A tag behind a region sized by a varint inside it, and an arm `[since]` a
   later version than the message's, are not called cut short. (26.1769)
 - Packed decimal with a nibble over nine is MALFORMED, `<member>_digits`.

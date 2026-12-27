@@ -10630,6 +10630,14 @@ so a covered run at byte 1 was asked for from byte 0, and the check failed in al
 four languages over a reader that was right. `instance.covered_span` leaves such
 members out, as it does those behind a member of variable length.
 
+### 26.1804 Wireshark: a `max` of nibbles in whole bytes
+
+Status:  settled 2026-12-27
+
+`u4 a; u4 all[remaining] max 3` is two bytes and was `past_max` in the dissector at
+two, which every walker takes: it held the bytes from the run's first to twelve bits
+rounded down. It counts from the byte the run starts in, rounded up, as they do.
+
 ### 26.1803 A `max` in an arm
 
 Status:  settled 2026-12-27

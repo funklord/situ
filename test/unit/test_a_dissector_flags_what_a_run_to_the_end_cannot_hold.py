@@ -94,3 +94,21 @@ def test_a_run_past_what_it_holds_is_malformed_to_tshark(
 		if accepted(image, struct, frame) != (want is None):
 			wrong.append(f"{struct} {frame}: the walker disagrees")
 	assert not wrong, "\n".join(wrong)
+
+
+@pytest.mark.skipif(TSHARK is None or TEXT2PCAP is None,
+                    reason="needs tshark and text2pcap")
+def test_a_max_of_nibbles_is_counted_from_the_byte_they_start_in(
+		tmp_path: Path) -> None:
+	"""Three nibbles behind a nibble are two bytes, and three alone reach
+	into a second: both were `past_max` at their most (26.1804)."""
+	cases = [("after", "0000", None), ("after", "000000", "after.all_past_max"),
+	         ("alone", "0000", None), ("alone", "000000", "alone.all_past_max")]
+	said, image = shown_by_tshark(
+		tmp_path, "target buffer;\nendian big;\nbit_order msb_first;\n"
+		"struct after { u4 a; u4 all[remaining] max 3; }\n"
+		"struct alone { u4 all[remaining] max 3; }\n", cases)
+	assert said == [{f"situ.{want}"} if want else set()
+	                for _, _, want in cases]
+	assert accepted(image, "after", "0000")
+	assert not accepted(image, "after", "000000")

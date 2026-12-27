@@ -8380,7 +8380,11 @@ def _over_the_cap(resolved: ResolvedSchema, struct: ResolvedStruct,
 			or placement.size_max_bits is None \
 			or traverse.cap_count(resolved.structs, placement) is not None:
 		return []
-	return [f"\tif tvb:len() - at > {placement.size_max_bits // 8} then",
+	# In whole bytes from the one the run starts in, as the walkers have it:
+	# three nibbles behind a nibble are two bytes (26.1804).
+	most = ((placement.offset_bits or 0) % BITS_PER_BYTE
+	        + placement.size_max_bits + BITS_PER_BYTE - 1) // BITS_PER_BYTE
+	return [f"\tif tvb:len() - at > {most} then",
 	        f"\t\t{_past_max(struct, placement)}", "\tend"]
 
 
