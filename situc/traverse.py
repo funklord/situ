@@ -5779,6 +5779,16 @@ def frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 	return _frameable(structs, struct, seen)
 
 
+def _open_arms(struct: ResolvedStruct,
+		placement: Placement) -> tuple[Placement, ...]:
+	"""The arms of a variant whose own length is its arm's; none for one that
+	states its size, and none for any other member."""
+	if placement.kind != "variant" or placement.size_expr is not None:
+		return ()
+	return tuple(member for _arm, member in arm_members(struct, placement)
+	             if member is not None)
+
+
 def _frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 		seen: frozenset[str]) -> bool:
 	"""`frameable`, asked afresh."""
@@ -5864,6 +5874,13 @@ def _frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 		if any(source is not None and _READS_REMAINING.search(source)
 		       for source in (placement.repeat_while, placement.size_expr,
 		                      placement.discriminant)):
+			return False
+		# And a member HANDED how far the frame reaches, or an arm that is
+		# (26.1770): Rust and Python died on the argument, naming nothing a
+		# prefix has, and C measured it to the end of the prefix.
+		if any(_READS_REMAINING.search(source)
+		       for member in (placement, *_open_arms(struct, placement))
+		       for _name, source in member.arguments):
 			return False
 		# A VARIANT THAT STATES ITS SIZE is that long whichever arm is
 		# there, so no arm needs a length of its own: MQTT's PUBLISH ends

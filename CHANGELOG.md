@@ -148,6 +148,14 @@ of every file: regenerate when you take one.
   order rather than the importing file's; and reports what it left unsaid:
   text shorter than its `size`, a value instance's `if` and `enum`, a
   terminator in UTF-16. (26.1780)
+### Reading
+
+- A member handed `remaining` is handed the bytes from its own start, and
+  an arm of a variant that states its size those to the variant's end, in
+  every reader: C, C++, Rust and Python handed such an arm the rest of the
+  message, and the Python walker counted from the struct's start. A struct
+  whose last arm or run is handed it has no `required` or framer, which
+  in Rust and Python did not generate at all. (26.1770)
 
 ## Since 1.20
 

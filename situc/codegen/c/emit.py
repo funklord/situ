@@ -19395,7 +19395,8 @@ class Emitter:
 		fits (`traverse.handed_range`, 26.904).
 
 		`remaining` is the bytes from the member's start to the view's end,
-		as in a size (26.986), and SIGNED: `remaining - count * 57` is how
+		or for an arm of a sized variant to the variant's (26.1770), as in
+		a size (26.986), and SIGNED: `remaining - count * 57` is how
 		much room is left, and below zero is an answer, where `uint32_t`
 		arithmetic would wrap it to four billion (26.993).
 		"""
@@ -19403,8 +19404,9 @@ class Emitter:
 		if member is not None and held == "view" \
 				and re.search(r"\bremaining\b", source):
 			start = self._base_expression(struct, member)
-			extra = {"remaining":
-			         f"(int64_t)situ_remaining_u32(view.limit, {start})"}
+			room  = self._framed(struct, member, held,
+			                     f"situ_remaining_u32(view.limit, {start})")
+			extra = {"remaining": f"(int64_t){room}"}
 		bounds = traverse.handed_range(struct, parameter, source)
 		if bounds is None:
 			value = self._over_fields(struct, source, held, extra=extra)

@@ -2031,7 +2031,9 @@ class Emitter:
 			start  = self._offset_expression(struct, placement)
 			if start is not None and held == "self" \
 					and re.search(r"\bremaining\b", source):
-				extra = {"remaining": f"max(0, self._len - ({start}))"}
+				room  = self._framed(struct, placement,
+				                     f"self._len - ({start})")
+				extra = {"remaining": f"max(0, {room})"}
 			value  = (self._over_fields(struct, source, held, extra=extra)
 			          if bounds is None else
 			          f"max({bounds[0]}, min({bounds[1]},"

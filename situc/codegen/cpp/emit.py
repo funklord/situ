@@ -1419,8 +1419,10 @@ class Emitter:
 			extra  = None
 			start  = self._offset_expression(struct, placement)
 			if start is not None and re.search(r"\bremaining\b", source):
-				extra = {"remaining": "static_cast<std::int64_t>("
-				         f"situ_remaining_u32(raw_.limit, {start}))"}
+				room  = self._framed(
+					struct, placement,
+					f"situ_remaining_u32(raw_.limit, {start})")
+				extra = {"remaining": f"static_cast<std::int64_t>({room})"}
 			plain = self._over_fields(struct, source, extra=extra) \
 				if bounds is None else ""
 			# `offset(s)` is `std::int64_t` and never below zero; handed to

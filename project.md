@@ -10418,6 +10418,32 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1770 `remaining` in an argument is the member's own room, in six readers
+
+Status:  settled 2026-12-27
+
+26.993 let a member be handed `remaining`, the bytes from its start, and
+26.1110 made that the variant's bytes in an arm of a sized variant. The six
+readers held to neither together, which writing BGP found: whether an
+UPDATE announces routes is what its length leaves after two regions.
+
+- **The Python walker measured it from the struct's start**, whichever
+  member was asked. `struct s { u16 n; value(k = remaining) v; ... }` over
+  five bytes handed `v` five, not three. 26.993's test had its member at
+  offset 1, over cases one byte did not change.
+- **The four languages handed a sized arm the rest of the parent's frame**,
+  the C walker the variant's: `variant b[n] switch (n) { default:
+  value(k = remaining) v; }`, `0003000000 0000`, five and three.
+- **A struct whose last arm, or whose run, is handed `remaining` was
+  framed.** `required` is asked of a prefix, which has no such number: Rust
+  and Python died generating it (`UnknownName: 'remaining'`), C++ named a
+  view in a static function, and C measured to the prefix's end. It is not
+  frameable now, as a size reading `remaining` is not.
+
+Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
+six readers, ten of its thirteen failing on the old tree. No schema of the
+corpus moves, in any of the five languages, the dissector or the image.
+
 ### 26.1801 What takes `remaining` is not framed
 
 Status:  settled 2026-12-27

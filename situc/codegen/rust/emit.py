@@ -13547,8 +13547,10 @@ class Emitter:
 			start  = self._offset_expression(struct, placement)
 			if start is not None and held == "self" \
 					and re.search(r"\bremaining\b", source):
-				extra = {"remaining": "(situ_rt::remaining(self.bytes.len(),"
-				         f" {start}) as i64)"}
+				room  = self._framed(
+					struct, placement,
+					f"situ_rt::remaining(self.bytes.len(), {start})")
+				extra = {"remaining": f"({room} as i64)"}
 			# Signed where it compares: in the parameter's `u64` a child
 			# id held against -1 was one Rust has no negative of (26.1786).
 			value  = (f"({self._over_fields(struct, source, held, cast='i64', bounded=True, extra=extra)})"

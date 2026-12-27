@@ -1188,9 +1188,11 @@ def child_args(view: View, index: int) -> dict[int, int]:
 	Each program is the parent's expression, so it is evaluated over the
 	parent's view, before descending -- the value a caller would have
 	passed to `acquire` had the child been the top. Empty for a member
-	whose type takes none, which is what a sub-view always had.
+	whose type takes none, which is what a sub-view always had. `remaining`
+	in one is from the member's start, as in its size (26.1770).
 	"""
-	return {parameter: _held(view.image, parameter, _evaluate(view, code))
+	return {parameter: _held(view.image, parameter, _evaluate(
+		view, code, lambda: _remaining_start(view, index)))
 	        for parameter, code in view.image.arguments.get(index, ())}
 
 
