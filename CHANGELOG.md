@@ -22,6 +22,12 @@ of every file: regenerate when you take one.
   is `Scanned` and `Sequential` in the map, as a field there is: it said
   `Dynamic`, and random access. A `require random_access` on one is refused
   now. (26.1745)
+- A member behind a run whose elements say their own lengths -- a counted run
+  of variable structs, a `while` run, a run of varints -- is `Sequential`,
+  since its accessor steps over the run; behind a struct or an arm that holds
+  a delimited member it is `Scanned` as well. Both were random access: DNS's
+  `qtype`, behind a name. `require random_access` on one is refused now.
+  (26.1746)
 
 ### The compiler's own tools
 

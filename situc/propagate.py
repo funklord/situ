@@ -117,6 +117,11 @@ class Context:
 	# Filled in by `resolve` once every struct is known, because whether an
 	# arm's element can be measured is a fact about another struct.
 	unwalked_arm: str | None = None
+	#: The first member ahead of this one whose end is found by stepping over
+	#: its elements, and whether a delimiter somewhere inside a member ahead
+	#: is searched for. By `resolve` for the same reason (26.1746).
+	walked_ahead: str | None = None
+	scanned_ahead: bool = False
 
 
 def _known_offset(placement: Placement) -> int | None:
@@ -447,7 +452,7 @@ def _is_message_static(context: Context) -> bool:
 
 
 def _is_past_a_scan(context: Context) -> bool:
-	return context.placement.scan_cause is not None
+	return context.placement.scan_cause is not None or context.scanned_ahead
 
 
 def _has_lead(context: Context) -> bool:
@@ -1284,6 +1289,22 @@ TABLE: tuple[Row, ...] = (
 			            "the last member",
 		),
 		applies = lambda context: context.unwalked_arm is not None,
+	),
+	Row(
+		rule = Rule(
+			name      = "walked-predecessor",
+			construct = "a run earlier in the same frame whose elements say "
+			            "how long they are",
+			effects   = (
+				Effect(Axis.ACCESS, Value("Sequential"),
+				       "nothing reaches this field by arithmetic: the run "
+				       "ahead ends where its last element does, and each has "
+				       "to be stepped over to find it"),
+			),
+			remedy    = "move this field ahead of the run, or state the run's "
+			            "length in bytes in a field before it",
+		),
+		applies = lambda context: context.walked_ahead is not None,
 	),
 	Row(
 		rule = Rule(

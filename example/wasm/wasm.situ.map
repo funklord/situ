@@ -65,7 +65,7 @@ struct function_body size=2.. access=Sequential mutate=Shifting address=Unstable
   function_body.local[]                  offset=FrameStatic(0x00) size=Bounded(2, 6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   function_body.local[].count            offset=FrameStatic(0x00) size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable canonical=NonCanonical
   function_body.local[].type             offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  function_body.code                     offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnRead
+  function_body.code                     offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
   function_body.code[]                   offset=FrameStatic(0x00) size=Bounded(1, 11) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable canonical=NonCanonical
   function_body.code[].op                offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   function_body.code[].immediate         offset=FrameStatic(0x01) size=Bounded(0, 10) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable

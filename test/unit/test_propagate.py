@@ -535,6 +535,7 @@ def test_reachable_rows_are_all_tested() -> None:
 		"dynamic-predecessor",
 		"coded-predecessor",
 		"unwalked-arm-predecessor",
+		"walked-predecessor",
 		"frame-relative",
 		"bounded-size",
 		"unbounded-size",
@@ -1116,6 +1117,44 @@ def test_every_kind_of_member_after_a_scan_is_searched_for(
 	        'struct S { u8 k; u8 line[] until ";"; ' + member + " }")
 	assert axis_of(body, f"S.{name}", Axis.OFFSET) == Value("Scanned")
 	assert axis_of(body, f"S.{name}", Axis.ACCESS) == Value("Sequential")
+
+
+AHEAD = """varint_type var { encoding = leb128; max_bits = 32; minimal; }
+struct sized { u8 n; u8 x[n]; }
+struct texted { u8 line[] until ";"; u8 z; }
+struct listed { u8 n; sized runs[n]; }
+"""
+
+
+@pytest.mark.parametrize(("ahead", "offset", "access"), [
+	# Stepped over, element by element.
+	("sized r[k];",                                  "Dynamic", "Sequential"),
+	("sized r[] while (n != 0);",                    "Dynamic", "Sequential"),
+	("var r[k];",                                    "Dynamic", "Sequential"),
+	("listed r;",                                    "Dynamic", "Sequential"),
+	("variant r switch (k) { case 1: listed a; default: u8 b; }",
+	 "Dynamic", "Sequential"),
+	# Searched for, below the member that is ahead.
+	("texted r;",                                    "Scanned", "Sequential"),
+	("variant r switch (k) { case 1: texted a; default: u8 b; }",
+	 "Scanned", "Sequential"),
+	# Lengths already read, which add up.
+	("u8 r[k];",                                     "Dynamic", "Random"),
+	("sized r;",                                     "Dynamic", "Random"),
+	("var r;",                                       "Dynamic", "Random"),
+	("variant r[k] switch (k) { case 1: texted a; default: u8 b; }",
+	 "Dynamic", "Random"),
+	("variant r switch (k) { case 1: sized a; default: u8 b; }",
+	 "Dynamic", "Random"),
+])
+def test_what_is_ahead_decides_how_a_member_is_reached(
+		ahead: str, offset: str, access: str) -> None:
+	"""A field behind a run of records that say their own lengths was
+	`Random`, reached "by arithmetic over values already read", where every
+	accessor steps over the run: DNS's `qtype`, behind a name (26.1746)."""
+	body = AHEAD + "struct S { u8 k; " + ahead + " u16 after; }"
+	assert axis_of(body, "S.after", Axis.OFFSET) == Value(offset)
+	assert axis_of(body, "S.after", Axis.ACCESS) == Value(access)
 
 
 def test_a_capped_scan_does_not() -> None:

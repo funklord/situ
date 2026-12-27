@@ -153,8 +153,8 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 			vector  = _struct_vector(struct_layout, entries),
 		)
 
-	_mark_unwalked_arms(result, schema, structs, enums, codecs, lenient,
-	                    target, append)
+	_mark_what_is_ahead(result, structs, enums, codecs, lenient, target,
+	                    append)
 
 	_measure_regions(result, codecs)
 
@@ -359,44 +359,75 @@ def _target_of(schema: ast.Schema) -> tuple[ast.TargetKind, bool]:
 	return ast.TargetKind.BUFFER, False
 
 
-def _mark_unwalked_arms(result: ResolvedSchema, schema: ast.Schema,
+def _mark_what_is_ahead(result: ResolvedSchema,
 		structs: dict[str, ast.StructDecl],
 		enums: dict[str, ast.EnumDecl],
 		codecs: dict[str, ast.CodecDecl], lenient: bool,
 		target: ast.TargetKind, append: bool) -> None:
-	"""Re-apply the rows to a member no backend can place for an arm's run.
+	"""Re-apply the rows to a member behind one that has to be walked.
 
-	A second pass, because the question -- is this arm's element a struct
-	with no single size -- is about another struct, and the first pass
-	resolves them in declaration order. A codec is the other way a member
-	becomes unplaceable and has its own row already (26.689, 26.779).
+	A second pass, because the questions -- is this arm's element a struct
+	with no single size, does this member's type hold a delimiter -- are
+	about another struct, and the first pass resolves them in declaration
+	order. A codec is the other way a member becomes unplaceable and has its
+	own row already (26.689, 26.779).
+
+	Two answers. Behind an arm holding a run no backend walks, nothing places
+	the member. Behind any other member found by walking, the accessor walks,
+	and the map says so rather than promising arithmetic (26.1746).
 	"""
-	from situc.traverse import (arm_members, is_unmeasured_run,
-	                            offset_unresolvable, own_members)
+	from situc.traverse import (arm_members, found_by_walking,
+	                            is_unmeasured_run, offset_unresolvable,
+	                            own_members)
 
 	# `is_unmeasured_run`, the question `offset_unresolvable` asks of an
 	# arm: a run of records a condition or a terminator ends is one too,
 	# and asking `is_counted_run` here left the member after such a
 	# variant claiming a setter no backend emits (26.788).
-	for name, struct in list(result.structs.items()):
-		variants = [held for held in own_members(struct)
+	resolved = dict(result.structs)
+	for name, struct in resolved.items():
+		own      = own_members(struct)
+		ends     = [(held, found_by_walking(resolved, struct, held))
+		            for held in own]
+		walked   = {}
+		scanned  = set()
+		for at, (held, _how) in enumerate(ends):
+			before = [(one.path, how) for one, how in ends[:at]
+			          if how is not None]
+			if before:
+				walked[held.path] = next(
+					(path for path, how in before if how == "walk"), None)
+			if any(how == "scan" for _path, how in before):
+				scanned.add(held.path)
+		variants = [held for held in own
 		            if held.kind == "variant"
 		            and any(member is not None
 		                    and is_unmeasured_run(result.structs, member)
 		                    for _arm, member in arm_members(struct, held))]
-		if not variants:
+		if not variants and not walked:
 			continue
 		decl = structs[name]
 		entries = []
 		for entry in struct.entries:
 			placement = entry.placement
-			if placement.dynamic_cause_codec is None \
+			context   = _context(placement, decl, structs, enums, codecs,
+			                     lenient, target, append)
+			# The member of the struct this one is, or is inside of at the
+			# struct's own coordinates: an arm starts where its variant does.
+			holder = next((held.path for held in own
+			               if placement.path == held.path
+			               or placement.path.startswith(f"{held.path}.")), None)
+			placed = (placement.located is None and placement.from_end is None
+			          and entry.vector.get(Axis.OFFSET).base == "Dynamic")
+			if variants and placement.dynamic_cause_codec is None \
 					and offset_unresolvable(result.structs, struct,
 					                        placement):
+				entry = apply(replace(context, unwalked_arm=variants[0].path))
+			elif placed and holder in walked:
 				entry = apply(replace(
-					_context(placement, decl, structs, enums, codecs,
-					         lenient, target, append),
-					unwalked_arm = variants[0].path))
+					context,
+					walked_ahead  = walked[holder],
+					scanned_ahead = holder in scanned))
 			entries.append(entry)
 		_meet_aggregates(entries, structs)
 		result.structs[name] = ResolvedStruct(

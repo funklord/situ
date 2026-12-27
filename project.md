@@ -3260,6 +3260,7 @@ output can be read against this table directly.
 | `dynamic-predecessor` | a dynamically sized member earlier in the same frame | `offset := Dynamic`, `address := Unstable` |
 | `coded-predecessor` | a coded region earlier in the same frame whose codec has no closed-form expansion | computed from the construct |
 | `unwalked-arm-predecessor` | a variant earlier in the same frame with an arm holding a counted run of variable records | `mutate := Immutable`, `access := Sequential` |
+| `walked-predecessor` | a run earlier in the same frame whose elements say how long they are | `access := Sequential` |
 | `frame-relative` | a member of a frame, addressed from the frame base | `offset := FrameStatic` |
 | `dynamic-element-type` | an array whose element type is variable-sized | `access := Sequential` |
 | `variant-unequal-arms` | a variant whose arms are not the same size | computed from the construct |
@@ -10415,6 +10416,34 @@ What it took:
   one.
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
+
+### 26.1746 A member behind a walked run is not reached at random
+
+Status:  settled 2026-12-27
+
+26.1745's shape one step on: what else ahead of a member has its accessor
+walk. A counted run of structs that say their own lengths, a `while` run
+and a run of varints each end where their last element does, and the map
+said `Random` of everything behind them, as for `u8 body[n]`. So `require
+random_access(question.qtype)` held in DNS, over an accessor that steps
+through a name. A variant arm holding such a run had the row already
+(`unwalked-arm-predecessor`), with the reason in the same words. And a
+delimiter was seen only in the struct's own members: behind a struct or an
+arm that holds one the offset was `Dynamic`, "cannot fail", over a search
+that can.
+
+`found_by_walking` says of a member whether its end is searched for,
+stepped to or added up, through structs and arms; a recursive struct is
+stepped to. The new row `walked-predecessor` takes `access` to
+`Sequential`, and `scanned-predecessor` applies through a struct. `offset`
+stays `Dynamic` behind a walked run: the domain has no value for it, and the
+one that costs the reader a surprise is `access`. A length given in bytes --
+a sized variant, `u8 r[k]` -- is still arithmetic, and so is one struct or
+one varint. `sum(lens)` stays `Random` too: its terms sit at known places.
+
+Thirteen committed maps moved, radiotap's the most, whose fields stand
+behind a `while` run of presence words. Nothing generated reads the axis.
+Held by `test_what_is_ahead_decides_how_a_member_is_reached`.
 
 ### 26.1745 Whatever stands behind a scan is found by it
 

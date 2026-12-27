@@ -237,7 +237,7 @@ struct iccp_body size=2.. access=Sequential mutate=Shifting address=Unstable rep
   iccp_body.name                         offset=AbsoluteStatic(0x00) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
   iccp_body.method                       offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable effect=EffectOnWrite
   iccp_body.profile                      offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
-  iccp_body.profile.icc                  offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
+  iccp_body.profile.icc                  offset=Scanned size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
   iccp_body.profile.icc.size             offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord access=Sequential address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
   iccp_body.profile.icc.header           offset=FrameStatic(0x04) size=Fixed(32) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
   iccp_body.profile.icc.magic            offset=FrameStatic(0x24) size=Fixed(4) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
@@ -248,7 +248,7 @@ struct iccp_body size=2.. access=Sequential mutate=Shifting address=Unstable rep
   iccp_body.profile.icc.tags[].signature offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord access=Sequential address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
   iccp_body.profile.icc.tags[].offset    offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord access=Sequential address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
   iccp_body.profile.icc.tags[].size      offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord access=Sequential address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
-  iccp_body.profile.icc.data             offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
+  iccp_body.profile.icc.data             offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
 
 struct ihdr_body size=13 address=Unstable repr=ValueConverted effect=EffectOnWrite
   ihdr_body.width                        offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
@@ -277,32 +277,32 @@ struct interlaced_data size=1..8053063680000000 access=Sequential mutate=Shiftin
   interlaced_data.first[].stride         parameter
   interlaced_data.first[].filter         offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   interlaced_data.first[].row            offset=FrameStatic(0x01) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
-  interlaced_data.second                 offset=Dynamic size=Bounded(0, 536870912000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  interlaced_data.second                 offset=Dynamic size=Bounded(0, 536870912000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.second[]               offset=FrameStatic(0x00) size=Bounded(1, 4294967296) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.second[].stride        parameter
   interlaced_data.second[].filter        offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   interlaced_data.second[].row           offset=FrameStatic(0x01) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
-  interlaced_data.third                  offset=Dynamic size=Bounded(0, 536870912000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  interlaced_data.third                  offset=Dynamic size=Bounded(0, 536870912000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.third[]                offset=FrameStatic(0x00) size=Bounded(1, 4294967296) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.third[].stride         parameter
   interlaced_data.third[].filter         offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   interlaced_data.third[].row            offset=FrameStatic(0x01) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
-  interlaced_data.fourth                 offset=Dynamic size=Bounded(0, 1073741824000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  interlaced_data.fourth                 offset=Dynamic size=Bounded(0, 1073741824000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.fourth[]               offset=FrameStatic(0x00) size=Bounded(1, 4294967296) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.fourth[].stride        parameter
   interlaced_data.fourth[].filter        offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   interlaced_data.fourth[].row           offset=FrameStatic(0x01) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
-  interlaced_data.fifth                  offset=Dynamic size=Bounded(0, 1073741824000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  interlaced_data.fifth                  offset=Dynamic size=Bounded(0, 1073741824000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.fifth[]                offset=FrameStatic(0x00) size=Bounded(1, 4294967296) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.fifth[].stride         parameter
   interlaced_data.fifth[].filter         offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   interlaced_data.fifth[].row            offset=FrameStatic(0x01) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
-  interlaced_data.sixth                  offset=Dynamic size=Bounded(0, 2147483648000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  interlaced_data.sixth                  offset=Dynamic size=Bounded(0, 2147483648000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.sixth[]                offset=FrameStatic(0x00) size=Bounded(1, 4294967296) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.sixth[].stride         parameter
   interlaced_data.sixth[].filter         offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   interlaced_data.sixth[].row            offset=FrameStatic(0x01) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
-  interlaced_data.seventh                offset=Dynamic size=Bounded(0, 2147483648000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  interlaced_data.seventh                offset=Dynamic size=Bounded(0, 2147483648000000) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.seventh[]              offset=FrameStatic(0x00) size=Bounded(1, 4294967296) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   interlaced_data.seventh[].stride       parameter
   interlaced_data.seventh[].filter       offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
@@ -315,8 +315,8 @@ struct itxt_body size=5.. access=Sequential mutate=Shifting address=Unstable ato
   itxt_body.language                     offset=Scanned size=Bounded(1, 80) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   itxt_body.translated                   offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   itxt_body.text                         offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
-  itxt_body.text.plain                   offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
-  itxt_body.text.inflated                offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
+  itxt_body.text.plain                   offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  itxt_body.text.inflated                offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
   itxt_body.text.inflated.text           offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
   itxt_body.text.inflated.text.utf8      offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
 
@@ -531,14 +531,14 @@ struct splt_body size=2.. access=Sequential mutate=Shifting address=Unstable rep
   splt_body.name                         offset=AbsoluteStatic(0x00) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
   splt_body.depth                        offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable effect=EffectOnWrite
   splt_body.entries                      offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
-  splt_body.entries.narrow               offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  splt_body.entries.narrow               offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   splt_body.entries.narrow[]             offset=FrameStatic(0x00) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable effect=EffectOnWrite
   splt_body.entries.narrow[].red         offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   splt_body.entries.narrow[].green       offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   splt_body.entries.narrow[].blue        offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   splt_body.entries.narrow[].alpha       offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
   splt_body.entries.narrow[].frequency   offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
-  splt_body.entries.wide                 offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  splt_body.entries.wide                 offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   splt_body.entries.wide[]               offset=FrameStatic(0x00) size=Fixed(10) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable effect=EffectOnWrite
   splt_body.entries.wide[].red           offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
   splt_body.entries.wide[].green         offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=Unstable effect=EffectOnWrite
@@ -582,4 +582,4 @@ struct ztxt_body size=2.. access=Sequential mutate=Shifting address=Unstable ato
   ztxt_body.keyword                      offset=AbsoluteStatic(0x00) size=Bounded(1, 80) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
   ztxt_body.method                       offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable effect=EffectOnWrite
   ztxt_body.text                         offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
-  ztxt_body.text.latin1                  offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite
+  ztxt_body.text.latin1                  offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime effect=EffectOnWrite

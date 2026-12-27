@@ -108,7 +108,7 @@ struct jpeg size=2.. access=Sequential mutate=Shifting address=Unstable repr=Val
   jpeg.segments[].body.segment.body.quantisation.tables[].values.words offset=FrameStatic(0x01) size=Fixed(128) align=Aligned(1) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   jpeg.segments[].body.segment.body.restart_interval offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
   jpeg.segments[].body.segment.body.other offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
-  jpeg.trailing                          offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  jpeg.trailing                          offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
 
 struct nothing size=0
 

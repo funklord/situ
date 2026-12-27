@@ -250,9 +250,9 @@ struct open_map size=2.. access=Sequential mutate=Shifting address=Unstable atom
   open_map.pairs[].key                   offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   open_map.pairs[].value                 offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
 
-struct pair size=0.. mutate=Shifting address=Unstable atomic=NonAtomic
+struct pair size=0.. access=Sequential mutate=Shifting address=Unstable atomic=NonAtomic
   pair.key                               offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
-  pair.value                             offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  pair.value                             offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
 
 struct simple size=1..9 mutate=InPlaceSlack repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   simple.major                           offset=AbsoluteStatic(0x00) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic

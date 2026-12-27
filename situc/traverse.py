@@ -5374,6 +5374,41 @@ def is_unmeasured_run(structs: dict[str, ResolvedStruct],
 	                 or bool(placement.delimiters))))
 
 
+def found_by_walking(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
+		member: Placement, inside: frozenset[str] = frozenset()) -> str | None:
+	"""How the end of a member is found where no arithmetic says it: "scan"
+	for a delimiter searched for, "walk" for elements stepped over one by
+	one, and None where the lengths already read add up to it.
+
+	Asked through a struct and through a variant's arms, since a delimited
+	member two structs down is searched for all the same (26.1746). A
+	recursive struct is a walk: its depth is in the message.
+	"""
+	if member.located is not None or member.is_fixed_size:
+		return None
+	if member.delimiters:
+		return "scan"
+	if is_unmeasured_run(structs, member) or is_varint_run(member) \
+			or member.repeat_while is not None:
+		return "walk"
+	if member.kind == "variant":
+		if member.size_expr:
+			return None
+		found = {found_by_walking(structs, struct, held, inside)
+		         for _arm, held in arm_members(struct, member)
+		         if held is not None}
+	elif member.type_name in structs and not is_struct_run(structs, member):
+		if member.type_name in inside:
+			return "walk"
+		held_struct = structs[member.type_name]
+		found = {found_by_walking(structs, held_struct, held,
+		                          inside | {member.type_name})
+		         for held in own_members(held_struct)}
+	else:
+		return None
+	return "scan" if "scan" in found else "walk" if "walk" in found else None
+
+
 def fixed_tail_bytes(struct: ResolvedStruct, placement: Placement) -> int | None:
 	"""How many bytes the members after `placement` take, or None.
 

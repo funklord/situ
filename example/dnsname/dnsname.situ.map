@@ -241,8 +241,8 @@ struct question size=5..8196 access=Sequential mutate=Shifting address=Unstable 
   question.qname.labels[].body           offset=FrameStatic(0x01) size=Bounded(0, 63) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   question.qname.labels[].body.text      offset=FrameStatic(0x01) size=Bounded(0, 63) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
   question.qname.labels[].body.pointer_low offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  question.qtype                         offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  question.qclass                        offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  question.qtype                         offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  question.qclass                        offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
 
 struct resource size=11..73737 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   resource.owner                         offset=AbsoluteStatic(0x00) size=Bounded(1, 8192) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
@@ -253,33 +253,33 @@ struct resource size=11..73737 access=Sequential mutate=Shifting address=Unstabl
   resource.owner.labels[].body           offset=FrameStatic(0x01) size=Bounded(0, 63) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   resource.owner.labels[].body.text      offset=FrameStatic(0x01) size=Bounded(0, 63) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
   resource.owner.labels[].body.pointer_low offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  resource.rtype                         offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  resource.rclass                        offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  resource.ttl                           offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  resource.rdlength                      offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  resource.rdata                         offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
-  resource.rdata.a                       offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  resource.rtype                         offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  resource.rclass                        offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  resource.ttl                           offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  resource.rdlength                      offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  resource.rdata                         offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  resource.rdata.a                       offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   resource.rdata.a.size                  parameter
   resource.rdata.a.data                  offset=FrameStatic(0x00) size=Bounded(0, 65535) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  resource.rdata.ns                      offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  resource.rdata.ns                      offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   resource.rdata.ns.size                 parameter
   resource.rdata.ns.data                 offset=FrameStatic(0x00) size=Bounded(0, 65535) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  resource.rdata.cname                   offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  resource.rdata.cname                   offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   resource.rdata.cname.size              parameter
   resource.rdata.cname.data              offset=FrameStatic(0x00) size=Bounded(0, 65535) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  resource.rdata.soa                     offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  resource.rdata.soa                     offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   resource.rdata.soa.size                parameter
   resource.rdata.soa.data                offset=FrameStatic(0x00) size=Bounded(0, 65535) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  resource.rdata.mx                      offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  resource.rdata.mx                      offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   resource.rdata.mx.size                 parameter
   resource.rdata.mx.data                 offset=FrameStatic(0x00) size=Bounded(0, 65535) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  resource.rdata.naptr                   offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  resource.rdata.naptr                   offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   resource.rdata.naptr.size              parameter
   resource.rdata.naptr.data              offset=FrameStatic(0x00) size=Bounded(0, 65535) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  resource.rdata.aaaa                    offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  resource.rdata.aaaa                    offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   resource.rdata.aaaa.size               parameter
   resource.rdata.aaaa.data               offset=FrameStatic(0x00) size=Bounded(0, 65535) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  resource.rdata.other                   offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  resource.rdata.other                   offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   resource.rdata.other.size              parameter
   resource.rdata.other.data              offset=FrameStatic(0x00) size=Bounded(0, 65535) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
 
@@ -304,8 +304,8 @@ struct start_of_authority size=22..16404 access=Sequential mutate=Shifting addre
   start_of_authority.rname.labels[].body offset=FrameStatic(0x01) size=Bounded(0, 63) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
   start_of_authority.rname.labels[].body.text offset=FrameStatic(0x01) size=Bounded(0, 63) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
   start_of_authority.rname.labels[].body.pointer_low offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  start_of_authority.serial              offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  start_of_authority.refresh             offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  start_of_authority.retry               offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  start_of_authority.expire              offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  start_of_authority.minimum             offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  start_of_authority.serial              offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  start_of_authority.refresh             offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  start_of_authority.retry               offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  start_of_authority.expire              offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  start_of_authority.minimum             offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
