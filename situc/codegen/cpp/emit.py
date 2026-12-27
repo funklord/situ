@@ -5970,6 +5970,7 @@ class Emitter:
 		# A `[remaining]` run walks to the end of the frame rather than to
 		# a count, as C's does; nothing follows one (26.782).
 		to_end  = member.sized_by == "remaining"
+		cap     = traverse.cap_count(self.resolved.structs, member)
 		if (element is None or (count is None and not to_end)
 				or not is_counted_run(self.resolved.structs, member)
 				or member.delimiters
@@ -5982,6 +5983,7 @@ class Emitter:
 		inner = self._struct_class(element.name)
 		return [
 			*([f"\t\t\tstd::uint32_t at = {base};",
+			   *([] if cap is None else ["\t\t\tstd::uint32_t n  = 0;"]),
 			   "",
 			   "\t\t\twhile (at < raw_.limit) {"] if to_end else
 			  [f"\t\t\tconst std::uint32_t total = {count};",
@@ -5991,6 +5993,12 @@ class Emitter:
 			   "\t\t\twhile (n < total) {"]),
 			"\t\t\t\tsitu_view_t raw;",
 			"",
+			# The declared cap: bytes left behind N elements (26.1802).
+			*([] if cap is None else [
+				f"\t\t\t\tif (n == {cap}u) {{",
+				"\t\t\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t\t\t}",
+			]),
 			"\t\t\t\tif (at >= raw_.limit || situ_view_sub("
 			"::situ::rt::view::raw(), at,",
 			"\t\t\t\t\t\tsitu_remaining_u32(raw_.limit, at), &raw)"
@@ -6002,13 +6010,14 @@ class Emitter:
 			"",
 			"\t\t\t\tif (size == 0) {",
 			("\t\t\t\t\treturn ::situ::rt::err::bounds;"
-			 if never_empty(self.resolved.structs, member) else "\t\t\t\t\tbreak;"),
+			 if cap is not None or never_empty(self.resolved.structs, member)
+			 else "\t\t\t\t\tbreak;"),
 			"\t\t\t\t}",
 			"\t\t\t\tif (size > situ_remaining_u32(raw_.limit, at)) {",
 			"\t\t\t\t\treturn ::situ::rt::err::bounds;",
 			"\t\t\t\t}",
 			"\t\t\t\tat += size;",
-			*([] if to_end else ["\t\t\t\tn  += 1;"]),
+			*([] if to_end and cap is None else ["\t\t\t\tn  += 1;"]),
 			"\t\t\t}",
 			*([] if not tail else [
 				f"\t\t\tif (situ_remaining_u32(raw_.limit, at) < {tail}u) {{",
@@ -6173,7 +6182,7 @@ class Emitter:
 		# precedes it, so `u8 n; u8 d[n]; u8 t[remaining] max 2` accepted a
 		# six-byte frame with `t` four bytes long (26.681). 0059 is explicit
 		# that a cap refuses rather than truncates.
-		run_cap = traverse.cap_bytes(placement)
+		run_cap = traverse.cap_bytes(self.resolved.structs, placement)
 		if run_cap is not None:
 			at = self._offset_expression(struct, placement)
 			if at is not None:
@@ -6211,6 +6220,16 @@ class Emitter:
 				"\t\t\treturn ::situ::rt::err::bounds;",
 				"\t\t}",
 			]
+			most = traverse.cap_count(self.resolved.structs, placement)
+			if most is not None:
+				count = f"{bare_name(local_name(struct, placement))}_count()"
+				run_fits = run_fits + [
+					f"\t\t/* {placement.path}: and no more than its declared"
+					" cap (26.1802). */",
+					f"\t\tif ({count} > {most}u) {{",
+					"\t\t\treturn ::situ::rt::err::bounds;",
+					"\t\t}",
+				]
 
 		# A LOCATED member's bytes are not in this frame's sequence at all:
 		# `at off` puts them where the MESSAGE says, so whether the view
@@ -7087,6 +7106,7 @@ class Emitter:
 		# frame rather than calling it. A stopping rule that walks would make
 		# every step of a walk a walk of its own.
 		bound = "" if count is None else f"n < {name}_count() && "
+		cap   = traverse.cap_count(self.resolved.structs, placement)
 
 		told = [
 			f"\t[[nodiscard]] std::uint32_t {name}_count() const noexcept",
@@ -7283,10 +7303,17 @@ class Emitter:
 					   else "() const noexcept"),
 					"\t{",
 					*([f"\t\tstd::uint32_t at = {name}_offset();",
+					   *([] if cap is None else [
+						"\t\tstd::uint32_t n  = 0;"]),
 					   "",
 					   "\t\twhile (at < raw_.limit) {",
 					   "\t\t\tsitu_view_t raw;",
-					   ""] if count is None else
+					   "",
+					   # At most `max N` elements (26.1802).
+					   *([] if cap is None else [
+						f"\t\t\tif (n == {cap}u) {{",
+						"\t\t\t\treturn false;",
+						"\t\t\t}"])] if count is None else
 					  [f"\t\tconst std::uint32_t total = {name}_count();",
 					   f"\t\tstd::uint32_t at = {name}_offset();",
 					   "\t\tstd::uint32_t n  = 0;",
@@ -7310,14 +7337,16 @@ class Emitter:
 					"",
 					"\t\t\tif (size == 0) {",
 					("\t\t\t\treturn false;"
-					 if never_empty(self.resolved.structs, placement)
+					 if cap is not None
+					 or never_empty(self.resolved.structs, placement)
 					 else "\t\t\t\treturn true;"),
 					"\t\t\t}",
 					"\t\t\tif (size > situ_remaining_u32(raw_.limit, at)) {",
 					"\t\t\t\treturn false;",
 					"\t\t\t}",
 					"\t\t\tat += size;",
-					*([] if count is None else ["\t\t\tn  += 1;"]),
+					*([] if count is None and cap is None
+					  else ["\t\t\tn  += 1;"]),
 					"\t\t}",
 					"\t\treturn true;",
 					"\t}",

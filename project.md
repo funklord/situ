@@ -10630,6 +10630,32 @@ so a covered run at byte 1 was asked for from byte 0, and the check failed in al
 four languages over a reader that was right. `instance.covered_span` leaves such
 members out, as it does those behind a member of variable length.
 
+### 26.1802 A `max` counts elements that differ in size
+
+Status:  settled 2026-12-27
+
+`T x[remaining] max N` is at most N elements (0059). For elements of one size that is
+a number of bytes, which every reader compares (26.1469). For others no number of
+bytes is N of them, and nobody counted: `struct rec { u8 n; u8 d[n]; }` with `max 2`
+over five zero bytes was five elements and clean, in all of them.
+
+- **The walk that asks for whole elements counts them**, and stops with a refusal
+  where N are behind it and bytes are left: BOUNDS, naming the run, the same as for
+  elements of one size. `traverse.cap_count` says which runs. The one-pass checks
+  count in their own walk. A run of varints compares its count.
+- **The other accessors do not know of it.** A count says what the frame holds, past
+  the `max` too, and so do `at` and a cursor: what they do for elements of one size.
+- **An element of no bytes** ends the walk, and bytes left behind it are a refusal:
+  two of nothing do not reach the frame's end.
+- **The image** has a check kind of its own, `elements_max` with N for its value. A
+  walker from before it answers that it cannot say, as for any kind it does not
+  know, where a flag it could overlook would have it call a longer run clean.
+- **A `max` nothing can count is refused**: over elements holding a codec that states
+  no length (26.1382), whose next element nobody can place.
+- **A generated check's message of zeros** is one within its largest size and past
+  its `max`, so such a struct is checked as one with no largest size is.
+- **Not touched**: builders decline such a run, as they did.
+
 ### 26.1821 The least two runs of a fixed total take is that total
 
 Status:  settled 2026-12-28

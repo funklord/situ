@@ -25,7 +25,7 @@ from situc.codegen import (checked_extent, class_break, class_run,
                            INSTANCE_CEILING,
                            enum_round_trip_member,
                            PROBE_BYTES, arguments, register_action,
-                           buffer_size,
+                           worst_case,
                            digit_pattern,
                            passes_unknown, placed_bytes, refuse_only_arguments,
                            takes_arguments,
@@ -1598,7 +1598,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		take(_dirty_mask(schema, struct))
 		take(_spans(schema, resolved, struct, header, extent))
 		take(_gates(schema, struct, header, extent))
-		if buffer_size(struct.layout) is None:
+		if worst_case(resolved, struct) is None:
 			take(_instance(resolved, struct, header))
 
 	take(framed)

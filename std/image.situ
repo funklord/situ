@@ -603,6 +603,9 @@ enum image_check : u8 {
 	                      // carries it -- section 40 does -- and it is the
 	                      // identity a walker names that refusal by, on the
 	                      // run followed (26.1486)
+	elements_max   = 30,  // a `[remaining] max N` run of elements of no one
+	                      // size, or one in an arm: bytes left behind N of
+	                      // them are refused (26.1802). `value` is N
 	encoding_arm = 16,    // one per arm of the token set a member holds, in
 	                      // declaration order, `value` being the encoding
 	                      // code an `encoded_as` would carry. Rows on the

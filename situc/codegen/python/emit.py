@@ -6945,6 +6945,7 @@ class Emitter:
 		# run -- bitcoin's outputs, behind the inputs -- walked that run
 		# each time (26.1218).
 		stop = "" if count is None else "n < total and "
+		cap  = traverse.cap_count(self.resolved.structs, placement)
 
 		walked = [
 			"",
@@ -7005,8 +7006,13 @@ class Emitter:
 				' nesting guard."""',
 				"		self._check()",
 				*([f"		at    = self.{name}_offset",
+				   *([] if cap is None else ["		n     = 0"]),
 				   "",
-				   "		while at < self._len:"] if count is None else
+				   "		while at < self._len:",
+				   # At most `max N` elements (26.1802).
+				   *([] if cap is None else [
+					f"			if n == {cap}:",
+					"				return False"])] if count is None else
 				  [f"		total = {count}",
 				   f"		at    = self.{name}_offset",
 				   "		n     = 0",
@@ -7021,12 +7027,14 @@ class Emitter:
 				 "			size    = _element._extent_at(depth + 1)"),
 				"			if size == 0:",
 				("				return False"
-				 if never_empty(self.resolved.structs, placement)
+				 if cap is not None
+				 or never_empty(self.resolved.structs, placement)
 				 else "				return True"),
 				"			if size > self._len - at:",
 				"				return False",
 				"			at += size",
-				*([] if count is None else ["			n  += 1"]),
+				*([] if count is None and cap is None
+				  else ["			n  += 1"]),
 				"",
 				"		return True",
 			]),
@@ -9930,13 +9938,16 @@ class Emitter:
 		# definition walks one to the end of the frame (26.736). It used to
 		# decline it, as having no count to fall short of.
 		member = local_name(struct, placement)
+		cap    = traverse.cap_count(self.resolved.structs, placement)
 		return [
 			f"\t\t# {placement.path}: every element the count declares is",
 			"\t\t# in the frame. No span check can see this -- a span is how",
 			"\t\t# far the run REACHED (26.676).",
 			f"\t\tif not self.{member}_fits():",
-			f'\t\t\traise BoundsError("{placement.path}: the frame does not'
-			' hold every declared element")',
+			f'\t\t\traise BoundsError("{placement.path}: '
+			+ ("the frame does not hold every declared element"
+			   if cap is None else
+			   f"the frame is not whole elements, {cap} at most") + '")',
 		]
 
 	def _varint_whole(self, struct: ResolvedStruct,
@@ -10468,6 +10479,7 @@ class Emitter:
 		# A `[remaining]` run walks to the end of the frame rather than to
 		# a count, as C's does; nothing follows one (26.782).
 		to_end  = member.sized_by == "remaining"
+		cap     = traverse.cap_count(self.resolved.structs, member)
 		if (element is None or (count is None and not to_end)
 				or not is_counted_run(self.resolved.structs, member)
 				or member.delimiters
@@ -10487,7 +10499,13 @@ class Emitter:
 		n  = f"{py_name(local_name(struct, member)).replace('.', '_')}_n"
 		return [
 			*([f"\t\t\t{at} = {base}",
-			   f"\t\t\twhile {at} < self._len:"] if to_end else
+			   *([] if cap is None else [f"\t\t\t{n} = 0"]),
+			   f"\t\t\twhile {at} < self._len:",
+			   # The declared cap: bytes left behind N elements (26.1802).
+			   *([] if cap is None else [
+				f"\t\t\t\tif {n} == {cap}:",
+				f'\t\t\t\t\traise BoundsError("{member.path}: longer than'
+				f' its declared cap of {cap}")'])] if to_end else
 			  [f"\t\t\t{at} = {base}",
 			   f"\t\t\t{n} = 0",
 			   f"\t\t\twhile {n} < ({count}):"]),
@@ -10497,11 +10515,12 @@ class Emitter:
 			f"\t\t\t\t\tself._len - {at}{self._child(struct, member)[1]}).{step}",
 			"\t\t\t\tif size == 0:",
 			(f"\t\t\t\t\traise BoundsError({why})"
-			 if never_empty(self.resolved.structs, member) else "\t\t\t\t\tbreak"),
+			 if cap is not None or never_empty(self.resolved.structs, member)
+			 else "\t\t\t\t\tbreak"),
 			f"\t\t\t\tif size > self._len - {at}:",
 			f"\t\t\t\t\traise BoundsError({why})",
 			f"\t\t\t\t{at} += size",
-			*([] if to_end else [f"\t\t\t\t{n} += 1"]),
+			*([] if to_end and cap is None else [f"\t\t\t\t{n} += 1"]),
 			*([] if not tail else [
 				f"\t\t\tif self._len - {at} < {tail}:",
 				f"\t\t\t\traise BoundsError({why})",
@@ -10658,7 +10677,7 @@ class Emitter:
 		# precedes it, so `u8 n; u8 d[n]; u8 t[remaining] max 2` accepted a
 		# six-byte frame with `t` four bytes long (26.681). 0059 is explicit
 		# that a cap refuses rather than truncates.
-		run_cap = traverse.cap_bytes(placement)
+		run_cap = traverse.cap_bytes(self.resolved.structs, placement)
 		if run_cap is not None:
 			at = self._offset_expression(struct, placement)
 			if at is not None:
@@ -10695,6 +10714,16 @@ class Emitter:
 				f'\t\t\traise BoundsError("{placement.path}: the frame ends'
 				' inside an element")',
 			]
+			most = traverse.cap_count(self.resolved.structs, placement)
+			if most is not None:
+				count = f"self.{py_name(local_name(struct, placement))}_count"
+				run_fits = run_fits + [
+					f"\t\t# {placement.path}: and no more than its declared"
+					" cap (26.1802).",
+					f"\t\tif {count} > {most}:",
+					f'\t\t\traise BoundsError("{placement.path}: longer'
+					f' than its declared cap of {most}")',
+				]
 
 		# A LOCATED member's bytes are not in this frame's sequence at all:
 		# `at off` puts them where the MESSAGE says, so whether the view

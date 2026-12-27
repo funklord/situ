@@ -673,6 +673,14 @@ class OnePass:
 			walk[end + 1:end + 1] = ["\tif (at < raw_.limit) {",
 			                         "\t\treturn ::situ::rt::err::constraint;",
 			                         "\t}"]
+			# And no more than its `max N` elements (26.1802).
+			most = traverse.cap_count(self.structs, member)
+			if most is not None:
+				walk[loop:loop + 1] = [
+					"\tstd::uint32_t seen = 0;", walk[loop],
+					f"\t\tif (seen == {most}u) {{",
+					"\t\t\treturn ::situ::rt::err::constraint;", "\t\t}",
+					"\t\tseen += 1;"]
 		else:
 			for at in reversed(self._ended(owner, name, walk[loop:end + 1])):
 				walk[loop + at:loop + at + 1] = [

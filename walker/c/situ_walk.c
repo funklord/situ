@@ -6137,6 +6137,8 @@ static int compare_value(uint64_t value, int is_signed, int64_t bound)
 /* No row: the identity a refused `follow` is named by, on its run
  * (26.1486). */
 #define CHECK_FOLLOW         29u
+/* `[remaining] max N` counted (26.1802): the value is N. */
+#define CHECK_ELEMENTS_MAX   30u
 
 /* Whether `data` is a word of the grammar recorded at `at` in the image's
  * grammar section: 1 or 0, or -1 where the record runs past its section
@@ -7114,6 +7116,74 @@ static situ_walk_err run_elements_validate(const situ_walk_image *image,
                                            situ_walk_err *verdict,
                                            situ_walk_why *why);
 
+/* Whether `[remaining] max N` leaves bytes before `len` behind its N
+ * elements (26.1802), from a start the caller has. `report._past_max`:
+ * elements of one size are measured, the others walked, and 0 where one does
+ * not measure, `remaining_run_walk` asking whether the run is whole. */
+static situ_walk_err past_max(const situ_walk_image *image,
+                              const uint8_t *message, uint32_t len,
+                              uint32_t shape, uint32_t index, uint32_t depth,
+                              const situ_walk_placement *run, uint32_t at,
+                              int *past)
+{
+	const int       varint = varint_rules(image, index) != NULL;
+	int64_t         handed[SITU_WALK_ARGUMENTS_MAX];
+	situ_walk_image elements;
+	int64_t         most   = -1;
+	uint32_t        rows   = 0u;
+	const uint8_t  *checks = check_rows(image, index, &rows);
+	situ_walk_err   err;
+
+	*past = 0;
+	for (uint32_t c = 0u; c < rows; c++) {
+		const uint8_t *row = checks + c * image->constraint_stride;
+
+		if (row[12] == CHECK_ELEMENTS_MAX) {
+			most = i64_at(row + 4);
+		}
+	}
+	if (most < 0 || at >= len) {
+		return SITU_WALK_OK;
+	}
+	if (!varint && (run->type_struct >= image->struct_count
+	                || u32_at(image->structs
+	                          + run->type_struct * image->struct_stride + 8u)
+	                   != SITU_WALK_NONE)) {
+		*past = run->size_max_bits != SITU_WALK_NONE
+		        && (uint64_t)(len - at) * 8u > run->size_max_bits;
+		return SITU_WALK_OK;
+	}
+	if (!varint) {
+		err = child_binding(image, message, len, shape, index, depth,
+		                    run->type_struct, handed, &elements);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+	}
+	for (int64_t n = 0; n < most && at < len; n++) {
+		uint32_t extent = 0u;
+
+		if (varint) {
+			uint64_t value = 0u;
+
+			err = situ_walk_varint(image, message, len, index, at, &extent,
+			                       &value);
+		} else {
+			err = struct_extent(&elements, message + at, len - at,
+			                    run->type_struct, depth + 1u, &extent);
+		}
+		if (err != SITU_WALK_OK || extent > len - at) {
+			return SITU_WALK_OK;
+		}
+		if (extent == 0u) {
+			break;
+		}
+		at += extent;
+	}
+	*past = at < len;
+	return SITU_WALK_OK;
+}
+
 /* The selected arm's own `validate`, through its own type.
  *
  * Split out because the matched and the default paths reach it the same way
@@ -7442,6 +7512,23 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 		if (situ_walk_placement_at(image, index, &variant) == SITU_WALK_OK
 		    && variant.size_code != SITU_WALK_NONE) {
 			len = (uint32_t)(((uint64_t)at + wide + 7u) / 8u);
+		}
+	}
+
+	/* A `[remaining] max N` run in the arm, whose frame `len` now is
+	 * (26.1802). */
+	{
+		int past = 0;
+
+		err = past_max(image, message, len, shape, chosen, depth, &arm,
+		               at / 8u, &past);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		if (past) {
+			record(why, index, SITU_WALK_NO_CHECK);
+			*verdict = SITU_WALK_BOUNDS;
+			return SITU_WALK_OK;
 		}
 	}
 
@@ -9065,6 +9152,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			                && kind != CHECK_PAD_LENGTH_MAX
 			                && kind != CHECK_ENUM_EACH
 			                && kind != CHECK_MATCHES
+			                && kind != CHECK_ELEMENTS_MAX
 			                && (kind < CHECK_CHARS
 			                    || kind > CHECK_CHARS_LAST)) {
 				return SITU_WALK_UNSUPPORTED;
@@ -9320,6 +9408,20 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			record(why, index, SITU_WALK_NO_CHECK);
 			*verdict = SITU_WALK_BOUNDS;
 			return SITU_WALK_OK;
+		}
+		{
+			int past = 0;
+
+			err = past_max(image, message, len, shape, index, depth, &held,
+			               at / 8u, &past);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			if (past) {
+				record(why, index, SITU_WALK_NO_CHECK);
+				*verdict = SITU_WALK_BOUNDS;
+				return SITU_WALK_OK;
+			}
 		}
 		/* The frame has to reach the member -- where its offset is dynamic,
 		 * which is `report._validate`'s rule (`fixed and not offset_known`)
@@ -10172,6 +10274,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			                || kind == CHECK_PAD_LENGTH_MAX
 			                || kind == CHECK_ENUM_EACH
 			                || kind == CHECK_MATCHES
+			                || kind == CHECK_ELEMENTS_MAX
 			                || (kind >= CHECK_CHARS
 			                    && kind <= CHECK_CHARS_LAST)) {
 				continue;	/* asked above, over the span rather than a value */

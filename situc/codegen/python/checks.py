@@ -29,7 +29,7 @@ from situc.codegen import (checked_extent, class_break, class_run,
                            grammar_break, grammar_run, CHECK_KINDS,
                            PROBE_BYTES, arguments,
                            enum_round_trip_member,
-                           buffer_size,
+                           buffer_size, worst_case,
                            digit_pattern, passes_unknown, placed_bytes,
                            refuse_only_arguments, required_pattern,
                            takes_arguments,
@@ -127,7 +127,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 
 	# A struct with no worst case, held to one instance (26.1300).
 	for struct in resolved.structs.values():
-		if (buffer_size(struct.layout) is not None
+		if (worst_case(resolved, struct) is not None
 				or not struct.layout.is_byte_sized
 				or struct.layout.register is not None
 				or takes_arguments(struct)):

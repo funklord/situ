@@ -354,6 +354,14 @@ def member_bytes(resolved: ResolvedSchema, placement: Placement,
 		inner = resolved.structs.get(placement.type_name or "")
 		if inner is not None and inner.layout.size_bytes > INSTANCE_TAIL:
 			return None
+		if placement.remaining_cap is not None:
+			# No more elements of zeros than the run may hold (26.1802).
+			each = 1 if placement.varint is not None \
+				else element_bytes(resolved, placement)
+			if each is None and inner is not None:
+				each = zero_bytes(resolved, inner, held)
+			return None if not each \
+				else min(INSTANCE_TAIL, placement.remaining_cap * each)
 		return INSTANCE_TAIL
 	if placement.sized_by is not None:
 		each = element_bytes(resolved, placement)

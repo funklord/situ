@@ -669,6 +669,9 @@ class OnePass:
 		walk[close + 1:close + 1] = ["\t\tif (ok != SITU_OK) {",
 		                             "\t\t\treturn ok;", "\t\t}"]
 
+		# And no more than its `max N` elements, as `_fits` counts them
+		# (26.1802).
+		most = traverse.cap_count(self.structs, member)
 		loop = next(at for at, line in enumerate(walk)
 		            if line.startswith("\twhile ("))
 		end = walk.index("\t}", loop)
@@ -704,6 +707,11 @@ class OnePass:
 			# for want of an `_ended` (26.1219, Python's 26.1216).
 			walk[end + 1:end + 1] = ["\tif (at < view.limit) {",
 			                         "\t\treturn SITU_ERR_CONSTRAINT;", "\t}"]
+			if most is not None:
+				walk[loop + 1:loop + 1] = [
+					f"\t\tif (seen == {most}u) {{",
+					"\t\t\treturn SITU_ERR_CONSTRAINT;", "\t\t}",
+					"\t\tseen = seen + 1u;"]
 		else:
 			ended = self._ended(struct, name, walk[loop:end + 1])
 			for at in reversed(ended):
@@ -728,6 +736,8 @@ class OnePass:
 		             " uint32_t start, uint32_t *span, uint32_t depth)")
 		built.prototypes.append(signature + ";")
 		declared = ["\tsitu_err_t ok = SITU_OK;"]
+		if framed and most is not None:
+			declared.append("\tuint32_t seen = 0u;")
 		if unread:
 			declared.append(f"\tuint32_t inner[{unread}];")
 		if counted is None and not framed and not open_ended:

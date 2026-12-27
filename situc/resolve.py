@@ -927,11 +927,32 @@ def _refuse_a_run_nobody_measures(result: ResolvedSchema,
 	walkers (26.1594). Nobody's schema had one: refused. An element whose
 	codec states no length keeps its schema and its comment (26.1382), the
 	rest of such a message being worth reading.
+
+	Not where the run states a `max`, in an arm too: the readers count such
+	elements to hold it, and none could (26.1802).
 	"""
-	from situc.traverse import arm_alignments, has_computable_extent, \
-		is_struct_run, own_members
+	from situc.traverse import arm_alignments, arm_members, \
+		has_computable_extent, is_struct_run, own_members
 
 	for name, struct in result.structs.items():
+		arms = [arm for member in own_members(struct)
+		        if member.kind == "variant"
+		        for _, arm in arm_members(struct, member) if arm is not None]
+		for member in (*own_members(struct), *arms):
+			element = result.structs.get(member.type_name or "")
+			if element is None or member.remaining_cap is None \
+					or has_computable_extent(result.structs, element):
+				continue
+			raise error(
+				f"`{member.path}` may hold {member.remaining_cap} of "
+				f"`{element.name}` at most, and nothing can count them",
+				structs[name].span,
+				label = "a `max` is held to by walking the elements",
+				notes = [f"how long one `{element.name}` is cannot be read "
+				         "from its own bytes, so where the next begins is "
+				         "not known (26.1802)",
+				         "help: leave out the `max`, and count them in the "
+				         "program that reads them"])
 		for member in own_members(struct):
 			element = result.structs.get(member.type_name or "")
 			if element is None or member.kind != "field" \

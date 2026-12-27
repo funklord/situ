@@ -31,7 +31,7 @@ from walker.walk import (BITS_PER_BYTE, DESCENT, Refused, TooDeep, Unplaceable,
                          OWS, TRIMMED, trim_span as _trim_span,
                          bcd_valid, span_bits, within_pin,
                          varint_admissible, varint_spelled,
-                         says_little,
+                         says_little, decode_varint,
                          Unsupplied, View, child_args, frame_end,
                          acquire, digits_of,
                          parse_digits, parse_scaled_digits,
@@ -1171,6 +1171,8 @@ MATCHES = 28
 #: A `follow`'s chain refused (26.1475): no check row, the identity a
 #: walker names the refusal by, on the run followed (26.1486).
 FOLLOW = 29
+#: `[remaining] max N` counted (26.1802): the value is N.
+ELEMENTS_MAX = 30
 #: `pack.ORDER_*`, which `walk` cannot import from the packer.
 ORDER_BYTES, ORDER_UNSIGNED, ORDER_SIGNED = 0, 1, 2
 #: `[encoding = from(f)]` (0058), and the mapping it reads. ENCODED_FROM sits
@@ -1649,6 +1651,8 @@ def _validate_here(image: Image, view: View, struct_index: int,
 			if view.limit - view.at \
 					> (reach + BITS_PER_BYTE - 1) // BITS_PER_BYTE:
 				return fail(ERR_BOUNDS, index)
+		if _past_max(view, index, at, view.limit):
+			return fail(ERR_BOUNDS, index)
 
 		# A varint the frame cuts short. Its width is zero so that the
 		# lax reader goes on placing what follows, which is that reader's
@@ -2291,7 +2295,7 @@ def _validate_here(image: Image, view: View, struct_index: int,
 		                                   PINNED_RUN, ENCODED_FROM,
 		                                   ENCODING_ARM, PAD_LENGTH_MIN,
 		                                   PAD_LENGTH_MAX, ENUM_EACH, *CHARS,
-		                                   MATCHES)]
+		                                   MATCHES, ELEMENTS_MAX)]
 		if not value_checks:
 			continue
 		try:
@@ -2457,6 +2461,7 @@ CHECK_NAMES = {
 	**{one: "chars" for one in CHARS},
 	MATCHES: "matches",
 	FOLLOW: "follow",
+	ELEMENTS_MAX: "max",
 }
 
 
@@ -2493,7 +2498,7 @@ ALL_CHECKS = frozenset({
 	FITS_FRAME, TERMINATED, ARM_SELECTED, DIGITS_VALID, DIGITS_MINIMAL,
 	NUL_TERMINATED, ENCODED_AS, ZERO_RUN, PINNED_RUN, ENCODED_FROM,
 	ENCODING_ARM, PAD_LENGTH_MIN, PAD_LENGTH_MAX, *BOUND_BY, ASCENDING,
-	ENUM_EACH, *CHARS, MATCHES, FOLLOW,
+	ENUM_EACH, *CHARS, MATCHES, FOLLOW, ELEMENTS_MAX,
 })
 
 
@@ -2942,6 +2947,10 @@ def _arm_validates(image: Image, view: View, index: int,
 	if image.placements[index].size_code != NONE \
 			and _past_its_window(view, chosen, wide):
 		return ERR_BOUNDS
+	if _past_max(view, chosen, at, view.limit
+	             if image.placements[index].size_code == NONE
+	             else view.at + (at + wide) // BITS_PER_BYTE):
+		return ERR_BOUNDS
 
 	if arm_type == NONE:
 		return _arm_constraints(image, view, chosen)
@@ -3000,6 +3009,43 @@ def _arm_validates(image: Image, view: View, index: int,
 	# pass -- an arm past this walker's ceiling (26.1043's rule, which this
 	# path predated) validated clean, unjudged (26.1136).
 	return _validate(image, inner, arm_type, found)
+
+
+def _past_max(view: View, index: int, start_bits: int, limit: int) -> bool:
+	"""Whether `[remaining] max N` leaves bytes before `limit` behind its N
+	elements (26.1802). Elements of one size are measured, a struct's own such
+	run by the byte cap its row states and only an arm's by this; the others
+	are walked. False where an element does not measure: whether the run is
+	whole elements is asked by itself."""
+	image = view.image
+	most  = next((against for check, against in image.constraints.get(index, ())
+	              if check == ELEMENTS_MAX), None)
+	if most is None:
+		return False
+	run = image.placements[index]
+	at  = view.at + start_bits // BITS_PER_BYTE
+	if index not in image.varints and (
+			run.type_struct == NONE or image.structs[run.type_struct].fixed):
+		return run.size_max_bits != NONE and \
+			(limit - at) * BITS_PER_BYTE > run.size_max_bits
+	for _ in range(most):
+		if at >= limit:
+			return False
+		try:
+			if index in image.varints:
+				size, _raw = decode_varint(view, at,
+				                           *image.varint_rules[index])
+			else:
+				size = struct_extent(View(image, view.buffer, run.type_struct,
+				                          at, limit, child_args(view, index)), 1)
+		except (Unplaceable, Refused):
+			return False
+		if size == 0:
+			break
+		if size > limit - at:
+			return False
+		at += size
+	return at < limit
 
 
 def _past_its_window(view: View, chosen: int, wide: int) -> bool:

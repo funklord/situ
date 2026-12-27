@@ -657,6 +657,13 @@ class OnePass:
 			# `_fits` asks: a Matroska document's children were measured,
 			# then fitted, then validated, three walks (26.1216).
 			walk[end:end] = ["\tif at < self._len:", "\t\treturn -1"]
+			# And no more than its `max N` elements (26.1802).
+			most = traverse.cap_count(self.structs, member)
+			if most is not None:
+				walk[loop:loop + 1] = [
+					"\tseen = 0", walk[loop],
+					f"\t\tif seen == {most}:", "\t\t\treturn -1",
+					"\t\tseen += 1"]
 			walk[-1] = "\treturn at - start"
 			return self._helper(struct, name, walk, built, ended=False)
 		condition = [at for at in exits

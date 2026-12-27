@@ -211,6 +211,10 @@ SECTION_PINNED_RUNS	= 20
 CHECK_CHARS		= 24
 #: `[matches]` (26.1473): the value is the grammar's offset in its section.
 CHECK_MATCHES		= 28
+#: `[remaining] max N` where no number of bytes is N elements
+#: (26.1802): the value is N. Its own kind, so that a walker from before it
+#: cannot say of such a struct, where a run it takes for uncapped is clean.
+CHECK_ELEMENTS_MAX	= 30
 SECTION_NAMES		= 12
 SECTION_VECTORS		= 13
 #: A value a struct's fields assemble (26.1059): `image_let`, one row per
@@ -2815,6 +2819,11 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					and "." not in placement.path[len(rstruct.name) + 1:]:
 				constraints_blob += _struct.pack(
 					"<IqBxxx", at, grammar_at(matched), CHECK_MATCHES)
+			most = traverse.cap_count(resolved.structs, placement)
+			if most is not None \
+					and "." not in placement.path[len(rstruct.name) + 1:]:
+				constraints_blob += _struct.pack(
+					"<IqBxxx", at, most, CHECK_ELEMENTS_MAX)
 			if kind is traverse.Check.NOTHING and placement.kind != "variant":
 				continue
 			# A marker states one of its two literals (26.964): membership
@@ -3445,6 +3454,13 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					and traverse.arm_of(rstruct, placement) is not None:
 				arm_checks.append((at, _struct.pack(
 					"<IqBxxx", at, grammar_at(matched), CHECK_MATCHES)))
+
+			# And its `[remaining] max N` (26.1802).
+			if traverse.cap_count(resolved.structs, placement) is not None \
+					and traverse.arm_of(rstruct, placement) is not None:
+				arm_checks.append((at, _struct.pack(
+					"<IqBxxx", at, placement.remaining_cap,
+					CHECK_ELEMENTS_MAX)))
 
 			# A run a terminator ends, as for one outside an arm (26.926),
 			# and a `| end` run's row carrying 1, as there (26.927).

@@ -568,6 +568,16 @@ def message_offset(placement: Placement) -> int | None:
 	return None if placement.frame_relative else placement.offset_bits
 
 
+def worst_case(resolved: object, struct: object) -> int | None:
+	"""`buffer_size`, or None for a struct a zeroed buffer of that size is no
+	message of, holding more elements than a run's `max`: it is checked as
+	one with no maximum is (26.1802)."""
+	from situc.traverse import counts_a_cap
+	if counts_a_cap(getattr(resolved, "structs"), getattr(struct, "name")):
+		return None
+	return buffer_size(getattr(struct, "layout"))
+
+
 def checked_extent(resolved: object, struct: object) -> int:
 	"""The buffer a check builds its baseline in: `buffer_size`, or where
 	there is no maximum the larger of the minimum and what an all-zero
@@ -582,7 +592,7 @@ def checked_extent(resolved: object, struct: object) -> int:
 	from situc.codegen.instance import zero_bytes
 
 	layout = getattr(struct, "layout")
-	size = buffer_size(layout)
+	size = worst_case(resolved, struct)
 	if size is not None:
 		return size
 	minimum = int(getattr(layout, "size_bytes", 0))

@@ -30,7 +30,7 @@ from situc.codegen import (checked_extent, class_break, class_run,
 	grammar_break, grammar_run, INSTANCE_CEILING,
 	PROBE_BYTES, argued_sides,
 	enum_round_trip_member,
-	arguments, buffer_size, digit_pattern, passes_unknown, placed_bytes,
+	arguments, buffer_size, digit_pattern, passes_unknown, placed_bytes, worst_case,
 	no_baseline_stands, refuse_parameters, required_pattern, required_run,
 	reserved_policy, selected_arms)
 from situc import __version__
@@ -595,7 +595,7 @@ def _struct_checks(suite: Suite, schema: ast.Schema, resolved: ResolvedSchema,
 		suite.skip(struct.name, "not a whole number of bytes, so it has no accessors")
 		return
 
-	extent = buffer_size(layout)
+	extent = worst_case(resolved, struct)
 	if extent is None:
 		_instance_checks(suite, resolved, struct, prefix)
 		_prefix_checks(suite, resolved, struct, prefix)
@@ -757,7 +757,8 @@ def _instance_checks(suite: Suite, resolved: ResolvedSchema,
 		if nested is not None and not nested.layout.is_fixed_size \
 				and not has_computable_extent(resolved.structs, nested):
 			continue		# no view of it is emitted to ask (26.1400)
-		lines = _instance_assertions(struct, placement, prefix, offset, chosen)
+		lines = _instance_assertions(resolved, struct, placement, prefix, offset,
+		                             chosen)
 		if lines:
 			body.extend(["", *lines])
 			asserted += 1
@@ -787,8 +788,9 @@ def _instance_checks(suite: Suite, resolved: ResolvedSchema,
 		 ])
 
 
-def _instance_assertions(struct: ResolvedStruct, placement: Placement,
-		prefix: str, offset: int, chosen: dict[str, int]) -> list[str]:
+def _instance_assertions(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, prefix: str, offset: int,
+		chosen: dict[str, int]) -> list[str]:
 	"""Ask one member where it starts, however it is willing to say."""
 	if placement.kind != "field":
 		return []
@@ -836,6 +838,15 @@ def _instance_assertions(struct: ResolvedStruct, placement: Placement,
 				lines.append(f"\tsitu_check_eq({length}(view),"
 				             f" {chosen[placement.sized_by]}u);")
 			return lines
+
+		# Elements an argument may leave with no bytes are none of them there
+		# in zeros: the walk stops at the first, and `_at` has no element 0
+		# (26.1802).
+		element = resolved.structs.get(placement.type_name or "")
+		if placement.sized_by == "remaining" and element is not None \
+				and arguments(element) \
+				and traverse.may_be_empty(resolved.structs, element.name):
+			return []
 
 		at    = ident(prefix, struct.name, local, "at")
 		first = f"first_{local}"

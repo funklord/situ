@@ -577,6 +577,13 @@ class OnePass:
 			# `_fits` asks (26.1219, Python's 26.1216).
 			walk[end + 1:end + 1] = ["\tif at < self.bytes.len() {",
 			                         "\t\treturn false;", "\t}"]
+			# And no more than its `max N` elements (26.1802).
+			most = traverse.cap_count(self.structs, member)
+			if most is not None:
+				walk[loop:loop + 1] = [
+					"\tlet mut seen = 0usize;", walk[loop],
+					f"\t\tif seen == {most} {{", "\t\t\treturn false;",
+					"\t\t}", "\t\tseen += 1;"]
 		else:
 			for at in reversed(self._ended(owner, name, walk[loop:end + 1])):
 				walk[loop + at:loop + at + 1] = [

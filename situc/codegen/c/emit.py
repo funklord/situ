@@ -9662,6 +9662,8 @@ class Emitter:
 		# end of the frame instead of to a count, and the call site asks
 		# the same predicate.
 		to_end = placement.sized_by == "remaining"
+		# And at most `max N` elements of it (26.1802).
+		cap    = traverse.cap_count(self.resolved.structs, placement)
 
 		deep = self._descends(struct, nested or "")
 		name = ident(self.prefix, struct.name, local, "fits")
@@ -9683,6 +9685,10 @@ class Emitter:
 			" * short frame, so the walk stopping there answers yes and"
 			" leaves the",
 			" * message to the nesting guard above. */",
+			*([] if cap is None else [
+				f"/* And no more than {cap} of them: bytes left behind those"
+				" are more than",
+				" * its declared cap (26.1802). */"]),
 			# The parent's tail where this walk hands the element an
 			# argument of the parent's own (0068 step 5, the run half).
 			# `_reaching_tail` and `_reaching_call` are one predicate, so this
@@ -9694,6 +9700,7 @@ class Emitter:
 			        f"{self._reaching_tail(struct, placement)})"),
 			"{",
 			*([f"	uint32_t at = {base};",
+			   *([] if cap is None else ["	uint32_t n  = 0u;"]),
 			   "",
 			   "	while (at < view.limit) {"] if to_end else
 			  [f"	const uint32_t total = {count};",
@@ -9709,6 +9716,11 @@ class Emitter:
 				"			return 0;",
 				"		}",
 			]),
+			*([] if cap is None else [
+				f"		if (n == {cap}u) {{",
+				"			return 0;",
+				"		}",
+			]),
 			"		if (situ_view_sub(view, at,"
 			" situ_remaining_u32(view.limit, at), &element)",
 			"				!= SITU_OK) {",
@@ -9716,13 +9728,13 @@ class Emitter:
 			"		}",
 			f"		size = {size};",
 			"		if (size == 0u) {",
-			f"			return {0 if never_empty(self.resolved.structs, placement) else 1};",
+			f"			return {0 if cap is not None or never_empty(self.resolved.structs, placement) else 1};",
 			"		}",
 			"		if (size > situ_remaining_u32(view.limit, at)) {",
 			"			return 0;",
 			"		}",
 			"		at = at + size;",
-			*([] if to_end else ["		n  = n + 1u;"]),
+			*([] if to_end and cap is None else ["		n  = n + 1u;"]),
 			"	}",
 			"	return 1;",
 			"}",
@@ -12405,6 +12417,7 @@ class Emitter:
 				or self._element_extent_call(element) is None):
 			return None
 		to_end = member.sized_by == "remaining"
+		cap    = traverse.cap_count(self.resolved.structs, member)
 		size   = (f"{ident(self.prefix, element.name, 'extent')}"
 		          f"_at(element, 1u{self._child_args(struct, member)})"
 		          if self._descends(struct, element.name)
@@ -12412,6 +12425,7 @@ class Emitter:
 		                  element, self._child_args(struct, member)))
 		return [
 			*([f"\t\tuint32_t at = {base};",
+			   *([] if cap is None else ["\t\tuint32_t n  = 0u;"]),
 			   "",
 			   "\t\twhile (at < view.limit) {"] if to_end else
 			  [f"\t\tconst uint32_t total = "
@@ -12423,6 +12437,12 @@ class Emitter:
 			"\t\t\tsitu_view_t element;",
 			"\t\t\tuint32_t    size;",
 			"",
+			# The declared cap: bytes left behind N elements (26.1802).
+			*([] if cap is None else [
+				f"\t\t\tif (n == {cap}u) {{",
+				"\t\t\t\treturn SITU_ERR_BOUNDS;",
+				"\t\t\t}",
+			]),
 			"\t\t\tif (at >= view.limit || situ_view_sub(view, at,"
 			" situ_remaining_u32(view.limit, at), &element) != SITU_OK) {",
 			"\t\t\t\treturn SITU_ERR_BOUNDS;",
@@ -12430,13 +12450,14 @@ class Emitter:
 			f"\t\t\tsize = {size};",
 			"\t\t\tif (size == 0u) {",
 			("\t\t\t\treturn SITU_ERR_BOUNDS;"
-			 if never_empty(self.resolved.structs, member) else "\t\t\t\tbreak;"),
+			 if cap is not None or never_empty(self.resolved.structs, member)
+			 else "\t\t\t\tbreak;"),
 			"\t\t\t}",
 			"\t\t\tif (size > situ_remaining_u32(view.limit, at)) {",
 			"\t\t\t\treturn SITU_ERR_BOUNDS;",
 			"\t\t\t}",
 			"\t\t\tat = at + size;",
-			*([] if to_end else ["\t\t\tn  = n + 1u;"]),
+			*([] if to_end and cap is None else ["\t\t\tn  = n + 1u;"]),
 			"\t\t}",
 			*([] if not tail else [
 				f"\t\tif (situ_remaining_u32(view.limit, at) < {tail}u) {{",
@@ -12630,7 +12651,7 @@ class Emitter:
 		# guarantees, so a message exceeding it is malformed". The
 		# struct-level guard was read as discharging that, and it does for a
 		# run at a static offset, where the two numbers coincide.
-		run_cap = traverse.cap_bytes(placement)
+		run_cap = traverse.cap_bytes(self.resolved.structs, placement)
 		if run_cap is not None:
 			at = self._base_expression(struct, placement)
 			run_fits = run_fits + [
@@ -12817,6 +12838,8 @@ class Emitter:
 			return []
 		local = c_name(self._local(struct, placement))
 		span  = ident(self.prefix, struct.name, local, "span")
+		count = ident(self.prefix, struct.name, local, "count")
+		cap   = traverse.cap_count(self.resolved.structs, placement)
 		return [
 			f"\t/* {placement.path}: and the frame is whole varints, the"
 			" last",
@@ -12825,6 +12848,13 @@ class Emitter:
 			" {",
 			"\t\treturn SITU_ERR_BOUNDS;",
 			"\t}",
+			*([] if cap is None else [
+				f"\t/* {placement.path}: and no more than its declared cap"
+				" (26.1802). */",
+				f"\tif ({count}(view) > {cap}u) {{",
+				"\t\treturn SITU_ERR_BOUNDS;",
+				"\t}",
+			]),
 			*self._varint_spelled(struct, placement),
 		]
 

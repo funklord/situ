@@ -46,7 +46,7 @@ from situc.traverse import (arguments, arm_members, declared_depth, depth_limit,
                             join_of, Joined, element_lead, follow_of,
                             region_extent, LetSpelling, let_source, read_lets,
                             must_be_terminated, spelling_check,
-                            cap_bytes, remaining_stride)
+                            cap_bytes, cap_count, remaining_stride)
 from situc.codegen import record_open, record_simple
 from situc.codegen.c.names import c_name
 from situc.codegen.picolisp import varint
@@ -836,8 +836,7 @@ def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 			or placement.pinned_bits is not None:
 		return None
 	rest = placement.sized_by == "remaining"
-	if rest and (placement.tail_bytes or placement.tail_ast is not None
-	             or placement.remaining_cap is not None):
+	if rest and (placement.tail_bytes or placement.tail_ast is not None):
 		return None
 	# The count as Python's `_count` holds it, `nonneg(leaf(n))`, or the
 	# one the schema states, which Python holds whole too since 26.1679:
@@ -856,6 +855,9 @@ def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	         " (setq Long T))\n" if declared.minimal else "")
 	checks = [f"(= (cadr {walk}) (max 0 (- (length Msg) At {at})))" if rest
 	          else f"(= (car {walk}) {bound})"]
+	# And no more than its `max` of them (26.1802).
+	if rest and placement.remaining_cap is not None:
+		checks.append(f"(<= (car {walk}) {placement.remaining_cap})")
 	if declared.minimal:
 		checks.append(f"(not (cddr {walk}))")
 	return (f"# {placement.path}: {declared.name}s at {at}, as many as"
@@ -1762,7 +1764,8 @@ def _run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        # `[remaining]` is the frame's to size, and what `validate` asks
 	        # of it is whole elements and its cap in bytes, both stated by
 	        # the caller (26.736, 26.1469); a cap with no width in bytes is not.
-	        placement.remaining_cap is None or cap_bytes(placement) is not None)
+	        placement.remaining_cap is None
+	        or cap_bytes({}, placement) is not None)
 
 
 def _past(at: str | None, bit: int, size: int) -> tuple[str | None, int]:
@@ -2314,7 +2317,8 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 			or {attr.name for attr in placement.attrs} - {"non_canonical"} \
 			or placement.remaining_cap is not None \
 			and (placement.sized_by != "remaining"
-			     or cap_bytes(placement) is None) \
+			     or cap_bytes(structs, placement) is None
+			     and cap_count(structs, placement) is None) \
 			or placement.tail_bytes \
 			or placement.tail_ast is not None \
 			or placement.delimiter_or_end and not placement.delimiters \
@@ -2412,7 +2416,11 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		f"(and{least} {asked}"
 		# `[remaining] max 256` holds the rest to its cap, in bytes, as
 		# Python's `validate` holds it: PNG's palette (26.1469, 26.1664).
-		+ (f" (<= (max 0 (- (length Msg) At {at})) {cap_bytes(placement)})"
+		# Elements of no one size are counted (26.1802).
+		+ (f" (<= (length (car {walk})) {placement.remaining_cap})"
+		   if cap_count(structs, placement) is not None else
+		   f" (<= (max 0 (- (length Msg) At {at}))"
+		   f" {cap_bytes(structs, placement)})"
 		   if placement.remaining_cap is not None else "")
 		+ f" (fully '((O) ('%s Msg O)) (car {walk})))")
 
@@ -2482,7 +2490,7 @@ def _arm_run(prefix: str, struct: ResolvedStruct, member: Placement,
 			or member.repeat_or_end or member.codec is not None \
 			or member.located is not None or member.since is not None \
 			or member.pinned_bits is not None \
-			or member.remaining_cap is not None or member.tail_bytes \
+			or member.tail_bytes \
 			or member.tail_ast is not None \
 			or not (inner.layout.is_fixed_size and inner.layout.size_bytes
 			        or inner.name in extents):
@@ -2503,9 +2511,11 @@ def _arm_run(prefix: str, struct: ResolvedStruct, member: Placement,
 		if not window and not fixed:
 			return None
 		walk = f"({prefix}_rest Msg {start} {size})"
+		most = "" if member.remaining_cap is None else \
+			f" (<= (length (car W)) {member.remaining_cap})"
 		return (window or f"(max 0 (- (length Msg) At {at}))",
 		        None if check is None else
-		        f"(let W {walk} (and (caddr W)"
+		        f"(let W {walk} (and (caddr W){most}"
 		        f" (fully '((O) ({check} Msg O)) (car W))))")
 	if member.array_count is not None:
 		count = str(member.array_count)
@@ -4302,7 +4312,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# `[remaining] max 4`: held to its cap, as `validate` holds it --
 				# in bytes, which a cap of `u16`s is twice (26.1469).
 				if placement.remaining_cap is not None:
-					capped = cap_bytes(placement) if placement.element_bits != 8 \
+					capped = cap_bytes({}, placement) if placement.element_bits != 8 \
 						else placement.remaining_cap
 					# `max 0` is a run of no bytes, as the solver sizes it and
 					# its getter hands it out, and the bytes left are held to

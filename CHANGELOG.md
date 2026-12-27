@@ -206,6 +206,11 @@ of every file: regenerate when you take one.
 - `required` no longer counts a byte for a nested struct that may have
   none, in C, C++, Rust and Python: HTTP/2's padded HEADERS with an empty
   block was told two bytes of its one. (26.1775)
+- `T x[remaining] max N` refuses a frame of more than N elements where the
+  elements differ in size -- structs that say their own length, varints --
+  in every reader and in Wireshark (`<run>_past_max`): they were not
+  counted, and any number passed. A `max` over elements nothing can measure
+  is refused by the compiler. (26.1802)
 
 ### Corpus
 

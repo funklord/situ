@@ -2220,18 +2220,59 @@ def frame_cap(struct: "ResolvedStruct") -> Placement | None:
 	return None
 
 
-def cap_bytes(placement: Placement) -> int | None:
+def cap_count(structs: dict[str, "ResolvedStruct"],
+		placement: Placement) -> int | None:
+	"""The `N` of a `[remaining] max N` run whose elements differ in size.
+
+	No number of bytes is N of them: `struct rec { u8 n; u8 d[n]; }` with
+	`max 2` over five zero bytes is five elements, and every reader took them
+	(26.1802). So `validate` walks at most N and refuses a frame with bytes
+	left. None for elements of one size, and for `max 0`, both of which
+	`cap_bytes` answers.
+	"""
+	if not placement.remaining_cap or placement.sized_by != "remaining":
+		return None
+	element = structs.get(placement.type_name or "")
+	if placement.varint is not None \
+			or element is not None and not element.layout.is_fixed_size:
+		return placement.remaining_cap
+	return None
+
+
+def counts_a_cap(structs: dict[str, "ResolvedStruct"], name: str,
+		seen: frozenset[str] = frozenset()) -> bool:
+	"""Whether a message of `name` can be within its largest size and past
+	the `max` of a run in it: one of elements that differ in size, or one in
+	an arm smaller than another arm. A buffer of the largest size, all zero,
+	is then not a message of it (26.1802)."""
+	struct = structs.get(name)
+	if struct is None or name in seen:
+		return False
+	members = own_members(struct)
+	arms    = [arm for member in members if member.kind == "variant"
+	           for _, arm in arm_members(struct, member) if arm is not None]
+	return any(cap_count(structs, one) is not None for one in members) \
+		or any(one.remaining_cap is not None for one in arms) \
+		or any(counts_a_cap(structs, one.type_name or "", seen | {name})
+		       for one in (*members, *arms))
+
+
+def cap_bytes(structs: dict[str, "ResolvedStruct"],
+		placement: Placement) -> int | None:
 	"""How many bytes a `[remaining] max N` run may take, or None.
 
 	The cap counts ELEMENTS (0059), so this is the run's own maximum in
 	bytes, which the walkers compare a frame against: a palette of `max
 	256` three-byte entries is 768 bytes, and the four backends compared
 	the 256 itself, refusing every PNG palette of more than 85 colours
-	(26.1469). None where no cap was declared, or where the elements have
-	no maximum to multiply it by -- which the walkers skip too.
+	(26.1469). None where no cap was declared, or where the elements are of
+	no one size, which are counted instead (`cap_count`).
 	"""
+	if placement.remaining_cap == 0 and placement.sized_by == "remaining":
+		return 0
 	if placement.remaining_cap is None or placement.sized_by != "remaining" \
-			or placement.size_max_bits is None:
+			or placement.size_max_bits is None \
+			or cap_count(structs, placement) is not None:
 		return None
 	return (placement.size_max_bits + BITS_PER_BYTE - 1) // BITS_PER_BYTE
 

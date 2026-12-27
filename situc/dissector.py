@@ -1901,10 +1901,13 @@ def _varint_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 			return _uncomputable(placement.path, "a run of varints whose"
 			                     " count this dissector cannot read")
 		head = [f"\tfor _ = 1, {count} do"]
+	begun, one, _none = _counted_cap(resolved, struct, placement)
 	return [
 		f"\t-- {placement.path}: varints, each as wide as its own bytes say",
 		*seek,
+		*begun,
 		*head,
+		*one,
 		f"\t\tlocal {name}_w = {_varint_name(decl)}(tvb, at)",
 		f"\t\tif {name}_w == 0 then{_bump()} return at end",
 		f"\t\tsubtree:add({field}, tvb(at, {name}_w))",
@@ -7661,13 +7664,16 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 			if count is None:
 				return None
 			head = [f"\tlocal count = math.max(0, {count})"]
+		begun, one, none = _counted_cap(resolved, struct, member)
 		walk = [
+			*begun,
 			*(["\tlocal k = 0"] if count is not None else []),
 			"\twhile " + ("k < count and " if count is not None else "")
 			+ "at < tvb:len() do",
+			*one,
 			f"\t\tlocal size = {stride}",
 			*_stop_short(resolved, element, count is None,
-			             "" if count is None else "k = count"),
+			             none if count is None else "k = count"),
 			f"\t\t{call}",
 			"\t\tat = at + size",
 			*(["\t\tk = k + 1"] if count is not None else []),
@@ -8196,18 +8202,21 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			"\tend",
 		]
 
-	seek = [*seek, *_over_the_cap(struct, placement)]
+	seek = [*seek, *_over_the_cap(resolved, struct, placement)]
 	if placement.sized_by == "remaining" and element is not None:
 		stride = _element_stride(resolved, element)
 		if stride is not None:
+			begun, one, none = _counted_cap(resolved, struct, placement)
 			# Each element dissected, as a counted run's is: a whole list of
 			# records in one raw row says nothing about any of them.
 			return [
 				f"\t-- {placement.path}: walked to the end of the frame",
 				*seek,
+				*begun,
 				"\twhile at < tvb:len() do",
+				*one,
 				f"\t\tlocal size = {stride}",
-				*_stop_short(resolved, element),
+				*_stop_short(resolved, element, spent=none),
 				f"\t\tDissector.get(\"{placement.type_name}\"):call("
 				"tvb(at, size):tvb(), pinfo, subtree)",
 				"\t\tat = at + size",
@@ -8331,20 +8340,41 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return lines
 
 
-def _over_the_cap(struct: ResolvedStruct,
+def _counted_cap(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement) -> tuple[list[str], list[str], str]:
+	"""`past_max` for a `[remaining] max N` run whose elements are of no one
+	size, which only its walk counts (26.1802): a line before the loop, what
+	each turn of it begins with, and what an element of no bytes says, which
+	leaves the rest behind. The walk goes on, as over a run of fixed ones."""
+	most = traverse.cap_count(resolved.structs, placement)
+	if most is None or not _CUT:
+		return [], [], ""
+	name = f"{_lua(_local(struct, placement))}_seen"
+	said = _past_max(struct, placement)
+	return ([f"\tlocal {name} = 0"],
+	        [f"\t\tif {name} == {most} then {said} end",
+	         f"\t\t{name} = {name} + 1"], said)
+
+
+def _past_max(struct: ResolvedStruct, placement: Placement) -> str:
+	"""The expert a run longer than its `max` raises (26.1766)."""
+	local = _local(struct, placement)
+	return _raise(struct, local, "past_max",
+	              f"`{local}` is longer than its max of"
+	              f" {placement.remaining_cap}")
+
+
+def _over_the_cap(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement) -> list[str]:
 	"""Malformed where a `[remaining] max N` run finds more than its N in
 	the frame, which every reader refuses (0059): it takes all there is, so
 	a longer frame is a longer run (26.1766)."""
 	if placement.remaining_cap is None or not _CUT \
-			or placement.size_max_bits is None:
+			or placement.size_max_bits is None \
+			or traverse.cap_count(resolved.structs, placement) is not None:
 		return []
-	local = _local(struct, placement)
-	said  = _raise(struct, local, "past_max",
-	               f"`{local}` is longer than its max of"
-	               f" {placement.remaining_cap}")
 	return [f"\tif tvb:len() - at > {placement.size_max_bits // 8} then",
-	        f"\t\t{said}", "\tend"]
+	        f"\t\t{_past_max(struct, placement)}", "\tend"]
 
 
 def _count_expression(resolved: ResolvedSchema, struct: ResolvedStruct,
