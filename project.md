@@ -10418,6 +10418,126 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1784 A value a `let` cannot reach is a struct of no bytes
+
+Status:  settled 2026-12-27
+
+A `let` reads its own struct's numbers and has no path, no call and no
+logic, so 28 specs lost 53 values to it, and 163 more were written out in
+full at each parameter that read one. A `let` reads a parameter
+now, so the second kind is a `let` like any other. `and` and `or`
+are arithmetic over comparisons, `(a > 3) * (b == 2)`. A value that reads
+through a member is what `computed(is = h.n + 1) next at 0;` takes: a
+struct of one parameter and no bytes, whose `value` is that parameter.
+
+What stays out: a value that indexes a run (10 specs), compares a string
+(14) or is a float (8), and one of a run's element, whose `_index` situ
+does not have.
+
+### 26.1783 Bits in an import's order, sizes with `?:`, runs to a label
+
+Status:  settled 2026-12-27
+
+Causes the language had the words for since the importer was written:
+
+- **Bits in the other order** than the file's (5 specs) take
+  `[bit_order = ...]` on their struct, where every bit run in it agrees.
+- **`c ? a : b` in a size** (15 specs, 21 cuts) is `(c) * a + (1 - (c)) *
+  b`, as in a value since 26.1366; Rust reads a comparison there since
+  26.1367. A divisor that may be zero is held at one and a shift under 64,
+  each said, since Kaitai fails or masks there: `android_img` imported a
+  division situ refuses to build.
+- **`eos-error: false`** (6 specs) is a second end, `until "\x00" | end`.
+- **`repeat-until: _.type == kind::last`** (3 specs) read to the frame's
+  end and said so. A run's condition takes nothing qualified, so the label
+  is its number: a GIF stops at its trailer.
+
+A `valid` that situ has no words for no longer costs the member: one on a
+struct or on a bit, and a 64-bit number held to another field, which
+passed `check` and was refused by every target (`ubifs`, `gguf`). Each is
+said, and the report's "accepts what Kaitai refuses" is true of it.
+
+### 26.1782 A member goes into a struct of its own where situ says it there
+
+Status:  settled 2026-12-27
+
+Over the 195 specs of Kaitai's library the importer cut 515 structs
+short, 46 of them (35 specs) at an `if` that is not a number against a
+constant. A variant switches on a field or a parameter, never on an
+expression -- but a parameter takes any. So the member moves into a struct
+that takes it: `x_opt(present = a + 1 > b) x;`, holding a variant on
+`present`. The same move says a switch on an expression (`_choice`), a
+member sized before any number was read (`_frame`), an element of a run
+with a size or arms (`_item`), and one placed by `at` that is a variant or
+ends at a terminator (`_held`), the last of which no backend compiles
+where it stands. What the member reads of its siblings is handed down as
+`_parent.x`, by the machinery 26.1321 made. `if: not _io.eof` needs no
+struct: it is a variant on `remaining`.
+
+A path gains a step for it, `x.x_if.x`. That is the price, and it was the
+member and all behind it.
+
+**What situ refuses is a loss and not a schema that fails.** The importer
+cannot hold every rule of the language, so `translate` resolves what it
+wrote, and a refusal names a line, the line a member, and the member a
+loss saying "situ refuses it" with situ's words, until the schema
+resolves. `android_img` did not import before.
+
+### 26.1781 `pos` counts from the stream Kaitai counts from
+
+Status:  settled 2026-12-27
+
+Kaitai counts `pos` from the start of the current stream: the file's, or
+the substream a `size` opened, which every type nested in it without a
+size of its own shares. The importer checked only whether the type itself
+was sized. A type one level further in was placed from the start of the
+MESSAGE, wrong by wherever the substream lay, and nothing said so.
+
+`_Placing` works out for each struct where its stream starts, over every
+way it is held: the message, its own first byte, or neither. The first is
+situ's `at E`, the second `at E from S`, and the third is a loss that says
+which. `io: _root._io` is the message whatever the struct, `_parent._io`
+what the parent's is; the `io` of a sibling (19 specs) stays a loss.
+
+And a name up more than one level, `_parent._parent.x`, is handed through
+each type between, as a `_root.x` was.
+
+**Before 26.1780 and after this**, over the 195 specs:
+
+    import                                  194    195
+    `build --target c`, `--target python`   192    195
+    and the C passes gcc -Werror            189    194
+    no struct cut short                      61     89
+    structs cut short                       515    375
+    imported with nothing lost               20     25
+
+`gettext_mo` is the one gcc warns of, for a comparison Kaitai's file has
+too: `(x & 0x80000000) == 1` is never true. C++ takes 194 and Rust 194:
+neither builds a run whose element holds an argued run in an arm
+(`efivar_signature_list`), which C writes no accessor for and says so.
+
+**Compared with a reader of its own.** No Kaitai compiler is here, so the
+specs were interpreted directly, by some 300 lines that share no code
+with the importer, and each value the generated Python reader gives held
+to it: 31 specs over 42 real files (GIF, PE, ELF, TTF, PNG, GPT, FAT,
+`.mo`, device tree, pickle), 3,604 values, none otherwise; and all 195
+over twelve made-up messages each, 15,835 values. Where situ takes the
+message one disagrees, and the report says why: a shift by 64 or more.
+
+**What is left**, by the specs that name it, and what each wants. Of the
+language, which this did not add to: a name in an ancestor's run,
+`_root.pool[i - 1].name` (40 specs, 102 members); `_io.size` and `_io.pos`
+as numbers (37); a member read only under a condition, asked where the
+condition is known to hold (15); an index into a run (10); `_index` (4);
+strings compared (14), floats computed (8), `process` (3); a value `at`
+places in a size (24, with the names not yet read). Of the importer: a
+name an ancestor does not always have (20), methods beyond
+`length`/`size` (17). The rest follow from those: 87 specs lose a member
+that needs one of them, and 69 a member whose type was cut.
+
+Held by `test_a_ksy_import_says_what_situ_can_say.py`, whose cases fail
+with the old importer.
+
 ### 26.1787 A cycle's classes are declared by the names they are given
 
 Status:  settled 2026-12-27

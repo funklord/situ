@@ -1,0 +1,233 @@
+"""What Kaitai says and `import-ksy` once left out, where situ has the words.
+
+Measured over Kaitai's public format library: 515 structs were cut short
+and 61 of 195 specs came through with none cut. The commonest causes were
+not situ's: a condition or a switch that is an expression, a place counted
+from the enclosing stream, a value read through a member struct, a byte
+order of bits (26.1781 to 26.1784). Every message here is laid out by hand,
+and the numbers held are Kaitai's by its own rules.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from situc.ksy import translate
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _run(*argv: str) -> subprocess.CompletedProcess[str]:
+	return subprocess.run(argv, capture_output=True, text=True, cwd=ROOT,
+	                      timeout=120)
+
+
+def _holds(spec: str, vectors: str, tmp_path: Path,
+		lost: tuple[str, ...] = ()) -> str:
+	"""The import, reading `vectors`, compiled in C, losing only `lost`."""
+	schema, lossy = translate(spec, "one.ksy")
+	assert len(lossy) == len(lost) and all(
+		want in said for want, said in zip(lost, lossy)), "\n".join(lossy)
+	source, held = tmp_path / "one.situ", tmp_path / "one.vectors"
+	source.write_text(schema, encoding="utf-8")
+	held.write_text(vectors, encoding="ascii")
+	checked = _run(sys.executable, "-m", "situc", "verify", str(source),
+	               str(held))
+	assert checked.returncode == 0, schema + checked.stdout + checked.stderr
+	built = _run(sys.executable, "-m", "situc", "build", "--target", "c",
+	             "--out", str(tmp_path), str(source))
+	assert built.returncode == 0, schema + built.stderr
+	compiler = shutil.which("gcc") or shutil.which("cc")
+	if compiler is not None:
+		compiled = _run(compiler, "-Wall", "-Wextra", "-Werror", "-c",
+		                f"-I{ROOT / 'runtime' / 'c'}", f"-I{tmp_path}",
+		                str(tmp_path / "one.c"), "-o", str(tmp_path / "one.o"))
+		assert compiled.returncode == 0, schema + compiled.stderr
+	return schema
+
+
+HEAD = "meta: {id: top, endian: le, encoding: ASCII}\nseq:\n"
+
+#: A name, a spec, its vectors, and what its report has to say in order.
+CASES: list[tuple[str, str, str, tuple[str, ...]]] = [
+	# -- where `pos` counts from (26.1781) ----------------------------------
+	("a place in a sized type is counted from its start", HEAD +
+	 "  - {id: k, type: u1}\n  - {id: body, type: body, size: 5}\n"
+	 "types:\n  body:\n    seq: [{id: ofs, type: u1}]\n    instances:\n"
+	 "      near: {pos: ofs, type: u2}\n"
+	 "      there: {io: _root._io, pos: ofs, type: u2}\n",
+	 "top  one  07 03 11 22 33 44\n\tbody_frame.body.near = 3344\n"
+	 "\tbody_frame.body.there = 2233\n", ()),
+	("a string at a place", HEAD + "  - {id: ofs, type: u1}\n"
+	 "instances:\n  name: {pos: ofs, type: strz}\n",
+	 "top  one  02 ff 61 62 00 63\n\tname = 616200\n", ()),
+	("the grandparent's member", HEAD + "  - {id: n, type: u1}\n"
+	 "  - {id: mid, type: mid}\ntypes:\n  mid: {seq: [{id: low, type: low}]}\n"
+	 "  low: {seq: [{id: data, size: _parent._parent.n}]}\n",
+	 "top  one  02 aa bb\n\tmid.low.data = aabb\n", ()),
+	# -- a member in a struct of its own (26.1782) --------------------------
+	("a condition that is an expression", HEAD + "  - {id: a, type: u1}\n"
+	 "  - {id: b, type: u1}\n  - {id: x, type: u2, if: a + 1 > b}\n"
+	 "  - {id: z, type: u1}\n",
+	 "top  there   02 02 34 12 09\n\tx.x_if.x = 0x1234\n\tz = 9\n"
+	 "top  absent  02 03 09\n\tz = 9\n", ()),
+	("a switch on an expression", HEAD + "  - {id: a, type: u1}\n"
+	 "  - {id: y, type: {switch-on: a * 2, cases: {4: u1, 6: u2}}}\n"
+	 "  - {id: z, type: u1}\n",
+	 "top  four  02 11 09\n\ty.y.y_4 = 0x11\n\tz = 9\n"
+	 "top  six   03 11 22 09\n\ty.y.y_6 = 0x2211\n\tz = 9\n", ()),
+	("a member where the stream has one", HEAD + "  - {id: a, type: u1}\n"
+	 "  - {id: w, type: u2, if: not _io.eof}\n",
+	 "top  there   01 34 12\n\tw_if.w = 0x1234\ntop  absent  01\n\ta = 1\n",
+	 ()),
+	# -- bits, sizes and runs (26.1783) -------------------------------------
+	("a conditional size", HEAD + "  - {id: a, type: u1}\n"
+	 "  - {id: x, size: 'a > 3 ? a - 3 : 1'}\n  - {id: z, type: u1}\n",
+	 "top  yes  05 aa bb 09\n\tx = aabb\n\tz = 9\n"
+	 "top  no   02 aa 09\n\tx = aa\n\tz = 9\n",
+	 ("may be negative",)),
+	("a divided size", HEAD + "  - {id: a, type: u1}\n  - {id: b, type: u1}\n"
+	 "  - {id: x, size: a / b}\n  - {id: z, type: u1}\n",
+	 "top  one  05 02 aa bb 09\n\tx = aabb\n\tz = 9\n",
+	 ("divides by `b`, held at one, where Kaitai fails at zero",)),
+	("a shifted size", HEAD + "  - {id: a, type: u1}\n"
+	 "  - {id: x, size: 1 << a}\n  - {id: z, type: u1}\n",
+	 "top  one  01 aa bb 09\n\tx = aabb\n\tz = 9\n",
+	 ("shifts by `a`, taken under 64",)),
+	("a run ended by an enum's label", HEAD +
+	 "  - {id: run, type: one, repeat: until, repeat-until: "
+	 "'_.what == what::last'}\n  - {id: z, type: u1}\n"
+	 "types:\n  one: {seq: [{id: what, type: u1, enum: what}]}\n"
+	 "enums:\n  what: {1: some, 9: last}\n",
+	 "top  one  01 01 09 07\n\tz = 7\n", ()),
+	("a string the stream's end cuts", HEAD +
+	 "  - {id: a, type: u1}\n  - {id: s, type: strz, eos-error: false}\n",
+	 "top  cut    01 61 62\n\ts = 6162\ntop  whole  01 61 00\n\ts = 61\n", ()),
+]
+
+
+@pytest.mark.parametrize(("spec", "vectors", "lost"),
+                         [case[1:] for case in CASES],
+                         ids=[case[0] for case in CASES])
+def test_it_is_said(spec: str, vectors: str, lost: tuple[str, ...],
+                    tmp_path: Path) -> None:
+	_holds(spec, vectors, tmp_path, lost)
+
+
+#: What a vector has no name for, asked of the generated reader: a spec, a
+#: message, and what each expression over its view gives.
+READ: list[tuple[str, str, str, dict[str, object]]] = [
+	("a place under a condition", HEAD + "  - {id: ofs, type: u1}\n"
+	 "  - {id: last, type: u1}\n"
+	 "instances:\n  there: {pos: ofs, type: u2, if: last > ofs}\n",
+	 "02033412", {"view.there_view.there_if_there_view.there": 0x1234}),
+	("a value of logic", HEAD + "  - {id: a, type: u1}\n"
+	 "  - {id: b, type: u1}\ninstances:\n"
+	 "  both: {value: a > 3 and b == 2}\n  one_of: {value: a > 3 or b == 2}\n",
+	 "0403", {"view.both": 0, "view.one_of": 1}),
+	("a value read through a member", HEAD + "  - {id: h, type: h}\n"
+	 "instances:\n  more: {value: h.n + 1}\n"
+	 "types:\n  h: {seq: [{id: n, type: u1}]}\n",
+	 "04", {"view.more_view.value": 5}),
+]
+
+
+@pytest.mark.parametrize(("spec", "message", "values"),
+                         [case[1:] for case in READ],
+                         ids=[case[0] for case in READ])
+def test_the_reader_gives_it(spec: str, message: str,
+                             values: dict[str, object],
+                             tmp_path: Path) -> None:
+	schema, lossy = translate(spec, "one.ksy")
+	assert lossy == [], lossy
+	(tmp_path / "one.situ").write_text(schema, encoding="utf-8")
+	built = _run(sys.executable, "-m", "situc", "build", "--target",
+	             "python", "--single-file", "--out", str(tmp_path),
+	             str(tmp_path / "one.situ"))
+	assert built.returncode == 0, schema + built.stderr
+	probe = tmp_path / "probe.py"
+	probe.write_text(
+		"import one\n"
+		f"message = one.Message(bytearray.fromhex('{message}'))\n"
+		"try: view = one.top.at(message, 0, len(message.buffer))\n"
+		"except TypeError: view = one.top.at(message, 0)\n"
+		f"print([{', '.join(values)}])\n", encoding="ascii")
+	read = _run(sys.executable, str(probe))
+	assert read.stdout.strip() == repr(list(values.values())), \
+		schema + read.stdout + read.stderr
+
+
+def test_a_place_counted_from_an_outer_type_is_said() -> None:
+	"""`at` counts from the message or from the struct's own start; a type
+	held unsized in a sized one counts from neither. It was read from the
+	message, and nothing said so."""
+	spec = HEAD + (
+		"  - {id: k, type: u1}\n  - {id: outer, type: outer, size: 8}\n"
+		"types:\n  outer: {seq: [{id: s, type: u1}, {id: held, type: held}]}\n"
+		"  held:\n    seq: [{id: ofs, type: u1}]\n    instances:\n"
+		"      here: {pos: ofs, type: u2}\n")
+	schema, lossy = translate(spec, "one.ksy")
+	assert " here at" not in schema, schema
+	assert any("held.here: `pos` counted from a struct further up" in one
+	           for one in lossy), lossy
+
+
+def test_a_check_situ_has_no_words_for_is_said() -> None:
+	"""On a struct, and a 64-bit number held to another field, which situ
+	refuses only when a target is built."""
+	schema, lossy = translate(HEAD + (
+		"  - {id: n, type: u1}\n  - {id: v, type: u8, valid: {max: n}}\n"
+		"  - {id: s, type: one, valid: 3}\n  - {id: z, type: u1}\n"
+		"types:\n  one: {seq: [{id: q, type: u1}]}\n"), "one.ksy")
+	assert " z;" in schema, schema
+	assert [one for one in lossy if "`valid` is not kept" in one] == lossy \
+		and len(lossy) == 2, lossy
+
+
+def test_what_a_value_s_expression_costs_is_said_of_the_value() -> None:
+	"""Values are written after the members, where nothing took notes."""
+	schema, lossy = translate(HEAD + (
+		"  - {id: a, type: u1}\n  - {id: b, type: u1}\ninstances:\n"
+		"  ratio: {value: a / b}\n  power: {value: 1 << b}\n"), "one.ksy")
+	assert " ratio at 0" in schema and " power = " in schema, schema
+	assert lossy == [
+		"top.ratio: divides by `b`, held at one, where Kaitai fails at zero",
+		"top.power: shifts by `b`, taken under 64"], lossy
+
+
+def test_a_type_named_by_the_spec_s_own_id_is_the_spec() -> None:
+	schema, lossy = translate(HEAD + (
+		"  - {id: n, type: u1}\n  - {id: more, type: top, if: n == 1}\n"),
+		"one.ksy")
+	assert "not declared" not in "\n".join(lossy), lossy
+	assert "case 1: " in schema, schema
+
+
+def test_what_situ_refuses_is_a_loss_and_not_a_schema_that_fails(
+		monkeypatch: pytest.MonkeyPatch) -> None:
+	"""The importer cannot know every rule of the language: what is left
+	is asked of situ, member by member."""
+	import situc.ksy as ksy
+	asked: list[Any] = []
+	found = getattr(ksy, "_refusal")
+
+	def refuse(schema: str) -> Any:
+		if " odd" in schema:
+			asked.append(schema)
+			line = next(at for at, text in enumerate(schema.split("\n"), 1)
+			            if " odd" in text)
+			return line, "it is odd"
+		return found(schema)
+
+	monkeypatch.setattr(ksy, "_refusal", refuse)
+	schema, lossy = translate(HEAD + (
+		"  - {id: n, type: u1}\n  - {id: odd, type: u2}\n"
+		"  - {id: z, type: u1}\n"), "one.ksy")
+	assert asked and "it is odd" in "\n".join(lossy), lossy
+	assert " n;" in schema, schema

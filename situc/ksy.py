@@ -28,12 +28,16 @@ thing -- members in order, each with a width or an extent:
     type with size              a sized variant (26.1040)
     instances: pos              `at`
     instances: value            `let`, where it is an integer
-    _parent.p, _root.p, params  parameters handed down (0068, 26.1321)
+    _parent.p, _root.p, params  parameters handed down (0068, 26.1321),
+                                `_parent._parent.p` through each type
+                                between (26.1781)
+    io: _root._io, a parent's   where `at` counts from (26.1781)
+    c ? a : b                   (c) * a + (1 - (c)) * b
 
 What does not map is named, as the other importers do, and the command
 refuses to write the schema unless the caller accepts the loss: `process`
-(a transform situ would have to be told the codec of), `io`, an import
-`translate`'s resolver cannot find, `_parent._parent`, a type the switch
+(a transform situ would have to be told the codec of), the `io` of a
+sibling, an import `translate`'s resolver cannot find, a type the switch
 cannot name, an expression situ's language has no word for. What
 `meta.imports` names is read in as a type of the root under its own
 `meta.id`, in its own byte order (26.1324).
@@ -48,11 +52,18 @@ is known only once a struct is written, so `translate` runs to a fixed
 point. Dropping such a member instead read ZIP's local file header four
 bytes early from its modification time on.
 
-Two shapes situ reads differently are rewritten rather than lost: a bit
+Several shapes situ reads differently are rewritten rather than lost. A
+condition that is an expression, a switch on one, a size read before any
+number is, and an element with a size or arms go into a struct of their
+own, which takes the expression as its parameter (26.1782), and a value a
+`let` cannot reach is the parameter of a struct of no bytes (26.1784). A bit
 field after a member of no fixed size has no position situ resolves, so
 its run is gathered into a struct of its own, whole bytes; and a value
 instance of another struct, which no path reaches, is its expression
 over that struct's fields (`(hdr.len_total - 12)`).
+
+Last, situ itself is asked: a member it refuses becomes a loss that says
+so, rather than a schema that does not compile (26.1782).
 
 The `.ksy` is YAML, and situ takes no dependency (section 22), so it is
 read by `load_yaml` below: the block subset Kaitai's files are written
@@ -511,7 +522,13 @@ def load_yaml(text: str) -> Any:
 # ---------------------------------------------------------------------------
 
 class _Loss(Exception):
-	"""Something the schema cannot say, and why."""
+	"""Something the schema cannot say where it stands, and why. `remedy`
+	names the struct of its own it can be said in, where there is one
+	(`_outline`)."""
+
+	def __init__(self, why: str, remedy: str = "") -> None:
+		super().__init__(why)
+		self.remedy = remedy
 
 
 _TOKEN = re.compile(r"""
@@ -546,6 +563,29 @@ def _unwrapped(text: str) -> str:
 	return text[1:-1]
 
 
+def _without_complements(text: str) -> str:
+	"""`text` less each `1 - (a > b)`, which is 0 or 1: how a conditional's
+	other arm is spelled."""
+	start = 0
+	while (at := text.find("(1 - (", start)) >= 0:
+		depth, end = 0, at + 5
+		while end < len(text):
+			depth += {"(": 1, ")": -1}.get(text[end], 0)
+			end += 1
+			if depth == 0:
+				break
+		held = text[at + 6:end - 1]
+		flat = held
+		while (less := re.sub(r"\([^()]*\)", "", flat)) != flat:
+			flat = less
+		if re.search(r"==|!=|<=|>=|(?<!<)<(?!<)|(?<!>)>(?!>)", flat):
+			text = text[:at] + f"({held}" + text[end:]
+			start = at
+		else:
+			start = at + 1
+	return text
+
+
 #: Kaitai's built-in methods and properties, which read like members.
 _METHODS = frozenset({
 	"length", "size", "to_i", "to_s", "reverse", "first", "last", "min",
@@ -562,7 +602,8 @@ class _Expr:
 	def __init__(self, text: Any, scope: "_Scope",
 	             element: "_Type | None" = None, until: bool = False) -> None:
 		self.tokens: list[tuple[str, str]] = []
-		text = str(text)
+		# YAML's `true` is Python's `True`, a member's name to what follows.
+		text = str(text).lower() if isinstance(text, bool) else str(text)
 		at = 0
 		while at < len(text) and text[at:].strip():
 			match = _TOKEN.match(text, at)
@@ -575,6 +616,11 @@ class _Expr:
 		self.scope = scope
 		self.element = element
 		self.until = until
+		#: Whether `and`, `or` and `not` are spelled as arithmetic: a `let`
+		#: has no logic, and a conditional's arms are multiplied by it.
+		self.arithmetic = scope.in_let or ("op", "?") in self.tokens
+		#: What was spelled as 0 or 1.
+		self.truths: set[str] = set()
 
 	def _peek(self) -> str:
 		return self.tokens[self.at][1] if self.at < len(self.tokens) else ""
@@ -592,6 +638,52 @@ class _Expr:
 			raise _Loss(f"`{self._peek()}` in an expression")
 		return _unwrapped(out)
 
+	def _truth(self, text: str) -> str:
+		"""`text` as 0 or 1."""
+		text = _unwrapped(text)
+		return f"({text})" if text in self.truths else f"(({text}) != 0)"
+
+	def _joined(self, left: str, op: str, right: str) -> str:
+		"""`left op right`, its truth remembered, and logic spelled as
+		arithmetic where that is all there is."""
+		if op in ("&&", "||") and self.arithmetic:
+			one, other = self._truth(left), self._truth(right)
+			out = (f"{one} * {other}" if op == "&&"
+			       else f"({one} + {other}) != 0")
+		else:
+			out = f"{left} {op} {right}"
+		if op in ("&&", "||", "==", "!=", "<", "<=", ">", ">="):
+			self.truths.add(out)
+		return f"({out})"
+
+	@staticmethod
+	def _below_zero(left: str, right: str) -> bool:
+		"""Whether a dividend may be negative, which situ refuses, C and
+		Python disagreeing over one. `n - x % n` is not, nor `x + 511 - 1`."""
+		text = _without_complements(left)
+		if "-" not in text or re.fullmatch(
+				rf"\({re.escape(right)} - \(.* % (max\()?{re.escape(right)}"
+				r"(, 1\))?\)\)", text):
+			return False
+		added = re.fullmatch(r"\(\(([^-]*) \+ ([0-9]+)\) - ([0-9]+)\)", text)
+		return not (added and int(added.group(2)) >= int(added.group(3)))
+
+	def _divided(self, left: str, op: str, right: str) -> str:
+		"""`/` and `%` by what may be zero, which situ refuses and Kaitai
+		fails at: held at one, and said."""
+		if self.scope.in_let:
+			raise _Loss("a `let` dividing by a field")
+		self.scope.importer.state.notes.append(
+			f"divides by `{_unwrapped(right)}`, held at one, where Kaitai "
+			"fails at zero")
+		held = f"max({_unwrapped(right)}, 1)"
+		less = f"({right} - "
+		if op == "%" and left.startswith(less) and left.endswith(f"% {held}))"):
+			# `(n - x % n) % n`, padding to `n`: at least one before the
+			# last remainder, which the solver cannot see.
+			left = f"max({held} - {_unwrapped(left)[len(less) - 1:]}, 0)"
+		return f"({left} {op} {held})"
+
 	def _binary(self, level: int) -> str:
 		"""Each operation in parentheses of its own: Kaitai's precedence is
 		Python's, comparisons looser than `&`, `|` and `^`, and situ's is
@@ -603,7 +695,12 @@ class _Expr:
 		if level == _NOT_LEVEL and self._peek() == "not":
 			# Python's `not`: looser than a comparison, tighter than `and`.
 			self._take()
-			return f"!({_unwrapped(self._binary(level))})"
+			held = self._binary(level)
+			if self.arithmetic:
+				out = f"{self._truth(held)} == 0"
+				self.truths.add(out)
+				return f"({out})"
+			return f"!({_unwrapped(held)})"
 		left = self._binary(level + 1)
 		while self._peek() in _LEVELS[level]:
 			op = _LEVELS[level][self._take()[1]]
@@ -614,12 +711,33 @@ class _Expr:
 			# disagreeing over one. For an unsigned `x` it is
 			# `(n - x % n) % n` exactly.
 			padded = re.fullmatch(r"-(\(?[a-z_][a-z0-9_.]*\)?)", left)
-			if op == "%" and padded and re.fullmatch(r"[1-9][0-9]*", right) \
+			if op == "%" and padded and re.fullmatch(
+					r"[1-9][0-9]*|[a-z_][a-z0-9_.]*", right) \
 					and padded.group(1).strip("()") not in self.scope.signed():
 				held = padded.group(1)
+				if not right.isdigit():
+					left = self._divided(
+						f"({right} - ({held} % max({right}, 1)))", op, right)
+					continue
 				left = f"(({right} - ({held} % {right})) % {right})"
 				continue
-			left = f"({left} {op} {right})"
+			if op in ("<<", ">>") and not re.fullmatch(r"[0-9]+", right):
+				# situ asks a shift to be below 64, which one that means
+				# anything is.
+				if not re.search(r"& ([0-9]|[1-5][0-9]|6[0-3])\)$", right):
+					self.scope.importer.state.notes.append(
+						f"shifts by `{_unwrapped(right)}`, taken under 64")
+				right = f"({right} & 63)"
+			if op in "/%" and not self.scope.in_let \
+					and self._below_zero(left, right):
+				self.scope.importer.state.notes.append(
+					f"divides `{_unwrapped(left)}`, held at zero, where Kaitai "
+					"goes below it")
+				left = f"max({_unwrapped(left)}, 0)"
+			if op in "/%" and not re.fullmatch(r"[1-9][0-9]*", right):
+				left = self._divided(left, op, right)
+				continue
+			left = self._joined(left, op, right)
 		if level == 0 and self._peek() == "?":
 			# `c ? a : b` as arithmetic, situ having no conditional: a
 			# comparison is 0 or 1 in a size and in a `let`, so the taken
@@ -632,12 +750,7 @@ class _Expr:
 				raise _Loss("a conditional expression without its `:`")
 			no = self._binary(0)
 			held = _unwrapped(left)
-			if re.search(r"(?<![<>=!])[<>]=?\s*0\b|\b0\s*[<>]", held):
-				# A sign test: a `let` compares modulo 2^64, so `x < 0` is
-				# never true -- the open question in 0a, not the
-				# importer's to answer.
-				raise _Loss("a conditional expression (`?:`) on a sign test")
-			if re.search(r"==|!=|<|>|&&|\|\|", held):
+			if held in self.truths:
 				# Already 0 or 1: compared again, Rust read the two
 				# comparisons as one chain and C asked for parentheses.
 				return (f"(({held}) * ({_unwrapped(yes)})"
@@ -675,20 +788,29 @@ class _Expr:
 				self._take()
 				path.append(self._take()[1])
 			if self.until:
-				raise _Loss("an enum's value in a run's condition")
+				# A run's condition names the element's own fields and
+				# nothing qualified, so the label is its number there.
+				return str(self.scope.importer.enum_number(
+					path, self.scope.kind))
 			return self.scope.enum_value(path)
 		if token in ("_root", "_parent"):
 			up: list[str] = []
 			while self._peek() == "." and self.at + 1 < len(self.tokens):
 				following = self.tokens[self.at + 1][1]
-				if following.startswith("_") or following in _METHODS:
+				further = (following == "_parent" and token == "_parent"
+				           and set(up) <= {"_parent"})
+				if following.startswith("_") and not further:
+					break
+				if following in _METHODS and set(up) - {"_parent"}:
+					# The first name is always a member: nothing up the
+					# tree is a number or a string to have a method.
 					break
 				if self.at + 2 < len(self.tokens) \
 						and self.tokens[self.at + 2][1] == "(":
 					break
 				self._take()
 				up.append(self._take()[1])
-			if not up:
+			if not set(up) - {"_parent"}:
 				raise _Loss(f"`{token}` reaching further than a member")
 			if self._peek() in (".", "["):
 				raise _Loss(f"`{token}.{'.'.join(up)}` read further")
@@ -750,7 +872,7 @@ _BITS = re.compile(r"b([1-9][0-9]*)(le|be)?$")
 _IGNORED = frozenset({
 	"id", "doc", "doc-ref", "-orig-id", "-webide-representation",
 	"-webide-parse-mode", "-affected-by", "encoding", "pad-right",
-	"consume", "include",
+	"consume", "include", "-situ-outlined", "-situ-tried",
 })
 
 #: Words situ reads where a member starts, beyond those `import-svd` keeps
@@ -851,6 +973,9 @@ class _Enum:
 class _Scope:
 	"""What an expression inside one struct may name."""
 
+	#: Whether this is a `let`'s value, which has no logic to be spelled in.
+	in_let = False
+
 	def __init__(self, importer: "_Importer", kind: _Type,
 	             numbers: bool = False, in_let: bool = False) -> None:
 		self.importer = importer
@@ -858,8 +983,6 @@ class _Scope:
 		#: An enum's label as its number, for a parameter compared with
 		#: one: situ's parameters are scalars, not enums.
 		self.numbers = numbers
-		#: Whether this is a `let`'s value, the one place a spelled
-		#: conditional may be read (26.1366).
 		self.in_let = in_let
 
 	def head(self, raw: str) -> str:
@@ -883,13 +1006,6 @@ class _Scope:
 		name = self.importer.spell(self.kind, raw)
 		if name not in state.fields:
 			raise _Loss(f"`{raw}` is not read before here")
-		if name in state.conditional and not self.in_let:
-			# A size, a bound, an argument or a discriminant is rendered
-			# from its text, where a comparison is no number in Rust and
-			# loses its parentheses in C: renderware's `version`, handed
-			# as an argument, compiled in neither.
-			raise _Loss(f"`{raw}` is a conditional value (`?:`), which "
-			            "only a `let` reads here")
 		return name
 
 	def type_of(self, raw: str) -> "_Type | None":
@@ -925,7 +1041,8 @@ class _Scope:
 		if "value" in attr:
 			raise _Loss(f"`{raw}`, a value instance of `{kind.name}`")
 		if "if" in attr or isinstance(attr.get("type"), dict) \
-				or "repeat" in attr or "pos" in attr:
+				or "repeat" in attr or "pos" in attr \
+				or "-situ-outlined" in attr:
 			raise _Loss(f"`{raw}`, which `{kind.name}` does not always "
 			            "read in one place")
 		kind_text = attr.get("type")
@@ -948,6 +1065,9 @@ class _Scope:
 			return str(self.importer.enum_number(path, self.kind))
 		return f"{enum.name}.{enum.label(path[-1])}"
 
+
+#: A member, by the type it is in and its name there.
+_Member = tuple[tuple[str, ...], str]
 
 #: A parameter a struct takes: `("parent", path)` for Kaitai's
 #: `_parent.path`, `("root", path)` for `_root.path`, and `("param",
@@ -990,6 +1110,34 @@ class _Within(_Scope):
 
 
 @dataclass
+class _Placing:
+	"""Where each struct's stream starts, as Kaitai has it (26.1781)."""
+	framed: frozenset[str]
+	plain: dict[str, set[str]]
+	_within: set[str] | None = None
+
+	def of(self, name: str, root: str) -> str:
+		"""`message` where the stream is the message, `itself` where it is
+		the frame a size gives this struct, and `` where it starts at some
+		struct further up or differs from one use to another."""
+		if self._within is None:
+			self._within = set()
+			stack = list(self.framed)
+			while stack:
+				for held in self.plain.get(stack.pop(), ()):
+					if held not in self._within:
+						self._within.add(held)
+						stack.append(held)
+		if name in self._within:
+			return ""
+		if name not in self.framed:
+			return "message"
+		if name == root or any(name in held for held in self.plain.values()):
+			return ""
+		return "itself"
+
+
+@dataclass
 class _State:
 	"""One struct's, while it is written."""
 	fields: set[str] = field(default_factory=set)
@@ -1004,9 +1152,10 @@ class _State:
 	straddle: bool = False
 	#: Structs a member needs written beside this one.
 	extra: list[str] = field(default_factory=list)
-	#: `let`s holding a spelled conditional, which Rust cannot render in a
-	#: size that reads them (26.1366).
-	conditional: set[str] = field(default_factory=set)
+	#: The byte's bits' order, where the struct's is not the file's.
+	bit_order: str = ""
+	#: The `let`s, which are numbers.
+	lets: set[str] = field(default_factory=set)
 	#: Members placed by `at`, outside the frame a `let` reads.
 	located: set[str] = field(default_factory=set)
 	#: Whether a marker chooses this struct's byte order.
@@ -1031,7 +1180,8 @@ class _Importer:
 
 	def __init__(self, spec: Any, source: str,
 	             incomplete: set[str] | None = None,
-	             sized: set[str] | None = None) -> None:
+	             placing: "_Placing | None" = None,
+	             refused: "dict[_Member, list[str]] | None" = None) -> None:
 		if not isinstance(spec, dict) or not isinstance(spec.get("meta"),
 		                                                dict):
 			raise KsyError("no `meta` section: not a Kaitai spec")
@@ -1059,9 +1209,22 @@ class _Importer:
 		self.root = self.types[()]
 		self.by_name = {kind.name: kind for kind in self.types.values()}
 		self.wants = self._wants()
-		#: Structs read inside a frame a size gives, where `pos` is not
-		#: what situ's `at` measures from.
-		self.sized: set[str] = set(sized or ())
+		#: Structs a size frames, and those each struct holds without one:
+		#: what decides where Kaitai's `pos` counts from. Known only once
+		#: every struct is written, so read from the pass before.
+		self.framed: set[str] = set()
+		self.plain: dict[str, set[str]] = {}
+		self.placing = placing or _Placing(frozenset(), {})
+		#: What situ refused of a member, asked of the schema before this
+		#: one (`_refusal`), and each member's lines in this one.
+		self.refused = refused or {}
+		self.origins: dict[int, _Member] = {}
+		self.member_at: _Member = ((), "")
+		self.tagged: list[_Member] = []
+		#: Whether the struct being used is placed where its holder starts.
+		self.based = False
+		#: Members to be put in a struct of their own (`_outline`).
+		self.outlines: list[tuple[_Member, str]] = []
 		#: Structs cut short, whose extent is then not known: a member of
 		#: one is placed only where a size frames it. Known only once the
 		#: struct is written, so `translate` runs to a fixed point.
@@ -1069,6 +1232,9 @@ class _Importer:
 		self.refs: dict[str, set[str]] = {}
 		self.attrs: dict[str, list[str]] = {}
 		self.absent = False
+		#: The structs a value no `let` can hold is handed to, by whether
+		#: it may be negative.
+		self.computed: dict[bool, str] = {}
 		self.state = _State()
 
 	# -- names and scopes ---------------------------------------------------
@@ -1214,8 +1380,7 @@ class _Importer:
 			name += "_"
 		return name
 
-	@staticmethod
-	def _names_an_accessor(kind: _Type, name: str) -> bool:
+	def _names_an_accessor(self, kind: _Type, name: str) -> bool:
 		"""Whether `name` is what a backend calls an accessor of a sibling:
 		Kaitai's `attributes_count` beside `attributes`, which Python
 		refuses (0062) and C++ and Rust spell `attributes_count_()`
@@ -1228,6 +1393,20 @@ class _Importer:
 		siblings |= {_name(str(key))
 		             for key in (kind.spec.get("instances") or {})}
 		siblings.discard(name)
+		for one in kind.spec.get("seq") or []:
+			# RIFF's value `chunk_id` is `chunk.id`, and C spells both so.
+			held = one.get("type") if isinstance(one, dict) else None
+			if isinstance(held, str) and name.startswith(
+					f"{_name(str(one.get('id')))}_"):
+				try:
+					inner = self.resolve_type(held, kind).spec
+				except _Loss:
+					continue
+				rest = name[len(_name(str(one.get("id")))) + 1:]
+				if any(_name(str(part.get("id"))) == rest
+				       for part in (inner.get("seq") or [])
+				       if isinstance(part, dict)):
+					return True
 		return any(name == f"{one}_{suffix}" for one in siblings
 		           for suffix in SUFFIXES) \
 			or any(name == f"{prefix}_{one}" for one in siblings
@@ -1244,6 +1423,8 @@ class _Importer:
 			found = self.types.get(base + parts)
 			if found is not None:
 				return found
+		if parts == (str(self.meta.get("id")),):
+			return self.root		# itself, as a tree of values names it
 		raise _Loss(f"the type `{text}` is not declared here")
 
 	def resolve_enum(self, parts: list[str], scope: _Type) -> _Enum:
@@ -1304,7 +1485,8 @@ class _Importer:
 		which every struct between it and the root then carries down."""
 		wants: dict[str, list[_Want]] = {}
 		users: dict[str, set[str]] = {}
-		pattern = re.compile(r"\b_(parent|root)((?:\.[a-z][a-z0-9_]*)+)")
+		pattern = re.compile(r"\b_(parent|root)((?:\._parent)*"
+		                     r"(?:\.[a-z][a-z0-9_]*)+)")
 		for kind in self.types.values():
 			own: list[_Want] = [
 				("param", (str(one.get("id")),))
@@ -1313,9 +1495,9 @@ class _Importer:
 			texts, uses = self._reads(kind.spec)
 			for text in texts:
 				for match in pattern.finditer(text):
-					path = []
+					path: list[str] = []
 					for part in match.group(2).split(".")[1:]:
-						if part in _METHODS:
+						if part in _METHODS and set(path) - {"_parent"}:
 							break
 						path.append(part)
 					want = (match.group(1), tuple(path))
@@ -1384,8 +1566,27 @@ class _Importer:
 						if want not in wants[user]:
 							wants[user].append(want)
 							changed = True
+				for want in [one for one in own if one[0] == "parent"]:
+					for user in users.get(name, ()):
+						up = self._handed_down(self.by_name[user], want)
+						if up is not None and up not in wants[user]:
+							wants[user].append(up)
+							changed = True
 		self.users = users
 		return wants
+
+	@staticmethod
+	def _handed_down(holder: _Type, want: _Want) -> _Want | None:
+		"""What `holder` must be handed itself to hand down `want`: its own
+		parent's where the path goes further up, and the whole of it where
+		`holder` is a struct `_outline` or `_group` made, which Kaitai has
+		no level for. None where `holder` reads it."""
+		path = want[1]
+		if holder.spec.get("-situ-through"):
+			own = {str(one.get("id")) for one in (holder.spec.get("seq") or [])}
+			own |= {str(raw) for raw in (holder.spec.get("instances") or {})}
+			return None if path[0] in own else want
+		return ("parent", path[1:]) if path[0] == "_parent" else None
 
 	def answer_locally(self, kind: _Type, want: _Want) -> str | None:
 		"""`_root.m.x` as `kind`'s own `x`, where `kind` is what `m` is, or
@@ -1399,7 +1600,8 @@ class _Importer:
 	def param_name(want: _Want) -> str:
 		if want[0] == "param":
 			return _name(want[1][0])
-		return _name(f"{want[0]}_{'_'.join(want[1])}")
+		return _name("_".join([want[0], *(part.strip("_")
+		                                 for part in want[1])]))
 
 	def _param_type(self, kind: _Type, want: _Want) -> str | None:
 		"""The situ type a parameter takes: a declared `params` entry's,
@@ -1413,14 +1615,33 @@ class _Importer:
 		if want[0] == "root" and len(want[1]) == 1 \
 				and want[1][0] in self.markers:
 			return self.markers[want[1][0]].name
-		holders = ([self.types[kind.root]] if want[0] == "root" else
-		           [kind_ for kind_ in self.types.values()
-		            if kind_.name in self.users.get(kind.name, ())])
-		for holder in holders:
-			found = self._path_type(holder, list(want[1]))
-			if found is not None:
-				return found
-		return None
+		if want[0] == "root":
+			return self._path_type(self.types[kind.root], list(want[1]))
+		found = self._handed_types(kind, want, set())
+		if len(found) > 1:
+			# Holders whose members differ: what holds each.
+			return ("i64" if any(one.startswith("i") for one in found)
+			        else "u64")
+		return found.pop() if found else None
+
+	def _handed_types(self, kind: _Type, want: _Want,
+	                  seen: set[tuple[str, _Want]]) -> set[str]:
+		"""The types what `_parent` names has, over each struct holding
+		`kind` and, where one only hands it on, over its own holders."""
+		found: set[str] = set()
+		if (kind.name, want) in seen:
+			return found
+		seen.add((kind.name, want))
+		for name in self.users.get(kind.name, ()):
+			holder = self.by_name[name]
+			up = self._handed_down(holder, want)
+			if up is not None:
+				found |= self._handed_types(holder, up, seen)
+				continue
+			one = self._path_type(holder, list(want[1]))
+			if one is not None:
+				found.add(one)
+		return found
 
 	def _path_type(self, kind: _Type, path: list[str]) -> str | None:
 		seq = {str(one.get("id")): one for one in (kind.spec.get("seq") or [])
@@ -1465,9 +1686,12 @@ class _Importer:
 			return self._enum_type(found, base)
 		return base
 
-	def use(self, text: str, scope: _Type) -> tuple[_Type, str]:
+	def use(self, text: str, scope: _Type, framed: bool = False
+	        ) -> tuple[_Type, str]:
 		"""A type where a member uses it: its name, and the arguments
-		each parameter it takes is handed (`foo(n = count)`)."""
+		each parameter it takes is handed (`foo(n = count)`). `framed` is
+		whether a size gives it a stream of its own, where Kaitai's `pos`
+		counts from (26.1781)."""
 		target = self.resolve_type(text, scope)
 		explicit: list[str] = []
 		if "(" in text:
@@ -1491,7 +1715,11 @@ class _Importer:
 				position = params.index(want)
 				if position >= len(explicit):
 					raise _Loss(f"`{target.name}` handed too few arguments")
-				value = _Expr(explicit[position], _Scope(self, scope)).text()
+				value = self._argument(explicit[position], scope,
+				                       target.spec["params"][position])
+			elif want[0] == "parent" and (
+					up := self._handed_down(scope, want)) is not None:
+				value = _Scope(self, scope).param(up)
 			elif want[0] == "root" and scope.root != target.root:
 				raise _Loss(f"`{target.name}` reads `_root."
 				            f"{'.'.join(want[1])}` of the spec it is "
@@ -1503,8 +1731,27 @@ class _Importer:
 				         or _Scope(self, scope).param(want))
 			args.append(f"{self.param_name(want)} = {value}")
 		self._refer(scope, target)
+		if framed or self.based:
+			self.framed.add(target.name)
+		else:
+			self.plain.setdefault(scope.name, set()).add(target.name)
 		return target, (f"{target.name}({', '.join(args)})" if args
 		                else target.name)
+
+	def _argument(self, text: str, scope: _Type,
+	              param: dict[str, Any]) -> str:
+		"""What a parameter is handed: a number. One `_outline` made is a
+		size, which is no less than zero, or a condition, which is 0 or 1."""
+		if param.get("-situ-held") == "frame":
+			value = self._size(text, scope)
+		else:
+			expr = _Expr(text, _Scope(self, scope, numbers=True))
+			value = expr.text()
+			if param.get("-situ-held") == "condition" \
+					and value not in expr.truths:
+				value = f"({value}) != 0"
+		self._numbers(value, scope)
+		return value
 
 	def enum_number(self, path: list[str], scope: _Type) -> int:
 		"""The number an enum's label stands for."""
@@ -1537,7 +1784,7 @@ class _Importer:
 		if match:
 			order = match.group(2) or scope.bits
 			if ("lsb_first" if order == "le" else "msb_first") \
-					!= self.bit_order:
+					!= (self.state.bit_order or self.bit_order):
 				raise _Loss(f"`{kind}`, bits in the other order from the "
 				            "file's")
 			return f"u{match.group(1)}", 0, None
@@ -1568,12 +1815,6 @@ class _Importer:
 		must know it cannot be, so a difference is held at zero -- which
 		accepts a message Kaitai refuses, and is said."""
 		size = _Expr(text, _Scope(self, scope)).text()
-		read = set(re.findall(r"[a-z_][a-z0-9_]*", size))
-		if _SPELLED_CONDITIONAL.search(size) or read & self.state.conditional:
-			# A spelled conditional is a `let`'s: Rust renders a size from
-			# its text, where a comparison stays a `bool` and the product
-			# does not compile (26.1366).
-			raise _Loss("a conditional expression (`?:`) in a size")
 		if self._may_be_negative(size, scope):
 			self.state.notes.append(f"the size `{text}` may be negative; "
 			                        "held at zero, where Kaitai refuses it")
@@ -1585,7 +1826,7 @@ class _Importer:
 		name read signed -- a signed field, or a `let` that is, here or
 		through a member struct: quake's `header.num_skins` is an `s4`,
 		and as a count situ refused it (26.1359)."""
-		if re.search(r"-", text):
+		if "-" in _without_complements(text):
 			return True
 		names = set(re.findall(r"[a-z_][a-z0-9_.]*", text))
 		if names & self.state.signed:
@@ -1613,6 +1854,11 @@ class _Importer:
 				# not one: the spelled conditional is a size's and a
 				# `let`'s, not a bound's (dfu's version, 26.1366).
 				raise _Loss("a conditional expression (`?:`) in a bound")
+			if not re.fullmatch(r"-?[0-9]+", text) \
+					and re.match(r"u8", str(attr.get("type"))):
+				# situ compares in a signed 64-bit type, which does not
+				# hold a `u64` beside another field (26.1783).
+				raise _Loss("a 64-bit number held to another field")
 			if key == "eq":
 				out.append(f"must_eq = {text}")
 			elif key in ("min", "max"):
@@ -1708,7 +1954,9 @@ class _Importer:
 				self.state.notes.append("its terminator is no part of the "
 				                        "value, where Kaitai includes it")
 			scan = "until" if attr.get("consume", True) else "before"
-			return f'u8 {name}[] {scan} "\\x{terminator:02x}"{tail};'
+			# `eos-error: false` takes a string the stream's end cut.
+			end = " | end" if attr.get("eos-error") is False else ""
+			return f'u8 {name}[] {scan} "\\x{terminator:02x}"{end}{tail};'
 		raise _Loss("bytes with no size, terminator or `size-eos`")
 
 	# -- members ------------------------------------------------------------
@@ -1720,7 +1968,9 @@ class _Importer:
 		for key in ("process", "io", "parent"):
 			if key in attr:
 				raise _Loss(f"`{key}: {attr[key]}`")
-		if attr.get("eos-error") is False:
+		if attr.get("eos-error") is False and (
+				"size" in attr or attr.get("size-eos")
+				or attr.get("type") not in (None, "str", "strz")):
 			raise _Loss("`eos-error: false`, a read allowed to fall short")
 		known = _IGNORED | {"type", "size", "size-eos", "terminator",
 		                    "contents", "repeat", "repeat-expr", "repeat-until",
@@ -1745,8 +1995,10 @@ class _Importer:
 			attrs = []
 		if isinstance(kind, dict):
 			if "repeat" in attr:
-				raise _Loss("a run of a `switch-on`")
-			return self._switch(attr, kind, scope, name, attrs), 0
+				raise _Loss("a run of a `switch-on`", "element")
+			if attrs:
+				self._unheld("a `switch-on`")
+			return self._switch(attr, kind, scope, name), 0
 		if kind is None or kind in ("str", "strz"):
 			if "repeat" in attr:
 				return [self._strings(attr, scope, name, attrs)], 0
@@ -1774,8 +2026,11 @@ class _Importer:
 			if "size" in attr:
 				raise _Loss("a size on a number")
 			count = self._count(attr, scope, None)
-			if bits and (count or attrs):
-				raise _Loss("a run of bit fields, or one with `valid`")
+			if bits and count:
+				raise _Loss("a run of bit fields")
+			if bits and attrs:
+				self._unheld("a bit field")
+				attrs = []
 			if count and attrs:
 				# situ bounds a number, not a run of them: the constraint
 				# moves no byte, so the run stays and accepts more.
@@ -1786,15 +2041,15 @@ class _Importer:
 			tail = f" [{', '.join(attrs)}]" if attrs else ""
 			return [f"{situ} {name}{count}{tail};"], bits
 		if attrs:
-			raise _Loss("`valid` on a struct")
-		target, used = self.use(kind, scope)
+			self._unheld("a struct")
+		target, used = self.use(kind, scope,
+		                        "size" in attr or bool(attr.get("size-eos")))
 		if target.name in self.incomplete and "size" not in attr:
 			raise _Loss(f"`{target.name}` is cut short, so where it ends is "
 			            "not known")
 		if "size" in attr or attr.get("size-eos"):
 			if "repeat" in attr:
-				raise _Loss("a run of sized members")
-			self.sized.add(target.name)
+				raise _Loss("a run of sized members", "element")
 			if attr.get("size-eos"):
 				return [f"{used} {name};"], 0
 			size = self._size(attr["size"], scope)
@@ -1811,6 +2066,10 @@ class _Importer:
 		                else bytes([item]) for item in items)
 		literal = "".join(f"\\x{byte:02x}" for byte in data)
 		return f'preamble u8[{len(data)}] = "{literal}";'
+
+	def _unheld(self, where: str) -> None:
+		self.state.notes.append(f"its `valid` is not kept on {where}; it "
+		                        "accepts what Kaitai refuses")
 
 	def _strings(self, attr: dict[str, Any], scope: _Type, name: str,
 	             attrs: list[str]) -> str:
@@ -1834,7 +2093,8 @@ class _Importer:
 			        "\tu8 value[n_bytes];"]
 		else:
 			body = [f"\t{self._bytes(one, scope, 'value', [])}"]
-		self.state.extra.extend([f"struct {item} {{", *body, "}", ""])
+		self.state.extra.extend(self._tag([f"struct {item} {{", *body, "}"])
+		                        + [""])
 		count = self._count(attr, scope, None)
 		return f"{item}{handed} {name}{count};"
 
@@ -1853,7 +2113,7 @@ class _Importer:
 		if self.state.scalars:
 			return self.state.scalars[-1]
 		raise _Loss("a sized member before any number (a sized variant "
-		            "switches on one)")
+		            "switches on one)", "frame")
 
 	def spell_of(self, raw: str) -> str:
 		return _name(raw)
@@ -1867,15 +2127,14 @@ class _Importer:
 		return candidate
 
 	def _switch(self, attr: dict[str, Any], kind: dict[str, Any],
-	            scope: _Type, name: str, attrs: list[str]) -> list[str]:
-		if attrs:
-			raise _Loss("`valid` on a `switch-on`")
+	            scope: _Type, name: str) -> list[str]:
 		on_text = kind.get("switch-on", "")
 		on = _Expr(on_text, _Scope(self, scope)).text()
 		if on not in self.state.scalars and not re.fullmatch(
 				r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)+", on):
+			self._numbers(on, scope)
 			raise _Loss(f"a switch on `{on_text}`, not a number read before "
-			            "it")
+			            "it", "switch")
 		if "enum" in attr:
 			self.state.notes.append(f"its numbers are read without the enum "
 			                        f"`{attr['enum']}`")
@@ -1941,10 +2200,8 @@ class _Importer:
 			attrs = self._endian(width, endian)
 			return f"{situ} {name}" + (f" [{', '.join(attrs)}]" if attrs
 			                           else "") + ";"
-		target, used = self.use(kind, scope)
-		if size:
-			self.sized.add(target.name)
-		elif target.name in self.incomplete:
+		target, used = self.use(kind, scope, bool(size))
+		if not size and target.name in self.incomplete:
 			raise _Loss(f"`{target.name}` is cut short, so where it ends is "
 			            "not known")
 		return f"{used} {name};"
@@ -1953,6 +2210,8 @@ class _Importer:
 	                 scope: _Type, name: str) -> list[str]:
 		"""`if:` as a variant with an empty arm, which needs the condition
 		to be a number compared with a constant, or a flag."""
+		if re.fullmatch(r"\s*not\s+_io\s*\.\s*eof\s*", str(attr["if"])):
+			return self._at_the_end(lines, scope, name)
 		condition = _Expr(attr["if"], _Scope(self, scope)).text()
 		if condition.split(" ")[0] not in self.state.enum_fields:
 			condition = _Expr(attr["if"], _Scope(self, scope,
@@ -1983,11 +2242,11 @@ class _Importer:
 			on, op, case = condition, "!=", "0"
 		else:
 			on = ""
+		if len(lines) != 1 or lines[0].startswith(("variant", "preamble")):
+			raise _Loss("a condition on a variant or a preamble", "holder")
 		if not on or not self._number_path(on, scope):
 			raise _Loss(f"`if: {attr['if']}`, not a number read before it "
-			            "against a constant")
-		if len(lines) != 1 or lines[0].startswith(("variant", "preamble")):
-			raise _Loss("a condition on a variant or a preamble")
+			            "against a constant", "condition")
 		if "[remaining]" in lines[0] and self.state.tail != 0:
 			# A run to the frame's end must be its last member, and an
 			# arm cannot say that the members after it are absent too.
@@ -2008,12 +2267,33 @@ class _Importer:
 				        for one in listed]
 				return [f"variant {self._fresh(_stem(name) + '_if')} switch ({on}) {{",
 				        *arms, f"\tdefault: {lines[0]}", "}"]
-			raise _Loss("a condition true for several constants")
+			raise _Loss("a condition true for several constants",
+			            "condition")
 		if op == "==":
 			return [f"variant {self._fresh(_stem(name) + '_if')} switch ({on}) {{",
 			        f"\tcase {case}: {lines[0]}", f"\tdefault: {none}", "}"]
 		return [f"variant {self._fresh(_stem(name) + '_if')} switch ({on}) {{",
 		        f"\tcase {case}: {none}", f"\tdefault: {lines[0]}", "}"]
+
+	def _at_the_end(self, lines: list[str], scope: _Type, name: str
+	                ) -> list[str]:
+		"""`if: not _io.eof`: a member there where the stream has more, as
+		the arm the frame's length selects (26.1125) -- which the frame
+		must end with, so the last member of a struct whose own stream it
+		is."""
+		if self.state.tail != 0 or (
+				scope is not self.root and self.placing.of(
+					scope.name, self.types[scope.root].name) != "itself"):
+			raise _Loss("`if: not _io.eof` of a member that is not the last "
+			            "of its stream")
+		if len(lines) != 1 or lines[0].startswith(("variant", "preamble")):
+			raise _Loss("a condition on a variant or a preamble", "holder")
+		lines = self._wrap_run(lines, scope, name)
+		self.absent = True
+		return [f"variant {self._fresh(_stem(name) + '_if')} "
+		        "switch (remaining) {",
+		        f"\tcase 0: absent {self._fresh(_stem(name) + '_absent')};",
+		        f"\tdefault: {lines[0]}", "}"]
 
 	@staticmethod
 	def _several_cases(condition: str, path: str, value: str
@@ -2120,7 +2400,10 @@ class _Importer:
 			handed = f"(n_items = {size})"
 			body = ["\tparameter u64 n_items [stream];",
 			        f"\t{element} items[n_items]{rest};"]
-		self.state.extra.extend([f"struct {holder} {{", *body, "}", ""])
+		self.state.extra.extend(self._tag([f"struct {holder} {{", *body, "}"])
+		                        + [""])
+		self.refs.setdefault(scope.name, set()).add(holder)
+		self.refs.setdefault(holder, set()).add(element)
 		return [f"{holder}{handed} {member};"]
 
 	def _bits(self, body: list[str], width: int, at: int, raw: str,
@@ -2129,8 +2412,9 @@ class _Importer:
 		width is whole bytes only from a byte's start, so one that begins
 		inside a byte is split there; one of whole bytes at a byte's start
 		is a number, read in the bit order's byte order."""
-		order = "big" if self.bit_order == "msb_first" else "little"
 		state = self.state
+		order = ("big" if (state.bit_order or self.bit_order) == "msb_first"
+		         else "little")
 		if at and width % 8 == 0:
 			high, low = 8 - at, width - 8 + at
 			self.lossy.append(f"{where}.{raw}: split at the byte into "
@@ -2156,8 +2440,43 @@ class _Importer:
 
 	# -- structs ------------------------------------------------------------
 
+	def _tag(self, lines: list[str], raw: str | None = None) -> list[str]:
+		"""`lines`, each marked with the member it is written for, so that
+		what situ says of a line can be said of it. `schema` takes the
+		marks off."""
+		member = (self.member_at if raw is None
+		          else (self.member_at[0], raw))
+		self.tagged.append(member)
+		return [f"{line}\0{len(self.tagged) - 1}" for line in lines]
+
+	def _own_bit_order(self, kind: _Type) -> str:
+		"""The order this struct's bit fields share where it is not the
+		file's: situ's `[bit_order]` on the struct (26.1783)."""
+		found = [_BITS.match(str(one.get("type")))
+		         for one in (kind.spec.get("seq") or [])
+		         if isinstance(one, dict)]
+		orders = {one.group(2) or kind.bits for one in found if one}
+		if len(orders) != 1:
+			return ""
+		order = "lsb_first" if orders.pop() == "le" else "msb_first"
+		return "" if order == self.bit_order else order
+
 	def write_let(self, raw: str, kind: _Type) -> None:
-		"""A value instance as a `let`, written ahead of what needs it."""
+		"""A value instance, and what its expression has to say, under its
+		own name: it is written ahead of whichever member needed it, or
+		after them all, where nobody took the notes."""
+		held, self.state.notes = self.state.notes, []
+		try:
+			self._write_let(raw, kind)
+			self.lossy.extend(f"{kind.where}.{raw}: {note}"
+			                  for note in dict.fromkeys(self.state.notes))
+		finally:
+			self.state.notes = held
+
+	def _write_let(self, raw: str, kind: _Type) -> None:
+		"""A value instance as a `let`, written ahead of what needs it, or,
+		where a `let` cannot read what it does, as a struct handed the value
+		and written as its expression where it is read (26.1784)."""
 		attr = self.state.pending.pop(raw)
 		for key, what in (
 				("if", "Kaitai reads it only `if {}`; here it always has a "
@@ -2166,45 +2485,84 @@ class _Importer:
 			if key in attr:
 				self.lossy.append(f"{kind.where}.{raw}: "
 				                  + what.format(attr[key]))
+		name = self.spell(kind, raw)
+		refused = self.refused.get((kind.key, raw), [])
 		try:
-			value = _Expr(attr["value"], _Scope(self, kind, in_let=True)).text()
-			# A `let` reads its own struct's integer fields read before it,
-			# constants and literals, through arithmetic and comparisons;
-			# not a path into a member, a call, or `&&`, `||` and `!`.
-			if re.search(r"[a-z0-9_]\.[a-z_]|\w\(|&&|\|\||!\(", value):
-				raise _Loss("a value reading more than its own struct's "
-				            "numbers (a `let` reads those alone)")
-			if set(re.findall(r"[a-z_][a-z0-9_]*", value)) & self.state.located:
-				raise _Loss("a value reading a member placed by `at`, which "
-				            "is not in the frame a `let` reads")
+			if len(refused) > 1:
+				raise _Loss(f"situ refuses it: {refused[-1]}")
+			try:
+				if refused:
+					raise _Loss("a value no `let` holds")
+				value = _Expr(attr["value"],
+				              _Scope(self, kind, numbers=True,
+				                     in_let=True)).text()
+				self._let_reads(value)
+			except _Loss:
+				self.state.notes.clear()
+				value = _Expr(attr["value"], _Scope(self, kind,
+				                                    numbers=True)).text()
+				self._numbers(value, kind)
+				self._valued(raw, name, value, kind)
+				return
 		except _Loss as why:
 			self.state.dropped.add(raw)
 			self.lossy.append(f"{kind.where}.{raw}: {why}; left out")
 			raise _Loss(f"needs `{raw}`, which is left out") from why
-		name = self.spell(kind, raw)
-		if set(re.findall(r"[a-z_][a-z0-9_]*", value)) & set(
-				self.state.params.values()):
-			# A `let` reads the frame's own integers, and a parameter is
-			# none of them: the value stands where it is read instead.
-			self.state.inlined[raw] = f"({value})"
-			self.lossy.append(f"{kind.where}.{raw}: reads a parameter, so "
-			                  "it is written where it is used, with no "
-			                  "accessor of its own")
-			return
 		signed = self._may_be_negative(value)
 		if signed:
 			self.state.signed.add(name)
-		self.state.ahead.append(
-			f"let {'i64' if signed else 'u64'} {name} = {value};")
+		self.state.ahead.extend(self._tag(
+			[f"let {'i64' if signed else 'u64'} {name} = {value};"], raw))
 		self.state.fields.add(name)
-		if _SPELLED_CONDITIONAL.search(value):
-			self.state.conditional.add(name)
+		self.state.lets.add(name)
+
+	def _let_reads(self, value: str) -> None:
+		"""Whether a `let` can hold `value`: its own struct's integers read
+		before it, parameters, constants and literals, through arithmetic
+		and comparisons -- not a path into a member, an enum, or a call."""
+		state = self.state
+		names = set(re.findall(r"[a-z_][a-z0-9_]*", value))
+		held = (set(state.scalars) - state.enum_fields) | state.lets
+		if re.search(r"[a-z0-9_]\.[a-z_]|\w\(", value) or names - held:
+			raise _Loss("a value reading more than its own struct's numbers")
+
+	def _numbers(self, value: str, scope: _Type) -> None:
+		"""Refuse `value` where it reads something that is not an integer:
+		a float, bytes, a struct."""
+		state = self.state
+		called = {"size", "max", "min"}
+		text = re.sub(r"size\([a-z_][a-z0-9_]*\)", "0", value)
+		for name in re.findall(r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*",
+		                       text):
+			if name in called or name in state.lets \
+					or self._number_path(name, scope):
+				continue
+			raise _Loss(f"`{name}`, which is not an integer")
+
+	def _valued(self, raw: str, name: str, value: str, kind: _Type) -> None:
+		"""A value no `let` can hold: its expression where it is read, and
+		for a reader a struct of no bytes handed it, whose `value` is it."""
+		signed = self._may_be_negative(value, kind)
+		if set(re.findall(r"[a-z_][a-z0-9_]*", value)) & self.state.located:
+			raise _Loss("a value reading a member placed by `at`, which is "
+			            "not in the frame a `let` reads")
+		self.state.inlined[raw] = f"({value})"
+		if signed:
+			self.state.signed.add(f"({value})")
+		if signed not in self.computed:
+			self.computed[signed] = self._unique(
+				("computed_signed" if signed else "computed",))
+		self.state.ahead.extend(self._tag(
+			[f"{self.computed[signed]}(is = {value}) {name} at 0;"], raw))
+		self.state.fields.add(name)
 
 	def _remember(self, attr: dict[str, Any], body: list[str], kind: _Type,
 	              raw: str, name: str) -> None:
 		"""What a later expression may ask of this member."""
 		state = self.state
 		state.fields.add(name)
+		if "-situ-outlined" in attr:
+			state.armed.add(raw)
 		if body and body[0].startswith("variant"):
 			# A switch is a variant, whose value is in one arm or another:
 			# nothing after it names it, as situ would refuse -- ELF's
@@ -2237,6 +2595,10 @@ class _Importer:
 			marker_param = self.param_name(("root", (str(kind.endian)[7:],)))
 			self.attrs.setdefault(kind.name, []).append(
 				f"endian = from({marker_param})")
+		state.bit_order = self._own_bit_order(kind)
+		if state.bit_order:
+			self.attrs.setdefault(kind.name, []).append(
+				f"bit_order = {state.bit_order}")
 		members = [("seq", one) for one in (spec.get("seq") or [])
 		           if isinstance(one, dict)]
 		for raw, instance in (spec.get("instances") or {}).items():
@@ -2286,7 +2648,9 @@ class _Importer:
 			# accessor too.
 			holder = self._unique(
 				(f"{kind.name}_bit_group_{group_name.rsplit('_', 1)[-1]}",))
-			attrs = " [allow_straddle]" if state.straddle else ""
+			said = ([f"bit_order = {state.bit_order}"] if state.bit_order
+			        else []) + (["allow_straddle"] if state.straddle else [])
+			attrs = f" [{', '.join(said)}]" if said else ""
 			state.straddle = straddle_outside
 			extra.extend([f"struct {holder}{attrs} {{", *group, "}", ""])
 			lines.append(f"\t{holder} {group_name};")
@@ -2302,6 +2666,8 @@ class _Importer:
 			raw = str(attr.get("id") or f"_unnamed{index}")
 			name = self.spell(kind, raw)
 			state.ahead, state.notes = [], []
+			self.member_at = (kind.key, raw)
+			refused = self.refused.get(self.member_at, [])
 			after = widths[index + 1:] if origin == "seq" else [None]
 			state.tail = (None if any(one is None for one in after)
 			              else sum(one or 0 for one in after))
@@ -2321,6 +2687,8 @@ class _Importer:
 					                  "check; left out")
 				continue
 			try:
+				if refused and origin != "let":
+					raise _Loss(f"situ refuses it: {refused[-1]}")
 				if origin == "let":
 					if raw in state.pending:
 						self.write_let(raw, kind)
@@ -2329,6 +2697,8 @@ class _Importer:
 				elif origin == "instance":
 					body, width = self._placed(attr, kind, name)
 					state.located.add(name)
+					if "if" in attr:
+						state.armed.add(raw)
 				elif kind is self.root and raw in self.markers \
 						and "if" not in attr and "repeat" not in attr:
 					marker = self.markers[raw]
@@ -2343,9 +2713,12 @@ class _Importer:
 						body = self._conditional(attr, body, kind, name)
 						state.armed.add(raw)
 			except _Loss as why:
+				if why.remedy and "id" in attr \
+						and why.remedy not in attr.get("-situ-tried", ()):
+					self.outlines.append(((kind.key, raw), why.remedy))
 				state.dropped.add(raw)
 				kept = (self._as_bytes(attr, kind, name)
-				        if origin == "seq" else None)
+				        if origin == "seq" and len(refused) < 2 else None)
 				if kept is not None:
 					# Its bytes are kept, so what follows stays where it
 					# is; what they meant is lost, and a name reading it
@@ -2390,13 +2763,13 @@ class _Importer:
 			target = group if width and group is not None else None
 			if target is not None:
 				target.extend(_doc(attr.get("doc"), "\t"))
-				target.extend(f"\t{line}" for line in body)
+				target.extend(self._tag([f"\t{line}" for line in body]))
 				if raw not in state.dropped:
 					state.alias[raw] = f"{group_name}.{name}"
 					state.scalars.append(f"{group_name}.{name}")
 				continue
 			lines.extend(_doc(attr.get("doc"), "\t"))
-			lines.extend(f"\t{line}" for line in body)
+			lines.extend(self._tag([f"\t{line}" for line in body]))
 			self._remember(attr, body, kind, raw, name)
 			if not width and not re.fullmatch(
 					r"(preamble u8\[\d+\] = .*|[uif]\d+ \w+(\[\d+\])?"
@@ -2430,33 +2803,126 @@ class _Importer:
 		except _Loss:
 			return None
 
+	def _origin(self, attr: dict[str, Any], kind: _Type) -> str:
+		"""What `at` counts from for a `pos` read here: nothing for the
+		message, ` from <kind>` for the struct's own start. Kaitai counts
+		from the start of a stream, which is the message's unless a `size`
+		frames the struct, and then its own (26.1781)."""
+		top = self.types[kind.root].name
+		io = str(attr.get("io", "_io")).replace(" ", "")
+		if io == "_io":
+			where = self.placing.of(kind.name, top)
+		elif io == "_root._io":
+			where = self.placing.of(top, top)
+			if kind.name != top and where != "message":
+				where = ""
+		elif io == "_parent._io":
+			holders = self._holders(kind, set())
+			where = ("message" if holders and all(
+				self.placing.of(one, top) == "message" for one in holders)
+				else "")
+		else:
+			raise _Loss(f"`io: {attr['io']}`")
+		if not where:
+			raise _Loss("`pos` counted from a struct further up, where situ's "
+			            "`at` counts from the message or from its own")
+		if where == "message":
+			return ""
+		if self._open(attr, kind, set()):
+			raise _Loss("`pos` in a sized struct, of what runs to that "
+			            "struct's end")
+		return f" from {kind.name}"
+
+	def _holders(self, kind: _Type, seen: set[str]) -> set[str]:
+		"""The structs Kaitai calls `kind`'s parents: past those
+		`_outline` and `_group` made."""
+		out: set[str] = set()
+		for name in self.users.get(kind.name, ()):
+			if name in seen:
+				continue
+			seen.add(name)
+			holder = self.by_name[name]
+			out |= (self._holders(holder, seen)
+			        if holder.spec.get("-situ-through") else {name})
+		return out
+
+	def _open(self, attr: dict[str, Any], kind: _Type, seen: set[str]) -> bool:
+		"""Whether a member is read to its stream's end."""
+		if attr.get("size-eos") or attr.get("repeat") == "eos" \
+				or any("_io" in str(attr.get(key, ""))
+				       for key in ("size", "repeat-until", "if", "repeat-expr")):
+			return True
+		if "size" in attr:
+			return False
+		held = attr.get("type")
+		for one in (list((held.get("cases") or {}).values())
+		            if isinstance(held, dict) else [held]):
+			try:
+				inner = self.resolve_type(str(one), kind)
+			except _Loss:
+				continue
+			if inner.name in seen:
+				continue
+			seen.add(inner.name)
+			if any(self._open(part, inner, seen)
+			       for part in (inner.spec.get("seq") or [])
+			       if isinstance(part, dict)):
+				return True
+		return False
+
 	def _placed(self, attr: dict[str, Any], kind: _Type, name: str
 	            ) -> tuple[list[str], int]:
-		"""An instance at `pos`: a member placed by `at`, which situ
-		measures from the message's start, as Kaitai does from the
-		stream's -- the same byte unless the struct is read inside a sized
-		one."""
+		"""An instance at `pos`: a member placed by `at`."""
 		if "pos" not in attr:
 			raise _Loss("an instance with neither `pos` nor `value`")
-		if kind.name in self.sized:
-			raise _Loss("`pos` inside a sized struct, measured from where "
-			            "situ's `at` is not")
-		if "if" in attr:
-			raise _Loss("`pos` under a condition")
+		if attr.get("-situ-outlined") == "condition":
+			# The struct holding what is placed under a condition: of no
+			# bytes, where this one starts, so that its start is this
+			# one's.
+			framed = self.placing.of(
+				kind.name, self.types[kind.root].name) == "itself"
+			self.based = framed
+			try:
+				body, _ = self.member({key: value for key, value in attr.items()
+				                       if key != "pos"}, kind, name)
+			finally:
+				self.based = False
+			tail = f" from {kind.name}" if framed else ""
+			return [f"{body[0].rstrip(';')} at 0{tail};"], 0
+		if "if" in attr and "condition" not in attr.get("-situ-tried", ()):
+			raise _Loss("`pos` under a condition", "condition")
+		origin = self._origin(attr, kind)
+		attr = {key: value for key, value in attr.items() if key != "io"}
 		at = _Expr(attr["pos"], _Scope(self, kind)).text()
+		self._numbers(at, kind)
+		if re.search(r"\b(max|size)\(", at):
+			raise _Loss(f"`pos: {attr['pos']}`, more than an `at` computes")
 		if "repeat" in attr:
-			return self._placed_run(attr, kind, name, at)
-		body, width = self.member(attr, kind, name)
-		if width or len(body) != 1 or body[0].startswith(("variant",
-		                                                  "preamble")):
-			raise _Loss("`pos` on a variant, a bit field or a preamble")
-		line = body[0].rstrip(";")
-		attrs = ""
-		if line.endswith("]") and " [" in line and not line.endswith(
-				f"{name}]"):
-			line, attrs = line.rsplit(" [", 1)
-			attrs = f" [{attrs}"
-		return [f"{line} at {at}{attrs};"], 0
+			body, width = self._placed_run(attr, kind, name, at + origin)
+		else:
+			body, width = self.member(attr, kind, name)
+			if width:
+				raise _Loss("`pos` on a bit field")
+			if len(body) != 1 or body[0].startswith(("variant", "preamble")):
+				raise _Loss("`pos` on a variant or a preamble", "holder")
+			if re.search(r"\[\] (until|before) ", body[0]):
+				# No backend measures one placed by `at`: each names a
+				# length it never writes, and C, C++ and Rust do not
+				# compile.
+				raise _Loss("`pos` on bytes up to a terminator", "holder")
+			line, attrs = body[0].rstrip(";"), ""
+			if line.endswith("]") and " [" in line and not line.endswith(
+					f"{name}]"):
+				line, attrs = line.rsplit(" [", 1)
+				attrs = f" [{attrs}"
+			body = [f"{line} at {at}{origin}{attrs};"]
+		if "if" in attr:
+			if body[0].split("(")[0].split(" ")[0] not in self.by_name \
+					and "repeat" not in attr:
+				raise _Loss("`pos` on a number or bytes under a condition",
+				            "holder")
+			body = self._conditional(attr, body, kind, name)
+		return body, 0
 
 	def _placed_run(self, attr: dict[str, Any], kind: _Type, name: str,
 	                at: str) -> tuple[list[str], int]:
@@ -2501,8 +2967,11 @@ class _Importer:
 			handed.append(f"n_items = {size}")
 			count = f"[n_items]{rest}"
 		inner = f"{element}({', '.join(forwarded)})" if forwarded else element
-		self.state.extra.extend([f"struct {holder} {{", *params,
-		                         f"\t{inner} items{count}{attrs};", "}", ""])
+		self.state.extra.extend(self._tag(
+			[f"struct {holder} {{", *params,
+			 f"\t{inner} items{count}{attrs};", "}"]) + [""])
+		self.refs.setdefault(kind.name, set()).add(holder)
+		self.refs.setdefault(holder, set()).add(element)
 		used = f"{holder}({', '.join(handed)})" if handed else holder
 		return [f"{used} {name} at {at};"], 0
 
@@ -2552,6 +3021,11 @@ class _Importer:
 			text = self.struct(kind)
 			if text:
 				body.extend(text + [""])
+		marks: dict[int, _Member] = {}
+		for index, line in enumerate(body):
+			body[index], mark, number = line.partition("\0")
+			if mark:
+				marks[index] = self.tagged[int(number)]
 		for name in sorted(self._recursive()):
 			self.attrs.setdefault(name, []).append(f"depth = {DEPTH}")
 			self.lossy.append(f"{name}: recursive, and situ bounds its "
@@ -2572,6 +3046,11 @@ class _Importer:
 		if self.absent:
 			head += ["// An arm with nothing in it: a member that is not "
 			         "there.", "struct absent { }", ""]
+		for signed, name in self.computed.items():
+			number = "i64" if signed else "u64"
+			head += ["// A value computed from what its holder reads: no bytes.",
+			         f"struct {name} {{", f"\tparameter {number} is [stream];",
+			         f"\tlet {number} value = is;", "}", ""]
 		for marker in self.markers.values():
 			head.append(f"endian_marker {marker.name} : u{marker.width * 8} {{")
 			head.extend(f"\tlittle = {value:#x}," for value in marker.little)
@@ -2579,6 +3058,8 @@ class _Importer:
 			head.extend(["}", ""])
 		for enum in self.enums.values():
 			head.extend(self.enum(enum))
+		self.origins = {len(head) + index + 1: member
+		                for index, member in marks.items()}
 		return "\n".join(head + body).rstrip("\n") + "\n"
 
 
@@ -2638,9 +3119,148 @@ def _imported(spec: dict[str, Any], resolve: Resolver | None, base: Any,
 #: are rendered from their text, where a comparison is no number in Rust.
 _SPELLED_CONDITIONAL = re.compile(r"[!=]= 0\) \* \(|\) \* \(.*\+ \(1 - \(")
 
+#: How often a spec is translated before it is given up: each pass cuts a
+#: struct, learns where one's stream starts, or puts a member in a struct
+#: of its own, each member at most once for each reason, and the library's
+#: deepest settles well inside it.
+PASSES = 256
+
 #: The keys of a Kaitai member whose value is an expression.
 _EXPRESSION_KEYS = ("size", "if", "repeat-expr", "repeat-until", "pos",
                     "value", "switch-on")
+
+
+def _texts(member: dict[str, Any]) -> list[str]:
+	"""The expressions a member holds, its type's arguments among them."""
+	found = [str(member[key]) for key in _EXPRESSION_KEYS if key in member]
+	kind_of = member.get("type")
+	if isinstance(kind_of, str):
+		found.append(kind_of)
+	elif isinstance(kind_of, dict):
+		found.append(str(kind_of.get("switch-on", "")))
+		found.extend(str(one) for one in (kind_of.get("cases") or {}).values())
+	valid = member.get("valid")
+	if isinstance(valid, dict):
+		found.extend(str(one) for one in valid.values())
+	return found
+
+
+def _rewrite(text: str, names: set[str], prefix: str) -> str:
+	"""`text` with each of `names` read through `prefix`. Into a struct put
+	between it and where it was, whose own names go by `_parent.`,
+	`_parent` is one level further up."""
+	if prefix == "_parent.":
+		text = re.sub(r"(?<![\w.])_parent\b", "_parent._parent", text)
+	return re.sub(r"(?<![\w.:])([a-z_][a-z0-9_]*)(?![\w(]|::)",
+	              lambda hit: (f"{prefix}{hit.group(1)}"
+	                           if hit.group(1) in names else hit.group(1)),
+	              text)
+
+
+def _rewritten(member: dict[str, Any], names: set[str],
+               prefix: str) -> dict[str, Any]:
+	"""A member with its expressions rewritten, and of its type only the
+	arguments: a type is often named as a member is, `header: header`."""
+	def used(kind: Any) -> Any:
+		if not isinstance(kind, str) or "(" not in kind:
+			return kind
+		name, _, arguments = kind.partition("(")
+		return f"{name}({_rewrite(arguments, names, prefix)}"
+
+	copy = dict(member)
+	for key in _EXPRESSION_KEYS:
+		if key in copy:
+			copy[key] = _rewrite(str(copy[key]), names, prefix)
+	if isinstance(copy.get("type"), dict):
+		switch = dict(copy["type"])
+		if "switch-on" in switch:
+			switch["switch-on"] = _rewrite(str(switch["switch-on"]), names,
+			                               prefix)
+		switch["cases"] = {label: used(arm) for label, arm
+		                   in (switch.get("cases") or {}).items()}
+		copy["type"] = switch
+	else:
+		copy["type"] = used(copy.get("type"))
+		if copy["type"] is None:
+			del copy["type"]
+	return copy
+
+
+#: What each remedy calls the struct it makes, the parameter it takes, and
+#: the keys of the member that stay with whoever holds it.
+_OUTLINES: dict[str, tuple[str, str, tuple[str, ...]]] = {
+	"condition": ("opt", "present", ()),
+	"switch": ("choice", "selector", ("if", "pos", "io")),
+	"frame": ("frame", "n_bytes", ("if", "pos", "io", "repeat", "repeat-expr",
+	                               "repeat-until")),
+	"element": ("item", "", ("if", "pos", "io", "repeat", "repeat-expr",
+	                         "repeat-until")),
+	"holder": ("held", "", ("if", "pos", "io")),
+}
+
+
+def _outline(spec: dict[str, Any], key: tuple[str, ...], raw: str,
+             remedy: str) -> None:
+	"""Put one member in a type of its own, in place, where situ says there
+	what it cannot say of the member where it stands (26.1782): under a
+	condition that is an expression, switched on one, framed by a size
+	before any number was read, an element of a run that has a size or
+	arms. The expression becomes the type's parameter, and what the member
+	reads of its siblings `_parent.x`, which is one too. A member this
+	cannot rewrite with certainty keeps the loss it had."""
+	kind = spec
+	for part in key:
+		kind = kind["types"][part]
+	seq = [one for one in (kind.get("seq") or []) if isinstance(one, dict)]
+	instances = kind.get("instances") or {}
+	attr = next((one for one in seq if str(one.get("id")) == raw),
+	            instances.get(raw))
+	if not isinstance(attr, dict):
+		return
+	tried = [*attr.get("-situ-tried", ()), remedy]
+	attr["-situ-tried"] = tried
+	suffix, param, outside = _OUTLINES[remedy]
+	siblings = {str(one["id"]) for one in seq if one.get("id")} \
+		| {str(one) for one in instances} \
+		| {str(one.get("id")) for one in (kind.get("params") or [])
+		   if isinstance(one, dict)}
+	inner = {name: value for name, value in attr.items() if name not in outside}
+	inner["id"] = raw		# an instance's is its key
+	argument = ""
+	if remedy == "condition":
+		argument, inner["if"] = str(attr["if"]), param
+	elif remedy == "switch":
+		argument = str(attr["type"]["switch-on"])
+		inner["type"] = dict(attr["type"], **{"switch-on": param})
+	elif remedy == "frame":
+		argument, inner["size"] = str(attr["size"]), param
+	if any(re.search(r"[\"']|\b_io\b", text) for text in _texts(inner)) \
+			or re.search(r"[\"'_]index\b", argument) \
+			or raw == param:
+		return
+	if remedy in ("element", "frame") and re.search(
+			r"(?<!\w)_(?!\w)", str(attr.get("repeat-until", ""))):
+		return		# it asks the element, which is now one level down
+	held = _rewritten(inner, siblings - {param, raw}, "_parent.")
+	types = kind.setdefault("types", {})
+	name = f"{raw}_{suffix}"
+	while name in types or name in siblings:
+		name += "_"
+	where = "instances" if remedy == "condition" and "pos" in attr else "seq"
+	types[name] = {
+		"seq": [held] if where == "seq" else [],
+		"instances": {raw: held} if where == "instances" else {},
+		"params": [{"id": param, "type": "s8" if remedy == "switch"
+		            else "u8", "-situ-held": remedy}] if param else [],
+		"-situ-through": True}
+	outer = {name_: value for name_, value in attr.items()
+	         if name_ in outside or name_ in ("id", "doc", "-situ-tried")}
+	outer["type"] = f"{name}({argument})" if param else name
+	outer["-situ-outlined"] = remedy
+	if where == "instances":
+		outer["pos"] = 0
+	attr.clear()
+	attr.update(outer)
 
 
 def _group_conditions(spec: dict[str, Any]) -> None:
@@ -2697,65 +3317,51 @@ def _group(kind: dict[str, Any], seq: list[Any], at: int, end: int,
 	while name in types or name in outer or name in inner:
 		name += "_"
 
-	def texts(member: dict[str, Any]) -> list[str]:
-		found = [str(member[key]) for key in _EXPRESSION_KEYS if key in member]
-		kind_of = member.get("type")
-		if isinstance(kind_of, str):
-			found.append(kind_of)
-		elif isinstance(kind_of, dict):
-			found.append(str(kind_of.get("switch-on", "")))
-			found.extend(str(one) for one in (kind_of.get("cases") or {}).values())
-		valid = member.get("valid")
-		if isinstance(valid, dict):
-			found.extend(str(one) for one in valid.values())
-		return found
-
 	for member in members:
-		for text in texts(member):
-			if re.search(r"[\"']|\b_io\b|\b_parent\b", text):
+		for text in _texts(member):
+			if re.search(r"[\"']|\b_io\b", text):
 				return False
 	for member in seq[end:]:
 		if isinstance(member, dict) and any(
-				re.search(r"[\"']|\b_io\b", text) for text in texts(member)):
+				re.search(r"[\"']|\b_io\b", text) for text in _texts(member)):
 			return False
-
-	def rewrite(text: str, names: set[str], prefix: str) -> str:
-		return re.sub(r"(?<![\w.:])([a-z_][a-z0-9_]*)(?![\w(])",
-		              lambda hit: (f"{prefix}{hit.group(1)}"
-		                           if hit.group(1) in names else hit.group(1)),
-		              text)
-
-	def rewritten(member: dict[str, Any], names: set[str],
-	              prefix: str) -> dict[str, Any]:
-		copy = dict(member)
-		for key in _EXPRESSION_KEYS:
-			if key in copy:
-				copy[key] = rewrite(str(copy[key]), names, prefix)
-		if isinstance(copy.get("type"), str):
-			copy["type"] = rewrite(copy["type"], names, prefix)
-		elif isinstance(copy.get("type"), dict):
-			switch = dict(copy["type"])
-			if "switch-on" in switch:
-				switch["switch-on"] = rewrite(str(switch["switch-on"]), names,
-				                              prefix)
-			copy["type"] = switch
-		return copy
 
 	held = []
 	for member in members:
-		one = rewritten(member, outer, "_parent.")
+		one = _rewritten(member, outer, "_parent.")
 		one.pop("if", None)
 		held.append(one)
-	types[name] = {"seq": held}
+	types[name] = {"seq": held, "-situ-through": True}
 	seq[at] = {"id": name, "type": name, "if": condition}
 	for index in range(end, len(seq)):
 		if isinstance(seq[index], dict):
-			seq[index] = rewritten(seq[index], inner, f"{name}.")
+			seq[index] = _rewritten(seq[index], inner, f"{name}.")
 	instances = kind.get("instances") or {}
 	for key, member in list(instances.items()):
 		if isinstance(member, dict):
-			instances[key] = rewritten(member, inner, f"{name}.")
+			instances[key] = _rewritten(member, inner, f"{name}.")
 	return True
+
+
+def _refusal(schema: str) -> tuple[int, str] | None:
+	"""The line of `schema` situ refuses and why, or None where it compiles.
+	Most of what situ asks of a schema the importer knows; what it proves
+	over ranges -- a dividend below zero, a parameter too narrow -- only
+	the solver does, so it is asked, and the member it names is a loss
+	like another rather than a schema that does not compile (26.1782)."""
+	from situc import wellformed
+	from situc.diagnostics import SituError
+	from situc.layout import solve
+	from situc.parser import parse_text
+	from situc.resolve import resolve
+	try:
+		parsed = parse_text(schema)
+		wellformed.check(parsed)
+		resolve(parsed, solve(parsed))
+	except SituError as why:
+		said = why.diagnostic
+		return (said.primary.span.line if said.primary else 0), said.message
+	return None
 
 
 def translate(text: str, source: str, resolve: Resolver | None = None,
@@ -2772,11 +3378,26 @@ def translate(text: str, source: str, resolve: Resolver | None = None,
 		          {str((spec.get("meta") or {}).get("id"))})
 		_group_conditions(spec)
 	incomplete: set[str] = set()
-	sized: set[str] = set()
-	for _ in range(16):
-		importer = _Importer(spec, source, incomplete, sized)
+	placing = _Placing(frozenset(), {})
+	refused: dict[_Member, list[str]] = {}
+	for _ in range(PASSES):
+		importer = _Importer(spec, source, incomplete, placing, refused)
 		schema = importer.schema()
-		if importer.incomplete == incomplete and importer.sized == sized:
-			break
-		incomplete, sized = importer.incomplete, importer.sized
+		if importer.outlines:
+			for (key, raw), remedy in importer.outlines:
+				_outline(spec, key, raw, remedy)
+			incomplete, placing = set(), _Placing(frozenset(), {})
+			continue
+		if importer.incomplete == incomplete \
+				and importer.framed == placing.framed \
+				and importer.plain == placing.plain:
+			refusal = _refusal(schema)
+			member = importer.origins.get(refusal[0]) if refusal else None
+			if refusal is None or member is None \
+					or len(refused.get(member, ())) > 2:
+				break
+			refused.setdefault(member, []).append(refusal[1])
+			continue
+		incomplete = importer.incomplete
+		placing = _Placing(frozenset(importer.framed), importer.plain)
 	return schema, importer.lossy

@@ -706,10 +706,10 @@ instances:
 
 def test_a_conditional_value_is_arithmetic(tmp_path: Path) -> None:
 	"""A value's `c ? x : y` is `c * x + (1 - c) * y` where `c` is a
-	comparison, and kept out of a size, which Rust renders from its text
-	where a comparison is no number (26.1366)."""
+	comparison (26.1366), and a size's too since a comparison is a number
+	there in Rust (26.1367, 26.1783)."""
 	schema, lossy = translate(TERNARY, "ternary.ksy")
-	assert any("rest" in one and "`?:`" in one for one in lossy), lossy
+	assert lossy == [], lossy
 	assert " big = (a > 3) * (b) + (1 - (a > 3)) * (7);" in schema, schema
 	assert " flag = ((a & 4) != 0) * (2)" in schema, schema
 	source = tmp_path / "ternary.situ"
@@ -720,10 +720,11 @@ def test_a_conditional_value_is_arithmetic(tmp_path: Path) -> None:
 	shutil.copy(ROOT / "runtime" / "python" / "situ_runtime.py", tmp_path)
 	probe = ("import ternary\n"
 	         "for data in (b'\\x05\\x09', b'\\x02\\x09'):\n"
-	         "    v = ternary.ternary.at(ternary.Message(bytearray(data)))\n"
-	         "    print(v.big, v.flag)\n")
+	         "    data = bytearray(data + bytes(9))\n"
+	         "    v = ternary.ternary.at(ternary.Message(data), 0, len(data))\n"
+	         "    print(v.big, v.flag, len(v.rest))\n")
 	done = subprocess.run([sys.executable, "-c", probe], capture_output=True,
 	                      text=True, cwd=tmp_path)
 	assert done.returncode == 0, done.stderr[-1500:]
-	assert done.stdout.split() == ["9", "2", "7", "3"], done.stdout
+	assert done.stdout.split() == ["9", "2", "9", "7", "3", "0"], done.stdout
 

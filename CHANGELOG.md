@@ -130,6 +130,15 @@ of every file: regenerate when you take one.
 
 ### Importing
 
+- `situc import-ksy` carries over a condition or a switch that is an
+  expression, `pos` from the stream Kaitai counts it from, `io: _root._io`,
+  `_parent._parent.x`, `?:` in a size, a value read through a member,
+  `eos-error: false`, a run that ends at an enum's label, and bits in an
+  order of their own. A `pos` in a type nested in a sized one was read from
+  the start of the message, and is left out by name where situ cannot count
+  it. All 195 specs of Kaitai's library import and build in C and Python;
+  89 come through with no struct cut short, where 61 did. A member under
+  such a condition is a step further down, `x.x_if.x`. (26.1781 to 26.1784)
 - `situc import-ksy` reads a run of `contents` whole, where it read the
   first; gives a type of an imported spec that spec's `_root` and bit
   order rather than the importing file's; and reports what it left unsaid:

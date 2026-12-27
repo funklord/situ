@@ -95,14 +95,17 @@ def test_a_type_of_an_import_held_outside_it_is_said() -> None:
 	           for one in lossy), lossy
 
 
-def test_an_import_s_bits_keep_kaitai_s_order() -> None:
+def test_an_import_s_bits_keep_kaitai_s_order(tmp_path: Path) -> None:
 	"""An import saying nothing of its bits reads them high end first,
-	whatever the importing file's order."""
+	whatever the importing file's order: said once, and since 26.1783 kept,
+	by the struct's own `[bit_order]`."""
 	outer = OUTER.replace("endian: le,", "endian: le, bit-endian: le,")
 	inner = ("meta: {id: inner}\nseq:\n  - {id: high, type: b4}\n"
 	         "  - {id: low, type: b4}\n")
 	schema, lossy = _importing(outer, "inner", inner)
-	assert any("bits in the other order" in one for one in lossy), schema
+	assert lossy == [], lossy
+	_verify(schema, "outer  two  01 a5\n\theld.high = 0xa\n"
+	        "\theld.low = 5\n", tmp_path)
 
 
 #: A member, and what the report says of it.
