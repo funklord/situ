@@ -757,6 +757,81 @@ def test_equal_width_arms_do_not_invalidate_a_view() -> None:
 	assert traverse.invalidating_members(built.structs)["S"] == set()
 
 
+SHAPES = """struct texted { u8 line[] until ";"; }
+struct sized { u8 n; u8 x[n]; }
+struct el { u8 more; u8 v; }
+struct handed { parameter u8 size [stream]; u8 x[size]; }
+varint_type size_type { encoding = lebprefix; prefix = 4; max_bits = 64; }
+codec gcm { tag_bytes = 16; length_preserving; seekable = linear;
+	granularity = byte; authenticated; invertible; deterministic; }
+"""
+
+
+@pytest.mark.parametrize(("body", "struct", "moving"), [
+	# No arm has a largest size, so there were no widths to differ.
+	("u8 k; variant v switch (k) { case 1: texted p; default: u8 q; }",
+	 "S", {"k"}),
+	# One maximum between them, and each ends where its own count says.
+	("u8 k; variant v switch (k) { case 1: sized p; case 2: sized q; "
+	 "default: error; }", "S", {"k"}),
+	("u8 k; variant v switch (k) { case 1: u8 p; default: u8 q; }",
+	 "S", set()),
+	# The bytes are given, so the choice moves nothing behind it.
+	("u8 k; u8 n; variant v[n] switch (k) { case 1: texted p; "
+	 "default: u8 q; }", "S", {"n"}),
+	# Read by a member inside an arm, and inside a region, there under the
+	# region's own name for it and under the struct's.
+	("u8 k; u8 n; variant v switch (k) { case 1: u8 p[n]; default: u8 q; }",
+	 "S", {"k", "n"}),
+	("u8 k; u8 n; variant v switch (k) { case 1: handed(size = n) p; "
+	 "default: u8 q; }", "S", {"k", "n"}),
+	("u8 n; u8 nonce[12]; u16 key; sealed s(gcm, nonce = nonce, key = key) "
+	 "{ u8 m; u8 p[n]; u8 q[m]; } tag u8[16];", "S", {"n", "s.m"}),
+	# The varint's first byte is shared, and its top bit is `more`.
+	("u1 more; u3 type; size_type size;", "S", {"more"}),
+	# The element's own field ends the run.
+	("el run[] while (more != 0);", "el", {"more"}),
+])
+def test_a_field_that_moves_a_member_is_named(
+		body: str, struct: str, moving: set[str]) -> None:
+	"""gzip's `fname` says whether a name of any length is there, and
+	writing it left every view of the message valid (26.1747)."""
+	built = build("bit_order msb_first;\n" + SHAPES + "struct S { " + body
+	              + " u16 after; }")
+	assert traverse.invalidating_members(built.structs)[struct] == moving
+
+
+MOVED = "bit_order msb_first;\n" + SHAPES
+
+
+def header_of(body: str) -> str:
+	schema = parse_text(PREAMBLE + MOVED + body)
+	return generate_c(schema, resolve(schema, solve(schema)), "unit").header
+
+
+def test_a_count_inside_a_region_is_written_through_its_gate() -> None:
+	"""Naming `s.m` as a mover gave C a setter on the ungated view, which
+	writes plaintext nobody has verified. The gate's own setter stays, and
+	says as well that views are stale (26.1747)."""
+	header = header_of("struct S { u8 nonce[12]; u16 key; sealed s(gcm, "
+	                   "nonce = nonce, key = key) { u8 m; u8 q[m]; } "
+	                   "tag u8[16]; }")
+	setter = header.split("situ_S_s_m_set(situ_msg_t")[1].split("}")[0]
+	assert header.count("situ_S_s_m_set(situ_msg_t") == 1
+	assert "situ_S_s_t gate" in setter.splitlines()[0]
+	assert "situ_msg_touch(msg);" in setter
+
+
+def test_a_discriminant_behind_whitespace_keeps_its_refusal() -> None:
+	"""The invalidating setter had no such test, no length having needed one:
+	JSON's `next` written as a space read as whatever followed (26.1747)."""
+	header = header_of('struct S { u8 next skip " "; variant v switch (next) '
+	                   "{ case 1: texted p; default: u8 q; } u16 after; }")
+	setter = header.split("situ_S_next_set(situ_msg_t")[1].split("\n}")[0]
+	assert "== 0x20u" in setter
+	assert setter.index("== 0x20u") < setter.index("situ_msg_touch(msg);")
+
+
 LAYOUT_DECIDING = """struct A { u8 a; }
 struct B { u16 b; }
 struct S {

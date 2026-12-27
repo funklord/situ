@@ -28,6 +28,13 @@ of every file: regenerate when you take one.
   a delimited member it is `Scanned` as well. Both were random access: DNS's
   `qtype`, behind a name. `require random_access` on one is refused now.
   (26.1746)
+- More fields' setters invalidate outstanding views in C, C++ and Python, as
+  a length's does: one that chooses between arms of no fixed size, that a
+  `while` run's condition reads, that states a length inside an arm or a
+  sealed region, or that holds a varint's continuation bit. They left views
+  valid over bytes that had moved: gzip's `fname`, HTTP/2's `length`,
+  pcapng's `total_length`, DTLS's record `length`. In C and C++ such a setter
+  takes the message now, so a call to one gains an argument. (26.1747)
 
 ### The compiler's own tools
 

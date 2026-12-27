@@ -2319,6 +2319,10 @@ class Emitter:
 			                   for tag in placement.covered_by)
 			gate  = self._gate_type(struct, placement)
 			view  = f"{gate} gate" if gate else "situ_view_t view"
+			# A count inside the region moves what follows it there.
+			moved = (["\tsitu_msg_touch(msg);"]
+			         if local_name(struct, placement)
+			         in self._invalidating.get(struct.name, set()) else [])
 			base  = self._value_base(struct, placement, gated=gate is not None)
 			at    = self._value_offset(placement)
 
@@ -2382,6 +2386,7 @@ class Emitter:
 					*[line.replace("\t\treturn;", "\t\treturn SITU_ERR_BOUNDS;")
 					  for line in guard],
 					f"\t{self._store_statement(scalar, placement, base, 'value', offset=at)}",
+					*moved,
 					f"\tsitu_msg_mark_dirty(msg, {mask});",
 					"\treturn SITU_OK;",
 					"}",
@@ -2395,6 +2400,7 @@ class Emitter:
 				"{",
 				*guard,
 				f"\t{self._store_statement(scalar, placement, base, 'value', offset=at)}",
+				*moved,
 				f"\tsitu_msg_mark_dirty(msg, {mask});",
 				"}",
 			])
@@ -2640,8 +2646,17 @@ class Emitter:
 		setter, wrote a length, and left every view of the message valid.
 		`ipv4_header.ihl`, `udp_header.length` and `bmp`'s `pixel_offset`
 		were among them (26.306).
+
+		Not one behind a gate: `_covered_setters` writes that through the
+		gate, and bumps the generation there (26.1747).
 		"""
-		return sorted(self._invalidating.get(struct.name, set()))
+		return sorted(name for name in self._invalidating.get(struct.name, set())
+		              if not self._is_gated(struct, name))
+
+	def _is_gated(self, struct: ResolvedStruct, local: str) -> bool:
+		held = self.resolved.find(f"{struct.name}.{local}")
+		return held is not None \
+			and self._gate_type(struct, held.placement) is not None
 
 	def _durability_note(self, struct: ResolvedStruct) -> list[str]:
 		"""Say that a store to this struct outlives the process.
@@ -2840,11 +2855,25 @@ class Emitter:
 			        and within is None else None)
 			guard = ([] if fits is None else
 			         [f"\tif (!({fits})) {{", "\t\treturn;", "\t}"])
+			# What the plain setter refuses, this one does: a first byte
+			# the reader skips (26.1432). A length never had one, and a
+			# discriminant can (26.1747). A member an older version lacks
+			# is no driver (26.1748).
+			lead     = skipped_lead(target.placement)
+			declined = []
+			if lead is not None:
+				skipped = " || ".join(
+					f"(((uint64_t)value >> {lead[1]}) & 0xFFu) == 0x{byte:02X}u"
+					for byte in lead[0])
+				lines.append("/* Writes nothing for a value whose first byte"
+				             " its reader skips (26.1432). */")
+				declined = [f"\tif ({skipped}) {{", "\t\treturn;", "\t}"]
 			lines.extend([
 				f"static inline void "
 				f"{ident(self.prefix, struct.name, local, 'set')}"
 				f"({taken}, {ctype} value)",
 				"{",
+				*declined,
 				*(within or [*guard, f"\t{store}"]),
 				"\tsitu_msg_touch(msg);",
 				*stale,

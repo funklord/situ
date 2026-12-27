@@ -10417,6 +10417,41 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1747 Every field whose write moves a member invalidates
+
+Status:  settled 2026-12-27
+
+Comparing the generated code before and after 26.1744 showed gzip's `fextra`
+and `fhcrc` setters beginning to bump the generation (12.3), and `fname` and
+`fcomment`, the same shape, not. `invalidating_members` asked whether the
+arms' largest sizes differ. A text arm has no largest size, so `arm_widths`
+was empty; and two arms of one maximum were one width, though each ends
+where its own count says.
+
+So the walker was asked: write each field of each vector, and see whether any
+other member moves or changes size. It named four more kinds.
+
+- A length read inside an arm, or handed to an arm's struct: HTTP/2's
+  `length`, pcapng's `total_length`. Only the struct's own members were
+  looked at, and an arm's are not among them.
+- A length read inside a sealed or coded region: DTLS's and the keystore's
+  `length`, and one the region declares, under the region's name (26.1467).
+- The field a `while` condition reads, which is the element's own.
+- git's `more`, the continuation bit of the `lebprefix` size behind it.
+  `Placement.varint_continued_by` says how many bits such a varint shares.
+
+A variant sized in bytes moves nothing behind it, and keeps being named where
+its arms' widths differ, since a view of the arm that was is a view of the
+wrong member. No field of the corpus left the set. C and C++ callers pass the
+message to the setters that joined it, which is 26.306's change over again.
+Rust needs none of it: `&mut self` refuses the other view.
+
+Two things a length had never needed came with the new members of the set,
+found by reading the generated code before and after. C's invalidating setter
+did not decline a value whose first byte the reader skips (26.1432), as the
+plain one does. And a region's own count would have had its setter on the
+ungated view: the gate's setter keeps it, and bumps the generation.
+
 ### 26.1746 A member behind a walked run is not reached at random
 
 Status:  settled 2026-12-27

@@ -1314,6 +1314,45 @@ class OffsetStep:
 	size: int			= 0
 
 
+def members_in_scope(struct: "ResolvedStruct") -> list[Placement]:
+	"""The members whose lengths this struct's own fields can state: its own,
+	and those its variants' arms and its regions hold, at any depth.
+
+	Not a nested struct's, which reads its own fields and what it is handed.
+	"""
+	opens = {local_name(struct, placement): placement.kind
+	         for placement in (entry.placement for entry in struct.entries)
+	         if placement.kind in ("variant", "sealed", "coded")}
+	found = []
+	for entry in struct.entries:
+		if entry.placement.kind in NOT_A_MEMBER:
+			continue
+		holder = local_name(struct, entry.placement).rpartition(".")[0]
+		while holder in opens:
+			holder = holder.rpartition(".")[0]
+		if not holder:
+			found.append(entry.placement)
+	return found
+
+
+def _holds_the_continuation(members: list[Placement],
+		index: int) -> Placement | None:
+	"""The field ahead of a `lebprefix` integer that says whether it goes on.
+
+	The first byte's top bit does, and where fields share that byte the bit
+	is one of theirs: git's `more`, whose write makes the size after it one
+	byte or several (26.1747).
+	"""
+	left = members[index].varint_continued_by
+	for held in reversed(members[:index]):
+		if left <= 0 or not held.is_fixed_size:
+			return None
+		left -= held.size_bits
+		if left <= 0:
+			return held if held.kind != "reserved" else None
+	return None
+
+
 def invalidating_members(
 		structs: dict[str, "ResolvedStruct"]) -> dict[str, set[str]]:
 	"""Per struct, the local names whose WRITE can move a later member.
@@ -1341,7 +1380,9 @@ def invalidating_members(
 	    move what follows them equally;
 	  * a located member's offset, which reads a field outright;
 	  * a variant's discriminant, where the arms are not all one size, since
-	    the member after the variant starts wherever the selected arm ends.
+	    the member after the variant starts wherever the selected arm ends;
+	  * the field a `while` condition reads, which ends the run it is in or
+	    lets it go on, and is the element's own (26.1747).
 
 	**Schema-wide, because a struct does not know its callers.** BMP's pixel
 	array sits `at file.pixel_offset`, and `pixel_offset` is a member of the
@@ -1374,10 +1415,16 @@ def invalidating_members(
 			and placement.type_name in structs}
 
 	for name, struct in structs.items():
-		members = list(own_members(struct))
+		members = members_in_scope(struct)
 		locals_ = [local_name(struct, placement) for placement in members]
+		regions = [f"{local}." for local, held in zip(locals_, members)
+		           if held.kind in ("sealed", "coded")]
 
 		for index, other in enumerate(members):
+			# Inside a region a sibling is named without the region's name
+			# (26.1467), so an earlier member answers to both spellings.
+			inside = [region for region in regions
+			          if locals_[index].startswith(region)]
 			# An argument the parent hands a child (0068) is read where
 			# the child's extent is: a write to the field it names can
 			# move every member after the child, as a length can. All of
@@ -1387,14 +1434,37 @@ def invalidating_members(
 			           *(source for _, source in other.arguments)]
 			named   = ({other.sized_by} if other.sized_by
 			           and other.sized_by != "remaining" else set())
-			if other.discriminant and len(other.arm_widths) > 1:
+			# Whether the arms' MAXIMA differ is not the question: two arms
+			# of text have none, and two of one maximum still end where
+			# their own bytes say (26.1747). A variant sized in bytes ends
+			# where it did, and is named where its arms differ because a
+			# view of the arm that was is a view of the wrong member.
+			if other.discriminant and not other.is_fixed_size \
+					and (len(other.arm_widths) > 1
+					     or not (other.sized_by or other.size_expr)):
 				named.add(other.discriminant)
+			# Whether the run goes on is asked of each element, so the
+			# field the condition reads belongs to the element's setters.
+			element = structs.get(other.type_name or "")
+			if other.repeat_while is not None and element is not None:
+				found[element.name].update(
+					leaf for leaf in (local_name(element, deep)
+					                  for deep in own_members(element))
+					if leaf and _names_a_field(str(other.repeat_while), leaf))
 
-			for source in sources:
+			shared = _holds_the_continuation(members, index)
+			if shared is not None:
+				named.add(local_name(struct, shared))
+
+			for source in [*sources, *(sorted(named) if inside else ())]:
 				if not source:
 					continue
 				for local in locals_[:index]:
-					if local and _names_a_field(source, local):
+					spelled = [local, *(local[len(region):]
+					                    for region in inside
+					                    if local.startswith(region))]
+					if any(one and _names_a_field(source, one)
+					       for one in spelled):
 						named.add(local)
 				# A dotted path reaches into a nested struct, and the
 				# member it names belongs to that struct's own setters.

@@ -347,6 +347,10 @@ class Placement:
 	#: A zero byte is no number in this encoding: EBML's first set bit says the
 	#: width, so a zeroed buffer holds nothing to read (26.925).
 	varint_needs_a_mark: bool	= False
+	#: How many bits of its first byte are the fields' before it, where the
+	#: top one of them says whether the integer goes on -- `lebprefix`, git's
+	#: `more` (26.1747). 0 for every encoding that says so in its own bits.
+	varint_continued_by: int	= 0
 	# The earlier member that made this one's offset dynamic, and where it is
 	# declared. Section 17 asks a blame chain to name the root cause and point
 	# at it, not at the field that suffers.
@@ -3219,6 +3223,7 @@ class Solver:
 			varint_minimal = self._varint_minimal(member),
 			varint_signed = self._varint_signed(member),
 			varint_needs_a_mark = self._varint_needs_a_mark(member),
+			varint_continued_by = self._varint_continued_by(member),
 			# Not for a delimited member. `array_extent` returns one run for
 			# `x[] until "D"` because that is what a run is, and recording it
 			# here said "an array of exactly one element", which is false and
@@ -3451,6 +3456,13 @@ class Solver:
 	def _varint_minimal(self, member: ast.Field | ast.Reserved) -> bool:
 		varint = self.varints.get(member.type_ref.name)
 		return True if varint is None else varint.minimal
+
+	def _varint_continued_by(self, member: ast.Field | ast.Reserved) -> int:
+		varint = self.varints.get(member.type_ref.name)
+		if varint is None \
+				or varint.encoding is not ast.VarintEncoding.LEBPREFIX:
+			return 0
+		return varint.shared_bits
 
 	def _varint_needs_a_mark(self, member: ast.Field | ast.Reserved) -> bool:
 		varint = self.varints.get(member.type_ref.name)
