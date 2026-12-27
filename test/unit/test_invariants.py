@@ -269,9 +269,9 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: `far`'s twelve types and its default, and `where`'s value placed by
 #: `at` and nothing beside it -- each a struct arm of no bytes in the frame.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                163,
-	("no-scalar", "struct", "fixed"):            208,
-	("no-scalar", "struct", "unmeasurable"):     206,
+	("scalar", "not-struct", ""):                171,
+	("no-scalar", "struct", "fixed"):            214,
+	("no-scalar", "struct", "unmeasurable"):     232,
 	("no-scalar", "not-struct", ""):              1,
 }
 
@@ -283,6 +283,10 @@ ARM_SHAPES = {
 #: type here; 8 fixed, addresses, a capability's family, ROUTE-REFRESH and
 #: the `nothing` of a flag that is clear; and 18 unmeasurable, the message
 #: bodies, the lists and the two kinds of routes (26.1772).
+#: `example/zstd` added 8 scalar arms, a number at each width, a raw and a
+#: repeated block, one stream and the checksum; 6 fixed, the window and five
+#: of `nothing`; and 26 unmeasurable, the sixteen forms of literals and what
+#: they and the frames hold (26.1773).
 
 #: `example/dhcp`'s option values, typed by the option's code inside the
 #: length that frames them, added 13 scalar arms, 6 fixed structs and 4

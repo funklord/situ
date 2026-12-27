@@ -10418,6 +10418,32 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1773 Zstandard in the corpus: widths from flags, and streams by remainder
+
+Status:  settled 2026-12-27
+
+`example/zstd` is a `.zst` file's frames down to a compressed block's
+sections and Huffman streams. New to the corpus: numbers whose width in
+bytes is worked out of flag bits and handed to them (none, 1, 2, 4 or 8), a
+three-byte little-endian word of bit fields whose size is a repeat count for
+one kind of block, and a layout chosen by a `peek` of the four bits of two
+fields. Lengths no field states, the
+fourth stream's and the sequences', are `remaining` inside sized arms.
+
+The header and extent of each frame are held to `ZSTD_getFrameHeader` and
+`ZSTD_findFrameCompressedSize`, a file's frames to `zstd -lv`, and a coded
+block's counts of literals and sequences to the encoder's own, by
+`ZSTD_generateSequences` over the same text, in
+`test_zstd_reads_as_libzstd_reads_it`. The four languages and both walkers
+agree, 140 messages and 2333 walks. It found nothing past BGP's two faults.
+
+- **The schema refuses a stored or repeated block past 128 KB**, as RFC
+  8878, 3.1.1.2.4 and `zstd -d` do; `ZSTD_decompress` takes one.
+- **Not held: a block past a window smaller than that.** The window is in
+  one of two arms and `1 << exponent` is the caller's.
+- **The bits themselves are not read**: FSE's tables end where decoding
+  them does.
+
 ### 26.1772 BGP in the corpus: a prefix in bits, and a length by subtraction
 
 Status:  settled 2026-12-27

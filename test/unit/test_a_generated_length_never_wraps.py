@@ -108,6 +108,10 @@ RUST_CENSUS = {
 	# Read, 2026-12-27, when the example arrived (26.1772): two fixed
 	# addresses' bounds, `len() - at` behind `len() < at`.
 	"bgp.situ": 2,
+	# Read, 2026-12-27, when the example arrived (26.1773): the window's
+	# bound, and the extents of the sequences and of the two numbers the
+	# flags size, each `len() - at < n` behind `len() < at`.
+	"zstd.situ": 6,
 	# Read, 2026-12-16, when the example arrived (26.1516): the unwind
 	# info's four arms of a fixed struct, each its own bound, `len() - at`
 	# behind `len() < at` in the same condition.

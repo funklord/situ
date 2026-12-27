@@ -1,0 +1,290 @@
+// Zstandard: the frame format, down to a compressed block's sections and
+// their four Huffman streams.
+//
+// SOURCE. Every field and rule is from RFC 8878, cited by section:
+//
+//   3.1.1        the frame: magic, header, blocks, checksum
+//   3.1.1.1      the header: its descriptor, and the fields that says are there
+//   3.1.1.2      the blocks
+//   3.1.1.3.1    a block's literals, their header in one of four layouts
+//   3.1.1.3.1.6  the jump table over four streams
+//   3.1.1.3.2.1  the sequences' header
+//   3.1.2        skippable frames
+//   4.2.1.1      a Huffman tree's description
+//
+// The vectors are frames zstd 1.5.7 wrote, and the test holds this schema's
+// reading of them, and of frames it has the library write, to libzstd's own.
+//
+// WHY THIS ONE. It is in the kernel, the package managers and HTTP. Its
+// header states no width in bytes: two bits stand for none, one, two or four
+// bytes and two others for none or one, two, four or eight, the first of
+// those by a third bit, so each number is a variant over a width worked out
+// from the descriptor and handed to it. A block's length is 21 bits of a
+// three-byte little-endian word, and for a repeated byte it is not a length
+// at all but the count to repeat, with one byte behind it. A block's
+// literals open with a header of one to five bytes whose layout its own low
+// four bits choose, which are read before the member that holds them. And
+// what no field says is the length of the last stream of four and of the
+// sequences after it: each is what is left, inside a region inside a
+// region.
+//
+// WHICH SUBSET. Everything that lies on a byte: where each bit stream starts
+// and ends, not the symbols in it, which FSE and Huffman decode (4). So the
+// tables of the sequences stay with their bits, since an FSE table's length
+// is known by decoding it (4.1.1), and a stream's own checks, the checksum
+// and whether the blocks make the size the header states are the decoder's.
+// Block_Maximum_Size is the window's where that is below 128 KB (3.1.1.2.4)
+// and only the 128 KB is held here: a frame does not hand its blocks the
+// window, which is one of two arms, and the decoder has it at hand.
+
+target file;
+endian little;
+bit_order lsb_first;
+
+const block_most = 131072;		// 3.1.1.2.4
+
+// 3.1.1.2.2. The fourth is reserved, and a decoder must refuse it.
+enum block_type : u2 {
+	raw        = 0,
+	rle        = 1,
+	compressed = 2,
+	default    = error,
+}
+
+// 3.1.1.3.2.1: where a symbol's decoding table comes from.
+enum table_mode : u2 {
+	predefined     = 0,
+	rle            = 1,
+	fse_compressed = 2,
+	repeat         = 3,
+}
+
+// What a flag says is not there.
+struct nothing {
+}
+
+// 4.2.1.1. Below 128 the header is the length of an FSE stream of weights;
+// from there on it is 127 past how many weights follow, two to a byte.
+struct huffman_tree {
+	u8 header;
+	u8 weights[(header < 128) * header + (max(header, 127) - 126) / 2];
+}
+
+// 3.1.1.3.1.6. The sizes of three streams, and the fourth is what is left of
+// the literals: three that come to more leave it nothing to start at.
+struct four_streams {
+	u16 size_1;
+	u16 size_2;
+	u16 size_3;
+	u8  stream_1[size_1];
+	u8  stream_2[size_2];
+	u8  stream_3[size_3];
+	u8  stream_4[remaining];
+}
+
+// 3.1.1.3.1.4 and 3.1.1.3.1.5: a tree of its own, or the previous block's,
+// and one stream or four. Its caller holds it to `compressed_size`.
+struct coded_literals {
+	parameter u8 kind [stream];
+	parameter u8 streams [stream];
+	variant tree switch (kind) {
+		case 2:  huffman_tree description;
+		default: nothing      treeless;
+	}
+	variant data switch (streams) {
+		case 1:  u8           one[remaining];
+		default: four_streams four;
+	}
+}
+
+// 3.1.1.3.1.1: stored literals, or one byte that many times, under a size of
+// 5, 12 or 20 bits. `format` is one bit in the first, and either value.
+struct plain_literals_5 {
+	u2 kind;
+	u1 format;
+	u5 regenerated_size;
+	u8 content[(kind == 0) * regenerated_size + (kind == 1)];
+}
+
+struct plain_literals_12 [allow_straddle] {
+	u2  kind;
+	u2  format;
+	u12 regenerated_size;
+	u8  content[(kind == 0) * regenerated_size + (kind == 1)];
+}
+
+struct plain_literals_20 [allow_straddle] {
+	u2  kind;
+	u2  format;
+	u20 regenerated_size;
+	u8  content[(kind == 0) * regenerated_size + (kind == 1)];
+}
+
+// 3.1.1.3.1.1: Huffman-coded literals, how many they are and how many bytes,
+// each of 10, 14 or 18 bits. Only the first has a layout for one stream.
+struct coded_literals_10 [allow_straddle] {
+	u2  kind;
+	u2  format;
+	u10 regenerated_size;
+	u10 compressed_size;
+	variant content[compressed_size] switch (format) {
+		case 0:  coded_literals(kind = kind, streams = 1) single;
+		default: coded_literals(kind = kind, streams = 4) fourfold;
+	}
+}
+
+struct coded_literals_14 [allow_straddle] {
+	u2  kind;
+	u2  format;
+	u14 regenerated_size;
+	u14 compressed_size;
+	variant content[compressed_size] switch (format) {
+		default: coded_literals(kind = kind, streams = 4) fourfold;
+	}
+}
+
+struct coded_literals_18 [allow_straddle] {
+	u2  kind;
+	u2  format;
+	u18 regenerated_size;
+	u18 compressed_size;
+	variant content[compressed_size] switch (format) {
+		default: coded_literals(kind = kind, streams = 4) fourfold;
+	}
+}
+
+// 3.1.1.3.2.1: the three tables' modes, and then the tables themselves and
+// the one stream all three are read by.
+struct coded_sequences {
+	reserved u2 [must_be_zero];
+	table_mode match_lengths;
+	table_mode offsets;
+	table_mode literal_lengths;
+	u8 tables_and_bits[remaining];
+}
+
+// 3.1.1.3.2.1. How many sequences: the first byte below 128, `(first - 128)
+// * 256 + more[0]` below 255, and `more[0] + more[1] * 256 + 0x7F00` at 255.
+// None, and the section ends there.
+struct sequences {
+	u8 count_first;
+	u8 count_more[(count_first >= 128) + (count_first == 255)];
+	variant coded switch (count_first) {
+		case 0:  nothing         none;
+		default: coded_sequences some;
+	}
+}
+
+// 3.1.1.3. The low four bits of the first byte are the literals' kind and,
+// above it, their format: raw 0, repeated 1, coded 2, coded under the last
+// tree 3.
+struct compressed_block [fills_frame] {
+	peek u4 form;
+	variant literals switch (form) {
+		case 0:  plain_literals_5  raw_5;
+		case 8:  plain_literals_5  raw_5_odd;
+		case 4:  plain_literals_12 raw_12;
+		case 12: plain_literals_20 raw_20;
+		case 1:  plain_literals_5  rle_5;
+		case 9:  plain_literals_5  rle_5_odd;
+		case 5:  plain_literals_12 rle_12;
+		case 13: plain_literals_20 rle_20;
+		case 2:  coded_literals_10 coded_10;
+		case 6:  coded_literals_10 coded_10_four;
+		case 10: coded_literals_14 coded_14;
+		case 14: coded_literals_18 coded_18;
+		case 3:  coded_literals_10 treeless_10;
+		case 7:  coded_literals_10 treeless_10_four;
+		case 11: coded_literals_14 treeless_14;
+		case 15: coded_literals_18 treeless_18;
+		default: error;
+	}
+	sequences sequences;
+}
+
+// 3.1.1.2: a word of three bytes, and `size` of them -- or, where one byte is
+// repeated, that one.
+struct block [allow_straddle] {
+	u1         last;
+	block_type kind;
+	u21        size [max = block_most];
+	variant content[(kind == block_type.rle) + (kind != block_type.rle) * size]
+	        switch (kind) {
+		case block_type.raw:        u8               raw[remaining];
+		case block_type.rle:        u8               repeated;
+		case block_type.compressed: compressed_block compressed;
+		default:                    error;
+	}
+}
+
+// 3.1.1.1.2: `(8 + mantissa) << (7 + exponent)` bytes for the decoder to keep.
+struct window {
+	u3 mantissa;
+	u5 exponent;
+}
+
+// 3.1.1.1.3 and 3.1.1.1.4: a number of as many bytes as the descriptor says.
+// A content size of two bytes is 256 less than what it stands for.
+struct number {
+	parameter u8 bytes [stream];
+	variant value switch (bytes) {
+		case 0:  nothing absent;
+		case 1:  u8      one;
+		case 2:  u16     two;
+		case 4:  u32     four;
+		case 8:  u64     eight;
+		default: error;
+	}
+}
+
+// 3.1.1. `size_flag` is 1, 2, 4 or 8 bytes of content size, and at 0 one
+// byte in a single segment and none otherwise; `dictionary_flag` 0, 1, 2 or
+// 4 bytes. The bit above the reserved one is unused, and not interpreted.
+struct frame {
+	u32 magic [must_eq = 0xFD2FB528];
+	u2  dictionary_flag;
+	u1  checksum_flag;
+	reserved u1 [must_be_zero];
+	reserved u1 [preserve];
+	u1  single_segment;
+	u2  size_flag;
+	variant window switch (single_segment) {
+		case 0:  window  stated;
+		default: nothing content;
+	}
+	number(bytes = dictionary_flag + dictionary_flag / 3) dictionary;
+	number(bytes = (size_flag == 0) * single_segment
+	               + (size_flag != 0) * (1 << size_flag)) content_size;
+	block blocks[] while (last == 0);
+	variant checksum switch (checksum_flag) {
+		case 0:  nothing unchecked;
+		default: u32     xxh64_low;
+	}
+}
+
+// 3.1.2: anybody's data, under sixteen magic numbers.
+struct skippable_frame {
+	u32 magic [min = 0x184D2A50, max = 0x184D2A5F];
+	u32 size;
+	u8  data[size];
+}
+
+// 3.1: which of the two is next.
+struct any_frame {
+	peek u32 magic;
+	variant frame switch (magic) {
+		case 0xFD2FB528: frame           zstandard;
+		default:         skippable_frame skippable;
+	}
+}
+
+// A `.zst` file: frames, one after another.
+struct frames {
+	any_frame all[remaining];
+}
+
+require offset(frame.window) == 5;
+require size(window) == 1;
+require offset(block.content) == 3;
+require offset(four_streams.stream_1) == 6;
+require offset(skippable_frame.data) == 8;

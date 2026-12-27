@@ -164,6 +164,8 @@ of every file: regenerate when you take one.
 
 - `example/bgp`: a BGP-4 session's messages, an UPDATE's routes and path
   attributes in full, under AS numbers of two octets or four. (26.1772)
+- `example/zstd`: a `.zst` file's frames down to a compressed block's
+  sections and Huffman streams, with frames zstd wrote. (26.1773)
 
 ## Since 1.20
 
