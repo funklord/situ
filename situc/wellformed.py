@@ -2150,6 +2150,34 @@ def check_invariants(schema: ast.Schema) -> None:
 			)
 
 		_check_invariant_calls(invariant)
+		_check_invariant_reads(invariant, invariant.expr)
+
+
+def _check_invariant_reads(invariant: ast.Invariant, expr: ast.Expr) -> None:
+	"""An invariant asks where members are and how large, not what they hold.
+
+	`s.total == s.a + s.b` was taken: no language could recompute it, so a
+	message written through `a` was stale for good, and `validate` did not
+	ask it, so a `total` that disagreed was read as sound (26.1759).
+	"""
+	from situc.unparse import expr_to_source
+
+	if isinstance(expr, ast.Binary):
+		_check_invariant_reads(invariant, expr.left)
+		_check_invariant_reads(invariant, expr.right)
+	elif isinstance(expr, ast.Unary):
+		_check_invariant_reads(invariant, expr.operand)
+	elif isinstance(expr, (ast.NameRef, ast.Access)):
+		held = expr_to_source(expr)
+		raise error(
+			f"an invariant cannot read what `{held}` holds",
+			invariant.span,
+			label = "a value, not a layout question",
+			notes = [f"`size({held})`, `count({held})` and `offset({held})` "
+			         "are what an invariant asks",
+			         "a relation between values is a rule, asked of every "
+			         f"message read: `when {invariant.derived} != "
+			         f"{expr_to_source(invariant.expr)} refuse NAME \"...\";`"])
 
 
 #: What each form of a replay window states (26.1120), and the rest each

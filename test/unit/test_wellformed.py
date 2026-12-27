@@ -589,6 +589,15 @@ def test_the_refusal_names_what_a_computed_value_actually_is() -> None:
 	assert "is a codec or a tag, not an invariant" in message
 
 
+@pytest.mark.parametrize("right", ["s.a + s.b", "size(s.a) + s.b", "s.b"])
+def test_an_invariant_reads_no_value(right: str) -> None:
+	"""It was taken, recomputed by nobody and asked by no reader (26.1759)."""
+	message = rendered("struct s { u16 total; u8 a; u8 b; }\n"
+	                   f"invariant s.total == {right};")
+	assert "an invariant cannot read what `s." in message
+	assert f"when s.total != {right} refuse" in message
+
+
 def test_a_nested_call_is_refused_too() -> None:
 	"""The walk has to reach arguments, not just the outermost call."""
 	message = rendered("struct s { u16 total; u8 a; }\n"

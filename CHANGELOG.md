@@ -51,6 +51,8 @@ of every file: regenerate when you take one.
   are asked only where it is there. (26.1757)
 - The Python walker no longer holds an older message to a `default` arm that
   arrived later. (26.1758)
+- An `invariant` over what fields hold, `s.total == s.a + s.b`, is refused:
+  nothing recomputed or checked it. A `when ... refuse` does. (26.1759)
 
 ### The compiler's own tools
 

@@ -10418,6 +10418,19 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1759 An invariant reads no value
+
+Status:  settled 2026-12-27
+
+16.1 has an invariant's right side ask `size`, `count` and `offset` and nothing
+else, and a call to anything else was refused; a bare member was not. So
+`s.total == s.a + s.b` was taken: no backend could recompute it, a message
+written through `a` was stale and never transmittable, and `validate` did not
+ask it, which nothing said. Refused, with the rule that does say it,
+`when s.total != s.a + s.b refuse`. Recomputing one was the other choice; it
+serves nobody in the corpus or among the consumers, and the rule is asked of
+every message read, which is the half that matters.
+
 ### 26.1758 A `default` arm that has not arrived
 
 Status:  settled 2026-12-27
