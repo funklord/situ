@@ -10418,6 +10418,36 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1752 PicoLisp reads a member a later version added
+
+Status:  settled 2026-12-27
+
+A struct with a `[version]` had no `validate` here, and its `[since]`
+members no getter: edges' versioned, constrained and versioned_arm. A
+scalar of whole bytes with a `[since]` is read behind its version now, as
+is a variant's arm: the getter is NIL where the message's version has no
+such member and where the frame stops before it, which Python raises for
+both; the member counts its bytes into the extent only from its version
+on; and what it states of itself is asked only then. The extent counts on
+from what came before the member rather than from where it stands, since
+that is its place only in a message carrying everything before it.
+
+Not followed: `[since]` bits and floats, which no getter here reads; a
+size or a `when` over a `[since]` member, which has no number in an older
+message; and `reserved [since = 2, must_be_zero]`, which is measured and
+not judged. There the readers disagree: C, C++ and Python hold the bytes
+to their policy in every version, a version 1 message being refused for
+the byte after it, and the walker from version 2. PicoLisp says why it has
+no `validate`.
+
+Held by a test over tails, arms, a struct held where the next member's
+place turns on its version, and a run of such, each message cut at every
+length and each byte changed, whose verdicts and values are Python's; the
+old file has no `validate` for them.
+Over some 88,000 messages of eleven shapes the walker agreed but for a
+`default` arm with a `[since]`, which it refuses in an older message and
+Python passes, as both pass a `case` that is not there yet.
+
 ### 26.1751 PicoLisp measures a nesting once
 
 Status:  settled 2026-12-27

@@ -97,6 +97,8 @@ of every file: regenerate when you take one.
   `::`, which Wireshark refuses. (26.1760)
 ### Reading
 
+- PicoLisp reads a member and a variant's arm a `[since]` adds, and
+  validates a struct with a `[version]`. (26.1752)
 - PicoLisp measures a struct that holds itself once in a call: 16 nested
   JSON arrays took 40 seconds to validate, doubling with each level, and
   take under a millisecond. (26.1751)

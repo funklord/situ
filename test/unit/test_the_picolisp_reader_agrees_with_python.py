@@ -35,6 +35,7 @@ from situc.codegen.c.vectors import parse_vectors		# noqa: E402
 from situc.diagnostics import Source			# noqa: E402
 from situc.traverse import argument_spelling, arguments, local_name	# noqa: E402
 from situc.layout import solve					# noqa: E402
+from situc.parser import parse_text				# noqa: E402
 from situc.resolve import resolve				# noqa: E402
 
 PIL      = shutil.which("pil")
@@ -1085,8 +1086,6 @@ def test_a_drawn_schema_reads_as_python(seed: int, tmp_path: Path) -> None:
 	read nothing until such a draw (26.1596)."""
 	import test_drawn_schemas_are_read_alike as drawn
 	from situc.diagnostics import SituError
-	from situc.parser import parse_text
-
 	text = drawn.HEAD + drawn._schema(random.Random(seed))
 	try:
 		parsed = parse_text(text)
@@ -2176,3 +2175,83 @@ def test_what_stands_behind_a_nesting_is_read_where_python_reads_it(
 		                  encoding="ascii")
 		(tmp_path / stem).mkdir()
 		_reads_as_python(schema, tmp_path / stem)
+
+
+#: A `[since]` member behind a run, held to a bound, an enum and a sign;
+#: two in one version and one much later; arms of a default and of an error;
+#: and each held where the next member's place turns on its version.
+VERSIONED = """target buffer;
+endian big;
+enum colour : u8 { red = 1, blue = 2, default = error, }
+struct tail [version = ver] {
+	u8      ver;
+	u8      n;
+	u8      d[n];
+	u16     x  [since = 2, max = 300];
+	colour  c  [since = 3];
+	i8      s  [since = 3, min = -2];
+}
+struct wide [version = ver] {
+	u16   ver;
+	u24   a  [since = 2, min = 3];
+	bcd2  b  [since = 2];
+	bcd2  c  [since = 5, max = 20];
+}
+struct armed [version = rev] {
+	u8  rev;
+	u8  n;
+	u8  d[n];
+	variant held switch (n) {
+		case 1:  u16     one   [since = 2, min = 5];
+		case 2:  colour  two   [since = 3];
+		default: u8      rest  [since = 4, max = 9];
+	}
+}
+struct strict [version = rev] {
+	u8  rev;
+	u8  pick;
+	variant held switch (pick) {
+		case 1:  u8   one  [max = 3];
+		case 2:  u16  two  [since = 2, max = 9];
+		default: error;
+	}
+}
+struct holder { u8 k; tail t; wide w; u8 z [max = 9]; }
+struct many { u8 k; wide all[remaining]; }
+"""
+
+VERSIONS = {
+	"tail":   ["0100", "010105", "02000005", "0201aa012c", "0300000501fe",
+	           "0303aabbcc00050200"],
+	"wide":   ["0001", "0002000003", "000212345699", "00050000031219",
+	           "0100000004102000"],
+	"armed":  ["010109", "0201090005", "02020102", "0302010202",
+	           "0403010203", "0405010203040507"],
+	"strict": ["010103", "02020009", "0102", "0203"],
+	"holder": ["050100000103", "050201aa012c00020000030505",
+	           "050300000501fe0005000003121909"],
+	"many":   ["0500010001", "050002000003120001", "0500050000031219"],
+}
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_what_a_later_version_added_is_there_from_it(tmp_path: Path) -> None:
+	"""A `[since]` member, or arm, is bytes, a value and a check from its
+	version on and nothing before it, NIL where Python raises (26.1752).
+	`[version]` had no `validate`, and such a member no getter."""
+	schema = tmp_path / "versioned.situ"
+	schema.write_text(VERSIONED, encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		name: _cut_and_mutated([bytes.fromhex(one) for one in seeds])
+		for name, seeds in VERSIONS.items()})
+
+
+def test_reserved_bytes_a_later_version_added_are_measured_not_judged() -> None:
+	"""Python holds them to their policy in every version, and the walker
+	from theirs: this has no `validate`, and an extent as both have it."""
+	parsed = parse_text("target buffer;\nendian big;\n"
+	                    "struct s [version = ver] {\n\tu8 ver;\n"
+	                    "\treserved u8 [since = 2, must_be_zero];\n}\n")
+	text = generate(parsed, resolve(parsed, solve(parsed)), "unit").text
+	assert "# No validate for s: s.<reserved0>" in text
+	assert "2) 1 0)" in text.split("(de situ_s:extent")[1]

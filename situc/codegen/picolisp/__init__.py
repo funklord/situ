@@ -669,6 +669,17 @@ def _readable(struct: ResolvedStruct, placement: Placement,
 	return None
 
 
+def _versioned(placement: Placement) -> bool:
+	"""Whether a `[since]` member, or arm, is one this gates on the version:
+	one scalar of whole bytes, which is all `[since]` is kept for but bits
+	and reserved bytes."""
+	return placement.kind == "field" and placement.scalar is not None \
+		and placement.array_count is None and not placement.peek \
+		and placement.size_bits % BITS_PER_BYTE == 0 \
+		and placement.size_max_bits == placement.size_bits \
+		and not _in_bits(placement)
+
+
 @dataclass(frozen=True)
 class Marked:
 	"""Where the marker stating a member's byte order sits in its struct,
@@ -2523,6 +2534,15 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 		chosen = (f"(= {ask} {arm.value})" if arm.value is not None else
 		          f"(not (member {ask} '({' '.join(named)})))"
 		          if named else "T")
+		# An arm a later version added is no bytes and no refusal in a
+		# message older than it (26.424, 26.947).
+		aged: str | None = None
+		if member.since is not None and not stated and _versioned(member) \
+				and member.version_field in read:
+			aged   = f"(>= {read[member.version_field or '']} {member.since})"
+			chosen = f"(and {chosen} {aged})"
+			member = replace(member, since=None, attrs=tuple(
+				attr for attr in member.attrs if attr.name != "since"))
 		inner  = structs.get(member.type_name or "")
 		room   = f"(- (length Msg) At {at})"
 		plain  = member.array_count is None and member.sized_by is None \
@@ -2699,6 +2719,9 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			ask_of = f"(>= {room} {size})"
 		else:
 			return None
+		if aged is not None:
+			size   = f"(if {aged} {size} 0)"
+			ask_of = None if ask_of is None else f"(or (not {aged}) {ask_of})"
 		whole = whole and ask_of is not None
 		if arm.value is None:
 			last, refused = size, ask_of or "NIL"
@@ -3765,7 +3788,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			- {"allow_straddle", "fills_frame"}
 			# `[endian]` decides how a member reads, which its getter does,
 			# from a marker too (26.1609): nothing for `validate` to ask.
-			- {"endian"}
+			# `[version]` names the member each `[since]` one is held to.
+			- {"endian", "version"}
 			- ({"depth", "limit"} if struct.name in nests else set()))
 		complete = not unasked or _without(
 			missing, f"the struct's [{', '.join(unasked)}]")
@@ -4250,18 +4274,34 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				before_pad = need_at
 				continue
 			# Bits or bytes nothing names: no getter, and what its policy
-			# says of them is a check.
+			# says of them is a check. Not of those a later version
+			# added: Python asks it of every version and the walker does
+			# not, so nothing says which is right here.
 			if direct and placement.kind == "reserved" and at is not None \
+					and (placement.since is None or (
+						placement.version_field in read and not bit
+						and not placement.size_bits % BITS_PER_BYTE)) \
 					and placement.size_max_bits == placement.size_bits \
 					and placement.size_bits and placement.pad_to is None \
 					and placement.pad_bounds is None:
-				check = _reserved(prefix, placement, at, bit)
+				check = _reserved(prefix, placement, at, bit) \
+					if placement.since is None else None
 				if check is None:
 					complete = _without(missing, f"{placement.path}, reserved bits it cannot check")
 				elif check:
 					checks.append(f"\t\t{check}")
 				out.append(f"# {placement.path}: {placement.size_bits} bits at"
 				           f" {at}, reserved.")
+				if placement.since is not None:
+					span = names.name(
+						"S", f"(if (>= {read[placement.version_field or '']}"
+						f" {placement.since})"
+						f" {placement.size_bits // BITS_PER_BYTE} 0)")
+					cursor = names.name(
+						"C", f"(min (+ {cursor} {span}) (- (length Msg) At))",
+						ends) if cursor is not None else None
+					need = None if need is None else f"(+ {need} {span})"
+					continue
 				cursor, pending = _past(at, bit, placement.size_bits)
 				cursor = names.name("C", cursor or "0", ends)
 				need, _ = _past(need_at, bit, placement.size_bits)
@@ -4420,6 +4460,17 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					complete = _without(missing, f"{placement.path}, whose constraints it cannot state")
 				checks += digit_bounds or []
 				continue
+			# One a later version added: its bytes are there where the
+			# message's version says so, and a message older than it ends
+			# before them (19.4, 26.1752). Append-only puts it last.
+			aged: str | None = None
+			if direct and placement.since is not None \
+					and _versioned(placement) \
+					and placement.version_field in read \
+					and at is not None and not bit and not pending:
+				aged = f"(>= {read[placement.version_field or '']}" \
+				       f" {placement.since})"
+				placement = replace(placement, since=None)
 			marked = _marked(schema, struct, placement, env)
 			reason = _readable(struct, placement, marked is not None) \
 				if at is not None \
@@ -4448,7 +4499,16 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				checks.append(f"\t\t(member {call}"
 				              f" '({' '.join(map(str, marker_values))}))")
 				continue
-			if direct and placement.peek:
+			if aged is not None:
+				# Counted on from what came before it, not from its own
+				# place: that is where it stands only in a message that
+				# carries it and all before it.
+				span = names.name(
+					"S", f"(if {aged} {placement.size_bits // BITS_PER_BYTE} 0)")
+				cursor = None if cursor is None else names.name(
+					"C", f"(min (+ {cursor} {span}) (- (length Msg) At))", ends)
+				need = None if need is None else f"(+ {need} {span})"
+			elif direct and placement.peek:
 				# Read and not spent: what follows starts here too -- past
 				# its lead, which is spent (0057). One at a
 				# known offset has to be there, as the struct's least size
@@ -4517,17 +4577,28 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			if placement.scalar is not None and placement.scalar.is_bcd:
 				text, load, packed = _bcd(prefix, struct, placement, at, bit,
 				                          marked)
+			asked_before = len(checks)
+			if aged is not None:
+				# NIL where the version has no such member, and where it has
+				# and the frame stops before it, as Python raises for both;
+				# 0 behind a member the data sizes, as every scalar there.
+				held = f" (>= (- (length Msg) At {at})" \
+				       f" {placement.size_bits // BITS_PER_BYTE})" \
+					if placement.offset_bits is not None else ""
+				text = text.replace(load, f"(and {aged}{held} {load})")
 			out.append(text)
 			call = names.name("V", load, placement.name)
 			# Each digit a decimal one, as Python's `bcd_valid` asks.
 			if packed is not None:
 				checks.append(f"\t\t{packed}")
-			read[placement.name]  = call
-			calls[placement.name] = \
-				f"({_member(prefix, struct.name, placement.name)} Msg At)"
+			# One that may not be there is read by no size and no rule here.
+			if aged is None:
+				read[placement.name]  = call
+				calls[placement.name] = \
+					f"({_member(prefix, struct.name, placement.name)} Msg At)"
 			# Read by a parent without the arguments, where it asks none:
 			# DHCP's option length, before its value (26.1575).
-			if "Arg_" not in text:
+			if "Arg_" not in text and aged is None:
 				free[placement.name] = calls[placement.name]
 			stated = _constraints(struct, placement, env)
 			if stated is None:
@@ -4548,6 +4619,10 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				        "min": f"(>= {call} {value})",
 				        "max": f"(<= {call} {value})"}[kind]
 				checks.append(f"\t\t{test}")
+			if aged is not None and checks[asked_before:]:
+				# Not there is not wrong.
+				tests = " ".join(one.strip() for one in checks[asked_before:])
+				checks[asked_before:] = [f"\t\t(or (not {aged}) (and {tests}))"]
 		if need is not None and cursor is not None and not pending \
 				and not layout.is_fixed_size:
 			extents.add(struct.name)
