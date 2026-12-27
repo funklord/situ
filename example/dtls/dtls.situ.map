@@ -90,13 +90,13 @@ struct hello_verify_request size=3..258 mutate=Shifting repr=ValueConverted
   hello_verify_request.cookie_length     offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   hello_verify_request.cookie            offset=AbsoluteStatic(0x03) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
 
-struct message size=12..16777227 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+struct message size=12..16777227 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   message.type                           offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   message.length                         offset=AbsoluteStatic(0x01) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   message.message_seq                    offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   message.offset                         offset=AbsoluteStatic(0x06) size=Fixed(3) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   message.fragment_length                offset=AbsoluteStatic(0x09) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  message.body                           offset=AbsoluteStatic(0x0C) size=Bounded(0, 16777215) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.body                           offset=AbsoluteStatic(0x0C) size=Bounded(0, 16777215) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   message.body.hello                     offset=AbsoluteStatic(0x0C) size=Bounded(42, 131652) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   message.body.hello.version             offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   message.body.hello.random              offset=AbsoluteStatic(0x0E) size=Fixed(32) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
@@ -125,13 +125,13 @@ struct plain_alert size=2
   plain_alert.level                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   plain_alert.description                offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
 
-struct plain_record size=14..16397 access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic
+struct plain_record size=14..16397 access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   plain_record.type                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   plain_record.version                   offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   plain_record.epoch                     offset=AbsoluteStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   plain_record.sequence                  offset=AbsoluteStatic(0x05) size=Fixed(6) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
   plain_record.length                    offset=AbsoluteStatic(0x0B) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  plain_record.body                      offset=AbsoluteStatic(0x0D) size=Bounded(1, 16384) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  plain_record.body                      offset=AbsoluteStatic(0x0D) size=Bounded(1, 16384) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   plain_record.body.pieces               offset=AbsoluteStatic(0x0D) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
   plain_record.body.pieces[]             offset=FrameStatic(0x00) size=Bounded(12, 16777227) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
   plain_record.body.pieces[].type        offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord

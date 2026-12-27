@@ -17,13 +17,22 @@ from pathlib import Path
 from situc.capability import DOMAINS, Axis, Value
 from situc.diagnostics import SituError
 from situc.layout import solve
+from situc.pack import pack
 from situc.parser import parse_text
 from situc.propagate import TABLE, Resolved
-from situc.resolve import resolve
+from situc.resolve import ResolvedSchema, resolve
+from walker.image import load
+from walker.report import CLEAN, failed_check
+from walker.walk import acquire
 
 ROOT = Path(__file__).resolve().parents[2]
 
 PREAMBLE = "endian big;\nbit_order msb_first;\n"
+
+
+def resolve_text(body: str) -> ResolvedSchema:
+	schema = parse_text(PREAMBLE + body)
+	return resolve(schema, solve(schema))
 
 
 def entries(body: str, preamble: str = PREAMBLE) -> dict[str, Resolved]:
@@ -588,6 +597,7 @@ def test_reachable_rows_are_all_tested() -> None:
 		"trimmed-value",
 		"case-insensitive-token",
 		"skipped-lead",
+		"unread-bytes",
 		# Decision 0047, the `file` target.
 		"file-durable-write",
 		"file-append",
@@ -1155,6 +1165,51 @@ def test_what_is_ahead_decides_how_a_member_is_reached(
 	body = AHEAD + "struct S { u8 k; " + ahead + " u16 after; }"
 	assert axis_of(body, "S.after", Axis.OFFSET) == Value(offset)
 	assert axis_of(body, "S.after", Axis.ACCESS) == Value(access)
+
+
+TWICE = """struct pair { u8 a; u8 b; }
+struct whole { u8 a; u8 rest[remaining]; }
+"""
+
+
+@pytest.mark.parametrize(("body", "one", "other"), [
+	('u8 k skip " ";', b"a", b"  a"),
+	("u8 k; variant v switch (k) [equalize] { case 1: u8 p; default: u32 q; }",
+	 b"\1p\0\0\0", b"\1p\1\2\3"),
+	("u8 k; u8 n; variant v[n] switch (k) { case 1: pair p; default: u32 q; }",
+	 b"\1\3ab\0", b"\1\3ab\1"),
+	("u8 off; u8 x at off;", b"\2\0x", b"\2\1x"),
+	("u8 k; u8 x at 4;", b"k\0\0\0x", b"k\1\2\3x"),
+])
+def test_a_reading_two_messages_share_is_not_canonical(
+		body: str, one: bytes, other: bytes) -> None:
+	"""`require canonical` is stated before signing, and held over each of
+	these (26.1749). Both messages validate, which is the claim's disproof."""
+	text     = TWICE + "struct S { " + body + " }"
+	resolved = resolve_text(text)
+	image    = load(pack(parse_text(PREAMBLE + text), resolved,
+	                     metadata=True)[0])
+	shape    = image.struct_names.index("S")
+	assert [failed_check(image, acquire(image, held, shape), shape)
+	        for held in (one, other)] == [CLEAN, CLEAN]
+	assert resolved.structs["S"].vector.get(Axis.CANONICAL) \
+		== Value("NonCanonical")
+
+
+@pytest.mark.parametrize("body", [
+	# Every byte is some member's.
+	"u8 k; variant v switch (k) [equalize] { case 1: u8 p; default: u8 q; }",
+	"u8 k; variant v switch (k) { case 1: u8 p; default: u32 q; }",
+	"u8 k; u8 n; variant v[n] switch (k) { case 1: whole p; "
+	"case 2: u8 q[remaining]; case 3: u8 r[n]; default: error; }",
+	"u8 k; variant v[2] switch (k) { case 1: pair p; default: u16 q; }",
+	"u8 k; u8 x at 1;",
+	"u8 k; reserved u8;",
+])
+def test_a_member_that_leaves_nothing_unread_stays_canonical(
+		body: str) -> None:
+	held = resolve_text(TWICE + "struct S { " + body + " }")
+	assert held.structs["S"].vector.get(Axis.CANONICAL) == Value("Canonical")
 
 
 def test_the_remedies_for_a_walked_run_restore_random_access() -> None:

@@ -11,7 +11,7 @@
 # A struct's size is a bare number where it is fixed, `min..max` where
 # it is bounded, and `min..` where nothing bounds it.
 
-struct bitmap_file size=54 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+struct bitmap_file size=54 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
   bitmap_file.file                       offset=AbsoluteStatic(0x00) size=Fixed(14) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   bitmap_file.file.signature             offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
   bitmap_file.file.file_size             offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
@@ -30,7 +30,7 @@ struct bitmap_file size=54 mutate=Shifting address=Unstable repr=ValueConverted 
   bitmap_file.info.y_pixels_per_meter    offset=AbsoluteStatic(0x2A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   bitmap_file.info.colours_used          offset=AbsoluteStatic(0x2E) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   bitmap_file.info.important_colours     offset=AbsoluteStatic(0x32) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
-  bitmap_file.pixels                     offset=DataPlaced size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  bitmap_file.pixels                     offset=DataPlaced size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
 
 struct bitmap_file_header size=14 repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   bitmap_file_header.signature           offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite

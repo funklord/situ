@@ -451,6 +451,10 @@ def _is_message_static(context: Context) -> bool:
 	return context.placement.located_bytes is not None
 
 
+def _leaves_bytes_unread(context: Context) -> bool:
+	return context.placement.unread is not None
+
+
 def _is_past_a_scan(context: Context) -> bool:
 	return context.placement.scan_cause is not None or context.scanned_ahead
 
@@ -913,6 +917,9 @@ TABLE: tuple[Row, ...] = (
 				Effect(Axis.EFFECT, Value("EffectOnRead"),
 				       "reading it walks the lead, so the cost of a read "
 				       "depends on the data rather than on the schema"),
+				Effect(Axis.CANONICAL, Value("NonCanonical"),
+				       "however much whitespace stands before it, the member "
+				       "reads the same, so one value has many encodings"),
 			),
 			remedy    = "drop the `skip` where the format does not actually "
 			            "permit whitespace here; a member with no lead keeps "
@@ -1086,6 +1093,17 @@ TABLE: tuple[Row, ...] = (
 			         "covers it",
 		),
 		applies = _is_message_static,
+	),
+	Row(
+		rule = Rule(
+			name      = "unread-bytes",
+			construct = "a member that leaves bytes nothing reads",
+			effects   = (),
+			remedy    = "give those bytes a member: `reserved` with "
+			            "`[must_be_zero]`, which is the default, is checked "
+			            "and leaves one encoding",
+		),
+		applies = _leaves_bytes_unread,
 	),
 	Row(
 		rule = Rule(
@@ -1927,6 +1945,10 @@ def apply(context: Context) -> Resolved:
 			effects = _declared_effects(context)
 		elif row.rule.name == "endian-marker-scope":
 			effects = _marker_effects(context)
+		elif row.rule.name == "unread-bytes":
+			assert context.placement.unread is not None
+			effects = (Effect(Axis.CANONICAL, Value("NonCanonical"),
+			                  context.placement.unread),)
 		elif row.rule.name == "dynamic-predecessor":
 			effects = _predecessor_effects(context)
 		elif row.rule.name == "coded-predecessor":

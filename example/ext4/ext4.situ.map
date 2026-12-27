@@ -31,7 +31,7 @@ struct descriptors size=0..281470681677825 access=Sequential mutate=Shifting rep
   descriptors.groups[].checksum          offset=FrameStatic(0x1E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
   descriptors.groups[].high              offset=FrameStatic(0x20) size=Bounded(0, 65503) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
 
-struct ext4 size=2048 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+struct ext4 size=2048 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
   ext4.boot                              offset=AbsoluteStatic(0x00) size=Fixed(1024) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
   ext4.super                             offset=AbsoluteStatic(0x400) size=Fixed(1024) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   ext4.super.inodes_count                offset=AbsoluteStatic(0x400) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
@@ -82,7 +82,7 @@ struct ext4 size=2048 access=Sequential mutate=Shifting address=Unstable repr=Va
   ext4.super.descriptor_size             offset=AbsoluteStatic(0x4FE) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
   ext4.super.rest                        offset=AbsoluteStatic(0x500) size=Fixed(764) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
   ext4.super.checksum                    offset=AbsoluteStatic(0x7FC) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
-  ext4.table                             offset=DataPlaced size=Bounded(0, 281470681677825) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  ext4.table                             offset=DataPlaced size=Bounded(0, 281470681677825) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
   ext4.table.count                       parameter
   ext4.table.size                        parameter
   ext4.table.groups                      offset=FrameStatic(0x00) size=Bounded(0, 281470681677825) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite

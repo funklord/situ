@@ -381,6 +381,10 @@ class Placement:
 	frame_base_dynamic: bool	= False
 	# For a variant: each arm's name and worst-case size, so the advisor can
 	# cost equalizing them.
+	#: Why this member leaves bytes no member reads, None where it leaves
+	#: none. A message reads the same whatever they hold, so it has as many
+	#: encodings as they have values (26.1749).
+	unread: str | None		= None
 	arm_sizes: tuple[tuple[str, int], ...] = ()
 	#: Each of those arms' smallest size, in the same order. A frame pays
 	#: padding from what its arm IS, and an arm of variable length may be
@@ -2534,6 +2538,8 @@ class Solver:
 			path          = f"{prefix}.{member.name}",
 			name          = member.name,
 			kind          = "indexed",
+			unread        = "the table may place its elements in any order "
+			                "and leave gaps between them",
 			arguments     = (self.arguments_of(element, state)
 			                 if isinstance(element, ast.Field) else ()),
 			arguments_ast = tuple(
@@ -2730,7 +2736,8 @@ class Solver:
 				arm_sizes.append((_arm_name(arm), extent.hi))
 				arm_minimums.append(extent.lo)
 
-		total = Interval(low or 0, high)
+		total  = Interval(low or 0, high)
+		unread = None
 
 		# `[equalize]` pads every arm to the largest, which is section 17.0's
 		# explicit resolution for unequal arms: the ambiguity is accepted and
@@ -2743,6 +2750,9 @@ class Solver:
 					label = "one arm is unbounded",
 					notes = ["an `opaque` default arm has no size to pad to"],
 				)
+			if any(least != high for least in arm_minimums):
+				unread = ("`[equalize]` pads a shorter arm to the largest, "
+				          "and nothing reads or checks the padding")
 			total        = Interval(high, high)
 			arm_sizes    = []
 			arm_minimums = []
@@ -2773,6 +2783,12 @@ class Solver:
 				size_shown = _expression_source(variant.size, explicit=False),
 				size_ast   = _expression_tree(variant.size),
 			)
+			if not (total.lo == total.hi == low == high) and not all(
+					arm.is_error or (arm.member is not None
+					                 and self._takes_the_rest(arm.member, variant.size))
+					for arm in variant.arms):
+				unread = ("the variant's length is stated apart from its "
+				          "arm's, and nothing reads what a shorter arm leaves")
 
 		layout.placements.insert(slot, Placement(
 			path          = f"{prefix}.{variant.name}",
@@ -2793,6 +2809,7 @@ class Solver:
 			dynamic_cause_codec = state.decode_cause,
 			scan_cause         = state.scan[0] if state.scan else None,
 			scan_cause_span    = state.scan[1] if state.scan else None,
+			unread        = unread,
 			arm_sizes     = tuple(arm_sizes),
 			arm_minimums  = tuple(arm_minimums),
 			discriminant  = expr_to_source(variant.discriminant),
@@ -2818,6 +2835,63 @@ class Solver:
 			_check_length_decided(variant, dict(arm_sizes), arm_cases,
 			                      last_in_frame)
 		state.cursor = cursor.advance(total)
+
+	def _takes_the_rest(self, member: ast.Member, size: ast.Expr | None = None,
+			inside: tuple[str, ...] = ()) -> bool:
+		"""Whether `member` reads every byte of a frame it is given.
+
+		By taking `[remaining]`, or by the very length the frame was given,
+		or by holding a member that does. A length that merely comes to the
+		same is not looked for: the claim made of a member that is missed is
+		the weaker one.
+		"""
+		if isinstance(member, ast.Variant):
+			return isinstance(member.size, ast.Remaining) or member.size is None \
+				and all(arm.is_error or (arm.member is not None
+				        and self._takes_the_rest(arm.member, None, inside))
+				        for arm in member.arms)
+		from situc.unparse import expr_to_source
+
+		array = getattr(member, "array", None)
+		taken = array.size if array is not None else getattr(member, "size", None)
+		if isinstance(taken, ast.Remaining):
+			return True
+		if taken is not None:
+			return size is not None and not isinstance(member, ast.Reserved) \
+				and self._is_bytes(member) \
+				and expr_to_source(taken, explicit=True) \
+				    == expr_to_source(size, explicit=True)
+		if getattr(member, "until", None) or getattr(member, "repeat", None):
+			return False
+		held = getattr(member, "members", ())
+		if isinstance(member, ast.Field):
+			decl = self.structs.get(member.type_ref.name)
+			if decl is None or decl.name in inside:
+				return False
+			held, inside = decl.members, (*inside, decl.name)
+		return any(self._takes_the_rest(one, None, inside) for one in held)
+
+	def _is_bytes(self, member: ast.Member) -> bool:
+		if isinstance(member, ast.Opaque):
+			return True
+		if not isinstance(member, ast.Field):
+			return False
+		scalar = member.type_ref.scalar
+		return scalar is not None and scalar.bits == BITS_PER_BYTE
+
+	def _jumps(self, member: ast.Field | ast.Reserved,
+			cursor: Extent) -> str | None:
+		"""What `at` leaves unread: the bytes between here and there. Not a
+		`peek`, which reads bytes that are another member's."""
+		if getattr(member, "located", None) is None \
+				or getattr(member, "peek", False):
+			return None
+		at = self._located_bytes(member)
+		if at is not None and cursor.is_exact \
+				and cursor.lo == at * BITS_PER_BYTE:
+			return None
+		return ("the bytes `at` jumps over belong to no member, so nothing "
+		        "reads or checks them")
 
 	def arm_extent(self, decl: ast.StructDecl, arm: ast.VariantArm, scope: Scope,
 			layout: StructLayout, prefix: str, variant: ast.Variant,
@@ -3300,6 +3374,7 @@ class Solver:
 			located            = _located_source(member),
 			located_ast        = _located_tree(member),
 			located_bytes      = self._located_bytes(member),
+			unread             = self._jumps(member, cursor),
 			located_from_self  = getattr(member, "located_from", None)
 			                     is not None,
 			located_handed     = getattr(member, "located_handed", None),

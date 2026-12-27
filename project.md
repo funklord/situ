@@ -3257,6 +3257,7 @@ output can be read against this table directly.
 | `unbounded-size` | a member with no upper bound on its length | computed from the construct |
 | `data-placed` | a member the data positions, rather than the members before it | `offset := DataPlaced`, `address := Unstable` |
 | `message-static` | a member at a constant offset from the message | `offset := MessageStatic` |
+| `unread-bytes` | a member that leaves bytes nothing reads | computed from the construct |
 | `dynamic-predecessor` | a dynamically sized member earlier in the same frame | `offset := Dynamic`, `address := Unstable` |
 | `coded-predecessor` | a coded region earlier in the same frame whose codec has no closed-form expansion | computed from the construct |
 | `unwalked-arm-predecessor` | a variant earlier in the same frame with an arm holding a counted run of variable records | `mutate := Immutable`, `access := Sequential` |
@@ -3273,7 +3274,7 @@ output can be read against this table directly.
 | `relaxed-delimiter` | a delimited member whose delimiter may occur in its content | `canonical := NonCanonical` |
 | `unbounded-scan` | a delimited member with no cap on the scan | `effect := EffectOnRead` |
 | `scanned-predecessor` | a member found by scanning for a delimiter earlier in the frame | `offset := Scanned`, `access := Sequential`, `address := Unstable` |
-| `skipped-lead` | a member that begins after a run of whitespace | `offset := Scanned`, `access := Sequential`, `address := Unstable`, `effect := EffectOnRead` |
+| `skipped-lead` | a member that begins after a run of whitespace | `offset := Scanned`, `access := Sequential`, `address := Unstable`, `effect := EffectOnRead`, `canonical := NonCanonical` |
 | `repeat-while` | a run that ends after the element failing a condition | `access := Sequential`, `mutate := Shifting` |
 | `text-number` | a number written as digits rather than stored as bits | `repr := TextConverted` |
 | `non-minimal-text-number` | a text number that accepts leading zeros | `canonical := NonCanonical` |
@@ -10416,6 +10417,35 @@ What it took:
   one.
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
+
+### 26.1749 Bytes nothing reads are a second encoding
+
+Status:  settled 2026-12-27
+
+`canonical` says there is exactly one valid encoding, and `require
+canonical(X)` is what a schema states before signing X. The map said it of
+five shapes where two different messages validate and read the same:
+
+- a member with a `skip` lead, whatever the whitespace;
+- `[equalize]`, whose padding nothing reads or checks;
+- a variant sized in bytes, `variant v[n]`, holding an arm shorter than `n`;
+- a member placed by `at`, which jumps over bytes;
+- an `indexed` region, whose table may leave gaps and order its elements
+  as it likes.
+
+The first is an effect the `skipped-lead` row lacked. The rest are one row,
+`unread-bytes`, with the reason set in layout (`Placement.unread`), so a
+nested copy of the member carries it. A `peek` reads another member's bytes
+and leaves none; an arm that takes `[remaining]`, or the variant's own
+length, or as many bytes as the variant always has, leaves none either. An
+arm whose length merely comes to the same is not recognised, and gets the
+weaker claim.
+
+Weakening the claim rather than refusing the bytes: a check that the padding
+is zero would refuse messages these schemas accept today, and formats do
+leave junk there. A schema that wants one encoding gives the bytes a
+`reserved` member, which is checked. No `require canonical` in the corpus or
+in a consumer's schema fails for it.
 
 ### 26.1748 No length is read from a field some versions lack
 

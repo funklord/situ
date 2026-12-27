@@ -38,6 +38,11 @@ of every file: regenerate when you take one.
 - A length, a place, a choice of arm or a `while` condition read from a
   nested struct's `[since]` field is refused: an older message has other
   bytes there, which were read as the length. (26.1748)
+- `canonical` is `NonCanonical` for a member behind skipped whitespace, an
+  `[equalize]`d variant whose arms differ, a variant sized in bytes with an
+  arm that can be shorter, a member placed by `at` past bytes nothing reads,
+  and an `indexed` region. Two messages could validate and read the same
+  there, so a `require canonical` over one is refused now. (26.1749)
 
 ### The compiler's own tools
 

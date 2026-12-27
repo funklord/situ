@@ -118,10 +118,10 @@ struct server_extension_list size=0.. access=Sequential mutate=Shifting repr=Val
   server_extension_list.all[].body.key_share.key_exchange offset=FrameStatic(0x06) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
   server_extension_list.all[].body.data  offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
 
-struct server_handshake size=4..16777219 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+struct server_handshake size=4..16777219 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   server_handshake.kind                  offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   server_handshake.length                offset=AbsoluteStatic(0x01) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  server_handshake.body                  offset=AbsoluteStatic(0x04) size=Bounded(0, 16777215) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  server_handshake.body                  offset=AbsoluteStatic(0x04) size=Bounded(0, 16777215) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   server_handshake.body.hello            offset=AbsoluteStatic(0x04) size=Bounded(40, 65607) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   server_handshake.body.hello.legacy_version offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   server_handshake.body.hello.random     offset=AbsoluteStatic(0x06) size=Fixed(32) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic

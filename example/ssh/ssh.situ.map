@@ -68,11 +68,11 @@ struct name_list size=4..4294967299 mutate=Shifting repr=ValueConverted
   name_list.length                       offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   name_list.names                        offset=AbsoluteStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
 
-struct packet size=10..262399 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+struct packet size=10..262399 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   packet.packet_length                   offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   packet.padding_length                  offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
   packet.message                         offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  packet.payload                         offset=AbsoluteStatic(0x06) size=Bounded(0, 262138) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  packet.payload                         offset=AbsoluteStatic(0x06) size=Bounded(0, 262138) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   packet.payload.leaving                 offset=AbsoluteStatic(0x06) size=Bounded(12, 8589934602) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   packet.payload.leaving.reason          offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   packet.payload.leaving.description     offset=AbsoluteStatic(0x0A) size=Bounded(4, 4294967299) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting

@@ -15,7 +15,7 @@
 # unverified: run `situc gen-codec-tests` to falsify a lying one.
 codec crc32 derived expansion=+4 seekable=linear granularity=block systematic deterministic
 
-struct disk size=1024 mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+struct disk size=1024 mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
   disk.mbr                               offset=AbsoluteStatic(0x00) size=Fixed(512) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   disk.mbr.boot_code                     offset=AbsoluteStatic(0x00) size=Fixed(440) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
   disk.mbr.disk_signature                offset=AbsoluteStatic(0x1B8) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
@@ -50,7 +50,7 @@ struct disk size=1024 mutate=Immutable address=Unstable repr=ValueConverted atom
   disk.header.entry_size                 offset=AbsoluteStatic(0x254) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
   disk.header.entries_crc                offset=AbsoluteStatic(0x258) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(header.header_crc) effect=EffectOnWrite
   disk.header.<reserved0>                offset=AbsoluteStatic(0x25C) size=Fixed(420) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
-  disk.table                             offset=DataPlaced size=Bounded(0, 2097152) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  disk.table                             offset=DataPlaced size=Bounded(0, 2097152) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
   disk.table.count                       parameter
   disk.table.first                       parameter
   disk.table.last                        parameter

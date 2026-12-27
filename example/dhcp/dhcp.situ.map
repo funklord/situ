@@ -26,7 +26,7 @@ struct dhcp_option size=1..257 mutate=Shifting repr=ValueConverted atomic=NonAto
   dhcp_option.body.data                  offset=AbsoluteStatic(0x01) size=Bounded(1, 256) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   dhcp_option.body.data.code             parameter
   dhcp_option.body.data.length           offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  dhcp_option.body.data.value            offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  dhcp_option.body.data.value            offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   dhcp_option.body.data.value.subnet_mask offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   dhcp_option.body.data.value.subnet_mask.octets offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   dhcp_option.body.data.value.routers    offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
@@ -95,7 +95,7 @@ struct message size=241.. access=Sequential mutate=Shifting address=Unstable rep
   message.options[].body.data            offset=FrameStatic(0x01) size=Bounded(1, 256) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   message.options[].body.data.code       parameter
   message.options[].body.data.length     offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  message.options[].body.data.value      offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.options[].body.data.value      offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   message.options[].body.data.value.subnet_mask offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   message.options[].body.data.value.subnet_mask.octets offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   message.options[].body.data.value.routers offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
@@ -136,7 +136,7 @@ struct nothing size=0
 struct option_data size=1..256 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   option_data.code                       parameter
   option_data.length                     offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
-  option_data.value                      offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  option_data.value                      offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   option_data.value.subnet_mask          offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
   option_data.value.subnet_mask.octets   offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
   option_data.value.routers              offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
