@@ -156,6 +156,9 @@ of every file: regenerate when you take one.
   message, and the Python walker counted from the struct's start. A struct
   whose last arm or run is handed it has no `required` or framer, which
   in Rust and Python did not generate at all. (26.1770)
+- `default` written before a `case` no longer takes that case's values, in
+  C, C++, Rust, Python and the dissector. A variant with only a `default`
+  gives a dissector Wireshark loads. (26.1771)
 
 ## Since 1.20
 

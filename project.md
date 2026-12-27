@@ -10418,6 +10418,22 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1771 `default` is asked last, and may be the only arm
+
+Status:  settled 2026-12-27
+
+The arms were kept as written and every reader but the walkers asked them
+in that order, so `variant b switch (n) { default: pair v; case 1: u8 w; }`
+took a 1 for a pair: `01 02` was BOUNDS in C, C++, Rust and Python and
+passed both walkers. The layout keeps `default` last now, wherever it was
+written. The dissector's file was no Lua for it, an `elseif` after the
+`else`, nor for a variant whose only arm is `default`, an `else` with no
+`if`; Wireshark refuses a whole file for one. That second shape is how a
+struct with arguments is held to a stated number of bytes, `[holds = T]`
+taking none, and `example/zstd` and `example/bgp` both write it.
+
+Held by `test_a_default_arm_is_asked_last`. No corpus schema wrote either.
+
 ### 26.1770 `remaining` in an argument is the member's own room, in six readers
 
 Status:  settled 2026-12-27

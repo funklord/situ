@@ -7503,7 +7503,10 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 		name  = _lua(_local(struct, member))
 		field = f"{_lua(struct.name)}.fields.{name}"
-		test  = ("else" if arm.value is None
+		# A default with no case before it is every value's (26.1771): an
+		# `else` alone is no Lua, and Wireshark refused the whole file.
+		test  = ("if true then" if arm.value is None and first
+		         else "else" if arm.value is None
 		         else f"{'if' if first else 'elseif'} arm == {arm.value} then")
 		# Placed by `at`, it is read where it says, as a member outside an
 		# arm is: TIFF's `value_at.where.out`, a value counted from its

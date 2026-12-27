@@ -2813,7 +2813,11 @@ class Solver:
 			arm_sizes     = tuple(arm_sizes),
 			arm_minimums  = tuple(arm_minimums),
 			discriminant  = expr_to_source(variant.discriminant),
-			arm_cases     = tuple(arm_cases),
+			# `default` last wherever it was written: it is every value no
+			# case names, and each reader asks the arms in this order, so
+			# one written first took the cases after it (26.1771).
+			arm_cases     = tuple(sorted(
+				arm_cases, key = lambda case: case.value is None)),
 			**sized,		# type: ignore[arg-type]
 		))
 
