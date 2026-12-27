@@ -67,6 +67,9 @@ of every file: regenerate when you take one.
   allocatable. (26.1743)
 ### The dissector
 
+- A run that stops at an element whose own number the frame cuts is
+  MALFORMED, and a counted run of elements that may be empty is not. A
+  nested struct of no bytes at the frame's end is no Lua error. (26.1765)
 - A tlv region that stops at an item the frame cuts is `<region>_fits_frame`,
   and at one no rule admits `<region>_arm_selected`, both MALFORMED.
   (26.1764)

@@ -1896,7 +1896,7 @@ def _varint_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 		*seek,
 		*head,
 		f"\t\tlocal {name}_w = {_varint_name(decl)}(tvb, at)",
-		f"\t\tif {name}_w == 0 then return at end",
+		f"\t\tif {name}_w == 0 then{_bump()} return at end",
 		f"\t\tsubtree:add({field}, tvb(at, {name}_w))",
 		f"\t\tat = at + {name}_w",
 		"\tend",
@@ -3225,11 +3225,21 @@ def _bump(cut: bool = True) -> str:
 	return counted + (f" {_CUT[0]}" if _CUT and cut else "")
 
 
-def _stop_short(cut: bool = True) -> list[str]:
+def _stop_short(resolved: ResolvedSchema, element: ResolvedStruct,
+		cut: bool = True, spent: str = "") -> list[str]:
 	"""An element walk's stop: no progress ends it, an element reaching past
 	the frame ends it as cut short -- malformed where `cut` says the
-	readers refuse a run that stops so (26.1702)."""
-	return ["\t\tif size == 0 then break end",
+	readers refuse a run that stops so (26.1702).
+
+	An element measuring nothing is one more cut one, unless its struct can
+	be empty: a number in it runs off the frame, and is no bytes wide
+	(26.1765). Where it can be empty a counted run of them is whole however
+	many there are, as the readers have it, and `spent` says so."""
+	if traverse.may_be_empty(resolved.structs, element.name):
+		none = f" {spent}" if spent else ""
+	else:
+		none = _bump(cut)
+	return [f"\t\tif size == 0 then{none} break end",
 	        f"\t\tif at + size > tvb:len() then{_bump(cut)} break end"]
 
 
@@ -4867,6 +4877,10 @@ def _member(resolved: ResolvedSchema, struct: ResolvedStruct,
 		         f"\t\tDissector.get(\"{held}\"):call("
 		         f"tvb({start}, at - {start}):tvb(), pinfo, subtree)",
 		         "\tend"]
+		# None of it where what it holds has a least (26.1765): the other
+		# short lengths are that dissector's own to flag.
+		if _CUT and resolved.structs[held].layout.size_bytes:
+			lines.insert(-1, f"\telse {_CUT[0]}")
 	guard = _version_guard(struct, placement)
 	if guard is None:
 		return lines
@@ -5284,11 +5298,18 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# frame cut (`may_be_empty`), as the readers take it.
 		empty = size == "size" \
 			and not traverse.may_be_empty(resolved.structs, nested.name)
+		# And one that can be is not handed on at the frame's end: a tvb of
+		# no bytes there is a Lua error, which a JSON member with nothing
+		# after its colon was (26.1765).
 		lines.extend([
 			f"\tif tvb:len() >= at + {size}"
-			+ (" and size > 0" if empty and _CUT else "") + " then",
+			+ (" and size > 0" if empty and _CUT else
+			   " and at < tvb:len()" if size == "size" else "") + " then",
 			f"\t\t{dissect}",
-			*([f"\telse {_CUT[0]}"] if _CUT else []),
+			*([f"\telse {_CUT[0]}"] if empty and _CUT or size != "size"
+			  and _CUT else
+			  [f"\telseif tvb:len() < at + size then {_CUT[0]}"] if _CUT
+			  else []),
 			"\tend",
 			f"\tat = at + {size}",
 		])
@@ -5629,7 +5650,7 @@ def _record_walk(resolved: ResolvedSchema, placement: Placement,
 		# `| end` lets an element the frame cuts end the run, where the
 		# readers do not ask how it ended (`asks_its_end`): id3's frames
 		# stop at the tag's padding.
-		*_stop_short(traverse.asks_its_end(placement)),
+		*_stop_short(resolved, element, traverse.asks_its_end(placement)),
 		*([f"\t\t{dissect}"] if dissect else []),
 		"\t\tat = at + size",
 		"\tend",
@@ -6671,7 +6692,7 @@ def _run_span(resolved: ResolvedSchema, struct: ResolvedStruct,
 		"	local n = 0",
 		f"	while at < tvb:len(){guard} do",
 		f"		local size = {_element_stride(resolved, element)}",
-		*_stop_short(),
+		*_stop_short(resolved, element),
 		"		local last = at",
 		"		n = n + 1",
 		"		at = at + size",
@@ -6826,7 +6847,7 @@ def _counted_span(resolved: ResolvedSchema, struct: ResolvedStruct,
 		"	local n = 0",
 		"	while n < count and at < tvb:len() do",
 		f"		local size = {_extent_name(element)}(tvb, at)",
-		*_stop_short(),
+		*_stop_short(resolved, element, spent="n = count"),
 		"		at = at + size",
 		"		n = n + 1",
 		"	end",
@@ -7102,11 +7123,15 @@ def _clamped(count: str, each: int) -> str:
 	# Only where a count can reach that far: a 64-bit read, or a shift by
 	# a field. A u32 times any element is exact, and the file is read.
 	wide = re.search(r"situ_s?wide\(| \^ ", count) is not None
+	# And never below zero, which a length the message makes negative reads
+	# as (14.2b): a TCP option of length 1 measured its value at -1, and a
+	# record shorter than its own header walked a run backwards (26.1765).
+	falls = " - " in count or "(-" in count
 	held = f"math.max(0, math.min({count}, tvb:len() + 1))" if wide \
-		else count
+		else f"math.max(0, {count})" if falls else count
 	if each == 1:
 		return held
-	return f"{held} * {each}" if wide else f"({count}) * {each}"
+	return f"{held} * {each}" if wide or falls else f"({count}) * {each}"
 
 
 def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
@@ -7585,7 +7610,8 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 			"\twhile " + ("k < count and " if count is not None else "")
 			+ "at < tvb:len() do",
 			f"\t\tlocal size = {stride}",
-			*_stop_short(count is None),
+			*_stop_short(resolved, element, count is None,
+			             "" if count is None else "k = count"),
 			f"\t\t{call}",
 			"\t\tat = at + size",
 			*(["\t\tk = k + 1"] if count is not None else []),
@@ -7793,7 +7819,7 @@ def _run(resolved: ResolvedSchema, struct: ResolvedStruct,
 		*([f"\tlocal {flag} = false"] if flag else []),
 		f"\twhile at < tvb:len(){guard} do",
 		f"\t\tlocal size = {_element_stride(resolved, element)}",
-		*_stop_short(),
+		*_stop_short(resolved, element),
 		"\t\tlocal last = at",
 		"\t\tn = n + 1",
 		f"\t\tDissector.get(\"{placement.type_name}\"):call("
@@ -8123,7 +8149,7 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 				*seek,
 				"\twhile at < tvb:len() do",
 				f"\t\tlocal size = {stride}",
-				*_stop_short(),
+				*_stop_short(resolved, element),
 				f"\t\tDissector.get(\"{placement.type_name}\"):call("
 				"tvb(at, size):tvb(), pinfo, subtree)",
 				"\t\tat = at + size",
@@ -8165,7 +8191,7 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			f"\tlocal {name}_k = 0",
 			f"\twhile {name}_k < {name}_n and at < tvb:len() do",
 			f"\t\tlocal size = {stride}",
-			*_stop_short(),
+			*_stop_short(resolved, element, spent=f"{name}_k = {name}_n"),
 			f"\t\tDissector.get(\"{placement.type_name}\"):call("
 			"tvb(at, size):tvb(), pinfo, subtree)",
 			"\t\tat = at + size",

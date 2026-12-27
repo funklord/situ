@@ -10418,6 +10418,26 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1765 A run stopped at an element of no size is malformed
+
+Status:  settled 2026-12-27
+
+A number the frame cuts is no bytes wide, so an element holding one
+measured nothing and its run ended there as though whole: Matroska's
+elements, HPACK's fields, QUIC's settings, TCP's and IPv4's options. It is
+cut short unless its struct can be empty (`traverse.may_be_empty`), which
+is the readers' question; and where it can be, a counted run is whole
+however many it counts, which was called cut. A run of varints said nothing
+of its last one either.
+
+Three beside it. A length the message puts below what it counts, a TCP
+option of 1, measured less than none, and is none, as 14.2b has it. A
+nested struct of no bytes at the frame's end was handed a range Wireshark
+refuses, a Lua error for a JSON member with nothing after its colon.
+And bytes that `[holds]` a struct with a least, when there are none, were
+not handed on, so nothing said what they lack: wasm's empty function body.
+162 -> 116.
+
 ### 26.1764 A tlv region that stops says why
 
 Status:  settled 2026-12-27
