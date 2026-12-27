@@ -253,10 +253,10 @@ something the schema knows does not hold, and the compiler says why on every
 run -- and then, on stdout:
 
 ```
-12 suggestion(s), highest-yield class first.
+14 suggestion(s), highest-yield class first.
 
-chunk.data: move this variable-length member after the fixed ones
-    its extent is not fixed, so 1 member behind it is Dynamic: `end`
+chunked_body.chunks: move this variable-length member after the fixed ones
+    its extent is not fixed, so 1 member behind it is Dynamic: `trailer`
     cost: nothing (no bytes move, but a peer already speaking this format
     reads the old order)
     yields: 1 member returns to AbsoluteStatic, and its accessor to base + K
