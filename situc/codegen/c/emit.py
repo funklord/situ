@@ -15252,7 +15252,12 @@ class Emitter:
 	def _marker_predicate(self, placement: Placement) -> str:
 		owner = placement.path.partition(".")[0]
 		held  = self.resolved.structs.get(owner)
-		given = None if held is None else traverse.marker_argument(held, placement)
+		# A field of a nested struct's is governed by a name in THAT
+		# struct's scope, which this view answers from its own (26.1785).
+		found = traverse.nested_marker(self.resolved.structs, placement)
+		given = (None if held is None else
+		         traverse.marker_argument(held, placement) if found is None
+		         else found if found.parameter else None)
 		if given is not None:
 			# Handed in rather than read: the caller's marker, as the
 			# caller read it, against the literal the marker declares.
@@ -15262,7 +15267,15 @@ class Emitter:
 			width  = given.scalar.bits if given.scalar is not None else 32
 			return self._marker_test(marker, self._argument_name(given),
 			                         "little", width)
-		return ident(self.prefix, owner, placement.marker or "", "is_little") + "(view)"
+		if found is not None and found.path.count(".") > 1 \
+				and found.scalar is not None and found.offset_bits is not None:
+			width = found.scalar.bits
+			return self._marker_test(
+				self.markers[found.type_name or found.name],
+				f"situ_get_be{width}(situ_base(view) + {found.offset_bytes}u)",
+				"little", width)
+		name = placement.marker or "" if found is None else found.name
+		return ident(self.prefix, owner, name, "is_little") + "(view)"
 
 	def _marker_test(self, marker: ast.EndianMarkerDecl, held: str,
 			order: str, width: int) -> str:

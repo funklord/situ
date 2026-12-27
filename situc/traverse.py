@@ -6769,6 +6769,41 @@ def marker_argument(struct: ResolvedStruct,
 	return None
 
 
+def nested_marker(structs: Mapping[str, ResolvedStruct],
+		placement: Placement) -> Placement | None:
+	"""The member of the OWNER that decides a nested member's byte order, or
+	None where the member is the owner's own.
+
+	`u8 body[header.len]` reads `len` from the frame of the struct holding
+	`header`, and `len`'s marker is a name in `header`'s scope: a field there,
+	or a parameter `header` was handed. Every backend asked its own struct
+	for that name, and named an accessor nobody writes (26.1785). This follows
+	it outwards: a field of the child is answered by the owner's placement of
+	it, a parameter by what the owner's member was handed.
+	"""
+	parts = placement.path.split(".")
+	owner = structs.get(parts[0])
+	if owner is None or placement.marker is None or len(parts) <= 2:
+		return None
+	placed = {held.path: held for held in owner.layout.placements}
+	prefix, name = parts[:-1], placement.marker
+	while len(prefix) > 1:
+		holder = placed.get(".".join(prefix))
+		child  = structs.get(holder.type_name or "") if holder else None
+		if holder is None or child is None:
+			return None
+		if any(held.parameter and held.name == name
+		       for held in own_members(child)):
+			given = dict(holder.arguments).get(name, "")
+			if not given.isidentifier():
+				return None
+			prefix, name = prefix[:-1], given
+			continue
+		return placed.get(".".join([*prefix, name]))
+	return next((held for held in own_members(owner) if held.name == name),
+	            None)
+
+
 def argument_named(struct: ResolvedStruct, name: str) -> Placement:
 	"""A struct's `parameter` by its name, as a named value reads it."""
 	return next(held for held in arguments(struct) if held.name == name)

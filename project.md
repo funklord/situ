@@ -10418,6 +10418,29 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1785 A nested struct's marker is found by what reads through it
+
+Status:  settled 2026-12-27
+
+`u8 z[h.snap]`, where `h`'s order comes from a marker, compiled for no
+target and raised in Python: every backend asked the struct READING for
+the marker, by the name it has in the struct holding the member, and named
+an accessor nobody writes -- `situ_r_o_is_little`. Both spellings were
+wrong, a marker of `h`'s own and one it is handed, and the second is every
+pcap: a record's length is held to the file header's `snaplen`, in the
+order the file's magic states. Found by importing Kaitai's `pcap`.
+
+`traverse.nested_marker` follows the name outwards. A marker among the
+nested struct's fields is read where the reader's frame has it; a
+parameter is what the member was handed, and is looked for again one
+struct further out, down to a member or a parameter of the reader's own.
+An argument that is more than a name is not followed, which leaves it as
+it was.
+
+No example's generated code moves. Held by
+`test_a_handed_value_is_a_number_and_its_order.py` over the four backends,
+two orders, and a header one and two structs down.
+
 ### 26.1780 What `import-ksy` read otherwise and said nothing of
 
 Status:  settled 2026-12-27

@@ -12955,7 +12955,12 @@ class Emitter:
 		# `as_ref()` rewrite below relies on.
 		owner = placement.path.partition(".")[0]
 		held  = self.resolved.structs.get(owner)
-		given = None if held is None else traverse.marker_argument(held, placement)
+		# A field of a nested struct's is governed by a name in THAT
+		# struct's scope, which this view answers from its own (26.1785).
+		found = traverse.nested_marker(self.resolved.structs, placement)
+		given = (None if held is None else
+		         traverse.marker_argument(held, placement) if found is None
+		         else found if found.parameter else None)
 		if given is not None:
 			marker = self.markers[given.type_name]
 			width  = given.scalar.bits if given.scalar is not None else 32
@@ -12964,7 +12969,16 @@ class Emitter:
 				f"self.{member} == 0x{one:0{width // 4}X}u{width}" for one in
 				traverse.marker_literals(marker, "little",
 				                         self.resolved.layout.env))
-		name = c_name(placement.marker or "")
+		if found is not None and found.path.count(".") > 1 \
+				and found.scalar is not None and found.offset_bits is not None:
+			width = found.scalar.bits
+			return " || ".join(
+				f"situ_rt::read_be(self.bytes, {found.offset_bytes},"
+				f" {width // BITS_PER_BYTE}) == 0x{one:0{width // 4}X}"
+				for one in traverse.marker_literals(
+					self.markers[found.type_name or found.name], "little",
+					self.resolved.layout.env))
+		name = c_name(placement.marker or "" if found is None else found.name)
 		return f"self.{_composed(name + '_is_little')}()"
 
 	def _load(self, placement: Placement, scalar: ScalarType,

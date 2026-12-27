@@ -5823,7 +5823,12 @@ class Emitter:
 		# marker declares.
 		owner = placement.path.partition(".")[0]
 		held  = self.resolved.structs.get(owner)
-		given = None if held is None else traverse.marker_argument(held, placement)
+		# A field of a nested struct's is governed by a name in THAT
+		# struct's scope, which this view answers from its own (26.1785).
+		found = traverse.nested_marker(self.resolved.structs, placement)
+		given = (None if held is None else
+		         traverse.marker_argument(held, placement) if found is None
+		         else found if found.parameter else None)
 		if given is not None:
 			marker = self.markers[given.type_name]
 			width  = given.scalar.bits if given.scalar is not None else 32
@@ -5832,7 +5837,18 @@ class Emitter:
 			                    traverse.marker_literals(
 			                        marker, "little", self.resolved.layout.env))
 			        + ",))")
-		return f"self.{py_name(placement.marker or '')}_is_little"
+		if found is not None and found.path.count(".") > 1 \
+				and found.scalar is not None and found.offset_bits is not None:
+			width = found.scalar.bits
+			return (f"(self._read({found.offset_bytes}, {width // BITS_PER_BYTE},"
+			        " signed=False, big=True) in ("
+			        + ", ".join(f"0x{one:0{width // 4}X}" for one in
+			                    traverse.marker_literals(
+			                        self.markers[found.type_name or found.name],
+			                        "little", self.resolved.layout.env))
+			        + ",))")
+		name = placement.marker or "" if found is None else found.name
+		return f"self.{py_name(name)}_is_little"
 
 	def _order_argument(self, placement: Placement) -> str:
 		"""The `int.from_bytes` order argument for a read inside `placement`.

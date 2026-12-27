@@ -11342,7 +11342,12 @@ class Emitter:
 		"""
 		owner = placement.path.partition(".")[0]
 		held  = self.resolved.structs.get(owner)
-		given = None if held is None else traverse.marker_argument(held, placement)
+		# A field of a nested struct's is governed by a name in THAT
+		# struct's scope, which this view answers from its own (26.1785).
+		found = traverse.nested_marker(self.resolved.structs, placement)
+		given = (None if held is None else
+		         traverse.marker_argument(held, placement) if found is None
+		         else found if found.parameter else None)
 		if held is not None and given is not None:
 			marker = self.markers[given.type_name]
 			width  = given.scalar.bits if given.scalar is not None else 32
@@ -11355,7 +11360,17 @@ class Emitter:
 			if len(tests) == 1:
 				return tests[0]
 			return "(" + " || ".join(tests) + ")"
-		return f"{c_name(placement.marker or '')}_is_little()"
+		if found is not None and found.path.count(".") > 1 \
+				and found.scalar is not None and found.offset_bits is not None:
+			width = found.scalar.bits
+			tests = [f"situ_get_be{width}(situ_base(raw_) + {found.offset_bytes})"
+			         f" == 0x{one:0{width // 4}X}u" for one in
+			         traverse.marker_literals(
+			             self.markers[found.type_name or found.name],
+			             "little", self.resolved.layout.env)]
+			return tests[0] if len(tests) == 1 else f"({' || '.join(tests)})"
+		name = placement.marker or "" if found is None else found.name
+		return f"{c_name(name)}_is_little()"
 
 	def _fixed_text_number(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:

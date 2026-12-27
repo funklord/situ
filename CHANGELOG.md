@@ -117,6 +117,12 @@ of every file: regenerate when you take one.
   cycle's levels apart, where a struct of one cycle held by another's
   bytes was refused below its bound; and reads a member behind a nesting
   past the bound where the other readers do. (26.1750)
+### Reading
+
+- A length in a nested struct whose byte order a marker decides, the
+  struct's own or one it is handed, is read in that order: no target
+  compiled, and Python raised. (26.1785)
+
 ### Importing
 
 - `situc import-ksy` reads a run of `contents` whole, where it read the
