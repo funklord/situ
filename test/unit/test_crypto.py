@@ -832,6 +832,21 @@ def test_a_discriminant_behind_whitespace_keeps_its_refusal() -> None:
 	assert setter.index("== 0x20u") < setter.index("situ_msg_touch(msg);")
 
 
+@pytest.mark.parametrize("body", [
+	"v h; u8 x[h.n];",
+	"v h; u8 x[3] at h.n;",
+	"v h; variant w switch (h.n) { case 1: u8 p; default: u16 q; }",
+	"v h; variant w switch (h.ver) { case 1: u8 p[h.n]; default: u16 q; }",
+	"v h; handed(size = h.n) x;",
+	"v r[] while (n != 0);",
+])
+def test_nothing_is_measured_by_a_field_a_version_lacks(body: str) -> None:
+	"""An older message has the next member's bytes there (26.1748)."""
+	said = failure(SHAPES + "struct v [version = ver] { u8 ver; u8 a; "
+	               "u8 n [since = 2]; }\nstruct S { " + body + " }")
+	assert "is measured by `v.n`, which a message before version 2" in said
+
+
 LAYOUT_DECIDING = """struct A { u8 a; }
 struct B { u16 b; }
 struct S {

@@ -10417,6 +10417,19 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1748 No length is read from a field some versions lack
+
+Status:  settled 2026-12-27
+
+A member may read a nested struct's `[since]` field for its length, its
+place, its choice of arm or the condition of its run. In a message of an
+older version that field is not there, and the bytes after it were read in
+its place: a length nobody wrote. As a `while` condition it did not compile
+in C, whose getter there returns an error the walk had no use for. It is
+refused, with the version named; a field every version has is what a reader
+can measure by. A `when` rule may still read one, since it can answer that
+the version lacks it.
+
 ### 26.1747 Every field whose write moves a member invalidates
 
 Status:  settled 2026-12-27

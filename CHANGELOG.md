@@ -35,6 +35,9 @@ of every file: regenerate when you take one.
   valid over bytes that had moved: gzip's `fname`, HTTP/2's `length`,
   pcapng's `total_length`, DTLS's record `length`. In C and C++ such a setter
   takes the message now, so a call to one gains an argument. (26.1747)
+- A length, a place, a choice of arm or a `while` condition read from a
+  nested struct's `[since]` field is refused: an older message has other
+  bytes there, which were read as the length. (26.1748)
 
 ### The compiler's own tools
 

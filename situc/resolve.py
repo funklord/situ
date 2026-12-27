@@ -161,6 +161,7 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 	_refuse_a_pad_arm_in_a_cycle(result, structs)
 	_refuse_a_run_arm_in_a_cycle(result, structs)
 	_refuse_a_run_nobody_measures(result, structs)
+	_refuse_a_length_a_version_lacks(result, structs)
 
 	# After the loop, because it needs the resolved struct the loop builds --
 	# and here rather than in a backend, because a schema whose invariant has
@@ -948,6 +949,68 @@ def _refuse_a_run_nobody_measures(result: ResolvedSchema,
 					         "the message sets, and how far that reaches "
 					         "depends on where it starts (26.889): `pad_to` "
 					         "as a member of the struct is measured"])
+
+
+def _lacked_by_a_version(result: ResolvedSchema, name: str,
+		inside: tuple[str, ...] = ()) -> list[tuple[str, Placement]]:
+	"""The fields of struct `name` some version lacks, by path from it."""
+	from situc.traverse import local_name, own_members
+
+	struct = result.structs.get(name)
+	if struct is None or name in inside:
+		return []
+	found = []
+	for member in own_members(struct):
+		local = local_name(struct, member)
+		if member.since is not None:
+			found.append((local, member))
+		elif member.type_name in result.structs:
+			found += [(f"{local}.{path}", held) for path, held in
+			          _lacked_by_a_version(result, member.type_name,
+			                               (*inside, name))]
+	return found
+
+
+def _refuse_a_length_a_version_lacks(result: ResolvedSchema,
+		structs: dict[str, ast.StructDecl]) -> None:
+	"""What says where a member ends has to be in every version (26.1748).
+
+	A field present `[since]` a version is not there in an older message, so
+	a length or a choice of arm read from it was whatever stood in its place:
+	the first bytes of the member it measures. As the condition of a `while`
+	run it generated C that did not compile, the getter there having an error
+	to hand back and the walk nowhere to put it.
+	"""
+	from situc.traverse import local_name, members_in_scope, own_members
+
+	for name, struct in result.structs.items():
+		nested = [(f"{local_name(struct, member)}.{path}", held)
+		          for member in own_members(struct)
+		          if member.type_name in result.structs
+		          for path, held in _lacked_by_a_version(result,
+		                                                 member.type_name)]
+		for member in members_in_scope(struct):
+			reads = [(source, nested) for source in (
+				member.size_expr, member.sized_by, member.located,
+				member.discriminant,
+				*(source for _name, source in member.arguments)) if source]
+			if member.repeat_while is not None:
+				reads.append((member.repeat_while,
+				              _lacked_by_a_version(result,
+				                                   member.type_name or "")))
+			for source, missing in reads:
+				for path, held in missing:
+					if not _names_a_field(source, path):
+						continue
+					raise error(
+						f"`{member.path}` is measured by `{held.path}`, which "
+						f"a message before version {held.since} does not have",
+						member.span or structs[name].span,
+						label = f"reads `{path}`",
+						notes = ["in an older message its place is taken by "
+						         "the bytes after it, which would be read as "
+						         "the length, the choice or the condition",
+						         "read a field every version has"])
 
 
 def _check_required_alignment(decl: ast.StructDecl, layout: StructLayout) -> None:
