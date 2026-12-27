@@ -67,6 +67,9 @@ of every file: regenerate when you take one.
   allocatable. (26.1743)
 ### The dissector
 
+- A run counted by a quotient of `remaining`, and a sealed region sized by a
+  field behind a variable member, are placed, with what follows them: a pack
+  index's checksums and keystore's tag. (26.1767)
 - A part of an element at the end of a `[remaining]` run, a run past its
   `max` (`<run>_past_max`), and a `[since]` member the version has and the
   frame does not are MALFORMED. (26.1766)

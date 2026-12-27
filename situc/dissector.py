@@ -1977,6 +1977,8 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 		return str(node.code)
 	if isinstance(node, ast.NameRef):
 		return names.get(node.name)
+	if isinstance(node, ast.Remaining):
+		return names.get("remaining")
 	# A member of a member, `super.log_block_size`, by its path.
 	if isinstance(node, ast.Access):
 		return names.get(expr_to_source(node))
@@ -5767,8 +5769,15 @@ def _capturable(struct: ResolvedStruct,
 	# And what a `when` reads: pcapng's `trailing_length` sits behind the
 	# block's body, and the rule comparing it with `total_length` was
 	# declined as reading what this cannot (26.1435).
+	# And what sizes a member inside a region: keystore's `sealed` holds
+	# `plaintext[length]`, its `length` behind a variant, and neither the
+	# region nor the tag after it was shown (26.1767).
+	inside = [entry.placement for entry in struct.entries
+	          if any(entry.placement.path.startswith(f"{held.path}.")
+	                 for held in members if held.kind in ("sealed", "coded")
+	                 and traverse.stated_region(held) is None)]
 	driving = " ".join([*(held.sized_by or held.size_expr or held.discriminant
-	                      or "" for held in members),
+	                      or "" for held in [*members, *inside]),
 	                    *(source for entry in struct.entries
 	                      for _, source in entry.placement.arguments)])
 	ruled = " ".join(expr_to_source(when.expr)
@@ -8330,9 +8339,13 @@ def _count_expression(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# this member starts. gzip's `deflated` and zip's `body` are `max(
 		# remaining, N) - N` and were shown raw to the end, their trailers
 		# not at all, as a driver this dissector "cannot locate" (26.1434).
+		# The tree is held only where it names no `remaining`, and is what
+		# spells `/`: a pack index's `max(remaining, 40) / 8 - 5` was shown
+		# raw to the end, over both its checksums (26.1767).
 		return _over_fields(struct, placement.size_expr, "0",
 		                    extra=RUN_EXTRA,
-		                    tree=placement.size_ast)
+		                    tree=placement.size_ast
+		                    or _source_tree(placement.size_expr))
 
 	driver = traverse.driver_of(resolved, struct, placement)
 	if driver is None:

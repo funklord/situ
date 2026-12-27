@@ -10418,6 +10418,18 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1767 What follows a quotient or a seal is placed in Wireshark
+
+Status:  settled 2026-12-27
+
+A pack index's `large_offsets[max(remaining, 40) / 8 - 5]` was shown raw to
+the end, over both checksums: its tree is not held where it names
+`remaining`, and only the tree spells `/`. It is parsed again there, as an
+argument's is (26.1626). keystore's sealed body holds `plaintext[length]`,
+whose `length` stands behind a variant; a walked field is captured for a
+length in a region too, so the body and its tag are shown. A frame that
+cuts either is marked, ten in 26.1760's sweep, 116 -> 106.
+
 ### 26.1766 A run to the end is held to its elements and its max
 
 Status:  settled 2026-12-27
