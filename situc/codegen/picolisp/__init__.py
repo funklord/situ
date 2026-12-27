@@ -521,6 +521,36 @@ BEFORE = """# Where each element of a run from O starts until one of DELIMS stan
 		(list (flip Found) O Ended) ) )
 """
 
+#: How long a struct that can hold itself is, worked out once in a call.
+#: Written only into a file that has one.
+ONCE = """# What PRG measures, once for each KEY in a call: a struct that can hold
+# itself is asked how long it is by its own `validate`, by whoever holds
+# it, and by a run's condition behind it, which at two askings a level is
+# 2^64 of them down a JSON array 64 deep. Kept with how many levels
+# beneath it PRG reached, as the answer stands from any level those fit
+# under BOUND from; one the bound cut short stands from its own DEEP alone
+# and is kept by that (26.1751).
+(setq *{p}_reach 0)
+
+(de {p}_once ("Key" "Deep" "Bound" . "Prg")
+	(unless (nth *{p}_held 7)
+		(conc *{p}_held (list NIL NIL)) )
+	(let ("H" (nth *{p}_held 7)
+			"At" (+ "Deep" 1 (* "Key" (+ "Bound" 1)))
+			"V" (car (enum? (car "H") "Key")) )
+		(unless (and "V" (>= "Bound" (+ "Deep" (cdr "V"))))
+			(setq "V" (car (enum? (cadr "H") "At"))) )
+		(unless "V"
+			(let *{p}_reach "Deep"
+				(let "R" (run "Prg")
+					(setq "V" (cons "R" (- *{p}_reach "Deep")))
+					(if (> *{p}_reach "Bound")
+						(set (enum (cdr "H") "At") "V")
+						(set (enum "H" "Key") "V") ) ) ) )
+		(setq *{p}_reach (max *{p}_reach (+ "Deep" (cdr "V"))))
+		(car "V") ) )
+"""
+
 #: What a run states that changes nothing about its bytes: each is a check,
 #: and a struct with one `_run_checks` does not ask gets no `validate` here.
 #: `[secret]` says the run is erased when done with, which reading asks
@@ -4528,9 +4558,16 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# Past the bound it is the rest of the frame, as the others
 				# say (26.1127); `situ_deep` is bound anew at each level.
 				f"(if (> (or {deep} 0) {nest.measured})\n"
-				f"\t\t(- (length Msg) At)\n"
-				f"\t\t(let {deep} (inc (or {deep} 0))\n"
-				f"\t\t\t{names.bound(need)} ) )")
+				f"\t\t(prog (setq *{prefix}_reach (max *{prefix}_reach {deep}))"
+				" (- (length Msg) At))\n"
+				+ (f"\t\t(let {deep} (inc (or {deep} 0))\n"
+				   f"\t\t\t{names.bound(need)} ) )" if taken else
+				   # What it is handed is no part of the key, so one that
+				   # takes an argument is measured each time.
+				   f"\t\t({prefix}_once (+ {list(nests).index(struct.name) + 1}"
+				   f" (* {len(nests)} At)) (or {deep} 0) {nest.measured}\n"
+				   f"\t\t\t(let {deep} (inc (or {deep} 0))\n"
+				   f"\t\t\t{names.bound(need)} ) ) )"))
 			out.append(f"# How many bytes {struct.name} declares it occupies,"
 			           " runs as their lengths say.\n"
 			           f"(de {prefix}_{struct.name}:extent (Msg At)\n"
@@ -4632,6 +4669,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			                 constants))
 	# The runtime's functions are not held: each is called from one that is.
 	out[5:] = [_held("\n".join(out[5:]), prefix)]
+	if nests:
+		out[4:4] = [ONCE.format(p=prefix)]
 	if f"({prefix}_before " in "\n".join(out):
 		out[4:4] = [BEFORE.format(p=prefix)]
 	out[4:4] = [*varint.runtime(prefix, families),

@@ -10418,6 +10418,39 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1751 PicoLisp measures a nesting once
+
+Status:  settled 2026-12-27
+
+A struct that can hold itself is asked how long it is by its own
+`validate`, by each level holding it, and again by a run's condition that
+stands behind it: `element entries[] while (sep == ',')`, where `sep`
+follows a `value`. Two askings a level double at each: JSON's `[` 8 deep
+validated in 187 ms, 16 deep in 40 seconds, and 64 levels of the schema's
+`[depth]` never ended, on a message of 33 bytes. No test asked one so deep.
+A nesting whose level asked once cost the square of its depth, each level
+measuring all beneath it anew.
+
+`<p>_once` keeps what an extent measured in the message the call holds
+(26.1725), by the struct and where it starts, so it is gone when the call
+returns. An extent depends on the level it is asked from only where the
+bound cuts it short, so with each is kept how many levels beneath it were
+reached, and it stands from any level those fit under the bound from; one
+that was cut short is kept by its own level too, or a message nested past
+the bound would double as before. A struct taking an argument is measured
+each time. Options rejected: a condition handed the element's measure,
+which mends this run and no other asking; an extent that answers its
+struct's verdict as well, as Python's one pass has it (26.1200), which is a
+second validator to keep in step.
+
+JSON's `[` 16 deep validates in 0.8 ms and 100, refused, in 40, and `n
+kids[c]` 50, 200 and 800 deep under a `[limit = 2000]`, which walked
+91,154, 1,499,912 and 2,740,244 cells and took 22, 371 and 6,883 ms for
+five, walks 4,868, 26,038 and 54,946 and takes 2, 15 and 65. Only a file
+with a recursion that has an extent changes. Held by
+`test_a_nesting_costs_what_it_holds`, the askings counted, at two depths,
+inside the bound and past it, which fails with the old file.
+
 ### 26.1750 PicoLisp follows a recursion to its `[limit]`
 
 Status:  settled 2026-12-27

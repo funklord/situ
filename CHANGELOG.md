@@ -97,6 +97,9 @@ of every file: regenerate when you take one.
   `::`, which Wireshark refuses. (26.1760)
 ### Reading
 
+- PicoLisp measures a struct that holds itself once in a call: 16 nested
+  JSON arrays took 40 seconds to validate, doubling with each level, and
+  take under a millisecond. (26.1751)
 - PicoLisp validates a struct that holds itself under a `[limit]`, alone
   or below a `[depth]`, a chain linked by `at` among them; counts each
   cycle's levels apart, where a struct of one cycle held by another's

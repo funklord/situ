@@ -112,3 +112,58 @@ def test_a_walk_over_four_times_the_run_walks_four_times_the_cells(
 	long_ = _cells(tmp_path, shape, 256)
 	assert short[0] == long_[0] == "1", (shape, short, long_)
 	assert long_[1] <= 4.5 * short[1], (shape, short, long_)
+
+
+#: (schema, a message nested N deep, shallow and deep, whether it is valid):
+#: a condition behind the nesting asks its length a second time a level, and
+#: past the bound each asking is cut short at a level of its own.
+NESTINGS: dict[str, tuple[str, Callable[[int], bytes], int, int, int]] = {
+	"behind": ("struct v [depth = 40] {\n"
+	           "\tu8 k;\n\tvariant b switch (k) {\n"
+	           "\t\tcase 1: list one;\n\t\tdefault: u8 x;\n\t}\n}\n"
+	           "struct list [depth = 40] { item all[] while (sep == 7); }\n"
+	           "struct item [depth = 40] { v held; u8 sep; }\n"
+	           "struct s { v held; }\n",
+	           lambda n: b"\x01" * n + b"\x00\x05" + b"\x03" * n, 3, 12, 1),
+	"past": ("struct v [depth = 48] {\n"
+	         "\tu8 k;\n\tvariant b switch (k) {\n"
+	         "\t\tcase 1: list one;\n\t\tdefault: u8 x;\n\t}\n}\n"
+	         "struct list [depth = 48] { item all[] while (sep == 7); }\n"
+	         "struct item [depth = 48] { v held; u8 sep; }\n"
+	         "struct s { v held; }\n",
+	         lambda n: b"\x01" * n + b"\x00\x05" + b"\x03" * n, 20, 80, 0),
+	"limit": ("struct v [limit = 400] { u8 c; v kids[c]; u8 end; }\n"
+	          "struct s { v held; }\n",
+	          lambda n: b"\x01" * n + b"\x00" + b"\x09" * (n + 1), 30, 120, 1),
+}
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+@pytest.mark.parametrize("shape", list(NESTINGS))
+def test_a_nesting_costs_what_it_holds(shape: str, tmp_path: Path) -> None:
+	"""Each struct of a nesting is measured once in a call: asked twice a
+	level, 16 nested JSON arrays took 40 seconds and 64 never ended
+	(26.1751). The reads `<p>_read_be` makes, at N levels and 4N."""
+	schema, message, few, many, valid = NESTINGS[shape]
+	parsed = parse_text(HEAD + schema)
+	(tmp_path / "unit.l").write_text(
+		generate(parsed, resolve(parsed, solve(parsed)), "unit").text,
+		encoding="ascii")
+	counts = []
+	for levels in (few, many):
+		data = " ".join(str(byte) for byte in message(levels))
+		(tmp_path / "drive.l").write_text(
+			"(zero *Reads)\n"
+			"(redef situ_read_be (Msg At Width)\n"
+			"\t(when (> (inc '*Reads) 100000) (prinl \"endless\") (bye 1))\n"
+			"\t(situ_read_be Msg At Width) )\n"
+			f"(prinl (if (situ_s_validate '({data})) 1 0) \" \" *Reads)\n"
+			"(bye)\n", encoding="ascii")
+		ran = subprocess.run([PIL or "pil", str(tmp_path / "unit.l"),
+		                      str(tmp_path / "drive.l")], capture_output=True,
+		                     text=True, timeout=120)
+		assert ran.returncode == 0, ran.stdout + ran.stderr[-2000:]
+		verdict, reads = ran.stdout.split()
+		assert int(verdict) == valid
+		counts.append(int(reads))
+	assert counts[1] <= 4.5 * counts[0], counts
