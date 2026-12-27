@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1744 A member behind an unbounded one keeps its own bound
+
+Status:  settled 2026-12-27
+
+`advise` told gzip's author to bound `header_crc`, a variant of a `u16` and
+nothing. The layout solver measured an arm, a coded or sealed region and an
+`authenticated` block as the cursor after it less the cursor before, and
+behind an unbounded member -- here the file name -- both ends are None, so
+each was Unbounded whatever it held. The map and the wire signature said
+so, a variant whose arms are all two bytes was `Shifting`, and `[equalize]`
+was refused with "one arm is unbounded" where none was.
+
+`Extent` counts the unbounded members behind it and what the bounded ones
+since take, and `since` measures between two cursors by those. gzip's is
+the one committed map and signature that moved. Held by
+`test_what_stands_ahead_does_not_unbound_a_member`.
+
 ### 26.1743 The advisor's moves and equalizations are taken over the corpus
 
 Status:  settled 2026-12-27

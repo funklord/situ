@@ -799,3 +799,45 @@ def test_pad_to_needs_a_positive_literal() -> None:
 		"struct S { u8 a; pad_to(0); u8 b; }")
 	assert "positive literal alignment" in rendered(
 		"struct S { u8 n; u8 a; pad_to(n); u8 b; }")
+
+
+def test_what_stands_ahead_does_not_unbound_a_member() -> None:
+	"""The same members behind a run with a largest size and behind one with
+	none: how long each is does not depend on where it stands (26.1744)."""
+	body = """codec c { length_preserving; granularity = byte; invertible;
+	          deterministic; }
+codec w { expansion = +8; granularity = stream; invertible; }
+struct inner { u8 n [max = 5]; u8 x[n]; }
+struct S {
+	u8  k;
+	u8  ahead[] until ":"CAP;
+	variant v switch (k) { case 1: u16 a; case 2: inner b; default: error; }
+	variant even switch (k) { case 1: u16 d; default: u8 e[2]; }
+	variant padded switch (k) [equalize] { case 1: u8 f; default: inner g; }
+	coded same(c) { u8 h; inner i; }
+	coded more(w) { u32 j; }
+	positional { u8 l; u16 m; }
+	inner run[2];
+	u8  open[] until ";";
+	variant last switch (k) { case 1: u8 o; default: u8 p[] until "."; }
+}
+"""
+	held, free = ({p.path: (p.size_bits, p.size_max_bits)
+	               for p in layout(body.replace("CAP", cap))
+	               .structs["S"].placements}
+	              for cap in (" max 9", ""))
+	assert free.pop("S.ahead") == (BITS_PER_BYTE, None)
+	assert held.pop("S.ahead")[1] is not None
+	assert free == held
+	assert free["S.v"]      == (0x08, 6 * BITS_PER_BYTE)
+	assert free["S.even"]   == (0x10, 0x10)
+	assert free["S.last"]   == (0x08, None)
+
+
+def test_an_authenticated_block_is_as_long_as_its_members() -> None:
+	"""The third construct measured between two cursors (26.1744)."""
+	placed = {p.name: p for p in layout(
+		"struct S { u8 name[] until \":\"; authenticated { u8 c; u16 d; }"
+		" tag u8[16]; }").structs["S"].placements}
+	assert placed["authenticated"].size_bits == 3 * BITS_PER_BYTE
+	assert placed["authenticated"].size_max_bits == 3 * BITS_PER_BYTE

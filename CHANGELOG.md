@@ -12,6 +12,13 @@ of every file: regenerate when you take one.
 
 ## Since 1.21
 
+### The map and the wire signature
+
+- A variant, a region or an `authenticated` block behind an unbounded member
+  is as long as what it holds, not Unbounded: gzip's `header_crc`, behind a
+  file name, is `0..2`. `situc wire --check` shows the line that moved, and
+  `[equalize]` is no longer refused there. (26.1744)
+
 ### The compiler's own tools
 
 - `situc advise` offers a move or an equalization only where taking it does

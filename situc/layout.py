@@ -1137,14 +1137,42 @@ class Extent:
 
 	lo: int
 	hi: int | None
+	#: How many unbounded members are behind the cursor, and the most the
+	#: others since the first of them take: what is left to measure a member
+	#: by once `hi` is None.
+	unbounded: int	= 0
+	past: int	= 0
 
 	@property
 	def is_exact(self) -> bool:
 		return self.hi == self.lo
 
 	def advance(self, size: Interval) -> Extent:
-		hi = None if self.hi is None or size.hi is None else self.hi + size.hi
-		return Extent(self.lo + size.lo, hi)
+		lo = self.lo + size.lo
+		if size.hi is None:
+			return Extent(lo, None, self.unbounded + 1, self.past)
+		if self.hi is None:
+			return Extent(lo, None, self.unbounded, self.past + size.hi)
+		return Extent(lo, self.hi + size.hi)
+
+	def since(self, start: Extent) -> Interval:
+		"""What was placed between an earlier cursor and this one.
+
+		Not `hi` less `hi`: behind an unbounded member both are None, and a
+		variant of a `u16` and nothing was measured as unbounded for where
+		it stood -- gzip's header checksum, behind a file name (26.1744).
+		"""
+		lo = self.lo - start.lo
+		if self.unbounded != start.unbounded:
+			return Interval(lo, None)
+		return Interval(lo, (self.hi or 0) + self.past
+		                    - (start.hi or 0) - start.past)
+
+	def back(self, bits: int) -> Extent:
+		"""The cursor `bits` earlier, inside the last member placed."""
+		if self.hi is None:
+			return replace(self, lo=self.lo - bits, past=self.past - bits)
+		return replace(self, lo=self.lo - bits, hi=self.hi - bits)
 
 
 def _complements_held(layout: StructLayout, hi: int | None) -> int | None:
@@ -1724,9 +1752,8 @@ class Solver:
 				state.behind_codec[name] = region.codec
 				state.behind_codec[f"{region.name}.{name}"] = region.codec
 
-		interior_lo = inner.cursor.lo - cursor.lo
-		interior_hi = (None if inner.cursor.hi is None or cursor.hi is None
-		               else inner.cursor.hi - cursor.hi)
+		placed      = inner.cursor.since(cursor)
+		interior_lo = placed.lo
 		# Its oldest version carries none of its `[since]` members, so the
 		# minimum is without them -- what `_versioned_tail_bits` says of a
 		# struct's own tail. Counted, a whole version-1 message was refused
@@ -1737,7 +1764,7 @@ class Solver:
 			if held.since is not None and held.is_fixed_size
 			and held.path.startswith(inside)
 			and "." not in held.path[len(inside):])
-		interior    = Interval(interior_lo, interior_hi)
+		interior    = Interval(interior_lo, placed.hi)
 		# Whole bytes: a ratio can land between them and a member cannot
 		# sit on half a byte. See `_whole_bytes` for what the floor below
 		# `size_max_bytes` was costing.
@@ -1918,9 +1945,7 @@ class Solver:
 
 		self.place_members(decl, region.members, scope, layout, prefix, state)
 
-		size_lo = state.cursor.lo - cursor.lo
-		size_hi = (None if state.cursor.hi is None or cursor.hi is None
-		           else state.cursor.hi - cursor.hi)
+		placed = state.cursor.since(cursor)
 
 		layout.placements.insert(slot, Placement(
 			path          = f"{prefix}.{region.name}",
@@ -1928,8 +1953,8 @@ class Solver:
 			kind          = "authenticated",
 			type_name     = "authenticated",
 			offset_bits   = cursor.lo if cursor.is_exact else None,
-			size_bits     = size_lo,
-			size_max_bits = size_hi,
+			size_bits     = placed.lo,
+			size_max_bits = placed.hi,
 			scalar        = None,
 			endian        = None,
 			bit_order     = scope.bit_order,
@@ -2789,15 +2814,10 @@ class Solver:
 		                 byte_runs=dict(state.byte_runs),
 		                 cause=state.cause, decode_cause=state.decode_cause,
 		                 nested=True)
-		before    = state.cursor
 
 		self.place_members(decl, (arm.member,), scope, layout,
 		                   f"{prefix}.{variant.name}", arm_state, last_in_frame)
-
-		lo = arm_state.cursor.lo - before.lo
-		hi = (None if arm_state.cursor.hi is None or before.hi is None
-		      else arm_state.cursor.hi - before.hi)
-		return Interval(lo, hi)
+		return arm_state.cursor.since(state.cursor)
 
 	def check_not_behind_codec(self, expr: ast.Expr, state: Walk) -> None:
 		"""Refuse an expression that names a field inside a coded region.
@@ -3137,8 +3157,7 @@ class Solver:
 		# it starts where they did and the byte is counted once (26.922).
 		shared = self._shared_bits(member)
 		if shared:
-			cursor = Extent(cursor.lo - shared,
-			                None if cursor.hi is None else cursor.hi - shared)
+			cursor = cursor.back(shared)
 			layout.placements[:] = [
 				replace(held, shares_byte = True)
 				if held.offset_bits is not None
