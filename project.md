@@ -10418,6 +10418,19 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1787 A cycle's classes are declared by the names they are given
+
+Status:  settled 2026-12-27
+
+C++ names the class `node_` where a member of the struct is called `node`
+too. A cycle's classes are declared before any is defined, and that wrote
+the schema's name, so the header held an incomplete `class node;` beside a
+complete `class node_`, and every reader of it failed; where an alias
+`node` followed, it contradicted the declaration. Kaitai's `mcap` has two
+of these, `chunk_index` and `attachment_index`. The declaration asks
+`class_name`, as the definition does. Held by
+`test_a_renamed_class_in_a_cycle_is_declared.py`.
+
 ### 26.1786 What a member is handed: a comparison in Rust, any in Python
 
 Status:  settled 2026-12-27

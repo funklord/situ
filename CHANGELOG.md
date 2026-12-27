@@ -125,6 +125,8 @@ of every file: regenerate when you take one.
 - Rust takes a comparison as the number it is where a member is handed one
   (`opt(present = n != 0)`), which did not compile. Python hands an element
   of a fixed-count run of fixed-size structs its arguments. (26.1786)
+- C++ declares the classes of a cycle by the names it defines them under,
+  where a member shares its struct's name. (26.1787)
 
 ### Importing
 

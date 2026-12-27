@@ -507,7 +507,8 @@ class Emitter:
 			return []
 		return ["", "/* Declared before any is defined: these name each",
 		        " * other, so no definition order puts both first. */",
-		        *[f"class {c_name(peer)};" for peer in named]]
+		        *[f"class {class_name(self.resolved.structs[peer])};" for peer in named
+		          if peer in self.resolved.structs]]
 
 	def _recursive_members(self, struct: ResolvedStruct,
 			cycle: set[str]) -> list[tuple[Placement, str | None]]:
