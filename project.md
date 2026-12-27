@@ -10418,6 +10418,19 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1762 A run to the frame's end has a length in the dissector
+
+Status:  settled 2026-12-27
+
+ISO-BMFF's `box` has an arm `to_end[remaining]`, the last box of a file.
+That arm had no length here, so a box had no extent and `box
+boxes[remaining]` was one raw row: no box shown, and nothing said of one
+the frame cuts, 228 frames of 26.1760's sweep. It is as long as the frame
+is from there less what follows it, as the walkers measure it (26.907).
+Inside a sealed region it starts where the region does, and only where the
+codec keeps the length. An extent nothing in the file asks for is left out,
+as most such structs are a message's last member. 520 -> 292.
+
 ### 26.1761 A nested struct's dissector is called as a function
 
 Status:  settled 2026-12-27

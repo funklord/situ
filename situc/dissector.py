@@ -135,6 +135,29 @@ def _called_directly(text: str) -> str:
 	        + text[first:])
 
 
+def _without_unread(resolved: ResolvedSchema, text: str) -> str:
+	"""The file less the measures of what runs to the frame's end that
+	nothing in it asks for: such a struct has an extent (26.1762), which a
+	run of them or a member holding one reads, and most are a message's
+	last member, whose measure would be dead Lua and one more of the
+	chunk's locals. Asked again until none goes, one having read another."""
+	names = [_extent_name(struct) for struct in resolved.structs.values()
+	         if ends_in_the_frame(resolved.structs, struct)]
+	names += [_span_name(struct, entry.placement)
+	          for struct in resolved.structs.values()
+	          for entry in struct.entries
+	          if entry.placement.sized_by == "remaining"]
+	while True:
+		unread = [name for name in names
+		          if len(re.findall(rf"\b{name}\b", text)) == 1]
+		if not unread:
+			return text
+		for name in unread:
+			text = re.sub(rf"\n(?:--[^\n]*\n)+local function {name}\(.*?\nend\n",
+			              "", text, count=1, flags=re.DOTALL)
+			names.remove(name)
+
+
 def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		basename: str) -> str:
 	"""The whole schema as a dissector.
@@ -379,7 +402,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 			text = text.replace("\n".join(WITHIN_HELPER) + "\n", "") \
 				.replace("\t\tsitu_root.deep = {}\n", "") \
 				.replace(", deep = {} }", " }")
-	return _within_lua_locals(text)
+	return _within_lua_locals(_without_unread(resolved, text))
 
 
 #: A varint's width in an extent where a checksum is checked, a width of
@@ -5454,7 +5477,7 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 
 def _region_length(resolved: ResolvedSchema, struct: ResolvedStruct,
-		region: Placement, base: str) -> str | None:
+		region: Placement, base: str, where: str) -> str | None:
 	"""A coded or sealed region's bytes on the wire, in Lua (26.965).
 
 	The backends' rule, `traverse.region_extent`: the interior's extent --
@@ -5469,7 +5492,18 @@ def _region_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return None
 	parts = [str(rule.constant)]
 	for member in rule.variable:
-		length = _length(resolved, struct, member, base)
+		# To the frame's end, less what follows, from where the run starts:
+		# the region's own start and what stands before the run in it, which
+		# an encoding that changes the length does not say (26.1762).
+		starts = where
+		if member.sized_by == "remaining" and member.size_expr is None:
+			if rule.kind != "preserving" or len(rule.variable) > 1 \
+					or member.offset_bits is None \
+					or region.offset_bits is None:
+				return None
+			starts = _at(where, (member.offset_bits - region.offset_bits)
+			             // BITS_PER_BYTE)
+		length = _length(resolved, struct, member, base, starts)
 		if length is None:
 			return None
 		parts.append(f"({length})")
@@ -7111,7 +7145,7 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# member's stream had no length here, so nothing after it was
 		# placed (26.1532).
 		stated = traverse.stated_region(placement)
-		return (_region_length(resolved, struct, placement, base)
+		return (_region_length(resolved, struct, placement, base, where)
 		        if stated is None
 		        else _length(resolved, struct, stated, base, where))
 
@@ -7141,6 +7175,20 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 			return f"situ_whole({_varint_name(decl)}(tvb, {where}))"
 		# The parentheses keep the width and drop the value.
 		return f"({_varint_name(decl)}(tvb, {where}))"
+
+	# A run to the frame's end is as long as the frame is from there, as the
+	# walkers measure it (26.907). It had no length here, so an ISO-BMFF
+	# `box`, one of whose arms is `to_end[remaining]`, had no extent, and a
+	# file of them was one raw row (26.1762).
+	if placement.sized_by == "remaining" and placement.size_expr is None:
+		left = str(placement.tail_bytes) if placement.tail_bytes else ""
+		if placement.tail_source is not None:
+			behind = _over_fields(struct, placement.tail_source, base)
+			if behind is None:
+				return None
+			left = f"({placement.tail_bytes} + {behind})"
+		return (f"math.max(0, tvb:len() - {where}"
+		        + (f" - {left}" if left else "") + ")")
 
 	if placement.repeat_while is not None \
 			or is_counted_run(resolved.structs, placement) \

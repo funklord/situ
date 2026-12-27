@@ -67,6 +67,8 @@ of every file: regenerate when you take one.
   allocatable. (26.1743)
 ### The dissector
 
+- A struct ending in a `[remaining]` run has an extent, so a run of them is
+  walked: ISO-BMFF's boxes were one raw row. (26.1762)
 - A nested struct's dissector is a function in the file's `situ_into` table,
   called as one. Through `Dissector.get`, a message of more than 500 records
   was a Lua error. (26.1761)
