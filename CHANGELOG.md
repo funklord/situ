@@ -117,6 +117,13 @@ of every file: regenerate when you take one.
   cycle's levels apart, where a struct of one cycle held by another's
   bytes was refused below its bound; and reads a member behind a nesting
   past the bound where the other readers do. (26.1750)
+### Importing
+
+- `situc import-ksy` reads a run of `contents` whole, where it read the
+  first; gives a type of an imported spec that spec's `_root` and bit
+  order rather than the importing file's; and reports what it left unsaid:
+  text shorter than its `size`, a value instance's `if` and `enum`, a
+  terminator in UTF-16. (26.1780)
 
 ## Since 1.20
 

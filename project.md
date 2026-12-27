@@ -10418,6 +10418,40 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1780 What `import-ksy` read otherwise and said nothing of
+
+Status:  settled 2026-12-27
+
+Measured over the 195 specs of Kaitai's public library, read for what
+the importer drops without a word rather than for what it refuses. Four
+gave wrong values or fewer bytes, "with nothing lost":
+
+- **A run of `contents`** was one preamble. ICC pads a colour's name with
+  a counted run of zero bytes, so the coordinates after it were read out
+  of the padding, in `icc_4` and in `png`, which imports it. It is a run
+  of structs each holding the magic now, as a run of strings is.
+- **`_root` in an imported spec** was the importing file's root. Kaitai's
+  is the import's own top: `mach_o` under `mach_o_fat` asked the fat
+  header's magic whether it is a 64-bit file. A `_root` want stops at the
+  spec it was written in; a type of an import held outside that import has
+  none to read, which is said.
+- **An import's bit order**, unsaid, was the importing file's where Kaitai
+  reads it high end first.
+- **A terminator in UTF-16** was looked for as one byte, which `A` has.
+  It is refused.
+
+And four gave Kaitai's bytes and another value, now said for each member:
+`strz` or a `terminator` inside a `size` (52 members in 31 specs), whose
+value ends early; `pad-right`; a value instance under an `if` (28 specs),
+which Kaitai leaves null; and an `enum` on a value (17 specs) or a switch.
+`[nul_terminated]` is not used for the first: it refuses a field that is
+full, which Kaitai reads.
+
+No spec compiles that did not, and two fewer import with nothing lost,
+18 of 195, which is the point of it. Held by
+`test_a_ksy_import_drops_nothing_in_silence.py`, whose thirteen cases fail
+with the old importer.
+
 ### 26.1755 PicoLisp follows an arm to a struct of any size
 
 Status:  settled 2026-12-27

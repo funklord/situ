@@ -786,6 +786,10 @@ def _stem(name: str) -> str:
 	return name.rstrip("_") or name
 
 
+def _byte(value: Any) -> str:
+	return f"{value:#04x}" if isinstance(value, int) else repr(value)
+
+
 def _plain_kind(kind: Any) -> bool:
 	return isinstance(kind, str) and bool(
 		_INTEGER.match(kind) or _FLOAT_TYPE.match(kind) or _BITS.match(kind))
@@ -800,6 +804,11 @@ class _Type:
 	name: str
 	endian: Any
 	bits: str
+	#: The spec it was written in: what `_root` is to it. An imported type's
+	#: is the import's own top, as Kaitai's is, not the importing file's.
+	root: tuple[str, ...] = ()
+	#: `meta.encoding`, which says how wide a string's terminator is.
+	encoding: str = ""
 
 
 @dataclass
@@ -1044,9 +1053,11 @@ class _Importer:
 		self.pascal: set[str] = set()
 		self.markers = self._find_markers(spec)
 		self._collect((), spec, str(self.meta.get("id") or "root"), endian,
-		              self.meta.get("bit-endian") or "be")
+		              self.meta.get("bit-endian") or "be", (),
+		              str(self.meta.get("encoding") or ""))
 		self.global_names = set(self.taken)
 		self.root = self.types[()]
+		self.by_name = {kind.name: kind for kind in self.types.values()}
 		self.wants = self._wants()
 		#: Structs read inside a frame a size gives, where `pos` is not
 		#: what situ's `at` measures from.
@@ -1082,8 +1093,12 @@ class _Importer:
 		return name in self.taken or _pascal_key(name) in self.pascal
 
 	def _collect(self, key: tuple[str, ...], spec: dict[str, Any],
-	             label: str, endian: Any, bits: str) -> None:
+	             label: str, endian: Any, bits: str,
+	             root: tuple[str, ...], encoding: str) -> None:
 		own = (spec.get("meta") or {}) if key else {}
+		if key and spec.get("-situ-imported"):
+			root = key
+		encoding = str(own.get("encoding") or encoding)
 		where = ".".join(key) if key else label
 		if key and "endian" in own:
 			endian = own["endian"]
@@ -1099,7 +1114,8 @@ class _Importer:
 					endian = "le" if self.little else "be"
 		bits = own.get("bit-endian", bits)
 		self.types[key] = _Type(key, where, spec,
-		                        self._unique(key or (label,)), endian, bits)
+		                        self._unique(key or (label,)), endian, bits,
+		                        root, encoding)
 		for enum_name, values in (spec.get("enums") or {}).items():
 			enum_key = key + (str(enum_name),)
 			self.enums[enum_key] = _Enum(
@@ -1108,7 +1124,7 @@ class _Importer:
 		for type_name, child in (spec.get("types") or {}).items():
 			if isinstance(child, dict):
 				self._collect(key + (str(type_name),), child, str(type_name),
-				              endian, bits)
+				              endian, bits, root, encoding)
 
 	def _find_markers(self, spec: dict[str, Any]) -> dict[str, _Marker]:
 		"""Each root field a type's `endian: switch-on: _root.x` reads, as a
@@ -1320,34 +1336,50 @@ class _Importer:
 		# the struct `m` is, read there: ELF's types under its `header`
 		# read `_root.header.bits`, which the root cannot hand to the
 		# member it has not read yet. That struct answers it itself and
-		# hands it on; the want goes no further up than it.
-		holders: dict[str, str] = {}
-		for attr in self.root.spec.get("seq") or []:
-			if isinstance(attr, dict) and isinstance(attr.get("type"), str):
-				try:
-					holders[str(attr.get("id"))] = self.resolve_type(
-						attr["type"], self.root).name
-				except _Loss:
-					pass
-		self.local: set[tuple[str, _Want]] = set()
+		# hands it on; the want goes no further up than it. The root
+		# answers its own, unless something under it holds it again.
+		holders: dict[tuple[str, str], str] = {}
+		for top in {kind.root for kind in self.types.values()}:
+			for attr in self.types[top].spec.get("seq") or []:
+				if isinstance(attr, dict) and isinstance(attr.get("type"),
+				                                         str):
+					try:
+						holders[self.types[top].name, str(attr.get("id"))] \
+							= self.resolve_type(attr["type"],
+							                    self.types[top]).name
+					except _Loss:
+						pass
+		self.local: dict[tuple[str, _Want], tuple[str, ...]] = {}
 
 		def answers(name: str, want: _Want) -> bool:
-			if want[0] == "root" and len(want[1]) > 1 \
-					and holders.get(want[1][0]) == name:
-				self.local.add((name, want))
+			if want[0] != "root":
+				return False
+			top = self.types[self.by_name[name].root]
+			if name == top.name and not any(
+					self.by_name[user].root == top.key
+					for user in users.get(name, ())):
+				self.local[name, want] = want[1]
+				return True
+			if len(want[1]) > 1 \
+					and holders.get((top.name, want[1][0])) == name:
+				self.local[name, want] = want[1][1:]
 				return True
 			return False
 
 		for name, own in wants.items():
 			own[:] = [want for want in own if not answers(name, want)]
-		# `_root` is carried down through every struct between.
+		# `_root` is carried down through every struct between, and stops
+		# where the spec does: an importing file has another root.
 		changed = True
 		while changed:
 			changed = False
 			for name, own in wants.items():
 				for want in [one for one in own if one[0] == "root"]:
 					for user in users.get(name, ()):
-						if user == self.root.name or answers(user, want):
+						if self.by_name[user].key == self.by_name[name].root \
+								or self.by_name[user].root \
+								!= self.by_name[name].root \
+								or answers(user, want):
 							continue
 						if want not in wants[user]:
 							wants[user].append(want)
@@ -1356,10 +1388,12 @@ class _Importer:
 		return wants
 
 	def answer_locally(self, kind: _Type, want: _Want) -> str | None:
-		"""`_root.m.x` as `kind`'s own `x`, where `kind` is what `m` is."""
-		if (kind.name, want) not in self.local:
+		"""`_root.m.x` as `kind`'s own `x`, where `kind` is what `m` is, or
+		the root itself."""
+		path = self.local.get((kind.name, want))
+		if path is None:
 			return None
-		return _Expr(".".join(want[1][1:]), _Scope(self, kind)).text()
+		return _Expr(".".join(path), _Scope(self, kind)).text()
 
 	@staticmethod
 	def param_name(want: _Want) -> str:
@@ -1379,7 +1413,7 @@ class _Importer:
 		if want[0] == "root" and len(want[1]) == 1 \
 				and want[1][0] in self.markers:
 			return self.markers[want[1][0]].name
-		holders = ([self.root] if want[0] == "root" else
+		holders = ([self.types[kind.root]] if want[0] == "root" else
 		           [kind_ for kind_ in self.types.values()
 		            if kind_.name in self.users.get(kind.name, ())])
 		for holder in holders:
@@ -1458,7 +1492,11 @@ class _Importer:
 				if position >= len(explicit):
 					raise _Loss(f"`{target.name}` handed too few arguments")
 				value = _Expr(explicit[position], _Scope(self, scope)).text()
-			elif want[0] == "parent" or scope.name == self.root.name:
+			elif want[0] == "root" and scope.root != target.root:
+				raise _Loss(f"`{target.name}` reads `_root."
+				            f"{'.'.join(want[1])}` of the spec it is "
+				            "imported from, held here outside it")
+			elif want[0] == "parent" or scope.key == target.root:
 				value = _Expr(".".join(want[1]), _Scope(self, scope)).text()
 			else:
 				value = (self.answer_locally(scope, want)
@@ -1616,6 +1654,23 @@ class _Importer:
 			        + (" | end" if at_end else ""))
 		raise _Loss(f"`repeat: {repeat}`")
 
+	def _trimmed(self, attr: dict[str, Any], scope: _Type) -> None:
+		"""Say where Kaitai's value is shorter than the bytes: `strz` in a
+		`size` ends at its terminator and `pad-right` drops the padding,
+		and situ's run is every byte of the size. `[nul_terminated]` is
+		not it, refusing a field that is full."""
+		zero = 0 if attr.get("type") == "strz" else None
+		terminator = attr.get("terminator", zero)
+		if terminator is not None:
+			kept = ", itself included" if attr.get("include") else ""
+			self.state.notes.append(
+				f"every byte of its size is read, where Kaitai's value ends "
+				f"at the first {_byte(terminator)}{kept}")
+		if attr.get("pad-right") is not None:
+			self.state.notes.append(
+				f"every byte of its size is read, where Kaitai drops each "
+				f"trailing {_byte(attr['pad-right'])}")
+
 	def _bytes(self, attr: dict[str, Any], scope: _Type, name: str,
 	           attrs: list[str]) -> str:
 		"""Bytes or a string: sized, to the end, or up to a terminator."""
@@ -1629,16 +1684,29 @@ class _Importer:
 			if self.state.tail != int(rest.group(1) or 0):
 				raise _Loss(f"`size: {attr['size']}`, not the bytes the "
 				            "members after it take")
+			self._trimmed(attr, scope)
 			return f"u8 {name}[remaining]{tail};"
 		if "size" in attr:
-			return f"u8 {name}[{self._size(attr['size'], scope)}]{tail};"
+			size = self._size(attr["size"], scope)
+			self._trimmed(attr, scope)
+			return f"u8 {name}[{size}]{tail};"
 		if attr.get("size-eos"):
+			self._trimmed(attr, scope)
 			return f"u8 {name}[remaining]{tail};"
 		terminator = attr.get("terminator",
 		                      0 if attr.get("type") == "strz" else None)
 		if terminator is not None:
 			if not isinstance(terminator, int) or not 0 <= terminator < 256:
 				raise _Loss(f"the terminator {terminator!r}")
+			encoding = str(attr.get("encoding") or scope.encoding)
+			if attr.get("type") in ("str", "strz") and re.search(
+					r"UTF-?(16|32)|UCS-?[24]", encoding, re.IGNORECASE):
+				# A terminator as wide as a character, at a character's
+				# start: `41 00` of UTF-16 holds no end.
+				raise _Loss(f"a terminator in {encoding}, wider than a byte")
+			if attr.get("include"):
+				self.state.notes.append("its terminator is no part of the "
+				                        "value, where Kaitai includes it")
 			scan = "until" if attr.get("consume", True) else "before"
 			return f'u8 {name}[] {scan} "\\x{terminator:02x}"{tail};'
 		raise _Loss("bytes with no size, terminator or `size-eos`")
@@ -1661,12 +1729,11 @@ class _Importer:
 			if key not in known:
 				raise _Loss(f"`{key}`")
 		if "contents" in attr:
-			contents = attr["contents"]
-			items = contents if isinstance(contents, list) else [contents]
-			data = b"".join(item.encode("utf-8") if isinstance(item, str)
-			                else bytes([item]) for item in items)
-			literal = "".join(f"\\x{byte:02x}" for byte in data)
-			return [f'preamble u8[{len(data)}] = "{literal}";'], 0
+			if "repeat" in attr:
+				# ICC pads a colour's name with a run of zero bytes, which
+				# one preamble read as the first of them (26.1780).
+				return [self._strings(attr, scope, name, [])], 0
+			return [self._magic(attr)], 0
 		kind = attr.get("type")
 		try:
 			attrs = self._valid(attr, scope)
@@ -1736,11 +1803,20 @@ class _Importer:
 			        f"\tdefault: {used} {name};", "}"], 0
 		return [f"{used} {name}{self._count(attr, scope, target)};"], 0
 
+	@staticmethod
+	def _magic(attr: dict[str, Any]) -> str:
+		contents = attr["contents"]
+		items = contents if isinstance(contents, list) else [contents]
+		data = b"".join(item.encode("utf-8") if isinstance(item, str)
+		                else bytes([item]) for item in items)
+		literal = "".join(f"\\x{byte:02x}" for byte in data)
+		return f'preamble u8[{len(data)}] = "{literal}";'
+
 	def _strings(self, attr: dict[str, Any], scope: _Type, name: str,
 	             attrs: list[str]) -> str:
-		"""A run of byte strings, which situ says as a run of structs each
-		holding one: `u8 value[...]`, the length a parameter the run hands
-		every element where it is not a constant (0068)."""
+		"""A run of byte strings, or of one magic, which situ says as a run
+		of structs each holding one: `u8 value[...]`, the length a parameter
+		the run hands every element where it is not a constant (0068)."""
 		if attrs or attr.get("size-eos"):
 			raise _Loss("a run of byte strings to the end, or with `valid`")
 		item = self._unique((f"{scope.name}_{_stem(name)}_item",))
@@ -1748,8 +1824,11 @@ class _Importer:
 		one = {key: value for key, value in attr.items()
 		       if key not in ("repeat", "repeat-expr", "repeat-until")}
 		handed = ""
-		if "size" in one and not isinstance(one["size"], int):
+		if "contents" in one:
+			body = [f"\t{self._magic(one)}"]
+		elif "size" in one and not isinstance(one["size"], int):
 			size = self._size(one["size"], scope)
+			self._trimmed(one, scope)
 			handed = f"(n_bytes = {size})"
 			body = ["\tparameter u64 n_bytes [stream];",
 			        "\tu8 value[n_bytes];"]
@@ -1797,6 +1876,9 @@ class _Importer:
 				r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)+", on):
 			raise _Loss(f"a switch on `{on_text}`, not a number read before "
 			            "it")
+		if "enum" in attr:
+			self.state.notes.append(f"its numbers are read without the enum "
+			                        f"`{attr['enum']}`")
 		size = None
 		if "size" in attr:
 			size = self._size(attr["size"], scope)
@@ -1850,6 +1932,7 @@ class _Importer:
 		if kind in ("str", "strz", "bytes"):
 			if size is None:
 				raise _Loss("bytes in an arm with no size")
+			self._trimmed({"type": kind}, scope)
 			return f"u8 {name}[remaining];"
 		if _plain_kind(kind):
 			situ, width, endian = self._scalar(kind, scope)
@@ -2076,6 +2159,13 @@ class _Importer:
 	def write_let(self, raw: str, kind: _Type) -> None:
 		"""A value instance as a `let`, written ahead of what needs it."""
 		attr = self.state.pending.pop(raw)
+		for key, what in (
+				("if", "Kaitai reads it only `if {}`; here it always has a "
+				 "value"),
+				("enum", "read as a number: a value takes no enum, `{}`")):
+			if key in attr:
+				self.lossy.append(f"{kind.where}.{raw}: "
+				                  + what.format(attr[key]))
 		try:
 			value = _Expr(attr["value"], _Scope(self, kind, in_let=True)).text()
 			# A `let` reads its own struct's integer fields read before it,
@@ -2527,7 +2617,12 @@ def _imported(spec: dict[str, Any], resolve: Resolver | None, base: Any,
 			continue
 		if not isinstance(imported, dict):
 			continue
-		key = str((imported.get("meta") or {}).get("id") or name.split("/")[-1])
+		meta = imported.setdefault("meta", {})
+		key = str(meta.get("id") or name.split("/")[-1])
+		# What a spec leaves unsaid is Kaitai's default, not the importing
+		# file's; and its types' `_root` is itself.
+		meta.setdefault("bit-endian", "be")
+		imported["-situ-imported"] = True
 		if key in seen:
 			continue
 		seen.add(key)
