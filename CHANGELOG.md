@@ -65,6 +65,12 @@ of every file: regenerate when you take one.
   4 GB. An unbounded variant is told which arm to bound, and each of several
   unbounded members no longer says that it alone makes the struct
   allocatable. (26.1743)
+### The dissector
+
+- A frame shorter than a struct's least size is MALFORMED, `<struct>_size_min`,
+  and claimed: it was shown as `Data`, or not at all where the struct is an
+  arm's. An expert of a namespaced struct is named as its fields are, without
+  `::`, which Wireshark refuses. (26.1760)
 
 ## Since 1.20
 

@@ -3287,6 +3287,32 @@ def _check_helpers() -> list[str]:
 	return lines
 
 
+def _below_the_least(struct: ResolvedStruct) -> list[str]:
+	"""A frame shorter than the struct's least size, which every reader
+	refuses before it places a member (section 20.2) and which returned 0
+	here: `not mine` to Wireshark, so it showed `Data` where the readers
+	say BOUNDS, and nothing at all for a nested struct (26.1760).
+
+	Claimed, since whoever bound this dissector said the frame is one of
+	these; a 0 would hand it on to whatever is asked next."""
+	least = struct.layout.size_bytes
+	if not least:
+		return []
+	proto = _lua(struct.name)
+	said  = _raise(struct, re.sub(r"\W", "_", struct.name), "size_min",
+	               f"`{struct.name}` is at least {least} bytes, and the"
+	               " frame holds fewer")
+	return [
+		f"\tif tvb:len() < {least} then",
+		f"\t\tpinfo.cols.protocol = \"{struct.name}\"",
+		f"\t\tlocal subtree = tree:add({proto}, tvb())",
+		f"\t\t{said}",
+		"\t\treturn tvb:len()",
+		"\tend",
+		"",
+	]
+
+
 def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 		members: list[Placement]) -> list[str]:
 	proto  = _lua(struct.name)
@@ -3298,10 +3324,7 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 		   "\t\tsitu_root.message, situ_root.base = tvb, tvb:offset()",
 		   "\t\tsitu_root.deep = {}",
 		   "\tend"] if _ROOTED else []),
-		f"\tif tvb:len() < {layout.size_bytes} then",
-		"\t\treturn 0",
-		"\tend",
-		"",
+		*_below_the_least(struct),
 		f"\tpinfo.cols.protocol = \"{struct.name}\"",
 		f"\tlocal subtree = tree:add({proto}, tvb())",
 		"\tlocal at = 0",
@@ -3484,6 +3507,9 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 		return []
 
 	proto = _lua(struct.name)
+	# A namespaced struct's `::` is no part of a filter's name to Wireshark,
+	# which then loads nothing of the file: as `_field` spells it (26.1760).
+	owner = re.sub(r"\W", "_", struct.name)
 	# Each abbreviation under `situ.`, as every field's is: ICMPv6's rule
 	# `code` was `icmpv6.code`, Wireshark's own ICMPv6 field, and no
 	# dissector of the file loaded (26.1583).
@@ -3495,7 +3521,7 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 		tag = _lua(_local(struct, one.tag))
 		lines.append(
 			f"{proto}_e.{tag}_bad = ProtoExpert.new("
-			f'"situ.{struct.name}.{tag}.bad", "Bad {one.codec.name}", '
+			f'"situ.{owner}.{tag}.bad", "Bad {one.codec.name}", '
 			"expert.group.CHECKSUM, expert.severity.ERROR)")
 	# A run held in order and out of it is malformed, as a `refuse` is: the
 	# six other readers refuse it (26.985, 26.988).
@@ -3503,7 +3529,7 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 		run = _local(struct, _placement_at(struct, path))
 		lines.append(
 			f"{proto}_e.{_lua(run)}_out_of_order = ProtoExpert.new("
-			f'"situ.{struct.name}.{run}_out_of_order", '
+			f'"situ.{owner}.{run}_out_of_order", '
 			f'"`{run}` is not in ascending order", '
 			"expert.group.MALFORMED, expert.severity.ERROR)")
 	# A run's bytes outside its class or its grammar (26.1485).
@@ -3513,14 +3539,14 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 		        else "is not a word of its grammar")
 		lines.append(
 			f"{proto}_e.{run}_{kind} = ProtoExpert.new("
-			f'"situ.{struct.name}.{run}_{kind}", "`{_local(struct, placement)}` '
+			f'"situ.{owner}.{run}_{kind}", "`{_local(struct, placement)}` '
 			f'{said}", expert.group.MALFORMED, expert.severity.ERROR)')
 	# A `minimal` number in a longer spelling than its one (26.1700).
 	for placement, _ in minimal:
 		run = _local(struct, placement)
 		lines.append(
 			f"{proto}_e.{_lua(run)}_spelling = ProtoExpert.new("
-			f'"situ.{struct.name}.{run}_spelling", "`{run}` is not in its'
+			f'"situ.{owner}.{run}_spelling", "`{run}` is not in its'
 			' one spelling", expert.group.MALFORMED, expert.severity.ERROR)')
 	# A value `validate` refuses, and a member the frame cuts short
 	# (26.1701, 26.1702), as the body raised them.
@@ -3528,13 +3554,13 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 	for tag, (named, said, group) in raised.items():
 		lines.append(
 			f"{proto}_e.{tag} = ProtoExpert.new("
-			f'"situ.{struct.name}.{named}", "{_lua_string(said)}", '
+			f'"situ.{owner}.{named}", "{_lua_string(said)}", '
 			f"{group})")
 	for when in held:
 		group, severity = _EXPERT[when.severity]
 		lines.append(
 			f"{proto}_e.{_lua(when.name)} = ProtoExpert.new("
-			f'"situ.{struct.name}.{when.name}", "{_lua_string(when.text)}", '
+			f'"situ.{owner}.{when.name}", "{_lua_string(when.text)}", '
 			f"{group}, {severity})")
 	return lines
 

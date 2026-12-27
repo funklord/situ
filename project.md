@@ -10418,6 +10418,43 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1760 A frame below a struct's least size is malformed to Wireshark
+
+Status:  settled 2026-12-27
+
+The sweep of 26.1697 rebuilt at 1.21: every example's vectors with 160
+one-byte mutations and 80 truncations each through tshark, each verdict
+held to the Python walker's, 37,662 frames. The walker refuses 15,035 and
+the dissector was silent on 3,604, more than 26.1731 counted since that
+sweep looked only at frames the dissector had shown. By cause:
+
+| frames | cause |
+|-------:|-------|
+|  2,669 | the frame is shorter than the root struct's least |
+|    415 | the same of a struct an arm to the frame's end holds: ICMPv6, JSON |
+|    228 | ISO-BMFF's boxes, not walked (26.1762) |
+|     90 | a tlv region that stops (26.1764) |
+|     69 | netlink, whose byte order no capture records |
+|     46 | an element whose number the frame cuts (26.1765) |
+|     40 | DTLS's records, stepped over in their arms (26.1763) |
+|     30 | a nibble over nine in packed decimal (26.1768) |
+|     10 | the tails of a pack index and a keystore (26.1767) |
+|      7 | DNS's compression rule, and a JSON number's spelling |
+
+Every reader refuses the first two before it places a member (section
+20.2). The dissector returned 0, `not mine` to Wireshark, which showed
+`Data` for a root and nothing for a nested struct. It raises
+`<struct>_size_min` now, MALFORMED, and claims the frame, since whoever
+bound the dissector said it is one of these. A namespaced struct's `::` is
+no part of a filter's name to Wireshark, which refused the whole file for
+it: every expert spells the struct as its fields do. 3,604 -> 520.
+
+**What stays unflagged on purpose.** netlink is `endian native`: which
+machine wrote a capture is not in it, so no length in it can be read, and
+marking one would be a guess. A frame the capture itself cut short (a
+snaplen) is marked as one the sender cut, as every `fits_frame` is: a
+dissector is handed the bytes captured.
+
 ### 26.1759 An invariant reads no value
 
 Status:  settled 2026-12-27

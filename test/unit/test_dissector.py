@@ -2075,7 +2075,10 @@ def test_every_severity_maps_onto_one_of_wireshark_s(tmp_path: Path) -> None:
 		r"expert\.severity\.(\w+)\)", text))
 	# Under `situ.`, as every field is: ICMPv6's `code` was Wireshark's
 	# own `icmpv6.code`, and no dissector of the file loaded (26.1583).
-	assert declared == {"situ.frame.zero_version":   "ERROR",
+	# And the struct's own least, which is no message of the schema's
+	# (26.1760).
+	assert declared == {"situ.frame.frame_size_min": "ERROR",
+	                    "situ.frame.zero_version":   "ERROR",
 	                    "situ.frame.oversized":      "WARN",
 	                    "situ.frame.legacy_framing": "NOTE"}
 
@@ -2087,7 +2090,8 @@ def test_a_refusal_is_malformed_and_a_remark_is_not(tmp_path: Path) -> None:
 	text = emit(SAYS)
 	groups = dict(re.findall(
 		r'ProtoExpert\.new\("([\w.]+)", "[^"]*", expert\.group\.(\w+)', text))
-	assert groups == {"situ.frame.zero_version":   "MALFORMED",
+	assert groups == {"situ.frame.frame_size_min": "MALFORMED",
+	                  "situ.frame.zero_version":   "MALFORMED",
 	                  "situ.frame.oversized":      "PROTOCOL",
 	                  "situ.frame.legacy_framing": "PROTOCOL"}
 
