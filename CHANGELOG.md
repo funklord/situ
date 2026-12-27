@@ -97,6 +97,9 @@ of every file: regenerate when you take one.
   `::`, which Wireshark refuses. (26.1760)
 ### Reading
 
+- PicoLisp follows a variant's arm placed by `at` to a struct of any size,
+  and reads `offset(s)` in a rule: a list whose sections say where the next
+  one stands. (26.1755)
 - PicoLisp validates cpio's and ustar's entries and USB's token: bytes
   reserved by a length, `[nul_terminated]`, a bound naming a member, a size
   by `popcount` or by a sum of wide numbers, a checksum of a few bits.

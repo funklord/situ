@@ -2461,3 +2461,60 @@ def test_a_member_counted_or_bounded_by_others_is_held_to_it(
 	_verdicts_as_python(schema, tmp_path, {
 		name: _cut_and_mutated([bytes.fromhex(one) for one in seeds])
 		for name, seeds in COUNTINGS.items()})
+
+
+#: A list of sections, each arm-linked to the next by where it stands: a
+#: firmware image's, openmlx4's `gph_chain` (26.1755).
+LINKED = """target buffer;
+endian big;
+struct finish { }
+struct part {
+	u8  len;
+	u8  next;
+	u8  d[len];
+}
+struct chain [limit = 4] {
+	part head;
+	variant rest switch (head.next) {
+		case 0:    finish none;
+		case 0xFF: finish end;
+		default:   chain following at head.next;
+	}
+}
+when chain.head.next != 0 && chain.head.next != 0xFF
+	&& chain.head.next <= offset(chain)
+	refuse backwards "a link goes forward";
+struct holds {
+	u8     k;
+	chain  c;
+	u8     z [max = 9];
+}
+struct other {
+	u8  kind;
+	u8  where;
+	variant v switch (kind) {
+		case 1:  part p at where;
+		default: finish f;
+	}
+	u8  z;
+}
+"""
+
+LINKINGS = {
+	"chain": ["0000", "0104aa0000ff", "000200040006000800ff",
+	          "0002000400060008000affff", "0104aa000006000800ff"],
+	"holds": ["0500000300", "05000309 00ff09", "05000009"],
+	"other": ["010301020007", "01040000010055", "0200030405"],
+}
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_an_arm_linking_to_a_struct_of_any_size_is_followed(
+		tmp_path: Path) -> None:
+	"""Five sections hold and six pass the limit; a link back to where it stands,
+	or before it, is refused, and one past the message (26.1755)."""
+	schema = tmp_path / "linked.situ"
+	schema.write_text(LINKED, encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		name: _cut_and_mutated([bytes.fromhex(one) for one in seeds])
+		for name, seeds in LINKINGS.items()})

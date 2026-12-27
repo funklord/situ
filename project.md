@@ -10418,6 +10418,26 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1755 PicoLisp follows an arm to a struct of any size
+
+Status:  settled 2026-12-27
+
+An arm that stands elsewhere, `default: gph_chain following at
+section.hdr.next`, was followed where its struct is of one size, as TIFF's
+values are, and declined otherwise. openmlx4's `gph_chain`, the section
+list of a firmware image, is a `[limit = 64]` recursion through such an
+arm, and with 26.1750 this was the last thing between it and a `validate`.
+The struct is measured where the arm puts it, as a member `at` a place is:
+there whole and no shorter than it can be. Its rule asks
+`offset(gph_chain)`, which is `At`, the struct's place in the message, as
+Python's `_at` is.
+
+Compared with Python over some 23,000 messages of made-up lists, within the
+limit, past it, linked backwards and beyond the message, and over 15,387 of
+`gph_chain`, with no verdict apart. A list of 200, 800 and 2,900 sections
+under a `[limit = 3000]` walks 28,079, 93,411 and 322,179 cells. No example
+of the corpus changes.
+
 ### 26.1754 PicoLisp asks what others count and bound
 
 Status:  settled 2026-12-27
