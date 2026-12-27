@@ -67,6 +67,8 @@ of every file: regenerate when you take one.
   allocatable. (26.1743)
 ### The dissector
 
+- Packed decimal with a nibble over nine is MALFORMED, `<member>_digits`.
+  (26.1768)
 - A run counted by a quotient of `remaining`, and a sealed region sized by a
   field behind a variable member, are placed, with what follows them: a pack
   index's checksums and keystore's tag. (26.1767)

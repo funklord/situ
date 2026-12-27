@@ -10418,6 +10418,16 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1768 A nibble over nine is malformed to Wireshark
+
+Status:  settled 2026-12-27
+
+`situ_bcd` takes such a nibble as it stands, so a clock's seconds of `4f`
+were 55, within `[max = 59]`, where every reader refuses them (26.1138).
+Asked of the bits, `<member>_digits`. A run of packed decimal is not asked:
+the dissector shows one as its bytes. 106 -> 76, of which 69 are netlink's
+(26.1760).
+
 ### 26.1767 What follows a quotient or a seal is placed in Wireshark
 
 Status:  settled 2026-12-27

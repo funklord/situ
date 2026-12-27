@@ -1714,6 +1714,16 @@ def _value_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if value is None:
 		return []
 	tests = _value_tests(resolved, struct, placement, value, wraps)
+	# Packed decimal's digits, asked of the bits: `situ_bcd` takes a nibble
+	# over nine as it stands, so `4f` was 55 and passed for one (26.1768).
+	scalar = placement.scalar
+	if scalar is not None and scalar.is_bcd \
+			and (placement.size_bits or 0) <= 52 \
+			and value.startswith("situ_bcd("):
+		bits  = value[len("situ_bcd("):value.rindex(",")]
+		tests = [("digits", f"string.format(\"%x\", {bits}):find(\"[a-f]\")",
+		          f"`{_local(struct, placement)}` holds a nibble over nine,"
+		          " which is no decimal digit"), *tests]
 	if not tests:
 		return []
 	local = _local(struct, placement)
