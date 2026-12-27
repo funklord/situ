@@ -1957,7 +1957,9 @@ def test_every_count_the_differ_asks_is_one_the_walk_answers() -> None:
 		# unrendered goes unrendered for the reason under test rather than
 		# because the frame was short. Text-shaped, so a delimited schema
 		# parses rather than refusing at its first member.
-		probe    = b"a: b\r\n" * 256
+		# And zeros, where text read as a length puts what follows it past
+		# the frame: BGP's routes stand behind two such lengths.
+		probes   = (b"a: b\r\n" * 256, bytes(1536))
 
 		# Asked of `differ` rather than re-derived from `traverse`, because
 		# what matters is the question the DRIVER prints -- per struct, and
@@ -1988,10 +1990,10 @@ def test_every_count_the_differ_asks_is_one_the_walk_answers() -> None:
 			# struct the differ asks no `count=` of -- a single nested
 			# member is not a run, so nothing reached `acquire` with a
 			# parameter until a COUNTED run of argued elements existed.
-			view    = acquire(image, probe, which,
-			                  [1] * len(parameters_of(image, which)))
-			answers = {line.split(" ", 1)[0]
-			           for line in report._members(image, view, which)
+			handed  = [1] * len(parameters_of(image, which))
+			answers = {line.split(" ", 1)[0] for probe in probes
+			           for line in report._members(
+			               image, acquire(image, probe, which, handed), which)
 			           if " count=" in line}
 			for local in sorted(wanted):
 				asked += 1
