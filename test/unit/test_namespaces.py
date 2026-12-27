@@ -450,3 +450,49 @@ def test_a_member_means_the_same_inside_a_namespace(case: str) -> None:
 	wrapped = parse_text(PREAMBLE + "namespace n {\n" + body + "}\n",
 	                     path="s.situ")
 	resolve(wrapped, solve(wrapped))
+
+
+ENUM = "enum kind : u8 { a = 1, default = pass }\n"
+
+#: A struct with a member of a type's own name, read by the member's.
+HIDDEN = {
+	"a switch":  ENUM + "struct s { kind kind; variant v switch (kind) {"
+	             " case kind.a: u8 x; default: u16 y; } }",
+	"a size":    ENUM + "struct s { kind kind; u8 d[kind]; }",
+	"an enum's value in a size":
+	             ENUM + "struct s { kind kind; u8 d[(kind == kind.a) * 4]; }",
+	"a variant's size":
+	             ENUM + "struct s { kind kind; variant v[kind] switch (kind) {"
+	             " case kind.a: u8 x; default: u8 y[remaining]; } }",
+	"an opaque": ENUM + "struct s { kind kind; opaque o[kind]; }",
+	"a reserve": ENUM + "struct s { kind kind; reserved u8[kind]; }",
+	"a run's condition":
+	             ENUM + "struct e { kind kind; u8 z; }\n"
+	             "struct s { e all[] while (kind != 1); }",
+	"a struct's field":
+	             "struct head { u8 n; }\nstruct s { head head; u8 d[head.n]; }",
+	"an argument":
+	             ENUM + "struct p { parameter u8 k [stream]; u8 d[k]; }\n"
+	             "struct s { kind kind; p(k = kind) q; }",
+	"a type an attribute names":
+	             "struct body { u8 n; }\n"
+	             "struct s { u8 n; u8 body[n] [holds = body]; }",
+}
+
+
+@pytest.mark.parametrize("what", HIDDEN)
+def test_a_field_is_read_before_a_type_of_its_name(what: str) -> None:
+	"""`family family; variant v switch (family)` is the field, in a block as
+	outside one, and `family.ipv4` the enum's (26.1774). The block took each
+	for the type, so BGP could not be imported into one. The packed layout
+	is the one the schema has alone."""
+	from situc.pack import pack
+
+	head = "target buffer;\nendian big;\n"
+
+	def image(text: str) -> bytes:
+		schema = parse_text(text)
+		return pack(schema, resolve(schema, solve(schema)))[0]
+
+	assert image(head + "namespace zz {\n" + HIDDEN[what] + "\n}\n") \
+		== image(head + HIDDEN[what])

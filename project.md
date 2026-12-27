@@ -10418,6 +10418,25 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1774 In a namespace a field is read before a type of its name
+
+Status:  settled 2026-12-27
+
+`family family; variant routes switch (family) { case family.ipv4: ... }`
+reads the field and then the enum. `namespace zz { import "bgp.situ"; }`
+qualified both, and BGP could not be imported into one: ``zz::family` is not
+readable before variant `routes``. Every expression of a member did it -- a
+switch, a size, a sized variant, an `opaque`, a `reserved`, a `while` -- and
+`head.n` on a member `head` of a struct `head`; 26.1604 had mended a member's
+arguments alone. The rewriter keeps a name the struct has now, unless it is
+the head of `name.value` and an enum's. A `while` is asked of the element's
+fields. An attribute still names the type: `[holds = body]` on a `body`.
+
+Held by `test_a_field_is_read_before_a_type_of_its_name`, ten shapes whose
+packed layout is the one they have alone, eight refused before. BGP is the
+first example to switch on such a field, which
+`test_every_example_generates_in_a_namespace` found on its first run.
+
 ### 26.1773 Zstandard in the corpus: widths from flags, and streams by remainder
 
 Status:  settled 2026-12-27

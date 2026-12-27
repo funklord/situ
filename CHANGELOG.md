@@ -159,6 +159,9 @@ of every file: regenerate when you take one.
 - `default` written before a `case` no longer takes that case's values, in
   C, C++, Rust, Python and the dissector. A variant with only a `default`
   gives a dissector Wireshark loads. (26.1771)
+- `namespace zz { import ...; }` takes a schema with a field named as its
+  type is, `kind kind;`, and a switch, a size or a condition that reads it.
+  (26.1774)
 
 ### Corpus
 

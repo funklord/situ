@@ -22,7 +22,7 @@ guessing between two candidates is what section 17.0 forbids.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 
 from situc import ast
@@ -58,6 +58,11 @@ def flatten(schema: ast.Schema) -> ast.Schema:
 
 def _flatten_one(namespace: ast.NamespaceDecl) -> list[ast.Decl]:
 	declared = set(_declared_names(namespace.decls))
+	fields   = _Fields(
+		enums   = frozenset(decl.name for decl in namespace.decls
+		                    if isinstance(decl, ast.EnumDecl)),
+		structs = {decl.name: _member_names(decl) for decl in namespace.decls
+		           if isinstance(decl, ast.StructDecl)})
 
 	if not declared:
 		raise error(
@@ -78,7 +83,7 @@ def _flatten_one(namespace: ast.NamespaceDecl) -> list[ast.Decl]:
 	# `declared`, which would qualify a field of the same name in a path.
 	return [replace(found, name = qualify(namespace.name, found.name))
 	        if isinstance(found, ast.When) else found
-	        for found in (rewrite(decl, qualified)
+	        for found in (rewrite(decl, qualified, fields)
 	                      for decl in namespace.decls)]
 
 
@@ -133,8 +138,13 @@ def _declared_names(decls: list[ast.Decl]) -> list[str]:
 	return found
 
 
-def rewrite(decl: ast.Decl, name_of: Callable[[str], str]) -> ast.Decl:
+def rewrite(decl: ast.Decl, name_of: Callable[[str], str],
+		fields: _Fields | None = None) -> ast.Decl:
 	"""Rename a declaration and every reference it makes, by one rule.
+
+	`fields` is what the namespace declares of enums and structs: within a
+	struct whose member has an enum's name, `kind.a` is the enum's and `kind`
+	the member's.
 
 	The declaration's own name goes through the same function as the names it
 	refers to, so qualifying and unqualifying are the same walk with different
@@ -144,10 +154,10 @@ def rewrite(decl: ast.Decl, name_of: Callable[[str], str]) -> ast.Decl:
 		return None if expr is None else _rewrite_expr(expr, name_of)
 
 	if isinstance(decl, ast.StructDecl):
+		own = replace(fields or _Fields(), names = _member_names(decl))
 		return replace(decl,
 		               name    = name_of(decl.name),
-		               members = tuple(_rewrite_member(member, name_of,
-		                                               _member_names(decl))
+		               members = tuple(_rewrite_member(member, name_of, own)
 		                               for member in decl.members),
 		               attrs   = _rewrite_attrs(decl.attrs, name_of))
 
@@ -272,33 +282,62 @@ def _rewrite_items(items: tuple[ast.SequenceItem, ...],
 	return tuple(one(item) for item in items)
 
 
+@dataclasses.dataclass(frozen = True)
+class _Fields:
+	"""The members of the struct an expression stands in, and the enums of its
+	namespace. A field is read before any type of the same name, so in
+	`family family; variant v switch (family) { case family.ipv4: ... }` the
+	switch reads the field and the case the enum (26.1774)."""
+	names:   frozenset[str] = frozenset()
+	enums:   frozenset[str] = frozenset()
+	structs: Mapping[str, frozenset[str]] = dataclasses.field(
+		default_factory = dict)
+
+	def of(self, type_ref: ast.TypeRef | None) -> _Fields:
+		"""The same for the struct a member is a run of."""
+		return replace(self, names = frozenset() if type_ref is None
+		               else self.structs.get(type_ref.name, frozenset()))
+
+	def hides(self, name: str, dotted: bool) -> bool:
+		"""Whether `name`, or the head of `name.x`, is the struct's own."""
+		return name in self.names and not (dotted and name in self.enums)
+
+
 def _rewrite_member(member: ast.Member,
 		name_of: Callable[[str], str],
-		fields: frozenset[str] = frozenset()) -> ast.Member:
+		fields: _Fields = _Fields()) -> ast.Member:
 
 	def expr_of(expr: ast.Expr | None) -> ast.Expr | None:
-		return None if expr is None else _rewrite_expr(expr, name_of)
+		return None if expr is None else _rewrite_expr(expr, name_of, fields)
+
+	def attrs_of(attrs: tuple[ast.Attr, ...]) -> tuple[ast.Attr, ...]:
+		"""An attribute names a type where it names either, `[holds = body]`
+		on a member `body`, so a field hides nothing here."""
+		return _rewrite_attrs(attrs, name_of)
 
 	def array_of(array: ast.ArraySpec | None) -> ast.ArraySpec | None:
 		if array is None or array.size is None:
 			return array
-		return replace(array, size = _rewrite_expr(array.size, name_of))
+		return replace(array, size = _rewrite_expr(array.size, name_of, fields))
 
 	def until_of(until: ast.Until | None) -> ast.Until | None:
 		"""`until D max N` -- the cap is an expression and may name a
 		`const` the namespace has qualified (26.549)."""
 		if until is None or until.cap is None:
 			return until
-		return replace(until, cap = _rewrite_expr(until.cap, name_of))
+		return replace(until, cap = _rewrite_expr(until.cap, name_of, fields))
 
 	def repeat_of(repeat: ast.While | None) -> ast.While | None:
 		"""`while (cond) max N` -- both halves are expressions."""
 		if repeat is None:
 			return repeat
+		# A condition reads the element's fields, not the struct's.
+		element = fields.of(getattr(member, "type_ref", None))
 		return replace(repeat,
-		               predicate = _rewrite_expr(repeat.predicate, name_of),
+		               predicate = _rewrite_expr(repeat.predicate, name_of,
+		                                         element),
 		               cap       = None if repeat.cap is None
-		                           else _rewrite_expr(repeat.cap, name_of))
+		                           else _rewrite_expr(repeat.cap, name_of, fields))
 
 	def value_size_of(size: ast.ValueSize | None) -> ast.ValueSize | None:
 		"""`value_size = switch (p) { case 2: prefixed(pb_varint) }`.
@@ -340,23 +379,21 @@ def _rewrite_member(member: ast.Member,
 		                               else name_of(member.located_from)),
 		               until    = until_of(member.until),
 		               repeat   = repeat_of(member.repeat),
-		               attrs    = _rewrite_attrs(member.attrs, name_of),
+		               attrs    = attrs_of(member.attrs),
 		               # `p(k = WIDE) q`: a constant the block declares, as
 		               # in a length -- and a field of the struct before
 		               # any type of the same name: `ifd(order = byte_order)`
 		               # names TIFF's marker field, beside the marker type
 		               # (26.1604).
-		               arguments = _rewrite_attrs(
-		                   member.arguments,
-		                   lambda name: name if name in fields
-		                   else name_of(name)))
+		               arguments = _rewrite_attrs(member.arguments, name_of,
+		                                          fields))
 
 	if isinstance(member, ast.Reserved):
 		return replace(member,
 		               type_ref = type_of(member.type_ref),
 		               array    = array_of(member.array),
 		               until    = until_of(member.until),
-		               attrs    = _rewrite_attrs(member.attrs, name_of))
+		               attrs    = attrs_of(member.attrs))
 
 	if isinstance(member, ast.TagField):
 		# Three of the six name-bearing fields were rewritten, and the other
@@ -381,19 +418,19 @@ def _rewrite_member(member: ast.Member,
 		                          else name_of(member.codec),
 		               prefix   = None if member.prefix is None
 		                          else name_of(member.prefix),
-		               attrs    = _rewrite_attrs(member.attrs, name_of))
+		               attrs    = attrs_of(member.attrs))
 
 	if isinstance(member, ast.MarkerField):
-		return replace(member, attrs = _rewrite_attrs(member.attrs, name_of))
+		return replace(member, attrs = attrs_of(member.attrs))
 
 	if isinstance(member, ast.Opaque):
 		size = expr_of(member.size)
 		assert size is not None
 		return replace(member, size = size,
-		               attrs = _rewrite_attrs(member.attrs, name_of))
+		               attrs = attrs_of(member.attrs))
 
 	if isinstance(member, ast.Variant):
-		discriminant = _rewrite_expr(member.discriminant, name_of)
+		discriminant = _rewrite_expr(member.discriminant, name_of, fields)
 		arms = tuple(replace(
 			arm,
 			value  = expr_of(arm.value),
@@ -403,22 +440,22 @@ def _rewrite_member(member: ast.Member,
 		# `variant v [W]`: a size naming the block's constant (26.1604).
 		return replace(member, discriminant = discriminant, arms = arms,
 		               size  = expr_of(member.size),
-		               attrs = _rewrite_attrs(member.attrs, name_of))
+		               attrs = attrs_of(member.attrs))
 
 	if isinstance(member, (ast.Coded, ast.Sealed)):
 		return replace(member,
 		               codec   = name_of(member.codec),
-		               args    = _rewrite_attrs(member.args, name_of),
+		               args    = attrs_of(member.args),
 		               until   = until_of(member.until),
 		               members = tuple(_rewrite_member(inner, name_of, fields)
 		                               for inner in member.members),
-		               attrs   = _rewrite_attrs(member.attrs, name_of))
+		               attrs   = attrs_of(member.attrs))
 
 	if isinstance(member, ast.Authenticated):
 		return replace(member,
 		               members = tuple(_rewrite_member(inner, name_of, fields)
 		                               for inner in member.members),
-		               attrs   = _rewrite_attrs(member.attrs, name_of))
+		               attrs   = attrs_of(member.attrs))
 
 	if isinstance(member, ast.PositionalBlock):
 		return replace(member, members = tuple(_rewrite_member(inner, name_of, fields)
@@ -426,7 +463,7 @@ def _rewrite_member(member: ast.Member,
 
 	if isinstance(member, ast.Indexed):
 		return replace(member,
-		               args    = _rewrite_attrs(member.args, name_of),
+		               args    = attrs_of(member.args),
 		               members = tuple(_rewrite_member(inner, name_of, fields)
 		                               for inner in member.members))
 
@@ -442,21 +479,23 @@ def _rewrite_member(member: ast.Member,
 		#
 		# `value_size` is the one that was wrong.
 		return replace(member,
-		               args       = _rewrite_attrs(member.args, name_of),
+		               args       = attrs_of(member.args),
 		               value_size = value_size_of(member.value_size),
-		               attrs      = _rewrite_attrs(member.attrs, name_of))
+		               attrs      = attrs_of(member.attrs))
 
 	return member
 
 
-def _rewrite_attrs(attrs: tuple[ast.Attr, ...], name_of: Callable[[str], str]) -> tuple[ast.Attr, ...]:
+def _rewrite_attrs(attrs: tuple[ast.Attr, ...], name_of: Callable[[str], str],
+		fields: _Fields = _Fields()) -> tuple[ast.Attr, ...]:
 	return tuple(
 		attr if attr.value is None
-		else replace(attr, value = _rewrite_expr(attr.value, name_of))
+		else replace(attr, value = _rewrite_expr(attr.value, name_of, fields))
 		for attr in attrs)
 
 
-def _rewrite_expr(expr: ast.Expr, name_of: Callable[[str], str]) -> ast.Expr:
+def _rewrite_expr(expr: ast.Expr, name_of: Callable[[str], str],
+		fields: _Fields = _Fields()) -> ast.Expr:
 	"""Qualify the head of every reference to a name this namespace declares.
 
 	Only the head: `MsgType.hello` names an enum and then a member of it, and
@@ -465,24 +504,29 @@ def _rewrite_expr(expr: ast.Expr, name_of: Callable[[str], str]) -> ast.Expr:
 	`seq` is a field of whatever it resolves to.
 	"""
 	if isinstance(expr, ast.NameRef):
-		return replace(expr, name = name_of(expr.name))
+		return expr if fields.hides(expr.name, dotted = False) \
+			else replace(expr, name = name_of(expr.name))
 
 	if isinstance(expr, ast.Access):
-		return replace(expr, base = _rewrite_expr(expr.base, name_of))
+		if isinstance(expr.base, ast.NameRef) \
+				and not fields.hides(expr.base.name, dotted = True):
+			return replace(expr, base = replace(
+				expr.base, name = name_of(expr.base.name)))
+		return replace(expr, base = _rewrite_expr(expr.base, name_of, fields))
 
 	if isinstance(expr, ast.Index):
 		return replace(expr,
-		               base  = _rewrite_expr(expr.base, name_of),
+		               base  = _rewrite_expr(expr.base, name_of, fields),
 		               index = None if expr.index is None
-		                       else _rewrite_expr(expr.index, name_of))
+		                       else _rewrite_expr(expr.index, name_of, fields))
 
 	if isinstance(expr, ast.Unary):
-		return replace(expr, operand = _rewrite_expr(expr.operand, name_of))
+		return replace(expr, operand = _rewrite_expr(expr.operand, name_of, fields))
 
 	if isinstance(expr, ast.Binary):
 		return replace(expr,
-		               left  = _rewrite_expr(expr.left, name_of),
-		               right = _rewrite_expr(expr.right, name_of))
+		               left  = _rewrite_expr(expr.left, name_of, fields),
+		               right = _rewrite_expr(expr.right, name_of, fields))
 
 	if isinstance(expr, ast.Call):
 		# `[endian = from(magic)]` and `[encoding = from(f)]` name a member
@@ -490,7 +534,7 @@ def _rewrite_expr(expr: ast.Expr, name_of: Callable[[str], str]) -> ast.Expr:
 		# declares: pcap's marker member is `magic` of the marker `magic`.
 		if expr.name == "from":
 			return expr
-		return replace(expr, args = tuple(_rewrite_expr(arg, name_of)
+		return replace(expr, args = tuple(_rewrite_expr(arg, name_of, fields)
 		                                  for arg in expr.args))
 
 	if isinstance(expr, ast.Quantified):
@@ -499,7 +543,7 @@ def _rewrite_expr(expr: ast.Expr, name_of: Callable[[str], str]) -> ast.Expr:
 		def within(name: str) -> str:
 			return name if name in (expr.var, expr.prior) else name_of(name)
 
-		return replace(expr, run = _rewrite_expr(expr.run, name_of),
-		               body = _rewrite_expr(expr.body, within))
+		return replace(expr, run = _rewrite_expr(expr.run, name_of, fields),
+		               body = _rewrite_expr(expr.body, within, fields))
 
 	return expr
