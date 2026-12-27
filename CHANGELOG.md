@@ -95,6 +95,13 @@ of every file: regenerate when you take one.
   and claimed: it was shown as `Data`, or not at all where the struct is an
   arm's. An expert of a namespaced struct is named as its fields are, without
   `::`, which Wireshark refuses. (26.1760)
+### Reading
+
+- PicoLisp validates a struct that holds itself under a `[limit]`, alone
+  or below a `[depth]`, a chain linked by `at` among them; counts each
+  cycle's levels apart, where a struct of one cycle held by another's
+  bytes was refused below its bound; and reads a member behind a nesting
+  past the bound where the other readers do. (26.1750)
 
 ## Since 1.20
 

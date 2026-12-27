@@ -34,13 +34,13 @@ from situc.invariant import paths_in
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
-from situc.traverse import (arguments, arm_members, depth_limit, summed_width,
-                            fields_named, format_depth,
+from situc.traverse import (arguments, arm_members, declared_depth, depth_limit, summed_width,
+                            fields_named,
                             handed_range, holds_of, is_recursive, local_name, messages, pinned_runs,
                             run_equalities, positional, ArmRead, Positional,
                             RunEquality, RunLength, RunMatches, RunRule,
                             INNER, OUTER, PRIOR, THERE,
-                            reaches_a_cycle, recursion_cycle,
+                            recursion_cycle,
                             reserved_constraint, size_floor,
                             marker_argument, marker_literals, run_word,
                             join_of, Joined, element_lead, follow_of,
@@ -3402,28 +3402,53 @@ def _bytes(placement: Placement) -> bool:
 			or placement.size_expr is not None)
 
 
+@dataclass(frozen=True)
+class Nest:
+	"""How a struct that can hold itself is bounded: how deep its extent is
+	measured, how deep its `validate` follows, and what counts the levels."""
+
+	measured: int
+	followed: int
+	#: What the counters' names end in: nothing where the schema has one
+	#: cycle, and the cycle's first struct where it has more, as a level of
+	#: one is none of another's.
+	suffix: str = ""
+	#: The structs of the cycle, itself among them.
+	cycle: tuple[str, ...] = ()
+
+
 def _nests(schema: ast.Schema, structs: dict[str, ResolvedStruct]
-		) -> dict[str, int]:
+		) -> dict[str, Nest]:
 	"""The structs that can hold themselves and how deep, where every one of
-	a cycle states the one bound and nothing in it leads to another cycle:
-	two bounds, or two depths counted apart, are not what this writes."""
-	found: dict[str, int] = {}
-	for name, struct in structs.items():
-		if not is_recursive(structs, name):
+	a cycle states the same bounds: two of them are not what this writes.
+
+	`[depth]` is the format's and `[limit]` this build's, which may be the
+	only one stated (26.1047). An extent is measured to the format's, or one
+	past the limit where the format sets none, and `validate` refuses past
+	the smaller, as Python's does (26.1750)."""
+	found: dict[str, Nest] = {}
+	cycles = list(dict.fromkeys(
+		tuple(recursion_cycle(structs, name)) for name in structs
+		if is_recursive(structs, name)))
+	for cycle in cycles:
+		bounds = {(declared_depth(schema, one), depth_limit(schema, one))
+		          for one in cycle}
+		if len(bounds) != 1:
 			continue
-		cycle  = recursion_cycle(structs, name)
-		bounds = {bound for one in cycle
-		          for bound in (depth_limit(schema, one),
-		                        format_depth(schema, one))}
-		away   = any(held.type_name not in cycle
-		             and reaches_a_cycle(structs, held.type_name or "")
-		             for one in cycle
-		             for held in structs[one].layout.placements
-		             if held.type_name in structs)
-		bound  = bounds.pop() if len(bounds) == 1 else None
-		if bound is not None and not away:
-			found[name] = bound
+		declared, limit = bounds.pop()
+		nest = Nest(declared, min(declared, limit),
+		            f"_{cycle[0]}" if len(cycles) > 1 else "",
+		            cycle)
+		found.update({one: nest for one in cycle})
 	return found
+
+
+def _level(prefix: str, nest: Nest, body: str) -> str:
+	"""`body`, a `validate`'s, one level down, and refused past the bound:
+	how deep it is, counted from the first `validate` called."""
+	down = f"{prefix}_down{nest.suffix}"
+	return (f"(let {down} (inc (or {down} -1))\n"
+	        f"\t(and (<= (or {down} 0) {nest.followed})\n\t\t{body} ) )")
 
 
 def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
@@ -3454,7 +3479,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 
 
 def _fixed(schema: ast.Schema, resolved: ResolvedSchema, name: str,
-		prefix: str, nests: Mapping[str, int]) -> Emitted:
+		prefix: str, nests: Mapping[str, Nest]) -> Emitted:
 	sized, asked = set(nests), set(nests)
 	# What a run of bytes holds is asked of the run alone, so a struct held
 	# before it is declared -- DTLS's hello holds the cipher suites after
@@ -3568,13 +3593,29 @@ class Names:
 	Each was written out where it was used, and a place is a sum over the
 	place before it and the length there, which starts from that place too:
 	a record of twelve members of varying length was worked out by the power
-	of two of them, 14 ms for flog's at 171 bytes."""
+	of two of them, 14 ms for flog's at 171 bytes.
+
+	In a struct that can hold itself, how long a member is, is measured one
+	level down, as its extent measures it and as Python's getters do: what
+	stands behind a nesting past the bound was read where one level more put
+	it. An element by its index and an arm are measured from no level, as
+	Python measures them there."""
 
 	_NAME = re.compile(r"\b[CSV]\d+\b")
 
-	def __init__(self) -> None:
+	def __init__(self, prefix: str = "", nest: Nest | None = None) -> None:
 		self.held: dict[str, str] = {}
 		self.said: dict[str, str] = {}
+		self.deep = "" if nest is None else f"{prefix}_deep{nest.suffix}"
+		self.measures = None if nest is None else re.compile(
+			rf"\b{re.escape(prefix)}_(?:"
+			+ "|".join(map(re.escape, nest.cycle)) + r"):extent\b")
+
+	def beneath(self, text: str) -> str:
+		"""`text` one level down, where it measures one of the cycle."""
+		if self.measures is None or not self.measures.search(text):
+			return text
+		return f"(let {self.deep} (inc (or {self.deep} 0)) {text})"
 
 	def name(self, kind: str, text: str, said: str = "") -> str:
 		"""`text` under a name, or itself where it is as short as one."""
@@ -3585,17 +3626,20 @@ class Names:
 		self.said[new] = said
 		return new
 
-	def bound(self, body: str) -> str:
+	def bound(self, body: str, beneath: bool = False) -> str:
 		"""`body` with the names it uses bound ahead of it, in order, and
 		spelled `C_4` there: one bound inside a check on how deep a struct
-		nests was bound again around it, where the nesting never ended."""
+		nests was bound again around it, where the nesting never ended.
+		`beneath`: its lengths are measured one level down."""
 		used: set[str] = set()
 		more = set(self._NAME.findall(body))
 		while more:
 			used |= more
 			more = {name for one in more
 			        for name in self._NAME.findall(self.held[one])} - used
-		lines = [f"{name} {text}" for name, text in self.held.items()
+		lines = [f"{name} "
+		         + (self.beneath(text) if beneath and name[0] == "S" else text)
+		         for name, text in self.held.items()
 		         if name in used]
 		# The message's length is a walk of it, and every place asks.
 		if sum(one.count("(length Msg)") for one in (body, *lines)) > 1:
@@ -3619,15 +3663,19 @@ class Names:
 			whole = re.fullmatch(
 				r"(\(de \S+ \([^)]*\)\n\t\(default At 0\)\n\t)(.*) \)(\s*)",
 				part, re.S)
-			if whole is None or not self._NAME.search(whole[2]):
+			if whole is None:
 				out.append(part)
 				continue
-			out.append(f"{whole[1]}{self.bound(whole[2])} ){whole[3]}")
+			body = self.beneath(whole[2]) \
+				if ":span (" in whole[1] else whole[2]
+			if self._NAME.search(body):
+				body = self.bound(body, beneath=True)
+			out.append(f"{whole[1]}{body} ){whole[3]}")
 		return "".join(out)
 
 
 def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
-		prefix: str, nests: Mapping[str, int], sized: set[str],
+		prefix: str, nests: Mapping[str, Nest], sized: set[str],
 		asked: set[str], ahead: set[str]) -> tuple[Emitted, set[str], set[str]]:
 	env  = resolved.layout.env
 	constants = dict(env.named_constants)
@@ -3692,7 +3740,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		complete = not unasked or _without(
 			missing, f"the struct's [{', '.join(unasked)}]")
 		# What its functions work out once, by name.
-		names = Names()
+		names = Names(prefix, nests.get(struct.name))
 		# How each member is read from outside, which no name here is in.
 		calls: dict[str, str] = {}
 		# Where the next member starts, relative to the struct: a number,
@@ -4474,13 +4522,14 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				and not layout.is_fixed_size:
 			extents.add(struct.name)
 			has_extent.add(struct.name)
-			bound = nests.get(struct.name)
-			body  = need if bound is None else (
+			nest = nests.get(struct.name)
+			deep = f"{prefix}_deep{nest.suffix}" if nest is not None else ""
+			body = need if nest is None else (
 				# Past the bound it is the rest of the frame, as the others
 				# say (26.1127); `situ_deep` is bound anew at each level.
-				f"(if (> (or {prefix}_deep 0) {bound})\n"
+				f"(if (> (or {deep} 0) {nest.measured})\n"
 				f"\t\t(- (length Msg) At)\n"
-				f"\t\t(let {prefix}_deep (inc (or {prefix}_deep 0))\n"
+				f"\t\t(let {deep} (inc (or {deep} 0))\n"
 				f"\t\t\t{names.bound(need)} ) )")
 			out.append(f"# How many bytes {struct.name} declares it occupies,"
 			           " runs as their lengths say.\n"
@@ -4531,26 +4580,26 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			has_validate.add(struct.name)
 		if complete and layout.is_fixed_size:
 			body = "\n".join(checks) if checks else "\t\tT"
+			text = (f"(and\n\t\t({prefix}_{struct.name}_fits Msg At)\n"
+			        f"{body} )")
+			# One that holds itself does so by `at`, and its links are
+			# followed as deep as a nesting is (26.1750).
+			if struct.name in nests:
+				text = _level(prefix, nests[struct.name], names.bound(text))
 			out.append(f"# Every constraint {struct.name} states, each a"
 			           " comparison.\n"
 			           f"(de {prefix}_{struct.name}_validate (Msg At)\n"
 			           f"\t(default At 0)\n"
-			           f"\t(and\n\t\t({prefix}_{struct.name}_fits Msg At)\n"
-			           f"{body} ) )")
+			           f"\t{text} )")
 		elif complete and need is not None and cursor is not None \
 				and not pending:
 			body  = "\n".join(checks)
-			bound = nests.get(struct.name)
-			# How deep this one is, counted from the first `validate` called.
-			deep  = "" if bound is None else (
-				f"(<= (or {prefix}_down 0) {bound})\n\t\t")
-			takes = ((before_pad or need) if bound is None
+			takes = ((before_pad or need) if struct.name not in nests
 			         else f"({prefix}_{struct.name}:extent Msg At)")
 			text  = (f"(and\n\t\t(>= (- (length Msg) At) {takes})"
 			         + (f"\n{body}" if body else "") + " )")
-			if bound is not None:
-				text = (f"(let {prefix}_down (inc (or {prefix}_down -1))\n"
-				        f"\t(and {deep}{names.bound(text)} ) )")
+			if struct.name in nests:
+				text = _level(prefix, nests[struct.name], names.bound(text))
 			out.append(f"# Every constraint {struct.name} states, and its"
 			           " declared extent within the frame.\n"
 			           f"(de {prefix}_{struct.name}_validate (Msg At)\n"

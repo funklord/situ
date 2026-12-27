@@ -10418,6 +10418,51 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1750 PicoLisp follows a recursion to its `[limit]`
+
+Status:  settled 2026-12-27
+
+A struct that can hold itself got a `validate` here only where its
+`[depth]` was its only bound. One that states a `[limit]`, alone (26.1047)
+or below a `[depth]`, had none: edges' `unbounded_nest` and
+`unbounded_nests`, and its `linked_list`, which holds itself by an `at`.
+`_nests` takes both bounds now, as Python does: an extent is measured to
+the format's, one level past the limit where the format sets none, and
+`validate` refuses past the smaller. PicoLisp answers a refusal with NIL
+alone, so whether one is DEPTH or CONSTRAINT, and whether a chain past its
+limit loops (26.1254), is nothing it can say; a chain that loops is refused
+at the limit as one that does not.
+
+Two faults of the recursions PicoLisp already followed came out of the
+comparison:
+
+- One counter served every cycle of a schema, so a struct of one cycle
+  held by another's bytes (`[holds]`) began at the level of the struct
+  holding it and was refused below its own bound: `25 00 05 21 00 05 20
+  00 05`, a `[depth = 1]` struct in a `[depth = 2]` one, was
+  PicoLisp 0 and Python 1. A member of another cycle had its struct
+  declined instead. Each cycle counts its own levels where a schema has
+  more than one.
+- A getter behind a nesting measured it from no level, where the extent
+  and Python's getters measure it one level down, so behind a nesting past
+  the bound it read one level's bytes away: `v kids[k & 1]; u8 end;` with
+  `[depth = 2]`. CBOR, JSON and s-expressions had it. A `validate` refuses
+  such a message, whatever stands behind it. An element by its index and an
+  arm are measured from no level in Python too, and stay so.
+
+A run of nestings costs what it holds: 50, 200 and 800 elements three
+levels deep walk 25,315, 40,759 and 102,759 cells, and a chain of 50, 200
+and 800 links 2,804, 5,236 and 8,464. One nesting n deep costs what it did
+under a `[depth]` (26.1751). Compared with Python and the Python walker
+over 113,000 messages of eleven shapes cut at every length and mutated
+byte by byte: no verdict differs from Python's, and the walker declines
+some that enter a cycle from outside it, as 26.1739 has it. Declined
+structs over the corpus go from 61 to 58, 5 of them registers Python does
+not validate either. Held by `test_a_recursion_with_a_limit_is_followed_to_it`,
+`test_a_cycle_inside_another_counts_its_own_levels` and
+`test_what_stands_behind_a_nesting_is_read_where_python_reads_it`, which
+fail with the old file.
+
 ### 26.1769 The dissector calls nothing cut short that is not there
 
 Status:  settled 2026-12-27

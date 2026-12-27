@@ -2073,3 +2073,106 @@ def test_a_fixed_point_number_is_its_stored_integer(tmp_path: Path) -> None:
 		          b"\x80\0\xff\xff\xff\xff\4", bytes(6)],
 		"small": [bytes(4), b"\xff\xff\xff\xff", bytes(3)],
 	})
+
+
+def _cut_and_mutated(seeds: list[bytes]) -> list[bytes]:
+	"""Each seed cut at every length, a byte longer, and with each byte in
+	turn one of the values an edge turns on."""
+	made: dict[bytes, None] = {}
+	for seed in seeds:
+		made.update((seed[:end], None) for end in range(len(seed) + 1))
+		made[seed + b"\0"] = None
+		for at, byte in enumerate(seed):
+			for value in {0, 1, 2, 3, 9, 10, 200, 255, byte ^ 1,
+			              (byte + 1) & 255, (byte - 1) & 255}:
+				made[seed[:at] + bytes([value]) + seed[at + 1:]] = None
+	return list(made)
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_recursion_with_a_limit_is_followed_to_it(tmp_path: Path) -> None:
+	"""`[limit]`, alone or below a `[depth]`: a run of itself, two structs
+	that hold each other, a chain linked by `at`, looping or not, and each
+	entered from a struct outside the cycle (26.1750)."""
+	schema = tmp_path / "limits.situ"
+	schema.write_text(
+		"target buffer;\nendian big;\n"
+		"struct nest [limit = 2] { u8 n; nest kids[n / 200]; u8 end; }\n"
+		"struct both [depth = 4, limit = 2] {\n"
+		"\tu8 n; both kids[n & 3]; u8 end [max = 9]; }\n"
+		"struct left [limit = 3] { u8 k; right rs[k & 1]; u8 e; }\n"
+		"struct right [limit = 3] { u8 k; left ls[k & 1]; }\n"
+		"struct chain_end { }\n"
+		"struct chained [limit = 3] {\n"
+		"\tu8 next;\n\tu8 value [max = 9];\n"
+		"\tvariant rest switch (next) {\n"
+		"\t\tcase 0: chain_end none;\n"
+		"\t\tdefault: chained following at next;\n\t}\n}\n"
+		"struct holder { u8 lead; left a; nest b; chained c; }\n",
+		encoding="ascii")
+	# A nesting a level at a time, from below the limit to past it.
+	def deep(open_: bytes, close: bytes, levels: range) -> list[bytes]:
+		return [open_ * one + b"\0" + close * (one + 1) for one in levels]
+	_verdicts_as_python(schema, tmp_path, {
+		"nest": _cut_and_mutated(deep(b"\xc8", b"\5", range(5))),
+		"both": _cut_and_mutated([*deep(b"\1", b"\5", range(6)),
+		                          bytes.fromhex("020001000101")]),
+		"left": _cut_and_mutated([bytes.fromhex(one) for one in (
+			"0000", "01000000", "0101000000", "010101000000",
+			"0101010100000000", "010101010100000000")]),
+		"chained": _cut_and_mutated([bytes.fromhex(one) for one in (
+			"0005", "02010005", "020104010005", "0201040106010009",
+			"02010401060108010009", "0200", "02010001", "0105")]),
+		"holder": _cut_and_mutated([bytes.fromhex(one) for one in (
+			"07" "0000" "0005" "0005", "07" "01000000" "c8000505" "0b010009",
+			"07" "0101000000" "c8c800050505" "0005",
+			"07" "0000" "c8c8c80005050505" "0005")]),
+	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_cycle_inside_another_counts_its_own_levels(tmp_path: Path) -> None:
+	"""One counter served every cycle of a schema, so a struct held by its
+	bytes in one began at the level of the struct holding it and was refused
+	below its own bound (26.1750)."""
+	schema = tmp_path / "cycles.situ"
+	schema.write_text(
+		"target buffer;\nendian big;\n"
+		"struct inner [depth = 1] { u8 n; inner kids[n & 1]; u8 x [max = 7]; }\n"
+		"struct holding [depth = 2] {\n"
+		"\tu8 n;\n\tu8 body[n >> 4] [holds = inner];\n"
+		"\tholding kids[n & 1];\n}\n"
+		"struct owning [depth = 2] { u8 n; inner own; owning kids[n & 1]; }\n",
+		encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		"holding": _cut_and_mutated([bytes.fromhex(one) for one in (
+			"00", "2000050100", "210005210005200005", "4101000505" "4001000505",
+			"6101010005050500")]),
+		"owning": _cut_and_mutated([bytes.fromhex(one) for one in (
+			"000005", "00" "01000505", "01" "01000505" "00" "01000505",
+			"01" "0005" "01" "0005" "00" "01000505", "00" "010100050505")]),
+	})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+@pytest.mark.parametrize("shape", ["runs", "arms"])
+def test_what_stands_behind_a_nesting_is_read_where_python_reads_it(
+		shape: str, tmp_path: Path) -> None:
+	"""A member behind a nesting past its bound: the getter measured one
+	level more than the struct's own extent does, and read it elsewhere
+	(26.1750). Each stem draws other bytes."""
+	held = {
+		"runs": "struct v [depth = 2] { u8 k; v kids[k & 1]; u8 end; }\n",
+		"arms": "struct v [depth = 2] {\n"
+		        "\tu8 k;\n\tv first[k & 1];\n"
+		        "\tvariant b switch (k) {\n"
+		        "\t\tcase 1: v one;\n\t\tcase 2: pair two;\n"
+		        "\t\tdefault: u8 x;\n\t}\n\tu8 end;\n}\n"
+		        "struct pair [depth = 2] {\n"
+		        "\tu8 a; v left; u8 c; v right; u8 z; }\n"}[shape]
+	for stem in ("one", "two", "three", "four"):
+		schema = tmp_path / f"{shape}_{stem}.situ"
+		schema.write_text("target buffer;\nendian big;\n" + held,
+		                  encoding="ascii")
+		(tmp_path / stem).mkdir()
+		_reads_as_python(schema, tmp_path / stem)
