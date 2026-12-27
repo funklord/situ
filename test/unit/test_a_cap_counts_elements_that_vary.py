@@ -300,6 +300,42 @@ def test_a_max_over_what_nothing_measures_is_refused(run: str) -> None:
 	                 r" count them", said), said
 
 
+#: `unique` over a run bounded by its `max` alone: (frame, verdict).
+KEYED = """target buffer;
+endian big;
+struct item { u8 key; u8 text[] until ";"; }
+struct bag { item all[remaining] max 3; }
+when !unique(r in bag.all: r.key) refuse twice "a key twice";
+"""
+KEYS = [("41 3b 42 3b", "0"), ("41 3b 42 3b 41 3b", "2"),
+        ("41 3b 42 3b 43 3b", "0"), ("41 3b 42 3b 43 3b 44 3b", "1")]
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_unique_takes_a_max_for_its_bound(tmp_path: Path) -> None:
+	"""It was refused for want of a largest size, which `max 3` of elements
+	that end at a delimiter does not give (26.1805)."""
+	schema = tmp_path / "keyed.situ"
+	schema.write_text(KEYED, encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+	assert len(command) == 4
+	blob   = packed_text(KEYED)
+	driver = _build_driver(tmp_path, blob, VERDICT)
+	shape  = shape_named_text(KEYED, "bag")
+	for frame, want in KEYS:
+		raw = bytes.fromhex(frame)
+		got = {name: _validate(fourway.answers(argv, raw, tmp_path), "bag")
+		       for name, argv in command.items()}
+		got["walk.py"] = python_verdict(blob, raw, shape)
+		got["walk.c"]  = c_verdict(tmp_path, blob, raw, shape, drive=driver)
+		assert set(got.values()) == {want}, (frame, got)
+
+
+def test_unique_is_held_to_a_max_it_can_compare() -> None:
+	assert "5000 elements" in _refused(KEYED.replace("max 3", "max 5000"))
+	assert "no largest size" in _refused(KEYED.replace(" max 3", ""))
+
+
 #: What the generated suites break one byte of, in a message built of zeros:
 #: one of the largest size holds more elements than the `max`.
 CHECKED = SCHEMA + """

@@ -214,6 +214,7 @@ of every file: regenerate when you take one.
   is refused by the compiler. (26.1802)
 - A `max` on a `[remaining]` run in a variant's arm is held to, for elements
   of any kind: no reader asked. (26.1803)
+- `unique` takes a run bounded by its `max` alone. (26.1805)
 
 ### Corpus
 

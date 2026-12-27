@@ -10562,15 +10562,10 @@ RFC 4271 and RFC 7606 accept or refuse. Four languages and both walkers
 agree over the vectors, cut and mutated: 259 messages, 4578 walks. It found
 26.1770 and 26.1771. What the language does not say:
 
-- **`[remaining] max N` counts elements and holds bytes.** 0059 has it bound
-  the frame, and no reader counts: for elements of no largest size it asks
-  nothing, `struct rec { u8 n; u8 d[n]; } struct s { rec all[remaining]
-  max 2; }` over `0000000000`, five of them; for elements of at most four
-  bytes it refuses past eight bytes, so eight of one byte pass. A design
-  question, since counting is a walk where a bound was one comparison.
-  Until then `unique` over such a run is refused, naming no largest size,
-  so that an UPDATE says no attribute twice is thirteen counts here, one
-  for each known kind, and an unknown kind twice is the caller's.
+- **`[remaining] max N` held bytes and did not count elements** that differ
+  in size, so `unique` over such a run was refused, and that an UPDATE says no
+  attribute twice is thirteen counts here, one for each known kind; an unknown
+  kind twice is the caller's. Both are settled since (26.1802, 26.1805).
 - **`[holds = T]` takes no arguments.** A variant with a `default` arm alone
   stands in, `variant list[n] switch (n) { default: T(k = k) all; }`.
 - **A rule does not see through an arm**: whether routes are announced is
@@ -10629,6 +10624,16 @@ says the tag covers. A member of a run's element has its offset from the element
 so a covered run at byte 1 was asked for from byte 0, and the check failed in all
 four languages over a reader that was right. `instance.covered_span` leaves such
 members out, as it does those behind a member of variable length.
+
+### 26.1805 `unique` takes a `max` for its bound
+
+Status:  settled 2026-12-27
+
+`unique` compares every pair, so it is refused over a run with no largest size
+(26.1170). `rec all[remaining] max N` of elements that end at a delimiter has none
+in bytes and has N, which `validate` holds it to since 26.1802: N is the bound now,
+at most 4096 as before. For elements that have a largest size N is taken too, where
+the size divided by the least element gave a number no message reaches.
 
 ### 26.1804 Wireshark: a `max` of nibbles in whole bytes
 

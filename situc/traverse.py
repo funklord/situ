@@ -3290,10 +3290,15 @@ def unique_key_fault(structs: dict[str, ResolvedStruct], run: Placement,
 	        or key.size_expr is not None) and key.scalar.bits != BITS_PER_BYTE:
 		return None, f"`{key.path}` is a run of something other than bytes"
 	least = max(element.layout.size_bits, BITS_PER_BYTE)
-	if run.size_max_bits is None:
+	# A `max N` bounds the elements whatever they measure, as `validate`
+	# counts them (26.1805).
+	if run.remaining_cap is not None:
+		most = run.remaining_cap
+	elif run.size_max_bits is None:
 		return None, ("the run has no largest size, so every pair is a "
 		              "number of comparisons the message chooses: bound it")
-	most = run.size_max_bits // least
+	else:
+		most = run.size_max_bits // least
 	if most > UNIQUE_MOST:
 		return None, (f"the run may hold {most} elements, and `unique` "
 		              f"compares every pair of at most {UNIQUE_MOST}: bound "
