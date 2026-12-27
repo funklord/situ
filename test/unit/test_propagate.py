@@ -1157,6 +1157,15 @@ def test_what_is_ahead_decides_how_a_member_is_reached(
 	assert axis_of(body, "S.after", Axis.ACCESS) == Value(access)
 
 
+def test_the_remedies_for_a_walked_run_restore_random_access() -> None:
+	"""Both are taken, so that the rule's text is not a guess (26.1746)."""
+	list_of = "struct list { sized r[remaining]; }\n"
+	for body in ("u8 k; u16 after; sized r[k];",
+	             "u8 k; u8 r[k] [holds = list]; u16 after;"):
+		assert axis_of(AHEAD + list_of + "struct S { " + body + " }", "S.after",
+		               Axis.ACCESS) == Value("Random")
+
+
 def test_a_capped_scan_does_not() -> None:
 	"""`until D max N` is the remedy the row names, so it has to work."""
 	capped = 'struct S { u8 line[] until "\\r\\n" max 128; u8 rest[remaining]; }'

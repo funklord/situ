@@ -1301,8 +1301,10 @@ TABLE: tuple[Row, ...] = (
 				       "ahead ends where its last element does, and each has "
 				       "to be stepped over to find it"),
 			),
-			remedy    = "move this field ahead of the run, or state the run's "
-			            "length in bytes in a field before it",
+			remedy    = "move this field ahead of the run; or put the run in "
+			            "a struct of its own and hold that in bytes whose "
+			            "count comes first, `u8 run[n] [holds = list]`, which "
+			            "is how TLS steps over its extensions",
 		),
 		applies = lambda context: context.walked_ahead is not None,
 	),
