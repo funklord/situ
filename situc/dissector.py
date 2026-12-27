@@ -7122,7 +7122,7 @@ _DEPTHS: dict[str, int] = {}
 def _measured_terms(resolved: ResolvedSchema,
 		struct: ResolvedStruct) -> tuple[int, list[str]] | None:
 	"""`_extent_terms`, asked afresh."""
-	parts = extent_parts(resolved.structs, struct)
+	parts = extent_parts(resolved.structs, struct, walked=True)
 	if parts is None:
 		return None
 
@@ -7628,13 +7628,21 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 	the fields it names stand. A record cut short is the variant's, as the
 	walkers name it."""
 	element = resolved.structs.get(member.type_name or "")
-	if element is None or member.arguments or member.located is not None \
+	if element is None or member.located is not None \
 			or nests_one_struct(resolved.structs, member) \
 			or _host_order_inside(element):
 		return None
 	stride = _element_stride(resolved, element)
 	if stride is None:
 		return None
+	# What the parent hands each record, read out here where its fields
+	# stand; the records' extent and dissector find it in `<type>_arg`, as
+	# `_handing_run` has it for a run of the struct's own (26.1788).
+	values = None
+	if member.arguments:
+		values = _handed(struct, member, "0", "math.max(0, tvb:len() - at)")
+		if values is None:
+			return None
 	cut  = f" {_CUT[0]}" if _CUT else ""
 	call = (f"Dissector.get(\"{member.type_name}\"):call("
 	        "tvb(at, size):tvb(), pinfo, subtree)")
@@ -7674,10 +7682,11 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return [
 		*short,
 		*(f"\t{line}" for line in head),
-		"\t\tdo",
+		"\t\tdo" if values is None else
+		f"\t\thanding({_lua(member.type_name or '')}_arg, {values}, function()",
 		"\t\t\tlocal tvb, at = situ_window(tvb, at, n), 0",
 		*(f"\t\t{line}" for line in walk),
-		"\t\tend",
+		"\t\tend" if values is None else "\t\tend)",
 	]
 
 

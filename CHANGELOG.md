@@ -160,6 +160,14 @@ of every file: regenerate when you take one.
   of a fixed-count run of fixed-size structs its arguments. (26.1786)
 - C++ declares the classes of a cycle by the names it defines them under,
   where a member shares its struct's name. (26.1787)
+- A struct with a run of records in one of its arms can be an element of a
+  run and a member of another struct in C, C++, Rust and Python. C declined
+  the run or stopped `situc build`, C++ and Rust did not compile, and Python
+  raised. With a member of no fixed size behind that arm all four say that
+  they cannot measure it, and C compiles with a second variant there. Both
+  walkers took such a run to the frame's end for whole where the frame cuts
+  it, and the C walker counted its depth one too many; the Wireshark
+  dissector shows one whose records take arguments. (26.1788)
 
 ### Importing
 

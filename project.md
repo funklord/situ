@@ -10418,6 +10418,48 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1788 A struct is measured though an arm of it is a run of records
+
+Status:  settled 2026-12-27
+
+`traverse.has_computable_extent` said that a struct can be measured where one
+of its arms is a run of records -- `default: it(n = n) x[2];`, or the same
+without arguments, or a run a terminator or a `while` ends -- and in no
+backend had such an arm a length (26.689, 26.781). So a run of these, and a
+member that is one, called an extent nobody wrote: C++ and Rust did not
+compile, Python raised AttributeError from each accessor of the run and from
+`validate`, and C declined a `[remaining]` run, called a span it never wrote
+behind a counted one, and stopped `situc build` with an AssertionError where
+the struct stood alone. Kaitai's `efivar_signature_list` is the first.
+
+It is measured. A struct's extent asks its variants with the arm's run walked
+(`_measured_length`), by `<arm>_span_from`, the walk `validate` makes over
+that run, which stops where `validate` refuses. Only the extent asks so. A
+member behind such a variant in its own struct is still placed by nobody, and
+`required` is still not there: giving the arm a length for those too would
+change what is emitted for every schema that has one, and which check refuses.
+Declining it in all four was the other choice, one line in `traverse`; it
+would have taken away what both walkers, PicoLisp and Wireshark read.
+
+Where that member has no fixed size (`u8 m; u8 y[m];` behind the arm's run),
+no backend can say how long the struct is, and the four decline a run of
+these alike, with the comment they have for it. `validate` then does not hold
+such a run to the frame, and the walkers do: `has_computable_extent` takes
+`walked` for a reader that goes from member to member, which the image and the
+dissector ask with. A second variant behind the run was checked by C through a
+getter and views it had declined to write, with no run of `s` anywhere, so
+that did not compile either; it asks `_offset_blocker` first.
+
+The three that did read it disagreed in three places, found by asking all of
+them of 19 shapes. A nested struct whose arm is a `[remaining]` run was as
+long to both walkers as the whole records in it, which hid the one the frame
+cuts: it is as long as the frame (26.907). The C walker counted such a run's
+elements one level too deep, and could not say of a tree the Python walker
+refused. The dissector stepped over a run in an arm whose records take
+arguments, and a cut one passed for whole. Held by
+`test_a_run_of_structs_with_a_run_in_an_arm.py`; a tree past its `[depth]`
+stays what the walkers cannot say, in an arm as outside one.
+
 ### 26.1775 A struct that may be empty owes `required` nothing
 
 Status:  settled 2026-12-27
@@ -10848,8 +10890,8 @@ each type between, as a `_root.x` was.
 
 `gettext_mo` is the one gcc warns of, for a comparison Kaitai's file has
 too: `(x & 0x80000000) == 1` is never true. C++ takes 194 and Rust 194:
-neither builds a run whose element holds an argued run in an arm
-(`efivar_signature_list`), which C writes no accessor for and says so.
+neither built a run whose element holds an argued run in an arm
+(`efivar_signature_list`), which C wrote no accessor for, until 26.1788.
 
 **Compared with a reader of its own.** No Kaitai compiler is here, so the
 specs were interpreted directly, by some 300 lines that share no code

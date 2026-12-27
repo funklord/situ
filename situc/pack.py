@@ -1376,7 +1376,7 @@ def _measurable(resolved: ResolvedSchema, struct: ResolvedStruct) -> bool:
 	what made every `publish` packet BOUNDS where C said OK.
 	"""
 	return struct.layout.is_fixed_size \
-		or traverse.has_computable_extent(resolved.structs, struct)
+		or traverse.has_computable_extent(resolved.structs, struct, walked=True)
 
 
 def _encoding_arms(resolved: ResolvedSchema, struct: ResolvedStruct,

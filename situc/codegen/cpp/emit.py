@@ -4586,7 +4586,7 @@ class Emitter:
 		if ends_in_the_frame(self.resolved.structs, struct, always=True):
 			least = struct.layout.size_bytes
 			front, held = before_the_rest(self.resolved.structs, struct)
-			sized = [self._length_expression(struct, one) for one in held]
+			sized = [self._measured_length(struct, one) for one in held]
 			if sized and None not in sized:
 				return [str(front), *map(str, sized)]
 			return [f"(raw_.limit < {least}u ? {least}u : raw_.limit)"
@@ -4600,7 +4600,7 @@ class Emitter:
 		tail = versioned_tail(self.resolved.structs, struct)
 		terms = [str(constant - (tail[1] if tail else 0))]
 		for placement in variable:
-			length = self._length_expression(struct, placement, depth=depth)
+			length = self._measured_length(struct, placement, depth)
 			if length is None:
 				return None
 			terms.append(length)
@@ -4670,6 +4670,7 @@ class Emitter:
 			terms = []
 
 		head = [
+			*self._arm_spans(struct),
 			"",
 			f"\t/* How many bytes one `{struct.name}` occupies. A run of these is",
 			"\t * walked, and the walk needs to know where each one ends. */",
@@ -5874,21 +5875,21 @@ class Emitter:
 		return lines
 
 	def _arm_ended_walk(self, struct: ResolvedStruct, member: Placement,
-			base: str, tail: int) -> list[str] | None:
+			base: str, tail: int, spans: bool = False) -> list[str] | None:
 		"""The tail after an arm's `while` or delimited run of records.
 
 		C's `_arm_ended_walk` says why: the run's own span walk, which an
 		arm does not emit, and then the fixed members after the variant
-		(26.785).
+		(26.785). `spans` is the walk with nothing asked behind it.
 		"""
 		element = self.resolved.structs.get(member.type_name or "")
 		# With no tail the walk is asked for the terminator alone (26.926).
-		ended = not tail
+		ended = not tail and not spans
 		if ((ended and not asks_its_end(member))
 				or element is None
 				or not is_struct_run(self.resolved.structs, member)
 				or (member.repeat_while is None and not member.delimiters)
-				or is_recursive(self.resolved.structs, element.name)
+				or not spans and is_recursive(self.resolved.structs, element.name)
 				or self._no_element_extent(element)):
 			return None
 		inner = self._struct_class(element.name)
@@ -5948,7 +5949,7 @@ class Emitter:
 			   + (" && at < raw_.limit" if member.repeat_or_end else "")
 			   + ") {",
 			   "\t\t\t\treturn ::situ::rt::err::constraint;",
-			   "\t\t\t}"] if ended else [
+			   "\t\t\t}"] if ended else [] if spans else [
 				f"\t\t\tif (situ_remaining_u32(raw_.limit, at) < {tail}u) {{",
 				"\t\t\t\treturn ::situ::rt::err::bounds;",
 				"\t\t\t}",
@@ -6362,7 +6363,8 @@ class Emitter:
 	def _variant_length(self, struct: ResolvedStruct, placement: Placement,
 			depth: str | None = None,
 			running: str | None = None,
-			leaf_bounded: bool = True) -> str | None:
+			leaf_bounded: bool = True,
+			measured: bool = False) -> str | None:
 		"""How many bytes the selected arm occupies, as one expression.
 
 		A conditional chain rather than a statement `switch`, because callers
@@ -6373,6 +6375,9 @@ class Emitter:
 		a message is empty: `default: error` says there is no such message,
 		and `validate` is where that is said. Zero is the value the run walk
 		already refuses to advance by.
+
+		`measured` is the struct's own extent asking: an arm that is a run of
+		records is walked for it (`_arm_spans`) and for nobody else.
 		"""
 		# `variant body[length]` (26.1040): as long as it says.
 		if placement.size_expr is not None:
@@ -6392,6 +6397,11 @@ class Emitter:
 				length = "0u"	# placed from the message, not in the frame
 			elif member.is_fixed_size:
 				length = f"{member.size_bits // BITS_PER_BYTE}u"
+			elif measured and is_unmeasured_run(self.resolved.structs, member):
+				walked = self._arm_span(struct, placement, member)
+				if walked is None:
+					return None
+				length = walked
 			elif is_unmeasured_run(self.resolved.structs, member):
 				# A delimited run of RECORDS is not a delimited byte run:
 				# no accessor reaches into one, so no `_span` is emitted
@@ -6432,6 +6442,51 @@ class Emitter:
 			chain = (length if arm.value is None
 			         else f"({held} == {traverse.case_label(arm.value)} ? {length} : {chain})")
 		return chain
+
+	def _arm_span(self, struct: ResolvedStruct, variant: Placement,
+			member: Placement) -> str | None:
+		"""How far an arm's run of records reaches, for the extent alone."""
+		start = self._offset_expression(struct, variant)
+		if start is None:
+			return None
+		if member.sized_by == "remaining":
+			return f"situ_remaining_u32(raw_.limit, {start})"
+		return f"{bare_name(local_name(struct, member))}_span_from({start})"
+
+	def _arm_spans(self, struct: ResolvedStruct) -> list[str]:
+		"""`<arm>_span_from`, for each run of records in an arm (26.1788).
+
+		C's `_arm_spans`: the walk `validate` makes over such a run, stopping
+		where that refuses.
+		"""
+		lines: list[str] = []
+		for member in traverse.arm_runs_to_measure(self.resolved.structs, struct):
+			walk = (self._arm_run_walk(struct, member, "start")
+			        or self._arm_ended_walk(struct, member, "start", 0,
+			                                spans=True))
+			assert walk is not None, "`has_computable_extent` asked the element"
+			name = bare_name(local_name(struct, member))
+			lines.extend([
+				"",
+				f"\t/* How far `{member.path}` reaches from `start`, for the",
+				f"\t * extent of the `{struct.name}` it is in. */",
+				f"\t[[nodiscard]] std::uint32_t {name}_span_from"
+				"(std::uint32_t start) const noexcept",
+				"\t{",
+				*[line.replace("return ::situ::rt::err::bounds;", "break;")[1:]
+				  for line in walk],
+				"\t\treturn at - start;",
+				"\t}",
+			])
+		return lines
+
+	def _measured_length(self, struct: ResolvedStruct, placement: Placement,
+			depth: str | None = None) -> str | None:
+		"""A member's length as its struct's extent sums it, or None."""
+		found = self._length_expression(struct, placement, depth=depth)
+		if found is not None or placement.kind != "variant":
+			return found
+		return self._variant_length(struct, placement, depth, measured=True)
 
 	def _region_length(self, struct: ResolvedStruct,
 			region: Placement) -> str | None:

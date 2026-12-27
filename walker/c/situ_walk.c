@@ -2773,6 +2773,11 @@ situ_walk_err situ_walk_arm_at(const situ_walk_image *image, uint32_t index,
  * is given: CBOR's `pair` (26.1196). */
 #define STRUCT_NEVER_EMPTY 0x08u
 
+static situ_walk_err remaining_at(const situ_walk_image *image,
+                                  const uint8_t *message, uint32_t len,
+                                  uint32_t shape, uint32_t index,
+                                  uint32_t depth, uint64_t *out);
+
 /* How many bytes the selected arm occupies.
  *
  * An arm that is a variable-length struct is measured here rather than
@@ -2832,6 +2837,18 @@ static situ_walk_err arm_bits(const situ_walk_image *image,
 		return SITU_WALK_OK;
 	}
 
+	/* A run of records to the frame's end is as long as the frame, not as
+	 * far as whole records reach: a member as long as those hid the one the
+	 * frame cuts from `situ_walk_validate` (26.907, 26.1788). */
+	if (held.type_struct != SITU_WALK_NONE
+	                && size_code_is_bytes(image, held.size_code)) {
+		uint64_t rest = 0u;
+
+		err  = remaining_at(image, message, len, shape, variant, depth, &rest);
+		*out = rest > 0x1fffffffu ? 0xffffffffu : (uint32_t)rest * 8u;
+		return err;
+	}
+
 	if (held.type_struct != SITU_WALK_NONE
 	                && held.type_struct < image->struct_count
 	                && held.array_count == SITU_WALK_NONE
@@ -2876,7 +2893,10 @@ static situ_walk_err arm_bits(const situ_walk_image *image,
 			return SITU_WALK_OK;
 		}
 	}
-	err = size_bits_deep(image, message, len, shape, chosen, depth + 1u, out);
+	/* At this struct's own depth: a run counts its elements one deeper
+	 * itself, and one more here refused a tree a level early where the arm
+	 * held a run of them (26.1788). */
+	err = size_bits_deep(image, message, len, shape, chosen, depth, out);
 	if (err == SITU_WALK_OK) {
 		*out = spanned(image, chosen, &held, *out);
 	}

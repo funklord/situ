@@ -895,6 +895,12 @@ def _arm_bits(view: View, variant: int, chosen: int, depth: int) -> int:
 	shape     = view.image.structs[placement.type_struct] \
 		if placement.type_struct != NONE else None
 
+	# A run of records to the frame's end is as long as the frame, not as
+	# far as whole records reach: a member as long as those hid the one the
+	# frame cuts from `validate` (26.907, 26.1788).
+	if shape is not None and _sizes_in_bytes(view.image, placement.size_code):
+		return remaining_at(view, variant) * BITS_PER_BYTE
+
 	if (shape is not None and not shape.fixed and shape.measurable
 			and placement.array_count == NONE
 			and placement.size_code == NONE
