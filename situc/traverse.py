@@ -1832,7 +1832,8 @@ def nested_floor(structs: dict[str, ResolvedStruct],
 
 	Zero for everything else: a counted run is credited by its walk, a
 	terminated run may hold no element at all, a variant and a sized
-	member have their own branches, and a plain run's floor is zero.
+	member have their own branches, a plain run's floor is zero, and a
+	struct that may be empty owes nothing.
 	"""
 	if placement.repeat_while is not None \
 			and placement.type_name in structs:
@@ -1843,7 +1844,16 @@ def nested_floor(structs: dict[str, ResolvedStruct],
 			or is_run(placement, structs) \
 			or is_counted_run(structs, placement):
 		return 0
-	return framing_floor(structs, structs[placement.type_name])
+	# One that no fixed byte opens is credited with one only where it cannot
+	# be none: `number(bytes = 0)`, a variant over its argument whose arm is
+	# empty, is no byte of the message, and crediting it had `required` ask
+	# for bytes past a whole one (26.1775). One that peeks at its first byte
+	# has it, whatever its arms are: a JSON value.
+	held = structs[placement.type_name]
+	if held.layout.size_bytes or any(
+			one.peek and one.from_end is None for one in own_members(held)):
+		return framing_floor(structs, held)
+	return 0
 
 
 def _names_a_field(source: str, local: str) -> bool:

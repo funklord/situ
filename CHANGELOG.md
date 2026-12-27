@@ -162,6 +162,9 @@ of every file: regenerate when you take one.
 - `namespace zz { import ...; }` takes a schema with a field named as its
   type is, `kind kind;`, and a switch, a size or a condition that reads it.
   (26.1774)
+- `required` no longer counts a byte for a nested struct that may have
+  none, in C, C++, Rust and Python: HTTP/2's padded HEADERS with an empty
+  block was told two bytes of its one. (26.1775)
 
 ### Corpus
 

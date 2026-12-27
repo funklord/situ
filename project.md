@@ -10418,6 +10418,29 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1775 A struct that may be empty owes `required` nothing
+
+Status:  settled 2026-12-27
+
+`required` counts a nested struct's least before its bytes arrive (26.946),
+and one where no fixed byte opens it, which is right for a varint. Zstandard
+hands its two header numbers a width that may be none, and `number(bytes =
+0)` is no byte at all: over a frame of nine bytes the six before the block
+were told eleven, so a reader that waits for what it is told waited for
+bytes never sent, and the answer fell to nine at the seventh, which
+`test_required_over_the_corpus` holds that no answer does. All four
+languages did it. A struct whose least is no byte, and which peeks at none,
+is owed nothing now; held by
+`test_a_struct_that_may_be_empty_owes_no_byte`. HTTP/2's padded HEADERS
+moves with it, an empty block behind one byte of padding length having been
+told two, and `edges`' `holds_arg_only`, which is told two and then its four
+where it was told three: `READS_LATE` lists it, a size handed as a constant.
+
+And the Python walker's listing held a variant's arm to its struct's minimum
+where something below takes an argument, which 26.1595 found is no floor and
+took out of Rust. Over eight bytes of a frame it had the arm refused, and C
+a view of six. It asks for the fixed members, as `size_floor` does.
+
 ### 26.1774 In a namespace a field is read before a type of its name
 
 Status:  settled 2026-12-27
@@ -10454,7 +10477,8 @@ The header and extent of each frame are held to `ZSTD_getFrameHeader` and
 block's counts of literals and sequences to the encoder's own, by
 `ZSTD_generateSequences` over the same text, in
 `test_zstd_reads_as_libzstd_reads_it`. The four languages and both walkers
-agree, 140 messages and 2333 walks. It found nothing past BGP's two faults.
+agree, 140 messages and 2333 walks. It found that `required` asked past a
+whole frame (26.1775).
 
 - **The schema refuses a stored or repeated block past 128 KB**, as RFC
   8878, 3.1.1.2.4 and `zstd -d` do; `ZSTD_decompress` takes one.

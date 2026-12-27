@@ -937,6 +937,40 @@ def _takes_parameters(image: Image, struct_index: int) -> bool:
 	                 shape.first_placement + shape.placement_count))
 
 
+def _takes_parameters_below(image: Image, struct_index: int) -> bool:
+	"""Whether a struct or anything it holds takes an argument."""
+	seen: set[int] = set()
+	todo = [struct_index]
+	while todo:
+		held = todo.pop()
+		if held in seen:
+			continue
+		seen.add(held)
+		if _takes_parameters(image, held):
+			return True
+		shape = image.structs[held]
+		todo.extend(
+			inner for one in range(shape.first_placement,
+			                       shape.first_placement + shape.placement_count)
+			if (inner := image.placements[one].type_struct) not in (NONE, None))
+	return False
+
+
+def _floor_bits(image: Image, struct_index: int) -> int:
+	"""`traverse.size_floor`, asked of the image: a struct's minimum, or its
+	fixed members alone where something below takes an argument, whose value
+	the minimum was not told (26.1595)."""
+	shape = image.structs[struct_index]
+	if shape.size_bits != NONE:
+		return shape.size_bits
+	if not _takes_parameters_below(image, struct_index):
+		return shape.size_min_bits
+	return sum(held.size_bits for held in (
+		image.placements[one] for one in image.members(shape))
+		if held.fixed and held.size_bits != NONE
+		and held.located_code == NONE and not held.parameter)
+
+
 def _reaches_itself(image: Image, struct_index: int) -> bool:
 	"""Whether a struct can contain itself, through any member naming a
 	struct -- `traverse.is_recursive`'s question, asked of the image."""
@@ -3539,9 +3573,7 @@ def _members(image: Image, view: View, struct_index: int,
 				arm_extent = struct_extent(arm_view)
 				if arm_extent < 0 or arm_view.at + arm_extent > view.limit:
 					raise Refused("the frame does not hold the arm")
-			arm_shape = image.structs[image.placements[arm].type_struct]
-			arm_floor = arm_shape.size_bits if arm_shape.size_bits != NONE \
-				else arm_shape.size_min_bits
+			arm_floor = _floor_bits(image, image.placements[arm].type_struct)
 			if arm_floor != NONE and arm_extent * 8 < arm_floor:
 				raise Refused("shorter than any of the arm's struct")
 			lines.append(f"{local} ok=1 extent={arm_extent}")

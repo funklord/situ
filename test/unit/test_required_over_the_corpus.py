@@ -567,6 +567,9 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# minimum and took five such structs off this list (26.946).
 	("edges.situ", "situ_chains_required"): "nested struct's minimum",
 	("edges.situ", "situ_hands_on_required"): "nested struct's minimum",
+	# Two bytes, by the argument it is handed. Its least is none, whatever
+	# the argument, so none is owed until the member is reached (26.1775).
+	("edges.situ", "situ_holds_arg_only_required"): "a size handed as an argument",
 	# ISO-BMFF's 64-bit size: seven bytes of 0xFF already put it past any
 	# frame, so the eighth tells `required` nothing it uses, and it asks for
 	# eight before answering. The same shape as a partial discriminant whose
@@ -587,6 +590,13 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# arguments read, so the flags byte is awaited for a type whose arm
 	# reads only the length (26.1182).
 	("http2.situ", "situ_frame_required"): "guard over every arm's arguments",
+	# Zstandard's header: the descriptor says how wide the content size is,
+	# and it is counted once the dictionary's number before it has arrived,
+	# since a member handed an argument is framed at its own start. And both
+	# kinds of frame are eight bytes at least, said once the magic that
+	# chooses between them is whole (26.1773).
+	("zstd.situ", "situ_frame_required"): "a width counted at its member",
+	("zstd.situ", "situ_any_frame_required"): "the least of any arm",
 }
 
 
