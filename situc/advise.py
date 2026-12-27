@@ -197,6 +197,22 @@ def _is_dynamic_size(placement: Placement) -> bool:
 	return placement.size_max_bits != placement.size_bits
 
 
+def _is_padding(struct: ResolvedStruct, placement: Placement) -> bool:
+	"""Whether a member is bytes nobody declared a value for: a `pad_to`, or
+	the variant of pads that `[align = N]` on an arm is read as (26.889).
+
+	Its length follows from where it sits, so there is nothing to move, pin
+	or equalize, and the second is not in the author's schema at all:
+	radiotap was told to edit `tsft_field_align`.
+	"""
+	if placement.kind != "variant":
+		return placement.kind == "pad" or placement.pad_to is not None
+	arms = {arm.member for arm in placement.arm_cases if arm.member is not None}
+	held = [entry.placement for entry in struct.entries
+	        if entry.placement.path in arms]
+	return bool(held) and all(_is_padding(struct, one) for one in held)
+
+
 def _worst_bytes(placement: Placement) -> int | None:
 	if placement.size_max_bits is None:
 		return None
@@ -222,7 +238,15 @@ def _find_tail_reordering(resolved: ResolvedSchema) -> list[Suggestion]:
 		members = _members(struct)
 
 		for index, entry in enumerate(members):
-			if not _is_dynamic_size(entry.placement):
+			if not _is_dynamic_size(entry.placement) \
+					or _is_padding(struct, entry.placement):
+				continue
+
+			# A varint begun in the low bits of the byte before it cannot
+			# leave: what is behind it would start inside that byte, and the
+			# compiler refuses that. git's `entry.size` is one.
+			if index and _shares_a_byte(members[index - 1].placement,
+			                            entry.placement):
 				continue
 
 			# A tag is not a candidate for moving forward: it authenticates
@@ -241,10 +265,12 @@ def _find_tail_reordering(resolved: ResolvedSchema) -> list[Suggestion]:
 			       for later in members[index + 1:]):
 				continue
 
-			behind, destination = _reordering_gain(members, index)
+			behind, destination = _reordering_gain(resolved, struct, index)
 			if not behind:
 				continue
 
+			now    = " or ".join(sorted({later.vector.get(Axis.OFFSET).base
+			                             for later in behind}))
 			listed = ", ".join(f"`{later.placement.name}`" for later in behind[:4])
 			if len(behind) > 4:
 				listed += f", and {len(behind) - 4} more"
@@ -257,7 +283,7 @@ def _find_tail_reordering(resolved: ResolvedSchema) -> list[Suggestion]:
 				detail  = (f"its extent is not fixed, so "
 				           f"{_count(len(behind), 'member')} behind it "
 				           f"{_verb(len(behind), 'is', 'are')} "
-				           f"Dynamic: {listed}"),
+				           f"{now}: {listed}"),
 				cost    = Cost(basis="no bytes move, but a peer already "
 				               "speaking this format reads the old order"),
 				yields  = (f"{_count(len(behind), 'member')} "
@@ -272,7 +298,20 @@ def _find_tail_reordering(resolved: ResolvedSchema) -> list[Suggestion]:
 	return found
 
 
-def _reordering_gain(members: list[Resolved],
+def _shares_a_byte(before: Placement, placement: Placement) -> bool:
+	if before.peek or before.offset_bits is None \
+			or placement.offset_bits is None:
+		return False
+	return before.offset_bits + before.size_bits > placement.offset_bits
+
+
+def _is_moved(entry: Resolved) -> bool:
+	"""Whether the data decides where a member starts: by a length, or by
+	where a delimiter was found."""
+	return entry.vector.get(Axis.OFFSET).base in ("Dynamic", "Scanned")
+
+
+def _reordering_gain(resolved: ResolvedSchema, struct: ResolvedStruct,
 		index: int) -> tuple[list[Resolved], str]:
 	"""Which members actually gain from moving this one back, and how far.
 
@@ -286,6 +325,12 @@ def _reordering_gain(members: list[Resolved],
 	advice produced a schema the compiler refuses, which is the same defect
 	26.36 found for `[since]` and did not generalise.
 
+	Nor past a member that reads it, which is most of what a varint is for:
+	a length moved behind the bytes it counts is not in scope there. Nor
+	past anything that ends with the frame, however that is written -- a
+	variant over `remaining`, a struct whose last member is the rest
+	(26.1743).
+
 	And moving it does not make everything behind it static. Only the members
 	up to and including the *next* variable-length one gain: whatever follows
 	that one is placed after a variable extent either way. `example/message`
@@ -293,18 +338,29 @@ def _reordering_gain(members: list[Resolved],
 	"""
 	# Two separate questions, and answering them in one pass conflated them:
 	# how far this member may go, and which members gain when it does.
-	stopper = next((later for later in members[index + 1:]
-	                if later.placement.sized_by == "remaining"
-	                or later.placement.kind in ("tag", "checksum")), None)
+	members = _members(struct)
+	moved   = members[index].placement.name
 
-	gainers = _gainers_behind(members, index, stopper)
+	def stops(later: Placement) -> bool:
+		reads = struct.layout.member_reads.get(later.name, frozenset())
+		held  = resolved.structs.get(later.type_name)
+		return (later.sized_by == "remaining"
+		        or later.kind in ("tag", "checksum")
+		        or not reads.isdisjoint((moved, "remaining"))
+		        or (held is not None
+		            and held.layout.closes_the_frame is not None))
+
+	stopper = next((later for later in members[index + 1:]
+	                if stops(later.placement)), None)
+
+	gainers = _gainers_behind(struct, index, stopper)
 
 	if stopper is None:
 		return gainers, "after the fixed ones"
 	return gainers, f"after the fixed ones, before `{stopper.placement.name}`"
 
 
-def _gainers_behind(members: list[Resolved], index: int,
+def _gainers_behind(struct: ResolvedStruct, index: int,
 		stopper: Resolved | None = None) -> list[Resolved]:
 	"""Which members regain a static offset when this one's extent is pinned.
 
@@ -316,12 +372,29 @@ def _gainers_behind(members: list[Resolved], index: int,
 	Both other rules that pin an extent printed the raw count, and both
 	overclaimed by exactly the members past the next variable one -- a variant
 	followed by a length-prefixed region promised three and delivered two.
+
+	And none at all where this member's own offset is already Dynamic: what
+	moves it moves everything behind it too, so pinning this one returns
+	nothing until that one is dealt with. Every member of `radiotap` past the
+	first promised one, and over half the promises made for the corpus were
+	this (26.1743).
+
+	A pad after this member is no gain and no obstacle: with the extent
+	before it known, how much it pads is known too.
 	"""
+	members = _members(struct)
+	if _is_moved(members[index]):
+		return []
+
 	gainers: list[Resolved] = []
 	for later in members[index + 1:]:
 		if later is stopper:
 			break
-		if later.vector.get(Axis.OFFSET).base == "Dynamic":
+		if _is_padding(struct, later.placement):
+			continue
+		if later.placement.skip:
+			break		# it starts past whitespace, which is scanned for
+		if _is_moved(later):
 			gainers.append(later)
 		if _is_dynamic_size(later.placement):
 			break		# whatever follows this one is dynamic either way
@@ -426,8 +499,32 @@ def _find_unbounded_regions(resolved: ResolvedSchema) -> list[Suggestion]:
 				# does bound it, which is inside the type.
 				where = (f"bound the region inside `{placement.type_name}`, "
 				         f"which is what leaves this member unbounded")
+			elif placement.kind == "variant":
+				where = _unbounded_arms(struct, placement)
+			elif placement.kind in ("coded", "sealed"):
+				where = "bound what the region holds"
+			elif placement.size_expr:
+				where = (f"its length is `{placement.size_shown}`, which "
+				         f"nothing bounds; size it from a field with a "
+				         f"`[max = N]`")
+			elif placement.kind == "tlv":
+				where = ("hold it in a struct whose frame a length field with "
+				         "a `[max = N]` decides, instead of to the end of this "
+				         "one")
 			else:
 				where = "give this member a bound the compiler can read"
+
+			# The struct is allocatable when the LAST of these is bounded, so
+			# each of several promising it is a promise only one can keep.
+			others = [f"`{held.placement.name}`" for held in _members(struct)
+			          if held.placement.size_max_bits is None
+			          and held is not entry]
+			yields = "a worst-case extent, so the struct becomes statically " \
+			         "allocatable"
+			if others:
+				yields = (f"a worst-case extent for this member; the struct is "
+				          f"statically allocatable once {' and '.join(others)} "
+				          f"{_verb(len(others), 'has', 'have')} one too")
 
 			found.append(Suggestion(
 				rule    = "bound-unbounded",
@@ -438,8 +535,7 @@ def _find_unbounded_regions(resolved: ResolvedSchema) -> list[Suggestion]:
 				           f"for the struct that holds it; {where}"),
 				cost    = Cost(unknown=True,
 				               basis="the bound is the cost, and it is unchosen"),
-				yields  = "a worst-case extent, so the struct becomes statically "
-				          "allocatable",
+				yields  = yields,
 				rank    = 2,
 				weight  = 1,
 			))
@@ -447,15 +543,47 @@ def _find_unbounded_regions(resolved: ResolvedSchema) -> list[Suggestion]:
 	return found
 
 
+def _unbounded_arms(struct: ResolvedStruct, placement: Placement) -> str:
+	"""Which arms leave a variant with no largest size. The variant itself
+	takes no `[max]`, so an author told to bound it had nowhere to write one."""
+	by_path = {entry.placement.path: entry.placement
+	           for entry in struct.entries}
+	named   = []
+	for arm in placement.arm_cases:
+		if arm.opaque:
+			named.append("`default: opaque`")
+			continue
+		held = None if arm.member is None else by_path.get(arm.member)
+		if held is not None and held.size_max_bits is None:
+			named.append(f"`{held.name}`")
+	return (f"bound {' and '.join(named) or 'its arms'}, or state the "
+	        f"variant's own size, `variant {placement.name}[length] switch "
+	        f"...`, from a field with a `[max = N]`")
+
+
 def _find_variant_equalization(resolved: ResolvedSchema) -> list[Suggestion]:
-	"""Pad the arms to the largest and the members behind stop moving."""
+	"""Pad the arms to the largest and the members behind stop moving.
+
+	Offered only where `[equalize]` does that. It needs a largest arm, so a
+	variant with an unbounded one is refused it; and a variant that states
+	its own size (26.1040) is as long as that says whatever its arms are
+	padded to.
+
+	Priced from the least each arm takes, not from the most: a frame pays
+	from what it holds, and the arms of `example/fat`'s table differ by three
+	bytes at their largest while an empty one pays four gigabytes (26.1743).
+	"""
 	found = []
 
 	for struct in resolved.structs.values():
 		for entry in _members(struct):
 			placement = entry.placement
 			sizes     = placement.arm_sizes
-			if len({size for _, size in sizes}) <= 1:
+			least     = placement.arm_minimums
+			if len({*least, *(size for _, size in sizes)}) <= 1:
+				continue
+			if placement.size_max_bits is None or placement.size_expr \
+					or _is_padding(struct, placement):
 				continue
 			# A variant the frame's length selects (26.1125) is told apart
 			# BY its arms' sizes: padding them equal would leave nothing to
@@ -464,9 +592,10 @@ def _find_variant_equalization(resolved: ResolvedSchema) -> list[Suggestion]:
 				continue
 
 			largest = max(size for _, size in sizes)
-			worst   = max(largest - size for _, size in sizes) // BITS_PER_BYTE
-			average = (sum(largest - size for _, size in sizes)
-			           // (len(sizes) * BITS_PER_BYTE))
+			worst   = (largest - min(least)) // BITS_PER_BYTE
+			average = (sum(2 * largest - size - low
+			               for (_, size), low in zip(sizes, least))
+			           // (2 * len(sizes) * BITS_PER_BYTE))
 
 			behind, encloses = _behind(struct, placement)
 
@@ -476,9 +605,11 @@ def _find_variant_equalization(resolved: ResolvedSchema) -> list[Suggestion]:
 				span    = placement.span,
 				summary = "pad every arm to the size of the largest",
 				detail  = ("the arms differ, so the extent depends on the "
-				           f"discriminant: {_arms(sizes)}"),
+				           f"discriminant: {_arms(sizes, least)}"),
 				cost    = Cost(typical=average, worst=worst,
-				               basis="padding to the largest arm"),
+				               basis="padding to the largest arm, from the "
+				                     "middle of each arm's range and from the "
+				                     "smallest"),
 				yields  = _pinned_yield(struct, behind, encloses,
 				                        "the variant"),
 				rank    = 4,
@@ -494,9 +625,11 @@ def _find_variant_equalization(resolved: ResolvedSchema) -> list[Suggestion]:
 	return found
 
 
-def _arms(sizes: tuple[tuple[str, int], ...]) -> str:
-	return ", ".join(f"`{name}` {size // BITS_PER_BYTE}"
-	                 for name, size in sizes) + " bytes"
+def _arms(sizes: tuple[tuple[str, int], ...], least: tuple[int, ...]) -> str:
+	return ", ".join(
+		f"`{name}` {size // BITS_PER_BYTE}" if low == size
+		else f"`{name}` {low // BITS_PER_BYTE} to {size // BITS_PER_BYTE}"
+		for (name, size), low in zip(sizes, least)) + " bytes"
 
 
 def _behind(struct: ResolvedStruct,
@@ -521,7 +654,7 @@ def _behind(struct: ResolvedStruct,
 	others   = [held.placement for i, held in enumerate(members) if i != index]
 	encloses = all(held.size_max_bits == held.size_bits
 	               and held.size_bits is not None for held in others)
-	return len(_gainers_behind(members, index)), encloses
+	return len(_gainers_behind(struct, index)), encloses
 
 
 def _pinned_yield(struct: ResolvedStruct, behind: int, encloses: bool,

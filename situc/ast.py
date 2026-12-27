@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import operator
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum
 from typing import Any, TypeVar
 
@@ -104,6 +104,25 @@ class Remaining(Expr):
 	"""`remaining`: to the end of the enclosing frame."""
 
 	span: Span
+
+
+def names_in(node: object) -> set[str]:
+	"""Every bare name written anywhere under `node`, `remaining` among them:
+	a keyword, so no member is called that."""
+	if isinstance(node, NameRef):
+		return {node.name}
+	if isinstance(node, Remaining):
+		return {"remaining"}
+	if isinstance(node, tuple):
+		return set().union(*(names_in(one) for one in node)) if node else set()
+	if is_dataclass(node) and not isinstance(node, type):
+		found: set[str] = set()
+		for part in fields(node):
+			held = getattr(node, part.name)
+			if isinstance(held, (Node, tuple)):
+				found |= names_in(held)
+		return found
+	return set()
 
 
 @dataclass(frozen=True)

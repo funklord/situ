@@ -10416,6 +10416,52 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1743 The advisor's moves and equalizations are taken over the corpus
+
+Status:  settled 2026-12-27
+
+FAT's table was offered `[equalize]` at "3 bytes worst case" (26.1703):
+its two arms differ by three bytes at their largest, 4 GB each, and the
+price was the difference of the two, where an empty table padded to the
+largest pays all of it. `Placement.arm_minimums` keeps the least each arm
+takes, the worst case is priced from the smallest of them, and the typical
+one from the middle of each arm's range.
+
+Taking every such suggestion over the examples and test schemas, on the
+parsed tree, found the rest. Of 292 moves to the tail 121 returned the
+members they promised, 119 returned another number and 52 were refused by
+the compiler; of 97 equalizations 39, 54 and 4. The causes:
+
+- **A member already behind a variable one.** Pinning or moving it returns
+  nothing while the one ahead still moves everything. `_gainers_behind`
+  looked behind and never ahead, so each of radiotap's optional fields
+  promised the next one. Every rule that pins an extent reads it, the
+  varint and driven-length ones too.
+- **A member that is read.** A length cannot go behind the bytes it
+  counts, nor a discriminant behind its variant. `StructLayout.
+  member_reads` keeps the names each declaration writes, and the move stops
+  before the first that writes this one, or `remaining`, or is a struct
+  that closes its frame.
+- **A varint begun in the low bits of a byte**, which leaves the next
+  member inside that byte.
+- **`[equalize]` where it does nothing**: refused beside an arm with no
+  largest size, without effect on a variant that states its own (26.1040),
+  and with nowhere to be written for the variant of pads `[align = N]` on
+  an arm is read as. Pads are no longer offered a move either.
+- **A start found by a scan** (`Scanned`) counts as moved as one placed by
+  a length does; one member's gain was left unsaid before.
+
+- **Several unbounded members in one struct.** Each said that bounding it
+  makes the struct allocatable, which only the last one does: 39 of 220.
+  And 44 of them were told to "give this member a bound", 27 of those
+  variants, which take none; the arm with no largest size is named now, and
+  the size a variant may state.
+
+Not offered: a chain of moves. Two variable members with fixed ones behind
+them want both moved, and the first move is offered, then the second on the
+next run. Held by `test_every_move_and_equalization_delivers_what_it_says`,
+which takes each and counts; 34 schemas fail it with the old rules.
+
 ### 26.1742 PicoLisp holds a count in a sized arm to the window
 
 Status:  settled 2026-12-25

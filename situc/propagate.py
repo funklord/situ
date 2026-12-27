@@ -1603,7 +1603,8 @@ TABLE: tuple[Row, ...] = (
 			effects   = (),		# costed per placement; see _variant_effects
 			remedy    = "add `[equalize]` to pad every arm to the largest, which "
 			            "restores static offsets after the variant at the cost of "
-			            "the padding",
+			            "the padding; an arm with no largest size has to be given "
+			            "one first",
 		),
 		applies = _has_unequal_arms,
 	),
@@ -2049,12 +2050,13 @@ def _variant_effects(context: Context) -> tuple[Effect, ...]:
 	"""Cost the arms, so the advisor's equalization suggestion is concrete.
 
 	Section 18.2 wants the padding cost of equalizing the arms, not just the
-	news that they differ. It is the difference between each arm and the
-	largest, which is exactly what padding to the largest would add.
+	news that they differ. It is the difference between the least any arm
+	takes and the largest, which is what padding to the largest would add to
+	the frame that pays most (26.1743).
 	"""
 	sizes   = context.placement.arm_sizes
 	largest = max(size for _, size in sizes)
-	worst   = max(largest - size for _, size in sizes) // BITS_PER_BYTE
+	worst   = (largest - min(context.placement.arm_minimums)) // BITS_PER_BYTE
 
 	detail = ", ".join(f"`{name}` {size // BITS_PER_BYTE}" for name, size in sizes)
 

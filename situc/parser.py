@@ -377,21 +377,6 @@ def _substitute(node: object, names: dict[str, "ast.Expr"]) -> object:
 	return node
 
 
-def _names_in(node: object) -> set[str]:
-	if isinstance(node, ast.NameRef):
-		return {node.name}
-	if isinstance(node, tuple):
-		return set().union(*(_names_in(one) for one in node)) if node else set()
-	if dataclasses.is_dataclass(node) and not isinstance(node, type):
-		found: set[str] = set()
-		for field in dataclasses.fields(node):
-			held = getattr(node, field.name)
-			if isinstance(held, (ast.Node, tuple)):
-				found |= _names_in(held)
-		return found
-	return set()
-
-
 def _lets_expanded(lets: tuple["ast.Let", ...],
 		members: tuple["ast.Member", ...] = ()) -> tuple["ast.Let", ...]:
 	"""Each value's definition with the values before it substituted, each
@@ -495,7 +480,7 @@ def _expand_lets(members: tuple["ast.Member", ...],
 	expanded = _lets_expanded(lets, members)
 	for let in lets:
 		for member in members[:let.after]:
-			if let.name in _names_in(member):
+			if let.name in ast.names_in(member):
 				raise error(
 					f"`{let.name}` is used before its `let`",
 					member.span,

@@ -378,6 +378,11 @@ class Placement:
 	# For a variant: each arm's name and worst-case size, so the advisor can
 	# cost equalizing them.
 	arm_sizes: tuple[tuple[str, int], ...] = ()
+	#: Each of those arms' smallest size, in the same order. A frame pays
+	#: padding from what its arm IS, and an arm of variable length may be
+	#: nothing: FAT's two tables differ by three bytes at their largest, and
+	#: an empty one padded to it costs four gigabytes (26.1743).
+	arm_minimums: tuple[int, ...] = ()
 	#: For a variant: the discriminant, as schema source, and one entry per
 	#: arm -- the value it matches (None for `default`) against the path of
 	#: the member it selects (None for `default: error`, which has none).
@@ -839,6 +844,10 @@ class StructLayout:
 	#: the end of whatever frame holds it, so that a member of this type
 	#: closes its parent's frame as the run would in place (26.1455).
 	closes_the_frame: Span | None = None
+	#: The names each member's declaration writes, by the member's own name:
+	#: what a member that moves has to stay ahead of. Of a region's members
+	#: as of the struct's, since both are placed in it.
+	member_reads: dict[str, frozenset[str]] = field(default_factory=dict)
 
 	@property
 	def is_frame(self) -> bool:
@@ -1419,6 +1428,7 @@ class Solver:
 		# Kept for the `when` rules, which read the same fields by the same
 		# ranges and were checked against none of them (26.956).
 		layout.value_ranges = dict(state.fields)
+		layout.member_reads = dict(_member_reads(decl.members))
 		self.resolve_coverage(decl, layout)
 		self.resolve_invariants(decl, layout)
 
@@ -2561,6 +2571,7 @@ class Solver:
 		low: int | None  = None
 		high: int | None = 0
 		arm_sizes: list[tuple[str, int]] = []
+		arm_minimums: list[int] = []
 		arm_cases: list[Arm] = []
 
 		runs = self.discriminant_runs(variant, state)
@@ -2674,6 +2685,7 @@ class Solver:
 			else:
 				high = max(high, extent.hi)
 				arm_sizes.append((_arm_name(arm), extent.hi))
+				arm_minimums.append(extent.lo)
 
 		total = Interval(low or 0, high)
 
@@ -2688,8 +2700,9 @@ class Solver:
 					label = "one arm is unbounded",
 					notes = ["an `opaque` default arm has no size to pad to"],
 				)
-			total     = Interval(high, high)
-			arm_sizes = []
+			total        = Interval(high, high)
+			arm_sizes    = []
+			arm_minimums = []
 
 		# `variant body[length]` (26.1040): the variant occupies what the
 		# expression says whichever arm is selected -- MQTT's remaining
@@ -2736,6 +2749,7 @@ class Solver:
 			dynamic_cause_size = state.cause[2] if state.cause else None,
 			dynamic_cause_codec = state.decode_cause,
 			arm_sizes     = tuple(arm_sizes),
+			arm_minimums  = tuple(arm_minimums),
 			discriminant  = expr_to_source(variant.discriminant),
 			arm_cases     = tuple(arm_cases),
 			**sized,		# type: ignore[arg-type]
@@ -5038,6 +5052,15 @@ def spelling_rules(attrs: tuple[ast.Attr, ...]) -> int:
 
 def _has_attr(attrs: tuple[ast.Attr, ...], name: str) -> bool:
 	return any(attr.name == name for attr in attrs)
+
+
+def _member_reads(
+		members: tuple[ast.Member, ...]) -> Iterable[tuple[str, frozenset[str]]]:
+	for member in members:
+		name = getattr(member, "name", None)
+		if name is not None:
+			yield name, frozenset(ast.names_in(member))
+		yield from _member_reads(getattr(member, "members", ()))
 
 
 def _all_fields(members: tuple[ast.Member, ...]) -> list[ast.Field]:

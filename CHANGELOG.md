@@ -10,6 +10,20 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.21
+
+### The compiler's own tools
+
+- `situc advise` offers a move or an equalization only where taking it does
+  what it says. Moving a length behind the bytes it counts, a member already
+  behind another variable one, and `[equalize]` beside an unbounded arm were
+  offered, and over half of either kind was refused by the compiler or
+  returned other than was promised. Equalizing is priced from the smallest an
+  arm may be, not from its largest: FAT's table said 3 bytes at worst, and is
+  4 GB. An unbounded variant is told which arm to bound, and each of several
+  unbounded members no longer says that it alone makes the struct
+  allocatable. (26.1743)
+
 ## Since 1.20
 
 ### Reading

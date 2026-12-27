@@ -15,10 +15,11 @@ from __future__ import annotations
 
 import pathlib
 import re
+from dataclasses import replace
 
 import pytest
 
-from situc import advise, revision
+from situc import advise, ast, revision
 from situc.capability import Axis, Value
 from situc.layout import solve
 from situc.parser import parse_text
@@ -1000,6 +1001,40 @@ struct s { u16 a; inner b; }
 	assert not by_rule(bounded, "bound-unbounded")
 
 
+def test_the_last_unbounded_member_is_what_makes_a_struct_allocatable(
+		) -> None:
+	"""Each of several unbounded members promised a statically allocatable
+	struct, and bounding any one of them delivered none (26.1743)."""
+	both  = by_rule('struct s { u8 a[] until ":"; u8 b[] until ";"; }',
+	                "bound-unbounded")
+	assert [item.yields for item in both] == [
+		"a worst-case extent for this member; the struct is statically "
+		"allocatable once `b` has one too",
+		"a worst-case extent for this member; the struct is statically "
+		"allocatable once `a` has one too"]
+
+	one = 'struct s { u8 a[] until ":" max 9; u8 b[] until ";"; }'
+	assert "so the struct becomes" in only(one, "bound-unbounded").yields
+	assert build(one.replace('";"', '";" max 9')) \
+		.structs["s"].layout.size_max_bits is not None
+
+
+def test_an_unbounded_variant_is_told_which_arm() -> None:
+	"""A variant takes no `[max]`; its arms do, and so does the size it may
+	state."""
+	body = """struct s {
+	u8 k;
+	u8 n [max = 40];
+	variant v switch (k) { case 1: u16 a; case 2: u8 b[remaining]; default: opaque; }
+}
+"""
+	found = only(body, "bound-unbounded")
+	assert "bound `b` and `default: opaque`, or state" in found.detail
+
+	stated = body.replace("variant v switch", "variant v[n] switch")
+	assert not by_rule(stated, "bound-unbounded")
+
+
 def test_taking_the_alignment_advice_aligns_the_member() -> None:
 	"""The rule's yield is prose -- "an aligned access" -- rather than a
 	count, so what it promises is an axis rather than a number. Measured the
@@ -1764,3 +1799,127 @@ def test_taking_act_on_a_one_makes_zero_quiet() -> None:
 		                             .structs["st"])
 	assert quiet("w0c") == 0x2
 	assert quiet("w1c") == 0
+
+
+# -- the advice taken over the corpus (26.1743) ------------------------------
+
+
+ROOT = pathlib.Path(__file__).parents[2]
+CORPUS = sorted([*ROOT.glob("example/*/*.situ"),
+                 *ROOT.glob("test/schema/*.situ")])
+
+
+def rewritten(decl: ast.StructDecl,
+		item: advise.Suggestion) -> ast.StructDecl | None:
+	"""The struct with the suggestion taken, or None where its member sits
+	inside a region of the struct and not in the struct."""
+	members = list(decl.members)
+	named   = [getattr(member, "name", None) for member in members]
+	name    = item.subject.split(".", 1)[1]
+	if name not in named:
+		return None
+	at    = named.index(name)
+	taken = members[at]
+	if item.rule == "equalize-variant-arms":
+		assert isinstance(taken, ast.Variant)
+		members[at] = replace(taken, attrs=(
+			*taken.attrs, ast.Attr(taken.span, "equalize")))
+	else:
+		stop = re.search(r"before `([^`]+)`", item.summary)
+		members.insert(named.index(stop[1]) if stop else len(members), taken)
+		del members[at]
+	return replace(decl, members=tuple(members))
+
+
+def moved_by_the_data(resolved: ResolvedSchema, struct: str) -> set[str]:
+	"""The members of a struct whose start the data decides. Not its pads:
+	`[align = N]` on an arm writes a variant of them called `<name>_align`."""
+	return {entry.placement.path
+	        for entry in own_entries(resolved.structs[struct])
+	        if entry.vector.get(Axis.OFFSET).base in ("Dynamic", "Scanned")
+	        and not entry.placement.name.endswith(("<pad>", "_align"))}
+
+
+@pytest.mark.parametrize("path", CORPUS, ids=lambda path: path.stem)
+def test_every_move_and_equalization_delivers_what_it_says(
+		path: pathlib.Path) -> None:
+	"""Each suggestion of the two is taken, on the parsed schema, and what it
+	returned is counted.
+
+	Before 26.1743 over half of each were refused by the compiler or bought
+	something else: the rules were tested on structs of three members, where
+	nothing variable sits ahead of the one that moves.
+	"""
+	text   = path.read_text()
+	schema = parse_text(text, str(path))
+	before = resolve(schema, solve(schema))
+
+	for item in advise.suggest(before):
+		if item.rule not in ("move-dynamic-to-tail", "equalize-variant-arms"):
+			continue
+		struct = item.subject.split(".")[0]
+		after  = parse_text(text, str(path))
+		at     = next(index for index, decl in enumerate(after.decls)
+		              if isinstance(decl, ast.StructDecl)
+		              and decl.name == struct)
+		decl   = after.decls[at]
+		assert isinstance(decl, ast.StructDecl)
+		taken = rewritten(decl, item)
+		if taken is None:
+			continue
+		after.decls[at] = taken
+		after.__post_init__()
+		built = resolve(after, solve(after))
+
+		gained = (moved_by_the_data(before, struct)
+		          - moved_by_the_data(built, struct))
+		said   = re.search(r"(\d+) member", item.yields)
+		assert len(gained) == (int(said[1]) if said else 0), (
+			f"{item.subject}: {item.summary}: {item.yields}; got {gained}")
+
+		if item.rule == "equalize-variant-arms":
+			was, now = (next(entry.placement for entry in
+			                 own_entries(one.structs[struct])
+			                 if entry.placement.path == item.subject)
+			            for one in (before, built))
+			assert now.is_fixed_size, item.subject
+			assert item.cost.worst == (now.size_bits - was.size_bits) // 8
+			assert ("itself becomes" not in item.yields
+			        or built.structs[struct].layout.is_fixed_size)
+
+
+def test_a_variable_arm_is_priced_from_its_smallest() -> None:
+	"""FAT's two tables: three bytes apart at their largest, and nothing at
+	their smallest, so the padding is the whole of the largest (26.1743)."""
+	body = """enum k : u8 { a = 1, b = 2, }
+struct one { u8 n [max = 9]; u8 x[n]; }
+struct two { u8 n [max = 7]; u8 x[n]; }
+struct s { k kind; variant v switch (kind) { case k.a: one p; case k.b: two q; } }
+"""
+	found = only(body, "equalize-variant-arms")
+
+	assert found.cost.worst == 9			# 10 - 1
+	assert found.cost.typical == 5			# (4.5 + 5.5) / 2
+	assert "`p` 1 to 10, `q` 1 to 8 bytes" in found.detail
+
+	# Arms alike at their largest still differ from frame to frame.
+	alike = only(body.replace("max = 7", "max = 9"), "equalize-variant-arms")
+	assert alike.cost.worst == 9
+
+
+@pytest.mark.parametrize("variant", [
+	"variant v switch (kind) { case k.a: one p; default: opaque; }",
+	"variant v[n] switch (kind) { case k.a: one p; case k.b: two q; }",
+	"variant v switch (kind) { case k.a: u8 p; case k.b: u32 q [align = 4]; }",
+], ids=["unbounded", "sized", "pads"])
+def test_an_equalization_that_cannot_be_had_is_not_offered(
+		variant: str) -> None:
+	"""`[equalize]` is refused beside an unbounded arm, changes nothing where
+	the variant states its size, and has no variant to go on where the pads
+	are `[align]`'s."""
+	found = by_rule("enum k : u8 { a = 1, b = 2, }\n"
+	                "struct one { u8 x; }\nstruct two { u8 x[3]; }\n"
+	                "struct s { k kind; u8 n; " + variant + " }",
+	                "equalize-variant-arms")
+	assert [item.subject for item in found if item.subject != "s.v"] == []
+	assert ("align" in variant) == bool(found)
