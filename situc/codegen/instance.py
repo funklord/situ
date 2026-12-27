@@ -560,7 +560,8 @@ def covered_span(resolved: ResolvedSchema, struct: ResolvedStruct,
 	own region. And not a member whose offset is frame-relative -- one of
 	a nested struct behind a variable-length member -- which read as
 	absolute demanded a tag cover bytes 0..3 of a frame whose covered
-	region starts at 1."""
+	region starts at 1. Nor a member of a run's element, whose offset is from
+	the element: a run at byte 1 was asked for from byte 0 (26.1806)."""
 	from situc.traverse import covered_run, measured_from_a_moving_base
 	# Nor a member of a variant's arm: it is in the message only where the
 	# discriminant selects it, and the instance the check builds selects
@@ -573,6 +574,7 @@ def covered_span(resolved: ResolvedSchema, struct: ResolvedStruct,
 	         if tag in entry.placement.covered_by
 	         and entry.placement.offset_bits is not None
 	         and not measured_from_a_moving_base(entry.placement)
+	         and "[]" not in entry.placement.path
 	         and entry.placement.size_bits
 	         and entry.placement.kind != "authenticated"
 	         and not entry.placement.path.startswith(arms or ("\0",))]

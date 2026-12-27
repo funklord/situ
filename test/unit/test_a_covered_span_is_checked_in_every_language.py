@@ -103,3 +103,28 @@ def test_python(broken: bool, tmp_path: Path) -> None:
 		assert ran.returncode != 0 and f"FAIL: {name}" in ran.stderr, ran.stderr
 	else:
 		assert ran.returncode == 0, ran.stderr
+
+
+def test_a_covered_run_is_not_asked_for_where_its_elements_count_from(
+		tmp_path: Path) -> None:
+	"""`rec.n` is at 0 of its element and the run at 1 of the message: the
+	check asked for a span from 0, over a reader that was right (26.1806)."""
+	schema = tmp_path / "run.situ"
+	schema.write_text("target buffer;\nendian big;\n"
+	                  "struct rec { u8 n; u8 d[n]; }\n"
+	                  "struct held {\n\tchecksum u8 c[1] covers(a);\n"
+	                  "\tauthenticated a { rec all[remaining]; }\n}\n"
+	                  "struct fixed {\n\tchecksum u8 c[1] covers(a);\n"
+	                  "\tauthenticated a { u16 x; rec all[remaining]; }\n}\n",
+	                  encoding="ascii")
+	for command in (["build", "--layer", "frame"], ["gen-checks"]):
+		subprocess.run([sys.executable, "-m", "situc.cli", command[0],
+		                str(schema), *command[1:], "--target", "python",
+		                "--out", str(tmp_path)], cwd=ROOT, check=True,
+		               capture_output=True, timeout=300)
+	ran = subprocess.run([sys.executable, "run_checks.py", "-v"],
+	                     cwd=tmp_path, capture_output=True, text=True,
+	                     timeout=120, env={"PATH": "/usr/bin:/bin", "PYTHONPATH":
+	                     f"{ROOT / 'runtime' / 'python'}:{tmp_path}"})
+	assert ran.returncode == 0, ran.stderr[-1500:]
+	assert "test_fixed_c_covers_what_it_claims" in ran.stderr

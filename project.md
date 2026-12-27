@@ -10620,6 +10620,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1806 A span's check asks nothing of a run's element
+
+Status:  settled 2026-12-27
+
+The generated check of a tag's `_covered` bounds the span by the members the map
+says the tag covers. A member of a run's element has its offset from the element,
+so a covered run at byte 1 was asked for from byte 0, and the check failed in all
+four languages over a reader that was right. `instance.covered_span` leaves such
+members out, as it does those behind a member of variable length.
+
 ### 26.1821 The least two runs of a fixed total take is that total
 
 Status:  settled 2026-12-28
