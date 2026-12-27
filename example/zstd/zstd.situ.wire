@@ -505,7 +505,7 @@ struct frame size=8..
   ~         0..8      number     dictionary  args bytes=dictionary_flag+dictionary_flag/3
   ~         0..8      number     content_size  args bytes=(size_flag==0)*single_segment+(size_flag!=0)*(1<<size_flag)
   ~         3..       block      blocks  little while=last==0
-  ~         0..       variant    checksum
+  ~         0..4      variant    checksum
   window switch: single_segment
   window case 0: stated window
   window case default: content nothing

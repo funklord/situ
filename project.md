@@ -10571,7 +10571,8 @@ is not known there. A member handed `remaining` as an argument was framed all
 the same: C read what had arrived, so for `opt(p = remaining > 0) z` one byte
 of two was a whole message, and Rust and Python raised `UnknownName` while
 generating. `traverse.frameable` declines such a struct, as it does one that
-ends where the view ends.
+ends where the view ends. An arm of a variant that states its bytes is handed
+what is left of those (26.1770), which is known, and is framed.
 
 ### 26.1800 What a located member may decide
 

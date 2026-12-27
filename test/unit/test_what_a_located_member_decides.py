@@ -82,6 +82,24 @@ def test_a_struct_handed_what_is_left_has_no_frame(tmp_path: Path) -> None:
 	assert len(set(said.values())) == 1, said
 
 
+def test_what_is_left_of_a_stated_size_is_known(tmp_path: Path) -> None:
+	"""Inside a variant that states its bytes, `remaining` is of those."""
+	body = ("struct opt { parameter u64 p [stream]; variant v switch (p) "
+	        "{ case 0: absent no; default: u8 x; } }\n"
+	        "struct r { u8 k; u8 n; variant w[n] switch (k) "
+	        "{ case 1: opt(p = remaining > 0) z; default: opaque; } u8 e; }\n")
+	held = _resolved(body)
+	assert frameable(held.structs, held.structs["r"])
+	schema = tmp_path / "unit.situ"
+	schema.write_text(PREAMBLE + body, encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+	for message in (b"\x01\x01\x07\x09", b"\x01\x00\x09", b"\x01\x01\x07",
+	                b"\x02\x02\x07\x08\x09"):
+		said = {name: fourway.answers(argv, message, tmp_path)
+		        for name, argv in command.items()}
+		assert len(set(said.values())) == 1, said
+
+
 def test_a_wide_bound_is_told_the_rule_that_says_it() -> None:
 	body = "struct r { u64 k; u64 v [max = k]; }\n"
 	with pytest.raises(SituError) as caught:

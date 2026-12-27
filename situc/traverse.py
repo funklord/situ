@@ -5813,8 +5813,14 @@ def _frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 	# And one whose member is handed how much of the frame is left: that is
 	# not known until the whole has arrived. C read what had, and Rust and
 	# Python did not generate (26.1801).
+	# An arm's is its variant's where that states its bytes (26.1770).
+	sized = tuple(f"{member.path}." for member in own_members(struct)
+	              if member.kind == "variant" and member.sized_by != "remaining"
+	              and (member.sized_by or member.size_expr
+	                   or member.array_count is not None))
 	if any(re.search(r"\bremaining\b", source)
 	       for member in members_in_scope(struct)
+	       if not member.path.startswith(sized)
 	       for _name, source in member.arguments):
 		return False
 
