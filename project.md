@@ -10418,6 +10418,20 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1764 A tlv region that stops says why
+
+Status:  settled 2026-12-27
+
+A value past the frame was malformed already (26.1702). An item whose tag's
+extension, length or self-sized value the frame cuts ended the walk without
+a word, and so did one no rule admits. The first is `<region>_fits_frame`,
+the second `<region>_arm_selected`: MALFORMED and not UNDECODED as a
+variant's is (26.1735), since the readers call it a constraint and not a
+version. Protobuf, QUIC, CoAP and X.509 had 90 such frames, 252 -> 162. An unknown,
+repeated or misordered tag the region's policy refuses, and a known item's
+value of the wrong width, are still not said: no vector's mutation reached
+one unflagged.
+
 ### 26.1763 A variant arm's records are walked in Wireshark
 
 Status:  settled 2026-12-27

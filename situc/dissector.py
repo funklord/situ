@@ -2146,6 +2146,12 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 	if tag is None:
 		return None
 
+	# An item the frame holds less of than it says, or whose number the
+	# frame cuts, ends the region cut short (26.1702) -- its tag, a part
+	# read on after it, its length or its value (26.1764).
+	cut  = f" {_CUT[0]}" if _CUT else ""
+	stop = f"{cut.strip()} at = start; break" if cut else "at = start; break"
+
 	names = {"tag": "tag"}
 	# How wide each name can be, so a division over them is known to be
 	# unsigned: the tag is its type's width, and a part what its own
@@ -2173,7 +2179,7 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 				f"\t\t{'if' if index == 0 else 'elseif'} {local} == {label} then",
 				f"\t\t\tlocal ext_w, _, ext = situ_fixed_number(tvb, at,"
 				f" {wide}, {little})",
-				"\t\t\tif ext_w == 0 then at = start; break end",
+				f"\t\t\tif ext_w == 0 then {stop} end",
 				f"\t\t\t{local} = ext + {bias}",
 				"\t\t\tat = at + ext_w",
 			]
@@ -2183,7 +2189,14 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 
 	def rule_lines(rule: "ValueRule | None") -> list[str] | None:
 		if rule is None or rule.kind == "error":
-			return ["at = start", "break"]
+			# An item no rule admits, which every reader refuses as a
+			# constraint: the message breaks the grammar, where a variant's
+			# unknown value is a message this cannot read (26.1735).
+			return [*([_raise(struct, _local(struct, placement),
+			                  "arm_selected",
+			                  f"an item of `{_local(struct, placement)}` is"
+			                  " of a kind no rule admits")] if cut else []),
+			        "at = start", "break"]
 		if rule.kind == "fixed":
 			return [f"size = {rule.size or 0}"]
 		if rule.kind == "computed":
@@ -2196,13 +2209,13 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 			# A value that is a varint, read with the TAG's parameters as
 			# the walker and C read it; one the frame cuts is no item.
 			return [f"size = ({tag})",
-			        "if size == 0 then at = start; break end"]
+			        f"if size == 0 then {stop} end"]
 		if rule.kind == "prefixed":
 			length = _tlv_number(rule.length_type, placement, "at")
 			if length is None:
 				return None
 			return [f"local length_w, length = {length}",
-			        "if length_w == 0 then at = start; break end",
+			        f"if length_w == 0 then {stop} end",
 			        "at = at + length_w",
 			        "size = length"]
 		return None
@@ -2259,9 +2272,6 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 		tables.append(f"\tlocal {local}_typed = {{"
 		              + ", ".join(f'[{one.tag}] = Dissector.get("{one.type_name}")'
 		                          for one in typed) + "}")
-	# An item the frame holds less of than it says, or whose number the
-	# frame cuts, ends the region cut short (26.1702).
-	cut = f" {_CUT[0]}" if _CUT else ""
 	shown = [f"\t\tsubtree:add({field}, tvb(start, at - start))"]
 	if known:
 		shown = [

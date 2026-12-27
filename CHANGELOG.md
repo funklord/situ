@@ -67,6 +67,9 @@ of every file: regenerate when you take one.
   allocatable. (26.1743)
 ### The dissector
 
+- A tlv region that stops at an item the frame cuts is `<region>_fits_frame`,
+  and at one no rule admits `<region>_arm_selected`, both MALFORMED.
+  (26.1764)
 - An arm that is a run of structs is walked, each to its own subtree, where
   its bytes were stepped over; one the frame cuts is MALFORMED and one of no
   records is not. An `opaque` arm of a stated size is stepped over. (26.1763)
