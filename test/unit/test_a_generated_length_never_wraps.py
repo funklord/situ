@@ -105,6 +105,9 @@ RUST_CENSUS = {
 	# structs' bounds, `len() - at` behind `len() < at`, and the two located
 	# tables', `msg.len() - n` behind `n > msg.len()`.
 	"fat.situ": 12,
+	# Read, 2026-12-27, when the example arrived (26.1772): two fixed
+	# addresses' bounds, `len() - at` behind `len() < at`.
+	"bgp.situ": 2,
 	# Read, 2026-12-16, when the example arrived (26.1516): the unwind
 	# info's four arms of a fixed struct, each its own bound, `len() - at`
 	# behind `len() < at` in the same condition.

@@ -1376,6 +1376,8 @@ UNORACLED = {
 	"fat":       "mtools writes the vectors again and minfo, mdir and "
 	             "mshowfat read the images in "
 	             "test_fat_reads_as_mtools_reads_it",
+	"bgp":       "tshark reads every vector to the same values in "
+	             "test_bgp_reads_as_tshark_reads_it",
 	"bitcoin":   "no node here; the genesis coinbase's hash is recomputed in "
 	             "test_a_marked_integer_says_its_own_width",
 	# As edges, and for a construct rather than a format: `import` had no

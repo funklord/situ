@@ -10418,6 +10418,39 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1772 BGP in the corpus: a prefix in bits, and a length by subtraction
+
+Status:  settled 2026-12-27
+
+`example/bgp` is a BGP-4 session's messages, picked over Zstandard,
+Java's class file, Opus, DWARF's line programs and LZ4 for what no example
+had: an element's extent dividing its own first byte (a route of 25 bits is
+four bytes), a length of one byte or two by a flag bit, a run whose length
+no field states and which is what a message leaves after two others, and an
+AS number's width that no message states, handed down five structs as an
+argument. A class file's constant pool counts slots, which 26.1585 says
+cannot be said. Every vector is held to what tshark 4.4 prints of it, 38
+kinds of line, in `test_bgp_reads_as_tshark_reads_it`, with 43 messages
+RFC 4271 and RFC 7606 accept or refuse. Four languages and both walkers
+agree over the vectors, cut and mutated: 259 messages, 4578 walks. It found
+26.1770 and 26.1771. What the language does not say:
+
+- **`[remaining] max N` counts elements and holds bytes.** 0059 has it bound
+  the frame, and no reader counts: for elements of no largest size it asks
+  nothing, `struct rec { u8 n; u8 d[n]; } struct s { rec all[remaining]
+  max 2; }` over `0000000000`, five of them; for elements of at most four
+  bytes it refuses past eight bytes, so eight of one byte pass. A design
+  question, since counting is a walk where a bound was one comparison.
+  Until then `unique` over such a run is refused, naming no largest size,
+  so that an UPDATE says no attribute twice is thirteen counts here, one
+  for each known kind, and an unknown kind twice is the caller's.
+- **`[holds = T]` takes no arguments.** A variant with a `default` arm alone
+  stands in, `variant list[n] switch (n) { default: T(k = k) all; }`.
+- **A rule does not see through an arm**: whether routes are announced is
+  handed to the attributes, whose struct then says which are mandatory.
+- **PicoLisp reads what is not handed `remaining`**, and no arm of a sized
+  variant, so of BGP it reads the OPEN and little of the UPDATE.
+
 ### 26.1771 `default` is asked last, and may be the only arm
 
 Status:  settled 2026-12-27

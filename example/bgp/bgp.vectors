@@ -1,0 +1,28 @@
+# Golden vectors for the BGP example: the bytes of one TCP segment each,
+# written by hand from the RFC sections bgp.situ names, over addresses and AS
+# numbers set aside for documentation (RFC 5737, 3849, 5398) or private use.
+# tshark 4.4 reads each to the same values (test_bgp_reads_as_tshark_reads_it).
+
+# An OPEN with its capabilities, and the KEEPALIVE that takes it.
+session opening ffffffffffffffffffffffffffffffff002f01045ba0005ac00002011202080104000200010200020641040001000effffffffffffffffffffffffffffffff001304
+
+# An UPDATE that withdraws two routes and announces five, of 0, 1, 20, 25 and
+# 32 bits, under eleven attributes.
+session routes ffffffffffffffffffffffffffffffff009d020007080a19c6336480006e4001010040021802020001000e0000fbf00103000100000001000100010002400304c000020180040400000032400504000000c8400600c007080001000ec0000209c00808ffffff01fbf00007800904c0000207800a08c0000205c0000206e0200c0001000e000000010000000200018014cb007019cb00710020c00002c8
+
+# IPv6: three routes in an MP_REACH_NLRI, one gone in an MP_UNREACH_NLRI, and
+# the empty one that ends a table (RFC 4724, 2).
+session ipv6 ffffffffffffffffffffffffffffffff0065020000004e800e3d0002012020010db8000000000000000000000001fe800000000000000000000000000001002320010db8408020010db8000000000000000000000009004001010240020040050400000064ffffffffffffffffffffffffffffffff0023020000000c800f090002012120010db880ffffffffffffffffffffffffffffffff001d0200000006800f03000201
+
+# Attributes of two bytes of length: an ORIGIN that does not need them, and 70
+# communities that do.
+session long_attribute ffffffffffffffffffffffffffffffff014c0200000131500100010040020602010000fbf0400304c0000201d0080118fbf00000fbf00001fbf00002fbf00003fbf00004fbf00005fbf00006fbf00007fbf00008fbf00009fbf0000afbf0000bfbf0000cfbf0000dfbf0000efbf0000ffbf00010fbf00011fbf00012fbf00013fbf00014fbf00015fbf00016fbf00017fbf00018fbf00019fbf0001afbf0001bfbf0001cfbf0001dfbf0001efbf0001ffbf00020fbf00021fbf00022fbf00023fbf00024fbf00025fbf00026fbf00027fbf00028fbf00029fbf0002afbf0002bfbf0002cfbf0002dfbf0002efbf0002ffbf00030fbf00031fbf00032fbf00033fbf00034fbf00035fbf00036fbf00037fbf00038fbf00039fbf0003afbf0003bfbf0003cfbf0003dfbf0003efbf0003ffbf00040fbf00041fbf00042fbf00043fbf00044fbf0004518cb0071
+
+# The empty UPDATE that ends IPv4's table, a ROUTE-REFRESH, and the
+# NOTIFICATION of a shutdown.
+session closing ffffffffffffffffffffffffffffffff00170200000000ffffffffffffffffffffffffffffffff00170500010001ffffffffffffffffffffffffffffffff0015030602
+
+# Between speakers of two-octet AS numbers: a path and an aggregator, and a
+# NOTIFICATION that returns the attribute it refuses.
+old_session routes ffffffffffffffffffffffffffffffff003c020000001d4001010140020602025ba0fbf0400304c0000201c00706fbf0c000020918cb007117c63364
+old_session closing ffffffffffffffffffffffffffffffff001b030305400303c00002

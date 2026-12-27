@@ -1586,13 +1586,14 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	# Measured 2026-12-25, 2619 of 2623. The four left are the walker's:
 	# PNG's default arm under a four-byte enum, two sealed gates whose
 	# interior declares checks the image does not carry, and a member of
-	# a sealed region waived `[allow_unverified_read]`.
-	assert len(SCHEMAS) == 83, (
+	# a sealed region waived `[allow_unverified_read]`. `example/bgp`
+	# (26.1772) 84, measured 2026-12-27, 2669 of 2671.
+	assert len(SCHEMAS) == 84, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 83; re-measure and re-pin both")
+		f"measured over 84; re-measure and re-pin both")
 
-	assert both >= 2615, (
-		f"the differential compares {both} members, down from 2619; "
+	assert both >= 2665, (
+		f"the differential compares {both} members, down from 2669; "
 		f"C asks about {asked} and the walker renders {walked}")
 	assert both * 1000 >= asked * 998, (
 		f"only {1000 * both // asked / 10}% of what C asks is compared, "

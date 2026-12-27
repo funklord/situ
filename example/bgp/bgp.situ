@@ -1,0 +1,411 @@
+// BGP-4: the messages two routers exchange over one TCP connection, an
+// UPDATE's routes and path attributes in full.
+//
+// SOURCE. Every field and rule is from the RFCs, cited by section:
+//
+//   RFC 4271  4.1     header: marker, length, type
+//   RFC 4271  4.2     OPEN and its optional parameters
+//   RFC 4271  4.3     UPDATE: withdrawn routes, path attributes, routes
+//   RFC 4271  4.4     KEEPALIVE: the header alone
+//   RFC 4271  4.5     NOTIFICATION
+//   RFC 4271  6.1-6.3 what each may not say; RFC 7606, 7, for an
+//                     attribute's length
+//   RFC 1997          communities
+//   RFC 2918  3       ROUTE-REFRESH
+//   RFC 4456  8       ORIGINATOR_ID and CLUSTER_LIST
+//   RFC 4760  3-5     MP_REACH_NLRI and MP_UNREACH_NLRI
+//   RFC 5065  3       a confederation's two kinds of path segment
+//   RFC 5492  4       capabilities
+//   RFC 6793  4       AS numbers of four octets
+//   RFC 8092  3       large communities
+//
+// The vectors are written from those sections by hand, and the test holds
+// this schema's reading of each to tshark's.
+//
+// WHY THIS ONE. Every route on the Internet crosses it. Four shapes nothing
+// else here has together. A route's length counts BITS and its bytes are
+// that many rounded up, so an element's extent is a division over its own
+// first byte, and 0 is a route of one byte in all. An attribute's length is
+// one byte or two by a bit of the byte before, read back as one number. The
+// routes an UPDATE announces have no length: they are what the message
+// leaves after two that are stated, so three regions share one frame and
+// the last is found by subtraction. And how wide an AS number is is in no
+// UPDATE at all: both ends said in their OPEN whether they carry four
+// octets (RFC 6793, 4.1), so the session hands it down through five
+// structs to the path segment that reads by it.
+//
+// WHICH SUBSET. A session is read under one width, so a capture that starts
+// in the middle needs to be told: `session` is four octets, which every
+// router has spoken since about 2010, and `old_session` two. Optional
+// parameters longer than 255 bytes (RFC 9072) and messages longer than 4096
+// (RFC 8654) are extensions a session negotiates, and are not read here.
+// What an error costs -- the session, the routes or the attribute -- is RFC
+// 7606's and the receiver's; this says which messages are malformed.
+
+target buffer;
+endian big;
+bit_order msb_first;
+
+enum message_type : u8 {
+	open          = 1,
+	update        = 2,
+	notification  = 3,
+	keepalive     = 4,
+	route_refresh = 5,			// RFC 2918
+	default       = error,			// RFC 4271, 6.1: Bad Message Type
+}
+
+enum attribute_type : u8 {
+	origin            = 1,
+	as_path           = 2,
+	next_hop          = 3,
+	multi_exit_disc   = 4,
+	local_pref        = 5,
+	atomic_aggregate  = 6,
+	aggregator        = 7,
+	communities       = 8,			// RFC 1997
+	originator_id     = 9,			// RFC 4456
+	cluster_list      = 10,			// RFC 4456
+	mp_reach_nlri     = 14,			// RFC 4760
+	mp_unreach_nlri   = 15,			// RFC 4760
+	large_communities = 32,			// RFC 8092
+	default           = pass,
+}
+
+enum origin_kind : u8 {
+	igp        = 0,
+	egp        = 1,
+	incomplete = 2,
+	default    = error,			// RFC 4271, 6.3: Invalid ORIGIN
+}
+
+enum segment_type : u8 {
+	as_set             = 1,
+	as_sequence        = 2,
+	as_confed_sequence = 3,			// RFC 5065
+	as_confed_set      = 4,			// RFC 5065
+	default            = error,		// RFC 7606, 7.2
+}
+
+enum capability_type : u8 {
+	multiprotocol = 1,			// RFC 4760, 8
+	route_refresh = 2,			// RFC 2918, 2
+	four_octet_as = 65,			// RFC 6793, 3
+	default       = pass,
+}
+
+// An address family and its subsequent family, two bytes and one, read as
+// one number: which NLRI follows is a fact about the pair.
+enum family : u24 {
+	ipv4_unicast   = 0x000101,
+	ipv4_multicast = 0x000102,
+	ipv6_unicast   = 0x000201,
+	ipv6_multicast = 0x000202,
+	default        = pass,
+}
+
+struct nothing {
+}
+
+struct ipv4_address {
+	u8 octets[4];
+}
+
+// RFC 4271, 4.3: "The Length field indicates the length in bits of the IP
+// address prefix", then the fewest bytes that hold them. The bits past the
+// length are irrelevant, so two spellings of one route may differ.
+struct route {
+	u8 bits [max = 32];			// RFC 7606, 5.3
+	u8 octets[(bits + 7) / 8];
+}
+
+struct route_list {
+	route all[remaining];
+}
+
+struct route6 {
+	u8 bits [max = 128];
+	u8 octets[(bits + 7) / 8];
+}
+
+struct route6_list {
+	route6 all[remaining];
+}
+
+// RFC 4271, 4.3 b): the count is of AS numbers and not of bytes, and at
+// least one (RFC 7606, 7.2).
+struct path_segment {
+	parameter u8 as_octets [stream];
+	segment_type kind;
+	u8           count [min = 1];
+	variant numbers switch (as_octets) {
+		case 2:  u16 two[count];
+		case 4:  u32 four[count];
+		default: error;
+	}
+}
+
+struct as_path {
+	parameter u8 as_octets [stream];
+	path_segment(as_octets = as_octets) segments[remaining];
+}
+
+// RFC 4271, 4.3 g): the last AS to aggregate and the router that did.
+struct aggregator {
+	parameter u8 as_octets [stream];
+	variant number switch (as_octets) {
+		case 2:  u16 two;
+		case 4:  u32 four;
+		default: error;
+	}
+	ipv4_address speaker;
+}
+
+struct large_community {
+	u32 administrator;
+	u32 local_data_1;
+	u32 local_data_2;
+}
+
+struct mp_reach {
+	family family;
+	u8     next_hop_length;
+	u8     next_hop[next_hop_length];	// an IPv6 one may be two addresses
+	reserved u8    [preserve];		// ignored, as the RFCs say
+	variant routes switch (family) {
+		case family.ipv4_unicast:   route_list  ipv4;
+		case family.ipv4_multicast: route_list  ipv4_multicast;
+		case family.ipv6_unicast:   route6_list ipv6;
+		case family.ipv6_multicast: route6_list ipv6_multicast;
+		default:                    u8          other[remaining];
+	}
+}
+
+struct mp_unreach {
+	family family;
+	variant routes switch (family) {
+		case family.ipv4_unicast:   route_list  ipv4;
+		case family.ipv4_multicast: route_list  ipv4_multicast;
+		case family.ipv6_unicast:   route6_list ipv6;
+		case family.ipv6_multicast: route6_list ipv6_multicast;
+		default:                    u8          other[remaining];
+	}
+}
+
+// RFC 4271, 4.3. The length is one byte, or two where `extended` is set:
+// the high one is a run of that many bytes, none or one, and what the two say
+// together is the size of `value`.
+struct attribute {
+	parameter u8 as_octets [stream];
+	bit            optional;
+	bit            transitive;
+	bit            partial;
+	bit            extended;
+	reserved u4    [preserve];		// "MUST be ignored when received"
+	attribute_type kind;
+	u8             length_high[extended];
+	u8             length_low;
+	variant value[sum(length_high) * 256 + length_low] switch (kind) {
+		case attribute_type.origin:            origin_kind     origin;
+		case attribute_type.as_path:           as_path(as_octets = as_octets)
+		                                                       path;
+		case attribute_type.next_hop:          ipv4_address    next_hop;
+		case attribute_type.multi_exit_disc:   u32             metric;
+		case attribute_type.local_pref:        u32             preference;
+		case attribute_type.atomic_aggregate:  nothing         aggregated;
+		case attribute_type.aggregator:        aggregator(as_octets = as_octets)
+		                                                       aggregator;
+		case attribute_type.communities:       u32             communities[remaining];
+		case attribute_type.originator_id:     ipv4_address    originator;
+		case attribute_type.cluster_list:      ipv4_address    clusters[remaining];
+		case attribute_type.mp_reach_nlri:     mp_reach        reach;
+		case attribute_type.mp_unreach_nlri:   mp_unreach      unreach;
+		case attribute_type.large_communities: large_community large[remaining];
+		default:                               u8              other[remaining];
+	}
+}
+
+// RFC 4271, 6.3: Attribute Length Error, each length from RFC 7606, 7. An
+// attribute shorter than its type is cut short by its own length; one longer
+// would leave bytes nothing reads.
+when attribute.kind == attribute_type.origin && size(attribute.value) != 1
+	|| (attribute.kind == attribute_type.next_hop
+	    || attribute.kind == attribute_type.multi_exit_disc
+	    || attribute.kind == attribute_type.local_pref
+	    || attribute.kind == attribute_type.originator_id)
+	   && size(attribute.value) != 4
+	|| attribute.kind == attribute_type.atomic_aggregate && size(attribute.value) != 0
+	|| attribute.kind == attribute_type.aggregator
+	   && size(attribute.value) != 4 + attribute.as_octets
+	|| (attribute.kind == attribute_type.communities
+	    || attribute.kind == attribute_type.cluster_list
+	    || attribute.kind == attribute_type.large_communities)
+	   && size(attribute.value) == 0
+	refuse attribute_length "the length is not one this attribute has";
+
+// RFC 4271, 6.3: Attribute Flags Error. Well-known is not optional and is
+// transitive; only an optional transitive attribute may be partial.
+when attribute.kind >= 1 && attribute.kind <= 3
+	    && (attribute.optional == 1 || attribute.transitive == 0)
+	|| (attribute.kind == attribute_type.local_pref
+	    || attribute.kind == attribute_type.atomic_aggregate)
+	   && (attribute.optional == 1 || attribute.transitive == 0)
+	|| (attribute.kind == attribute_type.multi_exit_disc
+	    || attribute.kind == attribute_type.originator_id
+	    || attribute.kind == attribute_type.cluster_list
+	    || attribute.kind == attribute_type.mp_reach_nlri
+	    || attribute.kind == attribute_type.mp_unreach_nlri)
+	   && (attribute.optional == 0 || attribute.transitive == 1)
+	|| (attribute.kind == attribute_type.aggregator
+	    || attribute.kind == attribute_type.communities
+	    || attribute.kind == attribute_type.large_communities)
+	   && (attribute.optional == 0 || attribute.transitive == 0)
+	|| attribute.partial == 1
+	   && (attribute.optional == 0 || attribute.transitive == 0)
+	refuse attribute_flags "the flags are not the ones this attribute has";
+
+// `announces` is whether routes follow the attributes, which only the UPDATE
+// can say and only the attributes can answer for.
+struct attribute_list {
+	parameter u8 as_octets [stream];
+	parameter u8 announces [stream];
+	attribute(as_octets = as_octets) all[remaining];
+}
+
+// RFC 4271, 5 and 6.3: no attribute twice. `unique` compares every pair and
+// asks for a run of a stated number, which a message of 4096 bytes is not, so
+// each kind named here is counted and two of an unknown one are the caller's.
+when count(a in attribute_list.all: a.kind == attribute_type.origin) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.as_path) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.next_hop) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.multi_exit_disc) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.local_pref) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.atomic_aggregate) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.aggregator) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.communities) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.originator_id) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.cluster_list) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.mp_reach_nlri) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.mp_unreach_nlri) > 1
+	|| count(a in attribute_list.all: a.kind == attribute_type.large_communities) > 1
+	refuse attribute_twice "an attribute appears once";
+when attribute_list.announces == 1
+	&& (!any(a in attribute_list.all: a.kind == attribute_type.origin)
+	    || !any(a in attribute_list.all: a.kind == attribute_type.as_path)
+	    || !any(a in attribute_list.all: a.kind == attribute_type.next_hop))
+	refuse mandatory "a route has an ORIGIN, an AS_PATH and a NEXT_HOP";
+when any(a in attribute_list.all: a.kind == attribute_type.mp_reach_nlri)
+	&& (!any(a in attribute_list.all: a.kind == attribute_type.origin)
+	    || !any(a in attribute_list.all: a.kind == attribute_type.as_path))
+	refuse mp_mandatory "MP_REACH_NLRI needs an ORIGIN and an AS_PATH";
+
+// RFC 4271, 4.3: the routes announced are what the message has left. Neither
+// attributes nor routes is an End-of-RIB marker (RFC 4724, 2).
+struct update {
+	parameter u8  as_octets [stream];
+	parameter u16 length [stream];		// the message's, less its header
+	u16 withdrawn_length;
+	u8  withdrawn[withdrawn_length] [holds = route_list];
+	u16 attributes_length;
+	variant attributes[attributes_length] switch (as_octets) {
+		default: attribute_list(as_octets = as_octets,
+		                        announces = length > 4 + withdrawn_length
+		                                     + attributes_length) list;
+	}
+	route announced[remaining];
+}
+
+struct multiprotocol {
+	u16 afi;
+	reserved u8    [preserve];		// ignored, as the RFCs say
+	u8  safi;
+}
+
+struct capability {
+	capability_type kind;
+	u8              length;
+	variant value[length] switch (kind) {
+		case capability_type.multiprotocol: multiprotocol family;
+		case capability_type.route_refresh: nothing       refresh;
+		case capability_type.four_octet_as: u32           as_number;
+		default:                            u8            other[remaining];
+	}
+}
+
+struct capability_list {
+	capability all[remaining];
+}
+
+struct optional_parameter {
+	u8 kind;
+	u8 length;
+	variant value[length] switch (kind) {
+		case 2:  capability_list capabilities;
+		default: u8              other[remaining];
+	}
+}
+
+struct optional_parameter_list {
+	optional_parameter all[remaining];
+}
+
+struct open [fills_frame] {
+	u8           version [must_eq = 4];
+	u16          as_number;			// 23456 where it needs four octets
+	u16          hold_time;
+	ipv4_address identifier;
+	u8           parameters_length;
+	u8           parameters[parameters_length] [holds = optional_parameter_list];
+}
+
+when open.hold_time == 1 || open.hold_time == 2
+	refuse hold_time "a hold time is zero or at least three seconds";
+
+struct notification {
+	u8 code [min = 1];
+	u8 subcode;
+	u8 data[remaining];
+}
+
+struct route_refresh {
+	u16 afi;
+	reserved u8    [preserve];		// ignored, as the RFCs say
+	u8  safi;
+	u8  filters[remaining];			// RFC 5291's, where negotiated
+}
+
+struct message {
+	parameter u8 as_octets [stream];
+	u8           marker[16]
+	             [must_eq = "\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff"];
+	u16          length [min = 19, max = 4096];
+	message_type kind;
+	variant body[length - 19] switch (kind) {
+		case message_type.open:          open          open;
+		case message_type.update:        update(as_octets = as_octets,
+		                                        length = length - 19) update;
+		case message_type.notification:  notification  notification;
+		case message_type.keepalive:     nothing       keepalive;
+		case message_type.route_refresh: route_refresh refresh;
+		default:                         error;
+	}
+}
+
+when message.kind == message_type.keepalive && message.length != 19
+	refuse keepalive_length "a KEEPALIVE is the header alone";
+
+// One direction of a connection, whose ends both said they carry AS numbers
+// of four octets, and one where either did not.
+struct session {
+	message(as_octets = 4) messages[remaining];
+}
+
+struct old_session {
+	message(as_octets = 2) messages[remaining];
+}
+
+require offset(message.length) == 16;
+require offset(message.kind) == 18;
+require offset(message.body) == 19;
+require offset(open.parameters_length) == 9;
+require size(large_community) == 12;

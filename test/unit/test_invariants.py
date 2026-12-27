@@ -269,15 +269,20 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: `far`'s twelve types and its default, and `where`'s value placed by
 #: `at` and nothing beside it -- each a struct arm of no bytes in the frame.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                149,
-	("no-scalar", "struct", "fixed"):            200,
-	("no-scalar", "struct", "unmeasurable"):     188,
+	("scalar", "not-struct", ""):                163,
+	("no-scalar", "struct", "fixed"):            208,
+	("no-scalar", "struct", "unmeasurable"):     206,
 	("no-scalar", "not-struct", ""):              1,
 }
 
 #: `example/fat` added 1 scalar arm, its table's sixteen-bit run, 4 fixed,
 #: the two extended BPBs and a directory entry's two tails, and 1
 #: unmeasurable, the twelve-bit table (26.1703).
+#: `example/bgp` added 14 scalar arms, attribute values that are one number
+#: or a run of them, an AS number at each width and the bytes of what has no
+#: type here; 8 fixed, addresses, a capability's family, ROUTE-REFRESH and
+#: the `nothing` of a flag that is clear; and 18 unmeasurable, the message
+#: bodies, the lists and the two kinds of routes (26.1772).
 
 #: `example/dhcp`'s option values, typed by the option's code inside the
 #: length that frames them, added 13 scalar arms, 6 fixed structs and 4

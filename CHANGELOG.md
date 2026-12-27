@@ -160,6 +160,11 @@ of every file: regenerate when you take one.
   C, C++, Rust, Python and the dissector. A variant with only a `default`
   gives a dissector Wireshark loads. (26.1771)
 
+### Corpus
+
+- `example/bgp`: a BGP-4 session's messages, an UPDATE's routes and path
+  attributes in full, under AS numbers of two octets or four. (26.1772)
+
 ## Since 1.20
 
 ### Reading
