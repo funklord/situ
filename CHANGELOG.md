@@ -67,6 +67,8 @@ of every file: regenerate when you take one.
   allocatable. (26.1743)
 ### The dissector
 
+- A tag behind a region sized by a varint inside it, and an arm `[since]` a
+  later version than the message's, are not called cut short. (26.1769)
 - Packed decimal with a nibble over nine is MALFORMED, `<member>_digits`.
   (26.1768)
 - A run counted by a quotient of `remaining`, and a sealed region sized by a

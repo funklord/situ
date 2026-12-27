@@ -10418,6 +10418,22 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1769 The dissector calls nothing cut short that is not there
+
+Status:  settled 2026-12-27
+
+Two false experts older than 26.1760's sweeps, in edges, which has no
+vectors: frames every reader takes were marked `fits_frame`. Random frames
+of every struct found both.
+
+A varint in a sealed region is the codec's output on the wire. The
+dissector sized `sealed_self_sized` by it, at the wrong byte besides, and
+called the tag after it cut short; the walkers had the same fault until
+26.1737. The region has no length to it now and what follows is declined
+by name, as the readers decline it. And an arm that is `[since]` a later
+version than the message's was called cut short where the frame ended
+before it; such an arm is no bytes.
+
 ### 26.1768 A nibble over nine is malformed to Wireshark
 
 Status:  settled 2026-12-27

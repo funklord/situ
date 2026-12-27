@@ -5559,6 +5559,12 @@ def _region_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return None
 	parts = [str(rule.constant)]
 	for member in rule.variable:
+		# A number inside the region is the codec's output on the wire, so
+		# nothing it says is a length: every reader declines what follows,
+		# and this read a varint out of ciphertext and called the tag cut
+		# short (26.1769).
+		if member.varint is not None:
+			return None
 		# To the frame's end, less what follows, from where the run starts:
 		# the region's own start and what stands before the run in it, which
 		# an encoding that changes the length does not say (26.1762).
@@ -7548,6 +7554,12 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 		empty = member.type_name in resolved.structs \
 			and not traverse.may_be_empty(resolved.structs,
 			                              member.type_name or "")
+		# An arm its version does not have is no bytes, and nothing of it
+		# is cut short (26.1769).
+		since = _version_test(struct, member)
+		if since is not None:
+			length = f"({since}) and {length} or 0"
+			empty  = False
 		cut = ["\t\telseif tvb:len() < at + n"
 		       + (" or n == 0" if empty else "") + " then",
 		       f"\t\t\t{_CUT[0]}"] if _CUT else []
