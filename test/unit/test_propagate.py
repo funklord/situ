@@ -1094,6 +1094,30 @@ def test_an_uncapped_scan_costs_on_every_read() -> None:
 	assert rules_for(DELIMITED, "S.line", Axis.EFFECT) == ["unbounded-scan"]
 
 
+@pytest.mark.parametrize(("member", "name"), [
+	("variant v switch (k) { case 1: u16 a; default: u8 b; }", "v"),
+	("opaque v[k];", "v"),
+	("coded v(c) { u16 a; }", "v"),
+	("authenticated { u16 a; } tag u8[16];", "authenticated"),
+	("authenticated { u16 a; } tag u8[16];", "tag"),
+	("pad_to(4);", "<pad>"),
+	("reserved u16;", "<reserved0>"),
+	("u16 v;", "v"),
+	("inner v;", "v"),
+	("inner v[2];", "v"),
+])
+def test_every_kind_of_member_after_a_scan_is_searched_for(
+		member: str, name: str) -> None:
+	"""Only a field recorded the scan ahead of it, so the map said a variant,
+	a region, a tag or a pad there was reached at random, by arithmetic,
+	where the accessor scans (26.1745)."""
+	body = ("codec c { length_preserving; granularity = byte; invertible;"
+	        " deterministic; }\nstruct inner { u16 x; }\n"
+	        'struct S { u8 k; u8 line[] until ";"; ' + member + " }")
+	assert axis_of(body, f"S.{name}", Axis.OFFSET) == Value("Scanned")
+	assert axis_of(body, f"S.{name}", Axis.ACCESS) == Value("Sequential")
+
+
 def test_a_capped_scan_does_not() -> None:
 	"""`until D max N` is the remedy the row names, so it has to work."""
 	capped = 'struct S { u8 line[] until "\\r\\n" max 128; u8 rest[remaining]; }'

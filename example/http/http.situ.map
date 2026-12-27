@@ -14,7 +14,7 @@
 struct chunk size=2..4294967307 access=Sequential mutate=Shifting address=Unstable repr=TextConverted atomic=NonAtomic canonical=NonCanonical
   chunk.size                             offset=AbsoluteStatic(0x00) size=Bounded(2, 10) align=Aligned(8) repr=TextConverted atomic=AtomicWord mutate=Shifting canonical=NonCanonical
   chunk.data                             offset=Scanned size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable
-  chunk.end                              offset=Dynamic size=Bounded(0, 2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  chunk.end                              offset=Scanned size=Bounded(0, 2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   chunk.end.last                         offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   chunk.end.line                         offset=Dynamic size=Fixed(2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   chunk.end.line.crlf                    offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
@@ -24,7 +24,7 @@ struct chunked_body size=4.. access=Sequential mutate=Shifting address=Unstable 
   chunked_body.chunks[]                  offset=FrameStatic(0x00) size=Bounded(2, 4294967307) align=Aligned(8) repr=TextConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   chunked_body.chunks[].size             offset=FrameStatic(0x00) size=Bounded(2, 10) align=Aligned(8) repr=TextConverted atomic=AtomicWord mutate=Shifting canonical=NonCanonical
   chunked_body.chunks[].data             offset=Scanned size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable
-  chunked_body.chunks[].end              offset=Dynamic size=Bounded(0, 2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  chunked_body.chunks[].end              offset=Scanned size=Bounded(0, 2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   chunked_body.chunks[].end.last         offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   chunked_body.chunks[].end.line         offset=Dynamic size=Fixed(2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   chunked_body.chunks[].end.line.crlf    offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable

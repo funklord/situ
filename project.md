@@ -10416,6 +10416,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1745 Whatever stands behind a scan is found by it
+
+Status:  settled 2026-12-27
+
+Beside gzip's `header_crc` in the map (26.1744) stood `Dynamic`, where a
+plain field there is `Scanned` with `Sequential` access: reaching either
+means searching for the file name's end. Only `place_field` recorded the
+scan ahead; the variant, `coded`, `sealed`, `authenticated`, `opaque`,
+`tlv`, `indexed`, pad and tag placements did not, so the map promised random
+access to members the accessors scan for, and `require
+random_access` held. 26.689 was the same omission from the other end, a
+delimited region not said to be a scan.
+
+Each placement records it now. Five committed maps moved, by 21 lines, and
+no wire signature. Held by
+`test_every_kind_of_member_after_a_scan_is_searched_for`.
+
 ### 26.1744 A member behind an unbounded one keeps its own bound
 
 Status:  settled 2026-12-27

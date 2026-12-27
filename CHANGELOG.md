@@ -18,6 +18,10 @@ of every file: regenerate when you take one.
   is as long as what it holds, not Unbounded: gzip's `header_crc`, behind a
   file name, is `0..2`. `situc wire --check` shows the line that moved, and
   `[equalize]` is no longer refused there. (26.1744)
+- A variant, a region, a tag, an `opaque` or a pad behind a delimited member
+  is `Scanned` and `Sequential` in the map, as a field there is: it said
+  `Dynamic`, and random access. A `require random_access` on one is refused
+  now. (26.1745)
 
 ### The compiler's own tools
 

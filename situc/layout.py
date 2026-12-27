@@ -1610,6 +1610,8 @@ class Solver:
 			dynamic_cause_span = state.cause[1] if state.cause else None,
 			dynamic_cause_size = state.cause[2] if state.cause else None,
 			dynamic_cause_codec = state.decode_cause,
+			scan_cause         = state.scan[0] if state.scan else None,
+			scan_cause_span    = state.scan[1] if state.scan else None,
 		))
 
 		if state.cause is None and bits.hi != bits.lo:
@@ -1666,6 +1668,8 @@ class Solver:
 			dynamic_cause_span = state.cause[1] if state.cause else None,
 			dynamic_cause_size = state.cause[2] if state.cause else None,
 			dynamic_cause_codec = state.decode_cause,
+			scan_cause         = state.scan[0] if state.scan else None,
+			scan_cause_span    = state.scan[1] if state.scan else None,
 		))
 		state.cursor = cursor.advance(bits)
 
@@ -1867,6 +1871,8 @@ class Solver:
 			dynamic_cause_span = state.cause[1] if state.cause else None,
 			dynamic_cause_size = state.cause[2] if state.cause else None,
 			dynamic_cause_codec = state.decode_cause,
+			scan_cause         = state.scan[0] if state.scan else None,
+			scan_cause_span    = state.scan[1] if state.scan else None,
 			expansion_open     = (until is None and wire is None
 			                      and not expansion_is_closed_form(codec)),
 			# `[size = remaining]` as `x[remaining]` says it, the word in
@@ -1964,6 +1970,8 @@ class Solver:
 			dynamic_cause_span = state.cause[1] if state.cause else None,
 			dynamic_cause_size = state.cause[2] if state.cause else None,
 			dynamic_cause_codec = state.decode_cause,
+			scan_cause         = state.scan[0] if state.scan else None,
+			scan_cause_span    = state.scan[1] if state.scan else None,
 		))
 
 		self.stamp_region(layout, slot, region.name)
@@ -2379,6 +2387,8 @@ class Solver:
 			dynamic_cause_span = state.cause[1] if state.cause else None,
 			dynamic_cause_size = state.cause[2] if state.cause else None,
 			dynamic_cause_codec = state.decode_cause,
+			scan_cause         = state.scan[0] if state.scan else None,
+			scan_cause_span    = state.scan[1] if state.scan else None,
 		))
 
 		state.cursor = cursor.advance(Interval(bits, bits))
@@ -2442,6 +2452,8 @@ class Solver:
 			dynamic_cause_span = state.cause[1] if state.cause else None,
 			dynamic_cause_size = state.cause[2] if state.cause else None,
 			dynamic_cause_codec = state.decode_cause,
+			scan_cause         = state.scan[0] if state.scan else None,
+			scan_cause_span    = state.scan[1] if state.scan else None,
 		))
 
 		if state.cause is None:
@@ -2558,6 +2570,8 @@ class Solver:
 			dynamic_cause_span = state.cause[1] if state.cause else None,
 			dynamic_cause_size = state.cause[2] if state.cause else None,
 			dynamic_cause_codec = state.decode_cause,
+			scan_cause         = state.scan[0] if state.scan else None,
+			scan_cause_span    = state.scan[1] if state.scan else None,
 		))
 
 		if state.cause is None:
@@ -2773,6 +2787,8 @@ class Solver:
 			dynamic_cause_span = state.cause[1] if state.cause else None,
 			dynamic_cause_size = state.cause[2] if state.cause else None,
 			dynamic_cause_codec = state.decode_cause,
+			scan_cause         = state.scan[0] if state.scan else None,
+			scan_cause_span    = state.scan[1] if state.scan else None,
 			arm_sizes     = tuple(arm_sizes),
 			arm_minimums  = tuple(arm_minimums),
 			discriminant  = expr_to_source(variant.discriminant),
