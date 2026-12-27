@@ -73,6 +73,7 @@ struct s {
 	authenticated body {
 		u8 k;
 		u8 n;
+		u8 p;
 		variant v switch (k) {
 			case 3: u32 four;
 			case 5: inner items[n];
@@ -150,9 +151,11 @@ def test_a_tag_nothing_places_is_not_asked_dirty() -> None:
 	asked    = {ask.local: ask for ask in differ.writes(struct, resolved.structs)}
 
 	assert not _dirty_missing(schema, resolved)
-	# Not by asking nothing: the covered setters are still written.
-	assert asked["n"].probe is differ.Probe.COVERED
-	assert asked["n"].inside == ()
+	# Not by asking nothing: the covered setters are still written. `n` is
+	# not asked, since its write moves what follows (26.1747).
+	assert "n" not in asked
+	assert asked["p"].probe is differ.Probe.COVERED
+	assert asked["p"].inside == ()
 	assert "situ_s_n_set" in DEFINED.findall(
 		generate_c(schema, resolved, "situ").header)
 
