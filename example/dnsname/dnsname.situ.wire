@@ -51,16 +51,16 @@ struct label size=1..64
   @0x0000:2 6bit      u6         rest  msb_first
   @0x0001   0..63     variant    body
   body switch: form
-  body case 0: text u8
-  body case 3: pointer_low u8
+  body case 0: text u8 0..63  sized-by=rest
+  body case 3: pointer_low u8 1
   body case default: error
 
 struct mail_exchange size=3..8194
   @0x0000   2         u16        preference  big
   @0x0002   1..8192   name       exchange
   exchange.labels[].body switch: form
-  exchange.labels[].body case 0: text u8
-  exchange.labels[].body case 3: pointer_low u8
+  exchange.labels[].body case 0: text u8 0..63  sized-by=rest
+  exchange.labels[].body case 3: pointer_low u8 1
   exchange.labels[].body case default: error
 
 struct message size=12..15034187757
@@ -70,48 +70,48 @@ struct message size=12..15034187757
   ~         0..4832354295 resource   authority  sized-by=head.nscount
   ~         0..4832354295 resource   additional  sized-by=head.arcount
   questions[].qname.labels[].body switch: form
-  questions[].qname.labels[].body case 0: text u8
-  questions[].qname.labels[].body case 3: pointer_low u8
+  questions[].qname.labels[].body case 0: text u8 0..63  sized-by=rest
+  questions[].qname.labels[].body case 3: pointer_low u8 1
   questions[].qname.labels[].body case default: error
   answers[].owner.labels[].body switch: form
-  answers[].owner.labels[].body case 0: text u8
-  answers[].owner.labels[].body case 3: pointer_low u8
+  answers[].owner.labels[].body case 0: text u8 0..63  sized-by=rest
+  answers[].owner.labels[].body case 3: pointer_low u8 1
   answers[].owner.labels[].body case default: error
   answers[].rdata switch: rtype
-  answers[].rdata case 1: a a_data
-  answers[].rdata case 2: ns name_data
-  answers[].rdata case 5: cname name_data
-  answers[].rdata case 6: soa soa_data
-  answers[].rdata case 15: mx mx_data
-  answers[].rdata case 28: aaaa aaaa_data
-  answers[].rdata case 35: naptr naptr_data
-  answers[].rdata case default: other other_data
+  answers[].rdata case 1: a a_data -  args size=rdlength
+  answers[].rdata case 2: ns name_data -  args size=rdlength
+  answers[].rdata case 5: cname name_data -  args size=rdlength
+  answers[].rdata case 6: soa soa_data -  args size=rdlength
+  answers[].rdata case 15: mx mx_data -  args size=rdlength
+  answers[].rdata case 28: aaaa aaaa_data -  args size=rdlength
+  answers[].rdata case 35: naptr naptr_data -  args size=rdlength
+  answers[].rdata case default: other other_data -  args size=rdlength
   authority[].owner.labels[].body switch: form
-  authority[].owner.labels[].body case 0: text u8
-  authority[].owner.labels[].body case 3: pointer_low u8
+  authority[].owner.labels[].body case 0: text u8 0..63  sized-by=rest
+  authority[].owner.labels[].body case 3: pointer_low u8 1
   authority[].owner.labels[].body case default: error
   authority[].rdata switch: rtype
-  authority[].rdata case 1: a a_data
-  authority[].rdata case 2: ns name_data
-  authority[].rdata case 5: cname name_data
-  authority[].rdata case 6: soa soa_data
-  authority[].rdata case 15: mx mx_data
-  authority[].rdata case 28: aaaa aaaa_data
-  authority[].rdata case 35: naptr naptr_data
-  authority[].rdata case default: other other_data
+  authority[].rdata case 1: a a_data -  args size=rdlength
+  authority[].rdata case 2: ns name_data -  args size=rdlength
+  authority[].rdata case 5: cname name_data -  args size=rdlength
+  authority[].rdata case 6: soa soa_data -  args size=rdlength
+  authority[].rdata case 15: mx mx_data -  args size=rdlength
+  authority[].rdata case 28: aaaa aaaa_data -  args size=rdlength
+  authority[].rdata case 35: naptr naptr_data -  args size=rdlength
+  authority[].rdata case default: other other_data -  args size=rdlength
   additional[].owner.labels[].body switch: form
-  additional[].owner.labels[].body case 0: text u8
-  additional[].owner.labels[].body case 3: pointer_low u8
+  additional[].owner.labels[].body case 0: text u8 0..63  sized-by=rest
+  additional[].owner.labels[].body case 3: pointer_low u8 1
   additional[].owner.labels[].body case default: error
   additional[].rdata switch: rtype
-  additional[].rdata case 1: a a_data
-  additional[].rdata case 2: ns name_data
-  additional[].rdata case 5: cname name_data
-  additional[].rdata case 6: soa soa_data
-  additional[].rdata case 15: mx mx_data
-  additional[].rdata case 28: aaaa aaaa_data
-  additional[].rdata case 35: naptr naptr_data
-  additional[].rdata case default: other other_data
+  additional[].rdata case 1: a a_data -  args size=rdlength
+  additional[].rdata case 2: ns name_data -  args size=rdlength
+  additional[].rdata case 5: cname name_data -  args size=rdlength
+  additional[].rdata case 6: soa soa_data -  args size=rdlength
+  additional[].rdata case 15: mx mx_data -  args size=rdlength
+  additional[].rdata case 28: aaaa aaaa_data -  args size=rdlength
+  additional[].rdata case 35: naptr naptr_data -  args size=rdlength
+  additional[].rdata case default: other other_data -  args size=rdlength
 
 struct mx_data size=0..65535
   parameter -         u16        size [stream]
@@ -120,8 +120,8 @@ struct mx_data size=0..65535
 struct name size=1..8192
   @0x0000   1..8192   label      labels  while=form==0&&rest!=0 while-max=128
   labels[].body switch: form
-  labels[].body case 0: text u8
-  labels[].body case 3: pointer_low u8
+  labels[].body case 0: text u8 0..63  sized-by=rest
+  labels[].body case 3: pointer_low u8 1
   labels[].body case default: error
 
 struct name_data size=0..65535
@@ -139,8 +139,8 @@ struct naming_authority size=8..8964
   ~         0..255    u8         regexp  sized-by=regexp_length
   ~         1..8192   name       replacement
   replacement.labels[].body switch: form
-  replacement.labels[].body case 0: text u8
-  replacement.labels[].body case 3: pointer_low u8
+  replacement.labels[].body case 0: text u8 0..63  sized-by=rest
+  replacement.labels[].body case 3: pointer_low u8 1
   replacement.labels[].body case default: error
 
 struct naptr_data size=0..65535
@@ -156,8 +156,8 @@ struct question size=5..8196
   ~         2         u16        qtype  big
   ~         2         u16        qclass  big
   qname.labels[].body switch: form
-  qname.labels[].body case 0: text u8
-  qname.labels[].body case 3: pointer_low u8
+  qname.labels[].body case 0: text u8 0..63  sized-by=rest
+  qname.labels[].body case 3: pointer_low u8 1
   qname.labels[].body case default: error
 
 struct resource size=11..73737
@@ -168,18 +168,18 @@ struct resource size=11..73737
   ~         2         u16        rdlength  big
   ~         0..65535  variant    rdata
   owner.labels[].body switch: form
-  owner.labels[].body case 0: text u8
-  owner.labels[].body case 3: pointer_low u8
+  owner.labels[].body case 0: text u8 0..63  sized-by=rest
+  owner.labels[].body case 3: pointer_low u8 1
   owner.labels[].body case default: error
   rdata switch: rtype
-  rdata case 1: a a_data
-  rdata case 2: ns name_data
-  rdata case 5: cname name_data
-  rdata case 6: soa soa_data
-  rdata case 15: mx mx_data
-  rdata case 28: aaaa aaaa_data
-  rdata case 35: naptr naptr_data
-  rdata case default: other other_data
+  rdata case 1: a a_data -  args size=rdlength
+  rdata case 2: ns name_data -  args size=rdlength
+  rdata case 5: cname name_data -  args size=rdlength
+  rdata case 6: soa soa_data -  args size=rdlength
+  rdata case 15: mx mx_data -  args size=rdlength
+  rdata case 28: aaaa aaaa_data -  args size=rdlength
+  rdata case 35: naptr naptr_data -  args size=rdlength
+  rdata case default: other other_data -  args size=rdlength
 
 struct soa_data size=0..65535
   parameter -         u16        size [stream]
@@ -194,10 +194,10 @@ struct start_of_authority size=22..16404
   ~         4         u32        expire  big
   ~         4         u32        minimum  big
   mname.labels[].body switch: form
-  mname.labels[].body case 0: text u8
-  mname.labels[].body case 3: pointer_low u8
+  mname.labels[].body case 0: text u8 0..63  sized-by=rest
+  mname.labels[].body case 3: pointer_low u8 1
   mname.labels[].body case default: error
   rname.labels[].body switch: form
-  rname.labels[].body case 0: text u8
-  rname.labels[].body case 3: pointer_low u8
+  rname.labels[].body case 0: text u8 0..63  sized-by=rest
+  rname.labels[].body case 3: pointer_low u8 1
   rname.labels[].body case default: error

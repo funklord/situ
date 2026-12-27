@@ -35,9 +35,9 @@ struct ntp_datagram size=48..72
   @0x0000   48        ntp_packet packet  big
   @0x0030   0..24     variant    authenticator
   authenticator switch: remaining
-  authenticator case 0: none no_authenticator
-  authenticator case 20: md5 md5_authenticator
-  authenticator case 24: sha1 sha1_authenticator
+  authenticator case 0: none no_authenticator -
+  authenticator case 20: md5 md5_authenticator -
+  authenticator case 24: sha1 sha1_authenticator -
   authenticator case default: error
 
 struct ntp_packet size=48

@@ -40,11 +40,11 @@ struct nl_message size=20..
   @0x0010   0..4294967279 variant    body
   ~         4..       nlattr     attrs  native while=nla_len>=4 while-or-end
   body switch: nlmsg_type
-  body case 2: err nlmsgerr
-  body case 3: terminator i32
-  body case 20: new_addr ifaddrmsg
-  body case 21: del_addr ifaddrmsg
-  body case default: rest opaque
+  body case 2: err nlmsgerr -  native
+  body case 3: terminator i32 4  native
+  body case 20: new_addr ifaddrmsg -  native
+  body case 21: del_addr ifaddrmsg -  native
+  body case default: rest opaque 0..4294967279  sized-by=nlmsg_len-16
 
 struct nlattr size=4..65538
   @0x0000   2         u16        nla_len  native min=4

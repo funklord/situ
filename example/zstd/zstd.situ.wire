@@ -29,146 +29,146 @@ struct any_frame size=8..
   @0x0000   4         u32        magic  little peek
   @0x0000   8..       variant    frame
   frame switch: magic
-  frame case 4247762216: zstandard frame
-  frame case default: skippable skippable_frame
+  frame case 4247762216: zstandard frame -
+  frame case default: skippable skippable_frame -
   frame.zstandard.window switch: single_segment
-  frame.zstandard.window case 0: stated window
-  frame.zstandard.window case default: content nothing
+  frame.zstandard.window case 0: stated window -
+  frame.zstandard.window case default: content nothing -
   frame.zstandard.dictionary.value switch: bytes
-  frame.zstandard.dictionary.value case 0: absent nothing
-  frame.zstandard.dictionary.value case 1: one u8
-  frame.zstandard.dictionary.value case 2: two u16
-  frame.zstandard.dictionary.value case 4: four u32
-  frame.zstandard.dictionary.value case 8: eight u64
+  frame.zstandard.dictionary.value case 0: absent nothing -
+  frame.zstandard.dictionary.value case 1: one u8 1
+  frame.zstandard.dictionary.value case 2: two u16 2  little
+  frame.zstandard.dictionary.value case 4: four u32 4  little
+  frame.zstandard.dictionary.value case 8: eight u64 8  little
   frame.zstandard.dictionary.value case default: error
   frame.zstandard.content_size.value switch: bytes
-  frame.zstandard.content_size.value case 0: absent nothing
-  frame.zstandard.content_size.value case 1: one u8
-  frame.zstandard.content_size.value case 2: two u16
-  frame.zstandard.content_size.value case 4: four u32
-  frame.zstandard.content_size.value case 8: eight u64
+  frame.zstandard.content_size.value case 0: absent nothing -
+  frame.zstandard.content_size.value case 1: one u8 1
+  frame.zstandard.content_size.value case 2: two u16 2  little
+  frame.zstandard.content_size.value case 4: four u32 4  little
+  frame.zstandard.content_size.value case 8: eight u64 8  little
   frame.zstandard.content_size.value case default: error
   frame.zstandard.blocks[].content switch: kind
-  frame.zstandard.blocks[].content case 0: raw u8
-  frame.zstandard.blocks[].content case 1: repeated u8
-  frame.zstandard.blocks[].content case 2: compressed compressed_block
+  frame.zstandard.blocks[].content case 0: raw u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content case 1: repeated u8 1
+  frame.zstandard.blocks[].content case 2: compressed compressed_block -
   frame.zstandard.blocks[].content case default: error
   frame.zstandard.blocks[].content.compressed.literals switch: form
-  frame.zstandard.blocks[].content.compressed.literals case 0: raw_5 plain_literals_5
-  frame.zstandard.blocks[].content.compressed.literals case 1: rle_5 plain_literals_5
-  frame.zstandard.blocks[].content.compressed.literals case 2: coded_10 coded_literals_10
-  frame.zstandard.blocks[].content.compressed.literals case 3: treeless_10 coded_literals_10
-  frame.zstandard.blocks[].content.compressed.literals case 4: raw_12 plain_literals_12
-  frame.zstandard.blocks[].content.compressed.literals case 5: rle_12 plain_literals_12
-  frame.zstandard.blocks[].content.compressed.literals case 6: coded_10_four coded_literals_10
-  frame.zstandard.blocks[].content.compressed.literals case 7: treeless_10_four coded_literals_10
-  frame.zstandard.blocks[].content.compressed.literals case 8: raw_5_odd plain_literals_5
-  frame.zstandard.blocks[].content.compressed.literals case 9: rle_5_odd plain_literals_5
-  frame.zstandard.blocks[].content.compressed.literals case 10: coded_14 coded_literals_14
-  frame.zstandard.blocks[].content.compressed.literals case 11: treeless_14 coded_literals_14
-  frame.zstandard.blocks[].content.compressed.literals case 12: raw_20 plain_literals_20
-  frame.zstandard.blocks[].content.compressed.literals case 13: rle_20 plain_literals_20
-  frame.zstandard.blocks[].content.compressed.literals case 14: coded_18 coded_literals_18
-  frame.zstandard.blocks[].content.compressed.literals case 15: treeless_18 coded_literals_18
+  frame.zstandard.blocks[].content.compressed.literals case 0: raw_5 plain_literals_5 -
+  frame.zstandard.blocks[].content.compressed.literals case 1: rle_5 plain_literals_5 -
+  frame.zstandard.blocks[].content.compressed.literals case 2: coded_10 coded_literals_10 -
+  frame.zstandard.blocks[].content.compressed.literals case 3: treeless_10 coded_literals_10 -
+  frame.zstandard.blocks[].content.compressed.literals case 4: raw_12 plain_literals_12 -
+  frame.zstandard.blocks[].content.compressed.literals case 5: rle_12 plain_literals_12 -
+  frame.zstandard.blocks[].content.compressed.literals case 6: coded_10_four coded_literals_10 -
+  frame.zstandard.blocks[].content.compressed.literals case 7: treeless_10_four coded_literals_10 -
+  frame.zstandard.blocks[].content.compressed.literals case 8: raw_5_odd plain_literals_5 -
+  frame.zstandard.blocks[].content.compressed.literals case 9: rle_5_odd plain_literals_5 -
+  frame.zstandard.blocks[].content.compressed.literals case 10: coded_14 coded_literals_14 -
+  frame.zstandard.blocks[].content.compressed.literals case 11: treeless_14 coded_literals_14 -
+  frame.zstandard.blocks[].content.compressed.literals case 12: raw_20 plain_literals_20 -
+  frame.zstandard.blocks[].content.compressed.literals case 13: rle_20 plain_literals_20 -
+  frame.zstandard.blocks[].content.compressed.literals case 14: coded_18 coded_literals_18 -
+  frame.zstandard.blocks[].content.compressed.literals case 15: treeless_18 coded_literals_18 -
   frame.zstandard.blocks[].content.compressed.literals case default: error
   frame.zstandard.blocks[].content.compressed.literals.coded_10.content switch: format
-  frame.zstandard.blocks[].content.compressed.literals.coded_10.content case 0: single coded_literals
-  frame.zstandard.blocks[].content.compressed.literals.coded_10.content case default: fourfold coded_literals
+  frame.zstandard.blocks[].content.compressed.literals.coded_10.content case 0: single coded_literals -  args kind=kind args streams=1
+  frame.zstandard.blocks[].content.compressed.literals.coded_10.content case default: fourfold coded_literals -  args kind=kind args streams=4
   frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content switch: format
-  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content case 0: single coded_literals
-  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content case default: fourfold coded_literals
+  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content case 0: single coded_literals -  args kind=kind args streams=1
+  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content case default: fourfold coded_literals -  args kind=kind args streams=4
   frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.literals.coded_14.content switch: format
-  frame.zstandard.blocks[].content.compressed.literals.coded_14.content case default: fourfold coded_literals
+  frame.zstandard.blocks[].content.compressed.literals.coded_14.content case default: fourfold coded_literals -  args kind=kind args streams=4
   frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.literals.coded_18.content switch: format
-  frame.zstandard.blocks[].content.compressed.literals.coded_18.content case default: fourfold coded_literals
+  frame.zstandard.blocks[].content.compressed.literals.coded_18.content case default: fourfold coded_literals -  args kind=kind args streams=4
   frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.literals.treeless_10.content switch: format
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content case 0: single coded_literals
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content case default: fourfold coded_literals
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content case 0: single coded_literals -  args kind=kind args streams=1
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content case default: fourfold coded_literals -  args kind=kind args streams=4
   frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content switch: format
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content case 0: single coded_literals
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content case default: fourfold coded_literals
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content case 0: single coded_literals -  args kind=kind args streams=1
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content case default: fourfold coded_literals -  args kind=kind args streams=4
   frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.literals.treeless_14.content switch: format
-  frame.zstandard.blocks[].content.compressed.literals.treeless_14.content case default: fourfold coded_literals
+  frame.zstandard.blocks[].content.compressed.literals.treeless_14.content case default: fourfold coded_literals -  args kind=kind args streams=4
   frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.literals.treeless_18.content switch: format
-  frame.zstandard.blocks[].content.compressed.literals.treeless_18.content case default: fourfold coded_literals
+  frame.zstandard.blocks[].content.compressed.literals.treeless_18.content case default: fourfold coded_literals -  args kind=kind args streams=4
   frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.tree switch: kind
-  frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case 2: description huffman_tree
-  frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case default: treeless nothing
+  frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case 2: description huffman_tree -
+  frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case default: treeless nothing -
   frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.data switch: streams
-  frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.data case 1: one u8
-  frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.data case default: four four_streams
+  frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.data case default: four four_streams -
   frame.zstandard.blocks[].content.compressed.sequences.coded switch: count_first
-  frame.zstandard.blocks[].content.compressed.sequences.coded case 0: none nothing
-  frame.zstandard.blocks[].content.compressed.sequences.coded case default: some coded_sequences
+  frame.zstandard.blocks[].content.compressed.sequences.coded case 0: none nothing -
+  frame.zstandard.blocks[].content.compressed.sequences.coded case default: some coded_sequences -
   frame.zstandard.checksum switch: checksum_flag
-  frame.zstandard.checksum case 0: unchecked nothing
-  frame.zstandard.checksum case default: xxh64_low u32
+  frame.zstandard.checksum case 0: unchecked nothing -
+  frame.zstandard.checksum case default: xxh64_low u32 4  little
 
 struct block size=3..131076
   @0x0000   1bit      u1         last  lsb_first
@@ -176,123 +176,123 @@ struct block size=3..131076
   @0x0000:3 21bit     u21        size  little lsb_first max=131072
   @0x0003   0..131073 variant    content  sized-by=(kind==1)+(kind!=1)*size
   content switch: kind
-  content case 0: raw u8
-  content case 1: repeated u8
-  content case 2: compressed compressed_block
+  content case 0: raw u8 0..  sized-by=remaining
+  content case 1: repeated u8 1
+  content case 2: compressed compressed_block -
   content case default: error
   content.compressed.literals switch: form
-  content.compressed.literals case 0: raw_5 plain_literals_5
-  content.compressed.literals case 1: rle_5 plain_literals_5
-  content.compressed.literals case 2: coded_10 coded_literals_10
-  content.compressed.literals case 3: treeless_10 coded_literals_10
-  content.compressed.literals case 4: raw_12 plain_literals_12
-  content.compressed.literals case 5: rle_12 plain_literals_12
-  content.compressed.literals case 6: coded_10_four coded_literals_10
-  content.compressed.literals case 7: treeless_10_four coded_literals_10
-  content.compressed.literals case 8: raw_5_odd plain_literals_5
-  content.compressed.literals case 9: rle_5_odd plain_literals_5
-  content.compressed.literals case 10: coded_14 coded_literals_14
-  content.compressed.literals case 11: treeless_14 coded_literals_14
-  content.compressed.literals case 12: raw_20 plain_literals_20
-  content.compressed.literals case 13: rle_20 plain_literals_20
-  content.compressed.literals case 14: coded_18 coded_literals_18
-  content.compressed.literals case 15: treeless_18 coded_literals_18
+  content.compressed.literals case 0: raw_5 plain_literals_5 -
+  content.compressed.literals case 1: rle_5 plain_literals_5 -
+  content.compressed.literals case 2: coded_10 coded_literals_10 -
+  content.compressed.literals case 3: treeless_10 coded_literals_10 -
+  content.compressed.literals case 4: raw_12 plain_literals_12 -
+  content.compressed.literals case 5: rle_12 plain_literals_12 -
+  content.compressed.literals case 6: coded_10_four coded_literals_10 -
+  content.compressed.literals case 7: treeless_10_four coded_literals_10 -
+  content.compressed.literals case 8: raw_5_odd plain_literals_5 -
+  content.compressed.literals case 9: rle_5_odd plain_literals_5 -
+  content.compressed.literals case 10: coded_14 coded_literals_14 -
+  content.compressed.literals case 11: treeless_14 coded_literals_14 -
+  content.compressed.literals case 12: raw_20 plain_literals_20 -
+  content.compressed.literals case 13: rle_20 plain_literals_20 -
+  content.compressed.literals case 14: coded_18 coded_literals_18 -
+  content.compressed.literals case 15: treeless_18 coded_literals_18 -
   content.compressed.literals case default: error
   content.compressed.literals.coded_10.content switch: format
-  content.compressed.literals.coded_10.content case 0: single coded_literals
-  content.compressed.literals.coded_10.content case default: fourfold coded_literals
+  content.compressed.literals.coded_10.content case 0: single coded_literals -  args kind=kind args streams=1
+  content.compressed.literals.coded_10.content case default: fourfold coded_literals -  args kind=kind args streams=4
   content.compressed.literals.coded_10.content.single.tree switch: kind
-  content.compressed.literals.coded_10.content.single.tree case 2: description huffman_tree
-  content.compressed.literals.coded_10.content.single.tree case default: treeless nothing
+  content.compressed.literals.coded_10.content.single.tree case 2: description huffman_tree -
+  content.compressed.literals.coded_10.content.single.tree case default: treeless nothing -
   content.compressed.literals.coded_10.content.single.data switch: streams
-  content.compressed.literals.coded_10.content.single.data case 1: one u8
-  content.compressed.literals.coded_10.content.single.data case default: four four_streams
+  content.compressed.literals.coded_10.content.single.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.coded_10.content.single.data case default: four four_streams -
   content.compressed.literals.coded_10.content.fourfold.tree switch: kind
-  content.compressed.literals.coded_10.content.fourfold.tree case 2: description huffman_tree
-  content.compressed.literals.coded_10.content.fourfold.tree case default: treeless nothing
+  content.compressed.literals.coded_10.content.fourfold.tree case 2: description huffman_tree -
+  content.compressed.literals.coded_10.content.fourfold.tree case default: treeless nothing -
   content.compressed.literals.coded_10.content.fourfold.data switch: streams
-  content.compressed.literals.coded_10.content.fourfold.data case 1: one u8
-  content.compressed.literals.coded_10.content.fourfold.data case default: four four_streams
+  content.compressed.literals.coded_10.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.coded_10.content.fourfold.data case default: four four_streams -
   content.compressed.literals.coded_10_four.content switch: format
-  content.compressed.literals.coded_10_four.content case 0: single coded_literals
-  content.compressed.literals.coded_10_four.content case default: fourfold coded_literals
+  content.compressed.literals.coded_10_four.content case 0: single coded_literals -  args kind=kind args streams=1
+  content.compressed.literals.coded_10_four.content case default: fourfold coded_literals -  args kind=kind args streams=4
   content.compressed.literals.coded_10_four.content.single.tree switch: kind
-  content.compressed.literals.coded_10_four.content.single.tree case 2: description huffman_tree
-  content.compressed.literals.coded_10_four.content.single.tree case default: treeless nothing
+  content.compressed.literals.coded_10_four.content.single.tree case 2: description huffman_tree -
+  content.compressed.literals.coded_10_four.content.single.tree case default: treeless nothing -
   content.compressed.literals.coded_10_four.content.single.data switch: streams
-  content.compressed.literals.coded_10_four.content.single.data case 1: one u8
-  content.compressed.literals.coded_10_four.content.single.data case default: four four_streams
+  content.compressed.literals.coded_10_four.content.single.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.coded_10_four.content.single.data case default: four four_streams -
   content.compressed.literals.coded_10_four.content.fourfold.tree switch: kind
-  content.compressed.literals.coded_10_four.content.fourfold.tree case 2: description huffman_tree
-  content.compressed.literals.coded_10_four.content.fourfold.tree case default: treeless nothing
+  content.compressed.literals.coded_10_four.content.fourfold.tree case 2: description huffman_tree -
+  content.compressed.literals.coded_10_four.content.fourfold.tree case default: treeless nothing -
   content.compressed.literals.coded_10_four.content.fourfold.data switch: streams
-  content.compressed.literals.coded_10_four.content.fourfold.data case 1: one u8
-  content.compressed.literals.coded_10_four.content.fourfold.data case default: four four_streams
+  content.compressed.literals.coded_10_four.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.coded_10_four.content.fourfold.data case default: four four_streams -
   content.compressed.literals.coded_14.content switch: format
-  content.compressed.literals.coded_14.content case default: fourfold coded_literals
+  content.compressed.literals.coded_14.content case default: fourfold coded_literals -  args kind=kind args streams=4
   content.compressed.literals.coded_14.content.fourfold.tree switch: kind
-  content.compressed.literals.coded_14.content.fourfold.tree case 2: description huffman_tree
-  content.compressed.literals.coded_14.content.fourfold.tree case default: treeless nothing
+  content.compressed.literals.coded_14.content.fourfold.tree case 2: description huffman_tree -
+  content.compressed.literals.coded_14.content.fourfold.tree case default: treeless nothing -
   content.compressed.literals.coded_14.content.fourfold.data switch: streams
-  content.compressed.literals.coded_14.content.fourfold.data case 1: one u8
-  content.compressed.literals.coded_14.content.fourfold.data case default: four four_streams
+  content.compressed.literals.coded_14.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.coded_14.content.fourfold.data case default: four four_streams -
   content.compressed.literals.coded_18.content switch: format
-  content.compressed.literals.coded_18.content case default: fourfold coded_literals
+  content.compressed.literals.coded_18.content case default: fourfold coded_literals -  args kind=kind args streams=4
   content.compressed.literals.coded_18.content.fourfold.tree switch: kind
-  content.compressed.literals.coded_18.content.fourfold.tree case 2: description huffman_tree
-  content.compressed.literals.coded_18.content.fourfold.tree case default: treeless nothing
+  content.compressed.literals.coded_18.content.fourfold.tree case 2: description huffman_tree -
+  content.compressed.literals.coded_18.content.fourfold.tree case default: treeless nothing -
   content.compressed.literals.coded_18.content.fourfold.data switch: streams
-  content.compressed.literals.coded_18.content.fourfold.data case 1: one u8
-  content.compressed.literals.coded_18.content.fourfold.data case default: four four_streams
+  content.compressed.literals.coded_18.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.coded_18.content.fourfold.data case default: four four_streams -
   content.compressed.literals.treeless_10.content switch: format
-  content.compressed.literals.treeless_10.content case 0: single coded_literals
-  content.compressed.literals.treeless_10.content case default: fourfold coded_literals
+  content.compressed.literals.treeless_10.content case 0: single coded_literals -  args kind=kind args streams=1
+  content.compressed.literals.treeless_10.content case default: fourfold coded_literals -  args kind=kind args streams=4
   content.compressed.literals.treeless_10.content.single.tree switch: kind
-  content.compressed.literals.treeless_10.content.single.tree case 2: description huffman_tree
-  content.compressed.literals.treeless_10.content.single.tree case default: treeless nothing
+  content.compressed.literals.treeless_10.content.single.tree case 2: description huffman_tree -
+  content.compressed.literals.treeless_10.content.single.tree case default: treeless nothing -
   content.compressed.literals.treeless_10.content.single.data switch: streams
-  content.compressed.literals.treeless_10.content.single.data case 1: one u8
-  content.compressed.literals.treeless_10.content.single.data case default: four four_streams
+  content.compressed.literals.treeless_10.content.single.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.treeless_10.content.single.data case default: four four_streams -
   content.compressed.literals.treeless_10.content.fourfold.tree switch: kind
-  content.compressed.literals.treeless_10.content.fourfold.tree case 2: description huffman_tree
-  content.compressed.literals.treeless_10.content.fourfold.tree case default: treeless nothing
+  content.compressed.literals.treeless_10.content.fourfold.tree case 2: description huffman_tree -
+  content.compressed.literals.treeless_10.content.fourfold.tree case default: treeless nothing -
   content.compressed.literals.treeless_10.content.fourfold.data switch: streams
-  content.compressed.literals.treeless_10.content.fourfold.data case 1: one u8
-  content.compressed.literals.treeless_10.content.fourfold.data case default: four four_streams
+  content.compressed.literals.treeless_10.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.treeless_10.content.fourfold.data case default: four four_streams -
   content.compressed.literals.treeless_10_four.content switch: format
-  content.compressed.literals.treeless_10_four.content case 0: single coded_literals
-  content.compressed.literals.treeless_10_four.content case default: fourfold coded_literals
+  content.compressed.literals.treeless_10_four.content case 0: single coded_literals -  args kind=kind args streams=1
+  content.compressed.literals.treeless_10_four.content case default: fourfold coded_literals -  args kind=kind args streams=4
   content.compressed.literals.treeless_10_four.content.single.tree switch: kind
-  content.compressed.literals.treeless_10_four.content.single.tree case 2: description huffman_tree
-  content.compressed.literals.treeless_10_four.content.single.tree case default: treeless nothing
+  content.compressed.literals.treeless_10_four.content.single.tree case 2: description huffman_tree -
+  content.compressed.literals.treeless_10_four.content.single.tree case default: treeless nothing -
   content.compressed.literals.treeless_10_four.content.single.data switch: streams
-  content.compressed.literals.treeless_10_four.content.single.data case 1: one u8
-  content.compressed.literals.treeless_10_four.content.single.data case default: four four_streams
+  content.compressed.literals.treeless_10_four.content.single.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.treeless_10_four.content.single.data case default: four four_streams -
   content.compressed.literals.treeless_10_four.content.fourfold.tree switch: kind
-  content.compressed.literals.treeless_10_four.content.fourfold.tree case 2: description huffman_tree
-  content.compressed.literals.treeless_10_four.content.fourfold.tree case default: treeless nothing
+  content.compressed.literals.treeless_10_four.content.fourfold.tree case 2: description huffman_tree -
+  content.compressed.literals.treeless_10_four.content.fourfold.tree case default: treeless nothing -
   content.compressed.literals.treeless_10_four.content.fourfold.data switch: streams
-  content.compressed.literals.treeless_10_four.content.fourfold.data case 1: one u8
-  content.compressed.literals.treeless_10_four.content.fourfold.data case default: four four_streams
+  content.compressed.literals.treeless_10_four.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.treeless_10_four.content.fourfold.data case default: four four_streams -
   content.compressed.literals.treeless_14.content switch: format
-  content.compressed.literals.treeless_14.content case default: fourfold coded_literals
+  content.compressed.literals.treeless_14.content case default: fourfold coded_literals -  args kind=kind args streams=4
   content.compressed.literals.treeless_14.content.fourfold.tree switch: kind
-  content.compressed.literals.treeless_14.content.fourfold.tree case 2: description huffman_tree
-  content.compressed.literals.treeless_14.content.fourfold.tree case default: treeless nothing
+  content.compressed.literals.treeless_14.content.fourfold.tree case 2: description huffman_tree -
+  content.compressed.literals.treeless_14.content.fourfold.tree case default: treeless nothing -
   content.compressed.literals.treeless_14.content.fourfold.data switch: streams
-  content.compressed.literals.treeless_14.content.fourfold.data case 1: one u8
-  content.compressed.literals.treeless_14.content.fourfold.data case default: four four_streams
+  content.compressed.literals.treeless_14.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.treeless_14.content.fourfold.data case default: four four_streams -
   content.compressed.literals.treeless_18.content switch: format
-  content.compressed.literals.treeless_18.content case default: fourfold coded_literals
+  content.compressed.literals.treeless_18.content case default: fourfold coded_literals -  args kind=kind args streams=4
   content.compressed.literals.treeless_18.content.fourfold.tree switch: kind
-  content.compressed.literals.treeless_18.content.fourfold.tree case 2: description huffman_tree
-  content.compressed.literals.treeless_18.content.fourfold.tree case default: treeless nothing
+  content.compressed.literals.treeless_18.content.fourfold.tree case 2: description huffman_tree -
+  content.compressed.literals.treeless_18.content.fourfold.tree case default: treeless nothing -
   content.compressed.literals.treeless_18.content.fourfold.data switch: streams
-  content.compressed.literals.treeless_18.content.fourfold.data case 1: one u8
-  content.compressed.literals.treeless_18.content.fourfold.data case default: four four_streams
+  content.compressed.literals.treeless_18.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  content.compressed.literals.treeless_18.content.fourfold.data case default: four four_streams -
   content.compressed.sequences.coded switch: count_first
-  content.compressed.sequences.coded case 0: none nothing
-  content.compressed.sequences.coded case default: some coded_sequences
+  content.compressed.sequences.coded case 0: none nothing -
+  content.compressed.sequences.coded case default: some coded_sequences -
 
 struct coded_literals size=0..
   parameter -         u8         kind [stream]
@@ -300,11 +300,11 @@ struct coded_literals size=0..
   @0x0000   0..320    variant    tree
   ~         0..       variant    data
   tree switch: kind
-  tree case 2: description huffman_tree
-  tree case default: treeless nothing
+  tree case 2: description huffman_tree -
+  tree case default: treeless nothing -
   data switch: streams
-  data case 1: one u8
-  data case default: four four_streams
+  data case 1: one u8 0..  sized-by=remaining
+  data case default: four four_streams -
 
 struct coded_literals_10 size=3..1026
   @0x0000   2bit      u2         kind  lsb_first
@@ -313,20 +313,20 @@ struct coded_literals_10 size=3..1026
   @0x0001:6 10bit     u10        compressed_size  little lsb_first
   @0x0003   0..1023   variant    content  sized-by=compressed_size
   content switch: format
-  content case 0: single coded_literals
-  content case default: fourfold coded_literals
+  content case 0: single coded_literals -  args kind=kind args streams=1
+  content case default: fourfold coded_literals -  args kind=kind args streams=4
   content.single.tree switch: kind
-  content.single.tree case 2: description huffman_tree
-  content.single.tree case default: treeless nothing
+  content.single.tree case 2: description huffman_tree -
+  content.single.tree case default: treeless nothing -
   content.single.data switch: streams
-  content.single.data case 1: one u8
-  content.single.data case default: four four_streams
+  content.single.data case 1: one u8 0..  sized-by=remaining
+  content.single.data case default: four four_streams -
   content.fourfold.tree switch: kind
-  content.fourfold.tree case 2: description huffman_tree
-  content.fourfold.tree case default: treeless nothing
+  content.fourfold.tree case 2: description huffman_tree -
+  content.fourfold.tree case default: treeless nothing -
   content.fourfold.data switch: streams
-  content.fourfold.data case 1: one u8
-  content.fourfold.data case default: four four_streams
+  content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  content.fourfold.data case default: four four_streams -
 
 struct coded_literals_14 size=4..16387
   @0x0000   2bit      u2         kind  lsb_first
@@ -335,13 +335,13 @@ struct coded_literals_14 size=4..16387
   @0x0002:2 14bit     u14        compressed_size  little lsb_first
   @0x0004   0..16383  variant    content  sized-by=compressed_size
   content switch: format
-  content case default: fourfold coded_literals
+  content case default: fourfold coded_literals -  args kind=kind args streams=4
   content.fourfold.tree switch: kind
-  content.fourfold.tree case 2: description huffman_tree
-  content.fourfold.tree case default: treeless nothing
+  content.fourfold.tree case 2: description huffman_tree -
+  content.fourfold.tree case default: treeless nothing -
   content.fourfold.data switch: streams
-  content.fourfold.data case 1: one u8
-  content.fourfold.data case default: four four_streams
+  content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  content.fourfold.data case default: four four_streams -
 
 struct coded_literals_18 size=5..262148
   @0x0000   2bit      u2         kind  lsb_first
@@ -350,13 +350,13 @@ struct coded_literals_18 size=5..262148
   @0x0002:6 18bit     u18        compressed_size  little lsb_first
   @0x0005   0..262143 variant    content  sized-by=compressed_size
   content switch: format
-  content case default: fourfold coded_literals
+  content case default: fourfold coded_literals -  args kind=kind args streams=4
   content.fourfold.tree switch: kind
-  content.fourfold.tree case 2: description huffman_tree
-  content.fourfold.tree case default: treeless nothing
+  content.fourfold.tree case 2: description huffman_tree -
+  content.fourfold.tree case default: treeless nothing -
   content.fourfold.data switch: streams
-  content.fourfold.data case 1: one u8
-  content.fourfold.data case default: four four_streams
+  content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  content.fourfold.data case default: four four_streams -
 
 struct coded_sequences size=1..
   @0x0000   2bit      u2         <reserved0>  lsb_first must_be_zero
@@ -370,118 +370,118 @@ struct compressed_block size=2..
   @0x0000   1..1048579 variant    literals
   ~         1..       sequences  sequences
   literals switch: form
-  literals case 0: raw_5 plain_literals_5
-  literals case 1: rle_5 plain_literals_5
-  literals case 2: coded_10 coded_literals_10
-  literals case 3: treeless_10 coded_literals_10
-  literals case 4: raw_12 plain_literals_12
-  literals case 5: rle_12 plain_literals_12
-  literals case 6: coded_10_four coded_literals_10
-  literals case 7: treeless_10_four coded_literals_10
-  literals case 8: raw_5_odd plain_literals_5
-  literals case 9: rle_5_odd plain_literals_5
-  literals case 10: coded_14 coded_literals_14
-  literals case 11: treeless_14 coded_literals_14
-  literals case 12: raw_20 plain_literals_20
-  literals case 13: rle_20 plain_literals_20
-  literals case 14: coded_18 coded_literals_18
-  literals case 15: treeless_18 coded_literals_18
+  literals case 0: raw_5 plain_literals_5 -
+  literals case 1: rle_5 plain_literals_5 -
+  literals case 2: coded_10 coded_literals_10 -
+  literals case 3: treeless_10 coded_literals_10 -
+  literals case 4: raw_12 plain_literals_12 -
+  literals case 5: rle_12 plain_literals_12 -
+  literals case 6: coded_10_four coded_literals_10 -
+  literals case 7: treeless_10_four coded_literals_10 -
+  literals case 8: raw_5_odd plain_literals_5 -
+  literals case 9: rle_5_odd plain_literals_5 -
+  literals case 10: coded_14 coded_literals_14 -
+  literals case 11: treeless_14 coded_literals_14 -
+  literals case 12: raw_20 plain_literals_20 -
+  literals case 13: rle_20 plain_literals_20 -
+  literals case 14: coded_18 coded_literals_18 -
+  literals case 15: treeless_18 coded_literals_18 -
   literals case default: error
   literals.coded_10.content switch: format
-  literals.coded_10.content case 0: single coded_literals
-  literals.coded_10.content case default: fourfold coded_literals
+  literals.coded_10.content case 0: single coded_literals -  args kind=kind args streams=1
+  literals.coded_10.content case default: fourfold coded_literals -  args kind=kind args streams=4
   literals.coded_10.content.single.tree switch: kind
-  literals.coded_10.content.single.tree case 2: description huffman_tree
-  literals.coded_10.content.single.tree case default: treeless nothing
+  literals.coded_10.content.single.tree case 2: description huffman_tree -
+  literals.coded_10.content.single.tree case default: treeless nothing -
   literals.coded_10.content.single.data switch: streams
-  literals.coded_10.content.single.data case 1: one u8
-  literals.coded_10.content.single.data case default: four four_streams
+  literals.coded_10.content.single.data case 1: one u8 0..  sized-by=remaining
+  literals.coded_10.content.single.data case default: four four_streams -
   literals.coded_10.content.fourfold.tree switch: kind
-  literals.coded_10.content.fourfold.tree case 2: description huffman_tree
-  literals.coded_10.content.fourfold.tree case default: treeless nothing
+  literals.coded_10.content.fourfold.tree case 2: description huffman_tree -
+  literals.coded_10.content.fourfold.tree case default: treeless nothing -
   literals.coded_10.content.fourfold.data switch: streams
-  literals.coded_10.content.fourfold.data case 1: one u8
-  literals.coded_10.content.fourfold.data case default: four four_streams
+  literals.coded_10.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  literals.coded_10.content.fourfold.data case default: four four_streams -
   literals.coded_10_four.content switch: format
-  literals.coded_10_four.content case 0: single coded_literals
-  literals.coded_10_four.content case default: fourfold coded_literals
+  literals.coded_10_four.content case 0: single coded_literals -  args kind=kind args streams=1
+  literals.coded_10_four.content case default: fourfold coded_literals -  args kind=kind args streams=4
   literals.coded_10_four.content.single.tree switch: kind
-  literals.coded_10_four.content.single.tree case 2: description huffman_tree
-  literals.coded_10_four.content.single.tree case default: treeless nothing
+  literals.coded_10_four.content.single.tree case 2: description huffman_tree -
+  literals.coded_10_four.content.single.tree case default: treeless nothing -
   literals.coded_10_four.content.single.data switch: streams
-  literals.coded_10_four.content.single.data case 1: one u8
-  literals.coded_10_four.content.single.data case default: four four_streams
+  literals.coded_10_four.content.single.data case 1: one u8 0..  sized-by=remaining
+  literals.coded_10_four.content.single.data case default: four four_streams -
   literals.coded_10_four.content.fourfold.tree switch: kind
-  literals.coded_10_four.content.fourfold.tree case 2: description huffman_tree
-  literals.coded_10_four.content.fourfold.tree case default: treeless nothing
+  literals.coded_10_four.content.fourfold.tree case 2: description huffman_tree -
+  literals.coded_10_four.content.fourfold.tree case default: treeless nothing -
   literals.coded_10_four.content.fourfold.data switch: streams
-  literals.coded_10_four.content.fourfold.data case 1: one u8
-  literals.coded_10_four.content.fourfold.data case default: four four_streams
+  literals.coded_10_four.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  literals.coded_10_four.content.fourfold.data case default: four four_streams -
   literals.coded_14.content switch: format
-  literals.coded_14.content case default: fourfold coded_literals
+  literals.coded_14.content case default: fourfold coded_literals -  args kind=kind args streams=4
   literals.coded_14.content.fourfold.tree switch: kind
-  literals.coded_14.content.fourfold.tree case 2: description huffman_tree
-  literals.coded_14.content.fourfold.tree case default: treeless nothing
+  literals.coded_14.content.fourfold.tree case 2: description huffman_tree -
+  literals.coded_14.content.fourfold.tree case default: treeless nothing -
   literals.coded_14.content.fourfold.data switch: streams
-  literals.coded_14.content.fourfold.data case 1: one u8
-  literals.coded_14.content.fourfold.data case default: four four_streams
+  literals.coded_14.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  literals.coded_14.content.fourfold.data case default: four four_streams -
   literals.coded_18.content switch: format
-  literals.coded_18.content case default: fourfold coded_literals
+  literals.coded_18.content case default: fourfold coded_literals -  args kind=kind args streams=4
   literals.coded_18.content.fourfold.tree switch: kind
-  literals.coded_18.content.fourfold.tree case 2: description huffman_tree
-  literals.coded_18.content.fourfold.tree case default: treeless nothing
+  literals.coded_18.content.fourfold.tree case 2: description huffman_tree -
+  literals.coded_18.content.fourfold.tree case default: treeless nothing -
   literals.coded_18.content.fourfold.data switch: streams
-  literals.coded_18.content.fourfold.data case 1: one u8
-  literals.coded_18.content.fourfold.data case default: four four_streams
+  literals.coded_18.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  literals.coded_18.content.fourfold.data case default: four four_streams -
   literals.treeless_10.content switch: format
-  literals.treeless_10.content case 0: single coded_literals
-  literals.treeless_10.content case default: fourfold coded_literals
+  literals.treeless_10.content case 0: single coded_literals -  args kind=kind args streams=1
+  literals.treeless_10.content case default: fourfold coded_literals -  args kind=kind args streams=4
   literals.treeless_10.content.single.tree switch: kind
-  literals.treeless_10.content.single.tree case 2: description huffman_tree
-  literals.treeless_10.content.single.tree case default: treeless nothing
+  literals.treeless_10.content.single.tree case 2: description huffman_tree -
+  literals.treeless_10.content.single.tree case default: treeless nothing -
   literals.treeless_10.content.single.data switch: streams
-  literals.treeless_10.content.single.data case 1: one u8
-  literals.treeless_10.content.single.data case default: four four_streams
+  literals.treeless_10.content.single.data case 1: one u8 0..  sized-by=remaining
+  literals.treeless_10.content.single.data case default: four four_streams -
   literals.treeless_10.content.fourfold.tree switch: kind
-  literals.treeless_10.content.fourfold.tree case 2: description huffman_tree
-  literals.treeless_10.content.fourfold.tree case default: treeless nothing
+  literals.treeless_10.content.fourfold.tree case 2: description huffman_tree -
+  literals.treeless_10.content.fourfold.tree case default: treeless nothing -
   literals.treeless_10.content.fourfold.data switch: streams
-  literals.treeless_10.content.fourfold.data case 1: one u8
-  literals.treeless_10.content.fourfold.data case default: four four_streams
+  literals.treeless_10.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  literals.treeless_10.content.fourfold.data case default: four four_streams -
   literals.treeless_10_four.content switch: format
-  literals.treeless_10_four.content case 0: single coded_literals
-  literals.treeless_10_four.content case default: fourfold coded_literals
+  literals.treeless_10_four.content case 0: single coded_literals -  args kind=kind args streams=1
+  literals.treeless_10_four.content case default: fourfold coded_literals -  args kind=kind args streams=4
   literals.treeless_10_four.content.single.tree switch: kind
-  literals.treeless_10_four.content.single.tree case 2: description huffman_tree
-  literals.treeless_10_four.content.single.tree case default: treeless nothing
+  literals.treeless_10_four.content.single.tree case 2: description huffman_tree -
+  literals.treeless_10_four.content.single.tree case default: treeless nothing -
   literals.treeless_10_four.content.single.data switch: streams
-  literals.treeless_10_four.content.single.data case 1: one u8
-  literals.treeless_10_four.content.single.data case default: four four_streams
+  literals.treeless_10_four.content.single.data case 1: one u8 0..  sized-by=remaining
+  literals.treeless_10_four.content.single.data case default: four four_streams -
   literals.treeless_10_four.content.fourfold.tree switch: kind
-  literals.treeless_10_four.content.fourfold.tree case 2: description huffman_tree
-  literals.treeless_10_four.content.fourfold.tree case default: treeless nothing
+  literals.treeless_10_four.content.fourfold.tree case 2: description huffman_tree -
+  literals.treeless_10_four.content.fourfold.tree case default: treeless nothing -
   literals.treeless_10_four.content.fourfold.data switch: streams
-  literals.treeless_10_four.content.fourfold.data case 1: one u8
-  literals.treeless_10_four.content.fourfold.data case default: four four_streams
+  literals.treeless_10_four.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  literals.treeless_10_four.content.fourfold.data case default: four four_streams -
   literals.treeless_14.content switch: format
-  literals.treeless_14.content case default: fourfold coded_literals
+  literals.treeless_14.content case default: fourfold coded_literals -  args kind=kind args streams=4
   literals.treeless_14.content.fourfold.tree switch: kind
-  literals.treeless_14.content.fourfold.tree case 2: description huffman_tree
-  literals.treeless_14.content.fourfold.tree case default: treeless nothing
+  literals.treeless_14.content.fourfold.tree case 2: description huffman_tree -
+  literals.treeless_14.content.fourfold.tree case default: treeless nothing -
   literals.treeless_14.content.fourfold.data switch: streams
-  literals.treeless_14.content.fourfold.data case 1: one u8
-  literals.treeless_14.content.fourfold.data case default: four four_streams
+  literals.treeless_14.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  literals.treeless_14.content.fourfold.data case default: four four_streams -
   literals.treeless_18.content switch: format
-  literals.treeless_18.content case default: fourfold coded_literals
+  literals.treeless_18.content case default: fourfold coded_literals -  args kind=kind args streams=4
   literals.treeless_18.content.fourfold.tree switch: kind
-  literals.treeless_18.content.fourfold.tree case 2: description huffman_tree
-  literals.treeless_18.content.fourfold.tree case default: treeless nothing
+  literals.treeless_18.content.fourfold.tree case 2: description huffman_tree -
+  literals.treeless_18.content.fourfold.tree case default: treeless nothing -
   literals.treeless_18.content.fourfold.data switch: streams
-  literals.treeless_18.content.fourfold.data case 1: one u8
-  literals.treeless_18.content.fourfold.data case default: four four_streams
+  literals.treeless_18.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  literals.treeless_18.content.fourfold.data case default: four four_streams -
   sequences.coded switch: count_first
-  sequences.coded case 0: none nothing
-  sequences.coded case default: some coded_sequences
+  sequences.coded case 0: none nothing -
+  sequences.coded case default: some coded_sequences -
   compressed_block refuses: compressed_block_bytes_after when size(compressed_block) < remaining
 
 struct four_streams size=6..
@@ -507,287 +507,287 @@ struct frame size=8..
   ~         3..       block      blocks  little while=last==0
   ~         0..4      variant    checksum
   window switch: single_segment
-  window case 0: stated window
-  window case default: content nothing
+  window case 0: stated window -
+  window case default: content nothing -
   dictionary.value switch: bytes
-  dictionary.value case 0: absent nothing
-  dictionary.value case 1: one u8
-  dictionary.value case 2: two u16
-  dictionary.value case 4: four u32
-  dictionary.value case 8: eight u64
+  dictionary.value case 0: absent nothing -
+  dictionary.value case 1: one u8 1
+  dictionary.value case 2: two u16 2  little
+  dictionary.value case 4: four u32 4  little
+  dictionary.value case 8: eight u64 8  little
   dictionary.value case default: error
   content_size.value switch: bytes
-  content_size.value case 0: absent nothing
-  content_size.value case 1: one u8
-  content_size.value case 2: two u16
-  content_size.value case 4: four u32
-  content_size.value case 8: eight u64
+  content_size.value case 0: absent nothing -
+  content_size.value case 1: one u8 1
+  content_size.value case 2: two u16 2  little
+  content_size.value case 4: four u32 4  little
+  content_size.value case 8: eight u64 8  little
   content_size.value case default: error
   blocks[].content switch: kind
-  blocks[].content case 0: raw u8
-  blocks[].content case 1: repeated u8
-  blocks[].content case 2: compressed compressed_block
+  blocks[].content case 0: raw u8 0..  sized-by=remaining
+  blocks[].content case 1: repeated u8 1
+  blocks[].content case 2: compressed compressed_block -
   blocks[].content case default: error
   blocks[].content.compressed.literals switch: form
-  blocks[].content.compressed.literals case 0: raw_5 plain_literals_5
-  blocks[].content.compressed.literals case 1: rle_5 plain_literals_5
-  blocks[].content.compressed.literals case 2: coded_10 coded_literals_10
-  blocks[].content.compressed.literals case 3: treeless_10 coded_literals_10
-  blocks[].content.compressed.literals case 4: raw_12 plain_literals_12
-  blocks[].content.compressed.literals case 5: rle_12 plain_literals_12
-  blocks[].content.compressed.literals case 6: coded_10_four coded_literals_10
-  blocks[].content.compressed.literals case 7: treeless_10_four coded_literals_10
-  blocks[].content.compressed.literals case 8: raw_5_odd plain_literals_5
-  blocks[].content.compressed.literals case 9: rle_5_odd plain_literals_5
-  blocks[].content.compressed.literals case 10: coded_14 coded_literals_14
-  blocks[].content.compressed.literals case 11: treeless_14 coded_literals_14
-  blocks[].content.compressed.literals case 12: raw_20 plain_literals_20
-  blocks[].content.compressed.literals case 13: rle_20 plain_literals_20
-  blocks[].content.compressed.literals case 14: coded_18 coded_literals_18
-  blocks[].content.compressed.literals case 15: treeless_18 coded_literals_18
+  blocks[].content.compressed.literals case 0: raw_5 plain_literals_5 -
+  blocks[].content.compressed.literals case 1: rle_5 plain_literals_5 -
+  blocks[].content.compressed.literals case 2: coded_10 coded_literals_10 -
+  blocks[].content.compressed.literals case 3: treeless_10 coded_literals_10 -
+  blocks[].content.compressed.literals case 4: raw_12 plain_literals_12 -
+  blocks[].content.compressed.literals case 5: rle_12 plain_literals_12 -
+  blocks[].content.compressed.literals case 6: coded_10_four coded_literals_10 -
+  blocks[].content.compressed.literals case 7: treeless_10_four coded_literals_10 -
+  blocks[].content.compressed.literals case 8: raw_5_odd plain_literals_5 -
+  blocks[].content.compressed.literals case 9: rle_5_odd plain_literals_5 -
+  blocks[].content.compressed.literals case 10: coded_14 coded_literals_14 -
+  blocks[].content.compressed.literals case 11: treeless_14 coded_literals_14 -
+  blocks[].content.compressed.literals case 12: raw_20 plain_literals_20 -
+  blocks[].content.compressed.literals case 13: rle_20 plain_literals_20 -
+  blocks[].content.compressed.literals case 14: coded_18 coded_literals_18 -
+  blocks[].content.compressed.literals case 15: treeless_18 coded_literals_18 -
   blocks[].content.compressed.literals case default: error
   blocks[].content.compressed.literals.coded_10.content switch: format
-  blocks[].content.compressed.literals.coded_10.content case 0: single coded_literals
-  blocks[].content.compressed.literals.coded_10.content case default: fourfold coded_literals
+  blocks[].content.compressed.literals.coded_10.content case 0: single coded_literals -  args kind=kind args streams=1
+  blocks[].content.compressed.literals.coded_10.content case default: fourfold coded_literals -  args kind=kind args streams=4
   blocks[].content.compressed.literals.coded_10.content.single.tree switch: kind
-  blocks[].content.compressed.literals.coded_10.content.single.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.coded_10.content.single.tree case default: treeless nothing
+  blocks[].content.compressed.literals.coded_10.content.single.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.coded_10.content.single.tree case default: treeless nothing -
   blocks[].content.compressed.literals.coded_10.content.single.data switch: streams
-  blocks[].content.compressed.literals.coded_10.content.single.data case 1: one u8
-  blocks[].content.compressed.literals.coded_10.content.single.data case default: four four_streams
+  blocks[].content.compressed.literals.coded_10.content.single.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.coded_10.content.single.data case default: four four_streams -
   blocks[].content.compressed.literals.coded_10.content.fourfold.tree switch: kind
-  blocks[].content.compressed.literals.coded_10.content.fourfold.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.coded_10.content.fourfold.tree case default: treeless nothing
+  blocks[].content.compressed.literals.coded_10.content.fourfold.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.coded_10.content.fourfold.tree case default: treeless nothing -
   blocks[].content.compressed.literals.coded_10.content.fourfold.data switch: streams
-  blocks[].content.compressed.literals.coded_10.content.fourfold.data case 1: one u8
-  blocks[].content.compressed.literals.coded_10.content.fourfold.data case default: four four_streams
+  blocks[].content.compressed.literals.coded_10.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.coded_10.content.fourfold.data case default: four four_streams -
   blocks[].content.compressed.literals.coded_10_four.content switch: format
-  blocks[].content.compressed.literals.coded_10_four.content case 0: single coded_literals
-  blocks[].content.compressed.literals.coded_10_four.content case default: fourfold coded_literals
+  blocks[].content.compressed.literals.coded_10_four.content case 0: single coded_literals -  args kind=kind args streams=1
+  blocks[].content.compressed.literals.coded_10_four.content case default: fourfold coded_literals -  args kind=kind args streams=4
   blocks[].content.compressed.literals.coded_10_four.content.single.tree switch: kind
-  blocks[].content.compressed.literals.coded_10_four.content.single.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.coded_10_four.content.single.tree case default: treeless nothing
+  blocks[].content.compressed.literals.coded_10_four.content.single.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.coded_10_four.content.single.tree case default: treeless nothing -
   blocks[].content.compressed.literals.coded_10_four.content.single.data switch: streams
-  blocks[].content.compressed.literals.coded_10_four.content.single.data case 1: one u8
-  blocks[].content.compressed.literals.coded_10_four.content.single.data case default: four four_streams
+  blocks[].content.compressed.literals.coded_10_four.content.single.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.coded_10_four.content.single.data case default: four four_streams -
   blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree switch: kind
-  blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case default: treeless nothing
+  blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case default: treeless nothing -
   blocks[].content.compressed.literals.coded_10_four.content.fourfold.data switch: streams
-  blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case 1: one u8
-  blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case default: four four_streams
+  blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case default: four four_streams -
   blocks[].content.compressed.literals.coded_14.content switch: format
-  blocks[].content.compressed.literals.coded_14.content case default: fourfold coded_literals
+  blocks[].content.compressed.literals.coded_14.content case default: fourfold coded_literals -  args kind=kind args streams=4
   blocks[].content.compressed.literals.coded_14.content.fourfold.tree switch: kind
-  blocks[].content.compressed.literals.coded_14.content.fourfold.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.coded_14.content.fourfold.tree case default: treeless nothing
+  blocks[].content.compressed.literals.coded_14.content.fourfold.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.coded_14.content.fourfold.tree case default: treeless nothing -
   blocks[].content.compressed.literals.coded_14.content.fourfold.data switch: streams
-  blocks[].content.compressed.literals.coded_14.content.fourfold.data case 1: one u8
-  blocks[].content.compressed.literals.coded_14.content.fourfold.data case default: four four_streams
+  blocks[].content.compressed.literals.coded_14.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.coded_14.content.fourfold.data case default: four four_streams -
   blocks[].content.compressed.literals.coded_18.content switch: format
-  blocks[].content.compressed.literals.coded_18.content case default: fourfold coded_literals
+  blocks[].content.compressed.literals.coded_18.content case default: fourfold coded_literals -  args kind=kind args streams=4
   blocks[].content.compressed.literals.coded_18.content.fourfold.tree switch: kind
-  blocks[].content.compressed.literals.coded_18.content.fourfold.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.coded_18.content.fourfold.tree case default: treeless nothing
+  blocks[].content.compressed.literals.coded_18.content.fourfold.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.coded_18.content.fourfold.tree case default: treeless nothing -
   blocks[].content.compressed.literals.coded_18.content.fourfold.data switch: streams
-  blocks[].content.compressed.literals.coded_18.content.fourfold.data case 1: one u8
-  blocks[].content.compressed.literals.coded_18.content.fourfold.data case default: four four_streams
+  blocks[].content.compressed.literals.coded_18.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.coded_18.content.fourfold.data case default: four four_streams -
   blocks[].content.compressed.literals.treeless_10.content switch: format
-  blocks[].content.compressed.literals.treeless_10.content case 0: single coded_literals
-  blocks[].content.compressed.literals.treeless_10.content case default: fourfold coded_literals
+  blocks[].content.compressed.literals.treeless_10.content case 0: single coded_literals -  args kind=kind args streams=1
+  blocks[].content.compressed.literals.treeless_10.content case default: fourfold coded_literals -  args kind=kind args streams=4
   blocks[].content.compressed.literals.treeless_10.content.single.tree switch: kind
-  blocks[].content.compressed.literals.treeless_10.content.single.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.treeless_10.content.single.tree case default: treeless nothing
+  blocks[].content.compressed.literals.treeless_10.content.single.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.treeless_10.content.single.tree case default: treeless nothing -
   blocks[].content.compressed.literals.treeless_10.content.single.data switch: streams
-  blocks[].content.compressed.literals.treeless_10.content.single.data case 1: one u8
-  blocks[].content.compressed.literals.treeless_10.content.single.data case default: four four_streams
+  blocks[].content.compressed.literals.treeless_10.content.single.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.treeless_10.content.single.data case default: four four_streams -
   blocks[].content.compressed.literals.treeless_10.content.fourfold.tree switch: kind
-  blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case default: treeless nothing
+  blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case default: treeless nothing -
   blocks[].content.compressed.literals.treeless_10.content.fourfold.data switch: streams
-  blocks[].content.compressed.literals.treeless_10.content.fourfold.data case 1: one u8
-  blocks[].content.compressed.literals.treeless_10.content.fourfold.data case default: four four_streams
+  blocks[].content.compressed.literals.treeless_10.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.treeless_10.content.fourfold.data case default: four four_streams -
   blocks[].content.compressed.literals.treeless_10_four.content switch: format
-  blocks[].content.compressed.literals.treeless_10_four.content case 0: single coded_literals
-  blocks[].content.compressed.literals.treeless_10_four.content case default: fourfold coded_literals
+  blocks[].content.compressed.literals.treeless_10_four.content case 0: single coded_literals -  args kind=kind args streams=1
+  blocks[].content.compressed.literals.treeless_10_four.content case default: fourfold coded_literals -  args kind=kind args streams=4
   blocks[].content.compressed.literals.treeless_10_four.content.single.tree switch: kind
-  blocks[].content.compressed.literals.treeless_10_four.content.single.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.treeless_10_four.content.single.tree case default: treeless nothing
+  blocks[].content.compressed.literals.treeless_10_four.content.single.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.treeless_10_four.content.single.tree case default: treeless nothing -
   blocks[].content.compressed.literals.treeless_10_four.content.single.data switch: streams
-  blocks[].content.compressed.literals.treeless_10_four.content.single.data case 1: one u8
-  blocks[].content.compressed.literals.treeless_10_four.content.single.data case default: four four_streams
+  blocks[].content.compressed.literals.treeless_10_four.content.single.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.treeless_10_four.content.single.data case default: four four_streams -
   blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree switch: kind
-  blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case default: treeless nothing
+  blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case default: treeless nothing -
   blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data switch: streams
-  blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case 1: one u8
-  blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case default: four four_streams
+  blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case default: four four_streams -
   blocks[].content.compressed.literals.treeless_14.content switch: format
-  blocks[].content.compressed.literals.treeless_14.content case default: fourfold coded_literals
+  blocks[].content.compressed.literals.treeless_14.content case default: fourfold coded_literals -  args kind=kind args streams=4
   blocks[].content.compressed.literals.treeless_14.content.fourfold.tree switch: kind
-  blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case default: treeless nothing
+  blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case default: treeless nothing -
   blocks[].content.compressed.literals.treeless_14.content.fourfold.data switch: streams
-  blocks[].content.compressed.literals.treeless_14.content.fourfold.data case 1: one u8
-  blocks[].content.compressed.literals.treeless_14.content.fourfold.data case default: four four_streams
+  blocks[].content.compressed.literals.treeless_14.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.treeless_14.content.fourfold.data case default: four four_streams -
   blocks[].content.compressed.literals.treeless_18.content switch: format
-  blocks[].content.compressed.literals.treeless_18.content case default: fourfold coded_literals
+  blocks[].content.compressed.literals.treeless_18.content case default: fourfold coded_literals -  args kind=kind args streams=4
   blocks[].content.compressed.literals.treeless_18.content.fourfold.tree switch: kind
-  blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case 2: description huffman_tree
-  blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case default: treeless nothing
+  blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case 2: description huffman_tree -
+  blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case default: treeless nothing -
   blocks[].content.compressed.literals.treeless_18.content.fourfold.data switch: streams
-  blocks[].content.compressed.literals.treeless_18.content.fourfold.data case 1: one u8
-  blocks[].content.compressed.literals.treeless_18.content.fourfold.data case default: four four_streams
+  blocks[].content.compressed.literals.treeless_18.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  blocks[].content.compressed.literals.treeless_18.content.fourfold.data case default: four four_streams -
   blocks[].content.compressed.sequences.coded switch: count_first
-  blocks[].content.compressed.sequences.coded case 0: none nothing
-  blocks[].content.compressed.sequences.coded case default: some coded_sequences
+  blocks[].content.compressed.sequences.coded case 0: none nothing -
+  blocks[].content.compressed.sequences.coded case default: some coded_sequences -
   checksum switch: checksum_flag
-  checksum case 0: unchecked nothing
-  checksum case default: xxh64_low u32
+  checksum case 0: unchecked nothing -
+  checksum case default: xxh64_low u32 4  little
 
 struct frames size=0..
   @0x0000   0..       any_frame  all  sized-by=remaining
   all[].frame switch: magic
-  all[].frame case 4247762216: zstandard frame
-  all[].frame case default: skippable skippable_frame
+  all[].frame case 4247762216: zstandard frame -
+  all[].frame case default: skippable skippable_frame -
   all[].frame.zstandard.window switch: single_segment
-  all[].frame.zstandard.window case 0: stated window
-  all[].frame.zstandard.window case default: content nothing
+  all[].frame.zstandard.window case 0: stated window -
+  all[].frame.zstandard.window case default: content nothing -
   all[].frame.zstandard.dictionary.value switch: bytes
-  all[].frame.zstandard.dictionary.value case 0: absent nothing
-  all[].frame.zstandard.dictionary.value case 1: one u8
-  all[].frame.zstandard.dictionary.value case 2: two u16
-  all[].frame.zstandard.dictionary.value case 4: four u32
-  all[].frame.zstandard.dictionary.value case 8: eight u64
+  all[].frame.zstandard.dictionary.value case 0: absent nothing -
+  all[].frame.zstandard.dictionary.value case 1: one u8 1
+  all[].frame.zstandard.dictionary.value case 2: two u16 2  little
+  all[].frame.zstandard.dictionary.value case 4: four u32 4  little
+  all[].frame.zstandard.dictionary.value case 8: eight u64 8  little
   all[].frame.zstandard.dictionary.value case default: error
   all[].frame.zstandard.content_size.value switch: bytes
-  all[].frame.zstandard.content_size.value case 0: absent nothing
-  all[].frame.zstandard.content_size.value case 1: one u8
-  all[].frame.zstandard.content_size.value case 2: two u16
-  all[].frame.zstandard.content_size.value case 4: four u32
-  all[].frame.zstandard.content_size.value case 8: eight u64
+  all[].frame.zstandard.content_size.value case 0: absent nothing -
+  all[].frame.zstandard.content_size.value case 1: one u8 1
+  all[].frame.zstandard.content_size.value case 2: two u16 2  little
+  all[].frame.zstandard.content_size.value case 4: four u32 4  little
+  all[].frame.zstandard.content_size.value case 8: eight u64 8  little
   all[].frame.zstandard.content_size.value case default: error
   all[].frame.zstandard.blocks[].content switch: kind
-  all[].frame.zstandard.blocks[].content case 0: raw u8
-  all[].frame.zstandard.blocks[].content case 1: repeated u8
-  all[].frame.zstandard.blocks[].content case 2: compressed compressed_block
+  all[].frame.zstandard.blocks[].content case 0: raw u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content case 1: repeated u8 1
+  all[].frame.zstandard.blocks[].content case 2: compressed compressed_block -
   all[].frame.zstandard.blocks[].content case default: error
   all[].frame.zstandard.blocks[].content.compressed.literals switch: form
-  all[].frame.zstandard.blocks[].content.compressed.literals case 0: raw_5 plain_literals_5
-  all[].frame.zstandard.blocks[].content.compressed.literals case 1: rle_5 plain_literals_5
-  all[].frame.zstandard.blocks[].content.compressed.literals case 2: coded_10 coded_literals_10
-  all[].frame.zstandard.blocks[].content.compressed.literals case 3: treeless_10 coded_literals_10
-  all[].frame.zstandard.blocks[].content.compressed.literals case 4: raw_12 plain_literals_12
-  all[].frame.zstandard.blocks[].content.compressed.literals case 5: rle_12 plain_literals_12
-  all[].frame.zstandard.blocks[].content.compressed.literals case 6: coded_10_four coded_literals_10
-  all[].frame.zstandard.blocks[].content.compressed.literals case 7: treeless_10_four coded_literals_10
-  all[].frame.zstandard.blocks[].content.compressed.literals case 8: raw_5_odd plain_literals_5
-  all[].frame.zstandard.blocks[].content.compressed.literals case 9: rle_5_odd plain_literals_5
-  all[].frame.zstandard.blocks[].content.compressed.literals case 10: coded_14 coded_literals_14
-  all[].frame.zstandard.blocks[].content.compressed.literals case 11: treeless_14 coded_literals_14
-  all[].frame.zstandard.blocks[].content.compressed.literals case 12: raw_20 plain_literals_20
-  all[].frame.zstandard.blocks[].content.compressed.literals case 13: rle_20 plain_literals_20
-  all[].frame.zstandard.blocks[].content.compressed.literals case 14: coded_18 coded_literals_18
-  all[].frame.zstandard.blocks[].content.compressed.literals case 15: treeless_18 coded_literals_18
+  all[].frame.zstandard.blocks[].content.compressed.literals case 0: raw_5 plain_literals_5 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 1: rle_5 plain_literals_5 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 2: coded_10 coded_literals_10 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 3: treeless_10 coded_literals_10 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 4: raw_12 plain_literals_12 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 5: rle_12 plain_literals_12 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 6: coded_10_four coded_literals_10 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 7: treeless_10_four coded_literals_10 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 8: raw_5_odd plain_literals_5 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 9: rle_5_odd plain_literals_5 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 10: coded_14 coded_literals_14 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 11: treeless_14 coded_literals_14 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 12: raw_20 plain_literals_20 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 13: rle_20 plain_literals_20 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 14: coded_18 coded_literals_18 -
+  all[].frame.zstandard.blocks[].content.compressed.literals case 15: treeless_18 coded_literals_18 -
   all[].frame.zstandard.blocks[].content.compressed.literals case default: error
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content switch: format
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content case 0: single coded_literals
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content case default: fourfold coded_literals
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content case 0: single coded_literals -  args kind=kind args streams=1
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content case default: fourfold coded_literals -  args kind=kind args streams=4
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.single.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10.content.fourfold.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content switch: format
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content case 0: single coded_literals
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content case default: fourfold coded_literals
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content case 0: single coded_literals -  args kind=kind args streams=1
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content case default: fourfold coded_literals -  args kind=kind args streams=4
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.single.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_10_four.content.fourfold.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content switch: format
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content case default: fourfold coded_literals
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content case default: fourfold coded_literals -  args kind=kind args streams=4
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_14.content.fourfold.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content switch: format
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content case default: fourfold coded_literals
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content case default: fourfold coded_literals -  args kind=kind args streams=4
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.coded_18.content.fourfold.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content switch: format
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content case 0: single coded_literals
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content case default: fourfold coded_literals
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content case 0: single coded_literals -  args kind=kind args streams=1
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content case default: fourfold coded_literals -  args kind=kind args streams=4
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.single.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10.content.fourfold.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content switch: format
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content case 0: single coded_literals
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content case default: fourfold coded_literals
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content case 0: single coded_literals -  args kind=kind args streams=1
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content case default: fourfold coded_literals -  args kind=kind args streams=4
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.single.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_10_four.content.fourfold.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content switch: format
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content case default: fourfold coded_literals
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content case default: fourfold coded_literals -  args kind=kind args streams=4
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_14.content.fourfold.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content switch: format
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content case default: fourfold coded_literals
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content case default: fourfold coded_literals -  args kind=kind args streams=4
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.tree switch: kind
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case 2: description huffman_tree
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case default: treeless nothing
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case 2: description huffman_tree -
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.tree case default: treeless nothing -
   all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.data switch: streams
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.data case 1: one u8
-  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.data case default: four four_streams
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.data case 1: one u8 0..  sized-by=remaining
+  all[].frame.zstandard.blocks[].content.compressed.literals.treeless_18.content.fourfold.data case default: four four_streams -
   all[].frame.zstandard.blocks[].content.compressed.sequences.coded switch: count_first
-  all[].frame.zstandard.blocks[].content.compressed.sequences.coded case 0: none nothing
-  all[].frame.zstandard.blocks[].content.compressed.sequences.coded case default: some coded_sequences
+  all[].frame.zstandard.blocks[].content.compressed.sequences.coded case 0: none nothing -
+  all[].frame.zstandard.blocks[].content.compressed.sequences.coded case default: some coded_sequences -
   all[].frame.zstandard.checksum switch: checksum_flag
-  all[].frame.zstandard.checksum case 0: unchecked nothing
-  all[].frame.zstandard.checksum case default: xxh64_low u32
+  all[].frame.zstandard.checksum case 0: unchecked nothing -
+  all[].frame.zstandard.checksum case default: xxh64_low u32 4  little
 
 struct huffman_tree size=1..320
   @0x0000   1         u8         header
@@ -799,11 +799,11 @@ struct number size=0..8
   parameter -         u8         bytes [stream]
   @0x0000   0..8      variant    value
   value switch: bytes
-  value case 0: absent nothing
-  value case 1: one u8
-  value case 2: two u16
-  value case 4: four u32
-  value case 8: eight u64
+  value case 0: absent nothing -
+  value case 1: one u8 1
+  value case 2: two u16 2  little
+  value case 4: four u32 4  little
+  value case 8: eight u64 8  little
   value case default: error
 
 struct plain_literals_12 size=2..4098
@@ -829,8 +829,8 @@ struct sequences size=1..
   @0x0001   0..2      u8         count_more  sized-by=(count_first>=128)+(count_first==255)
   ~         0..       variant    coded
   coded switch: count_first
-  coded case 0: none nothing
-  coded case default: some coded_sequences
+  coded case 0: none nothing -
+  coded case default: some coded_sequences -
 
 struct skippable_frame size=8..4294967303
   @0x0000   4         u32        magic  little min=407710288 max=407710303

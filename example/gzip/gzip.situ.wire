@@ -51,20 +51,20 @@ struct member size=18..
   ~         4         u32        crc32  little
   ~         4         u32        isize  little
   extra switch: fextra
-  extra case 0: no_extra nothing
-  extra case 1: extra_present extra_field
+  extra case 0: no_extra nothing -
+  extra case 1: extra_present extra_field -
   extra case default: error
   name switch: fname
-  name case 0: no_name nothing
-  name case 1: name_present file_name
+  name case 0: no_name nothing -
+  name case 1: name_present file_name -
   name case default: error
   comment switch: fcomment
-  comment case 0: no_comment nothing
-  comment case 1: comment_present file_comment
+  comment case 0: no_comment nothing -
+  comment case 1: comment_present file_comment -
   comment case default: error
   header_crc switch: fhcrc
-  header_crc case 0: no_header_crc nothing
-  header_crc case 1: crc16 u16
+  header_crc case 0: no_header_crc nothing -
+  header_crc case 1: crc16 u16 2  little
   header_crc case default: error
 
 struct nothing size=0

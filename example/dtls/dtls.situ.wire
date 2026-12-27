@@ -56,8 +56,8 @@ struct client_hello size=42..131652
   ~         1..255    u8         compression  sized-by=compression_length
   ~         0..65537  variant    extensions
   extensions switch: remaining
-  extensions case 0: none nothing
-  extensions case default: given extensions
+  extensions case 0: none nothing -
+  extensions case default: given extensions -
   client_hello refuses: client_hello_bytes_after when size(client_hello) < remaining
 
 struct datagram size=0..
@@ -99,12 +99,12 @@ struct message size=12..16777227
   @0x0009   3         u24        fragment_length  big
   @0x000c   0..16777215 variant    body  sized-by=length
   body switch: type
-  body case 1: hello client_hello
-  body case 3: verify hello_verify_request
-  body case default: other u8
+  body case 1: hello client_hello -
+  body case 3: verify hello_verify_request -
+  body case default: other u8 0..  sized-by=remaining
   body.hello.extensions switch: remaining
-  body.hello.extensions case 0: none nothing
-  body.hello.extensions case default: given extensions
+  body.hello.extensions case 0: none nothing -
+  body.hello.extensions case default: given extensions -
   message refuses: in_pieces when message.fragment_length != message.length
 
 struct nothing size=0
@@ -122,9 +122,9 @@ struct plain_record size=14..16397
   @0x000b   2         u16        length  big min=1 max=16384
   @0x000d   1..16384  variant    body  sized-by=length
   body switch: type
-  body case 21: alert plain_alert
-  body case 22: pieces handshake_fragment
-  body case default: data u8
+  body case 21: alert plain_alert -
+  body case 22: pieces handshake_fragment -  sized-by=remaining
+  body case default: data u8 0..  sized-by=remaining
 
 struct record size=37..16421
   @0x0000   1         content_type type

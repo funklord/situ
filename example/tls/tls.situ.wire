@@ -56,16 +56,16 @@ struct extension size=4..65539
   @0x0002   2         u16        length  big
   @0x0004   0..65535  variant    body  sized-by=length
   body switch: kind
-  body case 10: groups supported_groups
-  body case 13: signatures signature_algorithms
-  body case default: data u8
+  body case 10: groups supported_groups -
+  body case 13: signatures signature_algorithms -
+  body case default: data u8 0..  sized-by=remaining
 
 struct extension_list size=0..
   @0x0000   0..       extension  all  sized-by=remaining
   all[].body switch: kind
-  all[].body case 10: groups supported_groups
-  all[].body case 13: signatures signature_algorithms
-  all[].body case default: data u8
+  all[].body case 10: groups supported_groups -
+  all[].body case 13: signatures signature_algorithms -
+  all[].body case default: data u8 0..  sized-by=remaining
   extension_list refuses: psk_not_last when after(e in extension_list.all: e.kind != 41, e.kind == 41) || count(e in extension_list.all: e.kind == 41) > 1
 
 struct handshake size=4..16777219
@@ -97,23 +97,23 @@ struct server_extension size=4..65539
   @0x0002   2         u16        length  big
   @0x0004   0..65535  variant    body  sized-by=length
   body switch: kind
-  body case 51: key_share server_key_share
-  body case default: data u8
+  body case 51: key_share server_key_share -
+  body case default: data u8 0..  sized-by=remaining
 
 struct server_extension_list size=0..
   @0x0000   0..       server_extension all  sized-by=remaining
   all[].body switch: kind
-  all[].body case 51: key_share server_key_share
-  all[].body case default: data u8
+  all[].body case 51: key_share server_key_share -
+  all[].body case default: data u8 0..  sized-by=remaining
 
 struct server_handshake size=4..16777219
   @0x0000   1         handshake_type kind
   @0x0001   3         u24        length  big
   @0x0004   0..16777215 variant    body  sized-by=length
   body switch: kind
-  body case 2: hello server_hello
-  body case 12: key_exchange ecdhe_key_exchange
-  body case default: other u8
+  body case 2: hello server_hello -
+  body case 12: key_exchange ecdhe_key_exchange -
+  body case default: other u8 0..16777215  sized-by=length
 
 struct server_hello size=40..65607
   @0x0000   2         u16        legacy_version  big min=768 max=771

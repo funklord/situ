@@ -24,8 +24,8 @@ struct allocation_table size=0..4294967297
   parameter -         u32        bytes [stream]
   @0x0000   0..4294967297 variant    entries
   entries switch: bits
-  entries case 12: fat12 fat12_table
-  entries case 16: fat16 u16
+  entries case 12: fat12 fat12_table -  args bytes=bytes
+  entries case 16: fat16 u16 0..4294967294  sized-by=bytes/2
   entries case default: error
 
 struct boot_sector size=512
@@ -46,8 +46,8 @@ struct boot_sector size=512
   @0x0024   474       variant    extended
   @0x01fe   2         u16        signature  little must_eq=43605
   extended switch: sectors_per_fat_16
-  extended case 0: fat32 bpb32
-  extended case default: fat16 bpb16
+  extended case 0: fat32 bpb32 -
+  extended case default: fat16 bpb16 -
   boot_sector refuses: cluster_size when (boot_sector.sectors_per_cluster & boot_sector.sectors_per_cluster - 1) != 0
   boot_sector refuses: media when boot_sector.media != 0xF0 && boot_sector.media < 0xF8
   boot_sector refuses: no_sectors when boot_sector.total_sectors_16 == 0 && boot_sector.total_sectors_32 == 0
@@ -86,8 +86,8 @@ struct directory_entry size=32
   @0x000b   1         u8         attributes
   @0x000c   20        variant    rest
   rest switch: attributes
-  rest case 15: long_name long_entry
-  rest case default: short_name short_entry
+  rest case 15: long_name long_entry -
+  rest case default: short_name short_entry -
 
 struct dos_date size=2
   @0x0000   5bit      u5         day  lsb_first
@@ -128,8 +128,8 @@ struct root_directory size=0..2097120
   parameter -         u16        count [stream]
   @0x0000   0..2097120 directory_entry entries  sized-by=count
   entries[].rest switch: attributes
-  entries[].rest case 15: long_name long_entry
-  entries[].rest case default: short_name short_entry
+  entries[].rest case 15: long_name long_entry -
+  entries[].rest case default: short_name short_entry -
 
 struct short_entry size=20
   @0x0000   1         u8         lowercase
@@ -148,14 +148,14 @@ struct volume size=512
   ~         0..4294967297 allocation_table table  args bits=12+4*(max(boot.total_sectors_16+(boot.total_sectors_16==0)*boot.total_sectors_32-boot.reserved_sectors-boot.fat_count*boot.sectors_per_fat_16-(boot.root_entries*32+boot.bytes_per_sector-1)/boot.bytes_per_sector,0)/boot.sectors_per_cluster>=fat12_clusters) args bytes=boot.sectors_per_fat_16*boot.bytes_per_sector at=boot.reserved_sectors*boot.bytes_per_sector
   ~         0..2097120 root_directory root  args count=boot.root_entries at=(boot.reserved_sectors+boot.fat_count*boot.sectors_per_fat_16)*boot.bytes_per_sector
   boot.extended switch: sectors_per_fat_16
-  boot.extended case 0: fat32 bpb32
-  boot.extended case default: fat16 bpb16
+  boot.extended case 0: fat32 bpb32 -
+  boot.extended case default: fat16 bpb16 -
   table.entries switch: bits
-  table.entries case 12: fat12 fat12_table
-  table.entries case 16: fat16 u16
+  table.entries case 12: fat12 fat12_table -  args bytes=bytes
+  table.entries case 16: fat16 u16 0..4294967294  sized-by=bytes/2
   table.entries case default: error
   root.entries[].rest switch: attributes
-  root.entries[].rest case 15: long_name long_entry
-  root.entries[].rest case default: short_name short_entry
+  root.entries[].rest case 15: long_name long_entry -
+  root.entries[].rest case default: short_name short_entry -
   volume refuses: fat32 when volume.boot.sectors_per_fat_16 == 0
   volume refuses: no_data when volume.boot.total_sectors_16 + (volume.boot.total_sectors_16 == 0) * volume.boot.total_sectors_32 < volume.boot.reserved_sectors + volume.boot.fat_count * volume.boot.sectors_per_fat_16 + volume.boot.root_entries * 32 / volume.boot.bytes_per_sector

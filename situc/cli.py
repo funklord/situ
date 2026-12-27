@@ -757,6 +757,11 @@ def cmd_wire(args: argparse.Namespace) -> int:
 		      file=sys.stderr)
 		return 1
 
+	if not verdict.findings:
+		print(f"situc: {committed} states less than this situc does; "
+		      "write it again to have the rest checked", file=sys.stderr)
+		return 0
+
 	print(f"situc: the wire contract of {args.schema.name} changed compatibly",
 	      file=sys.stderr)
 	print(f"situc: review the above, then run "

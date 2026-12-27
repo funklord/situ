@@ -1217,10 +1217,10 @@ def test_a_nested_variant_is_labelled_by_its_path() -> None:
 	listed = _listed_by(signature(NESTED), "s")
 
 	assert "a.body switch: v" in listed
-	assert "a.body case 1: first pa" in listed
-	assert "b.body case 1: second pb" in listed
+	assert "a.body case 1: first pa -" in listed
+	assert "b.body case 1: second pb -" in listed
 	assert not [line for line in listed if line.startswith("body ")], listed
-	assert "body case 1: first pa" in _listed_by(signature(NESTED), "one")
+	assert "body case 1: first pa -" in _listed_by(signature(NESTED), "one")
 
 
 def test_swapping_a_nested_arms_type_is_visible() -> None:

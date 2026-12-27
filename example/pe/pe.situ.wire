@@ -123,9 +123,9 @@ struct unwind_info size=4..528
   ~         0..2      u16        <reserved0>  sized-by=code_count&1
   ~         0..12     variant    tail
   tail switch: flags
-  tail case 0: end no_more
-  tail case 1: exception handler
-  tail case 2: termination handler
-  tail case 3: both handler
-  tail case 4: chained runtime_function
-  tail case default: unknown no_more
+  tail case 0: end no_more -
+  tail case 1: exception handler -
+  tail case 2: termination handler -
+  tail case 3: both handler -
+  tail case 4: chained runtime_function -
+  tail case default: unknown no_more -

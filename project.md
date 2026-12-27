@@ -10562,6 +10562,30 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1810 The contract check names every edit that moves a reading
+
+Status:  settled 2026-12-27
+
+One token of each example was changed at a time and the walker asked for the
+committed messages before and after. 498 of 1894 edits were read differently,
+and `situc wire --check` called 48 of them no change:
+
+- A struct's `when ... refuse` lines shared one key, so only the last was
+  compared, and a `const` in one was named and its value nowhere.
+- Nothing compared the `follow` and `grammar` blocks, or the integer an enum
+  stands on: `u2` made `i2` reads the top half of its values as negative.
+- An arm's line said its name and type, so a bound on it, its length and the
+  arguments it is handed were not in the contract at all. Nor were a marker's
+  bytes or how deep a recursive struct may nest.
+
+The facts are new words on lines that were there, so the format stays v4
+(0041), and a contract that states none of them is compared as before and says
+to be written again: 470 committed schemas, the nine consumers' among them,
+report nothing. A changed rule or pattern is reported under the heading that
+warns, since which of two admits more is not read off them. An argument handed
+to a member (`args n=3`) counts as what its bytes mean, not as a bound.
+`test_the_wire_check_names_every_reading_that_moves.py` holds one of each.
+
 ### 26.1801 What takes `remaining` is not framed
 
 Status:  settled 2026-12-27

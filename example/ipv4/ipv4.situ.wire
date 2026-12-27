@@ -51,16 +51,16 @@ struct ipv4_option size=1..255
   @0x0000   1         u8         kind
   @0x0001   0..254    variant    body
   body switch: kind
-  body case 0: end_of_list nothing
-  body case 1: no_operation nothing
-  body case default: sized sized_option
+  body case 0: end_of_list nothing -
+  body case 1: no_operation nothing -
+  body case default: sized sized_option -
 
 struct ipv4_option_list size=0..
   @0x0000   0..       ipv4_option all  sized-by=remaining
   all[].body switch: kind
-  all[].body case 0: end_of_list nothing
-  all[].body case 1: no_operation nothing
-  all[].body case default: sized sized_option
+  all[].body case 0: end_of_list nothing -
+  all[].body case 1: no_operation nothing -
+  all[].body case default: sized sized_option -
 
 struct nothing size=0
 

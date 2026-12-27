@@ -43,9 +43,9 @@ struct actl_body size=8
 struct bkgd_body size=1..6
   @0x0000   1..6      variant    colour
   colour switch: remaining
-  colour case 1: index u8
-  colour case 2: grey u16
-  colour case 6: rgb rgb16
+  colour case 1: index u8 1
+  colour case 2: grey u16 2  big
+  colour case 6: rgb rgb16 -
   colour case default: error
 
 struct chrm_body size=32
@@ -66,40 +66,40 @@ struct chunk size=12..2147483659
   @0x0008   0..2147483647 variant    body  sized-by=length
   ~         4         u8         crc  codec=crc32
   body switch: kind
-  body case "IHDR": ihdr ihdr_body
-  body case "PLTE": plte plte_body
-  body case "acTL": actl actl_body
-  body case "bKGD": bkgd bkgd_body
-  body case "cHRM": chrm chrm_body
-  body case "fcTL": fctl fctl_body
-  body case "fdAT": fdat fdat_body
-  body case "gAMA": gama gama_body
-  body case "hIST": hist hist_body
-  body case "iCCP": iccp iccp_body
-  body case "iTXt": itxt itxt_body
-  body case "pCAL": pcal pcal_body
-  body case "pHYs": phys phys_body
-  body case "sBIT": sbit sbit_body
-  body case "sCAL": scal scal_body
-  body case "sPLT": splt splt_body
-  body case "sRGB": srgb srgb_body
-  body case "tEXt": text text_body
-  body case "tIME": time time_body
-  body case "tRNS": trns trns_body
-  body case "zTXt": ztxt ztxt_body
-  body case default: data u8
+  body case "IHDR": ihdr ihdr_body -
+  body case "PLTE": plte plte_body -
+  body case "acTL": actl actl_body -
+  body case "bKGD": bkgd bkgd_body -
+  body case "cHRM": chrm chrm_body -
+  body case "fcTL": fctl fctl_body -
+  body case "fdAT": fdat fdat_body -
+  body case "gAMA": gama gama_body -
+  body case "hIST": hist hist_body -
+  body case "iCCP": iccp iccp_body -
+  body case "iTXt": itxt itxt_body -
+  body case "pCAL": pcal pcal_body -
+  body case "pHYs": phys phys_body -
+  body case "sBIT": sbit sbit_body -
+  body case "sCAL": scal scal_body -
+  body case "sPLT": splt splt_body -
+  body case "sRGB": srgb srgb_body -
+  body case "tEXt": text text_body -
+  body case "tIME": time time_body -
+  body case "tRNS": trns trns_body -
+  body case "zTXt": ztxt ztxt_body -
+  body case default: data u8 0..2147483647  sized-by=length
   body.itxt.text switch: compressed
-  body.itxt.text case 0: plain u8
-  body.itxt.text case 1: inflated itxt_inflated
+  body.itxt.text case 0: plain u8 0..  sized-by=remaining
+  body.itxt.text case 1: inflated itxt_inflated -
   body.itxt.text case default: error
   body.bkgd.colour switch: remaining
-  body.bkgd.colour case 1: index u8
-  body.bkgd.colour case 2: grey u16
-  body.bkgd.colour case 6: rgb rgb16
+  body.bkgd.colour case 1: index u8 1
+  body.bkgd.colour case 2: grey u16 2  big
+  body.bkgd.colour case 6: rgb rgb16 -
   body.bkgd.colour case default: error
   body.splt.entries switch: depth
-  body.splt.entries case 8: narrow splt_entry8
-  body.splt.entries case 16: wide splt_entry16
+  body.splt.entries case 8: narrow splt_entry8 -  sized-by=remaining
+  body.splt.entries case 16: wide splt_entry16 -  sized-by=remaining
   body.splt.entries case default: error
   crc covers: body body.actl body.actl.frames body.actl.plays body.bkgd body.bkgd.colour body.bkgd.colour.grey body.bkgd.colour.index body.bkgd.colour.rgb body.bkgd.colour.rgb.blue body.bkgd.colour.rgb.green body.bkgd.colour.rgb.red body.chrm body.chrm.blue body.chrm.blue.x body.chrm.blue.y body.chrm.green body.chrm.green.x body.chrm.green.y body.chrm.red body.chrm.red.x body.chrm.red.y body.chrm.white body.chrm.white.x body.chrm.white.y body.data body.fctl body.fctl.blend body.fctl.delay body.fctl.dispose body.fctl.height body.fctl.per_second body.fctl.sequence body.fctl.width body.fctl.x body.fctl.y body.fdat body.fdat.data body.fdat.sequence body.gama body.gama.gamma body.hist body.hist.frequency body.iccp body.iccp.method body.iccp.name body.iccp.profile body.iccp.profile.icc body.iccp.profile.icc.data body.iccp.profile.icc.header body.iccp.profile.icc.magic body.iccp.profile.icc.rest_of_header body.iccp.profile.icc.size body.iccp.profile.icc.tag_count body.iccp.profile.icc.tags body.iccp.profile.icc.tags[] body.iccp.profile.icc.tags[].offset body.iccp.profile.icc.tags[].signature body.iccp.profile.icc.tags[].size body.ihdr body.ihdr.bit_depth body.ihdr.colour body.ihdr.compression body.ihdr.filter body.ihdr.height body.ihdr.interlace body.ihdr.width body.itxt body.itxt.compressed body.itxt.keyword body.itxt.language body.itxt.method body.itxt.text body.itxt.text.inflated body.itxt.text.inflated.text body.itxt.text.inflated.text.utf8 body.itxt.text.plain body.itxt.translated body.pcal body.pcal.count body.pcal.equation body.pcal.most body.pcal.name body.pcal.parameters body.pcal.parameters[] body.pcal.parameters[].text body.pcal.unit body.pcal.zero body.phys body.phys.per_metre body.phys.x body.phys.y body.plte body.plte.entries body.plte.entries[] body.plte.entries[].blue body.plte.entries[].green body.plte.entries[].red body.sbit body.sbit.bits body.scal body.scal.height body.scal.unit body.scal.width body.splt body.splt.depth body.splt.entries body.splt.entries.narrow body.splt.entries.narrow[] body.splt.entries.narrow[].alpha body.splt.entries.narrow[].blue body.splt.entries.narrow[].frequency body.splt.entries.narrow[].green body.splt.entries.narrow[].red body.splt.entries.wide body.splt.entries.wide[] body.splt.entries.wide[].alpha body.splt.entries.wide[].blue body.splt.entries.wide[].frequency body.splt.entries.wide[].green body.splt.entries.wide[].red body.splt.name body.srgb body.srgb.intent body.text body.text.keyword body.text.text body.time body.time.day body.time.hour body.time.minute body.time.month body.time.second body.time.year body.trns body.trns.values body.ztxt body.ztxt.keyword body.ztxt.method body.ztxt.text body.ztxt.text.latin1 kind summed
   chunk refuses: empty_palette when chunk.kind == chunk_type.plte && chunk.length == 0
@@ -190,8 +190,8 @@ struct itxt_body size=5..
   ~         until:00  u8         translated
   ~         0..       variant    text
   text switch: compressed
-  text case 0: plain u8
-  text case 1: inflated itxt_inflated
+  text case 0: plain u8 0..  sized-by=remaining
+  text case 1: inflated itxt_inflated -
   text case default: error
 
 struct itxt_inflated size=0..
@@ -230,40 +230,40 @@ struct png_file size=8..
   @0x0000   8         png_signature signature  big
   @0x0008   0..       chunk      chunks  sized-by=remaining
   chunks[].body switch: kind
-  chunks[].body case "IHDR": ihdr ihdr_body
-  chunks[].body case "PLTE": plte plte_body
-  chunks[].body case "acTL": actl actl_body
-  chunks[].body case "bKGD": bkgd bkgd_body
-  chunks[].body case "cHRM": chrm chrm_body
-  chunks[].body case "fcTL": fctl fctl_body
-  chunks[].body case "fdAT": fdat fdat_body
-  chunks[].body case "gAMA": gama gama_body
-  chunks[].body case "hIST": hist hist_body
-  chunks[].body case "iCCP": iccp iccp_body
-  chunks[].body case "iTXt": itxt itxt_body
-  chunks[].body case "pCAL": pcal pcal_body
-  chunks[].body case "pHYs": phys phys_body
-  chunks[].body case "sBIT": sbit sbit_body
-  chunks[].body case "sCAL": scal scal_body
-  chunks[].body case "sPLT": splt splt_body
-  chunks[].body case "sRGB": srgb srgb_body
-  chunks[].body case "tEXt": text text_body
-  chunks[].body case "tIME": time time_body
-  chunks[].body case "tRNS": trns trns_body
-  chunks[].body case "zTXt": ztxt ztxt_body
-  chunks[].body case default: data u8
+  chunks[].body case "IHDR": ihdr ihdr_body -
+  chunks[].body case "PLTE": plte plte_body -
+  chunks[].body case "acTL": actl actl_body -
+  chunks[].body case "bKGD": bkgd bkgd_body -
+  chunks[].body case "cHRM": chrm chrm_body -
+  chunks[].body case "fcTL": fctl fctl_body -
+  chunks[].body case "fdAT": fdat fdat_body -
+  chunks[].body case "gAMA": gama gama_body -
+  chunks[].body case "hIST": hist hist_body -
+  chunks[].body case "iCCP": iccp iccp_body -
+  chunks[].body case "iTXt": itxt itxt_body -
+  chunks[].body case "pCAL": pcal pcal_body -
+  chunks[].body case "pHYs": phys phys_body -
+  chunks[].body case "sBIT": sbit sbit_body -
+  chunks[].body case "sCAL": scal scal_body -
+  chunks[].body case "sPLT": splt splt_body -
+  chunks[].body case "sRGB": srgb srgb_body -
+  chunks[].body case "tEXt": text text_body -
+  chunks[].body case "tIME": time time_body -
+  chunks[].body case "tRNS": trns trns_body -
+  chunks[].body case "zTXt": ztxt ztxt_body -
+  chunks[].body case default: data u8 0..2147483647  sized-by=length
   chunks[].body.itxt.text switch: compressed
-  chunks[].body.itxt.text case 0: plain u8
-  chunks[].body.itxt.text case 1: inflated itxt_inflated
+  chunks[].body.itxt.text case 0: plain u8 0..  sized-by=remaining
+  chunks[].body.itxt.text case 1: inflated itxt_inflated -
   chunks[].body.itxt.text case default: error
   chunks[].body.bkgd.colour switch: remaining
-  chunks[].body.bkgd.colour case 1: index u8
-  chunks[].body.bkgd.colour case 2: grey u16
-  chunks[].body.bkgd.colour case 6: rgb rgb16
+  chunks[].body.bkgd.colour case 1: index u8 1
+  chunks[].body.bkgd.colour case 2: grey u16 2  big
+  chunks[].body.bkgd.colour case 6: rgb rgb16 -
   chunks[].body.bkgd.colour case default: error
   chunks[].body.splt.entries switch: depth
-  chunks[].body.splt.entries case 8: narrow splt_entry8
-  chunks[].body.splt.entries case 16: wide splt_entry16
+  chunks[].body.splt.entries case 8: narrow splt_entry8 -  sized-by=remaining
+  chunks[].body.splt.entries case 16: wide splt_entry16 -  sized-by=remaining
   chunks[].body.splt.entries case default: error
   chunks[].crc covers: chunks[].body chunks[].body.actl chunks[].body.actl.frames chunks[].body.actl.plays chunks[].body.bkgd chunks[].body.bkgd.colour chunks[].body.bkgd.colour.grey chunks[].body.bkgd.colour.index chunks[].body.bkgd.colour.rgb chunks[].body.bkgd.colour.rgb.blue chunks[].body.bkgd.colour.rgb.green chunks[].body.bkgd.colour.rgb.red chunks[].body.chrm chunks[].body.chrm.blue chunks[].body.chrm.blue.x chunks[].body.chrm.blue.y chunks[].body.chrm.green chunks[].body.chrm.green.x chunks[].body.chrm.green.y chunks[].body.chrm.red chunks[].body.chrm.red.x chunks[].body.chrm.red.y chunks[].body.chrm.white chunks[].body.chrm.white.x chunks[].body.chrm.white.y chunks[].body.data chunks[].body.fctl chunks[].body.fctl.blend chunks[].body.fctl.delay chunks[].body.fctl.dispose chunks[].body.fctl.height chunks[].body.fctl.per_second chunks[].body.fctl.sequence chunks[].body.fctl.width chunks[].body.fctl.x chunks[].body.fctl.y chunks[].body.fdat chunks[].body.fdat.data chunks[].body.fdat.sequence chunks[].body.gama chunks[].body.gama.gamma chunks[].body.hist chunks[].body.hist.frequency chunks[].body.iccp chunks[].body.iccp.method chunks[].body.iccp.name chunks[].body.iccp.profile chunks[].body.iccp.profile.icc chunks[].body.iccp.profile.icc.data chunks[].body.iccp.profile.icc.header chunks[].body.iccp.profile.icc.magic chunks[].body.iccp.profile.icc.rest_of_header chunks[].body.iccp.profile.icc.size chunks[].body.iccp.profile.icc.tag_count chunks[].body.iccp.profile.icc.tags chunks[].body.iccp.profile.icc.tags[] chunks[].body.iccp.profile.icc.tags[].offset chunks[].body.iccp.profile.icc.tags[].signature chunks[].body.iccp.profile.icc.tags[].size chunks[].body.ihdr chunks[].body.ihdr.bit_depth chunks[].body.ihdr.colour chunks[].body.ihdr.compression chunks[].body.ihdr.filter chunks[].body.ihdr.height chunks[].body.ihdr.interlace chunks[].body.ihdr.width chunks[].body.itxt chunks[].body.itxt.compressed chunks[].body.itxt.keyword chunks[].body.itxt.language chunks[].body.itxt.method chunks[].body.itxt.text chunks[].body.itxt.text.inflated chunks[].body.itxt.text.inflated.text chunks[].body.itxt.text.inflated.text.utf8 chunks[].body.itxt.text.plain chunks[].body.itxt.translated chunks[].body.pcal chunks[].body.pcal.count chunks[].body.pcal.equation chunks[].body.pcal.most chunks[].body.pcal.name chunks[].body.pcal.parameters chunks[].body.pcal.parameters[] chunks[].body.pcal.parameters[].text chunks[].body.pcal.unit chunks[].body.pcal.zero chunks[].body.phys chunks[].body.phys.per_metre chunks[].body.phys.x chunks[].body.phys.y chunks[].body.plte chunks[].body.plte.entries chunks[].body.plte.entries[] chunks[].body.plte.entries[].blue chunks[].body.plte.entries[].green chunks[].body.plte.entries[].red chunks[].body.sbit chunks[].body.sbit.bits chunks[].body.scal chunks[].body.scal.height chunks[].body.scal.unit chunks[].body.scal.width chunks[].body.splt chunks[].body.splt.depth chunks[].body.splt.entries chunks[].body.splt.entries.narrow chunks[].body.splt.entries.narrow[] chunks[].body.splt.entries.narrow[].alpha chunks[].body.splt.entries.narrow[].blue chunks[].body.splt.entries.narrow[].frequency chunks[].body.splt.entries.narrow[].green chunks[].body.splt.entries.narrow[].red chunks[].body.splt.entries.wide chunks[].body.splt.entries.wide[] chunks[].body.splt.entries.wide[].alpha chunks[].body.splt.entries.wide[].blue chunks[].body.splt.entries.wide[].frequency chunks[].body.splt.entries.wide[].green chunks[].body.splt.entries.wide[].red chunks[].body.splt.name chunks[].body.srgb chunks[].body.srgb.intent chunks[].body.text chunks[].body.text.keyword chunks[].body.text.text chunks[].body.time chunks[].body.time.day chunks[].body.time.hour chunks[].body.time.minute chunks[].body.time.month chunks[].body.time.second chunks[].body.time.year chunks[].body.trns chunks[].body.trns.values chunks[].body.ztxt chunks[].body.ztxt.keyword chunks[].body.ztxt.method chunks[].body.ztxt.text chunks[].body.ztxt.text.latin1 chunks[].kind chunks[].summed
   png_file refuses: frame_outside when png_file.chunks[0].kind == chunk_type.ihdr && !all(c in png_file.chunks: c.kind != chunk_type.fctl || c.body.fctl.x + c.body.fctl.width <= png_file.chunks[0].body.ihdr.width && c.body.fctl.y + c.body.fctl.height <= png_file.chunks[0].body.ihdr.height)
@@ -303,8 +303,8 @@ struct splt_body size=2..
   ~         1         u8         depth
   ~         0..       variant    entries
   entries switch: depth
-  entries case 8: narrow splt_entry8
-  entries case 16: wide splt_entry16
+  entries case 8: narrow splt_entry8 -  sized-by=remaining
+  entries case 16: wide splt_entry16 -  sized-by=remaining
   entries case default: error
   splt_body refuses: splt_body_bytes_after when size(splt_body) < remaining
   splt_body refuses: unnamed_palette when count(splt_body.name) == 0

@@ -24,8 +24,8 @@ struct block size=12..8589934605
   @0x0008   0..8589934593 variant    body
   ~         4         u32        trailing_length  little
   body switch: type
-  body case 6: packet enhanced_packet
-  body case default: other u8
+  body case 6: packet enhanced_packet -  args body_length=max(total_length,12)-12
+  body case default: other u8 0..4294967283  sized-by=max(total_length,12)-12
   block refuses: length_echo when block.trailing_length != block.total_length
 
 struct enhanced_packet size=20..8589934593
@@ -42,8 +42,8 @@ struct enhanced_packet size=20..8589934593
 struct file size=0..
   @0x0000   0..       block      blocks  sized-by=remaining
   blocks[].body switch: type
-  blocks[].body case 6: packet enhanced_packet
-  blocks[].body case default: other u8
+  blocks[].body case 6: packet enhanced_packet -  args body_length=max(total_length,12)-12
+  blocks[].body case default: other u8 0..4294967283  sized-by=max(total_length,12)-12
 
 struct option size=4..65542
   @0x0000   2         u16        code  little

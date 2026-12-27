@@ -21,60 +21,60 @@ target buffer
 
 varint head : cbor bits=64 bytes=9
 
-struct any_array size=1..
+struct any_array size=1.. depth=64
   @0x0000   1         u8         lead  peek
   @0x0000   0..       variant    form
   form switch: lead
-  form case 159: open open_array
-  form case default: counted array
+  form case 159: open open_array -
+  form case default: counted array -
 
 struct any_bytes size=1..
   @0x0000   1         u8         lead  peek
   @0x0000   1..       variant    form
   form switch: lead
-  form case 95: chunked chunked_bytes
-  form case default: counted byte_string
+  form case 95: chunked chunked_bytes -
+  form case default: counted byte_string -
 
-struct any_map size=1..
+struct any_map size=1.. depth=64
   @0x0000   1         u8         lead  peek
   @0x0000   1..       variant    form
   form switch: lead
-  form case 191: open open_map
-  form case default: counted map
+  form case 191: open open_map -
+  form case default: counted map -
 
 struct any_text size=1..
   @0x0000   1         u8         lead  peek
   @0x0000   1..       variant    form
   form switch: lead
-  form case 127: chunked chunked_text
-  form case default: counted text_string
+  form case 127: chunked chunked_text -
+  form case default: counted text_string -
 
-struct array size=1..
+struct array size=1.. depth=64
   @0x0000   3bit      u3         major  msb_first shares-byte must_eq=4
   @0x0000   1..9      head       count  varint=head
   ~         0..       item       items  sized-by=count
   items[].body switch: major
-  items[].body case 0: as_unsigned unsigned_integer
-  items[].body case 1: as_negative negative_integer
-  items[].body case 2: as_bytes any_bytes
-  items[].body case 3: as_text any_text
-  items[].body case 4: as_array any_array
-  items[].body case 5: as_map any_map
-  items[].body case 6: as_tagged tagged
-  items[].body case 7: as_simple simple
+  items[].body case 0: as_unsigned unsigned_integer -
+  items[].body case 1: as_negative negative_integer -
+  items[].body case 2: as_bytes any_bytes -
+  items[].body case 3: as_text any_text -
+  items[].body case 4: as_array any_array -
+  items[].body case 5: as_map any_map -
+  items[].body case 6: as_tagged tagged -
+  items[].body case 7: as_simple simple -
   items[].body case default: error
   items[].body.as_bytes.form switch: lead
-  items[].body.as_bytes.form case 95: chunked chunked_bytes
-  items[].body.as_bytes.form case default: counted byte_string
+  items[].body.as_bytes.form case 95: chunked chunked_bytes -
+  items[].body.as_bytes.form case default: counted byte_string -
   items[].body.as_text.form switch: lead
-  items[].body.as_text.form case 127: chunked chunked_text
-  items[].body.as_text.form case default: counted text_string
+  items[].body.as_text.form case 127: chunked chunked_text -
+  items[].body.as_text.form case default: counted text_string -
   items[].body.as_array.form switch: lead
-  items[].body.as_array.form case 159: open open_array
-  items[].body.as_array.form case default: counted array
+  items[].body.as_array.form case 159: open open_array -
+  items[].body.as_array.form case default: counted array -
   items[].body.as_map.form switch: lead
-  items[].body.as_map.form case 191: open open_map
-  items[].body.as_map.form case default: counted map
+  items[].body.as_map.form case 191: open open_map -
+  items[].body.as_map.form case default: counted map -
 
 struct byte_string size=1..18446744073709551624
   @0x0000   3bit      u3         major  msb_first shares-byte must_eq=2
@@ -89,33 +89,33 @@ struct chunked_text size=2..
   @0x0000   1         u8         open  must_eq=127
   @0x0001   until:ff  text_string chunks
 
-struct item size=1..
+struct item size=1.. depth=64
   @0x0000   3bit      u3         major  msb_first peek
   @0x0000   1..       variant    body
   body switch: major
-  body case 0: as_unsigned unsigned_integer
-  body case 1: as_negative negative_integer
-  body case 2: as_bytes any_bytes
-  body case 3: as_text any_text
-  body case 4: as_array any_array
-  body case 5: as_map any_map
-  body case 6: as_tagged tagged
-  body case 7: as_simple simple
+  body case 0: as_unsigned unsigned_integer -
+  body case 1: as_negative negative_integer -
+  body case 2: as_bytes any_bytes -
+  body case 3: as_text any_text -
+  body case 4: as_array any_array -
+  body case 5: as_map any_map -
+  body case 6: as_tagged tagged -
+  body case 7: as_simple simple -
   body case default: error
   body.as_bytes.form switch: lead
-  body.as_bytes.form case 95: chunked chunked_bytes
-  body.as_bytes.form case default: counted byte_string
+  body.as_bytes.form case 95: chunked chunked_bytes -
+  body.as_bytes.form case default: counted byte_string -
   body.as_text.form switch: lead
-  body.as_text.form case 127: chunked chunked_text
-  body.as_text.form case default: counted text_string
+  body.as_text.form case 127: chunked chunked_text -
+  body.as_text.form case default: counted text_string -
   body.as_array.form switch: lead
-  body.as_array.form case 159: open open_array
-  body.as_array.form case default: counted array
+  body.as_array.form case 159: open open_array -
+  body.as_array.form case default: counted array -
   body.as_map.form switch: lead
-  body.as_map.form case 191: open open_map
-  body.as_map.form case default: counted map
+  body.as_map.form case 191: open open_map -
+  body.as_map.form case default: counted map -
 
-struct map size=1..
+struct map size=1.. depth=64
   @0x0000   3bit      u3         major  msb_first shares-byte must_eq=5
   @0x0000   1..9      head       count  varint=head
   ~         0..       pair       pairs  sized-by=count
@@ -124,15 +124,15 @@ struct negative_integer size=1..9
   @0x0000   3bit      u3         major  msb_first shares-byte must_eq=1
   @0x0000   1..9      head       value  varint=head
 
-struct open_array size=2..
+struct open_array size=2.. depth=64
   @0x0000   1         u8         open  must_eq=159
   @0x0001   until:ff  item       items
 
-struct open_map size=2..
+struct open_map size=2.. depth=64
   @0x0000   1         u8         open  must_eq=191
   @0x0001   until:ff  pair       pairs
 
-struct pair size=0..
+struct pair size=0.. depth=64
   @0x0000   0..       item       key
   ~         0..       item       value
 
@@ -140,7 +140,7 @@ struct simple size=1..9
   @0x0000   3bit      u3         major  msb_first shares-byte must_eq=7
   @0x0000   1..9      head       value  varint=head
 
-struct tagged size=1..
+struct tagged size=1.. depth=64
   @0x0000   3bit      u3         major  msb_first shares-byte must_eq=6
   @0x0000   1..9      head       tag  varint=head
   ~         0..       item       content

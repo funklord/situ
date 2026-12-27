@@ -23,17 +23,17 @@ struct box size=8..
   @0x0004   4         u32        kind  big
   @0x0008   0..       variant    body
   body switch: size
-  body case 0: to_end u8
-  body case 1: large large_body
-  body case default: data u8
+  body case 0: to_end u8 0..  sized-by=remaining
+  body case 1: large large_body -
+  body case default: data u8 0..4294967287  sized-by=max(size,8)-8
   box refuses: short_box when box.size >= 2 && box.size < 8
 
 struct file size=0..
   @0x0000   0..       box        boxes  sized-by=remaining
   boxes[].body switch: size
-  boxes[].body case 0: to_end u8
-  boxes[].body case 1: large large_body
-  boxes[].body case default: data u8
+  boxes[].body case 0: to_end u8 0..  sized-by=remaining
+  boxes[].body case 1: large large_body -
+  boxes[].body case default: data u8 0..4294967287  sized-by=max(size,8)-8
 
 struct large_body size=8..18446744073709551607
   @0x0000   8         u64        largesize  big

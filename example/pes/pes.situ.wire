@@ -71,29 +71,29 @@ struct pes size=9..
   ~         0..2      variant    check
   ~         0..       u8         rest  sized-by=remaining
   times switch: pts_dts_flags
-  times case 0: no_time nothing
-  times case 2: pts_only timestamp
-  times case 3: pts_dts pts_and_dts
+  times case 0: no_time nothing -
+  times case 2: pts_only timestamp -
+  times case 3: pts_dts pts_and_dts -
   times case default: error
   clock switch: escr_flag
-  clock case 0: escr_absent nothing
-  clock case 1: escr_present escr
+  clock case 0: escr_absent nothing -
+  clock case 1: escr_present escr -
   clock case default: error
   rate switch: es_rate_flag
-  rate case 0: rate_absent nothing
-  rate case 1: rate_present es_rate
+  rate case 0: rate_absent nothing -
+  rate case 1: rate_present es_rate -
   rate case default: error
   trick switch: trick_mode_flag
-  trick case 0: trick_absent nothing
-  trick case 1: trick_present u8
+  trick case 0: trick_absent nothing -
+  trick case 1: trick_present u8 1
   trick case default: error
   copy switch: copy_info_flag
-  copy case 0: copy_absent nothing
-  copy case 1: copy_present copy_info
+  copy case 0: copy_absent nothing -
+  copy case 1: copy_present copy_info -
   copy case default: error
   check switch: crc_flag
-  check case 0: crc_absent nothing
-  check case 1: crc_present crc
+  check case 0: crc_absent nothing -
+  check case 1: crc_present crc -
   check case default: error
 
 struct pts_and_dts size=10

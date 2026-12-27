@@ -18,7 +18,7 @@
 target buffer
 
 struct pcap size=24..
-  @0x0000   4         magic      magic
+  @0x0000   4         magic      magic  little=0xd4c3b2a1|0x4d3cb2a1 big=0xa1b2c3d4|0xa1b23c4d
   @0x0004   2         u16        version_major  endian-from=magic must_eq=2
   @0x0006   2         u16        version_minor  endian-from=magic
   @0x0008   4         i32        thiszone  endian-from=magic

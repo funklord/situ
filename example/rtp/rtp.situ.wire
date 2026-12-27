@@ -42,7 +42,7 @@ struct rtp size=12..
   ~         0..       u8         payload  sized-by=remaining leaves_more=(padded_flag * last)
   ~         0..255    u8         padding  sized-by=padded_flag*last
   header_extension switch: extended
-  header_extension case 0: none nothing
-  header_extension case 1: present extension
+  header_extension case 0: none nothing -
+  header_extension case 1: present extension -
   header_extension case default: error
   rtp refuses: no_padding_count when rtp.padded_flag == 1 && rtp.last == 0

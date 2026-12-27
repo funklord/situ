@@ -29,12 +29,12 @@ struct entry size=1..30
   @0x0000   1..10     object_size size  varint=object_size
   ~         0..20     variant    base
   base switch: type
-  base case 1: commit nothing
-  base case 2: tree nothing
-  base case 3: blob nothing
-  base case 4: tag nothing
-  base case 6: by_offset offset_delta
-  base case 7: by_name named_delta
+  base case 1: commit nothing -
+  base case 2: tree nothing -
+  base case 3: blob nothing -
+  base case 4: tag nothing -
+  base case 6: by_offset offset_delta -
+  base case 7: by_name named_delta -
   base case default: error
 
 struct named_delta size=20

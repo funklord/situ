@@ -57,6 +57,12 @@ of every file: regenerate when you take one.
   placed by `at`, are refused: no language compiled either. (26.1800)
 - A struct that hands `remaining` to a member has no `required`. C's called a
   message whole before it was, and Rust and Python did not generate. (26.1801)
+- `situc wire` states what an arm holds (its width, bounds, length and
+  arguments), an `endian_marker`'s bytes, how deep a recursive struct nests and
+  the value of a `const` in a `when`. `wire --check` compares them, and each
+  `when`, `follow`, `grammar` and an enum's integer, which it had passed over.
+  A contract written before reads as unchanged; write it again to have these
+  checked. (26.1810)
 
 ### The compiler's own tools
 

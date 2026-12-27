@@ -30,8 +30,8 @@ struct frame size=2..18446744073709551629
   ~         0..4      variant    mask
   ~         0..18446744073709551615 u8         payload  sized-by=length
   mask switch: masked
-  mask case 0: unmasked nothing
-  mask case 1: key masking_key
+  mask case 0: unmasked nothing -
+  mask case 1: key masking_key -
   mask case default: error
   frame refuses: fragmented_control when frame.opcode >= 8 && frame.fin == 0
   frame refuses: long_control when frame.opcode >= 8 && frame.length > 125
@@ -44,6 +44,6 @@ struct nothing size=0
 struct stream size=0..
   @0x0000   0..       frame      frames  sized-by=remaining
   frames[].mask switch: masked
-  frames[].mask case 0: unmasked nothing
-  frames[].mask case 1: key masking_key
+  frames[].mask case 0: unmasked nothing -
+  frames[].mask case 1: key masking_key -
   frames[].mask case default: error

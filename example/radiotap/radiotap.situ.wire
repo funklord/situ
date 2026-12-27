@@ -123,156 +123,156 @@ struct radiotap size=8..
   ~         0..12     variant    he_field
   ~         0..       u8         unparsed  sized-by=remaining
   more switch: has_ext
-  more case 0: no_more nothing
-  more case 1: more_words extended
+  more case 0: no_more nothing -
+  more case 1: more_words extended -
   more case default: error
   tsft_field_align switch: has_tsft
-  tsft_field_align case 0: <pad2> u8
-  tsft_field_align case 1: <pad> u8
+  tsft_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  tsft_field_align case 1: <pad> u8 0..7  pad-to=8 preserve
   tsft_field_align case default: error
   tsft_field switch: has_tsft
-  tsft_field case 0: tsft_absent nothing
-  tsft_field case 1: mactime u64
+  tsft_field case 0: tsft_absent nothing -
+  tsft_field case 1: mactime u64 8  little
   tsft_field case default: error
   flags_field switch: has_flags
-  flags_field case 0: flags_absent nothing
-  flags_field case 1: frame_flags u8
+  flags_field case 0: flags_absent nothing -
+  flags_field case 1: frame_flags u8 1
   flags_field case default: error
   rate_field switch: has_rate
-  rate_field case 0: rate_absent nothing
-  rate_field case 1: rate_500kbps u8
+  rate_field case 0: rate_absent nothing -
+  rate_field case 1: rate_500kbps u8 1
   rate_field case default: error
   channel_field_align switch: has_channel
-  channel_field_align case 0: <pad2> u8
-  channel_field_align case 1: <pad> u8
+  channel_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  channel_field_align case 1: <pad> u8 0..1  pad-to=2 preserve
   channel_field_align case default: error
   channel_field switch: has_channel
-  channel_field case 0: channel_absent nothing
-  channel_field case 1: channel_data channel
+  channel_field case 0: channel_absent nothing -
+  channel_field case 1: channel_data channel -
   channel_field case default: error
   fhss_field_align switch: has_fhss
-  fhss_field_align case 0: <pad2> u8
-  fhss_field_align case 1: <pad> u8
+  fhss_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  fhss_field_align case 1: <pad> u8 0..1  pad-to=2 preserve
   fhss_field_align case default: error
   fhss_field switch: has_fhss
-  fhss_field case 0: fhss_absent nothing
-  fhss_field case 1: fhss_data fhss
+  fhss_field case 0: fhss_absent nothing -
+  fhss_field case 1: fhss_data fhss -
   fhss_field case default: error
   antsignal_field switch: has_antsignal
-  antsignal_field case 0: antsignal_absent nothing
-  antsignal_field case 1: dbm_antsignal i8
+  antsignal_field case 0: antsignal_absent nothing -
+  antsignal_field case 1: dbm_antsignal i8 1
   antsignal_field case default: error
   antnoise_field switch: has_antnoise
-  antnoise_field case 0: antnoise_absent nothing
-  antnoise_field case 1: dbm_antnoise i8
+  antnoise_field case 0: antnoise_absent nothing -
+  antnoise_field case 1: dbm_antnoise i8 1
   antnoise_field case default: error
   lock_field_align switch: has_lock
-  lock_field_align case 0: <pad2> u8
-  lock_field_align case 1: <pad> u8
+  lock_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  lock_field_align case 1: <pad> u8 0..1  pad-to=2 preserve
   lock_field_align case default: error
   lock_field switch: has_lock
-  lock_field case 0: lock_absent nothing
-  lock_field case 1: lock_quality u16
+  lock_field case 0: lock_absent nothing -
+  lock_field case 1: lock_quality u16 2  little
   lock_field case default: error
   txatt_field_align switch: has_txatt
-  txatt_field_align case 0: <pad2> u8
-  txatt_field_align case 1: <pad> u8
+  txatt_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  txatt_field_align case 1: <pad> u8 0..1  pad-to=2 preserve
   txatt_field_align case default: error
   txatt_field switch: has_txatt
-  txatt_field case 0: txatt_absent nothing
-  txatt_field case 1: tx_attenuation u16
+  txatt_field case 0: txatt_absent nothing -
+  txatt_field case 1: tx_attenuation u16 2  little
   txatt_field case default: error
   dbtxatt_field_align switch: has_dbtxatt
-  dbtxatt_field_align case 0: <pad2> u8
-  dbtxatt_field_align case 1: <pad> u8
+  dbtxatt_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  dbtxatt_field_align case 1: <pad> u8 0..1  pad-to=2 preserve
   dbtxatt_field_align case default: error
   dbtxatt_field switch: has_dbtxatt
-  dbtxatt_field case 0: dbtxatt_absent nothing
-  dbtxatt_field case 1: db_tx_attenuation u16
+  dbtxatt_field case 0: dbtxatt_absent nothing -
+  dbtxatt_field case 1: db_tx_attenuation u16 2  little
   dbtxatt_field case default: error
   txpower_field switch: has_txpower
-  txpower_field case 0: txpower_absent nothing
-  txpower_field case 1: dbm_tx_power i8
+  txpower_field case 0: txpower_absent nothing -
+  txpower_field case 1: dbm_tx_power i8 1
   txpower_field case default: error
   antenna_field switch: has_antenna
-  antenna_field case 0: antenna_absent nothing
-  antenna_field case 1: antenna_index u8
+  antenna_field case 0: antenna_absent nothing -
+  antenna_field case 1: antenna_index u8 1
   antenna_field case default: error
   dbsignal_field switch: has_dbsignal
-  dbsignal_field case 0: dbsignal_absent nothing
-  dbsignal_field case 1: db_antsignal u8
+  dbsignal_field case 0: dbsignal_absent nothing -
+  dbsignal_field case 1: db_antsignal u8 1
   dbsignal_field case default: error
   dbnoise_field switch: has_dbnoise
-  dbnoise_field case 0: dbnoise_absent nothing
-  dbnoise_field case 1: db_antnoise u8
+  dbnoise_field case 0: dbnoise_absent nothing -
+  dbnoise_field case 1: db_antnoise u8 1
   dbnoise_field case default: error
   rxflags_field_align switch: has_rxflags
-  rxflags_field_align case 0: <pad2> u8
-  rxflags_field_align case 1: <pad> u8
+  rxflags_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  rxflags_field_align case 1: <pad> u8 0..1  pad-to=2 preserve
   rxflags_field_align case default: error
   rxflags_field switch: has_rxflags
-  rxflags_field case 0: rxflags_absent nothing
-  rxflags_field case 1: rx_flags u16
+  rxflags_field case 0: rxflags_absent nothing -
+  rxflags_field case 1: rx_flags u16 2  little
   rxflags_field case default: error
   txflags_field_align switch: has_txflags
-  txflags_field_align case 0: <pad2> u8
-  txflags_field_align case 1: <pad> u8
+  txflags_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  txflags_field_align case 1: <pad> u8 0..1  pad-to=2 preserve
   txflags_field_align case default: error
   txflags_field switch: has_txflags
-  txflags_field case 0: txflags_absent nothing
-  txflags_field case 1: tx_flags u16
+  txflags_field case 0: txflags_absent nothing -
+  txflags_field case 1: tx_flags u16 2  little
   txflags_field case default: error
   rts_field switch: has_rts
-  rts_field case 0: rts_absent nothing
-  rts_field case 1: rts_retries u8
+  rts_field case 0: rts_absent nothing -
+  rts_field case 1: rts_retries u8 1
   rts_field case default: error
   data_field switch: has_data
-  data_field case 0: data_absent nothing
-  data_field case 1: data_retries u8
+  data_field case 0: data_absent nothing -
+  data_field case 1: data_retries u8 1
   data_field case default: error
   xchannel_field_align switch: has_xchannel
-  xchannel_field_align case 0: <pad2> u8
-  xchannel_field_align case 1: <pad> u8
+  xchannel_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  xchannel_field_align case 1: <pad> u8 0..3  pad-to=4 preserve
   xchannel_field_align case default: error
   xchannel_field switch: has_xchannel
-  xchannel_field case 0: xchannel_absent nothing
-  xchannel_field case 1: xchannel_data xchannel
+  xchannel_field case 0: xchannel_absent nothing -
+  xchannel_field case 1: xchannel_data xchannel -
   xchannel_field case default: error
   mcs_field switch: has_mcs
-  mcs_field case 0: mcs_absent nothing
-  mcs_field case 1: mcs_data mcs
+  mcs_field case 0: mcs_absent nothing -
+  mcs_field case 1: mcs_data mcs -
   mcs_field case default: error
   ampdu_field_align switch: has_ampdu
-  ampdu_field_align case 0: <pad2> u8
-  ampdu_field_align case 1: <pad> u8
+  ampdu_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  ampdu_field_align case 1: <pad> u8 0..3  pad-to=4 preserve
   ampdu_field_align case default: error
   ampdu_field switch: has_ampdu
-  ampdu_field case 0: ampdu_absent nothing
-  ampdu_field case 1: ampdu_data ampdu
+  ampdu_field case 0: ampdu_absent nothing -
+  ampdu_field case 1: ampdu_data ampdu -
   ampdu_field case default: error
   vht_field_align switch: has_vht
-  vht_field_align case 0: <pad2> u8
-  vht_field_align case 1: <pad> u8
+  vht_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  vht_field_align case 1: <pad> u8 0..1  pad-to=2 preserve
   vht_field_align case default: error
   vht_field switch: has_vht
-  vht_field case 0: vht_absent nothing
-  vht_field case 1: vht_data vht
+  vht_field case 0: vht_absent nothing -
+  vht_field case 1: vht_data vht -
   vht_field case default: error
   timestamp_field_align switch: has_timestamp
-  timestamp_field_align case 0: <pad2> u8
-  timestamp_field_align case 1: <pad> u8
+  timestamp_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  timestamp_field_align case 1: <pad> u8 0..7  pad-to=8 preserve
   timestamp_field_align case default: error
   timestamp_field switch: has_timestamp
-  timestamp_field case 0: timestamp_absent nothing
-  timestamp_field case 1: timestamp_data timestamp
+  timestamp_field case 0: timestamp_absent nothing -
+  timestamp_field case 1: timestamp_data timestamp -
   timestamp_field case default: error
   he_field_align switch: has_he
-  he_field_align case 0: <pad2> u8
-  he_field_align case 1: <pad> u8
+  he_field_align case 0: <pad2> u8 0  pad-to=1 preserve
+  he_field_align case 1: <pad> u8 0..1  pad-to=2 preserve
   he_field_align case default: error
   he_field switch: has_he
-  he_field case 0: he_absent nothing
-  he_field case 1: he_data he
+  he_field case 0: he_absent nothing -
+  he_field case 1: he_data he -
   he_field case default: error
 
 struct timestamp size=12

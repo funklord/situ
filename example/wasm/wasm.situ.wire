@@ -65,14 +65,14 @@ struct function_body size=2..
   ~         0..25769803770 locals     local  sized-by=groups
   ~         until:0b  instruction code
   code[].immediate switch: op
-  code[].immediate case 32: local_get local_index
-  code[].immediate case 65: as_i32 i32_const
-  code[].immediate case 66: as_i64 i64_const
-  code[].immediate case 106: i32_add nothing
-  code[].immediate case 108: i32_mul nothing
-  code[].immediate case 124: i64_add nothing
-  code[].immediate case 126: i64_mul nothing
-  code[].immediate case 172: i64_extend_i32_s nothing
+  code[].immediate case 32: local_get local_index -
+  code[].immediate case 65: as_i32 i32_const -
+  code[].immediate case 66: as_i64 i64_const -
+  code[].immediate case 106: i32_add nothing -
+  code[].immediate case 108: i32_mul nothing -
+  code[].immediate case 124: i64_add nothing -
+  code[].immediate case 126: i64_mul nothing -
+  code[].immediate case 172: i64_extend_i32_s nothing -
   code[].immediate case default: error
 
 struct function_list size=0..4294967295
@@ -100,14 +100,14 @@ struct instruction size=1..11
   @0x0000   1         u8         op
   @0x0001   0..10     variant    immediate
   immediate switch: op
-  immediate case 32: local_get local_index
-  immediate case 65: as_i32 i32_const
-  immediate case 66: as_i64 i64_const
-  immediate case 106: i32_add nothing
-  immediate case 108: i32_mul nothing
-  immediate case 124: i64_add nothing
-  immediate case 126: i64_mul nothing
-  immediate case 172: i64_extend_i32_s nothing
+  immediate case 32: local_get local_index -
+  immediate case 65: as_i32 i32_const -
+  immediate case 66: as_i64 i64_const -
+  immediate case 106: i32_add nothing -
+  immediate case 108: i32_mul nothing -
+  immediate case 124: i64_add nothing -
+  immediate case 126: i64_mul nothing -
+  immediate case 172: i64_extend_i32_s nothing -
   immediate case default: error
 
 struct local_index size=1..5
@@ -122,12 +122,12 @@ struct module size=8..
   @0x0004   4         u32        version  little must_eq=1
   @0x0008   0..       section    sections  sized-by=remaining
   sections[].body switch: id
-  sections[].body case 0: custom custom_body
-  sections[].body case 1: types type_body
-  sections[].body case 3: functions function_list
-  sections[].body case 10: code code_body
-  sections[].body case 11: data data_body
-  sections[].body case default: other other_body
+  sections[].body case 0: custom custom_body -  args size=size
+  sections[].body case 1: types type_body -  args size=size
+  sections[].body case 3: functions function_list -  args size=size
+  sections[].body case 10: code code_body -  args size=size
+  sections[].body case 11: data data_body -  args size=size
+  sections[].body case default: other other_body -  args size=size
   module refuses: section_order when after(s in module.sections: s.id == 1, s.id >= 1) || after(s in module.sections: s.id == 2, s.id >= 2) || after(s in module.sections: s.id == 3, s.id >= 3) || after(s in module.sections: s.id == 4, s.id >= 4) || after(s in module.sections: s.id == 5, s.id >= 5) || after(s in module.sections: s.id == 6, s.id >= 6) || after(s in module.sections: s.id == 7, s.id >= 7) || after(s in module.sections: s.id == 8, s.id >= 8) || after(s in module.sections: s.id == 9, s.id >= 9) || after(s in module.sections: s.id == 12, s.id >= 10) || after(s in module.sections: s.id == 10, s.id == 10 || s.id == 11) || after(s in module.sections: s.id == 11, s.id == 11)
 
 struct name size=1..4294967300
@@ -145,12 +145,12 @@ struct section size=2..4294967301
   @0x0001   1..5      uleb       size  varint=uleb
   ~         0..4294967295 variant    body
   body switch: id
-  body case 0: custom custom_body
-  body case 1: types type_body
-  body case 3: functions function_list
-  body case 10: code code_body
-  body case 11: data data_body
-  body case default: other other_body
+  body case 0: custom custom_body -  args size=size
+  body case 1: types type_body -  args size=size
+  body case 3: functions function_list -  args size=size
+  body case 10: code code_body -  args size=size
+  body case 11: data data_body -  args size=size
+  body case default: other other_body -  args size=size
 
 struct type_body size=0..4294967295
   parameter -         u32        size [stream]

@@ -57,11 +57,11 @@ struct packet size=10..262399
   @0x0006   0..262138 variant    payload  sized-by=max(packet_length,padding_length+2)-padding_length-2
   ~         4..255    u8         padding  big sized-by=padding_length
   payload switch: message
-  payload case 1: leaving disconnect
-  payload case 5: service_request ssh_string
-  payload case 6: service_accept ssh_string
-  payload case 20: proposal kexinit
-  payload case default: data u8
+  payload case 1: leaving disconnect -
+  payload case 5: service_request ssh_string -
+  payload case 6: service_accept ssh_string -
+  payload case 20: proposal kexinit -
+  payload case default: data u8 0..  sized-by=remaining
   packet refuses: padding when packet.padding_length + 2 > packet.packet_length
   packet refuses: whole_blocks when (packet.packet_length + 4) % 8 != 0
 

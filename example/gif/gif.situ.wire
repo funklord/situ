@@ -29,16 +29,16 @@ struct block size=1..
   @0x0000   1         u8         introducer
   @0x0001   0..       variant    body
   body switch: introducer
-  body case 33: extension extension
-  body case 44: image image
-  body case 59: trailer nothing
+  body case 33: extension extension -
+  body case 44: image image -
+  body case 59: trailer nothing -
   body case default: error
   body.extension.body switch: label
-  body.extension.body case 1: plain_text plain_text
-  body.extension.body case 249: control graphic_control
-  body.extension.body case 254: comment data_blocks
-  body.extension.body case 255: application application
-  body.extension.body case default: unknown data_blocks
+  body.extension.body case 1: plain_text plain_text -
+  body.extension.body case 249: control graphic_control -
+  body.extension.body case 254: comment data_blocks -
+  body.extension.body case 255: application application -
+  body.extension.body case default: unknown data_blocks -
 
 struct colour size=3
   @0x0000   1         u8         red
@@ -52,11 +52,11 @@ struct extension size=2..
   @0x0000   1         u8         label
   @0x0001   1..       variant    body
   body switch: label
-  body case 1: plain_text plain_text
-  body case 249: control graphic_control
-  body case 254: comment data_blocks
-  body case 255: application application
-  body case default: unknown data_blocks
+  body case 1: plain_text plain_text -
+  body case 249: control graphic_control -
+  body case 254: comment data_blocks -
+  body case 255: application application -
+  body case default: unknown data_blocks -
 
 struct gif size=14..
   @0x0000   3         u8         signature  little must_eq="GIF"
@@ -68,16 +68,16 @@ struct gif size=14..
   ~         1..       block      blocks  while=introducer!=59
   ~         0..       u8         after  sized-by=remaining
   blocks[].body switch: introducer
-  blocks[].body case 33: extension extension
-  blocks[].body case 44: image image
-  blocks[].body case 59: trailer nothing
+  blocks[].body case 33: extension extension -
+  blocks[].body case 44: image image -
+  blocks[].body case 59: trailer nothing -
   blocks[].body case default: error
   blocks[].body.extension.body switch: label
-  blocks[].body.extension.body case 1: plain_text plain_text
-  blocks[].body.extension.body case 249: control graphic_control
-  blocks[].body.extension.body case 254: comment data_blocks
-  blocks[].body.extension.body case 255: application application
-  blocks[].body.extension.body case default: unknown data_blocks
+  blocks[].body.extension.body case 1: plain_text plain_text -
+  blocks[].body.extension.body case 249: control graphic_control -
+  blocks[].body.extension.body case 254: comment data_blocks -
+  blocks[].body.extension.body case 255: application application -
+  blocks[].body.extension.body case default: unknown data_blocks -
   gif refuses: no_image when count(b in gif.blocks: b.introducer == 0x2C) == 0
   gif refuses: version when gif.version_year != 0x37 && gif.version_year != 0x39
 

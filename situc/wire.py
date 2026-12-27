@@ -24,6 +24,7 @@ up as an API change and a wire non-event, which is exactly what it is.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 import re
 from pathlib import PurePath
@@ -105,13 +106,13 @@ def render(schema: ast.Schema, resolved: ResolvedSchema, path: str) -> str:
 	lines.extend(_kernels(schema, resolved))
 	lines.extend(_enums(schema, resolved))
 	lines.extend(_grammars(schema))
-	lines.extend(_follows(schema))
+	lines.extend(_follows(schema, resolved.layout.env))
 
 	for name in sorted(resolved.structs):
 		lines.append("")
-		lines.extend(_struct(resolved.structs[name], resolved.layout.env))
+		lines.extend(_struct(schema, resolved, resolved.structs[name]))
 		lines.extend(_timed_lets(schema, name, resolved.layout.env))
-		lines.extend(_refusals(schema, name))
+		lines.extend(_refusals(schema, name, resolved.layout.env))
 
 	lines.extend(_registries(schema))
 
@@ -180,7 +181,7 @@ def _timed_lets(schema: ast.Schema, struct: str, env: Env) -> list[str]:
 	return lines
 
 
-def _refusals(schema: ast.Schema, struct: str) -> list[str]:
+def _refusals(schema: ast.Schema, struct: str, env: Env) -> list[str]:
 	"""The `when`s that make a message illegal, and only those (0051).
 
 	A `refuse` changes which messages are legal, so two peers that disagree
@@ -201,7 +202,16 @@ def _refusals(schema: ast.Schema, struct: str) -> list[str]:
 	              key=lambda one: one.name)
 
 	return [f"  {struct} refuses: {one.name} when {expr_to_source(one.expr)}"
-	        for one in held]
+	        f"{_where(env, one.expr)}" for one in held]
+
+
+def _where(env: Env, *exprs: ast.Expr) -> str:
+	"""What each const in `exprs` is, behind the spelling: a peer holds the
+	number, and `const CAP = 5` made 6 left the line as it was (26.1810)."""
+	named = {path: env.consts[path] for expr in exprs
+	         for path in paths_in(expr) if path in env.consts}
+	return "" if not named else " where " + ", ".join(
+		f"{name}={value}" for name, value in sorted(named.items()))
 
 
 def _directives(schema: ast.Schema) -> list[str]:
@@ -283,7 +293,7 @@ def _varints(schema: ast.Schema) -> list[str]:
 	return lines
 
 
-def _follows(schema: ast.Schema) -> list[str]:
+def _follows(schema: ast.Schema, env: Env) -> list[str]:
 	"""Each `follow` (26.1475): which run a pointer continues, on what
 	condition, to which offset, and the bounds a receiver relies on."""
 	lines = []
@@ -291,8 +301,10 @@ def _follows(schema: ast.Schema) -> list[str]:
 		bounds = " ".join(f"{attr.name}={expr_to_source(attr.value)}"
 		                  for attr in decl.attrs if attr.value is not None)
 		lines.extend(["", f"follow {expr_to_source(decl.run)}",
-		              f"  when {expr_to_source(decl.condition)}",
-		              f"  at {expr_to_source(decl.offset)}",
+		              f"  when {expr_to_source(decl.condition)}"
+		              f"{_where(env, decl.condition)}",
+		              f"  at {expr_to_source(decl.offset)}"
+		              f"{_where(env, decl.offset)}",
 		              f"  {bounds} backward"])
 	return lines
 
@@ -343,8 +355,11 @@ def _enums(schema: ast.Schema, resolved: ResolvedSchema) -> list[str]:
 	return lines
 
 
-def _struct(struct: ResolvedStruct, env: Env) -> list[str]:
-	layout = struct.layout
+def _struct(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct) -> list[str]:
+	layout  = struct.layout
+	env     = resolved.layout.env
+	markers = {decl.name: decl for decl in schema.markers()}
 	if layout.is_fixed_size:
 		extent = f"size={layout.size_bytes}"
 	elif layout.size_max_bytes is not None:
@@ -356,6 +371,11 @@ def _struct(struct: ResolvedStruct, env: Env) -> list[str]:
 	version = _version_field(struct)
 	if version is not None:
 		head += f" version={version}"
+	# How deep a message may nest is the format's (0054): past it an old
+	# receiver refuses what a new sender writes (26.1810).
+	if traverse.is_recursive(resolved.structs, struct.name):
+		depth = traverse.format_depth(schema, struct.name)
+		head += f" depth={'unstated' if depth is None else depth}"
 	head += _register_head(struct)
 
 	lines = [head]
@@ -363,10 +383,24 @@ def _struct(struct: ResolvedStruct, env: Env) -> list[str]:
 	             f"{f'u8[{held.size_bytes}]'.ljust(10)} {held.name}"
 	             for held in layout.material)
 	lines.extend(f"  {_member(placement, env)}"
+	             f"{_marker_facts(placement, markers, env)}"
 	             for placement in own_members(struct))
-	lines.extend(_composites(struct, env))
+	lines.extend(_composites(struct, env, resolved.structs))
 	lines.extend(_coverage(struct))
 	return lines
+
+
+def _marker_facts(placement: Placement,
+		markers: dict[str, ast.EndianMarkerDecl], env: Env) -> str:
+	"""The bytes that say each order, as numbers: a peer writing another
+	magic has its whole message read the other way round (26.1810)."""
+	if placement.kind != "marker":
+		return ""
+	decl = markers[placement.type_name or placement.name]
+	return "  " + " ".join(
+		f"{order}=" + "|".join(f"{evaluate(one, env):#x}"
+		                       for one in decl.literals(order))
+		for order in ("little", "big"))
 
 
 #: The struct-line tokens a register's contract is stated in (26.1287).
@@ -944,7 +978,8 @@ def _attribute_facts(placement: Placement, env: Env) -> list[str]:
 	return facts
 
 
-def _composites(struct: ResolvedStruct, env: Env) -> list[str]:
+def _composites(struct: ResolvedStruct, env: Env,
+		structs: Collection[str]) -> list[str]:
 	"""The constructs whose contract is a list rather than an extent.
 
 	A variant, a tlv region and an `indexed` one each get one member line, and
@@ -967,7 +1002,7 @@ def _composites(struct: ResolvedStruct, env: Env) -> list[str]:
 	for entry in struct.entries:
 		held = entry.placement
 		if held.kind == "variant":
-			lines.extend(_arms(struct, held, env))
+			lines.extend(_arms(struct, held, env, structs))
 		elif held.kind == "tlv":
 			lines.extend(_tlv(held, struct))
 		elif held.kind == "indexed":
@@ -975,8 +1010,8 @@ def _composites(struct: ResolvedStruct, env: Env) -> list[str]:
 	return lines
 
 
-def _arms(struct: ResolvedStruct, placement: Placement,
-		env: Env) -> list[str]:
+def _arms(struct: ResolvedStruct, placement: Placement, env: Env,
+		structs: Collection[str]) -> list[str]:
 	"""Which discriminant value selects which arm, and what that arm is.
 
 	The mapping is the variant, and none of it survives into the member line:
@@ -1022,8 +1057,30 @@ def _arms(struct: ResolvedStruct, placement: Placement,
 		named  = arm.member.rpartition(".")[2]
 		picked = by_path.get(f"{placement.path}.{named}")
 		lines.append(f"  {label} case {value}: {named}"
-		             + (f" {picked.type_name}" if picked is not None else ""))
+		             + ("" if picked is None else
+		                f" {picked.type_name} {_arm_facts(picked, env, structs)}"))
 	return lines
+
+
+def _arm_facts(picked: Placement, env: Env,
+		structs: Collection[str]) -> str:
+	"""An arm's width and what a member line says after it (26.1810).
+
+	An arm has no member line of its own, so `case 57: u16 v [min = 576]`
+	becoming 577, or `u8 data[size - 8]` losing the 8, moved nothing here.
+	A struct's width is its own lines' to state, and is `-`; how many of them
+	there are is the arm's.
+	"""
+	width = _width(picked)
+	stated = _constraints(picked, env)
+	if picked.type_name in structs and not picked.delimiters:
+		width = ("-" if picked.array_count is None
+		         else f"[{picked.array_count}]")
+		# Its members state their own order.
+		stated = [one for one in stated if one not in ("big", "little")]
+	facts = [*(f"args {name}={_squash(_plain(source))}"
+	           for name, source in picked.arguments), *stated]
+	return width + (f"  {' '.join(facts)}" if facts else "")
 
 
 def _arm_order(arm: Arm) -> tuple[int, int]:
@@ -1326,6 +1383,7 @@ def compare(before: str, after: str) -> Verdict:
 	if _format_version(before) < 4 <= _format_version(after):
 		before = _qualified_from_v3(before, after)
 	after = _without_register_facts(before, after)
+	after = _without_facts_since(before, after)
 	_ARMS = (_enum_arms(before), _enum_arms(after))
 	_ENUM_LINES = (_enum_lines(before), _enum_lines(after))
 	_STRUCT_LINES = (_parse_signature(before), _parse_signature(after))
@@ -1335,6 +1393,46 @@ def compare(before: str, after: str) -> Verdict:
 		_ARMS = ({}, {})
 		_ENUM_LINES = ({}, {})
 		_STRUCT_LINES = ({}, {})
+
+
+def _without_facts_since(before: str, after: str) -> str:
+	"""`after` less what `before` was written too early to state (26.1810).
+
+	An arm's line said its name and type and now says its width; a marker its
+	bytes; a recursive struct its depth. As for a register, new facts on old
+	lines need no version (0041): a side that states none promised nothing.
+	"""
+	arms  = {line for line in _keyed(before) if " case " in line[1]
+	         and len(line[2].split()) == 2}
+	known = {(struct, key) for struct, key, _ in arms}
+	heads = {line.split()[1] for line in before.splitlines()
+	         if line.startswith("struct ") and " depth=" not in line}
+	marks = re.search(r"  (?:.* )?little=0x", before) is not None
+	where = re.search(r"^  .* where \w[\w:]*=-?\d", before, re.M) is not None
+	out, struct = [], ""
+	for line in after.splitlines():
+		if line.startswith("struct "):
+			struct = line.split()[1]
+			if struct in heads:
+				line = re.sub(r" depth=\w+", "", line)
+		elif not line.startswith("  "):
+			struct = ""
+		if not marks:
+			line = re.sub(r"  little=0x\S+ big=0x\S+$", "", line)
+		if not where:
+			line = re.sub(r" where \w[\w:]*=-?\d.*$", "", line)
+		key, colon, said = line.strip().partition(": ")
+		if colon and (struct, key) in known:
+			line = f"  {key}: {' '.join(said.split()[:2])}"
+		out.append(line)
+	return "\n".join(out) + "\n"
+
+
+def _keyed(text: str) -> list[tuple[str, str, str]]:
+	"""Each struct's annotation lines, as the struct, the key and the rest."""
+	return [(name, key, said) for name, lines in _parse_signature(text).items()
+	        for line in lines[1:] if _is_annotation(line)
+	        for key, _, said in [line.partition(": ")]]
 
 
 def _without_register_facts(before: str, after: str) -> str:
@@ -1734,7 +1832,58 @@ def _compare_globals(before: str, after: str) -> list[Finding]:
 	findings.extend(_compare_varints(before, after))
 	findings.extend(_compare_kernels(before, after))
 	findings.extend(_compare_enums(before, after))
+	findings.extend(_compare_follows(before, after))
+	findings.extend(_compare_grammars(before, after))
 	return findings
+
+
+def _blocks(text: str, word: str) -> dict[str, list[str]]:
+	"""Each `word NAME` line at the margin and the lines under it."""
+	found: dict[str, list[str]] = {}
+	current: list[str] | None = None
+	for line in text.splitlines():
+		if line.startswith(f"{word} "):
+			current = found.setdefault(line[len(word) + 1:], [])
+		elif current is not None and line.startswith("  "):
+			current.append(line.strip())
+		else:
+			current = None
+	return found
+
+
+def _compare_follows(before: str, after: str) -> list[Finding]:
+	"""Where a pointer goes on (26.1475). The condition and the offset say
+	which bytes a name is; the bounds say which names are refused."""
+	old, new = _blocks(before, "follow"), _blocks(after, "follow")
+	findings = [Finding("forward", f"follow {name}",
+	                    "is gone; an old receiver may refuse a pointer a new "
+	                    "sender writes") for name in sorted(old.keys() - new)]
+	findings += [Finding("backward", f"follow {name}",
+	                     "is new; a new receiver may refuse a pointer an old "
+	                     "sender writes") for name in sorted(new.keys() - old)]
+	for name in sorted(old.keys() & new):
+		for was, now in zip(old[name], new[name]):
+			if was == now:
+				continue
+			if was.startswith(("when ", "at ")):
+				findings.append(Finding(
+					"breaking", f"follow {name}",
+					f"{was} -> {now}; the same bytes continue somewhere else"))
+				continue
+			findings.extend(_compare_facts(f"follow {name}", "a chain",
+			                               set(was.split()), set(now.split())))
+	return findings
+
+
+def _compare_grammars(before: str, after: str) -> list[Finding]:
+	"""A pattern is a language, and which of two admits more is not read off
+	their spellings: under the heading that warns, as such a bound is."""
+	old, new = _blocks(before, "grammar"), _blocks(after, "grammar")
+	return [Finding("backward", f"grammar {name}",
+	                f"{' '.join(old[name])} -> {' '.join(new[name])}; the two "
+	                "builds admit different words, and which of them refuses "
+	                "the other's is not read off the patterns")
+	        for name in sorted(old.keys() & new) if old[name] != new[name]]
 
 
 def _compare_kernels(before: str, after: str) -> list[Finding]:
@@ -1803,6 +1952,16 @@ def _compare_enums(before: str, after: str) -> list[Finding]:
 	for name in sorted(set(old) & set(new)):
 		(old_policy, old_values) = old[name]
 		(new_policy, new_values) = new[name]
+
+		# `u2` made `i2` keeps every width and value printed here, and reads
+		# the top half of them as negative (26.1810). Another width is each
+		# member's own finding.
+		was, now = _backing(before, name), _backing(after, name)
+		if was != now and re.sub(r"^[a-z]+", "", was) \
+				== re.sub(r"^[a-z]+", "", now):
+			findings.append(Finding(
+				"breaking", f"enum {name}",
+				f"{was} -> {now}; the same bits are another number"))
 
 		if old_policy != new_policy:
 			findings.append(Finding(
@@ -1995,6 +2154,12 @@ def _compare_registries(before: str, after: str) -> list[Finding]:
 	return findings
 
 
+def _backing(text: str, name: str) -> str:
+	"""The integer an enum stands on, as its line prints it."""
+	return next((line.split()[3] for line in text.splitlines()
+	             if line.startswith(f"enum {name} : ")), "")
+
+
 def _parse_enums(text: str) -> dict[str, tuple[str, list[str]]]:
 	enums: dict[str, tuple[str, list[str]]] = {}
 	pending: str | None = None
@@ -2133,6 +2298,7 @@ def _compare_head(name: str, old: str, new: str) -> list[Finding]:
 	was = next((tok for tok in old.split() if tok.startswith("version=")), None)
 	now = next((tok for tok in new.split() if tok.startswith("version=")), None)
 
+	findings.extend(_depth_changed(name, old, new))
 	if was == now:
 		return findings
 
@@ -2151,6 +2317,23 @@ def _compare_head(name: str, old: str, new: str) -> list[Finding]:
 		"breaking", name,
 		f"{was} -> {now}; an old receiver reads the version out of the other "
 		"field and disagrees about which of the optional bytes are there")]
+
+
+def _depth_changed(name: str, old: str, new: str) -> list[Finding]:
+	"""How deep a message may nest (0054). Stated on one side only, the
+	struct came to hold itself or no longer does, which its members say."""
+	was, now = (next((word.partition("=")[2] for word in line.split()
+	                  if word.startswith("depth=")), None)
+	            for line in (old, new))
+	if was is None or now is None or was == now:
+		return []
+	deeper = now == "unstated" or (was != "unstated" and int(now) > int(was))
+	return [Finding(
+		"forward" if deeper else "backward", name,
+		f"depth {was} -> {now}; " + (
+			"an old receiver may refuse a message a new sender nests deeper"
+			if deeper else
+			"a new receiver may refuse a message an old sender nested deeper"))]
 
 
 def _compare_register_head(name: str, old: str, new: str) -> list[Finding]:
@@ -2404,7 +2587,7 @@ INTERPRETATION = (
 	# is worth while the sum runs over it. None of the three narrows a set of
 	# permitted values: each of them puts a different value in front of the
 	# receiver, or a different number of bytes.
-	"at=", "while=", "self_as=",
+	"at=", "while=", "self_as=", "args:",
 	# What a write and a read of a register field's bits do (26.1287): the
 	# bits are where they were and a driver's write now does something else.
 	"access=", "on_read=", "on_write=",
@@ -2416,7 +2599,8 @@ TIMED = ("time=", "duration=")
 
 #: Facts that admit a spelling rather than refuse one (26.1166), so that
 #: gaining one widens what a receiver accepts.
-ADMITS = frozenset({"plus-sign", "negative-zero"})
+#: `padded` takes `644` and a NUL besides four digits (26.1810).
+ADMITS = frozenset({"plus-sign", "negative-zero", "padded"})
 
 
 def _is_interpretation(fact: str) -> bool:
@@ -2666,7 +2850,14 @@ def _name_of(line: str) -> str:
 
 
 def _facts_of(line: str) -> set[str]:
-	return set(_words(line)[4:])
+	return _facts(_words(line), 4)
+
+
+def _facts(words: list[str], start: int) -> set[str]:
+	"""The facts from `start` on. An argument is `args` and its value, two
+	words and one fact: what the child reads its bytes by (26.1810)."""
+	return {f"args:{one}" if words[at - 1] == "args" else one
+	        for at, one in enumerate(words) if at >= start and one != "args"}
 
 
 def _words(line: str) -> list[str]:
@@ -2709,7 +2900,12 @@ def _compare_annotations(name: str, old: list[str],
 	findings = []
 
 	for key in sorted(set(old_ann) & set(new_ann)):
-		if old_ann[key] != new_ann[key]:
+		if old_ann[key] == new_ann[key]:
+			continue
+		arm = _compare_arm(name, key, old_ann[key], new_ann[key])
+		if arm is not None:
+			findings.extend(arm)
+		else:
 			findings.append(_annotation_changed(name, key, old_ann[key],
 			                                    new_ann[key]))
 	for key in sorted(set(old_ann) - set(new_ann)):
@@ -2719,9 +2915,42 @@ def _compare_annotations(name: str, old: list[str],
 	return findings
 
 
+def _compare_arm(struct: str, key: str, was: str,
+		now: str) -> list[Finding] | None:
+	"""An arm whose name's type and width are what they were, by its facts
+	as a member is. None where more than those moved."""
+	old, new = _words(was), _words(now)
+	if " case " not in f" {key}" or min(len(old), len(new)) < 3 \
+			or old[1] != new[1]:
+		return None
+	# A width is the bytes, or what its length can say at most, which is the
+	# length's own line to answer for.
+	sized = [{one for one in words[3:] if one.startswith("sized-by=")}
+	         for words in (old, new)]
+	if old[2] != new[2] and not (sized[0] and sized[0] == sized[1]):
+		return None
+	found = _compare_facts(struct, f"`{key}`", _facts(old, 3),
+	                       _facts(new, 3), (old[1], new[1]))
+	if old[0] != new[0]:
+		found.append(Finding(
+			"api", struct, f"`{key}` is named {new[0]}, was {old[0]}"))
+	return found
+
+
 def _annotations(lines: list[str]) -> dict[str, str]:
-	return {line.split(": ", 1)[0]: line.split(": ", 1)[1]
-	        for line in lines if _is_annotation(line)}
+	"""Each line by what it is about. A refusal's name is part of that:
+	keyed by its struct, all but the last of them were compared with nothing
+	(26.1810)."""
+	found: dict[str, str] = {}
+	for line in lines:
+		if not _is_annotation(line):
+			continue
+		key, _, said = line.partition(": ")
+		if key.endswith(" refuses"):
+			name, _, said = said.partition(" when ")
+			key += f" {name}"
+		found[key] = said
+	return found
 
 
 def _what(key: str) -> str:
@@ -2731,6 +2960,12 @@ def _what(key: str) -> str:
 
 
 def _annotation_changed(name: str, key: str, was: str, now: str) -> Finding:
+	if _what(key) == "refuses":
+		return Finding(
+			"backward", name,
+			f"`{key}` when {was} -> when {now}; the two builds refuse "
+			"different messages, and which of them takes the other's is not "
+			"read off the rules")
 	if _what(key) == "holds":
 		return _holds_changed(name, key, was, now)
 	if _what(key) == "covers":
@@ -2829,6 +3064,12 @@ def _annotation_lost(name: str, key: str, was: str) -> Finding:
 		               f"`{key}` is gone ({was}): the same members are now "
 		               "the struct's own, and no byte moves")
 
+	if _what(key) == "refuses":
+		return Finding(
+			"forward", name,
+			f"`{key}` when {was} is gone; an old receiver may refuse a "
+			"message a new sender legitimately produces")
+
 	return Finding(
 		"breaking", name,
 		f"`{key}` is gone; it said {was}, and an old sender still emits bytes "
@@ -2857,6 +3098,12 @@ def _annotation_gained(name: str, key: str, now: str) -> Finding:
 		return Finding("api", name,
 		               f"`{key}` now {now}: these members are read through a "
 		               "run that holds them, and no byte moves")
+
+	if _what(key) == "refuses":
+		return Finding(
+			"backward", name,
+			f"`{key}` when {now} is new; a new receiver may refuse a message "
+			"an old sender legitimately produces")
 
 	# An arm, a tag or a value rule the old build had no case for. A new
 	# sender may use it; an old receiver refuses or preserves it, on the

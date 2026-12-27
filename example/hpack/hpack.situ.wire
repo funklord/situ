@@ -30,65 +30,65 @@ varint prefix7 : hpack bits=32 bytes=6 prefix=7
 struct block size=0..
   @0x0000   0..       field      fields  sized-by=remaining
   fields[].body switch: kind
-  fields[].body case 0: plain without_indexing
-  fields[].body case 1: sensitive never_indexed
-  fields[].body case 2: resize size_update
-  fields[].body case 3: resize_high size_update
-  fields[].body case 4: added incremental
-  fields[].body case 5: added_5 incremental
-  fields[].body case 6: added_6 incremental
-  fields[].body case 7: added_7 incremental
-  fields[].body case default: from_table table_entry
+  fields[].body case 0: plain without_indexing -
+  fields[].body case 1: sensitive never_indexed -
+  fields[].body case 2: resize size_update -
+  fields[].body case 3: resize_high size_update -
+  fields[].body case 4: added incremental -
+  fields[].body case 5: added_5 incremental -
+  fields[].body case 6: added_6 incremental -
+  fields[].body case 7: added_7 incremental -
+  fields[].body case default: from_table table_entry -
   fields[].body.plain.name switch: index
-  fields[].body.plain.name case 0: named literal_name
-  fields[].body.plain.name case default: by_index nothing
+  fields[].body.plain.name case 0: named literal_name -
+  fields[].body.plain.name case default: by_index nothing -
   fields[].body.sensitive.name switch: index
-  fields[].body.sensitive.name case 0: named literal_name
-  fields[].body.sensitive.name case default: by_index nothing
+  fields[].body.sensitive.name case 0: named literal_name -
+  fields[].body.sensitive.name case default: by_index nothing -
   fields[].body.added.name switch: index
-  fields[].body.added.name case 0: named literal_name
-  fields[].body.added.name case default: by_index nothing
+  fields[].body.added.name case 0: named literal_name -
+  fields[].body.added.name case default: by_index nothing -
   fields[].body.added_5.name switch: index
-  fields[].body.added_5.name case 0: named literal_name
-  fields[].body.added_5.name case default: by_index nothing
+  fields[].body.added_5.name case 0: named literal_name -
+  fields[].body.added_5.name case default: by_index nothing -
   fields[].body.added_6.name switch: index
-  fields[].body.added_6.name case 0: named literal_name
-  fields[].body.added_6.name case default: by_index nothing
+  fields[].body.added_6.name case 0: named literal_name -
+  fields[].body.added_6.name case default: by_index nothing -
   fields[].body.added_7.name switch: index
-  fields[].body.added_7.name case 0: named literal_name
-  fields[].body.added_7.name case default: by_index nothing
+  fields[].body.added_7.name case 0: named literal_name -
+  fields[].body.added_7.name case default: by_index nothing -
 
 struct field size=1..8589934608
   @0x0000   4bit      u4         kind  msb_first peek
   @0x0000   1..8589934608 variant    body
   body switch: kind
-  body case 0: plain without_indexing
-  body case 1: sensitive never_indexed
-  body case 2: resize size_update
-  body case 3: resize_high size_update
-  body case 4: added incremental
-  body case 5: added_5 incremental
-  body case 6: added_6 incremental
-  body case 7: added_7 incremental
-  body case default: from_table table_entry
+  body case 0: plain without_indexing -
+  body case 1: sensitive never_indexed -
+  body case 2: resize size_update -
+  body case 3: resize_high size_update -
+  body case 4: added incremental -
+  body case 5: added_5 incremental -
+  body case 6: added_6 incremental -
+  body case 7: added_7 incremental -
+  body case default: from_table table_entry -
   body.plain.name switch: index
-  body.plain.name case 0: named literal_name
-  body.plain.name case default: by_index nothing
+  body.plain.name case 0: named literal_name -
+  body.plain.name case default: by_index nothing -
   body.sensitive.name switch: index
-  body.sensitive.name case 0: named literal_name
-  body.sensitive.name case default: by_index nothing
+  body.sensitive.name case 0: named literal_name -
+  body.sensitive.name case default: by_index nothing -
   body.added.name switch: index
-  body.added.name case 0: named literal_name
-  body.added.name case default: by_index nothing
+  body.added.name case 0: named literal_name -
+  body.added.name case default: by_index nothing -
   body.added_5.name switch: index
-  body.added_5.name case 0: named literal_name
-  body.added_5.name case default: by_index nothing
+  body.added_5.name case 0: named literal_name -
+  body.added_5.name case default: by_index nothing -
   body.added_6.name switch: index
-  body.added_6.name case 0: named literal_name
-  body.added_6.name case default: by_index nothing
+  body.added_6.name case 0: named literal_name -
+  body.added_6.name case default: by_index nothing -
   body.added_7.name switch: index
-  body.added_7.name case 0: named literal_name
-  body.added_7.name case default: by_index nothing
+  body.added_7.name case 0: named literal_name -
+  body.added_7.name case default: by_index nothing -
 
 struct incremental size=2..8589934608
   @0x0000   2bit      u2         pattern  msb_first shares-byte must_eq=1
@@ -96,8 +96,8 @@ struct incremental size=2..8589934608
   ~         0..4294967301 variant    name
   ~         1..4294967301 string     value
   name switch: index
-  name case 0: named literal_name
-  name case default: by_index nothing
+  name case 0: named literal_name -
+  name case default: by_index nothing -
 
 struct literal_name size=1..4294967301
   @0x0000   1..4294967301 string     name
@@ -108,8 +108,8 @@ struct never_indexed size=2..8589934608
   ~         0..4294967301 variant    name
   ~         1..4294967301 string     value
   name switch: index
-  name case 0: named literal_name
-  name case default: by_index nothing
+  name case 0: named literal_name -
+  name case default: by_index nothing -
 
 struct nothing size=0
 
@@ -132,5 +132,5 @@ struct without_indexing size=2..8589934608
   ~         0..4294967301 variant    name
   ~         1..4294967301 string     value
   name switch: index
-  name case 0: named literal_name
-  name case default: by_index nothing
+  name case 0: named literal_name -
+  name case default: by_index nothing -

@@ -43,7 +43,7 @@ struct gpt_header size=512
   @0x0058   4         u32        entries_crc  little
   @0x005c   420       u8         <reserved0>  little must_be_zero
   header_crc covers: alternate_lba disk_guid disk_guid.first disk_guid.rest disk_guid.second disk_guid.third entries_crc entries_lba entry_count entry_size first_usable header_size last_usable my_lba reserved revision signature whole
-  gpt_header refuses: entries_inside when gpt_header.entries_lba + (gpt_header.entry_count * 128 + sector - 1) / sector > gpt_header.first_usable && gpt_header.entries_lba <= gpt_header.last_usable
+  gpt_header refuses: entries_inside when gpt_header.entries_lba + (gpt_header.entry_count * 128 + sector - 1) / sector > gpt_header.first_usable && gpt_header.entries_lba <= gpt_header.last_usable where sector=512
   gpt_header refuses: header_inside when gpt_header.my_lba >= gpt_header.first_usable && gpt_header.my_lba <= gpt_header.last_usable
   gpt_header refuses: no_room when gpt_header.first_usable > gpt_header.last_usable
 

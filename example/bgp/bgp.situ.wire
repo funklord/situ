@@ -42,16 +42,16 @@ struct aggregator size=6..8
   @0x0000   2..4      variant    number
   ~         4         ipv4_address speaker  big
   number switch: as_octets
-  number case 2: two u16
-  number case 4: four u32
+  number case 2: two u16 2  big
+  number case 4: four u32 4  big
   number case default: error
 
 struct as_path size=0..
   parameter -         u8         as_octets [stream]
   @0x0000   0..       path_segment segments  args as_octets=as_octets sized-by=remaining
   segments[].numbers switch: as_octets
-  segments[].numbers case 2: two u16
-  segments[].numbers case 4: four u32
+  segments[].numbers case 2: two u16 2..510  big sized-by=count
+  segments[].numbers case 4: four u32 4..1020  big sized-by=count
   segments[].numbers case default: error
 
 struct attribute size=3..
@@ -66,40 +66,40 @@ struct attribute size=3..
   ~         1         u8         length_low
   ~         0..       variant    value  sized-by=sum(length_high)*256+length_low
   value switch: kind
-  value case 1: origin origin_kind
-  value case 2: path as_path
-  value case 3: next_hop ipv4_address
-  value case 4: metric u32
-  value case 5: preference u32
-  value case 6: aggregated nothing
-  value case 7: aggregator aggregator
-  value case 8: communities u32
-  value case 9: originator ipv4_address
-  value case 10: clusters ipv4_address
-  value case 14: reach mp_reach
-  value case 15: unreach mp_unreach
-  value case 32: large large_community
-  value case default: other u8
+  value case 1: origin origin_kind 1
+  value case 2: path as_path -  args as_octets=as_octets
+  value case 3: next_hop ipv4_address -
+  value case 4: metric u32 4  big
+  value case 5: preference u32 4  big
+  value case 6: aggregated nothing -
+  value case 7: aggregator aggregator -  args as_octets=as_octets
+  value case 8: communities u32 0..  sized-by=remaining
+  value case 9: originator ipv4_address -
+  value case 10: clusters ipv4_address -  sized-by=remaining
+  value case 14: reach mp_reach -
+  value case 15: unreach mp_unreach -
+  value case 32: large large_community -  sized-by=remaining
+  value case default: other u8 0..  sized-by=remaining
   value.path.segments[].numbers switch: as_octets
-  value.path.segments[].numbers case 2: two u16
-  value.path.segments[].numbers case 4: four u32
+  value.path.segments[].numbers case 2: two u16 2..510  big sized-by=count
+  value.path.segments[].numbers case 4: four u32 4..1020  big sized-by=count
   value.path.segments[].numbers case default: error
   value.aggregator.number switch: as_octets
-  value.aggregator.number case 2: two u16
-  value.aggregator.number case 4: four u32
+  value.aggregator.number case 2: two u16 2  big
+  value.aggregator.number case 4: four u32 4  big
   value.aggregator.number case default: error
   value.reach.routes switch: family
-  value.reach.routes case 257: ipv4 route_list
-  value.reach.routes case 258: ipv4_multicast route_list
-  value.reach.routes case 513: ipv6 route6_list
-  value.reach.routes case 514: ipv6_multicast route6_list
-  value.reach.routes case default: other u8
+  value.reach.routes case 257: ipv4 route_list -
+  value.reach.routes case 258: ipv4_multicast route_list -
+  value.reach.routes case 513: ipv6 route6_list -
+  value.reach.routes case 514: ipv6_multicast route6_list -
+  value.reach.routes case default: other u8 0..  sized-by=remaining
   value.unreach.routes switch: family
-  value.unreach.routes case 257: ipv4 route_list
-  value.unreach.routes case 258: ipv4_multicast route_list
-  value.unreach.routes case 513: ipv6 route6_list
-  value.unreach.routes case 514: ipv6_multicast route6_list
-  value.unreach.routes case default: other u8
+  value.unreach.routes case 257: ipv4 route_list -
+  value.unreach.routes case 258: ipv4_multicast route_list -
+  value.unreach.routes case 513: ipv6 route6_list -
+  value.unreach.routes case 514: ipv6_multicast route6_list -
+  value.unreach.routes case default: other u8 0..  sized-by=remaining
   attribute refuses: attribute_flags when attribute.kind >= 1 && attribute.kind <= 3 && (attribute.optional == 1 || attribute.transitive == 0) || (attribute.kind == attribute_type.local_pref || attribute.kind == attribute_type.atomic_aggregate) && (attribute.optional == 1 || attribute.transitive == 0) || (attribute.kind == attribute_type.multi_exit_disc || attribute.kind == attribute_type.originator_id || attribute.kind == attribute_type.cluster_list || attribute.kind == attribute_type.mp_reach_nlri || attribute.kind == attribute_type.mp_unreach_nlri) && (attribute.optional == 0 || attribute.transitive == 1) || (attribute.kind == attribute_type.aggregator || attribute.kind == attribute_type.communities || attribute.kind == attribute_type.large_communities) && (attribute.optional == 0 || attribute.transitive == 0) || attribute.partial == 1 && (attribute.optional == 0 || attribute.transitive == 0)
   attribute refuses: attribute_length when attribute.kind == attribute_type.origin && size(attribute.value) != 1 || (attribute.kind == attribute_type.next_hop || attribute.kind == attribute_type.multi_exit_disc || attribute.kind == attribute_type.local_pref || attribute.kind == attribute_type.originator_id) && size(attribute.value) != 4 || attribute.kind == attribute_type.atomic_aggregate && size(attribute.value) != 0 || attribute.kind == attribute_type.aggregator && size(attribute.value) != 4 + attribute.as_octets || (attribute.kind == attribute_type.communities || attribute.kind == attribute_type.cluster_list || attribute.kind == attribute_type.large_communities) && size(attribute.value) == 0
 
@@ -108,40 +108,40 @@ struct attribute_list size=0..
   parameter -         u8         announces [stream]
   @0x0000   0..       attribute  all  args as_octets=as_octets sized-by=remaining
   all[].value switch: kind
-  all[].value case 1: origin origin_kind
-  all[].value case 2: path as_path
-  all[].value case 3: next_hop ipv4_address
-  all[].value case 4: metric u32
-  all[].value case 5: preference u32
-  all[].value case 6: aggregated nothing
-  all[].value case 7: aggregator aggregator
-  all[].value case 8: communities u32
-  all[].value case 9: originator ipv4_address
-  all[].value case 10: clusters ipv4_address
-  all[].value case 14: reach mp_reach
-  all[].value case 15: unreach mp_unreach
-  all[].value case 32: large large_community
-  all[].value case default: other u8
+  all[].value case 1: origin origin_kind 1
+  all[].value case 2: path as_path -  args as_octets=as_octets
+  all[].value case 3: next_hop ipv4_address -
+  all[].value case 4: metric u32 4  big
+  all[].value case 5: preference u32 4  big
+  all[].value case 6: aggregated nothing -
+  all[].value case 7: aggregator aggregator -  args as_octets=as_octets
+  all[].value case 8: communities u32 0..  sized-by=remaining
+  all[].value case 9: originator ipv4_address -
+  all[].value case 10: clusters ipv4_address -  sized-by=remaining
+  all[].value case 14: reach mp_reach -
+  all[].value case 15: unreach mp_unreach -
+  all[].value case 32: large large_community -  sized-by=remaining
+  all[].value case default: other u8 0..  sized-by=remaining
   all[].value.path.segments[].numbers switch: as_octets
-  all[].value.path.segments[].numbers case 2: two u16
-  all[].value.path.segments[].numbers case 4: four u32
+  all[].value.path.segments[].numbers case 2: two u16 2..510  big sized-by=count
+  all[].value.path.segments[].numbers case 4: four u32 4..1020  big sized-by=count
   all[].value.path.segments[].numbers case default: error
   all[].value.aggregator.number switch: as_octets
-  all[].value.aggregator.number case 2: two u16
-  all[].value.aggregator.number case 4: four u32
+  all[].value.aggregator.number case 2: two u16 2  big
+  all[].value.aggregator.number case 4: four u32 4  big
   all[].value.aggregator.number case default: error
   all[].value.reach.routes switch: family
-  all[].value.reach.routes case 257: ipv4 route_list
-  all[].value.reach.routes case 258: ipv4_multicast route_list
-  all[].value.reach.routes case 513: ipv6 route6_list
-  all[].value.reach.routes case 514: ipv6_multicast route6_list
-  all[].value.reach.routes case default: other u8
+  all[].value.reach.routes case 257: ipv4 route_list -
+  all[].value.reach.routes case 258: ipv4_multicast route_list -
+  all[].value.reach.routes case 513: ipv6 route6_list -
+  all[].value.reach.routes case 514: ipv6_multicast route6_list -
+  all[].value.reach.routes case default: other u8 0..  sized-by=remaining
   all[].value.unreach.routes switch: family
-  all[].value.unreach.routes case 257: ipv4 route_list
-  all[].value.unreach.routes case 258: ipv4_multicast route_list
-  all[].value.unreach.routes case 513: ipv6 route6_list
-  all[].value.unreach.routes case 514: ipv6_multicast route6_list
-  all[].value.unreach.routes case default: other u8
+  all[].value.unreach.routes case 257: ipv4 route_list -
+  all[].value.unreach.routes case 258: ipv4_multicast route_list -
+  all[].value.unreach.routes case 513: ipv6 route6_list -
+  all[].value.unreach.routes case 514: ipv6_multicast route6_list -
+  all[].value.unreach.routes case default: other u8 0..  sized-by=remaining
   attribute_list refuses: attribute_twice when count(a in attribute_list.all: a.kind == attribute_type.origin) > 1 || count(a in attribute_list.all: a.kind == attribute_type.as_path) > 1 || count(a in attribute_list.all: a.kind == attribute_type.next_hop) > 1 || count(a in attribute_list.all: a.kind == attribute_type.multi_exit_disc) > 1 || count(a in attribute_list.all: a.kind == attribute_type.local_pref) > 1 || count(a in attribute_list.all: a.kind == attribute_type.atomic_aggregate) > 1 || count(a in attribute_list.all: a.kind == attribute_type.aggregator) > 1 || count(a in attribute_list.all: a.kind == attribute_type.communities) > 1 || count(a in attribute_list.all: a.kind == attribute_type.originator_id) > 1 || count(a in attribute_list.all: a.kind == attribute_type.cluster_list) > 1 || count(a in attribute_list.all: a.kind == attribute_type.mp_reach_nlri) > 1 || count(a in attribute_list.all: a.kind == attribute_type.mp_unreach_nlri) > 1 || count(a in attribute_list.all: a.kind == attribute_type.large_communities) > 1
   attribute_list refuses: mandatory when attribute_list.announces == 1 && (!any(a in attribute_list.all: a.kind == attribute_type.origin) || !any(a in attribute_list.all: a.kind == attribute_type.as_path) || !any(a in attribute_list.all: a.kind == attribute_type.next_hop))
   attribute_list refuses: mp_mandatory when any(a in attribute_list.all: a.kind == attribute_type.mp_reach_nlri) && (!any(a in attribute_list.all: a.kind == attribute_type.origin) || !any(a in attribute_list.all: a.kind == attribute_type.as_path))
@@ -151,18 +151,18 @@ struct capability size=2..257
   @0x0001   1         u8         length
   @0x0002   0..255    variant    value  sized-by=length
   value switch: kind
-  value case 1: family multiprotocol
-  value case 2: refresh nothing
-  value case 65: as_number u32
-  value case default: other u8
+  value case 1: family multiprotocol -
+  value case 2: refresh nothing -
+  value case 65: as_number u32 4  big
+  value case default: other u8 0..  sized-by=remaining
 
 struct capability_list size=0..
   @0x0000   0..       capability all  sized-by=remaining
   all[].value switch: kind
-  all[].value case 1: family multiprotocol
-  all[].value case 2: refresh nothing
-  all[].value case 65: as_number u32
-  all[].value case default: other u8
+  all[].value case 1: family multiprotocol -
+  all[].value case 2: refresh nothing -
+  all[].value case 65: as_number u32 4  big
+  all[].value case default: other u8 0..  sized-by=remaining
 
 struct ipv4_address size=4
   @0x0000   4         u8         octets  big
@@ -179,49 +179,49 @@ struct message size=19..4096
   @0x0012   1         message_type kind
   @0x0013   0..4077   variant    body  sized-by=length-19
   body switch: kind
-  body case 1: open open
-  body case 2: update update
-  body case 3: notification notification
-  body case 4: keepalive nothing
-  body case 5: refresh route_refresh
+  body case 1: open open -
+  body case 2: update update -  args as_octets=as_octets args length=length-19
+  body case 3: notification notification -
+  body case 4: keepalive nothing -
+  body case 5: refresh route_refresh -
   body case default: error
   body.update.attributes switch: as_octets
-  body.update.attributes case default: list attribute_list
+  body.update.attributes case default: list attribute_list -  args as_octets=as_octets args announces=length>4+withdrawn_length+attributes_length
   body.update.attributes.list.all[].value switch: kind
-  body.update.attributes.list.all[].value case 1: origin origin_kind
-  body.update.attributes.list.all[].value case 2: path as_path
-  body.update.attributes.list.all[].value case 3: next_hop ipv4_address
-  body.update.attributes.list.all[].value case 4: metric u32
-  body.update.attributes.list.all[].value case 5: preference u32
-  body.update.attributes.list.all[].value case 6: aggregated nothing
-  body.update.attributes.list.all[].value case 7: aggregator aggregator
-  body.update.attributes.list.all[].value case 8: communities u32
-  body.update.attributes.list.all[].value case 9: originator ipv4_address
-  body.update.attributes.list.all[].value case 10: clusters ipv4_address
-  body.update.attributes.list.all[].value case 14: reach mp_reach
-  body.update.attributes.list.all[].value case 15: unreach mp_unreach
-  body.update.attributes.list.all[].value case 32: large large_community
-  body.update.attributes.list.all[].value case default: other u8
+  body.update.attributes.list.all[].value case 1: origin origin_kind 1
+  body.update.attributes.list.all[].value case 2: path as_path -  args as_octets=as_octets
+  body.update.attributes.list.all[].value case 3: next_hop ipv4_address -
+  body.update.attributes.list.all[].value case 4: metric u32 4  big
+  body.update.attributes.list.all[].value case 5: preference u32 4  big
+  body.update.attributes.list.all[].value case 6: aggregated nothing -
+  body.update.attributes.list.all[].value case 7: aggregator aggregator -  args as_octets=as_octets
+  body.update.attributes.list.all[].value case 8: communities u32 0..  sized-by=remaining
+  body.update.attributes.list.all[].value case 9: originator ipv4_address -
+  body.update.attributes.list.all[].value case 10: clusters ipv4_address -  sized-by=remaining
+  body.update.attributes.list.all[].value case 14: reach mp_reach -
+  body.update.attributes.list.all[].value case 15: unreach mp_unreach -
+  body.update.attributes.list.all[].value case 32: large large_community -  sized-by=remaining
+  body.update.attributes.list.all[].value case default: other u8 0..  sized-by=remaining
   body.update.attributes.list.all[].value.path.segments[].numbers switch: as_octets
-  body.update.attributes.list.all[].value.path.segments[].numbers case 2: two u16
-  body.update.attributes.list.all[].value.path.segments[].numbers case 4: four u32
+  body.update.attributes.list.all[].value.path.segments[].numbers case 2: two u16 2..510  big sized-by=count
+  body.update.attributes.list.all[].value.path.segments[].numbers case 4: four u32 4..1020  big sized-by=count
   body.update.attributes.list.all[].value.path.segments[].numbers case default: error
   body.update.attributes.list.all[].value.aggregator.number switch: as_octets
-  body.update.attributes.list.all[].value.aggregator.number case 2: two u16
-  body.update.attributes.list.all[].value.aggregator.number case 4: four u32
+  body.update.attributes.list.all[].value.aggregator.number case 2: two u16 2  big
+  body.update.attributes.list.all[].value.aggregator.number case 4: four u32 4  big
   body.update.attributes.list.all[].value.aggregator.number case default: error
   body.update.attributes.list.all[].value.reach.routes switch: family
-  body.update.attributes.list.all[].value.reach.routes case 257: ipv4 route_list
-  body.update.attributes.list.all[].value.reach.routes case 258: ipv4_multicast route_list
-  body.update.attributes.list.all[].value.reach.routes case 513: ipv6 route6_list
-  body.update.attributes.list.all[].value.reach.routes case 514: ipv6_multicast route6_list
-  body.update.attributes.list.all[].value.reach.routes case default: other u8
+  body.update.attributes.list.all[].value.reach.routes case 257: ipv4 route_list -
+  body.update.attributes.list.all[].value.reach.routes case 258: ipv4_multicast route_list -
+  body.update.attributes.list.all[].value.reach.routes case 513: ipv6 route6_list -
+  body.update.attributes.list.all[].value.reach.routes case 514: ipv6_multicast route6_list -
+  body.update.attributes.list.all[].value.reach.routes case default: other u8 0..  sized-by=remaining
   body.update.attributes.list.all[].value.unreach.routes switch: family
-  body.update.attributes.list.all[].value.unreach.routes case 257: ipv4 route_list
-  body.update.attributes.list.all[].value.unreach.routes case 258: ipv4_multicast route_list
-  body.update.attributes.list.all[].value.unreach.routes case 513: ipv6 route6_list
-  body.update.attributes.list.all[].value.unreach.routes case 514: ipv6_multicast route6_list
-  body.update.attributes.list.all[].value.unreach.routes case default: other u8
+  body.update.attributes.list.all[].value.unreach.routes case 257: ipv4 route_list -
+  body.update.attributes.list.all[].value.unreach.routes case 258: ipv4_multicast route_list -
+  body.update.attributes.list.all[].value.unreach.routes case 513: ipv6 route6_list -
+  body.update.attributes.list.all[].value.unreach.routes case 514: ipv6_multicast route6_list -
+  body.update.attributes.list.all[].value.unreach.routes case default: other u8 0..  sized-by=remaining
   message refuses: keepalive_length when message.kind == message_type.keepalive && message.length != 19
 
 struct mp_reach size=5..
@@ -231,21 +231,21 @@ struct mp_reach size=5..
   ~         1         u8         <reserved0>  preserve
   ~         0..       variant    routes
   routes switch: family
-  routes case 257: ipv4 route_list
-  routes case 258: ipv4_multicast route_list
-  routes case 513: ipv6 route6_list
-  routes case 514: ipv6_multicast route6_list
-  routes case default: other u8
+  routes case 257: ipv4 route_list -
+  routes case 258: ipv4_multicast route_list -
+  routes case 513: ipv6 route6_list -
+  routes case 514: ipv6_multicast route6_list -
+  routes case default: other u8 0..  sized-by=remaining
 
 struct mp_unreach size=3..
   @0x0000   3         family     family  big
   @0x0003   0..       variant    routes
   routes switch: family
-  routes case 257: ipv4 route_list
-  routes case 258: ipv4_multicast route_list
-  routes case 513: ipv6 route6_list
-  routes case 514: ipv6_multicast route6_list
-  routes case default: other u8
+  routes case 257: ipv4 route_list -
+  routes case 258: ipv4_multicast route_list -
+  routes case 513: ipv6 route6_list -
+  routes case 514: ipv6_multicast route6_list -
+  routes case default: other u8 0..  sized-by=remaining
 
 struct multiprotocol size=4
   @0x0000   2         u16        afi  big
@@ -262,49 +262,49 @@ struct notification size=2..
 struct old_session size=0..
   @0x0000   0..       message    messages  args as_octets=2 sized-by=remaining
   messages[].body switch: kind
-  messages[].body case 1: open open
-  messages[].body case 2: update update
-  messages[].body case 3: notification notification
-  messages[].body case 4: keepalive nothing
-  messages[].body case 5: refresh route_refresh
+  messages[].body case 1: open open -
+  messages[].body case 2: update update -  args as_octets=as_octets args length=length-19
+  messages[].body case 3: notification notification -
+  messages[].body case 4: keepalive nothing -
+  messages[].body case 5: refresh route_refresh -
   messages[].body case default: error
   messages[].body.update.attributes switch: as_octets
-  messages[].body.update.attributes case default: list attribute_list
+  messages[].body.update.attributes case default: list attribute_list -  args as_octets=as_octets args announces=length>4+withdrawn_length+attributes_length
   messages[].body.update.attributes.list.all[].value switch: kind
-  messages[].body.update.attributes.list.all[].value case 1: origin origin_kind
-  messages[].body.update.attributes.list.all[].value case 2: path as_path
-  messages[].body.update.attributes.list.all[].value case 3: next_hop ipv4_address
-  messages[].body.update.attributes.list.all[].value case 4: metric u32
-  messages[].body.update.attributes.list.all[].value case 5: preference u32
-  messages[].body.update.attributes.list.all[].value case 6: aggregated nothing
-  messages[].body.update.attributes.list.all[].value case 7: aggregator aggregator
-  messages[].body.update.attributes.list.all[].value case 8: communities u32
-  messages[].body.update.attributes.list.all[].value case 9: originator ipv4_address
-  messages[].body.update.attributes.list.all[].value case 10: clusters ipv4_address
-  messages[].body.update.attributes.list.all[].value case 14: reach mp_reach
-  messages[].body.update.attributes.list.all[].value case 15: unreach mp_unreach
-  messages[].body.update.attributes.list.all[].value case 32: large large_community
-  messages[].body.update.attributes.list.all[].value case default: other u8
+  messages[].body.update.attributes.list.all[].value case 1: origin origin_kind 1
+  messages[].body.update.attributes.list.all[].value case 2: path as_path -  args as_octets=as_octets
+  messages[].body.update.attributes.list.all[].value case 3: next_hop ipv4_address -
+  messages[].body.update.attributes.list.all[].value case 4: metric u32 4  big
+  messages[].body.update.attributes.list.all[].value case 5: preference u32 4  big
+  messages[].body.update.attributes.list.all[].value case 6: aggregated nothing -
+  messages[].body.update.attributes.list.all[].value case 7: aggregator aggregator -  args as_octets=as_octets
+  messages[].body.update.attributes.list.all[].value case 8: communities u32 0..  sized-by=remaining
+  messages[].body.update.attributes.list.all[].value case 9: originator ipv4_address -
+  messages[].body.update.attributes.list.all[].value case 10: clusters ipv4_address -  sized-by=remaining
+  messages[].body.update.attributes.list.all[].value case 14: reach mp_reach -
+  messages[].body.update.attributes.list.all[].value case 15: unreach mp_unreach -
+  messages[].body.update.attributes.list.all[].value case 32: large large_community -  sized-by=remaining
+  messages[].body.update.attributes.list.all[].value case default: other u8 0..  sized-by=remaining
   messages[].body.update.attributes.list.all[].value.path.segments[].numbers switch: as_octets
-  messages[].body.update.attributes.list.all[].value.path.segments[].numbers case 2: two u16
-  messages[].body.update.attributes.list.all[].value.path.segments[].numbers case 4: four u32
+  messages[].body.update.attributes.list.all[].value.path.segments[].numbers case 2: two u16 2..510  big sized-by=count
+  messages[].body.update.attributes.list.all[].value.path.segments[].numbers case 4: four u32 4..1020  big sized-by=count
   messages[].body.update.attributes.list.all[].value.path.segments[].numbers case default: error
   messages[].body.update.attributes.list.all[].value.aggregator.number switch: as_octets
-  messages[].body.update.attributes.list.all[].value.aggregator.number case 2: two u16
-  messages[].body.update.attributes.list.all[].value.aggregator.number case 4: four u32
+  messages[].body.update.attributes.list.all[].value.aggregator.number case 2: two u16 2  big
+  messages[].body.update.attributes.list.all[].value.aggregator.number case 4: four u32 4  big
   messages[].body.update.attributes.list.all[].value.aggregator.number case default: error
   messages[].body.update.attributes.list.all[].value.reach.routes switch: family
-  messages[].body.update.attributes.list.all[].value.reach.routes case 257: ipv4 route_list
-  messages[].body.update.attributes.list.all[].value.reach.routes case 258: ipv4_multicast route_list
-  messages[].body.update.attributes.list.all[].value.reach.routes case 513: ipv6 route6_list
-  messages[].body.update.attributes.list.all[].value.reach.routes case 514: ipv6_multicast route6_list
-  messages[].body.update.attributes.list.all[].value.reach.routes case default: other u8
+  messages[].body.update.attributes.list.all[].value.reach.routes case 257: ipv4 route_list -
+  messages[].body.update.attributes.list.all[].value.reach.routes case 258: ipv4_multicast route_list -
+  messages[].body.update.attributes.list.all[].value.reach.routes case 513: ipv6 route6_list -
+  messages[].body.update.attributes.list.all[].value.reach.routes case 514: ipv6_multicast route6_list -
+  messages[].body.update.attributes.list.all[].value.reach.routes case default: other u8 0..  sized-by=remaining
   messages[].body.update.attributes.list.all[].value.unreach.routes switch: family
-  messages[].body.update.attributes.list.all[].value.unreach.routes case 257: ipv4 route_list
-  messages[].body.update.attributes.list.all[].value.unreach.routes case 258: ipv4_multicast route_list
-  messages[].body.update.attributes.list.all[].value.unreach.routes case 513: ipv6 route6_list
-  messages[].body.update.attributes.list.all[].value.unreach.routes case 514: ipv6_multicast route6_list
-  messages[].body.update.attributes.list.all[].value.unreach.routes case default: other u8
+  messages[].body.update.attributes.list.all[].value.unreach.routes case 257: ipv4 route_list -
+  messages[].body.update.attributes.list.all[].value.unreach.routes case 258: ipv4_multicast route_list -
+  messages[].body.update.attributes.list.all[].value.unreach.routes case 513: ipv6 route6_list -
+  messages[].body.update.attributes.list.all[].value.unreach.routes case 514: ipv6_multicast route6_list -
+  messages[].body.update.attributes.list.all[].value.unreach.routes case default: other u8 0..  sized-by=remaining
 
 struct open size=10..265
   @0x0000   1         u8         version  must_eq=4
@@ -321,24 +321,24 @@ struct optional_parameter size=2..257
   @0x0001   1         u8         length
   @0x0002   0..255    variant    value  sized-by=length
   value switch: kind
-  value case 2: capabilities capability_list
-  value case default: other u8
+  value case 2: capabilities capability_list -
+  value case default: other u8 0..  sized-by=remaining
   value.capabilities.all[].value switch: kind
-  value.capabilities.all[].value case 1: family multiprotocol
-  value.capabilities.all[].value case 2: refresh nothing
-  value.capabilities.all[].value case 65: as_number u32
-  value.capabilities.all[].value case default: other u8
+  value.capabilities.all[].value case 1: family multiprotocol -
+  value.capabilities.all[].value case 2: refresh nothing -
+  value.capabilities.all[].value case 65: as_number u32 4  big
+  value.capabilities.all[].value case default: other u8 0..  sized-by=remaining
 
 struct optional_parameter_list size=0..
   @0x0000   0..       optional_parameter all  sized-by=remaining
   all[].value switch: kind
-  all[].value case 2: capabilities capability_list
-  all[].value case default: other u8
+  all[].value case 2: capabilities capability_list -
+  all[].value case default: other u8 0..  sized-by=remaining
   all[].value.capabilities.all[].value switch: kind
-  all[].value.capabilities.all[].value case 1: family multiprotocol
-  all[].value.capabilities.all[].value case 2: refresh nothing
-  all[].value.capabilities.all[].value case 65: as_number u32
-  all[].value.capabilities.all[].value case default: other u8
+  all[].value.capabilities.all[].value case 1: family multiprotocol -
+  all[].value.capabilities.all[].value case 2: refresh nothing -
+  all[].value.capabilities.all[].value case 65: as_number u32 4  big
+  all[].value.capabilities.all[].value case default: other u8 0..  sized-by=remaining
 
 struct path_segment size=4..1022
   parameter -         u8         as_octets [stream]
@@ -346,8 +346,8 @@ struct path_segment size=4..1022
   @0x0001   1         u8         count  min=1
   @0x0002   2..1020   variant    numbers
   numbers switch: as_octets
-  numbers case 2: two u16
-  numbers case 4: four u32
+  numbers case 2: two u16 2..510  big sized-by=count
+  numbers case 4: four u32 4..1020  big sized-by=count
   numbers case default: error
 
 struct route size=1..5
@@ -373,49 +373,49 @@ struct route_refresh size=4..
 struct session size=0..
   @0x0000   0..       message    messages  args as_octets=4 sized-by=remaining
   messages[].body switch: kind
-  messages[].body case 1: open open
-  messages[].body case 2: update update
-  messages[].body case 3: notification notification
-  messages[].body case 4: keepalive nothing
-  messages[].body case 5: refresh route_refresh
+  messages[].body case 1: open open -
+  messages[].body case 2: update update -  args as_octets=as_octets args length=length-19
+  messages[].body case 3: notification notification -
+  messages[].body case 4: keepalive nothing -
+  messages[].body case 5: refresh route_refresh -
   messages[].body case default: error
   messages[].body.update.attributes switch: as_octets
-  messages[].body.update.attributes case default: list attribute_list
+  messages[].body.update.attributes case default: list attribute_list -  args as_octets=as_octets args announces=length>4+withdrawn_length+attributes_length
   messages[].body.update.attributes.list.all[].value switch: kind
-  messages[].body.update.attributes.list.all[].value case 1: origin origin_kind
-  messages[].body.update.attributes.list.all[].value case 2: path as_path
-  messages[].body.update.attributes.list.all[].value case 3: next_hop ipv4_address
-  messages[].body.update.attributes.list.all[].value case 4: metric u32
-  messages[].body.update.attributes.list.all[].value case 5: preference u32
-  messages[].body.update.attributes.list.all[].value case 6: aggregated nothing
-  messages[].body.update.attributes.list.all[].value case 7: aggregator aggregator
-  messages[].body.update.attributes.list.all[].value case 8: communities u32
-  messages[].body.update.attributes.list.all[].value case 9: originator ipv4_address
-  messages[].body.update.attributes.list.all[].value case 10: clusters ipv4_address
-  messages[].body.update.attributes.list.all[].value case 14: reach mp_reach
-  messages[].body.update.attributes.list.all[].value case 15: unreach mp_unreach
-  messages[].body.update.attributes.list.all[].value case 32: large large_community
-  messages[].body.update.attributes.list.all[].value case default: other u8
+  messages[].body.update.attributes.list.all[].value case 1: origin origin_kind 1
+  messages[].body.update.attributes.list.all[].value case 2: path as_path -  args as_octets=as_octets
+  messages[].body.update.attributes.list.all[].value case 3: next_hop ipv4_address -
+  messages[].body.update.attributes.list.all[].value case 4: metric u32 4  big
+  messages[].body.update.attributes.list.all[].value case 5: preference u32 4  big
+  messages[].body.update.attributes.list.all[].value case 6: aggregated nothing -
+  messages[].body.update.attributes.list.all[].value case 7: aggregator aggregator -  args as_octets=as_octets
+  messages[].body.update.attributes.list.all[].value case 8: communities u32 0..  sized-by=remaining
+  messages[].body.update.attributes.list.all[].value case 9: originator ipv4_address -
+  messages[].body.update.attributes.list.all[].value case 10: clusters ipv4_address -  sized-by=remaining
+  messages[].body.update.attributes.list.all[].value case 14: reach mp_reach -
+  messages[].body.update.attributes.list.all[].value case 15: unreach mp_unreach -
+  messages[].body.update.attributes.list.all[].value case 32: large large_community -  sized-by=remaining
+  messages[].body.update.attributes.list.all[].value case default: other u8 0..  sized-by=remaining
   messages[].body.update.attributes.list.all[].value.path.segments[].numbers switch: as_octets
-  messages[].body.update.attributes.list.all[].value.path.segments[].numbers case 2: two u16
-  messages[].body.update.attributes.list.all[].value.path.segments[].numbers case 4: four u32
+  messages[].body.update.attributes.list.all[].value.path.segments[].numbers case 2: two u16 2..510  big sized-by=count
+  messages[].body.update.attributes.list.all[].value.path.segments[].numbers case 4: four u32 4..1020  big sized-by=count
   messages[].body.update.attributes.list.all[].value.path.segments[].numbers case default: error
   messages[].body.update.attributes.list.all[].value.aggregator.number switch: as_octets
-  messages[].body.update.attributes.list.all[].value.aggregator.number case 2: two u16
-  messages[].body.update.attributes.list.all[].value.aggregator.number case 4: four u32
+  messages[].body.update.attributes.list.all[].value.aggregator.number case 2: two u16 2  big
+  messages[].body.update.attributes.list.all[].value.aggregator.number case 4: four u32 4  big
   messages[].body.update.attributes.list.all[].value.aggregator.number case default: error
   messages[].body.update.attributes.list.all[].value.reach.routes switch: family
-  messages[].body.update.attributes.list.all[].value.reach.routes case 257: ipv4 route_list
-  messages[].body.update.attributes.list.all[].value.reach.routes case 258: ipv4_multicast route_list
-  messages[].body.update.attributes.list.all[].value.reach.routes case 513: ipv6 route6_list
-  messages[].body.update.attributes.list.all[].value.reach.routes case 514: ipv6_multicast route6_list
-  messages[].body.update.attributes.list.all[].value.reach.routes case default: other u8
+  messages[].body.update.attributes.list.all[].value.reach.routes case 257: ipv4 route_list -
+  messages[].body.update.attributes.list.all[].value.reach.routes case 258: ipv4_multicast route_list -
+  messages[].body.update.attributes.list.all[].value.reach.routes case 513: ipv6 route6_list -
+  messages[].body.update.attributes.list.all[].value.reach.routes case 514: ipv6_multicast route6_list -
+  messages[].body.update.attributes.list.all[].value.reach.routes case default: other u8 0..  sized-by=remaining
   messages[].body.update.attributes.list.all[].value.unreach.routes switch: family
-  messages[].body.update.attributes.list.all[].value.unreach.routes case 257: ipv4 route_list
-  messages[].body.update.attributes.list.all[].value.unreach.routes case 258: ipv4_multicast route_list
-  messages[].body.update.attributes.list.all[].value.unreach.routes case 513: ipv6 route6_list
-  messages[].body.update.attributes.list.all[].value.unreach.routes case 514: ipv6_multicast route6_list
-  messages[].body.update.attributes.list.all[].value.unreach.routes case default: other u8
+  messages[].body.update.attributes.list.all[].value.unreach.routes case 257: ipv4 route_list -
+  messages[].body.update.attributes.list.all[].value.unreach.routes case 258: ipv4_multicast route_list -
+  messages[].body.update.attributes.list.all[].value.unreach.routes case 513: ipv6 route6_list -
+  messages[].body.update.attributes.list.all[].value.unreach.routes case 514: ipv6_multicast route6_list -
+  messages[].body.update.attributes.list.all[].value.unreach.routes case default: other u8 0..  sized-by=remaining
 
 struct update size=4..
   parameter -         u8         as_octets [stream]
@@ -426,39 +426,39 @@ struct update size=4..
   ~         0..65535  variant    attributes  sized-by=attributes_length
   ~         0..       route      announced  sized-by=remaining
   attributes switch: as_octets
-  attributes case default: list attribute_list
+  attributes case default: list attribute_list -  args as_octets=as_octets args announces=length>4+withdrawn_length+attributes_length
   attributes.list.all[].value switch: kind
-  attributes.list.all[].value case 1: origin origin_kind
-  attributes.list.all[].value case 2: path as_path
-  attributes.list.all[].value case 3: next_hop ipv4_address
-  attributes.list.all[].value case 4: metric u32
-  attributes.list.all[].value case 5: preference u32
-  attributes.list.all[].value case 6: aggregated nothing
-  attributes.list.all[].value case 7: aggregator aggregator
-  attributes.list.all[].value case 8: communities u32
-  attributes.list.all[].value case 9: originator ipv4_address
-  attributes.list.all[].value case 10: clusters ipv4_address
-  attributes.list.all[].value case 14: reach mp_reach
-  attributes.list.all[].value case 15: unreach mp_unreach
-  attributes.list.all[].value case 32: large large_community
-  attributes.list.all[].value case default: other u8
+  attributes.list.all[].value case 1: origin origin_kind 1
+  attributes.list.all[].value case 2: path as_path -  args as_octets=as_octets
+  attributes.list.all[].value case 3: next_hop ipv4_address -
+  attributes.list.all[].value case 4: metric u32 4  big
+  attributes.list.all[].value case 5: preference u32 4  big
+  attributes.list.all[].value case 6: aggregated nothing -
+  attributes.list.all[].value case 7: aggregator aggregator -  args as_octets=as_octets
+  attributes.list.all[].value case 8: communities u32 0..  sized-by=remaining
+  attributes.list.all[].value case 9: originator ipv4_address -
+  attributes.list.all[].value case 10: clusters ipv4_address -  sized-by=remaining
+  attributes.list.all[].value case 14: reach mp_reach -
+  attributes.list.all[].value case 15: unreach mp_unreach -
+  attributes.list.all[].value case 32: large large_community -  sized-by=remaining
+  attributes.list.all[].value case default: other u8 0..  sized-by=remaining
   attributes.list.all[].value.path.segments[].numbers switch: as_octets
-  attributes.list.all[].value.path.segments[].numbers case 2: two u16
-  attributes.list.all[].value.path.segments[].numbers case 4: four u32
+  attributes.list.all[].value.path.segments[].numbers case 2: two u16 2..510  big sized-by=count
+  attributes.list.all[].value.path.segments[].numbers case 4: four u32 4..1020  big sized-by=count
   attributes.list.all[].value.path.segments[].numbers case default: error
   attributes.list.all[].value.aggregator.number switch: as_octets
-  attributes.list.all[].value.aggregator.number case 2: two u16
-  attributes.list.all[].value.aggregator.number case 4: four u32
+  attributes.list.all[].value.aggregator.number case 2: two u16 2  big
+  attributes.list.all[].value.aggregator.number case 4: four u32 4  big
   attributes.list.all[].value.aggregator.number case default: error
   attributes.list.all[].value.reach.routes switch: family
-  attributes.list.all[].value.reach.routes case 257: ipv4 route_list
-  attributes.list.all[].value.reach.routes case 258: ipv4_multicast route_list
-  attributes.list.all[].value.reach.routes case 513: ipv6 route6_list
-  attributes.list.all[].value.reach.routes case 514: ipv6_multicast route6_list
-  attributes.list.all[].value.reach.routes case default: other u8
+  attributes.list.all[].value.reach.routes case 257: ipv4 route_list -
+  attributes.list.all[].value.reach.routes case 258: ipv4_multicast route_list -
+  attributes.list.all[].value.reach.routes case 513: ipv6 route6_list -
+  attributes.list.all[].value.reach.routes case 514: ipv6_multicast route6_list -
+  attributes.list.all[].value.reach.routes case default: other u8 0..  sized-by=remaining
   attributes.list.all[].value.unreach.routes switch: family
-  attributes.list.all[].value.unreach.routes case 257: ipv4 route_list
-  attributes.list.all[].value.unreach.routes case 258: ipv4_multicast route_list
-  attributes.list.all[].value.unreach.routes case 513: ipv6 route6_list
-  attributes.list.all[].value.unreach.routes case 514: ipv6_multicast route6_list
-  attributes.list.all[].value.unreach.routes case default: other u8
+  attributes.list.all[].value.unreach.routes case 257: ipv4 route_list -
+  attributes.list.all[].value.unreach.routes case 258: ipv4_multicast route_list -
+  attributes.list.all[].value.unreach.routes case 513: ipv6 route6_list -
+  attributes.list.all[].value.unreach.routes case 514: ipv6_multicast route6_list -
+  attributes.list.all[].value.unreach.routes case default: other u8 0..  sized-by=remaining

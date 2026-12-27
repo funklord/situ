@@ -24,32 +24,32 @@ enum after_member : u8 unknown=error
 enum after_element : u8 unknown=error
   more=44 last=93
 
-struct array size=2..
+struct array size=2.. depth=64
   @0x0000   1         u8         open
   ~         1         u8         next  peek skip=20090d0a
   ~         1..       variant    body
   body switch: next
-  body case 93: as_empty closed
-  body case default: as_elements elements
+  body case 93: as_empty closed -
+  body case default: as_elements elements -
 
 struct closed size=1
   @0x0000   1         u8         close
 
-struct element size=1..
+struct element size=1.. depth=64
   @0x0000   0..       value      held
   ~         1         after_element sep  skip=20090d0a
 
-struct elements size=1..
+struct elements size=1.. depth=64
   @0x0000   1..       element    entries  while=sep==44
 
-struct member size=4..
+struct member size=4.. depth=64
   ~         1         u8         open  skip=20090d0a must_eq=34
   ~         until:22  u8         key
   ~         1         u8         colon  skip=20090d0a must_eq=58
   ~         0..       value      held
   ~         1         after_member sep  skip=20090d0a
 
-struct members size=4..
+struct members size=4.. depth=64
   @0x0000   4..       member     entries  big while=sep==44
 
 struct no size=5
@@ -61,35 +61,35 @@ struct nothing size=4
 struct number size=0..
   @0x0000   before:2c|5d|7d i64        value  radix=10 scaled leading-zeros=refused trim=20090d0a
 
-struct object size=2..
+struct object size=2.. depth=64
   @0x0000   1         u8         open
   ~         1         u8         next  peek skip=20090d0a
   ~         1..       variant    body
   body switch: next
-  body case 125: as_empty closed
-  body case default: as_members members
+  body case 125: as_empty closed -
+  body case default: as_members members -
 
 struct text size=2..
   @0x0000   1         u8         open
   @0x0001   until:22  u8         chars  escape=0x5c
 
-struct value size=0..
+struct value size=0.. depth=64
   ~         1         u8         kind  peek skip=20090d0a
   ~         0..       variant    body
   body switch: kind
-  body case 34: as_string text
-  body case 91: as_array array
-  body case 102: as_false no
-  body case 110: as_null nothing
-  body case 116: as_true yes
-  body case 123: as_object object
-  body case default: as_number number
+  body case 34: as_string text -
+  body case 91: as_array array -
+  body case 102: as_false no -
+  body case 110: as_null nothing -
+  body case 116: as_true yes -
+  body case 123: as_object object -
+  body case default: as_number number -
   body.as_object.body switch: next
-  body.as_object.body case 125: as_empty closed
-  body.as_object.body case default: as_members members
+  body.as_object.body case 125: as_empty closed -
+  body.as_object.body case default: as_members members -
   body.as_array.body switch: next
-  body.as_array.body case 93: as_empty closed
-  body.as_array.body case default: as_elements elements
+  body.as_array.body case 93: as_empty closed -
+  body.as_array.body case default: as_elements elements -
 
 struct yes size=4
   @0x0000   4         u8         word  big must_eq="true"

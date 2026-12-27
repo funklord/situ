@@ -64,7 +64,7 @@ struct after_opaque_arm size=3..258
   @0x0000   2..257    opaque_arm_section one  big
   ~         1         u8         tail  must_eq=126
   one.payload switch: kind
-  one.payload case 0: raw u8
+  one.payload case 0: raw u8 0..  sized-by=remaining
   one.payload case default: error
 
 struct ahead_held size=5..260
@@ -93,17 +93,17 @@ struct arm_holder size=2
   @0x0000   1         u8         kind
   @0x0001   1         variant    body
   body switch: kind
-  body case 1: <reserved0> u8
-  body case default: other u8
+  body case 1: <reserved0> u8 1  must_be_zero
+  body case default: other u8 1
 
 struct arm_run size=2..8
   @0x0000   1         arm_shape  which
   @0x0001   1         u8         n  max=3
   @0x0002   0..6      variant    body
   body switch: which
-  body case 17: wide u16
-  body case 34: pinned i16
-  body case 51: raw u8
+  body case 17: wide u16 0..6  sized-by=n
+  body case 34: pinned i16 6  big
+  body case 51: raw u8 0..3  sized-by=n
 
 struct assembled size=10..13
   @0x0000   2         u16        high  big
@@ -135,8 +135,8 @@ struct blocked_arg size=10..521
   @0x0001   5..516    negotiated one  args block=block big
   ~         4         u8         tag
   one.carried switch: kind
-  one.carried case 1: marker kinded_a
-  one.carried case 2: flag u8
+  one.carried case 1: marker kinded_a -
+  one.carried case 2: flag u8 1
   one.carried case default: error
   tag covers: body one one.block one.carried one.carried.flag one.carried.marker one.carried.marker.body one.carried.marker.tag one.checksum one.kind one.payload one.trailer
 
@@ -149,7 +149,7 @@ struct capped_tail size=1..471
   @0x0000   1         u8         kind
   @0x0001   0..470    u8         content  sized-by=remaining
 
-struct cascade size=2..
+struct cascade size=2.. depth=3
   parameter -         u8         b [stream]
   @0x0000   0..255    u8         data  sized-by=b
   ~         1         u8         n
@@ -161,37 +161,37 @@ struct cascades size=4..
   @0x0001   2..       cascade    root  args b=b big
   ~         1         u8         after
 
-struct chain_link size=3..
+struct chain_link size=3.. depth=3
   parameter -         u8         kind [stream]
   @0x0000   1         u8         next
   @0x0001   1         u8         len  min=1
   @0x0002   1..516    variant    body
   ~         0..       variant    tail
   body switch: kind
-  body case 0: byte u8
-  body case default: rest negotiated
+  body case 0: byte u8 1
+  body case default: rest negotiated -  args block=len-1
   body.rest.carried switch: kind
-  body.rest.carried case 1: marker kinded_a
-  body.rest.carried case 2: flag u8
+  body.rest.carried case 1: marker kinded_a -
+  body.rest.carried case 2: flag u8 1
   body.rest.carried case default: error
   tail switch: next
-  tail case 7: more chain_link
-  tail case default: stop u8
+  tail case 7: more chain_link -  args kind=next
+  tail case default: stop u8 1
 
 struct chains size=5..
   @0x0000   1         u8         first
   @0x0001   3..       chain_link head  args kind=first big
   ~         1         u8         after
   head.body switch: kind
-  head.body case 0: byte u8
-  head.body case default: rest negotiated
+  head.body case 0: byte u8 1
+  head.body case default: rest negotiated -  args block=len-1
   head.body.rest.carried switch: kind
-  head.body.rest.carried case 1: marker kinded_a
-  head.body.rest.carried case 2: flag u8
+  head.body.rest.carried case 1: marker kinded_a -
+  head.body.rest.carried case 2: flag u8 1
   head.body.rest.carried case default: error
   head.tail switch: next
-  head.tail case 7: more chain_link
-  head.tail case default: stop u8
+  head.tail case 7: more chain_link -  args kind=next
+  head.tail case default: stop u8 1
 
 struct classed size=4..
   @0x0000   2         u8         tag  big chars="A-Z"
@@ -205,9 +205,9 @@ struct classed_arm size=2..257
   @0x0001   1         u8         n
   @0x0002   0..255    variant    body
   body switch: kind
-  body case 1: word u8
-  body case 2: code u8
-  body case default: digits u8
+  body case 1: word u8 0..255  sized-by=n chars="a-z"
+  body case 2: code u8 0..255  sized-by=n
+  body case default: digits u8 0..255  sized-by=n chars="0-9"
 
 struct coded_run size=2..512
   @0x0000   1         u8         n
@@ -277,16 +277,16 @@ struct deep_switch size=3..258
   @0x0000   3         deep_mid   mid  big
   @0x0003   0..255    variant    body
   body switch: mid.inner.kind
-  body case 1: one u8
-  body case default: rest u8
+  body case 1: one u8 1
+  body case default: rest u8 0..255  sized-by=mid.inner.len
 
 struct delimited_arm size=3..
   @0x0000   1         u8         pick
   @0x0001   1..       variant    held
   ~         1         u8         after
   held switch: pick
-  held case 1: line u8
-  held case 2: fixed u8
+  held case 1: line u8 until:0a  encoding=utf8
+  held case 2: fixed u8 3  big
   held case default: error
 
 struct derived size=13
@@ -327,8 +327,8 @@ struct equalized size=11
   @0x0001   8         variant    body
   @0x0009   2         u16        tail  big
   body switch: which
-  body case 17: tiny u8
-  body case 34: big u8
+  body case 17: tiny u8 2  big
+  body case 34: big u8 8  big
 
 struct escaped_run size=1..
   @0x0000   until:2c  u8         field  escape=0x5c cap=64
@@ -379,12 +379,12 @@ struct hands_on size=12..1034
   ~         5..516    negotiated fixed  args block=2 big
   ~         1         u8         after
   carried.carried switch: kind
-  carried.carried case 1: marker kinded_a
-  carried.carried case 2: flag u8
+  carried.carried case 1: marker kinded_a -
+  carried.carried case 2: flag u8 1
   carried.carried case default: error
   fixed.carried switch: kind
-  fixed.carried case 1: marker kinded_a
-  fixed.carried case 2: flag u8
+  fixed.carried case 1: marker kinded_a -
+  fixed.carried case 2: flag u8 1
   fixed.carried case default: error
 
 struct hands_on_arms size=4..2068
@@ -394,16 +394,16 @@ struct hands_on_arms size=4..2068
   @0x0003   0..2064   variant    body
   ~         1         u8         after
   body switch: kind
-  body case 1: one negotiated
-  body case 2: many negotiated
-  body case default: raw u8
+  body case 1: one negotiated -  args block=block
+  body case 2: many negotiated -  args block=3 sized-by=n
+  body case default: raw u8 1
   body.one.carried switch: kind
-  body.one.carried case 1: marker kinded_a
-  body.one.carried case 2: flag u8
+  body.one.carried case 1: marker kinded_a -
+  body.one.carried case 2: flag u8 1
   body.one.carried case default: error
   body.many[].carried switch: kind
-  body.many[].carried case 1: marker kinded_a
-  body.many[].carried case 2: flag u8
+  body.many[].carried case 1: marker kinded_a -
+  body.many[].carried case 2: flag u8 1
   body.many[].carried case default: error
 
 struct hands_on_indexed size=2..
@@ -419,20 +419,20 @@ struct hands_on_runs size=2..
   @0x0002   0..2064   negotiated counted  args block=block sized-by=n
   ~         0..       negotiated rest  args block=1 sized-by=remaining
   counted[].carried switch: kind
-  counted[].carried case 1: marker kinded_a
-  counted[].carried case 2: flag u8
+  counted[].carried case 1: marker kinded_a -
+  counted[].carried case 2: flag u8 1
   counted[].carried case default: error
   rest[].carried switch: kind
-  rest[].carried case 1: marker kinded_a
-  rest[].carried case 2: flag u8
+  rest[].carried case 1: marker kinded_a -
+  rest[].carried case 2: flag u8 1
   rest[].carried case default: error
 
-struct held_box size=2..257
+struct held_box size=2..257 depth=8
   @0x0000   1         u8         kind  max=9
   @0x0001   1         u8         len
   @0x0002   0..255    u8         body  sized-by=len holds=held_boxes
 
-struct held_boxes size=0..
+struct held_boxes size=0.. depth=8
   @0x0000   0..       held_box   all  sized-by=remaining
 
 struct held_material size=17..272
@@ -519,8 +519,8 @@ struct kinded size=2..3
   @0x0000   1         u8         kind  peek
   @0x0000   2..3      variant    held
   held switch: kind
-  held case 97: as_a kinded_a
-  held case default: as_b kinded_b
+  held case 97: as_a kinded_a -
+  held case default: as_b kinded_b -
 
 struct kinded_a size=2
   @0x0000   1         u8         tag
@@ -569,13 +569,13 @@ struct linked size=4..
   @0x0000   4..6144   link       chain  big while=kind==17||kind==34 while-max=6
   ~         0..       u8         tail  sized-by=remaining
 
-struct linked_list size=2
+struct linked_list size=2 depth=unstated
   @0x0000   1         u8         next
   @0x0001   1         u8         value
   @0x0002   0         variant    rest
   rest switch: next
-  rest case 0: none link_end
-  rest case default: following linked_list
+  rest case 0: none link_end -
+  rest case default: following linked_list -  at=next
 
 struct located_tail size=3..258
   @0x0000   1         u8         n
@@ -585,7 +585,7 @@ struct located_tail size=3..258
   ~         1         u8         tail
 
 struct marked size=5..17
-  @0x0000   2         edge_order edge_order
+  @0x0000   2         edge_order edge_order  little=0x4949 big=0x4d4d
   @0x0002   1         u8         n  endian-from=edge_order max=4
   @0x0003   0..4      u8         pad  endian-from=edge_order sized-by=n
   ~         2         u16        after  endian-from=edge_order
@@ -595,14 +595,14 @@ struct marked_entry size=2
   @0x0000   2         u16        value  big
 
 struct marked_index size=3..
-  @0x0000   2         edge_order edge_order
+  @0x0000   2         edge_order edge_order  little=0x4949 big=0x4d4d
   @0x0002   1         u8         n  endian-from=edge_order max=4
   @0x0003   0..       marked_entry cells  endian-from=edge_order sized-by=n
   cells index entry: 2
   cells index base: region
 
 struct marked_prefix size=2..
-  @0x0000   2         edge_order edge_order
+  @0x0000   2         edge_order edge_order  little=0x4949 big=0x4d4d
   @0x0002   0..       tlv        framed  endian-from=edge_order
   framed tlv decode kind: tag
   framed tlv identity: kind
@@ -612,7 +612,7 @@ struct marked_prefix size=2..
   framed tlv unknown: error
 
 struct marked_tag size=2..
-  @0x0000   2         edge_order edge_order
+  @0x0000   2         edge_order edge_order  little=0x4949 big=0x4d4d
   @0x0002   0..       tlv        opts  endian-from=edge_order
   opts tlv decode kind: tag >> 8
   opts tlv decode length: tag & 0x0F
@@ -659,8 +659,8 @@ struct negotiated size=5..516
   ~         1         u8         kind
   ~         1..2      variant    carried
   carried switch: kind
-  carried case 1: marker kinded_a
-  carried case 2: flag u8
+  carried case 1: marker kinded_a -
+  carried case 2: flag u8 1
   carried case default: error
 
 struct negotiated_signed size=2..257
@@ -669,24 +669,24 @@ struct negotiated_signed size=2..257
   ~         2         u8         sig
   sig covers: payload signed_body
 
-struct nest_group size=2..
+struct nest_group size=2.. depth=8
   @0x0000   1         u8         open
   @0x0001   until:5d  nest_item  items
 
-struct nest_item size=1..
+struct nest_item size=1.. depth=8
   @0x0000   1         u8         tag  peek
   @0x0000   1..       variant    body
   body switch: tag
-  body case 91: as_group nest_group
-  body case default: as_byte u8
+  body case 91: as_group nest_group -
+  body case default: as_byte u8 1
 
 struct off_switch size=3..258
   @0x0000   1         u8         pad
   @0x0001   2         deep_inner inner  big
   @0x0003   0..255    variant    body
   body switch: inner.kind
-  body case 1: one u8
-  body case default: rest u8
+  body case 1: one u8 1
+  body case default: rest u8 0..255  sized-by=inner.len
 
 struct oob_element size=7..4294967557
   @0x0000   1         u8         n
@@ -707,7 +707,7 @@ struct opaque_arm_section size=2..257
   @0x0001   1         u8         len
   @0x0002   0..255    variant    payload  sized-by=len
   payload switch: kind
-  payload case 0: raw u8
+  payload case 0: raw u8 0..  sized-by=remaining
   payload case default: error
 
 struct outer_body size=8
@@ -735,8 +735,8 @@ struct padded_arm size=3..5
   @0x0001   1..3      variant    body
   ~         1         u8         after
   body switch: kind
-  body case 1: <pad> u8
-  body case default: other u8
+  body case 1: <pad> u8 3  pad-to=4 must_be_zero
+  body case default: other u8 1
 
 struct padded_frame size=1..262
   @0x0000   1         u8         n
@@ -782,8 +782,8 @@ struct relays_on size=6..517
   @0x0000   5..516    negotiated one  args block=block big
   ~         1         u8         after
   one.carried switch: kind
-  one.carried case 1: marker kinded_a
-  one.carried case 2: flag u8
+  one.carried case 1: marker kinded_a -
+  one.carried case 2: flag u8 1
   one.carried case default: error
 
 struct relays_on_divided size=0..
@@ -796,8 +796,8 @@ struct relays_on_fixed size=21..2065
   @0x0000   20..2064  negotiated four  args block=block big
   ~         1         u8         after
   four[].carried switch: kind
-  four[].carried case 1: marker kinded_a
-  four[].carried case 2: flag u8
+  four[].carried case 1: marker kinded_a -
+  four[].carried case 2: flag u8 1
   four[].carried case default: error
 
 struct relays_on_rest size=1..
@@ -805,8 +805,8 @@ struct relays_on_rest size=1..
   @0x0000   1         u8         lead
   @0x0001   0..       negotiated rest  args block=block sized-by=remaining
   rest[].carried switch: kind
-  rest[].carried case 1: marker kinded_a
-  rest[].carried case 2: flag u8
+  rest[].carried case 1: marker kinded_a -
+  rest[].carried case 2: flag u8 1
   rest[].carried case default: error
 
 struct relays_on_runs size=2..2066
@@ -815,8 +815,8 @@ struct relays_on_runs size=2..2066
   @0x0001   0..2064   negotiated counted  args block=block sized-by=n
   ~         1         u8         after
   counted[].carried switch: kind
-  counted[].carried case 1: marker kinded_a
-  counted[].carried case 2: flag u8
+  counted[].carried case 1: marker kinded_a -
+  counted[].carried case 2: flag u8 1
   counted[].carried case default: error
 
 struct scoped_text size=22
@@ -880,8 +880,8 @@ struct separated_arm size=2..
   @0x0001   0..       variant    held
   ~         1         u8         after
   held switch: pick
-  held case 1: line u8
-  held case 2: fixed u8
+  held case 1: line u8 before:2c
+  held case 2: fixed u8 3  big
   held case default: error
 
 struct shadowed_arm size=2
@@ -900,8 +900,8 @@ struct signed_kind size=3..4
   @0x0001   1..2      variant    held
   ~         1         u8         trailer
   held switch: kind
-  held case 1: marker signature
-  held case 2: flag u8
+  held case 1: marker signature 2  big
+  held case 2: flag u8 1  min=2 max=7
   held case default: error
 
 struct signed_number size=2..9
@@ -931,9 +931,9 @@ struct spanned_arm size=6
   @0x0001   4         variant    held
   @0x0005   1         u8         after
   held switch: pick
-  held case 1: label u8
-  held case 2: text u8
-  held case 3: wide u16
+  held case 1: label u8 4  big nul_terminated
+  held case 2: text u8 4  big encoding=utf8
+  held case 3: wide u16 4  big encoding=utf16be
   held case default: error
 
 struct spelled size=3..
@@ -1013,28 +1013,28 @@ struct timed size=24
 struct to_the_end size=1..
   @0x0000   1..       held_word  words  while=n!=0 while-or-end
 
-struct turn_back size=1..
+struct turn_back size=1.. depth=4
   parameter -         u8         z [stream]
   @0x0000   0..255    u8         d  sized-by=z
   ~         1         u8         n  max=2
   ~         0..       turn_out   kids  args w=n sized-by=n
 
-struct turn_out size=2..
+struct turn_out size=2.. depth=4
   parameter -         u8         w [stream]
   @0x0000   0..255    u8         d  sized-by=w
   ~         1         u8         more
   ~         1..       variant    v
   v switch: more
-  v case 7: p turn_back
-  v case default: stop u8
+  v case 7: p turn_back -  args z=more
+  v case default: stop u8 1
 
 struct turns size=4..
   @0x0000   1         u8         w  max=2
   @0x0001   2..       turn_out   h  args w=w big
   ~         1         u8         after
   h.v switch: more
-  h.v case 7: p turn_back
-  h.v case default: stop u8
+  h.v case 7: p turn_back -  args z=more
+  h.v case default: stop u8 1
 
 struct twin_sigs size=6
   @0x0000   3         inner_left left  big
@@ -1058,8 +1058,8 @@ struct typed_kind size=3
   @0x0001   1         variant    held
   @0x0002   1         u8         tail
   held switch: tag
-  held case 1: named arm_kind
-  held case 2: raw u8
+  held case 1: named arm_kind 1
+  held case 2: raw u8 1  max=3
   held case default: error
 
 struct typed_tlv size=0..
@@ -1076,7 +1076,7 @@ struct typed_value size=2
   @0x0000   1         u8         day
   @0x0001   1         u8         month  max=12
 
-struct unbounded_nest size=2..
+struct unbounded_nest size=2.. depth=unstated
   @0x0000   1         u8         n
   @0x0001   0..       unbounded_nest kids  sized-by=n/200
   ~         1         u8         end
@@ -1102,8 +1102,8 @@ struct unwalkable_arm size=4..65284
   @0x0002   0..65280  variant    body
   ~         2         u16        after  big
   body switch: kind
-  body case 1: recs piece
-  body case default: raw u8
+  body case 1: recs piece -  sized-by=n
+  body case default: raw u8 1
 
 struct usb_token size=2
   @0x0000   7bit      u7         address  lsb_first
@@ -1146,8 +1146,8 @@ struct versioned_arm size=2..3 version=rev
   @0x0001   1         u8         pick
   @0x0002   1         variant    held
   held switch: pick
-  held case 1: always u8
-  held case 2: later u8
+  held case 1: always u8 1  max=7
+  held case 2: later u8 1  since=2 must_eq=9
   held case default: error
 
 struct wide_delim_arm size=3..6
@@ -1155,8 +1155,8 @@ struct wide_delim_arm size=3..6
   @0x0001   1..4      variant    held
   ~         1         u8         after
   held switch: pick
-  held case 1: code u32
-  held case 2: fixed u8
+  held case 1: code u32 until:20  radix=10 cap=4 min=200 max=599
+  held case 2: fixed u8 3  big
   held case default: error
 
 struct wide_run size=7..31
