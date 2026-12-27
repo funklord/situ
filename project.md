@@ -10418,6 +10418,29 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1786 What a member is handed: a comparison in Rust, any in Python
+
+Status:  settled 2026-12-27
+
+Two faults of arguments, met by importing Kaitai's library.
+
+**Rust left a comparison a `bool`** where the parameter is a number, as it
+had in a size until 26.1367: 70 of 195 imports handed `n != 0` to a
+condition's parameter, and `rustc` refused each. An argument that compares
+is rendered in `i64` now, leaves held and comparisons counted as 0 or 1,
+the way a size is; in the parameter's own `u64`, a child id held against
+-1 was a negation Rust does not have. The same text learnt two shapes a
+size could not say either: a number standing under `&&` or `||`, which is
+whether it is not zero, and a joined comparison compared again.
+
+**Python built an element of `slot(n = k) run[2]` without its
+arguments**, where the element is of fixed size. The method that hands
+them was written and nothing called it, so reading a member the argument
+sizes raised `AttributeError` -- LUKS's key material, in each of its eight
+slots.
+
+No example's generated code moves. Held by the same tests as 26.1785.
+
 ### 26.1785 A nested struct's marker is found by what reads through it
 
 Status:  settled 2026-12-27

@@ -13549,7 +13549,13 @@ class Emitter:
 					and re.search(r"\bremaining\b", source):
 				extra = {"remaining": "(situ_rt::remaining(self.bytes.len(),"
 				         f" {start}) as i64)"}
-			value  = (self._over_fields(struct, source, held,
+			# Signed where it compares: in the parameter's `u64` a child
+			# id held against -1 was one Rust has no negative of (26.1786).
+			value  = (f"({self._over_fields(struct, source, held, cast='i64', bounded=True, extra=extra)})"
+			          f" as {self._rust_type(one.scalar)}"
+			          if bounds is None and (_COMPARISON.search(source)
+			                                 or _LOGICAL.search(source)) else
+			          self._over_fields(struct, source, held,
 			                            cast=self._rust_type(one.scalar),
 			                            extra=extra)
 			          if bounds is None else
@@ -15572,7 +15578,8 @@ def _mark_comparisons(source: str, boolean: bool = False) -> str:
 	situ expression and nothing else, where the rendered text holds an
 	`if x == 1 { .. }` among a call's arguments, and casting what looked
 	like a comparison broke gzip (26.1367). An operand of `&&` or `||` stays
-	the `bool` those take; what they join is a number like any other."""
+	the `bool` those take; what they join is a number like any other, and a
+	number among them is held against zero (26.1786)."""
 	pieces: list[str] = [""]
 	groups: list[str] = []		# what each `\x00` in a piece stands for
 	depth, start = 0, 0
@@ -15593,16 +15600,33 @@ def _mark_comparisons(source: str, boolean: bool = False) -> str:
 				pieces[-1] += char
 	held = iter(groups)
 	out  = []
-	for piece in pieces:
-		logical = _LOGICAL.search(piece) is not None
-		text    = ""
-		for char in piece:
+
+	def filled(part: str, truth: bool) -> str:
+		text = ""
+		for char in part:
 			if char != "\x00":
 				text += char
 				continue
 			group = next(held)
-			text += (group[0] + _mark_comparisons(group[1:-1], logical)
-			         + group[-1])
+			text += group[0] + _mark_comparisons(group[1:-1], truth) + group[-1]
+		return text
+
+	for piece in pieces:
+		logical = _LOGICAL.search(piece) is not None
+		text    = ""
+		for part in re.split(r"( (?:&&|\|\|) )", piece):
+			# An operand `&&` takes is a comparison, or a group of them; a
+			# number standing there is whether it is not zero, as in C.
+			bare = part.strip()
+			if not (logical or boolean) or part in (" && ", " || ") \
+					or not bare or _COMPARISON.search(part):
+				text += filled(part, False)
+			elif bare.lstrip("!") == "\x00":
+				text += filled(part, True)
+			else:
+				nots  = bare[:len(bare) - len(bare.lstrip("!"))]
+				inner = filled(bare[len(nots):], False)
+				text += f"{nots}(({inner}) != 0)" if nots else f"({inner}) != 0"
 		if not boolean and (logical or _COMPARISON.search(piece)):
 			lead = text[:len(text) - len(text.lstrip())]
 			text = f"{lead}{_AS_NUMBER}{text.strip()}{_AS_NUMBER_END}"

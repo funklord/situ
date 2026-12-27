@@ -1,9 +1,12 @@
-"""What generated code got wrong of what a member is handed, met by importing
-Kaitai's format library (26.1785).
+"""Three things generated code got wrong of what a member is handed, all met
+by importing Kaitai's format library (26.1785, 26.1786).
 
 A length in a nested struct whose byte order a marker decides was read by
 the holder through an accessor named for the holder, which nobody writes:
-no compiled target built, and Python raised at the read.
+no compiled target built, and Python raised at the read. A comparison handed
+to a parameter stayed a Rust `bool`. And Python built an element of a
+fixed-count run of fixed-size structs without its arguments, so reading a
+member the argument sizes raised.
 """
 from __future__ import annotations
 
@@ -54,12 +57,33 @@ OWN = MARKER + """struct head [endian = from(order)] {
 struct s { head h; u8 z[h.len]; u8 last; }
 """
 
-SCHEMAS = {"handed": HANDED, "twice": TWICE, "own": OWN}
+COMPARED = """target buffer;
+endian little;
+struct none { }
+struct opt {
+	parameter u64 present [stream];
+	variant v switch (present) { case 0: none no; default: u8 yes; }
+}
+struct s {
+	i32 a;
+	u8 b;
+	opt(present = a != -1) one;
+	opt(present = (a > 3 && b != 0) || b == 9) two;
+	opt(present = ((b & 4) != 0) != 0) three;
+	opt(present = b && !(a == 7)) four;
+	opt(present = (a > 3) + (b > 3)) five;
+	u8 last;
+}
+"""
+
+SCHEMAS = {"handed": HANDED, "twice": TWICE, "own": OWN, "compared": COMPARED}
 
 MESSAGES = {
 	"handed": ("4949 0200 aabb 07", "4d4d 0002 aabb 07", "4949 0002 aabb 07"),
 	"twice": ("4949 01 0200 aabb 07", "4d4d 01 0002 aabb 07"),
 	"own": ("4949 0200 aabb 07", "4d4d 0002 aabb 07", "4949 0002 aabb 07"),
+	"compared": ("ffffffff 00 010203040506", "05000000 09 010203040506",
+	             "07000000 04 010203040506", "02000000 00 010203040506"),
 }
 
 
@@ -123,3 +147,14 @@ def _python(schema: str, tmp_path: Path, message: str, asked: str) -> str:
 def test_the_length_is_read_in_the_order_the_marker_says(
 		name: str, message: str, tmp_path: Path) -> None:
 	assert _python(SCHEMAS[name], tmp_path, message, "view.last") == "7"
+
+
+def test_an_element_of_a_fixed_run_has_its_arguments(tmp_path: Path) -> None:
+	schema = """target buffer;
+endian little;
+struct slot { parameter u8 n [stream]; u8 ofs; u8 at_it[n * 2] at ofs; }
+struct s { u8 k; slot(n = k) run[2]; u8 last; }
+"""
+	assert _python(schema, tmp_path, "01 04 05 09 aa bb cc",
+	               "[bytes(view.run(i).at_it).hex() for i in (0, 1)]") \
+		== "['aabb', 'bbcc']"

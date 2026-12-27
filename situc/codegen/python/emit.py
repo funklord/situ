@@ -6606,7 +6606,7 @@ class Emitter:
 				f"\t\tif not 0 <= index < {count}:",
 				f"\t\t\traise IndexError(f\"{placement.path}[{{index}}] of {count}\")",
 				*reach,
-				f"\t\treturn {nested}(self._msg,",
+				f"\t\treturn {self._made(struct, placement, nested)}(self._msg,",
 				f"\t\t\tself._at + {at}, {nested}.SIZE_BYTES)",
 			]
 

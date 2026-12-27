@@ -122,6 +122,9 @@ of every file: regenerate when you take one.
 - A length in a nested struct whose byte order a marker decides, the
   struct's own or one it is handed, is read in that order: no target
   compiled, and Python raised. (26.1785)
+- Rust takes a comparison as the number it is where a member is handed one
+  (`opt(present = n != 0)`), which did not compile. Python hands an element
+  of a fixed-count run of fixed-size structs its arguments. (26.1786)
 
 ### Importing
 
