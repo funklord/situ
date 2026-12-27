@@ -388,6 +388,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = DIGITS_CHECK_HELPER
 	if any("situ_encoded(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = ENCODING_HELPER
+	if any("situ_window(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = WINDOW_HELPER
 	if any("situ_signed(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = SIGNED_HELPER
 	if any("situ_swide(" in line for line in lines[let64_at:]):
@@ -403,6 +405,22 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 				.replace("\t\tsitu_root.deep = {}\n", "") \
 				.replace(", deep = {} }", " }")
 	return _within_lua_locals(_without_unread(resolved, text))
+
+
+#: The bytes an arm's run of records is walked in (26.1763). An empty one is
+#: no tvb Wireshark makes, and only its length is asked for.
+WINDOW_HELPER = [
+	"",
+	"-- `n` bytes from `at`, or those the frame holds of them, as a tvb of",
+	"-- their own: what an arm's records are walked in (26.1763).",
+	"local function situ_window(tvb, at, n)",
+	"\tlocal held = math.min(n, tvb:len() - at)",
+	"\tif held <= 0 then",
+	"\t\treturn { len = function() return 0 end }",
+	"\tend",
+	"\treturn tvb(at, held):tvb()",
+	"end",
+]
 
 
 #: A varint's width in an extent where a checksum is checked, a width of
@@ -7369,6 +7387,23 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	first = True
 	for arm, member in arm_members(struct, placement):
+		if member is None and arm.opaque and placement.size_expr is not None:
+			# As long as the variant says it is (26.1096), whatever it is:
+			# the cursor stood still over it, so a member after the
+			# variant was read from inside it (26.1763).
+			length = _variant_length(resolved, struct, placement, "0", "at")
+			if length is None:
+				return _uncomputable(placement.path, "a length this"
+				                     " dissector cannot render")
+			lines.extend([
+				"\telse" if arm.value is None else
+				f"\t{'if' if first else 'elseif'} arm == {arm.value} then",
+				f"\t\tlocal n = {length}",
+				*([f"\t\tif tvb:len() < at + n then {_CUT[0]} end"]
+				  if _CUT else []),
+				"\t\tat = at + n"])
+			first = False
+			continue
 		if member is None:
 			continue		# `default: error`; nothing to show
 		length = _length(resolved, struct, member, "0", "at")
@@ -7456,6 +7491,13 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 		cut = ["\t\telseif tvb:len() < at + n"
 		       + (" or n == 0" if empty else "") + " then",
 		       f"\t\t\t{_CUT[0]}"] if _CUT else []
+		run = None if nested \
+			else _arm_run(resolved, struct, placement, member)
+		if run is not None:
+			lines.extend([f"\t{test}", f"\t\tlocal n = {length}", *run,
+			              "\t\tat = at + n"])
+			first = False
+			continue
 		lines.extend([
 			f"\t{test}" if arm.value is None else f"\t{test}",
 			f"\t\tlocal n = {length}",
@@ -7487,6 +7529,72 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	lines.append("\tend")
 	return lines
+
+
+def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, member: Placement) -> list[str] | None:
+	"""A run of records an arm holds, `n` bytes of it at `at`, each record to
+	its own dissector (26.1763); None where it is no such run or is one this
+	declines, whose bytes are stepped over.
+
+	They were stepped over in every schema, so DTLS's handshake fragments
+	reached Wireshark as nothing, and one its record cuts, or one whose
+	type no version names, without a word. Walked inside a tvb of the arm's
+	own, which is what `remaining` ends at in there: a variant stating its
+	size is its arm's window (26.1040). The count is read outside it, where
+	the fields it names stand. A record cut short is the variant's, as the
+	walkers name it."""
+	element = resolved.structs.get(member.type_name or "")
+	if element is None or member.arguments or member.located is not None \
+			or nests_one_struct(resolved.structs, member) \
+			or _host_order_inside(element):
+		return None
+	stride = _element_stride(resolved, element)
+	if stride is None:
+		return None
+	cut  = f" {_CUT[0]}" if _CUT else ""
+	call = (f"Dissector.get(\"{member.type_name}\"):call("
+	        "tvb(at, size):tvb(), pinfo, subtree)")
+	head: list[str] = []
+	if member.repeat_while is not None:
+		if not _run_span(resolved, struct, member):
+			return None
+		walk = _run(resolved, struct, member, "", [])
+	elif member.delimiters:
+		walk = _record_walk(resolved, member, element, call,
+		                    _unended(struct, member))
+	else:
+		count: str | None = None
+		if member.sized_by != "remaining" or member.size_expr is not None:
+			count = _count_expression(resolved, struct, member)
+			if count is None:
+				return None
+			head = [f"\tlocal count = math.max(0, {count})"]
+		walk = [
+			*(["\tlocal k = 0"] if count is not None else []),
+			"\twhile " + ("k < count and " if count is not None else "")
+			+ "at < tvb:len() do",
+			f"\t\tlocal size = {stride}",
+			*_stop_short(count is None),
+			f"\t\t{call}",
+			"\t\tat = at + size",
+			*(["\t\tk = k + 1"] if count is not None else []),
+			"\tend",
+			*([f"\tif k < count then{cut} end"]
+			  if count is not None and cut else []),
+		]
+	# What the frame lacks of a stated size, or of a fixed run's; a counted
+	# run says so itself, by the records it did not reach.
+	short = ([f"\t\tif tvb:len() < at + n then{cut} end"]
+	         if cut and not head else [])
+	return [
+		*short,
+		*(f"\t{line}" for line in head),
+		"\t\tdo",
+		"\t\t\tlocal tvb, at = situ_window(tvb, at, n), 0",
+		*(f"\t\t{line}" for line in walk),
+		"\t\tend",
+	]
 
 
 def _arm_checks(resolved: ResolvedSchema, struct: ResolvedStruct,

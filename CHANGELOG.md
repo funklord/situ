@@ -67,6 +67,9 @@ of every file: regenerate when you take one.
   allocatable. (26.1743)
 ### The dissector
 
+- An arm that is a run of structs is walked, each to its own subtree, where
+  its bytes were stepped over; one the frame cuts is MALFORMED and one of no
+  records is not. An `opaque` arm of a stated size is stepped over. (26.1763)
 - A struct ending in a `[remaining]` run has an extent, so a run of them is
   walked: ISO-BMFF's boxes were one raw row. (26.1762)
 - A nested struct's dissector is a function in the file's `situ_into` table,

@@ -126,7 +126,9 @@ def test_a_part_of_an_splt_entry_is_bytes_after(tmp_path: Path,
 	          if getattr(view, f"MSG_{name.upper()}") in view.messages()]
 	said = [abbrev.split(".", 1)[1]
 	        for abbrev, _, _ in read_back_experts(lua, "splt_body", body)]
-	assert said == python == []
+	assert python == []
+	# Cut short, as `validate` has it, since the entries are walked (26.1763).
+	assert said == (["entries_fits_frame"] if extra else [])
 	if extra:
 		with pytest.raises(situ_runtime.BoundsError):
 			view.validate()

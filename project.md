@@ -10418,6 +10418,22 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1763 A variant arm's records are walked in Wireshark
+
+Status:  settled 2026-12-27
+
+The bytes of an arm that is a run of structs were stepped over in every
+schema: DTLS's handshake fragments reached Wireshark as nothing, and one
+its record cuts, or one of a type no version names, without a word. The
+four ways such a run ends -- its window or the frame, its count, its rule,
+its terminator -- are walked now, each record to its own dissector, in a
+tvb of the arm's own: a variant that states its size is its arm's window
+(26.1040), so `remaining` ends there. The count is read outside it. An arm
+of no records was called cut short, a false expert no vector had, and is
+not. An `opaque` arm of a variant that states its size left the cursor
+where it stood, so what follows was read from inside it; it is stepped
+over. 292 -> 252.
+
 ### 26.1762 A run to the frame's end has a length in the dissector
 
 Status:  settled 2026-12-27
