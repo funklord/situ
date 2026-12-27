@@ -8,7 +8,7 @@ the name, and a value of a struct type is that struct's subtree under
 it, as a member placed by `at` is (26.978). An unknown tag is left as
 its bytes.
 
-Run in tshark itself: the stub cannot say what `Dissector.get` finds.
+Run in tshark itself: the stub cannot say what Wireshark makes of a call.
 """
 
 from __future__ import annotations

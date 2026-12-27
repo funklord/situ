@@ -100,6 +100,41 @@ def _within_lua_locals(text: str) -> str:
 	return "\n".join(out)
 
 
+#: A nested struct's dissector where a body names it.
+_NESTED = re.compile(r'Dissector\.get\("([^"]+)"\)(?::call)?')
+
+
+def _called_directly(text: str) -> str:
+	"""The file with each nested struct's dissector a function it calls,
+	kept in one table of the chunk's: `situ_into.box(tvb(at, size):tvb(),
+	pinfo, subtree)` (26.1761).
+
+	Through `Dissector.get(...):call`, each element of a run was a protocol
+	layer of the packet's to Wireshark, which takes 500 of them
+	(`gui.max_tree_depth`) and fails an assertion at the next: the rest of
+	the message was a Lua error. A TLS record listing 700 cipher suites met
+	it, and any longer run of records did. `Proto.dissector` hands back a
+	`Dissector` and not the function, so the function is kept here; the
+	`Proto` is still what the tree shows."""
+	called = {_lua(name): name for name in _NESTED.findall(text)}
+	if not called:
+		return text
+	text = _NESTED.sub(lambda found: f"situ_into.{_lua(found[1])}", text)
+	for name in called:
+		head  = f"function {name}.dissector("
+		start = text.index("\n" + head) + 1
+		end   = text.index("\nend\n", start) + len("\nend\n")
+		text  = (text[:start] + f"function situ_into.{name}("
+		         + text[start + len(head):end]
+		         + f"{name}.dissector = situ_into.{name}\n" + text[end:])
+	# After the file's own heading, before anything that calls one.
+	first = text.index("\n\n") + 1
+	return (text[:first] + "\n-- A nested struct's dissector, called as the"
+	        " function it is: through\n-- Wireshark each would be a layer of"
+	        " the packet, which holds 500.\nlocal situ_into = {}\n"
+	        + text[first:])
+
+
 def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		basename: str) -> str:
 	"""The whole schema as a dissector.
@@ -334,16 +369,12 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = SIGNED_HELPER
 	if any("situ_swide(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = SWIDE_HELPER
-	text = "\n".join(lines).rstrip() + "\n"
-	text = re.sub(
-		r'Dissector\.get\("([^"]+)"\)',
-		lambda found: f'Dissector.get("{_proto_name(basename, found[1])}")',
-		text)
+	text = _called_directly("\n".join(lines).rstrip() + "\n")
 	# Every nested call says it is nested, so the outermost entry alone
 	# records the message (26.1050). Only where something sums it.
 	if _ROOTED:
-		text = re.sub(r'Dissector\.get\(("[^"]+")\):call\(',
-		              r'situ_root.call(\1, ', text)
+		text = re.sub(r'(\bsitu_into\.\w+|\btyped)\(tvb\(',
+		              r'situ_root.call(\1, tvb(', text)
 		if "situ_root.within(" not in text:
 			text = text.replace("\n".join(WITHIN_HELPER) + "\n", "") \
 				.replace("\t\tsitu_root.deep = {}\n", "") \
@@ -2198,7 +2229,7 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 			"\t\tif named ~= nil then item:append_text(\" (\" .. named .. \")\") end",
 			*([f"\t\tlocal typed = {local}_typed[{key}]",
 			   "\t\tif typed ~= nil and size > 0 then",
-			   "\t\t\ttyped:call(tvb(at - size, size):tvb(), pinfo, item)",
+			   "\t\t\ttyped(tvb(at - size, size):tvb(), pinfo, item)",
 			   "\t\tend"] if typed else []),
 		]
 
@@ -5898,10 +5929,10 @@ ROOT_HELPER = [
 	"-- checksum over everything before it sums from its first byte, and a",
 	"-- member counted from a struct it is carried in is read in it.",
 	"local situ_root = { nested = false, message = nil, base = 0, deep = {} }",
-	"situ_root.call = function (name, tvb, pinfo, tree)",
+	"situ_root.call = function (into, tvb, pinfo, tree)",
 	"\tlocal was = situ_root.nested",
 	"\tsitu_root.nested = true",
-	"\tlocal got = Dissector.get(name):call(tvb, pinfo, tree)",
+	"\tlocal got = into(tvb, pinfo, tree)",
 	"\tsitu_root.nested = was",
 	"\treturn got",
 	"end",

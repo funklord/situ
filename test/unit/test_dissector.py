@@ -345,7 +345,7 @@ def test_a_struct_array_is_dissected_element_by_element() -> None:
 	""")
 
 	assert "for i = 0, recs_n - 1 do" in text
-	assert 'Dissector.get("situ_unit_r"):call(tvb(at, 6):tvb(), pinfo, subtree)' in text
+	assert 'situ_into.r(tvb(at, 6):tvb(), pinfo, subtree)' in text
 	assert "at = at + 6" in text
 
 
@@ -847,7 +847,7 @@ def test_a_run_of_variants_is_walked_by_extent() -> None:
 	text = emit(DNS_LABEL)
 
 	assert "local size = label_extent(tvb, at)" in text
-	assert 'Dissector.get("situ_unit_label"):call(tvb(at, size):tvb()' in text
+	assert 'situ_into.label(tvb(at, size):tvb()' in text
 	assert "elements of no fixed size" not in text
 
 
@@ -884,7 +884,7 @@ def test_a_variable_nested_struct_is_dissected_over_its_extent() -> None:
 	text = emit(DNS_LABEL)
 
 	assert "local size = name_extent(tvb, at)" in text
-	assert 'Dissector.get("situ_unit_name"):call(tvb(at, size):tvb()' in text
+	assert 'situ_into.name(tvb(at, size):tvb()' in text
 
 
 def test_helpers_are_defined_before_they_are_called() -> None:
@@ -2247,9 +2247,9 @@ def test_wireshark_loads_every_dissector(schema: Path, tmp_path: Path) -> None:
                     reason="needs tshark and text2pcap")
 def test_wireshark_runs_a_dissector_down_through_what_it_holds(
 		tmp_path: Path) -> None:
-	"""In tshark and not the harness: a stand-in cannot say that the name
-	`Dissector.get` asks for is the name `Proto` registered. It went wrong in
-	exactly that way while the harness passed (26.900)."""
+	"""In tshark and not the harness: a stand-in cannot say what Wireshark
+	makes of one dissector reaching another. It went wrong in exactly that
+	way while the harness passed (26.900), when they were found by name."""
 	root = Path(__file__).resolve().parents[2]
 	subprocess.run([sys.executable, "-m", "situc", "gen-dissector",
 	                str(root / "example/tls/tls.situ"), "--out", str(tmp_path)],

@@ -67,6 +67,9 @@ of every file: regenerate when you take one.
   allocatable. (26.1743)
 ### The dissector
 
+- A nested struct's dissector is a function in the file's `situ_into` table,
+  called as one. Through `Dissector.get`, a message of more than 500 records
+  was a Lua error. (26.1761)
 - A frame shorter than a struct's least size is MALFORMED, `<struct>_size_min`,
   and claimed: it was shown as `Data`, or not at all where the struct is an
   arm's. An expert of a namespaced struct is named as its fields are, without

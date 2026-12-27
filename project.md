@@ -10418,6 +10418,20 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1761 A nested struct's dissector is called as a function
+
+Status:  settled 2026-12-27
+
+`Dissector.get(name):call(...)` makes each element of a run a protocol
+layer of the packet, and Wireshark holds 500 of them
+(`gui.max_tree_depth`) before it fails an assertion: the rest of the
+message was a Lua error. A TLS record listing 700 cipher suites met it in
+the sweep of 26.1760, and any longer run of records did. `Proto.dissector`
+hands back a `Dissector` and not the function it was given, so each nested
+one is kept in a table of the file's, `situ_into`, and called from there;
+the `Proto` is still what the tree shows. One table, since the main chunk
+allows 200 locals. A run of 1,200 records is shown whole.
+
 ### 26.1760 A frame below a struct's least size is malformed to Wireshark
 
 Status:  settled 2026-12-27
