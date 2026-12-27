@@ -5790,6 +5790,13 @@ def _frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 		return True
 	if ends_in_the_frame(structs, struct):
 		return False
+	# And one whose member is handed how much of the frame is left: that is
+	# not known until the whole has arrived. C read what had, and Rust and
+	# Python did not generate (26.1801).
+	if any(re.search(r"\bremaining\b", source)
+	       for member in members_in_scope(struct)
+	       for _name, source in member.arguments):
+		return False
 
 	parts = extent_parts(structs, struct)
 	if parts is None:

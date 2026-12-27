@@ -259,6 +259,9 @@ def bound_widening(struct: "ResolvedStruct", against: "Placement",
 	if not wide:
 		return None
 
+	read = paths_in(expr)[0]
+	if not read.startswith(f"{struct.name}."):
+		read = f"{struct.name}.{read}"
 	return error(
 		f"this bound compares a 64-bit unsigned value, which has no correct "
 		f"spelling as a comparison",
@@ -269,7 +272,9 @@ def bound_widening(struct: "ResolvedStruct", against: "Placement",
 		         "maximum would arrive negative and the test would answer the "
 		         "opposite of the truth",
 		         f"`{wide[0].path}` is the operand that does not fit",
-		         "a relation refuses the same comparison for the same reason",
+		         "a rule is exact at any width: "
+		         f"`when {against.path} > {read} refuse NAME "
+		         "\"...\";`, its paths from the struct's name",
 		         *(f"`{name}` reads the member `{name}` of `{struct.name}`, "
 		           f"which shadows the arm of `{against.type_name}` of that "
 		           f"name; write `{against.type_name}.{name}` for the arm"

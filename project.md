@@ -10418,6 +10418,31 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1801 What takes `remaining` is not framed
+
+Status:  settled 2026-12-27
+
+`required` answers from a prefix of a stream, and how much of the frame is left
+is not known there. A member handed `remaining` as an argument was framed all
+the same: C read what had arrived, so for `opt(p = remaining > 0) z` one byte
+of two was a whole message, and Rust and Python raised `UnknownName` while
+generating. `traverse.frameable` declines such a struct, as it does one that
+ends where the view ends.
+
+### 26.1800 What a located member may decide
+
+Status:  settled 2026-12-27
+
+A length, a rule, an offset or an argument may not read a member placed by
+`at` (9.8). A variant's choice was left out of that list, and
+`variant v switch (n)` with `n` located compiled in no language. It is refused
+with the rest. So is a run placed by `at` that ends at a delimiter, whose
+accessors called two functions nothing emits; the same run in a struct of its
+own, placed by `at`, works in all of them, and the refusal says so.
+
+A `[max]` between two `u64` is still refused when code is generated, and now
+names the `when` that says it, which is exact at any width (26.1490).
+
 ### 26.1784 A value a `let` cannot reach is a struct of no bytes
 
 Status:  settled 2026-12-27

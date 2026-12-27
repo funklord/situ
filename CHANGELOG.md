@@ -53,6 +53,10 @@ of every file: regenerate when you take one.
   arrived later. (26.1758)
 - An `invariant` over what fields hold, `s.total == s.a + s.b`, is refused:
   nothing recomputed or checked it. A `when ... refuse` does. (26.1759)
+- A variant that chooses by a member placed by `at`, and a delimited run
+  placed by `at`, are refused: no language compiled either. (26.1800)
+- A struct that hands `remaining` to a member has no `required`. C's called a
+  message whole before it was, and Rust and Python did not generate. (26.1801)
 
 ### The compiler's own tools
 

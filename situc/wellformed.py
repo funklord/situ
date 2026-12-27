@@ -4828,6 +4828,12 @@ def _check_reads_no_located(member: ast.Member, placed: set[str]) -> None:
 	exprs.extend(attr.value for attr in getattr(member, "arguments", ())
 	             if isinstance(attr.value, ast.Expr)
 	             and not isinstance(attr.value, ast.IntLiteral))
+	# And which arm is there: the members after the variant are placed by it,
+	# and no language compiled it (26.1800).
+	if isinstance(member, ast.Variant):
+		exprs.append(member.discriminant)
+		if member.size is not None:
+			exprs.append(member.size)
 	for expr in exprs:
 		for path in paths_in(expr):
 			head = path.split(".")[0].split("[")[0]
@@ -4836,8 +4842,9 @@ def _check_reads_no_located(member: ast.Member, placed: set[str]) -> None:
 					f"`{path}` is read here, and `{head}` is placed by `at`",
 					expr.span,
 					label = f"`{head}` is not in this struct's frame",
-					notes = ["a length, a rule, an offset and an argument are read over "
-					         "the struct's frame, and a located member is "
+					notes = ["a length, a rule, an offset, an argument and "
+					         "a variant's choice are read over the "
+					         "struct's frame, and a located member is "
 					         "wherever the message puts it (9.8)",
 					         "read the field the offset is computed from, or "
 					         "a member of the frame"],
@@ -4962,8 +4969,23 @@ def _check_located_run(member: ast.Member, structs: set[str]) -> None:
 	the refusal turns output that does not compile into a diagnostic, and
 	implementing it later is additive.
 	"""
-	if not isinstance(member, ast.Field) or member.type_ref.name not in structs:
+	if not isinstance(member, ast.Field):
 		return
+	if member.type_ref.name not in structs:
+		if member.until is None:
+			return
+		# Its accessors asked a `_span` and a `_terminated` that a member
+		# behind this struct's cursor gets and a located one does not: no
+		# language compiled it (26.1800).
+		raise error(
+			f"`{member.name}` is placed by `at` and ends at a delimiter, "
+			"which is not implemented",
+			member.span,
+			label = "where it ends is read over the frame, and it is not in it",
+			notes = ["put it in a struct of its own and place that: `struct "
+			         f"held {{ {member.type_ref.name} {member.name}[] until "
+			         f"...; }}`, then `held {member.name} at ...;`"],
+		)
 	if member.array is None and member.until is None and member.repeat is None:
 		return
 	raise error(
