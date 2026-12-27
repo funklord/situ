@@ -2255,3 +2255,117 @@ def test_reserved_bytes_a_later_version_added_are_measured_not_judged() -> None:
 	text = generate(parsed, resolve(parsed, solve(parsed)), "unit").text
 	assert "# No validate for s: s.<reserved0>" in text
 	assert "2) 1 0)" in text.split("(de situ_s:extent")[1]
+
+
+#: Every rule 26.1753 took: a sum of a run that may be empty and of digits, a
+#: subtraction in a division, a size of a fixed member, a value the struct
+#: names by each operator, and an invariant.
+RULED = """target buffer;
+endian big;
+const sector = 16;
+struct empty {
+	u8  n;
+	u8  prev[n];
+	u8  z;
+}
+when empty.z == 1 && sum(empty.prev) != 0
+	refuse named "first";
+struct digits {
+	u8          k;
+	octal u8    size[3];
+	decimal u8  count[2];
+	u16         total;
+}
+when digits.total != digits.k + sum(digits.size) + sum(digits.count)
+	refuse sum_wrong "sum";
+struct table {
+	u8  count;
+	u8  last;
+	u8  bytes[count];
+}
+when table.last < (table.count * 5 + sector - 1) / sector
+	refuse inside "inside";
+when table.last > size(table.count) + 9
+	refuse far "far";
+struct word {
+	u8 a;
+	u8 b;
+	i8 c;
+	let u8 sum = a + b;
+	let i16 less = a - b;
+	let u16 part = a / b;
+	let u8 rest = a % b;
+	let u32 moved = a << b;
+	let u32 down = (a * 256) >> b;
+	let i8 neg = -c;
+	let u16 inv = ~a;
+	let u8 order = c < b;
+	let u8 mixed = (a & 15) | (b ^ 3);
+}
+when word.sum == 4
+	refuse r1 "1";
+when word.less < -200
+	refuse r2 "2";
+when word.part == 3
+	refuse r3 "3";
+when word.rest == 5
+	refuse r4 "4";
+when word.moved == 256
+	refuse r5 "5";
+when word.down == 6
+	refuse r6 "6";
+when word.neg == -7
+	refuse r7 "7";
+when word.inv == 0xFFF0
+	refuse r8 "8";
+when word.order == 0 && word.a == 77
+	refuse r9 "9";
+when word.mixed == 9
+	refuse r10 "10";
+struct derived {
+	u16  total;
+	u8   a;
+	u32  b;
+	u8   more;
+}
+invariant derived.total == size(derived.a) + size(derived.b);
+invariant derived.more == size(derived.b) + 1;
+"""
+
+RULINGS = {
+	"empty":   ["0001", "020000", "02000101"],
+	"digits":  ["003132333435012a", "04000000000000", "05313030313000f7"],
+	"table":   ["0301aabbcc", "0a03", "0100ff", "050200000000"],
+	"word":    ["010300", "01c800", "0a0300", "0b0600", "040600", "060800",
+	            "000007", "0f0000", "4d0501", "0a0000", "000a80", "ffffff"],
+	"derived": ["0005010203040505", "0005000000000005"],
+}
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_rule_over_what_the_struct_works_out_is_asked(tmp_path: Path) -> None:
+	"""gpt_header, ustar_header, derived and let_rule had no `validate`, and
+	a run of no bytes summed to NIL, which no number is (26.1753)."""
+	schema = tmp_path / "ruled.situ"
+	schema.write_text(RULED, encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		name: _cut_and_mutated([bytes.fromhex(one) for one in seeds])
+		for name, seeds in RULINGS.items()})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+@pytest.mark.parametrize("name, struct, at, size", [
+	("gpt", "gpt_header", 512, 512), ("gpt", "disk", 0, 1536),
+	("ustar", "ustar_header", 0, 512)])
+def test_a_header_whose_rules_are_sums_is_asked_them(name: str, struct: str,
+		at: int, size: int, tmp_path: Path) -> None:
+	"""The corpus's own messages, whole, cut, and with bytes changed."""
+	schema = ROOT / "example" / name / f"{name}.situ"
+	source = Source(name, (schema.parent / f"{name}.vectors").read_text())
+	whole  = next(bytes(one.data) for one in reversed(parse_vectors(source))
+	              if len(one.data) >= at + size)[at:at + size]
+	spots  = range(0, size, 7)
+	_verdicts_as_python(schema, tmp_path, {struct: [
+		whole, whole[:-1], whole[:size // 2],
+		*(whole[:spot] + bytes([(whole[spot] + by) & 255]) + whole[spot + 1:]
+		  for spot in spots for by in (1, 128))]})

@@ -97,6 +97,9 @@ of every file: regenerate when you take one.
   `::`, which Wireshark refuses. (26.1760)
 ### Reading
 
+- PicoLisp validates GPT's and ustar's headers, a struct with an
+  `invariant` over sizes, and a rule over a `let`. A rule over `sum(run)` was
+  taken to hold of a run of no bytes whatever it asked. (26.1753)
 - PicoLisp reads a member and a variant's arm a `[since]` adds, and
   validates a struct with a `[version]`. (26.1752)
 - PicoLisp measures a struct that holds itself once in a call: 16 nested

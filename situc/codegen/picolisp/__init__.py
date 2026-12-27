@@ -29,7 +29,7 @@ from dataclasses import dataclass, field, replace
 from situc import ast, chars, grammar
 from situc.diagnostics import Diagnostic, SituError
 from situc.unparse import expr_to_source
-from situc.expr import evaluate
+from situc.expr import SIGNED_LIMIT, evaluate, let_field_intervals
 from situc.invariant import paths_in
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -44,7 +44,7 @@ from situc.traverse import (arguments, arm_members, declared_depth, depth_limit,
                             reserved_constraint, size_floor,
                             marker_argument, marker_literals, run_word,
                             join_of, Joined, element_lead, follow_of,
-                            region_extent,
+                            region_extent, LetSpelling, let_source, read_lets,
                             must_be_terminated, spelling_check,
                             cap_bytes, remaining_stride)
 from situc.codegen import record_open, record_simple
@@ -1154,7 +1154,7 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 			if held is None or held.scalar is None or held.scalar.bits != 8 \
 					or summed_width(held) != 1 or held.offset_bits is None:
 				return None
-			return f"(apply + ({prefix}_{struct.name}_{run} Msg At))"
+			return f"(apply + ({prefix}_{struct.name}_{run} Msg At) 0)"
 		if isinstance(node, ast.Call) and node.name in ("min", "max",
 		                                                "align_up"):
 			args = [go(arg) for arg in node.args]
@@ -2009,10 +2009,31 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 		return _truth(ast.Binary(expr.span, "!=", expr, ast.IntLiteral(
 			expr.span, 0, "0")), reads, constants, divides, taken=True)
 
+	def least(node: ast.Expr) -> int | None:
+		"""What a sum cannot be below, or None: GPT's `(entry_count * 128 +
+		sector - 1) / sector` takes one from what is no less than a
+		sector."""
+		if isinstance(node, ast.IntLiteral):
+			return node.value
+		if isinstance(node, (ast.NameRef, ast.Access)):
+			return constants.get(expr_to_source(node), 0)
+		if isinstance(node, ast.Binary) and node.op in ("+", "-"):
+			left = least(node.left)
+			by   = node.right
+			more = least(by) if node.op == "+" or isinstance(
+				by, ast.IntLiteral) or expr_to_source(by) in constants else None
+			if left is None or more is None:
+				return None
+			return left + more if node.op == "+" else left - more
+		return 0 if unsigned(node) else None
+
 	def unsigned(node: ast.Expr) -> bool:
 		"""Whether it cannot be below zero: built of what is read, where
 		nothing read is signed, and of numbers that are not, by what keeps
 		them so."""
+		if isinstance(node, ast.Binary) and node.op == "-":
+			held = least(node)
+			return held is not None and held >= 0
 		if isinstance(node, ast.IntLiteral):
 			return node.value >= 0
 		if isinstance(node, ast.Call) and node.name in ("min", "max"):
@@ -2035,6 +2056,9 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			return str(node.code)
 		if isinstance(node, ast.Remaining):
 			return reads.get("remaining")
+		if isinstance(node, ast.Unary) and node.op == "-":
+			held = number(node.operand)
+			return None if held is None else f"(- {held})"
 		if isinstance(node, (ast.NameRef, ast.Access)):
 			name = expr_to_source(node)
 			return reads.get(name) or (
@@ -3221,12 +3245,19 @@ def _rules(prefix: str, schema: ast.Schema, struct: ResolvedStruct,
 	(0051). `text` is what is written so far, which says what can be read.
 	`chained`: the call that walks this struct's own `follow` (26.1690)."""
 	found: list[str] = []
+	asked_by = {rule.name for rule in messages(schema, struct.name)}
 	for decl in schema.decls:
 		if isinstance(decl, ast.Follow) and chained is not None \
 				and paths_in(decl.run)[0].partition(".")[0] == struct.name:
 			if chained:
 				found.append(f"\t\t# {expr_to_source(decl.run)} is followed\n"
 				             f"\t\t{chained}")
+			continue
+		# An invariant over sizes is a rule of `messages` too (26.897). Any
+		# other, `s.total == s.a + s.b`, is one no reader asks, and a
+		# `validate` answers for every check the schema states.
+		if isinstance(decl, ast.Invariant) and \
+				f"{decl.derived.replace('.', '_', 1)}_contradicted" in asked_by:
 			continue
 		if isinstance(decl, (ast.Invariant, ast.Follow)) and re.search(
 				rf"(?<![\w.]){re.escape(struct.name)}(?!\w)",
@@ -3235,7 +3266,7 @@ def _rules(prefix: str, schema: ast.Schema, struct: ResolvedStruct,
 	for rule in messages(schema, struct.name):
 		if rule.severity is not ast.Severity.REFUSE:
 			continue
-		asked = _rule(prefix, rule, struct, read, constants, places, reads,
+		asked = _rule(prefix, schema, rule, struct, read, constants, places, reads,
 		              structs, text, sizes)
 		if asked is None:
 			return None
@@ -3258,7 +3289,7 @@ def _messages(prefix: str, schema: ast.Schema, struct: ResolvedStruct,
 		return None
 	said = []
 	for rule in held:
-		asked = _rule(prefix, rule, struct, read, constants, places, reads,
+		asked = _rule(prefix, schema, rule, struct, read, constants, places, reads,
 		              structs, text, sizes)
 		if asked is None:
 			return None
@@ -3269,7 +3300,8 @@ def _messages(prefix: str, schema: ast.Schema, struct: ResolvedStruct,
 	        f"\t(default At 0)\n\t(make\n" + "\n".join(said) + " ) )")
 
 
-def _rule(prefix: str, rule: ast.When, struct: ResolvedStruct,
+def _rule(prefix: str, schema: ast.Schema, rule: ast.When,
+		struct: ResolvedStruct,
 		read: Mapping[str, str], constants: Mapping[str, int],
 		places: Mapping[str, str], reads: Mapping[str, Mapping[str, str]],
 		structs: dict[str, ResolvedStruct], text: str,
@@ -3280,6 +3312,14 @@ def _rule(prefix: str, rule: ast.When, struct: ResolvedStruct,
 	known["remaining"] = "(- (length Msg) At)"
 	known.update({f"size({struct.name}{'.' if name else ''}{name})": size
 	              for name, size in sizes.items()})
+	# And of a member of one size, which nothing here has to measure.
+	for placement in struct.layout.placements:
+		if placement.path == f"{struct.name}.{placement.name}" \
+				and placement.kind == "field" and placement.since is None \
+				and placement.size_bits % BITS_PER_BYTE == 0 \
+				and placement.size_max_bits == placement.size_bits:
+			known.setdefault(f"size({placement.path})",
+			                 str(placement.size_bits // BITS_PER_BYTE))
 	# `sum(run)` of a run of bytes this file hands out, its bytes added
 	# (26.1632): fuzznet's records refuse a first record naming a
 	# predecessor by `sum(prev) != 0`, and had no `validate` here.
@@ -3291,15 +3331,96 @@ def _rule(prefix: str, rule: ast.When, struct: ResolvedStruct,
 				and f"(de {getter}:len (Msg At)" in text \
 				and f"(de {getter} (Msg At)" in text:
 			known[f"sum({struct.name}.{placement.name})"] = \
-				f"(apply + ({getter} Msg At))"
+				f"(apply + ({getter} Msg At) 0)"
+		# And of a number's digits, its bytes as they stand (26.949): ustar's
+		# checksum is over every field of its header.
+		elif placement.path == f"{struct.name}.{placement.name}" \
+				and placement.kind == "field" and placement.radix is not None \
+				and placement.array_count is not None \
+				and placement.offset_bits is not None \
+				and placement.offset_bits % BITS_PER_BYTE == 0:
+			known[f"sum({struct.name}.{placement.name})"] = (
+				f"(apply + (head {placement.array_count} (nth Msg (inc (+ At"
+				f" {placement.offset_bits // BITS_PER_BYTE})))) 0)")
 	for name, held in lifted.items():
 		said = _lifted(prefix, struct, held, known, constants, places,
 		               reads, structs, text)
 		if said is None:
 			return None
 		known[name] = said
-	return _truth(expr, known, constants,
-	              divides = not _signed(struct, structs, lifted))
+	# A value the struct names (26.1056), by its definition.
+	below = _signed(struct, structs, lifted)
+	decl  = next((one for one in schema.structs() if one.name == struct.name),
+	             None)
+	for let in read_lets(structs, struct, decl) if decl is not None else []:
+		assert decl is not None
+		spelled = _let(decl, let, read, constants)
+		if spelled is not None:
+			known[f"{struct.name}.{let.name}"] = spelled
+			below |= let.type_ref.scalar is not None \
+				and let.type_ref.scalar.signed
+	return _truth(expr, known, constants, divides = not below)
+
+
+class _Unread(Exception):
+	"""A named value over a member this file does not read as a number."""
+
+
+def _let(decl: ast.StructDecl, let: ast.Let, read: Mapping[str, str],
+		constants: Mapping[str, int]) -> str | None:
+	"""A named value's arithmetic as PicoLisp, or None where it reads what
+	this does not: modulo 2^64 and then held to its width, a zero divisor
+	and a shift of 64 or more giving 0, as every reader computes it. Each
+	operand is a number below 2^64 that is not negative."""
+	scalar = let.type_ref.scalar
+	if scalar is None:
+		return None
+	mask, over = (1 << 64) - 1, 1 << 64
+	ranges     = let_field_intervals(decl.members)
+
+	def held(name: str) -> str:
+		if name not in read:
+			raise _Unread(name)
+		# Two's complement of what may be below zero, which `&` takes the
+		# magnitude of.
+		return f"(% (+ {read[name]} {over}) {over})" \
+			if name not in ranges or ranges[name].lo < 0 else read[name]
+
+	def binary(op: str, left: str, right: str) -> str:
+		if op in ("/", "%"):
+			return f"(let D {right} (if (=0 D) 0 ({op} {left} D)))"
+		if op in ("<<", ">>"):
+			by = "D" if op == ">>" else "(- D)"
+			return (f"(let D {right} (if (>= D 64) 0"
+			        f" (& {mask} (>> {by} {left}))))")
+		if op == "-":
+			return f"(% (+ (- {left} {right}) {over}) {over})"
+		return f"(& {mask} ({OPERATORS[op]} {left} {right}))"
+
+	def token(name: str, index: int) -> str:
+		raise _Unread(name)
+
+	def compare(op: str, left: str, right: str) -> str:
+		return f"(if ({COMPARED[op]} {left} {right}) 1 0)"
+
+	spell = LetSpelling(
+		read = held, literal = str, binary = binary,
+		negate = lambda inner: f"(% (- {over} {inner}) {over})",
+		invert = lambda inner: f"(- {mask} {inner})",
+		compare = compare,
+		# The sign bit flipped orders the 64-bit values as signed ones.
+		compare_signed = lambda op, left, right: compare(
+			op, f"(x| {left} {SIGNED_LIMIT})", f"(x| {right} {SIGNED_LIMIT})"),
+		token = token)
+	try:
+		value = let_source(let.expr, spell, dict(constants), {}, ranges)
+	except _Unread:
+		return None
+	bits = scalar.bits
+	if not scalar.signed:
+		return f"(& {(1 << bits) - 1} {value})"
+	return (f"(let D (& {(1 << bits) - 1} {value})"
+	        f" (if (>= D {1 << (bits - 1)}) (- D {1 << bits}) D))")
 
 
 def _signed(struct: ResolvedStruct, structs: dict[str, ResolvedStruct],

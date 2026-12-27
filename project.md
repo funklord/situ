@@ -10418,6 +10418,40 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1753 PicoLisp asks the last of the corpus's rules
+
+Status:  settled 2026-12-27
+
+Four structs had no `validate` for "a rule it cannot ask", each for its own
+reason, and gpt.disk none for holding one of them:
+
+- edges' `derived` states an `invariant`. It reaches `messages` as a rule
+  like any other where it is over sizes (26.897), and was declined unread.
+  One over values, `s.total == s.a + s.b`, no reader asks, and it still
+  leaves a struct with no `validate` here.
+  `size(derived.a)`, of a member of one size, was no name here either.
+- gpt_header divides `entry_count * 128 + sector - 1` by a sector. `/`
+  rounds to zero, so what it divides must not be below zero, and a
+  subtraction was taken for one that may be. A sum's least value says it is
+  not: a member's is 0 and a constant's its own.
+- ustar_header sums text numbers, whose `sum` is over their characters.
+- `let_rule` reads a value the struct names. It is written out where the
+  rule reads it, by `LetSpelling`, as every backend's is: modulo 2^64, held
+  to its width, with a zero divisor and a shift past 63 giving 0. A rule
+  dividing over a signed one is still not asked.
+
+A negative literal, `x < -200`, is a number now too.
+
+One verdict was wrong already. `(apply + NIL)` is NIL in PicoLisp, which is
+no number and so not zero, so a rule `sum(prev) != 0` held of a `prev[n]`
+of no bytes and refused a message Python takes; a size by such a sum was
+NIL as well. Both add a 0.
+
+Compared with Python over some 95,000 messages of these four, of the
+made-up ones the test holds, and of gpt_header and ustar_header with their
+sums put right again after a change, with no verdict apart, nor from the
+walker. The test fails on the old file.
+
 ### 26.1752 PicoLisp reads a member a later version added
 
 Status:  settled 2026-12-27
