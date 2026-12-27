@@ -10418,6 +10418,18 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1766 A run to the end is held to its elements and its max
+
+Status:  settled 2026-12-27
+
+Three refusals a random sweep found unsaid that no example's vector
+reaches: a part of an element at the end of `u16 x[remaining]` (26.736),
+which is `fits_frame`; a run longer than its `max` (0059), which is
+`<run>_past_max`; and a `[since]` member the message's version has and the
+frame does not hold, which the guard of 26.1701 took for one the version
+has not. DTLS's cipher suites and PNG's `hIST` are the first, `sBIT` and
+`hIST` the second.
+
 ### 26.1765 A run stopped at an element of no size is malformed
 
 Status:  settled 2026-12-27

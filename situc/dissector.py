@@ -4881,12 +4881,21 @@ def _member(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# short lengths are that dissector's own to flag.
 		if _CUT and resolved.structs[held].layout.size_bytes:
 			lines.insert(-1, f"\telse {_CUT[0]}")
-	guard = _version_guard(struct, placement)
-	if guard is None:
+	version = _version_test(struct, placement)
+	if version is None:
 		return lines
 
-	return [f"\t-- present from version {placement.since}", f"\t{guard}",
-	        *[f"\t{line}" for line in lines], "\tend"]
+	# The version says the member is there, and the frame may still hold less
+	# than all of it: malformed, as every reader has it, and said nowhere
+	# (26.1766).
+	holds = _reaches(placement)
+	guard = version if holds is None else f"{holds} and {version}"
+	return [f"\t-- present from version {placement.since}",
+	        f"\tif {guard} then",
+	        *[f"\t{line}" for line in lines],
+	        *([f"\telseif {version} then", f"\t\t{_CUT[0]}"]
+	          if holds is not None and _CUT else []),
+	        "\tend"]
 
 
 def _reaches(placement: Placement) -> str | None:
@@ -4907,8 +4916,8 @@ def _reaches(placement: Placement) -> str | None:
 	return f"tvb:len() >= {first + count}"
 
 
-def _version_guard(struct: ResolvedStruct, placement: Placement) -> str | None:
-	"""`if <version> >= N then`, reading the version where the accessors do."""
+def _version_test(struct: ResolvedStruct, placement: Placement) -> str | None:
+	"""`<version> >= N`, reading the version where the accessors do."""
 	if placement.since is None or placement.version_field is None:
 		return None
 
@@ -4932,10 +4941,7 @@ def _version_guard(struct: ResolvedStruct, placement: Placement) -> str | None:
 		if little is None or count > 4:
 			return None
 		test = f"situ_uint(tvb, {first}, {count}, {little}) >= {placement.since}"
-	holds = _reaches(placement)
-	if holds is not None:
-		test = f"{holds} and {test}"
-	return f"if {test} then"
+	return test
 
 
 def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
@@ -7526,6 +7532,12 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 		cut = ["\t\telseif tvb:len() < at + n"
 		       + (" or n == 0" if empty else "") + " then",
 		       f"\t\t\t{_CUT[0]}"] if _CUT else []
+		# And a part of an element at the end of a run to it (26.1766).
+		part = 1
+		if shown and member.sized_by == "remaining" \
+				and member.type_name not in resolved.structs \
+				and member.radix is None:
+			part = _element_bytes(resolved, member) or 1
 		run = None if nested \
 			else _arm_run(resolved, struct, placement, member)
 		if run is not None:
@@ -7539,6 +7551,8 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 			*([
 				"\t\tif n > 0 and tvb:len() >= at + n then",
 				f"\t\t\t{adder}{field}, tvb(at, n))",
+				*([f"\t\t\tif n % {part} ~= 0 then {_CUT[0]} end"]
+				  if part > 1 and _CUT else []),
 				*(f"\t\t{line}" for line
 				  in _arm_checks(resolved, struct, member)),
 				*cut,
@@ -8139,6 +8153,7 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			"\tend",
 		]
 
+	seek = [*seek, *_over_the_cap(struct, placement)]
 	if placement.sized_by == "remaining" and element is not None:
 		stride = _element_stride(resolved, element)
 		if stride is not None:
@@ -8161,9 +8176,16 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			]
 
 	if placement.sized_by == "remaining":
+		# A part of an element at the end is one cut short, as the readers
+		# take it (26.736): a PNG histogram of an odd number of bytes.
+		# Digits are a byte each, whatever number they spell.
+		wide = 1 if placement.radix is not None \
+			else _element_bytes(resolved, placement) or 1
 		return [
 			f"\t-- {placement.path}: to the end of the frame",
 			*seek,
+			*([f"\tif at < tvb:len() and (tvb:len() - at) % {wide} ~= 0 then",
+			   f"\t\t{_CUT[0]}", "\tend"] if wide > 1 and _CUT else []),
 			"\tif tvb:len() > at then",
 			f"\t\tsubtree:add({field}, tvb(at))",
 			"\tend",
@@ -8266,6 +8288,22 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return lines
 
 
+def _over_the_cap(struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""Malformed where a `[remaining] max N` run finds more than its N in
+	the frame, which every reader refuses (0059): it takes all there is, so
+	a longer frame is a longer run (26.1766)."""
+	if placement.remaining_cap is None or not _CUT \
+			or placement.size_max_bits is None:
+		return []
+	local = _local(struct, placement)
+	said  = _raise(struct, local, "past_max",
+	               f"`{local}` is longer than its max of"
+	               f" {placement.remaining_cap}")
+	return [f"\tif tvb:len() - at > {placement.size_max_bits // 8} then",
+	        f"\t\t{said}", "\tend"]
+
+
 def _count_expression(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement) -> str | None:
 	"""How many elements there are, as Lua.
@@ -8293,7 +8331,8 @@ def _count_expression(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# remaining, N) - N` and were shown raw to the end, their trailers
 		# not at all, as a driver this dissector "cannot locate" (26.1434).
 		return _over_fields(struct, placement.size_expr, "0",
-		                    extra=RUN_EXTRA, tree=placement.size_ast)
+		                    extra=RUN_EXTRA,
+		                    tree=placement.size_ast)
 
 	driver = traverse.driver_of(resolved, struct, placement)
 	if driver is None:

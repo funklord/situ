@@ -67,6 +67,9 @@ of every file: regenerate when you take one.
   allocatable. (26.1743)
 ### The dissector
 
+- A part of an element at the end of a `[remaining]` run, a run past its
+  `max` (`<run>_past_max`), and a `[since]` member the version has and the
+  frame does not are MALFORMED. (26.1766)
 - A run that stops at an element whose own number the frame cuts is
   MALFORMED, and a counted run of elements that may be empty is not. A
   nested struct of no bytes at the frame's end is no Lua error. (26.1765)
