@@ -2499,28 +2499,6 @@ def _arm_selects(image: Image, view: View, index: int,
 			continue		# the default arm names no case
 		if case != value:
 			continue
-		# AND THE MESSAGE'S OWN VERSION HAS TO REACH IT (26.424). An arm
-		# carrying `[since]` is absent from a message older than that, in
-		# exactly the sense an unselected arm is absent -- so it is nothing
-		# to check rather than something that failed, which is what the
-		# member loop above says in its own words: a field that is not
-		# there is not a field that is wrong.
-		#
-		# The four backends fold this into the discriminant test itself, so
-		# their accessor answers VERSION for both reasons at once. This
-		# walk asks separately because the discriminant has already been
-		# matched by the time the arm is known.
-		since = image.placements[chosen].since if chosen != NONE else 0
-		if since:
-			carries = image.versions.get(view.struct)
-			if carries is None:
-				return OK	# the packer should not have said yes
-			try:
-				if read_scalar(view, carries) < since:
-					return OK
-			except Refused:
-				return ERR_BOUNDS
-
 		# The arm the discriminant selects has to fit the frame. The
 		# accessor clamps; this is where a message that does not fit is
 		# called malformed, and it is BOUNDS rather than VERSION -- the
@@ -2528,7 +2506,7 @@ def _arm_selects(image: Image, view: View, index: int,
 		# copy of that, shared with the default arm below: this path kept
 		# its own, and a run in an arm was fixed in one of the two first
 		# (26.689).
-		return _arm_validates(image, view, index, chosen, found)
+		return _arm_held(image, view, index, chosen, found)
 
 	# No `case` matched. Where the schema wrote `default: <member>` that is
 	# not a refusal, and the member it selects is the one that has to
@@ -2545,9 +2523,33 @@ def _arm_selects(image: Image, view: View, index: int,
 				return ERR_BOUNDS
 			if end > (view.limit - view.at) * BITS_PER_BYTE:
 				return ERR_BOUNDS
-		return _arm_validates(image, view, index, fallback, found)
+		return _arm_held(image, view, index, fallback, found)
 
 	return ERR_VERSION
+
+
+def _arm_held(image: Image, view: View, index: int, chosen: int,
+		found: list[tuple[int, int]] | None) -> int | None:
+	"""The chosen arm's verdict, where the message's version reaches it.
+
+	An arm carrying `[since]` is absent from a message older than that, in
+	exactly the sense an unselected arm is, so it is nothing to check rather
+	than something that failed (26.424): a field that is not there is not a
+	field that is wrong. The backends fold this into the discriminant test,
+	so their accessor answers VERSION for both reasons at once. Asked of the
+	`default` arm as of a `case`, which it was not (26.1758).
+	"""
+	since = image.placements[chosen].since if chosen != NONE else 0
+	if since:
+		carries = image.versions.get(view.struct)
+		if carries is None:
+			return OK	# the packer should not have said yes
+		try:
+			if read_scalar(view, carries) < since:
+				return OK
+		except Refused:
+			return ERR_BOUNDS
+	return _arm_validates(image, view, index, chosen, found)
 
 
 def _arm_constraints(image: Image, view: View, chosen: int) -> int:

@@ -13642,6 +13642,27 @@ class Emitter:
 		        or not self._dotted(struct, entry.placement)
 		        and traverse.region_of(struct, entry.placement) is not None]
 
+	def _reserved_since(self, struct: ResolvedStruct, placement: Placement,
+			lines: list[str]) -> list[str]:
+		"""A reserved member's checks, asked only of a message that has it.
+
+		It has no accessor to say so, as every other versioned member's
+		does: an older message was held to the pattern in whatever bytes
+		followed it, and one the frame cut was read past its end (26.1756).
+		"""
+		if not traverse.reserved_from_a_version(struct, placement) or not lines:
+			return lines
+		fits = self._fits_check(struct, placement)
+		if placement.offset_bits is not None and placement.is_fixed_size:
+			end  = (placement.offset_bits + placement.size_bits + BITS_PER_BYTE - 1) \
+				// BITS_PER_BYTE
+			fits = [f"\t\tif self.bytes.len() < {end} {{",
+			        "\t\t\treturn Err(Error::Bounds);", "\t\t}"]
+		version = _ident(placement.version_field or "")
+		return [f"\t\tif self.{version}() >= {placement.since} {{",
+		        *[f"\t{line}" if line else line for line in [*fits, *lines]],
+		        "\t\t}"]
+
 	def _check_groups(self, struct: ResolvedStruct) -> list[tuple[str, list[str]]]:
 		"""One group per member that `validate` says anything about.
 
@@ -13657,7 +13678,8 @@ class Emitter:
 			if unplaced(struct, entry.placement,
 			            self._offset_expression(struct, entry.placement)):
 				continue
-			lines = [*self._member_checks(struct, entry),
+			lines = [*self._reserved_since(struct, entry.placement,
+			                               self._member_checks(struct, entry)),
 			         *self._sized_token_check(struct, entry.placement),
 			         *self._chars_check(struct, entry.placement),
 			         *self._matches_check(struct, entry.placement),

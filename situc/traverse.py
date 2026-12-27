@@ -5581,6 +5581,14 @@ def offset_unresolvable(structs: dict[str, ResolvedStruct],
 	return False
 
 
+def reserved_from_a_version(struct: ResolvedStruct, placement: Placement) -> bool:
+	"""Whether `placement` is reserved bytes of the struct's own that only a
+	message from some version on carries."""
+	return placement.kind == "reserved" and placement.since is not None \
+		and placement.version_field is not None \
+		and is_own_member(struct, placement)
+
+
 def version_steps(struct: ResolvedStruct) \
 		-> tuple[Placement, int, tuple[tuple[int, int], ...]] | None:
 	"""How long a message of this struct is at each version, or None.

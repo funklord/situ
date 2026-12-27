@@ -177,6 +177,7 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 			raise refusal
 
 	from situc.traverse import messages
+	_refuse_a_rule_a_version_lacks(schema, result)
 	_check_when_arithmetic(schema, layout, result)
 	_check_when_widths(schema, result)
 	_check_run_rules(schema, result)
@@ -969,6 +970,49 @@ def _lacked_by_a_version(result: ResolvedSchema, name: str,
 			          _lacked_by_a_version(result, member.type_name,
 			                               (*inside, name))]
 	return found
+
+
+def _refuse_a_rule_a_version_lacks(schema: ast.Schema,
+		result: ResolvedSchema) -> None:
+	"""A `when` reads what every version has (26.1757).
+
+	No language could ask one over a `[since]` member: its getter has an
+	error to hand back and the rule nowhere to put it, so C, C++ and Rust did
+	not compile and Python's `validate` raised for an older message. The
+	walkers read the bytes after it.
+	"""
+	from situc.traverse import _nodes, messages
+	from situc.unparse import expr_to_source
+
+	for name in result.structs:
+		held = messages(schema, name)
+		if not held:
+			continue
+		missing = [(f"{name}.{path}", member) for path, member in
+		           _lacked_by_a_version(result, name)]
+		for when in held:
+			# An element's member as the rule spells it, `r.m` for each `r in
+			# s.run`, and by its position, `s.run[0].m`.
+			spelled = list(missing)
+			for node in _nodes(when.expr):
+				if not isinstance(node, ast.Quantified):
+					continue
+				run = expr_to_source(node.run)
+				for path, member in missing:
+					if path.startswith(f"{run}."):
+						spelled += [(var + path[len(run):], member)
+						            for var in (node.var, node.prior) if var]
+			source = re.sub(r"\[[^\]]*\]", "", expr_to_source(when.expr))
+			for path, member in spelled:
+				if _names_a_field(source, path):
+					raise error(
+						f"`{when.name}` reads `{member.path}`, which a message "
+						f"before version {member.since} does not have",
+						when.span,
+						label = f"reads `{path}`",
+						notes = ["a bound on the member itself, `[max]`, "
+						         "`[min]` or `[must_eq]`, is asked only of a "
+						         "message that has it"])
 
 
 def _refuse_a_length_a_version_lacks(result: ResolvedSchema,

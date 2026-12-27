@@ -10418,6 +10418,44 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1758 A `default` arm that has not arrived
+
+Status:  settled 2026-12-27
+
+A variant's arm may carry `[since]`, and an older message has none of it
+(26.424). The Python walker asked the version of an arm a `case` names and not
+of the `default` arm, so it held an older message to the arm's bounds and
+constraints. The C walker and the backends had it right.
+
+### 26.1757 A rule reads what every version has
+
+Status:  settled 2026-12-27
+
+A `when` over a `[since]` member had no language that could ask it: the getter
+has an error to hand back and the rule nowhere to put it, so C, C++ and Rust
+did not compile, Python's `validate` raised for an older message, and both
+walkers read the bytes that stood in the member's place. It is refused, for
+the struct's own member, a nested struct's and a run element's. A bound on the
+member itself is asked only where it is there, and is what to write.
+
+The other choice is what 26.1551 made of an arm, a comparison false where the
+member is not there. It needs a second name in every backend and a row in the
+image, and can be taken up when a schema has such a rule.
+
+### 26.1756 Reserved bytes some versions lack
+
+Status:  settled 2026-12-27
+
+`reserved u8 [since = 2, must_be_zero]` was checked in every message. An older
+one was refused for what followed it, and one of version 2 that ended before
+it was read past its end in C and C++ and taken as whole by Python and Rust.
+Every other member's version is asked by its accessor;
+reserved bytes have none. `traverse.reserved_from_a_version` says which they
+are, and each backend puts the checks behind the version, the frame first.
+
+Nothing had compared them, because the differential's driver called a getter
+no backend emits and no such schema built.
+
 ### 26.1749 Bytes nothing reads are a second encoding
 
 Status:  settled 2026-12-27

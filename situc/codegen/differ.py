@@ -585,6 +585,9 @@ def asks(struct: ResolvedStruct, structs: set[str],
 		# the same question: is this member in *this* message? The version
 		# field is the message's own, so a hostile one decides it.
 		if placement.since is not None:
+			# Reserved bytes have a check and no accessor (26.1756).
+			if placement.kind == "reserved":
+				continue
 			# ...and exactly one value of it. Whether a member is in this
 			# message and whether it is one value or many are two questions,
 			# and only the first was being asked: a versioned `u16 data[n]`

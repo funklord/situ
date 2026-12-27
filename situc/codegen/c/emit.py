@@ -17281,8 +17281,32 @@ class Emitter:
 		        *self._arm_fits_check(struct, entry.placement),
 		        *self._arm_validation(struct, entry.placement),
 		        *self._tlv_check(struct, entry.placement),
-		        *self._member_checks(struct, entry),
+		        *self._reserved_since(struct, entry.placement,
+		                              self._member_checks(struct, entry)),
 		        *self._own_chars_check(struct, entry.placement)]
+
+	def _reserved_since(self, struct: ResolvedStruct, placement: Placement,
+			lines: list[str]) -> list[str]:
+		"""A reserved member's checks, asked only of a message that has it.
+
+		It has no accessor to say so, as every other versioned member's
+		does: an older message was held to the pattern in whatever bytes
+		followed it, and one the frame cut was read past its end (26.1756).
+		"""
+		if not traverse.reserved_from_a_version(struct, placement) or not lines:
+			return lines
+		assert placement.version_field is not None
+		version = ident(self.prefix, struct.name,
+		                c_name(placement.version_field), "get")
+		fits = self._fits_check(struct, placement)
+		if placement.offset_bits is not None and placement.is_fixed_size:
+			end  = (placement.offset_bits + placement.size_bits + BITS_PER_BYTE - 1) \
+				// BITS_PER_BYTE
+			fits = [f"\tif (view.limit < {end}u) {{",
+			        "\t\treturn SITU_ERR_BOUNDS;", "\t}"]
+		return [f"\tif ({version}(view) >= {placement.since}u) {{",
+		        *[f"\t{line}" if line else line for line in [*fits, *lines]],
+		        "\t}"]
 
 	def _unplaced(self, struct: ResolvedStruct, placement: Placement) -> bool:
 		"""Whether a member of this struct stands behind one nobody can

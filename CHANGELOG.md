@@ -43,6 +43,14 @@ of every file: regenerate when you take one.
   arm that can be shorter, a member placed by `at` past bytes nothing reads,
   and an `indexed` region. Two messages could validate and read the same
   there, so a `require canonical` over one is refused now. (26.1749)
+- `reserved` bytes with `[since]` are checked only in a message that has them.
+  An older message was refused for what followed it, and in C and C++ one cut
+  before them was read past its end. (26.1756)
+- A `when` over a `[since]` member is refused: it did not compile in C, C++ or
+  Rust and raised in Python. `[max]`, `[min]` and `[must_eq]` on the member
+  are asked only where it is there. (26.1757)
+- The Python walker no longer holds an older message to a `default` arm that
+  arrived later. (26.1758)
 
 ### The compiler's own tools
 
