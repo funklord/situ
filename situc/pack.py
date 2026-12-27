@@ -211,7 +211,7 @@ SECTION_PINNED_RUNS	= 20
 CHECK_CHARS		= 24
 #: `[matches]` (26.1473): the value is the grammar's offset in its section.
 CHECK_MATCHES		= 28
-#: `[remaining] max N` where no number of bytes is N elements
+#: `[remaining] max N` where no number of bytes is N elements, or in an arm
 #: (26.1802): the value is N. Its own kind, so that a walker from before it
 #: cannot say of such a struct, where a run it takes for uncapped is clean.
 CHECK_ELEMENTS_MAX	= 30
@@ -3455,8 +3455,10 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				arm_checks.append((at, _struct.pack(
 					"<IqBxxx", at, grammar_at(matched), CHECK_MATCHES)))
 
-			# And its `[remaining] max N` (26.1802).
-			if traverse.cap_count(resolved.structs, placement) is not None \
+			# And its `[remaining] max N`, whatever its elements: nothing
+			# before asked it of an arm (26.1803).
+			if placement.remaining_cap is not None \
+					and placement.sized_by == "remaining" \
 					and traverse.arm_of(rstruct, placement) is not None:
 				arm_checks.append((at, _struct.pack(
 					"<IqBxxx", at, placement.remaining_cap,

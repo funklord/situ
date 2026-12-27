@@ -7516,7 +7516,7 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 	}
 
 	/* A `[remaining] max N` run in the arm, whose frame `len` now is
-	 * (26.1802). */
+	 * (26.1803). */
 	{
 		int past = 0;
 

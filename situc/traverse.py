@@ -4881,6 +4881,20 @@ def arm_remaining_strides(structs: dict[str, ResolvedStruct],
 	return found
 
 
+def arm_caps(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
+		variant: Placement) -> list[tuple["Arm", Placement, int]]:
+	"""Each arm that is a `[remaining] max N` run of elements of one size,
+	with the bytes N of them take. No reader asked an arm its cap: `case 1:
+	u16 all[remaining] max 2` took any number (26.1803). An arm of elements
+	of differing size is held to its count by its own walk (`cap_count`)."""
+	found = []
+	for arm, member in arm_members(struct, variant):
+		most = None if member is None else cap_bytes(structs, member)
+		if member is not None and most is not None:
+			found.append((arm, member, most))
+	return found
+
+
 def arms_in_a_window(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct, variant: Placement
 		) -> "list[tuple[Arm, Placement, int | None]]":

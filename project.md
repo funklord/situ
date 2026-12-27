@@ -10630,6 +10630,18 @@ so a covered run at byte 1 was asked for from byte 0, and the check failed in al
 four languages over a reader that was right. `instance.covered_span` leaves such
 members out, as it does those behind a member of variable length.
 
+### 26.1803 A `max` in an arm
+
+Status:  settled 2026-12-27
+
+No reader asked an arm its `max`, of elements of any kind: `case 1: u16
+all[remaining] max 2` took three. The four backends hold the arm to it now, of the
+variant's stated size or of what the frame leaves, and the refusal is BOUNDS and
+names the variant, as an arm's others do (26.790). In the image every such arm has
+an `elements_max` row (26.1802), a walker having had nothing to say it by.
+Wireshark's `past_max` names the arm. It is not raised for a run of structs that
+take arguments in an arm, whose elements the dissector steps over unread.
+
 ### 26.1802 A `max` counts elements that differ in size
 
 Status:  settled 2026-12-27

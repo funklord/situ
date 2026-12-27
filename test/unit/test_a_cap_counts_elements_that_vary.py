@@ -1,10 +1,11 @@
 """`[remaining] max N` holds a run to N elements whatever they measure, and
-in an arm as anywhere (26.1802).
+in an arm as anywhere (26.1802, 26.1803).
 
 26.1469 has the bytes left compared with what N elements of one size take.
 Elements that say their own length have no such number, and nobody counted:
 `struct rec { u8 n; u8 d[n]; }` with `max 2` over five zero bytes was five
-elements to every reader, and clean. The refusal is the one a run of fixed elements gets:
+elements to every reader, and clean. An arm was asked no cap at all, of
+elements of any kind. The refusal is the one a run of fixed elements gets:
 BOUNDS, naming the run, or the variant where it is an arm.
 """
 from __future__ import annotations
@@ -85,6 +86,25 @@ struct sized {
 	}
 	u8 last;
 }
+struct wide {
+	u8 t;
+	variant b switch (t) {
+		case 1:  u16 all[remaining] max 2;
+		case 2:  u8 byte[remaining] max 3;
+		case 3:  pair two[remaining] max 1;
+		case 4:  rec zero[remaining] max 0;
+		default: decimal u32 digits[remaining] max 3;
+	}
+}
+struct window {
+	u8 t;
+	u8 n;
+	variant b[n] switch (t) {
+		case 1:  pair all[remaining] max 2;
+		default: u8 raw[remaining] max 3;
+	}
+	u8 last;
+}
 """
 
 #: (struct, frame, verdict, the run past its `max` as tshark names it).
@@ -126,6 +146,20 @@ CASES: list[tuple[str, str, str, str | None]] = [
 	("sized",   "01 02 00 00 ff", "0", None),
 	("sized",   "01 03 00 00 00 ff", "1", "sized.b.all"),
 	("sized",   "02 03 00 00 00 ff", "0", None),
+	("wide",    "01 0001 0002", "0", None),
+	("wide",    "01 0001 0002 0003", "1", "wide.b.all"),
+	("wide",    "02 aa bb cc", "0", None),
+	("wide",    "02 aa bb cc dd", "1", "wide.b.byte"),
+	("wide",    "03 aa bb", "0", None),
+	("wide",    "03 aa bb aa bb", "1", "wide.b.two"),
+	("wide",    "04", "0", None),
+	("wide",    "04 00", "1", "wide.b.zero"),
+	("wide",    "05 31 32 33", "0", None),
+	("wide",    "05 31 32 33 34", "1", "wide.b.digits"),
+	("window",  "01 04 aa bb aa bb ff", "0", None),
+	("window",  "01 06 aa bb aa bb aa bb ff", "1", "window.b.all"),
+	("window",  "02 03 aa bb cc ff", "0", None),
+	("window",  "02 04 aa bb cc dd ff", "1", "window.b.raw"),
 ]
 
 
@@ -209,7 +243,7 @@ def test_picolisp_counts_elements_that_vary(tmp_path: Path) -> None:
 	         if f"(de situ_{struct}_validate " in text]
 	# A sized scalar arm wider than a byte is one it has no `validate` for.
 	assert {one[0] for one in CASES} - {one[0] for one in asked} \
-		== {"open"}
+		== {"open", "wide"}
 	(tmp_path / "ask.l").write_text("".join(
 		f"(prinl (if (situ_{struct}_validate"
 		f" '({' '.join(map(str, bytes.fromhex(frame)))})) 0 1))\n"
@@ -270,6 +304,11 @@ def test_a_max_over_what_nothing_measures_is_refused(run: str) -> None:
 #: one of the largest size holds more elements than the `max`.
 CHECKED = SCHEMA + """
 struct pinned { u8 magic [must_eq = 7]; rec all[remaining] max 2; }
+struct narrow {
+	u8 magic [must_eq = 7];
+	u8 t;
+	variant b switch (t) { case 0: u16 all[remaining] max 1; default: u8 x[9]; }
+}
 """
 
 

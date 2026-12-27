@@ -10697,7 +10697,8 @@ class Emitter:
 		if base is None:
 			return []
 		if length is None:
-			return self._arms_fit(struct, placement, base)
+			return self._arm_caps(struct, placement, base, None) \
+				+ self._arms_fit(struct, placement, base)
 		return [
 			f"\t\t// {placement.path}: the arm the discriminant selects",
 			"\t\t// has to fit the frame (26.777).",
@@ -10705,6 +10706,7 @@ class Emitter:
 			"\t\t\treturn Err(Error::Bounds);",
 			"\t\t}",
 		] + self._arm_strides(struct, placement, length) \
+		  + self._arm_caps(struct, placement, base, length) \
 		  + self._sized_arm_runs(struct, placement, base, length)
 
 	def _sized_arm_runs(self, struct: ResolvedStruct, placement: Placement,
@@ -10741,6 +10743,38 @@ class Emitter:
 				f"{self._unparen(base)}, {self._unparen(length)})"
 				".min(self.bytes.len());",
 				*[_framed_by_arm(line) for line in walk],
+				"\t\t}",
+			])
+		return lines
+
+	def _arm_caps(self, struct: ResolvedStruct, placement: Placement,
+			base: str, length: str | None) -> list[str]:
+		"""An arm that is a `[remaining] max N` run of elements of one size
+		holds no more than N, of the variant's stated size or of what the
+		frame leaves (26.1803)."""
+		found = traverse.arm_caps(self.resolved.structs, struct, placement)
+		if not found:
+			return []
+		room  = (length if length is not None
+		         and traverse.states_its_size(placement)
+		         else f"situ_rt::remaining(self.bytes.len(), {base})")
+		disc  = self._disc(struct, placement)
+		named = [arm.value for arm, _ in arm_members(struct, placement)
+		         if arm.value is not None]
+		lines: list[str] = []
+		for arm, member, most in found:
+			if arm.value is not None:
+				when = f"{disc} == {arm.value}"
+			elif named:
+				when = " && ".join(f"{disc} != {value}"
+				                for value in named)
+			else:
+				when = "true"
+			lines.extend([
+				f"\t\t// {member.path}: its declared cap, {member.remaining_cap}"
+				" elements (26.1803).",
+				f"\t\tif ({when}) && ({room}) > {most} {{",
+				"\t\t\treturn Err(Error::Bounds);",
 				"\t\t}",
 			])
 		return lines

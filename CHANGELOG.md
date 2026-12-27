@@ -211,6 +211,8 @@ of every file: regenerate when you take one.
   in every reader and in Wireshark (`<run>_past_max`): they were not
   counted, and any number passed. A `max` over elements nothing can measure
   is refused by the compiler. (26.1802)
+- A `max` on a `[remaining]` run in a variant's arm is held to, for elements
+  of any kind: no reader asked. (26.1803)
 
 ### Corpus
 

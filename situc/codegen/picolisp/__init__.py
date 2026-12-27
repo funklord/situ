@@ -2694,6 +2694,9 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			size   = f"(max 0 {taken})"
 			asks   = _run_checks(prefix, struct, member, at, size, structs,
 			                     validated)
+			# No more than its `max` (26.1803), of the window it is in.
+			if asks is not None and member.remaining_cap is not None:
+				asks = [f"(<= {window or size} {member.remaining_cap})", *asks]
 			ask_of = None if asks is None else (
 				f"(and (>= {room} {size}) {' '.join(one.strip() for one in asks)})"
 				if asks else f"(>= {room} {size})")

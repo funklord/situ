@@ -12199,7 +12199,8 @@ class Emitter:
 		length = self._variant_length(struct, placement)
 		base   = self._base_expression(struct, placement)
 		if length is None:
-			return self._arms_fit(struct, placement, base)
+			return self._arm_caps(struct, placement, base, None) \
+				+ self._arms_fit(struct, placement, base)
 		return [
 			f"\t/* {placement.path}: the arm the discriminant selects has to",
 			"\t * fit the frame (26.777). */",
@@ -12207,6 +12208,7 @@ class Emitter:
 			"\t\treturn SITU_ERR_BOUNDS;",
 			"\t}",
 		] + self._arm_strides(struct, placement, length) \
+		  + self._arm_caps(struct, placement, base, length) \
 		  + self._sized_arm_runs(struct, placement, base, length)
 
 	def _sized_arm_runs(self, struct: ResolvedStruct, placement: Placement,
@@ -12253,6 +12255,38 @@ class Emitter:
 				"",
 				*[re.sub(r"\bview\.limit\b", "arm_end", line)
 				  for line in walk],
+				"\t}",
+			])
+		return lines
+
+	def _arm_caps(self, struct: ResolvedStruct, placement: Placement,
+			base: str, length: str | None) -> list[str]:
+		"""An arm that is a `[remaining] max N` run of elements of one size
+		holds no more than N, of the variant's stated size or of what the
+		frame leaves (26.1803)."""
+		found = traverse.arm_caps(self.resolved.structs, struct, placement)
+		if not found:
+			return []
+		room  = (length if length is not None
+		         and traverse.states_its_size(placement)
+		         else f"situ_remaining_u32(view.limit, {base})")
+		disc  = self._disc(struct, placement, "view")
+		named = [arm.value for arm, _ in arm_members(struct, placement)
+		         if arm.value is not None]
+		lines: list[str] = []
+		for arm, member, most in found:
+			if arm.value is not None:
+				when = f"{disc} == {traverse.case_label(arm.value)}"
+			elif named:
+				when = " && ".join(f"{disc} != {traverse.case_label(value)}"
+				                for value in named)
+			else:
+				when = "1"
+			lines.extend([
+				f"\t/* {member.path}: its declared cap, {member.remaining_cap}"
+				" elements (26.1803). */",
+				f"\tif (({when}) && ({room}) > {most}u) {{",
+				"\t\treturn SITU_ERR_BOUNDS;",
 				"\t}",
 			])
 		return lines

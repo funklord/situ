@@ -7575,16 +7575,23 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 				and member.type_name not in resolved.structs \
 				and member.radix is None:
 			part = _element_bytes(resolved, member) or 1
+		# Its declared cap, of elements of one size (26.1803).
+		most = traverse.cap_bytes(resolved.structs, member)
+		over = [] if most is None or not _CUT else [
+			f"\t\tif math.min(n, tvb:len() - at) > {most} then"
+			f" {_past_max(struct, member)} end"]
 		run = None if nested \
 			else _arm_run(resolved, struct, placement, member)
 		if run is not None:
-			lines.extend([f"\t{test}", f"\t\tlocal n = {length}", *run,
+			lines.extend([f"\t{test}", f"\t\tlocal n = {length}", *over,
+			              *run,
 			              "\t\tat = at + n"])
 			first = False
 			continue
 		lines.extend([
 			f"\t{test}" if arm.value is None else f"\t{test}",
 			f"\t\tlocal n = {length}",
+			*over,
 			*([
 				"\t\tif n > 0 and tvb:len() >= at + n then",
 				f"\t\t\t{adder}{field}, tvb(at, n))",

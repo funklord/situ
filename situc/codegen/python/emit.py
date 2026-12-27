@@ -9999,7 +9999,8 @@ class Emitter:
 		if base is None:
 			return []
 		if length is None:
-			return self._arms_fit(struct, placement, base)
+			return self._arm_caps(struct, placement, base, None) \
+				+ self._arms_fit(struct, placement, base)
 		return [
 			f"\t\t# {placement.path}: the arm the discriminant selects",
 			"\t\t# has to fit the frame (26.777).",
@@ -10007,6 +10008,7 @@ class Emitter:
 			f'\t\t\traise BoundsError("{placement.path}: the arm it selects is'
 				' outside the frame")',
 		] + self._arm_strides(struct, placement, length) \
+		  + self._arm_caps(struct, placement, base, length) \
 		  + self._sized_arm_runs(struct, placement, base, length)
 
 	def _sized_arm_runs(self, struct: ResolvedStruct, placement: Placement,
@@ -10044,6 +10046,37 @@ class Emitter:
 				f"\t\tif {when}:",
 				f"\t\t\t{end} = ({base}) + ({length})",
 				*[re.sub(r"\bself\._len\b", end, line) for line in walk],
+			])
+		return lines
+
+	def _arm_caps(self, struct: ResolvedStruct, placement: Placement,
+			base: str, length: str | None) -> list[str]:
+		"""An arm that is a `[remaining] max N` run of elements of one size
+		holds no more than N, of the variant's stated size or of what the
+		frame leaves (26.1803)."""
+		found = traverse.arm_caps(self.resolved.structs, struct, placement)
+		if not found:
+			return []
+		room  = (length if length is not None
+		         and traverse.states_its_size(placement)
+		         else f"max(self._len - ({base}), 0)")
+		disc  = self._disc(struct, placement, "self")
+		named = [arm.value for arm, _ in arm_members(struct, placement)
+		         if arm.value is not None]
+		lines: list[str] = []
+		for arm, member, most in found:
+			if arm.value is not None:
+				when = f"{disc} == {arm.value}"
+			elif named:
+				when = " and ".join(f"{disc} != {value}"
+				                for value in named)
+			else:
+				when = "True"
+			lines.extend([
+				f"\t\t# {member.path}: its declared cap (26.1803).",
+				f"\t\tif ({when}) and ({room}) > {most}:",
+				f'\t\t\traise BoundsError("{member.path}: longer than its'
+				f' declared cap of {member.remaining_cap}")',
 			])
 		return lines
 
