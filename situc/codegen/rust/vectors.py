@@ -35,7 +35,8 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters,
                            tally)
 from situc.codegen.c.names import c_name
-from situc.codegen.c.vectors import Case, _check, _symbol, an_arm, vector_steps
+from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm, is_placed,
+                                     vector_steps)
 from situc.codegen.rust.emit import (_ident, _pascal, _pascal_part, clippy_allowed,
                                      schema_module)
 from situc.resolve import ResolvedSchema
@@ -368,7 +369,13 @@ def _reach(resolved: ResolvedSchema, path: str, case: Case,
 	"""
 	parts = vector_steps(resolved, case.struct, path)
 	reached = "view"
+	struct  = case.struct
 	for step in parts[:-1]:
-		reached += (f".{_ident(c_name(step))}()"
+		call = (f"{_ident(c_name(step) + '_view')}(&BYTES)"
+		        if is_placed(resolved, struct, step)
+		        else f"{_ident(c_name(step))}()")
+		reached += (f".{call}"
 		            f".expect(\"`{case.struct}.{step}` must be reachable\")")
+		found  = resolved.find(f"{struct}.{step}")
+		struct = (found.placement.type_name or "") if found else ""
 	return f"{reached}.{_ident(c_name(parts[-1]) + suffix)}()"

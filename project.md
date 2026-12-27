@@ -10418,6 +10418,22 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1789 A vector names a field of a struct placed by `at`
+
+Status:  settled 2026-12-27
+
+`name_held name at ofs` is read twice, as its bytes by `name` and as the
+struct by `name_view` (26.976), and a vector's path went through the first:
+`situc verify` said of `name.name = 61 62` that a memoryview has no attribute
+`name`. The suites `gen-tests` writes had the same fault, which `verify`
+accepting such a vector would have led to: C passed the view where the message
+goes, C++ and Rust called the bytes' accessor, and none of the three compiled;
+Python raised. PicoLisp's was right. Each step to a placed struct goes through
+its `_view` now, handed the message (`vectors.is_placed`), an arm's and one
+counted `from` the struct included. A placed scalar is still compared as its
+bytes, and a `let` is still no field a vector can name. Held by
+`test_a_vector_names_a_field_of_a_placed_struct.py`.
+
 ### 26.1788 A struct is measured though an arm of it is a run of records
 
 Status:  settled 2026-12-27

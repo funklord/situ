@@ -29,7 +29,8 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            tally)
 from situc.codegen.c.names import bare_name
 from situc.codegen.cpp.names import class_name
-from situc.codegen.c.vectors import Case, _check, _symbol, an_arm, vector_steps
+from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm, is_placed,
+                                     vector_steps)
 from situc.codegen.cpp.emit import ctype
 from situc.resolve import ResolvedSchema
 
@@ -210,10 +211,13 @@ def _reach(resolved: ResolvedSchema, case: Case,
 		assert found is not None, f"{struct}.{step}"
 		inner = found.placement.type_name
 		sub   = f"sub{depth}"
+		call  = (f"{bare_name(step + '_view')}(msg.raw(), {sub})"
+		         if is_placed(resolved, struct, step)
+		         else f"{bare_name(step)}({sub})")
 
 		lines.extend([
 			f"\t\t::situ::{class_name(resolved.structs[inner])} {sub};",
-			f"\t\tif ({holder}.{bare_name(step)}({sub})"
+			f"\t\tif ({holder}.{call}"
 			" != ::situ::rt::err::ok) {",
 			f"\t\t\tstd::printf(\"FAIL {case.struct} {case.name}:"
 			f" {step} is not reachable\\n\");",

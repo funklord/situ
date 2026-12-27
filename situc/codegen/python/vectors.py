@@ -33,7 +33,8 @@ from situc import __version__, ast
 from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters,
                            tally)
-from situc.codegen.c.vectors import Case, _check, _symbol, vector_steps
+from situc.codegen.c.vectors import (Case, _check, _symbol, is_placed,
+                                     vector_steps)
 from situc.codegen.python.emit import py_name
 from situc.resolve import ResolvedSchema
 
@@ -214,5 +215,17 @@ def _chain(resolved: ResolvedSchema, struct: str, path: str) -> str:
 	Python backend's and a part that needed it would otherwise name
 	something that does not exist.
 	"""
-	return "view." + ".".join(py_name(part)
-	                          for part in vector_steps(resolved, struct, path))
+	names: list[str] = []
+	steps = vector_steps(resolved, struct, path)
+	for step in steps[:-1]:
+		names.append(reader_of(resolved, struct, step))
+		found = resolved.find(f"{struct}.{step}")
+		struct = (found.placement.type_name or "") if found else ""
+	return ".".join(["view", *names, py_name(steps[-1])])
+
+
+def reader_of(resolved: ResolvedSchema, struct: str, step: str) -> str:
+	"""The property that hands back a member of `struct` as its own struct:
+	the member's name, and `<name>_view` for one placed by `at`, whose name
+	is its bytes (26.976, 26.1789)."""
+	return py_name(step) + ("_view" if is_placed(resolved, struct, step) else "")

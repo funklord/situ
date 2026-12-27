@@ -369,6 +369,13 @@ def an_arm(resolved: ResolvedSchema, struct: str, path: str) -> bool:
 	return parent is not None and parent.placement.kind == "variant"
 
 
+def is_placed(resolved: ResolvedSchema, struct: str, step: str) -> bool:
+	"""Whether a step of a vector path is a struct placed by `at`: read
+	through its `_view`, which is handed the message (26.1789)."""
+	found = resolved.find(f"{struct}.{step}")
+	return found is not None and found.placement.located is not None
+
+
 def vector_steps(resolved: ResolvedSchema, struct: str,
 		path: str) -> list[str]:
 	"""A vector path as the accessor steps that reach it: each member, and
@@ -424,12 +431,14 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 		# the suite crashed rather than compared (found adding NTP's
 		# datagram vectors, the first to name a field two structs deep).
 		sub = "sub" if held == "view" else f"{held}_in"
+		# One placed by `at` is found from the start of the message (26.1789).
+		message = "&msg, " if is_placed(resolved, case.struct, member) else ""
 		return [
 			"\t{",
 			f"\t\tsitu_view_t {sub};",
 			"",
 			f"\t\tsitu_check_eq({ident(prefix, case.struct, member, 'view')}"
-			f"({held}, &{sub}), SITU_OK);",
+			f"({message}{held}, &{sub}), SITU_OK);",
 			*[f"\t{line}" for line in
 			  _expectation_lines(resolved, Case(inner, case.name, b""),
 			                     rest, value, prefix, sub)],

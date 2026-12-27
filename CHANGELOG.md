@@ -98,6 +98,10 @@ of every file: regenerate when you take one.
   4 GB. An unbounded variant is told which arm to bound, and each of several
   unbounded members no longer says that it alone makes the struct
   allocatable. (26.1743)
+- A vector names a field of a struct placed by `at`, `name.name = 61 62`:
+  `situc verify` said that a memoryview has no such attribute, and the suites
+  `gen-tests` writes did not compile in C, C++ and Rust, and raised in Python.
+  (26.1789)
 ### The dissector
 
 - A tag behind a region sized by a varint inside it, and an arm `[since]` a

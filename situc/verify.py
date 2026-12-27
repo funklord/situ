@@ -77,6 +77,7 @@ from situc.codegen.c.vectors import (
 	_byte_run, _hex, _nested_of,   # noqa: PLC2701 -- see the module docstring
 )
 from situc.codegen.python.emit import py_name
+from situc.codegen.python.vectors import reader_of
 from situc.diagnostics import Source
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -738,8 +739,8 @@ def _expectation(resolved: ResolvedSchema, macros: dict[str, int], view: object,
 	nested = _nested_of(resolved, struct, path)
 	if nested is not None:
 		member, inner, rest = nested
-		return _expectation(resolved, macros, getattr(view, py_name(member)),
-		                    inner, rest, value, label)
+		held = getattr(view, reader_of(resolved, struct, member))
+		return _expectation(resolved, macros, held, inner, rest, value, label)
 
 	count = _byte_run(resolved, struct, path)
 	read  = getattr(view, py_name(path))
