@@ -97,6 +97,10 @@ of every file: regenerate when you take one.
   `::`, which Wireshark refuses. (26.1760)
 ### Reading
 
+- PicoLisp validates cpio's and ustar's entries and USB's token: bytes
+  reserved by a length, `[nul_terminated]`, a bound naming a member, a size
+  by `popcount` or by a sum of wide numbers, a checksum of a few bits.
+  (26.1754)
 - PicoLisp validates GPT's and ustar's headers, a struct with an
   `invariant` over sizes, and a rule over a `let`. A rule over `sum(run)` was
   taken to hold of a run of no bytes whatever it asked. (26.1753)

@@ -2356,7 +2356,8 @@ def test_a_rule_over_what_the_struct_works_out_is_asked(tmp_path: Path) -> None:
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 @pytest.mark.parametrize("name, struct, at, size", [
 	("gpt", "gpt_header", 512, 512), ("gpt", "disk", 0, 1536),
-	("ustar", "ustar_header", 0, 512)])
+	("ustar", "ustar_header", 0, 512), ("ustar", "ustar_entry", 0, 1024),
+	("cpio", "cpio_entry", 0, 132)])
 def test_a_header_whose_rules_are_sums_is_asked_them(name: str, struct: str,
 		at: int, size: int, tmp_path: Path) -> None:
 	"""The corpus's own messages, whole, cut, and with bytes changed."""
@@ -2369,3 +2370,94 @@ def test_a_header_whose_rules_are_sums_is_asked_them(name: str, struct: str,
 		whole, whole[:-1], whole[:size // 2],
 		*(whole[:spot] + bytes([(whole[spot] + by) & 255]) + whole[spot + 1:]
 		  for spot in spots for by in (1, 128))]})
+
+
+#: A capacity ending in a zero byte, bytes reserved by a length, a bound that
+#: is a member, sizes by a sum of `u16`s and by a mask's bits, and a checksum
+#: of a few bits (26.1754).
+COUNTED_BY = r"""target buffer;
+endian big;
+codec crc5_usb {
+	kernel = polynomial(width = 5, poly = 0x05, init = 0x1F, xorout = 0x1F,
+	                    reflect);
+}
+impl crc5_usb derived;
+struct texts {
+	u8 k;
+	u8 s[4] [nul_terminated, encoding = utf8];
+	u8 t[2] [encoding = ascii];
+}
+struct armed {
+	u8 k;
+	variant v switch (k) {
+		case 1: u8 s[4] [nul_terminated];
+		case 2: u8 u[3] [nul_terminated, encoding = utf8];
+		default: u8 t;
+	}
+}
+struct block {
+	u8 n;
+	u8 d[n];
+	reserved u8 [align_up(n, 4) - n];
+	u8 m;
+	reserved u8 [m] [must_be_one];
+	reserved u8 [m] [unknown];
+	u8 z [max = 9];
+}
+struct bound {
+	u8 lo;
+	i8 hi;
+	u8 a [min = lo];
+	i16 b [max = hi];
+	u16 c [must_eq = lo];
+}
+struct sums {
+	u8 n;
+	u16 lens[n];
+	u8 d[sum(lens)];
+	u8 z [max = 9];
+}
+struct bits {
+	u16 mask;
+	u8 v[popcount(mask)];
+	u8 z [max = 9];
+}
+struct crcs [allow_straddle, bit_order = lsb_first] {
+	authenticated body {
+		u7 a;
+		u4 b [max = 9];
+	}
+	checksum u5 crc covers(body) is crc5_usb;
+	u8 z;
+}
+struct held {
+	u8 k;
+	crcs c;
+	block b;
+}
+"""
+
+COUNTINGS = {
+	"texts":  ["01610062004142", "01c3a9000041ff"],
+	"armed":  ["0161620000", "02c3a900", "0205"],
+	"block":  ["03aabbcc0001ff0709", "05aabbccddee00000002ffff010203",
+	           "04aabbccdd0000"],
+	"bound":  ["03050400050003", "020a0200040002", "80ff80fff00080"],
+	"sums":   ["02000100020a0b0c05", "0000", "0100030a0b0c09"],
+	"bits":   ["0005010203", "000005",
+	           "ffff0102030405060708090a0b0c0d0e0f1001"],
+	"crcs":   ["11aa07", "ff0000"],
+	"held":   ["0511aa0703aabbcc0001ff0709"],
+}
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_member_counted_or_bounded_by_others_is_held_to_it(
+		tmp_path: Path) -> None:
+	"""cpio's and ustar's entries, USB's token and seven structs of edges
+	had no `validate` for one of these (26.1754)."""
+	schema = tmp_path / "counted.situ"
+	schema.write_text(COUNTED_BY, encoding="ascii")
+	_verdicts_as_python(schema, tmp_path, {
+		name: _cut_and_mutated([bytes.fromhex(one) for one in seeds])
+		for name, seeds in COUNTINGS.items()})

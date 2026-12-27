@@ -556,7 +556,7 @@ ONCE = """# What PRG measures, once for each KEY in a call: a struct that can ho
 #: `[secret]` says the run is erased when done with, which reading asks
 #: nothing of.
 STATED = frozenset({"must_eq", "holds", "matches", "chars", "encoding",
-                    "secret"})
+                    "secret", "nul_terminated"})
 
 #: And of a condition.
 COMPARED = {"==": "=", "!=": "<>", "<": "<", "<=": "<=", ">": ">", ">=": ">="}
@@ -1153,8 +1153,15 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 			             if one.path == f"{struct.name}.{run}"), None)
 			if held is None or held.scalar is None or held.scalar.bits != 8 \
 					or summed_width(held) != 1 or held.offset_bits is None:
-				return None
+				return _summed(prefix, struct, held, read)
 			return f"(apply + ({prefix}_{struct.name}_{run} Msg At) 0)"
+		# How many bits of a member are set: a presence mask's count.
+		if isinstance(node, ast.Call) and node.name == "popcount" \
+				and len(node.args) == 1:
+			name = expr_to_source(node.args[0])
+			return None if name not in read else (
+				f"(let (N (abs {read[name]}) C 0)"
+				" (while (gt0 N) (inc 'C (& N 1)) (setq N (>> 1 N))) C)")
 		if isinstance(node, ast.Call) and node.name in ("min", "max",
 		                                                "align_up"):
 			args = [go(arg) for arg in node.args]
@@ -1167,6 +1174,26 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 
 	found = go(expr)
 	return found if found is None or place else f"(max 0 {found})"
+
+
+def _summed(prefix: str, struct: ResolvedStruct, held: Placement | None,
+		read: Mapping[str, str]) -> str | None:
+	"""`sum(run)` of numbers wider than a byte at an offset the schema says,
+	as many as a member counts: those the frame holds, and no more than 32
+	bits, as every reader's `sum_run` has it."""
+	width = summed_width(held) if held is not None else None
+	if held is None or width is None or held.scalar is None \
+			or held.scalar.signed or held.offset_bits is None \
+			or held.offset_bits % BITS_PER_BYTE \
+			or held.sized_by not in read \
+			or _order(held) not in ("big", "little"):
+		return None
+	order = "le" if _order(held) == "little" else "be"
+	at    = held.offset_bits // BITS_PER_BYTE
+	return (f"(let (S 0 O (+ At {at})) (do (max 0 (min"
+	        f" {read[held.sized_by or '']} (/ (max 0 (- (length Msg) O)) {width})))"
+	        f" (inc 'S ({prefix}_read_{order} Msg O {width})) (inc 'O {width}))"
+	        f" (min S {0xFFFFFFFF}))")
 
 
 def _placed(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -1690,12 +1717,17 @@ def _run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		bytes_ = f"(head (max 0 {length}) (nth Msg (inc (+ At {at}))))"
 		if placement.array_count is not None:
 			bytes_ = f"(and (>= (- (length Msg) At {at}) {length}) {bytes_})"
+		# How much of a capacity is content: to the first zero byte.
+		content = f"(max 0 {length})"
+		if "nul_terminated" in {attr.name for attr in placement.attrs}:
+			content = (f"(let N (index 0 (head {length} (nth Msg (inc"
+			           f" (+ At {at}))))) (if N (dec N) {length}))")
 		# `:len`, a spelling no schema name can have: `name_len` beside a run
 		# `name` is ZIP's, and its getter took the name a `_len` would.
 		return (f"# {placement.path}: bytes at {at}, as many as {what}"
 		        " says or the message holds\n"
 		        f"(de {local}:len (Msg At)\n"
-		        f"\t(default At 0)\n\t(max 0 {length}) )\n"
+		        f"\t(default At 0)\n\t{content} )\n"
 		        f"(de {local} (Msg At)\n"
 		        f"\t(default At 0)\n"
 		        f"\t{bytes_} )",
@@ -1767,10 +1799,12 @@ def _reserved(prefix: str, placement: Placement, at: str,
 
 
 def _constraints(struct: ResolvedStruct, placement: Placement,
-		env: object) -> list[tuple[str, int]] | None:
+		env: object, read: Mapping[str, str] | None = None
+		) -> list[tuple[str, int | str]] | None:
 	"""`(kind, value)` for each constraint on this member, or None where one
-	is a kind or a value this slice does not check."""
-	found = []
+	is a kind or a value this slice does not check. A bound may be a member
+	of the struct, as `read` reads it."""
+	found: list[tuple[str, int | str]] = []
 	for attr in placement.attrs:
 		if attr.name not in CHECKED:
 			if attr.name in ("must_be_zero", "must_be_one", "matches",
@@ -1779,10 +1813,15 @@ def _constraints(struct: ResolvedStruct, placement: Placement,
 			continue
 		if attr.value is None:
 			return None
+		value: int | str
 		try:
 			value = evaluate(attr.value, env)  # type: ignore[arg-type]
 		except SituError:
-			return None
+			named = expr_to_source(attr.value)
+			if read is None or named not in read \
+					or not isinstance(attr.value, ast.NameRef):
+				return None
+			value = read[named]
 		found.append((attr.name, value))
 	return found
 
@@ -2189,6 +2228,9 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 	said  = value or held_
 	stated = {attr.name for attr in placement.attrs}
 	found: list[str] = []
+	if "nul_terminated" in stated:
+		# Of all its bytes, as Python asks an encoding of them too.
+		found.append(f"\t\t(member 0 {held_})")
 	if "must_eq" in stated:
 		pins = pinned_runs(placement)
 		if pins is None or stated != {"must_eq"}:
@@ -2237,7 +2279,7 @@ def _run_checks(prefix: str, struct: ResolvedStruct, placement: Placement,
 	# ask in any language (14.6); `[case_insensitive]` how it compares.
 	return found if stated <= {"must_eq", "chars", "holds", "encoding",
 	                           "matches", "trim", "escape", "secret",
-	                           "case_insensitive"} else None
+	                           "case_insensitive", "nul_terminated"} else None
 
 
 def _measure(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -3910,7 +3952,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# `[endian]` decides how a member reads, which its getter does,
 			# from a marker too (26.1609): nothing for `validate` to ask.
 			# `[version]` names the member each `[since]` one is held to.
-			- {"endian", "version"}
+			# `[encoding]` and `[bit_order]` are what its members say.
+			- {"endian", "version", "encoding", "bit_order"}
 			- ({"depth", "limit"} if struct.name in nests else set()))
 		complete = not unasked or _without(
 			missing, f"the struct's [{', '.join(unasked)}]")
@@ -4427,6 +4470,30 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				cursor = names.name("C", cursor or "0", ends)
 				need, _ = _past(need_at, bit, placement.size_bits)
 				continue
+			# Reserved bytes the message counts, ustar's and cpio's padding to
+			# a block: measured as any run, and held to their policy.
+			filler = (_run_length(prefix, struct, replace(
+				placement, kind="field", attrs=()), read, at, constants)
+			          if direct and placement.kind == "reserved"
+			          and at is not None and not bit
+			          and placement.since is None
+			          and placement.pinned_runs is None
+			          and placement.pad_to is None
+			          and placement.pad_bounds is None
+			          and placement.element_bits == BITS_PER_BYTE else None)
+			if filler is not None:
+				span = names.name("S", f"(max 0 {filler})")
+				sizes[placement.name] = span
+				out.append(f"# {placement.path}: bytes at {at}, reserved.")
+				policy = reserved_constraint(placement.attrs)
+				if policy is not None:
+					want = "=0" if policy == "must_be_zero" else "'((B) (= B 255))"
+					checks.append(f"\t\t(fully {want} (head {span}"
+					              f" (nth Msg (inc (+ At {at})))))")
+				cursor = names.name(
+					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
+				need = None if need_at is None else f"(+ {need_at} {span})"
+				continue
 			# An `authenticated` region holds no bytes of its own: its
 			# members sit where they would without it, so the cursor
 			# passes it unmoved (edges' `covered_tail` read `head` four
@@ -4509,6 +4576,23 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				cursor, pending = _past(at, 0, placement.size_bits)
 				cursor = names.name("C", cursor or "0", ends)
 				need, _ = _past(need_at, 0, placement.size_bits)
+				if {attr.name for attr in placement.attrs} - {"self_as"}:
+					complete = _without(missing, f"{placement.path}, a checksum it does not compute")
+				continue
+			# And one of a few bits, USB's `u5 crc`: the number they are.
+			if direct and placement.kind == "checksum" and at is not None \
+					and placement.scalar is not None \
+					and placement.scalar.kind is ScalarKind.UINT \
+					and _in_bits(placement) and placement.bit_order is not None \
+					and placement.size_bits == placement.scalar.bits \
+					and placement.size_max_bits == placement.size_bits \
+					and placement.array_count is None \
+					and placement.located is None and placement.since is None:
+				text, load = _bit_getter(prefix, struct, placement, at, bit)
+				out.append(text)
+				cursor, pending = _past(at, bit, placement.size_bits)
+				cursor = names.name("C", cursor or "0", ends)
+				need, _ = _past(need_at, bit, placement.size_bits)
 				if {attr.name for attr in placement.attrs} - {"self_as"}:
 					complete = _without(missing, f"{placement.path}, a checksum it does not compute")
 				continue
@@ -4721,7 +4805,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# DHCP's option length, before its value (26.1575).
 			if "Arg_" not in text and aged is None:
 				free[placement.name] = calls[placement.name]
-			stated = _constraints(struct, placement, env)
+			stated = _constraints(struct, placement, env, read)
 			if stated is None:
 				complete = _without(missing, f"{placement.path}, whose constraints it cannot state")
 				continue

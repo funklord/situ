@@ -10418,6 +10418,33 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1754 PicoLisp asks what others count and bound
+
+Status:  settled 2026-12-27
+
+Ten structs of the corpus had no `validate` for one thing each, and six
+small things answer them all:
+
+- `reserved u8 [align_up(n, 4) - n]`, cpio's and ustar's filling to a
+  block: measured as any run, and held to its policy.
+- `[nul_terminated]` on a capacity: a zero byte among its bytes, and `:len`
+  the bytes before it, as Python's `_len` is.
+- `[min]`, `[max]` and `[must_eq]` naming a member of the struct.
+- A size of `sum(run)` where the run is of wider numbers, those the frame
+  holds and at most 32 bits, as `sum_run` has it; and of `popcount(mask)`.
+- A checksum of a few bits, USB's `u5` and MMC's `u7`: a number to read,
+  and like any checksum not checked by `validate`.
+- A struct's `[encoding]` and `[bit_order]`, which its members already say.
+
+cpio_entry, ustar_entry, USB's token, and edges' labelled, scoped_text,
+shadowed_arm, length_table, counted_by_bits, mmc_command and usb_token have
+one: 40 structs of the corpus decline, 5 of them registers, against 61
+before 26.1750.
+
+Compared with Python over some 108,000 messages, with no verdict apart; the
+test fails on the old file. The Python walker cannot say of a struct with a
+`reserved u8 [m] [must_be_one]`, and agrees on every other.
+
 ### 26.1753 PicoLisp asks the last of the corpus's rules
 
 Status:  settled 2026-12-27
