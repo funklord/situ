@@ -12629,7 +12629,7 @@ class Emitter:
 			return (f"self.{_composed(base + '_span_at')}({depth})" if deep
 			        else f"self.{_composed(base + '_span')}()")
 
-		if placement.size_expr is not None:
+		if placement.size_expr is not None and placement.varint is None:
 			# Bounded leaves, signed arithmetic, one clamp (14.2b).
 			# A name this view cannot read is not a length (26.440): a
 			# member inside a `sealed` region has its getter on the gate,

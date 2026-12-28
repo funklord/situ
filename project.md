@@ -10869,6 +10869,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1866 A run of varints is as long as its bytes say, however it is counted
+
+Status:  settled 2026-12-28
+
+`uvar a[n & 3]; u24 m;` placed `m` at `n & 3` bytes past the run in all four
+backends: the branch for a size that is arithmetic comes before the one for a
+varint, and answers with the count. `uvar a[n]` never reached it. A frame that
+stopped inside the run was valid, and `m` was read out of the run's middle.
+Both walkers and the dissector walk the run, and drawn schema 9521 is where one
+of them disagreed; the four agreed with each other.
+
+`traverse.is_varint_run` names the three ways to count one in its own text, the
+arithmetic among them, and no schema of the corpus writes that one.
+
 ### 26.1863 A nested field is read through a struct that takes an argument
 
 Status:  settled 2026-12-28

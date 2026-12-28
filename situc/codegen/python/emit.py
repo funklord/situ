@@ -11647,7 +11647,7 @@ class Emitter:
 		# Arithmetic over a field rather than a reference to one. Without this
 		# the member fell through to the scalar case and this backend read one
 		# byte and called it the field.
-		if placement.size_expr is not None:
+		if placement.size_expr is not None and placement.varint is None:
 			# Bounded leaves and one clamp, matching the other three (14.2b).
 			# A name this view cannot read is not a length (26.440): a
 			# member inside a `sealed` region has its getter on the gate,

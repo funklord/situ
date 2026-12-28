@@ -104,6 +104,14 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" } struct t { u8 l; u8 q[l]; h head; indexed(offset_type = u8,"
 		" count = head.n * 2) { r m[]; } }",
 		"s", "010202030a", ("validate 2",)),
+	# What follows the run was placed as though each were one byte, and a
+	# frame cut inside it was valid (26.1866).
+	"varints counted by arithmetic": (
+		"varint_type num { encoding = leb128; max_bits = 32; }"
+		" struct s { u8 n; num a[n & 3]; u24 m; }"
+		" struct t { s one; u8 z; } struct lt { u8 k; let u8 n = k & 3;"
+		" num a[n]; u8 z; }",
+		"s", "0301ff00ff2c09", ("validate 1",)),
 	# No backend had a reader for a varint in a bound, and a `[since]` field's
 	# was one that takes an out-parameter (26.1860).
 	"a bound that names a varint": (

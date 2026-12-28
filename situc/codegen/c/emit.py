@@ -13833,7 +13833,8 @@ class Emitter:
 		# count branch below returned zero -- for `data[(len + 1) * 8 - 2]`,
 		# which is a length counted in units and about as common as a length
 		# gets.
-		if placement.size_expr is not None:
+		# A run of varints is counted by it and as long as its own bytes say.
+		if placement.size_expr is not None and placement.varint is None:
 			# Bounded leaves, signed arithmetic, one clamp (14.2b) -- and
 			# where `required` asks, said whole where 64 bits hold it, as a
 			# lone field and a sized variant's size are (26.651, 26.1536):
