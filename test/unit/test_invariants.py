@@ -272,9 +272,11 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: brings to `edges.dated` and `edges.late_count`, each the one arm of a
 #: variant of its own (26.1792). Its varint is the second arm of the last
 #: cell, and at its variant's place like any other. And 176 -> 177, 217 -> 218
-#: with `edges.dated_part`, whose version is handed down (26.1793).
+#: with `edges.dated_part`, whose version is handed down (26.1793). And
+#: 177 -> 180 with `bit_runs` (26.1837): two nibbles, a run of them that the
+#: message counts, and a byte, each at its variant's place, on a byte.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                177,
+	("scalar", "not-struct", ""):                180,
 	("no-scalar", "struct", "fixed"):            218,
 	("no-scalar", "struct", "unmeasurable"):     233,
 	("no-scalar", "not-struct", ""):              2,
