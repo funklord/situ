@@ -11536,6 +11536,10 @@ class Emitter:
 			*measure,
 			f"\t\tconst std::uint32_t n  = static_cast<std::uint32_t>({length});",
 			"",
+			*([f"\t\tif (n < {floor}u) {{",
+			   "\t\t\treturn ::situ::rt::err::bounds;",
+			   "\t\t}"] if (floor := traverse.located_floor(
+			       self.resolved.structs, placement)) else []),
 			"\t\tif (n > msg->size || at > msg->size - n) {",
 			"\t\t\treturn ::situ::rt::err::bounds;",
 			"\t\t}",

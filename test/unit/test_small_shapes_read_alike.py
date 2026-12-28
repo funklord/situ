@@ -221,6 +221,13 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" u8 _msg; variant v switch (_msg) { case 1: case c; case 2: break k;"
 		" default: u8 g; } u8 z; }",
 		"s", "01010101aa303101cc010201aa31320101bb313207", ("z 7",)),
+	# At the message's end an extent is 0, and the four handed out a `node` of
+	# no bytes there (26.1868).
+	"a struct of no one size placed past the end": (
+		"struct s { u8 k; node one at 1; }"
+		" struct node [depth = 8] { u8 n; node of[n]; }"
+		" struct t { u8 k; node one at k; }",
+		"s", "00", ("one ok=0 extent=0", "validate 1")),
 }
 
 

@@ -6514,6 +6514,11 @@ class Emitter:
 			f"\t\tat = {offset}",
 			*measure,
 			f"\t\tn  = {length}",
+			*([f"\t\tif n < {floor}:",
+			   f'\t\t\traise BoundsError("{placement.path}: shorter than'
+			   f' any {placement.type_name}")'] if (
+			       floor := traverse.located_floor(
+			           self.resolved.structs, placement)) else []),
 			# Below zero as well, which a slice takes from the far end.
 			"\t\tif at < 0 or at + n > len(self._msg.buffer):",
 			f'\t\t\traise BoundsError("{placement.path}: `{placement.located}`'

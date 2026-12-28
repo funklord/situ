@@ -10869,6 +10869,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1868 A struct placed past the end is not there
+
+Status:  settled 2026-12-28
+
+`item value at 1;`, where `item` has no one size, was handed out as a view of no
+bytes in a message of one: its extent there is 0, and 0 bytes are inside any
+message. C's getters on that view then read past it. 26.1466 refused a nested
+struct and an arm shorter than one can be, and not one placed by `at`.
+`traverse.located_floor` is that minimum for these, in all four; the walkers
+had it.
+
 ### 26.1867 A struct held by another is whole bytes
 
 Status:  settled 2026-12-28

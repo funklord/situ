@@ -97,6 +97,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- A struct of no one size placed by `at` where the message ends is BOUNDS, where a
+  view of no bytes was handed out; C's getters read past the message there. (26.1868)
 - A struct that is not whole bytes is refused as a member, as it was as a run: C named
   a size that does not exist. Close it with a `reserved`. (26.1867)
 - What follows a run of varints counted by arithmetic, `num a[n & 3]`, was placed as

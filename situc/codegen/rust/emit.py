@@ -12125,6 +12125,10 @@ class Emitter:
 			   "\t\tlet at = at_wide as usize;"]),
 			f"\t\tlet n  = {self._unparen(length)};",
 			"",
+			*([f"\t\tif n < {floor} {{",
+			   "\t\t\treturn Err(Error::Bounds);",
+			   "\t\t}"] if (floor := traverse.located_floor(
+			       self.resolved.structs, placement)) else []),
 			"\t\tif n > msg.len() || at > msg.len() - n {",
 			"\t\t\treturn Err(Error::Bounds);",
 			"\t\t}",

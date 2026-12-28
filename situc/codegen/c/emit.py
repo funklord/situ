@@ -12286,6 +12286,10 @@ class Emitter:
 			# uses the view necessarily spells it.
 			*(["\t(void)view;"]
 			  if "view" not in f"{offset}{length}" else []),
+			*([f"\tif (n < {floor}u) {{",
+			   "\t\treturn SITU_ERR_BOUNDS;",
+			   "\t}"] if (floor := traverse.located_floor(
+			       self.resolved.structs, placement)) else []),
 			"\tif (n > msg->size || at > msg->size - n) {",
 			"\t\treturn SITU_ERR_BOUNDS;",
 			"\t}",

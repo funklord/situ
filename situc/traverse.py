@@ -292,6 +292,19 @@ def driver_of(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return None
 
 
+def located_floor(structs: Mapping[str, ResolvedStruct],
+		placement: Placement) -> int:
+	"""`size_floor` for a struct placed by `at` and measured there: at the
+	message's end the extent of nothing is 0, and it came back as a view of
+	no bytes (26.1868). 0 for a run, and for a struct of one size."""
+	held = structs.get(placement.type_name or "")
+	if held is None or held.layout.is_fixed_size \
+			or placement.array_count is not None or data_sized(placement) \
+			or placement.repeat_while is not None or placement.delimiters:
+		return 0
+	return size_floor(structs, held.name)
+
+
 def size_floor(structs: Mapping[str, ResolvedStruct], name: str | None) -> int:
 	"""The fewest bytes one `name` can take, where that is a floor a view
 	may be held to (26.1466) -- and 0 where it is not.
