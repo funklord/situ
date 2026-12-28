@@ -10869,6 +10869,39 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1843 An arm's checks, and a moved member's, are the member's own
+
+Status:  settled 2026-12-28
+
+A sweep of every check over a member behind one of no fixed size, in an arm, and in an
+arm behind one (`W=moved,arm,armmoved`, 81 schemas, the four languages and the walker):
+
+- **A float is compared as one.** Rust and both walkers held `[min]`, `[max]` and
+  `[must_eq]` to an `f32`'s bits, so 2.6e-9 was above 5. A bound naming a sibling cut the
+  value to an integer in C and Rust, and an `f64` was refused as a wide unsigned. Every
+  reader compares doubles, a NaN being above and below nothing. The image says so in a row
+  of its own, `is_float`: a placement has a width, and no bit left to say what it holds. A
+  bound over a float, `u8 n [max = f]`, is refused, as a size over one is (26.1553); so is
+  one on an `f16`, whose accessor answers its bits.
+- **Rust read a float or packed decimal in an arm by its bits**, 1.5 as 1069547520.0 and
+  the `bcd2` 0x45 as 69: a second copy of the member's load, which had neither.
+- **C asked for no terminator** of a `[nul_terminated]` field behind one of no fixed size,
+  and the walkers declined the struct. It asks wherever the field starts.
+- **Digits an arm's length counts were checked by no language**, `case 4: decimal u32
+  x[n];`: the check wanted a width in the schema.
+- **Reserved bytes in an arm**: C did not check `reserved u8[2]`, nor any language
+  `reserved u8[n]`. The image looked such a run up under its variant's name, where the
+  schema has it under the struct's, so it had no size and the walkers read the next
+  member on top of it.
+
+Where all four were silent only the walker told, and where the walker was wrong the four
+did: neither alone would have found the ten.
+
+The dissector declined every bound on a float; it reads the value, `:float()`, and asks it
+as the readers do. And the driver `gen-fuzz` writes skipped a float or packed decimal
+in an arm on purpose, "which no probe hands", which is how Rust's reading stood: it asks
+both now, as `ok=` and the bits.
+
 ### 26.1841 A version is an unsigned whole number
 
 Status:  settled 2026-12-28

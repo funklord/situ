@@ -15226,6 +15226,10 @@ class Emitter:
 			cast     = (f"static_cast<{self._ctype(scalar)}>({read})"
 			            if scalar is not None
 			            and placement.type_name in self.enums else read)
+			if traverse.is_float(placement) and (
+					folded is None or abs(int(folded)) > 1 << 24):
+				cast     = f"static_cast<double>({read})"
+				expected = f"static_cast<double>({expected})"
 			guard = self._element_guard(struct, attr.value)
 			if guard is not None:
 				lines.extend(guard)
@@ -15502,6 +15506,11 @@ class Emitter:
 			said = "every nibble must be a decimal digit"
 			bad  = "!situ_bcd_valid(*(situ_base(raw_) + start + i), 2)"
 			step = "i++"
+		elif kind in ("zeros", "ones"):
+			said = f"reserved [{reserved_stated(placement)}]"
+			bad  = ("*(situ_base(raw_) + start + i) != "
+			        + ("0u" if kind == "zeros" else "0xFFu"))
+			step = "i++"
 		else:
 			enum = self.enums[placement.type_name or ""]
 			said = f"every element is a `{enum.name}`"
@@ -15511,7 +15520,8 @@ class Emitter:
 			step = "i++" if width == 1 else f"i += {width}u"
 		return [
 			f"\t\t/* {placement.path}: {said}, where the message holds",
-			"\t\t * it (26.1790). */",
+			f"\t\t * it ({'26.1790' if kind in ('enum', 'digits') else '26.1843'})."
+			" */",
 			f"\t\tif ({self._arm_present(struct, *held)}) {{",
 			f"\t\t\tconst std::uint32_t start = {start};",
 			f"\t\t\tconst std::uint32_t size  = {size};",
@@ -15993,11 +16003,13 @@ class Emitter:
 		from situc.traverse import enclosing_arm, matched_values
 
 		scalar = placement.scalar
-		width  = placement.array_count or 0
+		width  = f"{placement.array_count or 0}u"
+		if data_sized(placement):
+			width = self._raw_length_expression(struct, placement) or "0u"
 		limit  = placement.radix_max or 0
 		start  = self._offset_expression(struct, placement)
 		found  = enclosing_arm(struct, placement)
-		if scalar is None or not width or start is None or found is None:
+		if scalar is None or width == "0u" or start is None or found is None:
 			return []
 		variant, arm = found
 
@@ -16018,7 +16030,7 @@ class Emitter:
 		name  = bare_name(local_name(struct, placement))
 		inner = self._attr_checks(struct, placement, f"{name}_parsed")
 		spell = ([f"\t\t\tif (!situ_{_spell(placement)}(situ_base(raw_) + ({start}),"
-		          f" {width}u, {placement.radix}u{_rules(placement)})) {{",
+		          f" {width}, {placement.radix}u{_rules(placement)})) {{",
 		          "\t\t\t\treturn ::situ::rt::err::constraint;",
 		          "\t\t\t}"]
 		         if spelling_check(placement) else [])
@@ -16029,7 +16041,7 @@ class Emitter:
 			"\t\t * not. The span has to be in the frame first: a struct's",
 			"\t\t * minimum is its shortest arm's. */",
 			f"\t\tif ({present}) {{",
-			f"\t\t\tif (!situ_in_bounds(raw_, ({start}), {width}u)) {{",
+			f"\t\t\tif (!situ_in_bounds(raw_, ({start}), {width})) {{",
 			"\t\t\t\treturn ::situ::rt::err::bounds;",
 			"\t\t\t}",
 			*spell,
@@ -16042,7 +16054,7 @@ class Emitter:
 			# for a byte that is not a digit, so the negation reads the
 			# wrong way round and would refuse every valid number.
 			f"\t\t\tif ({_uint_parser(placement)}(situ_base(raw_) + "
-			f"({start}), {width}u, {placement.radix}u, {limit}u,"
+			f"({start}), {width}, {placement.radix}u, {limit}u,"
 			f" &{name}_parsed) != 0) {{",
 			"\t\t\t\treturn ::situ::rt::err::constraint;",
 			"\t\t\t}",

@@ -398,6 +398,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = EACH_HELPER
 	if any("situ_decimal(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = DECIMAL_HELPER
+	if any("situ_float(" in line for line in lines):
+		lines[let64_at:let64_at] = FLOAT_HELPER
 	if any("situ_text(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = TEXT_HELPER
 	if any("situ_number(" in line for line in lines[let64_at:]):
@@ -1020,6 +1022,21 @@ DECIMAL_HELPER = [
 	"\t\tend",
 	"\tend",
 	"\treturn true",
+	"end",
+]
+
+FLOAT_HELPER = [
+	"",
+	"-- A float's own value, or zero where the frame ends in it, as",
+	"-- `situ_uint` answers its bits (situ 26.1843).",
+	"local function situ_float(tvb, at, width, little)",
+	"\tif at < 0 or at + width > tvb:len() then",
+	"\t\treturn 0",
+	"\tend",
+	"\tif little then",
+	"\t\treturn tvb(at, width):le_float()",
+	"\tend",
+	"\treturn tvb(at, width):float()",
 	"end",
 ]
 
@@ -1775,7 +1792,6 @@ def _value_tests(resolved: ResolvedSchema, struct: ResolvedStruct,
 	"""
 	from situc.diagnostics import SituError
 	from situc.expr import evaluate
-	from situc.types import ScalarKind
 
 	local = _local(struct, placement)
 	check = traverse.classify_check(struct, placement, resolved.structs)
@@ -1817,10 +1833,15 @@ def _value_tests(resolved: ResolvedSchema, struct: ResolvedStruct,
 			and (check is not traverse.Check.DELIMITED
 			     or placement.radix is None):
 		return []
-	if placement.scalar is not None \
-			and placement.scalar.kind is ScalarKind.FLOAT:
-		return []
-	wide = bits > 52 or placement.varint is not None
+	real = traverse.is_float(placement)
+	if real:
+		# Its value and not its bits, which is what the four compare
+		# (26.1843).
+		told = _float_read(value)
+		if told is None:
+			return []
+		value = told
+	wide = not real and (bits > 52 or placement.varint is not None)
 	found: list[tuple[str, str, str]] = []
 	for attr in placement.attrs:
 		if attr.name not in ("must_eq", "min", "max") or attr.value is None \
@@ -1875,6 +1896,22 @@ def _value_tests(resolved: ResolvedSchema, struct: ResolvedStruct,
 		              f"`{local}` is no value `{placement.type_name}`"
 		              " names"))
 	return found
+
+
+def _float_read(value: str) -> str | None:
+	"""The read of a float's bits as a read of its value, or None where the
+	bits were not read whole from one place."""
+	number = r"situ_uint\(tvb, (.+), 4, (\w+)\)"
+	whole  = re.fullmatch(number, value)
+	if whole is not None and "situ_uint" not in whole.group(1):
+		return f"situ_float(tvb, {whole.group(1)}, 4, {whole.group(2)})"
+	halves = re.fullmatch(rf"situ_wide\({number}, {number}\)", value)
+	if halves is None or halves.group(2) not in ("true", "false") \
+			or any("situ_uint" in halves.group(at) for at in (1, 3)):
+		return None
+	# The high word first: the first one in the message, or the second.
+	return (f"situ_float(tvb, {halves.group(1 if halves.group(2) == 'false' else 3)},"
+	        f" 8, {halves.group(2)})")
 
 
 def _value_checks(resolved: ResolvedSchema, struct: ResolvedStruct,

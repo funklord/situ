@@ -6216,6 +6216,51 @@ static int compare_value(uint64_t value, int is_signed, int64_t bound)
 #define CHECK_FOLLOW         29u
 /* `[remaining] max N` counted (26.1802): the value is N. */
 #define CHECK_ELEMENTS_MAX   30u
+/* The value's bits are a float's (26.1843): the bounds after it compare
+ * that. */
+#define CHECK_IS_FLOAT       31u
+
+/* Whether a float breaks a bound of `kind`. Asked by itself and not as an
+ * order, a NaN having none: it is above no maximum and below no minimum, and
+ * is not equal, as in every backend. */
+static int float_breaks(uint64_t bits, uint32_t width, uint8_t kind,
+                        int64_t bound)
+{
+	const double against = (double)bound;
+	double       held;
+
+	/* Unions, this file asking for no library. */
+	if (width == 64u) {
+		union { uint64_t bits; double value; } whole;
+
+		whole.bits = bits;
+		held = whole.value;
+	} else {
+		union { uint32_t bits; float value; } half;
+
+		half.bits = (uint32_t)bits;
+		held = (double)half.value;
+	}
+	if (kind == CHECK_MINIMUM) {
+		return held < against;
+	}
+	if (kind == CHECK_MAXIMUM) {
+		return held > against;
+	}
+	return !(held >= against && held <= against);
+}
+
+/* Whether the rows of a member say its value is a float. */
+static int value_is_float(const situ_walk_image *image, const uint8_t *checks,
+                          uint32_t rows)
+{
+	for (uint32_t c = 0u; c < rows; c++) {
+		if (checks[c * image->constraint_stride + 12] == CHECK_IS_FLOAT) {
+			return 1;
+		}
+	}
+	return 0;
+}
 
 /* Whether `data` is a word of the grammar recorded at `at` in the image's
  * grammar section: 1 or 0, or -1 where the record runs past its section
@@ -7118,6 +7163,7 @@ static situ_walk_err arm_constraints(const situ_walk_image *image,
 		return SITU_WALK_OK;
 	}
 	const int arm_signed = (arm->flags & FLAG_SIGNED) != 0u;
+	const int arm_float  = value_is_float(image, checks, rows);
 
 	for (uint32_t c = 0u; c < rows; c++) {
 		const uint8_t *row  = checks + c * image->constraint_stride;
@@ -7127,13 +7173,19 @@ static situ_walk_err arm_constraints(const situ_walk_image *image,
 
 		switch (kind) {
 		case CHECK_MUST_EQ:
-			broken = compare_value(value, arm_signed, want) != 0;
+			broken = arm_float
+			       ? float_breaks(value, arm->element_bits, kind, want)
+			       : compare_value(value, arm_signed, want) != 0;
 			break;
 		case CHECK_MINIMUM:
-			broken = compare_value(value, arm_signed, want) < 0;
+			broken = arm_float
+			       ? float_breaks(value, arm->element_bits, kind, want)
+			       : compare_value(value, arm_signed, want) < 0;
 			break;
 		case CHECK_MAXIMUM:
-			broken = compare_value(value, arm_signed, want) > 0;
+			broken = arm_float
+			       ? float_breaks(value, arm->element_bits, kind, want)
+			       : compare_value(value, arm_signed, want) > 0;
 			break;
 		case CHECK_MUST_BE_ZERO:
 			broken = (value != 0u);
@@ -9461,6 +9513,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			                && kind != CHECK_ENUM_EACH
 			                && kind != CHECK_MATCHES
 			                && kind != CHECK_ELEMENTS_MAX
+			                && kind != CHECK_IS_FLOAT
 			                && (kind < CHECK_CHARS
 			                    || kind > CHECK_CHARS_LAST)) {
 				return SITU_WALK_UNSUPPORTED;
@@ -10540,6 +10593,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			                || kind == CHECK_ENUM_EACH
 			                || kind == CHECK_MATCHES
 			                || kind == CHECK_ELEMENTS_MAX
+			                || kind == CHECK_IS_FLOAT
 			                || (kind >= CHECK_CHARS
 			                    && kind <= CHECK_CHARS_LAST)) {
 				continue;	/* asked above, over the span rather than a value */
@@ -10598,15 +10652,22 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 
 			int broken = 0;
 			const int is_signed = (held.flags & FLAG_SIGNED) != 0u;
+			const int is_float  = value_is_float(image, checks, rows);
 			switch (asked) {
 			case CHECK_MUST_EQ:
-				broken = compare_value(value, is_signed, bound) != 0;
+				broken = is_float
+				       ? float_breaks(value, held.element_bits, asked, bound)
+				       : compare_value(value, is_signed, bound) != 0;
 				break;
 			case CHECK_MINIMUM:
-				broken = compare_value(value, is_signed, bound) < 0;
+				broken = is_float
+				       ? float_breaks(value, held.element_bits, asked, bound)
+				       : compare_value(value, is_signed, bound) < 0;
 				break;
 			case CHECK_MAXIMUM:
-				broken = compare_value(value, is_signed, bound) > 0;
+				broken = is_float
+				       ? float_breaks(value, held.element_bits, asked, bound)
+				       : compare_value(value, is_signed, bound) > 0;
 				break;
 			case CHECK_MUST_BE_ZERO:
 				broken = (value != 0u);

@@ -138,6 +138,10 @@ class Probe(Enum):
 	#: fifth and sixth readers. No driver printed a float, and C and C++
 	#: read 1.5 as 4.6e18 unseen (26.1349, 26.1352).
 	FLOAT     = "float"
+	#: An arm that is one, or a `[since]` one: `ok=` and its bits, as an
+	#: arm's number is asked. C and C++ fill a `float`, so nobody asked
+	#: until 26.1843, and Rust read `1.5` as 1069547520.
+	ARM_FLOAT = "arm_float"
 	#: `name <integer>` -- an enum-typed member, as its raw number. Each
 	#: language's enum is its own type, so none was printed, and every
 	#: enum field in the corpus was read by four backends nobody held to
@@ -616,8 +620,9 @@ def asks(struct: ResolvedStruct, structs: set[str],
 			# shape the language says should not arise.
 			if placement.offset_bits is None:
 				continue
-			if scalar is not None and not scalar.is_bit_packed \
-					and not scalar.is_bcd \
+			if placement.type_name in ("f32", "f64") and scalar is not None:
+				found.append(Ask(Probe.ARM_FLOAT, local, bits=scalar.bits))
+			elif scalar is not None and not scalar.is_bit_packed \
 					and _one_integer(placement.type_name):
 				found.append(Ask(Probe.ARM_VALUE, local, None,
 				                 max(8, scalar.bits), scalar.signed))
@@ -1313,8 +1318,9 @@ def _arms(struct: ResolvedStruct, variant: Placement,
 				     or member.array_count is not None
 				     or data_sized(member)):
 			found.append(Ask(Probe.ARM_BYTES, local))
-		elif scalar.kind is ScalarKind.FLOAT:
-			continue		# C and C++ fill a float, which no probe hands
+		elif member.type_name in ("f32", "f64"):
+			if member.array_count is None and not data_sized(member):
+				found.append(Ask(Probe.ARM_FLOAT, local, bits=scalar.bits))
 		elif indexed_elements(member) \
 				and (member.array_count is not None or data_sized(member)):
 			# An arm that is a *run* of wide values. This asked it the scalar
@@ -1328,8 +1334,7 @@ def _arms(struct: ResolvedStruct, variant: Placement,
 			             if member.type_name in _ENUMS else
 			             Ask(Probe.ARM_ELEMENT, local, None,
 			                 max(8, scalar.bits), scalar.signed))
-		elif not scalar.is_bit_packed and not scalar.is_bcd \
-				and _one_integer(member.type_name):
+		elif not scalar.is_bit_packed and _one_integer(member.type_name):
 			found.append(Ask(Probe.ARM_VALUE, local, None,
 			                 max(8, scalar.bits), scalar.signed))
 		elif not scalar.is_bit_packed and member.type_name in _ENUMS:
@@ -2144,6 +2149,18 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		              else ("%llu", "unsigned long long"))
 		return [f'\t\t\tprintf("{ask.local} {form}\\n",'
 		        f' ({cast}){call.format("get")}(view));']
+	if ask.probe is Probe.ARM_FLOAT:
+		held = "float" if ask.bits == 32 else "double"
+		return ["\t\t\t{",
+		        f"\t\t\t\t{held} held = 0;",
+		        f"\t\t\t\tconst situ_err_t e = {call.format('get')}"
+		        "(view, &held);",
+		        "",
+		        f'\t\t\t\tprintf("{ask.local} ok=%d value=%llu\\n",'
+		        " e == SITU_OK ? 1 : 0,",
+		        "\t\t\t\t\t(unsigned long long)(e == SITU_OK ?"
+		        f" situ_f{ask.bits}_to_bits(held) : 0));",
+		        "\t\t\t}"]
 	if ask.probe is Probe.FLOAT:
 		return [f'\t\t\tprintf("{ask.local} %llu\\n", (unsigned long long)'
 		        f'situ_f{_word(ask.bits)}_to_bits({call.format("get")}(view)));']
@@ -2723,6 +2740,18 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		              else ("%llu", "unsigned long long"))
 		return [f'\t\t\tstd::printf("{ask.local} {form}\\n",'
 		        f" static_cast<{cast}>(view.{call}()));"]
+	if ask.probe is Probe.ARM_FLOAT:
+		held = "float" if ask.bits == 32 else "double"
+		return ["\t\t\t{",
+		        f"\t\t\t\t{held} held{{}};",
+		        f"\t\t\t\tconst auto e = view.{call}(held);",
+		        "",
+		        f'\t\t\t\tstd::printf("{ask.local} ok=%d value=%llu\\n",',
+		        "\t\t\t\t\te == ::situ::rt::err::ok ? 1 : 0,",
+		        "\t\t\t\t\tstatic_cast<unsigned long long>(",
+		        "\t\t\t\t\t\te == ::situ::rt::err::ok ?"
+		        f" situ_f{ask.bits}_to_bits(held) : 0));",
+		        "\t\t\t}"]
 	if ask.probe is Probe.FLOAT:
 		return [f'\t\t\tstd::printf("{ask.local} %llu\\n",'
 		        f" static_cast<unsigned long long>("
@@ -3195,6 +3224,13 @@ def _rust_ask(ask: Ask) -> list[str]:
 		held = "i64" if (ask.signed or ask.bits < 64) else "u64"
 		return [f'\t\t\t\tprintln!("{ask.local} {{}}",'
 		        f" view.{rust_composed(ask.local + '_bits')}() as {held});"]
+	if ask.probe is Probe.ARM_FLOAT:
+		return [f"\t\t\t\tmatch view.{call}() {{",
+		        f'\t\t\t\t\tOk(held) => println!("{ask.local} ok=1'
+		        ' value={}", held.to_bits()),',
+		        f'\t\t\t\t\tErr(_)   =>'
+		        f' println!("{ask.local} ok=0 value=0"),',
+		        "\t\t\t\t}"]
 	if ask.probe is Probe.FLOAT:
 		return [f'\t\t\t\tprintln!("{ask.local} {{}}",'
 		        f' view.{call}().to_bits());']
@@ -3577,6 +3613,15 @@ def _python_ask(ask: Ask) -> list[str]:
 	# spell it, and the label is the schema's so that four outputs compare.
 	call = py_name(ask.local)
 
+	if ask.probe is Probe.ARM_FLOAT:
+		form = "<f" if ask.bits == 32 else "<d"
+		return ["try:",
+		        f"\theld = view.{call}",
+		        "except situ_runtime.SituError:",
+		        f'\tprint("{ask.local} ok=0 value=0")',
+		        "else:",
+		        f'\tprint("{ask.local} ok=1 value=%d" % int.from_bytes('
+		        f'__import__("struct").pack("{form}", held), "little"))']
 	if ask.probe is Probe.FLOAT:
 		form = "<f" if ask.bits == 32 else "<d"
 		return [f'print("{ask.local} %d" % int.from_bytes('

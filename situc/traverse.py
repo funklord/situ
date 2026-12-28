@@ -5714,8 +5714,9 @@ def is_bcd_run(placement: Placement) -> bool:
 def arm_elements(enums: "Mapping[str, ast.EnumDecl]",
 		placement: Placement) -> str | None:
 	"""What `validate` holds every element of an arm to (26.1790): "enum",
-	a run of one that rejects unknown values, or "digits", packed decimal of
-	whole bytes, one value or a run. None where an arm has neither."""
+	a run of one that rejects unknown values, "digits", packed decimal of
+	whole bytes, one value or a run, or "zeros" and "ones", reserved bytes the
+	message counts (26.1843). None where an arm has none of them."""
 	scalar = placement.scalar
 	if scalar is None or placement.located is not None \
 			or placement.delimiters or scalar.bits % BITS_PER_BYTE:
@@ -5724,6 +5725,10 @@ def arm_elements(enums: "Mapping[str, ast.EnumDecl]",
 		or placement.sized_by is not None or data_sized(placement)
 	if scalar.is_bcd:
 		return "digits" if scalar.digits * 4 == scalar.bits else None
+	if placement.kind == "reserved":
+		return ({"must_be_zero": "zeros", "must_be_one": "ones"}.get(
+			reserved_constraint(placement.attrs) or "")
+			if data_sized(placement) else None)
 	enum = enums.get(placement.type_name or "")
 	if run and enum is not None and enum.width is None \
 			and enum.effective_default is ast.EnumDefault.ERROR:
@@ -7029,6 +7034,17 @@ def declared_value_bounds(placement: Placement,
 		else:
 			found[attr.name] = value
 	return (found.get("min"), found.get("max"))
+
+
+def is_float(placement: Placement) -> bool:
+	"""Whether a member's value is an IEEE one, which a bound is compared
+	with as a double: a float's bits are no number, and as an integer it
+	has lost what stands after the point (26.1843)."""
+	from situc.types import ScalarKind
+
+	scalar = placement.scalar
+	return (scalar is not None and scalar.kind is ScalarKind.FLOAT
+	        and scalar.bits in (32, 64) and placement.radix is None)
 
 
 def bound_cannot_fail(placement: Placement, attr: str, folded: int) -> bool:

@@ -53,6 +53,11 @@ ARMS: dict[str, tuple[str, list[tuple[int, str, str | None]]]] = {
 		(2, "3132", None), (2, "313a", "x_digits"), (0, "", "x_digits")]),
 	"numbered": ("decimal u16 x[n] [max = 20];", [
 		(2, "3230", None), (2, "3231", "x_max")]),
+	"real":     ("f32 x [max = 5];", [
+		(0, "40a00000", None), (0, "31320000", None),
+		(0, "40b00000", "x_max")]),
+	"double":   ("f64 x [min = 2];", [
+		(0, "4000000000000000", None), (0, "3fffffffffffffff", "x_min")]),
 	"run":      ("u8 x[n] [chars = \"a-c\"];", [
 		(2, "6162", None), (2, "6164", "x_chars")]),
 }

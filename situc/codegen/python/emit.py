@@ -4724,7 +4724,7 @@ class Emitter:
 				and placement.sized_by is None and not data_sized(placement):
 			if placement.type_name in self.enums:
 				return f"{py_name(placement.type_name)} | int"
-			return "int"
+			return "float" if traverse.is_float(placement) else "int"
 		if scalar is not None:
 			return "memoryview"
 		return py_name(placement.type_name or "object")
@@ -12875,7 +12875,8 @@ class Emitter:
 				if too_wide is not None:
 					raise too_wide from why
 				expected = f"({rendered})"
-				read_as  = f"int({read})"
+				read_as  = (read if traverse.is_float(placement)
+				            else f"int({read})")
 
 			guard = self._element_guard(struct, attr.value)
 			if guard is not None:
@@ -13347,6 +13348,9 @@ class Emitter:
 		if kind == "digits":
 			said = "a nibble above nine"
 			good = "bcd_valid(_v, 2) for _v in _run"
+		elif kind in ("zeros", "ones"):
+			said = f"a byte its [{reserved_stated(placement)}] does not allow"
+			good = f"_v == {0 if kind == 'zeros' else 0xFF} for _v in _run"
 		else:
 			width = scalar.bits // BITS_PER_BYTE
 			enum  = py_name(self.enums[placement.type_name or ""].name)
@@ -13356,13 +13360,13 @@ class Emitter:
 			         f" for _i in range(0, _size, {width})")
 		return [
 			f"\t\t# {placement.path}: each element, where the message holds",
-			"\t\t# it (26.1790).",
+			f"\t\t# it ({'26.1790' if kind in ('enum', 'digits') else '26.1843'}).",
 			f"\t\tif {self._arm_present(struct, *held)}:",
 			f"\t\t\t_at, _size = {start}, {size}",
 			"\t\t\tif _size > max(0, self._len - _at):",
 			f'\t\t\t\traise BoundsError("{placement.path}: outside the frame")',
 			*(["\t\t\t_run = self._msg.buffer[self._at + _at:"
-			   "self._at + _at + _size]"] if kind == "digits" else []),
+			   "self._at + _at + _size]"] if kind != "enum" else []),
 			f"\t\t\tif not all({good}):",
 			f'\t\t\t\traise ConstraintError("{placement.path} holds {said}")',
 			*ordered,
@@ -13647,13 +13651,22 @@ class Emitter:
 		Python says the same thing.
 		"""
 		scalar = placement.scalar
-		width  = placement.array_count or 0
 		limit  = placement.radix_max or 0
 		start  = self._offset_expression(struct, placement)
-		if scalar is None or not width or start is None:
+		name   = py_name(local_name(struct, placement))
+		width  = str(placement.array_count or 0)
+		wide: list[str] = []
+		said   = f"{width} digits"
+		if data_sized(placement):
+			counted = self._raw_length_expression(struct, placement)
+			if counted is None:
+				return []
+			width = f"{name}_size"
+			wide  = [f"\t\t\t{width} = {counted}"]
+			said  = "a number"
+		if scalar is None or width == "0" or start is None:
 			return []
 
-		name   = py_name(local_name(struct, placement))
 		digits = f"{name}_digits"
 		local  = f"{name}_value"
 		inner  = [*self._minimal_check(placement, name, digits),
@@ -13664,6 +13677,7 @@ class Emitter:
 			"\t\t# selects this arm, and nothing to check where it does",
 			"\t\t# not.",
 			f"\t\tif {present}:",
+			*wide,
 			f"\t\t\tif self._len < ({start}) + {width}:",
 			f'\t\t\t\traise BoundsError("{placement.path}: outside'
 			' the frame")',
@@ -13674,7 +13688,7 @@ class Emitter:
 			f" {placement.radix}, {limit})",
 			f"\t\t\tif {local} is None:",
 			"\t\t\t\traise ConstraintError(",
-			f'\t\t\t\t\t"{placement.path} is not {width} digits in base'
+			f'\t\t\t\t\t"{placement.path} is not {said} in base'
 			f' {placement.radix}")',
 			*[f"\t{one}" for one in inner],
 		]

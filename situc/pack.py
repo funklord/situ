@@ -215,6 +215,11 @@ CHECK_MATCHES		= 28
 #: (26.1802): the value is N. Its own kind, so that a walker from before it
 #: cannot say of such a struct, where a run it takes for uncapped is clean.
 CHECK_ELEMENTS_MAX	= 30
+
+#: The rows after this one compare a double (26.1843). No check of its own:
+#: the bounds are, and a placement says how wide its value is and not that
+#: the bits are an IEEE float's.
+CHECK_IS_FLOAT		= 31
 SECTION_NAMES		= 12
 SECTION_VECTORS		= 13
 #: A value a struct's fields assemble (26.1059): `image_let`, one row per
@@ -1878,7 +1883,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		if struct.layout.is_fixed_size and struct.layout.is_byte_sized}
 	code_at: dict[str, int] = {}
 	for owner, placement in rows:
-		field = members.get(placement.path)
+		# A reserved one is under its struct's name wherever it stands: the
+		# layout puts an arm's under its variant, so `reserved u8[n]` in an
+		# arm had no size and what follows began on it (26.1843).
+		field = members.get(
+			f"{owner}.{placement.path.rpartition('.')[2]}"
+			if placement.kind == "reserved" else placement.path)
 		expr: ast.Expr | None
 		if isinstance(field, ast.Variant) and field.size is not None:
 			expr = field.size		# `variant body[length]` (26.1040)
@@ -2955,6 +2965,9 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 
 			if kind in (traverse.Check.CONSTRAINED,
 			            traverse.Check.TEXT_NUMBER):
+				if traverse.is_float(placement):
+					constraints_blob += _struct.pack(
+						"<IqBxxx", at, 0, CHECK_IS_FLOAT)
 				for attr in placement.attrs:
 					code = {"must_eq": 0, "min": 1, "max": 2}.get(attr.name)
 					if code is None or attr.value is None:
@@ -3138,22 +3151,14 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				# `name[header.namesize] [nul_terminated]` is unchecked for
 				# that reason and `edges`' `name[16]` is not.
 				#
-				# Where it has to START is the two checks' own business and
-				# they differ. `nul_terminated` wants a static offset, which
-				# is what C's `_nul_check` still asks for. An encoding does
-				# not: the offset accessor answers wherever the member
-				# begins, and `validate` has already refused a frame that
-				# does not hold the run, so the scan reads bytes that are
-				# known present. Three backends had always emitted it there
-				# and C had not; asking one question for both checks is what
-				# kept the image on the wrong side of that.
+				# Wherever it starts: the offset accessor answers, and
+				# `validate` has already refused a frame that does not hold
+				# the run. C asked for a static offset for each of the two
+				# until 26.1540 and 26.1843, and this with it.
 				text_attrs = {a.name for a in placement.attrs}
 				if text_attrs & {"encoding", "nul_terminated"} \
 						and placement.array_count:
 					if "nul_terminated" in text_attrs:
-						if placement.offset_bits is None:
-							whole = False
-							continue
 						constraints_blob += _struct.pack(
 							"<IqBxxx", at, 0, 11)
 					encoding = next(
@@ -3612,9 +3617,6 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					     or traverse.data_sized(placement)
 					     and traverse.arm_of(rstruct, placement) is not None):
 				if "nul_terminated" in text_attrs and placement.array_count:
-					if placement.offset_bits is None:
-						whole = False
-						continue
 					arm_checks.append((at, _struct.pack(
 						"<IqBxxx", at, 0, 11)))
 				spoken = next((a for a in placement.attrs
@@ -3685,7 +3687,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					"<IqBxxx", at, enum_ids[each.name], ENUM_EACH)))
 				continue
 
-			if kind is traverse.Check.RESERVED:
+			if placement.kind == "reserved":
 				policies = {a.name for a in placement.attrs}
 				if policies & {"preserve", "unknown"}:
 					continue
@@ -3702,6 +3704,16 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					if 0 < (placement.size_bits or 0):
 						arm_checks.append((at, _struct.pack(
 							"<IqBxxx", at, 0, 13)))
+					continue
+				if placement.array_count is not None \
+						or traverse.data_sized(placement):
+					# A run of them, as a member's (26.1843): the scalar
+					# row read one byte of it.
+					if "must_be_one" in policies:
+						whole = False
+						continue
+					arm_checks.append((at, _struct.pack(
+						"<IqBxxx", at, 0, 13)))
 					continue
 				if "must_be_one" in policies:
 					if placement.size_bits is None \
@@ -3781,6 +3793,9 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				# reason to disown the struct: the four backends check no
 				# more than this, so silence here agrees with them.
 				continue
+			if traverse.is_float(placement):
+				arm_checks.append((at, _struct.pack(
+					"<IqBxxx", at, 0, CHECK_IS_FLOAT)))
 			for attr in placement.attrs:
 				code = {"must_eq": 0, "min": 1, "max": 2}.get(attr.name)
 				if code is None or attr.value is None:

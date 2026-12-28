@@ -3130,6 +3130,7 @@ def check_no_float_in_a_layout(schema: ast.Schema) -> None:
 		if not floats:
 			continue
 		for member in _walk_members(struct.members):
+			_no_float_bound(member, floats)
 			array = getattr(member, "array", None)
 			for expr in (getattr(array, "size", None),
 			             getattr(member, "located", None),
@@ -3145,6 +3146,33 @@ def check_no_float_in_a_layout(schema: ast.Schema) -> None:
 						"floating-point number", expr.span,
 						label = "a layout computes in whole numbers",
 						notes = ["section 10 has no floating point"])
+
+
+def _no_float_bound(member: ast.Member, floats: set[str]) -> None:
+	"""A float is held to a bound and is no bound itself: `u8 n [max = a]`
+	over an `f32 a` was its value cut to an integer in three languages and
+	its bits in both walkers. Nor has an `f16` a value to hold to one, its
+	accessor answering the bits (26.1843)."""
+	if not isinstance(member, ast.Field):
+		return
+	scalar = member.type_ref.scalar
+	for attr in member.attrs:
+		if attr.name not in ("must_eq", "max", "min") or attr.value is None:
+			continue
+		if scalar is not None and scalar.kind.name == "FLOAT" \
+				and scalar.bits == 16:
+			raise error(f"`{member.name}` is an `f16`, which has no "
+			            f"`[{attr.name}]`", attr.span,
+			            label = "its accessor answers the sixteen bits",
+			            notes = ["C has no type for one, so nothing here "
+			                     "reads its value: an `f32` can be bounded"])
+		read = next((path for path in paths_in(attr.value)
+		             if path.split(".")[0] in floats), None)
+		if read is not None:
+			raise error(f"`{member.name}` is bounded by `{read}`, a "
+			            "floating-point number", attr.span,
+			            label = "a bound computes in whole numbers",
+			            notes = ["section 10 has no floating point"])
 
 
 def _through_arm(struct: ast.StructDecl, field: str) -> bool:

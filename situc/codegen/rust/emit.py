@@ -4748,11 +4748,13 @@ class Emitter:
 			rtype  = (self._field_type(placement) if enumed
 			          else self._rust_type(scalar))
 			offset = "at" if placement.offset_bits is None else None
+			# The member's own reading of the bytes, whatever they hold: a
+			# float's were converted here and packed decimal's not decoded,
+			# so an arm of 1.5 read as 1069547520.0 (26.1843).
 			value  = (
 				self._ok_wrapped(self._load(placement, scalar, offset))
 				if enumed else
-				f"\t\tOk({self._unparen(self._raw_load(placement, scalar, offset))}"
-				f" as {self._rust_type(scalar)})")
+				f"\t\tOk({self._load(placement, scalar, offset)})")
 			bits = ([] if not enumed else [
 				"",
 				f"\t/// The bits behind `{name}`, whatever they spell.",
@@ -8650,6 +8652,12 @@ class Emitter:
 					raise too_wide from why
 				expected = f"({rendered})"
 				read_as  = f"({read} as i64)"
+			if traverse.is_float(placement):
+				assert placement.scalar is not None
+				read_as  = (f"f64::from({read})" if placement.scalar.bits == 32
+				            else read)
+				expected = (f"{expected}.0" if folded is not None
+				            else f"{expected} as f64")
 
 			guard = self._element_guard(struct, attr.value)
 			if guard is not None:
@@ -10458,6 +10466,10 @@ class Emitter:
 			said = "every nibble must be a decimal digit"
 			loop = "for &v in self.bytes.iter().skip(start).take(size) {"
 			bad  = "!situ_rt::bcd_valid(u64::from(v), 2)"
+		elif kind in ("zeros", "ones"):
+			said = f"reserved [{reserved_stated(placement)}]"
+			loop = "for &v in self.bytes.iter().skip(start).take(size) {"
+			bad  = "v != 0" if kind == "zeros" else "v != 0xFF"
 		else:
 			enum  = self.enums[placement.type_name or ""]
 			said  = f"every element is a `{enum.name}`"
@@ -10471,7 +10483,7 @@ class Emitter:
 			bad   = f"!{known}({read})"
 		return [
 			f"\t\t// {placement.path}: {said}, where the message",
-			"\t\t// holds it (26.1790).",
+			f"\t\t// holds it ({'26.1790' if kind in ('enum', 'digits') else '26.1843'}).",
 			f"\t\tif {self._arm_present(struct, *held)} {{",
 			f"\t\t\tlet start = {self._unparen(start)};",
 			f"\t\t\tlet size  = {self._unparen(size)};",
@@ -10774,13 +10786,23 @@ class Emitter:
 		not digits, so a check resting on it could not fail.
 		"""
 		scalar = placement.scalar
-		width  = placement.array_count or 0
 		limit  = placement.radix_max or 0
 		start  = self._offset_expression(struct, placement)
-		if scalar is None or not width or start is None:
+		name   = c_name(local_name(struct, placement))
+		width  = str(placement.array_count or 0)
+		wide: list[str] = []
+		short  = f"self.bytes.len() < {name}_at + {width}"
+		if data_sized(placement):
+			counted = self._raw_length_expression(struct, placement)
+			if counted is None:
+				return []
+			width = f"{name}_size"
+			wide  = [f"\t\t\tlet {width} = {self._unparen(counted)};"]
+			short = (f"{width} > situ_rt::remaining(self.bytes.len(),"
+			         f" {name}_at)")
+		if scalar is None or width == "0" or start is None:
 			return []
 
-		name  = c_name(local_name(struct, placement))
 		inner = self._attr_checks(struct, placement, f"{name}_parsed")
 		spell = ([f"\t\t\tif !situ_rt::{_spell(placement)}("
 		          f"&self.bytes[{name}_at..{name}_at + {width}],"
@@ -10797,7 +10819,8 @@ class Emitter:
 			"\t\t// one would panic rather than refuse.",
 			f"\t\tif {present} {{",
 			f"\t\t\tlet {name}_at = {start};",
-			f"\t\t\tif self.bytes.len() < {name}_at + {width} {{",
+			*wide,
+			f"\t\t\tif {short} {{",
 			"\t\t\t\treturn Err(Error::Bounds);",
 			"\t\t\t}",
 			*spell,
@@ -15995,7 +16018,9 @@ class Emitter:
 			        f"{self._raw_load(placement, scalar, offset)},"
 			        f" {scalar.digits})")
 		else:
-			read = self._raw_load(placement, scalar, offset)
+			read = (self._load(placement, scalar, offset)
+			        if traverse.is_float(placement)
+			        else self._raw_load(placement, scalar, offset))
 
 		if scalar.is_bcd:
 			mine.extend([

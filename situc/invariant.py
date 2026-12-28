@@ -244,6 +244,7 @@ def bound_widening(struct: "ResolvedStruct", against: "Placement",
 	qualified spelling by trial (inbox 20261122T0921Z, 26.1150).
 	"""
 	from situc.diagnostics import error
+	from situc.traverse import is_float
 
 	names = {entry.placement.path.partition(".")[2]: entry.placement
 	         for entry in struct.entries}
@@ -254,7 +255,7 @@ def bound_widening(struct: "ResolvedStruct", against: "Placement",
 			operands.append(found)
 
 	wide = [one for one in operands
-	        if one.scalar is not None
+	        if one.scalar is not None and not is_float(one)
 	        and not one.scalar.signed and one.scalar.bits >= 64]
 	if not wide:
 		return None

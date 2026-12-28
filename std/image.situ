@@ -607,6 +607,9 @@ enum image_check : u8 {
 	elements_max   = 30,  // a `[remaining] max N` run of elements of no one
 	                      // size, or one in an arm: bytes left behind N of
 	                      // them are refused (26.1802). `value` is N
+	is_float       = 31,  // the member is an IEEE float: the bounds after
+	                      // this row compare its value and not its bits
+	                      // (26.1843). Not a check of its own
 	encoding_arm = 16,    // one per arm of the token set a member holds, in
 	                      // declaration order, `value` being the encoding
 	                      // code an `encoded_as` would carry. Rows on the

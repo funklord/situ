@@ -138,6 +138,15 @@ of every file: regenerate when you take one.
 - A text number in a sealed region is read through `inside()`. C did not compile,
   and the C++ and Rust gates read its digits as a big-endian integer. A variant
   sized by a field of its own region no longer stops the compiler. (26.1840)
+- **Rust: a float or a `bcd` field in a variant's arm was read by its bits**, 1.5
+  as 1069547520.0 and 0x45 as 69. (26.1843)
+- `[min]`, `[max]` and `[must_eq]` on a float compare its value everywhere: Rust
+  and both walkers compared its bits, and a bound naming a field cut the
+  fraction off. A bound that names a float is refused, and one on an `f16`.
+  (26.1843)
+- More is checked. C: the terminator of a `[nul_terminated]` field behind a
+  variable one, and `reserved u8[2]` in an arm. Every language: `reserved u8[n]`
+  and `decimal x[n]` in an arm, whose length the message counts. (26.1843)
 - `[version = f]` over a signed field or one with a fraction is refused: C and
   C++ took a version of -1 for the newest, Rust and Python for the oldest.
   Write it unsigned. (26.1841)
@@ -164,6 +173,8 @@ of every file: regenerate when you take one.
 
 ### The dissector
 
+- A `[min]`, `[max]` or `[must_eq]` on a float is checked, wherever it stands.
+  (26.1843)
 - An arm's member and one placed by `at` are held to their values, enum and
   other checks, and an arm in a variant that states its size is shown as its own
   bytes, and MALFORMED where it is longer. (26.1839)

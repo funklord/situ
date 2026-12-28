@@ -18983,11 +18983,13 @@ class Emitter:
 		than under a second derivation of the same condition.
 		"""
 		scalar = placement.scalar
-		width  = placement.array_count or 0
+		width  = f"{placement.array_count or 0}u"
 		limit  = placement.radix_max or 0
 		start  = self._base_expression(struct, placement)
 		guard  = self._arm_guard(struct, placement)
-		if scalar is None or not width or start is None or guard is None:
+		if data_sized(placement):
+			width = self._raw_length_expression(struct, placement)
+		if scalar is None or width == "0u" or start is None or guard is None:
 			return []
 		absent, _named = guard
 
@@ -18996,7 +18998,7 @@ class Emitter:
 		                          self.resolved.layout.env)
 		spell = ([f"\t\t/* `[minimal]`: one spelling per value. */",
 		          f"\t\tif (!situ_{_spell(placement)}(situ_base(view) + ({start}),"
-		          f" {width}u, {placement.radix}u{_rules(placement)})) {{",
+		          f" {width}, {placement.radix}u{_rules(placement)})) {{",
 		          "\t\t\treturn SITU_ERR_CONSTRAINT;",
 		          "\t\t}"]
 		         if spelling_check(placement) else [])
@@ -19007,7 +19009,7 @@ class Emitter:
 			"\t * has to be in the frame first: a struct's minimum is its",
 			"\t * shortest arm's. */",
 			f"\tif (!({absent})) {{",
-			f"\t\tif (!situ_in_bounds(view, ({start}), {width}u)) {{",
+			f"\t\tif (!situ_in_bounds(view, ({start}), {width})) {{",
 			"\t\t\treturn SITU_ERR_BOUNDS;",
 			"\t\t}",
 			*spell,
@@ -19016,7 +19018,7 @@ class Emitter:
 			# pointer, and the bounds below compare fine against it.
 			f"\t\tuint64_t {local}_parsed = 0;",
 			"",
-			f"\t\tif ({_uint_parser(placement)}(situ_base(view) + ({start}), {width}u,"
+			f"\t\tif ({_uint_parser(placement)}(situ_base(view) + ({start}), {width},"
 			f" {placement.radix}u, {limit}u, &{local}_parsed) != 0) {{",
 			"\t\t\treturn SITU_ERR_CONSTRAINT;",
 			"\t\t}",
@@ -19036,6 +19038,11 @@ class Emitter:
 		held = arm_of(struct, placement)
 		if held is None:
 			return []
+		if placement.kind == "reserved" and kind is None \
+				and placement.array_count is not None \
+				and placement.pad_to is None:
+			kind = {"must_be_zero": "zeros", "must_be_one": "ones"}.get(
+				traverse.reserved_constraint(placement.attrs) or "")
 		ordered = self._ordering_check(struct, placement, of_an_arm=True)
 		if ordered:
 			ordered = [f"\tif ({self._arm_present(struct, *held)}) {{",
@@ -19056,6 +19063,11 @@ class Emitter:
 			bad  = ("!situ_bcd_valid((uint64_t)(situ_base(view))[start + i],"
 			        " 2u)")
 			step = "i++"
+		elif kind in ("zeros", "ones"):
+			said = f"reserved [{reserved_stated(placement)}]"
+			want = "0u" if kind == "zeros" else "0xFFu"
+			bad  = f"(situ_base(view))[start + i] != {want}"
+			step = "i++"
 		else:
 			enum = self.enums[placement.type_name or ""]
 			name = ident(self.prefix, enum.name)
@@ -19067,7 +19079,9 @@ class Emitter:
 			step = "i++" if width == 1 else f"i += {width}u"
 		return [
 			f"\t/* {placement.path}: {said}, where the message holds it",
-			"\t * (26.1790). */",
+			"\t * (26.1790). */"
+			if kind in ("enum", "digits") else
+			"\t * (26.1843). */",
 			f"\tif ({self._arm_present(struct, *held)}) {{",
 			f"\t\tconst uint32_t start = {start};",
 			f"\t\tconst uint32_t size  = {size};",
@@ -19264,6 +19278,9 @@ class Emitter:
 				expected: str = str(evaluate(attr.value, env))
 				shown  = expected
 				tested = f"{value} {operator} {expected}"
+				if traverse.is_float(placement) \
+						and abs(int(expected)) > 1 << 24:
+					tested = f"(double){value} {operator} {expected}.0"
 			except SituError as why:
 				# Not a constant, which does not mean not a bound. A `[max]`
 				# naming a sibling is checked against a message that is in
@@ -19281,6 +19298,9 @@ class Emitter:
 					raise too_wide from why
 				shown  = attr.value.span.text()
 				tested = f"(int64_t){value} {operator} ({rendered})"
+				if traverse.is_float(placement):
+					tested = (f"(double){value} {operator}"
+					          f" (double)({rendered})")
 
 			guard = self._element_guard(struct, attr.value)
 			if guard is not None:
@@ -19371,14 +19391,21 @@ class Emitter:
 		is not a short string -- it is a field whose content runs off the end,
 		and every reader of it would have to guess where to stop.
 		"""
-		if placement.offset_bits is None or scalar.bits != BITS_PER_BYTE:
+		if scalar.bits != BITS_PER_BYTE or placement.offset_bits is None \
+				and self._offset_blocker(struct, placement) is not None:
 			return []
 
+		# Wherever it starts, as the encoding beside it: a static offset was
+		# asked for, and C alone took a name with no terminator behind any
+		# member of no fixed size (26.1843).
 		count = placement.array_count or 0
+		at    = (f"{placement.offset_bytes}u"
+		         if placement.offset_bits is not None
+		         else self._base_expression(struct, placement))
 		return [
 			f"\t/* {placement.path} [nul_terminated]: the terminator must be"
 			f" within the field */",
-			f"\tif (!situ_nul_terminated((situ_base(view)) + {placement.offset_bytes}u,"
+			f"\tif (!situ_nul_terminated((situ_base(view)) + {at},"
 			f" {count}u)) {{",
 			"\t\treturn SITU_ERR_CONSTRAINT;",
 			"\t}",

@@ -1290,6 +1290,8 @@ MATCHES = 28
 FOLLOW = 29
 #: `[remaining] max N` counted (26.1802): the value is N.
 ELEMENTS_MAX = 30
+#: The value's bits are a float's (26.1843): the bounds after it compare that.
+IS_FLOAT = 31
 #: `pack.ORDER_*`, which `walk` cannot import from the packer.
 ORDER_BYTES, ORDER_UNSIGNED, ORDER_SIGNED = 0, 1, 2
 #: `[encoding = from(f)]` (0058), and the mapping it reads. ENCODED_FROM sits
@@ -2397,11 +2399,11 @@ def _validate_here(image: Image, view: View, struct_index: int,
 		                                   PINNED_RUN, ENCODED_FROM,
 		                                   ENCODING_ARM, PAD_LENGTH_MIN,
 		                                   PAD_LENGTH_MAX, ENUM_EACH, *CHARS,
-		                                   MATCHES, ELEMENTS_MAX)]
+		                                   MATCHES, ELEMENTS_MAX, IS_FLOAT)]
 		if not value_checks:
 			continue
 		try:
-			value = read_scalar(view, index)
+			asked = _compared(view, index, held)
 		except Refused:
 			return fail(ERR_BOUNDS, index)
 		for check, against in value_checks:
@@ -2412,18 +2414,18 @@ def _validate_here(image: Image, view: View, struct_index: int,
 					against = _evaluate(view, against)
 				except Refused:
 					return fail(ERR_BOUNDS, index)
-			if check == MUST_EQ and value != against:
+			if check == MUST_EQ and asked != against:
 				return fail(ERR_CONSTRAINT, index, check)
-			if check == MINIMUM and value < against:
+			if check == MINIMUM and asked < against:
 				return fail(ERR_CONSTRAINT, index, check)
-			if check == MAXIMUM and value > against:
+			if check == MAXIMUM and asked > against:
 				return fail(ERR_CONSTRAINT, index, check)
-			if check == MUST_BE_ZERO and value != 0:
+			if check == MUST_BE_ZERO and asked != 0:
 				return fail(ERR_CONSTRAINT, index, check)
-			if check == MUST_BE_ONE and value != against:
+			if check == MUST_BE_ONE and asked != against:
 				return fail(ERR_CONSTRAINT, index, check)
 			if check == ENUM_KNOWN \
-					and value not in image.enum_values.get(against, set()):
+					and asked not in image.enum_values.get(against, set()):
 				return fail(ERR_CONSTRAINT, index, check)
 			if check == FITS_FRAME:
 				continue		# handled above, before the value is read
@@ -2564,6 +2566,7 @@ CHECK_NAMES = {
 	MATCHES: "matches",
 	FOLLOW: "follow",
 	ELEMENTS_MAX: "max",
+	IS_FLOAT: "is_float",
 }
 
 
@@ -2600,8 +2603,20 @@ ALL_CHECKS = frozenset({
 	FITS_FRAME, TERMINATED, ARM_SELECTED, DIGITS_VALID, DIGITS_MINIMAL,
 	NUL_TERMINATED, ENCODED_AS, ZERO_RUN, PINNED_RUN, ENCODED_FROM,
 	ENCODING_ARM, PAD_LENGTH_MIN, PAD_LENGTH_MAX, *BOUND_BY, ASCENDING,
-	ENUM_EACH, *CHARS, MATCHES, FOLLOW, ELEMENTS_MAX,
+	ENUM_EACH, *CHARS, MATCHES, FOLLOW, ELEMENTS_MAX, IS_FLOAT,
 })
+
+
+def _compared(view: View, index: int,
+		held: list[tuple[int, int]]) -> int | float:
+	"""The value a member's bounds are asked of: a float where its bits are
+	one, which as an integer said 2.6e-9 is above 5 (26.1843)."""
+	value = read_scalar(view, index)
+	if not any(check == IS_FLOAT for check, _ in held):
+		return value
+	wide = view.image.placements[index].element_bits == 64
+	return float(_struct.unpack("<d" if wide else "<f", _struct.pack(
+		"<Q" if wide else "<I", value & (2**64 - 1 if wide else 2**32 - 1)))[0])
 
 
 def _arm_selects(image: Image, view: View, index: int,
@@ -2896,7 +2911,7 @@ def _arm_constraints(image: Image, view: View, chosen: int) -> int:
 	if not values:
 		return OK
 	try:
-		value = read_scalar(view, chosen)
+		asked = _compared(view, chosen, held)
 	except Refused:
 		# A text number's read IS its parse, so a failure here is the
 		# digits failing and the loops above have already answered. Any
@@ -2905,18 +2920,18 @@ def _arm_constraints(image: Image, view: View, chosen: int) -> int:
 			return ERR_CONSTRAINT
 		return ERR_BOUNDS
 	for check, against in values:
-		if check == MUST_EQ and value != against:
+		if check == MUST_EQ and asked != against:
 			return ERR_CONSTRAINT
-		if check == MINIMUM and value < against:
+		if check == MINIMUM and asked < against:
 			return ERR_CONSTRAINT
-		if check == MAXIMUM and value > against:
+		if check == MAXIMUM and asked > against:
 			return ERR_CONSTRAINT
-		if check == MUST_BE_ZERO and value != 0:
+		if check == MUST_BE_ZERO and asked != 0:
 			return ERR_CONSTRAINT
-		if check == MUST_BE_ONE and value != against:
+		if check == MUST_BE_ONE and asked != against:
 			return ERR_CONSTRAINT
 		if check == ENUM_KNOWN \
-				and value not in image.enum_values.get(against, set()):
+				and asked not in image.enum_values.get(against, set()):
 			return ERR_CONSTRAINT
 	return OK
 
