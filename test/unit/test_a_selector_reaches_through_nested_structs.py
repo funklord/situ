@@ -55,6 +55,8 @@ def test_two_levels_down_is_in_scope() -> None:
 ])
 def test_a_step_that_is_not_a_held_struct_is_not(through: str,
 		why: str) -> None:
+	said = ("`there` is placed by `at`" if why == "a located member"
+	        else "not readable before")
 	path = {"an arm's member": "p.v.a.kind", "a run's element": "p.runs.kind",
 	        "a located member": "p.there.kind"}[why]
 	text = HEAD + "struct deep_inner { u8 kind; u8 len; }\n" + through + f"""
@@ -63,7 +65,7 @@ struct outer {{
 	variant w switch ({path}) {{ case 1: u8 one; default: u8 two; }}
 }}
 """
-	with pytest.raises(SituError, match="not readable before"):
+	with pytest.raises(SituError, match=said):
 		_solve(text)
 
 

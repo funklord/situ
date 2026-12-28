@@ -4916,8 +4916,9 @@ def _check_reads_a_number(member: ast.Member, struct: ast.StructDecl,
 						read.array is not None or read.repeat is not None
 						or read.until is not None):
 					break
-			if not isinstance(read, ast.Field) or read.radix is not None:
-				continue
+			if not isinstance(read, ast.Field) or read.radix is not None \
+					or read.parameter:
+				continue	# digits are a number; an argument has its own answer
 			run = (read.array is not None or read.repeat is not None
 			       or read.until is not None)
 			if not run and here is None:

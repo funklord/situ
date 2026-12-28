@@ -488,7 +488,7 @@ def _refusal(text: str) -> str:
 	("varint_type c { encoding = cbor; max_bits = 64; }\n"
 	 "struct s { u3 a; c v[3]; }", "its first element alone"),
 	("varint_type c { encoding = cbor; max_bits = 64; }\n"
-	 "struct s { u8 x; u3 a; c v at 0; }", "away from the bits"),
+	 "struct s { u8 x; u3 a; c v at 0; }", "placed by `at` and is a varint"),
 	("bit_order lsb_first;\nvarint_type c { encoding = cbor; max_bits = 64; }\n"
 	 "struct s { u3 a; c v; }", "takes the low bits"),
 	("varint_type c { encoding = cbor; max_bits = 64; }\n"

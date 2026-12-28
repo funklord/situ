@@ -4674,17 +4674,15 @@ class Solver:
 		"""What a number sharing its first byte cannot also be (26.922).
 
 		Each of these compiled and read the wrong bits: a run states the top
-		bits of its first element alone, `at` leaves them where the cursor
-		was, and under `lsb_first` the first field takes the low bits, which
-		are the number's.
+		bits of its first element alone, and under `lsb_first` the first
+		field takes the low bits, which are the number's. No varint is placed
+		by `at` (26.1815).
 		"""
 		if not self._shared_bits(member):
 			return
 		why = None
 		if member.array is not None:
 			why = "a run states the bits above its first element alone"
-		elif getattr(member, "located", None) is not None:
-			why = "`at` places it away from the bits stated before it"
 		elif scope.bit_order is ast.BitOrder.LSB_FIRST:
 			why = "under `lsb_first` the field before it takes the low bits"
 		if why is not None:

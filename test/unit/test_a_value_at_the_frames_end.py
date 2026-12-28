@@ -123,7 +123,7 @@ def test_both_walkers_read_it_alike(name: str, tmp_path: Path) -> None:
 REFUSED = {
 	"a width past a byte":
 		("bit_order msb_first;\nstruct s { peek u4 n at end; u8 d[remaining]; }",
-		 "whole bytes"),
+		 "not a whole number of bytes"),
 	"a length read after the run":
 		("struct s { u8 d[remaining]; u8 n; u8 e[n]; }", "must be the last"),
 	"a run of wider values left behind":
