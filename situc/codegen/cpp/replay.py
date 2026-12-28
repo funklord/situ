@@ -12,6 +12,7 @@ from situc.timespec import clock_unit
 from situc import __version__, ast
 from situc.codegen.c.replay import (VERDICTS, _attr, _number, _path, _word,
                                     nonce_bytes, refusals)
+from situc.codegen.cpp.names import type_word
 from situc.relation import Read, ReadBytes, SubView, path_bindings
 from situc.resolve import ResolvedSchema
 
@@ -31,7 +32,7 @@ def _reads(replay: ast.Replay, resolved: ResolvedSchema,
 			target = f"situ_v{bind.target}"
 			if isinstance(bind, SubView):
 				lines += [
-					f"\t::situ::{bind.into} {target};\t// {bind.path}",
+					f"\t::situ::{type_word(bind.into)} {target};\t// {bind.path}",
 					f"\tif (const auto e = {source}.{bind.member}({target});"
 					" e != ::situ::rt::err::ok) {",
 					"\t\treturn e;",
@@ -51,7 +52,7 @@ def _reads(replay: ast.Replay, resolved: ResolvedSchema,
 def _counter(replay: ast.Replay, resolved: ResolvedSchema) -> list[str]:
 	window = _number(replay, "window")
 	param  = replay.param.name
-	view   = f"const ::situ::{replay.param.type_name} &{param}"
+	view   = f"const ::situ::{type_word(replay.param.type_name)} &{param}"
 	reads, local = _reads(replay, resolved, ("counter",))
 	c = local["counter"]
 	return [
@@ -118,7 +119,7 @@ def _nonce(replay: ast.Replay, resolved: ResolvedSchema,
 	given    = ", bool expiry_required" if rule == "caller" else ""
 	passed   = ", expiry_required" if rule == "caller" else ""
 	param    = replay.param.name
-	view     = f"const ::situ::{replay.param.type_name} &{param}"
+	view     = f"const ::situ::{type_word(replay.param.type_name)} &{param}"
 	reads, local = _reads(replay, resolved, ("nonce", "expires"))
 	nonce, expires = local["nonce"], local["expires"]
 	width = nonce_bytes(replay, resolved)

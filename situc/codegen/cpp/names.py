@@ -53,6 +53,9 @@ STRUCTURAL = frozenset({
 	# `check` is `validate` naming the member that refused, and `no_check`
 	# the id it reports when none did (0051, 26.231's half).
 	"check", "no_check",
+	# The one-pass check a class whose reads chain keeps beside them, and
+	# the rest of it (26.1846).
+	"check_fast", "check_fast_rest",
 	# Registers (section 15): the word type, the two bus transactions, the
 	# address and width constants, and the pointer behind them.
 	"word", "read", "write", "address", "width", "block_",
@@ -117,7 +120,7 @@ SUFFIXES = frozenset({
 	# listed for the same reason that one is, the check reading every
 	# interpolation; and a member called `code_parsed` beside `code` would
 	# be shadowed by it, which is 26.806's defect in a new place.
-	"parsed",
+	"parsed", "power",
 	# `located`: the local a check reads a member placed by `at` into, from
 	# the message (26.967). A local as `parsed` is, listed for its reason.
 	"located",
@@ -229,6 +232,16 @@ def class_name(struct: ResolvedStruct) -> str:
 	name = c_name(struct.name)
 	collides = name in member_names(struct) or name in KEYWORDS
 	return f"{name}_" if collides else name
+
+
+def type_word(name: str) -> str:
+	"""How C++ writes the name of a type the schema declares.
+
+	The alias `renamed` leaves covers a class a member moved, so the
+	schema's own word reaches it. Nothing covers a keyword: the class or the
+	enum itself is `case_`, and so is every mention of it (26.1846)."""
+	word = c_name(name)
+	return f"{word}_" if word in KEYWORDS else word
 
 
 def renamed(struct: ResolvedStruct) -> bool:

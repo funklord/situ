@@ -10869,6 +10869,24 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1846 A type may be named as the generated code names something
+
+Status:  settled 2026-12-28
+
+Every word of the generated code was given to a struct, an enum, a member and a parameter in
+turn, and the four builds compared with the plain names'.
+
+- **C++**: an enum whose name is a keyword was written with it, and a struct's was in five
+  places its class is not (`type_word` spells both now); `const_cast`, `dynamic_cast` and
+  eleven more were no keywords to `CPP_KEYWORDS`. A struct named `check_fast` was given a
+  method of its class's name, and one named `e_kept` was passed on as the offset of a member
+  `kept`.
+- **Python**: an enum named as a builtin or as something of the runtime (`bytearray`,
+  `as_enum`) was called for it, as a struct had been until 26.879. A member named as `View`
+  names its own (`_at`, `_len`, `_read`) is `_at_`: every member after it was read through it.
+- A class renamed for one of its members had no one-pass check in C++, being looked for by
+  the schema's name. It has one.
+
 ### 26.1845 A run of a signed enum, a run of ones, and an arm's bound over a field
 
 Status:  settled 2026-12-28

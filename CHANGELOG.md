@@ -65,6 +65,10 @@ of every file: regenerate when you take one.
   a TypeError where a struct is named `one`. (26.1844)
 - C and Python take an element below zero of a run of an `enum : i8`: it was
   refused as unknown. Rust did not compile one. (26.1845)
+- An enum may be named by a C++ keyword (its class is `break_`) or as Python's
+  own `bytearray` or `as_enum`, and a struct `check_fast`: the C++ or the
+  Python was broken. A member `_at`, `_len`, `_msg` or `_read` is `_at_` and so
+  on in Python, whose accessors read other bytes. (26.1846)
 
 ### The dissector
 

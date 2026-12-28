@@ -40,7 +40,8 @@ from situc.codegen import (
 	reserved_want, sized_shown)
 from situc.codegen.c.names import (
 	KEYWORDS, RUNTIME_GUARD, bare_name, c_name)
-from situc.codegen.cpp.names import check_collisions, class_name, renamed
+from situc.codegen.cpp.names import (check_collisions, class_name, renamed,
+                                    type_word)
 from situc.codegen.doc import extractable
 from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
@@ -570,8 +571,8 @@ class Emitter:
 		if not peers:
 			return lines, []
 
-		spelled = {f"::{self.namespace}::{c_name(peer)}" for peer in peers}
-		holder  = c_name(name)
+		spelled = {f"::{self.namespace}::{self._struct_class(peer)}" for peer in peers}
+		holder  = self._struct_class(name)
 		kept: list[str]  = []
 		moved: list[str] = []
 		i = 0
@@ -648,7 +649,7 @@ class Emitter:
 			"",
 			f"/* tokens {decl.name} -- compared {how}; unknown spellings are"
 			f" {decl.effective_default.value} */",
-			f"namespace {c_name(decl.name)} {{",
+			f"namespace {type_word(decl.name)} {{",
 			"\tinline constexpr std::uint32_t unknown = 0xFFFFFFFFu;",
 		]
 		# `bare_name`, because an arm is emitted on its own: HTTP's
@@ -746,7 +747,7 @@ class Emitter:
 			"",
 			f"/* enum {decl.name} : {decl.backing.name}[{width}]"
 			f" -- unknown values are {decl.effective_default.value} */",
-			f"namespace {c_name(decl.name)} {{",
+			f"namespace {type_word(decl.name)} {{",
 		]
 		for name, run in arms.items():
 			body = ", ".join(f"0x{byte:02X}" for byte in run)
@@ -772,7 +773,7 @@ class Emitter:
 			"\t\t}",
 			"\t\treturn false;",
 			"\t}",
-			f"}}  // namespace {c_name(decl.name)}",
+			f"}}  // namespace {type_word(decl.name)}",
 		])
 		return lines
 
@@ -787,7 +788,7 @@ class Emitter:
 			"",
 			f"/* enum {decl.name} : {decl.backing.name}"
 			f" -- unknown values are {decl.effective_default.value} */",
-			f"enum class {c_name(decl.name)} : {self._ctype(backing)} {{",
+			f"enum class {type_word(decl.name)} : {self._ctype(backing)} {{",
 		]
 		lines.extend(f"\t{c_name(member.name)} = {values[member.name]},"
 		             for member in decl.members)
@@ -796,7 +797,7 @@ class Emitter:
 		# Section 8.7 makes `default = error` the default and says unknown
 		# values are rejected on parse. Every backend emitted that as a comment
 		# and validated nothing until now.
-		name = c_name(decl.name)
+		name = type_word(decl.name)
 		lines.extend([
 			"",
 			f"/* Whether a value names a member of {decl.name} (section 8.7). */",
@@ -5585,7 +5586,7 @@ class Emitter:
 				# accessor fills a view and says whether it could.
 				for depth, step in enumerate(within):
 					steps += [
-						f"\t\t::{self.namespace}::{c_name(step.type_name or '')}"
+						f"\t\t::{self.namespace}::{type_word(step.type_name or '')}"
 						f" held{depth};",
 						f"\t\tif ({asked}{bare_name(step.path.rsplit('.', 1)[1])}"
 						f"(held{depth}) != ::situ::rt::err::ok) {{",
@@ -7169,7 +7170,7 @@ class Emitter:
 				# guarded above. Nothing for the clamp to do.
 				return (f"({at}_offset() < raw_.limit"
 				        f" ? (situ_remaining_u32(raw_.limit, {at}_offset())) / "
-				        f"{c_name(placement.type_name)}::size_bytes : 0u)", False)
+				        f"{type_word(placement.type_name)}::size_bytes : 0u)", False)
 
 		driver = traverse.driver_of(self.resolved, struct, placement)
 		if driver is None:
@@ -10091,7 +10092,7 @@ class Emitter:
 			return [
 				*head,
 				f"\t[[nodiscard]] ::situ::rt::err {name}"
-				f"(::{self.namespace}::{c_name(nested.name)} &out)"
+				f"(::{self.namespace}::{type_word(nested.name)} &out)"
 				" const noexcept",
 				"\t{",
 				*refuse,
@@ -10101,10 +10102,10 @@ class Emitter:
 				# claimed the struct's size whatever the frame held.
 				"\t\tsitu_view_t raw;",
 				f"\t\tconst situ_err_t e = situ_view_sub(::situ::rt::view::raw(), {start},"
-				f" {c_name(nested.name)}::size_bytes, &raw);",
+				f" {type_word(nested.name)}::size_bytes, &raw);",
 				"",
 				"\t\tif (e == SITU_OK) {",
-				f"\t\t\tout = ::{self.namespace}::{c_name(nested.name)}(raw{self._child_args(struct, placement)});",
+				f"\t\t\tout = ::{self.namespace}::{type_word(nested.name)}(raw{self._child_args(struct, placement)});",
 				"\t\t}",
 				"\t\treturn static_cast<::situ::rt::err>(e);",
 				"\t}",
@@ -13818,7 +13819,7 @@ class Emitter:
 			pending.extend(called for called in derived
 			               if called != name and re.search(
 			                   rf"{re.escape(one_pass.space)}"
-			                   rf"{c_name(called)}\b", text))
+			                   rf"{self._struct_class(called)}\b", text))
 		definitions: list[str] = []
 		for name in order:
 			if name not in kept:
@@ -13834,7 +13835,7 @@ class Emitter:
 			declarations: list[str], worth: bool) -> bool:
 		"""Declare a flat struct's fast check in its class, and where it
 		gains have `check` try it first."""
-		owner = c_name(name)
+		owner = self._struct_class(name)
 		start = next((at for at, line in enumerate(lines)
 		              if line.startswith(f"class {owner} : ")), None)
 		if start is None:
@@ -13873,7 +13874,7 @@ class Emitter:
 		"""Declare the fast check in its class and have `check` try it before
 		the probe. False, touching nothing, where the class is not shaped as
 		this expects."""
-		owner = c_name(struct.name)
+		owner = class_name(struct)
 		start = next((at for at, line in enumerate(lines)
 		              if line.startswith(f"class {owner} : ")), None)
 		if start is None:
@@ -15023,7 +15024,7 @@ class Emitter:
 		if decl is None:
 			return []
 
-		set_name = c_name(decl.name)
+		set_name = type_word(decl.name)
 		start  = self._value_start(held_by, source,
 		                           f"situ_base(raw_) + {source}_offset()")
 		picked = f"{set_name}::which({start}, {source}_len())"
@@ -15071,10 +15072,10 @@ class Emitter:
 		return [
 			f"\t\t/* {placement.path} is one of `{decl.name}`'s"
 			f" {len(decl.members)} spelling(s). */",
-			f"\t\tif ({c_name(decl.name)}::which("
+			f"\t\tif ({type_word(decl.name)}::which("
 			+ self._value_start(placement, name,
 			                    f"situ_base(raw_) + {name}_offset()") + ",",
-			f"\t\t\t\t{name}_len()) == {c_name(decl.name)}::unknown) {{",
+			f"\t\t\t\t{name}_len()) == {type_word(decl.name)}::unknown) {{",
 			"\t\t\treturn ::situ::rt::err::constraint;",
 			"\t\t}",
 		]
@@ -15453,9 +15454,9 @@ class Emitter:
 		return [
 			f"\t\t/* {placement.path} is one of `{decl.name}`'s"
 			f" {len(decl.members)} spelling(s). */",
-			f"\t\tif ({c_name(decl.name)}::which(this->{name}().data(),",
+			f"\t\tif ({type_word(decl.name)}::which(this->{name}().data(),",
 			f"\t\t\t\tstatic_cast<std::uint32_t>(this->{name}().size()))"
-			f" == {c_name(decl.name)}::unknown) {{",
+			f" == {type_word(decl.name)}::unknown) {{",
 			"\t\t\treturn ::situ::rt::err::constraint;",
 			"\t\t}",
 		]
@@ -15547,7 +15548,7 @@ class Emitter:
 			said = f"every element is a `{enum.name}`"
 			load = self._raw_load(placement.scalar, placement,
 			                      "situ_base(raw_) + start + i")
-			bad  = f"!is_known(static_cast<::situ::{c_name(enum.name)}>({load}))"
+			bad  = f"!is_known(static_cast<::situ::{type_word(enum.name)}>({load}))"
 			step = "i++" if width == 1 else f"i += {width}u"
 		return [
 			f"\t\t/* {placement.path}: {said}, where the message holds",
@@ -16626,7 +16627,7 @@ class Emitter:
 			if enum is not None \
 					and enum.effective_default is ast.EnumDefault.ERROR:
 				checks = [
-					f"\t\tif (!is_known(static_cast<::{self.namespace}::{c_name(enum.name)}>"
+					f"\t\tif (!is_known(static_cast<::{self.namespace}::{type_word(enum.name)}>"
 					f"({held}))) {{",
 					"\t\t\treturn ::situ::rt::err::constraint;",
 					"\t\t}",
@@ -16717,7 +16718,7 @@ class Emitter:
 		enum_read = read
 		if start is not None:
 			assert scalar is not None and enum is not None
-			enum_read = (f"static_cast<::{self.namespace}::{c_name(enum.name)}>("
+			enum_read = (f"static_cast<::{self.namespace}::{type_word(enum.name)}>("
 			        f"{self._raw_load(scalar, placement, f'situ_base(raw_) + ({start})')})")
 		if enum is not None and enum.effective_default is ast.EnumDefault.ERROR:
 			lines.extend([
@@ -16944,7 +16945,7 @@ class Emitter:
 		if span is None and enum is not None and enum.width is None \
 				and enum.effective_default is ast.EnumDefault.ERROR:
 			name = bare_name(local_name(struct, placement))
-			kind = c_name(enum.name)
+			kind = type_word(enum.name)
 			if scalar.bits == BITS_PER_BYTE:
 				return ["\t\t{",
 				        f"\t\t\tconst auto run = {name}();",
@@ -17114,7 +17115,7 @@ class Emitter:
 		to avoid (decision 0013).
 		"""
 		if placement.type_name in self.enums:
-			return f"::{self.namespace}::{c_name(placement.type_name)}"
+			return f"::{self.namespace}::{type_word(placement.type_name)}"
 		scalar = placement.scalar
 		assert scalar is not None
 		return self._ctype(scalar)

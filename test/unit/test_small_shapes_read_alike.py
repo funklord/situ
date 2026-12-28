@@ -92,6 +92,18 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" case 1: i16 q [min = n * 40]; case 2: decimal u16 y[2] [max = n * 5];"
 		" default: f32 f [min = n]; } u8 z; }",
 		"r", "01ff0107", ("validate 0",)),
+	# A type named by a word of the language, or of the generated code itself,
+	# and members named as Python's view names its own (26.1846).
+	"names the generated code has": (
+		"enum break : u8 { red = 1, green = 2 }"
+		" enum bytearray : u8 { one = 1 } enum as_enum : u8 { two = 2 }"
+		" struct case { u8 _at; u8 body[_at]; decimal u8 d[2]; }"
+		" struct check_fast { u8 _len; case in1; break e; u8 x[in1._at]; }"
+		" struct e_kept { u8 _read; check_fast in2; bytearray b; as_enum a; }"
+		" struct s { u8 const_cast; e_kept m; case rows[const_cast];"
+		" u8 _msg; variant v switch (_msg) { case 1: case c; case 2: break k;"
+		" default: u8 g; } u8 z; }",
+		"s", "01010101aa303101cc010201aa31320101bb313207", ("z 7",)),
 }
 
 

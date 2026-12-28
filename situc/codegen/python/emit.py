@@ -431,6 +431,16 @@ def _name_the_member(lines: list[str], const: str) -> list[str]:
 	return out
 
 
+#: What the runtime's `View` keeps for itself, that every generated class
+#: reads its bytes through. No class of the module binds these, so
+#: `mangle` cannot see a member take one: `u8 _at` was read for where the view
+#: starts, by the accessor of every member after it (26.1846).
+VIEW_NAMES = frozenset({
+	"_at", "_bits", "_check", "_gen", "_len", "_msg", "_read", "_set_bits",
+	"_span", "_table", "_write",
+})
+
+
 def py_name(path: str) -> str:
 	"""`c_name`, mangled where Python could not parse the result.
 
@@ -451,6 +461,8 @@ def py_name(path: str) -> str:
 	"""
 	name = c_name(path)
 	if keyword.iskeyword(name):
+		return f"{name}_"
+	if name in VIEW_NAMES:
 		return f"{name}_"
 	from situc.codegen import mangle
 	return f"{name}_" if mangle.mangled(name, "python") else name
@@ -653,11 +665,16 @@ class Emitter:
 		is always the runtime's buffer. Every other use is a word only this
 		emitter wrote. The import list is read rather than copied, so it
 		cannot fall behind what this emitter imports.
+
+		An enum of such a name stays where `as_enum` or `known_enum` is
+		handed it, and is called nowhere (26.1846).
 		"""
 		start = text.index("from situ_runtime import (")
 		end   = text.index(")", start)
 		held  = {word for word in re.findall(r"\w+", text[start:end])}
-		names = {py_name(struct) for struct in self.resolved.structs} & held
+		enums = {py_name(decl.name) for decl in self.schema.enums()}
+		names = ({py_name(struct) for struct in self.resolved.structs}
+		         | enums) & held
 		if not names:
 			return text
 
@@ -667,6 +684,11 @@ class Emitter:
 		          and self._constructs_a_view(node)}
 		struct |= {id(node.value) for node in pyast.walk(tree)
 		           if isinstance(node, pyast.Attribute)}
+		struct |= {id(node.args[0]) for node in pyast.walk(tree)
+		           if isinstance(node, pyast.Call) and node.args
+		           and isinstance(node.args[0], pyast.Name)
+		           and node.args[0].id in enums
+		           and pyast.unparse(node.func) in ("as_enum", "known_enum")}
 		for node in pyast.walk(tree):
 			annotation = None
 			if isinstance(node, pyast.arg) and node.arg != "msg":
@@ -1077,8 +1099,13 @@ class Emitter:
 		first a message -- all 282 such calls in the corpus -- and no builtin
 		call in it looks like that. Parsed rather than matched, for the reason
 		`_refuse_collisions` beside this one parses.
+
+		An enum rebinds it as well, and is never called here at all: it is
+		handed to `as_enum`, so each call of its name means the builtin
+		(26.1846).
 		"""
-		names = {py_name(struct) for struct in self.resolved.structs} \
+		names = ({py_name(struct) for struct in self.resolved.structs}
+		         | {py_name(decl.name) for decl in self.schema.enums()}) \
 			& set(dir(builtins))
 		if not names:
 			return text

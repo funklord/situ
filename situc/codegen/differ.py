@@ -103,6 +103,7 @@ from situc import ast
 from situc.codegen import arguments
 from situc.codegen.c.frame import framed_structs
 from situc.codegen.c.names import bare_name, c_name, ident, macro
+from situc.codegen.cpp.names import type_word
 from situc.codegen.rust.emit import _composed as rust_composed
 from situc.codegen.rust.emit import _ident as rust_ident
 from situc.codegen.python.emit import py_name
@@ -2477,7 +2478,7 @@ def _cpp_framing(name: str) -> list[str]:
 		"\t\t\tstd::vector<std::uint8_t> part(raw, raw + k);",
 		"\t\t\tstd::uint32_t need = 0u;",
 		"\t\t\tconst ::situ::rt::err got = ::situ::"
-		f"{c_name(name)}::required(part.empty() ? empty : part.data(), k,"
+		f"{type_word(name)}::required(part.empty() ? empty : part.data(), k,"
 		" need);",
 		"",
 		"\t\t\tif (got == ::situ::rt::err::ok) {",
@@ -2549,9 +2550,9 @@ def _cpp(resolved: ResolvedSchema, prefix: str) -> str:
 		fixed = struct.layout.is_fixed_size
 		lines.extend([
 			"\t{",
-			f"\t\t::situ::{c_name(name)} view;",
+			f"\t\t::situ::{type_word(name)} view;",
 			f'\t\tstd::printf("-- {name}\\n");',
-			f"\t\tif (::situ::{c_name(name)}::at(msg, 0{'' if fixed else ', n'},"
+			f"\t\tif (::situ::{type_word(name)}::at(msg, 0{'' if fixed else ', n'},"
 			" view) != ::situ::rt::err::ok) {",
 			'\t\t\tstd::printf("no-view\\n");',
 			"\t\t} else {",
@@ -2574,8 +2575,8 @@ def _cpp(resolved: ResolvedSchema, prefix: str) -> str:
 		lines.extend([
 			"\t{",
 			f'\t\tstd::printf("-- argued {name}\\n");',
-			f"\t\t::situ::{c_name(name)} view;",
-			f"\t\tif (::situ::{c_name(name)}::at(msg, 0"
+			f"\t\t::situ::{type_word(name)} view;",
+			f"\t\tif (::situ::{type_word(name)}::at(msg, 0"
 			f"{'' if fixed else ', n'}, {handed}view)"
 			" != ::situ::rt::err::ok) {",
 			'\t\t\tstd::printf("no-view\\n");',
@@ -2675,9 +2676,9 @@ def _cpp_writes(resolved: ResolvedSchema) -> list[str]:
 		fixed = struct.layout.is_fixed_size
 		lines.extend([
 			"\t{",
-			f"\t\t::situ::{c_name(struct.name)} view;",
+			f"\t\t::situ::{type_word(struct.name)} view;",
 			f'\t\tstd::printf("-- write {struct.name}\\n");',
-			f"\t\tif (::situ::{c_name(struct.name)}::at(msg,"
+			f"\t\tif (::situ::{type_word(struct.name)}::at(msg,"
 			f" 0{'' if fixed else ', n'}, view) == ::situ::rt::err::ok) {{",
 		])
 		for ask in asked:
@@ -2875,7 +2876,7 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        "\t\t\t}"]
 	if ask.probe is Probe.NESTED:
 		return ["\t\t\t{",
-		        f"\t\t\t\t::situ::{ask.inner} held;",
+		        f"\t\t\t\t::situ::{type_word(ask.inner)} held;",
 		        f"\t\t\t\tconst auto e = view.{call}(held);",
 		        "",
 		        f'\t\t\t\tstd::printf("{ask.local} ok=%d extent=%u\\n",',
@@ -3026,7 +3027,7 @@ def _cpp_ask(ask: Ask) -> list[str]:
 			        "\t\t\t\t\t\te == ::situ::rt::err::ok ? held : 0),",
 			        "\t\t\t\t\te == ::situ::rt::err::ok ? power : 0);",
 			        "\t\t\t}"]
-		held = (f"::situ::{ask.inner}" if ask.inner else
+		held = (f"::situ::{type_word(ask.inner)}" if ask.inner else
 		        f"std::{'int' if ask.signed else 'uint'}{_word(ask.bits)}_t")
 		return ["\t\t\t{",
 		        f"\t\t\t\t{held} held{{}};",

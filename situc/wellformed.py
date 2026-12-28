@@ -3628,19 +3628,23 @@ def check_unique_enum_members(schema: ast.Schema) -> None:
 #: does not compile, and renaming it silently would mean a C++ caller writing a
 #: name the schema does not contain.
 #:
-#: Only the ones a protocol plausibly reaches for. A schema naming a member
-#: `reinterpret_cast` has other problems.
+#: All of them, those no protocol reaches for included: the same set says how
+#: a struct and its members are spelled (26.1846).
 CPP_KEYWORDS = frozenset({
 	"alignas", "alignof", "and", "asm", "auto", "bitand", "bitor", "bool",
-	"break", "case", "catch", "char", "class", "compl", "concept", "const",
-	"consteval", "constexpr", "continue", "decltype", "default", "delete",
-	"do", "double", "else", "enum", "explicit", "export", "extern", "false",
-	"float", "for", "friend", "goto", "if", "inline", "int", "long", "mutable",
-	"namespace", "new", "noexcept", "not", "nullptr", "operator", "or",
-	"private", "protected", "public", "register", "requires", "return",
-	"short", "signed", "sizeof", "static", "struct", "switch", "template",
-	"this", "throw", "true", "try", "typedef", "typeid", "typename", "union",
-	"unsigned", "using", "virtual", "void", "volatile", "while", "xor",
+	"break", "case", "catch", "char", "char16_t", "char32_t", "char8_t",
+	"class", "co_await", "co_return", "co_yield", "compl", "concept", "const",
+	"const_cast", "consteval", "constexpr", "constinit", "continue",
+	"decltype", "default", "delete",
+	"do", "double", "dynamic_cast", "else", "enum", "explicit", "export", "extern", "false",
+	"and_eq", "float", "for", "friend", "goto", "if", "inline", "int", "long",
+	"mutable", "namespace", "new", "noexcept", "not", "not_eq", "nullptr",
+	"operator", "or", "or_eq", "private", "protected", "public", "register",
+	"reinterpret_cast", "requires", "return", "short", "signed", "sizeof",
+	"static", "static_assert", "static_cast", "struct", "switch", "template",
+	"this", "thread_local", "throw", "true", "try", "typedef", "typeid", "typename", "union",
+	"unsigned", "using", "virtual", "void", "volatile", "wchar_t", "while",
+	"xor", "xor_eq",
 })
 
 

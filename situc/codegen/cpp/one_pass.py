@@ -34,7 +34,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from situc import traverse
-from situc.codegen.c.names import bare_name, c_name
+from situc.codegen.c.names import bare_name
+from situc.codegen.cpp.names import class_name
 from situc.layout import Placement
 
 if TYPE_CHECKING:
@@ -44,7 +45,7 @@ if TYPE_CHECKING:
 #: What a fast check found, in the text of one: its own locals, and not the
 #: accessors of a member the schema called `e` or `o`, which are reached
 #: through the view or called (26.1413).
-LOCALS = r"(?<![\w.>])(marks|e_\w+)\b(?!\()"
+LOCALS = r"(?<![\w.>:])(marks|e_\w+)\b(?!\(|>\()"
 
 OK = "::situ::rt::err::ok"
 
@@ -151,7 +152,7 @@ class OnePass:
 		lines = ["{"]
 		if count:
 			lines.extend([f"\tstd::uint32_t inner[{count}];", ""])
-		lines.append(f"\t{into} = {self.space}{c_name(child)}({on}).check_fast("
+		lines.append(f"\t{into} = {self.space}{class_name(self.structs[child])}({on}).check_fast("
 		             f"nullptr, true, {span}{marks}, {depth});")
 		lines.append("}")
 		return lines
@@ -204,7 +205,7 @@ class OnePass:
 		forms = [f"{name}_span_from_at"]
 		if self.flat:
 			forms.append(f"{name}_span_from")
-		return any(_method(self.module, c_name(struct.name), form) is not None
+		return any(_method(self.module, class_name(struct), form) is not None
 		           for form in forms)
 
 	# -- the cycle -------------------------------------------------------
@@ -225,7 +226,7 @@ class OnePass:
 		self.leaf_checked: list[str] = []
 		self.leaf_classes: set[str] = set()
 		emitter = self.emitter
-		owner = c_name(struct.name)
+		owner = class_name(struct)
 		below = _method(self.module, owner,
 		                "check" if self.flat else "check_below",
 		                "(std::uint32_t *which_)")
@@ -445,7 +446,7 @@ class OnePass:
 		# 26.1208 finding, the same shape here).
 		for called in sorted(set(re.findall(r"(?<![\w.>:])(?:this->)?(\w+_(?:extent|span)"
 		                                    r"(?:_from)?)\(", length))):
-			if _method(self.module, c_name(struct.name), called) is None:
+			if _method(self.module, class_name(struct), called) is None:
 				raise Refused(f"{member.path} is measured by {called},"
 				              " which is not emitted")
 		return length
@@ -487,7 +488,7 @@ class OnePass:
 		                                         depth="depth")
 		if length is None:
 			raise Refused(f"{member.path} has no length")
-		owner = c_name(struct.name)
+		owner = class_name(struct)
 		chosen[name] = {}
 		for index, arm in enumerate(arms):
 			held = self.structs.get(arm.type_name or "")
@@ -551,8 +552,8 @@ class OnePass:
 			form, f"{helper}(at, &ok, &sel_{name}, depth)", length)
 		if found != 1:
 			return length
-		owner = c_name(struct.name)
-		kind = f"{self.space}{c_name(held.name)}"
+		owner = class_name(struct)
+		kind = f"{self.space}{class_name(held)}"
 		built.declarations.append(
 			f"\t[[nodiscard]] std::uint32_t {helper}(std::uint32_t at,"
 			" ::situ::rt::err *ok, std::uint32_t *selected,"
@@ -613,7 +614,7 @@ class OnePass:
 		"""A run of the cycle's classes: its span walk with each element
 		measured by its fast check, the run's ending asked of the exit the
 		walk took (C's `_run`)."""
-		owner = c_name(struct.name)
+		owner = class_name(struct)
 		element = self.structs.get(member.type_name or "")
 		if element is None or element.name not in self.cycle:
 			raise Refused(f"{member.path} is a run of something else")
@@ -623,7 +624,7 @@ class OnePass:
 		if walk is None:
 			raise Refused(f"no {name}_span_from_at")
 		shape = re.compile(r"\t\tconst std::uint32_t size = (element|"
-		                   + re.escape(f"{self.space}{c_name(element.name)}")
+		                   + re.escape(f"{self.space}{class_name(element)}")
 		                   + r"\(raw\))\.extent(?:_marked)?(?:_at)?\((?:depth \+ 1(?:u)?)?"
 		                   r"(, read|read)?\);")
 		measured = [at for at, line in enumerate(walk) if shape.fullmatch(line)]
@@ -798,7 +799,7 @@ class OnePass:
 		"""A method the checks still call the slow way -- a field behind a
 		name, an arm's view -- rewritten as C's `_lift` (26.1206) does:
 		its body with the same replacements, and what it reads passed in."""
-		owner = c_name(struct.name)
+		owner = class_name(struct)
 		for found in sorted(set(re.findall(
 				r"(?<![\w.>:])(?:this->)?([a-z]\w*)\((\w*)\)", line))):
 			called, argument = found
@@ -960,7 +961,7 @@ class OnePass:
 			behind: list[str]) -> bool:
 		"""Whether a method reads only what is in front of the recursion: a
 		counted run's `_count`, which reads its count field."""
-		text = _method(self.module, c_name(struct.name), called)
+		text = _method(self.module, class_name(struct), called)
 		if text is None:
 			return False
 		for found in re.finditer(r"(?<![\w.>:])(?:this->)?(\w+)\(",
@@ -1005,10 +1006,10 @@ class OnePass:
 		# A leaf arm's helper measures and validates a class outside the
 		# cycle, which is the point of it (26.1223).
 		text = "\n".join(line for line in text.split("\n")
-		                 if not any(f"{self.space}{c_name(one)}(" in line
+		                 if not any(f"{self.space}{class_name(self.structs[one])}(" in line
 		                            for one in self.leaf_classes))
 		for name in self.cycle:
-			cls = re.escape(f"{self.space}{c_name(name)}")
+			cls = re.escape(f"{self.space}{class_name(self.structs[name])}")
 			slow = r"\.(?:nesting|nesting_at|check_below|validate_below)\(" \
 				if self.flat else \
 				(r"\.(?:extent|extent_at|extent_marked_at|nesting"
