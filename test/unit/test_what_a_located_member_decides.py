@@ -258,3 +258,22 @@ def test_nor_through_an_arm_by_a_rule() -> None:
 	                "variant v switch (k) { case 1: pair x; default: "
 	                "absent no; } }\nwhen r.v.x.id == r.k refuse w \"w\";")
 	assert "`w` reads `r.v.x.id`, and `id` is placed by `at`" in said
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+@pytest.mark.parametrize("arms, short", [
+	("case 1: two far at n; default: u8 z;", 1),
+	("case 1: two far at n; default: error;", 3),
+	("case 1: two far at n; case 9: u16 z; default: error;", 1),
+])
+def test_a_variant_starts_at_an_arm_that_stands_in_it(tmp_path: Path,
+		arms: str, short: int) -> None:
+	"""Behind a run C took the first arm's start for the variant's, and one
+	placed by `at` has none it could name: the source did not compile
+	(26.1825)."""
+	body = ("struct two { u8 a; u8 b; }\nstruct r { u8 n; u8 d[n]; u8 m; "
+	        "variant w switch (m) { " + arms + " } }")
+	for message, verdict in ((b"\x01\x07\x01\x05", 0), (b"\x01\x07\x09", short)):
+		for name, said in _answers(tmp_path, body, message).items():
+			section = said.split("-- r\n")[1].split("\n-- ")[0]
+			assert f"validate {verdict}" in section, (name, section)

@@ -88,6 +88,8 @@ of every file: regenerate when you take one.
   which made C and C++ read `f` as empty. (26.1818)
 - C: a recursive run of a stated count, and a sealed region that runs to the
   end of the frame behind something variable, compile. (26.1819, 26.1820)
+- A variant behind something variable whose first arm is a struct placed by
+  `at` compiles in C. (26.1825)
 
 ### The compiler's own tools
 

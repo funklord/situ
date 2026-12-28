@@ -10615,6 +10615,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1825 A variant starts where an arm that stands in it does
+
+Status:  settled 2026-12-28
+
+C gives a variant no offset function, since its arms start where it does, and
+takes the first arm's (26.749). A struct placed by `at` is an arm that starts
+elsewhere and has no such function, so `variant w switch (m) { case 1: two far
+at n; default: u8 z; }` behind a run did not compile. The first arm that stands
+in the variant is asked. C++, Rust and Python write the sum out.
+
 ### 26.1824 The signature says how many elements a run may have
 
 Status:  settled 2026-12-28

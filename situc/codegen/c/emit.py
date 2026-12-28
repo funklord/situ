@@ -6286,7 +6286,9 @@ class Emitter:
 		if placement.kind == "variant":
 			first = next((member for _arm, member
 			              in arm_members(struct, placement)
-			              if member is not None), None)
+			              if member is not None
+			              # `at` puts its arm elsewhere (26.1825).
+			              and member.located is None), None)
 			if first is not None:
 				return self._base_expression(struct, first, gated)
 		local    = c_name(self._local(struct, placement))
