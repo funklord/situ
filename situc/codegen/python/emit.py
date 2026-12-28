@@ -96,7 +96,6 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	depth_limit,
 	format_allows,
 	dynamic_frame_owner,
-	element_bytes,
 	enforceable_max,
 	extent_parts,
 	decoder_symbol,
@@ -5250,13 +5249,15 @@ class Emitter:
 			# back whole would not be the values. The count and the indexed
 			# getter an ordinary run gets, with the arm test on the count --
 			# which the getter reaches through, so both refuse.
-			width  = scalar.bits // BITS_PER_BYTE
 			length = (self._length_expression(struct, placement)
 			          if placement.array_count is None
-			          else str(placement.array_count * width))
+			          else str(traverse.fixed_run_bytes(placement)))
 			if length is not None:
-				load = self._load(placement, scalar,
-				                  offset=f"({start}) + index * {width}")
+				load = self._run_element(placement, scalar, f"({start})")
+				held = self._elements_here(
+					struct, placement,
+					f"min(({length}),\n"
+					f"\t\t\tmax(0, self._len - ({start})))")
 				return [
 					"", "\t@property",
 					f"\tdef {name}_count(self) -> int:",
@@ -5267,8 +5268,7 @@ class Emitter:
 					f"\t\tif {test}:",
 					f'\t\t\traise VersionError("{placement.path}: that arm is'
 					' not the one present")',
-					f"\t\treturn min(({length}),",
-					f"\t\t\tmax(0, self._len - ({start}))) // {width}",
+					f"\t\treturn {held}",
 					"", f"\tdef {name}(self, index: int) -> "
 					f"{'float' if _is_float(scalar) else 'int'}:",
 					f'\t\t"""Element `index`, an {scalar.name}.',
@@ -6330,8 +6330,8 @@ class Emitter:
 		return [f'\t\t"""{entry.placement.path}: {axes}."""']
 
 	def _load(self, placement: Placement, scalar: ScalarType,
-			offset: str | None = None) -> str:
-		raw = self._raw_load(placement, scalar, offset)
+			offset: str | None = None, bits: str | None = None) -> str:
+		raw = self._raw_load(placement, scalar, offset, bits)
 
 		if scalar.is_bcd:
 			raw = f"bcd_decode({raw}, {scalar.digits})"
@@ -6352,14 +6352,15 @@ class Emitter:
 		return f"bcd_decode({raw}, {scalar.digits})" if scalar.is_bcd else raw
 
 	def _raw_load(self, placement: Placement, scalar: ScalarType,
-			offset: str | None = None) -> str:
+			offset: str | None = None, bits: str | None = None) -> str:
 		big = _order(placement.endian)
 
 		if scalar.is_bit_packed:
-			if placement.offset_bits is None:
+			first = bits if bits is not None else placement.offset_bits
+			if first is None:
 				return "0  # dynamic bit offset: not resolved by this backend"
 			msb = placement.bit_order is not ast.BitOrder.LSB_FIRST
-			return (f"self._bits({placement.offset_bits}, {scalar.bits},"
+			return (f"self._bits({first}, {scalar.bits},"
 			        f" msb={msb}, signed={scalar.signed})")
 
 		at = offset if offset is not None else str(placement.offset_bytes)
@@ -6703,8 +6704,7 @@ class Emitter:
 			return ["", f"\t# {placement.path}: this backend cannot resolve"
 			        " where the array starts."]
 
-		load = self._load(placement, scalar,
-		                  offset=f"({start}) + index * {width}")
+		load = self._run_element(placement, scalar, f"({start})")
 
 		# The index check above is about the ARRAY. Whether the frame reaches
 		# the element is a different question, and at a dynamic offset it is
@@ -6747,8 +6747,8 @@ class Emitter:
 		# No pointer, for the reason C gives -- the element is ValueConverted,
 		# so a view into it would alias bytes that are not the value.
 		if scalar is not None and scalar.bits != BITS_PER_BYTE \
-				and not scalar.is_bit_packed \
-				and scalar.bits % BITS_PER_BYTE == 0:
+				and (traverse.bit_run(placement)
+				     or not scalar.is_bit_packed):
 			return self._scalar_array(struct, placement, scalar)
 
 		if scalar is None or scalar.bits != BITS_PER_BYTE:
@@ -7079,9 +7079,10 @@ class Emitter:
 		name   = py_name(local_name(struct, placement))
 		scalar = placement.scalar
 		assert scalar is not None
-		width  = scalar.bits // BITS_PER_BYTE
-		load   = self._load(placement, scalar,
-		                    offset=f"self.{name}_offset + index * {width}")
+		load   = self._run_element(placement, scalar, f"self.{name}_offset")
+		held   = self._elements_here(
+			struct, placement,
+			f"min({length},\n\t\t\tmax(self._len - self.{name}_offset, 0))")
 
 		return [
 			"", "\t@property", f"\tdef {name}_count(self) -> int:",
@@ -7090,8 +7091,7 @@ class Emitter:
 			"",
 			"\t\tThe message says how many there are; this says how many the",
 			'\t\tframe holds, which is the one a caller may loop to."""',
-			f"\t\treturn min({length},",
-			f"\t\t\tmax(self._len - self.{name}_offset, 0)) // {width}",
+			f"\t\treturn {held}",
 			"", f"\tdef {name}(self, index: int) -> "
 			f"{'float' if _is_float(scalar) else 'int'}:",
 			f'\t\t"""Element `index`, an {scalar.name}.',
@@ -11647,9 +11647,7 @@ class Emitter:
 				                            extra=self._remaining_from(struct, placement))
 			except UnknownName:
 				return None
-			each    = element_bytes(placement)
-			signed  = counted if each == 1 else f"({counted}) * {each}"
-			return f"nonneg({signed})"
+			return f"nonneg({traverse.run_bytes(placement, counted, '//')})"
 
 		# A nested struct with no single size, which the sum treated as zero
 		# bytes wide -- so whatever followed it was placed on top of it.
@@ -11737,6 +11735,8 @@ class Emitter:
 		if count is None:
 			return None
 
+		if traverse.bit_run(placement):
+			return f"nonneg({traverse.run_bytes(placement, count, '//')})"
 		element = self._element_bytes(placement)
 		if element is None:
 			return None
@@ -11881,6 +11881,32 @@ class Emitter:
 			return (leaf(f"self.{name}"), True)
 		return (leaf(self._number(driver.placement,
 		                          driver.placement.scalar)), True)
+
+	def _run_element(self, placement: Placement, scalar: ScalarType,
+			start: str) -> str:
+		"""Element `index` of a run beginning `start` bytes in (26.1837)."""
+		if not traverse.bit_run(placement):
+			return self._load(placement, scalar,
+			                  offset=f"{start} + index * "
+			                         f"{scalar.bits // BITS_PER_BYTE}")
+		lead = (placement.offset_bits or 0) % BITS_PER_BYTE
+		return self._load(placement, scalar,
+		                  bits=f"{start} * 8 + "
+		                       + (f"{lead} + " if lead else "")
+		                       + f"index * {scalar.bits}")
+
+	def _elements_here(self, struct: ResolvedStruct, placement: Placement,
+			size: str) -> str:
+		"""How many elements of a run `size` bytes hold: for a bit run no more
+		than were counted, its last byte having room for others (26.1837)."""
+		assert placement.scalar is not None
+		width = placement.scalar.bits
+		if not traverse.bit_run(placement):
+			return f"{size} // {width // BITS_PER_BYTE}"
+		fit   = f"{size} * 8 // {width}"
+		count = (None if placement.sized_by == "remaining" else
+		         self._count_expression(struct, placement))
+		return fit if count is None else f"min({count},\n\t\t\t{fit})"
 
 	def _element_bytes(self, placement: Placement) -> int | None:
 		if placement.radix is not None:
@@ -14268,12 +14294,12 @@ class Emitter:
 		# A run of an `error`-defaulting enum, every element against its
 		# members: no backend read them (26.1013).
 		enum = self.enums.get(placement.type_name or "")
+		# A fixed run has no count to ask.
+		held_by = (str(placement.array_count)
+		           if placement.array_count is not None
+		           else f"self.{name}_count")
 		if enum is not None and enum.width is None \
 				and enum.effective_default is ast.EnumDefault.ERROR:
-			# A fixed run has no count to ask.
-			held_by = (str(placement.array_count)
-			           if placement.array_count is not None
-			           else f"self.{name}_count")
 			# The run is its bytes, and a signed enum's are signed (26.1845).
 			each = (f"memoryview(self.{name}).cast('b')"
 			        if scalar.bits == BITS_PER_BYTE and scalar.signed else
@@ -14289,6 +14315,13 @@ class Emitter:
 
 		# Every nibble of a packed-decimal run, C's `_bcd_run_check` (26.1379).
 		if traverse.is_bcd_run(placement):
+			if traverse.bit_run(placement):
+				# One digit an element: its value is the nibble (26.1837).
+				return [
+					f"\t\tif any(self.{name}(_i) > 9 for _i in range({held_by})):",
+					f"\t\t\traise ConstraintError(\"{placement.path} holds a"
+					" nibble above nine\")",
+				]
 			width = scalar.bits // BITS_PER_BYTE
 			size  = (str(placement.array_count * width)
 			         if placement.array_count is not None else

@@ -94,9 +94,10 @@ def each(view: View) -> dict[str, Value]:
 			out[local] = _one(view, index)
 		except Refused:
 			# A run of wider elements -- `u16 w[n]` -- is no scalar and no
-			# byte run to `decode`, and to a display it is its bytes.
+			# byte run to `decode`, and to a display it is its bytes. So is
+			# `u4 d[n]`, where it has whole ones (26.1837).
 			placement = image.placements[index]
-			if placement.element_bits % 8 == 0 and placement.element_bits \
+			if placement.element_bits not in (NONE, 0) \
 					and (placement.array_count != NONE
 					     or placement.size_code != NONE):
 				try:

@@ -942,6 +942,8 @@ def packed(placement: Placement) -> bool:
 		return False
 	if placement.offset_bits is None or placement.peek:
 		return False		# a peek writes nothing, so it joins no group
+	if traverse.bit_run(placement):
+		return False		# several values, which no one of a group's is
 	if placement.parameter:
 		return False		# nor does an argument, which is no bytes at
 					# all: MQTT's `u2 qos` was refused as a group
@@ -1105,6 +1107,9 @@ def _arm_refusal(placement: Placement, header: str, prefix: str,
 				return None
 			# Wider ones are a member's wide run, element by element in
 			# their order: TIFF's `u16 shorts[2]` (26.1531).
+			if traverse.bit_run(placement):
+				return f"is a run of {placement.element_bits}-bit elements, " \
+				       "not of bytes"
 			why = _scalar_refusal(placement, plain=True)
 			return None if why is None else f"is a run whose element {why}"
 		if _arm_ended(placement):
@@ -1832,6 +1837,12 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 	members = traverse.own_members(struct)
 	if not members:
 		return [], "has no members to write"
+	# Said of the run, and not of the bit field beside it, whose group it
+	# would leave short of a byte (26.1837).
+	for held in members:
+		if traverse.bit_run(held) and not held.parameter:
+			return [], f"`{_local(struct, held)}` is a run of" \
+			           f" {held.element_bits}-bit elements, not of bytes"
 	# A size field is the writer's to compute, so it must be known before
 	# the loop reaches it -- and `sized_by` names it from the run, which is
 	# the member that comes later.

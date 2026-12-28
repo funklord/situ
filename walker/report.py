@@ -53,7 +53,8 @@ from walker.walk import (BCD, BITS_PER_BYTE, DESCENT, Refused, TooDeep, Unplacea
 #: The probe kinds this walker renders. Named rather than counted so that a
 #: kind quietly dropping out cannot look like agreement.
 SUPPORTED = ("no-view", "needs-arguments", "scalar", "bytes", "element",
-             "run_element", "arm_value", "sealed", "gated", "delimited",
+             "run_element", "bit_run", "arm_bit_run", "arm_value",
+             "sealed", "gated", "delimited",
              "varint", "varint_run", "while_count", "nested", "tag",
              "marker", "validate", "relation")
 
@@ -215,6 +216,8 @@ def _runs(image: Image, struct_index: int) -> list[tuple[int, str]]:
 			# (26.653).
 			chosen.append((index, "located"
 			               if placement.located_code != NONE else "bytes"))
+		elif placement.element_bits % 8:
+			chosen.append((index, "bit_run"))
 		elif counted and placement.element_bits <= 64:
 			chosen.append((index, "element"))
 		elif sized and placement.element_bits <= 64:
@@ -887,6 +890,7 @@ def _arm_runs(image: Image,
 				continue		# a scalar arm: `_arm_values` has it
 			found.append((chosen, selects, asked,
 			              "bytes" if arm.element_bits == BITS_PER_BYTE
+			              else "bit_run" if arm.element_bits % BITS_PER_BYTE
 			              # An enum's elements are asked for how many: one
 			              # reads as a name or none in Rust (26.1790).
 			              else "counted" if any(
@@ -1994,6 +1998,17 @@ def _validate_here(image: Image, view: View, struct_index: int,
 		# read it. After the run's own checks, so the elements are in frame.
 		for check, against in image.constraints.get(index, ()):
 			if check != ENUM_EACH:
+				continue
+			held_run = image.placements[index]
+			if held_run.element_bits % BITS_PER_BYTE:
+				# Read by its bits, having no bytes of its own (26.1837).
+				try:
+					values = [_element(view, index, one)
+					          for one in range(_run_count(view, index))]
+				except (Unplaceable, Refused):
+					return None
+				if not image.enum_values.get(against, set()).issuperset(values):
+					return fail(ERR_CONSTRAINT, index, ENUM_EACH)
 				continue
 			try:
 				if not _enum_each(image, view, index, against):
@@ -3878,6 +3893,9 @@ def _members(image: Image, view: View, struct_index: int,
 			elif shape == "bytes":
 				held = len(_run_bytes(view, arm)) if chosen else 0
 				line = f"{local} ok={1 if chosen else 0} len={held}"
+			elif shape == "bit_run":
+				these = _bit_run(view, arm) if chosen else "count=0 of="
+				line  = f"{local} ok={1 if chosen else 0} {these}"
 			else:
 				count = _run_count(view, arm, True) if chosen else 0
 				line  = f"{local} ok={1 if chosen else 0} count={count}"
@@ -3942,6 +3960,19 @@ def _lets(image: Image, view: View, struct_index: int) -> list[str]:
 	return found
 
 
+#: How many elements of a bit run are shown: the differ's `BIT_RUN_SHOWN`.
+BIT_RUN_SHOWN = 24
+
+
+def _bit_run(view: View, index: int) -> str:
+	"""A run of values that are no whole number of bytes: how many, and what
+	they are (26.1837)."""
+	count = _run_count(view, index)
+	shown = ",".join(str(_element(view, index, one))
+	                 for one in range(min(count, BIT_RUN_SHOWN)))
+	return f"count={count} of={shown}"
+
+
 def _run_line(view: View, index: int, local: str, shape: str) -> str:
 	count = _run_count(view, index)
 	if shape in ("bytes", "located"):
@@ -3949,6 +3980,8 @@ def _run_line(view: View, index: int, local: str, shape: str) -> str:
 		first = raw[0] if raw else -1
 		ok    = "ok=1 " if shape == "located" else ""
 		return f"{local} {ok}len={len(raw)} first={first}"
+	if shape == "bit_run":
+		return f"{local} {_bit_run(view, index)}"
 	if shape == "element":
 		return f"{local}[0] {_element(view, index, 0)}"
 	# `[0]=` is printed even for an empty run, as zero. The count and the
@@ -4026,6 +4059,15 @@ def _run_count(view: View, index: int, arm: bool = False) -> int:
 	placement = view.image.placements[index]
 	if placement.array_count != NONE and not arm:
 		return placement.array_count
+
+	if placement.element_bits % 8:
+		# Values of no whole byte (26.1837): the run's last byte may hold
+		# more than were counted, so the count is the message's own, and no
+		# more than the run's bytes and those here have room for.
+		start = view.at + offset_bits(view, index) // 8
+		room  = min(max(0, view.limit - start) * 8, size_bits(view, index))
+		return min(max(_count(view, index), 0),
+		           room // placement.element_bits)
 
 	width  = max(1, placement.element_bits) // 8
 	want   = size_bits(view, index) // max(1, placement.element_bits)

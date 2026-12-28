@@ -61,7 +61,7 @@ GEN_DIR		:= $(BUILD_DIR)/gen
 # language had generated code that compiled and had never run.
 SCHEMAS		:= test/schema/header.situ test/schema/edges.situ \
 		   test/schema/lenient.situ test/schema/padded.situ \
-		   test/schema/native.situ \
+		   test/schema/native.situ test/schema/bit_runs.situ \
 		   test/schema/shared.situ test/schema/importer.situ \
 		   example/arp/arp.situ example/ble/ble.situ example/bmp/bmp.situ \
 		   example/coap/coap.situ example/cpio/cpio.situ \

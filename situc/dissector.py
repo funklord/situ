@@ -7686,6 +7686,16 @@ def _clamped(count: str, each: int) -> str:
 	return f"{held} * {each}" if wide or falls else f"({count}) * {each}"
 
 
+def _bits_clamped(count: str, placement: Placement) -> str:
+	"""`count` elements that are no whole number of bytes, as the bytes they
+	take: rounded up to the one the last ends in (26.1837). The count is held
+	to more than the frame has bits, whatever it says, as `_clamped` holds
+	one."""
+	assert placement.scalar is not None
+	return (f"math.floor((math.max(0, math.min({count}, (tvb:len() + 1) * 8))"
+	        f" * {placement.scalar.bits} + 7) / 8)")
+
+
 def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement, base: str = "at",
 		where: str | None = None) -> str | None:
@@ -7828,6 +7838,9 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if placement.size_expr is not None:
 		rendered = _over_fields(struct, placement.size_expr, base,
 		                        tree=placement.size_ast)
+		if traverse.bit_run(placement):
+			return None if rendered is None else _bits_clamped(rendered,
+			                                                   placement)
 		each     = element_bytes(placement)
 		return None if rendered is None else _clamped(rendered, each)
 
@@ -7835,6 +7848,8 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		count = _over_fields(struct, placement.sized_by, base)
 		if count is None:
 			return None
+		if traverse.bit_run(placement):
+			return _bits_clamped(count, placement)
 		# Digits are a byte each, however wide the number they spell.
 		width = 1 if placement.radix is not None \
 			else _element_bytes(resolved, placement)
@@ -8830,6 +8845,20 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			"\tend",
 		]
 
+	if traverse.bit_run(placement) and placement.array_count is not None:
+		# Values side by side like bit fields: the bytes they touch, the
+		# last of which may hold the member after them too (26.1837).
+		span = byte_span(placement)
+		if span is None:
+			return _uncomputable(placement.path, "no place of its own")
+		first, wide = span
+		return [
+			f"\t-- {placement.path}: {placement.array_count} of"
+			f" {placement.element_bits} bits each",
+			f"\tsubtree:add({field}, tvb({first}, {wide}))",
+			f"\tat = {first + wide}",
+		]
+
 	seek = [*seek, *_over_the_cap(resolved, struct, placement)]
 	if placement.sized_by == "remaining" and element is not None:
 		stride = _element_stride(resolved, element)
@@ -8903,7 +8932,8 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			*([f"\tif {name}_k < {name}_n then{_bump()} end"]
 			  if _CHECKED or _CUT else []),
 		]
-	if each is None:
+	packed = traverse.bit_run(placement)
+	if each is None and not packed:
 		return _uncomputable(placement.path, "elements of no fixed size")
 
 	# Never below zero, as above: TCP's `(data_offset - 5) * 4` with a
@@ -8916,12 +8946,13 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# walked the cursor to -4e18, where `payload` was shown (26.1442).
 	# One more, so an overrun still reads as one.
 	lines = [f"\t-- {placement.path}", *seek,
-	         f"\tlocal {name}_n = math.max(0, math.min({count},"
+	         f"\tlocal {name}_n = {_bits_clamped(count, placement)}" if packed
+	         else f"\tlocal {name}_n = math.max(0, math.min({count},"
 	         f" tvb:len() + 1))"]
 
 	if element is None:
 		# Scalar elements: one range, shown as bytes.
-		scale = "" if each == 1 else f" * {each}"
+		scale = "" if each == 1 or packed else f" * {each}"
 		# `[size = N]` pins the FOOTPRINT while the length stays whatever
 		# the message says, so the member is `min(declared, N)` bytes and
 		# the next member starts N on regardless. `traverse.pinned_bytes`

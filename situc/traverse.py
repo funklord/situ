@@ -4176,6 +4176,43 @@ def element_bytes(placement: Placement) -> int:
 	return (placement.element_bits or BITS_PER_BYTE) // BITS_PER_BYTE
 
 
+def bit_run(placement: Placement) -> bool:
+	"""Whether this member is a run of values that are no whole number of
+	bytes: `u4 digit[8]`, `u1 flag[n]` (26.1837).
+
+	Such a run has no stride in bytes, so nothing may multiply or divide by
+	`element_bytes` of one. Element i is `element_bits` wide and starts at bit
+	`offset_bits + i * element_bits`, in the member's bit order.
+	"""
+	return (placement.scalar is not None
+	        and placement.scalar.is_bit_packed
+	        and placement.radix is None
+	        and (placement.array_count is not None or data_sized(placement)))
+
+
+def run_bytes(placement: Placement, count: str, divide: str = "/") -> str:
+	"""`count` elements as bytes, as an expression every backend can parse.
+
+	Whole-byte elements are a product. A bit run's are rounded up to the byte
+	it ends in. `divide` is the language's integer division.
+	"""
+	if bit_run(placement):
+		assert placement.scalar is not None
+		return (f"(({count}) * {placement.scalar.bits} + {BITS_PER_BYTE - 1})"
+		        f" {divide} {BITS_PER_BYTE}")
+	each = element_bytes(placement)
+	return count if each == 1 else f"({count}) * {each}"
+
+
+def fixed_run_bytes(placement: Placement) -> int:
+	"""How many bytes the elements of a run of a stated number touch."""
+	assert placement.array_count is not None and placement.scalar is not None
+	lead = (placement.offset_bits or 0) % BITS_PER_BYTE \
+	       if placement.scalar.is_bit_packed else 0
+	return (lead + placement.array_count * placement.scalar.bits
+	        + BITS_PER_BYTE - 1) // BITS_PER_BYTE
+
+
 def dynamic_frame_owner(struct: "ResolvedStruct",
 		placement: Placement) -> Placement | None:
 	"""The member whose frame a dotted placement's offset is measured in.
@@ -4235,8 +4272,9 @@ def indexed_elements(placement: Placement) -> bool:
 	scalar = placement.scalar
 	return (scalar is not None
 	        and placement.radix is None
-	        and scalar.bits > BITS_PER_BYTE
-	        and scalar.bits % BITS_PER_BYTE == 0)
+	        and (bit_run(placement)
+	             or scalar.bits > BITS_PER_BYTE
+	             and scalar.bits % BITS_PER_BYTE == 0))
 
 
 def index_entry_bytes(placement: Placement) -> int | None:

@@ -37,7 +37,7 @@ from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.invariant import paths_in
 from situc.diagnostics import SituError
 from situc.expr import Env, evaluate
-from situc.traverse import holds_of, own_members
+from situc.traverse import bit_run, holds_of, own_members
 from situc.unparse import expr_to_source, kernel_to_source
 from situc.timespec import spec_of
 
@@ -548,7 +548,9 @@ def _constraints(placement: Placement, env: Env) -> list[str]:
 
 	if placement.endian is not None and placement.size_bits > BITS_PER_BYTE:
 		facts.append(placement.endian.value)
-	if placement.bit_order is not None and placement.size_bits % BITS_PER_BYTE:
+	# Of a run, each element's own width, however whole the run is (26.1837).
+	if placement.bit_order is not None \
+			and (placement.size_bits % BITS_PER_BYTE or bit_run(placement)):
 		facts.append(placement.bit_order.value)
 	if placement.marker is not None:
 		facts.append(f"endian-from={placement.marker}")

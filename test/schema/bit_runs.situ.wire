@@ -1,0 +1,67 @@
+# situ wire signature v4
+# schema: bit_runs.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+enum plan : u4 unknown=error
+  unknown=0 international=1 national=2 short_code=6
+
+struct bitmap size=2..257
+  @0x0000   1         u8         groups
+  @0x0001   0..255    u1         present  msb_first sized-by=groups*8
+  ~         1         u8         end
+
+struct dialled size=2..130
+  @0x0000   1         u8         count
+  @0x0001   0..128    bcd1       digit  msb_first sized-by=count
+  ~         1         u8         end
+
+struct from_the_low_bit size=6..69
+  @0x0000   1         u8         count
+  @0x0001   4bit      u4         low  lsb_first
+  @0x0001:4 12bit     i4         fixed  big lsb_first
+  @0x0003   1..64     i2         step  lsb_first sized-by=count+1
+  ~         2         u16        sum  big
+
+struct held size=4..515
+  @0x0000   1         u8         kind
+  @0x0001   1         u8         length
+  @0x0002   0..128    variant    body
+  ~         0..255    u8         name  sized-by=length
+  ~         2..130    dialled    number  big
+  body switch: kind
+  body case 1: pair u4 1  msb_first
+  body case 2: many i4 0..128  msb_first sized-by=length
+  body case default: other u8 1
+
+struct packed_table size=5
+  @0x0000   4bit      u4         kind  msb_first
+  @0x0000:4 12bit     i4         delta  big msb_first
+  @0x0002   12bit     plan       plans  big msb_first
+  @0x0003:4 4bit      u4         left  msb_first
+  @0x0004   1         u8         after
+
+struct samples size=2..385
+  @0x0000   1         u8         count
+  @0x0001   0..383    u12        sample  msb_first sized-by=count
+  ~         1         u8         end
+
+struct states size=1..
+  @0x0000   1         u8         first
+  @0x0001   0..       u2         state  msb_first sized-by=remaining

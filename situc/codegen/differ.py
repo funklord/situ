@@ -118,7 +118,7 @@ from situc.traverse import (
 	a_variant_chosen_inside,
 	bit_addressed_tag, located_value, covered_run, invalidating_members,
 	Member, arm_members, arm_of, classify, containment_order, data_sized,
-	has_computable_extent, indexed_elements, not_written_from_here,
+	bit_run, has_computable_extent, indexed_elements, not_written_from_here,
 	is_recursive, keeps_its_accessors,
 	length_is_transform_output,
 	is_varint_run, local_name, offset_unresolvable, own_entries, own_members,
@@ -225,6 +225,13 @@ class Probe(Enum):
 	#: message. Asked together because the count is what says whether there is
 	#: an element to read, and the four spell "there is not" four ways.
 	RUN_ELEMENT = "run_element"
+	#: `name count=<n> of=<v>,<v>,...` -- a run of values that are no whole
+	#: number of bytes, up to `BIT_RUN_SHOWN` of them. All rather than the
+	#: first: the first nibble is right in a reader that has no stride, and
+	#: every index of one read it (26.1837).
+	BIT_RUN   = "bit_run"
+	#: `name ok=<0|1> count=<n> of=<v>,...` -- the same run as a variant's arm.
+	ARM_BIT_RUN = "arm_bit_run"
 	#: `name ok=<0|1> extent=<n>` -- a nested struct's sub-view, which every
 	#: backend can now refuse.
 	NESTED    = "nested"
@@ -276,6 +283,11 @@ class Probe(Enum):
 	#: in the nested struct's words: whether one can be made there, and how
 	#: many bytes it covers (26.1374).
 	LOCATED_STRUCT = "located_struct"
+
+
+#: How many elements of a bit run a driver prints: more than eight, after
+#: which the bits an element starts at repeat.
+BIT_RUN_SHOWN = 24
 
 
 @dataclass(frozen=True)
@@ -669,6 +681,9 @@ def asks(struct: ResolvedStruct, structs: set[str],
 				and placement.array_count is not None:
 			if scalar.bits == BITS_PER_BYTE:
 				found.append(Ask(Probe.BYTES, local, placement.array_count))
+			elif bit_run(placement) and _one_integer(placement.type_name):
+				found.append(Ask(Probe.BIT_RUN, local, placement.array_count,
+				                 max(8, scalar.bits), scalar.signed))
 			elif not scalar.is_bit_packed \
 					and (scalar.is_bcd or _one_integer(placement.type_name)) \
 					and placement.array_count > 0:
@@ -694,8 +709,9 @@ def asks(struct: ResolvedStruct, structs: set[str],
 			# the other three handed back the raw bytes, and the arithmetic
 			# spelling of the count reached C's *scalar* branch and returned
 			# the first element with no way to ask for a second.
-			found.append(Ask(Probe.RUN_ELEMENT, local,
-			                 bits=max(8, scalar.bits), signed=scalar.signed))
+			found.append(Ask(
+				Probe.BIT_RUN if bit_run(placement) else Probe.RUN_ELEMENT,
+				local, bits=max(8, scalar.bits), signed=scalar.signed))
 		elif kind is Member.VARIABLE and scalar is not None \
 				and scalar.bits == BITS_PER_BYTE:
 			# Whether a FIELD gives the length or arithmetic over several
@@ -1329,6 +1345,11 @@ def _arms(struct: ResolvedStruct, variant: Placement,
 			# function no backend emits and did not compile, for a shape no
 			# schema here had. All four declined the arm itself as well, two
 			# of them silently.
+			if bit_run(member):
+				if _one_integer(member.type_name):
+					found.append(Ask(Probe.ARM_BIT_RUN, local, None,
+					                 max(8, scalar.bits), scalar.signed))
+				continue
 			# Rust hands an enum's element back as its name or none, so no
 			# number of it is compared: how many there are.
 			found.append(Ask(Probe.ARM_COUNT, local)
@@ -2396,6 +2417,39 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		        f'\t\t\t\tprintf("{ask.local} ok=%d len=%u\\n",'
 		        " e == SITU_OK ? 1 : 0, e == SITU_OK ? len : 0u);",
 		        "\t\t\t}"]
+	if ask.probe is Probe.BIT_RUN:
+		many = (f"{ask.count}u" if ask.count is not None
+		        else f"{call.format('count')}(view)")
+		return ["\t\t\t{",
+		        f"\t\t\t\tconst uint32_t n = {many};",
+		        "",
+		        f'\t\t\t\tprintf("{ask.local} count=%u of=", n);',
+		        f"\t\t\t\tfor (uint32_t i = 0u; i < n && i < {BIT_RUN_SHOWN}u;"
+		        " i++) {",
+		        '\t\t\t\t\tprintf("%s%lld", i ? "," : "", (long long)'
+		        f"{call.format('get')}(view, i));",
+		        "\t\t\t\t}",
+		        '\t\t\t\tprintf("\\n");',
+		        "\t\t\t}"]
+	if ask.probe is Probe.ARM_BIT_RUN:
+		return ["\t\t\t{",
+		        "\t\t\t\tuint32_t n = 0u;",
+		        f"\t\t\t\tconst situ_err_t e = {call.format('count')}"
+		        "(view, &n);",
+		        "",
+		        "\t\t\t\tn = e == SITU_OK ? n : 0u;",
+		        f'\t\t\t\tprintf("{ask.local} ok=%d count=%u of=",'
+		        " e == SITU_OK ? 1 : 0, n);",
+		        f"\t\t\t\tfor (uint32_t i = 0u; i < n && i < {BIT_RUN_SHOWN}u;"
+		        " i++) {",
+		        f"\t\t\t\t\t{'int' if ask.signed else 'uint'}{_word(ask.bits)}_t"
+		        " held = 0;",
+		        "",
+		        f"\t\t\t\t\t(void){call.format('get')}(view, i, &held);",
+		        '\t\t\t\t\tprintf("%s%lld", i ? "," : "", (long long)held);',
+		        "\t\t\t\t}",
+		        '\t\t\t\tprintf("\\n");',
+		        "\t\t\t}"]
 	if ask.probe is Probe.ARM_COUNT:
 		return ["\t\t\t{",
 		        "\t\t\t\tuint32_t n = 0u;",
@@ -2985,6 +3039,40 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        "\t\t\t\t\te == ::situ::rt::err::ok"
 		        " ? static_cast<std::uint32_t>(held.size()) : 0u);",
 		        "\t\t\t}"]
+	if ask.probe is Probe.BIT_RUN:
+		many = (f"{ask.count}u" if ask.count is not None
+		        else f"view.{call}_count()")
+		return ["\t\t\t{",
+		        f"\t\t\t\tconst std::uint32_t count = {many};",
+		        "",
+		        f'\t\t\t\tstd::printf("{ask.local} count=%u of=", count);',
+		        "\t\t\t\tfor (std::uint32_t i = 0; i < count"
+		        f" && i < {BIT_RUN_SHOWN}; i++) {{",
+		        '\t\t\t\t\tstd::printf("%s%lld", i ? "," : "",'
+		        f" static_cast<long long>(view.{call}(i)));",
+		        "\t\t\t\t}",
+		        '\t\t\t\tstd::printf("\\n");',
+		        "\t\t\t}"]
+	if ask.probe is Probe.ARM_BIT_RUN:
+		return ["\t\t\t{",
+		        "\t\t\t\tstd::uint32_t count = 0;",
+		        "\t\t\t\tconst bool there ="
+		        f" view.{call}_count(count) == ::situ::rt::err::ok;",
+		        "",
+		        "\t\t\t\tcount = there ? count : 0;",
+		        f'\t\t\t\tstd::printf("{ask.local} ok=%d count=%u of=",'
+		        " there ? 1 : 0, count);",
+		        "\t\t\t\tfor (std::uint32_t i = 0; i < count"
+		        f" && i < {BIT_RUN_SHOWN}; i++) {{",
+		        f"\t\t\t\t\tstd::{'int' if ask.signed else 'uint'}"
+		        f"{_word(ask.bits)}_t held = 0;",
+		        "",
+		        f"\t\t\t\t\t(void)view.{call}(i, held);",
+		        '\t\t\t\t\tstd::printf("%s%lld", i ? "," : "",'
+		        " static_cast<long long>(held));",
+		        "\t\t\t\t}",
+		        '\t\t\t\tstd::printf("\\n");',
+		        "\t\t\t}"]
 	if ask.probe is Probe.ARM_COUNT:
 		return ["\t\t\t{",
 		        "\t\t\t\tstd::uint32_t count = 0;",
@@ -3412,6 +3500,25 @@ def _rust_ask(ask: Ask) -> list[str]:
 		        ' count={}", n),',
 		        f'\t\t\t\t\tErr(_) => println!("{ask.local} ok=0 count=0"),',
 		        "\t\t\t\t}"]
+	if ask.probe in (Probe.BIT_RUN, Probe.ARM_BIT_RUN):
+		counted = f"view.{rust_composed(ask.local + '_count')}()"
+		many = (f"Ok::<usize, situ_rt::Error>({ask.count})"
+		        if ask.count is not None else
+		        counted if ask.probe is Probe.ARM_BIT_RUN else
+		        f"Ok::<usize, situ_rt::Error>({counted})")
+		shown = "" if ask.probe is Probe.BIT_RUN else " ok={}"
+		first = "" if ask.probe is Probe.BIT_RUN else \
+		        "if counted.is_ok() { 1 } else { 0 }, "
+		return ["\t\t\t\t{",
+		        f"\t\t\t\t\tlet counted = {many};",
+		        "\t\t\t\t\tlet n = counted.unwrap_or(0);",
+		        "\t\t\t\t\tlet held: Vec<String> = "
+		        f"(0..n.min({BIT_RUN_SHOWN})).map(|i| view.{call}(i)"
+		        ".map(|held| held as i64).unwrap_or(0).to_string())"
+		        ".collect();",
+		        f'\t\t\t\t\tprintln!("{ask.local}{shown} count={{}} of={{}}",'
+		        f' {first}n, held.join(","));',
+		        "\t\t\t\t}"]
 	if ask.probe is Probe.ARM_ELEMENT:
 		word = "i64" if ask.signed else "u64"
 		return [f"\t\t\t\tmatch view.{rust_composed(ask.local + '_count')}() {{",
@@ -3758,6 +3865,22 @@ def _python_ask(ask: Ask) -> list[str]:
 		        f'\tprint("{ask.local} ok=0 count=0")',
 		        "else:",
 		        f'\tprint("{ask.local} ok=1 count=%d" % n)']
+	if ask.probe is Probe.BIT_RUN:
+		many = (str(ask.count) if ask.count is not None
+		        else f"view.{call}_count")
+		return [f"n = {many}",
+		        f"held = \",\".join(str(view.{call}(i))"
+		        f" for i in range(min(n, {BIT_RUN_SHOWN})))",
+		        f'print("{ask.local} count=%d of=%s" % (n, held))']
+	if ask.probe is Probe.ARM_BIT_RUN:
+		return ["try:",
+		        f"\tn = view.{call}_count",
+		        "except situ_runtime.SituError:",
+		        f'\tprint("{ask.local} ok=0 count=0 of=")',
+		        "else:",
+		        f"\theld = \",\".join(str(view.{call}(i))"
+		        f" for i in range(min(n, {BIT_RUN_SHOWN})))",
+		        f'\tprint("{ask.local} ok=1 count=%d of=%s" % (n, held))']
 	if ask.probe is Probe.ARM_ELEMENT:
 		return ["try:",
 		        f"\tn = view.{call}_count",

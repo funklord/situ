@@ -1295,6 +1295,9 @@ def solve(schema: ast.Schema) -> SchemaLayout:
 	return result
 
 
+#: The bits C, C++ and Rust gather a bit field in: eight bytes, no ninth.
+MAX_SPAN_BITS = 64
+
 #: The longest frame a runtime's view can describe: its length is a 32-bit
 #: count in C, C++ and Rust (26.993).
 VIEW_BYTES_MAX = (1 << 32) - 1
@@ -2736,6 +2739,8 @@ class Solver:
 					             f"{prefix}.{variant.name}.")), None)
 				if made is not None:
 					arm_cases[-1] = replace(arm_cases[-1], member = made)
+			if isinstance(arm.member, ast.Field):
+				self.check_arm_bit_run(arm.member, scope)
 			# AN ARM IS A WHOLE NUMBER OF BYTES (26.435), which is what makes
 			# the byte-aligned start above worth checking: everything after
 			# the variant then lands on a byte boundary whichever arm the
@@ -3241,6 +3246,9 @@ class Solver:
 				# A digit is a byte, whoever states how many (26.924).
 				element = Interval.point(BITS_PER_BYTE)
 				total   = _multiply(element, count)
+
+		if self.is_bit_run(member, scalar):
+			total = self.bit_run_extent(decl, member, scalar, cursor, count)
 
 		pinned = self.pinned_extent(member, total)
 		if pinned is not None:
@@ -4740,6 +4748,138 @@ class Solver:
 			         "close it with a `reserved` of the bits left over"],
 		)
 
+	@staticmethod
+	def is_bit_run(member: ast.Field | ast.Reserved,
+			scalar: ScalarType | None) -> bool:
+		"""A run of values that are no whole number of bytes (26.1837)."""
+		return (member.array is not None and scalar is not None
+		        and scalar.is_bit_packed
+		        and getattr(member, "radix", None) is None)
+
+	def bit_run_extent(self, decl: ast.StructDecl,
+			member: ast.Field | ast.Reserved, scalar: ScalarType | None,
+			cursor: Extent, count: Interval) -> Interval:
+		"""How far a run of bit fields reaches, and which of them there are.
+
+		A run of a stated number is that many bit fields side by side and
+		takes exactly their bits. One the message counts is whole bytes: what
+		follows it starts on a byte, so its bits are rounded up. Every reader
+		found an element by a stride in bytes, which for four bits is zero:
+		each index read the same nibble, and the member behind the run was
+		read from the run's own start (26.1837).
+		"""
+		assert scalar is not None and member.array is not None
+		width = scalar.bits
+		shown = member.type_ref.name
+
+		def refuse(why: str, label: str, *notes: str) -> None:
+			raise error(f"a run of `{shown}` {why}", member.span,
+			            label = label, notes = list(notes))
+
+		if member.array.size is None:
+			refuse("cannot end where a value or a condition says",
+			       "an element is no whole number of bytes",
+			       "a scan looks at whole bytes, and an element here starts "
+			       "inside one", "count the run by a field before it, or by "
+			       "`[remaining]`")
+		if not isinstance(member, ast.Field):
+			refuse("cannot be reserved", "no policy covers its elements",
+			       "what is reserved is checked by the byte",
+			       "write whole bytes as `reserved u8[N]`, and the bits left "
+			       f"over as one `reserved u{width}` each")
+		if _since_of(member) is not None:
+			refuse("cannot start at a version", "added by `[since]`",
+			       "the struct's tail is counted in whole members",
+			       "put the run in a struct of its own, and add that")
+		if isinstance(member, ast.Field) and member.peek:
+			refuse("cannot be peeked at", "read here and spent later",
+			       "a peek is one value, read before the member that holds it",
+			       "peek at one field")
+		if scalar.is_bcd and scalar.digits != 1:
+			refuse("has digits that are no whole number of bytes",
+			       f"{scalar.digits} digits each",
+			       "`validate` holds every nibble of a run to a digit, and "
+			       "looks at them by the byte",
+			       "write the run as single digits, `bcd1`, or as an even "
+			       "number of them, `bcd2` or `bcd4`")
+		for name in ("nul_terminated", "chars", "ascending", "encoding"):
+			if _has_attr(member.attrs, name):
+				refuse(f"cannot be `[{name}]`", "read by the byte",
+				       f"an element of {width} bits starts inside a byte, and "
+				       f"`[{name}]` compares whole ones",
+				       f"drop `[{name}]`, or make the elements whole bytes")
+		if cursor.is_exact and self._straddles(cursor.lo, width, count) \
+				and not _has_attr(decl.attrs, "allow_straddle"):
+			refuse("has elements that straddle a byte boundary",
+			       f"{width} bits each",
+			       "straddling silently forces a multi-byte "
+			       "read-modify-write, so it has to be declared (project.md "
+			       "section 8.2)",
+			       f"add `[allow_straddle]` to `struct {decl.name}`, or start "
+			       "the run where its elements fit inside bytes")
+
+		if cursor.is_exact and any(
+				at + width > MAX_SPAN_BITS
+				for at in self._phases(cursor.lo, width, count)):
+			refuse("has elements that touch nine bytes",
+			       f"{width} bits each, and not every one from a byte",
+			       "C, C++ and Rust gather the bytes an element touches in "
+			       "64 bits, and the ninth pushes the first out",
+			       "make the elements whole bytes, or no wider than 57 bits")
+
+		if count.is_point and not isinstance(member.array.size, ast.Remaining):
+			return Interval.point(width * count.value())
+
+		if isinstance(member.array.size, ast.Remaining) \
+				and BITS_PER_BYTE % width:
+			refuse("cannot take the rest of the frame",
+			       f"{width} bits do not divide a byte",
+			       "a frame ends on a byte, so what is left after the last "
+			       "element could be another element or could be filler",
+			       "count the run by a field before it")
+		if cursor.is_exact and cursor.lo % BITS_PER_BYTE:
+			refuse("that the message counts has to start on a byte",
+			       f"lands {cursor.lo % BITS_PER_BYTE} bits into a byte",
+			       "how many bytes it takes would depend on the fields before "
+			       "it as well as on its count",
+			       "close the byte with a `reserved` of the bits left over, or "
+			       "put the length field in a byte of its own")
+		return _whole_bytes(_multiply(Interval.point(width), count))
+
+	def check_arm_bit_run(self, member: ast.Field, scope: Scope) -> None:
+		"""An arm's run whose values can be wrong has nobody to say so.
+
+		`validate` looks at the values of a struct's own runs, and at an arm's
+		where they are bytes.
+		"""
+		scalar = self.effective_scalar(member, scope)
+		enum   = self.enums.get(member.type_ref.name)
+		if not self.is_bit_run(member, scalar):
+			return
+		assert scalar is not None
+		if scalar.is_bcd or enum is not None:
+			raise error(
+				f"a run of `{member.type_ref.name}` cannot be an arm",
+				member.span,
+				label = "its values are not checked here",
+				notes = [f"an arm's elements are read as numbers, and a "
+				         f"`{member.type_ref.name}` is one of a few",
+				         "declare the run in a struct of its own, and let the "
+				         "arm be that struct"])
+
+	@staticmethod
+	def _phases(start: int, width: int, count: Interval) -> list[int]:
+		"""How far into its byte each element of a run starts. The pattern
+		repeats after eight, so no more than that many are looked at."""
+		most = BITS_PER_BYTE if count.hi is None else min(BITS_PER_BYTE,
+		                                                  count.hi)
+		return [(start + at * width) % BITS_PER_BYTE for at in range(most)]
+
+	def _straddles(self, start: int, width: int, count: Interval) -> bool:
+		"""Whether any element of a run crosses a byte."""
+		return any(at + width > BITS_PER_BYTE
+		           for at in self._phases(start, width, count))
+
 	def check_alignment(self, decl: ast.StructDecl, member: ast.Field | ast.Reserved,
 			scalar: ScalarType | None, extent: Extent, element: Interval) -> None:
 		"""Byte-aligned types must start on a byte boundary.
@@ -4790,6 +4930,9 @@ class Solver:
 						"sub-byte codecs of phase 12",
 						"move this field before the dynamic member, or widen it "
 						"to a whole number of bytes",
+						*(["or put the run in a struct of its own, which "
+						   "starts on a byte wherever it stands"]
+						  if member.array is not None else []),
 					],
 				)
 			return

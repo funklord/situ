@@ -741,7 +741,7 @@ fixed offsets, and refuses an item that would need more.
 
 | spelling | meaning |
 |---|---|
-| `u1` .. `u64`, `i8` .. `i64` | unsigned and signed integers; any width that is not a whole number of bytes is bit-packed |
+| `u1` .. `u64`, `i8` .. `i64` | unsigned and signed integers; any width that is not a whole number of bytes is bit-packed, in a run (`u4 digit[n]`) as alone |
 | `f16`, `f32`, `f64` | IEEE floats |
 | `bit`, `bool` | a single bit |
 | `byte` | eight bits with no numeric reading |

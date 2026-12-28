@@ -104,7 +104,6 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	depth_limit,
 	format_allows,
 	dynamic_frame_owner,
-	element_bytes,
 	enforceable_max,
 	extent_parts,
 	decoder_symbol,
@@ -2185,9 +2184,8 @@ class Emitter:
 		with a hole in it.
 		"""
 		name  = self._gate_name(struct, placement)
-		width = scalar.bits // BITS_PER_BYTE
 		start = self._offset_expression(struct, placement)
-		length = (str(placement.array_count * width)
+		length = (str(traverse.fixed_run_bytes(placement))
 		          if placement.array_count is not None
 		          else self._length_expression(struct, placement))
 		if start is None or length is None:
@@ -2199,10 +2197,12 @@ class Emitter:
 		# them is what produced `situ_base(raw_).base` here and needed a third
 		# `replace` to undo -- a rewriter reading its own output (invariant
 		# 53).
-		load   = self._in_gate(struct, self._load(
-			scalar, placement, f"({start}) + index * {width}"))
-		start  = self._in_gate(struct, start)
-		length = self._in_gate(struct, length)
+		load   = self._in_gate(struct, self._run_element(
+			scalar, placement, f"({start})"))
+		held   = self._in_gate(struct, self._elements_here(
+			struct, placement,
+			f"situ_min_u32({length},\n"
+			f"\t\t\t\tsitu_remaining_u32(raw_.limit, {start}))"))
 
 		return [
 			"",
@@ -2211,8 +2211,7 @@ class Emitter:
 			"\t\t[[nodiscard]] std::uint32_t "
 			f"{name}_count() const noexcept",
 			"\t\t{",
-			f"\t\t\treturn situ_min_u32({length},",
-			f"\t\t\t\tsitu_remaining_u32(raw_.limit, {start})) / {width}u;",
+			f"\t\t\treturn {held};",
 			"\t\t}",
 			f"\t\t[[nodiscard]] {self._ctype(scalar)} {name}"
 			"(std::uint32_t index) const noexcept",
@@ -6969,9 +6968,7 @@ class Emitter:
 					struct, placement.size_expr):
 				counted = counted.replace("::situ::rt::leaf_u(",
 				                          "::situ::rt::saturate_i64(")
-			each    = element_bytes(placement)
-			signed  = counted if each == 1 else f"({counted}) * {each}"
-			return f"::situ::rt::nonneg({signed})"
+			return f"::situ::rt::nonneg({traverse.run_bytes(placement, counted)})"
 		# A delimited member's extent is not a closed form: it is wherever the
 		# delimiter turns out to be, and `_span()` is the member's own answer.
 		# The same call serves a byte array and a run of records -- one name
@@ -7072,6 +7069,11 @@ class Emitter:
 		if count is None:
 			return None
 
+		if traverse.bit_run(placement):
+			# In 64 bits, and saturated as a product is (26.1837).
+			whole = traverse.run_bytes(
+				placement, f"static_cast<std::int64_t>({count})")
+			return f"::situ::rt::nonneg({whole})"
 		element = self._element_bytes(placement)
 		if element is None:
 			return None
@@ -7265,6 +7267,36 @@ class Emitter:
 		# A signed scalar can drive a count, and `leaf_u` over a
 		# negative one reads 1.8e19 rather than something too small.
 		return (leaf(load, driver.placement.scalar), True)
+
+	def _run_element(self, scalar: ScalarType, placement: Placement,
+			start: str) -> str:
+		"""Element `index` of a run beginning `start` bytes in.
+
+		A bit run's is found by eights, which are `bits` whole bytes whatever
+		the width, and only the last few are counted in bits (26.1837).
+		"""
+		if not traverse.bit_run(placement):
+			return self._load(scalar, placement,
+			                  f"{start} + index * {scalar.bits // BITS_PER_BYTE}")
+		lead = (placement.offset_bits or 0) % BITS_PER_BYTE
+		return self._load(scalar, placement,
+		                  f"{start} + (index >> 3) * {scalar.bits}u",
+		                  bits=(f"{lead}u + " if lead else "")
+		                       + f"(index & 7u) * {scalar.bits}u")
+
+	def _elements_here(self, struct: ResolvedStruct, placement: Placement,
+			size: str) -> str:
+		"""How many elements of a run `size` bytes hold: for a bit run no more
+		than were counted, its last byte having room for others (26.1837)."""
+		assert placement.scalar is not None
+		width = placement.scalar.bits
+		if not traverse.bit_run(placement):
+			return f"{size} / {width // BITS_PER_BYTE}u"
+		fit   = (f"static_cast<std::uint32_t>(static_cast<std::uint64_t>({size})"
+		         f" * 8u / {width}u)")
+		count = (None if placement.sized_by == "remaining" else
+		         self._count_expression(struct, placement))
+		return fit if count is None else f"situ_min_u32({count},\n\t\t\t{fit})"
 
 	def _element_bytes(self, placement: Placement) -> int | None:
 		if placement.radix is not None:
@@ -9920,23 +9952,25 @@ class Emitter:
 			# available to it -- the element is ValueConverted, so the bytes
 			# are not the values -- so it is the count and the indexed getter
 			# an ordinary run gets, each behind the discriminant test.
-			width  = scalar.bits // BITS_PER_BYTE
 			length = (self._length_expression(struct, placement)
 			          if placement.array_count is None
-			          else f"{placement.array_count * width}u")
+			          else f"{traverse.fixed_run_bytes(placement)}u")
 			if length is not None:
 				ctype = self._field_ctype(placement)
-				one = self._load(scalar, placement, f"({start}) + index * {width}")
+				one = self._run_element(scalar, placement, f"({start})")
 				if placement.type_name in self.enums:
 					one = f"static_cast<{ctype}>({one})"
+				count = self._elements_here(
+					struct, placement,
+					f"situ_min_u32({length},\n"
+					f"\t\t\tsitu_remaining_u32(raw_.limit, {start}))")
 				return [
 					*head,
 					f"\t[[nodiscard]] ::situ::rt::err {name}_count"
 					"(std::uint32_t &out) const noexcept",
 					"\t{",
 					*refuse,
-					f"\t\tout = situ_min_u32({length},",
-					f"\t\t\tsitu_remaining_u32(raw_.limit, {start})) / {width}u;",
+					f"\t\tout = {count};",
 					"\t\treturn ::situ::rt::err::ok;",
 					"\t}",
 					f"\t[[nodiscard]] ::situ::rt::err {name}"
@@ -11258,7 +11292,8 @@ class Emitter:
 		return " | ".join(names) if names else "0u"
 
 	def _load(self, scalar: ScalarType, placement: Placement,
-			offset: str | None = None, on: str = "") -> str:
+			offset: str | None = None, on: str = "",
+			bits: str | None = None) -> str:
 		"""`on` names another view to read through -- `element` inside a run's
 		walk, where `situ_base(raw_)` alone would be this struct's rather than the
 		element's.
@@ -11283,7 +11318,7 @@ class Emitter:
 		ctype  = self._ctype(scalar)
 
 		if scalar.is_bcd:
-			raw = self._raw_load(scalar, placement, base)
+			raw = self._raw_load(scalar, placement, base, bits)
 			return (f"static_cast<{ctype}>(situ_bcd_decode("
 			        f"static_cast<std::uint64_t>({raw}), {scalar.digits}))")
 		if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64):
@@ -11294,15 +11329,17 @@ class Emitter:
 			assert word is not None
 			return (f"situ_f{scalar.bits}_from_bits("
 			        f"{self._raw_load(word, placement, base)})")
-		return self._raw_load(scalar, placement, base)
+		return self._raw_load(scalar, placement, base, bits)
 
 	def _raw_load(self, scalar: ScalarType, placement: Placement,
-			base: str) -> str:
+			base: str, bits: str | None = None) -> str:
 		ctype = self._ctype(scalar)
 
 		if scalar.is_bit_packed:
 			order = "lsb" if placement.bit_order is ast.BitOrder.LSB_FIRST else "msb"
-			raw   = (f"situ_bits_get_{order}(situ_base(raw_), {placement.offset_bits},"
+			raw   = (f"situ_bits_get_{order}({base}, {bits}, {scalar.bits})"
+			         if bits is not None else
+			         f"situ_bits_get_{order}(situ_base(raw_), {placement.offset_bits},"
 			         f" {scalar.bits})")
 			if scalar.signed:
 				return (f"static_cast<{ctype}>(situ_sign_extend({raw},"
@@ -12941,8 +12978,8 @@ class Emitter:
 		# the reason C gives -- the element is ValueConverted, so a pointer
 		# into it would alias bytes that are not the value.
 		if scalar is not None and scalar.bits != BITS_PER_BYTE \
-				and not scalar.is_bit_packed \
-				and scalar.bits % BITS_PER_BYTE == 0:
+				and (traverse.bit_run(placement)
+				     or not scalar.is_bit_packed):
 			return self._scalar_array(struct, placement, scalar)
 
 		if scalar is None or scalar.bits != BITS_PER_BYTE:
@@ -13033,16 +13070,17 @@ class Emitter:
 		name   = bare_name(local_name(struct, placement))
 		scalar = placement.scalar
 		assert scalar is not None
-		width  = scalar.bits // BITS_PER_BYTE
 		ctype  = self._ctype(scalar)
-		load   = self._load(scalar, placement,
-		                    offset=f"{name}_offset() + index * {width}")
+		load   = self._run_element(scalar, placement, f"{name}_offset()")
+		held   = self._elements_here(
+			struct, placement,
+			f"situ_min_u32({length},\n"
+			f"\t\t\tsitu_remaining_u32(raw_.limit, {name}_offset()))")
 
 		return [
 			f"\t[[nodiscard]] std::uint32_t {name}_count() const noexcept",
 			"\t{",
-			f"\t\treturn situ_min_u32({length},",
-			f"\t\t\tsitu_remaining_u32(raw_.limit, {name}_offset())) / {width}u;",
+			f"\t\treturn {held};",
 			"\t}",
 			f"\t/* Zero past the count: the element is ValueConverted, so a",
 			"\t * span of the bytes would not be the values, and the count is",
@@ -13070,8 +13108,7 @@ class Emitter:
 			        " where the array starts. */"]
 
 		ctype = self._ctype(scalar)
-		load  = self._load(scalar, placement,
-		                   offset=f"({start}) + index * {width}")
+		load  = self._run_element(scalar, placement, f"({start})")
 
 		# An out-of-range INDEX is the caller's to avoid, as with any array.
 		# The frame not reaching the element is a different question, and at
@@ -17080,6 +17117,15 @@ class Emitter:
 
 		# Every nibble of a packed-decimal run, C's `_bcd_run_check` (26.1379).
 		if span is None and traverse.is_bcd_run(placement):
+			if traverse.bit_run(placement):
+				name = bare_name(local_name(struct, placement))
+				# One digit an element: its value is the nibble (26.1837).
+				many = (f"{name}_count" if placement.array_count is not None
+				        else f"{name}_count()")
+				return [f"\t\tfor (std::uint32_t i = 0u; i < {many}; i++) {{",
+				        f"\t\t\tif ({name}(i) > 9) {{",
+				        "\t\t\t\treturn ::situ::rt::err::constraint;",
+				        "\t\t\t}", "\t\t}"]
 			return self._bcd_run_check(struct, placement)
 
 		# utf16's code unit is two bytes, so a `u16` run is validated over a

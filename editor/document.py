@@ -178,6 +178,16 @@ class Field:
 		return f"{self.mutate}{moves}{tag}"
 
 
+def _elements_in(image: Image, index: int, delta: int) -> int:
+	"""How many elements `delta` bytes are, of a run whose elements are no
+	whole number of bytes (26.1837): two nibbles to a byte, which is what the
+	field counting them moves by. 0 of any other run."""
+	bits = image.placements[index].element_bits
+	if bits in (0, NONE) or bits % BITS_PER_BYTE == 0:
+		return 0
+	return abs(delta) * BITS_PER_BYTE // bits * (1 if delta > 0 else -1)
+
+
 @dataclass
 class Document:
 	"""One message, opened against one image."""
@@ -1029,7 +1039,7 @@ class Document:
 			return notes
 
 		element = image.placements[index].element_bits // BITS_PER_BYTE
-		steps = [delta]
+		steps = [_elements_in(image, index, delta) or delta]
 		if element > 1 and delta % element == 0:
 			steps.append(delta // element)
 		# Elements a caller added or took away, which a run of structs of
@@ -1161,7 +1171,8 @@ class Document:
 			if where is None:
 				raise Refused(f"`{name}`: `{doc.name}` cannot place the "
 				              f"member this window is")
-			steps = [delta]
+			steps = [depth == 0 and _elements_in(image, index, delta)
+			         or delta]
 			if depth == 0 and element > 1 and delta % element == 0:
 				steps.append(delta // element)
 			if depth == 0 and elements and elements not in steps:

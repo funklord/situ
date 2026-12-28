@@ -28,8 +28,8 @@ from situc.invariant import paths_in
 from situc.names import render_delimiter
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import (
-	element_bytes, indexed_elements, is_own_member, local_name, own_members,
-	tlv_single_tags,
+	bit_run, element_bytes, indexed_elements, is_own_member, local_name,
+	own_members, tlv_single_tags,
 )
 from situc.unparse import expr_to_source, use_to_source
 from situc import __version__
@@ -911,6 +911,9 @@ def _stride(placement: Placement) -> str:
 	"""
 	if not indexed_elements(placement):
 		return ""
+	if bit_run(placement):
+		wide = placement.element_bits
+		return f" x {wide} bit" + ("s" if wide != 1 else "")
 	return f" x {element_bytes(placement)} bytes"
 
 

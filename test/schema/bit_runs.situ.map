@@ -1,0 +1,58 @@
+# situ capability map v1
+# schema: bit_runs.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct bitmap size=2..257 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  bitmap.groups                          offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  bitmap.present                         offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  bitmap.end                             offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+
+struct dialled size=2..130 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  dialled.count                          offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  dialled.digit                          offset=AbsoluteStatic(0x01) size=Bounded(0, 128) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  dialled.end                            offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+
+struct from_the_low_bit size=6..69 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  from_the_low_bit.count                 offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  from_the_low_bit.low                   offset=AbsoluteStatic(0x01) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  from_the_low_bit.fixed                 offset=AbsoluteStatic(0x01:4) size=Fixed(12bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  from_the_low_bit.step                  offset=AbsoluteStatic(0x03) size=Bounded(1, 64) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  from_the_low_bit.sum                   offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+
+struct held size=4..515 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  held.kind                              offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  held.length                            offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  held.body                              offset=AbsoluteStatic(0x02) size=Bounded(0, 128) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  held.body.pair                         offset=AbsoluteStatic(0x02) size=Fixed(1) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  held.body.many                         offset=AbsoluteStatic(0x02) size=Bounded(0, 128) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  held.body.other                        offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  held.name                              offset=Dynamic size=Bounded(0, 255) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  held.number                            offset=Dynamic size=Bounded(2, 130) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  held.number.count                      offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  held.number.digit                      offset=FrameStatic(0x01) size=Bounded(0, 128) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  held.number.end                        offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+
+struct packed_table size=5 repr=ValueConverted atomic=NonAtomic
+  packed_table.kind                      offset=AbsoluteStatic(0x00) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  packed_table.delta                     offset=AbsoluteStatic(0x00:4) size=Fixed(12bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  packed_table.plans                     offset=AbsoluteStatic(0x02) size=Fixed(12bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  packed_table.left                      offset=AbsoluteStatic(0x03:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  packed_table.after                     offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+
+struct samples size=2..385 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  samples.count                          offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  samples.sample                         offset=AbsoluteStatic(0x01) size=Bounded(0, 383) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  samples.end                            offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+
+struct states size=1.. mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  states.first                           offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  states.state                           offset=AbsoluteStatic(0x01) size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting

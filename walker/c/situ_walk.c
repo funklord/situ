@@ -4542,6 +4542,15 @@ static situ_walk_err content_bits_deep(const situ_walk_image *image,
 
 	uint32_t width = (uint32_t)count * held.element_bits;
 
+	/* Values of no whole byte, counted by the message: what follows starts
+	 * on a byte, so the last one is filled up (26.1837). */
+	if (held.element_bits % 8u != 0u && held.array_count == SITU_WALK_NONE) {
+		if (width > 0xffffffffu - 7u) {
+			return SITU_WALK_BOUNDS;
+		}
+		width = (width + 7u) / 8u * 8u;
+	}
+
 	/* Clamped to a pin and to nothing else. `[size = N]` makes the member
 	 * hold N bytes whatever the length field says, which is what the four
 	 * backends clamp their accessors to (decision 0039). Clamping to every
@@ -5502,6 +5511,25 @@ static situ_walk_err bcd_stored_ok(const situ_walk_image *image,
 	if (err != SITU_WALK_OK) {
 		return err;
 	}
+	/* One digit an element, which may start inside a byte (26.1837). */
+	if ((held.array_count != SITU_WALK_NONE
+	     || held.size_code != SITU_WALK_NONE)
+	    && held.element_bits != SITU_WALK_NONE
+	    && held.element_bits % 8u != 0u) {
+		uint32_t many = 0u;
+
+		err = situ_walk_count(image, message, len, shape, index, &many);
+		held.text_flags = (uint8_t)(held.text_flags & ~TEXT_BCD);
+		for (uint32_t one = 0u; err == SITU_WALK_OK && one < many; one++) {
+			err = read_at(message, len, &held,
+			              offset + one * held.element_bits,
+			              held.element_bits, &stored);
+			if (err == SITU_WALK_OK && stored > 9u) {
+				*ok = 0;
+			}
+		}
+		return err;
+	}
 	/* A run, every byte of it: `walk.bcd_valid`, which this is (26.1379). */
 	if (held.array_count != SITU_WALK_NONE
 	                || held.size_code != SITU_WALK_NONE) {
@@ -6160,6 +6188,13 @@ situ_walk_err situ_walk_count(const situ_walk_image *image,
 	 * refused where the four print `len=0` (26.1684). */
 	if (count < 0) {
 		count = 0;
+	}
+	/* The bare `x[remaining]` states bytes, and a count of values is how
+	 * many of them those hold (26.1837). */
+	if (held.type_struct == SITU_WALK_NONE
+	    && held.element_bits != SITU_WALK_NONE && held.element_bits != 0u
+	    && size_code_is_bytes(image, held.size_code)) {
+		count = count * 8 / (int64_t)held.element_bits;
 	}
 
 	/* The leaf's bound, which the backends hold a count to at every width of
@@ -10087,6 +10122,38 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			const uint32_t step = held.element_bits / 8u;
 			const uint32_t first_byte = at / 8u;
 
+			if (row[12] == CHECK_ENUM_EACH && held.element_bits % 8u != 0u) {
+				/* Read by its bits, having no bytes of its own
+				 * (26.1837), and only where the frame holds them all:
+				 * a value amiss before its edge is not the news. */
+				uint32_t many = 0u;
+
+				if (first_byte > len
+				    || ((uint64_t)at + wide + 7u) / 8u > len) {
+					continue;
+				}
+				err = situ_walk_count(image, message, len, shape, index,
+				                      &many);
+				for (uint32_t one = 0u; err == SITU_WALK_OK && one < many;
+				     one++) {
+					uint64_t value = 0u;
+
+					err = read_at(message, len, &held,
+					              at + one * held.element_bits,
+					              held.element_bits, &value);
+					if (err == SITU_WALK_OK
+					    && !enum_admits(image, (uint32_t)i64_at(row + 4),
+					                    (int64_t)value)) {
+						record(why, index, CHECK_ENUM_EACH);
+						*verdict = SITU_WALK_CONSTRAINT;
+						return SITU_WALK_OK;
+					}
+				}
+				if (err != SITU_WALK_OK) {
+					return err;
+				}
+				continue;
+			}
 			if (row[12] != CHECK_ENUM_EACH || step == 0u || step > 8u) {
 				continue;
 			}

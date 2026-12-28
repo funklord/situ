@@ -112,6 +112,9 @@ RUST_CENSUS = {
 	# bound, and the extents of the sequences and of the two numbers the
 	# flags size, each `len() - at < n` behind `len() < at`.
 	"zstd.situ": 6,
+	# Read, 2026-12-28, when the schema arrived (26.1837): the nested
+	# number's own bound, `len() - at` behind `len() < at`.
+	"bit_runs.situ": 1,
 	# Read, 2026-12-16, when the example arrived (26.1516): the unwind
 	# info's four arms of a fixed struct, each its own bound, `len() - at`
 	# behind `len() < at` in the same condition.

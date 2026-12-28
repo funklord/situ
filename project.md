@@ -11060,6 +11060,33 @@ varint's bound past 2^53, and a `follow`'s chain. A `[nul_terminated]` the data 
 is asked though the walker cannot say of it: C++ and Python refuse one, and C asks
 nothing. `test_a_dissector_holds_a_run_to_its_checks.py`.
 
+### 26.1837 A run of values of no whole byte is read by its bits
+
+Status:  settled 2026-12-28
+
+`u4 d[8]` had a stride of nought bytes: C read the first nibble at every index, C++,
+Rust and Python declined a run of a stated number, and `u4 d[n * 2]` took no bytes
+in any of the four, so what stood behind it was read from the run's own start and
+`validate` said yes. No schema of the corpus, nor of a consumer, has such a run.
+Element i stands at bit `i * width` from the first, in the member's bit order. A run
+of a stated number is that many bit fields side by side, and what follows may share
+its last byte; one the message counts is whole bytes, the last filled up, and what
+follows starts on a byte. The filler is not looked at. C finds the byte by eights of
+elements and only the rest in bits, a count of bits passing 32 bits at half a
+gigabyte. The map, the wire signature (which says the bit order), both walkers, the
+dissector (as bytes, whose values it does not hold to an enum or to nine) and the
+editor agree; PicoLisp and the builders decline by name. Refused, each with what to
+write instead: elements that straddle a byte without `[allow_straddle]`; a run the
+message counts that starts inside a byte, 26.1804's `u4 a; u4 all[remaining] max 3`
+with it; `[remaining]` of a width that does not divide a byte; `until`, `while`,
+`reserved`, `[since]`, `peek`; `bcd3`; an element of nine bytes, as 61 bits from bit
+5 are; the attributes that compare bytes; and an arm of an enum or of `bcd1`, whose
+values `validate` looks at in an arm only where they are whole bytes. Behind a
+member of no fixed size it goes in a struct of its own, as any bit field does. The
+advisor moves such a run behind no second member of no fixed size, and names none as
+a field to widen.
+`test/schema/bit_runs.situ`, `test_a_run_of_bits_is_read_by_its_bits.py`.
+
 ### 26.1836 An arm that ends at a delimiter is scanned as a member is
 
 Status:  settled 2026-12-28

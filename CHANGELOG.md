@@ -95,6 +95,11 @@ of every file: regenerate when you take one.
 
 - Both walkers judge a struct with a run of `[must_be_one]` bytes, and one with
   an arm bounded by a field, `u8 x [max = n]`: they declined it. (26.1845)
+- A run of values that are no whole number of bytes, `u4 digit[n]`, `u1 seen[n * 8]`
+  or `i2 step[remaining]`, is read by its bits in every language and both walkers:
+  C read the first at every index, and what stood behind one was read from its own
+  start. One nobody could read right is refused, with what to write instead.
+  (26.1837)
 - The walker's listing counts the elements of a fixed run in an arm that the
   frame holds, as the generated code does. (26.1797)
 - `required` owes a counted run of fixed-size records as soon as the count is

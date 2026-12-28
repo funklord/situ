@@ -6005,7 +6005,8 @@ def _check_sum(call: ast.Call, seen: dict[str, ast.Field]) -> None:
 			call.span,
 			label = "not a table of lengths",
 			notes = ["`u16 lens[n]; u8 payload[sum(lens)];` is the shape, a "
-			         "table of lengths ahead of what they size (26.896)"],
+			         "table of lengths ahead of what they size (26.896)",
+			         "each is a whole number of bytes"],
 		)
 
 

@@ -665,6 +665,10 @@ def content_bits(view: View, index: int, depth: int = 0) -> int:
 			element = (placement.element_bits
 			           if placement.element_bits != NONE else BITS_PER_BYTE)
 			width = count * element
+			# Values of no whole byte, counted by the message: what follows
+			# starts on a byte, so the last one is filled up (26.1837).
+			if element % BITS_PER_BYTE and placement.array_count == NONE:
+				width = -(-width // BITS_PER_BYTE) * BITS_PER_BYTE
 		# Clamped to a *pin* and to nothing else. `[size = N]` makes the
 		# member hold N bytes whatever the length field says, which is what
 		# the four backends clamp their accessors to (0039).
@@ -1210,9 +1214,16 @@ def _count(view: View, index: int) -> int:
 			and not placement.radix:
 		return scan(view, index)[0]
 	if placement.size_code != NONE:
-		return _evaluate(
+		count = _evaluate(
 			view, placement.size_code,
 			lambda: _remaining_start(view, index))
+		# The bare `x[remaining]` states bytes, and a count of values is how
+		# many of them those hold (26.1837).
+		if _sizes_in_bytes(view.image, placement.size_code) \
+				and placement.type_struct == NONE \
+				and placement.element_bits not in (NONE, 0):
+			return count * BITS_PER_BYTE // placement.element_bits
+		return count
 	raise Refused(f"placement {index} has no count this image carries")
 
 
@@ -1621,6 +1632,15 @@ def bcd_valid(view: View, index: int) -> bool:
 	if not placement.text_flags & BCD:
 		return True
 	# A run, every byte of it: `_bcd_run_check` in C (26.1379).
+	if (placement.array_count != NONE or placement.size_code != NONE) \
+			and placement.element_bits % BITS_PER_BYTE:
+		# One digit an element, which may start inside a byte (26.1837).
+		first = offset_bits(view, index)
+		width = placement.element_bits
+		# Each read before any is judged, so a run cut short is refused.
+		digits = [_stored_at(view, index, first + at * width, width)
+		          for at in range(_count(view, index))]
+		return all(digit <= 9 for digit in digits)
 	if placement.array_count != NONE or placement.size_code != NONE:
 		start = view.at + offset_bits(view, index) // BITS_PER_BYTE
 		width = size_bits(view, index)

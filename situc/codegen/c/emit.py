@@ -100,7 +100,6 @@ from situc.traverse import (a_struct_behind_the_gate, a_variant_chosen_inside,
 	depth_limit,
 	format_allows,
 	dynamic_frame_owner,
-	element_bytes,
 	enforceable_max,
 	extent_parts,
 	decoder_symbol,
@@ -5660,9 +5659,8 @@ class Emitter:
 		None where the length has no closed form, which the caller reports the
 		way it does for a byte run.
 		"""
-		width = scalar.bits // BITS_PER_BYTE
 		if placement.array_count is not None:
-			declared: str | None = f"{placement.array_count * width}u"
+			declared: str | None = f"{traverse.fixed_run_bytes(placement)}u"
 		elif self._has_length(struct, placement):
 			declared = self._length_expression(struct, placement)
 		else:
@@ -5673,8 +5671,12 @@ class Emitter:
 		ctype  = self._field_ctype(placement)
 		count  = ident(self.prefix, struct.name, local, "count")
 		getter = ident(self.prefix, struct.name, local, "get")
-		load   = self._load_expression(
-			scalar, placement, f"situ_base(view) + {base} + index * {width}u", offset=0)
+		load   = self._run_element(scalar, placement,
+		                           f"situ_base(view) + {base}")
+		held   = self._elements_here(
+			struct, placement,
+			f"situ_min_u32({declared},\n"
+			f"\t\tsitu_remaining_u32(view.limit, {base}))")
 
 		# The arguments the text reaches, as the located accessor asks:
 		# a run read in the order its struct was handed reads `arg_order`
@@ -5691,8 +5693,7 @@ class Emitter:
 			"\t}",
 			# Clamped to the frame, like every other count the message
 			# decides: what this answers is how many elements are here.
-			f"\t*out = situ_min_u32({declared},",
-			f"\t\tsitu_remaining_u32(view.limit, {base})) / {width}u;",
+			f"\t*out = {held};",
 			"\treturn SITU_OK;",
 			"}",
 			f"static inline situ_err_t {getter}(situ_view_t view,"
@@ -13796,9 +13797,7 @@ class Emitter:
 			                             bounded=not whole, widened=whole,
 			                             extra=self._remaining_from(
 			                                 struct, placement, held))
-			each     = element_bytes(placement)
-			signed   = rendered if each == 1 else f"({rendered}) * {each}"
-			return f"situ_nonneg_u32({signed})"
+			return f"situ_nonneg_u32({traverse.run_bytes(placement, rendered)})"
 
 		if placement.kind == "opaque" and placement.sized_by != "remaining":
 			# An opaque region's size expression is already a byte count; there
@@ -13863,6 +13862,11 @@ class Emitter:
 
 		count = self._count_expression(struct, placement, held,
 		                               leaf_bounded=leaf_bounded)
+		if traverse.bit_run(placement):
+			# In 64 bits: a count is 32 of them and an element fewer than
+			# 64, and the bytes saturate as a product does (26.1837).
+			return ("situ_nonneg_u32("
+			        f"{traverse.run_bytes(placement, f'(int64_t){count}')})")
 		if element == 1:
 			return f"(uint32_t){count}"
 		# `required`'s caller saturates the product as well as the sum. A
@@ -15401,15 +15405,34 @@ class Emitter:
 				f"static inline uint32_t "
 				f"{ident(self.prefix, struct.name, local, 'count')}({taken})",
 				"{",
-				f"\treturn {ident(self.prefix, struct.name, local, 'len')}"
-				f"({'gate' if gate else 'view'}"
-				f"{self._member_args(struct, placement)})"
-				f" / {scalar.bits // BITS_PER_BYTE}u;",
+				"\treturn " + self._elements_here(
+					struct, placement,
+					f"{ident(self.prefix, struct.name, local, 'len')}"
+					f"({'gate' if gate else 'view'}"
+					f"{self._member_args(struct, placement)})", held) + ";",
 				"}",
 			])
 		lines.extend(self._indexed_element(struct, entry, local, scalar,
 		                                   taken, held, gate is not None))
 		return lines
+
+	def _elements_here(self, struct: ResolvedStruct, placement: Placement,
+			size: str, held: str = "view") -> str:
+		"""How many elements of a counted run `size` bytes hold.
+
+		A bit run's last byte may hold more than the message counted, three
+		nibbles taking two bytes, so its count is held to the message's as
+		well (26.1837).
+		"""
+		assert placement.scalar is not None
+		width = placement.scalar.bits
+		if not traverse.bit_run(placement):
+			return f"{size} / {width // BITS_PER_BYTE}u"
+		fit = f"(uint32_t)((uint64_t){size} * 8u / {width}u)"
+		if placement.array_count is None and placement.sized_by == "remaining":
+			return fit
+		count = self._count_expression(struct, placement, held)
+		return f"situ_min_u32((uint32_t){count},\n\t\t{fit})"
 
 	def _indexed_element(self, struct: ResolvedStruct, entry: Resolved,
 			local: str, scalar: ScalarType, taken: str = "situ_view_t view",
@@ -15427,9 +15450,8 @@ class Emitter:
 		# gate; only the indexed path did not, because it is the one accessor
 		# family that was written without one.
 		base = self._base_expression(struct, placement, gated=gated)
-		load = self._load_expression(
-			scalar, placement, f"situ_base({held}) + {base} + index * {stride}u",
-			offset=0)
+		load = self._run_element(scalar, placement,
+		                         f"situ_base({held}) + {base}")
 
 		# A constant count at a constant offset is what section 20.2 amortises:
 		# the frame was sized around it at acquisition, so every element is
@@ -15455,9 +15477,21 @@ class Emitter:
 				"}",
 			]
 
+		if traverse.bit_run(placement):
+			counted = (f"{placement.array_count}u"
+			           if placement.array_count is not None else
+			           f"{ident(self.prefix, struct.name, local, 'count')}"
+			           f"({'gate' if gated else 'view'}"
+			           f"{self._member_args(struct, placement)})")
+			holds = f"index < {counted}"
+			if placement.array_count is not None:
+				holds += (f" && situ_in_bounds({held}, {base}, "
+				          f"{traverse.fixed_run_bytes(placement)}u)")
+		else:
+			holds = (f"situ_in_bounds({held},"
+			         f" situ_element_u32({base}, index, {stride}u), {stride}u)")
 		body = [
-			f"\treturn situ_in_bounds({held},"
-			f" situ_element_u32({base}, index, {stride}u), {stride}u)",
+			f"\treturn {holds}",
 			f"\t\t? ({ctype})({load})",
 			f"\t\t: ({ctype})0;",
 		]
@@ -15825,14 +15859,15 @@ class Emitter:
 		return lines
 
 	def _load_expression(self, scalar: ScalarType, placement: Placement,
-			base: str, offset: int | None = None) -> str:
+			base: str, offset: int | None = None,
+			bits: str | None = None) -> str:
 		"""The value the field means, which is not always the bits it holds.
 
 		BCD is the case where those differ by more than byte order: the nibbles
 		are digits, so reading the number is a decode. Everything else falls
 		through to the raw load unchanged.
 		"""
-		raw = self._raw_load(scalar, placement, base, offset)
+		raw = self._raw_load(scalar, placement, base, offset, bits)
 		if scalar.is_bcd:
 			return f"situ_bcd_decode((uint64_t){raw}, {scalar.digits}u)"
 		if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64):
@@ -15842,8 +15877,28 @@ class Emitter:
 			return f"situ_f{scalar.bits}_from_bits({raw})"
 		return raw
 
+	def _run_element(self, scalar: ScalarType, placement: Placement,
+			start: str) -> str:
+		"""The load of element `index` of a run beginning at `start`.
+
+		Eight elements of a bit run are `bits` bytes whatever their width, so
+		the byte is found by eights and only the last few bits are counted in
+		bits: counting them all from the start passes 32 bits at half a
+		gigabyte (26.1837).
+		"""
+		if not traverse.bit_run(placement):
+			width = scalar.bits // BITS_PER_BYTE
+			return self._load_expression(
+				scalar, placement, f"{start} + index * {width}u", offset=0)
+		lead = (placement.offset_bits or 0) % BITS_PER_BYTE
+		return self._load_expression(
+			scalar, placement, f"{start} + (index >> 3) * {scalar.bits}u",
+			bits=(f"{lead}u + " if lead else "")
+			     + f"(index & 7u) * {scalar.bits}u")
+
 	def _raw_load(self, scalar: ScalarType, placement: Placement,
-			base: str, offset: int | None = None) -> str:
+			base: str, offset: int | None = None,
+			bits: str | None = None) -> str:
 		offset = placement.offset_bytes if offset is None else offset
 
 		if placement.marker is not None and not scalar.is_bit_packed \
@@ -15852,8 +15907,8 @@ class Emitter:
 
 		if scalar.is_bit_packed:
 			order = bit_extractor(scalar, placement)
-			raw   = (f"situ_bits_get_{order}({base}, {placement.offset_bits}u, "
-			         f"{scalar.bits}u)")
+			first = bits or f"{placement.offset_bits}u"
+			raw   = f"situ_bits_get_{order}({base}, {first}, {scalar.bits}u)"
 			if scalar.signed:
 				return f"({self._ctype(scalar)})situ_sign_extend({raw}, {scalar.bits}u)"
 			return f"({self._ctype(scalar)}){raw}"
@@ -15875,8 +15930,8 @@ class Emitter:
 		# Behind a member the data sizes, `base` holds the whole offset and
 		# there is none of its own to add: this spelled that one `Noneu`,
 		# and no `u24` after a run compiled (26.1378).
-		bits = self._load_bits(offset)
-		raw  = f"situ_bits_get_{assembly}({base}, {bits}u, {width}u)"
+		at  = self._load_bits(offset)
+		raw = f"situ_bits_get_{assembly}({base}, {at}u, {width}u)"
 		if scalar.signed:
 			return f"({self._ctype(scalar)})situ_sign_extend({raw}, {width}u)"
 		return f"({self._ctype(scalar)}){raw}"
@@ -18933,6 +18988,24 @@ class Emitter:
 		name  = ident(self.prefix, struct.name,
 		              c_name(self._local(struct, placement)))
 		args  = self._member_args(struct, placement)
+		if traverse.bit_run(placement):
+			# One digit an element, so its value is the nibble (26.1837).
+			count = (f"{placement.array_count}u"
+			         if placement.array_count is not None
+			         else f"{name}_count(view{args})")
+			return [
+				f"\t/* {placement.path}: every nibble must be a decimal"
+				" digit */",
+				"\t{",
+				f"\t\tconst uint32_t count = {count};",
+				"",
+				"\t\tfor (uint32_t i = 0u; i < count; i++) {",
+				f"\t\t\tif ({name}_get(view, i{args}) > 9u) {{",
+				"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
+				"\t\t\t}",
+				"\t\t}",
+				"\t}",
+			]
 		width = (placement.element_bits or BITS_PER_BYTE) // BITS_PER_BYTE
 		start = (f"{placement.offset_bytes}u"
 		         if placement.offset_bits is not None else

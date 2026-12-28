@@ -1390,6 +1390,7 @@ UNORACLED = {
 	"header":    "as edges: a schema written to exercise this compiler",
 	"lenient":   "as edges",
 	"padded":    "as edges",
+	"bit_runs":  "as edges: runs of values of no whole byte (26.1837)",
 	"native":    "as edges, and doubly so: `endian native` means the byte "
 	             "order of the machine reading it, so there is no wire "
 	             "format for anybody else to have implemented",

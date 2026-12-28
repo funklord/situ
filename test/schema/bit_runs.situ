@@ -1,0 +1,89 @@
+// Runs of values that are no whole number of bytes (26.1837): the nibbles of
+// a telephone number, a bitmap whose length the message says, the two-bit
+// entries of a table that ends with the frame.
+//
+// Element i stands at bit `i * width` from the run's first, in the order the
+// bits are numbered. A run of a stated number is that many bit fields side by
+// side, and what follows may share its last byte; one the message counts is
+// whole bytes, the last filled up, and what follows starts on a byte.
+//
+// Its own file rather than a case in `edges.situ`, so the four-backend
+// differential draws its buffers against exactly these shapes. No worked
+// example has one: the formats that would, telephone numbers in SMS and BCD
+// account numbers, are not described here.
+
+target buffer;
+endian big;
+bit_order msb_first;
+
+enum plan : u4 {
+	unknown       = 0,
+	international = 1,
+	national      = 2,
+	short_code    = 6,
+	default = error
+}
+
+// A number of `count` digits, two to a byte. With an odd count the last
+// nibble is filler, and `end` starts on the byte after it.
+struct dialled {
+	u8    count;
+	bcd1  digit[count];
+	u8    end;
+}
+
+require offset(dialled.digit) == 1;
+
+// A fixed run that starts inside a byte, three nibbles and the one before
+// them, and a second that shares its last byte with a field.
+struct packed_table {
+	u4    kind;
+	i4    delta[3];
+	plan  plans[3];
+	u4    left;
+	u8    after;
+}
+
+require size(packed_table) == 5;
+
+// One bit for each of `groups` eights; and as many twos as the frame has.
+struct bitmap {
+	u8    groups;
+	u1    present[groups * 8];
+	u8    end;
+}
+
+struct states {
+	u8    first;
+	u2    state[remaining];
+}
+
+// The same bits numbered from the other end of each byte.
+struct from_the_low_bit [bit_order = lsb_first] {
+	u8    count;
+	u4    low;
+	i4    fixed[3];
+	i2    step[count + 1];
+	u16   sum;
+}
+
+// Values wider than a byte, two in three bytes, which straddle and say so.
+struct samples [allow_straddle] {
+	u8    count;
+	u12   sample[count];
+	u8    end;
+}
+
+// A run as an arm, and one behind a member the message sizes, which is a
+// struct of its own there: where a bit starts is stated, never computed.
+struct held {
+	u8        kind;
+	u8        length;
+	variant body switch (kind) {
+		case 1: u4  pair[2];
+		case 2: i4  many[length];
+		default: u8 other;
+	}
+	u8        name[length];
+	dialled   number;
+}

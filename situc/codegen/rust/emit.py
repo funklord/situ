@@ -95,7 +95,6 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	depth_limit,
 	format_allows,
 	dynamic_frame_owner,
-	element_bytes,
 	enforceable_max,
 	extent_parts,
 	decoder_symbol,
@@ -4797,26 +4796,26 @@ class Emitter:
 			# are not the values -- so it is the count and the indexed getter
 			# an ordinary run gets, each of them a `Result` because the arm
 			# may not be the one present.
-			width  = scalar.bits // BITS_PER_BYTE
 			length = (self._length_expression(struct, placement)
 			          if placement.array_count is None
-			          else str(placement.array_count * width))
+			          else str(traverse.fixed_run_bytes(placement)))
 			if length is not None:
 				rtype = (self._field_type(placement)
 				         if placement.type_name in self.enums
 				         else self._rust_type(scalar))
-				load  = self._load(placement, scalar,
-				                   offset=f"{self._unparen(start)}"
-				                          f" + index * {width}")
+				load  = self._run_element(placement, scalar,
+				                          self._unparen(start))
+				held  = self._elements_here(
+					struct, placement,
+					f"core::cmp::min({self._unparen(length)},\n"
+					"\t\t\tself.bytes.len().saturating_sub(at))")
 				return [
 					*head,
 					f"\tpub fn {_composed(name + '_count')}(&self)"
 					" -> Result<usize> {",
 					*refuse,
 					f"\t\tlet at = {self._unparen(start)};",
-					f"\t\tOk(core::cmp::min({self._unparen(length)},",
-					"\t\t\tself.bytes.len().saturating_sub(at))"
-					f" / {width})",
+					f"\t\tOk({held})",
 					"\t}",
 					"",
 					f"\t/// Element `index` of `{placement.path}`. No slice",
@@ -6390,9 +6389,8 @@ class Emitter:
 		view (14.3).
 		"""
 		name  = _ident(self._gate_name(struct, placement))
-		width = scalar.bits // BITS_PER_BYTE
 		start = self._offset_expression(struct, placement)
-		length = (str(placement.array_count * width)
+		length = (str(traverse.fixed_run_bytes(placement))
 		          if placement.array_count is not None
 		          else self._length_expression(struct, placement))
 		if start is None or length is None:
@@ -6400,14 +6398,16 @@ class Emitter:
 			        " its extent."]
 
 		rtype = self._rust_type(scalar)
-		load  = self._load(placement, scalar,
-		                   f"{self._unparen(start)} + index * {width}")
+		load  = self._run_element(placement, scalar, self._unparen(start))
+		held  = self._elements_here(
+			struct, placement,
+			f"core::cmp::min({self._unparen(length)},\n"
+			"\t\t\tself.bytes.len().saturating_sub(at))")
 		return [
 			"",
 			f"\tpub fn {_composed(name + '_count')}(&self) -> usize {{",
 			f"\t\tlet at = {self._unparen(start)};",
-			f"\t\tcore::cmp::min({self._unparen(length)},",
-			f"\t\t\tself.bytes.len().saturating_sub(at)) / {width}",
+			f"\t\t{held}",
 			"\t}",
 			"",
 			f"\t/// Element `index`. No slice accessor: the element is",
@@ -12631,9 +12631,7 @@ class Emitter:
 					struct, placement.size_expr):
 				counted = counted.replace("situ_rt::leaf_u(",
 				                          "situ_rt::saturate_i64(")
-			each    = element_bytes(placement)
-			signed  = counted if each == 1 else f"({counted}) * {each}"
-			return f"situ_rt::nonneg({signed})"
+			return f"situ_rt::nonneg({traverse.run_bytes(placement, counted)})"
 
 		# A nested struct with no single size. Without this the member after
 		# it had no resolvable offset and was dropped from the module.
@@ -12712,6 +12710,10 @@ class Emitter:
 
 		count = self._count_expression(struct, placement,
 						       leaf_bounded=leaf_bounded)
+		if count is not None and traverse.bit_run(placement):
+			# In 64 bits, and saturated as a length is (26.1837).
+			whole = traverse.run_bytes(placement, f"{count} as i64")
+			return f"situ_rt::nonneg({whole})"
 		element = self._element_bytes(placement)
 		if count is None or element is None:
 			return None
@@ -12881,6 +12883,37 @@ class Emitter:
 		# one is 1.8e19 rather than something a clamp reads as too small.
 		return (leaf(f"{loaded} as {_wide(driver.placement.scalar)}",
 		             driver.placement.scalar), True)
+
+	def _run_element(self, placement: Placement, scalar: ScalarType,
+			start: str) -> str:
+		"""Element `index` of a run beginning `start` bytes in (26.1837)."""
+		if not traverse.bit_run(placement):
+			return self._load(placement, scalar,
+			                  offset=f"{start} + index * "
+			                         f"{scalar.bits // BITS_PER_BYTE}")
+		lead = (placement.offset_bits or 0) % BITS_PER_BYTE
+		if start.isdigit():
+			# One number: clippy denies a nought multiplied.
+			first = str(int(start) * BITS_PER_BYTE + lead)
+		else:
+			first = f"({start}) * 8" + (f" + {lead}" if lead else "")
+		return self._load(placement, scalar,
+		                  bits=("" if first == "0" else f"{first} + ")
+		                       + f"index * {scalar.bits}")
+
+	def _elements_here(self, struct: ResolvedStruct, placement: Placement,
+			size: str) -> str:
+		"""How many elements of a run `size` bytes hold: for a bit run no more
+		than were counted, its last byte having room for others (26.1837)."""
+		assert placement.scalar is not None
+		width = placement.scalar.bits
+		if not traverse.bit_run(placement):
+			return f"{size} / {width // BITS_PER_BYTE}"
+		fit   = f"{size} * 8 / {width}"
+		count = (None if placement.sized_by == "remaining" else
+		         self._count_expression(struct, placement))
+		return (fit if count is None else
+		        f"core::cmp::min({self._unparen(count)},\n\t\t\t{fit})")
 
 	def _element_bytes(self, placement: Placement) -> int | None:
 		if placement.radix is not None:
@@ -13248,14 +13281,16 @@ class Emitter:
 		base   = c_name(local_name(struct, placement))
 		scalar = placement.scalar
 		assert scalar is not None
-		width  = scalar.bits // BITS_PER_BYTE
 		# The element's own type, which for an enum is `Option<E>` --
 		# `_load` converts, and declaring the raw type here was a
 		# getter that did not compile (26.1013).
 		rtype = self._field_type(placement)
-		load   = self._load(placement, scalar,
-		                    offset=f"self.{_composed(base + '_offset')}()"
-		                           f" + index * {width}")
+		load   = self._run_element(placement, scalar,
+		                           f"self.{_composed(base + '_offset')}()")
+		held   = self._elements_here(
+			struct, placement,
+			f"core::cmp::min({self._unparen(length)},\n"
+			"\t\t\tself.bytes.len().saturating_sub(at))")
 
 		return [
 			"",
@@ -13266,9 +13301,7 @@ class Emitter:
 			"\t/// frame holds, which is the one a caller may loop to.",
 			f"\tpub fn {_composed(base + '_count')}(&self) -> usize {{",
 			f"\t\tlet at = self.{_composed(base + '_offset')}();",
-			f"\t\tcore::cmp::min({self._unparen(length)},",
-			"\t\t\tself.bytes.len().saturating_sub(at))"
-			f" / {width}",
+			f"\t\t{held}",
 			"\t}",
 			"",
 			f"\t/// Element `index`, an {scalar.name}.",
@@ -13303,8 +13336,7 @@ class Emitter:
 		# `_load` converts, and declaring the raw type here was a
 		# getter that did not compile (26.1013).
 		rtype = self._field_type(placement)
-		load  = self._load(placement, scalar,
-		                   offset=f"{self._unparen(start)} + index * {width}")
+		load  = self._run_element(placement, scalar, self._unparen(start))
 
 		# The check above is about the ARRAY: the index is the caller's and
 		# the count is the schema's. Whether the FRAME reaches the element is
@@ -13344,8 +13376,8 @@ class Emitter:
 		# type that plainly has one, because the branch was only ever written
 		# for struct elements.
 		scalar = placement.scalar
-		if scalar is not None and not scalar.is_bit_packed \
-				and scalar.bits % BITS_PER_BYTE == 0:
+		if scalar is not None and (traverse.bit_run(placement)
+		                           or not scalar.is_bit_packed):
 			return self._scalar_array(struct, placement, scalar)
 
 		inner = self.resolved.structs.get(placement.type_name or "")
@@ -13502,8 +13534,8 @@ class Emitter:
 		return f"self.{_composed(name + '_is_little')}()"
 
 	def _load(self, placement: Placement, scalar: ScalarType,
-			offset: str | None = None) -> str:
-		raw   = self._raw_load(placement, scalar, offset)
+			offset: str | None = None, bits: str | None = None) -> str:
+		raw   = self._raw_load(placement, scalar, offset, bits)
 		rtype = self._rust_type(scalar)
 
 		if scalar.is_bcd:
@@ -13536,12 +13568,13 @@ class Emitter:
 		        if scalar.is_bcd else raw)
 
 	def _raw_load(self, placement: Placement, scalar: ScalarType,
-			offset: str | None = None) -> str:
+			offset: str | None = None, bits: str | None = None) -> str:
 		at  = offset if offset is not None else str(placement.offset_bytes)
 
 		if scalar.is_bit_packed:
 			msb  = placement.bit_order is not ast.BitOrder.LSB_FIRST
-			raw  = (f"situ_rt::read_bits(self.bytes, {placement.offset_bits},"
+			first = bits if bits is not None else placement.offset_bits
+			raw  = (f"situ_rt::read_bits(self.bytes, {first},"
 			        f" {scalar.bits}, {str(msb).lower()})")
 			if scalar.signed:
 				return f"situ_rt::sign_extend({raw}, {scalar.bits})"
@@ -15617,6 +15650,10 @@ class Emitter:
 		# members: no backend read them (26.1013).
 		enum = self.enums.get(placement.type_name or "")
 		scalar = placement.scalar
+		# A fixed run's count is a constant of the module, no method.
+		held_by = (str(placement.array_count)
+		           if placement.array_count is not None
+		           else f"self.{name}_count()")
 		if span is None and scalar is not None and enum is not None \
 				and enum.width is None \
 				and enum.effective_default is ast.EnumDefault.ERROR:
@@ -15630,10 +15667,6 @@ class Emitter:
 				        "\t\t\t}", "\t\t}"]
 			# The indexed getter converts, and answers `None` for a value no
 			# member names.
-			# A fixed run's count is a constant of the module, no method.
-			held_by = (str(placement.array_count)
-			           if placement.array_count is not None
-			           else f"self.{name}_count()")
 			return [f"\t\tfor i in 0..{held_by} {{",
 			        f"\t\t\tif self.{name}(i)?.is_none() {{",
 			        "\t\t\t\treturn Err(Error::Constraint);",
@@ -15641,6 +15674,12 @@ class Emitter:
 		# Every nibble of a packed-decimal run, C's `_bcd_run_check` (26.1379).
 		if span is None and scalar is not None \
 				and traverse.is_bcd_run(placement):
+			if traverse.bit_run(placement):
+				# One digit an element: its value is the nibble (26.1837).
+				return [f"\t\tfor i in 0..{held_by} {{",
+				        f"\t\t\tif self.{name}(i)? > 9 {{",
+				        "\t\t\t\treturn Err(Error::Constraint);",
+				        "\t\t\t}", "\t\t}"]
 			width = scalar.bits // BITS_PER_BYTE
 			size  = (str(placement.array_count * width)
 			         if placement.array_count is not None else

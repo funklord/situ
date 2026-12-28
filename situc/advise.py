@@ -27,7 +27,7 @@ from situc.capability import Axis
 from situc.diagnostics import Span
 from situc.layout import BITS_PER_BYTE, Placement, regions_covered_by
 from situc.propagate import Resolved
-from situc.traverse import own_entries
+from situc.traverse import bit_run, own_entries
 from situc.resolve import ResolvedSchema, ResolvedStruct
 
 
@@ -331,6 +331,9 @@ def _reordering_gain(resolved: ResolvedSchema, struct: ResolvedStruct,
 	variant over `remaining`, a struct whose last member is the rest
 	(26.1743).
 
+	Nor past a second variable-length one, where it is a run of bits or has
+	one in an arm: that starts at a stated bit or not at all (26.1837).
+
 	And moving it does not make everything behind it static. Only the members
 	up to and including the *next* variable-length one gain: whatever follows
 	that one is placed after a variable extent either way. `example/message`
@@ -340,12 +343,16 @@ def _reordering_gain(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# how far this member may go, and which members gain when it does.
 	members = _members(struct)
 	moved   = members[index].placement.name
+	path    = members[index].placement.path
+	by_bits = any(bit_run(entry.placement) for entry in struct.entries
+	              if f"{entry.placement.path}.".startswith(f"{path}."))
 
 	def stops(later: Placement) -> bool:
 		reads = struct.layout.member_reads.get(later.name, frozenset())
 		held  = resolved.structs.get(later.type_name)
 		return (later.sized_by == "remaining"
 		        or later.kind in ("tag", "checksum")
+		        or (by_bits and _is_dynamic_size(later))
 		        or not reads.isdisjoint((moved, "remaining"))
 		        or (held is not None
 		            and held.layout.closes_the_frame is not None))
@@ -1445,7 +1452,10 @@ def _find_packed_bit_runs(resolved: ResolvedSchema) -> list[Suggestion]:
 		if register is not None and register.access_width > 8:
 			continue
 		for run in _packed_runs(_members(struct)):
-			candidates = [held for held in run if held.kind == "field"]
+			# A run of them is no one field to lift, though its bits are in
+			# the bytes the others share (26.1837).
+			candidates = [held for held in run if held.kind == "field"
+			              and not bit_run(held)]
 			if not candidates:
 				continue
 
@@ -1528,14 +1538,16 @@ def _packed_runs(members: list[Resolved]) -> list[list[Placement]]:
 	A run is a maximal stretch of consecutive bit-packed members, which is
 	the grouping and not an approximation of it: a packed run starts on a
 	byte boundary, so anything that is not bit-packed between two of them
-	ends the first and begins the second.
+	ends the first and begins the second. A run the message counts is whole
+	bytes and shares none (26.1837).
 	"""
 	runs: list[list[Placement]] = []
 	current: list[Placement]    = []
 
 	for entry in members:
 		placement = entry.placement
-		if placement.scalar is not None and placement.scalar.is_bit_packed:
+		if placement.scalar is not None and placement.scalar.is_bit_packed \
+				and not (bit_run(placement) and placement.array_count is None):
 			current.append(placement)
 			continue
 		if current:
