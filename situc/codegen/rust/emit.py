@@ -3299,6 +3299,12 @@ class Emitter:
 		# Nothing follows, so the region ends where its last member does.
 		last   = members[index]
 		base   = self._offset_expression(struct, last)
+		# A field of a fixed width behind something variable, which was
+		# taken to run to the frame's end (26.1817).
+		if base is not None and last.offset_bits is None \
+				and traverse.occupies_fixed_bytes(last):
+			fixed = traverse.fixed_span_bits(last) // BITS_PER_BYTE
+			return self._unparen(f"({base} + {fixed})")
 		length = self._length_expression(struct, last)
 		if base is not None and length is not None:
 			# `_unparen`, because `-D warnings` refuses an outer pair around

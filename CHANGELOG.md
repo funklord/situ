@@ -79,6 +79,13 @@ of every file: regenerate when you take one.
   `[must_eq]` reading what is not one number. (26.1815)
 - Rust: a covered setter whose member is past the frame no longer marks the tag
   stale for a write it did not do. (26.1816)
+- **A checksum or tag over a region that ends in a fixed-width field behind
+  a variable one covered the wrong bytes**: C left the field out, and C++, Rust
+  and Python went on to the end of the frame. (26.1817)
+- `u8 f[n]; u8 p[3 - n] at ...;` no longer counts `p` into the struct's size,
+  which made C and C++ read `f` as empty. (26.1818)
+- C: a recursive run of a stated count, and a sealed region that runs to the
+  end of the frame behind something variable, compile. (26.1819, 26.1820)
 
 ### The compiler's own tools
 

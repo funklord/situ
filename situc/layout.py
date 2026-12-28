@@ -1201,7 +1201,11 @@ def _complements_held(layout: StructLayout, hi: int | None) -> int | None:
 	       if held.path.count(".") == 1 and held.kind == "field"]
 	for first, second in zip(own, own[1:]):
 		taken = first.size_expr or first.sized_by
-		if not taken or not second.size_expr \
+		# Neither elsewhere: a run placed by `at` added nothing to take back,
+		# and the struct was said to be one byte long (26.1818).
+		if not taken or not second.size_expr or first.peek or second.peek \
+				or first.located is not None or second.located is not None \
+				or first.from_end is not None or second.from_end is not None \
 				or first.element_bits is None \
 				or first.element_bits != second.element_bits \
 				or first.size_max_bits is None or second.size_max_bits is None:

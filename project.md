@@ -10562,6 +10562,52 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1820 A sealed region to the end of the frame, behind a run
+
+Status:  settled 2026-12-28
+
+`sealed(...) { u8 p[remaining]; }` behind anything of a varying length did not
+compile in C. The region is as long as what is left from `p`'s own start, and
+`_range` stands ahead of the members, so it called `_p_offset` before that was
+declared. Such offsets are declared ahead of it now. Every example that seals to
+the end has a fixed header, so none asked. Found by giving keystore's plaintext
+the rest of the record.
+
+A field of a struct inside a sealed region, `q.n`, has no accessor in C where
+the other three have one; C's opened-bytes type, `r_sealed_inside`, has it. The
+header says so, and it stays.
+
+### 26.1819 A recursive run of a stated count
+
+Status:  settled 2026-12-28
+
+`t held[2]` where `t` leads back to the struct did not compile in C. The depth
+probe asked `_held_count`, which a count the schema states has no need of. It
+takes the number.
+
+### 26.1818 A run elsewhere is no half of a fixed total
+
+Status:  settled 2026-12-28
+
+`u8 f[n]; u8 p[3 - n];` is three bytes whatever `n` is (26.1188), and the same
+was said where `p` is placed by `at`, which adds nothing to the struct: its
+`SIZE_MAX` came out as the header's one byte, C and C++ read `f` as empty, and
+`required` called one byte a whole message. Neither run may stand elsewhere,
+nor be peeked.
+
+### 26.1817 A covered region ends after its last field, whatever is ahead
+
+Status:  settled 2026-12-28
+
+`authenticated w { ...; u8 d[n]; u8 z; }`: a region ending in a field of a fixed
+width behind something variable was covered to `z`'s start in C and to the end
+of the frame in C++, Rust and Python. A checksum over it was computed and
+verified over the wrong bytes, in four languages and two ways, and only the
+walkers had it right. `_region_end` asked for a length, and a field has none;
+its width is added now. Twelve kinds of last member are held to one answer by
+`test_a_region_ends_after_its_last_fixed_field`. No schema of the corpus ends a
+region so, which is why the differential never said.
+
 ### 26.1816 A covered write that does not happen marks nothing
 
 Status:  settled 2026-12-28

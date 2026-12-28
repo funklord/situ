@@ -1968,6 +1968,11 @@ class Emitter:
 		if last.kind == "tlv" and (last.tlv_grammar is None
 		                           or last.tlv_grammar.end is None):
 			return "view.limit"
+		# A field of a fixed width behind something variable: rendered 0
+		# wide, or as the frame's end (26.1817).
+		if traverse.occupies_fixed_bytes(last) and last.offset_bits is None:
+			return (f"({self._base_expression(struct, last)} + "
+			        f"{traverse.fixed_span_bits(last) // BITS_PER_BYTE}u)")
 		if self._has_length(struct, last):
 			return (f"({self._base_expression(struct, last)}"
 			        f" + ({self._length_expression(struct, last)}))")
@@ -2151,6 +2156,7 @@ class Emitter:
 			return []
 		local = c_name(self._local(struct, placement))
 		return [
+			*self._offsets_ahead(struct, placement, base + length),
 			f"/** Where `{placement.name}` lies: its offset in the frame and",
 			" * its length, the ciphertext a caller opens before",
 			f" * {ident(self.prefix, struct.name, local, 'open')}(). */",
@@ -2170,6 +2176,27 @@ class Emitter:
 			"\treturn SITU_OK;",
 			"}",
 		]
+
+	def _offsets_ahead(self, struct: ResolvedStruct, region: Placement,
+			text: str) -> list[str]:
+		"""Declarations of the interior offsets `text` calls, which stand below.
+
+		A run to the end behind a varying member is as long as what is left
+		from its own start, and a region's range is said before its members:
+		it called a function nothing had declared yet (26.1820)."""
+		ahead: list[str] = []
+		for held in struct.layout.placements:
+			if held.offset_bits is not None \
+					or not held.path.startswith(region.path + "."):
+				continue
+			name = ident(self.prefix, struct.name,
+			             c_name(self._local(struct, held)), "offset")
+			if f"{name}(" not in text:
+				continue
+			first = self._offset_function(struct, held)[0]
+			if first.startswith("static inline uint32_t "):
+				ahead.append(first + ";")
+		return ahead
 
 	def _region_member(self, struct: ResolvedStruct,
 			placement: Placement) -> Placement | None:
@@ -6682,13 +6709,17 @@ class Emitter:
 			# could not refuse a too-deep message through a `while` run at
 			# all. The accessor answers for every run shape because it is
 			# the same function the run's own walk uses.
-			count = ident(self.prefix, struct.name, local, "count")
+			#
+			# A count the schema states has no accessor (26.1819).
+			count   = ident(self.prefix, struct.name, local, "count")
+			counted = (f"{placement.array_count}u"
+			           if placement.array_count is not None else
+			           f"{count}(view{self._run_count_args(struct, placement)})")
 			lines.extend([
 				"\t{",
 				f"\t\tuint32_t at = {base};",
 				"\t\tuint32_t i;",
-				f"\t\tconst uint32_t n = {count}(view"
-				f"{self._run_count_args(struct, placement)});",
+				f"\t\tconst uint32_t n = {counted};",
 				"",
 				"\t\tfor (i = 0u; i < n && at < view.limit; i++) {",
 				"\t\t\tsitu_view_t element;",
