@@ -6968,7 +6968,9 @@ static situ_walk_err arm_constraints(const situ_walk_image *image,
 		                || kind == CHECK_MUST_BE_ONE
 		                || kind == CHECK_DIGITS_VALID
 		                || kind == CHECK_DIGITS_MINIMAL
-		                || kind == CHECK_ENUM_KNOWN) {
+		                || kind == CHECK_ENUM_KNOWN
+		                || (kind >= CHECK_MUST_EQ_BY
+		                    && kind <= CHECK_MAXIMUM_BY)) {
 			values += 1u;
 		}
 	}
@@ -7084,9 +7086,14 @@ static situ_walk_err arm_constraints(const situ_walk_image *image,
 			 * scalar read of a three-byte pad takes one byte, which is
 			 * the accessor 26.853 declined for this reason. */
 			if (row[12] == CHECK_ZERO_RUN) {
+				/* The row's value is the byte each is, 0xff in a run of
+				 * ones (26.1845). */
+				const uint8_t each = row[4];
+
 				for (uint32_t b = 0u; b < content; b++) {
-					if (data[b] != 0u) {
-						record(why, chosen, CHECK_ZERO_RUN);
+					if (data[b] != each) {
+						record(why, chosen, each != 0u ? CHECK_MUST_BE_ONE
+						                               : CHECK_ZERO_RUN);
 						*verdict = SITU_WALK_CONSTRAINT;
 						return SITU_WALK_OK;
 					}
@@ -7227,9 +7234,29 @@ static situ_walk_err arm_constraints(const situ_walk_image *image,
 
 	for (uint32_t c = 0u; c < rows; c++) {
 		const uint8_t *row  = checks + c * image->constraint_stride;
-		const int64_t  want = i64_at(row + 4);
-		const uint8_t  kind = row[12];
+		int64_t        want = i64_at(row + 4);
+		uint8_t        kind = row[12];
 		int            broken = 0;
+
+		/* A bound over a field: the row holds its program (26.1845). */
+		if (kind >= CHECK_MUST_EQ_BY && kind <= CHECK_MAXIMUM_BY) {
+			walk_ctx  ctx    = {image, message, len, shape, 0u};
+			walk_from anchor = {image, message, len, shape, chosen, 0u};
+			int64_t   bound  = 0;
+
+			err = eval_lazy(image, (uint32_t)want, ctx_load, &ctx,
+			                remaining_from_member, &anchor, 0, 0, &bound);
+			if (err == SITU_WALK_UNSUPPORTED) {
+				return err;
+			}
+			if (err != SITU_WALK_OK) {
+				record(why, chosen, SITU_WALK_NO_CHECK);
+				*verdict = SITU_WALK_BOUNDS;
+				return SITU_WALK_OK;
+			}
+			want = bound;
+			kind = (uint8_t)(kind - CHECK_BY);
+		}
 
 		switch (kind) {
 		case CHECK_MUST_EQ:
@@ -10492,7 +10519,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 						}
 					} else if (kind == CHECK_ZERO_RUN) {
 						for (uint32_t d = 0u; d < content; d++) {
-							if (data[d] != 0u) {
+							if (data[d] != row[4]) {
 								bad = 1;
 							}
 						}
@@ -10606,7 +10633,8 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 					}
 
 					if (bad) {
-						record(why, index, kind);
+						record(why, index, kind == CHECK_ZERO_RUN && row[4] != 0u
+						                   ? CHECK_MUST_BE_ONE : kind);
 						*verdict = SITU_WALK_CONSTRAINT;
 						return SITU_WALK_OK;
 					}

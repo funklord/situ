@@ -2337,8 +2337,9 @@ def _validate_here(image: Image, view: View, struct_index: int,
 			for check, against in span:
 				if check == NUL_TERMINATED and 0 not in data:
 					return fail(ERR_CONSTRAINT, index, NUL_TERMINATED)
-				if check == ZERO_RUN and any(data):
-					return fail(ERR_CONSTRAINT, index, ZERO_RUN)
+				if check == ZERO_RUN and data.count(against) != len(data):
+					return fail(ERR_CONSTRAINT, index,
+					            MUST_BE_ONE if against else ZERO_RUN)
 				# `against` is the row rather than the bytes: a byte run
 				# packed into an `i64` would have an endianness the literal
 				# does not (0052). The length was checked against the run at
@@ -2858,7 +2859,7 @@ def _arm_constraints(image: Image, view: View, chosen: int) -> int:
 		for check, against in span:
 			if check == NUL_TERMINATED and 0 not in data:
 				return ERR_CONSTRAINT
-			if check == ZERO_RUN and any(data):
+			if check == ZERO_RUN and data.count(against) != len(data):
 				return ERR_CONSTRAINT
 			if check == ENCODED_AS and not _encoded_ok(data, against):
 				return ERR_CONSTRAINT
@@ -2907,7 +2908,7 @@ def _arm_constraints(image: Image, view: View, chosen: int) -> int:
 
 	values = [pair for pair in held
 	          if pair[0] in (MUST_EQ, MINIMUM, MAXIMUM, MUST_BE_ZERO,
-	                         MUST_BE_ONE, ENUM_KNOWN)]
+	                         MUST_BE_ONE, ENUM_KNOWN, *BOUND_BY)]
 	if not values:
 		return OK
 	try:
@@ -2920,6 +2921,12 @@ def _arm_constraints(image: Image, view: View, chosen: int) -> int:
 			return ERR_CONSTRAINT
 		return ERR_BOUNDS
 	for check, against in values:
+		if check in BOUND_BY:
+			check = BOUND_BY[check]
+			try:
+				against = _evaluate(view, against)
+			except Refused:
+				return ERR_BOUNDS
 		if check == MUST_EQ and asked != against:
 			return ERR_CONSTRAINT
 		if check == MINIMUM and asked < against:

@@ -18890,7 +18890,10 @@ class Emitter:
 			        "\t\tif (run == NULL) {",
 			        "\t\t\treturn SITU_ERR_BOUNDS;",
 			        "\t\t}"]
-			read = f"({ctype})run[i]"
+			# A signed enum's byte is a negative number, not one past 127
+			# (26.1845).
+			signed = placement.scalar is not None and placement.scalar.signed
+			read = f"({ctype}){'(int8_t)' if signed else ''}run[i]"
 		else:
 			head = []
 			read = f"{name}_get(view, i{args})"

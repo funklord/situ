@@ -74,6 +74,24 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct far { u8 a; u8 b[a]; ended o; }"
 		" struct s { far m; u8 x[m.o.d]; u8 z; }",
 		"r", "0109023032aabb07", ("x len=2 first=170", "z 7")),
+	# C and Python read an element of -56 as 200, which no member is, and
+	# Rust did not compile (26.1845).
+	"a run of a signed enum": (
+		"enum e : i8 { low = -56, none = 0, one = 1 }"
+		" struct r { u8 n; e x[n]; e y[2]; variant v switch (n) {"
+		" case 1: e a[2]; case 2: e b[n]; case 3: e c; default: u8 g; } u8 z; }"
+		" struct s { u8 n; e x[remaining]; }",
+		"r", "01c801c8010007", ("x len=1 first=200", "validate 0")),
+	# Both walkers declined a struct with either (26.1845).
+	"a run of ones, and an arm's bound over a field": (
+		"struct r { u8 n; reserved u8[n] [must_be_one]; variant v switch (n) {"
+		" case 1: u8 x [max = n]; case 2: decimal u16 y[2] [min = n];"
+		" case 3: reserved u8[n] [must_be_one]; default: i16 q [must_eq = n]; }"
+		" u8 z; }"
+		" struct s { u8 n; u8 k; variant v switch (k) { case 0: u8 x [max = n];"
+		" case 1: i16 q [min = n * 40]; case 2: decimal u16 y[2] [max = n * 5];"
+		" default: f32 f [min = n]; } u8 z; }",
+		"r", "01ff0107", ("validate 0",)),
 }
 
 

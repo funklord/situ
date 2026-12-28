@@ -15540,7 +15540,9 @@ class Emitter:
 			known = f"{_pascal(enum.name)}::is_known"
 			if scalar.bits == BITS_PER_BYTE:
 				return [f"\t\tfor &v in self.{name}().iter() {{",
-				        f"\t\t\tif !{known}(v) {{",
+				        # `u8` bytes, and the enum's own type where that is
+				        # signed (26.1845).
+				        f"\t\t\tif !{known}({'v as i8' if scalar.signed else 'v'}) {{",
 				        "\t\t\t\treturn Err(Error::Constraint);",
 				        "\t\t\t}", "\t\t}"]
 			# The indexed getter converts, and answers `None` for a value no

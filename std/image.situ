@@ -566,7 +566,8 @@ enum image_check : u8 {
 	                      // endianness the literal does not, which is the
 	                      // confusion 0024 is about. Indirection for the same
 	                      // reason `enum_known` uses it
-	zero_run     = 13,    // every byte of a reserved *run* is zero. The
+	zero_run     = 13,    // every byte of a reserved *run* is `value`: zero,
+	                      // or 255 in one of ones (26.1845). The
 	                      // scalar form is `must_be_zero`; this is the one
 	                      // whose length the message computes, which is why
 	                      // it cannot be a value comparison

@@ -63,6 +63,8 @@ of every file: regenerate when you take one.
 - `u8 x[one.d]`, where a field of `one` counts the digits of `d`, compiles in
   C++, Rust and Python, and in C wherever `one` stands. Python no longer raises
   a TypeError where a struct is named `one`. (26.1844)
+- C and Python take an element below zero of a run of an `enum : i8`: it was
+  refused as unknown. Rust did not compile one. (26.1845)
 
 ### The dissector
 
@@ -77,6 +79,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Both walkers judge a struct with a run of `[must_be_one]` bytes, and one with
+  an arm bounded by a field, `u8 x [max = n]`: they declined it. (26.1845)
 - The walker's listing counts the elements of a fixed run in an arm that the
   frame holds, as the generated code does. (26.1797)
 - `required` owes a counted run of fixed-size records as soon as the count is

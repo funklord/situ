@@ -3139,10 +3139,10 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					policies = {a.name for a in placement.attrs}
 					if policies & {"preserve", "unknown"}:
 						continue
-					if "must_be_one" in policies:
-						whole = False	# no run of ones in the tree yet
-						continue
-					constraints_blob += _struct.pack("<IqBxxx", at, 0, 13)
+					# What each byte is, 0xff in a run of ones (26.1845).
+					constraints_blob += _struct.pack(
+						"<IqBxxx", at,
+						0xFF if "must_be_one" in policies else 0, 13)
 					continue
 
 				# `nul_terminated` and `encoding` carry a check only where
@@ -3709,11 +3709,9 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 						or traverse.data_sized(placement):
 					# A run of them, as a member's (26.1843): the scalar
 					# row read one byte of it.
-					if "must_be_one" in policies:
-						whole = False
-						continue
 					arm_checks.append((at, _struct.pack(
-						"<IqBxxx", at, 0, 13)))
+						"<IqBxxx", at,
+						0xFF if "must_be_one" in policies else 0, 13)))
 					continue
 				if "must_be_one" in policies:
 					if placement.size_bits is None \
@@ -3803,7 +3801,13 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				try:
 					held = evaluate(attr.value, resolved.layout.env)
 				except SituError:
-					whole = False
+					# Over a field: its program, as a member's (26.1845).
+					written = bound_at.get((placement.path, attr.name))
+					if written is None:
+						whole = False
+						continue
+					arm_checks.append((at, _struct.pack(
+						"<IqBxxx", at, written, BOUND_BY[attr.name])))
 					continue
 				if not fits_q(int(held)):
 					whole = False

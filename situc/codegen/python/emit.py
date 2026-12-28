@@ -14172,7 +14172,10 @@ class Emitter:
 			held_by = (str(placement.array_count)
 			           if placement.array_count is not None
 			           else f"self.{name}_count")
-			each = (f"self.{name}" if scalar.bits == BITS_PER_BYTE else
+			# The run is its bytes, and a signed enum's are signed (26.1845).
+			each = (f"memoryview(self.{name}).cast('b')"
+			        if scalar.bits == BITS_PER_BYTE and scalar.signed else
+			        f"self.{name}" if scalar.bits == BITS_PER_BYTE else
 			        f"(self.{name}(_i) for _i in range({held_by}))")
 			return [
 				f"\t\tfor _v in {each}:",

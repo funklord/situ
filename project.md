@@ -10869,6 +10869,18 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1845 A run of a signed enum, a run of ones, and an arm's bound over a field
+
+Status:  settled 2026-12-28
+
+- **C and Python refused a valid element of an `enum : i8` run**: the run is its bytes, and
+  -1 was asked for as 255, which no member is. Rust, asked the same way, did not compile.
+  C++ and the walkers were right, and an `i16` enum's elements go through a getter.
+- The walkers declined a struct with a run of `[must_be_one]` bytes, in the image as "no run
+  of ones in the tree yet". The `zero_run` row holds the byte each has to be, 0 or 255.
+- They declined one with an arm bounded by a field, `case 1: u8 x [max = n];`, whose row a
+  member has had since 26.902. An arm's holds its program as well.
+
 ### 26.1844 A length in digits a field counts, in a nested struct
 
 Status:  settled 2026-12-28
