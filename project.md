@@ -10615,6 +10615,35 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1823 A walker measures a sealed region to the end of the frame
+
+Status:  settled 2026-12-28
+
+`sealed w(...) { u16 p[remaining]; }` goes on to the end of the frame in all four
+languages, and the image said only that the region's size had no program. Both
+walkers then read the layout's minimum, nothing, so a tag ahead of the region
+covered no bytes. The packer writes `remaining` as the region's size where a run
+directly in it takes what is left. It could not come from `region_extent`: there
+the answer places what follows the region, and nothing follows this one.
+
+The C walker measured a span by the member inside the region where the Python one
+asks the region (26.1071). It asks the region now.
+
+### 26.1822 A run in a sealed region is held to its `max`
+
+Status:  settled 2026-12-28
+
+A `[remaining]` run's `max N`, and its being whole elements, were asked of a
+struct's own runs only. In a sealed region nobody asked: the open handed out
+`u8 p[remaining] max 4` over five bytes. The open refuses it now with BOUNDS, and
+`validate` does where the schema waives the gate, in all four languages.
+
+The image carries no rule of a region's interior, so both walkers decline such a
+gate, and `validate` where it is waived, as for the interior's other checks
+(26.1465). `interior.measured_run` is the one question. A tag over ciphertext of a
+length that is no whole number of elements is still summed by both: the elements
+are read once it is opened.
+
 ### 26.1806 A span's check asks nothing of a run's element
 
 Status:  settled 2026-12-27

@@ -65,10 +65,24 @@ def asks(schema: ast.Schema, struct: ResolvedStruct,
 	enums = {decl.name: decl for decl in schema.enums()}
 	return unchecked(struct, region) \
 		or bool(rules(schema, struct.name, region.name)) \
+		or measured_run(struct, region) \
 		or any(states_a_check(entry.placement, enums)
 		       for entry in struct.entries
 		       if (found := traverse.region_of(struct, entry.placement))
 		       is not None and found.path == region.path)
+
+
+def measured_run(struct: ResolvedStruct, region: Placement) -> bool:
+	"""Whether a `[remaining]` run directly in this region is held to a
+	`max` or to whole elements where the region is read (26.1822). Bytes
+	with no `max` are any length."""
+	return any(held.sized_by == "remaining"
+	           and (held.remaining_cap is not None
+	                or held.scalar is None or held.varint is not None
+	                or held.scalar.bits != 8)
+	           for held in (entry.placement for entry in struct.entries)
+	           if held.kind == "field"
+	           and held.path.rpartition(".")[0] == region.path)
 
 
 def rules(schema: ast.Schema, owner: str, region: str) -> list[ast.When]:

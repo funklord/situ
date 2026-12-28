@@ -12647,6 +12647,35 @@ class Emitter:
 			"\t}",
 		]
 
+	def _opened_run_fits(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""What a `[remaining]` run directly in a sealed region is held to
+		where the region is read: its declared cap and whole elements, as
+		one of the struct's own is (26.1822). The region's own check holds
+		it to the frame."""
+		if placement.sized_by != "remaining" or placement.varint is not None \
+				or self._dotted(struct, placement):
+			return []
+		room = self._length_expression(struct, placement)
+		lines: list[str] = []
+		cap = traverse.cap_bytes(self.resolved.structs, placement)
+		if cap is not None:
+			lines.extend([
+				f"\t/* {placement.path}: its declared cap (26.1822). */",
+				f"\tif ({room} > {cap}u) {{",
+				"\t\treturn SITU_ERR_BOUNDS;",
+				"\t}",
+			])
+		stride = remaining_stride(self.resolved.structs, placement)
+		if stride is not None:
+			lines.extend([
+				f"\t/* {placement.path}: whole {stride}-byte elements (26.1822). */",
+				f"\tif ({room} % {stride}u != 0u) {{",
+				"\t\treturn SITU_ERR_BOUNDS;",
+				"\t}",
+			])
+		return lines
+
 	def _fits_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""A length the message declares must fit the frame it is in.
@@ -12661,7 +12690,7 @@ class Emitter:
 		silently turns a lie into a truncation.
 		"""
 		if "." in placement.path[len(struct.name) + 1:]:
-			return []
+			return self._opened_run_fits(struct, placement)
 
 		# Whether every element a counted run declares is inside the frame,
 		# computed FIRST and prepended to whatever the branches below
@@ -15779,7 +15808,8 @@ class Emitter:
 			# The interior's accessors take the gate, and every check
 			# below was written against `view`: hand them the gate.
 			inside = re.escape(ident(self.prefix, struct.name, local)) + "_"
-			calls  = re.compile(rf"\b({inside}\w+)\(view\b")
+			# Where a member stands is asked of the view, gate or not.
+			calls  = re.compile(rf"\b({inside}\w+(?<!_offset))\(view\b")
 			body: list[str] = []
 			for member, group in groups:
 				if member:

@@ -1991,6 +1991,19 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		rule = traverse.region_extent(resolved.structs[owner], placement,
 		                              codec_decls.get(placement.codec or ""),
 		                              resolved.structs)
+		if rule is None and any(
+				held.sized_by == "remaining" and not held.tail_bytes
+				and held.tail_source is None
+				and held.path.rpartition(".")[0] == placement.path
+				for name, held in rows if name == owner):
+			# Its run goes on to the end of the frame, so the region does,
+			# as every backend has it. With no program a tag ahead of a
+			# sealed region covered nothing to both walkers (26.1823).
+			code_at[placement.path] = len(program.code)
+			program.emit(Op.REMAINING)
+			program.emit(Op.END)
+			coverage.expressions += 1
+			continue
 		if rule is None:
 			# Said for the reason it is: a closed-form codec over an
 			# interior whose length is read from inside it, or walked,

@@ -6195,6 +6195,37 @@ class Emitter:
 			"\t\t}",
 		]
 
+	def _opened_run_fits(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""What a `[remaining]` run directly in a sealed region is held to
+		where the region is read: its declared cap and whole elements, as
+		one of the struct's own is (26.1822). The region's own check holds
+		it to the frame."""
+		if placement.sized_by != "remaining" or placement.varint is not None \
+				or self._dotted(struct, placement):
+			return []
+		room = self._length_expression(struct, placement)
+		if room is None:
+			return []
+		lines: list[str] = []
+		cap = traverse.cap_bytes(self.resolved.structs, placement)
+		if cap is not None:
+			lines.extend([
+				f"\t\t/* {placement.path}: its declared cap (26.1822). */",
+				f"\t\tif ({room} > {cap}u) {{",
+				"\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t}",
+			])
+		stride = remaining_stride(self.resolved.structs, placement)
+		if stride is not None:
+			lines.extend([
+				f"\t\t/* {placement.path}: whole {stride}-byte elements (26.1822). */",
+				f"\t\tif ({room} % {stride}u != 0u) {{",
+				"\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t}",
+			])
+		return lines
+
 	def _fits_the_frame(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""A length the message declares must fit the frame it is in.
@@ -6206,7 +6237,7 @@ class Emitter:
 		short. Clamping alone silently turns a lie into a truncation.
 		"""
 		if "." in placement.path[len(struct.name) + 1:]:
-			return []
+			return self._opened_run_fits(struct, placement)
 
 		# Computed first and prepended to whatever the branches below
 		# decide: a literal count reaches none of them (26.676).

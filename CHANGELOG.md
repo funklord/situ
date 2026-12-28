@@ -102,6 +102,9 @@ of every file: regenerate when you take one.
   `situc verify` said that a memoryview has no such attribute, and the suites
   `gen-tests` writes did not compile in C, C++ and Rust, and raised in Python.
   (26.1789)
+- Both walkers measure a sealed region whose run takes what is left: a tag
+  ahead of one covered nothing to them. (26.1823)
+
 ### The dissector
 
 - `u4 all[remaining] max 3` of three nibbles is not past its `max`. (26.1804)
@@ -133,6 +136,7 @@ of every file: regenerate when you take one.
   and claimed: it was shown as `Data`, or not at all where the struct is an
   arm's. An expert of a namespaced struct is named as its fields are, without
   `::`, which Wireshark refuses. (26.1760)
+
 ### Reading
 
 - PicoLisp follows a variant's arm placed by `at` to a struct of any size,
@@ -155,8 +159,6 @@ of every file: regenerate when you take one.
   cycle's levels apart, where a struct of one cycle held by another's
   bytes was refused below its bound; and reads a member behind a nesting
   past the bound where the other readers do. (26.1750)
-### Reading
-
 - A length in a nested struct whose byte order a marker decides, the
   struct's own or one it is handed, is read in that order: no target
   compiled, and Python raised. (26.1785)
@@ -173,25 +175,6 @@ of every file: regenerate when you take one.
   walkers took such a run to the frame's end for whole where the frame cuts
   it, and the C walker counted its depth one too many; the Wireshark
   dissector shows one whose records take arguments. (26.1788)
-
-### Importing
-
-- `situc import-ksy` carries over a condition or a switch that is an
-  expression, `pos` from the stream Kaitai counts it from, `io: _root._io`,
-  `_parent._parent.x`, `?:` in a size, a value read through a member,
-  `eos-error: false`, a run that ends at an enum's label, and bits in an
-  order of their own. A `pos` in a type nested in a sized one was read from
-  the start of the message, and is left out by name where situ cannot count
-  it. All 195 specs of Kaitai's library import and build in C and Python;
-  89 come through with no struct cut short, where 61 did. A member under
-  such a condition is a step further down, `x.x_if.x`. (26.1781 to 26.1784)
-- `situc import-ksy` reads a run of `contents` whole, where it read the
-  first; gives a type of an imported spec that spec's `_root` and bit
-  order rather than the importing file's; and reports what it left unsaid:
-  text shorter than its `size`, a value instance's `if` and `enum`, a
-  terminator in UTF-16. (26.1780)
-### Reading
-
 - A member handed `remaining` is handed the bytes from its own start, and
   an arm of a variant that states its size those to the variant's end, in
   every reader: C, C++, Rust and Python handed such an arm the rest of the
@@ -215,6 +198,26 @@ of every file: regenerate when you take one.
 - A `max` on a `[remaining]` run in a variant's arm is held to, for elements
   of any kind: no reader asked. (26.1803)
 - `unique` takes a run bounded by its `max` alone. (26.1805)
+- A `[remaining]` run in a sealed region is held to its `max` and to whole
+  elements: the open refuses what breaks either with BOUNDS, and `validate`
+  does under `[allow_unverified_read]`. Nothing asked. (26.1822)
+
+### Importing
+
+- `situc import-ksy` carries over a condition or a switch that is an
+  expression, `pos` from the stream Kaitai counts it from, `io: _root._io`,
+  `_parent._parent.x`, `?:` in a size, a value read through a member,
+  `eos-error: false`, a run that ends at an enum's label, and bits in an
+  order of their own. A `pos` in a type nested in a sized one was read from
+  the start of the message, and is left out by name where situ cannot count
+  it. All 195 specs of Kaitai's library import and build in C and Python;
+  89 come through with no struct cut short, where 61 did. A member under
+  such a condition is a step further down, `x.x_if.x`. (26.1781 to 26.1784)
+- `situc import-ksy` reads a run of `contents` whole, where it read the
+  first; gives a type of an imported spec that spec's `_root` and bit
+  order rather than the importing file's; and reports what it left unsaid:
+  text shorter than its `size`, a value instance's `if` and `enum`, a
+  terminator in UTF-16. (26.1780)
 
 ### Corpus
 

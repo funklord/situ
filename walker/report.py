@@ -527,8 +527,12 @@ def _covered_overruns(view: View, first: int, last: int) -> bool:
 		# one whose element the frame cuts ends inside it and summed: `01
 		# 02 aa` under `{ u8 n; inner items[n]; }` covered the count alone,
 		# where the four refuse. `validate` asks the run this (26.1716).
+		# Not of one behind a gate: its elements are read once it is opened,
+		# and a tag over ciphertext sums what is there (26.1822).
+		gated = _behind_gate(image, index) \
+			and not image.region_flags.get(index, 0) & UNVERIFIED_OK
 		try:
-			if not counted_run_fits(view, index):
+			if not gated and not counted_run_fits(view, index):
 				return True
 		except (Refused, Unplaceable, TooDeep):
 			pass

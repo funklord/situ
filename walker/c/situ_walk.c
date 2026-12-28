@@ -10673,6 +10673,22 @@ static uint32_t own_tail(const situ_walk_image *image, uint32_t shape,
 	return u32_at(row + 4);
 }
 
+/* The member a tag's span is measured by: the region where `index` is inside
+ * a coded or sealed one, since the tag covers what is on the wire and the
+ * member's own size is the interior's -- `_covered_span` asks the same
+ * (26.1071, 26.1823). */
+static uint32_t on_the_wire(const situ_walk_image *image, uint32_t index)
+{
+	const uint8_t *row = index == SITU_WALK_NONE ? NULL
+	                                             : region_row(image, index);
+
+	if (row == NULL || u32_at(row + 8) == SITU_WALK_NONE
+	                || u32_at(row + 4) == SITU_WALK_NONE) {
+		return index;
+	}
+	return u32_at(row + 4);
+}
+
 situ_walk_err situ_walk_gate(const situ_walk_image *image, uint32_t index,
                              uint32_t *opened, uint32_t *refused)
 {
@@ -11834,6 +11850,8 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 	/* Where the covered bytes are, from what the walk places. A `before`
 	 * tag's run from the message's first byte to its own: `shape` is
 	 * acquired at the message's start, so that is offset 0 here. */
+	const uint32_t head = on_the_wire(image, first);
+	const uint32_t foot = on_the_wire(image, last);
 	uint32_t from = 0u, end_at = 0u, end_bits = 0u, own = 0u, own_bits = 0u;
 	situ_walk_err err;
 	if (before) {
@@ -11864,13 +11882,13 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 			from   = after ? extent * 8u : 0u;
 			end_at = len * 8u;
 		}
-	} else if ((err = situ_walk_offset_bits(image, message, len, shape, first, &from))
+	} else if ((err = situ_walk_offset_bits(image, message, len, shape, head, &from))
 	                != SITU_WALK_OK
 	                || (err = situ_walk_offset_bits(image, message, len, shape,
-	                                                last, &end_at))
+	                                                foot, &end_at))
 	                != SITU_WALK_OK
 	                || (err = situ_walk_size_bits(image, message, len, shape,
-	                                              last, &end_bits))
+	                                              foot, &end_bits))
 	                != SITU_WALK_OK
 	                || (err = situ_walk_offset_bits(image, message, len, shape,
 	                                                index, &own))
@@ -11881,9 +11899,9 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 		return err;
 	}
 	situ_walk_placement closing;
-	if (end_bits != 0u && situ_walk_placement_at(image, last, &closing)
+	if (end_bits != 0u && situ_walk_placement_at(image, foot, &closing)
 	                      == SITU_WALK_OK) {
-		end_bits = spanned(image, last, &closing, end_bits);
+		end_bits = spanned(image, foot, &closing, end_bits);
 	}
 	const uint64_t lo   = from / 8u;
 	const uint64_t stop = (uint64_t)end_at + end_bits;
@@ -11932,9 +11950,15 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 		 * one whose element the frame cuts ends inside it and was summed;
 		 * `validate` asks the run this, as `walk.py` does here (26.1716). */
 		{
-			int fits = 1;
+			/* Nor of one behind a gate, whose elements are read once it
+			 * is opened: a tag over ciphertext sums what is there
+			 * (26.1822). */
+			const uint8_t *row   = region_row(image, i);
+			const int      gated = row != NULL && (row[12] & 3u) == 1u;
+			int            fits  = 1;
 
-			if (counted_run_fits(image, message, len, shape, i, 0u, &fits)
+			if (!gated && counted_run_fits(image, message, len, shape, i,
+			                               0u, &fits)
 			                == SITU_WALK_OK && !fits) {
 				return SITU_WALK_BOUNDS;
 			}
