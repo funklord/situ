@@ -5062,14 +5062,14 @@ class Emitter:
 		# return and `_len` hands back a bare `uint32_t` that cannot carry
 		# one.
 		if placement.delimiters and scalar is not None:
-			if len(placement.delimiters) > 1:
-				return [*head, f"/* ...and `{placement.name}` ends at one of"
-				        " several delimiters,", "   which this backend does"
-				        " not scan for inside an arm yet. */"]
-			delim  = placement.delimiter
-			bytes_ = ", ".join(f"0x{byte:02X}u" for byte in delim)
+			# What a member asks the scan, an arm asks: its quotes, its
+			# escapes and several delimiters, which this left out, and
+			# `[trim]` off the value and not off the span (26.1836).
+			many   = len(placement.delimiters) > 1
 			sym    = ident(self.prefix, struct.name, local, "delim")
-			scan   = ident(self.prefix, struct.name, local, "len")
+			len_fn = ident(self.prefix, struct.name, local, "len")
+			scan   = (ident(self.prefix, struct.name, local, "raw_len")
+			          if placement.trimmed else len_fn)
 			span_fn = ident(self.prefix, struct.name, local, "span")
 			term_fn = ident(self.prefix, struct.name, local, "terminated")
 			at     = self._base_expression(struct, placement, gated=False)
@@ -5080,9 +5080,36 @@ class Emitter:
 			# and so cycles back here (26.815).
 			tail   = self._reaching_tail(struct, placement)
 			call   = self._reaching_call(struct, placement)
+			start  = f"situ_base(view) + {at}"
+			limit  = self._scan_limit(placement, at)
+			search = self._scan_call(placement, start, limit, sym,
+			                         "took" if many else None)
+			took   = ["\tuint32_t took = 0u;", ""] if many else []
+			value  = start
+			trims: list[str] = []
+			if placement.trimmed:
+				kept   = ident(self.prefix, struct.name, local, "trim_set")
+				count  = len(placement.trim_set)
+				value  = (f"{start} + situ_trim_start({start},"
+				          f" {scan}(view{call}), {kept}, {count}u)")
+				trims  = [
+					"",
+					"/* `[trim]`: the whitespace at either end is framing, so"
+					" the span",
+					" * keeps it and the value does not. */",
+					f"static const uint8_t {kept}[{count}] = {{"
+					+ ", ".join(f"0x{byte:02X}u"
+					            for byte in placement.trim_set) + "};",
+					"",
+					f"static inline uint32_t {len_fn}(situ_view_t view{tail})",
+					"{",
+					f"\treturn situ_trim_len({start}, {scan}(view{call}),"
+					f" {kept}, {count}u);",
+					"}",
+				]
 			scans  = [
 				*head,
-				f"static const uint8_t {sym}[{len(delim)}] = {{{bytes_}}};",
+				*self._delimiter_table(placement, sym),
 				"",
 				# UNGATED, and that is safe for the reason the extent
 				# arithmetic is: `_required` reaches these only inside its
@@ -5094,16 +5121,9 @@ class Emitter:
 				# out through `_ptr`'s parameters instead.
 				f"static inline uint32_t {scan}(situ_view_t view{tail})",
 				"{",
-				f"\treturn situ_scan(situ_base(view) + {at},",
-				# `_scan_limit`, not `situ_remaining_u32`: a delimited run
-				# may cap its scan -- `until " " max 4` -- and the arm's
-				# accessor ignored the cap while the identical MEMBER
-				# applied it (26.431). Measured on `wide_delim_arm`: over an
-				# unterminated frame the four answered len=6 where the
-				# walker answered 4, so the arm ran past its own declared
-				# maximum and `after` was read from the wrong byte.
-				f"\t\t{self._scan_limit(placement, at)}, {sym},"
-				f" {len(delim)}u);",
+				*took,
+				# To the cap, as a member's is (26.431).
+				f"\treturn {search};",
 				"}",
 				"",
 				# `until` CONSUMES its delimiter and `before` does not:
@@ -5127,11 +5147,12 @@ class Emitter:
 				   " * the arm ran to the end of what the view holds. */",
 				   f"static inline uint32_t {span_fn}(situ_view_t view{tail})",
 				   "{",
-				   f"\tconst uint32_t content = {scan}(view{call});",
-				   "",
-				   f"\treturn content + (content"
-				   f" < {self._scan_limit(placement, at)}",
-				   f"\t\t? {len(delim)}u : 0u);",
+				   # One scan for both halves where several may end it.
+				   *([*took[:1], f"\tconst uint32_t content = {search};", "",
+				      "\treturn content + took;"] if many else
+				     [f"\tconst uint32_t content = {scan}(view{call});", "",
+				      f"\treturn content + (content < {limit}",
+				      f"\t\t? {len(placement.delimiter)}u : 0u);"]),
 				   "}"]
 				  if placement.delimiter_consumed else
 				  ["/* The content alone. `before` makes the delimiter a"
@@ -5157,9 +5178,9 @@ class Emitter:
 				" * the end rather than at the end of the member. */",
 				f"static inline int {term_fn}(situ_view_t view{tail})",
 				"{",
-				f"\treturn {scan}(view{call})"
-				f" < {self._scan_limit(placement, at)};",
+				f"\treturn {scan}(view{call}) < {limit};",
 				"}",
+				*trims,
 				"",
 				f"static inline situ_err_t {ident(self.prefix, struct.name, local, 'ptr')}"
 				"(situ_view_t view, const uint8_t **out, uint32_t *len"
@@ -5171,8 +5192,8 @@ class Emitter:
 				f"\tif ({test}) {{",
 				"\t\treturn SITU_ERR_VERSION;",
 				"\t}",
-				f"\t*out = situ_base(view) + {at};",
-				f"\t*len = {scan}(view{call});",
+				f"\t*out = {value};",
+				f"\t*len = {len_fn}(view{call});",
 				"\treturn SITU_OK;",
 				"}",
 			]
@@ -10437,27 +10458,7 @@ class Emitter:
 			" Scanned",
 			" * rather than Dynamic: it is a search, and the delimiter may not"
 			" be there. */",
-		] + (
-			[f"static const uint8_t {sym}[{len(delim)}] = {{{bytes_}}};"]
-			if not many else
-			# One byte each: the set itself, which `situ_scan_bytes` reads
-			# (26.1230), and nothing for a table nobody would.
-			[f"static const uint8_t {sym}[{len(placement.delimiters)}] = {{"
-			 + ", ".join(f"0x{one[0]:02X}u" for one in placement.delimiters)
-			 + "};"]
-			if byte_set(placement) else
-			[f"static const uint8_t {sym}_{i}[{len(one)}] = {{"
-			 + ", ".join(f"0x{byte:02X}u" for byte in one) + "};"
-			 for i, one in enumerate(placement.delimiters)]
-			+ [f"static const uint8_t *const {sym}[{len(placement.delimiters)}]"
-			   " = {"
-			   + ", ".join(f"{sym}_{i}"
-			               for i in range(len(placement.delimiters))) + "};",
-			   f"static const uint8_t {sym}_len[{len(placement.delimiters)}]"
-			   " = {"
-			   + ", ".join(f"{len(one)}u" for one in placement.delimiters)
-			   + "};"]
-		) + [
+		] + self._delimiter_table(placement, sym) + [
 			"",
 			"/* The scan, from a base the caller already knows.",
 			" *",
@@ -11445,6 +11446,28 @@ class Emitter:
 		"""Every alternative, for a comment: ``"," `` or ``"]" `` or ...."""
 		return " or ".join(render_delimiter(one)
 		                   for one in placement.delimiters)
+
+	def _delimiter_table(self, placement: Placement, sym: str) -> list[str]:
+		"""The delimiter bytes `_scan_call` names, one or several."""
+		def row(name: str, held: bytes) -> str:
+			return (f"static const uint8_t {name}[{len(held)}] = {{"
+			        + ", ".join(f"0x{byte:02X}u" for byte in held) + "};")
+
+		if len(placement.delimiters) == 1:
+			return [row(sym, placement.delimiter)]
+		if byte_set(placement):
+			# One byte each: the set itself, which `situ_scan_bytes` reads
+			# (26.1230), and nothing for a table nobody would.
+			return [row(sym, b"".join(one[:1] for one in placement.delimiters))]
+		count = len(placement.delimiters)
+		return [
+			*(row(f"{sym}_{i}", one)
+			  for i, one in enumerate(placement.delimiters)),
+			f"static const uint8_t *const {sym}[{count}] = {{"
+			+ ", ".join(f"{sym}_{i}" for i in range(count)) + "};",
+			f"static const uint8_t {sym}_len[{count}] = {{"
+			+ ", ".join(f"{len(one)}u" for one in placement.delimiters) + "};",
+		]
 
 	def _scan_call(self, placement: Placement, data: str, limit: str,
 			sym: str, took: str | None = None) -> str:
@@ -18516,6 +18539,20 @@ class Emitter:
 		local = c_name(self._local(struct, placement))
 		ptr   = ident(self.prefix, struct.name, local, "ptr")
 		limit = placement.radix_max or 0
+		# A signed or a scaled one by the member's own parse (26.1836).
+		signed = placement.scalar is not None and placement.scalar.signed
+		held   = "int64_t" if signed or placement.scaled else "uint64_t"
+		bounds = (f"{self._int64_literal(placement.radix_min or 0)},"
+		          f" {self._int64_literal(limit)}") \
+			if held == "int64_t" else ""
+		parse  = (f"situ_parse_scaled({local}_at, {local}_count, {bounds},"
+		          f" &{local}_parsed, &{local}_power)"
+		          if placement.scaled else
+		          f"{_int_parser(placement)}({local}_at, {local}_count,"
+		          f" {placement.radix}u, {bounds}{_signs(placement)},"
+		          f" &{local}_parsed)" if signed else
+		          f"{_uint_parser(placement)}({local}_at, {local}_count,"
+		          f" {placement.radix}u, {limit}u, &{local}_parsed)")
 		spell = ([f"\t/* `[minimal]`: one spelling per value. */",
 		          f"\tif (!situ_{_spell(placement)}({local}_at, {local}_count,"
 		          f" {placement.radix}u{_rules(placement)})) {{",
@@ -18526,15 +18563,15 @@ class Emitter:
 			"\t{",
 			f"\t\tconst uint8_t *{local}_at = NULL;",
 			f"\t\tuint32_t {local}_count = 0u;",
-			f"\t\tuint64_t {local}_parsed = 0u;",
+			f"\t\t{held} {local}_parsed = 0;",
+			*([f"\t\tint32_t {local}_power = 0;"] if placement.scaled else []),
 			"",
 			f"\t\tif ({ptr}(view, &{local}_at, &{local}_count)"
 			" != SITU_OK) {",
 			"\t\t\treturn SITU_ERR_CONSTRAINT;",
 			"\t\t}",
 			*[f"\t{one}" for one in spell],
-			f"\t\tif ({_uint_parser(placement)}({local}_at, {local}_count,"
-			f" {placement.radix}u, {limit}u, &{local}_parsed) != 0) {{",
+			f"\t\tif ({parse} != 0) {{",
 			"\t\t\treturn SITU_ERR_CONSTRAINT;",
 			"\t\t}",
 			*[f"\t{one}" for one in

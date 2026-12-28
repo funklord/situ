@@ -9506,13 +9506,6 @@ class Emitter:
 		# `err::version`; and the value through a gated accessor that hands
 		# back a span.
 		if placement.delimiters and scalar is not None:
-			if len(placement.delimiters) > 1:
-				return [*head, f"\t/* ...and `{placement.name}` ends at one"
-				        " of several delimiters, which this", "\t * backend"
-				        " does not scan for inside an arm yet. */"]
-			delim = placement.delimiter
-			byts  = ", ".join(f"0x{one:02X}" for one in delim)
-			sym   = f"situ_delim_{delim.hex()}"
 			at    = self._offset_expression(struct, placement)
 			if at is None:
 				return [*head, f"\t/* ...and `{placement.name}` starts where"
@@ -9520,18 +9513,40 @@ class Emitter:
 			room  = f"situ_remaining_u32(raw_.limit, ({at}))"
 			cap   = (room if placement.delimiter_cap is None
 			         else f"situ_min_u32({placement.delimiter_cap}u, {room})")
+			# What a member asks the scan, an arm asks: C's 26.1836.
+			many  = len(placement.delimiters) > 1
+			scan  = f"{name}_raw_len" if placement.trimmed else f"{name}_len"
+			start = f"situ_base(raw_) + ({at})"
+			found = self._scan_expression(placement, start, cap,
+			                              "took" if many else None)
+			table = self._delimiter_decl(placement, "\t\t")
+			took  = ["\t\tstd::uint32_t took = 0;"] if many else []
+			value = start
+			trims: list[str] = []
+			if placement.trimmed:
+				kept  = f"{name}_trim_set, {len(placement.trim_set)}u"
+				value = (f"{start} + situ_trim_start({start}, {scan}(),"
+				         f" {kept})")
+				trims = [
+					"\t/* `[trim]`: the whitespace at either end is framing,",
+					"\t * so the span keeps it and the value does not. */",
+					f"\tstatic constexpr std::uint8_t {name}_trim_set[] = {{"
+					+ ", ".join(f"0x{byte:02X}u"
+					            for byte in placement.trim_set) + "};",
+					"",
+					f"\t[[nodiscard]] std::uint32_t {name}_len() const noexcept",
+					"\t{",
+					f"\t\treturn situ_trim_len({start}, {scan}(), {kept});",
+					"\t}",
+					"",
+				]
 			return [
 				*head,
-				f"\t[[nodiscard]] std::uint32_t {name}_len()"
-				" const noexcept",
+				f"\t[[nodiscard]] std::uint32_t {scan}() const noexcept",
 				"\t{",
-				f"\t\tstatic constexpr std::uint8_t {sym}[] = {{{byts}}};",
-				f"\t\treturn situ_scan(situ_base(raw_) + ({at}),",
-				# The CAP, which the arm ignored while the identical member
-				# applied it (26.431): `until " " max 4` bounds the scan,
-				# and without it the arm ran to the end of the frame.
-				f"\t\t\t{cap}, {sym},"
-				f" {len(delim)}u);",
+				table,
+				*took,
+				f"\t\treturn {found};",
 				"\t}",
 				"",
 				# `before` is a SEPARATOR belonging to neither side and
@@ -9546,10 +9561,12 @@ class Emitter:
 				   f"\t[[nodiscard]] std::uint32_t {name}_span()"
 				   " const noexcept",
 				   "\t{",
-				   f"\t\tconst std::uint32_t content = {name}_len();",
-				   "",
-				   f"\t\treturn content + (content < {cap}",
-				   f"\t\t\t? {len(delim)}u : 0u);",
+				   *([table, *took,
+				      f"\t\tconst std::uint32_t content = {found};",
+				      "\t\treturn content + took;"] if many else
+				     [f"\t\tconst std::uint32_t content = {scan}();", "",
+				      f"\t\treturn content + (content < {cap}",
+				      f"\t\t\t? {len(placement.delimiter)}u : 0u);"]),
 				   "\t}"]
 				  if placement.delimiter_consumed else
 				  ["\t/** The content alone: `before` makes the delimiter a",
@@ -9557,7 +9574,7 @@ class Emitter:
 				   f"\t[[nodiscard]] std::uint32_t {name}_span()"
 				   " const noexcept",
 				   "\t{",
-				   f"\t\treturn {name}_len();",
+				   f"\t\treturn {scan}();",
 				   "\t}"]),
 				"",
 				# The delimiter is THERE, which separates a complete frame
@@ -9572,14 +9589,15 @@ class Emitter:
 				f"\t[[nodiscard]] bool {name}_terminated()"
 				" const noexcept",
 				"\t{",
-				f"\t\treturn {name}_len() < {cap};",
+				f"\t\treturn {scan}() < {cap};",
 				"\t}",
 				"",
+				*trims,
 				f"\t[[nodiscard]] ::situ::rt::err {name}"
 				"(::situ::rt::bytes &out) const noexcept",
 				"\t{",
 				*refuse,
-				f"\t\tout = ::situ::rt::bytes(situ_base(raw_) + ({at}),"
+				f"\t\tout = ::situ::rt::bytes({value},"
 				f" {name}_len());",
 				"\t\treturn ::situ::rt::err::ok;",
 				"\t}",
@@ -14741,8 +14759,9 @@ class Emitter:
 			return []
 
 		set_name = c_name(decl.name)
-		picked = (f"{set_name}::which(situ_base(raw_) + {source}_offset(), "
-		          f"{source}_len())")
+		start  = self._value_start(held_by, source,
+		                           f"situ_base(raw_) + {source}_offset()")
+		picked = f"{set_name}::which({start}, {source}_len())"
 		lines = [
 			f"\t\t/* {placement.path} [encoding = from({source})] -- the arm",
 			f"\t\t * `{source}` names says which check this is (0058). */",
@@ -14765,6 +14784,14 @@ class Emitter:
 		])
 		return lines
 
+	def _value_start(self, placement: Placement, name: str,
+			start: str) -> str:
+		"""Where a delimited member's value starts, past what `[trim]`
+		removes: with `{name}_len()`, what a check reads (26.1836)."""
+		return start if not placement.trimmed else (
+			f"{start} + situ_trim_start({start}, {name}_raw_len(),"
+			f" {name}_trim_set, {len(placement.trim_set)}u)")
+
 	def _token_check(self, placement: Placement, name: str) -> list[str]:
 		"""A delimited member typed by a token set holds one of its arms.
 
@@ -14780,7 +14807,8 @@ class Emitter:
 			f"\t\t/* {placement.path} is one of `{decl.name}`'s"
 			f" {len(decl.members)} spelling(s). */",
 			f"\t\tif ({c_name(decl.name)}::which("
-			f"situ_base(raw_) + {name}_offset(),",
+			+ self._value_start(placement, name,
+			                    f"situ_base(raw_) + {name}_offset()") + ",",
 			f"\t\t\t\t{name}_len()) == {c_name(decl.name)}::unknown) {{",
 			"\t\t\treturn ::situ::rt::err::constraint;",
 			"\t\t}",
@@ -15262,14 +15290,16 @@ class Emitter:
 			if keep is None or at is None:
 				return []
 			name  = bare_name(local_name(struct, placement))
+			# What `[trim]` leaves, which is what `{name}_len` counts.
+			held  = self._value_start(placement, name,
+			                          f"situ_base(raw_) + ({at})")
 			# Its token set, which this branch never asked: `case 'a': word
 			# w until " "` took no token check here and accepted `axe` where
 			# the other three refuse it (found beside C's, fuzznet inbox
 			# 20261123T1616Z).
 			token = ([f"\t\t/* {placement.path} is one of `{tokens.name}`'s"
 			          f" {len(tokens.members)} spelling(s). */",
-			          f"\t\tif ({c_name(tokens.name)}::which("
-			          f"situ_base(raw_) + ({at}),",
+			          f"\t\tif ({c_name(tokens.name)}::which({held},",
 			          f"\t\t\t\t{name}_len()) == {c_name(tokens.name)}::unknown) {{",
 			          "\t\t\treturn ::situ::rt::err::constraint;",
 			          "\t\t}"]
@@ -15283,7 +15313,7 @@ class Emitter:
 				   "\t\t\treturn ::situ::rt::err::constraint;",
 				   "\t\t}"] if must_be_terminated(placement) else []),
 				*self._span_encoding_check(struct, placement,
-				                           f"situ_base(raw_) + ({at})",
+				                           held,
 				                           f"{name}_len()"),
 				*token,
 				# A delimited TEXT NUMBER's spelling, digits and declared
@@ -15292,7 +15322,7 @@ class Emitter:
 				# arm does not have; 26.850's clause answers it by parsing
 				# the SPAN, and here the span is what the scan found.
 				*self._arm_digits(struct, placement,
-				                  f"situ_base(raw_) + ({at})",
+				                  held,
 				                  f"{name}_len()"),
 			]
 			if not inner:
@@ -15620,6 +15650,21 @@ class Emitter:
 			return []
 		name  = bare_name(local_name(struct, placement))
 		limit = placement.radix_max or 0
+		# A signed or a scaled one by the member's own parse (26.1836).
+		signed = placement.scalar is not None and placement.scalar.signed
+		held   = "std::int64_t" if signed or placement.scaled \
+			else "std::uint64_t"
+		bounds = (f"{_int64_literal(placement.radix_min or 0)},"
+		          f" {_int64_literal(limit)}") \
+			if held == "std::int64_t" else ""
+		signs  = f", {placement.radix_signs}u" if placement.radix_signs else ""
+		parse  = (f"situ_parse_scaled({at}, {count}, {bounds},"
+		          f" &{name}_parsed, &{name}_power)" if placement.scaled else
+		          f"situ_parse_int{'_signs' if signs else ''}({at}, {count},"
+		          f" {placement.radix}u, {bounds}{signs}, &{name}_parsed)"
+		          if signed else
+		          f"{_uint_parser(placement)}({at}, {count}, {placement.radix}u,"
+		          f" {limit}u, &{name}_parsed)")
 		spell = ([f"\t\t/* `[minimal]`: one spelling per value. */",
 		          f"\t\tif (!situ_{_spell(placement)}({at}, {count},"
 		          f" {placement.radix}u{_rules(placement)})) {{",
@@ -15628,10 +15673,11 @@ class Emitter:
 		         if spelling_check(placement) else [])
 		return [
 			*spell,
-			f"\t\tstd::uint64_t {name}_parsed = 0;",
+			f"\t\t{held} {name}_parsed = 0;",
+			*([f"\t\tstd::int32_t {name}_power = 0;"]
+			  if placement.scaled else []),
 			"",
-			f"\t\tif ({_uint_parser(placement)}({at}, {count}, {placement.radix}u,"
-			f" {limit}u, &{name}_parsed) != 0) {{",
+			f"\t\tif ({parse} != 0) {{",
 			"\t\t\treturn ::situ::rt::err::constraint;",
 			"\t\t}",
 			*self._attr_checks(struct, placement, f"{name}_parsed"),

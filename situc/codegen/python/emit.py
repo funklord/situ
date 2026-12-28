@@ -4996,12 +4996,6 @@ class Emitter:
 		# test on the discriminant; and the bytes through a gated property
 		# that raises `VersionError` for the arm that is not present.
 		if placement.delimiters and placement.scalar is not None:
-			if len(placement.delimiters) > 1:
-				return [*head, f"\t\t# ...and `{placement.name}` ends at one"
-				        " of several delimiters,", "\t\t# which this backend"
-				        " does not scan for inside an arm yet.",
-				        "\t\traise VersionError(\"unreachable\")"]
-			delim = placement.delimiter
 			at    = self._offset_expression(struct, placement)
 			if at is None:
 				return [*head, f"\t\t# ...and `{placement.name}` starts where"
@@ -5016,18 +5010,36 @@ class Emitter:
 			        if placement.delimiter_cap is None
 			        else f"min({placement.delimiter_cap},"
 			             f" max(0, self._len - ({at})))")
+			# What a member asks the scan, an arm asks: C's 26.1836.
+			many  = len(placement.delimiters) > 1
+			scan  = f"{name}_raw_len" if placement.trimmed else f"{name}_len"
+			data  = f"self._msg.buffer[self._at + ({at}):]"
+			shown = _doc(" or ".join(render_delimiter(one)
+			                         for one in placement.delimiters))
+			value = "self._msg.buffer[self._at + start:self._at + stop]"
+			trims: list[str] = []
+			if placement.trimmed:
+				kept  = self._trim_set(placement)
+				value = f"trim({value}, {kept})"
+				trims = [
+					"\t@property",
+					f"\tdef {name}_len(self) -> int:",
+					'\t\t"""The value\'s length: `[trim]` makes the whitespace',
+					'\t\tat either end framing rather than value."""',
+					f"\t\treturn len(trim(self.{name}_raw, {kept}))",
+					"",
+				]
 			return [
 				*head,
 				f"\t\tstart = {at}",
-				f"\t\tstop  = start + self.{name}_len",
-				"\t\treturn self._msg.buffer[self._at + start:"
-				"self._at + stop]",
+				f"\t\tstop  = start + self.{scan}",
+				f"\t\treturn {value}",
 				"",
 				"\t@property",
-				f"\tdef {name}_len(self) -> int:",
-				f'\t\t"""To the first {delim!r}, or the whole run."""',
-				f"\t\treturn scan(self._msg.buffer[self._at + ({at}):],",
-				f"\t\t\t{room}, {delim!r})",
+				f"\tdef {scan}(self) -> int:",
+				f'\t\t"""To the first {shown}, or the whole run."""',
+				"\t\treturn "
+				+ self._scan_call(placement, data, room, 0 if many else None),
 				"",
 				"\t@property",
 				f"\tdef {name}_span(self) -> int:",
@@ -5039,13 +5051,16 @@ class Emitter:
 				   "\t\tstarts. Where the delimiter is missing there is"
 				   " nothing",
 				   '\t\tto add -- the arm ran to the end of the frame."""',
-				   f"\t\tcontent = self.{name}_len",
-				   f"\t\treturn content + ({len(delim)}"
-				   f" if content < {room} else 0)"]
+				   *(["\t\tcontent, took = "
+				      + self._scan_call(placement, data, room),
+				      "\t\treturn content + took"] if many else
+				     [f"\t\tcontent = self.{scan}",
+				      f"\t\treturn content + ({len(placement.delimiter)}"
+				      f" if content < {room} else 0)"])]
 				  if placement.delimiter_consumed else
 				  ['\t\t"""The content alone: `before` makes the delimiter',
 				   '\t\ta separator belonging to neither side."""',
-				   f"\t\treturn self.{name}_len"]),
+				   f"\t\treturn self.{scan}"]),
 				"",
 				# The delimiter is THERE, and the content UNGATED. A
 				# delimited member has had both all along and an arm had
@@ -5060,8 +5075,9 @@ class Emitter:
 				'\t\t"""Whether the delimiter is within the frame: one that',
 				"\t\tdoes not hold it was cut short, and the scan above",
 				'\t\tstopped at the end rather than at the member\'s end."""',
-				f"\t\treturn self.{name}_len < {room}",
+				f"\t\treturn self.{scan} < {room}",
 				"",
+				*trims,
 				"\t@property",
 				f"\tdef {name}_raw(self) -> bytes:",
 				'\t\t"""The content, ungated -- what the arm\'s own checks',
@@ -5069,7 +5085,7 @@ class Emitter:
 				"\t\traises for the arm that is not present; a check already",
 				'\t\tinside its own discriminant test has no use for that."""',
 				f"\t\tstart = {at}",
-				f"\t\tstop  = start + self.{name}_len",
+				f"\t\tstop  = start + self.{scan}",
 				"\t\treturn bytes(self._msg.buffer[self._at + start:"
 				"self._at + stop])",
 			]
@@ -12385,13 +12401,14 @@ class Emitter:
 		spelling = getattr(named.value, "name", None) if named else None
 		if spelling in ("ascii", "utf8", "utf16le", "utf16be"):
 			lines.extend([
-				f"\t\tif not {spelling}_valid(self.{name}_raw):",
+				f"\t\tif not {spelling}_valid("
+				f"{self._value_bytes(placement, name)}):",
 				"\t\t\traise ConstraintError(",
 				f'\t\t\t\t"{placement.path} is not {spelling}")',
 			])
 		else:
 			lines.extend(self._declared_encoding_check(
-				struct, placement, named, f"self.{name}_raw"))
+				struct, placement, named, self._value_bytes(placement, name)))
 
 		# A TEXT NUMBER on an ARM is checked now, and 26.423's reason for
 		# leaving it was not laziness: the blocks below read the member's
@@ -12417,8 +12434,7 @@ class Emitter:
 			# those NULs is an ASCII zero, and a code of `0` was not, because
 			# `bytes(0)` is empty and no digits is not a number. No exception
 			# anywhere, and three backends passing the bytes.
-			digits = (f"trim(self.{name}_raw, {self._trim_set(placement)})" if placement.trimmed
-			          else f"self.{name}_raw")
+			digits = self._value_bytes(placement, name)
 			lines.extend(self._minimal_check(placement, name, digits))
 		if placement.radix is not None:
 			# Reading it is the check: the property raises for digits that are
@@ -12452,16 +12468,27 @@ class Emitter:
 			return []
 
 		local = f"{name}_parsed"
+		# A signed or a scaled one by the member's own parse (26.1836).
+		low   = placement.radix_min or 0
+		signs = placement.radix_signs
+		parse = (f"parse_scaled(self.{name}, {low}, {limit})"
+		         if placement.scaled else
+		         f"{_uint_parser(placement)}(self.{name}, {placement.radix},"
+		         f" {limit})"
+		         if placement.scalar is None or not placement.scalar.signed else
+		         f"parse_int_signs(self.{name}, {placement.radix}, {low},"
+		         f" {limit}, {signs})" if signs else
+		         f"parse_int(self.{name}, {placement.radix}, {low}, {limit})")
 		spell = (self._minimal_check(placement, name, f"self.{name}")
 		         if spelling_check(placement) else [])
 		return [
 			*spell,
-			f"\t\t{local} = {_uint_parser(placement)}(self.{name},"
-			f" {placement.radix}, {limit})",
+			f"\t\t{local} = {parse}",
 			f"\t\tif {local} is None:",
 			"\t\t\traise ConstraintError(",
 			f'\t\t\t\t"{placement.path} is not a number in base'
 			f' {placement.radix}")',
+			*([f"\t\t{local} = {local}[0]"] if placement.scaled else []),
 			*self._attr_checks(struct, placement, local),
 		]
 
@@ -12499,7 +12526,7 @@ class Emitter:
 		held  = py_name(decl.name)
 		lines = [
 			f"\t\t# `{source}` says which check this is (0058).",
-			f"\t\t_said = {held}.which(self.{source}_raw)",
+			f"\t\t_said = {held}.which({self._value_bytes(held_by, source)})",
 		]
 		for index, arm in enumerate(
 				self.resolved.layout.env.token_sets[decl.name]):
@@ -12511,6 +12538,11 @@ class Emitter:
 				f'\t\t\t\t\t"{placement.path} is not {arm}")',
 			])
 		return lines
+
+	def _value_bytes(self, placement: Placement, name: str) -> str:
+		"""Rust's `_value_bytes`: what a check reads of a delimited member."""
+		return (f"trim(self.{name}_raw, {self._trim_set(placement)})"
+		        if placement.trimmed else f"self.{name}_raw")
 
 	def _token_check(self, placement: Placement, name: str) -> list[str]:
 		"""A delimited member typed by a token set holds one of its arms.
@@ -12525,7 +12557,8 @@ class Emitter:
 
 		held = py_name(decl.name)
 		return [
-			f"\t\tif {held}.which(self.{name}_raw) == {held}.UNKNOWN:",
+			f"\t\tif {held}.which({self._value_bytes(placement, name)})"
+			f" == {held}.UNKNOWN:",
 			"\t\t\traise ConstraintError(",
 			f'\t\t\t\t"{placement.path} is not one of {decl.name}\'s '
 			f'{len(decl.members)} spelling(s)")',

@@ -10615,6 +10615,21 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1836 An arm that ends at a delimiter is scanned as a member is
+
+Status:  settled 2026-12-28
+
+Each language wrote an arm's scan out again beside the member's, and the copy knew
+one plain delimiter. Where several may end the arm C did not compile and the others
+had no accessor; `[quoted]` and `[escape]` were ignored, so the arm ended at the
+first quoted delimiter and what followed the variant was read from inside it; and
+`[trim]` left the whitespace on. The four agreed and both walkers did not. The arm
+calls the member's scan now, in each of the four, and a signed or a scaled number in
+an arm is checked by its member's parse: `-4` was no number there. A check on a
+trimmed member reads what `[trim]` leaves, a token set's and an encoding's too, which
+C alone did: `" get "` was no word of its set to the other three and the walkers.
+`test_an_arm_is_scanned_as_a_member_is.py`.
+
 ### 26.1835 An `opaque` run is read as any run of bytes is
 
 Status:  settled 2026-12-28

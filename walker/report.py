@@ -1229,6 +1229,10 @@ def _span_bytes(image: Image, view: View, index: int) -> bytes:
 		content = scan(view, index)[0]
 	else:
 		content = size_bits(view, index) // BITS_PER_BYTE
+	# What `[trim]` leaves, as every backend's check reads it (26.1836).
+	if index in image.delimiters:
+		head, content = _trim_span(view, index, content)
+		start += head
 	data = bytes(view.buffer[start:start + content])
 	if len(data) != content:
 		raise Refused(f"placement {index}: {content} bytes wanted, "

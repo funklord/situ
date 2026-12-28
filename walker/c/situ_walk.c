@@ -10166,6 +10166,19 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 				}
 
 				const uint8_t *data = message + at / 8u;
+				/* What `[trim]` leaves, as every backend's check reads it
+				 * (26.1836). */
+				if (delimiter_rules(image, index) != NULL
+				                && (held.text_flags & TEXT_PADDED) != 0u) {
+					while (content > 0u && trims(image, index, data[0])) {
+						data++;
+						content--;
+					}
+					while (content > 0u
+					                && trims(image, index, data[content - 1u])) {
+						content--;
+					}
+				}
 				for (uint32_t c = 0u; c < rows; c++) {
 					const uint8_t *row  = checks + c * image->constraint_stride;
 					const uint8_t  kind = row[12];

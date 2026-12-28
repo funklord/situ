@@ -4535,12 +4535,6 @@ class Emitter:
 		# test on the discriminant and a `usize` has no room to say
 		# `Error::Version`; and the slice through a gated accessor.
 		if placement.delimiters and scalar is not None:
-			if len(placement.delimiters) > 1:
-				return [*head, f"\t// ...and `{placement.name}` ends at one"
-				        " of several delimiters, which", "\t// this backend"
-				        " does not scan for inside an arm yet."]
-			delim = placement.delimiter
-			lit   = "".join(f"\\x{one:02x}" for one in delim)
 			at    = self._offset_expression(struct, placement)
 			if at is None:
 				return [*head, f"\t// ...and `{placement.name}` starts where"
@@ -4554,15 +4548,27 @@ class Emitter:
 			        if placement.delimiter_cap is None
 			        else f"core::cmp::min({placement.delimiter_cap},"
 			             f" self.bytes.len().saturating_sub({at}))")
-			upto = ("" if placement.delimiter_cap is None
-			        else f"core::cmp::min({at} + {placement.delimiter_cap},"
-			             " self.bytes.len())")
+			# What a member asks the scan, an arm asks: C's 26.1836.
+			many  = len(placement.delimiters) > 1
+			scan  = f"{name}_raw_len" if placement.trimmed else f"{name}_len"
+			found = self._scan_call(placement, self._scan_slice(placement, at))
+			value = f"self.{name}_raw()"
+			trims: list[str] = []
+			if placement.trimmed:
+				value = (f"situ_rt::trim({value},"
+				         f" {self._trim_set(placement)})")
+				trims = [
+					"\t/// `[trim]`: the whitespace at either end is framing,",
+					"\t/// so the span keeps it and the value does not.",
+					f"\tpub fn {name}_len(&self) -> usize {{",
+					f"\t\t{value}.len()",
+					"\t}",
+					"",
+				]
 			return [
 				*head,
-				f"\tpub fn {name}_len(&self) -> usize {{",
-				f"\t\tsitu_rt::scan(&self.bytes[core::cmp::min({at},"
-				f" self.bytes.len())..{upto}],",
-				f'\t\t\tb"{lit}")',
+				f"\tpub fn {scan}(&self) -> usize {{",
+				f"\t\t{found}{'.0' if many else ''}",
 				"\t}",
 				"",
 				# `before` is a SEPARATOR belonging to neither side and
@@ -4574,19 +4580,18 @@ class Emitter:
 				   "\t/// nothing to add -- the arm ran to the end of the",
 				   "\t/// slice.",
 				   f"\tpub fn {name}_span(&self) -> usize {{",
-				   f"\t\tlet content = self.{name}_len();",
-				   "",
-				   f"\t\tif content < {room} {{",
-				   f"\t\t\tcontent + {len(delim)}",
-				   "\t\t} else {",
-				   "\t\t\tcontent",
-				   "\t\t}",
+				   *([f"\t\tlet (content, took) = {found};",
+				      "\t\tcontent + took"] if many else
+				     [f"\t\tlet content = self.{scan}();", "",
+				      f"\t\tif content < {room} {{",
+				      f"\t\t\tcontent + {len(placement.delimiter)}",
+				      "\t\t} else {", "\t\t\tcontent", "\t\t}"]),
 				   "\t}"]
 				  if placement.delimiter_consumed else
 				  ["\t/// The content alone: `before` makes the delimiter a",
 				   "\t/// separator belonging to neither side.",
 				   f"\tpub fn {name}_span(&self) -> usize {{",
-				   f"\t\tself.{name}_len()",
+				   f"\t\tself.{scan}()",
 				   "\t}"]),
 				"",
 				# The delimiter is THERE, which separates a complete frame
@@ -4606,22 +4611,20 @@ class Emitter:
 				# answer, and the member's checks name `_raw`.
 				f"\tpub fn {name}_raw(&self) -> &[u8] {{",
 				f"\t\tlet at  = {at};",
-				f"\t\tlet end = core::cmp::min(at + self.{name}_len(),"
+				f"\t\tlet end = core::cmp::min(at + self.{scan}(),"
 				" self.bytes.len());",
 				"",
 				"\t\t&self.bytes[core::cmp::min(at, end)..end]",
 				"\t}",
 				"",
 				f"\tpub fn {name}_terminated(&self) -> bool {{",
-				f"\t\tself.{name}_len() < {room}",
+				f"\t\tself.{scan}() < {room}",
 				"\t}",
 				"",
+				*trims,
 				f"\tpub fn {name}(&self) -> Result<&[u8]> {{",
 				*refuse,
-				f"\t\tlet at  = {at};",
-				f"\t\tlet end = core::cmp::min(at + self.{name}_len(),"
-				" self.bytes.len());",
-				"\t\tOk(&self.bytes[core::cmp::min(at, end)..end])",
+				f"\t\tOk({value})",
 				"\t}",
 			]
 
@@ -8142,14 +8145,14 @@ class Emitter:
 		if spelling in ("ascii", "utf8", "utf16le", "utf16be"):
 			lines.extend([
 				f"\t\tif !situ_rt::{spelling}_valid("
-				f"self.{_composed(f'{base}_raw')}()) {{",
+				f"{self._value_bytes(placement, base)}) {{",
 				"\t\t\treturn Err(Error::Constraint);",
 				"\t\t}",
 			])
 		else:
 			lines.extend(self._declared_encoding_checks(
 				struct, placement, named,
-				f"self.{_composed(f'{base}_raw')}()"))
+				self._value_bytes(placement, base)))
 
 		# A TEXT NUMBER on an ARM is checked now, and 26.423's reason for
 		# leaving it was real: these read the member's parsed value, and an
@@ -8183,6 +8186,18 @@ class Emitter:
 		limit = placement.radix_max or 0
 		held  = _composed(f"{base}_parsed")
 		span  = f"self.{_ident(base)}()"
+		# A signed or a scaled one by the member's own parse (26.1836).
+		low   = placement.radix_min or 0
+		signs = placement.radix_signs
+		parse = (f"situ_rt::parse_scaled(_digits, {low}, {limit})"
+		         if placement.scaled else
+		         f"situ_rt::{_uint_parser(placement)}(_digits,"
+		         f" {placement.radix}, {limit})"
+		         if placement.scalar is None or not placement.scalar.signed else
+		         f"situ_rt::parse_int_signs(_digits, {placement.radix},"
+		         f" {low}, {limit}, {signs})" if signs else
+		         f"situ_rt::parse_int(_digits, {placement.radix}, {low},"
+		         f" {limit})")
 		spell = ([f"\t\t// `[minimal]`: one spelling per value.",
 		          f"\t\tif let Ok(_digits) = {span} {{",
 		          f"\t\t\tif !situ_rt::{_spell(placement)}(_digits,"
@@ -8194,9 +8209,9 @@ class Emitter:
 		return [
 			*spell,
 			f"\t\tif let Ok(_digits) = {span} {{",
-			f"\t\t\tlet {held} = match situ_rt::{_uint_parser(placement)}(_digits,"
-			f" {placement.radix}, {limit}) {{",
-			"\t\t\t\tSome(value) => value,",
+			f"\t\t\tlet {held} = match {parse} {{",
+			f"\t\t\t\tSome({'(value, _)' if placement.scaled else 'value'})"
+			" => value,",
 			"\t\t\t\tNone => return Err(Error::Constraint),",
 			"\t\t\t};",
 			*[f"\t{one}" for one in
@@ -8234,8 +8249,8 @@ class Emitter:
 		if decl is None:
 			return []
 
-		picked = (f"{_module(decl.name)}::which(self."
-		          f"{_composed(f'{source}_raw')}())")
+		picked = (f"{_module(decl.name)}::which("
+		          f"{self._value_bytes(held_by, source)})")
 		lines = [
 			f"\t\t// `{source}` says which check this is (0058).",
 			f"\t\tmatch {picked} {{",
@@ -8379,6 +8394,13 @@ class Emitter:
 			"\t\t}",
 		]
 
+	def _value_bytes(self, placement: Placement, base: str) -> str:
+		"""A delimited member's bytes less what `[trim]` removes, ungated:
+		what a check reads (26.1836)."""
+		raw = f"self.{_composed(f'{base}_raw')}()"
+		return (f"situ_rt::trim({raw}, {self._trim_set(placement)})"
+		        if placement.trimmed else raw)
+
 	def _token_checks(self, placement: Placement, base: str) -> list[str]:
 		"""A delimited member typed by a token set holds one of its arms.
 
@@ -8391,8 +8413,9 @@ class Emitter:
 			return []
 
 		return [
-			f"\t\tif {_module(decl.name)}::which(self."
-			f"{_composed(f'{base}_raw')}()) == {_module(decl.name)}::UNKNOWN {{",
+			f"\t\tif {_module(decl.name)}::which("
+			f"{self._value_bytes(placement, base)})"
+			f" == {_module(decl.name)}::UNKNOWN {{",
 			"\t\t\treturn Err(Error::Constraint);",
 			"\t\t}",
 		]

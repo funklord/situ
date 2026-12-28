@@ -118,6 +118,13 @@ of every file: regenerate when you take one.
   the data sizes (C did not compile), as `opaque o[remaining]` (its length was
   missing outside C), cut to the frame, and in an arm, which had no accessor.
   Both walkers refuse a message cut short in one. (26.1835)
+- An arm that ends at a delimiter honours `[quoted]`, `[escape]` and `[trim]`,
+  and may end at one of several (`until ";" | ":"`), which C did not compile.
+  What follows such a variant was read from the wrong byte. (26.1836)
+- A token or an encoding is checked on what `[trim]` leaves: C++, Rust, Python
+  and both walkers refused `" get "` where C took it. A signed or `scaled` text
+  number in an arm is read as one: `-4` was refused, and Python raised a
+  `NameError`. (26.1836)
 - `at f.a`, of a run `f`, is refused with its reason; it stopped `situc build`.
   (26.1827)
 
