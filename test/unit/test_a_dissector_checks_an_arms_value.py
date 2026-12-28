@@ -9,8 +9,7 @@ and one cut short by it was not said.
 
 The walker names the variant for a refusal inside an arm, with no check,
 so each frame is held to its verdict alone, and tshark's experts to the
-check the frame breaks. Where the walker cannot say, a bound over a field,
-the frame's refusal is generated Python's.
+check the frame breaks.
 """
 from __future__ import annotations
 
@@ -157,12 +156,12 @@ BOUND = HEAD + """struct bound {
 @pytest.mark.skipif(TSHARK is None or TEXT2PCAP is None,
                     reason="needs tshark and text2pcap")
 def test_an_arms_bound_over_a_field_is_asked(tmp_path: Path) -> None:
-	"""The image carries no row for one, so the walker cannot say, and the
-	generated `validate` refuses it in every language."""
+	"""The walker refuses it too (26.1843), and names the variant (26.1740),
+	as it does of any refusal in an arm."""
 	cases = [("bound", "05 01 05 07", None),
 	         ("bound", "05 01 06 07", None),
 	         ("bound", "05 02 06 07", None)]
 	said, image = shown_by_tshark(tmp_path, BOUND, cases)
 	assert said == [set(), {"situ.bound.q.x_max"}, set()]
 	assert walker_says(image, "bound", bytes.fromhex(cases[1][1])) \
-		== report.CANNOT_SAY
+		== ("q", "bounds")
