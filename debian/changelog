@@ -1,3 +1,27 @@
+situ (1.22) unstable; urgency=medium
+
+  * A checksum or tag over a region that ends in a fixed field behind a
+    variable one covers the right bytes. A varint between two lengths that
+    both stand behind something variable no longer recurses until the stack
+    is spent. An opened region no longer reads a nested struct's arm
+    whichever was chosen.
+  * In C and C++ the setter of more fields takes the message, as a
+    length's does, and invalidates the views its write moves.
+  * canonical, random_access and [equalize] are answered by what a member
+    stands behind, so some requirements are refused now; so are lengths,
+    places and rules that no language compiled.
+  * .wire files state what arms hold, max counts, markers and constants,
+    and wire --check compares them. Files written before still check.
+  * The Wireshark dissector flags runs, regions, arms and digits that end
+    early or break a rule, and follows runs of structs in arms.
+  * PicoLisp validates versions, checksums, recursive structs and rules
+    over sums, and measures a nested message in time that does not double.
+  * import-ksy takes all of Kaitai's library, 89 specs with nothing cut
+    short. advise promises only what taking its advice does.
+  * example/bgp and example/zstd.
+
+ -- situ maintainers <noreply@example.invalid>  Mon, 28 Dec 2026 12:22:34 +0100
+
 situ (1.21) unstable; urgency=medium
 
   * The four readers walk a sized arm's run before its elements, say an
