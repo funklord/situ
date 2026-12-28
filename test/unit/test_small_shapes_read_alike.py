@@ -112,6 +112,16 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct t { s one; u8 z; } struct lt { u8 k; let u8 n = k & 3;"
 		" num a[n]; u8 z; }",
 		"s", "0301ff00ff2c09", ("validate 1",)),
+	# The struct's own `t` was compared, and without one there was no bound
+	# to be had (26.1864).
+	"a bound that names a nested struct's field": (
+		"varint_type num { encoding = leb128; max_bits = 32; }"
+		" struct h { u8 t; u16 m; }"
+		" struct g { u8 n; u8 q[n]; u16 m; num e; }"
+		" struct s { h one; u8 t; u16 b [max = one.t]; u8 c [max = s.t]; }"
+		" struct d { g one; u16 b [max = one.m, min = one.e]; }"
+		" struct e { s x; u16 b [max = x.one.m + 1]; }",
+		"s", "05000009000705", ("validate 2",)),
 	# No backend had a reader for a varint in a bound, and a `[since]` field's
 	# was one that takes an out-parameter (26.1860).
 	"a bound that names a varint": (

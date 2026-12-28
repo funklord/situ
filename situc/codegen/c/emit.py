@@ -952,13 +952,15 @@ class Emitter:
 	def value(self, struct: ResolvedStruct, placement: Placement) -> str | None:
 		"""What a sibling holds, for a bound that names one.
 
-		Only a scalar that is this struct's own member: a bound reaching into
-		a nested struct would need a sub-view the check does not hold, and one
-		reaching an array has no single value to compare against. A varint is
-		one too, whose `_value` is zero where it is cut (26.1860).
+		One reaching an array has no single value to compare against. A
+		varint has, whose `_value` is zero where it is cut (26.1860), and a
+		nested struct's field is read as a length reads it (26.1864).
 		"""
 		if not traverse.holds_one_number(placement):
 			return None
+		if traverse.bounds_from_inside(struct, placement):
+			return "(int64_t)" + self._over_fields(
+				struct, local_name(struct, placement), "view")
 		if not is_own_member(struct, placement):
 			return None
 		# A parameter is the caller's argument (0050), not a member the

@@ -99,6 +99,8 @@ of every file: regenerate when you take one.
 
 - What follows a run of varints counted by arithmetic, `num a[n & 3]`, was placed as
   though each varint were one byte. The walkers and the dissector had it right. (26.1866)
+- `[max = head.t]` compared the struct's own `t` where it has one, in every backend, and
+  was refused where it has none. It reads the field it names. (26.1864)
 - A length, an `at`, or a `while` may read a field of a nested struct that takes a
   parameter: C, and for `while` C++, did not build. (26.1863)
 - An offset table counted by a number had no entries in C and did not build in C++;

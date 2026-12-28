@@ -622,6 +622,16 @@ def holds_one_number(placement: Placement) -> bool:
 	return placement.scalar is not None and placement.array_count is None
 
 
+def bounds_from_inside(struct: ResolvedStruct, placement: Placement) -> bool:
+	"""Whether a bound may read this member of a nested struct, as a length
+	reads one: `[max = head.most]` (26.1864)."""
+	return (not is_own_member(struct, placement)
+	        and "[" not in placement.path
+	        and not placement.parameter and placement.since is None
+	        and not is_float(placement)
+	        and plain_steps(struct, placement, handed=1))
+
+
 def is_varint_run(placement: Placement) -> bool:
 	"""Whether this member is a RUN of varints rather than one of them.
 

@@ -353,11 +353,11 @@ def test_a_drawn_schema_is_read_alike(seed: int, tmp_path: Path) -> None:
 	_read_alike(text, [_message(choose) for _ in range(10)], tmp_path)
 
 
-#: Fields read through a struct that takes an argument: a length, an `at` and a
-#: `while`. C named a reader nobody wrote, and C++ had no name for
+#: Fields read through a struct that takes an argument: a length, an `at`, a
+#: `while` and a bound. C named a reader nobody wrote, and C++ had no name for
 #: the `while`'s. The walkers cannot say, a program having no way to hand a
 #: view its arguments; and they counted `y`, which is elsewhere, in the extent
-#: of what holds it (26.1863).
+#: of what holds it (26.1863, 26.1864).
 THROUGH_AN_ARGUMENT = """\
 varint_type num { encoding = leb128; max_bits = 32; }
 struct i { u8 v; num n; }
@@ -369,6 +369,8 @@ struct u { u8 v; d(k = 1) one; u8 z; }
 struct b { parameter u8 k [stream]; i16 m; }
 struct c { u8 v; b(k = 1) m; }
 struct r { c m[] while (m.m == 1) max 4; u8 z; }
+struct f { parameter u8 k [stream]; u8 q[k]; i16 m; }
+struct g { f(k = 2) x; i16 b [max = x.m]; }
 """
 
 #: Struct, message, and lines worked out by hand.
@@ -378,6 +380,8 @@ SAID_THROUGH = (
 	("t", "00000100000001",     ("x len=1 first=0", "validate 2")),
 	("u", "0101aa0000000a",     ("one ok=1 extent=5", "z 10", "validate 0")),
 	("r", "00000100000205",     ("z 5", "validate 0")),
+	("g", "aabb00050005",       ("b 5", "validate 0")),
+	("g", "aabb00050006",       ("b 6", "validate 2")),
 )
 
 

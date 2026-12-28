@@ -10883,6 +10883,20 @@ of them disagreed; the four agreed with each other.
 `traverse.is_varint_run` names the three ways to count one in its own text, the
 arithmetic among them, and no schema of the corpus writes that one.
 
+### 26.1864 A bound names the field it names
+
+Status:  settled 2026-12-28
+
+`invariant.bound` dropped the first word of a dotted name, taking it for the
+struct's own: right for `s.b`, and for `[max = head.t]` it left `t`. Where the
+struct has a `t` too the comparison was made against that, in all four backends
+and silently, and the walkers read `head.t`. Where it has none the refusal said
+the struct has no such member, above a list of its members with `head.t` in it.
+
+`own_path` drops the word only where it is the struct's name. The value is then
+read as a length by the same name is read, through the nested struct where that
+one places it. Behind `[since]`, in a run, or a float, it is refused as before.
+
 ### 26.1863 A nested field is read through a struct that takes an argument
 
 Status:  settled 2026-12-28

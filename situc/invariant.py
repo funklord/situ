@@ -158,6 +158,22 @@ def element_target(struct: "ResolvedStruct", expr: ast.Expr
 	return (run, inner.index.value, member)
 
 
+def own_path(struct: "ResolvedStruct", path: str) -> str:
+	"""What a bound's `path` names, from `struct` down.
+
+	`b` and `s.b` are both the member `b` of `s`, and `h.t` is the `t` of
+	the member `h`. Its first word was dropped whatever it was, so
+	`[max = h.t]` compared the struct's own `t` where it had one, and was
+	refused where it had none (26.1864).
+	"""
+	head, dot, rest = path.partition(".")
+	if dot and head == struct.name and not any(
+			entry.placement.path == f"{struct.name}.{path}"
+			for entry in struct.entries):
+		return rest
+	return path
+
+
 def bound(struct: "ResolvedStruct", expr: ast.Expr,
 		terms: BoundTerms) -> str | None:
 	"""A constraint's bound, in the backend's language, or None.
@@ -190,7 +206,7 @@ def bound(struct: "ResolvedStruct", expr: ast.Expr,
 		paths = paths_in(expr)
 		if len(paths) != 1:
 			return None
-		field     = paths[0].partition(".")[2] or paths[0]
+		field     = own_path(struct, paths[0])
 		placement = next((entry.placement for entry in struct.entries
 		                  if entry.placement.path == f"{struct.name}.{field}"),
 		                 None)
@@ -251,7 +267,7 @@ def bound_widening(struct: "ResolvedStruct", against: "Placement",
 	         for entry in struct.entries}
 	operands = [against]
 	for path in paths_in(expr):
-		found = names.get(path.partition(".")[2] or path)
+		found = names.get(own_path(struct, path))
 		if found is not None:
 			operands.append(found)
 
@@ -281,7 +297,7 @@ def bound_widening(struct: "ResolvedStruct", against: "Placement",
 		         *(f"`{name}` reads the member `{name}` of `{struct.name}`, "
 		           f"which shadows the arm of `{against.type_name}` of that "
 		           f"name; write `{against.type_name}.{name}` for the arm"
-		           for name in sorted({path.partition(".")[2] or path
+		           for name in sorted({own_path(struct, path)
 		                               for path in paths_in(expr)}
 		                              & set(arms)))],
 	)
@@ -304,7 +320,7 @@ def bound_refusal(struct: "ResolvedStruct", expr: ast.Expr,
 	# would speak to almost none of them.
 	known = {entry.placement.path.partition(".")[2] for entry in struct.entries}
 	unresolved = [one for one in paths_in(expr)
-	              if (one.partition(".")[2] or one) not in known]
+	              if own_path(struct, one) not in known]
 	if len(unresolved) != 1:
 		return original
 
@@ -319,8 +335,8 @@ def bound_refusal(struct: "ResolvedStruct", expr: ast.Expr,
 		expr.span,
 		label = "not found",
 		notes = ["a bound may be a `const`, an enum member, or the name of a "
-		         "scalar member of this struct, read from the message being "
-		         "validated",
+		         "scalar member of this struct or of one it holds, read from "
+		         "the message being validated",
 		         f"this struct has: {', '.join(named) or 'no scalar members'}"],
 	)
 

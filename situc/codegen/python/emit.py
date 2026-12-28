@@ -1636,6 +1636,9 @@ class Emitter:
 		"""What a sibling holds, for a bound that names one."""
 		if not traverse.holds_one_number(placement):
 			return None
+		if traverse.bounds_from_inside(struct, placement):
+			return "int(" + self._over_fields(
+				struct, local_name(struct, placement), "self") + ")"
 		if not is_own_member(struct, placement):
 			return None
 		# A parameter is the caller's argument (0050), not a member the
