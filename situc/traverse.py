@@ -2167,6 +2167,18 @@ def checked_as(structs: "Mapping[str, ResolvedStruct]",
 	return entry, None
 
 
+def carried_end(member: Placement) -> int | None:
+	"""Where a carried member of one size at one place ends, for `validate`
+	to ask of the frame, or None where its own checks ask.
+
+	The struct's minimum covers any other member at a constant offset, and so
+	none of their checks looks; a version's member is not in it (26.1853).
+	"""
+	if member.offset_bits is None or not member.is_fixed_size:
+		return None
+	return -(-(member.offset_bits + member.size_bits) // BITS_PER_BYTE)
+
+
 def one_group_each(groups: list[tuple[str, list[str]]]
 		) -> list[tuple[str, list[str]]]:
 	"""A refusal's groups, each name once: a carried member's variant and

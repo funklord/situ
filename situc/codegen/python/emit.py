@@ -13068,6 +13068,17 @@ class Emitter:
 		return [f"\t\tif {version} >= {arm.since}:",
 		        *[f"\t{line}" if line else line for line in lines]]
 
+	def _carried_fits(self, member: Placement) -> list[str]:
+		"""That the frame holds a carried member: `traverse.carried_end`."""
+		end = traverse.carried_end(member)
+		if end is None:
+			return []
+		return [
+			f"\t\t# {member.path}: all of it is in the frame (26.1853).",
+			f"\t\tif self._len < {end}:",
+			f'\t\t\traise BoundsError("{member.path} is not all in the frame")',
+		]
+
 	def _check_groups(self, struct: ResolvedStruct) -> list[tuple[str, list[str]]]:
 		"""One group per member that `validate` says anything about.
 
@@ -13087,7 +13098,8 @@ class Emitter:
 			         *self._holds_check(struct, entry.placement),
 			         *self._ordering_check(struct, entry.placement)]
 			if arm is not None:
-				lines = self._from_a_version(struct, arm, lines)
+				lines = self._from_a_version(struct, arm, [
+					*self._carried_fits(entry.placement), *lines])
 			if not any(_REFUSES.match(one) or _PROPAGATES.match(one)
 			           for one in lines):
 				groups.append(("", lines))

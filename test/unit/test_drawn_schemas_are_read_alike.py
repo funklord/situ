@@ -36,6 +36,11 @@ from test_walker_c import (VERDICT, _build_driver, c_verdict,	# noqa: E402
 
 HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
 
+#: What the drawn members of newer constructs name.
+KINDS = ("enum kind : u8 { none = 0, one = 1, two = 2, nine = 9 }\n"
+         "enum step : i8 { back = -1, stay = 0, on = 1 }\n"
+         "enum wide : u16 { low = 1, high = 0x0102 }\n")
+
 #: What each found first, and the message that showed it.
 FOUND = {
 	"a floor of nothing under an arm (26.1595)": (
@@ -68,6 +73,13 @@ FOUND = {
 		"struct s1 { bit m0a; u7 m0b; s0 m1 at 2 from s2; s0 m2; }\n"
 		"struct s2 { u16 m0; s1 hs1; u8 rest[remaining]; }\n",
 		"ff2c01010301052c00093b00050503"),
+	"records a version brings, cut short (26.1853)": (
+		"struct s0 { i32 m1[1]; }\n"
+		"struct s1 [version = v] { u8 v; u8 w; s0 late[2] [since = 2]; }\n"
+		"struct s2 { u8 a; s1 one; }\n", "02000001"),
+	"a number at a parameter, below another struct (26.1852)": (
+		"struct s0 { parameter u8 k [stream]; u8 m0; u16 m1 at k [min = 1]; }\n"
+		"struct s1 { s0(k = 3) m0; s0(k = 2) m1; }\n", "0101020304"),
 }
 
 
@@ -78,7 +90,7 @@ def _seeds() -> range:
 
 def _schema(choose: random.Random) -> str:
 	"""Two to five structs, each of members that may hold the ones before."""
-	lines: list[str] = []
+	lines: list[str] = [KINDS.rstrip()]
 	names: list[str] = []
 	argued: set[str] = set()
 	fields: dict[str, list[str]] = {}
@@ -119,7 +131,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(17)
+			kind  = choose.randrange(26)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -146,6 +158,39 @@ def _schema(choose: random.Random) -> str:
 					f"variant {field}{size} switch ({number()}) {{ case 1: "
 					f"{use(choose.choice(names))} a{field}; case 2: "
 					f"{scalar()} b{field}; default: {last}; }}")
+			elif kind == 17:
+				run = choose.choice(["", "", "[2]", f"[{number()}]"])
+				members.append(
+					f"{choose.choice(['kind', 'step', 'wide'])} {field}{run};")
+			elif kind == 18:
+				members.append(choose.choice([
+					f"u4 {field}[2];", f"u4 {field}[{number()}];",
+					f"i2 {field}[4];", f"u1 {field}[{number()} * 8];",
+					f"bcd1 {field}[{number()}];"]))
+			elif kind == 19:
+				members.append(f"opaque {field}[{number()}];")
+			elif kind == 20:
+				members.append(choose.choice([
+					f"u8 {field}[3] [nul_terminated];",
+					f"u8 {field}[{number()}] [ascending];",
+					f"u8 {field}[{number()}] [encoding = utf8];",
+					f"bcd2 {field}[{number()}];",
+					f"f32 {field} [min = -1, max = 9];",
+					f"reserved u8[{number()}];",
+					# A u64 is compared with no other field: `invariant.bound_widening`.
+					f"{scalar().replace('u64', 'u16')} {field}"
+					f" [max = {number()}];"]))
+			elif kind == 21:
+				members.append(choose.choice([
+					f"decimal u16 {field}[{number()}];",
+					f'decimal i16 {field} until ",";',
+					f"hex u8 {field}[2] [max = {number()}];"]))
+			elif kind == 22 and held:
+				rule = choose.choice(["nul_terminated", "ascending",
+				                      "encoding = utf8", "min = 1"])
+				size = "" if rule == "min = 1" else f"[{number()}]"
+				members.append(f"{'u16' if not size else 'u8'} {field}{size}"
+				               f" at {number()}{counted()} [{rule}];")
 			elif names:
 				struct = choose.choice(names)
 				of     = use(struct)
@@ -165,11 +210,22 @@ def _schema(choose: random.Random) -> str:
 		for carried in dict.fromkeys(holding.get(name, [])):
 			members.insert(choose.randrange(len(members) + 1),
 			               f"{use(carried)} h{carried};")
-		if choose.random() < .3:
+		version = ""
+		if choose.random() < .2:
+			# A tail that arrived in the second version (26.1792).
+			version = " [version = v]"
+			members.insert(0, "u8 v;")
+			members.append(choose.choice([
+				f"{scalar()} late [since = 2];",
+				f"u8 late[{number()}] [since = 2];",
+				'u8 late[] until ";" [since = 2];',
+				*([f"{choose.choice(names)} late[2] [since = 2];"]
+				  if names else [])]))
+		elif choose.random() < .3:
 			of = use(choose.choice(names)) if names and choose.random() < .5 \
 				else "u8"
 			members.append(f"{of} rest[remaining];")
-		lines.append(f"struct {name} {{ {' '.join(members)} }}")
+		lines.append(f"struct {name}{version} {{ {' '.join(members)} }}")
 		names.append(name)
 		fields[name] = held
 	return "\n".join(lines) + "\n"

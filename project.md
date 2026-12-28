@@ -10869,6 +10869,18 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1853 A record run a version brings is held to the frame
+
+Status:  settled 2026-12-28
+
+`s0 late[2] [since = 2]`, in a message of version 2 that ends inside `late`, was OK to
+`validate` in all four languages where `s0` has nothing to refuse, and BOUNDS to the
+walkers. A run of records keeps its member's own checks (26.1792), and none of those asks
+the frame of a member of one size at a constant offset, which the struct's minimum covers
+for every other; a member only a version brings is not in the minimum. Its end is asked of
+the frame first now. Never released. Found by the drawn schemas, which draw versions,
+enums, bit runs, `opaque`, numbers in text and checked runs since today.
+
 ### 26.1852 C reads the number an argument places
 
 Status:  settled 2026-12-28
