@@ -4967,6 +4967,22 @@ class Solver:
 
 		first = cursor // BITS_PER_BYTE
 		last  = (cursor + width - 1) // BITS_PER_BYTE
+		# Stated or not: the ninth byte pushed the first out of the gather, so
+		# three languages read another number than Python and a write put
+		# noughts over the field before it (26.1848).
+		if cursor % BITS_PER_BYTE + width > MAX_SPAN_BITS:
+			raise error(
+				f"bit field `{member.type_ref.name}` touches nine bytes",
+				member.span,
+				label = f"{width} bits from bit {cursor % BITS_PER_BYTE} of "
+				        f"byte {first}",
+				notes = [
+					"C, C++ and Rust gather the bytes a field touches in 64 "
+					"bits, and a ninth has no place there",
+					"write it as two fields, the top bits and the rest, or "
+					"start it on a byte",
+				],
+			)
 		if first == last or _has_attr(decl.attrs, "allow_straddle"):
 			return
 

@@ -243,6 +243,18 @@ def test_an_element_of_nine_bytes_is_refused() -> None:
 	solve(parse_text(text.format(60)))		# from bit 0 or 4, and no other
 
 
+def test_a_field_of_nine_bytes_is_refused() -> None:
+	"""One field as an element of a run: a write put noughts over the bits
+	before it as well (26.1848)."""
+	text = BITS + "struct s [allow_straddle] {{ u4 q; {} a; u{} b; }}\n"
+	for kind, rest in (("u61", 7), ("i62", 6), ("reserved u61", 7)):
+		with pytest.raises(SituError) as held:
+			solve(parse_text(text.format(kind, rest).replace(
+				"reserved u61 a", "reserved u61")))
+		assert "touches nine bytes" in held.value.diagnostic.render()
+	solve(parse_text(text.format("u60", 8)))
+
+
 def test_the_contract_and_the_table_say_what_an_element_is() -> None:
 	source, resolved, _ = analyse(SCHEMA)
 	schema = parse(source)

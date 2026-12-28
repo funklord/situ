@@ -67,6 +67,8 @@ of every file: regenerate when you take one.
   refused as unknown. Rust did not compile one. (26.1845)
 - `[since]` on a scalar placed by `at` is refused, as on a run: the struct's
   least size came out too small, below zero for some. (26.1847)
+- A bit field of 58 bits or more that ends in a ninth byte is refused: all but
+  Python lost its top bits, and writing it cleared the field before. (26.1848)
 - An enum may be named by a C++ keyword (its class is `break_`) or as Python's
   own `bytearray` or `as_enum`, and a struct `check_fast`: the C++ or the
   Python was broken. A member `_at`, `_len`, `_msg` or `_read` is `_at_` and so

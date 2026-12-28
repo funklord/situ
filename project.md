@@ -10869,6 +10869,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1848 A bit field that touches nine bytes is refused
+
+Status:  settled 2026-12-28
+
+`u4 q; u61 a;` under `[allow_straddle]` was read without its top bits in C, C++ and Rust,
+which gather a field's bytes in 64 bits, and with them in Python; a write put noughts over
+`q`. The field ends in a ninth byte. Refused, as an element of a run is (26.1837), with
+what to write: two fields. A wider gather would cost every bit field's read a branch or a
+second word, for a field no schema here or specification at hand has.
+
 ### 26.1847 A placed scalar is not kept `[since]` for
 
 Status:  settled 2026-12-28
