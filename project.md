@@ -10869,6 +10869,24 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1862 An offset table is counted by whatever counts it
+
+Status:  settled 2026-12-28
+
+`indexed(offset_type = u8, count = 2)` had no entries in C, silently, did not
+build in C++, and in C++, Rust and Python left a member behind the table with no
+offset, so the struct with no `required`. `count = n + 1` had no entries in C
+either and no table at all in the other three, and both walkers could not say.
+Only a field's name was ever read, which is what every schema of the corpus
+writes, though the layout has held the number since the construct arrived.
+
+The number is asked before the field, arithmetic goes where an array's goes, and
+the image compiles whatever the count is through what compiles the rest. A count
+that may be negative is refused as an array's length is. The writer still wants
+a number or a field: it has no count to solve arithmetic for.
+
+Drawn schema 9029 found it, the first with an offset table.
+
 ### 26.1861 A name is one member's, of whatever kind
 
 Status:  settled 2026-12-28

@@ -174,6 +174,8 @@ class IndexTable:
 	#: literal, which `count_fixed` then carries.
 	count_path: str | None		= None
 	count_fixed: int | None		= None
+	#: The count as it was written, for the image's program.
+	count_ast: ast.Expr | None	= None
 	#: What an offset is measured from (decision 0024).
 	base: str			= "region"
 	#: The member `base` names, for `base == "member"`.
@@ -2522,6 +2524,8 @@ class Solver:
 		fixed, and it is why insertion is unsupported: every later offset would
 		have to move.
 		"""
+		from situc.unparse import expr_to_source
+
 		env      = self.result.env.with_layout(self.result.lookup, self.result.explain).with_fields(state.fields)
 		cursor   = state.cursor
 		element  = member.members[0]
@@ -2572,6 +2576,13 @@ class Solver:
 			)
 
 		count = interval_of(count_expr, env)
+		if not count.lo_known or count.lo < 0:
+			raise error("an offset table's count may be negative",
+			            count_expr.span, label = "must be zero or more",
+			            notes = _never_negative(count_expr))
+		# `n + 1` is no path and no number: the arithmetic, as an array's
+		# length has it, or no reader had a count at all (26.1862).
+		reckoned = _path_of(count_expr) is None and not count.is_point
 		table = Interval(
 			count.lo * width.bits,
 			None if count.hi is None else count.hi * width.bits)
@@ -2611,10 +2622,13 @@ class Solver:
 			bit_order     = scope.bit_order,
 			span          = member.span,
 			sized_by      = _path_of(count_expr),
+			size_expr     = expr_to_source(count_expr) if reckoned else None,
+			size_ast      = count_expr if reckoned else None,
 			index_table   = IndexTable(
 				entry_bits  = width.bits,
 				count_path  = _path_of(count_expr),
 				count_fixed = count.lo if count.is_point else None,
+				count_ast   = count_expr,
 				base        = member.base.value,
 				base_member = member.base_member,
 				element     = (element.type_ref.name

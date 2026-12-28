@@ -124,6 +124,8 @@ def test_a_float_in_an_arm_is_read_as_a_member_is(tmp_path: Path) -> None:
 	 "is bounded by `n`, which a later version brings"),
 	("num n [since = 2]; u8 a [since = 2, max = n];",
 	 "is bounded by `n`, of a member that is not in every version"),
+	("indexed(offset_type = u8, count = v - 1) { one x[]; }",
+	 "an offset table's count may be negative"),	# 26.1862
 	# A name is one member's, of whatever kind (26.1861).
 	("authenticated a { u8 x; } tag u8[2] covers(a);"
 	 " authenticated b { u8 y; } tag u8[2] covers(b);",
@@ -138,6 +140,7 @@ def test_a_bound_or_a_name_nothing_could_read_is_refused(tmp_path: Path,
 	schema = tmp_path / "unit.situ"
 	schema.write_text(
 		"endian big;\nvarint_type num { encoding = leb128; max_bits = 32; }\n"
+		"struct one { u8 a; }\n"
 		f"struct r [version = v] {{ u8 v; {members} }}\n")
 	with pytest.raises(SituError, match=re.escape(why)):
 		analyse(schema)

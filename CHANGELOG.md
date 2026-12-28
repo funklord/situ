@@ -97,6 +97,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- An offset table counted by a number had no entries in C and did not build in C++;
+  one counted by arithmetic, `count = n + 1`, was read by nobody. (26.1862)
 - `[min]`, `[max]` and `[must_eq]` may name a varint, and a `[since]` field where the
   member they are on is as late: both failed to build. A 64-bit varint held to a
   field is refused as a `u64` is, having been compared signed. (26.1860)

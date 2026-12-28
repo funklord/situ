@@ -12542,6 +12542,16 @@ class Emitter:
 			return (f"(situ_rt::align_up({self._unparen(start)},"
 			        f" {placement.pad_to}, self.bytes.len()) - {start})")
 
+		# An `indexed` region's count counts entries, and an entry is an
+		# `offset_type` wide (`traverse.index_entry_bytes`). Asking the
+		# *element* for a width finds a struct with no fixed one and gives up,
+		# so the region had no length here and `validate` had no check.
+		entry = index_entry_bytes(placement)
+		if entry is not None:
+			table = self._count_expression(struct, placement,
+						       leaf_bounded=leaf_bounded)
+			return None if table is None else f"({table}) * {entry}"
+
 		# A length only a transform can produce is not a length (26.570).
 		# The sibling of 26.440's name branch below: a varint, a delimited
 		# run and a `while` run have no name to ask the renderer about --
@@ -12699,16 +12709,6 @@ class Emitter:
 		if placement.sized_by is None:
 			return None
 
-		# An `indexed` region's count counts entries, and an entry is an
-		# `offset_type` wide (`traverse.index_entry_bytes`). Asking the
-		# *element* for a width finds a struct with no fixed one and gives up,
-		# so the region had no length here and `validate` had no check.
-		entry = index_entry_bytes(placement)
-		if entry is not None:
-			table = self._count_expression(struct, placement,
-						       leaf_bounded=leaf_bounded)
-			return None if table is None else f"({table}) * {entry}"
-
 		count = self._count_expression(struct, placement,
 						       leaf_bounded=leaf_bounded)
 		if count is not None and traverse.bit_run(placement):
@@ -12767,6 +12767,9 @@ class Emitter:
 		# for (26.267).
 		if placement.array_count is not None:
 			return (str(placement.array_count), False)
+		if placement.index_table is not None and placement.sized_by is None \
+				and placement.index_table.count_fixed is not None:
+			return (str(placement.index_table.count_fixed), False)
 
 		# A count written as arithmetic. `sized_by` holds a path and holds
 		# nothing for `x[n + 1]`, so this looked up a driver named "None",

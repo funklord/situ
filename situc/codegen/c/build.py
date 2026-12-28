@@ -1629,7 +1629,8 @@ def _indexed_refusal(struct: ResolvedStruct, table: Placement,
 			"uint32_t have, uint32_t *need)" not in header:
 		return "is an index table whose elements take arguments, which " \
 		       "the table does not hand them"
-	if index.count_path is not None and not any(
+	if index.count_path is None and index.count_fixed is None \
+			or index.count_path is not None and not any(
 			one.placement.name == index.count_path and one.role == SIZE
 			for one in parts):
 		return "is an index table counted by something other than a " \

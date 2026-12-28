@@ -92,6 +92,18 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { u8 k; u8 n; variant h switch (k)"
 		" { case 1: row rows[n]; case 2: m one; default: error; } }",
 		"s", "020341424344", ("required() 2 2 3 4 5 6 7",)),
+	# C read no entry of a table counted by a number, C++ did not build, and
+	# none but C placed what follows it (26.1862).
+	"an offset table of a stated count": (
+		"struct r { u8 a; u8 b [max = 9]; } struct s { indexed(offset_type"
+		" = u8, count = 2) { r m[]; } u8 z; }",
+		"s", "02040a0b0c0d", ("validate 2", "z 10")),
+	"an offset table counted by arithmetic": (
+		"struct r { u8 a; u8 b [max = 9]; } struct h { u8 a; u8 n; }"
+		" struct s { u8 n; indexed(offset_type = u8, count = n + 1) { r m[]; }"
+		" } struct t { u8 l; u8 q[l]; h head; indexed(offset_type = u8,"
+		" count = head.n * 2) { r m[]; } }",
+		"s", "010202030a", ("validate 2",)),
 	# No backend had a reader for a varint in a bound, and a `[since]` field's
 	# was one that takes an out-parameter (26.1860).
 	"a bound that names a varint": (

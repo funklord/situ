@@ -2193,21 +2193,18 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		if table.count_fixed is not None:
 			program.emit(Op.PUSH, table.count_fixed, "<q")
 		else:
-			found = resolve_path(table.count_path, owner)
-			if found is None or len(found) > 2:
+			assert table.count_ast is not None
+			try:
+				program.compile(table.count_ast,
+				                lambda p: resolve_path(p, owner), consts,
+				                enum_members)
+			except PackError as why:
 				# Named rather than dropped, for the reason the region loop
 				# above gives: a silently absent program is a check that
 				# reports clean.
-				coverage.unencodable[placement.path] = (
-					f"the index count `{table.count_path}` is not in the "
-					f"table")
+				del program.code[start:]
+				coverage.unencodable[placement.path] = str(why)
 				continue
-			index, base = found
-			if base:
-				program.emit(Op.FIELD_IN, index)
-				program.code += _struct.pack("<i", base)
-			else:
-				program.emit(Op.FIELD, index)
 		program.emit(Op.END)
 		index_count_at[placement.path] = start
 		coverage.expressions += 1

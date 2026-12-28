@@ -13776,6 +13776,14 @@ class Emitter:
 			return (f"{site}_at({held}, {depth}"
 			        f"{self._reaching_call(struct, placement)})")
 
+		# An `indexed` region's count counts entries, and an entry is an
+		# `offset_type` wide (`traverse.index_entry_bytes`).
+		entry = index_entry_bytes(placement)
+		if entry is not None:
+			table = self._count_expression(struct, placement, held,
+			                               leaf_bounded=leaf_bounded)
+			return f"situ_need_mul_u32((uint32_t){table}, {entry}u)"
+
 		if placement.kind == "variant":
 			# Where the arms are measured from: `arm_offset` says when.
 			chain = self._variant_length(struct, placement, held, depth,
@@ -13835,14 +13843,6 @@ class Emitter:
 				# element not yet there.
 				which = "span_min"
 			return f"{ident(self.prefix, struct.name, local, which)}({held})"
-
-		# An `indexed` region's count counts entries, and an entry is an
-		# `offset_type` wide (`traverse.index_entry_bytes`).
-		entry = index_entry_bytes(placement)
-		if entry is not None:
-			table = self._count_expression(struct, placement, held,
-			                               leaf_bounded=leaf_bounded)
-			return f"situ_need_mul_u32((uint32_t){table}, {entry}u)"
 
 		element_bits = placement.element_bits
 		if element_bits is None:
@@ -14253,7 +14253,10 @@ class Emitter:
 			                              struct, placement, held)), True)
 
 		if placement.sized_by is None:
-			return (f"{placement.array_count or 0}u", False)
+			fixed = (placement.index_table.count_fixed
+			         if placement.index_table is not None
+			         else placement.array_count)
+			return (f"{fixed or 0}u", False)
 
 		target = traverse.driver_of(self.resolved, struct, placement)
 		if target is None:
