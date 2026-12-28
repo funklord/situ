@@ -59,6 +59,14 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct k { parameter u8 by [stream]; ck d; u8 e[by]; }"
 		" struct ahead { u8 v; u8 b[v]; k(by = v) one; u8 z; }",
 		"r", "01000001ff0000aabb07", ()),
+	# C asserted: the digits stand behind a run of their own struct
+	# (26.1844).
+	"a number in digits behind a run, in a nested struct": (
+		"struct i { u8 n; u8 b[n]; u8 c; decimal u16 d[c]; }"
+		" struct e { u8 c; u8 b[] until \";\"; decimal u16 d[c]; }"
+		" struct s { u8 a; i one; u8 z; }"
+		" struct t { e one; i two; u8 z; }",
+		"s", "09017702313207", ("z 7",)),
 	# C had no `m1_value` where the place is an argument's (26.1852).
 	"a number placed by an argument": (
 		"struct s0 { parameter u8 k [stream]; u8 a; u16 m1 at k [min = 1]; }"

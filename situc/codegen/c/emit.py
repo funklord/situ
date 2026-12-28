@@ -14433,7 +14433,8 @@ class Emitter:
 		               for entry in struct.entries
 		               if entry.placement.path == f"{struct.name}.{where}"), None)
 		source = placement.size_expr or placement.sized_by
-		if inner is None or not source or re.search(r"\bremaining\b|\w\s*\(", source):
+		if inner is None or not source or placement.offset_bits is None \
+				or re.search(r"\bremaining\b|\w\s*\(", source):
 			return None
 		names = sorted((self._local(inner, one)
 		                for one in traverse.fields_named(inner, source)
