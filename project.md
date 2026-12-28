@@ -10615,6 +10615,19 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1828 A walk marks a varint nothing reads
+
+Status:  settled 2026-12-28
+
+`offset_walk` finds the fields a struct's lengths read, in one pass (26.918), and
+its other members are measured by their own accessors. A varint's accessor says how
+long it is only after asking where it stands, and between two such fields that is a
+question for the walk: `u8 n; u8 a[n]; u8 m; u8 b[m]; uleb v; u8 k; u8 c[k];`
+recursed until the stack ended, in all four languages and on any message. Every
+varint of the corpus is a length, which the walk marks; QUIC's initial packet with
+its token taken out was the first that is not. The walk marks those between its
+first and its last field too, and hands each its place.
+
 ### 26.1827 An offset is not read of a run's element
 
 Status:  settled 2026-12-28

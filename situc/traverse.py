@@ -6336,8 +6336,17 @@ def offset_walk(structs: dict[str, "ResolvedStruct"],
 	if len(reads) < 2 or versioned_tail(structs, struct) is not None \
 			or ends_in_the_frame(structs, struct, always=True):
 		return None
-	steps = _steps_over(struct, own_members(struct),
-	                    {member.path for member in reads})
+	# A varint among them that nothing reads is one more: only its own bytes
+	# say how long it is, and its accessor finds them by asking where it
+	# stands, which is this walk's answer. The walk asked itself (26.1828).
+	own   = own_members(struct)
+	first = own.index(reads[0])
+	last_read = own.index(reads[-1])
+	known = {member.path for member in reads}
+	reads = [member for member in own[first:last_read + 1]
+	         if member.path in known
+	         or (member.varint is not None and member.located is None)]
+	steps = _steps_over(struct, own, {member.path for member in reads})
 	if steps is None:
 		return None
 	last = max(at for at, step in enumerate(steps) if step.kind == "read")
