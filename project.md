@@ -10615,6 +10615,37 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1834 What stands behind a variant or a reserved run in a sealed region
+
+Status:  settled 2026-12-28
+
+The sum that places a member in a sealed region took the region's fields and not
+its variants, `reserved` runs and pads, so what stood behind one was read that much
+too early by all four languages alike; only the walkers had it right. All of them
+count now. A variant chosen by a member of the region itself has no length on the
+plain view an offset is worked out on, so what follows it is declined with that
+reason and `inside()` reads it. An arm chosen by a field outside the region has an
+accessor on the gate in C++ and Python too, as C and Rust had it; an arm chosen by
+a nested struct's field has none in any. Python opened a region whose `reserved`
+bytes broke their policy, C's `validate` called an accessor of an arm behind the
+gate, and the walkers counted a nested struct of a region twice, once through its
+own members (bit 3 of a region row's flags says which those are). Four readers
+agreeing is not evidence here: the walkers were the only witness.
+
+### 26.1833 A length read from inside its own sealed region
+
+Status:  settled 2026-12-28
+
+A count, a sum or a choice that names a member of the same sealed region. Behind
+one, a `[secret]` member's eraser named an offset nobody wrote (C) and a waived
+region crashed the C generator; three languages looked a nested count, `p.a`, up
+among the struct's own fields, and took a field of the struct called `a` for it.
+The rule is said once, in `traverse`: such a name is the region's own member, or
+the nested struct's through it, and where the plain view cannot read it the member
+behind is declined. A setter of a nested struct's field that sizes such a run takes
+the message now, as any that moves a member does (26.1747). The image gives a
+sealed region that ends its struct, and has no size of its own, the frame's end.
+
 ### 26.1832 A walker finds an arm in a region, and a fixed variant's size
 
 Status:  settled 2026-12-28

@@ -88,6 +88,7 @@
 #define ENUM_VALUE_READS 12u
 #define MARKER_READS    16u	/* `<IqI`: placement, i64 sentinel, pad */
 #define REGION_READS    13u	/* `<IIIB3x`: placement, owner, codec, flags */
+#define REGION_NESTED   8u	/* `<IIIB3x`'s flags: inside another member */
 #define VERSION_READS    8u	/* `<II`: shape, version-field placement */
 #define DEPTH_READS     12u	/* `<III`: shape, depth, limit */
 /* `<IIIIB`: name, text, owner shape, code offset, severity (0051). */
@@ -2692,6 +2693,18 @@ static const uint8_t *arm_rows(const situ_walk_image *image, uint32_t index,
 	return found;
 }
 
+/* Whether a variant chooses this member: it is there for one choice and not
+ * another, so it is no plain scalar of the region it stands in (26.1834). */
+static int is_an_arm(const situ_walk_image *image, uint32_t index)
+{
+	for (uint32_t i = 0u; i < image->arm_count; i++) {
+		if (u32_at(image->arms + i * image->arm_stride + 4) == index) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
 /* The public half of `arm_rows`, so a caller can reach an arm's placement.
  *
  * `situ_walk_bytes`, `situ_walk_count` and `situ_walk_element` take an
@@ -4673,6 +4686,12 @@ static situ_walk_err inside_region(const situ_walk_image *image,
 		if (before == gate || row == NULL || u32_at(row + 4) != gate) {
 			continue;
 		}
+		/* A member of a struct or a variant in here, which is counted
+		 * whole: beside its members a struct was counted twice
+		 * (26.1834). */
+		if ((row[12] & REGION_NESTED) != 0u) {
+			continue;
+		}
 		/* An arm of a variant in here starts where the variant does, as
 		 * in `chain_sum`: summed past it, every arm behind a member the
 		 * data sizes was read from what follows the region (26.1832). */
@@ -4715,6 +4734,11 @@ static situ_walk_err inside_region(const situ_walk_image *image,
 		}
 		wide  = spanned(image, before, &earlier, wide);
 		total = wide < room - total ? total + wide : room;
+	}
+	const uint8_t *asked = region_row(image, index);
+
+	if (asked != NULL && (asked[12] & REGION_NESTED) != 0u) {
+		return SITU_WALK_UNSUPPORTED;
 	}
 	*out = total;
 	return SITU_WALK_OK;
@@ -10797,7 +10821,8 @@ situ_walk_err situ_walk_gated(const situ_walk_image *image, uint32_t gate,
 		    || held.radix != 0u
 		    || held.element_bits == SITU_WALK_NONE
 		    || held.element_bits > 64u
-		    || delimiter_rules(image, index) != NULL) {
+		    || delimiter_rules(image, index) != NULL
+		    || is_an_arm(image, index)) {
 			continue;
 		}
 		if (seen == ordinal) {

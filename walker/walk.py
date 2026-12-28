@@ -38,6 +38,9 @@ Bytes = bytes | bytearray
 
 BITS_PER_BYTE = 8
 
+#: A region row's bit 3: inside a struct or a variant the region holds.
+NESTED_IN_REGION = 8
+
 #: The check row saying a run must end at its terminator: `report.TERMINATED`,
 #: which imports this module and asserts the two agree. Its absence beside a
 #: consumed terminator is `| end`.
@@ -305,6 +308,12 @@ def _inside(view: View, gate: int, index: int) -> int:
 	total = min(offset_bits(view, gate), room)
 	for before in sorted(held for held, owner in view.image.region_owner.items()
 	                     if owner == gate and held != gate):
+		# A member of a struct or a variant in here, which is counted
+		# whole: beside its members a struct was counted twice (26.1834).
+		if view.image.region_flags.get(before, 0) & NESTED_IN_REGION:
+			if before == index:
+				break
+			continue
 		# An arm of a variant in here starts where the variant does, as in
 		# `_summed`: summed past it, every arm behind a member the data
 		# sizes was read from what follows the region (26.1832).

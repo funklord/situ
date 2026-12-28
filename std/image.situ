@@ -377,7 +377,8 @@ struct image_region {
 	u8   region_flags;                // bit 0: sealed  bit 1: read allowed
 	                                  // unverified  bit 2: the interior
 	                                  // declares checks the image does not
-	                                  // carry (26.1465)
+	                                  // carry (26.1465)  bit 3: inside
+	                                  // another member of the region
 	u8   region_pad[3];
 }
 

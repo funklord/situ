@@ -79,6 +79,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	version_steps, versioned_region,
 	versioned_tail,
 	not_the_gates_to_read,
+	only_the_gate_reads,
 	bit_addressed_tag,
 	bound_cannot_fail,
 	byte_span,
@@ -1997,6 +1998,10 @@ class Emitter:
 					"\t * stage gate and says nothing about secrecy. */",
 				])
 				continue
+			# Inside a struct arm: the arm's sub-view is the way in, as
+			# it is for a plain arm's struct (26.763).
+			if not_the_gates_to_read(struct, entry.placement):
+				continue
 			# An ARM is its arm family's, guarded as a plain arm is: the
 			# member path read it wherever the discriminant pointed, and
 			# wrote it there too (26.760).
@@ -2004,10 +2009,6 @@ class Emitter:
 			if found is not None:
 				lines.extend(self._arm_member(struct, found[0], found[1],
 				                              entry.placement))
-				continue
-			# Inside a struct arm: the arm's sub-view is the way in, as
-			# it is for a plain arm's struct (26.763).
-			if not_the_gates_to_read(struct, entry.placement):
 				continue
 			lines.extend(self._member(struct, entry))
 
@@ -2253,7 +2254,9 @@ class Emitter:
 				held = over_fields(list(inside), variant.discriminant or "",
 				                   lambda one: f"this->{inside[one]}()")
 			except UnknownName:
-				return declined
+				# Chosen by a field outside the region, which is plaintext and
+				# read as the gate reads any: C and Rust did (26.1834).
+				held = self._in_gate(struct, self._disc(struct, variant))
 			if arm.value is None:
 				matched = matched_values(variant)
 				if not matched:
@@ -7031,6 +7034,10 @@ class Emitter:
 		if driver.placement.parameter:
 			member = self._argument_member(struct, driver.placement)
 			return (leaf(member), True)
+
+		# Of a sealed region, and placed by the message (26.1833).
+		if only_the_gate_reads(driver.placement):
+			return (None, False)
 
 		# A field of a struct the message places: the expression reads it
 		# where it is, and a constant offset here is not one (26.916).

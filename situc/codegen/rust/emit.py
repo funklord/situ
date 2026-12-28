@@ -72,6 +72,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	arm_of, encoding_source, in_a_region, version_steps, versioned_region,
 	versioned_tail,
 	not_the_gates_to_read,
+	only_the_gate_reads,
 	bit_addressed_tag,
 	bound_cannot_fail,
 	byte_span,
@@ -12477,6 +12478,10 @@ class Emitter:
 		if driver.placement.parameter:
 			name = self._argument_ident(driver.placement)
 			return (leaf(f"self.{name} as u64"), True)
+
+		# Of a sealed region, and placed by the message (26.1833).
+		if only_the_gate_reads(driver.placement):
+			return (None, False)
 
 		# A field of a struct the message places: the expression reads it
 		# where it is, and a constant offset here is not one (26.916).

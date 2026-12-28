@@ -52,9 +52,12 @@ REGION_CHECKS = frozenset({"must_eq", "min", "max", "encoding",
 def states_a_check(placement: Placement,
 		enums: dict[str, ast.EnumDecl]) -> bool:
 	"""Whether a sealed region's own member carries a check -- an attribute
-	that is one, or a closed enum -- rather than `[secret]` and the like."""
+	that is one, a closed enum, or a `reserved` that states what it holds
+	(26.1834) -- rather than `[secret]` and the like."""
 	held = enums.get(placement.type_name or "")
-	return any(attr.name in REGION_CHECKS for attr in placement.attrs) \
+	return traverse.reserved_constraint(placement.attrs) \
+			in traverse.RESERVED_STATED and placement.kind == "reserved" \
+		or any(attr.name in REGION_CHECKS for attr in placement.attrs) \
 		or (held is not None and held.default is not ast.EnumDefault.PASS)
 
 

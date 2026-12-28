@@ -57,7 +57,7 @@ from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
 from situc import traverse
 from situc.unparse import expr_to_source
-from situc.traverse import (a_struct_behind_the_gate,
+from situc.traverse import (a_struct_behind_the_gate, a_variant_chosen_inside,
 	arm_remaining_strides, chain_link,
 	LetSpelling,
 	let_source, skipped_lead,
@@ -3035,7 +3035,12 @@ class Emitter:
 		# reference when zeroization was added to them (26.314) and so was
 		# the one tree nobody re-read. This is that entry's own lesson
 		# arriving where it came from.
-		if _has_attr(placement.attrs, "secret"):
+		#
+		# Not of one nothing here can place: `_field_body` said so, and the
+		# eraser named the offset function it does not write (26.1833).
+		if _has_attr(placement.attrs, "secret") and (
+				placement.offset_bits is not None
+				or self._offset_blocker(struct, placement) is None):
 			body = body + self._secret_note(struct, entry)
 
 		# After the body, because the stride is the lead plus the CONTENT and
@@ -5538,6 +5543,8 @@ class Emitter:
 			            and held.array_count is None
 			            and held.sized_by is None
 			            and held.radix is None and held.varint is None}
+			if "." in (variant.discriminant or ""):
+				return None
 		held = self._disc(struct, variant, "gate.view" if gated else "view",
 		                  extra=interior)
 
@@ -11942,7 +11949,8 @@ class Emitter:
 				continue
 			# A struct of no fixed size under a gate, which `preceding_parts`
 			# also stops at: nothing measures one through it (26.1454).
-			if a_struct_behind_the_gate(other):
+			if a_struct_behind_the_gate(other) \
+					or a_variant_chosen_inside(struct, other):
 				return other
 			if not self._has_length(struct, other):
 				return other
@@ -12030,6 +12038,19 @@ class Emitter:
 				" * A fixed-width field states its length in the schema,"
 				" where this",
 				" * view can see it. */",
+			]
+
+		# A length named by a field the region holds too, which the plain
+		# view an offset is worked out on cannot read: the codec sentence
+		# below spoke of "codec `u8`" (26.1833).
+		if blocker.codec is not None and blocker.kind in ("field", "variant"):
+			return [
+				f"/* No accessor for `{placement.name}`: it starts after "
+				f"`{blocker.name}`, whose",
+				" * length is read from inside the region, and an offset here"
+				" is worked",
+				" * out on the view outside it. What `inside()` gives reads"
+				" both. */",
 			]
 
 		# A VARIANT NO ARM CHAIN CAN MEASURE, which reached the codec
@@ -13986,8 +14007,10 @@ class Emitter:
 
 		# A nested member has no `_ptr` of this struct's own, and does not
 		# need one: its offset is a constant here.
+		# Unless a waived region holding it moves (26.1833).
 		nested = "." in placement.path[len(struct.name) + 1:]
-		base   = (f"situ_base(view) + {placement.offset_bytes}u" if nested
+		base   = (f"situ_base(view) + {self._base_expression(struct, placement)}"
+		          if nested
 		          else f"{ident(self.prefix, struct.name, local, 'ptr')}(view)")
 
 		# And a declared width is the width. `_len` is the *scan's* answer and
@@ -17690,6 +17713,10 @@ class Emitter:
 		if found is None or placement.sized_by is None or scalar is None:
 			return []
 		if scalar.bits != BITS_PER_BYTE or not self._has_length(struct, placement):
+			return []
+		# Behind a gate it has no accessor on the plain view, and its bytes
+		# are for the interior's own `validate` once it is open (26.1834).
+		if self._gate_type(struct, placement) is not None:
 			return []
 
 		local = c_name(self._local(struct, placement))

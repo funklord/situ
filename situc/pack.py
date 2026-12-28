@@ -1991,18 +1991,23 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		rule = traverse.region_extent(resolved.structs[owner], placement,
 		                              codec_decls.get(placement.codec or ""),
 		                              resolved.structs)
-		if rule is None and any(
-				held.path.rpartition(".")[0] == placement.path
-				and (held.sized_by == "remaining" and not held.tail_bytes
-				     and held.tail_source is None
-				     or held.type_name in resolved.structs
-				     and not held.is_fixed_size)
-				for name, held in rows if name == owner):
-			# Its run goes on to the end of the frame, so the region does,
-			# as every backend has it. With no program a tag ahead of a
-			# sealed region covered nothing to both walkers (26.1823). So
-			# does one with a struct of no one size, whose length is in
-			# bytes the codec made (26.1831).
+		outermost = [held.path for name, held in rows
+		             if name == owner and held.path.count(".") == 1]
+		interior_of = [held for name, held in rows if name == owner
+		               and held.path.rpartition(".")[0] == placement.path]
+		if (rule is None or any(map(traverse.length_is_transform_output,
+		                            interior_of))) \
+				and placement.kind == "sealed" \
+				and outermost[-1] == placement.path \
+				and expansion_is_closed_form(
+					codec_decls.get(placement.codec or "")):
+			# It goes on to the end of the frame, as every backend has it:
+			# its run does (26.1823), or its length is in bytes the codec
+			# made -- a nested struct's (26.1831), a count's or its own
+			# (26.1833). Only of the last member: what follows such a
+			# region is placed by nothing (26.1737).
+			# With no program a tag over it covered what the ciphertext
+			# said to both walkers.
 			code_at[placement.path] = len(program.code)
 			program.emit(Op.REMAINING)
 			program.emit(Op.END)
@@ -4139,6 +4144,11 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			# per-row search is what reached across a struct boundary
 			# (26.523).
 			region_at = region_owners.get(at)
+			# A struct the region holds has its own members here as well,
+			# and a walk summing the region counts the struct (26.1834).
+			if region_at is not None and "." in placement.path[
+					len(_region_scope(rows[region_at][1])) + 1:]:
+				flags |= 8
 			regions_blob += _struct.pack(
 				"<IIIB3x", at, _u32(region_at),
 				_u32(codec_index.get(placement.codec or "")), flags)

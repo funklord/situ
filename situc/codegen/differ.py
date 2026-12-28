@@ -114,6 +114,7 @@ from situc.holders import start_of
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import (
+	a_variant_chosen_inside,
 	bit_addressed_tag, located_value, covered_run, invalidating_members,
 	Member, arm_members, arm_of, classify, containment_order, data_sized,
 	has_computable_extent, indexed_elements, not_written_from_here,
@@ -1338,14 +1339,17 @@ def _interior_scalars(struct: ResolvedStruct,
 
 	for entry in struct.entries:
 		placement = entry.placement
-		if placement.sealed_by != region.name or placement.kind != "field":
+		if placement.sealed_by != region.name:
+			continue
+		past = past or a_variant_chosen_inside(struct, placement)
+		if placement.kind != "field":
 			continue
 		if stop:
 			continue
 		if length_is_transform_output(placement):
 			stop = True
 			continue
-		past = past or _no_way_past(struct, placement)
+		past = past or _no_way_past(struct, region, placement)
 		if past and placement.offset_bits is None:
 			continue
 		# Not a field of an *element* of a run: that belongs to the element
@@ -1383,10 +1387,33 @@ def _interior_scalars(struct: ResolvedStruct,
 	return found
 
 
-def _no_way_past(struct: ResolvedStruct, placement: Placement) -> bool:
-	"""Whether this is a nested struct of no one size held in a region where
-	no gate knows what follows it: no backend measures a struct through the
-	gate, so everything behind it is declined (26.1830)."""
+def _named_inside(struct: ResolvedStruct, region: Placement,
+		placement: Placement) -> bool:
+	"""Whether what counts this run is itself inside the region.
+
+	Resolved where the run is, which is not always the region: a run in a
+	NESTED struct inside it names its own struct's field, and checking
+	`<region>.len` for `p.body[len]` found nothing and asked a run C
+	declines (26.761). `remaining` is the frame's."""
+	names = ({placement.sized_by} if placement.sized_by is not None
+	         else set(re.findall(r"[A-Za-z_][\w.]*",
+	                             placement.size_expr or "")))
+	parent = placement.path.rsplit(".", 1)[0]
+	inside = {entry.placement.path for entry in struct.entries
+	          if entry.placement.sealed_by == region.name}
+	return any(f"{parent}.{name}" in inside
+	           or f"{struct.name}.{region.name}.{name}" in inside
+	           for name in names - {"remaining"})
+
+
+def _no_way_past(struct: ResolvedStruct, region: Placement,
+		placement: Placement) -> bool:
+	"""Whether a gate may not know what follows this member: a nested struct
+	of no one size, which no backend measures through the gate (26.1830), and
+	a run counted inside the region, which C does not, nor on the
+	plain view of one waived (26.1833)."""
+	if _named_inside(struct, region, placement):
+		return True
 	return placement.scalar is None and placement.varint is None \
 		and placement.type_name is not None and not placement.is_fixed_size \
 		and arm_of(struct, placement) is None \
@@ -1419,7 +1446,7 @@ def _gated_arms(struct: ResolvedStruct, region: Placement,
 			variant, arm = held
 			if arm.value is None and not matched_values(variant):
 				continue
-			if placement.since:
+			if placement.since or not_the_gates_to_read(struct, placement):
 				continue
 		elif not placement.since or not placement.version_field \
 				or not_the_gates_to_read(struct, placement):
@@ -1455,22 +1482,22 @@ def _gated_bytes(struct: ResolvedStruct,
 	**Every run all four read** (26.750, 26.752): a fixed one, one sized by
 	fields outside the region -- by one field or an expression, like
 	`fragment[length - 24]` in dtls -- and a `[remaining]` one. A run sized
-	from a field INSIDE the region is declined by all four, so it is not
-	asked. 26.750 left out the fixed and `[remaining]` runs because Python
-	declined the first and C++ the second; both read them now.
+	from a field INSIDE the region is declined by C, so it is not asked.
+	26.750 left out the fixed and `[remaining]` runs because Python declined
+	the first and C++ the second; both read them now.
 	"""
 	found: list[tuple[str, int | None]] = []
-	inside = {held.path for held in (entry.placement
-	                                 for entry in struct.entries)
-	          if held.sealed_by == region.name}
-
 	past = False
 	for entry in struct.entries:
 		placement = entry.placement
 		scalar    = placement.scalar
-		if placement.sealed_by != region.name or placement.kind != "field":
+		if placement.sealed_by != region.name:
 			continue
-		past = past or _no_way_past(struct, placement)
+		past = past or a_variant_chosen_inside(struct, placement)
+		if placement.kind != "field":
+			continue
+		past = past or length_is_transform_output(placement) \
+			or _no_way_past(struct, region, placement)
 		if (past and placement.offset_bits is None) or "[]" in placement.path:
 			continue
 		# An arm, or a member of one, has no plain gated reader (26.763).
@@ -1483,19 +1510,7 @@ def _gated_bytes(struct: ResolvedStruct,
 			continue
 		if any(attr.name == "secret" for attr in placement.attrs):
 			continue
-		# What the count names: one field, or every name in an expression.
-		# None of it may be inside the region; `remaining` is the frame's.
-		names = ({placement.sized_by} if placement.sized_by is not None
-		         else set(re.findall(r"[A-Za-z_][\w.]*",
-		                             placement.size_expr or "")))
-		# Resolved where the run is, which is not always the region: a
-		# run in a NESTED struct inside it names its own struct's field,
-		# and checking `<region>.len` for `p.body[len]` found nothing and
-		# asked a run all four decline (26.761).
-		parent = placement.path.rsplit(".", 1)[0]
-		if any(f"{parent}.{name}" in inside
-		       or f"{struct.name}.{region.name}.{name}" in inside
-		       for name in names - {"remaining"}):
+		if _named_inside(struct, region, placement):
 			continue
 
 		found.append((c_name(local_name(struct, placement))
@@ -2262,19 +2277,6 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		        *[f'\t\t\t\t\tprintf("{one} %lld\\n", (long long)'
 		          f"{ident(prefix, struct, ask.local, one, 'get')}(held));"
 		          for one in ask.inside],
-		        *[line for one, bits, signed in ask.inside_arms for line in (
-			        "\t\t\t\t\t{",
-			        f"\t\t\t\t\t\t{'int' if signed else 'uint'}{_word(bits)}_t"
-			        " value = 0;",
-			        f"\t\t\t\t\t\tconst situ_err_t e ="
-			        f" {ident(prefix, struct, ask.local, one, 'get')}"
-			        "(held, &value);",
-			        "",
-			        f'\t\t\t\t\t\tprintf("{one} ok=%d value=%lld\\n",'
-			        " e == SITU_OK ? 1 : 0,",
-			        "\t\t\t\t\t\t\t(long long)(e == SITU_OK ? value : 0));",
-			        "\t\t\t\t\t}",
-		        )],
 		        # A fixed run's length is its count, and its `_ptr` is NULL
 		        # unless the whole run fits -- the framed probe's own rule
 		        # (`len = held == NULL ? 0 : COUNT`). Without the NULL test
@@ -2292,6 +2294,19 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 			        "",
 			        f'\t\t\t\t\t\tprintf("{one} len=%u last=%d\\n", n,',
 			        "\t\t\t\t\t\t\tn != 0u ? (int)bytes[n - 1u] : -1);",
+			        "\t\t\t\t\t}",
+		        )],
+		        *[line for one, bits, signed in ask.inside_arms for line in (
+			        "\t\t\t\t\t{",
+			        f"\t\t\t\t\t\t{'int' if signed else 'uint'}{_word(bits)}_t"
+			        " value = 0;",
+			        f"\t\t\t\t\t\tconst situ_err_t e ="
+			        f" {ident(prefix, struct, ask.local, one, 'get')}"
+			        "(held, &value);",
+			        "",
+			        f'\t\t\t\t\t\tprintf("{one} ok=%d value=%lld\\n",'
+			        " e == SITU_OK ? 1 : 0,",
+			        "\t\t\t\t\t\t\t(long long)(e == SITU_OK ? value : 0));",
 			        "\t\t\t\t\t}",
 		        )],
 		        "\t\t\t\t}",

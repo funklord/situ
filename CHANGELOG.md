@@ -108,6 +108,12 @@ of every file: regenerate when you take one.
 - `situ-walk` and the Python walker find the arm of a variant inside an
   `authenticated` region behind something variable, and give a variant whose arms
   are all of one size that size where none is chosen. (26.1832)
+- A member of a sealed region behind a variant, a `reserved` run or a pad there
+  was read too early by all four languages. Behind a variant chosen inside the
+  region it has no accessor now; `inside()` reads it. (26.1834)
+- Python: opening a sealed region checks its `reserved` bytes. (26.1834)
+- A length or a choice named inside a sealed region, by a nested struct's field
+  too, compiles in every language. (26.1833)
 - `at f.a`, of a run `f`, is refused with its reason; it stopped `situc build`.
   (26.1827)
 

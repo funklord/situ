@@ -94,6 +94,24 @@ def a_struct_behind_the_gate(placement: Placement) -> bool:
 		and not placement.delimiters
 
 
+def a_variant_chosen_inside(struct: ResolvedStruct,
+		placement: Placement) -> bool:
+	"""A variant in a sealed region whose choice is not a field of the struct
+	outside it. An offset is worked out over the struct's own fields, so how
+	long the arm is cannot be said there, and what follows the variant has no
+	place but on the interior's own view, `inside()` (26.1834)."""
+	if placement.kind != "variant" or placement.sealed_by is None \
+			or placement.is_fixed_size or placement.discriminant is None \
+			or placement.sized_by or placement.size_expr:
+		return False
+	parent = placement.path.rsplit(".", 1)[0]
+	return any(_names_a_field(placement.discriminant,
+	                          entry.placement.path[len(parent) + 1:])
+	           for entry in struct.entries
+	           if entry.placement.path.startswith(parent + ".")
+	           and entry.placement.sealed_by == placement.sealed_by)
+
+
 def behind_the_gate(placement: Placement) -> bool:
 	"""Whether `validate` leaves this member alone: inside a sealed region,
 	whose interior is ciphertext until its tag verifies (26.564), and not
@@ -1058,14 +1076,19 @@ def length_read_inside(struct: "ResolvedStruct", region: Placement,
 	the shape 26.35 wrote the extent rule for.
 	"""
 	prefix = region.path + "."
+	# Its own members, a nested one's field being named through it: `p.a` was
+	# compared with `p` and with `a`, so neither was it, and a field of the
+	# struct called `a` was (26.1833).
 	names  = [entry.placement.name for entry in struct.entries
-	          if entry.placement.path.startswith(prefix)]
+	          if entry.placement.path.startswith(prefix)
+	          and "." not in entry.placement.path[len(prefix):]]
 
 	def names_one(source: str | None) -> bool:
 		return source is not None and any(
 			re.search(rf"\b{re.escape(name)}\b", source) for name in names)
 
-	if member.sized_by is not None and member.sized_by in names:
+	if member.sized_by is not None \
+			and member.sized_by.partition(".")[0] in names:
 		return True
 	if names_one(member.size_expr):
 		return True
@@ -1423,7 +1446,7 @@ def invalidating_members(
 	for name, struct in structs.items():
 		nested[name] = {
 			local_name(struct, placement): placement.type_name
-			for placement in own_members(struct)
+			for placement in members_in_scope(struct)
 			if placement.type_name is not None
 			and placement.type_name in structs}
 
@@ -1481,11 +1504,15 @@ def invalidating_members(
 						named.add(local)
 				# A dotted path reaches into a nested struct, and the
 				# member it names belongs to that struct's own setters.
+				# Inside a region it is named without the region (26.1833).
 				for holder, inner in nested[name].items():
+					spelled = [holder, *(holder[len(region):]
+					                     for region in inside
+					                     if holder.startswith(region))]
 					for deep in own_members(structs[inner]):
 						leaf = local_name(structs[inner], deep)
-						if leaf and _names_a_field(
-								source, f"{holder}.{leaf}"):
+						if leaf and any(_names_a_field(source, f"{one}.{leaf}")
+						                for one in spelled):
 							found[inner].add(leaf)
 
 			for local in named:
@@ -5254,7 +5281,10 @@ def walk_order(struct: ResolvedStruct,
 	member named an offset function nobody emitted.
 	"""
 	members = own_members(struct)
-	if placement.kind != "field":
+	# Whatever kind it is: a `reserved` run in a region was looked for among
+	# the struct's own, summed past the lot of them, and checked there, which
+	# may be outside the message (26.1834).
+	if placement.kind in NOT_A_MEMBER:
 		return members
 
 	container: Placement | None = None
@@ -5273,11 +5303,19 @@ def walk_order(struct: ResolvedStruct,
 			# by the region too, and listed beside the struct it was summed
 			# twice, through span functions no backend emits under a gate
 			# (26.1454).
+			#
+			# All of them, a variant, a `reserved` and a pad as well: only
+			# its fields were summed, so what stood behind one of those was
+			# read that much too early by every backend (26.1834).
 			depth = container.path.count(".") + 1
 			if placement.path.count(".") == depth:
-				interior = [held for held in interior
-				            if held.path.count(".") == depth
-				            and "[" not in held.path]
+				interior = [entry.placement for entry in struct.entries
+				            if entry.placement.sealed_by == container.name
+				            and entry.placement.path.startswith(
+				                container.path + ".")
+				            and entry.placement.path.count(".") == depth
+				            and "[" not in entry.placement.path
+				            and entry.placement.kind not in NOT_A_MEMBER]
 	else:
 		found = arm_of(struct, placement)
 		if found is not None:
@@ -5367,7 +5405,8 @@ def preceding_parts(struct: ResolvedStruct,
 		# A struct of no fixed size inside a sealed region: no backend
 		# measures one through the gate, so nothing after it in the region
 		# has a start (26.1454).
-		if a_struct_behind_the_gate(other):
+		if a_struct_behind_the_gate(other) \
+				or a_variant_chosen_inside(struct, other):
 			return None
 		if bits % BITS_PER_BYTE:
 			return None
@@ -5446,6 +5485,18 @@ def bytes_of_a_read(placement: Placement, scalar: ScalarType) -> int:
 	assert placement.offset_bits is not None
 	return (placement.offset_bits % BITS_PER_BYTE + scalar.bits
 	        + BITS_PER_BYTE - 1) // BITS_PER_BYTE
+
+
+def only_the_gate_reads(placement: Placement) -> bool:
+	"""Whether this number is a sealed region's, at a place the message decides.
+
+	The view has no accessor for one, and three backends named it all the same
+	for a run it counts: `w_m()` where the class has none (26.1833). A length
+	written over it is declined, as the arithmetic `m + 1` was already, and
+	`inside()` reads both. At a constant offset it is loaded where it stands.
+	"""
+	return placement.offset_bits is None and placement.sealed_by is not None \
+		and not placement.unverified_ok
 
 
 def is_behind_a_length(struct: ResolvedStruct, placement: Placement) -> bool:
@@ -7393,16 +7444,22 @@ def _sealed_paths(struct: ResolvedStruct) -> frozenset[str]:
 @_once
 def _region_arms(struct: ResolvedStruct) -> tuple[str, ...]:
 	"""What opens the path of each member inside an arm of a variant in a
-	sealed region, and of each arm of a variant a nested struct there has:
+	sealed region, and of each arm of a variant a nested struct there has,
+	or whose choice is a nested struct's field (26.1833), which no gate reads:
 	few, or none, where every member asks."""
 	variants = [held for held in struct.layout.placements
 	            if held.kind == "variant" and held.sealed_by is not None]
+
+	def guarded(variant: Placement) -> bool:
+		return in_a_region(struct, variant) \
+			and "." not in (variant.discriminant or "")
+
 	return tuple(member.path + "."
-	             for variant in variants if in_a_region(struct, variant)
+	             for variant in variants if guarded(variant)
 	             for _arm, member in arm_members(struct, variant)
 	             if member is not None) \
 		+ tuple(variant.path + "." for variant in variants
-		        if not in_a_region(struct, variant))
+		        if not guarded(variant))
 
 
 def not_the_gates_to_read(struct: ResolvedStruct,

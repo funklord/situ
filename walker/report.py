@@ -789,8 +789,13 @@ def _gated(image: Image, gate: int) -> list[int]:
 	`inside_bytes`.
 	"""
 	found = []
+	# An arm is there for one choice and not another, so it is asked as an arm
+	# is: read here it was whatever stands where it would be (26.1834).
+	arms = {chosen for _, rows in image.arms.values() for _, chosen, _ in rows}
 	for index, placement in enumerate(image.placements):
 		if index == gate or image.region_owner.get(index) != gate:
+			continue
+		if index in arms:
 			continue
 		if image.capability_of(index, "secrecy") == "Secret":
 			continue			# what the docstring above promises
@@ -870,7 +875,7 @@ def _arm_runs(image: Image,
 	return found
 
 
-def _arm_values(image: Image, struct_index: int) \
+def _arm_values(image: Image, struct_index: int, gate: int | None = None) \
 		-> list[tuple[int, int, int | None, frozenset[int]]]:
 	"""A variant's scalar arms, as (arm placement, discriminant, case, every
 	case). The default arm's own case is None: it is selected by what no
@@ -881,9 +886,13 @@ def _arm_values(image: Image, struct_index: int) \
 	the walker needs the case value, the member the arm names, and the field
 	the switch is over -- and the last of those was missing from the image
 	until arms were rendered (26.82).
+
+	`gate` asks it of the variants inside that sealed region instead.
 	"""
 	found = []
-	for index in image.members(image.structs[struct_index]):
+	for index in (image.members(image.structs[struct_index]) if gate is None
+	              else [held for held in image.arms
+	                    if image.region_owner.get(held) == gate]):
 		if index not in image.arms:
 			continue
 		selects, arms = image.arms[index]
@@ -3292,6 +3301,37 @@ def _run_elements(view: View, index: int, start_bits: int | None = None
 	return found
 
 
+def _arm_lines(view: View, asked: list[tuple[int, int, int | None,
+		frozenset[int]]], within: str = "") -> list[str]:
+	"""Each scalar arm, `ok=` where the message chose it, by the name it has
+	`within` a gate or on the struct."""
+	image = view.image
+	lines = []
+	for arm, selects, case, named in asked:
+		local = _local(image, arm).removeprefix(within)
+		try:
+			# And the message's version reaches it: an arm `[since]` gates
+			# is absent from an older message, as every backend's accessor
+			# answers VERSION for it (26.424, 26.947).
+			held   = _switched_on(view, arm, selects)
+			chosen = (held not in named if case is None else held == case) \
+				and not _arm_predates(view, arm)
+			value  = read_scalar(view, arm) if chosen else 0
+		except Refused:
+			# Not readable is not selected, as each driver answers it:
+			# `ok=0 value=0` rather than no line, which left radiotap's
+			# arms uncompared on every frame too short to hold them
+			# (26.1073).
+			lines.append(f"{local} ok=0 value=0")
+			continue
+		# The pattern the compiled drivers print: `%llu` makes a signed arm's
+		# -60 into 2^64 - 60 there (26.889), and `_arm_values` reaches arms
+		# behind a variable member now, where one is first asked (26.909).
+		lines.append(f"{local} ok={1 if chosen else 0}"
+		             f" value={value & 0xFFFFFFFFFFFFFFFF}")
+	return lines
+
+
 def _members(image: Image, view: View, struct_index: int,
 		prefix: bytes | None = None) -> list[str]:
 	lines = []
@@ -3550,6 +3590,8 @@ def _members(image: Image, view: View, struct_index: int,
 			# run: it is the one a length too long would read past the end.
 			lines.append(f"{inside_name} len={len(raw)}"
 			             f" last={raw[-1] if raw else -1}")
+		lines.extend(_arm_lines(view, _arm_values(image, struct_index, index),
+		                        local + "_"))
 
 	for index in _versioned(image, struct_index):
 		local = _local(image, index)
@@ -3571,28 +3613,9 @@ def _members(image: Image, view: View, struct_index: int,
 		lines.append(f"{_local(image, index)} len={len(raw)}"
 		             f" first={raw[0] if raw else -1}")
 
-	for arm, selects, case, named in _arm_values(image, struct_index):
-		local = _local(image, arm)
-		try:
-			# And the message's version reaches it: an arm `[since]` gates
-			# is absent from an older message, as every backend's accessor
-			# answers VERSION for it (26.424, 26.947).
-			held   = _switched_on(view, arm, selects)
-			chosen = (held not in named if case is None else held == case) \
-				and not _arm_predates(view, arm)
-			value  = read_scalar(view, arm) if chosen else 0
-		except Refused:
-			# Not readable is not selected, as each driver answers it:
-			# `ok=0 value=0` rather than no line, which left radiotap's
-			# arms uncompared on every frame too short to hold them
-			# (26.1073).
-			lines.append(f"{local} ok=0 value=0")
-			continue
-		# The pattern the compiled drivers print: `%llu` makes a signed arm's
-		# -60 into 2^64 - 60 there (26.889), and `_arm_values` reaches arms
-		# behind a variable member now, where one is first asked (26.909).
-		lines.append(f"{local} ok={1 if chosen else 0}"
-		             f" value={value & 0xFFFFFFFFFFFFFFFF}")
+	lines.extend(_arm_lines(view, _arm_values(image, struct_index)))
+	for region in _waived(image, struct_index):
+		lines.extend(_arm_lines(view, _arm_values(image, struct_index, region)))
 
 	for arm, variant, selects, case, named in _struct_arms(image,
 	                                                       struct_index):

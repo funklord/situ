@@ -72,6 +72,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	arm_of, encoding_source, in_a_region, version_steps, versioned_region,
 	versioned_tail,
 	not_the_gates_to_read,
+	only_the_gate_reads,
 	bit_addressed_tag,
 	bound_cannot_fail,
 	byte_span,
@@ -11548,6 +11549,10 @@ class Emitter:
 		if driver.placement.parameter:
 			return (leaf(f"self.{self._argument_ident(driver.placement)}"), True)
 
+		# Of a sealed region, and placed by the message (26.1833).
+		if only_the_gate_reads(driver.placement):
+			return (None, False)
+
 		# A field of a struct the message places: the expression reads it
 		# where it is, and a constant offset here is not one (26.916).
 		if is_behind_a_length(struct, driver.placement):
@@ -14056,6 +14061,10 @@ class Emitter:
 			*self._inside(struct, region),
 		]
 		for entry in inside:
+			# Inside a struct arm: the arm's sub-view is the way in, as
+			# it is for a plain arm's struct (26.763).
+			if not_the_gates_to_read(struct, entry.placement):
+				continue
 			# An ARM is its arm family's, guarded as a plain arm is: the
 			# member path read it wherever the discriminant pointed, and
 			# wrote it there too (26.760).
@@ -14063,10 +14072,6 @@ class Emitter:
 			if found is not None:
 				lines.extend(self._arm_member(struct, found[0], found[1],
 				                              entry.placement))
-				continue
-			# Inside a struct arm: the arm's sub-view is the way in, as
-			# it is for a plain arm's struct (26.763).
-			if not_the_gates_to_read(struct, entry.placement):
 				continue
 			lines.extend(self._explained(struct, entry))
 		for path in secret:
@@ -14116,7 +14121,10 @@ class Emitter:
 				held = over_fields(inside, variant.discriminant or "",
 				                   lambda one: f"self.{py_name(one)}")
 			except UnknownName:
-				return declined
+				# Chosen by a field outside the region, read as the gate
+				# reads any: C and Rust did (26.1834).
+				held = self._disc(struct, variant, "self").replace(
+					"self.", "self._view.")
 			if arm.value is None:
 				matched = matched_values(variant)
 				if not matched:
@@ -14400,7 +14408,12 @@ class Emitter:
 		"""
 		taken  = len([member for member, _ in self._check_groups(struct)
 		              if member])
-		reach  = {entry.placement.path for entry in inside}
+		# A `reserved` has no accessor to be among those, and is held to its
+		# policy all the same: three languages refused what this opened
+		# (26.1834).
+		reach  = {entry.placement.path for entry in [*inside, *struct.entries]
+		          if entry in inside or entry.placement.kind == "reserved"
+		          and entry.placement.sealed_by == region.name}
 		prefix = "self." + py_name(local_name(struct, region)) + "_"
 		self._opening = region.path
 		try:
@@ -14418,7 +14431,14 @@ class Emitter:
 			return []
 		lines = ["", "\t\t# The ids of the checks below, after `validate`'s (0051)."]
 		body: list[str] = []
+		silent = {c_name(local_name(struct, entry.placement))
+		          for entry in struct.entries
+		          if entry.placement.kind == "reserved"}
 		for member, group in groups:
+			# Written for the plain view, and with no property of the gate's
+			# to go through.
+			if member in silent:
+				group = [line.replace("self.", "self._view.") for line in group]
 			lines.append(f"\t\tCHECK_{member.upper()} = {taken}")
 			taken += 1
 			for line in _name_the_member(group, f"self.CHECK_{member.upper()}"):
