@@ -10869,6 +10869,23 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1855 A struct inside with a version of its own hides its holder's
+
+Status:  settled 2026-12-28
+
+`struct i [version = v] { u8 v; u8 deep [since = 2]; }` in
+`struct o [version = v] { u8 v; i one; u8 late [since = 2]; }`: a message
+whose versions are both 1 has an `o` of two bytes. C, C++, Rust and Python
+said three, so what stands after it was read a byte late and a whole message
+was refused as short; the walkers said two. `versioned_tail` gave up where any
+row of the struct has a `[since]` that is not the struct's own, to leave out a
+region's, and the rows of a struct it holds, or of a run of one, are among
+them.
+
+A row is now asked whose it is by the member that holds it. The name of its
+version field does not say: both are called `v` as a rule. Drawn schema 3158
+found it, as a refusal for another reason than the walker's.
+
 ### 26.1854 C hands an argument in the place the function declares
 
 Status:  settled 2026-12-28

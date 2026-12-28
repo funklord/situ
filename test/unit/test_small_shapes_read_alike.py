@@ -67,6 +67,22 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { u8 a; i one; u8 z; }"
 		" struct t { e one; i two; u8 z; }",
 		"s", "09017702313207", ("z 7",)),
+	# With a run of records beside it, an arm ending at a mark that had not
+	# come was whole in C, C++ and Rust (26.1790).
+	"an arm to a mark beside a run of records": (
+		"struct row { u8 a; u16 b; }"
+		' struct m { u8 name[] until ":"; u8 value[] until ";"; }'
+		" struct s { u8 k; u8 n; variant h switch (k)"
+		" { case 1: row rows[n]; case 2: m one; default: error; } }",
+		"s", "020341424344", ("required() 2 2 3 4 5 6 7",)),
+	# The inner struct's own late field kept the outer's from being asked its
+	# version, and the outer was a byte longer in every message (26.1855).
+	"a version's tail behind a struct with one": (
+		"struct i [version = v] { u8 v; u8 deep [since = 2]; }"
+		" struct o [version = v] { u8 v; i one; u8 late [since = 2]; }"
+		" struct r [version = v] { u8 v; i many[2]; u16 late [since = 3]; }"
+		" struct s { o one; u8 z; } struct t { r one; u8 z; }",
+		"s", "010107", ("one ok=1 extent=2", "z 7", "validate 0")),
 	# C owed 2^31 and nine bytes of it where the others, and C of a `u8` run,
 	# owe all 32 bits hold (26.1835).
 	"an opaque run longer than 32 bits": (

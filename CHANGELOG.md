@@ -97,6 +97,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- A struct with a `[since]` tail that holds another struct with one is as long
+  as its version says. It was measured with the tail in every message, and what
+  stands after it was read too late. The walkers were right. (26.1855)
 - C: in a struct with a `parameter`, a run of a 16-bit or wider enum was checked
   at the wrong elements, so `validate` passed values the enum does not name, and
   the edit layer copied a run's values from the wrong places. (26.1854)

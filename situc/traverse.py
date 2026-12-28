@@ -2107,11 +2107,29 @@ def brought_at_once(struct: "ResolvedStruct",
 	return field, tail[1] if tail else 0, tuple(sorted(steps.items()))
 
 
+@once
+def _holders(struct: "ResolvedStruct") -> frozenset[str]:
+	"""The paths of the members, arms and runs that are a struct each."""
+	return frozenset(entry.placement.path for entry in struct.entries
+	                 if entry.placement.type_name is not None)
+
+
+def of_a_struct_inside(struct: "ResolvedStruct", placement: Placement) -> bool:
+	"""Whether a placement is a member of a struct this one holds, whose own
+	version says what is there. By the path and not by the version's name,
+	which the two may share."""
+	holders = _holders(struct)
+	parts   = placement.path.split(".")
+	return any(".".join(parts[:upto]) in holders
+	           for upto in range(2, len(parts)))
+
+
 def own_version(struct: "ResolvedStruct", placement: Placement) -> bool:
 	"""Whether the version a `[since]` member asks is this struct's own field,
 	and not one of a struct inside it."""
-	return any(held.path == f"{struct.name}.{placement.version_field}"
-	           for held in struct.layout.placements)
+	return not of_a_struct_inside(struct, placement) \
+		and any(held.path == f"{struct.name}.{placement.version_field}"
+		        for held in struct.layout.placements)
 
 
 def keeps_its_accessors(structs: "Mapping[str, ResolvedStruct]",
@@ -6168,6 +6186,7 @@ def version_steps(struct: ResolvedStruct) \
 		return None
 	own = {held.path for held in members}
 	if any(entry.placement.since and entry.placement.path not in own
+	       and not of_a_struct_inside(struct, entry.placement)
 	       for entry in struct.entries):
 		return None
 	versioned = [held for held in members if held.since]
@@ -6228,6 +6247,7 @@ def versioned_tail(structs: dict[str, ResolvedStruct],
 	own = {held.path for held in members}
 	if any(entry.placement.since and entry.placement.path not in own
 	       and not in_an_own_arm(struct, entry.placement)
+	       and not of_a_struct_inside(struct, entry.placement)
 	       for entry in struct.entries):
 		return None
 	if any(not held.since or not occupies_fixed_bytes(held)
@@ -6270,7 +6290,8 @@ def versioned_region(struct: ResolvedStruct, region: Placement) \
 		return None
 	inside = [entry.placement for entry in struct.entries
 	          if region.name in entry.placement.regions
-	          and entry.placement.since and entry.placement.version_field]
+	          and entry.placement.since and entry.placement.version_field
+	          and not of_a_struct_inside(struct, entry.placement)]
 	if not inside or any(not held.is_fixed_size for held in inside):
 		return None
 	field = next((entry.placement for entry in struct.entries
