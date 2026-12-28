@@ -1309,7 +1309,7 @@ class Emitter:
 	def value(self, struct: ResolvedStruct,
 			placement: Placement) -> str | None:
 		"""What a sibling holds, for a bound that names one."""
-		if placement.scalar is None or placement.array_count is not None:
+		if not traverse.holds_one_number(placement):
 			return None
 		if not is_own_member(struct, placement):
 			return None
@@ -1319,8 +1319,13 @@ class Emitter:
 		if placement.parameter:
 			return (f"static_cast<std::int64_t>("
 			        f"this->{self._argument_member(struct, placement)})")
-		return (f"static_cast<std::int64_t>("
-		        f"this->{bare_name(local_name(struct, placement))}())")
+		if placement.since:
+			late = self._over_fields(struct, local_name(struct, placement))
+			return f"static_cast<std::int64_t>({late})"
+		name = bare_name(local_name(struct, placement))
+		if placement.varint is not None:
+			name = f"{name}_value"
+		return f"static_cast<std::int64_t>(this->{name}())"
 
 	def element_value(self, struct: ResolvedStruct, run: Placement,
 			index: int, member: Placement) -> str | None:

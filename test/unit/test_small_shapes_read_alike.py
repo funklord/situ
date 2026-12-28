@@ -92,6 +92,18 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { u8 k; u8 n; variant h switch (k)"
 		" { case 1: row rows[n]; case 2: m one; default: error; } }",
 		"s", "020341424344", ("required() 2 2 3 4 5 6 7",)),
+	# No backend had a reader for a varint in a bound, and a `[since]` field's
+	# was one that takes an out-parameter (26.1860).
+	"a bound that names a varint": (
+		"varint_type num { encoding = leb128; max_bits = 32; }"
+		" struct s { u8 k; u8 r[k]; num n; num b [max = n];"
+		" u16 c [min = n - 1]; u8 z; }",
+		"s", "0105050300040a", ("validate 0", "z 10")),
+	"a bound that names a field a version brings": (
+		"struct s [version = v] { u8 v; u8 n [since = 2];"
+		" u8 b [since = 2, max = n]; u8 c [since = 3, min = n]; }"
+		" struct t { s one; u8 z; }",
+		"s", "03050403", ("validate 2",)),
 	# The image named `one`'s region where `x` is sized by the field `m`
 	# (26.1859).
 	"a field with the name of a held struct's region": (

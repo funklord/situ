@@ -119,10 +119,41 @@ def test_a_float_in_an_arm_is_read_as_a_member_is(tmp_path: Path) -> None:
 @pytest.mark.parametrize("members,why", [
 	("f32 a; u8 n [max = a];", "is bounded by `a`, a floating-point number"),
 	("f16 a [max = 3];", "is an `f16`, which has no `[max]`"),
+	# What a first version has no member to ask (26.1860).
+	("u8 a [max = n]; u8 n [since = 2];",
+	 "is bounded by `n`, which a later version brings"),
+	("num n [since = 2]; u8 a [since = 2, max = n];",
+	 "is bounded by `n`, of a member that is not in every version"),
+	# A name is one member's, of whatever kind (26.1861).
+	("authenticated a { u8 x; } tag u8[2] covers(a);"
+	 " authenticated b { u8 y; } tag u8[2] covers(b);",
+	 "member `tag` is declared more than once"),
+	("u8 x; variant x switch (v) { case 1: u8 a; default: u8 b; }",
+	 "member `x` is declared more than once"),
+	("u8 x; authenticated x { u8 a; } tag u8[2] covers(x);",
+	 "member `x` is declared more than once"),
 ])
-def test_a_bound_a_float_cannot_have_is_refused(tmp_path: Path, members: str,
-		why: str) -> None:
+def test_a_bound_or_a_name_nothing_could_read_is_refused(tmp_path: Path,
+		members: str, why: str) -> None:
 	schema = tmp_path / "unit.situ"
-	schema.write_text(f"endian big;\nstruct r {{ {members} }}\n")
+	schema.write_text(
+		"endian big;\nvarint_type num { encoding = leb128; max_bits = 32; }\n"
+		f"struct r [version = v] {{ u8 v; {members} }}\n")
 	with pytest.raises(SituError, match=re.escape(why)):
 		analyse(schema)
+
+
+@pytest.mark.parametrize("target", ["c", "cpp", "rust", "python"])
+def test_a_varint_of_sixty_four_bits_is_held_to_no_field(tmp_path: Path,
+		capsys: pytest.CaptureFixture[str], target: str) -> None:
+	"""C, C++ and Rust compared it signed, so one past 2^63 was under any
+	bound; a `u64` was refused already (26.1860)."""
+	from situc.cli import main
+
+	schema = tmp_path / "unit.situ"
+	schema.write_text(
+		"endian big;\nvarint_type num { encoding = leb128; max_bits = 64; }\n"
+		"struct r { u16 n; num a [max = n]; }\n")
+	assert main(["build", "--target", target, "--out", str(tmp_path),
+	             str(schema)]) != 0
+	assert "compares a 64-bit unsigned value" in capsys.readouterr().err

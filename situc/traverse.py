@@ -609,6 +609,14 @@ def dotted_names(schema: object) -> set[str]:
 	return found
 
 
+def holds_one_number(placement: Placement) -> bool:
+	"""Whether a bound may name this member: a scalar or a varint, and no
+	run of either (26.1860)."""
+	if placement.varint is not None:
+		return not is_varint_run(placement)
+	return placement.scalar is not None and placement.array_count is None
+
+
 def is_varint_run(placement: Placement) -> bool:
 	"""Whether this member is a RUN of varints rather than one of them.
 

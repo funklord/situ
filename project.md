@@ -10869,6 +10869,38 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1861 A name is one member's, of whatever kind
+
+Status:  settled 2026-12-28
+
+`authenticated a { ... } tag u8[2] covers(a); authenticated b { ... } tag u8[2]
+covers(b);` in one struct has two members named `tag`. C refused it, Python's
+build stopped on its own assertion, and C++ and Rust wrote each accessor twice,
+for the compiler to find. The rule that a name is declared once was asked of
+fields alone, so a variant, a region, a tag, a `tlv` or an offset table could
+take a field's name or another's. It is asked of every member with a name, and
+for two unnamed tags the note says how to name one.
+
+### 26.1860 A bound may name a varint, and a field a version brings
+
+Status:  settled 2026-12-28
+
+`num n; num b [max = n]` is QUIC's first ACK range held to the largest packet
+acknowledged. Both walkers and PicoLisp read it, and C, C++, Rust and Python
+refused the schema at the build, a bound's reader being for scalars. It reads
+the varint's `_value`.
+
+A `u8 n [since = 2]; u8 b [since = 2, max = n]` built nowhere but in Python: the
+getter of such a field asks the version and hands the value through a pointer.
+The bound reads it as a length does, since `b` has asked the version already. A
+bound by a field of a later version than the member's is refused, an older
+message having none; and one by a late member that is not a scalar, as its
+length is (26.1792).
+
+And a varint of 64 bits held to a field was compared signed in C, C++ and Rust:
+a value past 2^63 was under every bound, and Python refused it.
+`bound_widening` refuses it, as it did a `u64`.
+
 ### 26.1859 A field's name in the image is the struct's own field
 
 Status:  settled 2026-12-28

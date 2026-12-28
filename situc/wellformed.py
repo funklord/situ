@@ -111,6 +111,7 @@ def check(schema: ast.Schema) -> None:
 	check_depth_bounds(schema)
 	check_lets(schema)
 	check_no_float_in_a_layout(schema)
+	check_no_bound_of_a_later_version(schema)
 	check_delimiters(schema)
 	check_tlv_grammar(schema)
 	check_known_names(schema)
@@ -1805,13 +1806,15 @@ def _check_carried(schema: ast.Schema, struct: ast.StructDecl) -> None:
 	for member in _walk_members(struct.members):
 		if not isinstance(member, ast.Field):
 			continue
-		for path in _read_by(member):
+		measured = _read_by(member)
+		for path in [*measured, *_bounded_by(member)]:
 			held = names.get(path.split(".")[0])
 			if held is None or held is member:
 				continue
 			raise error(
-				f"`{member.name}` is measured by `{path}`, of a member that "
-				f"is not in every version",
+				f"`{member.name}` is "
+				f"{'measured' if path in measured else 'bounded'} by "
+				f"`{path}`, of a member that is not in every version",
 				member.span,
 				label = f"reads `{path}`",
 				notes = [f"`{held.name}` is `[since = {_since_of(held)}]` and "
@@ -1820,6 +1823,13 @@ def _check_carried(schema: ast.Schema, struct: ast.StructDecl) -> None:
 				         "measure it by a scalar, which may carry the same "
 				         "`[since]`"],
 			)
+
+
+def _bounded_by(member: ast.Field) -> list[str]:
+	"""The paths `[min]`, `[max]` and `[must_eq]` read."""
+	return [path for attr in member.attrs
+	        if attr.name in ("must_eq", "max", "min")
+	        and attr.value is not None for path in paths_in(attr.value)]
 
 
 def _read_by(member: ast.Field) -> list[str]:
@@ -3178,6 +3188,29 @@ def _no_float_bound(member: ast.Member, floats: set[str]) -> None:
 			            notes = ["section 10 has no floating point"])
 
 
+def check_no_bound_of_a_later_version(schema: ast.Schema) -> None:
+	"""A member is bounded by one that is there whenever it is itself: over
+	`u8 a [max = n]; u8 n [since = 2]` a first version has no `n` to ask
+	(26.1860)."""
+	for struct in schema.structs():
+		held  = [member for member in _walk_members(struct.members)
+		         if isinstance(member, ast.Field)]
+		since = {member.name: _since_of(member) or 1 for member in held}
+		if set(since.values()) <= {1}:
+			continue
+		for member in held:
+			late = next((path for path in _bounded_by(member)
+			             if since.get(path.split(".")[0], 1)
+			             > since[member.name]), None)
+			if late is not None:
+				raise error(
+					f"`{member.name}` is bounded by `{late}`, which a "
+					"later version brings", member.span,
+					label = "an older message has no such member",
+					notes = ["give the bound to a member of the same "
+					         "version or a later one"])
+
+
 def _through_arm(struct: ast.StructDecl, field: str) -> bool:
 	"""Whether `field` is `variant.arm.member` of `struct` (26.1548)."""
 	steps = field.split(".")
@@ -3688,7 +3721,12 @@ def check_enum_members_are_spellable(schema: ast.Schema) -> None:
 
 
 def check_unique_member_names(schema: ast.Schema) -> None:
-	"""Field names are unique within a struct.
+	"""Names are unique within a struct, whatever kind of member has one.
+
+	A variant, a region, a tag, a `tlv` or an offset table is reached by its
+	name as a field is. Two tags left unnamed are both `tag`: C refused them,
+	Python's build stopped on an assertion, and C++ and Rust wrote each
+	accessor twice (26.1861).
 
 	A `positional` block does not open a scope: it is a staticness assertion
 	over members that still belong to the enclosing struct (section 9.2), so
@@ -3698,24 +3736,32 @@ def check_unique_member_names(schema: ast.Schema) -> None:
 	block.
 	"""
 	for decl in schema.structs():
-		seen: dict[str, ast.Field] = {}
+		seen: dict[str, ast.Member] = {}
 		_collect_member_names(decl.members, seen)
 
 
-def _collect_member_names(members: tuple[ast.Member, ...], seen: dict[str, ast.Field]) -> None:
+def _collect_member_names(members: tuple[ast.Member, ...],
+		seen: dict[str, ast.Member]) -> None:
 	for member in members:
 		# Only the transparent blocks are walked: a coded or sealed region's
 		# interior is its own namespace, so a name may repeat across the seam.
 		if isinstance(member, TRANSPARENT_BLOCKS + (ast.Variant,)):
 			_collect_member_names(nested(member), seen)
-		elif isinstance(member, ast.Field):
-			previous = seen.get(member.name)
-			if previous is not None:
-				raise _redeclaration("field", member.name, previous, member, [
+		name = getattr(member, "name", None)
+		if not isinstance(name, str) or not name:
+			continue
+		previous = seen.get(name)
+		if previous is not None:
+			unnamed = isinstance(member, ast.TagField) and name == "tag"
+			raise _redeclaration(
+				"field" if isinstance(member, ast.Field) else "member",
+				name, previous, member, [
 					"situ has no field numbers: the name is the identity "
 					"(project.md section 4)",
+					*(["a tag takes a name of its own: `tag u8 mac[16] "
+					   "covers(...)`"] if unnamed else []),
 				])
-			seen[member.name] = member
+		seen[name] = member
 
 
 def check_unique_attributes(schema: ast.Schema) -> None:

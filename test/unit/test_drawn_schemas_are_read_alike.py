@@ -136,7 +136,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(31)
+			kind  = choose.randrange(33)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -216,6 +216,16 @@ def _schema(choose: random.Random) -> str:
 				members.append(f"let u8 {field} = " + choose.choice(
 					[f"{named} & 3", f"{named} >> 1", f"3 - ({named} & 1)"]) + ";")
 				held.append(field)
+			elif kind == 30:
+				members.append(choose.choice([
+					f"positional {{ u16 {field}a; {scalar()} {field}b; }}",
+					f"tlv {field} (tag_type = u8, tag_decode = {{ kind = tag"
+					f" & 7, more = tag >> 3 }}, tag_identity = kind,"
+					f" value_size = switch (kind) {{ case 1: 1, case 2: more,"
+					f" default: prefixed(u8) }}, );",
+					*([f"indexed(offset_type = u8, count = {number()}) {{"
+					   f" {use(choose.choice(names))} {field}[]; }}"]
+					  if names else [])]))
 			elif names:
 				struct = choose.choice(names)
 				of     = use(struct)
@@ -232,6 +242,8 @@ def _schema(choose: random.Random) -> str:
 					15: f"{of} {field}[2];",
 					16: f"{of} {field}[{number()}];",
 				}.get(kind, f"{of} {field};"))
+				if members[-1] == f"{of} {field};" and reads:
+					held.append(f"{field}.{choose.choice(reads)}")
 		for carried in dict.fromkeys(holding.get(name, [])):
 			members.insert(choose.randrange(len(members) + 1),
 			               f"{use(carried)} h{carried};")

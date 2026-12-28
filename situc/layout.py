@@ -344,6 +344,8 @@ class Placement:
 	#: integer, and the two disagreed about -39 while agreeing about its
 	#: bits (26.687).
 	varint_signed: bool		= False
+	#: How many bits its number may take, `max_bits`; 0 where it is none.
+	varint_bits: int		= 0
 	#: A zero byte is no number in this encoding: EBML's first set bit says the
 	#: width, so a zeroed buffer holds nothing to read (26.925).
 	varint_needs_a_mark: bool	= False
@@ -3353,6 +3355,8 @@ class Solver:
 			                  if member.type_ref.name in self.varints else None),
 			varint_minimal = self._varint_minimal(member),
 			varint_signed = self._varint_signed(member),
+			varint_bits   = (self.varints[member.type_ref.name].max_bits
+			                 if member.type_ref.name in self.varints else 0),
 			varint_needs_a_mark = self._varint_needs_a_mark(member),
 			varint_continued_by = self._varint_continued_by(member),
 			# Not for a delimited member. `array_extent` returns one run for

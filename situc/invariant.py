@@ -194,7 +194,8 @@ def bound(struct: "ResolvedStruct", expr: ast.Expr,
 		placement = next((entry.placement for entry in struct.entries
 		                  if entry.placement.path == f"{struct.name}.{field}"),
 		                 None)
-		if placement is None or placement.scalar is None:
+		if placement is None or placement.scalar is None \
+				and placement.varint is None:
 			return None
 		return terms.value(struct, placement)
 
@@ -256,7 +257,8 @@ def bound_widening(struct: "ResolvedStruct", against: "Placement",
 
 	wide = [one for one in operands
 	        if one.scalar is not None and not is_float(one)
-	        and not one.scalar.signed and one.scalar.bits >= 64]
+	        and not one.scalar.signed and one.scalar.bits >= 64
+	        or one.varint_bits >= 64 and not one.varint_signed]
 	if not wide:
 		return None
 
@@ -309,7 +311,8 @@ def bound_refusal(struct: "ResolvedStruct", expr: ast.Expr,
 	paths = unresolved
 
 	named = [entry.placement.path.partition(".")[2] for entry in struct.entries
-	         if entry.placement.scalar is not None
+	         if (entry.placement.scalar is not None
+	             or entry.placement.varint is not None)
 	         and entry.placement.array_count is None]
 	return error(
 		f"`{paths[0]}` is neither a constant nor a member of `{struct.name}`",

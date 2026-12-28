@@ -1634,7 +1634,7 @@ class Emitter:
 	def value(self, struct: ResolvedStruct,
 			placement: Placement) -> str | None:
 		"""What a sibling holds, for a bound that names one."""
-		if placement.scalar is None or placement.array_count is not None:
+		if not traverse.holds_one_number(placement):
 			return None
 		if not is_own_member(struct, placement):
 			return None
@@ -1643,7 +1643,13 @@ class Emitter:
 		# accessor no backend emits (26.798).
 		if placement.parameter:
 			return f"int(self.{self._argument_ident(placement)})"
-		return f"int(self.{py_name(local_name(struct, placement))})"
+		if placement.since:
+			return "int(" + self._over_fields(
+				struct, local_name(struct, placement), "self") + ")"
+		name = py_name(local_name(struct, placement))
+		if placement.varint is not None:
+			name = f"{name}_value"
+		return f"int(self.{name})"
 
 	def element_value(self, struct: ResolvedStruct, run: Placement,
 			index: int, member: Placement) -> str | None:

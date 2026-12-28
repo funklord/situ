@@ -97,6 +97,11 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- `[min]`, `[max]` and `[must_eq]` may name a varint, and a `[since]` field where the
+  member they are on is as late: both failed to build. A 64-bit varint held to a
+  field is refused as a `u64` is, having been compared signed. (26.1860)
+- Two members of one struct may not share a name whatever they are: a variant, a
+  region, a `tlv`, or two tags left unnamed. (26.1861)
 - The packed image sized a member by a held struct's `authenticated` region where
   that had the name of the field meant, and both walkers misread the message.
   (26.1859)

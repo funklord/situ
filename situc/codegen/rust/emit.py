@@ -13770,9 +13770,10 @@ class Emitter:
 		`_bits` where that sibling is an enum, for the key builders' reason:
 		its getter answers `Option<T>` and `Option<T> as i64` is not a cast,
 		so `u8 n [max = kind]` did not compile. A bound compares numbers, and
-		an unnamed value is a number like any other.
+		an unnamed value is a number like any other. `_value` for a varint,
+		whose getter answers a `Result`.
 		"""
-		if placement.scalar is None or placement.array_count is not None:
+		if not traverse.holds_one_number(placement):
 			return None
 		if not is_own_member(struct, placement):
 			return None
@@ -13781,9 +13782,14 @@ class Emitter:
 		# accessor no backend emits (26.798).
 		if placement.parameter:
 			return f"(self.{self._argument_ident(placement)} as i64)"
+		if placement.since:
+			return "(" + self._over_fields(
+				struct, local_name(struct, placement), "self", "i64") + ")"
 		name = _ident(local_name(struct, placement))
 		if placement.type_name in self.enums:
 			name = f"{name}_bits"
+		if placement.varint is not None:
+			name = f"{name}_value"
 		return f"(self.{name}() as i64)"
 
 	def element_value(self, struct: ResolvedStruct, run: Placement,
