@@ -119,6 +119,32 @@ def test_how_deep_a_message_nests_is_the_contract() -> None:
 		assert {one.kind for one in found.findings} == {kind}
 
 
+VARYING = """target buffer;
+endian little;
+struct item { u8 n; u8 d[n]; }
+struct r { item two[2]; u8 n; u8 d[n]; u8 e; }
+"""
+
+
+def test_how_many_varying_elements_is_stated() -> None:
+	(found,) = _compared(VARYING, "two[2]", "two[3]")
+	assert found.is_break
+
+
+def test_a_variants_bound_found_is_no_change() -> None:
+	"""`header_crc` behind gzip's file name was found to be two bytes at
+	most (26.1744), and every contract written before was BREAKING."""
+	now  = _signature(_example("gzip"))
+	line = next(one for one in now.splitlines()
+	            if " header_crc" in one and "variant" in one)
+	old  = now.replace(line, line.replace("0..2", "0.. "))
+	assert old != now
+	assert wire.compare(old, now).findings == []
+	other = old.replace("header_crc case 1: crc16 u16", "header_crc case 1: crc16 u8")
+	assert other != old
+	assert wire.compare(other, now).breaking
+
+
 def test_where_a_pointer_goes_on_is_compared() -> None:
 	found = _compared(_example("dnsname"), "(form == 3) at", "(form == 2) at")
 	assert [one.kind for one in found] == ["breaking"]

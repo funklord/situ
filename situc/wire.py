@@ -572,6 +572,10 @@ def _constraints(placement: Placement, env: Env) -> list[str]:
 	# two are different promises -- a displaced member follows the line above,
 	# and this one goes wherever a field says, however far that is from
 	# anything. The line above is not the reason, so it has to be stated.
+	if placement.array_count is not None \
+			and placement.size_max_bits != placement.size_bits:
+		# `item x[2]` of items that vary: no width says there are two.
+		facts.append(f"count={placement.array_count}")
 	if placement.located is not None:
 		# `at` names where the bytes ARE, so a const in it moves the member
 		# and must not reach the contract as a name. Squashed too: this was
@@ -1408,6 +1412,7 @@ def _without_facts_since(before: str, after: str) -> str:
 	heads = {line.split()[1] for line in before.splitlines()
 	         if line.startswith("struct ") and " depth=" not in line}
 	marks = re.search(r"  (?:.* )?little=0x", before) is not None
+	counts = re.search(r"^  .* count=\d", before, re.M) is not None
 	where = re.search(r"^  .* where \w[\w:]*=-?\d", before, re.M) is not None
 	out, struct = [], ""
 	for line in after.splitlines():
@@ -1419,6 +1424,8 @@ def _without_facts_since(before: str, after: str) -> str:
 			struct = ""
 		if not marks:
 			line = re.sub(r"  little=0x\S+ big=0x\S+$", "", line)
+		if not counts:
+			line = re.sub(r" count=\d+(?= |$)", "", line).rstrip()
 		if not where:
 			line = re.sub(r" where \w[\w:]*=-?\d.*$", "", line)
 		key, colon, said = line.strip().partition(": ")
@@ -2406,6 +2413,24 @@ def _within(inner: tuple[int, int | None],
 		inner[1] is not None and inner[1] <= outer[1]))
 
 
+def _bound_found(struct: str, was: list[str], now: list[str]) -> bool:
+	"""Whether a variant's width moved only in having a most, or not.
+
+	What it is wide follows from its arms, which are listed. gzip's
+	`header_crc` was found to be two bytes at most (26.1744), and an
+	unchanged schema was BREAKING (26.1810).
+	"""
+	if was[2:4] != now[2:4] or was[2] != "variant":
+		return False
+	lows = [one.partition("..") for one in (was[1], now[1])]
+	arms = [[line for line in side.get(struct, ())
+	         if line.startswith((f"{was[3]} case ", f"{was[3]} switch"))]
+	        for side in _STRUCT_LINES]
+	return (lows[0][0] == lows[1][0] and lows[0][1] == lows[1][1] == ".."
+	        and "" in (lows[0][2], lows[1][2])
+	        and bool(arms[0]) and arms[0] == arms[1])
+
+
 def _last_width(where: str, name: str, was: str, now: str
 		) -> Finding | None:
 	"""A struct's LAST member changing width moves no byte (26.1129).
@@ -2490,7 +2515,8 @@ def _compare_member(struct: str, index: int, was: str | None,
 		                f"{_name_of(was)} moves {old_bits[0]} -> {new_bits[0]}; "
 		                "an old receiver reads whatever now sits there")]
 	findings: list[Finding] = []
-	if old_bits[1] != new_bits[1]:
+	if old_bits[1] != new_bits[1] \
+			and not _bound_found(struct, old_bits, new_bits):
 		judged = (_last_width(where, _name_of(was), old_bits[1], new_bits[1])
 		          if last else None)
 		if judged is None:
@@ -2587,7 +2613,7 @@ INTERPRETATION = (
 	# is worth while the sum runs over it. None of the three narrows a set of
 	# permitted values: each of them puts a different value in front of the
 	# receiver, or a different number of bytes.
-	"at=", "while=", "self_as=", "args:",
+	"at=", "while=", "self_as=", "args:", "count=",
 	# What a write and a read of a register field's bits do (26.1287): the
 	# bits are where they were and a driver's write now does something else.
 	"access=", "on_read=", "on_write=",

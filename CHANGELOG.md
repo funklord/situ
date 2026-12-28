@@ -62,7 +62,8 @@ of every file: regenerate when you take one.
   the value of a `const` in a `when`. `wire --check` compares them, and each
   `when`, `follow`, `grammar` and an enum's integer, which it had passed over.
   A contract written before reads as unchanged; write it again to have these
-  checked. (26.1810)
+  checked. An unchanged schema whose variant situ now knows a most for (gzip's
+  `header_crc`) is no longer BREAKING. (26.1810)
 
 ### The compiler's own tools
 

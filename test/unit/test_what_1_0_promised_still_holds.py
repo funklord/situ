@@ -71,6 +71,19 @@ def _arguments_in_the_view(declared: set[str]) -> set[str]:
 	        for one in plain}
 
 
+def _told_the_message(declared: set[str]) -> set[str]:
+	"""Today's setters that take the message, as they were before they did.
+
+	A break made on purpose (26.1747): each of these moves another member, and
+	in 1.0 it left every view acquired before it reading bytes that had
+	moved. A setter that moves what follows takes the message to say so
+	(12.3), as a length's always did."""
+	return {one.replace("situ_msg_t*msg,situ_view_t", "situ_view_t")
+	        .replace("(::situ::rt::message&owner,", "(")
+	        for one in declared
+	        if re.search(r"_set\(situ_msg_t\*msg,| set_\w+\(::situ::rt::message&", one)}
+
+
 @pytest.fixture(scope="module")
 def shipped(tmp_path_factory: pytest.TempPathFactory) -> Path:
 	"""The schemas as 1.0 had them, where their imports find each other."""
@@ -100,8 +113,11 @@ def test_a_schema_of_1_0(name: str, shipped: Path, tmp_path: Path) -> None:
 
 	held = _arguments_in_the_view(
 		{one for one in now["c"] if re.search(r"\bsitu_\w+_view_t\b", one)})
+	told = {target: _told_the_message(set(now[target])) for target in ("c", "cpp")}
+	held |= _arguments_in_the_view(told["c"])
 	gone = [f"{target}: {one}" for target, names in was["declares"].items()
 	        for one in names if one not in now[target] and one not in known
+	        and one not in told.get(target, ())
 	        and not (target == "c" and _arguments_in_the_view({one}) <= held)]
 	assert not gone, "declared by 1.0 and not now, or not alike:\n" \
 		+ "\n".join(gone[:20])

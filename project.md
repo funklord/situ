@@ -10584,6 +10584,10 @@ to be written again: 470 committed schemas, the nine consumers' among them,
 report nothing. A changed rule or pattern is reported under the heading that
 warns, since which of two admits more is not read off them. An argument handed
 to a member (`args n=3`) counts as what its bytes mean, not as a bound.
+A run of a stated count of elements that vary says the count. And a variant
+whose arms are listed alike on both sides is not "every later field shifts" for
+an upper bound situ has since found: gzip's unchanged schema was BREAKING
+(26.1744).
 `test_the_wire_check_names_every_reading_that_moves.py` holds one of each.
 
 ### 26.1801 What takes `remaining` is not framed
