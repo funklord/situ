@@ -228,6 +228,15 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct node [depth = 8] { u8 n; node of[n]; }"
 		" struct t { u8 k; node one at k; }",
 		"s", "00", ("one ok=0 extent=0", "validate 1")),
+	# `size(s)` over a run in an arm stopped the compiler (26.1869).
+	"a run in an arm of a struct that fills its frame": (
+		"struct lv { u8 n; u8 b[n]; }"
+		" struct s [fills_frame] { u8 k; variant v switch (k) {"
+		" case 1: lv x[2]; case 2: lv y[remaining]; default: u8 z; } }"
+		" struct t [fills_frame] { u8 k; variant v switch (k) {"
+		" case 1: lv x[2]; default: u8 z; } u8 last; }"
+		' when size(t.v) > 5 refuse t_long "t is long";',
+		"s", "01016102000007", ("k 1", "validate 2")),
 }
 
 

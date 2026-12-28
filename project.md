@@ -10869,6 +10869,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1869 `size(s)` measures a run in an arm
+
+Status:  settled 2026-12-28
+
+`[fills_frame]` is `size(s) < remaining`, and over a struct with
+`variant v switch (k) { case 1: item x[2]; ... }` that stopped `situc build` with
+an uncaught UnknownName, whatever the target. The struct's extent has measured
+such an arm since 26.1788. `size(s)` and `size(s.v)` now ask the same, and the
+extent, whose walk it is, is written for a rule as for a run of these. A member
+behind such a variant is still placed by nobody.
+
 ### 26.1868 A struct placed past the end is not there
 
 Status:  settled 2026-12-28

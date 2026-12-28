@@ -6028,6 +6028,27 @@ def arm_runs_to_measure(structs: dict[str, ResolvedStruct],
 	        and is_unmeasured_run(structs, member)]
 
 
+def a_rule_measures_an_arms_run(schema: Schema,
+		structs: dict[str, ResolvedStruct], struct: ResolvedStruct) -> bool:
+	"""Whether a `when` on `struct` asks its `size`, or its variant's, where
+	that walks a run in an arm: the walk is written with the struct's extent,
+	and that only where something else walks to its end (26.1869)."""
+	return any(_asks_a_size(when.expr)
+	           for when in messages(schema, struct.name)) \
+		and bool(arm_runs_to_measure(structs, struct))
+
+
+def _asks_a_size(expr: object) -> bool:
+	"""Whether `size(...)` is anywhere in an expression."""
+	if isinstance(expr, ast.Call) and expr.name == "size":
+		return True
+	if isinstance(expr, (tuple, list)):
+		return any(map(_asks_a_size, expr))
+	return dataclasses.is_dataclass(expr) and not isinstance(expr, type) \
+		and any(_asks_a_size(getattr(expr, held.name))
+		        for held in dataclasses.fields(expr) if held.name != "span")
+
+
 def found_by_walking(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 		member: Placement, inside: frozenset[str] = frozenset()) -> str | None:
 	"""How the end of a member is found where no arithmetic says it: "scan"

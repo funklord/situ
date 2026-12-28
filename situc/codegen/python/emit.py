@@ -7549,8 +7549,15 @@ class Emitter:
 		]
 
 	def _size_term(self, struct: ResolvedStruct, path: str) -> str | None:
-		"""`size(member)` or `size(s)`: `traverse.size_term` (26.981)."""
-		return traverse.size_term(self.resolved, struct, path, self.size)
+		"""`size(member)` or `size(s)`: `traverse.size_term` (26.981).
+
+		A variant is measured as the struct's own extent measures it, with a
+		run in an arm walked: `[fills_frame]` over one stopped the compiler
+		(26.1869)."""
+		return traverse.size_term(
+			self.resolved, struct, path,
+			lambda one, held: self._measured_length(one, held)
+			if held.kind == "variant" else self.size(one, held))
 
 	def _sum_run(self, struct: ResolvedStruct, run: str) -> str:
 		"""`sum(run)`: the elements added, from the bytes (26.896)."""
@@ -9526,7 +9533,9 @@ class Emitter:
 
 		if not any(walks(other, entry)
 		           for other in self.resolved.structs.values()
-		           for entry in other.entries):
+		           for entry in other.entries) \
+				and not traverse.a_rule_measures_an_arms_run(
+				    self.schema, self.resolved.structs, struct):
 			return []
 
 		extent = self._extent_expression(struct)
