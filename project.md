@@ -10869,6 +10869,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1856 A Rust reader reaches an element no name of its enum says
+
+Status:  settled 2026-12-28
+
+A run of an enum wider than a byte is read by index, and Rust's getter answers
+`None` for a value the enum does not name. A single member has `_bits` for the
+reader who wants the number, and an element had nothing. C, C++ and Python
+hand it out. `<m>_bits(index)` is it.
+
+The differential asks the last value of every run reached by index, `LAST`: of
+an enum's run and of floats it asked none, and of the others the first, which
+is right in a reader that hands the index over as something else. 26.1854 was
+in 1.22 for that. The four agree on the corpus.
+
 ### 26.1855 A struct inside with a version of its own hides its holder's
 
 Status:  settled 2026-12-28

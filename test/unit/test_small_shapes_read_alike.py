@@ -67,6 +67,16 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { u8 a; i one; u8 z; }"
 		" struct t { e one; i two; u8 z; }",
 		"s", "09017702313207", ("z 7",)),
+	# Of a run of an enum or of floats nothing was asked, and of another run
+	# its first value: 65535 is no name of `wide`, which Rust's getter says
+	# `None` of and handed out nowhere (26.1856).
+	"the last value of a run": (
+		"enum wide : u16 { low = 1, high = 0x0102 }"
+		" struct s { u8 n; wide w[n]; f32 f[2]; wide x[2]; i16 y[n]; bcd4 c[2]; }"
+		" struct t { u8 n; }",
+		"s", "02" "0001ffff" "3f80000040000000" "00010102" "0001fffe" "00120034",
+		("w[last] 65535", "f[last] 1073741824", "x[last] 258", "y[last] -2",
+		 "c[last] 34", "validate 2")),
 	# With a run of records beside it, an arm ending at a mark that had not
 	# come was whole in C, C++ and Rust (26.1790).
 	"an arm to a mark beside a run of records": (

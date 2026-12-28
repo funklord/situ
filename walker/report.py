@@ -3916,6 +3916,11 @@ def _members(image: Image, view: View, struct_index: int,
 		local = _local(image, index)
 		try:
 			lines.append(_run_line(view, index, local, shape))
+			if shape in ("element", "run_element", "bit_run"):
+				# The last too, as the drivers say it (26.1856).
+				held = _run_count(view, index)
+				last = _element(view, index, held - 1) if held > 0 else 0
+				lines.append(f"{local}[last] {last}")
 		except Unplaceable:
 			# A question this image cannot answer -- a run behind a region
 			# it cannot walk (26.1262) -- is no line at all, not the empty

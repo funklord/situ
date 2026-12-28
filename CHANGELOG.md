@@ -97,6 +97,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Rust: `<m>_bits(index)` is an element of an enum's run as its number, named or
+  not, as `<m>_bits()` is a single member's. (26.1856)
 - A struct with a `[since]` tail that holds another struct with one is as long
   as its version says. It was measured with the tail in every message, and what
   stands after it was read too late. The walkers were right. (26.1855)

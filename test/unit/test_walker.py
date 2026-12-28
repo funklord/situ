@@ -1412,7 +1412,8 @@ def printed_key(ask: Ask) -> str:
 	asks about -- FAT's and GPT's UTF-16 names, gitidx's fan-out, radiotap's
 	HE data and five of `edges` -- read as never compared (26.1736).
 	"""
-	return ask.local + "[0]" if ask.probe is Probe.ELEMENT else ask.local
+	return ask.local + {Probe.ELEMENT: "[0]", Probe.LAST: "[last]"}.get(
+		ask.probe, "")
 
 
 def compared_by_schema() -> list[tuple[Path, set[tuple[str, str]],

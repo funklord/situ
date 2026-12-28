@@ -13314,6 +13314,29 @@ class Emitter:
 			"\t\t}",
 			f"\t\tOk({load})",
 			"\t}",
+			*self._element_bits(
+				placement, scalar, base, f"self.{_composed(base + '_offset')}()",
+				[f"\t\tif index >= self.{_composed(base + '_count')}() {{",
+				 "\t\t\treturn Err(Error::Bounds);",
+				 "\t\t}"]),
+		]
+
+	def _element_bits(self, placement: Placement, scalar: ScalarType,
+			base: str, start: str, guard: list[str]) -> list[str]:
+		"""`_enum_bits` of an element: its number whatever it spells, which
+		the getter answers `None` for and nothing else handed out (26.1856)."""
+		if placement.type_name not in self.enums:
+			return []
+		plain = replace(placement, type_name=scalar.name)
+		return [
+			"",
+			f"\t/// The bits behind element `index` of `{base}`, whatever they",
+			"\t/// spell.",
+			f"\tpub fn {_composed(base + '_bits')}(&self, index: usize)"
+			f" -> Result<{self._rust_type(scalar)}> {{",
+			*guard,
+			f"\t\tOk({self._run_element(plain, scalar, start)})",
+			"\t}",
 		]
 
 	def _scalar_array(self, struct: ResolvedStruct, placement: Placement,
@@ -13366,6 +13389,12 @@ class Emitter:
 			*reach,
 			f"\t\tOk({load})",
 			"\t}",
+			*self._element_bits(
+				placement, scalar, c_name(local_name(struct, placement)),
+				self._unparen(start),
+				[f"\t\tif index >= {count} {{",
+				 "\t\t\treturn Err(Error::Bounds);",
+				 "\t\t}", *reach]),
 		]
 
 	def _struct_array(self, struct: ResolvedStruct,

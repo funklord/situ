@@ -287,6 +287,11 @@ class Probe(Enum):
 	#: which the struct's minimum covers unless a version brings the run
 	#: (26.1853): there Rust sliced past the message.
 	RECORD = "record"
+	#: `name[last] <integer>` -- the last value of a run reached by index,
+	#: 0 where the message has none: an enum's number and a float's bits too,
+	#: of which nothing asked any. The first is the first in a reader that
+	#: takes the index for an argument (26.1854, 26.1856).
+	LAST = "last"
 
 
 #: How many elements of a bit run a driver prints: more than eight, after
@@ -656,6 +661,19 @@ def asks(struct: ResolvedStruct, structs: set[str],
 				found.append(Ask(Probe.RECORD, local, late.array_count,
 				                 inner=c_name(late.type_name or "")))
 			continue
+
+		if (kind is Member.ARRAY and placement.array_count
+		    or kind is Member.VARIABLE) and indexed_elements(placement) \
+				and scalar is not None:
+			named = placement.type_name in _ENUMS
+			if named or not bit_run(placement) and (
+					scalar.is_bcd or scalar.kind is ScalarKind.FLOAT
+					or _one_integer(placement.type_name)):
+				found.append(Ask(
+					Probe.LAST, local, placement.array_count,
+					max(8, scalar.bits), scalar.signed,
+					inner="enum" if named else
+					"float" if placement.type_name in ("f32", "f64") else ""))
 
 		if kind is Member.OPAQUE:
 			# Asked by nobody until 26.1835, and handed out past the frame.
@@ -2343,6 +2361,21 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		        "\t\t\t\t\te == SITU_OK && held.limit > 0u"
 		        " ? (int)situ_base(held)[0] : -1);",
 		        "\t\t\t}"]
+	if ask.probe is Probe.LAST:
+		form, cast = (("%lld", "long long") if ask.signed
+		              else ("%llu", "unsigned long long"))
+		counts = ([] if ask.count is not None else
+		          [f"\t\t\t\tconst uint32_t n = {call.format('count')}(view);", ""])
+		read = (f"{call.format('get')}(view, "
+		        + (f"{ask.count - 1}u" if ask.count is not None else "n - 1u")
+		        + ")")
+		if ask.inner == "float":
+			read = f"situ_f{ask.bits}_to_bits({read})"
+		return ["\t\t\t{", *counts,
+		        f'\t\t\t\tprintf("{ask.local}[last] {form}\\n",'
+		        + ("" if ask.count is not None else " n == 0u ? 0 :")
+		        + f" ({cast}){read});",
+		        "\t\t\t}"]
 	if ask.probe is Probe.RECORD:
 		last = (ask.count or 1) - 1
 		return ["\t\t\t{",
@@ -2956,6 +2989,21 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        f" static_cast<{'long long' if ask.signed else 'unsigned long long'}>"
 		        f"(view.{call}(0)));",
 		        "\t\t\t}"]
+	if ask.probe is Probe.LAST:
+		form, cast = (("%lld", "long long") if ask.signed
+		              else ("%llu", "unsigned long long"))
+		counts = ([] if ask.count is not None else
+		          [f"\t\t\t\tconst std::uint32_t n = view.{call}_count();", ""])
+		read = (f"view.{call}("
+		        + (f"{ask.count - 1}u" if ask.count is not None else "n - 1u")
+		        + ")")
+		if ask.inner == "float":
+			read = f"situ_f{ask.bits}_to_bits({read})"
+		return ["\t\t\t{", *counts,
+		        f'\t\t\t\tstd::printf("{ask.local}[last] {form}\\n",'
+		        + ("" if ask.count is not None else " n == 0u ? 0 :")
+		        + f" static_cast<{cast}>({read}));",
+		        "\t\t\t}"]
 	if ask.probe is Probe.RECORD:
 		last = (ask.count or 1) - 1
 		return ["\t\t\t{",
@@ -3437,6 +3485,19 @@ def _rust_ask(ask: Ask) -> list[str]:
 		        f'\t\t\t\t\tErr(_) => println!("{ask.local}'
 		        '.covered refused"),',
 		        "\t\t\t\t}"]
+	if ask.probe is Probe.LAST:
+		held = "i64" if ask.signed else "u64"
+		many = (str(ask.count) if ask.count is not None else
+		        f"view.{rust_composed(ask.local + '_count')}()")
+		get  = (rust_composed(ask.local + "_bits") if ask.inner == "enum"
+		        else call)
+		bits = "held.to_bits()" if ask.inner == "float" else "held"
+		return ["\t\t\t\t{",
+		        f"\t\t\t\t\tlet n: usize = {many};",
+		        f'\t\t\t\t\tprintln!("{ask.local}[last] {{}}",'
+		        f" view.{get}(n.wrapping_sub(1))",
+		        f"\t\t\t\t\t\t.map(|held| {bits} as {held}).unwrap_or(0));",
+		        "\t\t\t\t}"]
 	if ask.probe is Probe.RECORD:
 		last = (ask.count or 1) - 1
 		return [f'\t\t\t\tprintln!("{ask.local}[{last}] ok={{}}",'
@@ -3839,6 +3900,15 @@ def _python_ask(ask: Ask) -> list[str]:
 		return [f"n = view.{call}_count",
 		        f'print("{ask.local} count=%d [0]=%d"'
 		        f" % (n, 0 if n == 0 else view.{call}(0)))"]
+	if ask.probe is Probe.LAST:
+		many = (str(ask.count) if ask.count is not None else
+		        f"view.{call}_count")
+		form = "<f" if ask.bits == 32 else "<d"
+		read = f"view.{call}(n - 1)"
+		read = (f'int.from_bytes(__import__("struct").pack("{form}", {read}),'
+		        ' "little")' if ask.inner == "float" else f"int({read})")
+		return [f"n = {many}",
+		        f'print("{ask.local}[last] %d" % (0 if n == 0 else {read}))']
 	if ask.probe is Probe.RECORD:
 		last = (ask.count or 1) - 1
 		return ["try:",
