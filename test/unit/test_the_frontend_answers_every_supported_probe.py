@@ -60,6 +60,9 @@ WITNESS: dict[str, tuple[str, str, str]] = {
 	"element":         ("example/sqlite/sqlite.situ", "btree_leaf_page",
 	                    "cells"),
 	"run_element":     ("example/http/http.situ", "request_head", "fields"),
+	# Runs of values of no whole byte (26.1837), which no format here has.
+	"bit_run":         ("test/schema/bit_runs.situ", "dialled", "digit"),
+	"arm_bit_run":     ("test/schema/bit_runs.situ", "held", "body"),
 	"arm_value":       ("example/dnsname/dnsname.situ", "label", "body"),
 	"sealed":          ("example/dtls/dtls.situ", "record", "sealed"),
 	"gated":           ("example/dtls/dtls.situ", "record", "sealed"),
