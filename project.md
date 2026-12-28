@@ -10562,6 +10562,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1821 The least two runs of a fixed total take is that total
+
+Status:  settled 2026-12-28
+
+`advise` prices padding a variant's arms by the least each takes (26.1743), and
+so told MPEG-TS again to pad the arm whose two runs are 183 bytes whatever the
+field says: summed run by run it is 2 at least. `StructLayout.least_bits` holds
+what a message that keeps its bounds takes, and `size_bits` stays the minimum a
+reader checks first. Only the arms' prices read it.
+
 ### 26.1820 A sealed region to the end of the frame, behind a run
 
 Status:  settled 2026-12-28

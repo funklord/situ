@@ -842,6 +842,9 @@ class StructLayout:
 	# None means unbounded. A struct is a frame exactly when these differ:
 	# some member's size is not known until parse time (section 9.1).
 	size_max_bits: int | None	= None
+	#: The least a message that holds to its bounds takes, which is more than
+	#: `size_bits` where two runs share a fixed total (26.1821).
+	least_bits: int			= 0
 	# Set when this struct was written as a `register` (section 15.2).
 	register: ast.RegisterInfo | None = None
 	#: Each field's value range as the solver last knew it, by the path an
@@ -1183,20 +1186,22 @@ class Extent:
 		return replace(self, lo=self.lo - bits, hi=self.hi - bits)
 
 
-def _complements_held(layout: StructLayout, hi: int | None) -> int | None:
-	"""The worst case where two adjacent runs share a fixed total.
+def _complements_held(layout: StructLayout, lo: int,
+		hi: int | None) -> tuple[int, int | None]:
+	"""The least and the worst case where two adjacent runs share a fixed total.
 
 	`u8 field[length]; u8 payload[183 - length];` is 183 bytes whatever
 	`length` is, and an interval summed member by member says 366: each run
 	at its own maximum, which no message reaches. MPEG-TS's adaptation field
 	(26.1188) was reported at twice its size, and `advise` told the
-	transport stream to pad its arms to it. Only the upper bound is
-	corrected, where the second run's size is `K - E` for the first's `E`,
-	the element widths agree and `E` cannot pass `K`: the lower bound and
-	every offset stay as the walk found them.
+	transport stream to pad its arms to it. Corrected where the second run's
+	size is `K - E` for the first's `E`, the element widths agree and `E`
+	cannot pass `K`. The least is what a message that holds to its bounds
+	takes, so it is not the struct's own minimum, which a reader checks
+	before it has read anything; every offset stays as the walk found it.
 	"""
 	if hi is None:
-		return None
+		return lo, None
 	own = [held for held in layout.placements
 	       if held.path.count(".") == 1 and held.kind == "field"]
 	for first, second in zip(own, own[1:]):
@@ -1218,7 +1223,8 @@ def _complements_held(layout: StructLayout, hi: int | None) -> int | None:
 		if first.size_max_bits > total:
 			continue
 		hi -= first.size_max_bits + second.size_max_bits - total
-	return hi
+		lo += total - first.size_bits - second.size_bits
+	return lo, hi
 
 
 @dataclass
@@ -1472,8 +1478,9 @@ class Solver:
 		self.resolve_coverage(decl, layout)
 		self.resolve_invariants(decl, layout)
 
-		layout.size_bits     = state.cursor.lo
-		layout.size_max_bits = _complements_held(layout, state.cursor.hi)
+		layout.size_bits = state.cursor.lo
+		layout.least_bits, layout.size_max_bits = _complements_held(
+			layout, state.cursor.lo, state.cursor.hi)
 
 		# A versioned struct is as small as its first version and as large as
 		# its last, so its extent is a range even though every member in it
@@ -2749,7 +2756,12 @@ class Solver:
 			else:
 				high = max(high, extent.hi)
 				arm_sizes.append((_arm_name(arm), extent.hi))
-				arm_minimums.append(extent.lo)
+				held_by = (self.result.structs.get(
+					layout.placements[seen].type_name or "")
+					if seen < len(layout.placements) else None)
+				arm_minimums.append(
+					held_by.least_bits if held_by is not None
+					and held_by.size_bits == extent.lo else extent.lo)
 
 		total  = Interval(low or 0, high)
 		unread = None

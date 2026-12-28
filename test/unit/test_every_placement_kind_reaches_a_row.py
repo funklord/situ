@@ -254,6 +254,11 @@ def test_every_region_falls_in_exactly_one_of_the_three(path: Path) -> None:
 			         or image.name_of(member))
 			note = held[local].note or ""
 			flags = image.region_flags.get(member, 0)
+			if held[local].size is None and "cannot be placed" in note:
+				# A varint under a codec is as wide as the plaintext says,
+				# so the region has no extent to describe (26.1737).
+				assert flags & report.SEALED, f"{path.name}:{local}"
+				continue
 			if flags & report.SEALED and flags & report.UNVERIFIED_OK:
 				assert "allow_unverified_read" in note, f"{path.name}:{local}"
 			elif flags & report.SEALED:

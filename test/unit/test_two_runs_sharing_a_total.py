@@ -4,8 +4,9 @@
 `length` is. Summed member by member the worst case was 366 -- each run at
 its own maximum, which no message reaches -- so MPEG-TS's adaptation field
 was reported at twice its size and `situc advise` told the transport stream
-to pad every arm to it (26.1188). Only the upper bound is corrected; the
-lower bound and the offsets are the walk's.
+to pad every arm to it (26.1188), and again once it priced an arm by the
+least it takes (26.1821). The offsets and the minimum a reader checks are
+the walk's.
 """
 
 from __future__ import annotations
@@ -30,6 +31,15 @@ def _max_bytes(body: str) -> int | None:
 
 def test_the_complement_is_the_total() -> None:
 	assert _max_bytes("u8 n [max = 182]; u8 a[n]; u8 b[183 - n];") == 184
+
+
+def test_the_least_is_the_total_too() -> None:
+	"""And the struct's own minimum is not: a reader checks that before it
+	has read anything."""
+	schema = parse(Source("unit.situ", HEAD + "struct s { u8 n [max = 182]; "
+	                      "u8 a[n]; u8 b[183 - n]; }\n"))
+	held = solve(schema).structs["s"]
+	assert (held.size_bits, held.least_bits) == (16, 184 * 8)
 
 
 def test_anything_else_still_sums() -> None:

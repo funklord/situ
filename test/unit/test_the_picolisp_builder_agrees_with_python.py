@@ -44,7 +44,8 @@ def test_a_rule_it_does_not_ask_leaves_no_validate() -> None:
 	body = "struct s { u8 a; u8 b; u16 total; }\n"
 	for rule, has, builds in (
 			("", True, True),
-			("invariant s.total == size(s.a) + size(s.b);\n", False, False),
+			# Asked since 26.1753, and still nothing to build by.
+			("invariant s.total == size(s.a) + size(s.b);\n", True, False),
 			('when s.a > s.b refuse low "low";\n', True, False),
 			# Divided since 26.1633, neither side below zero, and shifted
 			# by a field since 26.1634; `popcount` is still a rule it does
