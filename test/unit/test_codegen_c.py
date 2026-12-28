@@ -1862,9 +1862,12 @@ def test_opaque_length_is_a_byte_count_not_an_element_count() -> None:
 	# 26.646: `situ_leaf_u64` holds the `u16` to `SITU_LEAF_MAX` and
 	# `situ_nonneg_u32` clamps once. What this test is about is the
 	# absence of a `* 2u` -- an opaque region's size expression is
-	# already bytes, so there are no elements to scale by.
-	assert ("return (uint32_t)situ_nonneg_u32(situ_leaf_u64("
-	        "situ_get_be16(situ_base(view) + 0u)));") in header
+	# already bytes, so there are no elements to scale by. Held to the
+	# frame as a run's is since 26.1835.
+	body = header.split("situ_S_payload_len(")[1].split("\n}")[0]
+	assert ("situ_nonneg_u32(situ_leaf_u64("
+	        "situ_get_be16(situ_base(view) + 0u)))") in body
+	assert "* 2u" not in body and "situ_remaining_u32" in body
 
 
 VARINT = "varint_type v { encoding = leb128; max_bits = 64; minimal; }"

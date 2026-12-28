@@ -28,7 +28,8 @@ from situc import ast
 from situc import kernels
 from situc.ast import Schema
 from situc.diagnostics import error
-from situc.types import ScalarKind, ScalarType, pinned_shown, literal_bytes
+from situc.types import (ScalarKind, ScalarType, literal_bytes, lookup,
+                         pinned_shown)
 from math import lcm
 
 from situc.expr import (Env, Interval, comparison_order, signed_formula,
@@ -4457,6 +4458,19 @@ def rest_as_a_run(variant: Placement) -> Placement:
 	return dataclasses.replace(
 		variant, kind = "field", type_name = "u8", sized_by = "remaining",
 		size_expr = None, arm_cases = (), discriminant = None)
+
+
+def opaque_as_bytes(placement: Placement) -> Placement:
+	"""An `opaque` arm as the run of bytes it is read as, and any other arm
+	as it stands (26.1835). `default: opaque rest[n - 16];` had no accessor
+	in any language, where `default: u8 rest[n - 16];` has one."""
+	if placement.kind != "opaque" or placement.size_bits % BITS_PER_BYTE:
+		return placement
+	return dataclasses.replace(
+		placement, kind = "field", type_name = "u8", scalar = lookup("u8"),
+		element_bits = BITS_PER_BYTE,
+		array_count = (placement.size_bits // BITS_PER_BYTE
+		               if placement.is_fixed_size else None))
 
 
 def _arms_are_measurable(structs: dict[str, ResolvedStruct],

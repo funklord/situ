@@ -3351,6 +3351,14 @@ class Emitter:
 		if placement.kind == "opaque":
 			if self._gate_type(struct, placement) is not None:
 				return lines + self._ungated_scan_note(placement)
+			# Its accessors name the offset function where the message places
+			# it, and none was written: the header did not compile (26.1835).
+			if placement.offset_bits is None:
+				blocker = self._offset_blocker(struct, placement)
+				if blocker is not None:
+					return lines + self._unresolvable_offset(placement,
+					                                         blocker)
+				lines.extend(self._offset_function(struct, placement))
 			lines.extend(self._region_note(struct, entry))
 			return lines
 
@@ -4810,6 +4818,15 @@ class Emitter:
 		             and placement.size_bits % BITS_PER_BYTE == 0
 		             else self._length_expression(struct, placement))
 
+		# Held to the frame, as any run's is, for a caller who did not
+		# `validate` (26.1835).
+		reach = f"situ_remaining_u32(view.limit, {base})"
+		if placement.sized_by == "remaining":
+			pass		# what is left, and no more
+		elif not placement.is_fixed_size:
+			length = f"situ_min_u32({length}, {reach})"
+		elif placement.offset_bits is None:
+			length = f"{reach} >= {length} ? {length} : 0u"
 		return [
 			"/* Treat-as-bytes, which is the whole of what an `opaque` region",
 			" * supports: no interior access, and whole-region replacement only",
@@ -4817,7 +4834,8 @@ class Emitter:
 			f"static inline uint32_t "
 			f"{ident(self.prefix, struct.name, local, 'len')}(situ_view_t view)",
 			"{",
-			*(["	(void)view;"] if placement.is_fixed_size else []),
+			*(["	(void)view;"] if placement.is_fixed_size
+			  and placement.offset_bits is not None else []),
 			f"	return {length};",
 			"}",
 			f"static inline uint8_t *"
@@ -4959,6 +4977,8 @@ class Emitter:
 		has already dispatched pays for the branch twice, which is the price
 		of an accessor that cannot be used wrongly.
 		"""
+		placement = traverse.opaque_as_bytes(placement)
+
 		# A `pad_to(n)` ARM gets no accessor, as a pad MEMBER does not
 		# (26.848): the scalar branch below answers ONE byte of a span it
 		# bounds-checks whole, a pad is a reserved RUN nothing is meant to
@@ -13420,7 +13440,7 @@ class Emitter:
 			signed   = rendered if each == 1 else f"({rendered}) * {each}"
 			return f"situ_nonneg_u32({signed})"
 
-		if placement.kind == "opaque":
+		if placement.kind == "opaque" and placement.sized_by != "remaining":
 			# An opaque region's size expression is already a byte count; there
 			# are no elements to multiply by.
 			return f"(uint32_t){self._count_expression(struct, placement, held)}"

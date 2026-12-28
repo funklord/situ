@@ -1880,9 +1880,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	for owner, placement in rows:
 		field = members.get(placement.path)
 		expr: ast.Expr | None
-		if isinstance(field, ast.Opaque):
-			expr = field.size
-		elif isinstance(field, ast.Variant) and field.size is not None:
+		if isinstance(field, ast.Variant) and field.size is not None:
 			expr = field.size		# `variant body[length]` (26.1040)
 		elif traverse.stated_region(placement) is not None \
 				and traverse.stated_size(placement) is not None:
@@ -1900,8 +1898,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			# items never walked, and both walkers answered OK where the
 			# four refuse an item inside it.
 			expr = ast.Remaining(placement.span)
-		elif isinstance(field, (ast.Field, ast.Reserved)) and field.array:
-			expr = field.array.size
+		elif isinstance(field, ast.Opaque) or isinstance(
+				field, (ast.Field, ast.Reserved)) and field.array:
+			if isinstance(field, ast.Opaque):
+				expr = field.size
+			elif field.array:
+				expr = field.array.size
 			# What a run leaves the members after it (26.894), as the
 			# arithmetic both walkers already run: `max` first, so a frame
 			# too short for the tail is an empty run and not a negative one.
@@ -2846,6 +2848,11 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					and "." not in placement.path[len(rstruct.name) + 1:]:
 				constraints_blob += _struct.pack(
 					"<IqBxxx", at, most, CHECK_ELEMENTS_MAX)
+			# An `opaque` run fits the frame as any other does: the four
+			# asked it and the image did not say so, and both walkers took
+			# a message cut short in one (26.1835).
+			if placement.kind == "opaque" and placement.sized_by != "remaining":
+				constraints_blob += _struct.pack("<IqBxxx", at, 0, 6)
 			if kind is traverse.Check.NOTHING and placement.kind != "variant":
 				continue
 			# A marker states one of its two literals (26.964): membership

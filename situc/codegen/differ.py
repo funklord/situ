@@ -122,7 +122,7 @@ from situc.traverse import (
 	length_is_transform_output,
 	is_varint_run, local_name, offset_unresolvable, own_entries, own_members,
 	length_read_inside, matched_values, unmeasurable_inside,
-	not_the_gates_to_read,
+	not_the_gates_to_read, opaque_as_bytes,
 )
 
 
@@ -625,6 +625,11 @@ def asks(struct: ResolvedStruct, structs: set[str],
 		# message chose.
 		if placement.kind == "variant":
 			found.extend(_arms(struct, placement, structs_by_name))
+			continue
+
+		if kind is Member.OPAQUE:
+			# Asked by nobody until 26.1835, and handed out past the frame.
+			found.append(Ask(Probe.BYTES, local))
 			continue
 
 		if kind is Member.SCALAR:
@@ -1181,6 +1186,7 @@ def _arms(struct: ResolvedStruct, variant: Placement,
 		if member is None:
 			continue
 
+		member = opaque_as_bytes(member)
 		local  = c_name(local_name(struct, member))
 		scalar = member.scalar
 		if scalar is None:

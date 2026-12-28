@@ -6874,7 +6874,7 @@ class Emitter:
 		# An opaque region's size expression is already a byte count: there are
 		# no elements to multiply by, and asking for an element width finds no
 		# scalar and gives up. C has had this branch all along.
-		if placement.kind == "opaque":
+		if placement.kind == "opaque" and placement.sized_by != "remaining":
 			count = self._count_expression(struct, placement,
 						       leaf_bounded=leaf_bounded)
 			return None if count is None else f"({count})"
@@ -9438,6 +9438,8 @@ class Emitter:
 		fault. `err::version` is what `default: error` returns, being the
 		same mistake from the other end.
 		"""
+		placement = traverse.opaque_as_bytes(placement)
+
 		# A `pad_to(n)` ARM gets no accessor, as a pad MEMBER does not
 		# (26.848): the scalar branch below answers ONE byte of a span it
 		# bounds-checks whole, a pad is a reserved RUN nothing is meant to
@@ -12626,6 +12628,13 @@ class Emitter:
 			return ["", f"\t/* {placement.path}: this backend cannot resolve"
 			        " where the region is. */"]
 
+		# Held to the frame, as any run is, for a caller who did not
+		# `validate` (26.1835).
+		reach = f"situ_remaining_u32(raw_.limit, {start})"
+		if not placement.is_fixed_size:
+			length = f"situ_min_u32({length}, {reach})"
+		elif placement.offset_bits is None:
+			length = f"{reach} >= {length}u ? {length}u : 0u"
 		return [
 			"",
 			f"\t/* {placement.path}: bytes and nothing more. An opaque region",

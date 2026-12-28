@@ -114,6 +114,10 @@ of every file: regenerate when you take one.
 - Python: opening a sealed region checks its `reserved` bytes. (26.1834)
 - A length or a choice named inside a sealed region, by a nested struct's field
   too, compiles in every language. (26.1833)
+- An `opaque` run reads as a `u8` run does, in every language: behind a member
+  the data sizes (C did not compile), as `opaque o[remaining]` (its length was
+  missing outside C), cut to the frame, and in an arm, which had no accessor.
+  Both walkers refuse a message cut short in one. (26.1835)
 - `at f.a`, of a run `f`, is refused with its reason; it stopped `situc build`.
   (26.1827)
 

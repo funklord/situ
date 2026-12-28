@@ -182,6 +182,9 @@ def _runs(image: Image, struct_index: int) -> list[tuple[int, str]]:
 	chosen = []
 	for index in image.members(shape):
 		placement = image.placements[index]
+		if placement.kind == OPAQUE and not _behind_gate(image, index):
+			chosen.append((index, "bytes"))
+			continue
 		if placement.kind != FIELD or placement.type_struct != NONE:
 			continue
 		if index in image.delimiters or _behind_gate(image, index):
@@ -864,6 +867,9 @@ def _arm_runs(image: Image,
 			# asking those first classifies it as a scalar and drops it.
 			if chosen in image.delimiters:
 				found.append((chosen, selects, asked, "delimited"))
+				continue
+			if arm.kind == OPAQUE:
+				found.append((chosen, selects, asked, "bytes"))
 				continue
 			if arm.element_bits == NONE or arm.element_bits > 64:
 				continue
@@ -3797,8 +3803,10 @@ def _run_bytes(view: View, index: int) -> bytes:
 			raise Refused("the message does not hold this located run")
 		return bytes(view.buffer[first:first + want])
 
-	if placement.array_count != NONE:
-		last = first + placement.array_count
+	if placement.array_count != NONE \
+			or placement.kind == OPAQUE and placement.fixed:
+		last = first + (placement.size_bits // 8 if placement.kind == OPAQUE
+		                else placement.array_count)
 		if last > view.limit:
 			raise Refused("the frame does not hold the declared array")
 		return bytes(view.buffer[first:last])

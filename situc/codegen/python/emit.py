@@ -3223,8 +3223,14 @@ class Emitter:
 			"\t\tAn opaque region has no interior to address -- that is what",
 			'\t\tit trades for carrying anything at all (9.4)."""',
 			"\t\tself._check()",
-			f"\t\tstart = self._at + ({start})",
-			f"\t\treturn self._msg.buffer[start:start + ({length})]",
+			# Held to the frame, as any run is, for a caller who did not
+			# `validate` (26.1835).
+			f"\t\tstart = min({start}, self._len)",
+			*([f"\t\tcount = min({length}, self._len - start)"]
+			  if not placement.is_fixed_size else
+			  [f"\t\tcount = {length} if self._len - start >= {length} else 0"]),
+			"\t\tstart += self._at",
+			"\t\treturn self._msg.buffer[start:start + count]",
 		]
 
 	def _tag(self, struct: ResolvedStruct, placement: Placement) -> list[str]:
@@ -4922,6 +4928,8 @@ class Emitter:
 		if guard is None:
 			return []
 		test, _present = guard
+
+		placement = traverse.opaque_as_bytes(placement)
 
 		# A `pad_to(n)` ARM gets no accessor, as a pad MEMBER does not
 		# (26.848). The scalar branch below answers ONE byte of a span it
@@ -11406,7 +11414,7 @@ class Emitter:
 		# An opaque region's size expression is already a byte count: there are
 		# no elements to multiply by, and asking for an element width finds no
 		# scalar and gives up. C has had this branch all along.
-		if placement.kind == "opaque":
+		if placement.kind == "opaque" and placement.sized_by != "remaining":
 			count = self._count_expression(struct, placement,
 						       leaf_bounded=leaf_bounded)
 			return None if count is None else f"({count})"

@@ -1575,7 +1575,8 @@ class Solver:
 				self.place_variant(decl, member, scope, layout, prefix, state,
 				                   last_in_frame and index == len(members) - 1)
 			elif isinstance(member, ast.Opaque):
-				self.place_opaque(member, scope, layout, prefix, state)
+				self.place_opaque(member, scope, layout, prefix, state,
+				                  last_in_frame and index == len(members) - 1)
 			elif isinstance(member, ast.Tlv):
 				self.place_tlv(member, scope, layout, prefix, state)
 			elif isinstance(member, (ast.Coded, ast.Sealed)):
@@ -1595,7 +1596,8 @@ class Solver:
 				self.place_one(decl, member, scope, layout, prefix, state, last)
 
 	def place_opaque(self, member: ast.Opaque, scope: Scope,
-			layout: StructLayout, prefix: str, state: Walk) -> None:
+			layout: StructLayout, prefix: str, state: Walk,
+			last: bool) -> None:
 		"""A sized region with no interior schema (section 9.4)."""
 		env    = self.result.env.with_layout(self.result.lookup, self.result.explain).with_fields(state.fields)
 		size   = interval_of(member.size, env)
@@ -1604,6 +1606,21 @@ class Solver:
 		if size.lo < 0:
 			raise error("an opaque region may not have a negative size",
 			            member.size.span, label = f"range is {size.render()}")
+		# `opaque o[remaining]` ends its frame as `u8 o[remaining]` does and
+		# leaves the same members after it their bytes. Its size was written
+		# down as none, and only C measured one (26.1835).
+		to_end = isinstance(member.size, ast.Remaining)
+		if to_end and state.nested and not last:
+			raise error(
+				"`[remaining]` must be the last member of its frame",
+				member.size.span,
+				label = "runs to the end of the frame",
+				notes = ["a member after this one would have no bytes to "
+				         "occupy (project.md section 8.5)"],
+			)
+		if to_end and not state.nested and state.closed_span is None:
+			state.closed_span = member.size.span
+			state.closed_path = f"{prefix}.{member.name}"
 
 		bits = Interval(size.lo * BITS_PER_BYTE,
 		                None if size.hi is None else size.hi * BITS_PER_BYTE)
@@ -1621,7 +1638,7 @@ class Solver:
 			bit_order     = scope.bit_order,
 			span          = member.span,
 			attrs         = member.attrs,
-			sized_by      = _path_of(member.size),
+			sized_by      = "remaining" if to_end else _path_of(member.size),
 			size_expr     = _expression_source(member.size),
 			size_shown    = _expression_source(member.size, explicit=False),
 			size_ast      = _expression_tree(member.size),
@@ -5443,7 +5460,7 @@ def _leave_the_tail(layout: StructLayout, state: Walk,
 	# The run is bytes: plain `u8`, or bytes read AS something -- a text
 	# number's digits, a token set's spelling -- whose span is the same
 	# frame less the tail. `14d` is digits then a unit (0070).
-	bytes_run = run.element_bits == BITS_PER_BYTE and (
+	bytes_run = run.kind == "opaque" or run.element_bits == BITS_PER_BYTE and (
 		run.type_name == "u8" or run.radix is not None
 		or run.type_name in tokens)
 	if state.closed_by is not None:

@@ -10615,6 +10615,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1835 An `opaque` run is read as any run of bytes is
+
+Status:  settled 2026-12-28
+
+No probe asked about `opaque`, so nothing compared its readers. Behind a member the
+data sizes, C's header named an offset function nobody wrote. `opaque o[remaining]`
+had a length in C alone; it ends its frame as `u8 o[remaining]` does now, leaves the
+members after it their bytes, and is refused where that is. A run past the frame was
+handed out whole by C and C++ and panicked in Rust: a length the message gives is cut
+to what is there, and one the schema gives is all there or empty. Both walkers took a
+message cut short in one, the image saying nothing about it. And an `opaque` arm had
+an accessor in no language; it has the one a `u8` arm has.
+`test_an_opaque_run_is_read_as_any_run_is.py`.
+
 ### 26.1834 What stands behind a variant or a reserved run in a sealed region
 
 Status:  settled 2026-12-28

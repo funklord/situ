@@ -7361,6 +7361,7 @@ def _variant_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	for arm, member in reversed(arm_members(struct, placement)):
 		if member is None:
 			continue		# `default: error`; falls to the zero above
+		member = traverse.opaque_as_bytes(member)
 		# Where the variant starts, as `_length` measures any member: an arm
 		# after a variable member was measured from the struct's start.
 		one = _length(resolved, struct, member, base, where)
@@ -7475,6 +7476,7 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 			continue
 		if member is None:
 			continue		# `default: error`; nothing to show
+		member = traverse.opaque_as_bytes(member)
 		length = _length(resolved, struct, member, "0", "at")
 		# A variant stating its size is each arm's window (26.1040).
 		if placement.size_expr is not None:

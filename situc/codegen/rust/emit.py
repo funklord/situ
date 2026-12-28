@@ -2582,8 +2582,15 @@ class Emitter:
 			"\t/// region has no interior to address -- that is what it trades",
 			"\t/// for carrying anything at all (9.4).",
 			f"\tpub fn {name}(&self) -> &[u8] {{",
-			f"\t\tlet at = {at};",
-			f"\t\t&self.bytes[at..at + ({length})]",
+			f"\t\tlet at = core::cmp::min({at}, self.bytes.len());",
+			# Held to the frame, as any run is, where this panicked for a
+			# caller who did not `validate` (26.1835).
+			*([f"\t\tlet n  = core::cmp::min({self._unparen(length)},"
+			   " self.bytes.len() - at);"]
+			  if not placement.is_fixed_size else
+			  [f"\t\tlet n  = if self.bytes.len() - at < {length} {{ 0 }}"
+			   f" else {{ {length} }};"]),
+			"\t\t&self.bytes[at..at + n]",
 			"\t}",
 		]
 
@@ -4455,6 +4462,8 @@ class Emitter:
 		                       placement=placement)
 		if test is None:
 			return []
+
+		placement = traverse.opaque_as_bytes(placement)
 
 		# A `pad_to(n)` ARM gets no accessor, as a pad MEMBER does not
 		# (26.848): the scalar branch below answers ONE byte of a span it
@@ -12331,7 +12340,7 @@ class Emitter:
 		# An opaque region's size expression is already a byte count: there are
 		# no elements to multiply by, and asking for an element width finds no
 		# scalar and gives up. C has had this branch all along.
-		if placement.kind == "opaque":
+		if placement.kind == "opaque" and placement.sized_by != "remaining":
 			count = self._count_expression(struct, placement,
 						       leaf_bounded=leaf_bounded)
 			return None if count is None else f"({count})"
