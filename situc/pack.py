@@ -2131,6 +2131,14 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			except PackError as why:
 				del program.code[start:]
 				coverage.unencodable[placement.path] = str(why)
+				if target is located_at:
+					# Placed elsewhere all the same: without a program it was
+					# taken for a member in the run of its siblings, and
+					# counted in the struct's extent. This one reads what
+					# nobody hands it, so no walker answers (26.1863).
+					program.code += _struct.pack("<BBI", Op.ARG_FIELD, 0, 0)
+					program.emit(Op.END)
+					target[placement.path] = start
 				continue
 			program.emit(Op.END)
 			target[placement.path] = start

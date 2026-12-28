@@ -512,7 +512,7 @@ def read_through_its_struct(struct: ResolvedStruct,
 		nest = nest_of(struct, local)
 		if nest is None or (placement.radix is None and nest[1] == 1):
 			return None
-	if not plain_steps(struct, placement):
+	if not plain_steps(struct, placement, handed=1):
 		return None
 	first = f"{struct.name}.{local.split('.')[0]}"
 	return next(entry.placement for entry in struct.entries
@@ -532,7 +532,7 @@ def placed_from_outside(
 		for entry in struct.entries:
 			for named in fields_named(struct, entry.placement.located or ""):
 				if not out_of_the_parents_reach(struct, structs, named) \
-						or not plain_steps(struct, named):
+						or not plain_steps(struct, named, handed=1):
 					continue
 				owner, name = last_step(struct, structs, named)
 				found.setdefault(owner.name, set()).add(name)
@@ -562,9 +562,13 @@ def least_bytes(structs: dict[str, ResolvedStruct],
 	return structs[placement.type_name or ""].layout.size_bytes or 0
 
 
-def plain_steps(struct: ResolvedStruct, placement: Placement) -> bool:
+def plain_steps(struct: ResolvedStruct, placement: Placement,
+		handed: int = 0) -> bool:
 	"""Whether each step on the way to a nested member is one struct, there
-	in every message and handed no argument, so that its view is enough."""
+	in every message and handed no argument, so that its view is enough.
+
+	`handed` lets that many of the first steps take arguments, for a caller
+	that hands them over with the view it makes (26.1863)."""
 	by_local = by_local_name(struct)
 	parts = local_name(struct, placement).split(".")
 	for length in range(1, len(parts)):
@@ -572,7 +576,8 @@ def plain_steps(struct: ResolvedStruct, placement: Placement) -> bool:
 		if held is None or held.kind != "field" or held.type_name is None \
 				or held.array_count is not None or data_sized(held) \
 				or held.repeat_while is not None or held.delimiters \
-				or held.since is not None or held.arguments:
+				or held.since is not None \
+				or (held.arguments and length > handed):
 			return False
 	return True
 

@@ -7633,7 +7633,10 @@ class Emitter:
 				one   = (f"{child} {{ bytes: self.bytes.get({start}..)"
 				         + (f".filter(|held| held.len() >= {least})"
 				            if least else "")
-				         + ".unwrap_or(&[]) }")
+				         + ".unwrap_or(&[])" + "".join(
+					         f", {field}: {value}" for field, value
+					         in self._child_values(struct, through, "self"))
+				         + " }")
 				if "." not in rest and (held_at.varint is not None
 				                        or held_at.radix is not None):
 					one += f".{_composed(rest)}_value()"
@@ -10339,7 +10342,7 @@ class Emitter:
 			return None
 		if traverse.out_of_the_parents_reach(
 				struct, self.resolved.structs, placement) \
-				and plain_steps(struct, placement):
+				and plain_steps(struct, placement, handed=1):
 			# Asked of the struct that places it, over its own bytes
 			# (26.1393).
 			first, rest = local_name(struct, placement).split(".", 1)
@@ -10355,8 +10358,11 @@ class Emitter:
 			least = traverse.least_bytes(self.resolved.structs,
 			                             outer.placement)
 			floor = f"one.bytes.len() >= {least} && " if least else ""
+			given = "".join(f", {field}: {value}" for field, value
+			                in self._child_values(struct, outer.placement,
+			                                      "self"))
 			return (f"{{ let one = {_pascal(inner.name)} {{ bytes:"
-			        f" self.bytes.get({start}..).unwrap_or(&[]) }}; {floor}"
+			        f" self.bytes.get({start}..).unwrap_or(&[]){given} }}; {floor}"
 			        + re.sub(r"\bself\.", "one.", fits) + " }")
 		if placement.offset_bits is not None:
 			return None

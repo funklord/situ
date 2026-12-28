@@ -3011,23 +3011,48 @@ class Emitter:
 		return lines
 
 	def _descent(self, owner: ResolvedStruct, steps: list[str], view: str,
-			refuse: str, first: int = 0) -> tuple[list[str], ResolvedStruct, str]:
+			refuse: str, first: int = 0, given: dict[str, str] | None = None
+			) -> tuple[list[str], ResolvedStruct, str]:
 		"""The lines that take `view`, of `owner`, down through `steps`, and
 		the struct and the view they end at. Each step by the accessor of the
-		view in hand, and `refuse` where the frame does not reach it."""
+		view in hand, and `refuse` where the frame does not reach it.
+
+		`given` is what `owner`'s own arguments are, where it is handed any."""
 		lines: list[str] = []
 		for depth, step in enumerate(steps, first):
 			found = self.resolved.find(f"{owner.name}.{step}")
 			assert found is not None
 			lines += [
 				f"\tif ({ident(self.prefix, owner.name, c_name(step), 'view')}"
-				f"({view}, &in{depth}) != SITU_OK) {{",
+				f"({view}, &in{depth}"
+				f"{self._given_args(owner, found.placement, given)}) != SITU_OK) {{",
 				f"\t\t{refuse}",
 				"\t}",
 			]
 			view  = f"in{depth}"
 			owner = self.resolved.structs[found.placement.type_name or ""]
+			given = None		# only the first struct is handed any
 		return lines, owner, view
+
+	def _given_args(self, owner: ResolvedStruct, placement: Placement,
+			given: dict[str, str] | None) -> str:
+		"""The arguments of an accessor of `owner`'s member, each as what
+		`given` says it is."""
+		return self._in_given(self._member_args(owner, placement), given)
+
+	@staticmethod
+	def _in_given(text: str, given: dict[str, str] | None) -> str:
+		"""`text`, written in a struct's own arguments, in its holder's."""
+		return re.sub(r"\barg_\w+",
+		              lambda name: (given or {}).get(name[0], name[0]), text)
+
+	def _handed_as(self, struct: ResolvedStruct,
+			outer: Placement) -> dict[str, str]:
+		"""What each argument of `outer`'s struct is, said in `struct`."""
+		return dict(zip(
+			map(self._argument_name, self._arguments(
+				self.resolved.structs[outer.type_name or ""])),
+			self._child_values(struct, outer)))
 
 	def _store_within(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str] | None:
@@ -6384,9 +6409,13 @@ class Emitter:
 			return None
 		if traverse.out_of_the_parents_reach(
 				struct, self.resolved.structs, placement) \
-				and plain_steps(struct, placement) and not gated:
+				and plain_steps(struct, placement, handed=1) and not gated:
 			local = c_name(local_name(struct, placement))
-			return f"{ident(self.prefix, struct.name, local, 'in_frame')}({held})"
+			outer = self.resolved.find(
+				f"{struct.name}.{local_name(struct, placement).split('.')[0]}")
+			assert outer is not None
+			return (f"{ident(self.prefix, struct.name, local, 'in_frame')}"
+			        f"({held}{self._reaching_call(struct, outer.placement)})")
 		if placement.offset_bits is not None:
 			return None
 		base = self._base_expression(struct, placement, gated)
@@ -10381,7 +10410,8 @@ class Emitter:
 			if through is not None:
 				return leaf(
 					f"{ident(self.prefix, struct.name, c_name(local), 'value_at')}"
-					f"({held}, {self._base_expression(struct, through)})",
+					f"({held}, {self._base_expression(struct, through)}"
+					f"{self._handed_call(struct, through)})",
 					_reads_signed(placement))
 			if placement.since is not None and placement.scalar is not None:
 				return leaf(self._versioned_read(struct, placement, held),
@@ -14992,11 +15022,11 @@ class Emitter:
 					or f"{struct.name}.{steps[0]}" != outer.path \
 					or not traverse.out_of_the_parents_reach(
 						struct, self.resolved.structs, held) \
-					or not plain_steps(struct, held):
+					or not plain_steps(struct, held, handed=1):
 				continue
 			below, owner, view = self._descent(
 				self.resolved.structs[outer.type_name or ""], steps[1:-1],
-				"one", "return 0;")
+				"one", "return 0;", given=self._handed_as(struct, outer))
 			found = self.resolved.find(f"{owner.name}.{steps[-1]}")
 			assert found is not None
 			start = self._base_expression(struct, outer)
@@ -15006,11 +15036,15 @@ class Emitter:
 			own   = found.placement
 			fits  = self._fits(owner, own, width) \
 				or f"situ_in_bounds(view, {own.offset_bytes}u, {width}u)"
+			fits  = re.sub(r"\bview\b", view, fits)
+			if view == "one":
+				# Its own arguments are what this struct hands it.
+				fits = self._in_given(fits, self._handed_as(struct, outer))
 			lines += [
 				"",
 				"static inline int"
 				f" {ident(self.prefix, struct.name, c_name('.'.join(steps)), 'in_frame')}"
-				"(situ_view_t view)",
+				f"(situ_view_t view{self._reaching_tail(struct, outer)})",
 				"{",
 				"\tsitu_view_t one;",
 				*[f"\tsitu_view_t in{depth};" for depth in range(len(steps) - 2)],
@@ -15022,7 +15056,7 @@ class Emitter:
 				"\t\treturn 0;",
 				"\t}",
 				*below,
-				"\treturn " + re.sub(r"\bview\b", view, fits) + ";",
+				f"\treturn {fits};",
 				"}",
 			]
 		return lines
@@ -15050,12 +15084,17 @@ class Emitter:
 			         or held.radix is not None else "get")
 			below, owner, view = self._descent(
 				self.resolved.structs[outer.type_name or ""], steps[:-1],
-				"one", "return 0;")
+				"one", "return 0;", given=self._handed_as(struct, outer))
+			found = self.resolved.find(f"{owner.name}.{steps[-1]}")
+			assert found is not None
+			handed = self._given_args(
+				owner, found.placement,
+				self._handed_as(struct, outer) if view == "one" else None)
 			lines += [
 				"",
 				f"static inline {ctype}"
 				f" {ident(self.prefix, struct.name, c_name(local), 'value_at')}"
-				"(situ_view_t view, uint32_t at)",
+				f"(situ_view_t view, uint32_t at{self._handed_tail(struct, outer)})",
 				"{",
 				"	situ_view_t one;",
 				*[f"	situ_view_t in{depth};" for depth in range(len(steps) - 1)],
@@ -15068,7 +15107,7 @@ class Emitter:
 				"	}",
 				*below,
 				f"	return {ident(self.prefix, owner.name, c_name(steps[-1]), which)}"
-				f"({view});",
+				f"({view}{handed});",
 				"}",
 			]
 		return lines
@@ -20394,13 +20433,19 @@ class Emitter:
 		its parameters, which is the order its tail takes them. Empty for a
 		member whose type takes none.
 		"""
+		return "".join(f", {value}" for value
+		               in self._child_values(struct, placement, held))
+
+	def _child_values(self, struct: ResolvedStruct, placement: Placement,
+			held: str = "view") -> list[str]:
+		"""`_child_args`, one by one."""
 		if not placement.arguments:
-			return ""
+			return []
 		inner = self.resolved.structs[placement.type_name or ""]
 		given = dict(placement.arguments)
-		return "".join(
-			f", {self._handed_value(struct, held_at, given[held_at.name], held, placement)}"
-			for held_at in self._arguments(inner))
+		return [self._handed_value(struct, held_at, given[held_at.name], held,
+		                           placement)
+		        for held_at in self._arguments(inner)]
 
 	def _handed_value(self, struct: ResolvedStruct, parameter: Placement,
 			source: str, held: str = "view",

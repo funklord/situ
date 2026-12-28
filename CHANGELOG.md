@@ -97,6 +97,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- A length, an `at`, or a `while` may read a field of a nested struct that takes a
+  parameter: C, and for `while` C++, did not build. (26.1863)
 - An offset table counted by a number had no entries in C and did not build in C++;
   one counted by arithmetic, `count = n + 1`, was read by nobody. (26.1862)
 - `[min]`, `[max]` and `[must_eq]` may name a varint, and a `[since]` field where the

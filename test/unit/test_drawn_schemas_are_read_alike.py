@@ -353,6 +353,53 @@ def test_a_drawn_schema_is_read_alike(seed: int, tmp_path: Path) -> None:
 	_read_alike(text, [_message(choose) for _ in range(10)], tmp_path)
 
 
+#: Fields read through a struct that takes an argument: a length, an `at` and a
+#: `while`. C named a reader nobody wrote, and C++ had no name for
+#: the `while`'s. The walkers cannot say, a program having no way to hand a
+#: view its arguments; and they counted `y`, which is elsewhere, in the extent
+#: of what holds it (26.1863).
+THROUGH_AN_ARGUMENT = """\
+varint_type num { encoding = leb128; max_bits = 32; }
+struct i { u8 v; num n; }
+struct a { parameter u8 k [stream]; num e; u8 q[k]; i in; u8 f; }
+struct s { a(k = 2) one; u8 x[one.e]; u8 z[one.in.n]; }
+struct t { u8 w; a(k = w & 3) one; u16 y at one.f [min = 1]; u8 x[one.in.v]; }
+struct d { parameter u8 k [stream]; a(k = k) one; u16 y at one.f; }
+struct u { u8 v; d(k = 1) one; u8 z; }
+struct b { parameter u8 k [stream]; i16 m; }
+struct c { u8 v; b(k = 1) m; }
+struct r { c m[] while (m.m == 1) max 4; u8 z; }
+"""
+
+#: Struct, message, and lines worked out by hand.
+SAID_THROUGH = (
+	("s", "01aabb00020709080a", ("one ok=1 extent=6", "x len=1 first=9",
+	                             "z len=2 first=8", "validate 0")),
+	("t", "00000100000001",     ("x len=1 first=0", "validate 2")),
+	("u", "0101aa0000000a",     ("one ok=1 extent=5", "z 10", "validate 0")),
+	("r", "00000100000205",     ("z 5", "validate 0")),
+)
+
+
+@pytest.mark.skipif(shutil.which("cc") is None, reason="needs a C compiler")
+def test_a_field_is_read_through_a_struct_with_an_argument(
+		tmp_path: Path) -> None:
+	messages = [bytes.fromhex(told) for _name, told, _lines in SAID_THROUGH]
+	short    = [whole[:-1] for whole in messages]
+	_read_alike(THROUGH_AN_ARGUMENT, [*messages, *short], tmp_path)
+	schema = tmp_path / "told.situ"
+	schema.write_text(HEAD + THROUGH_AN_ARGUMENT, encoding="ascii")
+	apart = tmp_path / "told"
+	apart.mkdir()
+	four  = fourway.build(apart, schema)
+	assert four
+	for (name, _told, lines), message in zip(SAID_THROUGH, messages):
+		for language, command in four.items():
+			said = fourway.answers(command, message, apart)
+			mine = said.split(f"-- {name}\n")[1].split("\n-- ")[0].split("\n")
+			assert set(lines) <= set(mine), (language, name, mine)
+
+
 def test_enough_is_drawn_that_is_a_schema() -> None:
 	"""A generator whose schemas are all refused asks nothing and passes."""
 	taken = 0

@@ -7690,10 +7690,10 @@ class Emitter:
 				start = self._offset_expression(struct, through)
 				if start is None:
 					raise UnknownName(local)
-				child = py_name(through.type_name or "")
+				child, handed = self._child(struct, through)
 				rest  = local.split(".", 1)[1]
 				one   = (f"{child}(self._msg, self._at + ({start}),"
-				         f" self._len - ({start}))")
+				         f" self._len - ({start}){handed})")
 				if "." not in rest and (placement.varint is not None
 				                        or placement.radix is not None):
 					value = f"{one}.{py_name(rest)}_value"
@@ -10150,7 +10150,7 @@ class Emitter:
 			return None
 		if traverse.out_of_the_parents_reach(
 				struct, self.resolved.structs, placement) \
-				and plain_steps(struct, placement):
+				and plain_steps(struct, placement, handed=1):
 			# Asked of the struct that places it, over its own bytes
 			# (26.1393).
 			first, rest = local_name(struct, placement).split(".", 1)
@@ -10168,9 +10168,10 @@ class Emitter:
 			if least:
 				fits = f"self._len >= {least} and {fits}"
 			fits = re.sub(r"\bself\.", "_inside.", fits)
+			child, given = self._child(struct, outer.placement)
 			return (f"(lambda _inside: {fits})"
-			        f"({py_name(inner.name)}(self._msg, self._at + ({start}),"
-			        f" max(0, self._len - ({start}))))")
+			        f"({child}(self._msg, self._at + ({start}),"
+			        f" max(0, self._len - ({start})){given}))")
 		if placement.offset_bits is not None:
 			return None
 		start = self._offset_expression(struct, placement)

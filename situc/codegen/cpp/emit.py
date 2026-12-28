@@ -3367,7 +3367,9 @@ class Emitter:
 		         for entry in element.entries
 		         if (entry.placement.scalar is not None
 		             or entry.placement.varint is not None)
-		         and plain_steps(element, entry.placement)]
+		         # Each accessor on the way hands on what its member takes.
+		         and plain_steps(element, entry.placement,
+		                         handed=entry.placement.path.count("."))]
 
 		# The same enum problem `_over_fields` has, in the other rewriter:
 		# `next_header == 43` over an `enum class` does not compile, and
@@ -5462,7 +5464,8 @@ class Emitter:
 				# hand (26.1393).
 				steps = name.split(".")[1:]
 				owner = self.resolved.structs[through.type_name or ""]
-				found = f"::{self.namespace}::{child}(one)"
+				found = (f"::{self.namespace}::{child}(one"
+				         f"{self._child_args(struct, through)})")
 				below = ""
 				for depth, step in enumerate(steps[:-1]):
 					nested = self.resolved.find(f"{owner.name}.{step}")
@@ -5708,7 +5711,7 @@ class Emitter:
 			return None
 		if traverse.out_of_the_parents_reach(
 				struct, self.resolved.structs, placement) \
-				and plain_steps(struct, placement):
+				and plain_steps(struct, placement, handed=1):
 			# Asked of the struct that places it (26.1393).
 			first, *steps = local_name(struct, placement).split(".")
 			outer = self.resolved.find(f"{struct.name}.{first}")
@@ -5724,7 +5727,8 @@ class Emitter:
 			         + (f"{room} < {least}u || " if least else "")
 			         + f"situ_view_sub(::situ::rt::view::raw(), ({start}),"
 			         f" {room}, &one) != SITU_OK) {{ return false; }}")
-			found = f"::{self.namespace}::{class_name(owner)}(one)."
+			found = (f"::{self.namespace}::{class_name(owner)}(one"
+			         f"{self._child_args(struct, outer.placement)}).")
 			for depth, step in enumerate(steps[:-1]):
 				nested = self.resolved.find(f"{owner.name}.{step}")
 				assert nested is not None

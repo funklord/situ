@@ -10869,6 +10869,30 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1863 A nested field is read through a struct that takes an argument
+
+Status:  settled 2026-12-28
+
+`a(k = 2) one; u8 x[one.n];` called a function C does not write, for any `n`
+only `a` can place: `plain_steps` refuses a step that is handed an argument,
+because a view alone does not answer for it. The view and what the holder hands
+on do. All four have that rendered already for the member's own accessors, so
+the first step may now take arguments, in a length, a bound, and the question
+whether the frame reaches the field an `at` names. In C, which carries no
+arguments in a view, each accessor on the way down is handed them.
+
+A `while` in C++ kept its own list of the names an element has, by the same
+rule, and had none for `m.m` behind an argument, however deep. There each
+accessor hands on what its member takes. Drawn schemas 9200, 9346, 9509, 9718
+and 9902.
+
+The walkers cannot say: `FIELD_FROM` names a field and a place, and no program
+hands a view its arguments. That is a step the format does not have, and nobody
+has asked for it. They did say one thing that was wrong. An `at` whose program
+did not compile was packed as though it had none, so the member joined its
+siblings and was counted in the extent of what holds them; it is now packed with
+a program no walker can answer.
+
 ### 26.1862 An offset table is counted by whatever counts it
 
 Status:  settled 2026-12-28
