@@ -97,6 +97,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- C has `<s>_<m>_value` for a number placed `at` an argument, as the others do.
+  (26.1852)
 - PicoLisp reads an `opaque` run, what stands behind one, and judges its struct.
   (26.1851)
 - A vector may state the bytes and the number of a member placed by `at`: the

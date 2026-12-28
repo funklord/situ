@@ -59,6 +59,11 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct k { parameter u8 by [stream]; ck d; u8 e[by]; }"
 		" struct ahead { u8 v; u8 b[v]; k(by = v) one; u8 z; }",
 		"r", "01000001ff0000aabb07", ()),
+	# C had no `m1_value` where the place is an argument's (26.1852).
+	"a number placed by an argument": (
+		"struct s0 { parameter u8 k [stream]; u8 a; u16 m1 at k [min = 1]; }"
+		" struct s1 { s0(k = 3) m0; } struct s2 { u8 n; s0(k = 2) m0[2]; }",
+		"s1", "0101020304", ("m1_value ok=1 value=258",)),
 	# C++, Rust and Python named a reader nobody wrote, C one behind a
 	# variable member, and Python's took the struct `one` for a view
 	# (26.1844).

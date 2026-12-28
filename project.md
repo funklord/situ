@@ -10869,6 +10869,15 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1852 C reads the number an argument places
+
+Status:  settled 2026-12-28
+
+`u16 m at k`, with `k` a `parameter`, had an `m_value` in C++, Rust and Python and none
+in C, whose view could not hold an argument when 26.959 was written. It can since
+26.1521, so C has it, and `check` reads through it as it does any placed number.
+A drawn schema found it: the driver that compares the four called it.
+
 ### 26.1851 PicoLisp reads an `opaque` run
 
 Status:  settled 2026-12-28

@@ -12268,27 +12268,31 @@ class Emitter:
 		"""`<name>_value`: the number a placed scalar holds (26.959).
 
 		Read through `<name>_view`, so the message-relative bounds check is
-		that function's alone. Where the offset takes an argument the view's
-		signature carries it and this does not yet, so it is left out.
+		that function's alone; an argument the offset takes is handed on
+		(26.1852).
 		"""
-		if not located_value(placement) or taken:
+		if not located_value(placement):
 			return []
 		scalar = placement.scalar
 		assert scalar is not None
 		local = c_name(self._local(struct, placement))
 		ctype = self._field_ctype(placement)
 		load  = self._load_expression(scalar, placement, "held.base", 0)
+		given = self._argument_args_in(
+			struct, *(text or "" for text
+			          in self._located_texts(struct, placement))) if taken else ""
 		return [
 			"",
 			f"/* `{placement.name}`'s value, read where `"
 			f"{ident(self.prefix, struct.name, local, 'view')}` says it is. */",
 			f"static inline situ_err_t "
 			f"{ident(self.prefix, struct.name, local, 'value')}"
-			f"(const situ_msg_t *msg, situ_view_t view, {ctype} *out)",
+			f"(const situ_msg_t *msg, situ_view_t view, {ctype} *out{taken})",
 			"{",
 			"\tsitu_view_t      held;",
 			f"\tconst situ_err_t err = "
-			f"{ident(self.prefix, struct.name, local, 'view')}(msg, view, &held);",
+			f"{ident(self.prefix, struct.name, local, 'view')}"
+			f"(msg, view, &held{given});",
 			"",
 			"\tif (err != SITU_OK) {",
 			"\t\treturn err;",
@@ -18912,17 +18916,13 @@ class Emitter:
 			stored = self._raw_load(scalar, placement, f"{local}_bytes.base",
 			                        offset=0)
 			# An enum has no `_value`, so its integer is loaded from the
-			# bytes its `_view` places, in its own order (26.971); nor has
-			# one placed by an argument (26.1842).
+			# bytes its `_view` places, in its own order (26.971).
 			fetch = ([f"\t\tif (view.owner == NULL || "
 			         f"{ident(self.prefix, struct.name, local, 'value')}"
 			         f"(view.owner, view, &{held}) != SITU_OK) {{",
 			         "\t\t\treturn SITU_ERR_BOUNDS;",
 			         "\t\t}"]
-			        if traverse.located_value(placement)
-			        and not self._argument_args_in(struct, *(
-			            text or "" for text
-			            in self._located_texts(struct, placement))) else
+			        if traverse.located_value(placement) else
 			        [f"\t\tsitu_view_t {local}_bytes;",
 			         "\t\tif (view.owner == NULL || "
 			         f"{ident(self.prefix, struct.name, local, 'view')}"
