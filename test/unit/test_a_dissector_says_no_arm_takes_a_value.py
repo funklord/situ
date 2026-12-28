@@ -87,7 +87,9 @@ CASES: list[tuple[str, str, object, str | None]] = [
 	("walked", "03 616263", ("pick", "bounds"), None),
 	("walked", "02 6162 07 09", report.CLEAN, None),
 	("walked", "02 6162 08 09", ("held", "arm_selected"), "held"),
-	("walked", "01 61 06", ("held", "arm_selected"), "held"),
+	# One byte whichever arm it is, so the frame is short before it is
+	# wrong: the four languages say so, and the walker since 26.1832.
+	("walked", "01 61 06", ("held", "bounds"), "held"),
 	("open", "01 05", report.CLEAN, None),
 	("open", "09 0506", report.CLEAN, None),
 ]
