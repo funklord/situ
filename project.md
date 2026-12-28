@@ -10962,6 +10962,34 @@ as the readers do. And the driver `gen-fuzz` writes skipped a float or packed de
 in an arm on purpose, "which no probe hands", which is how Rust's reading stood: it asks
 both now, as `ok=` and the bits.
 
+### 26.1842 A placed run is checked where the message puts it
+
+Status:  settled 2026-12-28
+
+`u8 x[2] at o [must_eq = "ab"]` has its bytes counted from the message's start, and
+`validate` read them at the struct's own offset, which the member has not. C named an
+`_offset` and a `_ptr` nobody wrote; C++ and Python compared what stood where the walk
+had come to; the digits of a packed-decimal run and the bounds of a float were asked by
+nobody. Both walkers held such a run to its struct's frame, so in a nested struct or a
+run's element they read other bytes, or none.
+
+`traverse.placed_checks` says which checks a placed member has, and each backend
+fetches the bytes once, through the member's own accessor, and hands them to the checks
+it makes of a run in the frame. A second copy of each check was the other way. The rule:
+
+- one with a check the schema states is BOUNDS where the message does not hold it, and
+  a `[remaining]` one runs to the message's end, empty there and BOUNDS past it. So is
+  a counted one of no elements placed past the end, as every accessor refuses it: the
+  Python walker and the dissector passed it, the C walker did not;
+- packed-decimal digits are stated by nobody, so a run of them the message does not
+  hold is left to its accessor, as one with no check is;
+- a length past the member's `[size = N]` is BOUNDS, as in the frame, and C hands back
+  the `n` bytes of one and not all N.
+
+A placed float's bound is asked as 26.1843 has it in the frame: of its value.
+
+The dissector asks a placed run its order too, where nothing was said of one.
+
 ### 26.1841 A version is an unsigned whole number
 
 Status:  settled 2026-12-28

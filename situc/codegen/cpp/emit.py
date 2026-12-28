@@ -6392,6 +6392,12 @@ class Emitter:
 		if "." in placement.path[len(struct.name) + 1:]:
 			return self._opened_run_fits(struct, placement)
 
+		placed = traverse.placed_pin(placement)
+		if placed is not None:
+			declared = self._raw_length_expression(struct, placement)
+			return self._within_pin(placement, declared, placed) \
+				if declared is not None else []
+
 		# A run placed by `at` is where the message puts it, and `[remaining]`
 		# there is to the message's end, which this view does not know
 		# (26.1829).
@@ -6561,16 +6567,21 @@ class Emitter:
 				"\t\t\treturn ::situ::rt::err::bounds;",
 				"\t\t}",
 			]
-		if pinned is not None:
-			lines += [
-				f"\t\t/* and within the {pinned} bytes `[size]` pins it to,"
-				" which the",
-				"\t\t * frame check does not cover (0039). */",
-				f"\t\tif (({declared}) > {pinned}u) {{",
-				"\t\t\treturn ::situ::rt::err::bounds;",
-				"\t\t}",
-			]
-		return run_fits + lines
+		return run_fits + lines + self._within_pin(placement, declared, pinned)
+
+	def _within_pin(self, placement: Placement, declared: str,
+			pinned: int | None) -> list[str]:
+		"""A length the message declares is within its `[size = N]` (0039)."""
+		if pinned is None:
+			return []
+		return [
+			f"\t\t/* and within the {pinned} bytes `[size]` pins it to,"
+			" which the",
+			"\t\t * frame check does not cover (0039). */",
+			f"\t\tif (({declared}) > {pinned}u) {{",
+			"\t\t\treturn ::situ::rt::err::bounds;",
+			"\t\t}",
+		]
 
 	def _discriminant_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
@@ -13530,18 +13541,28 @@ class Emitter:
 		return traverse.one_group_each(groups)
 
 	def _ordering_check(self, struct: ResolvedStruct,
-			placement: Placement, of_an_arm: bool = False) -> list[str]:
+			placement: Placement, of_an_arm: bool = False,
+			span: str | None = None) -> list[str]:
 		"""`[ascending]`: each element's key above the one before (26.985).
 
 		C's copy says why it compares bytes by hand and where it sits."""
 		held = traverse.run_ordering(self.resolved.structs, placement)
 		if not isinstance(held, traverse.RunOrdering) \
-				or not of_an_arm and "." in placement.path[len(struct.name) + 1:]:
+				or not of_an_arm and "." in placement.path[len(struct.name) + 1:] \
+				or placement.located is not None and span is None:
 			return []
-		base  = self._offset_expression(struct, placement)
-		count = self._count_expression(struct, placement)
-		if base is None or count is None:
-			return []
+		if span is None:
+			base  = self._offset_expression(struct, placement)
+			count = self._count_expression(struct, placement)
+			if base is None or count is None:
+				return []
+			run   = "situ_base(raw_) + first"
+			first = [f"\t\t\tconst std::uint32_t first = {base};"]
+		else:
+			count = (f"static_cast<std::uint32_t>({span}.size())"
+			         f" / {held.stride}u")
+			run   = f"{span}.data()"
+			first = []
 		if held.key is None:
 			compare = [
 				"\t\t\t\tint order = 0;",
@@ -13567,9 +13588,9 @@ class Emitter:
 			" (26.985). */",
 			"\t\t{",
 			f"\t\t\tconst std::uint32_t total = {count};",
-			f"\t\t\tconst std::uint32_t first = {base};",
+			*first,
 			"\t\t\tfor (std::uint32_t i = 1u; i < total; i++) {",
-			"\t\t\t\tconst std::uint8_t *prev = situ_base(raw_) + first"
+			f"\t\t\t\tconst std::uint8_t *prev = {run}"
 			f" + (i - 1u) * {held.stride}u + {held.key_at}u;",
 			f"\t\t\t\tconst std::uint8_t *next = prev + {held.stride}u;",
 			*compare,
@@ -15295,6 +15316,9 @@ class Emitter:
 		if unplaced(struct, entry.placement,
 		            self._offset_expression(struct, entry.placement)):
 			return []
+		placed = self._placed_checks(struct, entry.placement)
+		if placed:
+			return [*self._fits_check(struct, entry.placement), *placed]
 		return [*([] if entry.placement.since
 		          else self._fits_check(struct, entry.placement)),
 		        *self._arm_checks(struct, entry.placement),
@@ -15304,6 +15328,95 @@ class Emitter:
 		        *self._sized_token_check(struct, entry.placement),
 		        *self._chars_check(struct, entry.placement),
 		        *self._matches_check(struct, entry.placement)]
+
+	def _placed_checks(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""What a run or a float placed by `at` is held to, over the bytes
+		its own accessor finds in the message: C's says why (26.1842)."""
+		asked = traverse.placed_checks(self.resolved.structs, self.tokens,
+		                               struct, placement)
+		if not asked:
+			return []
+		scalar = placement.scalar
+		assert scalar is not None
+		name   = bare_name(local_name(struct, placement))
+		start  = "_placed.data()"
+		size   = "static_cast<std::uint32_t>(_placed.size())"
+
+		def number() -> list[str]:
+			held = f"{name}_located"
+			word = lookup(f"u{scalar.bits}")
+			assert word is not None
+			read = self._raw_load(word, placement, start)
+			if scalar.bits in (32, 64):
+				read = f"situ_f{scalar.bits}_from_bits({read})"
+			return [f"\t\tconst {self._ctype(scalar)} {held} = {read};",
+			        *self._attr_checks(struct, placement, held)]
+
+		made = {
+			"pinned":    lambda: self._pinned_run_check(
+				struct, placement, pinned_runs(placement) or (), start),
+			"digits":    lambda: self._bcd_run_check(struct, placement,
+			                                         (start, size)),
+			"text":      lambda: (
+				self._utf16_check(struct, placement, (start, size))
+				if scalar.bits != BITS_PER_BYTE else
+				self._array_checks(struct, placement, scalar, start)),
+			"token":     lambda: self._sized_token_check(struct, placement,
+			                                             "_placed"),
+			"chars":     lambda: self._chars_check(struct, placement,
+			                                       "_placed"),
+			"matches":   lambda: self._matches_check(struct, placement,
+			                                         span="_placed"),
+			"ascending": lambda: self._ordering_check(struct, placement,
+			                                          span="_placed"),
+			"number":    number,
+		}
+		checks = [line for kind in asked for line in made[kind]()]
+		fetch  = f"this->{name}(raw_.owner, _placed)"
+		return [
+			f"\t\t/* {placement.path}: at `{placement.located}` from the"
+			" start of the message */",
+			"\t\t{",
+			"\t\t\t::situ::rt::bytes _placed;",
+			*([f"\t\t\tif (raw_.owner == nullptr || {fetch}"
+			   " != ::situ::rt::err::ok) {",
+			   "\t\t\t\treturn ::situ::rt::err::bounds;",
+			   "\t\t\t}",
+			   *("\t" + line for line in checks)]
+			  if traverse.placed_held(asked) else
+			  [f"\t\t\tif (raw_.owner != nullptr && {fetch}"
+			   " == ::situ::rt::err::ok) {",
+			   *("\t\t" + line for line in checks),
+			   "\t\t\t}"]),
+			"\t\t}",
+		]
+
+	def _bcd_run_check(self, struct: ResolvedStruct, placement: Placement,
+			span: tuple[str, str] | None = None) -> list[str]:
+		"""Every nibble of a packed-decimal run, C's `_bcd_run_check`
+		(26.1379)."""
+		name  = bare_name(local_name(struct, placement))
+		width = (placement.element_bits or BITS_PER_BYTE) // BITS_PER_BYTE
+		if span is not None:
+			start, size = span
+			read        = "*(start + i)"
+			kind        = "std::uint8_t *"
+		else:
+			start = str(self._offset_expression(struct, placement))
+			size  = (str(placement.array_count * width)
+			         if placement.array_count is not None else
+			         f"static_cast<std::uint32_t>({name}().size())"
+			         if width == 1 else f"{name}_count() * {width}u")
+			read  = "*(situ_base(raw_) + start + i)"
+			kind  = "std::uint32_t "
+		return ["\t\t{",
+		        f"\t\t\tconst {kind}start = {start};",
+		        f"\t\t\tconst std::uint32_t size  = {size};",
+		        "\t\t\tfor (std::uint32_t i = 0u; i < size; i++) {",
+		        f"\t\t\t\tif (!situ_bcd_valid({read}, 2)) {{",
+		        "\t\t\t\t\treturn ::situ::rt::err::constraint;",
+		        "\t\t\t\t}", "\t\t\t}", "\t\t}"]
 
 	def _reserved_since(self, struct: ResolvedStruct, placement: Placement,
 			lines: list[str]) -> list[str]:
@@ -15328,7 +15441,8 @@ class Emitter:
 
 	def _matches_check(self, struct: ResolvedStruct,
 			placement: Placement,
-			chosen: "tuple[str, object] | None" = None) -> list[str]:
+			chosen: "tuple[str, object] | None" = None,
+			span: str | None = None) -> list[str]:
 		"""`[matches = g]`: the run is a word of the grammar (26.1473),
 		through the DFA table `situc.grammar` builds -- C's check, through
 		the run's own accessor; an arm's where it is selected."""
@@ -15375,7 +15489,7 @@ class Emitter:
 			   "\t\t\t\treturn got;",
 			   "\t\t\t}",
 			   "\t\t\tif (got == ::situ::rt::err::ok) {"] if arm else
-			  [f"\t\t\tconst auto matches_run = this->{name}();",
+			  [f"\t\t\tconst auto matches_run = {span or f'this->{name}()'};",
 			   "\t\t\t{"]),
 			f"\t\t\t\t{kind} matches_state = 0u;",
 			"\t\t\t\tfor (std::size_t matches_i = 0;"
@@ -15395,8 +15509,8 @@ class Emitter:
 			"\t\t}",
 		]
 
-	def _chars_check(self, struct: ResolvedStruct,
-			placement: Placement) -> list[str]:
+	def _chars_check(self, struct: ResolvedStruct, placement: Placement,
+			span: str | None = None) -> list[str]:
 		"""`[chars = "..."]`: every byte of the run is in the class (26.1099),
 		against the table `situc.chars` computes -- C's check, through the
 		run's own accessor. A nested struct's member is that struct's to
@@ -15429,7 +15543,7 @@ class Emitter:
 			   "\t\t\t} else if (got != ::situ::rt::err::ok) {",
 			   "\t\t\t\treturn got;",
 			   "\t\t\t}"] if arm else
-			  [f"\t\t\tconst auto chars_run = this->{name}();"]),
+			  [f"\t\t\tconst auto chars_run = {span or f'this->{name}()'};"]),
 			"\t\t\tfor (std::size_t chars_i = 0; chars_i < chars_run.size();"
 			" chars_i++) {",
 			"\t\t\t\tconst std::uint8_t b = chars_run.data()[chars_i];",
@@ -15441,7 +15555,7 @@ class Emitter:
 		]
 
 	def _sized_token_check(self, struct: ResolvedStruct,
-			placement: Placement) -> list[str]:
+			placement: Placement, span: str | None = None) -> list[str]:
 		"""A SIZED token member holds one of its arms (0070): the span its
 		length says, compared as a delimited one's is. C's carries it."""
 		if placement.type_name not in self.tokens or placement.delimiters \
@@ -15450,12 +15564,12 @@ class Emitter:
 		decl = self.tokens[placement.type_name]
 		if decl.effective_default is not ast.EnumDefault.ERROR:
 			return []
-		name = bare_name(local_name(struct, placement))
+		run = span or f"this->{bare_name(local_name(struct, placement))}()"
 		return [
 			f"\t\t/* {placement.path} is one of `{decl.name}`'s"
 			f" {len(decl.members)} spelling(s). */",
-			f"\t\tif ({type_word(decl.name)}::which(this->{name}().data(),",
-			f"\t\t\t\tstatic_cast<std::uint32_t>(this->{name}().size()))"
+			f"\t\tif ({type_word(decl.name)}::which({run}.data(),",
+			f"\t\t\t\tstatic_cast<std::uint32_t>({run}.size()))"
 			f" == {type_word(decl.name)}::unknown) {{",
 			"\t\t\treturn ::situ::rt::err::constraint;",
 			"\t\t}",
@@ -16795,7 +16909,7 @@ class Emitter:
 		]
 
 	def _pinned_run_check(self, struct: ResolvedStruct, placement: Placement,
-			expected: tuple[bytes, ...]) -> list[str]:
+			expected: tuple[bytes, ...], run: str | None = None) -> list[str]:
 		"""`[must_eq = "WOZ2"]`: the run against the literal, as written.
 
 		An index loop rather than `std::equal`, which would need `<algorithm>`
@@ -16810,7 +16924,8 @@ class Emitter:
 		# The bytes rather than the accessor: a `preamble` is anonymous and
 		# has none, which is what makes it inaccessible (0052). Calling
 		# `reserved0()` named nothing and would not have compiled.
-		start = self._offset_expression(struct, placement)
+		start = "0" if run is not None else \
+			self._offset_expression(struct, placement)
 		if start is None:
 			return [f"\t\t/* {placement.path}: this backend cannot resolve"
 			        " where the pinned bytes are. */"]
@@ -16826,7 +16941,8 @@ class Emitter:
 			" && !matched; ++a) {",
 			"\t\t\t\tmatched = true;",
 			f"\t\t\t\tfor (std::uint32_t i = 0; i < {width}u; ++i) {{",
-			"\t\t\t\t\tif (situ_base(raw_)[at + i] != want[a][i]) {",
+			f"\t\t\t\t\tif ({run or 'situ_base(raw_)'}[at + i]"
+			" != want[a][i]) {",
 			"\t\t\t\t\t\tmatched = false;",
 			"\t\t\t\t\t\tbreak;",
 			"\t\t\t\t\t}",
@@ -16964,21 +17080,7 @@ class Emitter:
 
 		# Every nibble of a packed-decimal run, C's `_bcd_run_check` (26.1379).
 		if span is None and traverse.is_bcd_run(placement):
-			name  = bare_name(local_name(struct, placement))
-			width = scalar.bits // BITS_PER_BYTE
-			size  = (str(placement.array_count * width)
-			         if placement.array_count is not None else
-			         f"static_cast<std::uint32_t>({name}().size())"
-			         if width == 1 else f"{name}_count() * {width}u")
-			return ["\t\t{",
-			        "\t\t\tconst std::uint32_t start ="
-			        f" {self._offset_expression(struct, placement)};",
-			        f"\t\t\tconst std::uint32_t size  = {size};",
-			        "\t\t\tfor (std::uint32_t i = 0u; i < size; i++) {",
-			        "\t\t\t\tif (!situ_bcd_valid("
-			        "*(situ_base(raw_) + start + i), 2)) {",
-			        "\t\t\t\t\treturn ::situ::rt::err::constraint;",
-			        "\t\t\t\t}", "\t\t\t}", "\t\t}"]
+			return self._bcd_run_check(struct, placement)
 
 		# utf16's code unit is two bytes, so a `u16` run is validated over a
 		# byte view taken here rather than through the u8-only span accessor
@@ -17056,8 +17158,8 @@ class Emitter:
 				])
 		return lines
 
-	def _utf16_check(self, struct: ResolvedStruct,
-			placement: Placement) -> list[str]:
+	def _utf16_check(self, struct: ResolvedStruct, placement: Placement,
+			span: tuple[str, str] | None = None) -> list[str]:
 		"""`[encoding = utf16le|be]` over a `u16` run's bytes.
 
 		The validator scans bytes, so the byte length is the code unit count
@@ -17069,7 +17171,7 @@ class Emitter:
 		encoding = next((attr for attr in placement.attrs
 		                 if attr.name == "encoding"), None)
 		start = self._offset_expression(struct, placement)
-		if encoding is None or start is None:
+		if encoding is None or start is None and span is None:
 			return []
 		named = getattr(encoding.value, "name", None)
 		if named not in ("utf16le", "utf16be"):
@@ -17077,7 +17179,9 @@ class Emitter:
 		if placement.offset_bits is not None:
 			start = f"{placement.offset_bytes}u"
 
-		if placement.array_count is not None:
+		if span is not None:
+			count = span[1]
+		elif placement.array_count is not None:
 			count = f"{placement.array_count * 2}"
 		elif data_sized(placement):
 			length = self._length_expression(struct, placement)
@@ -17086,9 +17190,10 @@ class Emitter:
 			count = length
 		else:
 			return []
+		run = span[0] if span is not None else f"situ_base(raw_) + {start}"
 		return [
 			f"\t\t/* {placement.path} [encoding = {named}] */",
-			f"\t\tif (!situ_{named}_valid(situ_base(raw_) + {start},"
+			f"\t\tif (!situ_{named}_valid({run},"
 			f" {count})) {{",
 			"\t\t\treturn ::situ::rt::err::constraint;",
 			"\t\t}",

@@ -1072,6 +1072,10 @@ def _remaining_start(view: View, index: int) -> int:
 	further on as the frame goes past the variant, which is where such an
 	arm's `remaining` ends (26.1040, 26.1425)."""
 	start = offset_bits(view, index) // BITS_PER_BYTE
+	# Placed by `at`, it runs to the message's end and not to this frame's
+	# (26.1842).
+	if view.image.placements[index].located_code != NONE:
+		return start - (frame_end(view, index) - view.limit)
 	for variant, (_selects, arms) in view.image.arms.items():
 		if view.image.placements[variant].size_code != NONE \
 				and any(arm == index for _case, arm, _flags in arms):
@@ -1622,7 +1626,13 @@ def bcd_valid(view: View, index: int) -> bool:
 		width = size_bits(view, index)
 		if placement.size_code == NONE and placement.element_bits != NONE:
 			width = placement.array_count * placement.element_bits
-		end = min(view.limit, start + width // BITS_PER_BYTE)
+		last  = frame_end(view, index)
+		end   = min(last, start + width // BITS_PER_BYTE)
+		# One placed by `at` that the message does not hold states nothing
+		# of its digits, and its accessor refuses it (26.1842).
+		if placement.located_code != NONE \
+				and start + width // BITS_PER_BYTE > last:
+			return True
 		return all(held >> 4 <= 9 and held & 0xF <= 9
 		           for held in view.buffer[start:end])
 	stored = _stored_at(view, index, offset_bits(view, index),

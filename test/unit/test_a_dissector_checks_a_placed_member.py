@@ -46,7 +46,14 @@ PLACED: dict[str, tuple[str, list[tuple[int, int, str, str | None]]]] = {
 		(9, 3, "ff1299", None)]),
 	"class":   ("u8 x[n] at o [chars = \"a-c\"];", [
 		(2, 3, "ff6162", None), (2, 3, "616164", "x_chars"),
-		(9, 3, "ff6162", "x_fits_frame"), (0, 9, "ffff", None)]),
+		(9, 3, "ff6162", "x_fits_frame"), (0, 9, "ffff", "x_fits_frame"),
+		(0, 5, "ffff61", None)]),
+	"ordered": ("u16 x[n] at o [ascending];", [
+		(2, 3, "ff01020103", None), (2, 3, "ff01030102", "x_out_of_order"),
+		(2, 3, "0001020103ff", None), (9, 3, "ff0102", "x_fits_frame")]),
+	"rest":    ("u8 x[remaining] at o [chars = \"a-c\"];", [
+		(0, 3, "ff6162", None), (0, 3, "ff6164", "x_chars"),
+		(0, 5, "ffff61", None), (0, 6, "ffff61", "x_fits_frame")]),
 	"grammar": ("u8 x[n] at o [matches = word];", [
 		(3, 3, "ff612d62", None), (3, 3, "ff61622d", "x_matches")]),
 	"encoded": ("u8 x[n] at o [encoding = utf8];", [

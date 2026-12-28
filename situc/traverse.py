@@ -1882,6 +1882,54 @@ def located_raw(placement: Placement) -> bool:
 	             or scalar.kind in (ScalarKind.UINT, ScalarKind.SINT)))
 
 
+def placed_checks(structs: dict[str, ResolvedStruct],
+		tokens: Mapping[str, ast.TokensDecl], struct: ResolvedStruct,
+		placement: Placement) -> tuple[str, ...]:
+	"""What `validate` asks of a member placed by `at` that `located_raw`
+	does not cover, in the order it asks: a run's "pinned" bytes, "digits",
+	"text" (an encoding, a terminator), "token", "chars", "matches" and
+	"ascending", and a float's bounds, "number" (26.1842).
+
+	Decided here so that each backend fetches the bytes once, through the
+	member's own accessor, and hands them to the checks it makes of a run in
+	the frame. The message has to hold a member with any of these but
+	"digits", which its type says and nobody states: `placed_held`.
+	"""
+	from situc import chars, grammar
+
+	scalar = placement.scalar
+	if placement.located is None or placement.since is not None \
+			or scalar is None or placement.kind != "field" \
+			or not is_own_member(struct, placement) \
+			or placement.type_name in structs or scalar.is_bit_packed \
+			or scalar.bits % BITS_PER_BYTE:
+		return ()
+	named = {attr.name for attr in placement.attrs}
+	if placement.array_count is None and not data_sized(placement):
+		return ("number",) if scalar.kind is ScalarKind.FLOAT \
+			and named & {"must_eq", "min", "max"} else ()
+	token = tokens.get(placement.type_name or "")
+	asked = (
+		("pinned", pinned_runs(placement) is not None),
+		("digits", scalar.is_bcd),
+		("text", bool(named & {"encoding", "nul_terminated"})),
+		("token", token is not None
+		 and token.effective_default is ast.EnumDefault.ERROR),
+		("chars", chars.of(placement.attrs) is not None),
+		("matches", "matches" in named),
+		("ascending", isinstance(run_ordering(structs, placement),
+		                         RunOrdering)),
+	)
+	return tuple(kind for kind, there in asked if there)
+
+
+def placed_held(checks: tuple[str, ...]) -> bool:
+	"""Whether a message that does not hold the placed member these are
+	asked of is refused: not for the digits of a packed-decimal run alone,
+	which nobody states and which its accessor refuses (26.1842)."""
+	return checks != ("digits",)
+
+
 def summed_width(placement: Placement) -> int:
 	"""How many bytes each element `sum(run)` adds is (26.896, 26.949).
 
@@ -7460,6 +7508,14 @@ def varints_the_schema_counts(placement: Placement) -> bool:
 	        and not walks_to_the_frame_end(placement)
 	        and not placement.delimiters
 	        and placement.located is None)
+
+
+def placed_pin(placement: Placement) -> int | None:
+	"""`pinned_bytes` of a run placed by `at` whose length the message
+	declares: the one bound on it this frame can ask (26.1842)."""
+	return pinned_bytes(placement) if placement.located is not None \
+		and data_sized(placement) and placement.sized_by != "remaining" \
+		else None
 
 
 def declares_its_own_length(placement: Placement) -> bool:

@@ -3866,7 +3866,7 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 		lost = _LOST in body
 		if joined is not None and not lost:
 			lines.extend(_join_lines(resolved, struct, joined))
-		if order is not None and not lost:
+		if order is not None and placement.located is None and not lost:
 			lines.extend(_order_check(struct, placement, order))
 		if spelled and not lost:
 			lines.extend(spelled)
@@ -4665,7 +4665,7 @@ def _encoding_from(struct: ResolvedStruct, placement: Placement,
 
 
 def _order_check(struct: ResolvedStruct, placement: Placement,
-		order: RunOrdering) -> list[str]:
+		order: RunOrdering, span: tuple[str, str] | None = None) -> list[str]:
 	"""The run just dissected, its keys compared as the other six compare
 	them, and expert info where one is not above the one before (26.989).
 
@@ -4674,7 +4674,7 @@ def _order_check(struct: ResolvedStruct, placement: Placement,
 	its bytes are significant -- reversed for little-endian -- and a signed
 	integer with its first such byte's sign bit flipped, so that bytes
 	compare as the numbers do. One loop, and no 64-bit arithmetic for a Lua
-	without it.
+	without it. `span` is where a run placed by `at` starts and stops.
 	"""
 	run    = _lua(_local(struct, placement))
 	proto  = _lua(struct.name)
@@ -4683,15 +4683,16 @@ def _order_check(struct: ResolvedStruct, placement: Placement,
 	signed = key is not None and key.scalar is not None and key.scalar.signed
 	width  = order.key_bytes
 	index  = f"({width - 1} - k)" if little else "k"
+	first, stop = span or (f"{run}_first", "at")
 	# No bare `do ... end` around it: a dissector's blocks are counted by
 	# their opening keyword, and `do` is not one (the `for ... do` form
 	# would count twice). The locals are named for the run instead.
 	return [
 		f"\t-- {placement.path}: each key above the one before (26.989)",
-		f"\tlocal {run}_count = math.floor((at - {run}_first) / {order.stride})",
+		f"\tlocal {run}_count = math.floor(({stop} - {first}) / {order.stride})",
 		f"\tlocal {run}_i = 1",
 		f"\twhile {run}_i < {run}_count do",
-		f"\t\tlocal a = {run}_first + ({run}_i - 1) * {order.stride}"
+		f"\t\tlocal a = {first} + ({run}_i - 1) * {order.stride}"
 		f" + {order.key_at}",
 		f"\t\tlocal b = a + {order.stride}",
 		f"\t\tif b + {width} > tvb:len() then",
@@ -5582,25 +5583,23 @@ def _located_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 		        *(f"\t{line}" for line in
 		          _each_checks(struct, placement, place, stop)),
 		        "\tend"]
+	order = _ORDERED.get(struct.name, {}).get(placement.path)
 	checks = [
 		*_value_checks(resolved, struct, placement,
 		               _value_at(placement, place),
 		               exact=_exact_at(placement, place)),
 		*_run_checks(struct, placement, width, place),
 		*_each_checks(struct, placement, place, stop),
-		*_byte_checks(resolved, struct, placement, (place, stop))]
+		*_byte_checks(resolved, struct, placement, (place, stop)),
+		*(_order_check(struct, placement, order, (place, f"({stop})"))
+		  if order is not None else [])]
 	if not checks:
 		return head
-	# No bytes are in the message wherever they are placed, unless there has
-	# to be one.
-	bare = placement.type_name in _TOKENS \
-		or any(one.name == "matches" for one in placement.attrs)
 	return [*head,
 	        f"\tif {place} >= 0 and {width} >= 0"
 	        f" and {stop} <= tvb:len() then",
 	        *(f"\t{line}" for line in checks),
-	        *([f"\telse{'' if bare else f'if {width} ~= 0 then'} {_CUT[0]}"]
-	          if _CUT else []),
+	        *([f"\telse {_CUT[0]}"] if _CUT else []),
 	        "\tend"]
 
 

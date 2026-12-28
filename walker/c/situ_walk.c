@@ -5518,6 +5518,13 @@ static situ_walk_err bcd_stored_ok(const situ_walk_image *image,
 				return err;
 			}
 		}
+		/* One placed by `at` that the message does not hold states nothing
+		 * of its digits, and its accessor refuses it (26.1842). */
+		read_from(image, &held, &message, &len);
+		if (held.located_code != SITU_WALK_NONE
+		                && (at > len || span / 8u > len - at)) {
+			return SITU_WALK_OK;
+		}
 		for (span /= 8u; span != 0u && at < len; span--, at++) {
 			if ((message[at] >> 4) > 9u || (message[at] & 0xFu) > 9u) {
 				*ok = 0;
@@ -7616,6 +7623,38 @@ static situ_walk_err arm_each(const situ_walk_image *image,
 	return err;
 }
 
+/* Whether member `index` is a run held in order. */
+static int ordered(const situ_walk_image *image, uint32_t index)
+{
+	for (uint32_t o = 0u; o < image->ordering_count; o++) {
+		if (u32_at(image->orderings + o * image->ordering_stride) == index) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/* Whether a member placed by `at` has a check that reads it, so that a
+ * message which does not hold it is BOUNDS: `report._placed_to_be_read`
+ * (26.1842). */
+static int placed_to_be_read(const situ_walk_image *image, uint32_t index,
+                             const situ_walk_placement *held)
+{
+	uint32_t       rows   = 0u;
+	const uint8_t *checks = check_rows(image, index, &rows);
+
+	/* That it is a float is a row, and asks nothing. */
+	for (uint32_t c = 0u; checks != NULL && c < rows; c++) {
+		if (checks[c * image->constraint_stride + 12] != CHECK_IS_FLOAT) {
+			return 1;
+		}
+	}
+	return ordered(image, index)
+	       || ((held->text_flags & TEXT_BCD) != 0u
+	           && held->array_count == SITU_WALK_NONE
+	           && held->size_code == SITU_WALK_NONE);
+}
+
 /* Whether each key of an ordered run is above the one before, as the four
  * backends compare it (26.985). A run that is not ordered is, and so is one
  * past the frame, which is refused for that. */
@@ -8120,6 +8159,21 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 	err = offset_bits_deep(image, message, len, shape, chosen, depth, &at);
 	if (err == SITU_WALK_OK) {
 		err = size_bits_deep(image, message, len, shape, chosen, depth, &wide);
+	}
+	if (err == SITU_WALK_OK) {
+		situ_walk_placement arm;
+
+		err = situ_walk_placement_at(image, chosen, &arm);
+		if (err == SITU_WALK_OK) {
+			read_from(image, &arm, &message, &len);
+			if (arm.located_code != SITU_WALK_NONE
+			    && ordered(image, chosen)
+			    && (at / 8u > len || wide / 8u > len - at / 8u)) {
+				record(why, index, SITU_WALK_NO_CHECK);
+				*verdict = SITU_WALK_BOUNDS;
+				return SITU_WALK_OK;
+			}
+		}
 	}
 	if (err == SITU_WALK_OK
 	    && !ascends(image, message, len, chosen, at / 8u, wide / 8u)) {
@@ -9759,7 +9813,8 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			/* A run placed by `at` is where the message says, past this
 			 * frame or before it: `report._validate` has it (26.1591). */
 			if (held.located_code != SITU_WALK_NONE
-			    && held.type_struct == SITU_WALK_NONE) {
+			    && held.type_struct == SITU_WALK_NONE
+			    && !placed_to_be_read(image, index, &held)) {
 				continue;
 			}
 			record(why, index, SITU_WALK_NO_CHECK);
@@ -9781,7 +9836,8 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			 * is the failure here, and `walk.py` refuses it. A run of
 			 * bytes keeps the clamp the comment above describes. */
 			if (held.located_code != SITU_WALK_NONE
-			    && held.type_struct != SITU_WALK_NONE) {
+			    && (held.type_struct != SITU_WALK_NONE
+			        || placed_to_be_read(image, index, &held))) {
 				record(why, index, SITU_WALK_NO_CHECK);
 				*verdict = SITU_WALK_BOUNDS;
 				return SITU_WALK_OK;
@@ -10406,6 +10462,13 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			}
 		}
 
+		/* A run placed by `at` is the message's bytes and not this
+		 * struct's, whatever is asked of it (26.1842). */
+		const uint8_t *from     = message;
+		uint32_t       from_len = len;
+
+		read_from(image, &held, &from, &from_len);
+
 		/* A run whose keys ascend: each above the one before, compared as
 		 * the four backends compare it -- bytes first byte first, or the
 		 * number they spell (26.985). The run's own checks came first, so
@@ -10414,7 +10477,14 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 		 * Python walk ask them: asked ahead of them, a run out of order
 		 * was CONSTRAINT where an element naming no arm made it VERSION
 		 * in the other five (26.1687). */
-		if (!ascends(image, message, len, index, at / 8u, wide / 8u)) {
+		if (held.located_code != SITU_WALK_NONE
+		    && ordered(image, index)
+		    && (at / 8u > from_len || wide / 8u > from_len - at / 8u)) {
+			record(why, index, SITU_WALK_NO_CHECK);
+			*verdict = SITU_WALK_BOUNDS;
+			return SITU_WALK_OK;
+		}
+		if (!ascends(image, from, from_len, index, at / 8u, wide / 8u)) {
 			record(why, index, CHECK_ASCENDING);
 			*verdict = SITU_WALK_CONSTRAINT;
 			return SITU_WALK_OK;
@@ -10485,13 +10555,14 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 						return SITU_WALK_OK;
 					}
 				}
-				if (at / 8u > len || content > len - at / 8u) {
+				if (at / 8u > from_len
+				                || content > from_len - at / 8u) {
 					record(why, index, SITU_WALK_NO_CHECK);
 					*verdict = SITU_WALK_BOUNDS;
 					return SITU_WALK_OK;
 				}
 
-				const uint8_t *data = message + at / 8u;
+				const uint8_t *data = from + at / 8u;
 				/* What `[trim]` leaves, as every backend's check reads it
 				 * (26.1836). */
 				if (delimiter_rules(image, index) != NULL
@@ -11342,7 +11413,22 @@ static situ_walk_err remaining_from_member(void *raw, int64_t *out)
 		return err;
 	}
 	from /= 8u;
-	uint32_t end = held->len;
+	uint32_t            end  = held->len;
+	situ_walk_placement one;
+
+	/* Placed by `at`, it runs to the message's end and not to this frame's
+	 * (26.1842). */
+	err = situ_walk_placement_at(held->image, held->index, &one);
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	if (one.located_code != SITU_WALK_NONE) {
+		if (held->image->root != NULL) {
+			end = held->image->root_len;
+		}
+		*out = (int64_t)(end > from ? end - from : 0u);
+		return SITU_WALK_OK;
+	}
 	err = sized_variant_end(held, from, &end);
 	if (err != SITU_WALK_OK) {
 		return err;

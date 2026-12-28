@@ -28,7 +28,7 @@ from collections.abc import Mapping, Sequence
 from walker import vm
 from walker.image import (FRAME_CAP, LITTLE, NONE, PROGRAM, REMAINING, Image,
                           Tag, _string_at)
-from walker.walk import (BITS_PER_BYTE, DESCENT, Refused, TooDeep, Unplaceable,
+from walker.walk import (BCD, BITS_PER_BYTE, DESCENT, Refused, TooDeep, Unplaceable,
                          OWS, TRIMMED, trim_span as _trim_span,
                          bcd_valid, span_bits, within_pin,
                          varint_admissible, varint_spelled,
@@ -1332,6 +1332,11 @@ def _span_bytes(image: Image, view: View, index: int) -> bytes:
 		head, content = _trim_span(view, index, content)
 		start += head
 	data = bytes(view.buffer[start:start + content])
+	# A run to the end placed past it holds no bytes, and is not there
+	# (26.1842).
+	if image.placements[index].located_code != NONE \
+			and start > len(view.buffer):
+		raise Refused(f"placement {index} starts past the message")
 	if len(data) != content:
 		raise Refused(f"placement {index}: {content} bytes wanted, "
 		              f"{len(data)} in the frame")
@@ -1754,9 +1759,11 @@ def _validate_here(image: Image, view: View, struct_index: int,
 		except Refused:
 			# A run placed by `at` is where the message says, past this
 			# frame by construction, and before it as well: its accessor
-			# asks the message, and no backend's `validate` does (26.1591).
+			# asks the message, and no backend's `validate` does (26.1591)
+			# of one nothing is asked of. A checked one has to be there.
 			placed = image.placements[index]
-			if placed.located_code != NONE and placed.type_struct == NONE:
+			if placed.located_code != NONE and placed.type_struct == NONE \
+					and not _placed_to_be_read(image, index):
 				continue
 			# The ordinary case: the frame does not reach it.
 			return fail(ERR_BOUNDS, index)
@@ -2003,6 +2010,8 @@ def _validate_here(image: Image, view: View, struct_index: int,
 				if not _ascends(image, view, index):
 					return fail(ERR_CONSTRAINT, index, ASCENDING)
 			except (Unplaceable, Refused):
+				if image.placements[index].located_code != NONE:
+					return fail(ERR_BOUNDS, index)
 				return None
 
 		# A nested member is `validate` called through, and its error is
@@ -2712,6 +2721,8 @@ def _arm_held(image: Image, view: View, index: int, chosen: int,
 			if not _ascends(image, view, chosen):
 				return ERR_CONSTRAINT
 		except (Unplaceable, Refused):
+			if image.placements[chosen].located_code != NONE:
+				return ERR_BOUNDS
 			return None
 	return said
 
@@ -3198,6 +3209,20 @@ def _enum_each(image: Image, view: View, index: int, against: int) -> bool:
 	           for at in range(start, start + count * width, width))
 
 
+def _placed_to_be_read(image: Image, index: int) -> bool:
+	"""Whether a member placed by `at` has a check that reads it, so that
+	`validate` refuses a message which does not hold it (26.1842):
+	`traverse.placed_check`, asked of the image. A run of packed decimal
+	states none; its digits are asked for where it is."""
+	placed = image.placements[index]
+	single = placed.array_count == NONE and placed.size_code == NONE
+	# That it is a float is a row, and asks nothing.
+	return any(check != IS_FLOAT
+	           for check, _ in image.constraints.get(index, ())) \
+		or index in image.orderings \
+		or bool(placed.text_flags & BCD) and single
+
+
 def _ascends(image: Image, view: View, index: int) -> bool:
 	"""Whether each key of an ordered run is above the one before, as the
 	four backends compare it (26.985). A run past the frame is refused
@@ -3205,7 +3230,10 @@ def _ascends(image: Image, view: View, index: int) -> bool:
 	step, key_at, width, kind, little = image.orderings[index]
 	start = view.at + offset_bits(view, index) // BITS_PER_BYTE
 	count = size_bits(view, index) // BITS_PER_BYTE // step
-	if start + count * step > view.limit:
+	if start + count * step > frame_end(view, index):
+		# Placed by `at`, it was asked of no frame before this (26.1842).
+		if image.placements[index].located_code != NONE:
+			raise Refused(f"placement {index} is not all in the message")
 		return True
 	previous: bytes | int | None = None
 	for one in range(count):

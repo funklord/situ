@@ -71,6 +71,14 @@ of every file: regenerate when you take one.
   own `bytearray` or `as_enum`, and a struct `check_fast`: the C++ or the
   Python was broken. A member `_at`, `_len`, `_msg` or `_read` is `_at_` and so
   on in Python, whose accessors read other bytes. (26.1846)
+- A run placed by `at` is held to its `[must_eq]`, `[nul_terminated]`,
+  `[encoding]`, `[chars]`, `[matches]`, `[ascending]`, token set and decimal
+  digits, and a float there to its bounds, where the message puts it, in all
+  four languages and both walkers. C did not compile and the others read other
+  bytes, or did not look. One with a stated check that the message does not
+  hold is BOUNDS, and so is a length past its `[size = N]`; C's `_view` of
+  that one is as long as its count says. The dissector says so of its order
+  too, and of an empty one past the end. (26.1842)
 
 ### The dissector
 
