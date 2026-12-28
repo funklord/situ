@@ -10869,6 +10869,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1849 `[holds]` on a run placed by `at` is refused
+
+Status:  settled 2026-12-28
+
+`u8 x[n] at o [holds = pt];` did not compile in C, C++ or Rust: the view of what a run holds
+is made in the struct's frame, and the message says where `x` is. Refused, naming `pt x at o`,
+which every language reads. What that cannot say is a struct cut to `n` bytes, `[remaining]`
+inside it; whoever has such a format has the reason to build it, each language's placed
+accessor being where the bytes come from.
+
 ### 26.1848 A bit field that touches nine bytes is refused
 
 Status:  settled 2026-12-28

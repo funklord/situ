@@ -107,6 +107,9 @@ def test_both_walkers_descend_into_the_run(struct: str,
 	("struct a { u8 x; }\n"
 	 "struct b { u8 k; variant v switch (k) { case 1: u8 d[2] [holds = a];"
 	 " default: error; } }", "member of the struct itself"),
+	# Three languages did not compile its view (26.1849).
+	("struct a { u8 x; }\n"
+	 "struct b { u8 n; u8 o; u8 d[n] at o [holds = a]; }", "means nothing here"),
 ])
 def test_what_a_run_cannot_hold(text: str, wanted: str) -> None:
 	with pytest.raises(SituError) as caught:

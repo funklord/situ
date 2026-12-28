@@ -4313,6 +4313,13 @@ def _attribute_place(struct: ast.StructDecl, member: ast.Member,
 	if attr.name == "holds":
 		if isinstance(member, ast.Field) and member.type_ref.name == "u8" \
 				and (member.array is not None or member.until is not None):
+			# The view is made in this struct's frame, which a placed run is
+			# not in: three languages did not compile (26.1849).
+			if member.located is not None:
+				return (f"a run in the struct's own frame, and `{member.name}` "
+				        "is placed by `at` -- place the struct itself, "
+				        f"`T {member.name} at o`, where its own fields say how "
+				        "long it is")
 			return None
 		return ("a run of `u8` -- the bytes the frame gives the struct "
 		        "(26.898)")
