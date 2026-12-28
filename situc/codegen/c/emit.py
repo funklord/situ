@@ -8361,7 +8361,8 @@ class Emitter:
 			# the bytes say keeps the old guard.
 			early = traverse.length_readable_from(
 				struct, placement, self.structs,
-				counted=self._is_counted_run(placement),
+				counted=traverse.counts_records(self.resolved.structs,
+				                                placement),
 				constants=self.resolved.layout.env.named_constants)
 			if early is None:
 				early = traverse.discriminant_readable_from(

@@ -1,0 +1,96 @@
+"""Shapes too small for the corpus, each of which split the readers once: the
+four backends and both walkers over the same messages, cut short and whole.
+"""
+
+from __future__ import annotations
+
+import random
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import fourway						# noqa: E402
+from situc.layout import solve				# noqa: E402
+from situc.pack import pack				# noqa: E402
+from situc.parser import parse_text			# noqa: E402
+from situc.resolve import resolve			# noqa: E402
+from test_a_message_older_than_a_run import _sections	# noqa: E402
+from test_walker_c import (COMPILER, VERDICT, _build_driver, c_verdict,	# noqa: E402
+                           python_verdict)
+from walker import report				# noqa: E402
+from walker.image import load				# noqa: E402
+
+HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
+
+#: Each schema; what it once split; and what must be said of one message.
+SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
+	# Its records were owed once the bytes before them had come (26.1796).
+	"records counted ahead": (
+		"struct row { u8 a; u16 b; } struct s { u8 n; u8 b[n]; row rows[n]; }"
+		" struct t { s one; u8 z; }",
+		"s", "02", ("required() 1 9",)),
+}
+
+
+def _messages(told: str) -> list[bytes]:
+	draw  = random.Random(told)
+	found = {bytes.fromhex(told): None}
+	for _ in range(50):
+		whole = bytes([draw.choice([0, 1, 1, 2, 3, 4])]) + bytes(
+			draw.choice([0, 0, 1, 1, 2, 3, 48, 49, 50, 65, 200])
+			for _ in range(draw.randrange(16)))
+		for one in (whole, whole[:len(whole) // 2], whole[:-1]):
+			found[one] = None
+	return list(found)
+
+
+@pytest.mark.skipif(not fourway.COMPLETE or COMPILER is None,
+                    reason="needs a C, a C++ and a Rust compiler")
+@pytest.mark.parametrize("shape", SHAPES)
+def test_every_reader_says_the_same(shape: str, tmp_path: Path) -> None:
+	text, struct, told, wanted = SHAPES[shape]
+	schema = tmp_path / "unit.situ"
+	schema.write_text(HEAD + text + "\n", encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+	parsed  = parse_text(HEAD + text)
+	raw     = pack(parsed, resolve(parsed, solve(parsed)), metadata=True)[0]
+	image   = load(raw)
+	drive   = _build_driver(tmp_path, b"", VERDICT)
+	(tmp_path / "img").write_bytes(raw)
+
+	wrong: list[str] = []
+	taken = 0
+	for message in _messages(told):
+		said = {name: _sections(fourway.answers(argv, message, tmp_path))
+		        for name, argv in command.items()}
+		for index in range(len(image.structs)):
+			name = image.struct_name(index)
+			own  = said["python"].get(name)
+			if own is None:
+				continue		# takes an argument, and is read where it is handed one
+			wrong += [f"{name} {message.hex()} {other}: {said[other][name]},"
+			          f" python: {own}" for other in ("c", "cpp", "rust")
+			          if said[other][name] != own]
+			fine   = own.get("validate") == "validate 0"
+			taken += fine
+			for walker, verdict in (
+					("walker", python_verdict(raw, message, index)),
+					("C walker", c_verdict(tmp_path, raw, message, index,
+					                       drive=drive))):
+				if (verdict == "0") != fine:
+					wrong.append(f"{name} {message.hex()} {walker}: {verdict},"
+					             f" python: {own}")
+			for line in report.listing_of(image, message, index):
+				local = line.split(" ")[0]
+				if local in own and own[local] != line:
+					wrong.append(f"{name} {message.hex()} walker: {line},"
+					             f" python: {own[local]}")
+		if message == bytes.fromhex(told):
+			lines = said["python"][struct].values()
+			wrong += [f"{line} is not among {list(lines)}"
+			          for line in wanted if line not in lines]
+	assert not wrong, "\n".join(wrong[:20])
+	assert taken

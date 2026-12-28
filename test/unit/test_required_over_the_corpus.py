@@ -573,11 +573,6 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# The version the message hands its record is known, and what it brings
 	# there is owed once the record's own `required` is asked (26.1793).
 	("edges.situ", "situ_dated_list_required"): "nested struct's minimum",
-	# A counted run of fixed records behind another run: its count is read
-	# where the run starts, versioned or not.
-	("edges.situ", "situ_dated_required"): "count of fixed records",
-	("edges.situ", "situ_dated_in_required"): "count of fixed records",
-	("edges.situ", "situ_dated_each_required"): "count of fixed records",
 	# ISO-BMFF's 64-bit size: seven bytes of 0xFF already put it past any
 	# frame, so the eighth tells `required` nothing it uses, and it asks for
 	# eight before answering. The same shape as a partial discriminant whose

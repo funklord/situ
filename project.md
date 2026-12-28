@@ -10442,6 +10442,17 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1796 A count of records is owed as soon as it is read
+
+Status:  settled 2026-12-28
+
+`u8 n; u8 b[n]; row rows[n];` told a caller holding `n` to read 1 + n bytes and,
+when those had come, 1 + n + 3n. A length is read as soon as its own bytes are
+here (26.946), and so is a count of records that differ in size; one of records
+of a single size fell between the two, being neither a sized member of bytes nor
+a run that is walked. `traverse.counts_records` asks for both. Three of `edges`'
+versioned structs leave the list of those that learn late.
+
 ### 26.1795 A version behind a run is asked where the message puts it
 
 Status:  settled 2026-12-28

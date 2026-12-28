@@ -193,6 +193,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- `required` owes a counted run of fixed-size records as soon as the count is
+  here, and no longer only where the run starts. (26.1796)
 - A `[since]` tail whose version stands behind a run is counted as the version
   says by `required`, by a nested struct's extent and in Wireshark: the newest
   version's bytes were counted in every message. (26.1795)

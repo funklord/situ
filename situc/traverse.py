@@ -6163,6 +6163,17 @@ def versioned_region(struct: ResolvedStruct, region: Placement) \
 	return field, (region.size_bits - oldest) // BITS_PER_BYTE, tuple(steps)
 
 
+def counts_records(structs: dict[str, ResolvedStruct],
+		placement: Placement) -> bool:
+	"""`T x[n]` whatever `T` measures: what `required` can owe as soon as `n`
+	is here. Records of one size were asked for only where the run starts, so
+	`u8 n; u8 b[n]; row rows[n];` was told of its bytes and, once those had
+	come, of its rows (26.1796)."""
+	return is_counted_run(structs, placement) or (
+		placement.kind != "indexed" and placement.type_name in structs
+		and data_sized(placement))
+
+
 def is_run(placement: Placement, structs: Container[str]) -> bool:
 	"""A run of elements rather than a run of bytes.
 
