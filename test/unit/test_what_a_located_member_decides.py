@@ -1,7 +1,8 @@
 """What may be read of a member placed by `at`, and what takes `remaining`.
 
 Three schemas `situc map` took and no language compiled, found by importing
-Kaitai's formats (26.1800, 26.1801).
+Kaitai's formats (26.1800, 26.1801), and more by changing one line of an
+example at a time (26.1812-26.1815).
 """
 
 from __future__ import annotations
@@ -107,3 +108,123 @@ def test_a_wide_bound_is_told_the_rule_that_says_it() -> None:
 	assert "`when r.v > r.k refuse NAME" in caught.value.diagnostic.render()
 	rule = 'struct r { u64 k; u64 v; }\nwhen r.v > r.k refuse over "over";\n'
 	generate_c(parse_text(PREAMBLE + rule), _resolved(rule), "unit")
+
+
+ENUM   = "enum kind : u8 { one = 1, default = error }\n"
+VARINT = "varint_type uleb { encoding = leb128; max_bits = 32; }\n"
+
+
+@pytest.mark.parametrize("member, why", [
+	("uleb s at k", "is a varint"),
+	("uleb s[k] at 1", "is a varint"),
+	("kind s[2] at 1", "is a run of an enum"),
+	("decimal u16 s[3] at 1", "is a number in digits"),
+])
+def test_a_located_member_no_language_built(member: str, why: str) -> None:
+	said = _refused(ENUM + VARINT + f"struct r {{ u8 k; {member}; }}")
+	assert f"`s` is placed by `at` and {why}" in said
+
+
+@pytest.mark.parametrize("member", ["u8 o[2]", "u8 o[k]", "held o"])
+@pytest.mark.parametrize("reader, place", [
+	("u8 d at o", "`at`"), ("u8 d [min = o]", "`[min]`"),
+	("u8 d [must_eq = o]", "`[must_eq]`"),
+])
+def test_what_is_read_as_a_number_is_one(member: str, reader: str,
+		place: str) -> None:
+	said = _refused(f"struct r {{ u8 k; {member}; {reader}; }}")
+	assert f"{place} reads `o`, which is not one number" in said
+
+
+def test_a_rule_reads_numbers_of_its_frame() -> None:
+	rule = "\nwhen r.o == r.k refuse same \"the same\";"
+	assert "`r.o` is a struct, and a `when` reads numbers" in _refused(
+		"struct r { u8 k; held o; }" + rule)
+	for member in ("u8 o at 1", "u8 o[2] at 1"):
+		assert "`o` is placed by `at`" in _refused(
+			f"struct r {{ u8 k; {member}; }}" + rule)
+
+
+@pytest.mark.parametrize("body, why", [
+	("half list[2];", "cannot be a run"),
+	("half list[remaining];", "cannot be a run"),
+	("half one at 1;", "cannot be placed by `at`"),
+	("u4 one at 1;", "cannot be placed by `at`"),
+])
+def test_what_is_stepped_over_is_whole_bytes(body: str, why: str) -> None:
+	said = _refused("bit_order lsb_first;\nstruct half { u4 k; }\n"
+	                f"struct r {{ u8 k; {body} }}")
+	assert f"is not a whole number of bytes, so it {why}" in said
+
+
+INET = ("codec inet { kernel = ones_complement(width = 16); }\n"
+        "impl inet derived;\nstruct pair { u8 a; u16 id at 1; }\n")
+
+#: What stands in a covered region, and how many bytes the region then is
+#: over `MESSAGE`: none of them the located member's.
+COVERED = {
+	"u8 k; u16 id at 1; checksum u8 c[2] covers(w) is inet [self_as = 0];"
+	" u8 b;": 4,
+	"u8 k; checksum u8 c[2] covers(w) is inet [self_as = 0]; u8 n; u8 e[n];"
+	" u8 b[n] at 1;": 6,
+	"u8 k; checksum u8 c[2] covers(w) is inet [self_as = 0]; pair p;": 4,
+	"u8 k; checksum u8 c[2] covers(w) is inet [self_as = 0]; pair p at 1;"
+	" u8 b;": 4,
+}
+MESSAGE = b"\x01\x00\x00\x02\x05\x06\x07"
+
+
+def _answers(tmp_path: Path, body: str, message: bytes) -> dict[str, str]:
+	schema = tmp_path / "unit.situ"
+	schema.write_text(PREAMBLE + body + "\n", encoding="ascii")
+	return {name: fourway.answers(argv, message, tmp_path)
+	        for name, argv in fourway.build(tmp_path, schema).items()}
+
+
+@pytest.mark.parametrize("held", COVERED)
+def test_a_tag_covers_its_region_and_not_what_is_elsewhere(held: str,
+		tmp_path: Path) -> None:
+	"""C did not compile, and the map had the tag cover the located member."""
+	resolved = _resolved(INET + f"struct r {{ authenticated w {{ {held} }} }}")
+	for entry in resolved.structs["r"].entries:
+		if entry.placement.located is not None:
+			assert entry.placement.covered_by == ()
+	for name, said in _answers(tmp_path, INET + "struct r { authenticated w "
+	                           f"{{ {held} }} }}", MESSAGE).items():
+		assert f"c.covered 0+{COVERED[held]}\n" in said, (name, said)
+
+
+@pytest.mark.parametrize("covers", ["message", "before"])
+def test_a_located_member_has_no_covered_setter(covers: str,
+		tmp_path: Path) -> None:
+	own = " [self_as = 0]" if covers == "message" else ""
+	said = _answers(tmp_path, INET + "struct r { u8 k; pair l; pair z at 1; "
+	                f"u8 b; checksum u8 c[2] covers({covers}) is inet{own}; }}",
+	                MESSAGE)
+	assert len(set(said.values())) == 1, said
+	assert "k <- 239 dirty=1" in said["c"]
+
+
+#: Each is a cycle closed by `at`: the second struct is as long as its own
+#: bytes, and one of them is fixed in size.
+CYCLES = [
+	"struct t [depth = 4] { u8 n; s kids[n]; }\n"
+	"struct s [depth = 4] { t inner at 5; u8 m; u8 q[m]; }",
+	"struct t [depth = 4] { u8 n; s kids[n]; }\n"
+	"struct s [depth = 4] { u8 q; t inner at 5; }",
+	"struct t [depth = 4] { u8 n; variant v switch (n) "
+	"{ case 1: s deeper; default: absent no; } }\n"
+	"struct s [depth = 4] { t inner at 5; u8 m; u8 q[m]; }",
+]
+
+
+@pytest.mark.parametrize("cycle", CYCLES)
+def test_a_cycle_closed_by_at_measures_its_own_bytes(cycle: str,
+		tmp_path: Path) -> None:
+	"""What is placed elsewhere was added to the struct's length, by a
+	function C and C++ do not have (26.1813)."""
+	# One `s`: a count of one and nine; its `t`, five on, holds none.
+	said = _answers(tmp_path, cycle, b"\x01\x01\x09\x00\x00\x00\x00\x00")
+	assert len(set(said.values())) == 1, said
+	outer = said["c"].partition("n 1\n")[2]
+	assert "validate 0" in outer, said["c"]

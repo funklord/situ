@@ -158,7 +158,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	held_here,
 	holds_of,
 	walks_to_the_frame_end, varints_the_schema_counts,
-	inside_a_nested_member,
+	not_written_from_here,
 )
 from situc.types import ScalarKind, ScalarType, lookup, pinned_shown
 from situc.unparse import expr_to_source as unparse_expr
@@ -1410,7 +1410,7 @@ class Emitter:
 			# of one of them. `set_k_mark` summed the parent's chain and
 			# came out `advance(16, k_extent)`, where 16 is the TAG's
 			# width, so the bounds check refused every write in silence.
-			if inside_a_nested_member(struct, self.resolved.structs,
+			if not_written_from_here(struct, self.resolved.structs,
 					placement):
 				continue
 			if placement.sized_by is not None:
@@ -9018,9 +9018,6 @@ class Emitter:
 			if member.offset_bits is None:
 				length = length.replace(
 					self._offset_expression(struct, member) or "\0", "at")
-			if step.kind == "loose":
-				body.append(f"\t\textent += {length}")
-				continue
 			body.extend([f"\t\tterm = {length}", "\t\textent += term",
 			             "\t\tat = advance(at, term, self._len)"])
 		body.append("\t\treturn extent")
@@ -9112,8 +9109,6 @@ class Emitter:
 				continue
 			if step.kind == "pad":
 				body.append(f"\t\tat = align_up(at, {step.size}, self._len)")
-				continue
-			if step.kind == "loose":
 				continue
 			# A variant's arms from the cursor, as every other step is: an
 			# arm's property derives its own start, and that start reads the

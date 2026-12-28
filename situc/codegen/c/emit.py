@@ -73,6 +73,7 @@ from situc.traverse import (a_struct_behind_the_gate,
 	arm_members,
 	fixed_tail_bytes,
 	arm_of, encoding_source, in_a_region, inside_a_nested_member,
+	not_written_from_here,
 	version_steps, versioned_region,
 	versioned_tail,
 	within_a_region_arm,
@@ -497,6 +498,15 @@ class Emitter:
 		# first schema whose indexed element was declared after its container
 		# emitted a header that did not compile -- an element is not a layout
 		# dependency, so the solver had no reason to place it first.
+		# And no order serves a cycle: one fixed in size by its recursion
+		# being placed by `at` is named by what it holds (26.1813).
+		round_again = [name for name, struct in self.resolved.structs.items()
+		               if struct.layout.is_fixed_size and not is_linked(name)
+		               and is_recursive(self.resolved.structs, name)]
+		if round_again:
+			lines.append("")
+		for name in round_again:
+			lines.append(self._size_fixed(self.resolved.structs[name]))
 		for name in containment_order(self.resolved.structs,
 		                              list(self.resolved.structs)):
 			if not is_linked(name):
@@ -2278,7 +2288,7 @@ class Emitter:
 		           # corpus are inside a fixed-size nested member and
 		           # work. A dynamic one made this emitter call
 		           # `situ_p_k_mark_offset`, which nothing defines (26.818).
-		           and not inside_a_nested_member(
+		           and not not_written_from_here(
 		               struct, self.resolved.structs, entry.placement)
 		           and entry.placement.array_count is None
 		           and entry.placement.sized_by is None
@@ -2518,6 +2528,10 @@ class Emitter:
 			"}",
 		]
 
+	def _size_fixed(self, struct: ResolvedStruct) -> str:
+		return (f"#define {macro(self.prefix, struct.name, 'SIZE_FIXED')} "
+		        f"{struct.layout.size_bytes}u")
+
 	def _size_constants(self, struct: ResolvedStruct) -> list[str]:
 		"""So callers can size static buffers without running the compiler.
 
@@ -2529,9 +2543,9 @@ class Emitter:
 		name   = struct.name
 		lines  = []
 
-		if layout.is_fixed_size:
-			lines.append(f"#define {macro(self.prefix, name, 'SIZE_FIXED')} "
-			             f"{layout.size_bytes}u")
+		if layout.is_fixed_size \
+				and not is_recursive(self.resolved.structs, name):
+			lines.append(self._size_fixed(struct))
 
 		lines.append(f"#define {macro(self.prefix, name, 'SIZE_MIN')}   "
 		             f"{layout.size_bytes}u")
@@ -7560,9 +7574,6 @@ class Emitter:
 			if member.offset_bits is None:
 				length = length.replace(self._base_expression(struct, member),
 				                        "at")
-			if step.kind == "loose":
-				body.append(f"\textent = situ_add_sat_u32(extent, ({length}));")
-				continue
 			body.extend([f"\tterm = {length};", "\textent = situ_add_sat_u32(extent, term);",
 			             "\tat = situ_advance_u32(at, term, view.limit);"])
 		# The prefix guard by what the lengths below it read, as the plain
@@ -7705,8 +7716,6 @@ class Emitter:
 			if step.kind == "pad":
 				body.append(f"\tat = situ_align_up_u32(at, {step.size}u,"
 				            " view.limit);")
-				continue
-			if step.kind == "loose":
 				continue
 			# A variant's arms from the cursor, as every other step is: an
 			# arm measured through its own extent derives its start, which

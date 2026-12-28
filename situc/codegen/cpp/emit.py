@@ -75,7 +75,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	arguments,
 	arm_members,
 	fixed_tail_bytes,
-	arm_of, encoding_source, in_a_region, inside_a_nested_member,
+	arm_of, encoding_source, in_a_region, not_written_from_here,
 	version_steps, versioned_region,
 	versioned_tail,
 	within_a_region_arm,
@@ -4899,9 +4899,6 @@ class Emitter:
 			if member.offset_bits is None:
 				length = length.replace(
 					self._offset_expression(struct, member) or "\0", "at")
-			if step.kind == "loose":
-				body.append(f"\t\textent = situ_add_sat_u32(extent, ({length}));")
-				continue
 			body.extend([f"\t\tterm = {length};",
 			             "\t\textent = situ_add_sat_u32(extent, term);",
 			             f"\t\tat = situ_align_up_u32(at, {step.size}u,"
@@ -5009,8 +5006,6 @@ class Emitter:
 			if step.kind == "pad":
 				body.append(f"\t\tat = situ_align_up_u32(at, {step.size}u,"
 				            " raw_.limit);")
-				continue
-			if step.kind == "loose":
 				continue
 			# A variant's arms from the cursor, as every other step is: an
 			# arm measured through its own extent derives its start, which
@@ -9040,7 +9035,7 @@ class Emitter:
 		           # `set_k_mark` came out `16 + k_extent()`, where 16 is
 		           # the TAG's width, against an answer of `k`'s offset
 		           # plus `mark`'s offset inside `kid`.
-		           and not inside_a_nested_member(
+		           and not not_written_from_here(
 		               struct, self.resolved.structs, entry.placement)
 		           and entry.placement.array_count is None
 		           and entry.placement.sized_by is None

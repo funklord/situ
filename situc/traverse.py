@@ -171,11 +171,22 @@ def inside_a_nested_member(struct: ResolvedStruct,
 			above = entry.placement
 			if above.path != prefix:
 				continue
+			if above.located is not None or above.from_end is not None:
+				return True		# where the message says (26.1812)
 			if above.kind != "field" or above.type_name not in structs:
 				continue
 			if not structs[above.type_name].layout.is_fixed_size:
 				return True
 	return False
+
+
+def not_written_from_here(struct: ResolvedStruct,
+		structs: dict[str, ResolvedStruct], placement: Placement) -> bool:
+	"""Whether `struct` has no offset to write this covered member at: it is
+	placed by `at` or from the end, or it is inside a nested member the
+	struct cannot reach into. A write there goes through its view."""
+	return (placement.located is not None or placement.from_end is not None
+	        or inside_a_nested_member(struct, structs, placement))
 
 
 def out_of_the_parents_reach(struct: ResolvedStruct,
@@ -6106,7 +6117,8 @@ def read_behind_recursion(structs: dict[str, "ResolvedStruct"],
 	"""
 	own = own_members(struct)
 	first = next((at for at, member in enumerate(own)
-	              if member_recurses(structs, struct, member)), None)
+	              if member.located is None
+	              and member_recurses(structs, struct, member)), None)
 	if first is None:
 		return [], []
 	behind = [member for member in own[first + 1:]
@@ -6134,9 +6146,8 @@ class CursorStep:
 	`advance` moves the cursor over `size` fixed bytes, `read` records where
 	`member` is, and `term` measures `member` and moves past it. `pad` is that
 	with the cursor aligned to `size` rather than moved by the length, as the
-	offset chain moves it. `loose` measures a member that stands somewhere
-	else, so it counts and the cursor stays. `align`, asked for only, aligns
-	the cursor by what a variant of pads chooses.
+	offset chain moves it. `align`, asked for only, aligns the cursor by what
+	a variant of pads chooses.
 	"""
 	kind:   str
 	member: Placement | None = None
@@ -6160,11 +6171,13 @@ def cursor_walk(structs: dict[str, "ResolvedStruct"],
 		return None
 	own = own_members(struct)
 	first = next((at for at, member in enumerate(own)
-	              if member_recurses(structs, struct, member)), None)
+	              if member.located is None
+	              and member_recurses(structs, struct, member)), None)
 	if first is None:
 		return None
 	marked = {member.path for member in read_behind_recursion(structs, struct)[1]}
-	later  = any(not occupies_fixed_bytes(member) for member in own[first + 1:])
+	later  = any(not occupies_fixed_bytes(member) for member in own[first + 1:]
+	             if member.located is None)
 	if not marked and not later:
 		return None
 	if versioned_tail(structs, struct) is not None \
@@ -6260,9 +6273,7 @@ def _steps_over(struct: "ResolvedStruct", own: list[Placement],
 				return None
 			steps.append(CursorStep("read", member))
 		if member.located is not None:
-			if not occupies_fixed_bytes(member):
-				steps.append(CursorStep("loose", member))
-			continue
+			continue		# none of this struct's bytes (26.1813)
 		if occupies_fixed_bytes(member):
 			bits += fixed_span_bits(member)
 			continue

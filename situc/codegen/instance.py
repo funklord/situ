@@ -498,7 +498,7 @@ def covered_writes(schema: "Schema", resolved: ResolvedSchema,
 	place, not inside a nested member, not a run and not behind a gate.
 	Shared by every backend's covered-write check, C's first."""
 	from situc.capability import Axis
-	from situc.traverse import inside_a_nested_member, obligations
+	from situc.traverse import not_written_from_here, obligations
 	found: list[tuple[Obligation, Resolved]] = []
 	# Behind a struct zeros leave without an end, the frame the check builds
 	# holds no place for a member (26.1420).
@@ -515,7 +515,7 @@ def covered_writes(schema: "Schema", resolved: ResolvedSchema,
 		              and entry.placement.scalar is not None
 		              and entry.placement.kind == "field"
 		              and not entry.placement.parameter
-		              and not inside_a_nested_member(
+		              and not not_written_from_here(
 		                  struct, resolved.structs, entry.placement)
 		              and entry.placement.array_count is None
 		              and entry.placement.sized_by is None

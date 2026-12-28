@@ -10562,6 +10562,76 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1815 What is placed or stepped over, and what is read as a number
+
+Status:  settled 2026-12-28
+
+Shapes `situc map` took and no language compiled, each refused now:
+
+- a run of a struct that is not whole bytes, or such a struct, or a `u4`,
+  placed by `at`. A stride and an `at` both count bytes;
+- a varint placed by `at`, a run of an enum whose values are held to it, and a
+  number in digits, whose digits nothing asked: put it in a struct and place
+  that, as for a member ending at a delimiter (26.1800);
+- `at`, `[min]`, `[max]` and `[must_eq]` reading a run or a whole struct;
+- a `when` comparing a whole struct.
+
+The found-by is 26.1811's: one line of an example changed at a time. Of 1141
+such edits 706 were refused and 415 built and agreed in all four languages and
+the walker; what is left of the rest is how a walker's listing says a run whose
+count is cut off (`ok=0` where the generated code has an empty one, the message
+refused by both).
+
+### 26.1814 A rule reads no located member
+
+Status:  settled 2026-12-28
+
+A `when` was refused where it read *through* a struct placed by `at` and not
+where the member it named was itself placed so: C called a getter that no
+located member has. Both are refused, with the same words.
+
+### 26.1813 A cycle closed by `at` is measured by its own bytes
+
+Status:  settled 2026-12-28
+
+`extent_parts` leaves a located member out of its struct's length, since those
+bytes are elsewhere. The cursor that measures a recursive struct kept a `loose`
+step from before that was settled, which added it, by a function C and C++ had
+stopped emitting. The step is gone, and a recursion placed by `at` is not one a
+measurement comes back through.
+
+Such a cycle can hold a struct of fixed size, which no other can, and then no
+order of C's structs has its `_SIZE_FIXED` above every use. Those are declared
+ahead of all of them.
+
+### 26.1812 A tag covers its region, not what `at` places from inside it
+
+Status:  settled 2026-12-28
+
+`authenticated w { ...; u16 id at 1; }` counted `id` among the members of `w`.
+So the map said the tag authenticates bytes that may be anywhere, the region
+ended at an offset no located member has, and C had a setter for `id` that
+called it. The region is a span of the message, and `id`'s declaration standing
+in it moves nothing into that span: it is outside `w` now, and so is what
+stands inside it. Under `covers(message)`, where it is within what the tag
+covers, no struct has a setter for it either; a write there goes through its
+view.
+
+Not refused, because a nested struct with a located member is as often inside a
+covered region as not, and refusing one and not the other would say less.
+
+### 26.1811 A variant's stated size is a length
+
+Status:  settled 2026-12-28
+
+`_moving_expressions` lists what on a member decides where bytes sit, and a
+variant's `[size]` (26.1040) was not in it. So `sum` in one was asked of
+anything: a scalar printed `None` into C++, and an unknown name stopped every
+backend. And a `parameter` it reads was not required to be `[stream]`, nor kept
+from being material a codec holds. It is listed now, and all three rules hold
+of it. Found by editing one line of each example at a time and building what
+came of it.
+
 ### 26.1810 The contract check names every edit that moves a reading
 
 Status:  settled 2026-12-27

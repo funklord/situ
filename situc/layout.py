@@ -1992,9 +1992,20 @@ class Solver:
 		the inner region has already stamped itself by the time the outer one
 		runs. The innermost sealed region wins the stage gate for the same
 		reason.
+
+		Not a member of an `authenticated` region placed by `at` or from the
+		end: the region is a span of the message, and those bytes are wherever
+		the message says. Counted in, the map had the tag cover them, and C
+		called an offset no such member has (26.1812).
 		"""
+		apart: set[str] = set()
 		for index in range(start, len(layout.placements)):
 			held = layout.placements[index]
+			if not sealed_by and (held.located is not None
+			                      or held.from_end is not None
+			                      or held.path.rpartition(".")[0] in apart):
+				apart.add(held.path)
+				continue
 			layout.placements[index] = replace(
 				held,
 				regions       = (name,) + held.regions,
@@ -3248,6 +3259,7 @@ class Solver:
 			total = Interval(low, high)
 
 		self.check_shared(member, local)
+		self.check_whole_bytes(decl, member, scalar, element)
 		self.check_alignment(decl, member, scalar, cursor, element)
 		position = self.bit_position(scalar, local, cursor, element)
 
@@ -4664,6 +4676,38 @@ class Solver:
 				f"`{member.type_ref.name}` shares its first byte with the bit "
 				f"fields before it: {why}",
 				member.span, label = "cannot be placed this way")
+
+	def check_whole_bytes(self, decl: ast.StructDecl,
+			member: ast.Field | ast.Reserved, scalar: ScalarType | None,
+			element: Interval) -> None:
+		"""What is stepped over or placed by `at` is whole bytes (26.1815).
+
+		An element is found by a stride in bytes and `at` counts bytes, so
+		neither says which bits. A run of a four-bit struct named a size C
+		does not have, and `u4 x at 1` stopped `situc`. A register's run is
+		of registers, each its own access.
+		"""
+		if decl.register is not None \
+				or (element.lo % BITS_PER_BYTE == 0
+				    and (element.hi or 0) % BITS_PER_BYTE == 0):
+			return
+		run    = (member.array is not None
+		          or getattr(member, "repeat", None) is not None
+		          or getattr(member, "until", None) is not None)
+		placed = (getattr(member, "located", None) is not None
+		          or getattr(member, "from_end", None) is not None)
+		if not placed and not (run and scalar is None):
+			return
+		raise error(
+			f"`{member.type_ref.name}` is not a whole number of bytes, so it "
+			+ ("cannot be placed by `at`" if placed else "cannot be a run"),
+			member.span,
+			label = f"{element.lo} bits",
+			notes = ["`at` counts bytes" if placed
+			         else "each element starts where the one before it ends, "
+			              "and that is found in bytes",
+			         "close it with a `reserved` of the bits left over"],
+		)
 
 	def check_alignment(self, decl: ast.StructDecl, member: ast.Field | ast.Reserved,
 			scalar: ScalarType | None, extent: Extent, element: Interval) -> None:

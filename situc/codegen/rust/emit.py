@@ -157,7 +157,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	held_here,
 	holds_of,
 	walks_to_the_frame_end, varints_the_schema_counts,
-	inside_a_nested_member,
+	not_written_from_here,
 )
 from situc.types import ScalarKind, ScalarType, lookup, pinned_shown
 from situc.unparse import expr_to_source as unparse_expr
@@ -1238,7 +1238,7 @@ class Emitter:
 			# where 16 is the TAG's width, against an answer of `k`'s
 			# offset plus `mark`'s offset inside `kid` -- and the bounds
 			# check then refused every write, silently.
-			if inside_a_nested_member(struct, self.resolved.structs,
+			if not_written_from_here(struct, self.resolved.structs,
 					placement):
 				continue
 			# Nor an arm of a variant in a sealed region: the write landed
@@ -9561,9 +9561,6 @@ class Emitter:
 			if member.offset_bits is None:
 				length = length.replace(
 					self._offset_expression(struct, member) or "\0", "at")
-			if step.kind == "loose":
-				body.append(f"\t\textent += {length};")
-				continue
 			body.extend([f"\t\tlet term = {self._unparen(length)};",
 			             "\t\textent += term;",
 			             "\t\tat = situ_rt::advance(at, term,"
@@ -9665,8 +9662,6 @@ class Emitter:
 			if step.kind == "pad":
 				body.append(f"\t\tat = situ_rt::align_up(at, {step.size},"
 				            " self.bytes.len());")
-				continue
-			if step.kind == "loose":
 				continue
 			# A variant's arms from the cursor, as every other step is: an
 			# arm measured through its own extent derives its start, which

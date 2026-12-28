@@ -116,7 +116,7 @@ from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import (
 	bit_addressed_tag, located_value, covered_run, invalidating_members,
 	Member, arm_members, arm_of, classify, containment_order, data_sized,
-	has_computable_extent, indexed_elements, inside_a_nested_member,
+	has_computable_extent, indexed_elements, not_written_from_here,
 	is_recursive,
 	length_is_transform_output,
 	is_varint_run, local_name, offset_unresolvable, own_entries, own_members,
@@ -1114,7 +1114,7 @@ def writes(struct: ResolvedStruct,
 		# emits offset functions for ITS members, not for the interior of
 		# one of them. A static interior it addresses with constants, which
 		# is why the test is the offset and not the nesting (26.818).
-		if inside_a_nested_member(struct, structs_by_name or {}, placement):
+		if not_written_from_here(struct, structs_by_name or {}, placement):
 			continue
 		if scalar is None or placement.kind != "field":
 			continue

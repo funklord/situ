@@ -64,6 +64,18 @@ of every file: regenerate when you take one.
   A contract written before reads as unchanged; write it again to have these
   checked. An unchanged schema whose variant situ now knows a most for (gzip's
   `header_crc`) is no longer BREAKING. (26.1810)
+- The size a variant states is held to a length's rules: `v[sum(k)]` of what is
+  no run did not compile or stopped `situc`, and a `parameter` it reads has to
+  be `[stream]`. (26.1811)
+- A member placed by `at` inside a region a tag covers is not covered by it:
+  the map said so of bytes that may be anywhere, and C did not compile.
+  (26.1812)
+- A recursion closed by a member placed by `at` compiles. (26.1813)
+- Refused, where the code written did not compile: a `when` reading a member
+  placed by `at` or a whole struct (26.1814); a run of a struct that is not
+  whole bytes, and such a struct or a bit field placed by `at`; a varint, a run
+  of an enum or a number in digits placed by `at`; `at`, `[min]`, `[max]` or
+  `[must_eq]` reading what is not one number. (26.1815)
 
 ### The compiler's own tools
 

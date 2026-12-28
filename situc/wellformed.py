@@ -3188,15 +3188,7 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 		# backend's `when` reads the frame: `following.head.next` crashed
 		# `situc build` with an unknown name in all four rather than being
 		# refused (found asking FS2's "each `next` increases" of a chain).
-		if getattr(member, "located", None) is not None:
-			raise error(
-				f"`{held.name}` reads `{path}`, and `{step}` is placed by `at`",
-				held.span,
-				label = f"`{step}` is not in the frame `{here.name}` is",
-				notes = ["a `when` is evaluated over one struct's frame, and "
-				         "a located member is wherever the message puts it "
-				         "(9.8)"],
-			)
+		_refuse_located_read(held, path, here, step, member)
 		holder = _conditional_holder(here, step)
 		if holder is not None:
 			raise error(
@@ -3209,8 +3201,24 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 			)
 		here = child
 	if last:
-		member_of(here, last)
+		# The member itself too: C called a getter no located member has
+		# (26.1814).
+		_refuse_located_read(held, path, here, last, member_of(here, last))
 	return here, last
+
+
+def _refuse_located_read(held: ast.When, path: str, here: ast.StructDecl,
+		step: str, member: ast.Member) -> None:
+	"""A `when` reads one struct's frame, which holds no located member."""
+	if getattr(member, "located", None) is None:
+		return
+	raise error(
+		f"`{held.name}` reads `{path}`, and `{step}` is placed by `at`",
+		held.span,
+		label = f"`{step}` is not in the frame `{here.name}` is",
+		notes = ["a `when` is evaluated over one struct's frame, and "
+		         "a located member is wherever the message puts it (9.8)"],
+	)
 
 
 def _conditional_holder(struct: ast.StructDecl, name: str) -> str | None:
@@ -4780,16 +4788,20 @@ def check_located_names(schema: ast.Schema) -> None:
 
 	structs = {decl.name for decl in schema.structs()}
 	decls   = {decl.name: decl for decl in schema.structs()}
+	varints = {decl.name for decl in schema.decls
+	           if isinstance(decl, ast.VarintDecl)}
 
 	for struct in schema.structs():
 		seen: set[str] = set()
 		placed: set[str] = set()
 		for member in _walk_members(struct.members):
 			_check_reads_no_located(member, placed)
+			_check_reads_a_number(member, struct, decls)
 			located = getattr(member, "located", None)
 			if located is not None:
 				_check_located(member, located, seen | consts | enums)
-				_check_located_run(member, structs)
+				_check_located_run(member, structs, varints, {
+					decl.name for decl in schema.enums()})
 				_check_located_unsealed(member, located, struct, decls)
 				named = getattr(member, "name", None)
 				if named is not None:
@@ -4849,6 +4861,48 @@ def _check_reads_no_located(member: ast.Member, placed: set[str]) -> None:
 					         "read the field the offset is computed from, or "
 					         "a member of the frame"],
 				)
+
+
+def _check_reads_a_number(member: ast.Member, struct: ast.StructDecl,
+		decls: Mapping[str, ast.StructDecl]) -> None:
+	"""What `at`, `[min]`, `[max]` and `[must_eq]` read is one number.
+
+	A size is asked this by the solver. These are carried as text, so `at o`
+	of a run `o` called a getter no language has, and of a struct stopped
+	`situc` (26.1815).
+	"""
+	exprs: list[tuple[str, ast.Expr]] = []
+	located = getattr(member, "located", None)
+	if located is not None:
+		exprs.append(("`at`", located))
+	exprs.extend((f"`[{attr.name}]`", attr.value)
+	             for attr in getattr(member, "attrs", ())
+	             if attr.name in ("min", "max", "must_eq")
+	             and isinstance(attr.value, ast.Expr))
+	for place, expr in exprs:
+		if _calls_in(expr):
+			continue		# `sum(o)` is a number, and is asked elsewhere
+		for path in paths_in(expr):
+			here: ast.StructDecl | None = struct
+			read: ast.Member | None = None
+			for step in path.split("."):
+				read = _find_member(here, step) if here is not None else None
+				here = (decls.get(read.type_ref.name)
+				        if isinstance(read, ast.Field) else None)
+			if not isinstance(read, ast.Field) or read.radix is not None:
+				continue
+			run = (read.array is not None or read.repeat is not None
+			       or read.until is not None)
+			if not run and here is None:
+				continue
+			raise error(
+				f"{place} reads `{path}`, which is not one number",
+				expr.span,
+				label = "a run" if run else f"a `{read.type_ref.name}`",
+				notes = [f"`{read.name}` is declared as "
+				         + ("more than one value" if run
+				            else "a struct; name a field of it")],
+			)
 
 
 def _opaque_region_holding(decl: ast.StructDecl, name: str) -> ast.Member | None:
@@ -4953,7 +5007,8 @@ def _check_located(member: ast.Member, located: ast.Expr,
 		)
 
 
-def _check_located_run(member: ast.Member, structs: set[str]) -> None:
+def _check_located_run(member: ast.Member, structs: set[str],
+		varints: set[str], enums: set[str]) -> None:
 	"""A run of structs placed by `at` is refused, because it was built wrong.
 
 	`situc build` accepted `t items[k] at off;` and the output compiled in
@@ -4972,19 +5027,31 @@ def _check_located_run(member: ast.Member, structs: set[str]) -> None:
 	if not isinstance(member, ast.Field):
 		return
 	if member.type_ref.name not in structs:
-		if member.until is None:
-			return
+		run  = member.array is not None or member.repeat is not None
+		what = None
 		# Its accessors asked a `_span` and a `_terminated` that a member
 		# behind this struct's cursor gets and a located one does not: no
-		# language compiled it (26.1800).
+		# language compiled it (26.1800). Nor a varint, or a run of an
+		# enum whose values are held to it; and digits were never read, nor
+		# held to be digits (26.1815).
+		if member.until is not None:
+			what, spelled = "ends at a delimiter", "[] until ..."
+		elif member.radix is not None:
+			what, spelled = "is a number in digits", "[...]"
+		elif member.type_ref.name in varints:
+			what, spelled = "is a varint", "[...]" if run else ""
+		elif run and member.type_ref.name in enums:
+			what, spelled = "is a run of an enum", "[...]"
+		if what is None:
+			return
 		raise error(
-			f"`{member.name}` is placed by `at` and ends at a delimiter, "
+			f"`{member.name}` is placed by `at` and {what}, "
 			"which is not implemented",
 			member.span,
-			label = "where it ends is read over the frame, and it is not in it",
+			label = "read over the frame, and it is not in it",
 			notes = ["put it in a struct of its own and place that: `struct "
-			         f"held {{ {member.type_ref.name} {member.name}[] until "
-			         f"...; }}`, then `held {member.name} at ...;`"],
+			         f"held {{ {member.type_ref.name} {member.name}{spelled}"
+			         f"; }}`, then `held {member.name} at ...;`"],
 		)
 	if member.array is None and member.until is None and member.repeat is None:
 		return
@@ -5612,6 +5679,14 @@ def check_when_runs(schema: ast.Schema) -> None:
 				return None
 			holder = structs[inner.type_ref.name]
 		member = _find_member(holder, steps[-1])
+		if isinstance(member, ast.Field) and member.array is None \
+				and member.type_ref.name in structs:
+			# Every backend stopped at its name (26.1815).
+			raise error(
+				f"`{paths[0]}` is a struct, and a `when` reads numbers",
+				expr.span,
+				label = f"a `{member.type_ref.name}`",
+				notes = ["name a field of it, or measure it with `size`"])
 		if not isinstance(member, ast.Field) or member.array is None \
 				or member.radix is not None:
 			return None
@@ -6294,6 +6369,10 @@ def _moving_expressions(member: ast.Member) -> list[tuple[ast.Expr, str]]:
 	located = getattr(member, "located", None)
 	if located is not None:
 		found.append((located, "`at` offset"))
+	# A variant's stated size too (26.1040): `v[sum(k)]` of a scalar was held
+	# to nothing, and C++ printed `None` for it (26.1811).
+	if isinstance(member, ast.Variant) and member.size is not None:
+		found.append((member.size, "variant size"))
 	until = getattr(member, "until", None)
 	if until is not None and until.cap is not None:
 		found.append((until.cap, "scan cap"))
