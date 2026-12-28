@@ -3503,12 +3503,11 @@ def _rust_ask(ask: Ask) -> list[str]:
 		return [f'\t\t\t\tprintln!("{ask.local}[{last}] ok={{}}",'
 		        f" i32::from(view.{call}({last}).is_ok()));"]
 	if ask.probe is Probe.NESTED:
-		# The extent is asked of the sub-view rather than read off it: the
-		# slice behind a generated struct is private, which is the point of
-		# the type. `extent()` is emitted for a variable struct and `SIZE` is
-		# the constant for a fixed one.
-		measure = (f"view.{call}_extent()" if ask.recursive or ask.windowed else
-		           "held.extent()" if ask.count is None else str(ask.count))
+		# How far it reaches in `view`, as the other three say it. Asked of
+		# the sub-view, an element cut short by the frame measured again
+		# within that view, and one byte longer (26.1865).
+		measure = (f"view.{call}_extent()" if ask.count is None
+		           or ask.recursive or ask.windowed else str(ask.count))
 		return [f"\t\t\t\tmatch view.{call}() {{",
 		        f'\t\t\t\t\tOk(held) => println!("{ask.local} ok=1'
 		        f' extent={{}}", {measure}),',

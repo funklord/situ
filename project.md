@@ -10883,6 +10883,15 @@ of them disagreed; the four agreed with each other.
 `traverse.is_varint_run` names the three ways to count one in its own text, the
 arithmetic among them, and no schema of the corpus writes that one.
 
+### 26.1865 The Rust driver measured a nested struct within itself
+
+Status:  settled 2026-12-28
+
+The harness's other three print how far a member reaches in its holder. Rust's
+took the member's view and asked that for its extent, and over a run whose last
+element the frame cuts short the two differ by a byte, in every language. The
+driver now asks what the others ask. Generated code is as it was.
+
 ### 26.1864 A bound names the field it names
 
 Status:  settled 2026-12-28
