@@ -1911,6 +1911,24 @@ def _check_version_field(struct: ast.StructDecl, version: str) -> None:
 			         "depends on it"],
 		)
 
+	# -1 was older than every version to Rust and Python and newer than all
+	# of them to C and C++, which compare it unsigned (26.1841).
+	scalar = held.type_ref.scalar
+	why = None if scalar is None else \
+		"is signed" if scalar.signed \
+		or scalar.kind in (ScalarKind.SINT, ScalarKind.SFIXED) else \
+		"has a fraction" if scalar.kind in (
+			ScalarKind.FLOAT, ScalarKind.UFIXED) else None
+	if why is not None:
+		raise error(
+			f"`{version}` {why}, so it cannot say which version this is",
+			held.span,
+			label = "the version field",
+			notes = ["a version counts from 1, in whole numbers",
+			         "an unsigned type of the same width reads the same "
+			         "bytes, and every version there is"],
+		)
+
 	if _since_of(held) is not None:
 		raise error(
 			f"`{version}` decides which members are present, so it cannot be "

@@ -1102,9 +1102,6 @@ def _refuse_a_version_out_of_reach(result: ResolvedSchema,
 			("is a number written in text", "its bytes are no version until"
 			 " they are read as digits")
 			if field.radix is not None else
-			("is signed", "a version counts from 1, and a negative one would"
-			 " be read as the newest there is")
-			if field.scalar.signed else
 			("stands behind a member of no fixed size", "it is asked before"
 			 " anything after it is found: put it before the first member the"
 			 " message sizes")

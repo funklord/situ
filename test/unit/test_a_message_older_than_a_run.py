@@ -362,8 +362,12 @@ REFUSED = {
 UNREAD = {
 	"u8 n; u8 k[n]; u8 ver;":     "stands behind a member of no fixed size",
 	'decimal u8 ver until ";"; u8 n;': "is a number written in text",
-	"i8 ver; u8 n;":              "is signed",
 }
+
+#: One that is no count of versions, whatever is `[since]` it (26.1841): C and
+#: C++ took a version of -1 for the newest there is, Rust and Python the oldest.
+NO_VERSION = {"i8": "is signed", "decimal i8": "is signed",
+              "f32": "has a fraction"}
 
 MASKING = ("codec masking { granularity = byte; length_preserving; seekable;"
            " invertible; deterministic; }\nimpl masking extern \"my_mask\";\n")
@@ -391,6 +395,18 @@ def test_a_version_out_of_reach_is_refused(ahead: str) -> None:
 	with pytest.raises(SituError) as raised:
 		resolve(parsed, solve(parsed))
 	assert UNREAD[ahead] in raised.value.diagnostic.message
+
+
+@pytest.mark.parametrize("late", ["", "u8 d [since = 2];",
+                                  "u8 d[n] [since = 2];"])
+@pytest.mark.parametrize("kind", NO_VERSION)
+def test_a_version_that_counts_nothing_is_refused(kind: str, late: str) -> None:
+	digits = ' until ";"' if "decimal" in kind else ""
+	with pytest.raises(SituError) as raised:
+		parsed = parse_text(PREAMBLE + f"struct s [version = ver] {{ {kind}"
+		                    f" ver{digits}; u8 n; {late} }}\n")
+		resolve(parsed, solve(parsed))
+	assert NO_VERSION[kind] in raised.value.diagnostic.message
 
 
 def _generated(tmp_path: Path, text: str, target: str, *more: str) -> str:

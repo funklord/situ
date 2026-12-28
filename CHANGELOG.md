@@ -138,6 +138,9 @@ of every file: regenerate when you take one.
 - A text number in a sealed region is read through `inside()`. C did not compile,
   and the C++ and Rust gates read its digits as a big-endian integer. A variant
   sized by a field of its own region no longer stops the compiler. (26.1840)
+- `[version = f]` over a signed field or one with a fraction is refused: C and
+  C++ took a version of -1 for the newest, Rust and Python for the oldest.
+  Write it unsigned. (26.1841)
 - `at f.a`, of a run `f`, is refused with its reason; it stopped `situc build`.
   (26.1827)
 

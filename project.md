@@ -10869,6 +10869,18 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1841 A version is an unsigned whole number
+
+Status:  settled 2026-12-28
+
+`struct r [version = ver] { i8 ver; u8 a; u16 d [since = 2]; }` with a version of -1
+held `d` in C and C++, whose comparison is unsigned, and not in Rust and Python;
+`required` owed it in three of the four. 26.1792 refused such a version for a run and
+kept it for a scalar. It is refused for both, and before any `[since]` is written, as
+is a version with a fraction: `u8` reads the same byte and says every version there
+is. Reading a negative one as zero in each backend was the other answer, at some
+twenty sites, for a field no schema here has.
+
 ### 26.1840 A gate reads no digits, and a variant may be sized inside a region
 
 Status:  settled 2026-12-28
