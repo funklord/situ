@@ -10442,6 +10442,19 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1799 A tag below an argument is reached with it
+
+Status:  settled 2026-12-28
+
+A struct has a `covered` for each tag of a struct nested in it, which takes one
+view inside the other. In C, the second view of `s.one.d.t`, where `one` is
+`i(by = v)`, was asked without `by`: `too few arguments`, and nothing built. The
+three others keep the arguments in the view. Each step is handed what the one
+before was given, an argument handed on again replaced by what it was, and one
+whose place and size ask none is handed none, as it is declared. Found by
+drawing versioned records (26.1793) around a checksum, and as old as nested
+tags.
+
 ### 26.1798 Digits counted by a field, in a nested struct, compile in C
 
 Status:  settled 2026-12-28

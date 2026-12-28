@@ -1365,14 +1365,16 @@ class Emitter:
 		return lines
 
 	def _nested_tag(self, struct: ResolvedStruct, placement: Placement
-			) -> tuple[list[tuple[str, str]], ResolvedStruct, Placement] | None:
+			) -> tuple[list[tuple[str, str, str]], ResolvedStruct, Placement] | None:
 		"""The plain nested members leading to the struct that owns this tag,
 		that struct, and the tag as it sees it -- or None for a tag that is
 		this struct's own, or one no single view reaches."""
 		parts = placement.path.split(".")[1:]
 		if len(parts) < 2:
 			return None
-		steps: list[tuple[str, str]] = []
+		steps: list[tuple[str, str, str]] = []
+		handed = ""
+		values: dict[str, str] = {}
 		owner = struct
 		ahead = parts[:-1]
 		# A struct with arguments is asked through its own view, which holds
@@ -1398,7 +1400,26 @@ class Emitter:
 					or held.located is not None \
 					or self._child_args(owner, held) and not moves:
 				return None
-			steps.append((owner.name, step))
+			# A view whose own place and size ask no argument takes none.
+			steps.append((owner.name, step,
+			              handed if self._member_reads_arguments(owner, held)
+			              else ""))
+			# What the next step's view is asked with, read in this one's.
+			if steps[1:] and any(re.search(r"\bremaining\b", source)
+			                     for _, source in held.arguments or ()):
+				return None
+			own   = values
+			given = dict(held.arguments or ())
+			values = {}
+			for one in self._arguments(inner) if given else ():
+				value = self._handed_value(
+					owner, one, given[one.name],
+					f"held{len(steps) - 2}" if steps[1:] else "view", held)
+				# An argument of this one's own is what it was handed.
+				for name, spelled in own.items():
+					value = re.sub(rf"\b{name}\b", lambda _: spelled, value)
+				values[self._argument_name(one)] = value
+			handed = "".join(f", {value}" for value in values.values())
 			owner = inner
 		tag = next((entry.placement for entry in owner.entries
 		            if entry.placement.path == f"{owner.name}.{parts[-1]}"),
@@ -1408,7 +1429,8 @@ class Emitter:
 		return steps, owner, tag
 
 	def _nested_tag_support(self, struct: ResolvedStruct, placement: Placement,
-			local: str, steps: list[tuple[str, str]], owner: ResolvedStruct,
+			local: str, steps: list[tuple[str, str, str]],
+			owner: ResolvedStruct,
 			tag: Placement) -> list[str]:
 		"""`covered`, `compute` and `check` for a nested struct's tag, each
 		the nested struct's own over the nested view, plus this struct's
@@ -1416,10 +1438,10 @@ class Emitter:
 		inner_local = c_name(self._local(owner, tag))
 		reach = ["\tsitu_err_t e;"]
 		held  = "view"
-		for depth, (holder, step) in enumerate(steps):
+		for depth, (holder, step, handed) in enumerate(steps):
 			reach += [f"\tsitu_view_t held{depth};",
 			          f"\te = {ident(self.prefix, holder, c_name(step), 'view')}"
-			          f"({held}, &held{depth});",
+			          f"({held}, &held{depth}{handed});",
 			          "\tif (e != SITU_OK) {",
 			          "\t\treturn e;",
 			          "\t}"]

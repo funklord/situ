@@ -701,6 +701,8 @@ of every file: regenerate when you take one.
 
 ### Building
 
+- In C, a tag in a struct nested in one that takes a parameter compiles.
+  (26.1799)
 - In C, a struct holding one with a number in digits counted by a field
   compiles. (26.1798)
 - PicoLisp builds a struct whose byte order an endian marker states: it takes

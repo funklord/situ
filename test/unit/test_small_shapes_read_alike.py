@@ -46,6 +46,19 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct pa { parameter u8 by [stream]; decimal u32 d[by] [minimal]; }"
 		" struct told { u8 n; pa(by = n) one; u8 after; }",
 		"s", "0231320907", ("after 9",)),
+	# C asked a struct that takes arguments for a view without them
+	# (26.1799).
+	"a tag below an argument": (
+		"struct ck { authenticated w { u8 l [max = 5]; u8 b[l]; u16 c; }"
+		" checksum u8 t[2] covers(w); }"
+		" struct i { parameter u8 by [stream]; u8 e[by]; ck d; }"
+		" struct j { parameter u8 to [stream]; u8 f; i(by = to) g; }"
+		" struct s { u8 v; i(by = v) one; u8 z; }"
+		" struct r { u8 v; j(to = v) one; u8 z; }"
+		# One whose view asks nothing of the argument is handed nothing.
+		" struct k { parameter u8 by [stream]; ck d; u8 e[by]; }"
+		" struct ahead { u8 v; u8 b[v]; k(by = v) one; u8 z; }",
+		"r", "01000001ff0000aabb07", ()),
 }
 
 
