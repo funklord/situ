@@ -97,6 +97,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- A vector may state the bytes and the number of a member placed by `at`: the
+  suites `gen-tests` writes did not compile in C, C++ or Rust, and `situc
+  verify` took the number for hex. (26.1850)
 - Both walkers judge a struct with a run of `[must_be_one]` bytes, and one with
   an arm bounded by a field, `u8 x [max = n]`: they declined it. (26.1845)
 - A run of values that are no whole number of bytes, `u4 digit[n]`, `u1 seen[n * 8]`

@@ -29,7 +29,7 @@ validation accepts them.
 
 from __future__ import annotations
 
-from situc import __version__, ast
+from situc import __version__, ast, traverse
 from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters,
                            tally)
@@ -221,7 +221,12 @@ def _chain(resolved: ResolvedSchema, struct: str, path: str) -> str:
 		names.append(reader_of(resolved, struct, step))
 		found = resolved.find(f"{struct}.{step}")
 		struct = (found.placement.type_name or "") if found else ""
-	return ".".join(["view", *names, py_name(steps[-1])])
+	last = steps[-1]
+	# The number of a scalar placed by `at`; its name is its bytes (26.959).
+	if (found := resolved.find(f"{struct}.{last}")) is not None \
+			and traverse.located_value(found.placement):
+		last += "_value"
+	return ".".join(["view", *names, py_name(last)])
 
 
 def reader_of(resolved: ResolvedSchema, struct: str, step: str) -> str:

@@ -378,6 +378,14 @@ def is_placed(resolved: ResolvedSchema, struct: str, step: str) -> bool:
 	return found is not None and found.placement.located is not None
 
 
+def placed_leaf(resolved: ResolvedSchema, struct: str, path: str) -> bool:
+	"""Whether what a vector names is itself placed by `at`: its bytes are
+	handed the message in every language but Python, and its number is
+	`<name>_value` in all of them (26.1850)."""
+	found = resolved.find(f"{struct}.{path}")
+	return found is not None and found.placement.located is not None
+
+
 def vector_steps(resolved: ResolvedSchema, struct: str,
 		path: str) -> list[str]:
 	"""A vector path as the accessor steps that reach it: each member, and
@@ -451,6 +459,8 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 	count = _byte_run(resolved, case.struct, path)
 
 	run = resolved.find(f"{case.struct}.{path}")
+	if run is not None and run.placement.located is not None:
+		return _placed_lines(resolved, case, path, value, prefix, held)
 	if count is None and run is not None and run.placement.radix is None \
 			and (run.placement.delimiters or run.placement.sized_by
 			     or run.placement.size_expr):
@@ -524,6 +534,41 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 		"",
 		f"\t\tsitu_check_bytes({ident(prefix, case.struct, local, 'ptr')}"
 		f"({held}), want, sizeof(want));",
+		"\t}",
+	]
+
+
+def _placed_lines(resolved: ResolvedSchema, case: Case, path: str,
+		value: str, prefix: str, held: str) -> list[str]:
+	"""An expectation of a member placed by `at`: its bytes through its
+	`_view`, its number through its `_value`, each handed the message."""
+	local = c_name(path)
+	data  = byte_run(resolved, case, path, value, nested=True)
+	if data is not None:
+		return [
+			"\t{",
+			"\t\tsitu_view_t placed;",
+			*([f"\t\tstatic const uint8_t want[] = {{"
+			   f" {', '.join(f'0x{byte:02X}' for byte in data)} }};"]
+			  if data else []),
+			"",
+			f"\t\tsitu_check_eq({ident(prefix, case.struct, local, 'view')}"
+			f"(&msg, {held}, &placed), SITU_OK);",
+			f"\t\tsitu_check_eq(placed.limit, {len(data)});",
+			*(["\t\tsitu_check_bytes(placed.base, want, sizeof(want));"]
+			  if data else []),
+			"\t}",
+		]
+	found = resolved.find(f"{case.struct}.{path}")
+	if found is None or not traverse.located_value(found.placement):
+		return []
+	return [
+		"\t{",
+		f"\t\t{_ctype(found.placement.scalar)} got = 0;",
+		"",
+		f"\t\tsitu_check_eq({ident(prefix, case.struct, local, 'value')}"
+		f"(&msg, {held}, &got), SITU_OK);",
+		f"\t\tsitu_check_eq(got, {value});",
 		"\t}",
 	]
 

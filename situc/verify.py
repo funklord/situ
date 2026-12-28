@@ -744,6 +744,13 @@ def _expectation(resolved: ResolvedSchema, macros: dict[str, int], view: object,
 
 	count = _byte_run(resolved, struct, path)
 	read  = getattr(view, py_name(path))
+	# A scalar placed by `at` is its bytes by its name and its number by
+	# `<name>_value` (26.959). A vector states the number as it does of any
+	# other, and may state the bytes, spaced (26.1850).
+	placed = resolved.find(f"{struct}.{path}")
+	if placed is not None and traverse.located_value(placed.placement) \
+			and _number(macros, value) is not None:
+		read = getattr(view, py_name(f"{path}_value"))
 
 	if count is not None or isinstance(read, (bytes, bytearray, memoryview)):
 		return _byte_expectation(bytes(read), count, value, label)

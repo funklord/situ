@@ -10869,6 +10869,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1850 A vector states a placed member's bytes and its number
+
+Status:  settled 2026-12-28
+
+A vector naming a member placed by `at`, `b = 61 62` of `u8 b[n] at o` or `v = 258` of
+`u16 v at o`, made a suite that did not compile in C, C++ or Rust: each called the accessor
+of a member in the frame. Python's compared the number with a memoryview, and so did
+`situc verify`, which took it for hex. Each reads the bytes through the placed accessor and
+the number through `<name>_value` (26.959). A placed enum or float has its bytes alone and is
+declined as a number. `verify` still takes a scalar's bytes where they are spaced, `01 FF`.
+
 ### 26.1849 `[holds]` on a run placed by `at` is refused
 
 Status:  settled 2026-12-28

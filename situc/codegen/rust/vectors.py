@@ -36,6 +36,7 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            tally)
 from situc.codegen.c.names import c_name
 from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm, is_placed,
+                                     placed_leaf,
                                      vector_steps)
 from situc.codegen.rust.emit import (_ident, _pascal, _pascal_part, clippy_allowed,
                                      schema_module)
@@ -305,8 +306,9 @@ def _expectations(basename: str, resolved: ResolvedSchema, enums: set[str],
 			# returns `&[u8]` and an array literal is `[u8; N]`, which do
 			# not compare directly.
 			lines.append(
-				f"\t\tassert_eq!({_reach(resolved, path, case)}, &[{body}][..],"
-				f" \"{path}\");")
+				f"\t\tassert_eq!({_reach(resolved, path, case)}, "
+				+ (f"Ok(&[{body}][..])" if placed_leaf(resolved, case.struct, path)
+				   else f"&[{body}][..]") + f", \"{path}\");")
 			continue
 
 		literal = comparable(resolved, case, path, value, constants,
@@ -340,6 +342,12 @@ def _expectations(basename: str, resolved: ResolvedSchema, enums: set[str],
 		                          or found.placement.radix is not None
 		                          or an_arm(resolved, case.struct, path)):
 			right = f"Ok({right})"
+
+		if placed_leaf(resolved, case.struct, path):
+			lines.extend([*([] if lines else [""]),
+			              f"\t\tassert_eq!({_reach(resolved, path, case, '_value')},"
+			              f" Ok({right}), \"{path}\");"])
+			continue
 
 		if not lines:
 			lines.append("")
@@ -378,4 +386,7 @@ def _reach(resolved: ResolvedSchema, path: str, case: Case,
 		            f".expect(\"`{case.struct}.{step}` must be reachable\")")
 		found  = resolved.find(f"{struct}.{step}")
 		struct = (found.placement.type_name or "") if found else ""
+	if placed_leaf(resolved, case.struct, path):
+		# Its bytes and its number are handed the message (26.1850).
+		return f"{reached}.{_ident(c_name(parts[-1]) + suffix)}(&BYTES)"
 	return f"{reached}.{_ident(c_name(parts[-1]) + suffix)}()"

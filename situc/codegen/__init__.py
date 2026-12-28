@@ -369,6 +369,11 @@ def comparable(resolved: ResolvedSchema, case: "Case",
 	found = resolved.find(f"{case.struct}.{path}")
 	if not text and found is not None and found.placement.radix is not None:
 		return None
+	# One placed by `at` that no backend reads as a number: an enum's, a
+	# float's, a text number's bytes are all it has (26.959).
+	if found is not None and found.placement.located is not None \
+			and not traverse.located_value(found.placement):
+		return None
 
 	match = INT_LITERAL.match(value)
 	if match:

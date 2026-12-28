@@ -4,6 +4,7 @@
 `name_view`. A vector's `name.name = 61 62` went through the first: `situc
 verify` answered "'memoryview' object has no attribute 'name'", and the suites
 `gen-tests` writes did not compile in C, C++ and Rust and raised in Python.
+So it was with a placed run or number named itself (26.1850).
 """
 from __future__ import annotations
 
@@ -34,6 +35,8 @@ struct at_zero {
 	u8 k;
 	variant v switch (k) { case 0: pt far at 6 from at_zero; default: u8 raw; }
 }
+struct leaves { u8 n; u8 o; u8 b[n] at o; u8 two[2] at o; u16 v at o; i8 s at o; }
+struct holds { u8 k; leaves in; }
 """
 
 VECTORS = """top one 09 00 02 00 01 07 08 00 0a 61 62 00 00
@@ -48,6 +51,14 @@ at_zero two 00 05 06 07 08 09 0a 0b 0c
 	l.b = 5
 	v.far.x = 10
 	v.far.y = 0x0c0b
+leaves three 03 02 ff 01 05
+	b = ff 01 05
+	two = ff 01
+	v = 0x01ff
+	s = -1
+holds four 09 02 03 61 62
+	in.b = 61 62
+	in.v = 0x6261
 """
 
 
@@ -69,11 +80,14 @@ def test_verify_reads_them(tmp_path: Path,
 	("d.far.x = 0x62", "d.far.x = 0x63"),
 	("name.name = 61 62", "name.name = 61 63"),
 	("v.far.y = 0x0c0b", "v.far.y = 0x0b0c"),
+	# A placed member itself, its bytes and its number (26.1850).
+	("b = ff 01 05", "b = ff 01"),
+	("v = 0x01ff", "v = 0xff01"),
 ])
 def test_verify_refuses_another_value(tmp_path: Path, line: str, wrong: str,
 		capsys: pytest.CaptureFixture[str]) -> None:
-	assert VECTORS.count(line) == 1
-	schema = _written(tmp_path, VECTORS.replace(line, wrong))
+	assert VECTORS.count(f"\t{line}\n") == 1
+	schema = _written(tmp_path, VECTORS.replace(f"\t{line}\n", f"\t{wrong}\n"))
 	assert main(["verify", str(schema),
 	             str(schema.with_suffix(".vectors"))]) != 0
 	said = capsys.readouterr()
@@ -95,7 +109,7 @@ def test_the_c_suite_compares_them(tmp_path: Path) -> None:
 	ran = subprocess.run([str(out / "run")], capture_output=True, text=True,
 	                     timeout=60)
 	assert ran.returncode == 0, ran.stdout + ran.stderr
-	assert "2 test(s)" in ran.stdout + ran.stderr
+	assert "4 test(s)" in ran.stdout + ran.stderr
 
 
 @pytest.mark.parametrize("target", ["cpp", "rust", "python", "picolisp"])

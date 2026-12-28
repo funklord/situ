@@ -30,6 +30,7 @@ from situc.codegen import (byte_run, comparable, enum_constants,
 from situc.codegen.c.names import bare_name
 from situc.codegen.cpp.names import class_name
 from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm, is_placed,
+                                     placed_leaf,
                                      vector_steps)
 from situc.codegen.cpp.emit import ctype
 from situc.resolve import ResolvedSchema
@@ -259,7 +260,16 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 			lines.extend([
 				"\t{",
 				*reach,
-				f"\t\tconst auto got = {holder}.{bare_name(leaf)}();",
+				*(["\t\t::situ::rt::bytes got;",
+				   f"\t\tif ({holder}.{bare_name(leaf)}(msg.raw(), got)"
+				   " != ::situ::rt::err::ok) {",
+				   f"\t\t\tstd::printf(\"FAIL {case.struct} {case.name}: {path}"
+				   " is not in the message\\n\");",
+				   "\t\t\tsitu_failures++;",
+				   "\t\t\treturn;",
+				   "\t\t}"]
+				  if placed_leaf(resolved, case.struct, path) else
+				  [f"\t\tconst auto got = {holder}.{bare_name(leaf)}();"]),
 				f"\t\tstatic const std::uint8_t want[] = {{{body}}};",
 				"",
 				"\t\tif (got.size() != sizeof want",
@@ -294,7 +304,10 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 		varint = None if found is None else found.placement.varint
 		armed  = (an_arm(resolved, case.struct, path) and found is not None
 		          and found.placement.scalar is not None)
-		if found is not None and (varint is not None or armed
+		placed = placed_leaf(resolved, case.struct, path)
+		call   = (f"{bare_name(leaf + '_value')}(msg.raw(), got)" if placed
+		          else f"{bare_name(leaf)}(got)")
+		if found is not None and (varint is not None or armed or placed
 		                          or (found.placement.radix is not None
 		                              and found.placement.scalar is not None)):
 			if not lines:
@@ -310,7 +323,7 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 				*reach,
 				f"\t\t{kind} got = 0;",
 				"",
-				f"\t\tif ({holder}.{bare_name(leaf)}(got)"
+				f"\t\tif ({holder}.{call}"
 				" != ::situ::rt::err::ok) {",
 				f"\t\t\tstd::printf(\"FAIL {case.struct} {case.name}:"
 				f" {path} does not parse\\n\");",
