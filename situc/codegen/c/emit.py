@@ -14465,7 +14465,8 @@ class Emitter:
 		# only a delimited field has one, so asking for it here named a second
 		# function that does not exist.
 		width = (f"{placement.array_count}u" if placement.array_count is not None
-		         else self._nested_digits(struct, placement) if nested
+		         else self._nested_digits(struct, placement)
+		         if nested and not placement.delimiters
 		         else f"{ident(self.prefix, struct.name, local, 'len')}(view)")
 		assert width is not None
 		source = (base, width)
