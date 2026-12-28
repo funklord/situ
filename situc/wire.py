@@ -1768,7 +1768,9 @@ def _into_a_length_arm(name: str, old: list[str], new: list[str],
 		if not head.startswith(f"{variant} case ") or head.endswith("default"):
 			continue
 		words = arm.split()
-		if len(words) != 2 or words[1] not in structs:
+		# `-` where the arm has no facts of its own (26.1810).
+		if words[2:] not in ([], ["-"]) or words[1:2] == [] \
+				or words[1] not in structs:
 			continue
 		rebased = []
 		for member in structs[words[1]][1:]:
