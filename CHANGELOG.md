@@ -93,6 +93,8 @@ of every file: regenerate when you take one.
 - C: `required` over a variant that chooses by a number in digits called a
   message whole while a shorter number than its type is wide stood alone:
   `decimal u32 k[1]`, then an arm. (26.1826)
+- `at f.a`, of a run `f`, is refused with its reason; it stopped `situc build`.
+  (26.1827)
 
 ### The compiler's own tools
 

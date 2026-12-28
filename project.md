@@ -10615,6 +10615,14 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1827 An offset is not read of a run's element
+
+Status:  settled 2026-12-28
+
+`two f[2]; u8 d at f.a;` stopped `situc build` with `UnknownName`: each element has
+an `a`, and 26.1815's check looked at the last step of the path only. Any step that
+is more than one value refuses it. A length, a bound and a choice said so already.
+
 ### 26.1826 A framer reads a number in digits once its digits are there
 
 Status:  settled 2026-12-28

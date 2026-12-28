@@ -4911,6 +4911,11 @@ def _check_reads_a_number(member: ast.Member, struct: ast.StructDecl,
 				read = _find_member(here, step) if here is not None else None
 				here = (decls.get(read.type_ref.name)
 				        if isinstance(read, ast.Field) else None)
+				# `f.a` of a run `f` has an `a` to each element (26.1827).
+				if isinstance(read, ast.Field) and (
+						read.array is not None or read.repeat is not None
+						or read.until is not None):
+					break
 			if not isinstance(read, ast.Field) or read.radix is not None:
 				continue
 			run = (read.array is not None or read.repeat is not None

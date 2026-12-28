@@ -277,3 +277,12 @@ def test_a_variant_starts_at_an_arm_that_stands_in_it(tmp_path: Path,
 		for name, said in _answers(tmp_path, body, message).items():
 			section = said.split("-- r\n")[1].split("\n-- ")[0]
 			assert f"validate {verdict}" in section, (name, section)
+
+
+@pytest.mark.parametrize("member", ["two g", "u8 d", "u8 d[2]"])
+def test_an_offset_is_not_read_of_a_run_s_element(member: str) -> None:
+	"""Each element has an `a`; the build stopped on it (26.1827)."""
+	said = _refused("struct two { u8 a; u8 b; }\n"
+	                f"struct r {{ two f[2]; {member} at f.a; }}")
+	assert "`at` reads `f.a`, which is not one number" in said
+	assert "`f` is declared as more than one value" in said
