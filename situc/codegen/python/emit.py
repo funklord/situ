@@ -5487,6 +5487,26 @@ class Emitter:
 		lines: list[str] = []
 		for entry in struct.entries:
 			placement = entry.placement
+			within = traverse.counted_digits_within(
+				struct, self.resolved.structs, placement)
+			if within is not None:
+				held = ".".join(py_name(step.path.rsplit(".", 1)[1])
+				                for step in within)
+				last = py_name(placement.path.rsplit(".", 1)[1])
+				name = py_name(local_name(struct, placement))
+				lines.extend([
+					"",
+					"\t@property",
+					f"\tdef {name}_value(self) -> int:",
+					f'\t\t"""{placement.path}, as its own view reads it, where an',
+					"\t\terror cannot be raised: a field there counts the"
+					' digits."""',
+					"\t\ttry:",
+					f"\t\t\treturn self.{held}.{last}_value",
+					"\t\texcept SituError:",
+					"\t\t\treturn 0",
+				])
+				continue
 			if placement.radix is None or placement.offset_bits is None:
 				continue
 			# Nested *or* the struct's own. Restricting this to nested
@@ -7648,8 +7668,10 @@ class Emitter:
 					# As that struct reads it, over its own view (26.1393).
 					inner = self._over_fields(
 						self.resolved.structs[through.type_name or ""],
-						rest, "one")
-					value = f"(lambda one: {inner})({one})"
+						rest, "_inside")
+					# No name a schema can give a struct: `one` was
+					# taken for the struct of that name (26.1844).
+					value = f"(lambda _inside: {inner})({one})"
 				least = traverse.least_bytes(self.resolved.structs, through)
 				gated = (f"({value} if self._len - ({start}) >= {least}"
 				         " else 0)")
@@ -10112,8 +10134,8 @@ class Emitter:
 			                             outer.placement)
 			if least:
 				fits = f"self._len >= {least} and {fits}"
-			fits = re.sub(r"\bself\.", "one.", fits)
-			return (f"(lambda one: {fits})"
+			fits = re.sub(r"\bself\.", "_inside.", fits)
+			return (f"(lambda _inside: {fits})"
 			        f"({py_name(inner.name)}(self._msg, self._at + ({start}),"
 			        f" max(0, self._len - ({start}))))")
 		if placement.offset_bits is not None:

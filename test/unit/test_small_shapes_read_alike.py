@@ -59,6 +59,21 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct k { parameter u8 by [stream]; ck d; u8 e[by]; }"
 		" struct ahead { u8 v; u8 b[v]; k(by = v) one; u8 z; }",
 		"r", "01000001ff0000aabb07", ()),
+	# C++, Rust and Python named a reader nobody wrote, C one behind a
+	# variable member, and Python's took the struct `one` for a view
+	# (26.1844).
+	"a length in digits a field counts, in a nested struct": (
+		"struct one { u8 k; decimal u16 d[k]; }"
+		" struct mid { u8 a; u8 b[a]; one o; }"
+		" struct r { mid m; u8 x[m.o.d]; u8 z; }"
+		" struct plain { one o; u8 x[o.d]; u8 z; }"
+		" struct behind { u8 q; u8 w[q]; one o; u8 x[o.d]; u8 z; }"
+		" struct handed { parameter u8 by [stream]; decimal u16 d[by]; }"
+		" struct told { u8 n; handed(by = n) o; u8 x[o.d]; u8 z; }"
+		" struct ended { u8 k; decimal u16 d[] until \"A\"; }"
+		" struct far { u8 a; u8 b[a]; ended o; }"
+		" struct s { far m; u8 x[m.o.d]; u8 z; }",
+		"r", "0109023032aabb07", ("x len=2 first=170", "z 7")),
 }
 
 

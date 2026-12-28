@@ -976,7 +976,29 @@ def _owner_view(view: View, index: int, base: int) -> View:
 	least = view.image.structs[owner].size_min_bits
 	if least != NONE and (view.limit - view.at - base) * BITS_PER_BYTE < least:
 		raise Refused(f"the frame does not hold struct {owner}'s minimum")
-	return View(view.image, view.buffer, owner, view.at + base, view.limit)
+	return View(view.image, view.buffer, owner, view.at + base, view.limit,
+	            _handed_at(view, owner, base))
+
+
+def _handed_at(view: View, owner: int, base: int) -> dict[int, int]:
+	"""What this frame's struct hands the one of type `owner` `base` bytes in:
+	`one(k = n) o; u8 x[o.d];`, where `k` counts `d`'s digits (26.1844).
+
+	Refused where it takes arguments and is no member of this one, but of a
+	struct between."""
+	image = view.image
+	shape = image.structs[owner]
+	if not any(image.placements[at].parameter for at in range(
+			shape.first_placement,
+			shape.first_placement + shape.placement_count)):
+		return {}
+	for index in image.members(image.structs[view.struct]):
+		member = image.placements[index]
+		if member.type_struct == owner and member.array_count == NONE \
+				and index in image.arguments \
+				and offset_bits(view, index) == base * BITS_PER_BYTE:
+			return child_args(view, index)
+	raise Refused(f"nothing here hands struct {owner} its arguments")
 
 
 def _offset_in(view: View, index: int, base: int) -> int:

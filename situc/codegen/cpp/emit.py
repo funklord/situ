@@ -5575,6 +5575,37 @@ class Emitter:
 			scalar    = placement.scalar
 			if placement.radix is None:
 				continue
+			within = traverse.counted_digits_within(
+				struct, self.resolved.structs, placement)
+			if within is not None:
+				last  = placement.path.rsplit(".", 1)[1]
+				asked = ""
+				steps = []
+				# Each is of no fixed size, holding one that is not, so its
+				# accessor fills a view and says whether it could.
+				for depth, step in enumerate(within):
+					steps += [
+						f"\t\t::{self.namespace}::{c_name(step.type_name or '')}"
+						f" held{depth};",
+						f"\t\tif ({asked}{bare_name(step.path.rsplit('.', 1)[1])}"
+						f"(held{depth}) != ::situ::rt::err::ok) {{",
+						"\t\t\treturn 0;",
+						"\t\t}"]
+					asked = f"held{depth}."
+				name = bare_name(local_name(struct, placement))
+				lines.extend([
+					"",
+					f"\t/* {placement.path}, as its own view reads it, where an",
+					"\t * error cannot be returned: a field there counts the",
+					"\t * digits. */",
+					f"\t[[nodiscard]] {self._field_ctype(placement)}"
+					f" {name}_value() const noexcept",
+					"\t{",
+					*steps,
+					f"\t\treturn {asked}{bare_name(last)}_value();",
+					"\t}",
+				])
+				continue
 			# Nested *or* the struct's own. Restricting this to nested
 			# members assumed the fixed-width form beside it emitted its own
 			# `_value`, and it does not: `decimal u32 n[4]; u16 d[n]` named a

@@ -1369,6 +1369,16 @@ class Emitter:
 		"""The plain nested members leading to the struct that owns this tag,
 		that struct, and the tag as it sees it -- or None for a tag that is
 		this struct's own, or one no single view reaches."""
+		found = self._nested_way(struct, placement,
+		                         placement.offset_bits is None)
+		return None if found is None else found[:3]
+
+	def _nested_way(self, struct: ResolvedStruct, placement: Placement,
+			handing: bool
+			) -> tuple[list[tuple[str, str, str]], ResolvedStruct, Placement,
+			           str] | None:
+		"""`_nested_tag` of any member, and what its struct was handed;
+		`handing` says a struct that takes arguments may be on the way."""
 		parts = placement.path.split(".")[1:]
 		if len(parts) < 2:
 			return None
@@ -1380,7 +1390,6 @@ class Emitter:
 		# A struct with arguments is asked through its own view, which holds
 		# them; here the tag is this struct's while its place is a constant,
 		# and one that moves had a span naming offsets nobody emits (26.1539).
-		moves = placement.offset_bits is None
 		while ahead:
 			step = ahead.pop(0)
 			held = next((entry.placement for entry in owner.entries
@@ -1398,7 +1407,7 @@ class Emitter:
 				(held.type_name or "") if held is not None else "")
 			if held is None or inner is None or held.array_count is not None \
 					or held.located is not None \
-					or self._child_args(owner, held) and not moves:
+					or self._child_args(owner, held) and not handing:
 				return None
 			# A view whose own place and size ask no argument takes none.
 			steps.append((owner.name, step,
@@ -1424,9 +1433,9 @@ class Emitter:
 		tag = next((entry.placement for entry in owner.entries
 		            if entry.placement.path == f"{owner.name}.{parts[-1]}"),
 		           None)
-		if tag is None or self._argument_args(owner) and not moves:
+		if tag is None or self._argument_args(owner) and not handing:
 			return None
-		return steps, owner, tag
+		return steps, owner, tag, handed
 
 	def _nested_tag_support(self, struct: ResolvedStruct, placement: Placement,
 			local: str, steps: list[tuple[str, str, str]],
@@ -3290,6 +3299,12 @@ class Emitter:
 			# and the helper exists only so an EXPRESSION can name
 			# `<outer>_<path>_value` to drive a length, which requires a
 			# constant offset the scan does not have.
+			within = traverse.counted_digits_within(
+				struct, self.resolved.structs, placement)
+			if within is not None and (
+					any(step.offset_bits is None for step in within)
+					or self._nested_digits(struct, placement) is None):
+				return self._viewed_text_value(struct, placement)
 			if placement.radix is not None \
 					and placement.offset_bits is not None \
 					and not placement.delimiters \
@@ -14352,6 +14367,40 @@ class Emitter:
 	# already required. Typed to accept it rather than asserted at four
 	# call sites, since `None` would render as `INT64_C(None)` and fail to
 	# compile rather than pass quietly.
+
+	def _viewed_text_value(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""A nested number whose digits a field counts, behind a member the
+		message sizes, as its own struct's view reads it: `_nested_digits`
+		reads the count from here, and here has no place for it (26.1844)."""
+		found = self._nested_way(struct, placement, handing=True)
+		if found is None:
+			return []
+		steps, owner, number, given = found
+		if not self._member_reads_arguments(owner, number):
+			given = ""
+		ctype = self._field_ctype(placement)
+		lines = [
+			"",
+			f"/* {placement.path}, as its own view reads it, where an error",
+			" * cannot be returned: a field there counts the digits. */",
+			f"static inline {ctype} "
+			f"{ident(self.prefix, struct.name, c_name(self._local(struct, placement)), 'value')}"
+			"(situ_view_t view)",
+			"{",
+			*[f"\tsitu_view_t held{depth};" for depth in range(len(steps))],
+			"",
+		]
+		held = "view"
+		for depth, (holder, step, handed) in enumerate(steps):
+			lines += [f"\tif ({ident(self.prefix, holder, c_name(step), 'view')}"
+			          f"({held}, &held{depth}{handed}) != SITU_OK) {{",
+			          "\t\treturn 0;",
+			          "\t}"]
+			held = f"held{depth}"
+		return [*lines, "\treturn "
+		        f"{ident(self.prefix, owner.name, c_name(self._local(owner, number)), 'value')}"
+		        f"({held}{given});", "}"]
 
 	def _nested_digits(self, struct: ResolvedStruct,
 			placement: Placement) -> str | None:

@@ -211,6 +211,35 @@ def not_written_from_here(struct: ResolvedStruct,
 	        or inside_a_nested_member(struct, structs, placement))
 
 
+def counted_digits_within(struct: ResolvedStruct,
+		structs: dict[str, ResolvedStruct],
+		placement: Placement) -> tuple[Placement, ...] | None:
+	"""The nested structs on the way to a number whose digits a field counts,
+	outermost first; None where it is no such number, or is the struct's own.
+
+	How many digits there are is said by a field of the nested struct, so its
+	own view reads the number and `u8 x[one.d]` asks that. C++, Rust and
+	Python named a reader of the outer struct nobody wrote (26.1844)."""
+	if placement.radix is None or placement.scalar is None \
+			or placement.array_count is not None or placement.delimiters:
+		return None
+	parts = placement.path[len(struct.name) + 1:].split(".")
+	steps = []
+	for cut in range(1, len(parts)):
+		path  = f"{struct.name}." + ".".join(parts[:cut])
+		above = next((entry.placement for entry in struct.entries
+		              if entry.placement.path == path), None)
+		if above is None or above.kind != "field" \
+				or above.type_name not in structs \
+				or above.array_count is not None or above.sized_by \
+				or data_sized(above) or above.delimiters \
+				or above.repeat_while is not None \
+				or above.located is not None or above.from_end is not None:
+			return None
+		steps.append(above)
+	return tuple(steps) or None
+
+
 def out_of_the_parents_reach(struct: ResolvedStruct,
 		structs: dict[str, ResolvedStruct], placement: Placement) -> bool:
 	"""Whether only a nested struct's own view can say where this is.

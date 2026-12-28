@@ -2156,6 +2156,51 @@ static int holds_minimum(const situ_walk_image *image, uint32_t shape,
 	return least == SITU_WALK_NONE || (uint64_t)len * 8u >= least;
 }
 
+static int argument_rows(const situ_walk_image *image, uint32_t index);
+
+/* What this frame's struct hands the one of type `child` `base` bytes in,
+ * as `out`, over `values`: `one(k = n) o; u8 x[o.d];`, where `k` counts
+ * `d`'s digits (26.1844, `walk._handed_at`). Refused where it takes
+ * arguments and is no member of this one, but of a struct between. */
+static situ_walk_err handed_at(const walk_ctx *ctx, uint32_t child,
+                               uint32_t base, int64_t *values,
+                               situ_walk_image *out)
+{
+	uint32_t      wanted = 0u;
+	uint32_t      first  = 0u;
+	uint32_t      count  = 0u;
+	situ_walk_err err    = parameters_of(ctx->image, child, SITU_WALK_NONE,
+	                                     &wanted, NULL);
+
+	*out = *ctx->image;
+	if (err != SITU_WALK_OK || wanted == 0u) {
+		return err;
+	}
+	err = situ_walk_members(ctx->image, ctx->shape, &first, &count);
+	for (uint32_t i = 0u; err == SITU_WALK_OK && i < count; i++) {
+		situ_walk_placement member;
+		uint32_t            at = 0u;
+
+		err = situ_walk_placement_at(ctx->image, first + i, &member);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		if (member.type_struct != child
+		    || member.array_count != SITU_WALK_NONE
+		    || !argument_rows(ctx->image, first + i)) {
+			continue;
+		}
+		err = situ_walk_offset_bits(ctx->image, ctx->message, ctx->len,
+		                            ctx->shape, first + i, &at);
+		if (err == SITU_WALK_OK && at == base * 8u) {
+			return child_binding(ctx->image, ctx->message, ctx->len,
+			                     ctx->shape, first + i, ctx->depth, child,
+			                     values, out);
+		}
+	}
+	return err != SITU_WALK_OK ? err : SITU_WALK_UNSUPPORTED;
+}
+
 static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
                               int32_t base, int64_t *out)
 {
@@ -2174,6 +2219,8 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 	 * the message places (26.1393). */
 	if (what == SITU_WALK_ASK_OFFSET_IN || what == SITU_WALK_ASK_VALUE_IN) {
 		situ_walk_placement held;
+		situ_walk_image     bound;
+		int64_t             values[SITU_WALK_ARGUMENTS_MAX];
 		walk_ctx            inner = *ctx;
 		situ_walk_err       found = situ_walk_placement_at(ctx->image, index,
 		                                                   &held);
@@ -2195,6 +2242,11 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		if (!holds_minimum(ctx->image, inner.shape, inner.len)) {
 			return SITU_WALK_BOUNDS;
 		}
+		found = handed_at(ctx, inner.shape, (uint32_t)base, values, &bound);
+		if (found != SITU_WALK_OK) {
+			return found;
+		}
+		inner.image = &bound;
 		found = ctx_load(&inner, what == SITU_WALK_ASK_OFFSET_IN
 		                         ? SITU_WALK_ASK_OFFSET
 		                         : SITU_WALK_ASK_VALUE, index, 0, out);
@@ -2562,6 +2614,9 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 	const uint8_t *message = ctx->message;
 	uint32_t       len     = ctx->len;
 	uint32_t       shape   = ctx->shape;
+	const situ_walk_image *image = ctx->image;
+	situ_walk_image        bound;
+	int64_t                values[SITU_WALK_ARGUMENTS_MAX];
 
 	if (base != 0) {
 		situ_walk_placement held;
@@ -2590,10 +2645,15 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		if (!holds_minimum(ctx->image, shape, len)) {
 			return SITU_WALK_BOUNDS;
 		}
+		found = handed_at(ctx, shape, (uint32_t)base, values, &bound);
+		if (found != SITU_WALK_OK) {
+			return found;
+		}
+		image = &bound;
 	}
 
 	uint64_t value = 0u;
-	const situ_walk_err err = read_deep(ctx->image, message, len, shape,
+	const situ_walk_err err = read_deep(image, message, len, shape,
 	                                    index, ctx->depth, &value);
 	if (err != SITU_WALK_OK) {
 		/* The lax half of a distinction every backend makes. C emits two

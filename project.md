@@ -10869,6 +10869,25 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1844 A length in digits a field counts, in a nested struct
+
+Status:  settled 2026-12-28
+
+`struct one { u8 k; decimal u16 d[k]; } struct r { one o; u8 x[o.d]; }` built in C alone
+(26.1798): C++, Rust and Python named a reader of the outer struct nobody wrote, and so did
+C where the nested struct stands behind a variable member or is handed the count,
+`one(k = n)`. Only the nested struct's own view knows how many digits there are, so each
+reader asks that view, step by step where it is nested deeper, and reads zero where there is
+none. A count read from the outer struct, as C did it, has a place for the count only while
+nothing moves.
+
+- **Python took a struct named `one` for its own view.** The read of a member through its
+  struct is a lambda whose parameter was called `one`, over the constructor of that name:
+  `'one' object is not callable`. It is `_inside` now.
+- **The walkers read a nested struct from outside with no arguments**: a length read from
+  `handed(by = n)` was an argument no caller supplied, which the Python walker raised. They
+  find the member at that place and hand it what its struct does.
+
 ### 26.1843 An arm's checks, and a moved member's, are the member's own
 
 Status:  settled 2026-12-28

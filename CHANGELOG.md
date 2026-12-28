@@ -10,6 +10,95 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.22
+
+### The map and the wire signature
+
+- `[since = N]` may stand on a run, a struct, a run of structs, a varint and a
+  number in text, where it was refused for all but one scalar. An older
+  message has no bytes of it and its accessors answer VERSION; what cannot be
+  carried is refused with a reason. (26.1792)
+- `reserved u8[n] [since = 2]`, a reserved run the message measures, is
+  refused: its length was counted in every version. (26.1792)
+- `[version = p]` may name a `parameter`, so that a record takes the version of
+  the message it is in: `drive(rev = head.ver) d[n]`. (26.1793)
+- `situc wire --check` calls it breaking where the records of a run gained a
+  member: every one after the first moves. It said that nothing did. (26.1794)
+- A member of a sealed region behind a variant, a `reserved` run or a pad there
+  was read too early by all four languages. Behind a variant chosen inside the
+  region it has no accessor now; `inside()` reads it. (26.1834)
+- Python: opening a sealed region checks its `reserved` bytes. (26.1834)
+- A length or a choice named inside a sealed region, by a nested struct's field
+  too, compiles in every language. (26.1833)
+- An `opaque` run reads as a `u8` run does, in every language: behind a member
+  the data sizes (C did not compile), as `opaque o[remaining]` (its length was
+  missing outside C), cut to the frame, and in an arm, which had no accessor.
+  Both walkers refuse a message cut short in one. (26.1835)
+- An arm that ends at a delimiter honours `[quoted]`, `[escape]` and `[trim]`,
+  and may end at one of several (`until ";" | ":"`), which C did not compile.
+  What follows such a variant was read from the wrong byte. (26.1836)
+- A token or an encoding is checked on what `[trim]` leaves: C++, Rust, Python
+  and both walkers refused `" get "` where C took it. A signed or `scaled` text
+  number in an arm is read as one: `-4` was refused, and Python raised a
+  `NameError`. (26.1836)
+- A text number in a sealed region is read through `inside()`. C did not compile,
+  and the C++ and Rust gates read its digits as a big-endian integer. A variant
+  sized by a field of its own region no longer stops the compiler. (26.1840)
+- **Rust: a float or a `bcd` field in a variant's arm was read by its bits**, 1.5
+  as 1069547520.0 and 0x45 as 69. (26.1843)
+- `[min]`, `[max]` and `[must_eq]` on a float compare its value everywhere: Rust
+  and both walkers compared its bits, and a bound naming a field cut the
+  fraction off. A bound that names a float is refused, and one on an `f16`.
+  (26.1843)
+- More is checked. C: the terminator of a `[nul_terminated]` field behind a
+  variable one, and `reserved u8[2]` in an arm. Every language: `reserved u8[n]`
+  and `decimal x[n]` in an arm, whose length the message counts. (26.1843)
+- `[version = f]` over a signed field or one with a fraction is refused: C and
+  C++ took a version of -1 for the newest, Rust and Python for the oldest.
+  Write it unsigned. (26.1841)
+- In C, a tag in a struct nested in one that takes a parameter compiles.
+  (26.1799)
+- In C, a struct holding one with a number in digits counted by a field
+  compiles. (26.1798)
+- `u8 x[one.d]`, where a field of `one` counts the digits of `d`, compiles in
+  C++, Rust and Python, and in C wherever `one` stands. Python no longer raises
+  a TypeError where a struct is named `one`. (26.1844)
+
+### The dissector
+
+- A `[min]`, `[max]` or `[must_eq]` on a float is checked, wherever it stands.
+  (26.1843)
+- An arm's member and one placed by `at` are held to their values, enum and
+  other checks, and an arm in a variant that states its size is shown as its own
+  bytes, and MALFORMED where it is longer. (26.1839)
+- A run is held to all `validate` holds it to: each element of an enum's or of
+  packed decimal, a NUL in its capacity, counted digits, a token's word, a
+  pad's bounds; and a member to a bound over a field or past 2^53. (26.1838)
+
+### Reading
+
+- The walker's listing counts the elements of a fixed run in an arm that the
+  frame holds, as the generated code does. (26.1797)
+- `required` owes a counted run of fixed-size records as soon as the count is
+  here, and no longer only where the run starts. (26.1796)
+- A `[since]` tail whose version stands behind a run is counted as the version
+  says by `required`, by a nested struct's extent and in Wireshark: the newest
+  version's bytes were counted in every message. (26.1795)
+- A run of structs as a variant's arm is framed whole: `required` counted its
+  first element only. An arm's `[since]` is asked by `validate`; an enum run,
+  packed decimal and `[ascending]` in an arm are checked. (26.1790)
+- Erasing a `[secret]` arm or `[since]` member touches only what the message
+  has: it wrote past a short or older one. (26.1790)
+- In C and C++ the setter of a version takes the message, and invalidates
+  views, where another struct holds the versioned one. (26.1790)
+- Python refuses an element of a fixed run of structs, and a number in text of
+  a fixed width, that the frame does not hold. PicoLisp gives NIL for the
+  number. (26.1790)
+- In Rust a `[padded]` number whose digits the frame does not hold is
+  `Err(Error::Bounds)`: it was zero. (26.1790)
+- A fixed run of 16-bit enums behind a variable member compiles in C++ and in
+  Rust, and Python's `validate` no longer raises AttributeError. (26.1790)
+
 ## Since 1.21
 
 ### The map and the wire signature
@@ -49,16 +138,6 @@ of every file: regenerate when you take one.
 - A `when` over a `[since]` member is refused: it did not compile in C, C++ or
   Rust and raised in Python. `[max]`, `[min]` and `[must_eq]` on the member
   are asked only where it is there. (26.1757)
-- `[since = N]` may stand on a run, a struct, a run of structs, a varint and a
-  number in text, where it was refused for all but one scalar. An older
-  message has no bytes of it and its accessors answer VERSION; what cannot be
-  carried is refused with a reason. (26.1792)
-- `reserved u8[n] [since = 2]`, a reserved run the message measures, is
-  refused: its length was counted in every version. (26.1792)
-- `[version = p]` may name a `parameter`, so that a record takes the version of
-  the message it is in: `drive(rev = head.ver) d[n]`. (26.1793)
-- `situc wire --check` calls it breaking where the records of a run gained a
-  member: every one after the first moves. It said that nothing did. (26.1794)
 - The Python walker no longer holds an older message to a `default` arm that
   arrived later. (26.1758)
 - An `invariant` over what fields hold, `s.total == s.a + s.b`, is refused:
@@ -118,38 +197,6 @@ of every file: regenerate when you take one.
 - `situ-walk` and the Python walker find the arm of a variant inside an
   `authenticated` region behind something variable, and give a variant whose arms
   are all of one size that size where none is chosen. (26.1832)
-- A member of a sealed region behind a variant, a `reserved` run or a pad there
-  was read too early by all four languages. Behind a variant chosen inside the
-  region it has no accessor now; `inside()` reads it. (26.1834)
-- Python: opening a sealed region checks its `reserved` bytes. (26.1834)
-- A length or a choice named inside a sealed region, by a nested struct's field
-  too, compiles in every language. (26.1833)
-- An `opaque` run reads as a `u8` run does, in every language: behind a member
-  the data sizes (C did not compile), as `opaque o[remaining]` (its length was
-  missing outside C), cut to the frame, and in an arm, which had no accessor.
-  Both walkers refuse a message cut short in one. (26.1835)
-- An arm that ends at a delimiter honours `[quoted]`, `[escape]` and `[trim]`,
-  and may end at one of several (`until ";" | ":"`), which C did not compile.
-  What follows such a variant was read from the wrong byte. (26.1836)
-- A token or an encoding is checked on what `[trim]` leaves: C++, Rust, Python
-  and both walkers refused `" get "` where C took it. A signed or `scaled` text
-  number in an arm is read as one: `-4` was refused, and Python raised a
-  `NameError`. (26.1836)
-- A text number in a sealed region is read through `inside()`. C did not compile,
-  and the C++ and Rust gates read its digits as a big-endian integer. A variant
-  sized by a field of its own region no longer stops the compiler. (26.1840)
-- **Rust: a float or a `bcd` field in a variant's arm was read by its bits**, 1.5
-  as 1069547520.0 and 0x45 as 69. (26.1843)
-- `[min]`, `[max]` and `[must_eq]` on a float compare its value everywhere: Rust
-  and both walkers compared its bits, and a bound naming a field cut the
-  fraction off. A bound that names a float is refused, and one on an `f16`.
-  (26.1843)
-- More is checked. C: the terminator of a `[nul_terminated]` field behind a
-  variable one, and `reserved u8[2]` in an arm. Every language: `reserved u8[n]`
-  and `decimal x[n]` in an arm, whose length the message counts. (26.1843)
-- `[version = f]` over a signed field or one with a fraction is refused: C and
-  C++ took a version of -1 for the newest, Rust and Python for the oldest.
-  Write it unsigned. (26.1841)
 - `at f.a`, of a run `f`, is refused with its reason; it stopped `situc build`.
   (26.1827)
 
@@ -173,14 +220,6 @@ of every file: regenerate when you take one.
 
 ### The dissector
 
-- A `[min]`, `[max]` or `[must_eq]` on a float is checked, wherever it stands.
-  (26.1843)
-- An arm's member and one placed by `at` are held to their values, enum and
-  other checks, and an arm in a variant that states its size is shown as its own
-  bytes, and MALFORMED where it is longer. (26.1839)
-- A run is held to all `validate` holds it to: each element of an enum's or of
-  packed decimal, a NUL in its capacity, counted digits, a token's word, a
-  pad's bounds; and a member to a bound over a field or past 2^53. (26.1838)
 - `u4 all[remaining] max 3` of three nibbles is not past its `max`. (26.1804)
 - A tag behind a region sized by a varint inside it, and an arm `[since]` a
   later version than the message's, are not called cut short. (26.1769)
@@ -213,27 +252,6 @@ of every file: regenerate when you take one.
 
 ### Reading
 
-- The walker's listing counts the elements of a fixed run in an arm that the
-  frame holds, as the generated code does. (26.1797)
-- `required` owes a counted run of fixed-size records as soon as the count is
-  here, and no longer only where the run starts. (26.1796)
-- A `[since]` tail whose version stands behind a run is counted as the version
-  says by `required`, by a nested struct's extent and in Wireshark: the newest
-  version's bytes were counted in every message. (26.1795)
-- A run of structs as a variant's arm is framed whole: `required` counted its
-  first element only. An arm's `[since]` is asked by `validate`; an enum run,
-  packed decimal and `[ascending]` in an arm are checked. (26.1790)
-- Erasing a `[secret]` arm or `[since]` member touches only what the message
-  has: it wrote past a short or older one. (26.1790)
-- In C and C++ the setter of a version takes the message, and invalidates
-  views, where another struct holds the versioned one. (26.1790)
-- Python refuses an element of a fixed run of structs, and a number in text of
-  a fixed width, that the frame does not hold. PicoLisp gives NIL for the
-  number. (26.1790)
-- In Rust a `[padded]` number whose digits the frame does not hold is
-  `Err(Error::Bounds)`: it was zero. (26.1790)
-- A fixed run of 16-bit enums behind a variable member compiles in C++ and in
-  Rust, and Python's `validate` no longer raises AttributeError. (26.1790)
 - PicoLisp follows a variant's arm placed by `at` to a struct of any size,
   and reads `offset(s)` in a rule: a list whose sections say where the next
   one stands. (26.1755)
@@ -721,10 +739,6 @@ of every file: regenerate when you take one.
 
 ### Building
 
-- In C, a tag in a struct nested in one that takes a parameter compiles.
-  (26.1799)
-- In C, a struct holding one with a number in digits counted by a field
-  compiles. (26.1798)
 - PicoLisp builds a struct whose byte order an endian marker states: it takes
   the marker's value, writes the marker as it stands and each member in the
   order it says, and a member of fixed value there as the schema's, as

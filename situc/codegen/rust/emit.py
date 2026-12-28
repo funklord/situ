@@ -6928,6 +6928,26 @@ class Emitter:
 			scalar    = placement.scalar
 			if placement.radix is None:
 				continue
+			within = traverse.counted_digits_within(
+				struct, self.resolved.structs, placement)
+			if within is not None:
+				last = _ident(c_name(placement.path.rsplit(".", 1)[1]))
+				name = _ident(c_name(local_name(struct, placement)))
+				asked = "self"
+				lines.extend([
+					"",
+					f"\t/// `{placement.path}`, as its own view reads it, where an",
+					"\t/// error cannot be returned: a field there counts the digits.",
+					f"\tpub fn {name}_value(&self)"
+					f" -> {self._field_type(placement, writing=True)} {{",
+				])
+				for depth, step in enumerate(within):
+					one = _ident(c_name(step.path.rsplit(".", 1)[1]))
+					lines.append(f"\t\tlet Ok(held{depth}) = {asked}.{one}()"
+					             " else { return 0; };")
+					asked = f"held{depth}"
+				lines.extend([f"\t\t{asked}.{last}_value()", "\t}"])
+				continue
 			# Nested *or* the struct's own. Restricting this to nested
 			# members assumed the fixed-width form beside it emitted its own
 			# `_value`, and it does not: `decimal u32 n[4]; u16 d[n]` named a
