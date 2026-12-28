@@ -470,17 +470,13 @@ def test_a_struct_size_is_a_range_where_it_is_one() -> None:
 	assert "size=0.. " in unbounded, unbounded
 
 
-def test_a_bit_sized_struct_says_when_it_is_unbounded_too() -> None:
-	"""The branch the fix above did not reach, which is the defect it was
-	written to remove, surviving one `if` away from it.
-
-	`size_bits` alone was returned for anything not whole bytes, so a struct
-	of one bit and an unbounded bit run printed `size=1bit`. No such struct
-	is committed here, so nothing disagreed with it -- which is the whole
-	reason a branch with no coverage reads exactly like one that works.
-	"""
+def test_a_bit_sized_struct_is_not_unbounded() -> None:
+	"""A struct of one bit and an unbounded run of them printed `size=1bit`.
+	There is none any more: such a run starts on a byte, as how many bytes it
+	takes would depend on the bits before it (26.1837)."""
 	assert "size=3bit " in struct_line(BIT_SIZED)
-	assert "size=1bit.. " in struct_line(BIT_SIZED_UNBOUNDED)
+	with pytest.raises(SituError, match="has to start on a byte"):
+		struct_line(BIT_SIZED_UNBOUNDED)
 
 
 def test_a_sealed_region_names_its_nonce_and_its_key() -> None:
