@@ -1695,9 +1695,11 @@ def sized_arm_readable(struct: ResolvedStruct, member: Placement,
 	themselves (26.1182): its length is read once the discriminant is, so
 	it may read only bytes the discriminant's guard has established -- none
 	at all, or none past `chosen`. C's and C++'s reads in `required` are
-	not bounds-checked, and Rust holds to the same so the three agree.
+	not bounds-checked, and Rust holds to the same so the three agree. A run
+	of records of one size is measured as readily, by its count.
 	"""
 	readable = length_readable_from(struct, member, structs,
+	                                counted=member.type_name in structs,
 	                                constants=constants)
 	if readable is None:
 		return False
