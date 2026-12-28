@@ -4657,6 +4657,25 @@ class Emitter:
 		return not self._extent_terms(element) \
 			or not has_computable_extent(self.resolved.structs, element)
 
+	@staticmethod
+	def _extent_over_a_copy(struct: ResolvedStruct, padded: int) -> list[str]:
+		"""`extent`, and the head of the function it measures with: over the
+		view, or over a copy that reads zero past a frame cut short of what
+		the lengths are read from."""
+		return [
+			"\t[[nodiscard]] std::uint32_t extent() const noexcept",
+			"\t{",
+			f"\t\tif (!situ_in_bounds(raw_, 0u, {padded}u)) {{",
+			f"\t\t\tstd::uint8_t padded[{padded}];",
+			f"\t\t\treturn {class_name(struct)}(situ_view_padded("
+			f"raw_, padded, {padded}u)).extent_padded_();",
+			"\t\t}",
+			"\t\treturn extent_padded_();",
+			"\t}",
+			"\t[[nodiscard]] std::uint32_t extent_padded_() const noexcept",
+			"\t{",
+		]
+
 	def _extent_terms(self, struct: ResolvedStruct,
 			depth: str | None = None) -> list[str] | None:
 		"""The lengths one instance of a variable struct sums to, or None.
@@ -4831,40 +4850,32 @@ class Emitter:
 			          ""]
 			         if len(terms) > 1 and terms[0] != "0"
 			         and any(_reads_bytes(term) for term in terms[1:]) else [])
-			# What stands in front of a tail that takes the rest: the view
-			# is the extent wherever it holds that much.
-			if len(terms) > 1 and ends_in_the_frame(
-					self.resolved.structs, struct, always=True):
-				least = struct.layout.size_bytes
-				if floor:
-					floor[1] = (f"\t\t\treturn raw_.limit < {least}u"
-					            f" ? {least}u : raw_.limit;")
-				return [*head,
-				        "\t[[nodiscard]] std::uint32_t extent() const noexcept",
-				        "\t{",
-				        *floor,
-				        "\t\tconst std::uint32_t front ="
-				        f" {_saturating_sum(terms)};",
-				        "\t\treturn front < raw_.limit ? raw_.limit : front;",
-				        "\t}"]
 			# Short of those bytes, measured over a copy reading zero past
 			# the frame, as Rust and Python read, and as C does (26.1449).
 			padded = (traverse.padded_reach(struct, max(reach, 1))
 			          if floor and terms[0].isdigit()
 			          and not self._reads_nested(struct, said) else None)
+			# What stands in front of a tail that takes the rest: the view
+			# is the extent wherever it holds that much.
+			if len(terms) > 1 and ends_in_the_frame(
+					self.resolved.structs, struct, always=True):
+				least = struct.layout.size_bytes
+				if padded is not None:
+					floor = []
+				if floor:
+					floor[1] = (f"\t\t\treturn raw_.limit < {least}u"
+					            f" ? {least}u : raw_.limit;")
+				front = (["\t[[nodiscard]] std::uint32_t extent() const noexcept",
+				          "\t{"] if padded is None else
+				         self._extent_over_a_copy(struct, padded))
+				return [*head, *front,
+				        *floor,
+				        "\t\tconst std::uint32_t front ="
+				        f" {_saturating_sum(terms)};",
+				        "\t\treturn front < raw_.limit ? raw_.limit : front;",
+				        "\t}"]
 			if padded is not None:
-				return [*head,
-				        "\t[[nodiscard]] std::uint32_t extent() const noexcept",
-				        "\t{",
-				        f"\t\tif (!situ_in_bounds(raw_, 0u, {padded}u)) {{",
-				        f"\t\t\tstd::uint8_t padded[{padded}];",
-				        f"\t\t\treturn {class_name(struct)}(situ_view_padded("
-				        f"raw_, padded, {padded}u)).extent_padded_();",
-				        "\t\t}",
-				        "\t\treturn extent_padded_();",
-				        "\t}",
-				        "\t[[nodiscard]] std::uint32_t extent_padded_() const noexcept",
-				        "\t{",
+				return [*head, *self._extent_over_a_copy(struct, padded),
 				        f"\t\treturn {_saturating_sum(terms)};",
 				        "\t}"]
 			return [*head,

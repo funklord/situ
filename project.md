@@ -10869,6 +10869,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1871 A cut record that takes the rest is a record
+
+Status:  settled 2026-12-28
+
+`struct frame { ...; bit masked; length n; ...; u8 rest[remaining]; }` in a run
+that a message cuts after one byte: C and C++ counted no frame, and Rust, Python
+and both walkers one, which `validate` then refuses. The verdict was the same;
+`count`, and with it `at`, were not. 26.1449 measured such a record over a copy
+that reads zero past the frame, and left out the ones that end in the frame,
+which answered their minimum instead. They are measured over the copy too.
+
 ### 26.1870 A field of a coded region has no setter
 
 Status:  settled 2026-12-28

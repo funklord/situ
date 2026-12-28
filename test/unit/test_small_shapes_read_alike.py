@@ -237,6 +237,14 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" case 1: lv x[2]; default: u8 z; } u8 last; }"
 		' when size(t.v) > 5 refuse t_long "t is long";',
 		"s", "01016102000007", ("k 1", "validate 2")),
+	# A record that ends in its frame, cut inside its fixed bytes: C and C++
+	# counted none (26.1871).
+	"a cut record that takes the rest": (
+		"varint_type len { encoding = websocket; max_bits = 64; } struct none {}"
+		" struct f { u8 k; bit m; len n; variant v switch (m) {"
+		" case 1: u32 key; default: none z; } u8 rest[remaining]; }"
+		" struct s { f of[remaining]; } struct t { u8 a; f one; }",
+		"s", "81", ("of count=1", "validate 1")),
 }
 
 

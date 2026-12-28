@@ -7709,8 +7709,9 @@ class Emitter:
 				# Short of those bytes, the extent is measured over a copy
 				# reading zero past the frame, as Rust's and Python's
 				# getters read: answering the prefix counted hull's cut
-				# `entry` where they did not (26.1449).
-				padded = (None if rest or self._reads_nested(struct, said)
+				# `entry` where they did not (26.1449), and one that ends in
+				# the frame was no element where they did (26.1871).
+				padded = (None if self._reads_nested(struct, said)
 				          else traverse.padded_reach(struct, reach))
 				if padded is not None:
 					body.extend([

@@ -103,6 +103,8 @@ of every file: regenerate when you take one.
   stopped the compiler. (26.1869)
 - The setters of a field inside a `coded` region are gone: C, and under a checksum every
   language, stored the value over the compressed bytes. (26.1870)
+- C, C++: a run of records that take the rest counts one that a message cuts within its
+  fixed bytes, as the others do. (26.1871)
 - A struct that is not whole bytes is refused as a member, as it was as a run: C named
   a size that does not exist. Close it with a `reserved`. (26.1867)
 - What follows a run of varints counted by arithmetic, `num a[n & 3]`, was placed as
