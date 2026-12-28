@@ -97,6 +97,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The packed image sized a member by a held struct's `authenticated` region where
+  that had the name of the field meant, and both walkers misread the message.
+  (26.1859)
 - The C walker refused a good frame that ends at a `parameter` behind a member of
   varying size. (26.1858)
 - Rust: a struct of one size a version, with a `parameter`, made code that did not

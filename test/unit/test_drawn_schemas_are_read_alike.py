@@ -32,15 +32,19 @@ from situc.diagnostics import SituError			# noqa: E402
 from situc.layout import solve				# noqa: E402
 from situc.parser import parse_text			# noqa: E402
 from situc.resolve import resolve			# noqa: E402
+from test_a_message_older_than_a_run import _sections	# noqa: E402
 from test_walker_c import (VERDICT, _build_driver, c_verdict,	# noqa: E402
                            image_for, python_verdict)
+from walker import report				# noqa: E402
+from walker.image import load				# noqa: E402
 
 HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
 
 #: What the drawn members of newer constructs name.
 KINDS = ("enum kind : u8 { none = 0, one = 1, two = 2, nine = 9 }\n"
          "enum step : i8 { back = -1, stay = 0, on = 1 }\n"
-         "enum wide : u16 { low = 1, high = 0x0102 }\n")
+         "enum wide : u16 { low = 1, high = 0x0102 }\n"
+         "varint_type uvar { encoding = leb128; max_bits = 32; }\n")
 
 #: What each found first, and the message that showed it.
 FOUND = {
@@ -132,7 +136,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(26)
+			kind  = choose.randrange(31)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -192,6 +196,26 @@ def _schema(choose: random.Random) -> str:
 				size = "" if rule == "min = 1" else f"[{number()}]"
 				members.append(f"{'u16' if not size else 'u8'} {field}{size}"
 				               f" at {number()}{counted()} [{rule}];")
+			elif kind == 26:
+				run = choose.choice(["", "", "[2]", f"[{number()}]"])
+				members.append(f"uvar {field}{run};")
+				if not run:
+					held.append(field)
+			elif kind == 27:
+				members.append(choose.choice([
+					f"u8 {field}[{number()} + 1];",
+					f"u8 {field}[align_up({number()}, 4)];",
+					f"u16 {field}[({number()} & 3) * 2];",
+					"pad_to(4);"]))
+			elif kind == 28:
+				members.append(
+					f"authenticated {field} {{ u8 {field}a; u8 {field}b"
+					f"[{number()}]; }} tag u8[2] covers({field});")
+			elif kind == 29 and held:
+				named = choose.choice(held)
+				members.append(f"let u8 {field} = " + choose.choice(
+					[f"{named} & 3", f"{named} >> 1", f"3 - ({named} & 1)"]) + ";")
+				held.append(field)
 			elif names:
 				struct = choose.choice(names)
 				of     = use(struct)
@@ -211,10 +235,12 @@ def _schema(choose: random.Random) -> str:
 		for carried in dict.fromkeys(holding.get(name, [])):
 			members.insert(choose.randrange(len(members) + 1),
 			               f"{use(carried)} h{carried};")
-		version = ""
+		says: list[str] = []
+		if choose.random() < .15:
+			says.append("endian = little")
 		if choose.random() < .2:
 			# A tail that arrived in the second version (26.1792).
-			version = " [version = v]"
+			says.append("version = v")
 			members.insert(0, "u8 v;")
 			members.append(choose.choice([
 				f"{scalar()} late [since = 2];",
@@ -226,7 +252,8 @@ def _schema(choose: random.Random) -> str:
 			of = use(choose.choice(names)) if names and choose.random() < .5 \
 				else "u8"
 			members.append(f"{of} rest[remaining];")
-		lines.append(f"struct {name}{version} {{ {' '.join(members)} }}")
+		about = f" [{', '.join(says)}]" if says else ""
+		lines.append(f"struct {name}{about} {{ {' '.join(members)} }}")
 		names.append(name)
 		fields[name] = held
 	return "\n".join(lines) + "\n"
@@ -255,6 +282,7 @@ def _read_alike(text: str, messages: list[bytes], where: Path) -> int:
 	if len(four) < 4:
 		pytest.skip("nothing here to ask")
 	image  = image_for(schema)
+	loaded = load(image)
 	walker = _build_driver(where, image, VERDICT)
 	asked  = 0
 	for at, message in enumerate(messages):
@@ -280,6 +308,13 @@ def _read_alike(text: str, messages: list[bytes], where: Path) -> int:
 			asked += 1
 			assert walked <= {verdict, "cannot-say"}, \
 				(text, message.hex(), struct, verdict, walked)
+			own = _sections(said["python"]).get(struct)
+			if at >= 4 or own is None:
+				continue
+			for line in report.listing_of(loaded, message, index):
+				local = line.split(" ")[0]
+				assert own.get(local, line) == line, \
+					(text, message.hex(), struct, own[local], line)
 	return asked
 
 

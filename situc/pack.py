@@ -1709,9 +1709,15 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	# `image_header.struct_count`. Walking the type chain is how a walker
 	# will do it too; matching the text against placement paths is not, and
 	# that was the first version, which resolved nothing for ten schemas.
-	own_of = {name: {p.path.split(".")[-1]: p
-	                 for _, p in rows if _ == name}
-	          for name, _ in order}
+	#
+	# The struct's own members come first in `rows` and are what a name means:
+	# a region of a struct it holds, brought in behind them, took the name of
+	# a field here that shared it (26.1859).
+	own_of: dict[str, dict[str, Placement]] = {name: {} for name, _ in order}
+	for owner_name, named_row in rows:
+		if owner_name in own_of:
+			own_of[owner_name].setdefault(
+				named_row.path.split(".")[-1], named_row)
 
 	def resolve_in(owner: str, parts: list[str]) -> tuple[int, int] | None:
 		"""The placement a dotted path names, and the byte offset of the

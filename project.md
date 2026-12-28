@@ -10869,6 +10869,22 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1859 A field's name in the image is the struct's own field
+
+Status:  settled 2026-12-28
+
+`struct i { u8 n; authenticated m { u8 a; u8 b[n]; } tag u8[2] covers(m); }
+struct s { i one; u8 m; u8 x[m]; }`: the packed image sized `x` by the row of
+`one`'s region `m`, and not by `s`'s field. Both walkers read the length at the
+region, and refused good frames; with an argument of that name the Python one
+asked for its own answer until the stack ended. A struct's rows are its members
+and, behind them, what it needs of the structs it holds, and `own_of` kept the
+last of each name. It keeps the first. No image of the corpus changes.
+
+Drawn schema 6162 found it, the drawer having learnt regions, `let`, varints,
+`pad_to`, arithmetic in a length and little-endian structs the same day. It
+also compares what the Python walker prints of each member, not verdicts alone.
+
 ### 26.1858 The C walker asks no byte for a parameter
 
 Status:  settled 2026-12-28

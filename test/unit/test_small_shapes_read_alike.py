@@ -92,6 +92,12 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { u8 k; u8 n; variant h switch (k)"
 		" { case 1: row rows[n]; case 2: m one; default: error; } }",
 		"s", "020341424344", ("required() 2 2 3 4 5 6 7",)),
+	# The image named `one`'s region where `x` is sized by the field `m`
+	# (26.1859).
+	"a field with the name of a held struct's region": (
+		"struct i { u8 n; authenticated m { u8 a; u8 b[n]; } tag u8[2]"
+		" covers(m); } struct s { i one; u8 m; u8 x[m]; u8 z; }",
+		"s", "01aabbccdd0201020903", ("validate 0", "z 9")),
 	# The C walker wanted a byte of the frame for the parameter itself
 	# (26.1858).
 	"a parameter behind a member that ends the frame": (
