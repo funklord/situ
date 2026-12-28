@@ -9984,12 +9984,15 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 		uint32_t arms = 0u;
 
 		/* Nor a variant whose arm the message's version predates: it is
-		 * no bytes, however equal its arms are (26.1790). */
+		 * no bytes, however equal its arms are (26.1790). Nor a
+		 * parameter, which is no bytes wherever it is written: behind a
+		 * variable member at the frame's end it was refused (26.1858). */
 		if (((held.flags & SITU_WALK_OFFSET_KNOWN) == 0u || since != 0u)
 		                && (held.flags & SITU_WALK_SIZE_FIXED) != 0u
 		                && (wide != 0u
 		                    || arm_rows(image, index, &arms) == NULL)
 		                && held.located_code == SITU_WALK_NONE
+		                && (held.text_flags & SITU_WALK_PARAMETER) == 0u
 		                && (at / 8u > len
 		                    || (held.size_bits + 7u) / 8u > len - at / 8u)) {
 			record(why, index, SITU_WALK_NO_CHECK);

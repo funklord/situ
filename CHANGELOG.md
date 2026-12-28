@@ -97,6 +97,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The C walker refused a good frame that ends at a `parameter` behind a member of
+  varying size. (26.1858)
 - Rust: a struct of one size a version, with a `parameter`, made code that did not
   compile. (26.1857)
 - Rust: `<m>_bits(index)` is an element of an enum's run as its number, named or

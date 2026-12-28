@@ -10869,6 +10869,18 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1858 The C walker asks no byte for a parameter
+
+Status:  settled 2026-12-28
+
+`struct j { u8 n; u8 a[n]; parameter u8 k [stream]; } struct t { j(k = 3) one;
+}` over `02 01 02` was good to four languages and the Python walker, and
+refused by the C one: behind a member that varies, `validate` asks whether the
+frame holds the member, and it asked for the parameter too. A parameter is no
+bytes, wherever it is written.
+
+Drawn schema 4348 found it.
+
 ### 26.1857 Rust reads a version in a struct with a parameter
 
 Status:  settled 2026-12-28

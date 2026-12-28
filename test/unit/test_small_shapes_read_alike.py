@@ -92,6 +92,14 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { u8 k; u8 n; variant h switch (k)"
 		" { case 1: row rows[n]; case 2: m one; default: error; } }",
 		"s", "020341424344", ("required() 2 2 3 4 5 6 7",)),
+	# The C walker wanted a byte of the frame for the parameter itself
+	# (26.1858).
+	"a parameter behind a member that ends the frame": (
+		'struct i { u8 a[] until ";" | end; parameter u8 k [stream];'
+		' u8 b[] until ","; } struct s { i(k = 3) one; u8 z; }'
+		' struct j { u8 n; u8 a[n]; parameter u8 k [stream]; }'
+		' struct t { j(k = 3) one; }',
+		"t", "020102", ("validate 0",)),
 	# The inner struct's own late field kept the outer's from being asked its
 	# version, and the outer was a byte longer in every message (26.1855).
 	"a version's tail behind a struct with one": (
