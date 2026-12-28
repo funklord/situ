@@ -26,7 +26,7 @@ import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 
-from situc import ast, chars, grammar
+from situc import ast, chars, grammar, traverse
 from situc.diagnostics import Diagnostic, SituError
 from situc.unparse import expr_to_source
 from situc.expr import SIGNED_LIMIT, evaluate, let_field_intervals
@@ -3700,6 +3700,23 @@ def _level(prefix: str, nest: Nest, body: str) -> str:
 	        f"\t(and (<= (or {down} 0) {nest.followed})\n\t\t{body} ) )")
 
 
+def _opaque_as_bytes(resolved: ResolvedSchema) -> ResolvedSchema:
+	"""Each `opaque` run as the run of bytes the other languages read it as
+	(26.1835, 26.1851), so that nothing below asks for another kind."""
+	if not any(placement.kind == "opaque"
+	           for struct in resolved.structs.values()
+	           for placement in struct.layout.placements):
+		return resolved
+	structs = {}
+	for name, struct in resolved.structs.items():
+		layout = replace(struct.layout, placements=[
+			traverse.opaque_as_bytes(one) for one in struct.layout.placements])
+		structs[name] = replace(struct, layout=layout, entries=[
+			replace(one, placement=traverse.opaque_as_bytes(one.placement))
+			for one in struct.entries])
+	return replace(resolved, structs=structs)
+
+
 def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		prefix: str = "situ") -> Emitted:
 	"""The file. A struct that can hold itself is measured by functions that
@@ -3709,6 +3726,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	Written from the schema as its author declared it: a `[since]` member has
 	here what the same member without one has, behind the version (26.1792)."""
 	schema, resolved = described(schema, resolved)
+	resolved = _opaque_as_bytes(resolved)
 	nests  = _nests(schema, resolved.structs)
 	_moved.clear()
 	_followed[0] = bool(schema.follows())

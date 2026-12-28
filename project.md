@@ -10869,6 +10869,15 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1851 PicoLisp reads an `opaque` run
+
+Status:  settled 2026-12-28
+
+26.1835 gave an `opaque` run the bytes of a `u8` run in every other language. PicoLisp
+declined it, nothing behind one had a getter and no struct with one a `validate`. Its
+placements are rewritten as those of bytes before anything is emitted, so the two schemas,
+`opaque` and `u8`, generate the same text, which is what the test holds.
+
 ### 26.1850 A vector states a placed member's bytes and its number
 
 Status:  settled 2026-12-28

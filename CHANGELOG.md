@@ -97,6 +97,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- PicoLisp reads an `opaque` run, what stands behind one, and judges its struct.
+  (26.1851)
 - A vector may state the bytes and the number of a member placed by `at`: the
   suites `gen-tests` writes did not compile in C, C++ or Rust, and `situc
   verify` took the number for hex. (26.1850)
