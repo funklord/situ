@@ -8037,6 +8037,12 @@ static situ_walk_err counted_run_fits(const situ_walk_image *image,
 	 * four backends (26.735). The span walk already counts what it placed;
 	 * this asks it whether that was all of them -- and of the bare
 	 * `[remaining]` form, whether it reached the frame's end (26.742). */
+	/* `[remaining]` placed by `at` is to the message's end, which a
+	 * struct's own check says nothing of (26.1829). */
+	if (held.located_code != SITU_WALK_NONE
+	    && size_code_is_bytes(image, held.size_code)) {
+		return SITU_WALK_OK;
+	}
 	if (varint_rules(image, index) != NULL
 	    && (held.array_count != SITU_WALK_NONE
 	        || held.size_code != SITU_WALK_NONE)) {

@@ -5069,6 +5069,9 @@ def _check_located_run(member: ast.Member, structs: set[str],
 			what, spelled = "is a varint", "[...]" if run else ""
 		elif run and member.type_ref.name in enums:
 			what, spelled = "is a run of an enum", "[...]"
+		elif member.array is not None and member.array.cap is not None:
+			# No check knows how far the message goes from here (26.1829).
+			what, spelled = "has a `max`", "[remaining] max ..."
 		if what is None:
 			return
 		raise error(

@@ -93,6 +93,10 @@ of every file: regenerate when you take one.
 - C: `required` over a variant that chooses by a number in digits called a
   message whole while a shorter number than its type is wide stood alone:
   `decimal u32 k[1]`, then an arm. (26.1826)
+- `u16 v[remaining] at n`, elements wider than a byte to the message's end, was C
+  that did not compile, and elsewhere a `validate` that counted from the wrong
+  byte. A struct's `validate` says nothing of such a run, as of every located one,
+  and a `max` on one is refused: put it in a struct and place that. (26.1829)
 - **A varint that nothing reads, standing between two lengths that both stand
   behind something variable, made every reader recurse until its stack was
   spent**, on any message and in all four languages. (26.1828)

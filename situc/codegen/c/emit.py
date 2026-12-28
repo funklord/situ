@@ -12697,6 +12697,13 @@ class Emitter:
 		if "." in placement.path[len(struct.name) + 1:]:
 			return self._opened_run_fits(struct, placement)
 
+		# A run placed by `at` is where the message puts it, and `[remaining]`
+		# there is to the message's end, which this view does not know
+		# (26.1829).
+		if placement.located is not None \
+				and placement.sized_by == "remaining":
+			return []
+
 		# Whether every element a counted run declares is inside the frame,
 		# computed FIRST and prepended to whatever the branches below
 		# decide. A literal count reaches none of them -- `pieces.two` is

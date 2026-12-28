@@ -10615,6 +10615,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1829 A located run is no part of its struct's check
+
+Status:  settled 2026-12-28
+
+`u16 v[remaining] at n` runs from where the message puts it to the message's end. A
+struct's `validate` still held it to whole elements, as it holds a run of its own to
+its frame: C named an offset function no located member has and did not compile, the
+other three counted from the struct's first byte, and both walkers from the run's.
+A view does not know where the message ends and a located counted run was never held
+there, so none asks now. A `max` on such a run would then be held by nobody, and is
+refused with the spelling that works: `struct held { u16 v[remaining] max 2; }` and
+`held v at n;`, whose own `validate` holds both. Found by moving a run of dtls with
+`at`; no schema here or of a consumer places one so.
+
 ### 26.1828 A walk marks a varint nothing reads
 
 Status:  settled 2026-12-28

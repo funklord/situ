@@ -2932,6 +2932,11 @@ def counted_run_fits(view: View, index: int, depth: int = 0,
 	and the arm starts where its variant does (26.689).
 	"""
 	placement = view.image.placements[index]
+	# `[remaining]` placed by `at` is to the message's end, which a struct's
+	# own check says nothing of (26.1829).
+	if placement.located_code != NONE \
+			and _sizes_in_bytes(view.image, placement.size_code):
+		return True
 	# A run of VARINTS, which the condition below lets through for having
 	# no element struct -- so `{ 3, 0x01, 0x01 }` against `uvar v[n]`
 	# validated clean with two of three elements present, here and in all
