@@ -2757,10 +2757,15 @@ class Emitter:
 		were among them (26.306).
 
 		Not one behind a gate: `_covered_setters` writes that through the
-		gate, and bumps the generation there (26.1747).
+		gate, and bumps the generation there (26.1747). Nor one inside a
+		`coded` region, whose bytes here are the codec's output: the setter
+		stored the field over them (26.1870).
 		"""
 		return sorted(name for name in self._invalidating.get(struct.name, set())
-		              if not self._is_gated(struct, name))
+		              if not self._is_gated(struct, name)
+		              and ((held := self.resolved.find(f"{struct.name}.{name}"))
+		                   is None
+		                   or not traverse.a_codecs_output(held.placement)))
 
 	def _is_gated(self, struct: ResolvedStruct, local: str) -> bool:
 		held = self.resolved.find(f"{struct.name}.{local}")

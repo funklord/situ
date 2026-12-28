@@ -10869,6 +10869,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1870 A field of a coded region has no setter
+
+Status:  settled 2026-12-28
+
+`coded body(zlib) [size = remaining] { u8 n; u8 x[n]; }` gave C a
+`body_n_set(msg, view, value)`, which stored `value` over the first byte of the
+compressed stream: `n` decides where `x` starts, and the setters for such fields
+asked only whether one is behind a gate. Behind a member of no fixed length it
+called an offset nobody writes and did not compile, which is how it was found.
+Under a checksum all four languages had one for every number in the region.
+There is no accessor that reads those fields on this view, and the map says
+`stage=TransformTime` of them. `traverse.a_codecs_output` is asked where a
+setter is written; a builder encodes the content (26.998).
+
 ### 26.1869 `size(s)` measures a run in an arm
 
 Status:  settled 2026-12-28

@@ -101,6 +101,8 @@ of every file: regenerate when you take one.
   view of no bytes was handed out; C's getters read past the message there. (26.1868)
 - `[fills_frame]` and `size(s)` work where an arm of `s` is a run of records, which
   stopped the compiler. (26.1869)
+- The setters of a field inside a `coded` region are gone: C, and under a checksum every
+  language, stored the value over the compressed bytes. (26.1870)
 - A struct that is not whole bytes is refused as a member, as it was as a run: C named
   a size that does not exist. Close it with a `reserved`. (26.1867)
 - What follows a run of varints counted by arithmetic, `num a[n & 3]`, was placed as

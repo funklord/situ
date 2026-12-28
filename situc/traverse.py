@@ -202,12 +202,22 @@ def inside_a_nested_member(struct: ResolvedStruct,
 	return False
 
 
+def a_codecs_output(placement: Placement) -> bool:
+	"""Whether a member stands in a `coded` region, so that the message holds
+	it transformed: a setter stored the field over the codec's output, and
+	what was read back was another message or none (26.1870). A sealed one is
+	written through its gate, once that has opened it."""
+	return placement.codec is not None and placement.sealed_by is None
+
+
 def not_written_from_here(struct: ResolvedStruct,
 		structs: dict[str, ResolvedStruct], placement: Placement) -> bool:
 	"""Whether `struct` has no offset to write this covered member at: it is
 	placed by `at` or from the end, or it is inside a nested member the
-	struct cannot reach into. A write there goes through its view."""
+	struct cannot reach into, whose view writes it; or its bytes here are a
+	codec's output."""
 	return (placement.located is not None or placement.from_end is not None
+	        or a_codecs_output(placement)
 	        or inside_a_nested_member(struct, structs, placement))
 
 
