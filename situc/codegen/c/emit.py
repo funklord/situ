@@ -13806,7 +13806,8 @@ class Emitter:
 		if placement.kind == "opaque" and placement.sized_by != "remaining":
 			# An opaque region's size expression is already a byte count; there
 			# are no elements to multiply by.
-			return f"(uint32_t){self._count_expression(struct, placement, held)}"
+			return "(uint32_t)" + self._count_expression(
+				struct, placement, held, leaf_bounded=leaf_bounded)
 
 		# A varint is as long as its own bytes say. Without this it fell to the
 		# count branch below, which found no `sized_by` and returned zero -- so

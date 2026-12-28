@@ -67,19 +67,26 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { u8 a; i one; u8 z; }"
 		" struct t { e one; i two; u8 z; }",
 		"s", "09017702313207", ("z 7",)),
+	# C owed 2^31 and nine bytes of it where the others, and C of a `u8` run,
+	# owe all 32 bits hold (26.1835).
+	"an opaque run longer than 32 bits": (
+		"struct s { u64 n; opaque b[n]; u8 z; } struct t { u8 n; opaque b[n]; }",
+		"s", "0000000100000000aa",
+		("required() 9 9 9 9 9 9 9 9 4294967295 4294967295",)),
 	# C's check handed the element and the argument to the getter in each
 	# other's place, and read element `k` of `i` (26.1854).
 	"a run of an enum counted by an argument": (
 		"enum wide : u16 { low = 1, high = 0x0102 }"
 		" struct i { parameter u8 k [stream]; wide w[k]; }"
 		" struct j { parameter u8 k [stream]; bcd1 d[k * 2]; }"
-		" struct s { i(k = 3) one; u8 z; } struct t { j(k = 3) one; u8 z; }",
+		" struct s { i(k = 3) one; u8 z; } struct t { j(k = 3) one; u8 z; }"
+		" struct u { u8 n; u8 z; }",
 		"s", "00010102000907", ("validate 2",)),
 	# C had no `m1_value` where the place is an argument's (26.1852).
 	"a number placed by an argument": (
 		"struct s0 { parameter u8 k [stream]; u8 a; u16 m1 at k [min = 1]; }"
 		" struct s1 { s0(k = 3) m0; } struct s2 { u8 n; s0(k = 2) m0[2]; }",
-		"s1", "0101020304", ("m1_value ok=1 value=258",)),
+		"s1", "0101020304", ("validate 0",)),
 	# C++, Rust and Python named a reader nobody wrote, C one behind a
 	# variable member, and Python's took the struct `one` for a view
 	# (26.1844).

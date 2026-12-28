@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "test" / "unit"))
 import pytest						# noqa: E402
 
 import fourway						# noqa: E402
+from situc.cli import analyse				# noqa: E402
 from situc.diagnostics import SituError			# noqa: E402
 from situc.layout import solve				# noqa: E402
 from situc.parser import parse_text			# noqa: E402
@@ -296,9 +297,10 @@ def test_what_was_found_is_read_alike(what: str, tmp_path: Path) -> None:
 def test_a_drawn_schema_is_read_alike(seed: int, tmp_path: Path) -> None:
 	choose = random.Random(seed)
 	text   = _schema(choose)
+	schema = tmp_path / "drawn.situ"
+	schema.write_text(HEAD + text, encoding="ascii")
 	try:
-		parsed = parse_text(HEAD + text)
-		resolve(parsed, solve(parsed))
+		analyse(schema)
 	except SituError:
 		pytest.skip("not a schema: most of what is drawn says so by name")
 	_read_alike(text, [_message(choose) for _ in range(10)], tmp_path)
