@@ -164,6 +164,9 @@ of every file: regenerate when you take one.
 
 ### The dissector
 
+- An arm's member and one placed by `at` are held to their values, enum and
+  other checks, and an arm in a variant that states its size is shown as its own
+  bytes, and MALFORMED where it is longer. (26.1839)
 - A run is held to all `validate` holds it to: each element of an enum's or of
   packed decimal, a NUL in its capacity, counted digits, a token's word, a
   pad's bounds; and a member to a bound over a field or past 2^53. (26.1838)

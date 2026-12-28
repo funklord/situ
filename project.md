@@ -10898,6 +10898,28 @@ traceback, or was read by the plain view of three languages as nothing. It is
 is read from `inside()`. 52 shapes, gated and waived, agree in the four and both
 walkers. `test_a_text_number_inside_a_sealed_region.py`.
 
+### 26.1839 The dissector holds an arm and a placed member to their checks
+
+Status:  settled 2026-12-28
+
+The same sweep found no value asked of an arm: its `[min]`, `[max]` and `[must_eq]`,
+its enum, a reserved arm's zeros or ones, stated bytes, a NUL, a token's word. A
+member placed by `at` was held to nothing, and a class of one was asked of no bytes.
+Both are held to all a member of the struct's own is, the placed one where the
+message puts it; one the message does not hold there is `<member>_fits_frame` where
+it carries a check or is a struct, as its readers refuse it, and is left alone
+otherwise.
+
+A variant that states its size is a window. The arm was shown over all of it, so
+a `u16` in five bytes was one Wireshark could not read, and its encoding was asked of
+bytes that are not its own. An arm is its own bytes now, one longer than the window is
+`<variant>_fits_frame`, and records of a stated size are as many as it has room for.
+
+Not raised in an arm, as the walkers pass what generated Python refuses: a run of an
+enum, of packed decimal or of reserved bytes, and a packed number's digits.
+`test_a_dissector_checks_an_arms_value.py`,
+`test_a_dissector_checks_a_placed_member.py`.
+
 ### 26.1838 The dissector holds a run to what `validate` holds it to
 
 Status:  settled 2026-12-28
@@ -10916,6 +10938,7 @@ Not raised: a run in host order, as nothing says which order the capture has, a
 varint's bound past 2^53, and a `follow`'s chain. A `[nul_terminated]` the data places
 is asked though the walker cannot say of it: C++ and Python refuse one, and C asks
 nothing. `test_a_dissector_holds_a_run_to_its_checks.py`.
+
 ### 26.1836 An arm that ends at a delimiter is scanned as a member is
 
 Status:  settled 2026-12-28

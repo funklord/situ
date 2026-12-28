@@ -3811,12 +3811,12 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 			_measured[placement.name] = measure
 		order = _ORDERED.get(struct.name, {}).get(placement.path)
 		rules = _run_rules(struct).get(placement.path, [])
-		# A run whose footprint is stated over its content, not its padding
-		# (26.1838).
+		# One placed by `at` is checked where it is read, and a run whose
+		# footprint is stated over its content and not its padding (26.1839).
 		local   = _lua(_local(struct, placement))
-		spelled = (_byte_checks(resolved, struct, placement)
-		           if pinned_bytes(placement) is None
-		           or placement.located is not None else
+		spelled = ([] if placement.located is not None else
+		           _byte_checks(resolved, struct, placement)
+		           if pinned_bytes(placement) is None else
 		           _byte_checks(resolved, struct, placement,
 		                        (f"{local}_first",
 		                         f"{local}_first + {local}_len")))
@@ -5426,6 +5426,15 @@ def _in_message(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if handed is not None:
 		rest[1] = rest[1].replace(handed, f"{local}_args")
 	own = [] if f"{local}_at" in rest[1] else [rest.pop(1)]
+	# A bound over this struct's fields is read here too (26.1839).
+	for one in placement.attrs:
+		if one.name not in ("must_eq", "min", "max") or one.value is None:
+			continue
+		bound = _field_bound(struct, one.value)
+		if bound is not None and "tvb" in bound:
+			own.append(f"\tlocal {local}_{one.name} = {bound}")
+			rest = [line.replace(bound, f"{local}_{one.name}")
+			        for line in rest]
 	return [head, rest[0], *own,
 	        *([f"\tlocal {local}_args = {handed}"] if handed else []),
 	        "\tdo",
@@ -5478,22 +5487,84 @@ def _located_lines(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if nested is not None and depth is not None and _ROOTED:
 			nested = (f"situ_root.within(\"{placement.type_name}\", {depth},"
 			          f" function() return {nested} end)")
+	# A struct the message does not hold there is refused, as its readers do.
+	short = [f"\telse {_CUT[0]}"] if _CUT and inner is not None else []
+	some  = (f" and {extent} > 0" if inner is not None and _CUT
+	         and not traverse.may_be_empty(resolved.structs, inner.name)
+	         and not inner.layout.is_fixed_size else "")
 	lines.extend([
 		# Each held to the message on its own: a place past it made the
 		# rest of the message a negative length, and a u64 place a float
 		# no range takes, while their sum still came to `tvb:len()`
 		# (26.1619).
 		f"\tif {local}_at >= 0 and {extent} >= 0"
-		f" and {local}_at + {extent} <= tvb:len() then",
+		f" and {local}_at + {extent} <= tvb:len(){some} then",
 		*([f"\t\tlocal {local}_tree = subtree:add({field},"
 		   f" tvb({local}_at, {extent}))",
 		   f"\t\t{nested}"] if nested is not None else
 		  [f"\t\tsubtree:add({field}, tvb({local}_at, {extent}))"]),
+		*short,
 		"\tend",
+		*([] if inner is not None else
+		  _located_checks(resolved, struct, placement, local, extent)),
 		# `at` is deliberately untouched: 9.8 again. The member after this one
 		# sits where it would if this one were not declared.
 	])
 	return lines
+
+
+def _located_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, local: str, extent: str) -> list[str]:
+	"""What the readers hold a member placed by `at` to, there: one with a
+	check of its own they refuse where the message does not hold it, and any
+	other they leave to its accessor (9.8, 26.1839)."""
+	place  = f"{local}_at"
+	footprint = pinned_bytes(placement)
+	head: list[str] = []
+	width = extent
+	if footprint is not None:
+		# `[size = N]`: the content is what is checked, not its padding.
+		said = _length(resolved, struct,
+		               dataclasses.replace(placement, pinned_bits=None),
+		               "0", place)
+		if said is None:
+			return []
+		width = f"{local}_said"
+		head  = [f"\tlocal {width} = {said}",
+		         f"\tif {width} > {footprint} then",
+		         *([f"\t\t{_CUT[0]}"] if _CUT else []),
+		         f"\t\t{width} = {footprint}", "\tend"]
+	stop   = f"{place} + {width}"
+	scalar = placement.scalar
+	run    = placement.array_count is not None or data_sized(placement)
+	if run and scalar is not None and scalar.is_bcd:
+		# As much of it as the message has: the readers ask no more of one
+		# placed past the end.
+		stop = f"math.min({stop}, tvb:len())"
+		return [*head, f"\tif {place} >= 0 and {place} < tvb:len() then",
+		        *(f"\t{line}" for line in
+		          _each_checks(struct, placement, place, stop)),
+		        "\tend"]
+	checks = [
+		*_value_checks(resolved, struct, placement,
+		               _value_at(placement, place),
+		               exact=_exact_at(placement, place)),
+		*_run_checks(struct, placement, width, place),
+		*_each_checks(struct, placement, place, stop),
+		*_byte_checks(resolved, struct, placement, (place, stop))]
+	if not checks:
+		return head
+	# No bytes are in the message wherever they are placed, unless there has
+	# to be one.
+	bare = placement.type_name in _TOKENS \
+		or any(one.name == "matches" for one in placement.attrs)
+	return [*head,
+	        f"\tif {place} >= 0 and {width} >= 0"
+	        f" and {stop} <= tvb:len() then",
+	        *(f"\t{line}" for line in checks),
+	        *([f"\telse{'' if bare else f'if {width} ~= 0 then'} {_CUT[0]}"]
+	          if _CUT else []),
+	        "\tend"]
 
 
 def _lead(placement: Placement) -> list[str]:
@@ -7894,6 +7965,7 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 			continue
 		if member is None:
 			continue		# `default: error`; nothing to show
+		opaque = member.kind == "opaque"
 		member = traverse.opaque_as_bytes(member)
 		length = _length(resolved, struct, member, "0", "at")
 		# A variant stating its size is each arm's window (26.1040).
@@ -8002,23 +8074,62 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 			f" {_past_max(struct, member)} end"]
 		run = None if nested \
 			else _arm_run(resolved, struct, placement, member)
+		# How much of a window or a footprint the arm's own bytes take: a
+		# u16 in a variant of five bytes is two of them, and in one of one
+		# is cut short (26.1839).
+		# An `opaque` one is not held to its window by any reader.
+		own, width = None, "n"
+		if shown and since is None and not opaque:
+			own = _arm_own_bytes(resolved, struct, placement, member)
+		if own is not None:
+			width = f"{name}_own"
 		if run is not None:
 			lines.extend([f"\t{test}", f"\t\tlocal n = {length}", *over,
 			              *run,
 			              "\t\tat = at + n"])
 			first = False
 			continue
+		asked = _arm_checks(resolved, struct, member, width) if shown else []
+		# An arm of no bytes is still asked what no bytes may break: a
+		# number has a digit, and a delimited one its delimiter.
+		bare = bool(asked) and (
+			member.radix is not None or bool(member.delimiters)
+			or any(one.name == "matches" for one in member.attrs))
 		lines.extend([
 			f"\t{test}" if arm.value is None else f"\t{test}",
 			f"\t\tlocal n = {length}",
 			*over,
 			*([
+				f"\t\tlocal {width} = {own}",
+				"\t\tif tvb:len() < at + n"
+				+ (f" or {width} > n" if placement.size_expr is not None
+				   else "") + " then",
+				*([f"\t\t\t{_CUT[0]}"] if _CUT else []),
+				"\t\telse",
+				*([f"\t\t\t{adder}{field}, tvb(at, {width}))"]
+				  if own.isdigit() and own != "0" else
+				  [f"\t\t\tif {width} > 0 then",
+				   f"\t\t\t\t{adder}{field}, tvb(at, {width}))",
+				   "\t\t\tend"]),
+				*(f"\t\t{line}" for line in asked),
+				"\t\tend",
+			] if own is not None else [
+				"\t\tif tvb:len() >= at + n then",
+				"\t\t\tif n > 0 then",
+				f"\t\t\t\t{adder}{field}, tvb(at, n))",
+				"\t\t\tend",
+				*([f"\t\t\tif n % {part} ~= 0 then {_CUT[0]} end"]
+				  if part > 1 and _CUT else []),
+				*(f"\t\t{line}" for line in asked),
+				*([f"\t\telse {_CUT[0]}"] if _CUT else []),
+				"\t\tend",
+			] if bare else []),
+			*([] if own is not None or bare else [
 				"\t\tif n > 0 and tvb:len() >= at + n then",
 				f"\t\t\t{adder}{field}, tvb(at, n))",
 				*([f"\t\t\tif n % {part} ~= 0 then {_CUT[0]} end"]
 				  if part > 1 and _CUT else []),
-				*(f"\t\t{line}" for line
-				  in _arm_checks(resolved, struct, member)),
+				*(f"\t\t{line}" for line in asked),
 				*cut,
 				"\t\tend",
 			] if shown else [
@@ -8042,6 +8153,27 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	lines.append("\tend")
 	return lines
+
+
+def _arm_own_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, member: Placement) -> str | None:
+	"""How many bytes an arm's member takes of itself, where that is not
+	the `n` its variant steps by: in a variant that states its size, and
+	behind a `[size = N]`. None for one that takes what there is, or whose
+	delimiter says, or that is no field."""
+	pinned = pinned_bytes(member)
+	if placement.size_expr is None and pinned is None \
+			or member.kind not in ("field", "reserved") \
+			or member.kind == "reserved" and data_sized(member) \
+			or member.type_name in resolved.structs or member.delimiters \
+			or member.pad_to or member.sized_by == "remaining" \
+			or member.varint is not None:
+		return None
+	inner = dataclasses.replace(member, pinned_bits=None)
+	own   = _length(resolved, struct, inner, "0", "at")
+	if own is None or pinned is None:
+		return own
+	return f"math.min({own}, {pinned})"
 
 
 def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
@@ -8077,6 +8209,9 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 	call = (f"Dissector.get(\"{member.type_name}\"):call("
 	        "tvb(at, size):tvb(), pinfo, subtree)")
 	head: list[str] = []
+	# Records of one size in a variant that states its own are as many as
+	# it has room for, to every reader (26.1839).
+	whole = placement.size_expr is not None and element.layout.is_fixed_size
 	if member.repeat_while is not None:
 		if not _run_span(resolved, struct, member):
 			return None
@@ -8106,12 +8241,12 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 			*(["\t\tk = k + 1"] if count is not None else []),
 			"\tend",
 			*([f"\tif k < count then{cut} end"]
-			  if count is not None and cut else []),
+			  if count is not None and cut and not whole else []),
 		]
 	# What the frame lacks of a stated size, or of a fixed run's; a counted
 	# run says so itself, by the records it did not reach.
 	short = ([f"\t\tif tvb:len() < at + n then{cut} end"]
-	         if cut and not head else [])
+	         if cut and (whole or not head) else [])
 	return [
 		*short,
 		*(f"\t{line}" for line in head),
@@ -8124,10 +8259,11 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 
 def _arm_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
-		member: Placement) -> list[str]:
-	"""What `validate` holds the selected arm's bytes to, `n` of them from
-	`at` (26.1734): its class, its grammar, its delimiter, its encoding
-	and a text number's digits -- the rows the packer writes for an arm,
+		member: Placement, width: str = "n") -> list[str]:
+	"""What `validate` holds the selected arm's bytes to, `width` of them
+	from `at` (26.1734): its class, its grammar, its delimiter, its
+	encoding and a text number's digits, and, since 26.1839, its value, the
+	bytes it is stated to hold and its word -- the rows the packer writes for an arm,
 	asked of the arm's span as `_arm_selects` asks them. A delimited
 	arm's content is what its scan finds."""
 	from situc import chars, grammar
@@ -8135,7 +8271,7 @@ def _arm_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 	local = _local(struct, member)
 	name  = _lua(local)
 	lines: list[str] = []
-	stop  = "at + n"
+	stop  = f"at + {width}"
 	if member.delimiters:
 		lines.append(f"\tlocal {name}_len, {name}_end ="
 		             f" {_scan_call(member, 'at')}")
@@ -8200,9 +8336,26 @@ def _arm_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if not member.trimmed:
 		lines.extend(_digits_checks(
 			resolved, struct, member, "at",
-			f"{name}_len" if member.delimiters else "n",
+			f"{name}_len" if member.delimiters else width,
 			delimited=bool(member.delimiters)))
-	return lines
+	if member.delimiters:
+		return lines + _word_check(struct, member, "at", stop)
+	# A reserved arm's bytes are asked where it is one number or a pad of a
+	# width the schema states, as the packer writes them.
+	pad = bool(member.pad_to)
+	if pad and not member.size_bits:
+		return lines
+	if member.kind == "reserved" and not pad \
+			and (member.array_count is not None or data_sized(member)):
+		return lines
+	if pad or traverse.pinned_runs(member) is not None:
+		lines.extend(_run_checks(struct, member, width))
+	elif member.array_count is None and not data_sized(member) \
+			and member.radix is None:
+		lines.extend(_value_checks(resolved, struct, member,
+		                           _value_at(member, "at"),
+		                           exact=_exact_at(member, "at")))
+	return lines + _each_checks(struct, member, "at", stop)
 
 
 #: The field names an arithmetic size expression mentions. `relation.paths_in`
