@@ -14469,11 +14469,12 @@ class Emitter:
 		# And a declared width is the width. `_len` is the *scan's* answer and
 		# only a delimited field has one, so asking for it here named a second
 		# function that does not exist.
+		# In a region of this struct both are its own, and have one; in a
+		# nested struct a field there counts them (26.1844).
 		width = (f"{placement.array_count}u" if placement.array_count is not None
-		         else self._nested_digits(struct, placement)
-		         if nested and not placement.delimiters
-		         else f"{ident(self.prefix, struct.name, local, 'len')}(view)")
-		assert width is not None
+		         else nested and not placement.delimiters
+		         and self._nested_digits(struct, placement)
+		         or f"{ident(self.prefix, struct.name, local, 'len')}(view)")
 		source = (base, width)
 		signed_text = bool(placement.scalar and placement.scalar.signed)
 
