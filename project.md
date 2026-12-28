@@ -10442,6 +10442,22 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1798 Digits counted by a field, in a nested struct, compile in C
+
+Status:  settled 2026-12-28
+
+`struct pd { u8 n; decimal u32 d[n] [minimal]; }` inside another struct did not
+compile: C writes `<outer>_<path>_value` for a nested number at a constant
+offset, for an expression to name, and its width was a `_len` of the outer
+struct that nobody emits. The width is the nested struct's own expression with
+its fields named from the outer one, held to the frame. Where that cannot be
+said -- the count is an argument, or `remaining` -- there is no such function,
+as there is none for a delimited number.
+
+C++, Rust and Python have no such function, so there a length counted by the
+number, `u8 x[one.d]`, does not build where `d`'s own width is a field. That is
+still open.
+
 ### 26.1797 A walker counts the elements of an arm that are here
 
 Status:  settled 2026-12-28

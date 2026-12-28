@@ -171,9 +171,8 @@ def _declared(shape: str) -> str:
 		         + " ".join(f"{decl};" for since, decl in members
 		                    if since <= version) + " }\n")
 	# And read from outside, which is where it has to be measured whole: not
-	# by a member that takes all there is, nor, in C, text of a counted
-	# width, whose nested struct does not compile.
-	if "remaining]" in text or "| end" in text or shape == "n digits":
+	# by a member that takes all there is.
+	if "remaining]" in text or "| end" in text:
 		return text
 	for name in ("s", *(f"p{version}" for version in range(1, LAST + 1))):
 		text += (f"struct {name}in_{_slug(shape)} {{ {name}_{_slug(shape)} one;"

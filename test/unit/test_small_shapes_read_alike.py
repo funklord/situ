@@ -37,6 +37,15 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		"struct s { u8 k; variant v switch (k) { case 1: u16 f[2]; "
 		"case 2: f32 g[2]; case 3: u32 h[1]; default: u8 z; } }",
 		"s", "01000102", ("v_f ok=1 count=1 [0]=1",)),
+	# C called a length of the outer struct nobody emits (26.1798).
+	"digits counted in a nested struct": (
+		"struct pd { u8 n; decimal u32 d[n] [minimal]; }"
+		" struct s { pd one; u8 after; } struct deep { u8 k; s two; u8 x[k]; }"
+		" struct pe { u8 n [max = 3]; u8 m; hex u16 d[n * 2 + 1]; }"
+		" struct sums { u8 z; pe one; u8 after; }"
+		" struct pa { parameter u8 by [stream]; decimal u32 d[by] [minimal]; }"
+		" struct told { u8 n; pa(by = n) one; u8 after; }",
+		"s", "0231320907", ("after 9",)),
 }
 
 

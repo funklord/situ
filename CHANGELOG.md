@@ -701,6 +701,8 @@ of every file: regenerate when you take one.
 
 ### Building
 
+- In C, a struct holding one with a number in digits counted by a field
+  compiles. (26.1798)
 - PicoLisp builds a struct whose byte order an endian marker states: it takes
   the marker's value, writes the marker as it stands and each member in the
   order it says, and a member of fixed value there as the schema's, as

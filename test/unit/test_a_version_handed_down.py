@@ -35,8 +35,7 @@ from walker.image import load				# noqa: E402
 #: alone and one behind a variant.
 HANDED = {
 	**{shape: text for shape, text in SHAPES.items()
-	   if "remaining" not in text and "| end" not in text
-	   and shape != "n digits"},
+	   if "remaining" not in text and "| end" not in text},
 	"scalars": "u8 n; 2: u16 x [max = 700]; 3: i24 y; 3: col z",
 	"arm":     "u8 n; variant v switch (n) { case 1: u16 a; "
 	           "case 2: u8 b[2]; default: u8 c; }; 2: u8 z",

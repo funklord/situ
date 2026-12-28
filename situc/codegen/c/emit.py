@@ -3270,7 +3270,9 @@ class Emitter:
 			# constant offset the scan does not have.
 			if placement.radix is not None \
 					and placement.offset_bits is not None \
-					and not placement.delimiters:
+					and not placement.delimiters \
+					and (placement.array_count is not None
+					     or self._nested_digits(struct, placement) is not None):
 				return self._text_value_helper(struct, placement)
 			return []
 
@@ -14329,6 +14331,31 @@ class Emitter:
 	# call sites, since `None` would render as `INT64_C(None)` and fail to
 	# compile rather than pass quietly.
 
+	def _nested_digits(self, struct: ResolvedStruct,
+			placement: Placement) -> str | None:
+		"""How many digits a nested struct's number has where a field of that
+		struct counts them, read from here; None where only its own view can
+		say. This named a `_len` of the outer struct nobody emits, and
+		`struct pd { u8 n; decimal u32 d[n] [minimal]; }` in another struct
+		did not compile (26.1798)."""
+		where, _, _ = self._local(struct, placement).rpartition(".")
+		inner  = next((self.resolved.structs.get(entry.placement.type_name or "")
+		               for entry in struct.entries
+		               if entry.placement.path == f"{struct.name}.{where}"), None)
+		source = placement.size_expr or placement.sized_by
+		if inner is None or not source or re.search(r"\bremaining\b|\w\s*\(", source):
+			return None
+		names = sorted((self._local(inner, one)
+		                for one in traverse.fields_named(inner, source)
+		                if not one.parameter), key=len, reverse=True)
+		if not names or len(names) != len(traverse.fields_named(inner, source)):
+			return None
+		read = re.sub(r"(?<![\w.])(" + "|".join(map(re.escape, names))
+		              + r")(?![\w.])", rf"{where}.\1", source)
+		return (f"situ_min_u32((uint32_t)situ_nonneg_u32("
+		        f"{self._over_fields(struct, read, 'view', bounded=True)}),"
+		        f" situ_remaining_u32(view.limit, {placement.offset_bytes}u))")
+
 	def _text_value_helper(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""The non-failing read, for the offset arithmetic that cannot fail."""
@@ -14352,7 +14379,9 @@ class Emitter:
 		# only a delimited field has one, so asking for it here named a second
 		# function that does not exist.
 		width = (f"{placement.array_count}u" if placement.array_count is not None
+		         else self._nested_digits(struct, placement) if nested
 		         else f"{ident(self.prefix, struct.name, local, 'len')}(view)")
+		assert width is not None
 		source = (base, width)
 		signed_text = bool(placement.scalar and placement.scalar.signed)
 
