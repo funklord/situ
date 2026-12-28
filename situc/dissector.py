@@ -224,6 +224,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 			_CLOSED[decl.name] = tuple(sorted({cast(int, one)
 			                                   for one in named}))
 	_RAISED.clear()
+	_TOKENS.clear()
+	_TOKENS.update({one.name: one for one in schema.token_sets()})
 	_BYTE_ENUMS.clear()
 	_JOINS.clear()
 	_JOINS.update({struct.name: {joined.run.path: joined for joined in
@@ -392,6 +394,14 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = BCD_HELPER
 	if any("situ_digits_refused(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = DIGITS_CHECK_HELPER
+	if any("situ_each(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = EACH_HELPER
+	if any("situ_decimal(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = DECIMAL_HELPER
+	if any("situ_text(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = TEXT_HELPER
+	if any("situ_number(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = NUMBER_HELPER
 	if any("situ_encoded(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = ENCODING_HELPER
 	if any("situ_window(" in line for line in lines[let64_at:]):
@@ -964,6 +974,85 @@ BCD_HELPER = [
 	"\t\tn = n * 10 + math.floor(v / 16 ^ i) % 16",
 	"\tend",
 	"\treturn n",
+	"end",
+]
+
+
+#: What a run's bytes are held to, each asked from `first` up to `stop`,
+#: which the caller knows to be in the frame (26.1838).
+EACH_HELPER = [
+	"",
+	"-- Whether every element from `first` to `stop` is one `known` names",
+	"-- (situ 26.1838): `width` bytes each, in the run's own byte order.",
+	"local function situ_each(tvb, first, stop, width, little, signed, known)",
+	"\tlocal whole = ({256, 65536, 16777216, 4294967296})[(width - 1) % 4 + 1]",
+	"\tlocal at = first",
+	"\twhile at + width <= stop do",
+	"\t\tlocal value",
+	"\t\tif width > 4 then",
+	"\t\t\tlocal rest = width - 4",
+	"\t\t\tlocal low = situ_uint(tvb, little and at or at + rest, 4, little)",
+	"\t\t\tlocal high = situ_uint(tvb, little and at + 4 or at, rest, little)",
+	"\t\t\tif signed and high >= whole / 2 then high = high - whole end",
+	"\t\t\tvalue = high < 0 and high * 4294967296 + low or situ_wide(high, low)",
+	"\t\telse",
+	"\t\t\tvalue = situ_uint(tvb, at, width, little)",
+	"\t\t\tif signed and value >= whole / 2 then value = value - whole end",
+	"\t\tend",
+	"\t\tif not known[value] then",
+	"\t\t\treturn false",
+	"\t\tend",
+	"\t\tat = at + width",
+	"\tend",
+	"\treturn true",
+	"end",
+]
+
+DECIMAL_HELPER = [
+	"",
+	"-- Whether every byte from `first` to `stop` is two decimal digits, as",
+	"-- packed decimal's are (situ 26.1838).",
+	"local function situ_decimal(tvb, first, stop)",
+	"\tfor at = first, stop - 1 do",
+	"\t\tlocal byte = tvb(at, 1):uint()",
+	"\t\tif byte >= 160 or byte % 16 > 9 then",
+	"\t\t\treturn false",
+	"\t\tend",
+	"\tend",
+	"\treturn true",
+	"end",
+]
+
+TEXT_HELPER = [
+	"",
+	"-- The bytes from `first` to `stop`, as far as the frame has them, as a",
+	"-- string (situ 26.1838).",
+	"local function situ_text(tvb, first, stop)",
+	"\tif stop > tvb:len() then",
+	"\t\tstop = tvb:len()",
+	"\tend",
+	"\treturn stop > first and tvb(first, stop - first):raw() or \"\"",
+	"end",
+]
+
+#: A float throughout, so a number past 2^63 is large and not negative, and
+#: every bound compared with it is below 2^53.
+NUMBER_HELPER = [
+	"",
+	"-- The number these digits spell, which `situ_digits_refused` has taken",
+	"-- already (situ 26.1838): signed, and up to its padding.",
+	"local function situ_number(tvb, at, width, base)",
+	"\tlocal text = tvb(at, width):raw()",
+	"\tlocal value = 0.0",
+	"\tfor i = 1, #text do",
+	"\t\tlocal digit = tonumber(text:sub(i, i), base)",
+	"\t\tif digit ~= nil then",
+	"\t\t\tvalue = value * base + digit",
+	"\t\telseif i > 1 then",
+	"\t\t\tbreak",
+	"\t\tend",
+	"\tend",
+	"\treturn text:sub(1, 1) == \"-\" and -value or value",
 	"end",
 ]
 
@@ -1578,6 +1667,10 @@ def _spelling_check(struct: ResolvedStruct, placement: Placement,
 #: of whose members has no number is left out, as the packer declines it.
 _CLOSED: dict[str, tuple[int, ...]] = {}
 
+#: Each token set by name (0055); one that passes an unknown word is in it
+#: too, for the encodings its words name (0058).
+_TOKENS: dict[str, ast.TokensDecl] = {}
+
 #: Every expert a body may raise for its values and its frame (26.1701),
 #: tag -> (name, text, group and severity), written as the body is.
 #: `_proto` writes the body first and declares the ones its text raises.
@@ -1614,9 +1707,56 @@ def _raise(struct: ResolvedStruct, local: str, kind: str, text: str,
 	return f"subtree:add_proto_expert_info({expert})"
 
 
+def _field_bound(struct: ResolvedStruct, bound: "ast.Expr") -> str | None:
+	"""A bound written over the struct's fields, `[max = n + 1]`, as Lua
+	over the struct's own bytes, or None where this cannot read it."""
+	return _over_fields(struct, expr_to_source(bound), "0", tree=bound)
+
+
+def _held_here(struct: ResolvedStruct, placement: Placement) -> bool:
+	"""Whether the struct itself holds this member: one of its own, or an
+	arm of a variant of its own."""
+	if traverse.is_own_member(struct, placement):
+		return True
+	holder = placement.path.rpartition(".")[0]
+	return any(one.path == holder and one.kind == "variant"
+	           for one in own_members(struct))
+
+
+def _exact_at(placement: Placement, start: str | None) -> str | None:
+	"""The member as Wireshark's `UInt64`, where a Lua number may not hold
+	it exactly: five to eight whole bytes, from `start` or from its own
+	offset (26.1838)."""
+	if start is not None:
+		return _u64_at(placement, start, 0)
+	if (placement.offset_bits or 0) % BITS_PER_BYTE:
+		return None
+	return _u64_at(placement, "0",
+	               (placement.offset_bits or 0) // BITS_PER_BYTE)
+
+
+def _exact_test(placement: Placement, name: str, held: int,
+		exact: str | None) -> str | None:
+	"""A bound past 2^53 against the member's `UInt64` (26.1838). A signed
+	one's order is its bits' with the sign's turned over, on both sides."""
+	if exact is None or placement.scalar is None or placement.scalar.is_bcd:
+		return None
+	turn = 1 << 63 if placement.scalar.signed else 0
+	if not -turn <= held < (1 << 64) - turn:
+		return None
+	against = held + turn
+	if turn and name != "must_eq":
+		exact = f"({exact} + UInt64(0, 2147483648))"
+	elif turn:
+		against = held % (1 << 64)
+	word = f"UInt64({against % (1 << 32)}, {against >> 32})"
+	sign = {"must_eq": "~=", "min": "<", "max": ">"}[name]
+	return f"{exact} {sign} {word}"
+
+
 def _value_tests(resolved: ResolvedSchema, struct: ResolvedStruct,
-		placement: Placement, value: str,
-		wraps: bool = False) -> list[tuple[str, str, str]]:
+		placement: Placement, value: str, wraps: bool = False,
+		exact: str | None = None) -> list[tuple[str, str, str]]:
 	"""What `validate` asks of a member's value, as `(kind, test, text)`,
 	each test a Lua condition on `value` that holds where it is refused
 	(26.1701).
@@ -1626,9 +1766,12 @@ def _value_tests(resolved: ResolvedSchema, struct: ResolvedStruct,
 	`reserved_constraint` which pattern, a bound is the attribute folded
 	in the layout's environment, and an enum is closed by its effective
 	default. A bound the type already keeps (`bound_cannot_fail`) is not
-	asked, nor one Lua cannot compare exactly: past 2^53 a 5.2 number is a
-	float. `wraps` says `value` is a varint's, which Lua 5.4 holds negative
-	past 2^63 (26.1700).
+	asked. One past 2^53, which a 5.2 number is a float at, is compared as
+	`exact`, the member's `UInt64`, and left where there is none; one over
+	the struct's fields is read out of them, for a member of its own or an
+	arm's that is no text number (26.1838). `wraps` says
+	`value` is a varint's, which Lua 5.4 holds negative past 2^63
+	(26.1700).
 	"""
 	from situc.diagnostics import SituError
 	from situc.expr import evaluate
@@ -1642,9 +1785,14 @@ def _value_tests(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if policy is None or placement.pad_to is not None or bits <= 0:
 			return []
 		if policy == "must_be_one":
+			ones = f"{value} ~= {(1 << bits) - 1}"
 			if bits > 52:
-				return []
-			return [("must_be_one", f"{value} ~= {(1 << bits) - 1}",
+				told = _exact_test(placement, "must_eq", (1 << bits) - 1,
+				                   exact)
+				if told is None:
+					return []
+				ones = told
+			return [("must_be_one", ones,
 			         f"`{local}` is not all ones, as its"
 			         " [must_be_one] says")]
 		return [("must_be_zero", f"{value} ~= 0",
@@ -1665,7 +1813,9 @@ def _value_tests(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return [("enum_known", f"not ({{{table}}})[{value}]",
 		         f"`{local}` states neither byte order")]
 	if check not in (traverse.Check.CONSTRAINED,
-	                 traverse.Check.TEXT_NUMBER):
+	                 traverse.Check.TEXT_NUMBER) \
+			and (check is not traverse.Check.DELIMITED
+			     or placement.radix is None):
 		return []
 	if placement.scalar is not None \
 			and placement.scalar.kind is ScalarKind.FLOAT:
@@ -1679,9 +1829,29 @@ def _value_tests(resolved: ResolvedSchema, struct: ResolvedStruct,
 		try:
 			held = int(evaluate(attr.value, resolved.layout.env))
 		except (SituError, TypeError, ValueError):
-			continue	# a bound over fields: not asked here
-		if traverse.bound_cannot_fail(placement, attr.name, held) \
-				or wide and abs(held) >= 1 << 53:
+			bound = _field_bound(struct, attr.value) \
+				if check is traverse.Check.CONSTRAINED and not wide \
+				and _held_here(struct, placement) else None
+			if bound is None:
+				continue
+			said = expr_to_source(attr.value)
+			sign, what = {
+				"must_eq": ("~=", f"is not {said}, as its [must_eq] says"),
+				"min":     ("<", f"is below its [min] of {said}"),
+				"max":     (">", f"is above its [max] of {said}"),
+			}[attr.name]
+			found.append((attr.name, f"{value} {sign} {bound}",
+			              f"`{local}` {what}"))
+			continue
+		if traverse.bound_cannot_fail(placement, attr.name, held):
+			continue
+		if wide and abs(held) >= 1 << 53:
+			told = _exact_test(placement, attr.name, held, exact)
+			if told is not None:
+				found.append((attr.name, told, f"`{local}` is " + {
+					"must_eq": f"not {held}, as its [must_eq] says",
+					"min":     f"below its [min] of {held}",
+					"max":     f"above its [max] of {held}"}[attr.name]))
 			continue
 		if attr.name == "must_eq":
 			found.append(("must_eq", f"{value} ~= {held}",
@@ -1709,7 +1879,7 @@ def _value_tests(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 def _value_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement, value: str | None, held: str = "",
-		wraps: bool = False) -> list[str]:
+		wraps: bool = False, exact: str | None = None) -> list[str]:
 	"""MALFORMED expert info where the member's value is one `validate`
 	refuses (26.1701), under `held`, the Lua condition that its bytes are
 	in the frame where that is not already known.
@@ -1719,11 +1889,20 @@ def _value_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 	cannot make, and nothing is checked."""
 	if value is None:
 		return []
-	tests = _value_tests(resolved, struct, placement, value, wraps)
+	tests = _value_tests(resolved, struct, placement, value, wraps, exact)
 	# Packed decimal's digits, asked of the bits: `situ_bcd` takes a nibble
 	# over nine as it stands, so `4f` was 55 and passed for one (26.1768).
+	# Not an arm's, which no reader asks. Past 52 bits, of the two words the
+	# exact read holds (26.1838).
 	scalar = placement.scalar
-	if scalar is not None and scalar.is_bcd \
+	if scalar is not None and scalar.is_bcd and exact is not None \
+			and (placement.size_bits or 0) > 52 \
+			and traverse.is_own_member(struct, placement):
+		tests = [("digits", f"tostring({exact}:tohex()):find(\"[a-f]\")",
+		          f"`{_local(struct, placement)}` holds a nibble over nine,"
+		          " which is no decimal digit"), *tests]
+	elif scalar is not None and scalar.is_bcd \
+			and traverse.is_own_member(struct, placement) \
 			and (placement.size_bits or 0) <= 52 \
 			and value.startswith("situ_bcd("):
 		bits  = value[len("situ_bcd("):value.rindex(",")]
@@ -1781,8 +1960,143 @@ def _straddling(placement: Placement) -> str | None:
 	return f"({read} % {1 << width})"
 
 
+def _known_values(name: str) -> str | None:
+	"""The values the enum `name` admits as a Lua set, or None where it
+	admits any."""
+	closed = _CLOSED.get(name)
+	if closed is None:
+		return None
+	return "{" + ", ".join(f"[{one}] = true" for one in closed) + "}"
+
+
+def _lua_bytes(text: bytes) -> str:
+	"""`text` as a Lua string literal, what is not plain ASCII escaped."""
+	return '"' + "".join(
+		chr(one) if 32 <= one < 127 and one not in b'"\\'
+		else f"\\{one:03d}" for one in text) + '"'
+
+
+def _word_check(struct: ResolvedStruct, placement: Placement,
+		first: str, stop: str) -> list[str]:
+	"""A token's bytes against its set's words, unless the set passes one
+	it does not list (0055): `must_eq`, as the walker names it."""
+	words = _TOKENS.get(placement.type_name or "")
+	if words is None or words.effective_default is not ast.EnumDefault.ERROR:
+		return []
+	runs = _RESOLVED[0].layout.env.token_sets.get(words.name, {}).values()
+	fold = words.case_insensitive
+	table = ", ".join(f"[{_lua_bytes(one)}] = true" for one in
+	                  sorted({run.lower() if fold else run for run in runs}))
+	local = _local(struct, placement)
+	said  = f"`{local}` is no word `{words.name}` lists"
+	return [f"\tif not ({{{table}}})[situ_text(tvb, {first}, {stop})"
+	        + (":lower()" if fold else "") + "] then",
+	        f"\t\t{_raise(struct, local, 'must_eq', said)}",
+	        "\tend"]
+
+
+def _each_checks(struct: ResolvedStruct, placement: Placement,
+		first: str, stop: str) -> list[str]:
+	"""A run's bytes from `first` to `stop`, held in the frame, against
+	what `validate` asks of a whole run besides its class, grammar,
+	encoding and pinned bytes (26.1838): every element a value its enum
+	names, two digits to each byte of packed decimal, a NUL within a
+	`[nul_terminated]` capacity, and a sized token's word. The first two not
+	of an arm's run, which the walkers do not ask."""
+	local  = _local(struct, placement)
+	own    = traverse.is_own_member(struct, placement)
+	scalar = placement.scalar
+	if placement.radix is not None or placement.delimiters:
+		return []
+	lines  = _word_check(struct, placement, first, stop) if own else []
+	run    = own and (placement.array_count is not None
+	                  or data_sized(placement))
+	known  = _known_values(placement.type_name or "")
+	if run and scalar is not None and known is not None \
+			and scalar.bits % BITS_PER_BYTE == 0 \
+			and traverse.pinned_runs(placement) is None:
+		little = _little(placement)
+		if little is not None and not _host_order(placement):
+			said = (f"`{local}` holds a value `{placement.type_name}` does"
+			        " not name")
+			lines += [f"\tif not situ_each(tvb, {first}, {stop},"
+			          f" {scalar.bits // BITS_PER_BYTE}, {little},"
+			          f" {'true' if scalar.signed else 'false'},"
+			          f" {known}) then",
+			          f"\t\t{_raise(struct, local, 'enum_each', said)}",
+			          "\tend"]
+	if run and scalar is not None and scalar.is_bcd \
+			and scalar.bits % BITS_PER_BYTE == 0:
+		said = (f"`{local}` holds a nibble over nine, which is no decimal"
+		        " digit")
+		lines += [f"\tif not situ_decimal(tvb, {first}, {stop}) then",
+		          f"\t\t{_raise(struct, local, 'digits', said)}",
+		          "\tend"]
+	# A capacity the schema states, wherever it is. The walkers cannot say
+	# of one the data places, and C asks nothing there; C++ and Python do.
+	if placement.array_count \
+			and any(one.name == "nul_terminated" for one in placement.attrs):
+		said = f"`{local}` holds no NUL in its {placement.array_count} bytes"
+		lines += [f"\tif not situ_text(tvb, {first}, {stop})"
+		          ":find(\"\\0\", 1, true) then",
+		          f"\t\t{_raise(struct, local, 'nul_terminated', said)}",
+		          "\tend"]
+	if not lines:
+		return []
+	if stop == "tvb:len()":
+		return [f"\t-- {struct.name}.{local}: what `validate` holds the run to"
+		        " (26.1838)", *lines]
+	return [f"\t-- {struct.name}.{local}: what `validate` holds the run to"
+	        " (26.1838)",
+	        f"\tif {stop} <= tvb:len() then",
+	        *(f"\t{line}" for line in lines),
+	        "\tend"]
+
+
+def _pad_checks(struct: ResolvedStruct, placement: Placement) -> list[str]:
+	"""A `pad_random(low, high)` that is the rest of the frame from `at`,
+	against its bounds (0045, 26.1838)."""
+	if placement.pad_bounds is None or placement.array_count is not None:
+		return []
+	local = _local(struct, placement)
+	low, high = placement.pad_bounds
+	least = _raise(struct, local, "pad_min",
+	               f"`{local}` is shorter than its least, {low} bytes")
+	most  = _raise(struct, local, "pad_max",
+	               f"`{local}` is longer than its most, {high} bytes")
+	return [f"\tif tvb:len() - at < {low} then", f"\t\t{least}",
+	        f"\telseif tvb:len() - at > {high} then", f"\t\t{most}", "\tend"]
+
+
+def _encoded_from(struct: ResolvedStruct, source: Placement) -> bool:
+	"""Whether a member of the struct's own is in the encoding this one's
+	word names, `[encoding = from(f)]` (0058)."""
+	return any(_encoding_source_of(struct, held) == source.path
+	           for held in own_members(struct))
+
+
+def _encoding_source_of(struct: ResolvedStruct,
+		placement: Placement) -> str | None:
+	"""The path of the member that names this one's encoding, or None."""
+	from situc.wellformed import _encoding_source
+	said = next((one for one in placement.attrs if one.name == "encoding"),
+	            None)
+	name = _encoding_source(said) if said is not None else None
+	return f"{struct.name}.{name}" if name else None
+
+
+def _word_kept(struct: ResolvedStruct, placement: Placement,
+		first: str, stop: str) -> list[str]:
+	"""The word of a member another one's encoding is read from, kept for
+	it."""
+	if not _encoded_from(struct, placement):
+		return []
+	return [f"\tlocal {_lua(_local(struct, placement))}_said ="
+	        f" situ_text(tvb, {first}, {stop})"]
+
+
 def _run_checks(struct: ResolvedStruct, placement: Placement,
-		length: str) -> list[str]:
+		length: str, at: str = "at") -> list[str]:
 	"""A run of bytes from `at`, `length` long, against what `validate`
 	holds it to (26.1701): the bytes a `[must_eq]` or a `preamble` states,
 	one of them for each alternative `pinned_runs` gives, or zeros for a
@@ -1796,15 +2110,15 @@ def _run_checks(struct: ResolvedStruct, placement: Placement,
 			return []
 		width = len(pinned[0])
 		same  = " or ".join(
-			"(" + " and ".join(f"situ_uint(tvb, at + {at}, 1, false) =="
-			                   f" {byte}" for at, byte in enumerate(one))
+			"(" + " and ".join(f"situ_uint(tvb, {at} + {n}, 1, false) =="
+			                   f" {byte}" for n, byte in enumerate(one))
 			+ ")" for one in pinned)
 		said   = "the bytes" if len(pinned) == 1 else "any of the runs"
 		raised = _raise(struct, local, "must_eq",
 		                f"`{local}` is not {said} it is stated to hold")
 		return [f"\t-- {struct.name}.{local}: {said} it is stated to hold"
 		        " (26.1701)",
-		        f"\tif tvb:len() >= at + {width} and not ({same}) then",
+		        f"\tif tvb:len() >= {at} + {width} and not ({same}) then",
 		        f"\t\t{raised}",
 		        "\tend"]
 	if placement.kind != "reserved" \
@@ -3497,7 +3811,15 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 			_measured[placement.name] = measure
 		order = _ORDERED.get(struct.name, {}).get(placement.path)
 		rules = _run_rules(struct).get(placement.path, [])
-		spelled = _byte_checks(resolved, struct, placement)
+		# A run whose footprint is stated over its content, not its padding
+		# (26.1838).
+		local   = _lua(_local(struct, placement))
+		spelled = (_byte_checks(resolved, struct, placement)
+		           if pinned_bytes(placement) is None
+		           or placement.located is not None else
+		           _byte_checks(resolved, struct, placement,
+		                        (f"{local}_first",
+		                         f"{local}_first + {local}_len")))
 		asked = _asked_grammars(resolved, struct, placement)
 		joined = _JOINS.get(struct.name, {}).get(placement.path)
 		if (order is not None or rules or spelled or asked
@@ -4185,8 +4507,9 @@ def _byte_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 	from situc import chars, grammar
 	kinds = _byte_checked(resolved, struct, placement)
 	code  = _encoding_code(struct, placement)
-	if not (kinds or code is not None) \
-			or (span is None) == bool(placement.delimiters):
+	if not (kinds or code is not None
+	        or _encoding_source_of(struct, placement)) \
+			or span is None and placement.delimiters:
 		return []
 	run   = _lua(_local(struct, placement))
 	proto = _lua(struct.name)
@@ -4258,12 +4581,48 @@ def _encoding_check(struct: ResolvedStruct, placement: Placement,
 	"""The bytes from `first` to `end` in the encoding `code` names, and
 	`<run>_encoding` where they are not, named as the walker names the
 	check (26.1733)."""
-	if code is None:
-		return []
 	local = _local(struct, placement)
 	said  = f"`{local}` is not in its encoding"
+	# `[encoding = from(f)]`: the one the word of `f` names (0058). A word
+	# the set does not list names none, and is refused where it stands.
+	source = _encoding_source_of(struct, placement)
+	if source is not None and traverse.is_own_member(struct, placement):
+		return _encoding_from(struct, placement, source, first, end, said)
+	if code is None:
+		return []
 	return [f"\t-- {struct.name}.{local}: in its encoding? (26.1733)",
 	        f"\tif not situ_encoded(tvb, {first}, {end}, {code}) then",
+	        f"\t\t{_raise(struct, local, 'encoding', said)}",
+	        "\tend"]
+
+
+def _encoding_from(struct: ResolvedStruct, placement: Placement,
+		source: str, first: str, end: str, said: str) -> list[str]:
+	"""`_encoding_check` where the message names the encoding (26.1838)."""
+	from situc.pack import ENCODING_CODE
+	named = next((held for held in own_members(struct)
+	              if held.path == source), None)
+	words = _TOKENS.get(named.type_name or "") if named is not None else None
+	if named is None or words is None \
+			or not (named.delimiters or named.sized_by or named.size_expr) \
+			or not (placement.delimiters or placement.array_count):
+		return []
+	runs = _RESOLVED[0].layout.env.token_sets.get(words.name, {})
+	fold = words.case_insensitive
+	if any(one not in ENCODING_CODE for one in runs):
+		return []
+	table = ", ".join(
+		f"[{_lua_bytes(run.lower() if fold else run)}] = {ENCODING_CODE[one]}"
+		for one, run in runs.items())
+	local = _local(struct, placement)
+	name  = f"{_lua(local)}_coded"
+	word  = f"{_lua(_local(struct, named))}_said"
+	return [f"\t-- {struct.name}.{local}: in the encoding"
+	        f" `{_local(struct, named)}` names? (26.1838)",
+	        f"\tlocal {name} = ({{{table}}})[{word}"
+	        + (":lower()" if fold else "") + "]",
+	        f"\tif {name} ~= nil and not situ_encoded(tvb, {first}, {end},"
+	        f" {name}) then",
 	        f"\t\t{_raise(struct, local, 'encoding', said)}",
 	        "\tend"]
 
@@ -5350,7 +5709,8 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	# Before `_repeated`, for the reason `_field` is: the bracket is a width.
 	if placement.radix is not None:
-		span = byte_span(placement)
+		# One the message counts has a span of its least digits.
+		span = byte_span(placement) if placement.is_fixed_size else None
 		if span is not None:
 			first, count = span
 			# The digits as the value, over the whole width: shown as the
@@ -5361,11 +5721,11 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			         if placement.radix_padded else "")
 			return [
 				f"\tsubtree:add({field}, tvb({first}, {count}){shown})",
-				*_digits_checks(resolved, struct, placement, str(first),
-				                str(count)),
-				*_value_checks(resolved, struct, placement,
-				               _value_at(placement, None),
-				               _beyond(struct, first + count)),
+				*(_digits_checks(resolved, struct, placement, str(first),
+				                 str(count))
+				  or _value_checks(resolved, struct, placement,
+				                   _value_at(placement, None),
+				                   _beyond(struct, first + count))),
 				f"\tat = {first + count}",
 			]
 		# At an offset the walk decides, the same width from `at`. It fell
@@ -5377,16 +5737,18 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			digits = placement.size_bits // BITS_PER_BYTE
 			shown = (f", situ_padded_text(tvb, at, {digits})"
 			         if placement.radix_padded else "")
+			asked = _digits_checks(resolved, struct, placement, "at",
+			                       str(digits))
 			return [
 				f"\t-- {placement.path}: {digits} digits", *seek,
 				f"\tif tvb:len() >= at + {digits} then",
 				f"\t\tsubtree:add({field}, tvb(at, {digits}){shown})",
-				*(f"\t{line}" for line in _digits_checks(
-					resolved, struct, placement, "at", str(digits))),
+				*(f"\t{line}" for line in asked),
 				"\tend",
-				*_value_checks(resolved, struct, placement,
-				               _value_at(placement, "at"),
-				               f"tvb:len() >= at + {digits}"),
+				*([] if asked else
+				  _value_checks(resolved, struct, placement,
+				                _value_at(placement, "at"),
+				                f"tvb:len() >= at + {digits}")),
 				*([f"\tif at + {digits} > tvb:len() then{_bump()} end"]
 				  if _CHECKED or _CUT else []),
 				f"\tat = math.min(at + {digits}, tvb:len())",
@@ -5468,7 +5830,8 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			"\tend",
 			*_value_checks(resolved, struct, placement,
 			               _value_at(placement, f"tvb:len() - {back}"),
-			               f"tvb:len() >= {back}"),
+			               f"tvb:len() >= {back}",
+			               exact=_exact_at(placement, f"tvb:len() - {back}")),
 		]
 
 	if span is None:
@@ -5532,11 +5895,13 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			# Where it was read: `width` back, or here for one not spent.
 			*(_value_checks(resolved, struct, placement,
 			                _value_at(placement, "at"),
-			                f"tvb:len() >= at + {width}")
+			                f"tvb:len() >= at + {width}",
+			                exact=_exact_at(placement, "at"))
 			  if placement.peek or placement.shares_byte else
 			  _value_checks(resolved, struct, placement,
 			                _value_at(placement, f"at - {width}"),
-			                "at <= tvb:len()")),
+			                "at <= tvb:len()",
+			                exact=_exact_at(placement, f"at - {width}"))),
 		]
 
 	first, count = span
@@ -5546,7 +5911,8 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 		              str(first), str(count), order),
 		*_value_checks(resolved, struct, placement,
 		               _value_at(placement, None),
-		               _beyond(struct, first + count)),
+		               _beyond(struct, first + count),
+		               exact=_exact_at(placement, None)),
 		# `peek` for the reason above. This branch appears to be
 		# unobservable rather than merely untested: a peeked member is
 		# always a discriminant, a variant either follows and assigns `at`
@@ -7271,6 +7637,11 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if placement.kind == "variant":
 		return _variant_length(resolved, struct, placement, base, where)
 
+	# `[size = N]`: N bytes, whatever the message says of what is in them.
+	footprint = pinned_bytes(placement)
+	if footprint is not None:
+		return str(footprint)
+
 	if placement.kind in ("coded", "sealed"):
 		# Stated by the message rather than by the interior (26.1498): the
 		# bytes it occupies are a run's, and a PNG zTXt's or a gzip
@@ -7357,7 +7728,9 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		count = _over_fields(struct, placement.sized_by, base)
 		if count is None:
 			return None
-		width = _element_bytes(resolved, placement)
+		# Digits are a byte each, however wide the number they spell.
+		width = 1 if placement.radix is not None \
+			else _element_bytes(resolved, placement)
 		return None if width is None else _clamped(count, width)
 
 	nested = resolved.structs.get(placement.type_name or "")
@@ -8118,7 +8491,10 @@ def _scanned_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# `_span_bytes` does.
 	at, width = ((f"{name}_at", f"{name}_shown") if placement.trimmed
 	             else ("at", f"{name}_len"))
-	content = [*_digits_checks(resolved, struct, placement, at, width,
+	lines = [*_word_kept(struct, placement, "at", f"at + {name}_len"),
+	         *lines]
+	content = [*_word_check(struct, placement, "at", f"at + {name}_len"),
+	           *_digits_checks(resolved, struct, placement, at, width,
 	                           delimited=True),
 	           *_byte_checks(resolved, struct, placement,
 	                         ("at", f"at + {name}_len"))]
@@ -8155,7 +8531,8 @@ def _digits_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 	from situc.pack import _spelled, digits_ceiling
 	scalar = placement.scalar
 	radix  = placement.radix
-	if radix is None or scalar is None or placement.radix_signs 			or digits_ceiling(placement) is None:
+	if radix is None or scalar is None or placement.radix_signs \
+			or digits_ceiling(placement) is None:
 		return []
 	if not delimited and traverse.classify_check(
 			struct, placement, resolved.structs) \
@@ -8189,6 +8566,13 @@ def _digits_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 	lines.extend([f"\tif {name}_refused == \"digits\" then",
 	              f"\t\t{_raise(struct, local, 'digits', said)}",
 	              "\tend"])
+	# And the number they spell against its own bounds, where they spell one
+	# (26.1838).
+	if not placement.scaled:
+		lines.extend(_value_checks(
+			resolved, struct, placement,
+			f"situ_number(tvb, {at}, {width}, {base})",
+			f"{name}_refused == nil"))
 	return lines
 
 
@@ -8250,6 +8634,7 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return [
 			f"\t-- {placement.path}: to {left} bytes from the end of the frame",
 			*seek,
+			*_rest_checks(resolved, struct, placement, f"tvb:len() - {left}"),
 			f"\tif tvb:len() - {left} > at then",
 			f"\t\tsubtree:add({field}, tvb(at, tvb:len() - {left} - at))",
 			f"\t\tat = tvb:len() - {left}",
@@ -8292,6 +8677,7 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			*seek,
 			*([f"\tif at < tvb:len() and (tvb:len() - at) % {wide} ~= 0 then",
 			   f"\t\t{_CUT[0]}", "\tend"] if wide > 1 and _CUT else []),
+			*_rest_checks(resolved, struct, placement, "tvb:len()"),
 			"\tif tvb:len() > at then",
 			f"\t\tsubtree:add({field}, tvb(at))",
 			"\tend",
@@ -8357,12 +8743,16 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 		lines.extend([
 			f"\tlocal {name}_len = {name}_n{scale}",
 			*([f"\tif {name}_len > {footprint} then",
+			   *([f"\t\t{_CUT[0]}"] if _CUT else []),
 			   f"\t\t{name}_len = {footprint}\t-- `[size = {footprint}]`",
 			   "\tend"] if footprint is not None else []),
 			f"\tif tvb:len() >= at + {name}_len then",
 			f"\t\tsubtree:add({field}, tvb(at, {name}_len))",
 			"\tend",
+			*_word_kept(struct, placement, "at", f"at + {name}_len"),
 			*_run_checks(struct, placement, f"{name}_len"),
+			*_each_checks(struct, placement, "at", f"at + {name}_len"),
+			*_counted_digits(resolved, struct, placement, f"{name}_len"),
 			# Clamped, because the length is the message's claim and not the
 			# frame's: the `if` above already declines to *show* bytes that
 			# are not there, and the advance below went on to count them
@@ -8392,6 +8782,30 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 		"\tend",
 	])
 	return lines
+
+
+def _counted_digits(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, length: str) -> list[str]:
+	"""A text number the message counts, from `at`: its digits and its
+	bounds, where the frame holds them all (26.1838)."""
+	asked = _digits_checks(resolved, struct, placement, "at", length)
+	return [f"\tif at + {length} <= tvb:len() then",
+	        *(f"\t{line}" for line in asked), "\tend"] if asked else []
+
+
+def _rest_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, stop: str) -> list[str]:
+	"""What `validate` holds a run from `at` to `stop`, near or at the
+	frame's end, to besides its class, grammar and encoding (26.1838). A
+	bounded pad's bytes are not asked, as the walkers do not ask them."""
+	length = "tvb:len() - at" if stop == "tvb:len()" else f"{stop} - at"
+	return [*_word_kept(struct, placement, "at", stop),
+	        *_pad_checks(struct, placement),
+	        *([] if placement.pad_bounds is not None else
+	          _run_checks(struct, placement, length)),
+	        *_each_checks(struct, placement, "at", stop),
+	        *_digits_checks(resolved, struct, placement, "at",
+	                        f"math.max(0, {length})")]
 
 
 def _counted_cap(resolved: ResolvedSchema, struct: ResolvedStruct,

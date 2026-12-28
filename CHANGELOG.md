@@ -164,6 +164,9 @@ of every file: regenerate when you take one.
 
 ### The dissector
 
+- A run is held to all `validate` holds it to: each element of an enum's or of
+  packed decimal, a NUL in its capacity, counted digits, a token's word, a
+  pad's bounds; and a member to a bound over a field or past 2^53. (26.1838)
 - `u4 all[remaining] max 3` of three nibbles is not past its `max`. (26.1804)
 - A tag behind a region sized by a varint inside it, and an arm `[since]` a
   later version than the message's, are not called cut short. (26.1769)

@@ -10898,6 +10898,24 @@ traceback, or was read by the plain view of three languages as nothing. It is
 is read from `inside()`. 52 shapes, gated and waived, agree in the four and both
 walkers. `test_a_text_number_inside_a_sealed_region.py`.
 
+### 26.1838 The dissector holds a run to what `validate` holds it to
+
+Status:  settled 2026-12-28
+
+A sweep of 114 member shapes in six places, each frame's walker verdict beside
+tshark's experts, found the dissector silent on most of what is refused of a run:
+an enum's elements, packed decimal's digits, no NUL in a `[nul_terminated]`
+capacity, the digits and bounds of a text number the message or the frame counts, a
+token's word, a bounded pad's length, `reserved u8[remaining]`, a run longer than its
+`[size = N]`, and `[encoding = from(f)]`. So it was on a bound over another field, one
+past 2^53, and packed decimal past 52 bits. Each raises `<member>_<check>` at the
+severity its siblings have. A bound is asked of digits that spell a number, no other.
+A `decimal u32 d[n]` in an arm was measured at four bytes a digit; it is one.
+
+Not raised: a run in host order, as nothing says which order the capture has, a
+varint's bound past 2^53, and a `follow`'s chain. A `[nul_terminated]` the data places
+is asked though the walker cannot say of it: C++ and Python refuse one, and C asks
+nothing. `test_a_dissector_holds_a_run_to_its_checks.py`.
 ### 26.1836 An arm that ends at a delimiter is scanned as a member is
 
 Status:  settled 2026-12-28
