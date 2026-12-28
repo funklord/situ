@@ -198,6 +198,9 @@ static void test_the_covered_span_follows_the_length_field(void **state)
 	situ_packet_hdr_length_set(&msg, view, 2u);
 
 	situ_check_true(situ_packet_tag_is_dirty(&msg));
+	/* It moved the body's end too, so the view has to be taken again
+	 * (26.1747). */
+	situ_check_eq(situ_packet_view(&msg, 0, VECTOR_LEN, &view), SITU_OK);
 	situ_check_eq(situ_packet_tag_covered(view, &offset, &len), SITU_OK);
 	situ_check_eq(len, (TAG_OFFSET - 2u) - 4u);
 }
