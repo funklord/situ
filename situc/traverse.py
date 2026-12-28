@@ -58,7 +58,7 @@ def local_name(struct: ResolvedStruct, placement: Placement) -> str:
 _Fact = TypeVar("_Fact")
 
 
-def _once(derive: Callable[[ResolvedStruct], _Fact]) \
+def once(derive: Callable[[ResolvedStruct], _Fact]) \
 		-> Callable[[ResolvedStruct], _Fact]:
 	"""A question about a struct alone, answered once and kept with it.
 
@@ -74,7 +74,7 @@ def _once(derive: Callable[[ResolvedStruct], _Fact]) \
 	return ask
 
 
-@_once
+@once
 def by_local_name(struct: ResolvedStruct) -> Mapping[str, Placement]:
 	"""Every entry of the struct under its name within it.
 
@@ -123,7 +123,7 @@ def behind_the_gate(placement: Placement) -> bool:
 	return placement.sealed_by is not None and not placement.unverified_ok
 
 
-@_once
+@once
 def readable_by_name(struct: ResolvedStruct) -> Mapping[str, Placement]:
 	"""`readable_names`, each under the name an expression gives it."""
 	return {local_name(struct, placement): placement
@@ -349,7 +349,7 @@ def own_entries(struct: ResolvedStruct) -> list[Resolved]:
 	return list(_own_entries(struct))
 
 
-@_once
+@once
 def _own_entries(struct: ResolvedStruct) -> tuple[Resolved, ...]:
 	return tuple(entry for entry in struct.entries
 	             if is_own_member(struct, entry.placement))
@@ -471,7 +471,7 @@ def readable_names(struct: ResolvedStruct) -> list[Placement]:
 	return list(_readable(struct))
 
 
-@_once
+@once
 def _readable(struct: ResolvedStruct) -> tuple[Placement, ...]:
 	return tuple(entry.placement for entry in struct.entries
 	             if _is_readable(struct, entry.placement))
@@ -1603,7 +1603,7 @@ def fields_named(struct: ResolvedStruct, source: str) -> list[Placement]:
 	return list(named[source])
 
 
-@_once
+@once
 def _at_each_depth(struct: ResolvedStruct
 		) -> Mapping[str, tuple[Placement, ...]]:
 	held: dict[str, list[Placement]] = {}
@@ -4624,7 +4624,7 @@ def matched_values(variant: Placement) -> tuple[Arm, ...]:
 	return tuple(arm for arm in variant.arm_cases if arm.value is not None)
 
 
-@_once
+@once
 def _by_path(struct: ResolvedStruct) -> Mapping[str, Placement]:
 	return {held.path: held for held in struct.layout.placements}
 
@@ -7835,13 +7835,13 @@ def in_a_region(struct: ResolvedStruct, placement: Placement) -> bool:
 	return placement.path.rsplit(".", 1)[0] in _sealed_paths(struct)
 
 
-@_once
+@once
 def _sealed_paths(struct: ResolvedStruct) -> frozenset[str]:
 	return frozenset(held.path for held in struct.layout.placements
 	                 if held.kind == "sealed")
 
 
-@_once
+@once
 def _region_arms(struct: ResolvedStruct) -> tuple[str, ...]:
 	"""What opens the path of each member inside an arm of a variant in a
 	sealed region, and of each arm of a variant a nested struct there has,

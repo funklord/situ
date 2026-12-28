@@ -39,7 +39,7 @@ from situc import ast
 from situc.codegen.c.names import KEYWORDS, bare_name, c_name
 from situc.diagnostics import Diagnostic, Label, Severity, SituError, Span
 from situc.resolve import ResolvedSchema, ResolvedStruct
-from situc.traverse import local_name
+from situc.traverse import local_name, once
 
 #: Members every generated class has, whatever the schema says. A struct named
 #: for one of these collides with it even if the struct has no members at all,
@@ -214,6 +214,7 @@ def member_names(struct: ResolvedStruct) -> set[str]:
 	return found | STRUCTURAL
 
 
+@once
 def class_name(struct: ResolvedStruct) -> str:
 	"""What to call the class. The schema's name, unless something has it.
 
