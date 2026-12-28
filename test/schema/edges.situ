@@ -524,6 +524,24 @@ struct dated_in {
 	u8     after;
 }
 
+// A record that evolves with the message it is in and carries no version of
+// its own: the message hands its down (26.1793). A scalar is brought the same
+// way, and the parent's own version brings a member here too.
+struct dated_part [version = rev] {
+	parameter u8 rev;
+	u8         n;
+	u16        wear                [since = 2, max = 1000];
+	u8         body[n]             [since = 2];
+	dated_row  last                [since = 3];
+}
+struct dated_list [version = ver] {
+	u8                     ver;
+	u8                     n;
+	dated_part(rev = ver)  first;
+	dated_part(rev = ver)  parts[n];
+	u16                    tail    [since = 3];
+}
+
 struct dated_each {
 	u8     count;
 	dated  some[count];

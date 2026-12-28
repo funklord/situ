@@ -4948,6 +4948,8 @@ def _version_test(struct: ResolvedStruct, placement: Placement) -> str | None:
 
 	field = next((entry.placement for entry in struct.entries
 	              if entry.placement.name == placement.version_field), None)
+	if field is not None and field.parameter:
+		return f"{_read_version(field)} >= {placement.since}"
 	if field is None or field.offset_bits is None or field.scalar is None:
 		return None
 
@@ -7057,8 +7059,11 @@ def _read_version(field: Placement) -> str | None:
 
 	`situ_uint` answers zero for a field the frame does not reach, which
 	is version zero and so the shortest length -- the answer the four
-	backends give a frame too short to say.
+	backends give a frame too short to say. One handed down is no byte here
+	(26.1793): the message around it says it, or the preference.
 	"""
+	if field.parameter:
+		return f"{_lua(field.path.rpartition('.')[0])}_arg.{_lua(field.name)}"
 	span = byte_span(field)
 	if span is None or _host_order(field):
 		return None
@@ -7097,7 +7102,7 @@ def _version_held(struct: ResolvedStruct, placement: Placement) -> str | None:
 	field = next((held for held in own_members(struct)
 	              if held.name == placement.version_field), None)
 	read = _read_version(field) if field is not None and placement.since \
-		and field.offset_bits is not None else None
+		and (field.parameter or field.offset_bits is not None) else None
 	return None if read is None else f"({read} >= {placement.since})"
 
 

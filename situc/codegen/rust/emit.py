@@ -3295,7 +3295,7 @@ class Emitter:
 			field, oldest, steps = by_version
 			chain = str(oldest)
 			for since, size in steps:
-				chain = (f"if self.{_ident(c_name(field.name))}() as u64"
+				chain = (f"if {self._version_of(field, 'self')} as u64"
 				         f" >= {since} {{ {size} }} else {{ {chain} }}")
 			return f"({self._region_start(struct, region)} + ({chain}))"
 		if region.is_fixed_size and region.offset_bits is not None:
@@ -5609,7 +5609,7 @@ class Emitter:
 			# the field is not there, and returning the bytes that follow
 			# would hand back another member's. `#[must_use]` means ignoring
 			# the refusal does not compile clean.
-			version = _ident(c_name(placement.version_field))
+			version = self._version(struct, placement, "self")
 			return [
 				"",
 				*self._axes_doc(entry),
@@ -5618,7 +5618,7 @@ class Emitter:
 				"\t/// carry these bytes, so this reports rather than reading"
 				" what does.",
 				f"\tpub fn {name}(&self) -> Result<{self._field_type(placement)}> {{",
-				f"\t\tif self.{version}() < {placement.since} {{",
+				f"\t\tif {version} < {placement.since} {{",
 				"\t\t\treturn Err(Error::Version);",
 				"\t\t}",
 				*self._versioned_bounds(placement),
@@ -8710,6 +8710,9 @@ class Emitter:
 			        f"\t\tlet probe = {_pascal(struct.name)} {{ bytes: data }};",
 			        f"\t\tlet version = probe.{_ident(c_name(field.name))}()"
 			        " as u64;", f"\t\tlet mut at = {base};"]
+			if field.parameter:
+				body = [f"\t\tlet version = {self._argument_ident(field)}"
+				        " as u64;", f"\t\tlet mut at = {base};"]
 			for since, end in after:
 				body.extend([f"\t\tif version >= {since} {{",
 				             f"\t\t\tat = {end};", "\t\t}"])
@@ -9004,9 +9007,9 @@ class Emitter:
 			steps[first:first] = [
 				"",
 				f"\t\t// The members `{struct.name}`'s version adds (19.4).",
-				f"\t\tif have < {ends} {{",
-				"\t\t\treturn situ_rt::Framing::Need(at);",
-				"\t\t}",
+				*([f"\t\tif have < {ends} {{",
+				   "\t\t\treturn situ_rt::Framing::Need(at);",
+				   "\t\t}"] if ends else []),
 				f"\t\tat = situ_rt::need(at, "
 				f"{self._version_tail(brought, 'probe')});",
 			]
@@ -9065,7 +9068,9 @@ class Emitter:
 		"""
 		field = next(held for held in struct.layout.placements
 		             if held.path == f"{struct.name}.{arm.version_field}")
-		ends  = traverse.version_readable_from(field)
+		ends  = 0 if field.parameter \
+			else traverse.version_readable_from(field)
+		first = first and not field.parameter		# known from the start
 		body  = steps[:-len(gap)] if gap and steps[-len(gap):] == gap else steps
 		body  = body[1:] if body[:1] == [""] else body
 		version = self._rule_text(struct, field.name).replace(
@@ -9650,7 +9655,7 @@ class Emitter:
 			field, base, after = by_version
 			chain = str(base)
 			for since, end in after:
-				chain = (f"if self.{_ident(c_name(field.name))}() as u64"
+				chain = (f"if {self._version_of(field, 'self')} as u64"
 				         f" >= {since} {{ {end} }} else {{ {chain} }}")
 			return (f"if self.bytes.len() < {base} {{ {base} }}"
 			        f" else {{ {chain} }}")
@@ -9686,9 +9691,13 @@ class Emitter:
 			terms.append(f"({self._version_tail(tail, 'self')})")
 		return " + ".join(terms)
 
-	@staticmethod
-	def _version_tail(tail: tuple[Placement, int,
-	                              tuple[tuple[int, int], ...]],
+	def _version_of(self, field: Placement, holder: str) -> str:
+		"""What a version field holds, in a view or handed to it."""
+		return f"{holder}.{self._argument_ident(field)}" if field.parameter \
+			else f"{holder}.{_ident(c_name(field.name))}()"
+
+	def _version_tail(self, tail: tuple[Placement, int,
+	                                    tuple[tuple[int, int], ...]],
 			holder: str) -> str:
 		"""The bytes of the `[since]` tail this message's version carries.
 
@@ -9698,14 +9707,16 @@ class Emitter:
 		caller then asks again about.
 		"""
 		field, _, steps = tail
-		assert field.offset_bits is not None
-		ends  = (field.offset_bits + field.size_bits) // BITS_PER_BYTE
-		read  = f"{holder}.{_ident(c_name(field.name))}() as u64"
+		read  = f"{self._version_of(field, holder)} as u64"
 		chain = "0"
 		carried = 0
 		for since, added in steps:
 			carried += added
 			chain = f"if {read} >= {since} {{ {carried} }} else {{ {chain} }}"
+		if field.parameter:
+			return chain
+		assert field.offset_bits is not None
+		ends  = (field.offset_bits + field.size_bits) // BITS_PER_BYTE
 		return f"if {holder}.bytes.len() < {ends} {{ 0 }} else {{ {chain} }}"
 
 	def _extent_by_cursor(self, struct: ResolvedStruct,
@@ -10259,6 +10270,13 @@ class Emitter:
 				folded = (f"situ_rt::advance({folded}, {self._unparen(term)},"
 				          " self.bytes.len())")
 		return folded
+
+	def _version(self, struct: ResolvedStruct, placement: Placement,
+			held: str) -> str:
+		"""The version a `[since]` member asks, of the view `held`."""
+		if traverse.handed_version(struct, placement):
+			return self._over_fields(struct, placement.version_field or "", held)
+		return f"{held}.{_ident(c_name(placement.version_field or ''))}()"
 
 	def _versioned_read(self, struct: ResolvedStruct, placement: Placement) -> str:
 		"""A `[since]` scalar as a length or a choice reads it: its value,
@@ -12347,7 +12365,7 @@ class Emitter:
 		# The `[since]` tail the message's version carries (26.774).
 		if rule.version is not None:
 			for since, added in rule.steps:
-				term = (f"(if self.{_ident(c_name(rule.version.name))}() as u64"
+				term = (f"(if {self._version_of(rule.version, 'self')} as u64"
 				        f" >= {since} {{ {added} }} else {{ 0 }})")
 				terms.append(term)
 				wides.append(f"({term} as i64)")
@@ -13723,7 +13741,7 @@ class Emitter:
 			# Writing it to an earlier message puts these bytes past that
 			# message's end. `Result` is `#[must_use]`, so unlike C the
 			# refusal cannot be dropped without a warning.
-			version = _ident(c_name(placement.version_field))
+			version = self._version(struct, placement, "self.as_ref()")
 			# ...and where a tag covers it, the write marks the tag stale as
 			# the covered setter below does. This returned first and took
 			# no dirty word, so a covered versioned write left the tag
@@ -13738,7 +13756,7 @@ class Emitter:
 				"\t/// these bytes past its end, so it refuses.",
 				f"\tpub fn {setter}(&mut self, {dirty}value: {rtype})"
 				" -> Result<()> {",
-				f"\t\tif self.as_ref().{version}() < {placement.since} {{",
+				f"\t\tif {version} < {placement.since} {{",
 				"\t\t\treturn Err(Error::Version);",
 				"\t\t}",
 				# The declared version is the message's claim, not a fact
@@ -13872,9 +13890,9 @@ class Emitter:
 			+ (" -> Result<()>" if answers else "") + " {",
 			*refuse_lead,
 			*([] if not versioned else [
-				f"\t\tif self.as_ref()."
-				f"{_ident(c_name(placement.version_field or ''))}()"
-				f" < {placement.since} {{",
+				"\t\tif "
+				+ self._version(struct, placement, "self.as_ref()")
+				+ f" < {placement.since} {{",
 				"\t\t\treturn Err(Error::Version);",
 				"\t\t}",
 			]),
@@ -14124,8 +14142,8 @@ class Emitter:
 				// BITS_PER_BYTE
 			fits = [f"\t\tif self.bytes.len() < {end} {{",
 			        "\t\t\treturn Err(Error::Bounds);", "\t\t}"]
-		version = _ident(placement.version_field or "")
-		return [f"\t\tif self.{version}() >= {placement.since} {{",
+		version = self._version(struct, placement, "self")
+		return [f"\t\tif {version} >= {placement.since} {{",
 		        *[f"\t{line}" if line else line for line in [*fits, *lines]],
 		        "\t\t}"]
 

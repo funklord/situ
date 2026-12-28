@@ -1085,12 +1085,15 @@ def _refuse_a_version_out_of_reach(result: ResolvedSchema,
 	it is found, so the version stands at one place and is a plain number
 	(26.1792). A scalar at the end of a struct asks for less and keeps what
 	it had."""
-	from situc.traverse import carried_arm, own_members
+	from situc.traverse import carried_arm, handed_version, own_members
 
 	for name, struct in result.structs.items():
 		members = own_members(struct)
 		carried = next((arm for held in members
-		                if (arm := carried_arm(struct, held)) is not None), None)
+		                if (arm := carried_arm(struct, held)
+		                    or (held if held.since
+		                        and handed_version(struct, held) else None))
+		                is not None), None)
 		field = next((held for held in members if carried is not None
 		              and held.name == carried.version_field), None)
 		if carried is None or field is None or field.scalar is None:
@@ -1104,7 +1107,8 @@ def _refuse_a_version_out_of_reach(result: ResolvedSchema,
 			if field.scalar.signed else
 			("stands behind a member of no fixed size", "it is asked before"
 			 " anything after it is found: put it before the first member the"
-			 " message sizes") if field.offset_bits is None else None)
+			 " message sizes")
+			if field.offset_bits is None and not field.parameter else None)
 		if because is None:
 			continue
 		raise error(

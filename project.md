@@ -5747,6 +5747,12 @@ structs or a varint as an arm of a variant of one's own. So is a version that
 stands behind a member of no fixed size, is signed or is written in text: it
 is asked before anything after it is found.
 
+**A record takes its version from what holds it** (26.1793): `[version = p]`
+may name a `parameter`, and the parent hands its own down,
+`drive(rev = ver) d[n]`. The version is then no byte of the record, so a
+record that had none evolves without moving. What it brings is carried as
+above, and the append-only rule is the record's own.
+
 **The accessor reports rather than guesses, in both directions.** There is no
 value to return when the field is not there, and one that handed back whatever
 follows would return another member's bytes or another message's. Writing is
@@ -10435,6 +10441,51 @@ What it took:
   one.
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
+
+### 26.1793 A record of a versioned message takes the message's version
+
+Status:  settled 2026-12-28
+
+`[version = f]` named a scalar of the same struct, so a record inside an
+evolving message could not evolve. diskcfgd's `drive` carries no version, and
+giving it one moves every offset in it, which is what `[since]` is for
+avoiding.
+
+A `parameter` is the scalar of the same struct that is no byte of it, so
+`[version = rev]` over `parameter u8 rev` says it, and `drive(rev = ver)` or
+`drive(rev = head.ver)` hands it down. Nothing new is written in the language.
+
+**A scalar stays a scalar**, with its static offset, its setter and its use as
+a length, and asks the argument where it asked its neighbour's bytes; the
+other members are the arms of 26.1792, whose discriminant may be an argument
+since 26.904. Lowering the scalar too was tried first, as fewer places to
+change: a run counted by a scalar of the same version could then not be
+written, and it is the commonest thing a revision brings.
+
+`required` knows such a version before a byte is here, so it does not wait
+for one, and an extent has no short frame to answer for it.
+
+**The wire signature says it already**, so no format moved: the record's row
+has `version=rev`, each member its `since`, the parameter its type, and the
+parent's row `args rev=ver`. Handing down another field is a changed `args`.
+
+**`[stream]` is not asked for.** It is what a parameter needs that a length
+is read from, and here none is: the argument picks what is there, as a
+`switch` over a parameter does. The view holds it, or the caller hands it to
+each accessor, by the rules a parameter has.
+
+Writing the parent's version moves what stands behind the record, and that
+is the rule an argument already has: the setter takes the message and touches
+it (26.1747).
+
+What 26.1792 refuses is refused here too, a signed parameter with it. The
+editors and builders have no way to be handed a version, and decline such a
+record by name, as they do any that takes an argument.
+
+- *Let `[version = head.ver]` reach outside.* A struct is read the same way
+  wherever it stands (section 4), and this one would not be.
+- *Take the parent's version without a word.* A record held by two messages
+  would follow whichever, and its own row would not say that it may shrink.
 
 ### 26.1792 `[since]` on a member that is not one scalar
 

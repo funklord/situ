@@ -277,6 +277,20 @@ struct dated_in size=3..
   @0x0000   2..       dated      one  big
   ~         1         u8         after
 
+struct dated_list size=3..66820 version=ver
+  @0x0000   1         u8         ver
+  @0x0001   1         u8         n
+  @0x0002   1..261    dated_part first  args rev=ver
+  ~         0..66555  dated_part parts  args rev=ver sized-by=n
+  ~         2         u16        tail  big since=3
+
+struct dated_part size=1..261 version=rev
+  parameter -         u8         rev
+  @0x0000   1         u8         n
+  @0x0001   2         u16        wear  big since=2 max=1000
+  @0x0003   0..255    u8         body  sized-by=n since=2
+  ~         3         dated_row  last  big since=3
+
 struct dated_row size=3
   @0x0000   1         u8         kind  max=9
   @0x0001   2         u16        worth  big

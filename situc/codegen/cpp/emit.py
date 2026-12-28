@@ -3701,11 +3701,12 @@ class Emitter:
 		# carries and so inside `base`.
 			field, base, after = by_version
 			body = [f"\t\tstd::uint32_t at = {base}u;", "",
-			        f"\t\tif (have < {version_readable_from(field)}u) {{",
-			        "\t\t\tneed = at;",
-			        "\t\t\treturn ::situ::rt::err::truncated;", "\t\t}",
+			        *([f"\t\tif (have < {version_readable_from(field)}u) {{",
+			           "\t\t\tneed = at;",
+			           "\t\t\treturn ::situ::rt::err::truncated;", "\t\t}"]
+			          if not field.parameter else []),
 			        "\t\tconst auto version = static_cast<std::uint64_t>("
-			        f"this->{bare_name(field.name)}());", ""]
+			        f"{self._version_of(struct, field)});", ""]
 			for since, end in after:
 				body.extend([f"\t\tif (version >= {since}u) {{",
 				             f"\t\t\tat = {end}u;", "\t\t}"])
@@ -4022,7 +4023,7 @@ class Emitter:
 				   "\t\t\treturn ::situ::rt::err::truncated;",
 				   "\t\t}"] if ends else []),
 				"\t\tat = situ_need_u32(at, "
-				f"{self._version_tail(brought)});",
+				f"{self._version_tail(struct, brought)});",
 			]
 
 		return self._bounded_framing(struct, [
@@ -4058,7 +4059,9 @@ class Emitter:
 		"""
 		field = next(held for held in struct.layout.placements
 		             if held.path == f"{struct.name}.{arm.version_field}")
-		ends  = traverse.version_readable_from(field)
+		ends  = 0 if field.parameter \
+			else traverse.version_readable_from(field)
+		first = first and not field.parameter		# known from the start
 		body  = steps[:-len(gap)] if gap and steps[-len(gap):] == gap else steps
 		body  = body[1:] if body[:1] == [""] else body
 		version = self._over_fields(struct, field.name)
@@ -4669,8 +4672,8 @@ class Emitter:
 			field, base, after = by_version
 			chain = f"{base}u"
 			for since, end in after:
-				chain = (f"(static_cast<std::uint64_t>(this->"
-				         f"{bare_name(field.name)}()) >= {since}u ? {end}u"
+				chain = (f"(static_cast<std::uint64_t>("
+				         f"{self._version_of(struct, field)}) >= {since}u ? {end}u"
 				         f" : {chain})")
 			return [f"(!situ_in_bounds(raw_, 0u, {base}u) ? {base}u : {chain})"]
 
@@ -4700,19 +4703,24 @@ class Emitter:
 				return None
 			terms.append(length)
 		if tail is not None:
-			terms.append(self._version_tail(tail))
+			terms.append(self._version_tail(struct, tail))
 		return terms
 
-	@staticmethod
-	def _version_tail(tail: tuple[Placement, int,
-	                              tuple[tuple[int, int], ...]]) -> str:
+	def _version_of(self, struct: ResolvedStruct,
+			field: Placement) -> str:
+		"""What a version field holds, an argument's name where it is one."""
+		return self._argument_member(struct, field) if field.parameter \
+			else f"this->{bare_name(field.name)}()"
+
+	def _version_tail(self, struct: ResolvedStruct,
+			tail: tuple[Placement, int, tuple[tuple[int, int], ...]]) -> str:
 		"""The bytes of the `[since]` tail this message's version carries.
 
 		`versioned_tail` takes the tail out of the constant and this puts
 		back what the version reaches (26.768), newest step first.
 		"""
 		field, _, steps = tail
-		read  = f"static_cast<std::uint64_t>(this->{bare_name(field.name)}())"
+		read  = f"static_cast<std::uint64_t>({self._version_of(struct, field)})"
 		chain = "0u"
 		carried = 0
 		for since, added in steps:
@@ -6729,8 +6737,8 @@ class Emitter:
 		# The `[since]` tail the message's version carries (26.774).
 		if rule.version is not None:
 			for since, added in rule.steps:
-				term = (f"(static_cast<std::uint64_t>(this->"
-				        f"{bare_name(rule.version.name)}()) >= {since}u"
+				term = (f"(static_cast<std::uint64_t>("
+				        f"{self._version_of(struct, rule.version)}) >= {since}u"
 				        f" ? {added}u : 0u)")
 				terms.append(term)
 				wides.append(f"static_cast<std::int64_t>{term}")
@@ -10557,7 +10565,14 @@ class Emitter:
 			        " itself. */"]
 		return ["", f"\t/* {placement.path}: not in the static subset yet. */"]
 
-	def _versioned(self, placement: Placement, name: str, ctype: str,
+	def _version(self, struct: ResolvedStruct, placement: Placement) -> str:
+		"""The version a `[since]` member asks."""
+		if traverse.handed_version(struct, placement):
+			return self._over_fields(struct, placement.version_field or "")
+		return f"{c_name(placement.version_field or '')}()"
+
+	def _versioned(self, struct: ResolvedStruct, placement: Placement,
+			name: str, ctype: str,
 			load: str, fits: str | None) -> list[str]:
 		"""A member present only from a given version (section 19.4).
 
@@ -10565,7 +10580,7 @@ class Emitter:
 		field is not there. `[[nodiscard]]` is what makes this stronger than
 		the C version: ignoring the error is a diagnostic rather than a habit.
 		"""
-		version = c_name(placement.version_field or "")
+		version = self._version(struct, placement)
 		self._emitted.add(placement.path)
 		return [
 			f"\t/// Present from version {placement.since}. Reading it from an",
@@ -10573,7 +10588,7 @@ class Emitter:
 			"\t/// so this reports rather than guesses.",
 			f"\t[[nodiscard]] ::situ::rt::err {name}({ctype} &out) const noexcept",
 			"\t{",
-			f"\t\tif ({version}() < {placement.since}u) {{",
+			f"\t\tif ({version} < {placement.since}u) {{",
 			"\t\t\treturn ::situ::rt::err::version;",
 			"\t\t}",
 			*self._versioned_bounds(placement),
@@ -10995,8 +11010,8 @@ class Emitter:
 		                      // BITS_PER_BYTE))
 
 		if placement.since is not None and placement.version_field is not None:
-			lines.extend(self._versioned(placement, name, ctype, load,
-			                             fits))
+			lines.extend(self._versioned(struct, placement, name, ctype,
+			                             load, fits))
 		elif fits is not None:
 			lines.extend([
 				"\t/* Zero where the member does not fit the view: its offset"
@@ -11054,7 +11069,7 @@ class Emitter:
 			stored  = f"static_cast<{backing}>(value)"
 
 		if placement.since is not None and placement.version_field is not None:
-			version = c_name(placement.version_field)
+			version = self._version(struct, placement)
 			# ...and where a tag covers it, the write marks the tag stale as
 			# the covered setter below does. This returned first and took
 			# no message, so `transmittable()` went on saying a message
@@ -11074,7 +11089,7 @@ class Emitter:
 				f"\t[[nodiscard]] ::situ::rt::err set_{name}({owner}{ctype}"
 				" value) noexcept",
 				"\t{",
-				f"\t\tif ({version}() < {placement.since}u) {{",
+				f"\t\tif ({version} < {placement.since}u) {{",
 				"\t\t\treturn ::situ::rt::err::version;",
 				"\t\t}",
 				# The declared version is the message's claim, not a fact
@@ -12548,8 +12563,8 @@ class Emitter:
 			field, oldest, steps = by_version
 			chain = f"{oldest}u"
 			for since, size in steps:
-				chain = (f"(static_cast<std::uint64_t>(this->"
-				         f"{bare_name(field.name)}()) >= {since}u ? {size}u"
+				chain = (f"(static_cast<std::uint64_t>("
+				         f"{self._version_of(struct, field)}) >= {since}u ? {size}u"
 				         f" : {chain})")
 			return f"({self._region_start(struct, region)} + {chain})"
 		if region.is_fixed_size and region.offset_bits is not None:
@@ -15269,8 +15284,8 @@ class Emitter:
 				// BITS_PER_BYTE
 			fits = [f"\t\tif (raw_.limit < {end}u) {{",
 			        "\t\t\treturn ::situ::rt::err::bounds;", "\t\t}"]
-		version = c_name(placement.version_field or "")
-		return [f"\t\tif ({version}() >= {placement.since}u) {{",
+		version = self._version(struct, placement)
+		return [f"\t\tif ({version} >= {placement.since}u) {{",
 		        *[f"\t{line}" if line else line for line in [*fits, *lines]],
 		        "\t\t}"]
 

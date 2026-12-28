@@ -1986,6 +1986,23 @@ In an older message such a member takes no bytes, and its accessor says that
 it is not there: `SITU_ERR_VERSION`, `Err(Error::Version)`, `VersionError`.
 Members are only ever added at the end, which the compiler holds a schema to.
 
+A record inside a message has no version of its own to spend a byte on, so the
+message hands it down, as an argument:
+
+```situ
+struct drive [version = rev] {
+	parameter u8 rev;
+	u16 temperature;
+	u32 written [since = 2];
+}
+
+struct status [version = ver] {
+	u8 ver;
+	u8 count;
+	drive(rev = ver) drives[count];
+}
+```
+
 The wire signature and the capability map are the two committed artifacts that
 make a change reviewable:
 

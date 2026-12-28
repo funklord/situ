@@ -1931,8 +1931,7 @@ class Emitter:
 		by_version = versioned_region(struct, region)
 		if by_version is not None:
 			field, oldest, steps = by_version
-			version = (f"(uint64_t){ident(self.prefix, struct.name, c_name(field.name), 'get')}"
-			           "(view)")
+			version = f"(uint64_t){self._version_of(struct, field, 'view')}"
 			chain = f"{oldest}u"
 			for since, size in steps:
 				chain = f"({version} >= {since}u ? {size}u : {chain})"
@@ -2419,14 +2418,13 @@ class Emitter:
 			# plain versioned setter has refused since 19.4; this is its
 			# test, with its `situ_err_t`, on the setter a tag takes over.
 			if placement.since and placement.version_field:
-				version = ident(self.prefix, struct.name,
-				                c_name(placement.version_field), "get")
+				version = self._version(struct, placement, held)
 				lines.extend([
 					f"static inline situ_err_t "
 					f"{ident(self.prefix, struct.name, local, 'set')}"
 					f"(situ_msg_t *msg, {view}, {ctype} value)",
 					"{",
-					f"\tif ({version}({held}) < {placement.since}u) {{",
+					f"\tif ({version} < {placement.since}u) {{",
 					"\t\treturn SITU_ERR_VERSION;",
 					"\t}",
 					*self._versioned_bounds(placement, held),
@@ -2943,16 +2941,14 @@ class Emitter:
 			# A length a member of its own version is measured by, which an
 			# older message has no more than that member (26.1792).
 			if target.placement.since and within is None:
-				version = ident(self.prefix, struct.name,
-				                c_name(target.placement.version_field or ""),
-				                "get")
 				held    = self._taken_view(taken)
+				version = self._version(struct, target.placement, held)
 				lines.extend([
 					f"static inline situ_err_t "
 					f"{ident(self.prefix, struct.name, local, 'set')}"
 					f"({taken}, {ctype} value)",
 					"{",
-					f"\tif ({version}({held}) < {target.placement.since}u) {{",
+					f"\tif ({version} < {target.placement.since}u) {{",
 					"\t\treturn SITU_ERR_VERSION;", "\t}",
 					*self._versioned_bounds(target.placement, held),
 					*[line.replace("\t\treturn;", "\t\treturn SITU_OK;")
@@ -5036,7 +5032,7 @@ class Emitter:
 		}
 		lines: list[str] = []
 		guard: list[str] = []
-		counted = False
+		counted = ""
 		for line in self._field_body(struct, replace(entry, placement=own)):
 			lines.append(line)
 			if line == "{":
@@ -5045,10 +5041,11 @@ class Emitter:
 			if line.startswith("static inline"):
 				guard = next((held for name, held in guards.items()
 				              if f"{stem}_{name}(" in line), [])
-				counted = counted or f" {stem}_count(" in line
+				if f" {stem}_count(" in line:
+					counted = line
 		if counted:
 			tail = self._member_tail(struct, own)
-			call = self._member_args(struct, own)
+			call = self._argument_args_in(struct, counted)
 			lines.extend([
 				"",
 				f"/* How many a message from version {arm.since} on has;"
@@ -5738,9 +5735,8 @@ class Emitter:
 		# the discriminant.
 		older = ""
 		if placement.since and placement.version_field:
-			reads = ident(self.prefix, struct.name,
-			              c_name(placement.version_field), "get")
-			older = f" || {reads}(view) < {placement.since}u"
+			older = (f" || {self._version(struct, placement, 'view')}"
+			         f" < {placement.since}u")
 
 		if arm.value is None:
 			# A `default` arm: present when nothing else matched -- and so
@@ -6277,6 +6273,24 @@ class Emitter:
 		inside a container the layout already placed, and its container is
 		what has to be in the view."""
 		return max(1, (scalar.bits + BITS_PER_BYTE - 1) // BITS_PER_BYTE)
+
+	def _version(self, struct: ResolvedStruct, placement: Placement,
+			held: str) -> str:
+		"""The version a `[since]` member asks, of the view `held` names."""
+		assert placement.version_field is not None
+		if traverse.handed_version(struct, placement):
+			return self._over_fields(struct, placement.version_field, held)
+		reads = ident(self.prefix, struct.name,
+		              c_name(placement.version_field), "get")
+		return f"{reads}({held})"
+
+	def _version_of(self, struct: ResolvedStruct, field: Placement,
+			held: str) -> str:
+		"""The same, of the version field itself."""
+		if field.parameter:
+			return self._argument_name(field)
+		return f"{ident(self.prefix, struct.name, c_name(field.name), 'get')}" \
+		       f"({held})"
 
 	def _versioned_read(self, struct: ResolvedStruct, placement: Placement,
 			held: str) -> str:
@@ -7449,19 +7463,21 @@ class Emitter:
 		ends. The short-frame floor every extent here has, with the version
 		field inside it.
 		"""
-		version = ident(self.prefix, struct.name, c_name(field.name), "get")
+		version = self._version_of(struct, field, "view")
 		lines = [
 			"",
 			f"/* How many bytes one `{struct.name}` occupies at this view's"
 			" base: its",
 			" * version's length (19.4). */",
 			f"static inline uint32_t {ident(self.prefix, struct.name, 'extent')}"
-			"(situ_view_t view)",
+			f"(situ_view_t view{self._argument_tail(struct)})",
 			"{",
+			*self._argument_unused(struct, self._argument_tail(struct),
+			                        version),
 			f"\tif (!situ_in_bounds(view, 0u, {base}u)) {{",
 			f"\t\treturn {base}u;",
 			"\t}",
-			f"\tconst uint64_t version = (uint64_t){version}(view);",
+			f"\tconst uint64_t version = (uint64_t){version};",
 			f"\tuint32_t extent = {base}u;",
 			"",
 		]
@@ -7563,8 +7579,7 @@ class Emitter:
 		if tail is not None:
 			constant -= tail[1]
 			ending = self._version_tail(struct, "extent",
-			        f"{ident(self.prefix, struct.name, c_name(tail[0].name), 'get')}"
-			        "(view)")
+			        self._version_of(struct, tail[0], "view"))
 
 		name = ident(self.prefix, struct.name, "extent")
 		head = [
@@ -8719,11 +8734,14 @@ class Emitter:
 		"""
 		field = next(held for held in struct.layout.placements
 		             if held.path == f"{struct.name}.{arm.version_field}")
-		ends  = traverse.version_readable_from(field)
+		ends  = 0 if field.parameter else version_readable_from(field)
 		body  = steps[:-len(gap)] if gap and steps[-len(gap):] == gap else steps
 		body  = body[1:] if body[:1] == [""] else body
 		assert field.scalar is not None
-		version = self._load_expression(field.scalar, field, "data")
+		version = (self._over_fields(struct, field.name, "view")
+		           if field.parameter else
+		           self._load_expression(field.scalar, field, "data"))
+		first   = first and not field.parameter		# known from the start
 		return [
 			*(["",
 			   f"\t/* The version decides whether `{arm.path.rsplit('.', 1)[0]}`"
@@ -9378,7 +9396,8 @@ class Emitter:
 		framed with the start of the next one.
 		"""
 		assert field.scalar is not None
-		read = self._load_expression(field.scalar, field, "data")
+		read = (self._argument_name(field) if field.parameter
+		        else self._load_expression(field.scalar, field, "data"))
 		lines = [
 			"",
 			f"/* How many bytes a whole `{struct.name}` needs, given `have` of"
@@ -9396,10 +9415,10 @@ class Emitter:
 			*self._argument_unused(struct, self._argument_tail(struct)),
 			f"\tuint32_t at = {base}u;",
 			"",
-			f"\tif (have < {version_readable_from(field)}u) {{",
-			"\t\t*need = at;",
-			"\t\treturn SITU_ERR_TRUNCATED;",
-			"\t}",
+			*([f"\tif (have < {version_readable_from(field)}u) {{",
+			   "\t\t*need = at;",
+			   "\t\treturn SITU_ERR_TRUNCATED;",
+			   "\t}"] if not field.parameter else []),
 			"\t{",
 			f"\t\tconst uint64_t version = (uint64_t)({read});",
 			"",
@@ -12567,9 +12586,7 @@ class Emitter:
 		for held, member in arm_members(struct, placement):
 			if held is arm and member is not None and member.since \
 					and member.version_field:
-				reads = ident(self.prefix, struct.name,
-				              c_name(member.version_field), "get")
-				reads += "(view)"
+				reads = self._over_fields(struct, member.version_field, "view")
 				newer = f"{reads} >= {member.since}u"
 				when  = newer if when == "1" else f"({when}) && {newer}"
 		return when
@@ -13870,9 +13887,8 @@ class Emitter:
 		           for member in rule.variable]
 		# The `[since]` tail the message's version carries (26.774).
 		if rule.version is not None:
-			version = ident(self.prefix, struct.name,
-			                c_name(rule.version.name), "get")
-			lengths += [f"((uint64_t){version}({held}) >= {since}u"
+			version = self._version_of(struct, rule.version, held)
+			lengths += [f"((uint64_t){version} >= {since}u"
 			            f" ? {added}u : 0u)" for since, added in rule.steps]
 		inner   = " + ".join([f"{rule.constant}u"]
 		                     + [f"({length})" for length in lengths])
@@ -15370,9 +15386,8 @@ class Emitter:
 		assert placement.since is not None and placement.version_field is not None
 
 		local   = c_name(self._local(struct, placement))
-		version = ident(self.prefix, struct.name,
-		                c_name(placement.version_field), "get")
 		held    = self._taken_view(taken)
+		version = self._version(struct, placement, held)
 
 		self._emitted.add(placement.path)
 
@@ -15387,7 +15402,7 @@ class Emitter:
 			f"{ident(self.prefix, struct.name, local, 'get')}"
 			f"({taken}, {ctype} *out)",
 			"{",
-			f"	if ({version}({held}) < {placement.since}u) {{",
+			f"	if ({version} < {placement.since}u) {{",
 			"		return SITU_ERR_VERSION;",
 			"	}",
 			*self._versioned_bounds(placement, held),
@@ -15579,8 +15594,7 @@ class Emitter:
 		# worth naming: reading the wrong bytes is a wrong answer, and writing
 		# them is somebody else's data.
 		if placement.since is not None and placement.version_field is not None:
-			version = ident(self.prefix, struct.name,
-			                c_name(placement.version_field), "get")
+			version = self._version(struct, placement, self._taken_view(taken))
 			versioned_fits = self._fits(struct, placement,
 			                            self._scalar_bytes(scalar),
 			                            self._taken_view(taken))
@@ -15592,8 +15606,7 @@ class Emitter:
 				f"static inline situ_err_t {setter}({taken}, "
 				f"{ctype} value)",
 				"{",
-				f"\tif ({version}({self._taken_view(taken)})"
-				f" < {placement.since}u) {{",
+				f"\tif ({version} < {placement.since}u) {{",
 				"\t\treturn SITU_ERR_VERSION;",
 				"\t}",
 				# The declared version is the message's claim, not a fact about
@@ -15986,7 +15999,7 @@ class Emitter:
 				f"\t/* `{placement.name}` runs to {render_delimiter(delim)}, and a",
 				"\t * frame that stops first was cut short. */",
 				f"\tif (!{ident(self.prefix, struct.name, local, 'ended')}"
-				f"(view{self._member_args(struct, placement)})) {{",
+				f"(view{self._reaching_call(struct, placement)})) {{",
 				"\t\treturn SITU_ERR_CONSTRAINT;",
 				"\t}",
 			] if walked and must_be_terminated(placement) else []),
@@ -17876,15 +17889,14 @@ class Emitter:
 		if not traverse.reserved_from_a_version(struct, placement) or not lines:
 			return lines
 		assert placement.version_field is not None
-		version = ident(self.prefix, struct.name,
-		                c_name(placement.version_field), "get")
+		version = self._version(struct, placement, "view")
 		fits = self._fits_check(struct, placement)
 		if placement.offset_bits is not None and placement.is_fixed_size:
 			end  = (placement.offset_bits + placement.size_bits + BITS_PER_BYTE - 1) \
 				// BITS_PER_BYTE
 			fits = [f"\tif (view.limit < {end}u) {{",
 			        "\t\treturn SITU_ERR_BOUNDS;", "\t}"]
-		return [f"\tif ({version}(view) >= {placement.since}u) {{",
+		return [f"\tif ({version} >= {placement.since}u) {{",
 		        *[f"\t{line}" if line else line for line in [*fits, *lines]],
 		        "\t}"]
 
@@ -19969,6 +19981,13 @@ class Emitter:
 		found = arm_of(struct, placement)
 		if found is not None and found[0].discriminant:
 			texts.append(self._disc(struct, found[0], "view"))
+		# And a `[since]` member's ask the version, which may be one.
+		if traverse.handed_version(struct, placement) and (
+				placement.since or any(
+					held.path == placement.path
+					and traverse.carried_arm(struct, held) is not None
+					for held in own_members(struct))):
+			texts.append(self._version(struct, placement, "view"))
 		if self._has_length(struct, placement):
 			length = self._length_expression(struct, placement)
 			if length is not None:
@@ -20543,7 +20562,7 @@ class Emitter:
 				f"\t/* `{placement.name}` ends by its own rule, and a frame that",
 				"\t * stops first cut it short. */",
 				f"\tif (!{ident(self.prefix, struct.name, local, 'ended')}"
-				f"(view{self._member_args(struct, placement)})) {{",
+				f"(view{self._reaching_call(struct, placement)})) {{",
 				"\t\treturn SITU_ERR_CONSTRAINT;",
 				"\t}",
 			] if walked and placement.repeat_while is not None

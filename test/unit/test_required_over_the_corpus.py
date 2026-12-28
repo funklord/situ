@@ -570,6 +570,9 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# Two bytes, by the argument it is handed. Its least is none, whatever
 	# the argument, so none is owed until the member is reached (26.1775).
 	("edges.situ", "situ_holds_arg_only_required"): "a size handed as an argument",
+	# The version the message hands its record is known, and what it brings
+	# there is owed once the record's own `required` is asked (26.1793).
+	("edges.situ", "situ_dated_list_required"): "nested struct's minimum",
 	# A counted run of fixed records behind another run: its count is read
 	# where the run starts, versioned or not.
 	("edges.situ", "situ_dated_required"): "count of fixed records",

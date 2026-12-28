@@ -70,6 +70,9 @@ CLAIMS: tuple[tuple[str, Claim], ...] = (
 	("is a marker", lambda pl, res: pl.kind == "marker"),
 	("is sized by the expression",
 	 lambda pl, res: pl.size_expr is not None),
+	# Handed down, so it is no byte a builder writes (26.1793).
+	("is a version this writer cannot hold to its",
+	 lambda pl, res: pl.parameter),
 	("is a tag whose schema names no codec",
 	 lambda pl, res: pl.kind in ("tag", "checksum") or bool(pl.tag_covers)),
 	("-bit tag, and the runtime stores",

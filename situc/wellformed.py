@@ -1714,7 +1714,35 @@ def check_versions(schema: ast.Schema) -> None:
 			(member, since_of(member))
 			for member in _walk_members(struct.members)
 			if not isinstance(member, (*TRANSPARENT_BLOCKS, ast.VariantArm))])
+		_check_oldest(struct, version)
 		_check_carried(schema, struct)
+
+
+def _check_oldest(struct: ast.StructDecl, version: str) -> None:
+	"""A record handed its version has something in every version (26.1793).
+
+	With nothing of it in the first, an older message holds a record of no
+	bytes, and a run of those has no second element to walk to: every reader
+	takes a length of zero for the end. One that carries its own version
+	always has that."""
+	from situc.versions import since_of
+
+	held = _find_member(struct, version)
+	if not (isinstance(held, ast.Field) and held.parameter) or any(
+			since_of(member) is None
+			and not isinstance(member, (*TRANSPARENT_BLOCKS, ast.VariantArm))
+			and not (isinstance(member, ast.Field) and member.parameter)
+			for member in _walk_members(struct.members)):
+		return
+	raise error(
+		f"`{struct.name}` has no member that every version has",
+		struct.span,
+		label = "of no bytes in version 1",
+		notes = [f"`{version}` is an argument and no byte of it, so an older "
+		         "message would hold a record of nothing, and a run of them "
+		         "could not be walked",
+		         "put the `[since]` on the member that holds the record"],
+	)
 
 
 def _check_carried(schema: ast.Schema, struct: ast.StructDecl) -> None:

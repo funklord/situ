@@ -3854,7 +3854,7 @@ class Emitter:
 			field, oldest, steps = by_version
 			chain = str(oldest)
 			for since, size in steps:
-				chain = (f"({size} if int(self.{py_name(field.name)}) >= {since}"
+				chain = (f"({size} if int({self._version_of(field)}) >= {since}"
 				         f" else {chain})")
 			return f"({self._region_start(struct, region)} + {chain})"
 		if region.is_fixed_size and region.offset_bits is not None:
@@ -6033,7 +6033,7 @@ class Emitter:
 		                      // BITS_PER_BYTE))
 
 		if placement.since is not None and placement.version_field is not None:
-			lines = self._versioned(placement, entry, name, hint, scalar,
+			lines = self._versioned(struct, placement, entry, name, hint, scalar,
 			                        offset, fits)
 		elif fits is not None:
 			lines = ["", "\t@property", f"\tdef {name}(self) -> {hint}:",
@@ -6091,12 +6091,12 @@ class Emitter:
 			# this one wrote it anyway (26.765).
 			if placement.since is not None \
 					and placement.version_field is not None:
-				version = py_name(placement.version_field)
+				version = self._version(struct, placement)
 				guard = [
-					f"\t\tif self.{version} < {placement.since}:",
+					f"\t\tif {version} < {placement.since}:",
 					"\t\t\traise VersionError(",
 					f'\t\t\t\tf"{placement.path} is not in a version '
-					f'{{self.{version}}} message")',
+					f'{{{version}}} message")',
 					*self._versioned_bounds(placement, fits),
 					*guard,
 				]
@@ -6118,12 +6118,12 @@ class Emitter:
 			# Writing it to an earlier message puts these bytes past that
 			# message's end. The getter refused this from the start and the
 			# setter did not, in every backend, until one of them was checked.
-			version = py_name(placement.version_field)
+			version = self._version(struct, placement)
 			gate = [
-				f"\t\tif self.{version} < {placement.since}:",
+				f"\t\tif {version} < {placement.since}:",
 				"\t\t\traise VersionError(",
 				f'\t\t\t\tf"{placement.path} is not in a version '
-				f'{{self.{version}}} message")',
+				f'{{{version}}} message")',
 				# The declared version is the message's claim, not a
 				# fact about the buffer: `ver = 2` in three bytes passed
 				# this and stored into a slice that stops before it.
@@ -6177,7 +6177,8 @@ class Emitter:
 		])
 		return lines
 
-	def _versioned(self, placement: Placement, entry: Resolved, name: str,
+	def _versioned(self, struct: ResolvedStruct, placement: Placement,
+			entry: Resolved, name: str,
 			hint: str, scalar: ScalarType, offset: str | None,
 			fits: str | None) -> list[str]:
 		"""A member present only from a given version (section 19.4).
@@ -6187,18 +6188,18 @@ class Emitter:
 		bytes that follow would give another member's -- which is the bug the
 		construct exists to prevent, so it is not available to write.
 		"""
-		version = py_name(placement.version_field or "")
+		version = self._version(struct, placement)
 		self._emitted.add(placement.path)
 		return [
 			"",
 			"\t@property",
 			f"\tdef {name}(self) -> {hint}:",
 			*self._field_doc(entry),
-			f"\t\tif self.{version} < {placement.since}:",
+			f"\t\tif {version} < {placement.since}:",
 			"\t\t\traise VersionError(",
 			f'\t\t\t\tf"{placement.path} arrives in version '
 			f'{placement.since}; this message is version "',
-			f"\t\t\t\tf\"{{self.{version}}}\")",
+			f"\t\t\t\tf\"{{{version}}}\")",
 			*self._versioned_bounds(placement, fits),
 			*(["\t\tif not (" + fits + "):",
 			   "\t\t\t# Its offset is a sum of lengths the message chose,",
@@ -8235,14 +8236,16 @@ class Emitter:
 		# rest, the version field being among the members every version
 		# carries and so inside `base`.
 			field, base, after = by_version
-			body = [f"\t\tif have < {version_readable_from(field)}:",
-			        f'\t\t\traise TruncatedError("{struct.name}: incomplete",'
-			        f" {base})",
+			body = [*([f"\t\tif have < {version_readable_from(field)}:",
+			           f'\t\t\traise TruncatedError("{struct.name}: incomplete",'
+			           f" {base})"] if not field.parameter else []),
 			        "\t\tprobe = cls(Message(bytearray(data)), 0, have)",
 			        *[f"\t\tprobe.{self._argument_ident(one)} ="
 			          f" {self._argument_ident(one)}"
 			          for one in self._arguments(struct)],
-			        f"\t\tversion = int(probe.{py_name(field.name)})",
+			        "\t\tversion = int("
+			        + (self._argument_ident(field) if field.parameter
+			           else f"probe.{py_name(field.name)}") + ")",
 			        f"\t\tat = {base}"]
 			for since, end in after:
 				body.extend([f"\t\tif version >= {since}:",
@@ -8539,9 +8542,9 @@ class Emitter:
 			steps[first:first] = [
 				"",
 				f"\t\t# The members `{struct.name}`'s version adds (19.4).",
-				f"\t\tif have < {ends}:",
-				f'\t\t\traise TruncatedError("{struct.name}: incomplete",'
-				" at)",
+				*([f"\t\tif have < {ends}:",
+				   f'\t\t\traise TruncatedError("{struct.name}: incomplete",'
+				   " at)"] if ends else []),
 				"\t\tat = min(at + "
 				f"{self._version_tail(brought, 'probe')}, 0xFFFFFFFF)",
 			]
@@ -8589,7 +8592,9 @@ class Emitter:
 		"""
 		field = next(held for held in struct.layout.placements
 		             if held.path == f"{struct.name}.{arm.version_field}")
-		ends  = traverse.version_readable_from(field)
+		ends  = 0 if field.parameter \
+			else traverse.version_readable_from(field)
+		first = first and not field.parameter		# known from the start
 		body  = steps[:-len(gap)] if gap and steps[-len(gap):] == gap else steps
 		body  = body[1:] if body[:1] == [""] else body
 		version = self._over_fields(struct, field.name, "probe")
@@ -9114,7 +9119,7 @@ class Emitter:
 			field, base, after = by_version
 			chain = str(base)
 			for since, end in after:
-				chain = (f"({end} if int(self.{py_name(field.name)}) >= {since}"
+				chain = (f"({end} if int({self._version_of(field)}) >= {since}"
 				         f" else {chain})")
 			return f"({base} if self._len < {base} else {chain})"
 
@@ -9147,9 +9152,13 @@ class Emitter:
 			terms.append(self._version_tail(tail, "self"))
 		return " + ".join(terms)
 
-	@staticmethod
-	def _version_tail(tail: tuple[Placement, int,
-	                              tuple[tuple[int, int], ...]],
+	def _version_of(self, field: Placement, holder: str = "self") -> str:
+		"""What a version field holds, in a view or handed to it."""
+		return f"{holder}." + (self._argument_ident(field) if field.parameter
+		                       else py_name(field.name))
+
+	def _version_tail(self, tail: tuple[Placement, int,
+	                                    tuple[tuple[int, int], ...]],
 			holder: str) -> str:
 		"""The bytes of the `[since]` tail this message's version carries.
 
@@ -9158,14 +9167,16 @@ class Emitter:
 		not arrived to be read.
 		"""
 		field, _, steps = tail
-		assert field.offset_bits is not None
-		ends  = (field.offset_bits + field.size_bits) // BITS_PER_BYTE
-		read  = f"int({holder}.{py_name(field.name)})"
+		read  = f"int({self._version_of(field, holder)})"
 		chain = "0"
 		carried = 0
 		for since, added in steps:
 			carried += added
 			chain = f"({carried} if {read} >= {since} else {chain})"
+		if field.parameter:
+			return chain
+		assert field.offset_bits is not None
+		ends  = (field.offset_bits + field.size_bits) // BITS_PER_BYTE
 		return f"(0 if {holder}._len < {ends} else {chain})"
 
 	def _extent_by_cursor(self, struct: ResolvedStruct,
@@ -10048,6 +10059,13 @@ class Emitter:
 			else:
 				folded = f"advance({folded}, {term}, self._len)"
 		return folded
+
+	def _version(self, struct: ResolvedStruct, placement: Placement,
+			held: str = "self") -> str:
+		"""The version a `[since]` member asks, of the view `held`."""
+		if traverse.handed_version(struct, placement):
+			return self._over_fields(struct, placement.version_field or "", held)
+		return f"{held}.{py_name(placement.version_field or '')}"
 
 	def _versioned_read(self, struct: ResolvedStruct, placement: Placement) -> str:
 		"""A `[since]` scalar as a length or a choice reads it: its value,
@@ -11375,7 +11393,7 @@ class Emitter:
 			terms.append(f"({length})")
 		# The `[since]` tail the message's version carries (26.774).
 		if rule.version is not None:
-			terms.extend(f"({added} if int(self.{py_name(rule.version.name)})"
+			terms.extend(f"({added} if int({self._version_of(rule.version)})"
 			             f" >= {since} else 0)" for since, added in rule.steps)
 		inner = " + ".join(terms)
 
@@ -13073,8 +13091,8 @@ class Emitter:
 			fits = [f"\t\tif self._len < {end}:",
 			        f'\t\t\traise BoundsError("{placement.path} reaches past'
 			        ' the frame")']
-		version = py_name(placement.version_field or "")
-		return [f"\t\tif self.{version} >= {placement.since}:",
+		version = self._version(struct, placement)
+		return [f"\t\tif {version} >= {placement.since}:",
 		        *[f"\t{line}" if line else line for line in [*fits, *lines]]]
 
 	def _matches_check(self, struct: ResolvedStruct,
@@ -14446,8 +14464,8 @@ class Emitter:
 			# region and plaintext.
 			if not placement.version_field:
 				return declined
-			test   = (f"self._view."
-			          f"{py_name(placement.version_field)} < {placement.since}")
+			test   = (self._version(struct, placement, "self._view")
+			          + f" < {placement.since}")
 			what   = f"present from version {placement.since}"
 			absent = "not present in this version"
 		width = (placement.size_bits + BITS_PER_BYTE - 1) // BITS_PER_BYTE

@@ -285,8 +285,9 @@ def size_floor(structs: Mapping[str, ResolvedStruct], name: str | None) -> int:
 	parts = extent_parts(whole, held)
 	if parts is None:
 		return 0
-	tail = versioned_tail(whole, held)
-	return max(0, parts[0] - (tail[1] if tail else 0))
+	later = sum(one.size_bits for one in own_members(held)
+	            if one.since and occupies_fixed_bytes(one))
+	return max(0, parts[0] - later // BITS_PER_BYTE)
 
 
 def region_of(struct: ResolvedStruct, placement: Placement) -> Placement | None:
@@ -1790,8 +1791,11 @@ def version_readable_from(field: Placement) -> int:
 	versions share, so `edges.versioned` -- `u8 ver; u16 length;` -- was
 	told 3 with its version in hand, and 9 a byte later. The version is
 	readable once its own bytes are, which is what each backend guards on
-	now; while it is short the answer is still the shared members.
+	now; while it is short the answer is still the shared members. A version
+	handed down (26.1793) is no byte of the struct's, and known from the start.
 	"""
+	if field.parameter:
+		return 0
 	assert field.offset_bits is not None
 	return -(-(field.offset_bits + field.size_bits) // BITS_PER_BYTE)
 
@@ -5971,6 +5975,28 @@ def offset_unresolvable(structs: dict[str, ResolvedStruct],
 	return False
 
 
+def handed_version(struct: "ResolvedStruct", placement: Placement) -> bool:
+	"""Whether the version a `[since]` member asks is a `parameter`, which
+	what holds the struct hands down (26.1793): it has no accessor."""
+	return any(held.path == f"{struct.name}.{placement.version_field}"
+	           and held.parameter for held in struct.layout.placements)
+
+
+def stated_version(struct: "ResolvedStruct",
+		held: Placement | None) -> Placement | None:
+	"""The field a version is read from in a message of `struct`: itself, or
+	what the member it is an argument of hands down (26.1793). None where
+	what holds `struct` hands it, or an expression does."""
+	places = {entry.placement.path: entry.placement
+	          for entry in struct.entries}
+	while held is not None and held.parameter:
+		holder = held.path.rpartition(".")[0]
+		source = dict(places[holder].arguments).get(held.name) \
+			if holder in places else None
+		held = places.get(f"{holder.rpartition('.')[0]}.{source}")
+	return held
+
+
 def reserved_from_a_version(struct: ResolvedStruct, placement: Placement) -> bool:
 	"""Whether `placement` is reserved bytes of the struct's own that only a
 	message from some version on carries."""
@@ -6072,9 +6098,10 @@ def versioned_tail(structs: dict[str, ResolvedStruct],
 	field = next((held for held in members
 	              if held.name == versioned[0].version_field
 	              and not held.since and held.scalar is not None), None)
-	if field is None or field.offset_bits is None \
-			or field.offset_bits % BITS_PER_BYTE \
-			or field.size_bits % BITS_PER_BYTE:
+	if field is None or not field.parameter and (
+			field.offset_bits is None
+			or field.offset_bits % BITS_PER_BYTE
+			or field.size_bits % BITS_PER_BYTE):
 		return None
 	steps = []
 	for since in sorted({held.since or 0 for held in versioned}):
@@ -6115,9 +6142,10 @@ def versioned_region(struct: ResolvedStruct, region: Placement) \
 	              and entry.placement.scalar is not None
 	              and "." not in entry.placement.path[len(struct.name) + 1:]),
 	             None)
-	if field is None or field.offset_bits is None \
-			or field.offset_bits % BITS_PER_BYTE \
-			or field.size_bits % BITS_PER_BYTE:
+	if field is None or not field.parameter and (
+			field.offset_bits is None
+			or field.offset_bits % BITS_PER_BYTE
+			or field.size_bits % BITS_PER_BYTE):
 		return None
 	steps = []
 	for since in sorted({held.since or 0 for held in inside}):

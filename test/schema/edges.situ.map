@@ -322,6 +322,37 @@ struct dated_in size=3.. access=Sequential mutate=Shifting address=Unstable repr
   dated_in.one.total                     offset=Scanned size=Unbounded align=Unaligned repr=TextConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=ParseTime effect=EffectOnRead
   dated_in.after                         offset=Scanned size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable
 
+struct dated_list size=3..66820 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic stage=ParseTime
+  dated_list.ver                         offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  dated_list.n                           offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  dated_list.first                       offset=AbsoluteStatic(0x02) size=Bounded(1, 261) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable stage=ParseTime
+  dated_list.first.rev                   parameter
+  dated_list.first.n                     offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  dated_list.first.wear                  offset=AbsoluteStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic stage=ParseTime
+  dated_list.first.body                  offset=AbsoluteStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting stage=ParseTime
+  dated_list.first.last                  offset=Dynamic size=Fixed(3) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable stage=ParseTime
+  dated_list.first.last.kind             offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  dated_list.first.last.worth            offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  dated_list.parts                       offset=Dynamic size=Bounded(0, 66555) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  dated_list.parts[]                     offset=FrameStatic(0x00) size=Bounded(1, 261) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable stage=ParseTime
+  dated_list.parts[].rev                 parameter
+  dated_list.parts[].n                   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  dated_list.parts[].wear                offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable stage=ParseTime
+  dated_list.parts[].body                offset=FrameStatic(0x03) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable stage=ParseTime
+  dated_list.parts[].last                offset=Dynamic size=Fixed(3) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable stage=ParseTime
+  dated_list.parts[].last.kind           offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  dated_list.parts[].last.worth          offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  dated_list.tail                        offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable stage=ParseTime
+
+struct dated_part size=1..261 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic stage=ParseTime
+  dated_part.rev                         parameter
+  dated_part.n                           offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  dated_part.wear                        offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic stage=ParseTime
+  dated_part.body                        offset=AbsoluteStatic(0x03) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting stage=ParseTime
+  dated_part.last                        offset=Dynamic size=Fixed(3) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable stage=ParseTime
+  dated_part.last.kind                   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  dated_part.last.worth                  offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+
 struct dated_row size=3 repr=ValueConverted atomic=NonAtomic
   dated_row.kind                         offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   dated_row.worth                        offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic

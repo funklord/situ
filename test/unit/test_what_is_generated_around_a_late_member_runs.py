@@ -38,6 +38,14 @@ struct m6 [version = ver] { u8 ver; leb d[2] [since = 2]; decimal u16 e until ";
 struct m7 [version = ver] { u8 ver; r d [since = 2]; vs e[] until "\\n" [since = 3]; }
 struct m8 [version = ver] { u8 ver; u8 n; vs d[n] [since = 2]; hex u16 e[3] [since = 3]; }
 struct in { m5 one; u8 after; }
+struct h1 [version = rev] { parameter u8 rev; u8 n; u8 d[n] [since = 2]; u16 z [since = 3, max = 900]; }
+struct h2 [version = rev] { parameter u8 rev; u8 k; u8 n [since = 2]; r d[n] [since = 2]; col c [since = 3]; }
+struct h3 [version = rev] { parameter u16 rev; u16 a; u8 b [since = 2]; f32 c [since = 3]; }
+struct h4 [version = rev] { parameter u8 rev; u16 a; r one [since = 2]; reserved u8 [since = 3]; }
+struct o1 [version = ver] { u8 ver; h1(rev = ver) one; u8 after; u8 tail [since = 3]; }
+struct o2 { u8 ver; u8 n; h2(rev = ver) some[n]; u8 after; }
+struct o3 { u8 ver; h3(rev = ver) one; h3(rev = ver) two[2]; u8 after; }
+struct o4 { u8 ver; h4(rev = ver) one; u8 after; }
 """
 
 VECTORS = """m1 older 01 02
@@ -48,6 +56,12 @@ m3 newer 03 01 05 00 06 40 00 00 00
 m5 older 01
 m5 newer 02 01 02 01
 in older 01 09
+o1 older 01 02 09
+o1 newer 03 02 05 06 00 07 09 08
+o2 older 01 02 05 06 09
+o2 newer 03 01 05 01 07 00 07 01 09
+o4 older 01 00 05 09
+o4 newer 03 00 05 01 00 02 00 09
 """
 
 

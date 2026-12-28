@@ -892,6 +892,7 @@ def _reach_version(struct: ResolvedStruct, extent: int) -> list[str] | None:
 	             if held.placement.version_field is not None), None)
 	held = next((held.placement for held in struct.entries
 	             if held.placement.name == name), None)
+	held = traverse.stated_version(struct, held)
 	if held is None or held.offset_bits is None or held.scalar is None:
 		return None
 
