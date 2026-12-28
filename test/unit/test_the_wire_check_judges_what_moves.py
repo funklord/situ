@@ -200,3 +200,30 @@ def test_a_composite_key_is_one_change() -> None:
 	found  = _kinds(before, after)
 	assert len(found) == 1, found
 	assert "`ascending=(a, b)`" in found[0][2], found
+
+
+DRIVES = """endian big;
+struct drive [version = rev] {{ parameter u8 rev; u8 n; {more} }}
+struct status [version = ver] {{ u8 ver; u8 n; {held} }}
+struct pair {{ status two[2]; }}
+"""
+
+
+@pytest.mark.parametrize("held, breaks", [
+	("drive(rev = ver) d[n];", ["status[2]", "pair[0]"]),
+	("drive(rev = ver) d[remaining];", ["status[2]"]),
+	("drive(rev = ver) d;", ["pair[0]"]),
+])
+def test_a_run_whose_elements_grew_shifts_the_second(
+		held: str, breaks: list[str]) -> None:
+	"""A member appended to a record moves nothing in it, and every element
+	after the first of a run of them (26.1794)."""
+	was, now = (DRIVES.format(more=more, held=held) for more in (
+		"", "u8 k [since = 2]; u8 d[k] [since = 2];"))
+	if "remaining" in held:
+		was, now = (text.replace("struct pair { status two[2]; }\n", "")
+		            for text in (was, now))
+	found = _kinds(was, now)
+	assert [subject for kind, subject, detail in found
+	        if kind == "breaking" and "is longer by what" in detail] \
+		== sorted(breaks)

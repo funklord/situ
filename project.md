@@ -10442,6 +10442,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1794 A run of records that grew is a break, and the check said not
+
+Status:  settled 2026-12-28
+
+A member appended to a record moves nothing in it, and in a run of them it
+moves every one after the first. `situc wire --check` judged the run by its
+own row: "widens; nothing follows it, so no byte moves", or nothing at all
+for `d[remaining]`, whose range was open already. The verdict was compatible,
+and an old receiver reads the second record from the middle of the first.
+
+`_elements_shifted` asks it of every run whose element, or what that ends in,
+has members the old signature's lacks behind its last. A `[since]` on them is
+no answer: the version tells an old receiver that something it does not know
+is there, and not how long. So a message whose records evolve sends the new
+version to those that know it, as it would for anything not at its end; the
+record alone at the end of a message stays compatible.
+
 ### 26.1793 A record of a versioned message takes the message's version
 
 Status:  settled 2026-12-28

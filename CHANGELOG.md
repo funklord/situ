@@ -57,6 +57,8 @@ of every file: regenerate when you take one.
   refused: its length was counted in every version. (26.1792)
 - `[version = p]` may name a `parameter`, so that a record takes the version of
   the message it is in: `drive(rev = head.ver) d[n]`. (26.1793)
+- `situc wire --check` calls it breaking where the records of a run gained a
+  member: every one after the first moves. It said that nothing did. (26.1794)
 - The Python walker no longer holds an older message to a `default` arm that
   arrived later. (26.1758)
 - An `invariant` over what fields hold, `s.total == s.a + s.b`, is refused:

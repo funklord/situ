@@ -1731,8 +1731,71 @@ def _compare(before: str, after: str) -> Verdict:
 			findings.append(finding)
 		findings.extend(_compare_struct(name, old, new))
 
+	findings.extend(_elements_shifted(old_structs, new_structs, findings))
 	findings.extend(_compare_registries(before, after))
 	return Verdict(findings)
+
+
+def _elements_shifted(old: dict[str, list[str]], new: dict[str, list[str]],
+		found: list[Finding]) -> list[Finding]:
+	"""A run whose elements gained members behind their last (26.1793).
+
+	Appended, a member moves nothing in its own struct, and in a run it moves
+	every element after the first: an old receiver finds the second one where
+	it ends its own first. The run itself said "widens; nothing follows it",
+	or nothing at all where it is `[remaining]`. No `[since]` helps, an old
+	receiver cannot skip what it does not know the length of.
+	"""
+	longer = {name for name in set(old) & set(new)
+	          if (was := _members_named(old[name]))
+	          and len(now := _members_named(new[name])) > len(was)
+	          and now[:len(was)] == was}
+	while True:
+		# And whatever ends in one, or in several.
+		more = {name for name in set(old) & set(new) - longer
+		        if (lines := [line for line in new[name][1:]
+		                      if not _is_annotation(line)])
+		        and _held_by(lines[-1]) in longer}
+		if not more:
+			break
+		longer |= more
+
+	said = {one.subject for one in found if one.kind == "breaking"}
+	shifted = []
+	for name in sorted(set(old) & set(new)):
+		was = [line for line in old[name][1:] if not _is_annotation(line)]
+		now = [line for line in new[name][1:] if not _is_annotation(line)]
+		for index, line in enumerate(now):
+			where = f"{name}[{index}]"
+			held  = _held_by(line)
+			if held in longer and where not in said \
+					and _is_a_run(line, new) and index < len(was) \
+					and _held_by(was[index]) == held \
+					and _is_a_run(was[index], old):
+				shifted.append(Finding(
+					"breaking", where,
+					f"each {held} of {_name_of(line)} is longer by what was "
+					"appended to it; an old receiver reads the second from "
+					"the middle of the first"))
+	return shifted
+
+
+def _members_named(lines: list[str]) -> list[str]:
+	return [_name_of(line) for line in lines[1:] if not _is_annotation(line)]
+
+
+def _held_by(line: str) -> str:
+	"""The type a member line names."""
+	return line.split()[2] if len(line.split()) > 2 else ""
+
+
+def _is_a_run(line: str, structs: dict[str, list[str]]) -> bool:
+	"""Whether a member of a struct type is several of it: a field or the
+	frame says how many, or it is wider than one."""
+	size = next((word.partition("=")[2]
+	             for word in structs[_held_by(line)][0].split()
+	             if word.startswith("size=")), None)
+	return " sized-by=" in line or line.split()[1] != size
 
 
 def _into_a_length_arm(name: str, old: list[str], new: list[str],
