@@ -32,6 +32,11 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		"struct row { u8 a; u16 b; } struct s { u8 n; u8 b[n]; row rows[n]; }"
 		" struct t { s one; u8 z; }",
 		"s", "02", ("required() 1 9",)),
+	# The walkers counted two elements where one was here (26.1797).
+	"a fixed run in an arm": (
+		"struct s { u8 k; variant v switch (k) { case 1: u16 f[2]; "
+		"case 2: f32 g[2]; case 3: u32 h[1]; default: u8 z; } }",
+		"s", "01000102", ("v_f ok=1 count=1 [0]=1",)),
 }
 
 

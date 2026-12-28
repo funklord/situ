@@ -193,6 +193,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- The walker's listing counts the elements of a fixed run in an arm that the
+  frame holds, as the generated code does. (26.1797)
 - `required` owes a counted run of fixed-size records as soon as the count is
   here, and no longer only where the run starts. (26.1796)
 - A `[since]` tail whose version stands behind a run is counted as the version

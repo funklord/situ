@@ -10442,6 +10442,16 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1797 A walker counts the elements of an arm that are here
+
+Status:  settled 2026-12-28
+
+`case 1: u16 f[2]` over `01 00 01 02` holds one element, and every backend says
+one; the Python walker's listing said two. A run whose count the schema gives was
+taken to be whole, which a view of the struct's least size vouches for in a
+struct and not in an arm. Such an arm's count is held to the frame as one the
+message gives is. The verdicts agreed already: `validate` refuses the message.
+
 ### 26.1796 A count of records is owed as soon as it is read
 
 Status:  settled 2026-12-28

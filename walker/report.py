@@ -3829,7 +3829,7 @@ def _members(image: Image, view: View, struct_index: int,
 				held = len(_run_bytes(view, arm)) if chosen else 0
 				line = f"{local} ok={1 if chosen else 0} len={held}"
 			else:
-				count = _run_count(view, arm) if chosen else 0
+				count = _run_count(view, arm, True) if chosen else 0
 				line  = f"{local} ok={1 if chosen else 0} count={count}"
 				if shape == "element":
 					first = _element(view, arm, 0) if chosen and count else 0
@@ -3961,16 +3961,20 @@ def _run_bytes(view: View, index: int) -> bytes:
 	return bytes(view.buffer[first:min(first + want, view.limit)])
 
 
-def _run_count(view: View, index: int) -> int:
+def _run_count(view: View, index: int, arm: bool = False) -> int:
 	"""How many elements a run has, clamped the way the backends clamp.
 
 	A count the message gives is a claim by whoever sent the bytes, so it is
 	held to what the frame can actually hold -- the same rule as a byte run,
 	one element wide instead of one byte. Reporting the declared count
 	instead said 228 where C said 22, over a buffer with room for 22.
+
+	A count the schema gives is held to it in an `arm`, which a view of the
+	struct's least size does not answer for: `case 1: u16 f[2]` over two
+	bytes was two elements here and one in every backend (26.1797).
 	"""
 	placement = view.image.placements[index]
-	if placement.array_count != NONE:
+	if placement.array_count != NONE and not arm:
 		return placement.array_count
 
 	width  = max(1, placement.element_bits) // 8
