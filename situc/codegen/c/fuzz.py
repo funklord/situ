@@ -18,7 +18,7 @@ from situc import __version__
 
 from collections.abc import Mapping
 
-from situc import ast, relation
+from situc import ast, relation, traverse
 from situc.codegen.c.names import c_name, ident, macro
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -611,6 +611,9 @@ def _arm_reads(struct: ResolvedStruct, placement: Placement, prefix: str,
 		if member is None:
 			continue
 		scalar = member.scalar
+		if traverse.keeps_its_accessors(resolved.structs, member):
+			lines.extend(_carried_read(struct, member, prefix, resolved))
+			continue
 		local  = c_name(member.path[len(struct.name) + 1 :])
 
 		# 0. A DELIMITED arm, ahead of the scalar branch it otherwise
@@ -685,7 +688,7 @@ def _arm_reads(struct: ResolvedStruct, placement: Placement, prefix: str,
 				"\t\t\tuint32_t i;",
 				"",
 				"\t\t\tfor (i = 0u; i < n && i < 64u; i++) {",
-				f"\t\t\t\t{_ctype_of(member)} held = 0;",
+				f"\t\t\t\t{_held_type(member, resolved, prefix)} held = 0;",
 				"",
 				f"\t\t\t\tif ({ident(prefix, struct.name, local, 'get')}"
 				"(view, i, &held) == SITU_OK) {",
@@ -720,6 +723,42 @@ def _arm_reads(struct: ResolvedStruct, placement: Placement, prefix: str,
 				"\t}",
 			])
 	return lines
+
+
+def _carried_read(struct: ResolvedStruct, member: Placement, prefix: str,
+		resolved: ResolvedSchema) -> list[str]:
+	"""A `[since]` run of structs, varint or number in text, whose accessors
+	are the member's own and each refuse an older message (26.1792)."""
+	own   = traverse.as_a_member(struct, member)
+	local = c_name(own.path[len(struct.name) + 1 :])
+
+	def named(what: str) -> str:
+		return ident(prefix, struct.name, local, what)
+
+	if own.radix is not None or own.varint is not None \
+			and not is_varint_run(own):
+		held  = "uint64_t" if own.varint is not None else _ctype_of(own)
+		power = own.radix is not None and own.scaled
+		return ["\t{", f"\t\t{held} held = 0;",
+		        *(["\t\tint32_t power = 0;"] if power else []), "",
+		        f"\t\tif ({named('get')}(view, &held"
+		        f"{', &power' if power else ''}) == SITU_OK) {{",
+		        "\t\t\tsitu_fuzz_sink((uint64_t)held);",
+		        *(["\t\t\tsitu_fuzz_sink((uint64_t)power);"] if power else []),
+		        "\t\t}", "\t}"]
+	element, sink = ("uint64_t", "held") if own.varint is not None \
+		else ("situ_view_t", "held.limit")
+	count = (macro(prefix, struct.name, local, "COUNT")
+	         if own.array_count is not None and own.varint is None else None)
+	return ["\t{", f"\t\tuint32_t n = {f'(uint32_t){count}' if count else '0u'};",
+	        "",
+	        *([] if count else [f"\t\tif ({named('count')}(view, &n)"
+	                            " != SITU_OK) {", "\t\t\tn = 1u;", "\t\t}"]),
+	        "\t\tfor (uint32_t i = 0u; i <= n && i < 64u; i++) {",
+	        f"\t\t\t{element} held;", "",
+	        f"\t\t\tif ({named('at')}(view, i, &held) == SITU_OK) {{",
+	        f"\t\t\t\tsitu_fuzz_sink((uint64_t){sink});",
+	        "\t\t\t}", "\t\t}", "\t}"]
 
 
 def _reads(struct: ResolvedStruct, prefix: str,

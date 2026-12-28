@@ -42,8 +42,10 @@ from situc.codegen import (byte_run, refuse_only_arguments, refuse_parameters,
 from situc.codegen.c.names import c_name, ident, macro
 from situc.diagnostics import Source, Span, error
 from situc.traverse import invalidating_members
+from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import Member, classify, data_sized
+from situc.types import ScalarKind
 from situc import __version__
 from situc.codegen.c import selfcheck
 
@@ -609,6 +611,15 @@ def _round_trip(resolved: ResolvedSchema, struct: ResolvedStruct, case: Case,
 		getter = ident(prefix, struct.name, named, "get")
 		setter = ident(prefix, struct.name, named, "set")
 		taken  = "&msg, view" if local in drivers else "view"
+		if placement.since is not None:
+			# Its getter refuses an older message, which has nothing to
+			# write back: called for a value, it did not compile (26.1790).
+			writes.extend([
+				"\t{", f"\t\t{_held_type(prefix, placement)} held;",
+				f"\t\tif ({getter}(view, &held) == SITU_OK) {{",
+				f"\t\t\tsitu_check_eq({setter}({taken}, held), SITU_OK);",
+				"\t\t}", "\t}"])
+			continue
 		writes.append(f"\t{setter}({taken}, {getter}(view));")
 
 	if not writes:
@@ -620,6 +631,18 @@ def _round_trip(resolved: ResolvedSchema, struct: ResolvedStruct, case: Case,
 		*writes,
 		f"\tsitu_check_bytes(buf, vector_{_symbol(case)}, sizeof(buf));",
 	]
+
+
+def _held_type(prefix: str, placement: Placement) -> str:
+	"""The C type a scalar's getter hands out."""
+	scalar = placement.scalar
+	assert scalar is not None
+	if placement.type_name not in (None, scalar.name):
+		return ident(prefix, placement.type_name or "", "t")
+	if scalar.kind is ScalarKind.FLOAT:
+		return {16: "uint16_t", 32: "float", 64: "double"}[scalar.bits]
+	width = next(one for one in (8, 16, 32, 64) if scalar.bits <= one)
+	return f"{'int' if scalar.signed else 'uint'}{width}_t"
 
 
 def _main(cases: list[Case]) -> list[str]:

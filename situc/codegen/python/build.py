@@ -45,6 +45,7 @@ from situc.codegen.varint import varint_put_tail, varint_stem
 from situc.codegen.python.emit import py_name
 from situc.layout import BITS_PER_BYTE
 from situc.resolve import ResolvedSchema, ResolvedStruct
+from situc.versions import described
 from situc import __version__
 
 #: `Shape` is C's and is re-exported rather than rebuilt: the CLI
@@ -1297,6 +1298,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	A rung adds files rather than changing them (0032), which is why this
 	is its own module and not more of `<basename>.py`.
 	"""
+	schema, resolved = described(schema, resolved)
 	shape = shape or plain_build.shape(schema, resolved)
 	built = plain_build.units(resolved, shape)
 	if not built:

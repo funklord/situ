@@ -268,11 +268,15 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: And 181 -> 196, no new cell, read 2026-12-22: TIFF's values (26.1606),
 #: `far`'s twelve types and its default, and `where`'s value placed by
 #: `at` and nothing beside it -- each a struct arm of no bytes in the frame.
+#: And 171 -> 176, 214 -> 217, 232 -> 233, read 2026-12-28: what a version
+#: brings to `edges.dated` and `edges.late_count`, each the one arm of a
+#: variant of its own (26.1792). Its varint is the second arm of the last
+#: cell, and at its variant's place like any other.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                171,
-	("no-scalar", "struct", "fixed"):            214,
-	("no-scalar", "struct", "unmeasurable"):     232,
-	("no-scalar", "not-struct", ""):              1,
+	("scalar", "not-struct", ""):                176,
+	("no-scalar", "struct", "fixed"):            217,
+	("no-scalar", "struct", "unmeasurable"):     233,
+	("no-scalar", "not-struct", ""):              2,
 }
 
 #: `example/fat` added 1 scalar arm, its table's sixteen-bit run, 4 fixed,
@@ -351,9 +355,10 @@ ARM_SHAPES = {
 #: same blindness `delimited_arm` and `separated_arm` have to each other --
 #: so what distinguishes them is a test about the span, not this count.
 
-#: The whole of the last cell, by path. One member, and the condition that
-#: declines it is written about the *other* fact.
-DECLINED_ARMS = ("nl_message.body.rest",)
+#: The whole of the last cell, by path. One an author wrote, and the condition
+#: that declines it is written about the *other* fact. The varint beside it is
+#: read before that branch is asked (26.1792).
+DECLINED_ARMS = ("dated.size.<since:size>", "nl_message.body.rest")
 
 
 def _arm_shapes() -> tuple[dict[tuple[str, str, str], int], list[str]]:
@@ -501,8 +506,8 @@ def test_the_arm_shapes_are_the_ones_the_condition_was_written_for() -> None:
 	keyword and the census cannot tell them apart, so what distinguishes
 	them has to be a test about the delimiter rather than a count.
 
-	So the text and the meaning are not the same set, and the corpus holds
-	exactly one witness to the difference: `nl_message.body.rest`, which is
+	So the text and the meaning are not the same set, and beside a varint
+	that arms read as themselves (26.1792) the corpus holds exactly one witness to the difference: `nl_message.body.rest`, which is
 	`opaque` and therefore has no scalar either. Every conclusion drawn about
 	that branch -- including "all four decline it together", which is true --
 	rests on a sample of one.

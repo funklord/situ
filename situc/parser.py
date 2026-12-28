@@ -707,6 +707,14 @@ class Parser:
 		if schema.decls != written:
 			schema.as_written = written
 		wellformed.check(schema)
+		# After the checks, so that a refusal is about what was written; and
+		# checked again, as what the readers are handed.
+		from situc import versions
+		written = list(schema.decls)
+		if versions.carry(schema):
+			if schema.as_written is None:
+				schema.as_written = written
+			wellformed.check(schema)
 		_number_enum_parameters(schema)
 		return schema
 

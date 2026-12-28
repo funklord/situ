@@ -34,7 +34,7 @@ from situc.codegen.c.names import keyword_safe as bare_name
 from situc.codegen.c.owned import owned_structs
 from situc.layout import Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
-from situc.traverse import (argument_name, is_own_member, local_name,
+from situc.traverse import (argument_name, carried_arm, is_own_member, local_name,
                             offset_unresolvable)
 from situc.types import ScalarKind, ScalarType
 from situc import __version__
@@ -182,6 +182,12 @@ def refusals(resolved: ResolvedSchema) -> list[tuple[str, str]]:
 		           and entry.placement.kind in ("variant", "region", "tlv",
 		                                        "opaque", "coded", "sealed",
 		                                        "authenticated")]
+		late = carried_arm(struct, blocked[0]) if blocked else None
+		if late is not None:
+			found.append((name, f"`{blocked[0].name}` is in a message from "
+			                    f"version {late.since} on, and a copy has no "
+			                    "way to be without it"))
+			continue
 		if blocked:
 			found.append((name, f"`{blocked[0].name}` is a {blocked[0].kind}, "
 			                    f"which is a shape the data decides rather "

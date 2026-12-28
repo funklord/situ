@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from collections.abc import Callable, Container, Iterator, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 import dataclasses
 import functools
 from dataclasses import dataclass
@@ -38,6 +38,7 @@ from situc.layout import (BITS_PER_BYTE, Arm, Placement,
                           expansion_is_closed_form, regions_covered_by,
                           transform_covers)
 from situc.propagate import Resolved
+from situc.versions import HELD
 from situc.resolve import ResolvedSchema, ResolvedStruct
 
 #: Entry kinds that are not a member in their own right.
@@ -1436,10 +1437,10 @@ def invalidating_members(
 	structs there is no such order, and a nested member that anybody reads
 	is marked outright.
 
-	`[since]` is deliberately absent. A versioned struct is append-only, so
-	nothing moves and what varies is how much of the struct is there (19.4)
-	-- a version field changes PRESENCE, not offsets, and the accessor for
-	an absent member refuses on its own.
+	A version field moves nothing in its own struct where what it brings is a
+	fixed tail: the struct is append-only (19.4), and the accessor for an
+	absent member refuses on its own. Where another struct holds this one it
+	says how long this one is, and what stands behind it moves (26.1790).
 	"""
 	found: dict[str, set[str]] = {name: set() for name in structs}
 
@@ -1453,7 +1454,13 @@ def invalidating_members(
 			if placement.type_name is not None
 			and placement.type_name in structs}
 
+	held = {inner for holds in nested.values() for inner in holds.values()}
 	for name, struct in structs.items():
+		if name in held:
+			found[name].update(
+				entry.placement.version_field for entry in struct.entries
+				if entry.placement.since and entry.placement.version_field
+				and own_version(struct, entry.placement))
 		members = members_in_scope(struct)
 		locals_ = [local_name(struct, placement) for placement in members]
 		regions = [f"{local}." for local, held in zip(locals_, members)
@@ -1944,6 +1951,152 @@ def has_a_versioned_arm(struct: "ResolvedStruct", placement: Placement
 	return placement.kind == "variant" and any(
 		member is not None and member.since is not None
 		for _, member in arm_members(struct, placement))
+
+
+def spans_a_constant(struct: "ResolvedStruct", placement: Placement) -> bool:
+	"""Whether a walk may step over this member by a number: of one size,
+	and there whatever the message's version. A walk counting a variant of
+	equal arms, one of them `[since]`, stood past the end of an older
+	message (26.1790)."""
+	return occupies_fixed_bytes(placement) \
+		and not has_a_versioned_arm(struct, placement)
+
+
+def in_an_own_arm(struct: "ResolvedStruct", placement: Placement) -> bool:
+	"""Whether it IS an arm of one of the struct's own variants."""
+	return any(member is not None and member.path == placement.path
+	           for held in own_members(struct) if held.kind == "variant"
+	           for _, member in arm_members(struct, held))
+
+
+def carried_arm(struct: "ResolvedStruct", placement: Placement
+		) -> Placement | None:
+	"""The arm of a variant `versions.carry` made, which is the `[since]`
+	member the author wrote; None for every other placement."""
+	if placement.kind != "variant":
+		return None
+	return next((member for _, member in arm_members(struct, placement)
+	             if member is not None and member.name.startswith(HELD)), None)
+
+
+def as_a_member(struct: "ResolvedStruct", placement: Placement) -> Placement:
+	"""A carried member's arm as the member of the struct it was written as,
+	at its variant's place and with no version of its own (26.1792); any
+	other placement as it is.
+
+	What a backend emits for a member of that shape is right for this one
+	wherever the message has it, so a caller emits that and asks the version
+	in front of it, once, rather than teaching each shape a second time.
+	"""
+	if not placement.name.startswith(HELD):
+		return placement
+	variant = next(held for held in struct.layout.placements
+	               if placement.path == f"{held.path}.{placement.name}")
+	return dataclasses.replace(
+		placement, name=variant.name, path=variant.path, since=None,
+		attrs=tuple(attr for attr in placement.attrs if attr.name != "since"))
+
+
+def brought_at_once(struct: "ResolvedStruct",
+		tail: tuple[Placement, int, tuple[tuple[int, int], ...]] | None,
+		fixed: Mapping[int, int],
+		) -> tuple[Placement, int, tuple[tuple[int, int], ...]] | None:
+	"""`versioned_tail`, with the bytes of the carried members whose size the
+	schema says put in: `fixed`, by the version that brings them.
+
+	`required` owes them all as soon as the version says so, and before it
+	reads a length: `u8 n [since = 2]; u8 d[n] [since = 2];` asked of one byte
+	owed that byte and no more, and a caller was told to read none (26.1790).
+	"""
+	if not fixed:
+		return tail
+	field = tail[0] if tail else next(
+		held for held in struct.layout.placements
+		if any(held.path == f"{struct.name}.{arm.version_field}"
+		       for arm in (carried_arm(struct, one)
+		                   for one in struct.layout.placements) if arm))
+	steps = dict(fixed)
+	for since, added in tail[2] if tail else ():
+		steps[since] = steps.get(since, 0) + added
+	return field, tail[1] if tail else 0, tuple(sorted(steps.items()))
+
+
+def own_version(struct: "ResolvedStruct", placement: Placement) -> bool:
+	"""Whether the version a `[since]` member asks is this struct's own field,
+	and not one of a struct inside it."""
+	return any(held.path == f"{struct.name}.{placement.version_field}"
+	           for held in struct.layout.placements)
+
+
+def keeps_its_accessors(structs: "Mapping[str, ResolvedStruct]",
+		placement: Placement) -> bool:
+	"""Whether a carried arm is of a shape no arm has accessors for, and so
+	has its member's own: a run of structs, a varint or a run of them, a
+	number written as text."""
+	return placement.name.startswith(HELD) \
+		and (placement.varint is not None
+		     or placement.radix is not None
+		     or placement.type_name in structs
+		     and (placement.array_count is not None
+		          or placement.sized_by is not None
+		          or bool(placement.size_expr)
+		          or placement.repeat_while is not None
+		          or bool(placement.delimiters)))
+
+
+#: Stands for the `_count` a caller asks while the text is being written, so
+#: that `counts_apart` can tell it from the one the walks read.
+ASKED_COUNT = "\x00count"
+
+
+def counts_apart(text: str, stems: "Iterable[str]") -> str:
+	"""Generated text with each versioned run's own count as `_elements`.
+
+	Its member's accessors and walks read `<stem>_count` with no way to be
+	refused, and the name belongs to the accessor a caller asks, which
+	refuses an older message (26.1792). Told apart here, over the text,
+	rather than at each of the places that spell one.
+	"""
+	for stem in stems:
+		text = re.sub(rf"(?<!\w){re.escape(stem)}_count\b",
+		              f"{stem}_elements", text)
+	return text.replace(ASKED_COUNT, "_count")
+
+
+def checked_as(structs: "Mapping[str, ResolvedStruct]",
+		struct: "ResolvedStruct", entry: Resolved
+		) -> tuple[Resolved | None, Placement | None]:
+	"""The entry whose checks `validate` writes for this one, and the arm
+	whose version they are asked under, or None for every version.
+
+	A carried member that keeps its accessors is checked as the member, once
+	and where its variant stands; its arm says nothing more.
+	"""
+	arm = carried_arm(struct, entry.placement)
+	if arm is not None and keeps_its_accessors(structs, arm):
+		held = next(one for one in struct.entries if one.placement is arm
+		            or one.placement.path == arm.path)
+		return dataclasses.replace(
+			held, placement=as_a_member(struct, arm)), arm
+	if keeps_its_accessors(structs, entry.placement):
+		return None, None
+	return entry, None
+
+
+def one_group_each(groups: list[tuple[str, list[str]]]
+		) -> list[tuple[str, list[str]]]:
+	"""A refusal's groups, each name once: a carried member's variant and
+	its arm are both the member (26.1792), and a member has one id."""
+	kept: list[tuple[str, list[str]]] = []
+	for name, lines in groups:
+		at = next((index for index, (held, _) in enumerate(kept)
+		           if name and held == name), None)
+		if at is None:
+			kept.append((name, lines))
+			continue
+		joined = [line for _, held in kept[at:] for line in held]
+		kept[at:] = [(name, joined + lines)]
+	return kept
 
 
 def peek_floor(struct: "ResolvedStruct") -> int:
@@ -4840,6 +4993,17 @@ def nests_one_struct(structs: dict[str, ResolvedStruct],
 	        and placement.size_expr is None)
 
 
+def a_run_of_fixed_structs(structs: dict[str, ResolvedStruct],
+		placement: Placement) -> bool:
+	"""Whether a placement is a sized run of structs of one size, whose length
+	is arithmetic: not one struct for `nests_one_struct`, nor a walk."""
+	return placement.type_name in structs \
+		and not nests_one_struct(structs, placement) \
+		and not placement.delimiters and placement.repeat_while is None \
+		and not is_run(placement, structs) \
+		and not is_counted_run(structs, placement)
+
+
 def holds_of(placement: Placement) -> str | None:
 	"""The struct a run of bytes holds, or None (26.898).
 
@@ -5370,6 +5534,13 @@ def leading_bytes(struct: ResolvedStruct, parts: list[int | Placement]
 		*(part for part in parts[first:] if part != 0)]
 
 
+def leads_past_the_minimum(struct: ResolvedStruct, leading: int) -> bool:
+	"""Whether the fixed bytes in front of a member are more than every
+	message holds: some are of a member only later versions have, so the
+	place they lead to may be past the frame's end (26.1790)."""
+	return leading * BITS_PER_BYTE > struct.layout.size_bits
+
+
 def preceding_parts(struct: ResolvedStruct,
 		placement: Placement) -> list[int | Placement] | None:
 	"""What lies before `placement` in its struct: runs of fixed bytes, and
@@ -5533,6 +5704,26 @@ def is_bcd_run(placement: Placement) -> bool:
 		and (placement.array_count is not None or data_sized(placement))
 
 
+def arm_elements(enums: "Mapping[str, ast.EnumDecl]",
+		placement: Placement) -> str | None:
+	"""What `validate` holds every element of an arm to (26.1790): "enum",
+	a run of one that rejects unknown values, or "digits", packed decimal of
+	whole bytes, one value or a run. None where an arm has neither."""
+	scalar = placement.scalar
+	if scalar is None or placement.located is not None \
+			or placement.delimiters or scalar.bits % BITS_PER_BYTE:
+		return None
+	run = placement.array_count is not None \
+		or placement.sized_by is not None or data_sized(placement)
+	if scalar.is_bcd:
+		return "digits" if scalar.digits * 4 == scalar.bits else None
+	enum = enums.get(placement.type_name or "")
+	if run and enum is not None and enum.width is None \
+			and enum.effective_default is ast.EnumDefault.ERROR:
+		return "enum"
+	return None
+
+
 def steps_over(structs: dict[str, ResolvedStruct], placement: Placement,
 		element: ResolvedStruct) -> bool:
 	"""Whether a run of `element` can be walked one at a time.
@@ -5614,6 +5805,10 @@ def is_unmeasured_run(structs: dict[str, ResolvedStruct],
 	none either, and `frameable` and each backend's arm length ask this
 	one question rather than four versions of it (26.781).
 	"""
+	# A carried `[since]` member has its span: it keeps the accessors of the
+	# member it was written as (26.1792).
+	if placement.name.startswith(HELD):
+		return False
 	return (is_counted_run(structs, placement)
 	        or (is_struct_run(structs, placement)
 	            and (placement.repeat_while is not None
@@ -5653,6 +5848,7 @@ def found_by_walking(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 	if member.delimiters:
 		return "scan"
 	if is_unmeasured_run(structs, member) or is_varint_run(member) \
+			or is_counted_run(structs, member) \
 			or member.repeat_while is not None:
 		return "walk"
 	if member.kind == "variant":
@@ -5861,8 +6057,13 @@ def versioned_tail(structs: dict[str, ResolvedStruct],
 	versioned = [held for held in members if held.since]
 	if not versioned or not versioned[0].version_field:
 		return None
+	# A variant with an arm some versions lack is no part of the constant:
+	# its own length asks the version (26.947), wherever it stands.
+	members   = [held for held in members
+	             if not has_a_versioned_arm(struct, held)]
 	own = {held.path for held in members}
 	if any(entry.placement.since and entry.placement.path not in own
+	       and not in_an_own_arm(struct, entry.placement)
 	       for entry in struct.entries):
 		return None
 	if any(not held.since or not occupies_fixed_bytes(held)
@@ -6019,6 +6220,8 @@ def _frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 		return False
 
 	for placement in variable:
+		placement = as_a_member(struct,
+		                        carried_arm(struct, placement) or placement)
 		# An `indexed` region's elements are reached through offsets the table
 		# holds, and an offset may point anywhere the base allows -- so the
 		# region reaches wherever its furthest element ends, which is not a sum
@@ -6349,8 +6552,8 @@ def cursor_walk(structs: dict[str, "ResolvedStruct"],
 	if first is None:
 		return None
 	marked = {member.path for member in read_behind_recursion(structs, struct)[1]}
-	later  = any(not occupies_fixed_bytes(member) for member in own[first + 1:]
-	             if member.located is None)
+	later  = any(not spans_a_constant(struct, member)
+	             for member in own[first + 1:] if member.located is None)
 	if not marked and not later:
 		return None
 	if versioned_tail(structs, struct) is not None \
@@ -6456,7 +6659,7 @@ def _steps_over(struct: "ResolvedStruct", own: list[Placement],
 			steps.append(CursorStep("read", member))
 		if member.located is not None:
 			continue		# none of this struct's bytes (26.1813)
-		if occupies_fixed_bytes(member):
+		if spans_a_constant(struct, member):
 			bits += fixed_span_bits(member)
 			continue
 		if not flush():

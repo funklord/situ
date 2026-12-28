@@ -43,6 +43,7 @@ from situc.codegen.c.owned import _ctype, order_suffix, storage_width
 from situc.layout import Arm, BITS_PER_BYTE, Material, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
+from situc.versions import described
 from situc import __version__
 
 WORD_WIDTHS = (8, 16, 32, 64)
@@ -5398,6 +5399,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	guessed at, so a caller who does not pass it gets less rather than
 	something wrong.
 	"""
+	# A `[since]` member of any shape is written as the member it is, which
+	# puts the version the caller gives to the newest one (26.1792).
+	schema, resolved = described(schema, resolved)
 	header  = with_linked(header)
 	shape   = Shape(header, prefix, resolved.structs,
 	                {decl.name: decl for decl in schema.varints()},

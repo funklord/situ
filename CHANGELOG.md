@@ -49,6 +49,12 @@ of every file: regenerate when you take one.
 - A `when` over a `[since]` member is refused: it did not compile in C, C++ or
   Rust and raised in Python. `[max]`, `[min]` and `[must_eq]` on the member
   are asked only where it is there. (26.1757)
+- `[since = N]` may stand on a run, a struct, a run of structs, a varint and a
+  number in text, where it was refused for all but one scalar. An older
+  message has no bytes of it and its accessors answer VERSION; what cannot be
+  carried is refused with a reason. (26.1792)
+- `reserved u8[n] [since = 2]`, a reserved run the message measures, is
+  refused: its length was counted in every version. (26.1792)
 - The Python walker no longer holds an older message to a `default` arm that
   arrived later. (26.1758)
 - An `invariant` over what fields hold, `s.total == s.a + s.b`, is refused:
@@ -183,6 +189,20 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- A run of structs as a variant's arm is framed whole: `required` counted its
+  first element only. An arm's `[since]` is asked by `validate`; an enum run,
+  packed decimal and `[ascending]` in an arm are checked. (26.1790)
+- Erasing a `[secret]` arm or `[since]` member touches only what the message
+  has: it wrote past a short or older one. (26.1790)
+- In C and C++ the setter of a version takes the message, and invalidates
+  views, where another struct holds the versioned one. (26.1790)
+- Python refuses an element of a fixed run of structs, and a number in text of
+  a fixed width, that the frame does not hold. PicoLisp gives NIL for the
+  number. (26.1790)
+- In Rust a `[padded]` number whose digits the frame does not hold is
+  `Err(Error::Bounds)`: it was zero. (26.1790)
+- A fixed run of 16-bit enums behind a variable member compiles in C++ and in
+  Rust, and Python's `validate` no longer raises AttributeError. (26.1790)
 - PicoLisp follows a variant's arm placed by `at` to a struct of any size,
   and reads `offset(s)` in a rule: a list whose sections say where the next
   one stands. (26.1755)

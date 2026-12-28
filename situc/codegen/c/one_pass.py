@@ -210,7 +210,7 @@ class OnePass:
 			# found rather than by measuring what is in front of it again.
 			placed = next((at for at, member in enumerate(own)
 			               if member.offset_bits is None
-			               or not traverse.occupies_fixed_bytes(member)),
+			               or not traverse.spans_a_constant(struct, member)),
 			              None)
 			first = min((at for at in (first, placed) if at is not None),
 			            default=None)
@@ -326,7 +326,7 @@ class OnePass:
 			              f"{skipped[0]}")
 		fixed = sum(traverse.fixed_span_bits(member) for member in own
 		            if member.located is None
-		            and traverse.occupies_fixed_bytes(member))
+		            and traverse.spans_a_constant(struct, member))
 		if fixed % 8 or any(member.located is not None for member in own):
 			raise Refused("bits or placed members")
 		tail = fixed // 8 - advanced

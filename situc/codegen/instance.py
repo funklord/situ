@@ -159,6 +159,11 @@ def _variant_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 	arm, member = taken
 	if member is None:
 		return None if arm.opaque else 0
+	# An arm the instance's version lacks is no bytes (26.947), and a
+	# version nothing chose is zero.
+	if member.since and member.version_field \
+			and chosen.get(member.version_field, 0) < member.since:
+		return 0
 	return member_bytes(resolved, member, chosen, held, struct)
 
 

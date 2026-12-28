@@ -793,6 +793,30 @@ def required_pattern(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return None
 
 
+def enum_run_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement) -> dict[int, int]:
+	"""What a counted run of an enum holds in a fixture: its first member,
+	in each element, where zero is none. Left zeroed, `validate` refused the
+	message a check then breaks (26.1790). Nothing where there is no need."""
+	if not placement.array_count or placement.sized_by is not None \
+			or "[]" in placement.path or placement.scalar is None \
+			or placement.offset_bits is None \
+			or placement.type_name not in resolved.layout.env.enums:
+		return {}
+	value = required_pattern(resolved, struct, placement)
+	if value is None:
+		return {}
+	width = placement.scalar.bits
+	found: dict[int, int] = {}
+	for index in range(placement.array_count):
+		put = placed_bytes(placement.offset_bits + index * width, width, value,
+		                   placement.endian, placement.bit_order,
+		                   placement.scalar.is_bit_packed)
+		for at, byte in (put or {}).items():
+			found[at] = found.get(at, 0) | byte
+	return found
+
+
 def zero_is_no_message(resolved: ResolvedSchema,
 		struct: ResolvedStruct) -> bool:
 	"""Whether a zeroed buffer holds no message, whatever it is sized to.
@@ -1241,6 +1265,13 @@ def selected_arms(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 	for variant in own_members(struct):
 		if variant.kind != "variant" or variant.discriminant is None:
+			continue
+
+		# A `[since]` member is in the message, which a baseline makes of
+		# the newest version there is (26.1792).
+		if traverse.carried_arm(struct, variant) is not None:
+			held |= {arm.member for arm in variant.arm_cases
+			         if arm.member is not None}
 			continue
 
 		arms = {arm.value: arm.member for arm in variant.arm_cases

@@ -1966,8 +1966,28 @@ type breaking and a narrowed bound the tightening it is.
 
 A version byte in a header is a promise, and section 19 is where keeping it
 becomes a compile error rather than an `if`. `[since = N]` marks a member a
-later revision added; the wire signature and the capability map are the two
-committed artifacts that make a change reviewable:
+later revision added -- a number, a run, a struct, a run of structs -- and
+`[version = f]` on the struct names the field that says which revision a
+message is:
+
+```situ
+struct disk { u32 number; u8 state; }
+
+struct reading [version = ver] {
+	u8   ver;
+	u16  value;
+	u8   count [since = 2];
+	disk disks[count] [since = 2];
+	u8   note[] until "\n" [since = 3];
+}
+```
+
+In an older message such a member takes no bytes, and its accessor says that
+it is not there: `SITU_ERR_VERSION`, `Err(Error::Version)`, `VersionError`.
+Members are only ever added at the end, which the compiler holds a schema to.
+
+The wire signature and the capability map are the two committed artifacts that
+make a change reviewable:
 
 ```sh
 situc wire --check  proto.situ   # did a field move?

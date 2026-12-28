@@ -135,6 +135,9 @@ def _codec_properties(codec: ast.CodecDecl) -> list[str]:
 
 
 def render(schema: ast.Schema, resolved: ResolvedSchema, path: str) -> str:
+	from situc.versions import described
+
+	schema, resolved = described(schema, resolved)
 	# Only the file name is recorded. A map committed beside its schema must be
 	# byte-identical however it was generated, and an invocation path would make
 	# it depend on the caller's working directory.

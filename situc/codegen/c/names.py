@@ -275,6 +275,10 @@ def header_guard(prefix: str, basename: str, *rest: str) -> str:
 	return macro(prefix, basename, *rest)
 
 
+#: What a carried member's arm adds to its path (`versions.HELD`).
+_CARRIED = re.compile(r"\.<since:[^>]*>")
+
+
 @functools.lru_cache(maxsize=1 << 16)
 def c_name(path: str) -> str:
 	"""A path rendered as a C identifier fragment.
@@ -291,7 +295,9 @@ def c_name(path: str) -> str:
 	warns about and none of them means. A schema is free to live in a file
 	named the way files are named.
 	"""
-	flattened = (path.replace("::", "_").replace(".", "_")
+	# A `[since]` member's arm is the member itself.
+	flattened = (_CARRIED.sub("", path)
+	                 .replace("::", "_").replace(".", "_")
 	                 .replace("[]", "").replace("<", "").replace(">", ""))
 	return "".join(character if character.isalnum() or character == "_" else "_"
 	               for character in flattened)
@@ -387,6 +393,8 @@ def entities(resolved: ResolvedSchema, prefix: str,
 	layout, because a layout carries no span of its own that a diagnostic could
 	point at.
 	"""
+	from situc.versions import HELD
+
 	found = [Entity(ident(prefix, c_name(name)), f"{kind} `{name}`", span)
 	         for kind, name, span in declarations]
 
@@ -397,6 +405,9 @@ def entities(resolved: ResolvedSchema, prefix: str,
 			# generates nothing of its own, and a reserved region is validated
 			# rather than exposed.
 			if placement.kind in ("element", "reserved"):
+				continue
+			# Its arm is the member, under the member's name (26.1792).
+			if placement.path.rpartition(".")[2].startswith(HELD):
 				continue
 
 			local = placement.path[len(name) + 1 :]

@@ -20,6 +20,7 @@ while rendering nothing is the failure mode that has to be impossible.
 
 from __future__ import annotations
 
+import re
 import struct as _struct
 import threading
 from collections.abc import Mapping, Sequence
@@ -84,6 +85,11 @@ KIND_SAYS = {
 SEALED, UNVERIFIED_OK, INTERIOR_CHECKED = 1, 2, 4
 
 
+#: What a `[since]` member that is no single scalar has between its struct
+#: and itself: the variant `situc` put it in is not one the author wrote.
+CARRIED = re.compile(r"\.<since:[^>]*>")
+
+
 def _local(image: Image, index: int) -> str:
 	"""The name a driver prints for a member: its path after the struct,
 	with the dots turned into underscores.
@@ -96,9 +102,9 @@ def _local(image: Image, index: int) -> str:
 	talking about different names.
 	"""
 	# A reserved member's `<reserved0>` is `reserved0` there, as `c_name`
-	# spells it (26.1741).
-	return image.name_of(index).split(".", 1)[-1].replace(".", "_") \
-		.replace("<", "").replace(">", "")
+	# spells it (26.1741), and a carried member's arm the member (26.1792).
+	return CARRIED.sub("", image.name_of(index)).split(".", 1)[-1] \
+		.replace(".", "_").replace("<", "").replace(">", "")
 
 
 def _scalars(image: Image, struct_index: int) -> list[int]:
@@ -862,6 +868,10 @@ def _arm_runs(image: Image,
 			arm = image.placements[chosen]
 			if arm.is_tag:
 				continue
+			if CARRIED.search(image.name_of(chosen)) \
+					and (arm.radix or chosen in image.varints
+					     or arm.type_struct != NONE):
+				continue		# `_carried` has it
 			# Before the width clauses, and before the count one: a
 			# delimited arm has neither a count nor a size program, so
 			# asking those first classifies it as a scalar and drops it.
@@ -877,6 +887,11 @@ def _arm_runs(image: Image,
 				continue		# a scalar arm: `_arm_values` has it
 			found.append((chosen, selects, asked,
 			              "bytes" if arm.element_bits == BITS_PER_BYTE
+			              # An enum's elements are asked for how many: one
+			              # reads as a name or none in Rust (26.1790).
+			              else "counted" if any(
+				              check == ENUM_EACH for check, _
+				              in image.constraints.get(chosen, ()))
 			              else "element"))
 	return found
 
@@ -931,6 +946,87 @@ def _arm_values(image: Image, struct_index: int, gate: int | None = None) \
 			found.append((chosen, selects, None if flags & 1 else case,
 			              named))
 	return found
+
+
+def _carried(image: Image, struct_index: int) -> list[tuple[int, str]]:
+	"""The `[since]` members whose accessors are the member's own, each
+	refusing an older message (26.1792): a varint and a number in text,
+	asked for a value, and a run of structs or varints, asked for a count."""
+	found = []
+	for index in image.members(image.structs[struct_index]):
+		for _case, chosen, _flags in image.arms.get(index, (NONE, ()))[1]:
+			if chosen == NONE or not CARRIED.search(image.name_of(chosen)):
+				continue
+			arm = image.placements[chosen]
+			if arm.array_count != NONE and not arm.radix:
+				continue		# a count the schema states, asked of nobody
+			if arm.radix:
+				found.append((chosen, "text"))
+			elif chosen in image.varints:
+				found.append((chosen, "count" if _is_varint_run(image, chosen)
+				              else "varint"))
+			elif arm.type_struct != NONE and (
+					chosen in image.delimiters or arm.repeat_code != NONE
+					or arm.array_count != NONE or arm.size_code != NONE):
+				found.append((chosen, "count"))
+	return found
+
+
+def _text_line(image: Image, view: View, index: int, local: str) -> str:
+	"""A text number's value. `ok=0 value=0` where the digits are not a
+	number, as each backend's getter refuses them; a scaled one carries its
+	power of ten (26.1072)."""
+	placement = image.placements[index]
+	try:
+		power = None
+		if placement.text_flags & SCALED:
+			value, power = parse_scaled_digits(view, index)
+		else:
+			value = parse_digits(view, index)
+		# The member's own range, which the image carries on the
+		# `DIGITS_VALID` row as `validate` reads it: the parse reads any
+		# number of digits, and `4` is not a `hex u2` (26.1072).
+		for check, against in image.constraints.get(index, ()):
+			floor = -(against + 1) if placement.signed else 0
+			if not placement.signed:
+				against &= (1 << 64) - 1	# 26.1439
+			if check == DIGITS_VALID \
+					and not floor <= value <= against:
+				raise Refused("a number outside the member's range")
+	except Refused:
+		return f"{local} ok=0 value=0" + (
+			" exp=0" if placement.text_flags & SCALED else "")
+	if power is not None:
+		return f"{local} ok=1 value={value} exp={power}"
+	return f"{local} ok=1 value={value & 0xFFFFFFFFFFFFFFFF}"
+
+
+def _carried_line(image: Image, view: View, index: int, shape: str) -> str:
+	"""What `_carried` asks of one, and `ok=0` in a message without it."""
+	local = _local(image, index)
+	if shape != "count":
+		try:
+			if _arm_predates(view, index):
+				raise Refused("a message of a version before it")
+			if shape == "text":
+				return _text_line(image, view, index, local)
+			value = varint(view, index)[1]
+			varint_admissible(view, index)
+		except Refused:
+			return f"{local} ok=0 value=0" + (
+				" exp=0" if image.placements[index].text_flags & SCALED else "")
+		return f"{local} ok=1 value={value & 0xFFFFFFFFFFFFFFFF}"
+	if _arm_predates(view, index):
+		return f"{local} ok=0 count=0"
+	if index in image.varints:
+		count = varint_run_count(view, index)
+	elif image.placements[index].repeat_code != NONE:
+		count = while_count(view, index)
+	elif index in image.delimiters:
+		count = record_run_count(view, index)
+	else:
+		count = sized_run_count(view, index)
+	return f"{local} ok=1 count={count}"
 
 
 def _switched_on(view: View, arm: int, selects: int) -> int:
@@ -1890,47 +1986,22 @@ def _validate_here(image: Image, view: View, struct_index: int,
 		for check, against in image.constraints.get(index, ()):
 			if check != ENUM_EACH:
 				continue
-			held_run = image.placements[index]
-			width = held_run.element_bits // BITS_PER_BYTE
 			try:
-				start = view.at + offset_bits(view, index) // BITS_PER_BYTE
-				count = size_bits(view, index) // BITS_PER_BYTE // max(width, 1)
+				if not _enum_each(image, view, index, against):
+					return fail(ERR_CONSTRAINT, index, ENUM_EACH)
 			except (Unplaceable, Refused):
 				return None
-			if width < 1 or start + count * width > view.limit:
-				continue
-			little = held_run.endian == LITTLE
-			for one in range(count):
-				at = start + one * width
-				element = int.from_bytes(bytes(view.buffer[at:at + width]),
-				                         "little" if little else "big",
-				                         signed=held_run.signed)
-				if element not in image.enum_values.get(against, set()):
-					return fail(ERR_CONSTRAINT, index, ENUM_EACH)
 
 		# A run whose keys ascend: each above the one before, compared as
 		# the four backends compare it -- bytes first byte first, or the
 		# number they spell (26.985). After the run's own checks, so the
 		# elements compared are ones the frame holds.
 		if index in image.orderings:
-			step, key_at, width, kind, little = image.orderings[index]
 			try:
-				start = view.at + offset_bits(view, index) // BITS_PER_BYTE
-				count = size_bits(view, index) // BITS_PER_BYTE // step
+				if not _ascends(image, view, index):
+					return fail(ERR_CONSTRAINT, index, ASCENDING)
 			except (Unplaceable, Refused):
 				return None
-			if start + count * step <= view.limit:
-				previous = None
-				for one in range(count):
-					at  = start + one * step + key_at
-					raw = bytes(view.buffer[at:at + width])
-					key: bytes | int = raw if kind == ORDER_BYTES \
-						else int.from_bytes(raw, "little" if little
-						                    else "big",
-						                    signed=kind == ORDER_SIGNED)
-					if previous is not None and not key > previous:  # type: ignore[operator]
-						return fail(ERR_CONSTRAINT, index, ASCENDING)
-					previous = key
 
 		# A nested member is `validate` called through, and its error is
 		# returned as it stands: C propagates the inner code rather than
@@ -2034,7 +2105,13 @@ def _validate_here(image: Image, view: View, struct_index: int,
 						and arm_placement.array_count == NONE \
 						and arm_placement.repeat_code == NONE \
 						and arm_placement.located_code == NONE \
+						and not arm_placement.since \
 						and arm not in image.delimiters:
+					# Nor one only later versions have, which is absent
+					# from an older message and none of its bytes: `_arm_held`
+					# asks the version and then the arm, as the C walker has
+					# it (26.1790).
+					#
 					# Not one placed by `at`, which is not where the variant
 					# is: `_arm_validates` places it from the message
 					# (26.1044).
@@ -2613,7 +2690,14 @@ def _arm_held(image: Image, view: View, index: int, chosen: int,
 				return OK
 		except Refused:
 			return ERR_BOUNDS
-	return _arm_validates(image, view, index, chosen, found)
+	said = _arm_validates(image, view, index, chosen, found)
+	if said == OK and chosen in image.orderings:
+		try:
+			if not _ascends(image, view, chosen):
+				return ERR_CONSTRAINT
+		except (Unplaceable, Refused):
+			return None
+	return said
 
 
 def _arm_constraints(image: Image, view: View, chosen: int) -> int:
@@ -2978,7 +3062,9 @@ def _arm_validates(image: Image, view: View, index: int,
 		return ERR_BOUNDS
 
 	if arm_type == NONE:
-		return _arm_constraints(image, view, chosen)
+		return _arm_varint(image, view, chosen) \
+			or _arm_constraints(image, view, chosen) \
+			or _arm_each(image, view, chosen)
 	# A RUN of records in the arm is not one record: it was validated as
 	# its first element, and a later one overrunning the frame went
 	# unseen while the variant's size, walked and clamped, still fit.
@@ -3071,6 +3157,81 @@ def _past_max(view: View, index: int, start_bits: int, limit: int) -> bool:
 			return False
 		at += size
 	return at < limit
+
+
+def _enum_each(image: Image, view: View, index: int, against: int) -> bool:
+	"""Whether every element of an enum run is one of its members, read in
+	the run's own byte order (26.1013)."""
+	held   = image.placements[index]
+	width  = held.element_bits // BITS_PER_BYTE
+	start  = view.at + offset_bits(view, index) // BITS_PER_BYTE
+	count  = size_bits(view, index) // BITS_PER_BYTE // max(width, 1)
+	if width < 1 or start + count * width > view.limit:
+		return True
+	little = held.endian == LITTLE
+	named  = image.enum_values.get(against, set())
+	return all(int.from_bytes(bytes(view.buffer[at:at + width]),
+	                          "little" if little else "big",
+	                          signed=held.signed) in named
+	           for at in range(start, start + count * width, width))
+
+
+def _ascends(image: Image, view: View, index: int) -> bool:
+	"""Whether each key of an ordered run is above the one before, as the
+	four backends compare it (26.985). A run past the frame is refused
+	for that, and not here."""
+	step, key_at, width, kind, little = image.orderings[index]
+	start = view.at + offset_bits(view, index) // BITS_PER_BYTE
+	count = size_bits(view, index) // BITS_PER_BYTE // step
+	if start + count * step > view.limit:
+		return True
+	previous: bytes | int | None = None
+	for one in range(count):
+		at  = start + one * step + key_at
+		raw = bytes(view.buffer[at:at + width])
+		key: bytes | int = raw if kind == ORDER_BYTES \
+			else int.from_bytes(raw, "little" if little else "big",
+			                    signed=kind == ORDER_SIGNED)
+		if previous is not None and not key > previous:  # type: ignore[operator]
+			return False
+		previous = key
+	return True
+
+
+def _arm_each(image: Image, view: View, chosen: int) -> int:
+	"""An arm's elements, each held to what a member's of that type is: an
+	enum's to its names, and packed decimal of whole bytes, one value or a
+	run, to digits (26.1790)."""
+	held = image.placements[chosen]
+	try:
+		for check, against in image.constraints.get(chosen, ()):
+			if check == ENUM_EACH \
+					and not _enum_each(image, view, chosen, against):
+				return ERR_CONSTRAINT
+		if (held.radix_digits or 0) * 4 == held.element_bits \
+				and held.element_bits % BITS_PER_BYTE == 0 \
+				and not bcd_valid(view, chosen):
+			return ERR_CONSTRAINT
+	except Refused:
+		return ERR_BOUNDS
+	return OK
+
+
+def _arm_varint(image: Image, view: View, chosen: int) -> int:
+	"""A varint an arm holds, or a run of them, asked what a member's is:
+	every one whole inside the frame, and in its one spelling where it has
+	one. Only a versioned member is such an arm (26.1792)."""
+	if chosen not in image.varints:
+		return OK
+	try:
+		if is_run(image, chosen):
+			if not counted_run_fits(view, chosen):
+				return ERR_BOUNDS
+		else:
+			varint(view, chosen)
+	except Refused:
+		return ERR_BOUNDS
+	return OK if varint_spelled(view, chosen) else ERR_CONSTRAINT
 
 
 def _past_its_window(view: View, chosen: int, wide: int) -> bool:
@@ -3532,35 +3693,7 @@ def _members(image: Image, view: View, struct_index: int,
 		lines.append(f"{local} len={content} term={1 if terminated else 0}")
 
 	for index in _text_numbers(image, struct_index):
-		local = _local(image, index)
-		placement = image.placements[index]
-		# `ok=0 value=0` where the digits are not a number, as each
-		# backend's getter refuses them; a scaled one carries its power of
-		# ten (26.1072).
-		try:
-			power = None
-			if placement.text_flags & SCALED:
-				value, power = parse_scaled_digits(view, index)
-			else:
-				value = parse_digits(view, index)
-			# The member's own range, which the image carries on the
-			# `DIGITS_VALID` row as `validate` reads it: the parse reads any
-			# number of digits, and `4` is not a `hex u2` (26.1072).
-			for check, against in image.constraints.get(index, ()):
-				floor = -(against + 1) if placement.signed else 0
-				if not placement.signed:
-					against &= (1 << 64) - 1	# 26.1439
-				if check == DIGITS_VALID \
-						and not floor <= value <= against:
-					raise Refused("a number outside the member's range")
-			lines.append(f"{local} ok=1 value={value} exp={power}"
-			             if power is not None else
-			             f"{local} ok=1"
-			             f" value={value & 0xFFFFFFFFFFFFFFFF}")
-		except Refused:
-			lines.append(f"{local} ok=0 value=0"
-			             + (" exp=0" if placement.text_flags & SCALED
-			                else ""))
+		lines.append(_text_line(image, view, index, _local(image, index)))
 
 	for index in _gates(image, struct_index):
 		local = _local(image, index)
@@ -3697,12 +3830,19 @@ def _members(image: Image, view: View, struct_index: int,
 				line = f"{local} ok={1 if chosen else 0} len={held}"
 			else:
 				count = _run_count(view, arm) if chosen else 0
-				first = _element(view, arm, 0) if chosen and count else 0
-				line  = (f"{local} ok={1 if chosen else 0} "
-				         f"count={count} [0]={first}")
+				line  = f"{local} ok={1 if chosen else 0} count={count}"
+				if shape == "element":
+					first = _element(view, arm, 0) if chosen and count else 0
+					line += f" [0]={first}"
 		except (Refused, Unplaceable):
 			continue
 		lines.append(line)
+
+	for index, shape in _carried(image, struct_index):
+		try:
+			lines.append(_carried_line(image, view, index, shape))
+		except (Refused, Unplaceable):
+			continue
 
 	for index, shape in _runs(image, struct_index):
 		local = _local(image, index)

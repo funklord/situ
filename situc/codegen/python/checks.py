@@ -23,12 +23,12 @@ from __future__ import annotations
 
 from typing import Literal
 
-from situc import __version__, ast, interior
+from situc import __version__, ast, interior, traverse
 from situc.capability import Axis
 from situc.codegen import (checked_extent, class_break, class_run,
                            grammar_break, grammar_run, CHECK_KINDS,
                            PROBE_BYTES, arguments,
-                           enum_round_trip_member,
+                           enum_round_trip_member, enum_run_bytes,
                            buffer_size, worst_case,
                            digit_pattern, passes_unknown, placed_bytes,
                            refuse_only_arguments, required_pattern,
@@ -839,6 +839,8 @@ def _select_arm(struct: ResolvedStruct, placement: Placement,
 		return []
 
 	variant, arm = found
+	if traverse.carried_arm(struct, variant) is not None:
+		return []		# the version the baseline reaches has it
 	if arm.value is None:
 		return None			# the default arm: no value selects it
 
@@ -1623,6 +1625,17 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 				return None
 			writes.extend(f"\t\traw[{at + i}] = {byte:#04x}"
 			              for i, byte in enumerate(run))
+			continue
+
+		each = enum_run_bytes(resolved, struct, placement)
+		if each:
+			around = enclosing_arm(struct, placement)
+			if around is not None and around[1].member not in carried:
+				continue
+			if max(each) >= extent:
+				return None
+			writes.extend(f"\t\traw[{at}] |= {each[at]:#04x}"
+			              for at in sorted(each) if each[at])
 			continue
 
 		if placement.array_count is not None or placement.sized_by is not None:

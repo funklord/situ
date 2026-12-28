@@ -29,7 +29,7 @@ import struct as _struct
 from situc.codegen import (checked_extent, class_break, class_run,
 	grammar_break, grammar_run, INSTANCE_CEILING,
 	PROBE_BYTES, argued_sides,
-	enum_round_trip_member,
+	enum_round_trip_member, enum_run_bytes,
 	arguments, buffer_size, digit_pattern, passes_unknown, placed_bytes, worst_case,
 	no_baseline_stands, refuse_parameters, required_pattern, required_run,
 	reserved_policy, selected_arms)
@@ -1112,14 +1112,27 @@ def _versioned_checks(suite: Suite, resolved: ResolvedSchema,
 	# name. Nothing had ever put an enum behind a `[since]`.
 	ctype = (ident(prefix, placement.type_name or "") + "_t"
 	         if placement.type_name in resolved.layout.env.enums
+	         else {32: "float", 64: "double"}.get(placement.scalar.bits, "uint16_t")
+	         if placement.scalar.kind is ScalarKind.FLOAT
 	         else _ctype(placement.scalar))
+
+	# A version whose write moves what stands behind takes the message and
+	# leaves the view stale (12.3, 26.1790).
+	moving = invalidating_members(resolved.structs)[struct.name]
+
+	def at(number: int) -> list[str]:
+		if version not in moving:
+			return [f"\t{setter}(view, {number});"]
+		return [f"\t{setter}(&msg, view, {number});",
+		        *(line for line in _acquire(struct, prefix, extent)
+		          if "situ_check_eq" in line)]
 
 	def body(at_version: int, expected: str) -> list[str]:
 		return [
 			*_acquire(struct, prefix, extent),
 			f"\t{ctype} value = 0;",
 			"",
-			f"\t{setter}(view, {at_version});",
+			*at(at_version),
 			f"\tsitu_check_eq({getter}(view, &value), {expected});",
 		]
 
@@ -1141,8 +1154,9 @@ def _versioned_checks(suite: Suite, resolved: ResolvedSchema,
 		[
 			*_acquire(struct, prefix, extent),
 			"",
-			f"\t{setter}(view, {since - 1});",
-			f"\tsitu_check_eq({writer}(view, ({ctype})1), SITU_ERR_VERSION);",
+			*at(since - 1),
+			f"\tsitu_check_eq({writer}({'&msg, ' if local in moving else ''}"
+			f"view, ({ctype})1), SITU_ERR_VERSION);",
 		],
 		["/* And cannot be written there either. The getter refused this from",
 		 "\t * the start and the setter did not, which is the asymmetry worth",
@@ -2247,6 +2261,16 @@ def _baseline(resolved: ResolvedSchema, struct: ResolvedStruct,
 			              for i, byte in enumerate(run))
 			continue
 
+		each = enum_run_bytes(resolved, struct, placement)
+		if each:
+			around = enclosing_arm(struct, placement)
+			if around is not None and around[1].member not in carried:
+				continue
+			if max(each) >= extent:
+				return None
+			writes.extend(f"\tbuf[{at}u] |= {each[at]:#04x}u;"
+			              for at in sorted(each) if each[at])
+			continue
 		if placement.array_count is not None or placement.sized_by is not None:
 			continue
 		if "[]" in placement.path:
@@ -2550,6 +2574,8 @@ def _select_arm(struct: ResolvedStruct, placement: Placement,
 		return []
 
 	variant, arm = found
+	if traverse.carried_arm(struct, variant) is not None:
+		return []		# the version the baseline reaches has it
 	if arm.value is None:
 		return None			# the default arm: no value selects it
 

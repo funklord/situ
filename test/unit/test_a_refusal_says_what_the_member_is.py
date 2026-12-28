@@ -39,6 +39,7 @@ from situc.codegen.c import build		# noqa: E402
 from situc.codegen.c import generate as generate_c	# noqa: E402
 from situc.layout import Placement, solve		# noqa: E402
 from situc.resolve import ResolvedSchema, ResolvedStruct, resolve  # noqa: E402
+from situc.versions import described			# noqa: E402
 
 #: What each message asserts about the member it names. The fragment has
 #: to be unique across the table -- two rows matching one message would
@@ -170,6 +171,8 @@ def _refusals(path: Path):			# type: ignore[no-untyped-def]
 	parsed   = load_schema(path)
 	resolved = resolve(parsed, solve(parsed))
 	shape    = _shape(parsed, resolved)	# type: ignore[no-untyped-call]
+	# As the layer reads it: a member a version brings, not an arm (26.1792).
+	resolved = described(parsed, resolved)[1]
 	return resolved, build.refusals(resolved, shape)
 
 

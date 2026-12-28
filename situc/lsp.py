@@ -31,6 +31,7 @@ from situc.diagnostics import Diagnostic, Severity, SituError, Source
 from situc.layout import solve
 from situc.parser import parse
 from situc.resolve import ResolvedSchema, resolve
+from situc.versions import described
 
 #: LSP severities. The protocol's numbering, not situ's.
 LSP_ERROR: int   = 1
@@ -82,6 +83,7 @@ def analyse_text(uri: str, text: str) -> Analysis:
 	found += requirements.warnings(outcomes)
 	found += requirements.deferrals(outcomes)
 
+	schema, resolved = described(schema, resolved)
 	return Analysis(source, found, resolved, schema)
 
 

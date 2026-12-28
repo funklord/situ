@@ -35,6 +35,7 @@ from situc.codegen.rust.emit import (clippy_allowed, _composed, _ident, _pascal,
 from situc.codegen.c.names import c_name
 from situc.layout import BITS_PER_BYTE
 from situc.resolve import ResolvedSchema, ResolvedStruct
+from situc.versions import described
 
 __all__ = ["generate", "plain", "declined", "Shape"]
 
@@ -1312,6 +1313,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 
 	A rung adds files rather than changing them (0032).
 	"""
+	schema, resolved = described(schema, resolved)
 	shape = shape or plain_build.shape(schema, resolved)
 	built = plain_build.units(resolved, shape)
 	if not built:

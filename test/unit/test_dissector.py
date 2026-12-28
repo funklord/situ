@@ -42,6 +42,7 @@ from situc.dissector import _local, generate
 from situc.layout import solve
 from situc.parser import parse, parse_text
 from situc.resolve import ResolvedStruct, resolve
+from situc.versions import described
 from walker import report
 from walker.image import Image, load
 
@@ -1969,7 +1970,10 @@ def test_a_value_spelled_in_characters_is_shown_as_one() -> None:
 	checked = 0
 	for path in EXAMPLES:
 		source, resolved, _ = analyse(path)
-		text = generate(parse(source), resolved, path.stem)
+		# What it declares fields of: a member a version brings is itself
+		# there, not the arm the layout holds it in (26.1792).
+		schema, resolved = described(parse(source), resolved)
+		text = generate(schema, resolved, path.stem)
 		declared = {found[1]: found[0] for found in re.findall(
 			r'^\w+\.fields\.\w+ = ProtoField\.(\w+)\("(?:situ\.)?([\w.]+)"',
 			text, re.M)}

@@ -483,6 +483,68 @@ struct versioned_arm [version = rev] {
 	}
 }
 
+// And a RUN OF STRUCTS as an arm, whose `required` was one element's: three
+// rows were whole at the first (26.1790). Beside an arm that frames itself,
+// which is what sent the variant to be framed arm by arm.
+struct dated_row {
+	u8   kind [max = 9];
+	u16  worth;
+}
+
+struct rows_arm {
+	u8  pick;
+	u8  n;
+	variant held switch (pick) {
+		case 1:  dated_row  rows[n];
+		case 2:  messy      one;
+		default: error;
+	}
+}
+
+// What a later version brings when it is not one number (26.1792): bytes and
+// structs a field counts, a fixed run, one struct, and text and a varint that
+// end where they say. In a message of an earlier version none of it is there,
+// and the message is the plain struct of the members it has.
+struct dated [version = rev] {
+	u8           rev;
+	u8           n;
+	u8           body[n]           [since = 2];
+	dated_row    rows[n]           [since = 2];
+	u16          marks[2]          [since = 3];
+	dated_row    last              [since = 3];
+	u8           note[] until ";"  [since = 4];
+	edge_varint  size              [since = 4];
+	decimal u16  total until ";"   [since = 5, max = 900];
+}
+
+// Held by another, which is where its length has to be its version's: what
+// follows stands right behind it, and so does the next of a run.
+struct dated_in {
+	dated  one;
+	u8     after;
+}
+
+struct dated_each {
+	u8     count;
+	dated  some[count];
+	u8     after;
+}
+
+// The length a later version brings, with the run it counts. A walk that
+// asked only whether every member behind the length was versioned found the
+// run was not, and measured a version-1 struct with the length in it.
+struct late_count [version = rev] {
+	u8   rev;
+	u8   n     [since = 2];
+	u8   d[n]  [since = 2];
+	u16  z     [since = 3];
+}
+
+struct late_count_in {
+	late_count  one;
+	u8          after;
+}
+
 // A run that ends after the element failing a test, and an element sized by
 // arithmetic over one of its own fields.
 //

@@ -174,6 +174,9 @@ class Outcome:
 
 
 def discharge(schema: ast.Schema, resolved: ResolvedSchema) -> list[Outcome]:
+	from situc.versions import described
+
+	schema, resolved = described(schema, resolved)
 	env      = resolved.layout.env.with_layout(resolved.layout.lookup, resolved.layout.explain)
 	outcomes = []
 

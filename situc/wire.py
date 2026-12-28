@@ -82,6 +82,9 @@ FORMAT_VERSION = 4
 
 def render(schema: ast.Schema, resolved: ResolvedSchema, path: str) -> str:
 	"""The whole signature, in a form a reviewer can read a diff of."""
+	from situc.versions import described
+
+	schema, resolved = described(schema, resolved)
 	lines = [
 		f"# situ wire signature v{FORMAT_VERSION}",
 		f"# schema: {PurePath(path).name}",

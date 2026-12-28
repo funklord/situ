@@ -3717,11 +3717,20 @@ def _sub_view(view: View, index: int, depth: int) -> View | None:
 		return None
 
 
+def _versioned(image: Image, member: int) -> bool:
+	"""Whether some versions lack the member, or an arm of it: a length in
+	front of the run it counts, both of version 2, measured a version-1
+	struct as holding the length (26.1790)."""
+	return bool(image.placements[member].since) or any(
+		chosen != NONE and image.placements[chosen].since
+		for _, chosen, _ in image.arms.get(member, (NONE, ()))[1])
+
+
 def _absent_tail(view: View, rest: list[int]) -> bool:
 	"""Whether `rest[0]` is a `[since]` member this message lacks, in a
 	tail of versioned members (26.766)."""
 	since = view.image.placements[rest[0]].since
-	if not since or not all(view.image.placements[one].since for one in rest):
+	if not since or not all(_versioned(view.image, one) for one in rest):
 		return False
 	carries = view.image.versions.get(view.struct)
 	if carries is None:

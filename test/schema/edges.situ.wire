@@ -257,6 +257,30 @@ struct covered_tail size=8..12
   ~         4         u8         mac
   mac covers: body head head.flags head.seq
 
+struct dated size=2.. version=rev
+  @0x0000   1         u8         rev
+  @0x0001   1         u8         n
+  @0x0002   0..255    u8         body  sized-by=n since=2
+  ~         0..765    dated_row  rows  sized-by=n since=2
+  ~         4         u16        marks  big since=3
+  ~         3         dated_row  last  big since=3
+  ~         until:3b  u8         note  since=4
+  ~         1..9      edge_varint size  since=4 varint=edge_varint
+  ~         until:3b  u16        total  radix=10 since=5 max=900
+
+struct dated_each size=2..
+  @0x0000   1         u8         count
+  @0x0001   0..       dated      some  sized-by=count
+  ~         1         u8         after
+
+struct dated_in size=3..
+  @0x0000   2..       dated      one  big
+  ~         1         u8         after
+
+struct dated_row size=3
+  @0x0000   1         u8         kind  max=9
+  @0x0001   2         u16        worth  big
+
 struct declared_fixed size=17..
   @0x0000   until:3b  document_charset kind
   ~         16        u8         label  big encoding=from(kind)
@@ -547,6 +571,16 @@ struct last_line size=0..
   @0x0000   until:0a|end u8         head_line  cap=16
   ~         until:0a|end u8         rest_line
 
+struct late_count size=1..259 version=rev
+  @0x0000   1         u8         rev
+  @0x0001   1         u8         n  since=2
+  @0x0002   0..255    u8         d  sized-by=n since=2
+  ~         2         u16        z  big since=3
+
+struct late_count_in size=2..260
+  @0x0000   1..259    late_count one
+  ~         1         u8         after
+
 struct length_table size=2..
   @0x0000   1         u8         entries
   @0x0001   0..510    u16        chunk_lens  sized-by=entries
@@ -818,6 +852,15 @@ struct relays_on_runs size=2..2066
   counted[].carried case 1: marker kinded_a -
   counted[].carried case 2: flag u8 1
   counted[].carried case default: error
+
+struct rows_arm size=2..
+  @0x0000   1         u8         pick
+  @0x0001   1         u8         n
+  @0x0002   0..       variant    held
+  held switch: pick
+  held case 1: rows dated_row -  sized-by=n
+  held case 2: one messy -
+  held case default: error
 
 struct scoped_text size=22
   @0x0000   16        u8         name  big nul_terminated encoding=utf8

@@ -70,6 +70,9 @@ def _row_width(struct: ResolvedStruct) -> int:
 def render(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 		fmt: str = "ascii") -> str:
 	"""The whole schema as a document."""
+	from situc.versions import described
+
+	schema, resolved = described(schema, resolved)
 	lines = _preamble(basename, fmt)
 	lines.extend(_vocabulary(schema, fmt))
 

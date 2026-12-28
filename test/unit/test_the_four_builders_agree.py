@@ -49,6 +49,7 @@ from situc import traverse				# noqa: E402
 from situc.layout import BITS_PER_BYTE, Placement, solve	# noqa: E402
 from situc.pack import pack				# noqa: E402
 from situc.resolve import resolve			# noqa: E402
+from situc.versions import described			# noqa: E402
 from test_walker_c import python_verdict		# noqa: E402
 from walker.image import load				# noqa: E402
 from walker import report				# noqa: E402
@@ -829,7 +830,7 @@ def four_say(schema: Path, tmp_path: Path, units: list[Unit],
 @pytest.mark.parametrize("schema", schemas(), ids=lambda p: p.stem)
 def test_four_builders_write_one_message(schema: Path, tmp_path: Path) -> None:
 	parsed   = load_schema(schema)
-	resolved = resolve(parsed, solve(parsed))
+	parsed, resolved = described(parsed, resolve(parsed, solve(parsed)))
 	units    = plain_build.units(resolved, plain_build.shape(parsed, resolved))
 	if not units:
 		pytest.skip("no struct here is in the class")
@@ -857,7 +858,7 @@ def test_a_minimal_hex_number_builds_its_letters(tmp_path: Path) -> None:
 	schema = tmp_path / "minimal_hex.situ"
 	schema.write_text(MINIMAL_HEX, encoding="ascii")
 	parsed   = load_schema(schema)
-	resolved = resolve(parsed, solve(parsed))
+	parsed, resolved = described(parsed, resolve(parsed, solve(parsed)))
 	units    = plain_build.units(resolved, plain_build.shape(parsed, resolved))
 	assert len(units) == 1
 	cases: list[tuple[Unit, Given]] = []
@@ -891,7 +892,7 @@ def test_a_fixed_width_minimal_number_is_written_at_its_width(
 	schema = tmp_path / "fixed_hex.situ"
 	schema.write_text(FIXED_MINIMAL_HEX, encoding="ascii")
 	parsed   = load_schema(schema)
-	resolved = resolve(parsed, solve(parsed))
+	parsed, resolved = described(parsed, resolve(parsed, solve(parsed)))
 	units    = plain_build.units(resolved, plain_build.shape(parsed, resolved))
 	assert len(units) == 1
 	cases: list[tuple[Unit, Given]] = []
@@ -916,7 +917,7 @@ def test_an_upper_case_minimal_number_is_written_in_upper_case(
 	                                      "[minimal, hex_case = upper]"),
 	                  encoding="ascii")
 	parsed   = load_schema(schema)
-	resolved = resolve(parsed, solve(parsed))
+	parsed, resolved = described(parsed, resolve(parsed, solve(parsed)))
 	units    = plain_build.units(resolved, plain_build.shape(parsed, resolved))
 	assert len(units) == 1
 	cases: list[tuple[Unit, Given]] = []

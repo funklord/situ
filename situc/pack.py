@@ -3664,6 +3664,27 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			# WOULD answer is kind 13 a few hundred lines above -- whose
 			# port to an arm is its own piece of work (26.848).
 			# The gate is the reader's, as the rows above are.
+			#
+			# A run of an enum that rejects unknown values: the member
+			# path's row, which no arm had (26.1790).
+			if traverse.arm_elements(schema_enums, placement) == "enum" \
+					and traverse.arm_of(rstruct, placement) is not None:
+				each = schema_enums[placement.type_name or ""]
+				if each.name not in enum_ids:
+					enum_ids[each.name] = len(enum_ids)
+					for member in each.members:
+						named_value = _member_value(resolved, each, member)
+						if named_value is None \
+								or not fits_q(int(named_value)):
+							whole = False
+							continue
+						enum_blob += _struct.pack(
+							"<IqI", enum_ids[each.name],
+							int(named_value), 0)
+				arm_checks.append((at, _struct.pack(
+					"<IqBxxx", at, enum_ids[each.name], ENUM_EACH)))
+				continue
+
 			if kind is traverse.Check.RESERVED:
 				policies = {a.name for a in placement.attrs}
 				if policies & {"preserve", "unknown"}:

@@ -625,6 +625,9 @@ class Variant(Member):
 	#: whichever arm is selected -- MQTT's remaining length (26.1040).
 	#: None where the selected arm's own extent is the variant's.
 	size: Expr | None = None
+	#: Not one the author wrote: `versions.carry` put a `[since]` member
+	#: that is no single scalar in it (26.1792).
+	carried: bool = False
 
 	def members_of(self) -> list[Member]:
 		"""The members the arms declare, skipping the policy-only arms."""

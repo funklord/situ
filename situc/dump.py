@@ -14,11 +14,12 @@ import enum
 
 from situc import ast
 from situc.unparse import evidence_to_source, expr_to_source, items_to_source
+from situc.versions import as_declared
 
 
 def dump(schema: ast.Schema) -> str:
 	lines = ["schema"]
-	for decl in schema.decls:
+	for decl in as_declared(schema).decls:
 		lines.extend(_decl(decl, depth=1))
 	return "\n".join(lines) + "\n"
 

@@ -25,6 +25,8 @@ from situc.layout import solve
 from situc.parser import parse
 from situc.resolve import ResolvedSchema, resolve
 from situc.unparse import unparse
+from situc import versions
+from situc.versions import described, worded
 
 # Subcommands named in section 21 but not yet built, with the phase that adds
 # each one. Listed so `situc advise` says "phase 9" rather than "invalid choice".
@@ -962,7 +964,7 @@ def cmd_map(args: argparse.Namespace) -> int:
 		                  outcomes)
 
 	if args.format == "summary":
-		sys.stdout.write(capmap.summary(resolved))
+		sys.stdout.write(capmap.summary(described(schema, resolved)[1]))
 	else:
 		sys.stdout.write(capmap.render(schema, resolved, source.path))
 
@@ -1039,8 +1041,9 @@ def cmd_advise(args: argparse.Namespace) -> int:
 	"""
 	from situc import advise
 
-	_, resolved, outcomes = analyse(args.schema, getattr(args, "define", None))
-	suggestions = advise.suggest(resolved)
+	source, resolved, outcomes = analyse(args.schema,
+	                                     getattr(args, "define", None))
+	suggestions = advise.suggest(described(parse(source), resolved)[1])
 
 	if args.format == "json":
 		payload = {"suggestions": [advise.to_dict(item) for item in suggestions]}
@@ -1084,7 +1087,7 @@ def _resolve_for_diff(path: Path) -> ResolvedSchema:
 	wanted.
 	"""
 	source = read_source(path)
-	schema = parse(source)
+	schema = versions.as_declared(parse(source))
 	return resolve(schema, solve(schema))
 
 
@@ -1399,11 +1402,11 @@ def _cmd_build(args: argparse.Namespace) -> int:
 
 			builder = {"cpp": build_cpp, "python": build_py,
 			           "rust": build_rs}[args.target]
-			parsed_build = parse(source)
-			shape_build = plain_build.shape(parsed_build, resolved)
-			files.update(builder.generate(parsed_build, resolved,
+			parsed_build, resolved_build = described(parse(source), resolved)
+			shape_build = plain_build.shape(parsed_build, resolved_build)
+			files.update(builder.generate(parsed_build, resolved_build,
 			                              args.schema.stem, shape_build))
-			for name, why in builder.declined(resolved, shape_build):
+			for name, why in builder.declined(resolved_build, shape_build):
 				print(f"situc: no builder for `{name}`: {why}",
 				      file=sys.stderr)
 
@@ -1416,12 +1419,13 @@ def _cmd_build(args: argparse.Namespace) -> int:
 			ordinary = files.get(f"{args.schema.stem}.h", "")
 			files.update(build.generate(parsed, resolved, args.schema.stem,
 			                            args.prefix, ordinary))
+			_, resolved_build = described(parsed, resolved)
 			shape = build.Shape(build.with_linked(ordinary), args.prefix,
-			                    resolved.structs,
+			                    resolved_build.structs,
 			                    {d.name: d for d in parsed.varints()},
 			                    build.derived_codecs(parsed),
 			                    {d.name: d for d in parsed.markers()})
-			for name, why in build.refusals(resolved, shape):
+			for name, why in build.refusals(resolved_build, shape):
 				print(f"situc: no builder for `{name}`: {why}",
 				      file=sys.stderr)
 
@@ -1564,7 +1568,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
 
 	args.out.mkdir(parents=True, exist_ok=True)
 	for name, text in files.items():
-		(args.out / name).write_text(text, encoding="ascii")
+		(args.out / name).write_text(worded(text), encoding="ascii")
 		print(f"situc: wrote {args.out / name}", file=sys.stderr)
 
 	if args.deps is not None:
@@ -1632,7 +1636,7 @@ def cmd_gen_tests(args: argparse.Namespace) -> int:
 	suffix = {"rust": "rs", "python": "py", "cpp": "cpp",
 	          "picolisp": "l"}.get(target_name, "c")
 	target = args.out / f"{name}_vectors.{suffix}"
-	target.write_text(text, encoding="ascii")
+	target.write_text(worded(text), encoding="ascii")
 	print(f"situc: wrote {target} ({len(cases)} vectors)", file=sys.stderr)
 
 	_report(args, requirements.warnings(outcomes) + requirements.deferrals(outcomes))
@@ -1692,7 +1696,7 @@ def cmd_gen_tamper(args: argparse.Namespace) -> int:
 	args.out.mkdir(parents=True, exist_ok=True)
 	for filename, text in files.items():
 		target = args.out / filename
-		target.write_text(text, encoding="ascii")
+		target.write_text(worded(text), encoding="ascii")
 		print(f"situc: wrote {target}", file=sys.stderr)
 	return 0
 
@@ -1714,7 +1718,7 @@ def cmd_gen_codec_tests(args: argparse.Namespace) -> int:
 
 	args.out.mkdir(parents=True, exist_ok=True)
 	target = args.out / f"{name}_codec_tests.c"
-	target.write_text(text, encoding="ascii")
+	target.write_text(worded(text), encoding="ascii")
 
 	declared = len(schema.codecs())
 	print(f"situc: wrote {target} ({declared} codec signatures)", file=sys.stderr)
@@ -1905,7 +1909,7 @@ def cmd_gen_derived(args: argparse.Namespace) -> int:
 
 	args.out.mkdir(parents=True, exist_ok=True)
 	target = args.out / f"{name}_derived.{suffix}"
-	target.write_text(text, encoding="ascii")
+	target.write_text(worded(text), encoding="ascii")
 
 	count = sum(1 for impl in schema.impls()
 	            if impl.kind is ast.ImplKind.DERIVED)
@@ -1947,7 +1951,7 @@ def cmd_gen_checks(args: argparse.Namespace) -> int:
 	suffix = {"python": "py", "cpp": "cpp", "rust": "rs"}.get(
 		target_name, "c")
 	target = args.out / f"{name}_checks.{suffix}"
-	target.write_text(text, encoding="ascii")
+	target.write_text(worded(text), encoding="ascii")
 	print(f"situc: wrote {target}", file=sys.stderr)
 
 	_report(args, requirements.warnings(outcomes) + requirements.deferrals(outcomes))
@@ -1968,13 +1972,13 @@ def cmd_doc(args: argparse.Namespace) -> int:
 	text = doc.render(parse(source), resolved, name, args.format)
 
 	if args.out is None:
-		sys.stdout.write(text)
+		sys.stdout.write(worded(text))
 		return 0
 
 	args.out.mkdir(parents=True, exist_ok=True)
 	suffix = ".md" if args.format == "markdown" else ".txt"
 	target = args.out / f"{name}{suffix}"
-	target.write_text(text, encoding="ascii")
+	target.write_text(worded(text), encoding="ascii")
 	print(f"situc: wrote {target}")
 	return 0
 
@@ -2006,12 +2010,12 @@ def cmd_gen_dissector(args: argparse.Namespace) -> int:
 	text = dissector.generate(parse(source), resolved, name)
 
 	if args.out is None:
-		sys.stdout.write(text)
+		sys.stdout.write(worded(text))
 		return 0
 
 	args.out.mkdir(parents=True, exist_ok=True)
 	target = args.out / f"{name}.lua"
-	target.write_text(text, encoding="ascii")
+	target.write_text(worded(text), encoding="ascii")
 	print(f"situc: wrote {target}")
 	return 0
 
@@ -2034,11 +2038,11 @@ def cmd_gen_svd(args: argparse.Namespace) -> int:
 		      file=sys.stderr)
 		return 1
 	if args.out is None:
-		sys.stdout.write(text)
+		sys.stdout.write(worded(text))
 		return 0
 	args.out.mkdir(parents=True, exist_ok=True)
 	target = args.out / f"{name}.svd"
-	target.write_text(text, encoding="ascii")
+	target.write_text(worded(text), encoding="ascii")
 	print(f"situc: wrote {target}")
 	return 0
 
@@ -2057,7 +2061,7 @@ def cmd_gen_fuzz(args: argparse.Namespace) -> int:
 		                          args.prefix)
 		args.out.mkdir(parents=True, exist_ok=True)
 		target = args.out / f"{name}_fuzz.rs"
-		target.write_text(text, encoding="ascii")
+		target.write_text(worded(text), encoding="ascii")
 		print(f"situc: wrote {target}", file=sys.stderr)
 		_report(args, requirements.warnings(outcomes)
 		        + requirements.deferrals(outcomes))
@@ -2075,7 +2079,7 @@ def cmd_gen_fuzz(args: argparse.Namespace) -> int:
 		                            args.prefix)
 		args.out.mkdir(parents=True, exist_ok=True)
 		target = args.out / f"{name}_fuzz.py"
-		target.write_text(text, encoding="ascii")
+		target.write_text(worded(text), encoding="ascii")
 		print(f"situc: wrote {target}", file=sys.stderr)
 		_report(args, requirements.warnings(outcomes)
 		        + requirements.deferrals(outcomes))
@@ -2087,7 +2091,7 @@ def cmd_gen_fuzz(args: argparse.Namespace) -> int:
 		text = differ.generate(parse(source), resolved, "cpp", args.prefix)
 		args.out.mkdir(parents=True, exist_ok=True)
 		target = args.out / f"{name}_cpp_fuzz.cpp"
-		target.write_text(text, encoding="ascii")
+		target.write_text(worded(text), encoding="ascii")
 		print(f"situc: wrote {target}", file=sys.stderr)
 		_report(args, requirements.warnings(outcomes)
 		        + requirements.deferrals(outcomes))
@@ -2100,7 +2104,7 @@ def cmd_gen_fuzz(args: argparse.Namespace) -> int:
 
 	args.out.mkdir(parents=True, exist_ok=True)
 	target = args.out / f"{name}_fuzz.c"
-	target.write_text(text, encoding="ascii")
+	target.write_text(worded(text), encoding="ascii")
 
 	# Counted from the artifact rather than re-derived from the schema, and
 	# reported because a harness with none is invisible from outside: it
@@ -2157,7 +2161,8 @@ def cmd_explain(args: argparse.Namespace) -> int:
 	blame chain for every axis not at its strongest value (section 18.2)."""
 	from situc.capability import DOMAINS
 
-	_, resolved, _ = analyse(args.schema, getattr(args, "define", None))
+	source, resolved, _ = analyse(args.schema, getattr(args, "define", None))
+	resolved = described(parse(source), resolved)[1]
 
 	entry = resolved.find(args.path)
 	if entry is None:

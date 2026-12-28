@@ -1669,6 +1669,8 @@ def check_versions(schema: ast.Schema) -> None:
 	says "this arrived in v2" is making a compatibility claim and the claim
 	has to be true.
 	"""
+	from situc.versions import since_of
+
 	for struct in schema.structs():
 		version = _version_field(struct)
 		members = [member for member in _walk_members(struct.members)
@@ -1709,62 +1711,153 @@ def check_versions(schema: ast.Schema) -> None:
 		# panicked and C read past the view on a whole version-1 message
 		# (26.772). A transparent block and an arm own no bytes.
 		_check_append_only(struct, [
-			(member, _since_of(member))
+			(member, since_of(member))
 			for member in _walk_members(struct.members)
 			if not isinstance(member, (*TRANSPARENT_BLOCKS, ast.VariantArm))])
-		_check_versioned_shape(tagged, {held.name for held in schema.enums()})
+		_check_carried(schema, struct)
 
 
-def _check_versioned_shape(
-		tagged: Sequence[tuple[ast.Field | ast.Reserved, int | None]],
-		enums: set[str]) -> None:
-	"""What `[since]` is a claim about, and what no backend keeps it for.
+def _check_carried(schema: ast.Schema, struct: ast.StructDecl) -> None:
+	"""What a `[since]` member that is not one scalar cannot be yet.
 
-	19.4's whole promise is that the accessor *reports* rather than guesses:
-	a member the message is too old to carry has no value to return, so the
-	getter hands back an error in all four languages. That is written for a
-	single scalar and only for one -- a run's accessors are a length, a count
-	and an index, and not one of them consults the version field. `u16
-	data[n] [since = 2]` compiled in every backend and handed a version 1
-	message as many elements as `n` said, out of bytes that belong to
-	whatever follows.
-
-	So it is refused here rather than accepted and ignored. Invariant 5 --
-	never silently downgrade -- and an attribute that four backends drop on
-	the floor is the loudest possible case of it. Implementing it means
-	gating the length, the count, the index, the struct's extent and the
-	framing helper in four backends, which is a construct's worth of work and
-	not a patch.
+	It is read as the arm of a variant over the version (`situc.versions`,
+	26.1792), and these are what no backend keeps for such an arm. Refused
+	with the reason rather than accepted and dropped, which is invariant 5.
 	"""
-	for member, since in tagged:
-		if since is None or not isinstance(member, ast.Field):
-			continue
+	from situc.versions import one_scalar
 
-		# An enum is a scalar wearing a name: one number, one width, and the
-		# same out-parameter accessor the plain scalars get.
-		run = member.array is not None or member.until is not None
-		if not run and (member.type_ref.is_scalar
-		                or member.type_ref.name in enums):
-			continue
+	stated = {decl.name for decl in schema.decls
+	          if isinstance(decl, ast.ConstDecl)}
+	for member in _walk_members(struct.members):
+		# No field, so nothing carries it: every reader stepped over as many
+		# bytes as an older message's `n` says (26.1792).
+		if isinstance(member, ast.Reserved) and _since_of(member) is not None \
+				and (member.until is not None or member.array is not None
+				     and (member.array.size is None
+				          or set(paths_in(member.array.size)) - stated)):
+			raise error(
+				"a reserved run the message measures is not kept `[since]` for",
+				member.span,
+				label = f"`since = {_since_of(member)}` here",
+				notes = ["it has no name for a reader to ask the version by: "
+				         "declare a field, `u8 pad[n] [since = 2]`"],
+			)
 
-		what = "a run" if run else f"a `{member.type_ref.name}`"
+	enums   = {decl.name for decl in schema.enums()}
+	carried = [member for member in _walk_members(struct.members)
+	           if isinstance(member, ast.Field)
+	           and _since_of(member) is not None
+	           and not one_scalar(member, enums)]
+	if not carried:
+		return
+
+	apart = {id(member) for block in _walk_members(struct.members)
+	         if isinstance(block, OPAQUE_BLOCKS)
+	         for member in _walk_members(nested(block))}
+	arms  = {id(held) for variant in _walk_members(struct.members)
+	         if isinstance(variant, ast.Variant) and not variant.carried
+	         for held in nested(variant)}
+	for member in carried:
+		because = _uncarried(member, schema, id(member) in apart,
+		                     id(member) in arms)
+		if because is None:
+			continue
+		what, notes = because
 		raise error(
-			f"`{member.name}` is {what}, and `[since]` is only kept for a "
-			f"single scalar",
+			f"`{member.name}` is {what}, which `[since]` is not kept for yet",
 			member.span,
-			label = f"`since = {since}` here",
-			notes = [
-				"a versioned member reports its absence rather than guessing "
-				"(19.4), and this one answers with a length, a count and an "
-				"index, or with a sub-view -- none of which any backend gates "
-				"on the version",
-				"accepting it emits accessors a version 1 message does not "
-				"have the bytes for, which is the silent downgrade invariant "
-				"5 forbids",
-				"put it behind a variant, or keep the version gate on a "
-				"scalar beside it",
-			],
+			label = f"`since = {_since_of(member)}` here",
+			notes = notes,
 		)
+
+	names = {member.name: member for member in carried}
+	for member in _walk_members(struct.members):
+		if not isinstance(member, ast.Field):
+			continue
+		for path in _read_by(member):
+			held = names.get(path.split(".")[0])
+			if held is None or held is member:
+				continue
+			raise error(
+				f"`{member.name}` is measured by `{path}`, of a member that "
+				f"is not in every version",
+				member.span,
+				label = f"reads `{path}`",
+				notes = [f"`{held.name}` is `[since = {_since_of(held)}]` and "
+				         "not one scalar: in an older message there is nothing "
+				         "to read it from (26.1792)",
+				         "measure it by a scalar, which may carry the same "
+				         "`[since]`"],
+			)
+
+
+def _read_by(member: ast.Field) -> list[str]:
+	"""The paths a member's extent, place or arguments are computed from."""
+	found: list[str] = []
+	for held in (member.located,
+	             member.array.size if member.array is not None else None,
+	             member.until.cap if member.until is not None else None,
+	             *(one.value for one in member.arguments)):
+		if held is not None:
+			found += paths_in(held)
+	return found
+
+
+def _uncarried(member: ast.Field, schema: ast.Schema, apart: bool,
+		arm: bool) -> tuple[str, list[str]] | None:
+	"""What the member is and why no reader keeps its version, or None."""
+	if apart:
+		return ("in a region of its own", [
+			"what a codec writes or a seal opens is not the frame the version "
+			"is in, so nothing in there can ask it",
+			"put the region behind the version, or a scalar inside it"])
+	if member.located is not None:
+		return ("placed by `at`", [
+			"it takes no bytes where it is declared, so an older message "
+			"lacks the reference and not the member: give the field that "
+			"places it the `[since]`"])
+	if member.skip is not None:
+		return ("read past what it skips", [
+			"what precedes it is scanned for before the version is asked"])
+	if member.until is not None and len(member.until.delimiters) > 1 \
+			and member.radix is None:
+		return ("ended by either of several delimiters", [
+			"an arm's scan is for one"])
+	if member.until is not None and (member.until.is_relaxed or any(
+			attr.name in DELIMITER_ATTRS for attr in member.attrs)):
+		return ("ended by a delimiter that may stand in it", [
+			"the scan of an arm ends at the first delimiter, quoted or not"])
+	for attr in member.attrs:
+		if attr.name in ("trim", "case_insensitive") and member.radix is None:
+			return (f"`[{attr.name}]`", [
+				"an arm hands its bytes out as they stand, and nothing asks "
+				"it for the value without the spelling"])
+	bits = _element_bits(schema, member)
+	if bits % 8 and member.array is not None and member.radix is None:
+		return (f"a run of {bits}-bit elements", [
+			"such a run ends between two bytes, and what a version brings is "
+			"whole ones"])
+	if arm and (member.repeat is not None or _held_struct(schema, member)
+			and member.array is not None
+			or member.type_ref.name in {one.name for one in schema.varints()}):
+		return ("an arm of a variant of your own", [
+			"the discriminant would have to be asked with the version, and "
+			"this arm's elements are walked by neither",
+			"put the variant in a struct of its own, `[since]` on that"])
+	return None
+
+
+def _held_struct(schema: ast.Schema, member: ast.Field) -> bool:
+	return any(one.name == member.type_ref.name for one in schema.structs())
+
+
+def _element_bits(schema: ast.Schema, member: ast.Field) -> int:
+	"""How wide a scalar's or an enum's element is; 8 of anything else."""
+	ref = member.type_ref
+	for one in schema.enums():
+		if one.name == ref.name:
+			ref = one.backing
+	return ref.scalar.bits if ref.scalar is not None else 8
 
 
 def _check_version_field(struct: ast.StructDecl, version: str) -> None:
@@ -5272,7 +5365,9 @@ def check_varint_arms(schema: ast.Schema) -> None:
 
 	for struct in schema.structs():
 		for member in struct.members:
-			if not isinstance(member, ast.Variant):
+			# A `[since]` varint is in a variant of the compiler's own, whose
+			# arm keeps its member's accessors, `_len` with them (26.1792).
+			if not isinstance(member, ast.Variant) or member.carried:
 				continue
 			for arm in member.arms:
 				held = arm.member

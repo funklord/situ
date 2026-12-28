@@ -62,6 +62,7 @@ from situc.traverse import (
 	version_steps, versioned_tail,
 )
 from situc.traverse import messages as messages_of
+from situc.versions import described
 
 #: Widths Wireshark has a `ProtoField.uintN` for. Unlike C it has a 24-bit one,
 #: so a three-byte scalar is read whole here and bit-assembled there.
@@ -165,8 +166,13 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	Written again without the message's bookkeeping (26.1050) where that
 	came out unread: a member placed by `at` asks for it, and is declined
 	in ELF and GPT for other reasons (26.1612).
+
+	Written from the schema as its author declared it: a `[since]` member of
+	any shape is shown as the same member without one, behind the version
+	(26.1792).
 	"""
 	global _UNROOTED
+	schema, resolved = described(schema, resolved)
 	text = _generate(schema, resolved, basename)
 	if _ROOTED and not _ROOT_READ.search(text):
 		_UNROOTED = True
@@ -3463,7 +3469,8 @@ def _dissector(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if not lost:
 			lines.extend(_check_marks(struct, checked, placement, "before"))
 		if placement.path in capturable and not lost:
-			lines.append(f"\t{_capture_line(placement, 'at')}")
+			lines.append("\t" + _capture_line(
+				placement, "at", _version_test(struct, placement)))
 		if placement.path in wide and not lost:
 			read = _u64_at(placement, "at", 0)
 			if read is not None:
@@ -3636,7 +3643,10 @@ def _experts(struct: ResolvedStruct) -> list[str]:
 		run = _local(struct, _placement_at(struct, path))
 		lines.append(
 			f"{proto}_e.{_lua(run)}_out_of_order = ProtoExpert.new("
-			f'"situ.{owner}.{run}_out_of_order", '
+			# A run inside each of a run is `some[].d`, and a bracket is no
+			# part of a filter: nothing of the file loaded (26.1790).
+			f'"situ.{owner}.{re.sub(r"[^A-Za-z0-9_.]", "_", run)}'
+			'_out_of_order", '
 			f'"`{run}` is not in ascending order", '
 			"expert.group.MALFORMED, expert.severity.ERROR)")
 	# A run's bytes outside its class or its grammar (26.1485).
@@ -5815,7 +5825,8 @@ def _capturable(struct: ResolvedStruct,
 	             or re.search(rf"\b{re.escape(held.name)}\b", ruled)
 	             and not re.search(rf"\b{re.escape(held.name)}\b", driving))
 	        and held.radix is None
-	        and held.located is None and held.since is None
+	        and held.located is None
+	        and (held.since is None or _version_test(struct, held) is not None)
 	        and held.size_bits in (8, 16, 24, 32)
 	        and not _host_order(held)
 	        and held.marker is None
@@ -5842,12 +5853,14 @@ def _wide_capturable(struct: ResolvedStruct,
 	        and re.search(rf"\b{re.escape(held.name)}\b", ruled)]
 
 
-def _capture_line(placement: Placement, spot: str) -> str:
+def _capture_line(placement: Placement, spot: str,
+		there: str | None = None) -> str:
 	"""`local <name>_value = ...`, a length's driver read where it stands.
 
 	Shared by a dissector's body, where it stands at `at`, and an extent
 	function, where it stands at the running `n`, and recorded in
-	`_captured` so that `_read` names the local rather than an offset.
+	`_captured` so that `_read` names the local rather than an offset. Zero
+	where its version, asked by `there`, has not got it (26.1792).
 	"""
 	name = f"{_lua(placement.name)}_value"
 	_captured[placement.path] = name
@@ -5863,9 +5876,11 @@ def _capture_line(placement: Placement, spot: str) -> str:
 	little = "true" if placement.endian is ast.Endian.LITTLE else "false"
 	if placement.from_end is not None:
 		spot = f"tvb:len() - {placement.from_end}"
-	return (f"local {name} = " + _as_number(placement,
-	        f"situ_uint(tvb, {spot}, "
-	        f"{placement.size_bits // BITS_PER_BYTE}, {little})"))
+	value = _as_number(placement,
+	                   f"situ_uint(tvb, {spot}, "
+	                   f"{placement.size_bits // BITS_PER_BYTE}, {little})")
+	return f"local {name} = " + (value if there is None
+	                             else f"({there}) and {value} or 0")
 
 
 def _read(placement: Placement, base: str) -> str | None:
@@ -6986,19 +7001,25 @@ def _extent_steps(resolved: ResolvedSchema,
 			if placement.path in capturable \
 					and bits % BITS_PER_BYTE == 0:
 				spot = "n" if not bits else f"n + {bits // BITS_PER_BYTE}"
-				steps.append(f"\t{_capture_line(placement, spot)}")
+				steps.append("\t" + _capture_line(
+					placement, spot, _version_held(struct, placement)))
 			# The SPAN, as every other function that adds members up asks
 			# it (`traverse.fixed_span_bits`): a `parameter` and a `peek`
 			# occupy nothing. This added `size_bits`, so `entry`'s extent
 			# counted its `parameter u16 block` as two bytes (26.808).
-			if occupies_fixed_bytes(placement):
+			# A tail of more than fixed members, each by the version (26.1792).
+			held = _version_held(struct, placement)
+			if occupies_fixed_bytes(placement) and held is None:
 				bits += fixed_span_bits(placement)
 				continue
 			if bits:
 				steps.append(f"\tn = n + {bits // BITS_PER_BYTE}")
 				bits = 0
-			one = _length(resolved, struct, placement, "at", "n")
-			steps.append(f"\tn = n + {'0' if one is None else one}")
+			one = (str(fixed_span_bits(placement) // BITS_PER_BYTE)
+			       if occupies_fixed_bytes(placement)
+			       else _length(resolved, struct, placement, "at", "n") or "0")
+			steps.append(f"\tn = n + {one}" if held is None
+			             else f"\tn = n + ({held} and {one} or 0)")
 	if bits:
 		steps.append(f"\tn = n + {bits // BITS_PER_BYTE}")
 	if added is not None:
@@ -7068,6 +7089,16 @@ def _versioned_constant(struct: ResolvedStruct, constant: int) -> str:
 	for since, end in after:
 		chain = f"(({read} >= {since}) and {end} or {chain})"
 	return chain
+
+
+def _version_held(struct: ResolvedStruct, placement: Placement) -> str | None:
+	"""Whether the message at `at` has this `[since]` member; None for one
+	every message has, and where the version is unreadable."""
+	field = next((held for held in own_members(struct)
+	              if held.name == placement.version_field), None)
+	read = _read_version(field) if field is not None and placement.since \
+		and field.offset_bits is not None else None
+	return None if read is None else f"({read} >= {placement.since})"
 
 
 def _version_term(tail: tuple[Placement, int,

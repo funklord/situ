@@ -37,6 +37,7 @@ from situc.traverse import argument_spelling, arguments, local_name	# noqa: E402
 from situc.layout import solve					# noqa: E402
 from situc.parser import parse_text				# noqa: E402
 from situc.resolve import resolve				# noqa: E402
+from situc.versions import described				# noqa: E402
 
 PIL      = shutil.which("pil")
 #: The corpus, and the schemas written to break readers: edges' shapes are
@@ -56,6 +57,14 @@ def _python(schema: Path, out: Path) -> object:
 	module = importlib.util.module_from_spec(spec)
 	spec.loader.exec_module(module)
 	return module
+
+
+def _count_of(module: object, view: object, run: str) -> str:
+	"""How many, or nothing of a message whose version has no such run."""
+	try:
+		return str(getattr(view, f"{py_name(run)}_count"))
+	except getattr(module, "VersionError"):
+		return ""
 
 
 def _python_answers(module: object, struct: str, fields: list[str],
@@ -101,8 +110,8 @@ def _python_answers(module: object, struct: str, fields: list[str],
 		said.append(f"{field} {held}")
 	for run in counted or []:
 		# A count the schema states is no accessor in Python.
-		if hasattr(view, f"{py_name(run)}_count"):
-			said.append(f"{run}:count {getattr(view, f'{py_name(run)}_count')}")
+		if hasattr(cls, f"{py_name(run)}_count"):
+			said.append(f"{run}:count {_count_of(module, view, run)}")
 		for index in range(6):
 			try:
 				said.append(f"{run}:at {index}"
@@ -112,13 +121,13 @@ def _python_answers(module: object, struct: str, fields: list[str],
 				# does not hold the element: both are no element.
 				said.append(f"{run}:at {index} -1")
 	for run in values or []:
-		if hasattr(view, f"{py_name(run)}_count"):
-			said.append(f"{run}:count {getattr(view, f'{py_name(run)}_count')}")
+		if hasattr(cls, f"{py_name(run)}_count"):
+			said.append(f"{run}:count {_count_of(module, view, run)}")
 		for index in range(6):
 			try:
 				said.append(f"{run}:value {index}"
 				            f" {int(getattr(view, py_name(run))(index))}")
-			except IndexError:
+			except (IndexError, getattr(module, "VersionError")):
 				said.append(f"{run}:value {index} NIL")
 	for local in arms or []:
 		try:
@@ -230,6 +239,8 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 	# So that `py_name` spells a field called `at` as the module does.
 	mangle.use(parsed, resolved)
 	written  = generate(parsed, resolved, schema.stem).text
+	# By the members its author declared, as it is written (26.1792).
+	_, resolved = described(parsed, resolved)
 	# What is there to ask, by name: a struct's parameters, which each of its
 	# functions takes last, are given where it is called.
 	text     = re.sub(r"(\(Msg At(?: I)?)(?: Arg_\w+)+\)", r"\1)", written)
@@ -280,7 +291,8 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 	armed = {(struct, field) for struct, fields in asked.items()
 	         for field in fields
 	         if f"(de {pil(struct, field)}:len (Msg At)" in text
-	         and any(one.path.count(".") == 2
+	         and f"(de {pil(struct, field)}:read (Msg At)" not in text
+	         and any((one.path.count(".") == 2 or one.since is not None)
 	                 and c_name(local_name(resolved.structs[struct], one)) == field
 	                 for one in resolved.structs[struct].layout.placements)}
 	runs = {(struct, field) for struct, fields in asked.items()

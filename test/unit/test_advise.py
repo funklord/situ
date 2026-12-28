@@ -25,6 +25,7 @@ from situc.layout import solve
 from situc.parser import parse_text
 from situc.resolve import ResolvedSchema, resolve
 from situc.traverse import own_entries
+from situc.versions import described
 
 PREAMBLE = "endian big;\n"
 
@@ -1852,7 +1853,8 @@ def test_every_move_and_equalization_delivers_what_it_says(
 	"""
 	text   = path.read_text()
 	schema = parse_text(text, str(path))
-	before = resolve(schema, solve(schema))
+	# As the command asks it: a member a version brings, not an arm (26.1792).
+	before = described(schema, resolve(schema, solve(schema)))[1]
 
 	for item in advise.suggest(before):
 		if item.rule not in ("move-dynamic-to-tail", "equalize-variant-arms"):
@@ -1869,7 +1871,7 @@ def test_every_move_and_equalization_delivers_what_it_says(
 			continue
 		after.decls[at] = taken
 		after.__post_init__()
-		built = resolve(after, solve(after))
+		built = described(after, resolve(after, solve(after)))[1]
 
 		gained = (moved_by_the_data(before, struct)
 		          - moved_by_the_data(built, struct))

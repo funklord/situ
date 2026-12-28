@@ -652,8 +652,15 @@ def _behind(struct: ResolvedStruct,
 		return 0, False
 
 	others   = [held.placement for i, held in enumerate(members) if i != index]
+	# A run or a struct a version brings is absent from an older message, so
+	# no pinning makes the struct one size (26.1792).
 	encloses = all(held.size_max_bits == held.size_bits
-	               and held.size_bits is not None for held in others)
+	               and held.size_bits is not None for held in others) \
+		and not any(held.placement.since is not None
+		            and (held.placement.scalar is None
+		                 or held.placement.array_count is not None
+		                 or not held.placement.is_fixed_size)
+		            for held in members)
 	return len(_gainers_behind(struct, index)), encloses
 
 

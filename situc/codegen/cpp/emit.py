@@ -27,7 +27,7 @@ from __future__ import annotations
 import functools
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
@@ -59,6 +59,7 @@ from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
 from situc import traverse
+from situc.versions import HELD
 from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link,
 	LetSpelling,
@@ -68,6 +69,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	located_value, summed_width, version_readable_from,
 	offset_unresolvable, unplaced, behind_a_length, behind_a_sized_pad, plain_steps, read_through_its_struct,
 	bytes_of_a_read,
+	has_a_versioned_arm,
 	is_behind_a_length,
 	Check,
 	Member,
@@ -111,6 +113,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	frame_cap,
 	frameable,
 	framing_floor,
+	a_run_of_fixed_structs,
 	nests_one_struct,
 	never_empty,
 	peek_floor,
@@ -169,6 +172,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	walks_to_the_frame_end, varints_the_schema_counts,
 )
 from situc.types import ScalarKind, ScalarType, lookup, pinned_shown
+from situc.versions import HELD, worded
 from situc.unparse import expr_to_source as unparse_expr
 from situc import __version__
 
@@ -351,9 +355,9 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	return mangle.generated(
 		schema, resolved, "cpp",
 		lambda: Generated(
-			header   = rewrite(Emitter(schema, resolved, basename, namespace,
-			                           materialize, messages,
-			                           one_pass).header()),
+			header   = worded(rewrite(Emitter(
+				schema, resolved, basename, namespace, materialize,
+				messages, one_pass).header())),
 			basename = basename),
 		lambda done: done.header)
 
@@ -363,6 +367,9 @@ class Emitter:
 			basename: str, namespace: str, materialize: bool = False,
 			messages: bool = False, one_pass: bool = True) -> None:
 		self._refuses_memo: dict[str, bool] = {}
+		#: The runs whose count asks the version, in the struct being
+		#: written (`_versioned_member`).
+		self._versioned_counts: list[str] = []
 		#: Each followed run's element, by name: `_followed_by` (26.1475).
 		self._follows: "dict[str, traverse.Followed] | None" = None
 		self._joins_by: ("dict[str, list[tuple[ResolvedStruct,"
@@ -449,7 +456,7 @@ class Emitter:
 		deferred: list[str] = []
 		for name in order:
 			body, out_of_line = self._defer_across_cycle(
-				name, order, self._struct(self.resolved.structs[name]))
+				name, order, self._counts_apart(self.resolved.structs[name]))
 			lines.extend(body)
 			deferred.extend(out_of_line)
 
@@ -822,6 +829,16 @@ class Emitter:
 				lines.append(f"\tstatic constexpr const char *{name}_epoch = "
 				             f"\"{spec.epoch}\";")
 		return [*lines, ""] if lines else []
+
+	def _counts_apart(self, struct: ResolvedStruct) -> list[str]:
+		"""A struct's text, each versioned run's own count named apart from
+		the one a caller asks (`traverse.counts_apart`)."""
+		self._versioned_counts = []
+		lines = self._struct(struct)
+		if not self._versioned_counts:
+			return lines
+		return [traverse.counts_apart(line, self._versioned_counts)
+		        for line in lines]
 
 	def _struct(self, struct: ResolvedStruct) -> list[str]:
 		layout = struct.layout
@@ -3737,7 +3754,25 @@ class Emitter:
 		# back as the member is reached: C's `_required` says why (26.952).
 		floors = [traverse.nested_floor(self.resolved.structs, one)
 		          for one in variable]
+		# Where each member's steps start, and the versioned one among them:
+		# a `[since]` member no scalar is framed as the member it was
+		# written as, where the version has it (26.1792).
+		starts: list[int] = []
+		arms = [traverse.carried_arm(struct, one) for one in variable]
+		fixed: dict[int, int] = {}
 		for index, placement in enumerate(variable):
+			starts.append(len(steps))
+			placement = traverse.as_a_member(struct, arms[index] or placement)
+			# Owed from the start, once the version says it is there.
+			arm = arms[index]
+			if arm is not None and placement.is_fixed_size:
+				assert arm.since is not None
+				held = placement.size_bits // BITS_PER_BYTE
+				fixed[arm.since] = fixed.get(arm.since, 0) + held
+				if cursor and index + 1 < len(variable):
+					steps.append(f"\t\t{cursor} = situ_need_u32({cursor}, {held}u);")
+				steps.extend(self._gap_step(cursor, gaps, index))
+				continue
 			if placement.kind == "indexed":
 				return self._unframeable(struct, "an `indexed` region reaches"
 				        " wherever its furthest element ends, which its offset"
@@ -3961,22 +3996,34 @@ class Emitter:
 				])
 			steps.extend(self._gap_step(cursor, gaps, index))
 
+		starts.append(len(steps))
+		brought = traverse.brought_at_once(
+			struct, versioned_tail(self.resolved.structs, struct), fixed)
+		for index in reversed(range(len(variable))):
+			arm = arms[index]
+			own = steps[starts[index]:starts[index + 1]]
+			gap = self._gap_step(cursor, gaps, index)
+			if arm is not None and own != gap:
+				steps[starts[index]:starts[index + 1]] = self._framed_from(
+					struct, arm, own, gap,
+					not brought and not any(arms[:index]))
+
 		# THE `[since]` TAIL, which the message's version decides and `at`
 		# is opened without (26.768): read once the version has arrived.
-		trailing = versioned_tail(self.resolved.structs, struct)
-		if trailing is not None:
-			carrier = trailing[0]
-			assert carrier.offset_bits is not None
-			constant -= trailing[1]
-			steps.extend([
+		if brought is not None:
+			constant -= brought[1]
+			ends = version_readable_from(brought[0])
+			first = starts[0] if any(arms) else len(steps)
+			steps[first:first] = [
 				"",
 				f"\t\t/* The members `{struct.name}`'s version adds (19.4). */",
-				f"\t\tif (have < {(carrier.offset_bits + carrier.size_bits) // BITS_PER_BYTE}u) {{",
-				"\t\t\tneed = at;",
-				"\t\t\treturn ::situ::rt::err::truncated;",
-				"\t\t}",
-				f"\t\tat = situ_need_u32(at, {self._version_tail(trailing)});",
-			])
+				*([f"\t\tif (have < {ends}u) {{",
+				   "\t\t\tneed = at;",
+				   "\t\t\treturn ::situ::rt::err::truncated;",
+				   "\t\t}"] if ends else []),
+				"\t\tat = situ_need_u32(at, "
+				f"{self._version_tail(brought)});",
+			]
 
 		return self._bounded_framing(struct, [
 			*head,
@@ -3999,6 +4046,35 @@ class Emitter:
 			"\t}",
 			*tail,
 		])
+
+	def _framed_from(self, struct: ResolvedStruct, arm: Placement,
+			steps: list[str], gap: list[str], first: bool) -> list[str]:
+		"""One member's framing, asked of a message whose version has it.
+
+		The version is read once its own bytes are here and no sooner, and
+		`first` is the member that asks; until then `at` is the lower bound.
+		The fixed bytes after the member are its neighbour's, so stepping
+		over them stays outside.
+		"""
+		field = next(held for held in struct.layout.placements
+		             if held.path == f"{struct.name}.{arm.version_field}")
+		ends  = traverse.version_readable_from(field)
+		body  = steps[:-len(gap)] if gap and steps[-len(gap):] == gap else steps
+		body  = body[1:] if body[:1] == [""] else body
+		version = self._over_fields(struct, field.name)
+		return [
+			*(["",
+			   f"\t\t/* The version decides whether `{arm.path.rsplit('.', 1)[0]}`"
+			   " is there (19.4). */",
+			   f"\t\tif (have < {ends}u) {{",
+			   "\t\t\tneed = at;",
+			   "\t\t\treturn ::situ::rt::err::truncated;",
+			   "\t\t}"] if first else [""]),
+			f"\t\tif ({version} >= {arm.since}u) {{",
+			*[f"\t{line}" if line else line for line in body],
+			"\t\t}",
+			*gap,
+		]
 
 	def _bounded_framing(self, struct: ResolvedStruct,
 			lines: list[str]) -> list[str]:
@@ -4222,9 +4298,8 @@ class Emitter:
 			return None
 		for arm, member in pairs:
 			inner = self.resolved.structs.get(member.type_name or "")
-			if inner is not None and not member.delimiters \
-					and not is_run(member, self.resolved.structs) \
-					and not is_counted_run(self.resolved.structs, member) \
+			if inner is not None \
+					and nests_one_struct(self.resolved.structs, member) \
 					and frameable(self.resolved.structs, inner) \
 					and self._frames_itself(inner):
 				called, deeper = self._framed_call(struct, inner)
@@ -4235,7 +4310,8 @@ class Emitter:
 				plan.append((arm, None,
 				             f"{member.size_bits // BITS_PER_BYTE}u", "", "",
 				             []))
-			elif inner is None and not member.delimiters \
+			elif (inner is None or a_run_of_fixed_structs(
+					self.resolved.structs, member)) and not member.delimiters \
 					and not is_run(member, self.resolved.structs) \
 					and traverse.sized_arm_readable(
 						struct, member, self.resolved.structs, chosen,
@@ -5423,6 +5499,9 @@ class Emitter:
 				assert held.scalar is not None
 				return leaf(f"({self._load(held.scalar, held, None)})",
 				            held.scalar.signed)
+			if held.since is not None and held.scalar is not None:
+				return leaf(self._versioned_read(struct, held),
+				            held.scalar.signed)
 			# A byte-run enum a variant switches on: its whole run, as the
 			# word each case was folded to (26.1468). Its scalar is `u8`,
 			# and the branch below read the first byte alone.
@@ -5550,6 +5629,25 @@ class Emitter:
 			if gated:
 				lines.append("public:")
 		return lines
+
+	def _versioned_read(self, struct: ResolvedStruct, placement: Placement) -> str:
+		"""A `[since]` scalar as a length or a choice reads it: its value,
+		and zero where the frame stops before it (26.1792).
+
+		Its getter has an error to hand back and an expression nowhere to
+		put one. What reads it is `[since]` its version or a later one
+		(append-only), and asks the version first."""
+		scalar = placement.scalar
+		assert scalar is not None
+		start  = (str(placement.offset_bytes)
+		          if placement.offset_bits is not None
+		          else self._offset_expression(struct, placement))
+		if start is None:
+			raise UnknownName(placement.name)
+		width  = max(1, (scalar.bits + BITS_PER_BYTE - 1) // BITS_PER_BYTE)
+		return (f"(situ_in_bounds(::situ::rt::view::raw(), {start}, {width}u)"
+		        f" ? {self._load(scalar, placement, start)}"
+		        f" : {self._ctype(scalar)}{{}})")
 
 	def _fits(self, struct: ResolvedStruct, placement: Placement,
 			bytes_: int) -> str | None:
@@ -5695,7 +5793,10 @@ class Emitter:
 		run of records, which no backend walks for an accessor -- each arm
 		is asked on its own instead (26.689).
 		"""
-		if placement.kind != "variant" or placement.is_fixed_size:
+		# One size at every version it is there is still none in an older
+		# message, so the frame's minimum does not count it (26.1790).
+		if placement.kind != "variant" or placement.is_fixed_size \
+				and not has_a_versioned_arm(struct, placement):
 			return []
 		# A variant of pads aligns and reads nothing, and what it aligns for
 		# is asked this question itself (26.889).
@@ -5718,6 +5819,34 @@ class Emitter:
 		  + self._arm_caps(struct, placement, base, length) \
 		  + self._sized_arm_runs(struct, placement, base, length)
 
+	def _arm_present(self, struct: ResolvedStruct, placement: Placement,
+			arm: Arm) -> str:
+		"""The test that this arm is the one the message holds, for a check
+		over the arm: the discriminant selects it, and the message's version
+		carries it.
+
+		Spelled at each of five sites until 26.1790, and none of them asked
+		the version: an arm a message predates is absent (26.424), so a
+		check on its bytes judged what the sender never wrote.
+		"""
+		disc   = self._disc(struct, placement)
+		others = [one.value for one, _ in arm_members(struct, placement)
+		          if one.value is not None]
+		if arm.value is not None:
+			when = f"{disc} == {traverse.case_label(arm.value)}"
+		elif others:
+			when = " && ".join(f"{disc} != {traverse.case_label(value)}"
+			                   for value in others)
+		else:
+			when = "true"
+		for held, member in arm_members(struct, placement):
+			if held is arm and member is not None and member.since \
+					and member.version_field:
+				reads = self._over_fields(struct, member.version_field)
+				newer = f"{reads} >= {member.since}u"
+				when  = newer if when == "true" else f"({when}) && {newer}"
+		return when
+
 	def _sized_arm_runs(self, struct: ResolvedStruct, placement: Placement,
 			base: str, length: str) -> list[str]:
 		"""A run of records an arm of a sized variant holds, walked to the
@@ -5726,9 +5855,7 @@ class Emitter:
 		C's `_sized_arm_runs` says why (26.1683): `_arms_fit`'s walk, with
 		the variant's end for the frame's.
 		"""
-		disc  = self._disc(struct, placement)
 		arms  = arm_members(struct, placement)
-		named = [arm.value for arm, _ in arms if arm.value is not None]
 		lines: list[str] = []
 		for arm, member in arms:
 			if member is None or not is_struct_run(self.resolved.structs,
@@ -5738,12 +5865,7 @@ class Emitter:
 			        or self._arm_ended_walk(struct, member, base, 0))
 			if walk is None:
 				continue
-			if arm.value is not None:
-				when = f"{disc} == {traverse.case_label(arm.value)}"
-			elif named:
-				when = " && ".join(f"{disc} != {traverse.case_label(value)}" for value in named)
-			else:
-				when = "true"
+			when = self._arm_present(struct, placement, arm)
 			lines.extend([
 				f"\t\t/* {member.path}: the run as the arm's frame ends it,",
 				"\t\t * before its elements (26.1683). */",
@@ -5768,18 +5890,9 @@ class Emitter:
 		room  = (length if length is not None
 		         and traverse.states_its_size(placement)
 		         else f"situ_remaining_u32(raw_.limit, {base})")
-		disc  = self._disc(struct, placement)
-		named = [arm.value for arm, _ in arm_members(struct, placement)
-		         if arm.value is not None]
 		lines: list[str] = []
 		for arm, member, most in found:
-			if arm.value is not None:
-				when = f"{disc} == {traverse.case_label(arm.value)}"
-			elif named:
-				when = " && ".join(f"{disc} != {traverse.case_label(value)}"
-				                for value in named)
-			else:
-				when = "true"
+			when = self._arm_present(struct, placement, arm)
 			lines.extend([
 				f"\t\t/* {member.path}: its declared cap, {member.remaining_cap}"
 				" elements (26.1803). */",
@@ -5800,17 +5913,9 @@ class Emitter:
 		                                    placement)
 		if not found and not windows:
 			return []
-		disc  = self._disc(struct, placement)
-		named = [arm.value for arm, _ in arm_members(struct, placement)
-		         if arm.value is not None]
 		lines: list[str] = []
 		for arm, stride in found:
-			if arm.value is not None:
-				when = f"{disc} == {traverse.case_label(arm.value)}"
-			elif named:
-				when = " && ".join(f"{disc} != {traverse.case_label(value)}" for value in named)
-			else:
-				when = "true"
+			when = self._arm_present(struct, placement, arm)
 			lines.extend([
 				f"\t\t/* {placement.path}: the arm is whole {stride}-byte elements */",
 				f"\t\tif (({when}) && ({length}) % {stride}u != 0u) {{",
@@ -5818,12 +5923,7 @@ class Emitter:
 				"\t\t}",
 			])
 		for arm, member, fixed in windows:
-			if arm.value is not None:
-				when = f"{disc} == {traverse.case_label(arm.value)}"
-			elif named:
-				when = " && ".join(f"{disc} != {traverse.case_label(value)}" for value in named)
-			else:
-				when = "true"
+			when = self._arm_present(struct, placement, arm)
 			needs = (str(fixed) if fixed is not None
 			         else self._raw_length_expression(struct, member))
 			if needs is None:
@@ -5864,9 +5964,7 @@ class Emitter:
 		has no closed-form length, so `check` said nothing about any arm
 		and a record overrunning the message validated clean (26.689).
 		"""
-		disc  = self._disc(struct, placement)
 		arms  = arm_members(struct, placement)
-		named = [arm.value for arm, _ in arms if arm.value is not None]
 		# What follows the variant is placed by nothing, so it is held to
 		# the frame here, arm by arm, where it is fixed-size (26.779).
 		tail  = fixed_tail_bytes(struct, placement) or 0
@@ -5880,12 +5978,7 @@ class Emitter:
 		for arm, member in arms:
 			if member is None:
 				continue
-			if arm.value is not None:
-				when = f"{disc} == {traverse.case_label(arm.value)}"
-			elif named:
-				when = " && ".join(f"{disc} != {traverse.case_label(value)}" for value in named)
-			else:
-				when = "true"
+			when = self._arm_present(struct, placement, arm)
 			walk = self._arm_run_walk(struct, member, base, tail)
 			if walk is not None:
 				lines.extend([
@@ -6365,7 +6458,9 @@ class Emitter:
 			          and placement.size_bits % BITS_PER_BYTE == 0 else None)
 			fits = (None if not extent
 			        else self._fits(struct, placement, extent))
-			if fits is None:
+			# Nor a variant some versions have nothing in, whose version
+			# `_variant_fits` asked already (26.1790).
+			if fits is None or has_a_versioned_arm(struct, placement):
 				return run_fits
 			return run_fits + [
 				f"\t\t/* {placement.path}: its offset is a sum of lengths the",
@@ -6506,16 +6601,21 @@ class Emitter:
 				member = traverse.rest_as_a_run(placement)
 			if member is None:
 				continue		# `default: error`; falls to the zero above
+			since   = member.since
+			carried = member.name.startswith(HELD)
+			member  = traverse.as_a_member(struct, member)
 			if member.located is not None:
 				length = "0u"	# placed from the message, not in the frame
 			elif member.is_fixed_size:
 				length = f"{member.size_bits // BITS_PER_BYTE}u"
-			elif measured and is_unmeasured_run(self.resolved.structs, member):
+			elif measured and not carried \
+					and is_unmeasured_run(self.resolved.structs, member):
 				walked = self._arm_span(struct, placement, member)
 				if walked is None:
 					return None
 				length = walked
-			elif is_unmeasured_run(self.resolved.structs, member):
+			elif not carried and is_unmeasured_run(self.resolved.structs,
+			                                       member):
 				# A delimited run of RECORDS is not a delimited byte run:
 				# no accessor reaches into one, so no `_span` is emitted
 				# for the branch below to name (26.781).
@@ -6547,9 +6647,9 @@ class Emitter:
 			# An arm the message's version predates is ABSENT, and frames
 			# as no bytes: the holder's answer to the versioned arm
 			# (26.947). The accessor already treats it so (26.424).
-			if member.since is not None and member.version_field:
+			if since is not None and member.version_field:
 				version = self._over_fields(struct, member.version_field)
-				length = f"({version} >= {member.since}u ? {length} : 0u)"
+				length = f"({version} >= {since}u ? {length} : 0u)"
 			if arm.value is not None and length == chain:
 				continue		# the two branches would agree; C's says why
 			chain = (length if arm.value is None
@@ -7071,6 +7171,9 @@ class Emitter:
 
 		if driver.placement.scalar is None:
 			return (None, False)
+		if driver.placement.since is not None:
+			return (leaf(self._versioned_read(struct, driver.placement),
+			             driver.placement.scalar), True)
 
 		# A text driver's value is digits, not bits, and it has no fixed
 		# offset either -- it is behind the scans of everything before it.
@@ -9399,11 +9502,72 @@ class Emitter:
 				         "\t\t\treturn ::situ::rt::err::bounds;", "\t\t}"]
 		return kept
 
+	def _versioned_member(self, struct: ResolvedStruct,
+			entry: Resolved) -> list[str]:
+		"""The accessors of a `[since]` run of structs or varint: C's
+		`_versioned_member` says why they are its member's own (26.1792)."""
+		arm    = entry.placement
+		own    = traverse.as_a_member(struct, arm)
+		stem   = bare_name(local_name(struct, own))
+		reads  = self._over_fields(struct, arm.version_field or "")
+		gate   = [f"\t\tif ({reads} < {arm.since}u) {{",
+		          "\t\t\treturn ::situ::rt::err::version;", "\t\t}"]
+		short  = (f"!situ_in_bounds(raw_, {own.offset_bytes}u,"
+		          f" {own.size_bits // BITS_PER_BYTE}u)"
+		          if own.radix is not None and own.is_fixed_size
+		          and own.offset_bits is not None else None)
+		if short is not None:
+			gate += [f"\t\tif ({short}) {{",
+			         "\t\t\treturn ::situ::rt::err::bounds;", "\t\t}"]
+		absent = f"{reads} < {arm.since}u" + (f" || {short}" if short else "")
+		none   = [f"\t\tif ({absent}) {{", "\t\t\treturn {};", "\t\t}"]
+		guards = {
+			"": gate, "_at": gate, "_next": gate, "_digits": none,
+			"_raw": none,
+			"_value": [f"\t\tif ({short}) {{", "\t\t\treturn {};", "\t\t}"]
+			          if short else [],
+		}
+		lines: list[str] = []
+		guard: list[str] = []
+		counted = False
+		# Its eraser asks the version itself, and is written once.
+		shown = replace(own, attrs=tuple(
+			attr for attr in own.attrs if attr.name != "secret"))
+		for line in self._member(struct, replace(entry, placement=shown)):
+			lines.append(line)
+			if line == "\t{":
+				lines.extend(guard)
+				guard = []
+			if line.startswith("\t[[nodiscard]]"):
+				guard = next((held for end, held in guards.items()
+				              if f" {stem}{end}(" in line), [])
+				counted = counted or f" {stem}_count(" in line
+		if counted:
+			lines.extend([
+				"",
+				f"\t/// How many a message from version {arm.since} on has;"
+				" an older one has",
+				"\t/// no such member to count.",
+				f"\t[[nodiscard]] ::situ::rt::err {stem}{traverse.ASKED_COUNT}"
+				"(std::uint32_t &out) const noexcept",
+				"\t{", *gate,
+				f"\t\tout = {stem}_count();",
+				"\t\treturn ::situ::rt::err::ok;", "\t}",
+			])
+			self._versioned_counts.append(stem)
+		return lines
+
 	def _arm_member(self, struct: ResolvedStruct, variant: Placement,
 			arm: Arm, placement: Placement) -> list[str]:
 		"""`_arm_member_lines`, less an `if (false)` block: an
 		always-present arm's refusal can never run, and is left out rather
 		than written."""
+		held  = next(entry for entry in struct.entries
+		             if entry.placement.path == placement.path)
+		erase = self._secret_erase(struct, held) \
+			if placement.name.startswith(HELD) else []
+		if traverse.keeps_its_accessors(self.resolved.structs, placement):
+			return self._versioned_member(struct, held) + erase
 		lines = self._arm_in_window(struct, variant, placement, self._arm_member_lines(struct, variant, arm, placement))
 		kept: list[str] = []
 		closing: str | None = None
@@ -9416,7 +9580,7 @@ class Emitter:
 				closing = line[:len(line) - len(line.lstrip())] + "}"
 				continue
 			kept.append(line)
-		return kept
+		return kept + erase
 
 	def _arm_absent(self, struct: ResolvedStruct, variant: Placement,
 			arm: Arm, placement: Placement) -> str:
@@ -9439,7 +9603,8 @@ class Emitter:
 
 		older = self._arm_since(struct, placement, selected=False)
 		if older:
-			test = f"({test}{older})"
+			test = older[len(" || "):] if test == "false" \
+				else f"({test}{older})"
 		return test
 
 	def _arm_member_lines(self, struct: ResolvedStruct, variant: Placement,
@@ -9709,6 +9874,9 @@ class Emitter:
 			          else f"{placement.array_count * width}u")
 			if length is not None:
 				ctype = self._field_ctype(placement)
+				one = self._load(scalar, placement, f"({start}) + index * {width}")
+				if placement.type_name in self.enums:
+					one = f"static_cast<{ctype}>({one})"
 				return [
 					*head,
 					f"\t[[nodiscard]] ::situ::rt::err {name}_count"
@@ -9731,7 +9899,7 @@ class Emitter:
 					"\t\tif (index >= held) {",
 					"\t\t\treturn ::situ::rt::err::bounds;",
 					"\t\t}",
-					f"\t\tout = {self._load(scalar, placement, f'({start}) + index * {width}')};",
+					f"\t\tout = {one};",
 					"\t\treturn ::situ::rt::err::ok;",
 					"\t}",
 				]
@@ -10108,7 +10276,13 @@ class Emitter:
 		is assembled -- the same reason `situ_base` went where the bytes are
 		rather than where an accessor begins.
 		"""
-		placement = entry.placement
+		absent    = (f"{self._over_fields(struct, entry.placement.version_field)}"
+		             f" < {entry.placement.since}u"
+		             if entry.placement.since and entry.placement.version_field
+		             else None)
+		asks      = ([f"\t\tif ({absent}) {{", "\t\t\treturn;", "\t\t}"]
+		             if absent else [])
+		placement = traverse.as_a_member(struct, entry.placement)
 		if not any(attr.name == "secret" for attr in placement.attrs):
 			return []
 		if placement.offset_bits is None or placement.size_bits is None:
@@ -10129,8 +10303,11 @@ class Emitter:
 		# guard above passes `u8 key[n] [secret]` through and the constant
 		# span below became `situ_zeroize(base + 1, 0u)`: an eraser that
 		# erases nothing, under a comment promising erasure (26.316).
-		if not placement.size_bits:
-			length = self._length_expression(struct, placement)
+		# One some messages lack is erased from a message that has it, and
+		# as far as the frame goes, whose minimum it is no part of (26.1790).
+		if not placement.size_bits or absent:
+			length = (f"{width}u" if placement.size_bits
+			          else self._length_expression(struct, placement))
 			if length is None:
 				return [*head, "\t/* ...except the span is not one this",
 				        "\t * backend can compute, so there is no eraser:",
@@ -10139,6 +10316,7 @@ class Emitter:
 				*head,
 				f"\tvoid {name}_zeroize() noexcept",
 				"\t{",
+				*asks,
 				# Clamped like the byte-run accessor above, and for a
 				# sharper reason: C's unclamped eraser wrote 255 bytes into
 				# a five-byte buffer.
@@ -10366,6 +10544,11 @@ class Emitter:
 			# is no one thing to hand back, and its arms are emitted above.
 			# The fallthrough note said "not in the static subset yet", which
 			# is what a reader would take for a missing feature.
+			late = traverse.carried_arm(struct, placement)
+			if late is not None:
+				return ["", f"\t/* {placement.path} is in a message from version"
+				        f" {late.since} on, and no",
+				        "\t * part of an older one. */"]
 			return ["",
 			        f"\t/* {placement.path} is a variant: exactly one arm is",
 			        "\t * present, and each is above behind the discriminant"
@@ -10400,7 +10583,7 @@ class Emitter:
 			   "\t\t\t * every other scalar the message places answers",
 			   "\t\t\t * (26.27). A version gate in front of a field does not",
 			   "\t\t\t * make it a second convention (26.73). */",
-			   f"\t\t\tout = ({ctype})0;",
+			   f"\t\t\tout = static_cast<{ctype}>(0);",
 			   "\t\t\treturn ::situ::rt::err::ok;",
 			   "\t\t}"]
 			  if placement.offset_bits is None and fits is not None else []),
@@ -10876,11 +11059,15 @@ class Emitter:
 			# the covered setter below does. This returned first and took
 			# no message, so `transmittable()` went on saying a message
 			# with a stale tag was ready to send (26.765).
+			moves = local_name(struct, placement) in self._invalidating.get(
+				struct.name, set())
 			owner = ("::situ::rt::message &owner, "
-			         if placement.covered_by else "")
+			         if placement.covered_by or moves else "")
 			mark  = ([f"\t\towner.mark_dirty("
 			          f"{self._dirty_bits(struct, placement)});"]
 			         if placement.covered_by else [])
+			# A length only its own version has moves what it measures.
+			mark += ["\t\towner.touch();"] if moves else []
 			return lines + [
 				f"\t/// Writing it to an earlier message would put these bytes",
 				"\t/// past that message's end, so this refuses.",
@@ -13246,6 +13433,16 @@ class Emitter:
 		        or not self._dotted(struct, entry.placement)
 		        and traverse.region_of(struct, entry.placement) is not None]
 
+	def _from_a_version(self, struct: ResolvedStruct, arm: Placement,
+			lines: list[str]) -> list[str]:
+		"""Statements over a member only a message from `arm`'s version on
+		has, asked of no other (26.1792)."""
+		if not lines:
+			return lines
+		version = self._over_fields(struct, arm.version_field or "")
+		return [f"\t\tif ({version} >= {arm.since}u) {{",
+		        *[f"\t{line}" if line else line for line in lines], "\t\t}"]
+
 	def _check_groups(self, struct: ResolvedStruct) -> list[tuple[str, list[str]]]:
 		"""One group per member that `validate` says anything about.
 
@@ -13262,10 +13459,16 @@ class Emitter:
 			# Named for the struct rather than a member: the nesting is a
 			# property of the whole thing and has no field to name.
 			groups.append(("", depth))
-		for entry in self._checked_entries(struct):
+		for each in self._checked_entries(struct):
+			entry, arm = traverse.checked_as(self.resolved.structs, struct,
+			                                 each)
+			if entry is None:
+				continue
 			lines = [*self._check(struct, entry),
 			         *self._holds_check(struct, entry.placement),
 			         *self._ordering_check(struct, entry.placement)]
+			if arm is not None:
+				lines = self._from_a_version(struct, arm, lines)
 			if not any(_REFUSES.match(one) for one in lines):
 				groups.append(("", lines))
 				continue
@@ -13276,16 +13479,16 @@ class Emitter:
 			# example/elf, 2026-11-26).
 			groups.append((c_name(local_name(struct, entry.placement)),
 			               lines))
-		return groups
+		return traverse.one_group_each(groups)
 
 	def _ordering_check(self, struct: ResolvedStruct,
-			placement: Placement) -> list[str]:
+			placement: Placement, of_an_arm: bool = False) -> list[str]:
 		"""`[ascending]`: each element's key above the one before (26.985).
 
 		C's copy says why it compares bytes by hand and where it sits."""
 		held = traverse.run_ordering(self.resolved.structs, placement)
 		if not isinstance(held, traverse.RunOrdering) \
-				or "." in placement.path[len(struct.name) + 1:]:
+				or not of_an_arm and "." in placement.path[len(struct.name) + 1:]:
 			return []
 		base  = self._offset_expression(struct, placement)
 		count = self._count_expression(struct, placement)
@@ -14667,6 +14870,8 @@ class Emitter:
 		else:
 			keep = f"{held} == {traverse.case_label(arm.value)}"
 		newer = self._arm_since(struct, placement, selected=True)
+		if newer and keep == "true":
+			return newer[len(" && "):]
 		return f"({keep}{newer})" if newer else keep
 
 	def _delimiter_check(self, struct: ResolvedStruct,
@@ -15245,11 +15450,66 @@ class Emitter:
 				found.extend(self._arm_fits_check(struct, member))
 				found.extend(self._arm_validation(struct, member,
 				                                  placement, arm))
+				found.extend(self._arm_each(struct, member))
 				found.extend(self._arm_member_checks(struct, member))
 				found.extend(self._arm_pinned_check(struct, member))
 				found.extend(self._chars_check(struct, member))
 				found.extend(self._matches_check(struct, member))
 		return found
+
+	def _arm_each(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""An arm's elements, each held to what a member's of that type is: an
+		enum's to its names, packed decimal's to digits (26.1790).
+
+		A member's check reads through accessors with no way to refuse; an
+		arm's have one, so this asks which arm it is and reads the bytes.
+		"""
+		kind = traverse.arm_elements(self.enums, placement)
+		held = arm_of(struct, placement)
+		if held is None:
+			return []
+		ordered = self._ordering_check(struct, placement, of_an_arm=True)
+		start = self._offset_expression(struct, placement)
+		size  = (f"{placement.size_bits // BITS_PER_BYTE}u"
+		         if placement.is_fixed_size
+		         else self._raw_length_expression(struct, placement))
+		if ordered:
+			ordered = [f"\t\tif ({self._arm_present(struct, *held)}) {{",
+			           *[f"\t{line}" if line else line for line in ordered],
+			           "\t\t}"]
+		if kind is None or start is None or size is None:
+			return ordered
+		assert placement.scalar is not None
+		width = placement.scalar.bits // BITS_PER_BYTE
+		if kind == "digits":
+			said = "every nibble must be a decimal digit"
+			bad  = "!situ_bcd_valid(*(situ_base(raw_) + start + i), 2)"
+			step = "i++"
+		else:
+			enum = self.enums[placement.type_name or ""]
+			said = f"every element is a `{enum.name}`"
+			load = self._raw_load(placement.scalar, placement,
+			                      "situ_base(raw_) + start + i")
+			bad  = f"!is_known(static_cast<::situ::{c_name(enum.name)}>({load}))"
+			step = "i++" if width == 1 else f"i += {width}u"
+		return [
+			f"\t\t/* {placement.path}: {said}, where the message holds",
+			"\t\t * it (26.1790). */",
+			f"\t\tif ({self._arm_present(struct, *held)}) {{",
+			f"\t\t\tconst std::uint32_t start = {start};",
+			f"\t\t\tconst std::uint32_t size  = {size};",
+			"\t\t\tif (size > situ_remaining_u32(raw_.limit, start)) {",
+			"\t\t\t\treturn ::situ::rt::err::bounds;",
+			"\t\t\t}",
+			f"\t\t\tfor (std::uint32_t i = 0u; i < size; {step}) {{",
+			f"\t\t\t\tif ({bad}) {{",
+			"\t\t\t\t\treturn ::situ::rt::err::constraint;",
+			"\t\t\t\t}",
+			"\t\t\t}",
+			"\t\t}",
+			*ordered,
+		]
 
 	def _arm_member_checks(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
@@ -15393,7 +15653,8 @@ class Emitter:
 				keep = f"{held} == {traverse.case_label(arm.value)}"
 			newer = self._arm_since(struct, placement, selected=True)
 			if newer:
-				keep = f"({keep}{newer})"
+				keep = newer[len(" && "):] if keep == "true" \
+					else f"({keep}{newer})"
 			return [
 				f"\t\t/* {placement.path}: checked where the discriminant",
 				"\t\t * selects this arm, and nothing to check where it"
@@ -15735,7 +15996,8 @@ class Emitter:
 			present = f"{held} == {traverse.case_label(arm.value)}"
 		since = self._arm_since(struct, placement, selected=True)
 		if since:
-			present = f"{present}{since}"
+			present = since[len(" && "):] if present == "true" \
+				else f"{present}{since}"
 
 		name  = bare_name(local_name(struct, placement))
 		inner = self._attr_checks(struct, placement, f"{name}_parsed")
@@ -15851,9 +16113,7 @@ class Emitter:
 		base = self._offset_expression(struct, placement)
 		if base is None:
 			return []
-		disc  = self._disc(struct, placement)
 		arms  = arm_members(struct, placement)
-		named = [arm.value for arm, _ in arms if arm.value is not None]
 		lines: list[str] = []
 		for arm, member in arms:
 			if member is None or not is_struct_run(self.resolved.structs,
@@ -15883,13 +16143,7 @@ class Emitter:
 				walk = self._element_validation(struct, member, base)
 			if not any(_REFUSES.match(one) for one in walk):
 				continue
-			if arm.value is not None:
-				when = f"{disc} == {traverse.case_label(arm.value)}"
-			elif named:
-				when = " && ".join(f"{disc} != {traverse.case_label(value)}"
-				                for value in named)
-			else:
-				when = "true"
+			when = self._arm_present(struct, placement, arm)
 			lines.extend([
 				f"\t\tif ({when}) {{",
 				*[f"\t{line}" if line else line for line in walk],
@@ -16639,7 +16893,11 @@ class Emitter:
 				        f"\t\t\t\tif (!is_known(static_cast<{kind}>(run.data()[i]))) {{",
 				        "\t\t\t\t\treturn ::situ::rt::err::constraint;",
 				        "\t\t\t\t}", "\t\t\t}", "\t\t}"]
-			return [f"\t\tfor (std::uint32_t i = 0u; i < {name}_count(); i++) {{",
+			# A fixed run's count is a constant of the class, no function.
+			held_by = (f"{placement.array_count}u"
+			           if placement.array_count is not None
+			           else f"{name}_count()")
+			return [f"\t\tfor (std::uint32_t i = 0u; i < {held_by}; i++) {{",
 			        f"\t\t\tif (!is_known(static_cast<{kind}>({name}(i)))) {{",
 			        "\t\t\t\treturn ::situ::rt::err::constraint;",
 			        "\t\t\t}", "\t\t}"]

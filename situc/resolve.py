@@ -162,6 +162,7 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 	_refuse_a_run_arm_in_a_cycle(result, structs)
 	_refuse_a_run_nobody_measures(result, structs)
 	_refuse_a_length_a_version_lacks(result, structs)
+	_refuse_a_version_out_of_reach(result, structs)
 
 	# After the loop, because it needs the resolved struct the loop builds --
 	# and here rather than in a backend, because a schema whose invariant has
@@ -1076,6 +1077,42 @@ def _refuse_a_length_a_version_lacks(result: ResolvedSchema,
 						         "the bytes after it, which would be read as "
 						         "the length, the choice or the condition",
 						         "read a field every version has"])
+
+
+def _refuse_a_version_out_of_reach(result: ResolvedSchema,
+		structs: dict[str, ast.StructDecl]) -> None:
+	"""A `[since]` run or struct asks for the version before anything after
+	it is found, so the version stands at one place and is a plain number
+	(26.1792). A scalar at the end of a struct asks for less and keeps what
+	it had."""
+	from situc.traverse import carried_arm, own_members
+
+	for name, struct in result.structs.items():
+		members = own_members(struct)
+		carried = next((arm for held in members
+		                if (arm := carried_arm(struct, held)) is not None), None)
+		field = next((held for held in members if carried is not None
+		              and held.name == carried.version_field), None)
+		if carried is None or field is None or field.scalar is None:
+			continue
+		because = (
+			("is a number written in text", "its bytes are no version until"
+			 " they are read as digits")
+			if field.radix is not None else
+			("is signed", "a version counts from 1, and a negative one would"
+			 " be read as the newest there is")
+			if field.scalar.signed else
+			("stands behind a member of no fixed size", "it is asked before"
+			 " anything after it is found: put it before the first member the"
+			 " message sizes") if field.offset_bits is None else None)
+		if because is None:
+			continue
+		raise error(
+			f"`{field.name}` {because[0]}, so `{carried.path}` cannot be "
+			"counted from it",
+			field.span or structs[name].span,
+			label = "the version field",
+			notes = [because[1]])
 
 
 def _check_required_alignment(decl: ast.StructDecl, layout: StructLayout) -> None:

@@ -5325,7 +5325,6 @@ def _versioned_tail_bits(layout: StructLayout) -> int:
 	"""
 	versioned = _own_versioned(layout)
 	if not versioned or any(placement.offset_bits is not None
-	                        or not placement.is_fixed_size
 	                        for placement in versioned):
 		return 0
 	own = [placement for placement in versioned

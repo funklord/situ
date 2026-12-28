@@ -8,8 +8,12 @@ structures here already carry the secondary labels they will be built from.
 from __future__ import annotations
 
 import bisect
+import re
 from dataclasses import dataclass, field
 from enum import Enum
+
+#: `s.d.<since:d>` and a bare `<since:d>`, each for `d` (`situc.versions`).
+_HELD = re.compile(r"(?:(?<=\.)\w+\.)?<since:([^>]*)>")
 
 
 class Severity(Enum):
@@ -85,6 +89,12 @@ class Diagnostic:
 	primary: Label | None			= None
 	labels: list[Label]			= field(default_factory=list)
 	notes: list[str]			= field(default_factory=list)
+
+	def __post_init__(self) -> None:
+		"""A `[since]` member is held in a variant of the compiler's own
+		(26.1792), whose arm the author has never seen: say the member."""
+		self.message = _as_written(self.message)
+		self.notes   = [_as_written(note) for note in self.notes]
 
 	def render(self) -> str:
 		blocks   = [f"{self.severity.value}: {self.message}"]
@@ -174,6 +184,10 @@ class SituError(Exception):
 	def __init__(self, diagnostic: Diagnostic) -> None:
 		super().__init__(diagnostic.message)
 		self.diagnostic = diagnostic
+
+
+def _as_written(text: str) -> str:
+	return _HELD.sub(r"\1", text) if "<since:" in text else text
 
 
 def error(message: str, span: Span, label: str = "", notes: list[str] | None = None) -> SituError:

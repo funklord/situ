@@ -182,6 +182,9 @@ EDGES = ROOT / "test" / "schema" / "edges.situ"
 UNLISTED = {
 	# An arm of reserved bytes, which no list asks for.
 	("arm_holder", "body_reserved0"),
+	# Behind two delimiters and digits, which no random message here has:
+	# the walker gives it wherever `dated` is whole.
+	("dated_in", "after"),
 	# A field behind a table of lengths, whose sum the image has no form for.
 	("length_table", "after_chunks"),
 	# A five-byte span of bits, counted in bytes here and not there.

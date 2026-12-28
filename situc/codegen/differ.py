@@ -118,12 +118,13 @@ from situc.traverse import (
 	bit_addressed_tag, located_value, covered_run, invalidating_members,
 	Member, arm_members, arm_of, classify, containment_order, data_sized,
 	has_computable_extent, indexed_elements, not_written_from_here,
-	is_recursive,
+	is_recursive, keeps_its_accessors,
 	length_is_transform_output,
 	is_varint_run, local_name, offset_unresolvable, own_entries, own_members,
 	length_read_inside, matched_values, unmeasurable_inside,
 	not_the_gates_to_read, opaque_as_bytes,
 )
+from situc.versions import HELD
 
 
 class Probe(Enum):
@@ -204,6 +205,9 @@ class Probe(Enum):
 	#: `name ok=<0|1> count=<n> [0]=<v>` -- a variant's arm that is a run of
 	#: values wider than a byte, which is reached by index like any other.
 	ARM_ELEMENT = "arm_element"
+	#: `name ok=<0|1> count=<n>` -- a `[since]` run of structs or varints,
+	#: whose count an older message has not got (26.1792).
+	ARM_COUNT = "arm_count"
 	#: `name refused=<0|1> opened=<0|1>` -- a sealed region's stage gate,
 	#: asked to open on a failed check and then on a passed one.
 	SEALED    = "sealed"
@@ -1189,6 +1193,18 @@ def _arms(struct: ResolvedStruct, variant: Placement,
 		member = opaque_as_bytes(member)
 		local  = c_name(local_name(struct, member))
 		scalar = member.scalar
+		if member.name.startswith(HELD) \
+				and keeps_its_accessors(structs_by_name or {}, member) \
+				and member.radix is None:
+			# Its member's own accessors, each asking the version. A count
+			# the schema fixes is a constant in each, and not asked.
+			if member.array_count is not None:
+				continue
+			found.append(
+				Ask(Probe.ARM_VALUE, local, None, 64, member.varint_signed)
+				if member.varint is not None and not is_varint_run(member)
+				else Ask(Probe.ARM_COUNT, local))
+			continue
 		if scalar is None:
 			# A struct arm, asked what a nested member is: whether a
 			# sub-view can be made, and how many bytes it holds. Asked by
@@ -1257,6 +1273,14 @@ def _arms(struct: ResolvedStruct, variant: Placement,
 		if member.pad_to is not None:
 			continue
 
+		# A `[since]` number written as text has its member's accessor, which
+		# refuses an older message (26.1792).
+		if member.radix is not None and member.name.startswith(HELD):
+			found.append(Ask(Probe.TEXT_VALUE, local, None,
+			                 max(8, scalar.bits), scalar.signed,
+			                 scaled=member.scaled))
+			continue
+
 		if member.delimiters:
 			found.append(Ask(Probe.ARM_BYTES, local))
 			continue
@@ -1289,6 +1313,8 @@ def _arms(struct: ResolvedStruct, variant: Placement,
 				     or member.array_count is not None
 				     or data_sized(member)):
 			found.append(Ask(Probe.ARM_BYTES, local))
+		elif scalar.kind is ScalarKind.FLOAT:
+			continue		# C and C++ fill a float, which no probe hands
 		elif indexed_elements(member) \
 				and (member.array_count is not None or data_sized(member)):
 			# An arm that is a *run* of wide values. This asked it the scalar
@@ -1296,7 +1322,11 @@ def _arms(struct: ResolvedStruct, variant: Placement,
 			# function no backend emits and did not compile, for a shape no
 			# schema here had. All four declined the arm itself as well, two
 			# of them silently.
-			found.append(Ask(Probe.ARM_ELEMENT, local, None,
+			# Rust hands an enum's element back as its name or none, so no
+			# number of it is compared: how many there are.
+			found.append(Ask(Probe.ARM_COUNT, local)
+			             if member.type_name in _ENUMS else
+			             Ask(Probe.ARM_ELEMENT, local, None,
 			                 max(8, scalar.bits), scalar.signed))
 		elif not scalar.is_bit_packed and not scalar.is_bcd \
 				and _one_integer(member.type_name):
@@ -2348,10 +2378,21 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		        f'\t\t\t\tprintf("{ask.local} ok=%d len=%u\\n",'
 		        " e == SITU_OK ? 1 : 0, e == SITU_OK ? len : 0u);",
 		        "\t\t\t}"]
-	if ask.probe is Probe.ARM_ELEMENT:
+	if ask.probe is Probe.ARM_COUNT:
 		return ["\t\t\t{",
-		        f"\t\t\t\t{'int' if ask.signed else 'uint'}{_word(ask.bits)}_t"
-		        " held = 0;",
+		        "\t\t\t\tuint32_t n = 0u;",
+		        f"\t\t\t\tconst situ_err_t e = {call.format('count')}"
+		        "(view, &n);",
+		        "",
+		        f'\t\t\t\tprintf("{ask.local} ok=%d count=%u\\n",',
+		        "\t\t\t\t\te == SITU_OK ? 1 : 0, n);",
+		        "\t\t\t}"]
+	if ask.probe is Probe.ARM_ELEMENT:
+		held = f"{'int' if ask.signed else 'uint'}{_word(ask.bits)}_t"
+		form, cast = (("%lld", "long long") if ask.signed
+		              else ("%llu", "unsigned long long"))
+		return ["\t\t\t{",
+		        f"\t\t\t\t{held} held = 0;",
 		        "\t\t\t\tuint32_t n = 0u;",
 		        f"\t\t\t\tconst situ_err_t e = {call.format('count')}"
 		        "(view, &n);",
@@ -2359,9 +2400,9 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		        "\t\t\t\tif (e == SITU_OK && n > 0u) {",
 		        f"\t\t\t\t\t(void){call.format('get')}(view, 0u, &held);",
 		        "\t\t\t\t}",
-		        f'\t\t\t\tprintf("{ask.local} ok=%d count=%u [0]=%lld\\n",',
+		        f'\t\t\t\tprintf("{ask.local} ok=%d count=%u [0]={form}\\n",',
 		        "\t\t\t\t\te == SITU_OK ? 1 : 0, e == SITU_OK ? n : 0u,",
-		        "\t\t\t\t\t(long long)held);",
+		        f"\t\t\t\t\t({cast})held);",
 		        "\t\t\t}"]
 
 	if ask.probe in (Probe.ARM_VALUE, Probe.TEXT_VALUE):
@@ -2914,10 +2955,20 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        "\t\t\t\t\te == ::situ::rt::err::ok"
 		        " ? static_cast<std::uint32_t>(held.size()) : 0u);",
 		        "\t\t\t}"]
-	if ask.probe is Probe.ARM_ELEMENT:
+	if ask.probe is Probe.ARM_COUNT:
 		return ["\t\t\t{",
-		        f"\t\t\t\tstd::{'int' if ask.signed else 'uint'}"
-		        f"{_word(ask.bits)}_t held = 0;",
+		        "\t\t\t\tstd::uint32_t count = 0;",
+		        f"\t\t\t\tconst auto e = view.{call}_count(count);",
+		        "",
+		        f'\t\t\t\tstd::printf("{ask.local} ok=%d count=%u\\n",',
+		        "\t\t\t\t\te == ::situ::rt::err::ok ? 1 : 0, count);",
+		        "\t\t\t}"]
+	if ask.probe is Probe.ARM_ELEMENT:
+		held = f"std::{'int' if ask.signed else 'uint'}{_word(ask.bits)}_t"
+		form, cast = (("%lld", "long long") if ask.signed
+		              else ("%llu", "unsigned long long"))
+		return ["\t\t\t{",
+		        f"\t\t\t\t{held} held{{}};",
 		        "\t\t\t\tstd::uint32_t count = 0;",
 		        f"\t\t\t\tconst auto e = view.{call}_count(count);",
 		        "",
@@ -2925,10 +2976,10 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        f"\t\t\t\t\t(void)view.{call}(0, held);",
 		        "\t\t\t\t}",
 		        f'\t\t\t\tstd::printf("{ask.local} ok=%d count=%u'
-		        ' [0]=%lld\\n",',
+		        f' [0]={form}\\n",',
 		        "\t\t\t\t\te == ::situ::rt::err::ok ? 1 : 0,",
 		        "\t\t\t\t\te == ::situ::rt::err::ok ? count : 0,",
-		        "\t\t\t\t\tstatic_cast<long long>(held));",
+		        f"\t\t\t\t\tstatic_cast<{cast}>(held));",
 		        "\t\t\t}"]
 
 	if ask.probe in (Probe.ARM_VALUE, Probe.TEXT_VALUE):
@@ -3318,12 +3369,19 @@ def _rust_ask(ask: Ask) -> list[str]:
 		        ' len={}", held.len()),',
 		        f'\t\t\t\t\tErr(_)   => println!("{ask.local} ok=0 len=0"),',
 		        "\t\t\t\t}"]
+	if ask.probe is Probe.ARM_COUNT:
+		return [f"\t\t\t\tmatch view.{rust_composed(ask.local + '_count')}() {{",
+		        f'\t\t\t\t\tOk(n) => println!("{ask.local} ok=1'
+		        ' count={}", n),',
+		        f'\t\t\t\t\tErr(_) => println!("{ask.local} ok=0 count=0"),',
+		        "\t\t\t\t}"]
 	if ask.probe is Probe.ARM_ELEMENT:
+		word = "i64" if ask.signed else "u64"
 		return [f"\t\t\t\tmatch view.{rust_composed(ask.local + '_count')}() {{",
 		        "\t\t\t\t\tOk(n) => println!(",
 		        f'\t\t\t\t\t\t"{ask.local} ok=1 count={{}} [0]={{}}", n,',
-		        "\t\t\t\t\t\tif n == 0 { 0i64 } else"
-		        f" {{ view.{call}(0).map(|held| held as i64)"
+		        f"\t\t\t\t\t\tif n == 0 {{ 0{word} }} else"
+		        f" {{ view.{call}(0).map(|held| held as {word})"
 		        ".unwrap_or(0) }),",
 		        f'\t\t\t\t\tErr(_) => println!("{ask.local} ok=0 count=0'
 		        ' [0]=0"),',
@@ -3647,6 +3705,13 @@ def _python_ask(ask: Ask) -> list[str]:
 		        f'\tprint("{ask.local} ok=0 len=0")',
 		        "else:",
 		        f'\tprint("{ask.local} ok=1 len=%d" % len(held))']
+	if ask.probe is Probe.ARM_COUNT:
+		return ["try:",
+		        f"\tn = view.{call}_count",
+		        "except situ_runtime.SituError:",
+		        f'\tprint("{ask.local} ok=0 count=0")',
+		        "else:",
+		        f'\tprint("{ask.local} ok=1 count=%d" % n)']
 	if ask.probe is Probe.ARM_ELEMENT:
 		return ["try:",
 		        f"\tn = view.{call}_count",

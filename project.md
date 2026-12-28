@@ -5731,6 +5731,22 @@ rest costs nothing: nothing moves, only the count of members present varies.
 version-3 message one byte short of its version-3 field is malformed, not
 old, and `validate` answers BOUNDS for it as the accessor does (26.746).
 
+**A member may be more than a scalar** (26.1792): a run of a stated count, of
+a count another member holds, `[remaining]` or up to a delimiter; a struct; a
+run of structs; a varint, and a number in text. In an older message it is no
+bytes: it takes part in no length, no framing, no bound and no tag's cover,
+and its accessors answer VERSION. What stands behind it is `[since]` as well,
+by the rule above, so nothing an older message has is moved by it. A length it
+reads may carry the same `[since]`. The bullets above are about scalars: a
+member behind a carried run is `Dynamic`, as behind any run. What is not
+carried is refused with its reason: a member in a sealed or coded region,
+placed by `at`, read past a `skip`, ended by one of several delimiters or by
+one that may be quoted or escaped, `[trim]` and `[case_insensitive]`, a run of
+elements of no whole byte, a reserved run the message measures, and a run of
+structs or a varint as an arm of a variant of one's own. So is a version that
+stands behind a member of no fixed size, is signed or is written in text: it
+is asked before anything after it is found.
+
 **The accessor reports rather than guesses, in both directions.** There is no
 value to return when the field is not there, and one that handed back whatever
 follows would return another member's bytes or another message's. Writing is
@@ -6284,6 +6300,8 @@ situ/
                               places a fact has to survive as text: a `while`
                               condition a backend rewrites over its own
                               getters, and a `case` value in a comment
+    versions.py               a `[since]` member that is not one scalar, lowered to a
+                              variant's arm and described as written (26.1792)
     wellformed.py             whole-schema checks: duplicate names, unresolvable
                               types, recursion, constant/attribute collision
     types.py                  scalar type table: integers, floats, fixed point, BCD
@@ -10418,6 +10436,107 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1792 `[since]` on a member that is not one scalar
+
+Status:  settled 2026-12-27
+
+An evolving message could append single numbers and nothing else, so a format
+whose next revision added a list had to be a new format: diskcfgd's
+`status.situ` says so and pins its version instead. The refusal was there
+because every reader keeps "this may be absent" for a scalar at a static
+offset, and a run has a length, a framing step, a bound and a walk besides.
+
+**An absent member of any shape is something every reader has already: the
+arm of a variant its message did not choose.** It measures nothing, frames
+nothing, is validated by nobody and answers VERSION or its like. So
+`situc/versions.py` puts the member in one, after the schema is checked and
+before it is laid out:
+
+    u16 d[n] [since = 2];
+    variant d switch (ver) { default: u16 <since:d>[n] [since = 2]; }
+
+The arm's own `[since]` is the test, which an author's arm could carry since
+26.947. The four backends, layout and both walkers over the image read the
+lowered schema, and the walkers and the packer needed nothing new for it.
+Whoever describes the schema -- the map, the signature, `advise`, `diff`,
+`doc`, `require`, the editor -- and whoever already gates a member by its
+version, the builders, the dissector and PicoLisp, take it as it was written
+(`versions.described`). So no format version moved, and a schema without such
+a member is read as it was, the faults of 26.1790 apart.
+
+A caller sees a member and not an arm: `s.d(i)`, `situ_s_d_count`,
+and no word of a discriminant in the file. The scalar stays what it was, with
+its static offset and one test.
+
+What was rejected, and why:
+
+- *Gate each site that measures or reads a run.* A hundred and some, in four
+  languages and two walkers, and the one forgotten is silent.
+- *`case 0: opaque`, or a discriminant of `ver >= 2`.* The first lists the
+  versions that lack it, the second is an expression no `switch` reads.
+- *One arm holding a struct of all a version adds.* The members would be
+  reached through a struct nobody declared.
+- *Pack the member with its `since` and teach the walkers.* The image format
+  would move for every consumer.
+
+**The oracle is a second schema and not a second reader.** A message of
+version `k` is the plain struct of the members `since <= k` names. So
+`test_a_message_older_than_a_run` asks the same bytes of both, over fifty and
+some shapes, four versions and messages cut short, in the four backends and
+both walkers, alone and held by another struct. The four agreeing would have
+said little, since they share the layout.
+
+`required` owes all that a version brings and the schema sizes as soon as the
+version is here, before it reads a length: a count of the same version is read
+from bytes an older message ends before, so a caller asked with one byte was
+otherwise told to read none.
+
+Writing the version of such a struct moves what stands behind it, where the
+struct is another's member too, so it invalidates views as 26.1747 has it. A
+length only its own version has is written by a setter that refuses an older
+message.
+
+A version behind a member the message sizes, a signed one and one in text are
+refused for these. For a scalar they are accepted as before, and the framing
+of the first counts the newest version's scalars in every message: open.
+
+The `edit` form has no copy without a member, so it is refused for such a
+struct; a builder takes them all and refuses an older version.
+
+### 26.1790 What an arm did not keep that a member does
+
+Status:  settled 2026-12-27
+
+Once a run was read as an arm, each thing a member has and an arm did not was
+a fault of the new construct, and most had been one of the old:
+
+- a run of structs as an arm was framed as one element, so `required` said a
+  message of three was whole after the first;
+- an arm's `[since]` was not asked by `validate`, and the Python walker
+  refused an older message for a struct arm;
+- the elements of an enum run and of packed decimal in an arm were checked by
+  nobody, and the enum run did not compile in C and at sixteen bits in C++
+  and Rust;
+- `[ascending]` on an arm was dropped;
+- `[secret]` on an arm or a `[since]` scalar erased bytes the message did not
+  have: past the buffer in C and C++, a panic in Rust, and a buffer that grew
+  in Python;
+- the third element of a fixed run of structs, and a fixed-width number in
+  text behind a variable member, were handed out past the frame by Python;
+- the version's setter left views valid where the versioned struct is held by
+  another;
+- a fixed run of sixteen-bit enums behind a variable member compiled in
+  neither C++ nor Rust and raised AttributeError in Python;
+- a `[padded]` number behind one, whose digits the frame did not hold, was
+  zero in Rust;
+- an `[ascending]` run inside a run of structs gave the dissector a field name
+  Wireshark refuses, and with it the whole file.
+
+And in what is generated around a schema: a fixture with a run of an enum
+that has no zero was refused by its own control, `gen-tests` called a
+`[since]` getter for a value where it hands out a status, and `gen-checks`
+gave a versioned float the wrong type. None had been built for such a schema;
+`test_what_is_generated_around_a_late_member_runs` builds and runs each.
 ### 26.1789 A vector names a field of a struct placed by `at`
 
 Status:  settled 2026-12-27

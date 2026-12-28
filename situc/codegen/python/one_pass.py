@@ -242,7 +242,7 @@ class OnePass:
 		if self.flat:
 			placed = next((at for at, member in enumerate(own)
 			               if member.offset_bits is None
-			               or not traverse.occupies_fixed_bytes(member)),
+			               or not traverse.spans_a_constant(struct, member)),
 			              None)
 			first = min((at for at in (first, placed) if at is not None),
 			            default=None)
@@ -325,7 +325,7 @@ class OnePass:
 			raise Refused(f"a recursing member the walk does not reach: "
 			              f"{skipped[0]}")
 		fixed = sum(traverse.fixed_span_bits(member) for member in own
-		            if traverse.occupies_fixed_bytes(member))
+		            if traverse.spans_a_constant(struct, member))
 		if fixed % 8 or fixed // 8 < advanced:
 			raise Refused("the fixed bytes do not add up")
 		if fixed // 8 > advanced:

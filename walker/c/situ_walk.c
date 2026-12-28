@@ -3206,6 +3206,24 @@ static situ_walk_err chosen_pad(const situ_walk_image *image,
 /* -- `while` runs -------------------------------------------------------- */
 
 
+/* Whether some versions lack the member, or an arm of it. `walk._versioned`. */
+static int versioned(const situ_walk_image *image, uint32_t index)
+{
+	uint32_t       arms = 0u;
+	const uint8_t *rows = arm_rows(image, index, &arms);
+	int            held = u16_at(image->placements
+	                             + index * image->placement_stride + 44u) != 0u;
+
+	for (uint32_t i = 0u; !held && rows != NULL && i < arms; i++) {
+		const uint32_t chosen = u32_at(rows + i * image->arm_stride + 4u);
+
+		held = chosen < image->placement_count
+		       && u16_at(image->placements
+		                 + chosen * image->placement_stride + 44u) != 0u;
+	}
+	return held;
+}
+
 /* How many bytes one instance of a struct occupies, from its own bytes.
  *
  * A fixed struct answers from the image; anything else is the sum of what its
@@ -3234,8 +3252,7 @@ static int absent_tail(const situ_walk_image *image, const uint8_t *message,
 		return 0;
 	}
 	for (uint32_t j = i; j < count; j++) {
-		if (u16_at(image->placements + (first + j) * image->placement_stride
-		           + 44u) == 0u) {
+		if (!versioned(image, first + j)) {
 			return 0;
 		}
 	}
@@ -6406,6 +6423,34 @@ static int enum_admits(const situ_walk_image *image, uint32_t which,
 	return 0;
 }
 
+/* Whether each of `count` elements at `from` is a member of the enum, read
+ * in the run's own byte order (26.1013). */
+static int enum_each(const situ_walk_image *image,
+                     const situ_walk_placement *held, const uint8_t *from,
+                     uint32_t count, uint32_t which)
+{
+	const uint32_t step = held->element_bits / 8u;
+
+	for (uint32_t element = 0u; element < count; element++) {
+		const uint8_t *one   = from + element * step;
+		uint64_t       value = 0u;
+
+		for (uint32_t k = 0u; k < step; k++) {
+			value = (value << 8) | one[held->endian == ENDIAN_LITTLE
+			                           ? step - 1u - k : k];
+		}
+		if ((held->flags & FLAG_SIGNED) != 0u && step < 8u) {
+			const uint64_t sign = (uint64_t)1u << (step * 8u - 1u);
+
+			value = (value ^ sign) - sign;
+		}
+		if (!enum_admits(image, which, (int64_t)value)) {
+			return 0;
+		}
+	}
+	return 1;
+}
+
 /* The encoding another member of this message names (0058).
 
  * `[encoding = from(f)]` puts two rows in the image and this reads both.
@@ -7333,12 +7378,171 @@ static int fixed_tail_bits(const situ_walk_image *image, uint32_t shape,
 	return 1;
 }
 
-static situ_walk_err arm_validates(const situ_walk_image *image,
-                                   const uint8_t *message, uint32_t len,
-                                   uint32_t shape, uint32_t index,
-                                   uint32_t chosen, uint32_t depth,
-                                   situ_walk_err *verdict,
-                                   situ_walk_why *why)
+static situ_walk_err counted_run_fits(const situ_walk_image *image,
+                                      const uint8_t *message, uint32_t len,
+                                      uint32_t shape, uint32_t index,
+                                      uint32_t depth, int *fits);
+static situ_walk_err varint_spelled(const situ_walk_image *image,
+                                    const uint8_t *message, uint32_t len,
+                                    uint32_t shape, uint32_t index,
+                                    uint32_t depth, int *spelled);
+
+/* A varint an arm holds, or a run of them, asked what a member's is: every
+ * one whole inside the frame, and in its one spelling where it has one. Only
+ * a versioned member is such an arm (26.1792). */
+static situ_walk_err arm_varint(const situ_walk_image *image,
+                                const uint8_t *message, uint32_t len,
+                                uint32_t shape, uint32_t chosen,
+                                const situ_walk_placement *arm, uint32_t at,
+                                uint32_t depth, situ_walk_err *verdict)
+{
+	situ_walk_err err  = SITU_WALK_OK;
+	int           fine = 1;
+
+	if (varint_rules(image, chosen) == NULL) {
+		return SITU_WALK_OK;
+	}
+	if (arm->array_count == SITU_WALK_NONE
+	    && arm->size_code == SITU_WALK_NONE) {
+		uint32_t used  = 0u;
+		uint64_t value = 0u;
+
+		fine = situ_walk_varint(image, message, len, chosen, at, &used,
+		                        &value) != SITU_WALK_BOUNDS;
+	} else {
+		err = counted_run_fits(image, message, len, shape, chosen, depth,
+		                       &fine);
+	}
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	if (!fine) {
+		*verdict = SITU_WALK_BOUNDS;
+		return SITU_WALK_OK;
+	}
+	err = varint_spelled(image, message, len, shape, chosen, depth, &fine);
+	if (err == SITU_WALK_OK && !fine) {
+		*verdict = SITU_WALK_CONSTRAINT;
+	}
+	return err;
+}
+
+/* An arm's elements, each held to what a member's of that type is: an enum's
+ * to its names, and packed decimal of whole bytes, one value or a run, to
+ * digits. `report._arm_each` is this (26.1790). */
+static situ_walk_err arm_each(const situ_walk_image *image,
+                              const uint8_t *message, uint32_t len,
+                              uint32_t shape, uint32_t chosen,
+                              const situ_walk_placement *arm, uint32_t at,
+                              uint32_t depth, situ_walk_err *verdict)
+{
+	uint32_t       rows   = 0u;
+	const uint8_t *checks = check_rows(image, chosen, &rows);
+	const uint32_t step   = arm->element_bits / 8u;
+	int            fine   = 1;
+	situ_walk_err  err    = SITU_WALK_OK;
+
+	if (arm->element_bits == SITU_WALK_NONE || arm->element_bits % 8u != 0u
+	    || step == 0u || step > 8u) {
+		return SITU_WALK_OK;
+	}
+	for (uint32_t c = 0u; checks != NULL && c < rows; c++) {
+		const uint8_t *row  = checks + c * image->constraint_stride;
+		uint32_t       wide = 0u;
+
+		if (row[12] != CHECK_ENUM_EACH) {
+			continue;
+		}
+		err = size_bits_deep(image, message, len, shape, chosen, depth,
+		                     &wide);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		if (at <= len && wide / 8u <= len - at
+		    && !enum_each(image, arm, message + at, wide / 8u / step,
+		                  (uint32_t)i64_at(row + 4))) {
+			fine = 0;
+		}
+	}
+	if (fine && arm->radix_digits * 4u == arm->element_bits) {
+		err = bcd_stored_ok(image, message, len, shape, chosen, depth, &fine);
+		if (err == SITU_WALK_BOUNDS) {
+			*verdict = SITU_WALK_BOUNDS;
+			return SITU_WALK_OK;
+		}
+	}
+	if (err == SITU_WALK_OK && !fine) {
+		*verdict = SITU_WALK_CONSTRAINT;
+	}
+	return err;
+}
+
+/* Whether each key of an ordered run is above the one before, as the four
+ * backends compare it (26.985). A run that is not ordered is, and so is one
+ * past the frame, which is refused for that. */
+static int ascends(const situ_walk_image *image, const uint8_t *message,
+                   uint32_t len, uint32_t index, uint32_t first_byte,
+                   uint32_t bytes)
+{
+	for (uint32_t o = 0u; o < image->ordering_count; o++) {
+		const uint8_t *row = image->orderings + o * image->ordering_stride;
+
+		if (u32_at(row) != index) {
+			continue;
+		}
+		const uint32_t step   = u32_at(row + 4);
+		const uint32_t key_at = u32_at(row + 8);
+		const uint32_t width  = u32_at(row + 12);
+		const uint8_t  order  = row[16];
+		const int      little = row[17] != 0u;
+		const uint32_t element_count = step == 0u ? 0u : bytes / step;
+
+		if (first_byte > len || element_count > (len - first_byte) / (step ? step : 1u)
+		    || key_at + width > step || (width > 8u && order != 0u)) {
+			break;
+		}
+		for (uint32_t element = 1u; element < element_count; element++) {
+			const uint8_t *prev = message + first_byte + (element - 1u) * step + key_at;
+			const uint8_t *next = prev + step;
+			int            rank = 0;
+
+			if (order == 0u) {
+				for (uint32_t k = 0u; k < width && rank == 0; k++) {
+					rank = (int)next[k] - (int)prev[k];
+				}
+			} else {
+				uint64_t a = 0u, b = 0u;
+				for (uint32_t k = 0u; k < width; k++) {
+					const uint32_t from = little ? width - 1u - k : k;
+					a = (a << 8) | prev[from];
+					b = (b << 8) | next[from];
+				}
+				if (order == 2u && width < 8u) {
+					const uint64_t sign = (uint64_t)1u << (width * 8u - 1u);
+					a = (a ^ sign) - sign;
+					b = (b ^ sign) - sign;
+				}
+				if (order == 2u) {
+					rank = (int64_t)b > (int64_t)a ? 1
+					       : (int64_t)b < (int64_t)a ? -1 : 0;
+				} else {
+					rank = b > a ? 1 : b < a ? -1 : 0;
+				}
+			}
+			if (rank <= 0) {
+				return 0;
+			}
+		}
+	}
+	return 1;
+}
+
+static situ_walk_err arm_holds(const situ_walk_image *image,
+                               const uint8_t *message, uint32_t len,
+                               uint32_t shape, uint32_t index,
+                               uint32_t chosen, uint32_t depth,
+                               situ_walk_err *verdict,
+                               situ_walk_why *why)
 {
 	uint32_t            at   = 0u;
 	uint32_t            wide = 0u;
@@ -7603,8 +7807,16 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 	 * option past its `[max]` was `value_overload` with `max` here and
 	 * `value` there (26.1740). */
 	if (arm_type == SITU_WALK_NONE) {
-		err = arm_constraints(image, message, len, shape, chosen, &arm,
-		                      verdict, why);
+		err = arm_varint(image, message, len, shape, chosen, &arm, at / 8u,
+		                 depth, verdict);
+		if (err == SITU_WALK_OK && *verdict == SITU_WALK_OK) {
+			err = arm_constraints(image, message, len, shape, chosen, &arm,
+			                      verdict, why);
+		}
+		if (err == SITU_WALK_OK && *verdict == SITU_WALK_OK) {
+			err = arm_each(image, message, len, shape, chosen, &arm, at / 8u,
+			               depth, verdict);
+		}
 		if (err == SITU_WALK_OK && *verdict != SITU_WALK_OK) {
 			record(why, index, SITU_WALK_NO_CHECK);
 		}
@@ -7746,6 +7958,36 @@ static situ_walk_err arm_validates(const situ_walk_image *image,
 		return validate_deep(&bound, message + at / 8u, span, arm_type,
 		                     depth + 1u, verdict, why);
 	}
+}
+
+/* The arm's own checks, and then the order its keys are held to. */
+static situ_walk_err arm_validates(const situ_walk_image *image,
+                                   const uint8_t *message, uint32_t len,
+                                   uint32_t shape, uint32_t index,
+                                   uint32_t chosen, uint32_t depth,
+                                   situ_walk_err *verdict,
+                                   situ_walk_why *why)
+{
+	uint32_t      at   = 0u;
+	uint32_t      wide = 0u;
+	situ_walk_err err  = arm_holds(image, message, len, shape, index, chosen,
+	                               depth, verdict, why);
+
+	if (err != SITU_WALK_OK || *verdict != SITU_WALK_OK
+	    || image->ordering_count == 0u || chosen == SITU_WALK_NONE
+	    || arm_predates(image, message, len, shape, chosen)) {
+		return err;
+	}
+	err = offset_bits_deep(image, message, len, shape, chosen, depth, &at);
+	if (err == SITU_WALK_OK) {
+		err = size_bits_deep(image, message, len, shape, chosen, depth, &wide);
+	}
+	if (err == SITU_WALK_OK
+	    && !ascends(image, message, len, chosen, at / 8u, wide / 8u)) {
+		record(why, index, SITU_WALK_NO_CHECK);
+		*verdict = SITU_WALK_CONSTRAINT;
+	}
+	return err;
 }
 
 
@@ -9508,8 +9750,14 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 		 * invisible while a frame had bytes after the member, and exposed
 		 * when an element's view ends exactly at it, sexpr's `kind` after
 		 * whitespace (26.791). The backends ask `in_bounds(offset, size)`. */
+		uint32_t arms = 0u;
+
+		/* Nor a variant whose arm the message's version predates: it is
+		 * no bytes, however equal its arms are (26.1790). */
 		if (((held.flags & SITU_WALK_OFFSET_KNOWN) == 0u || since != 0u)
 		                && (held.flags & SITU_WALK_SIZE_FIXED) != 0u
+		                && (wide != 0u
+		                    || arm_rows(image, index, &arms) == NULL)
 		                && held.located_code == SITU_WALK_NONE
 		                && (at / 8u > len
 		                    || (held.size_bits + 7u) / 8u > len - at / 8u)) {
@@ -9651,25 +9899,11 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 			if (first_byte > len || element_count > (len - first_byte) / step) {
 				continue;
 			}
-			for (uint32_t element = 0u; element < element_count; element++) {
-				const uint8_t *one   = message + first_byte + element * step;
-				uint64_t       value = 0u;
-
-				for (uint32_t k = 0u; k < step; k++) {
-					const uint32_t from = held.endian == ENDIAN_LITTLE
-					                      ? step - 1u - k : k;
-					value = (value << 8) | one[from];
-				}
-				if ((held.flags & FLAG_SIGNED) != 0u && step < 8u) {
-					const uint64_t sign = (uint64_t)1u << (step * 8u - 1u);
-					value = (value ^ sign) - sign;
-				}
-				if (!enum_admits(image, (uint32_t)i64_at(row + 4),
-				                 (int64_t)value)) {
-					record(why, index, CHECK_ENUM_EACH);
-					*verdict = SITU_WALK_CONSTRAINT;
-					return SITU_WALK_OK;
-				}
+			if (!enum_each(image, &held, message + first_byte, element_count,
+			               (uint32_t)i64_at(row + 4))) {
+				record(why, index, CHECK_ENUM_EACH);
+				*verdict = SITU_WALK_CONSTRAINT;
+				return SITU_WALK_OK;
 			}
 		}
 
@@ -10040,58 +10274,10 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 		 * Python walk ask them: asked ahead of them, a run out of order
 		 * was CONSTRAINT where an element naming no arm made it VERSION
 		 * in the other five (26.1687). */
-		for (uint32_t o = 0u; o < image->ordering_count; o++) {
-			const uint8_t *row = image->orderings + o * image->ordering_stride;
-
-			if (u32_at(row) != index) {
-				continue;
-			}
-			const uint32_t step   = u32_at(row + 4);
-			const uint32_t key_at = u32_at(row + 8);
-			const uint32_t width  = u32_at(row + 12);
-			const uint8_t  order  = row[16];
-			const int      little = row[17] != 0u;
-			const uint32_t first_byte  = at / 8u;
-			const uint32_t element_count  = step == 0u ? 0u : (wide / 8u) / step;
-
-			if (first_byte > len || element_count > (len - first_byte) / (step ? step : 1u)
-			    || key_at + width > step || (width > 8u && order != 0u)) {
-				break;
-			}
-			for (uint32_t element = 1u; element < element_count; element++) {
-				const uint8_t *prev = message + first_byte + (element - 1u) * step + key_at;
-				const uint8_t *next = prev + step;
-				int            rank = 0;
-
-				if (order == 0u) {
-					for (uint32_t k = 0u; k < width && rank == 0; k++) {
-						rank = (int)next[k] - (int)prev[k];
-					}
-				} else {
-					uint64_t a = 0u, b = 0u;
-					for (uint32_t k = 0u; k < width; k++) {
-						const uint32_t from = little ? width - 1u - k : k;
-						a = (a << 8) | prev[from];
-						b = (b << 8) | next[from];
-					}
-					if (order == 2u && width < 8u) {
-						const uint64_t sign = (uint64_t)1u << (width * 8u - 1u);
-						a = (a ^ sign) - sign;
-						b = (b ^ sign) - sign;
-					}
-					if (order == 2u) {
-						rank = (int64_t)b > (int64_t)a ? 1
-						       : (int64_t)b < (int64_t)a ? -1 : 0;
-					} else {
-						rank = b > a ? 1 : b < a ? -1 : 0;
-					}
-				}
-				if (rank <= 0) {
-					record(why, index, CHECK_ASCENDING);
-					*verdict = SITU_WALK_CONSTRAINT;
-					return SITU_WALK_OK;
-				}
-			}
+		if (!ascends(image, message, len, index, at / 8u, wide / 8u)) {
+			record(why, index, CHECK_ASCENDING);
+			*verdict = SITU_WALK_CONSTRAINT;
+			return SITU_WALK_OK;
 		}
 
 		/* And a `tlv` region's items fill it (26.737). Every placement asks

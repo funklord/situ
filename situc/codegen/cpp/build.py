@@ -34,6 +34,7 @@ from situc.codegen.c.build import (every_part as _every, is_float, peeked_byte,
 from situc.codegen.varint import varint_put_tail, varint_stem
 from situc.layout import BITS_PER_BYTE
 from situc.resolve import ResolvedSchema, ResolvedStruct
+from situc.versions import described
 
 __all__ = ["generate", "plain", "declined", "Shape"]
 
@@ -1497,6 +1498,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 
 	A rung adds files rather than changing them (0032).
 	"""
+	schema, resolved = described(schema, resolved)
 	shape = shape or plain_build.shape(schema, resolved)
 	built = plain_build.units(resolved, shape)
 	if not built:
