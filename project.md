@@ -10615,6 +10615,23 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1840 A gate reads no digits, and a variant may be sized inside a region
+
+Status:  settled 2026-12-28
+
+A sealed region's gate reads scalars and byte runs, and was handed a text number as
+one of them: the open C wrote called a getter nobody wrote, and the C++ and Rust
+gates read the ASCII of `12;` as a big-endian integer. A text number is what a gate
+cannot scan, as a member that ends at a delimiter is, so `traverse.region_of` leaves
+it to the region's interior and `inside()` reads and checks it. No number a gate gave
+before was right, so nothing that worked is lost.
+
+`variant v[n]` whose `n` stands in the same region stopped the compiler with a
+traceback, or was read by the plain view of three languages as nothing. It is
+`a_variant_chosen_inside` now: what follows it, and an arm that takes the rest of it,
+is read from `inside()`. 52 shapes, gated and waived, agree in the four and both
+walkers. `test_a_text_number_inside_a_sealed_region.py`.
+
 ### 26.1836 An arm that ends at a delimiter is scanned as a member is
 
 Status:  settled 2026-12-28

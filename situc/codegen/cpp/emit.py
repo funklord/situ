@@ -2048,8 +2048,14 @@ class Emitter:
 		# `n()` inside the gate is the gate's `n()` where the region declares
 		# one, and reaching for the enclosing object would be reaching for a
 		# member that is not there.
+		# But for a text number the region holds, whose `_value` the
+		# enclosing class has and no accessor of the gate (26.1840).
 		stems = {bare_name(local_name(struct, held))
-		         for held in own_members(struct)}
+		         for held in own_members(struct)} \
+			| {bare_name(local_name(struct, entry.placement))
+			   for entry in struct.entries
+			   if entry.placement.sealed_by is not None
+			   and entry.placement.radix is not None}
 		if not stems:
 			return text
 
@@ -2081,8 +2087,9 @@ class Emitter:
 	def _read_by_its_own(placement: Placement) -> list[str]:
 		"""Said of a member `not_the_gates_to_read` names."""
 		return ["", f"\t\t/* {placement.path}: read by the view of what"
-		        " holds it, an arm", "\t\t * that may not be there or a"
-		        " struct the message places", "\t\t * (26.763, 26.1830). */"]
+		        " holds it: an arm", "\t\t * that may not be there, a"
+		        " struct the message places, digits", "\t\t * or a scan"
+		        " (26.763, 26.1830, 26.1840). */"]
 
 	def _gated_span(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
@@ -6484,7 +6491,10 @@ class Emitter:
 		"""
 		# `variant body[length]` (26.1040): as long as it says.
 		if placement.size_expr is not None:
-			return self._stated_size(struct, placement.size_expr)
+			# As C's: a size read inside a region (26.1840).
+			return None if traverse.a_variant_chosen_inside(
+				struct, placement) else self._stated_size(
+				struct, placement.size_expr)
 
 		if not placement.arm_cases or placement.discriminant is None:
 			return None
@@ -6720,6 +6730,9 @@ class Emitter:
 			depth: str | None = None,
 			leaf_bounded: bool = True) -> str | None:
 		"""How many bytes a variable-length member occupies, at run time."""
+		# The rest of a variant whose size this view cannot read (26.1840).
+		if traverse.framed_inside(struct, placement):
+			return None
 		# A `tlv` region that names its `end` is walked to it (26.1261).
 		if placement.kind == "tlv" and placement.tlv_grammar is not None \
 				and placement.tlv_grammar.end is not None:

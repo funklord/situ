@@ -100,13 +100,15 @@ def a_variant_chosen_inside(struct: ResolvedStruct,
 	"""A variant in a sealed region whose choice is not a field of the struct
 	outside it. An offset is worked out over the struct's own fields, so how
 	long the arm is cannot be said there, and what follows the variant has no
-	place but on the interior's own view, `inside()` (26.1834)."""
+	place but on the interior's own view, `inside()` (26.1834). So is one
+	whose stated size such a field gives (26.1840)."""
 	if placement.kind != "variant" or placement.sealed_by is None \
-			or placement.is_fixed_size or placement.discriminant is None \
-			or placement.sized_by or placement.size_expr:
+			or placement.is_fixed_size or placement.discriminant is None:
 		return False
+	source = placement.size_expr or placement.sized_by \
+		or placement.discriminant
 	parent = placement.path.rsplit(".", 1)[0]
-	return any(_names_a_field(placement.discriminant,
+	return any(_names_a_field(source,
 	                          entry.placement.path[len(parent) + 1:])
 	           for entry in struct.entries
 	           if entry.placement.path.startswith(parent + ".")
@@ -296,14 +298,14 @@ def region_of(struct: ResolvedStruct, placement: Placement) -> Placement | None:
 	backend, opened or waived (26.1465). A variant is left out, its
 	discriminant being named inside the region, which the struct's own
 	expressions do not resolve; a member that is a struct, which one
-	backend flattens there and another delegates; and a delimited one,
-	whose scan no gate has -- all wait for the region to be a scope of its
-	own.
+	backend flattens there and another delegates; and a delimited one or a
+	text number, whose scan and whose digits no gate reads (26.1840). The
+	region's interior as a struct of its own reads and checks those.
 	"""
 	rest = placement.path[len(struct.name) + 1:].split(".")
 	if len(rest) != 2 or placement.kind in NOT_A_MEMBER \
 			or placement.kind == "variant" or placement.scalar is None \
-			or placement.delimiters:
+			or placement.delimiters or placement.radix is not None:
 		return None
 	for entry in struct.entries:
 		if entry.placement.path == f"{struct.name}.{rest[0]}":
@@ -7492,10 +7494,16 @@ def not_the_gates_to_read(struct: ResolvedStruct,
 	this struct's to guard, and a member of a nested struct the message
 	places: its offset counts from that struct, and the gate read it from
 	the message's first byte (26.1830).
+
+	And a text number or a member that ends at a delimiter, which `inside()`
+	reads: a gate read the ASCII of one as a big-endian number (26.1840).
 	"""
 	return placement.path.startswith(_region_arms(struct)) \
 		or (placement.sealed_by is not None
-		    and measured_from_a_moving_base(placement))
+		    and (measured_from_a_moving_base(placement)
+		         or (placement.radix is not None
+		             or bool(placement.delimiters))
+		         and not placement.unverified_ok))
 
 
 def framing_variant(struct: ResolvedStruct,
@@ -7508,6 +7516,14 @@ def framing_variant(struct: ResolvedStruct,
 	found = arm_of(struct, placement)
 	return found[0] if found is not None \
 		and found[0].size_expr is not None else None
+
+
+def framed_inside(struct: ResolvedStruct, placement: Placement) -> bool:
+	"""An arm that takes the rest of a variant whose size is read inside a
+	region: where it ends is said by the region's own view alone (26.1840)."""
+	frame = framing_variant(struct, placement)
+	return frame is not None and placement.sized_by == "remaining" \
+		and a_variant_chosen_inside(struct, frame)
 
 
 def arm_of(struct: ResolvedStruct,

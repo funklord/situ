@@ -4951,6 +4951,12 @@ class Emitter:
 		each shape below, and left out rather than written so that a
 		consumer's analyser has no constant condition to report.
 		"""
+		# The rest of a variant whose size is read inside a region (26.1840).
+		if traverse.framed_inside(struct, placement):
+			return [f"/* No accessor for `{placement.path}`: it ends where"
+			        " its variant does,", " * whose size is read from"
+			        " inside the region. What `inside()` gives reads",
+			        " * both. */"]
 		lines = self._arm_in_window(struct, None, placement, self._arm_member_lines(struct, placement, test, arm))
 		if test != "0":
 			return lines
@@ -13117,6 +13123,10 @@ class Emitter:
 		# header, a need a caller can meet, where C++ and Python said the
 		# need the message states (26.1355).
 		if placement.size_expr is not None:
+			# Read inside a region, where this view has no name for it: the
+			# compiler stopped on it with a traceback (26.1840).
+			if a_variant_chosen_inside(struct, placement):
+				return None
 			whole = not leaf_bounded and traverse.stays_whole(
 				struct, placement.size_expr)
 			return (f"situ_nonneg_u32("
@@ -17755,7 +17765,9 @@ class Emitter:
 		scalar = placement.scalar
 		if found is None or placement.sized_by is None or scalar is None:
 			return []
-		if scalar.bits != BITS_PER_BYTE or not self._has_length(struct, placement):
+		if scalar.bits != BITS_PER_BYTE \
+				or traverse.framed_inside(struct, placement) \
+				or not self._has_length(struct, placement):
 			return []
 		# Behind a gate it has no accessor on the plain view, and its bytes
 		# are for the interior's own `validate` once it is open (26.1834).

@@ -11003,6 +11003,9 @@ class Emitter:
 		"""
 		# `variant body[length]` (26.1040): as long as it says.
 		if placement.size_expr is not None:
+			# As C's: a size read inside a region (26.1840).
+			if traverse.a_variant_chosen_inside(struct, placement):
+				return None
 			return f"max(0, {self._stated_size(struct, placement.size_expr)})"
 
 		if not placement.arm_cases or placement.discriminant is None:
@@ -11278,6 +11281,9 @@ class Emitter:
 			placement: Placement, running: str | None = None,
 			depth: str | None = None,
 			leaf_bounded: bool = True) -> str | None:
+		# The rest of a variant whose size this view cannot read (26.1840).
+		if traverse.framed_inside(struct, placement):
+			return None
 		# A `tlv` region that names its `end` is walked to it (26.1261).
 		if placement.kind == "tlv" and placement.tlv_grammar is not None \
 				and placement.tlv_grammar.end is not None:
@@ -14245,9 +14251,9 @@ class Emitter:
 				continue
 			if not_the_gates_to_read(struct, placement):
 				lines.extend(["", f"\t\t# {placement.path}: read by the view of"
-				              " what holds it, an", "\t\t# arm that may not be"
-				              " there or a struct the message", "\t\t# places"
-				              " (26.763, 26.1830)."])
+				              " what holds it: an", "\t\t# arm that may not be"
+				              " there, a struct the message", "\t\t# places,"
+				              " digits or a scan (26.763, 26.1830, 26.1840)."])
 				continue
 
 			through = self._offset_expression(struct, placement)

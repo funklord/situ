@@ -125,6 +125,9 @@ of every file: regenerate when you take one.
   and both walkers refused `" get "` where C took it. A signed or `scaled` text
   number in an arm is read as one: `-4` was refused, and Python raised a
   `NameError`. (26.1836)
+- A text number in a sealed region is read through `inside()`. C did not compile,
+  and the C++ and Rust gates read its digits as a big-endian integer. A variant
+  sized by a field of its own region no longer stops the compiler. (26.1840)
 - `at f.a`, of a run `f`, is refused with its reason; it stopped `situc build`.
   (26.1827)
 

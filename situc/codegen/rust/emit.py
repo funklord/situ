@@ -6407,8 +6407,8 @@ class Emitter:
 
 		if not_the_gates_to_read(struct, placement):
 			return ["", f"\t// {placement.path}: read by the view of what holds",
-			        "\t// it, an arm that may not be there or a struct the",
-			        "\t// message places (26.763, 26.1830)."]
+			        "\t// it: an arm that may not be there, a struct the message",
+			        "\t// places, digits or a scan (26.763, 26.1830, 26.1840)."]
 		found = arm_of(struct, placement)
 		if found is not None:
 			return self._gated_arm(struct, placement, *found)
@@ -11890,6 +11890,9 @@ class Emitter:
 		"""
 		# `variant body[length]` (26.1040): as long as it says.
 		if placement.size_expr is not None:
+			# As C's: a size read inside a region (26.1840).
+			if traverse.a_variant_chosen_inside(struct, placement):
+				return None
 			# Unbounded where `required` asks, as C's (26.1355).
 			# Sums there; a product's numbers are bounded first, where a
 			# `u64` left `i64` and panicked or wrapped (26.1536).
@@ -12214,6 +12217,9 @@ class Emitter:
 			placement: Placement, running: str | None = None,
 			depth: str | None = None,
 			leaf_bounded: bool = True) -> str | None:
+		# The rest of a variant whose size this view cannot read (26.1840).
+		if traverse.framed_inside(struct, placement):
+			return None
 		# A `tlv` region that names its `end` is walked to it (26.1261).
 		if placement.kind == "tlv" and placement.tlv_grammar is not None \
 				and placement.tlv_grammar.end is not None:
