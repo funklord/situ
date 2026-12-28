@@ -10615,6 +10615,36 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1831 A tag's extent holds all of a sealed region that holds a struct
+
+Status:  settled 2026-12-28
+
+The bytes a tag covers were worked out twice for a sealed region that holds a
+nested struct of variable size: the generated code takes the region to the
+frame's end, and the image gave it the sum of its members, which are ciphertext
+until it is opened. The image states the frame's end for it now. Both walkers also
+asked whether a counted run *inside* such a region fits before saying what the tag
+covers, which nothing knows before the tag is checked; they ask it of clear
+members only. With it, C++ named the buffer of an outer namespace inside a gate and
+did not compile where a `[since]` member stands there.
+
+### 26.1830 A gate reads no arm of a nested struct, and no member it cannot place
+
+Status:  settled 2026-12-28
+
+A nested struct's members are read through an opened region by their path, `z_k`.
+Two kinds were read wrongly there, and are left to `inside()`, which gives the
+interior as a struct of its own (26.1524). **An arm of the nested struct's variant**
+was read whatever `k` said, 26.763's fault one level down: the rule against it
+looked at the region's own variants only. **A member of a nested struct whose place
+the message decides** has an offset counted from that struct, and C++, Rust and
+Python added it to the region's, so `z_a` answered with the region's first byte
+whatever lay in front of it; C named a function it does not write and did not
+compile. The same holds of the plain accessors `[allow_unverified_read]` gives.
+A region whose nested struct is placed by the schema keeps all but the arms. No
+schema here or of a consumer has either; found by sweeping what may stand in a
+sealed region, in 36 shapes and five readers.
+
 ### 26.1829 A located run is no part of its struct's check
 
 Status:  settled 2026-12-28

@@ -78,7 +78,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	arm_of, encoding_source, in_a_region, not_written_from_here,
 	version_steps, versioned_region,
 	versioned_tail,
-	within_a_region_arm,
+	not_the_gates_to_read,
 	bit_addressed_tag,
 	bound_cannot_fail,
 	byte_span,
@@ -2007,7 +2007,7 @@ class Emitter:
 				continue
 			# Inside a struct arm: the arm's sub-view is the way in, as
 			# it is for a plain arm's struct (26.763).
-			if within_a_region_arm(struct, entry.placement):
+			if not_the_gates_to_read(struct, entry.placement):
 				continue
 			lines.extend(self._member(struct, entry))
 
@@ -2068,11 +2068,20 @@ class Emitter:
 		# qualifier has to give way to the object this rewrite supplies.
 		# Kept in the pattern rather than removed beforehand, because a bare
 		# call and a qualified one are the same member and must rewrite alike.
+		# The view's own `raw()` is this gate's `raw_` too (26.1831).
+		text = text.replace("::situ::rt::view::raw()", "raw_")
 		return re.sub(
 			rf"(?:this->)?\b(?:{pattern})"
 			rf"(?:_span|_value|_len|_offset|_count|_extent)?\(\)",
 			lambda hit: f"{owner}.{hit.group(0).removeprefix('this->')}",
 			text)
+
+	@staticmethod
+	def _read_by_its_own(placement: Placement) -> list[str]:
+		"""Said of a member `not_the_gates_to_read` names."""
+		return ["", f"\t\t/* {placement.path}: read by the view of what"
+		        " holds it, an arm", "\t\t * that may not be there or a"
+		        " struct the message places", "\t\t * (26.763, 26.1830). */"]
 
 	def _gated_span(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
@@ -2082,6 +2091,8 @@ class Emitter:
 		is plaintext at the same offsets, so the arithmetic is the struct's and
 		only the view it is read through differs.
 		"""
+		if not_the_gates_to_read(struct, placement):
+			return self._read_by_its_own(placement)
 		scalar = placement.scalar
 		if scalar is not None and indexed_elements(placement):
 			return self._gated_elements(struct, placement, scalar)
@@ -2315,10 +2326,8 @@ class Emitter:
 			        f" for it",
 			        "\t\t * at all (section 14.6). */"]
 
-		if within_a_region_arm(struct, placement):
-			return ["", f"\t\t/* {placement.path}: inside an arm of a"
-			        " variant, so where", "\t\t * the arm puts it only when"
-			        " it is present (26.763). */"]
+		if not_the_gates_to_read(struct, placement):
+			return self._read_by_its_own(placement)
 		found = arm_of(struct, placement)
 		if found is not None:
 			return self._gated_arm(struct, placement, *found)

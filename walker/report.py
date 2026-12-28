@@ -515,6 +515,12 @@ def _covered_overruns(view: View, first: int, last: int) -> bool:
 		# span every backend answered was refused (26.1678).
 		if not _of_the_struct(image, own, index):
 			continue
+		# What a codec's region holds is measured by the region, as the span
+		# is: behind a nested struct of no one size a member was placed by
+		# that struct's ciphertext, past the frame (26.1831).
+		if index in image.region_codec \
+				and image.region_owner.get(index, index) != index:
+			continue
 		try:
 			width = size_bits(view, index)
 			end = offset_bits(view, index) + width
@@ -527,12 +533,8 @@ def _covered_overruns(view: View, first: int, last: int) -> bool:
 		# one whose element the frame cuts ends inside it and summed: `01
 		# 02 aa` under `{ u8 n; inner items[n]; }` covered the count alone,
 		# where the four refuse. `validate` asks the run this (26.1716).
-		# Not of one behind a gate: its elements are read once it is opened,
-		# and a tag over ciphertext sums what is there (26.1822).
-		gated = _behind_gate(image, index) \
-			and not image.region_flags.get(index, 0) & UNVERIFIED_OK
 		try:
-			if not gated and not counted_run_fits(view, index):
+			if not counted_run_fits(view, index):
 				return True
 		except (Refused, Unplaceable, TooDeep):
 			pass

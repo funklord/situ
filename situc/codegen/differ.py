@@ -121,7 +121,7 @@ from situc.traverse import (
 	length_is_transform_output,
 	is_varint_run, local_name, offset_unresolvable, own_entries, own_members,
 	length_read_inside, matched_values, unmeasurable_inside,
-	within_a_region_arm,
+	not_the_gates_to_read,
 )
 
 
@@ -1334,6 +1334,7 @@ def _interior_scalars(struct: ResolvedStruct,
 	# compiled. `asks` stops at the region for the same reason one level
 	# out; this is that stop inside it.
 	stop = False
+	past = False
 
 	for entry in struct.entries:
 		placement = entry.placement
@@ -1343,6 +1344,9 @@ def _interior_scalars(struct: ResolvedStruct,
 			continue
 		if length_is_transform_output(placement):
 			stop = True
+			continue
+		past = past or _no_way_past(struct, placement)
+		if past and placement.offset_bits is None:
 			continue
 		# Not a field of an *element* of a run: that belongs to the element
 		# type, and the accessor three backends emitted for it on the gate
@@ -1368,7 +1372,7 @@ def _interior_scalars(struct: ResolvedStruct,
 		# An ARM is asked as one, by `_gated_arms`: its accessor refuses
 		# when another arm is present, which a plain read cannot print.
 		if arm_of(struct, placement) is not None \
-				or within_a_region_arm(struct, placement):
+				or not_the_gates_to_read(struct, placement):
 			continue
 		# ...and so is a member present from a version (26.764).
 		if placement.since:
@@ -1377,6 +1381,16 @@ def _interior_scalars(struct: ResolvedStruct,
 		found.append(placement)
 
 	return found
+
+
+def _no_way_past(struct: ResolvedStruct, placement: Placement) -> bool:
+	"""Whether this is a nested struct of no one size held in a region where
+	no gate knows what follows it: no backend measures a struct through the
+	gate, so everything behind it is declined (26.1830)."""
+	return placement.scalar is None and placement.varint is None \
+		and placement.type_name is not None and not placement.is_fixed_size \
+		and arm_of(struct, placement) is None \
+		and not not_the_gates_to_read(struct, placement)
 
 
 def _gated_arms(struct: ResolvedStruct, region: Placement,
@@ -1408,7 +1422,7 @@ def _gated_arms(struct: ResolvedStruct, region: Placement,
 			if placement.since:
 				continue
 		elif not placement.since or not placement.version_field \
-				or within_a_region_arm(struct, placement):
+				or not_the_gates_to_read(struct, placement):
 			continue
 		if placement.offset_bits is None \
 				or placement.array_count is not None \
@@ -1450,16 +1464,18 @@ def _gated_bytes(struct: ResolvedStruct,
 	                                 for entry in struct.entries)
 	          if held.sealed_by == region.name}
 
+	past = False
 	for entry in struct.entries:
 		placement = entry.placement
 		scalar    = placement.scalar
 		if placement.sealed_by != region.name or placement.kind != "field":
 			continue
-		if "[]" in placement.path:
+		past = past or _no_way_past(struct, placement)
+		if (past and placement.offset_bits is None) or "[]" in placement.path:
 			continue
 		# An arm, or a member of one, has no plain gated reader (26.763).
 		if arm_of(struct, placement) is not None \
-				or within_a_region_arm(struct, placement):
+				or not_the_gates_to_read(struct, placement):
 			continue
 		if scalar is None or scalar.bits != BITS_PER_BYTE:
 			continue

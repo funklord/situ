@@ -100,6 +100,11 @@ of every file: regenerate when you take one.
 - **A varint that nothing reads, standing between two lengths that both stand
   behind something variable, made every reader recurse until its stack was
   spent**, on any message and in all four languages. (26.1828)
+- **A nested struct in a sealed region: an opened region no longer has accessors for
+  the arms of its variant, which read an arm whichever was chosen, nor for its
+  members where the message decides its place**, which C++, Rust and Python read
+  from the wrong byte and C did not compile. `inside()` reads both. (26.1830)
+- C++: a `[since]` member in a sealed region compiles. (26.1831)
 - `at f.a`, of a run `f`, is refused with its reason; it stopped `situc build`.
   (26.1827)
 

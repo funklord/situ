@@ -11943,6 +11943,12 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 		if (!of_the_struct(image, shape, i)) {
 			continue;		/* another struct's (26.1678) */
 		}
+		/* What a codec's region holds is measured by the region, as the
+		 * span is: behind a nested struct of no one size a member was
+		 * placed by that struct's ciphertext, past the frame (26.1831). */
+		if (on_the_wire(image, i) != i) {
+			continue;
+		}
 		if (situ_walk_offset_bits(image, message, len, shape, i, &at_bits)
 		                != SITU_WALK_OK
 		                || situ_walk_size_bits(image, message, len, shape, i,
@@ -11956,15 +11962,9 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 		 * one whose element the frame cuts ends inside it and was summed;
 		 * `validate` asks the run this, as `walk.py` does here (26.1716). */
 		{
-			/* Nor of one behind a gate, whose elements are read once it
-			 * is opened: a tag over ciphertext sums what is there
-			 * (26.1822). */
-			const uint8_t *row   = region_row(image, i);
-			const int      gated = row != NULL && (row[12] & 3u) == 1u;
-			int            fits  = 1;
+			int fits = 1;
 
-			if (!gated && counted_run_fits(image, message, len, shape, i,
-			                               0u, &fits)
+			if (counted_run_fits(image, message, len, shape, i, 0u, &fits)
 			                == SITU_WALK_OK && !fits) {
 				return SITU_WALK_BOUNDS;
 			}

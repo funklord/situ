@@ -1992,13 +1992,17 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		                              codec_decls.get(placement.codec or ""),
 		                              resolved.structs)
 		if rule is None and any(
-				held.sized_by == "remaining" and not held.tail_bytes
-				and held.tail_source is None
-				and held.path.rpartition(".")[0] == placement.path
+				held.path.rpartition(".")[0] == placement.path
+				and (held.sized_by == "remaining" and not held.tail_bytes
+				     and held.tail_source is None
+				     or held.type_name in resolved.structs
+				     and not held.is_fixed_size)
 				for name, held in rows if name == owner):
 			# Its run goes on to the end of the frame, so the region does,
 			# as every backend has it. With no program a tag ahead of a
-			# sealed region covered nothing to both walkers (26.1823).
+			# sealed region covered nothing to both walkers (26.1823). So
+			# does one with a struct of no one size, whose length is in
+			# bytes the codec made (26.1831).
 			code_at[placement.path] = len(program.code)
 			program.emit(Op.REMAINING)
 			program.emit(Op.END)

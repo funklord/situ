@@ -71,7 +71,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	arguments,
 	arm_of, encoding_source, in_a_region, version_steps, versioned_region,
 	versioned_tail,
-	within_a_region_arm,
+	not_the_gates_to_read,
 	bit_addressed_tag,
 	bound_cannot_fail,
 	byte_span,
@@ -1247,7 +1247,7 @@ class Emitter:
 			# setter either (26.760).
 			found = arm_of(struct, placement)
 			if (found is not None and in_a_region(struct, found[0])) \
-					or within_a_region_arm(struct, placement):
+					or not_the_gates_to_read(struct, placement):
 				continue
 
 			# A sealed member is not written from out here: the interior is
@@ -6392,10 +6392,10 @@ class Emitter:
 		if scalar is None:
 			return []
 
-		if within_a_region_arm(struct, placement):
-			return ["", f"\t// {placement.path}: inside an arm of a variant,",
-			        "\t// so where the arm puts it only when it is present"
-			        " (26.763)."]
+		if not_the_gates_to_read(struct, placement):
+			return ["", f"\t// {placement.path}: read by the view of what holds",
+			        "\t// it, an arm that may not be there or a struct the",
+			        "\t// message places (26.763, 26.1830)."]
 		found = arm_of(struct, placement)
 		if found is not None:
 			return self._gated_arm(struct, placement, *found)

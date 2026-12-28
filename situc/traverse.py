@@ -1260,6 +1260,8 @@ def region_extent(struct: "ResolvedStruct", region: Placement,
 			return None		# a walk over the codec's output
 		if length_read_inside(struct, region, member, structs or {}):
 			return None		# a length the plain view cannot read
+		if member.type_name in (structs or {}):
+			return None		# its own bytes say, and those are the codec's
 		variable.append(member)
 	if fixed % BITS_PER_BYTE:
 		return None		# an interior no whole bytes hold
@@ -7391,27 +7393,38 @@ def _sealed_paths(struct: ResolvedStruct) -> frozenset[str]:
 @_once
 def _region_arms(struct: ResolvedStruct) -> tuple[str, ...]:
 	"""What opens the path of each member inside an arm of a variant in a
-	sealed region: few, or none, where every member asks."""
+	sealed region, and of each arm of a variant a nested struct there has:
+	few, or none, where every member asks."""
+	variants = [held for held in struct.layout.placements
+	            if held.kind == "variant" and held.sealed_by is not None]
 	return tuple(member.path + "."
-	             for variant in struct.layout.placements
-	             if variant.kind == "variant" and in_a_region(struct, variant)
+	             for variant in variants if in_a_region(struct, variant)
 	             for _arm, member in arm_members(struct, variant)
-	             if member is not None)
+	             if member is not None) \
+		+ tuple(variant.path + "." for variant in variants
+		        if not in_a_region(struct, variant))
 
 
-def within_a_region_arm(struct: ResolvedStruct,
+def not_the_gates_to_read(struct: ResolvedStruct,
 		placement: Placement) -> bool:
-	"""Whether this member lies INSIDE an arm of a variant in a sealed
-	region -- a field of `case 1: pair p;` -- rather than being the arm.
+	"""Whether a member under a sealed region is read by the view of the
+	struct that declares it, and by no accessor of the gate.
 
-	Such a member is where the arm puts it only when the arm is the one
-	present, and no backend's gated family has a guard for it: each read
-	`v_p_b` at its offset whatever the discriminant said, past the frame
-	where the shorter arm was chosen (ASan, before 26.760). The arm itself
-	is declined unless it is a scalar (26.760), and so is everything in
-	it (26.763).
+	A field of `case 1: pair p;` is where the arm puts it only when the arm
+	is the one present, and no backend's gated family has a guard for it:
+	each read `v_p_b` at its offset whatever the discriminant said, past the
+	frame where the shorter arm was chosen (ASan, before 26.760). The arm
+	itself is declined unless it is a scalar (26.760), and so is everything
+	in it (26.763).
+
+	So is an arm of a variant that a nested struct has, which is no arm of
+	this struct's to guard, and a member of a nested struct the message
+	places: its offset counts from that struct, and the gate read it from
+	the message's first byte (26.1830).
 	"""
-	return placement.path.startswith(_region_arms(struct))
+	return placement.path.startswith(_region_arms(struct)) \
+		or (placement.sealed_by is not None
+		    and measured_from_a_moving_base(placement))
 
 
 def framing_variant(struct: ResolvedStruct,

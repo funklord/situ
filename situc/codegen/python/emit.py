@@ -71,7 +71,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	arguments,
 	arm_of, encoding_source, in_a_region, version_steps, versioned_region,
 	versioned_tail,
-	within_a_region_arm,
+	not_the_gates_to_read,
 	bit_addressed_tag,
 	bound_cannot_fail,
 	byte_span,
@@ -14066,7 +14066,7 @@ class Emitter:
 				continue
 			# Inside a struct arm: the arm's sub-view is the way in, as
 			# it is for a plain arm's struct (26.763).
-			if within_a_region_arm(struct, entry.placement):
+			if not_the_gates_to_read(struct, entry.placement):
 				continue
 			lines.extend(self._explained(struct, entry))
 		for path in secret:
@@ -14194,6 +14194,12 @@ class Emitter:
 				              f"\t\t# {field_name} is [secret]: no accessor is",
 				              "\t\t# generated for it at all (section 14.6)."])
 				continue
+			if not_the_gates_to_read(struct, placement):
+				lines.extend(["", f"\t\t# {placement.path}: read by the view of"
+				              " what holds it, an", "\t\t# arm that may not be"
+				              " there or a struct the message", "\t\t# places"
+				              " (26.763, 26.1830)."])
+				continue
 
 			through = self._offset_expression(struct, placement)
 			at = (None if placement.offset_bits is not None
@@ -14282,11 +14288,6 @@ class Emitter:
 				])
 				continue
 
-			if within_a_region_arm(struct, placement):
-				lines.extend(["", f"\t\t# {placement.path}: inside an arm of"
-				              " a variant, so where", "\t\t# the arm puts it"
-				              " only when it is present (26.763)."])
-				continue
 			found = arm_of(struct, placement)
 			if found is not None:
 				lines.extend(self._gated_arm(struct, region, placement,

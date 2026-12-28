@@ -76,7 +76,7 @@ from situc.traverse import (a_struct_behind_the_gate,
 	not_written_from_here,
 	version_steps, versioned_region,
 	versioned_tail,
-	within_a_region_arm,
+	not_the_gates_to_read,
 	bit_addressed_tag,
 	bit_extractor,
 	bound_cannot_fail,
@@ -2257,7 +2257,7 @@ class Emitter:
 		"""Whether this member is an arm of a variant in a sealed region."""
 		found = arm_of(struct, placement)
 		return (found is not None and in_a_region(struct, found[0])) \
-			or within_a_region_arm(struct, placement)
+			or not_the_gates_to_read(struct, placement)
 
 	def _covered_setters(self, struct: ResolvedStruct) -> list[str]:
 		"""Setters that mark an obligation dirty, for the fields under one.
@@ -3144,11 +3144,11 @@ class Emitter:
 		# An arm's members are nested by path and are this struct's to emit:
 		# an arm is not a type, so there is no other section they could go in.
 		# Each is guarded by the discriminant that selects its arm.
-		if within_a_region_arm(struct, placement):
-			return ["", f"/* No accessor for `{placement.path}`: it is inside"
-			        " an arm of a variant", " * in a sealed region, and is"
-			        " where that arm puts it only when the", " * arm is the"
-			        " one present (26.763). */"]
+		if not_the_gates_to_read(struct, placement):
+			return ["", f"/* No accessor for `{placement.path}`: an arm that may"
+			        " not be there", " * holds it, or a struct whose place the"
+			        " message decides, and that", " * one's own view reads"
+			        " it (26.763, 26.1830). */"]
 		if arm_of(struct, placement) is not None \
 				and self._gate_type(struct, placement) is not None:
 			return self._gated_arm_member(struct, placement)
