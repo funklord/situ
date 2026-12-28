@@ -3125,6 +3125,18 @@ static situ_walk_err variant_bits(const situ_walk_image *image,
 	if (chosen != SITU_WALK_NONE) {
 		return SITU_WALK_OK;
 	}
+	/* Every arm of one size: the variant's whatever it selects, and every
+	 * backend places what follows by it (26.1832). */
+	situ_walk_placement held;
+
+	err = situ_walk_placement_at(image, index, &held);
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	if ((held.flags & SITU_WALK_SIZE_FIXED) != 0u) {
+		*out = held.size_bits;
+		return SITU_WALK_OK;
+	}
 	/* A bare `default: opaque` selects no member and holds the rest of the
 	 * frame, as `default: u8 rest[remaining]` does (26.1593). */
 	uint32_t       count = 0u;
@@ -4661,12 +4673,36 @@ static situ_walk_err inside_region(const situ_walk_image *image,
 		if (before == gate || row == NULL || u32_at(row + 4) != gate) {
 			continue;
 		}
+		/* An arm of a variant in here starts where the variant does, as
+		 * in `chain_sum`: summed past it, every arm behind a member the
+		 * data sizes was read from what follows the region (26.1832). */
+		uint32_t       arms = 0u;
+		const uint8_t *rows = arm_rows(image, before, &arms);
+
+		for (uint32_t a = 0u; rows != NULL && a < arms; a++) {
+			if (u32_at(rows + a * image->arm_stride + 4u) == index) {
+				*out = total;
+				return SITU_WALK_OK;
+			}
+		}
 		err = situ_walk_placement_at(image, before, &earlier);
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
-		if (earlier.pad_to != 0u) {
-			const uint32_t unit = (uint32_t)earlier.pad_to * 8u;
+		if (earlier.located_code != SITU_WALK_NONE) {
+			continue;
+		}
+		uint32_t aligned = earlier.pad_to;
+
+		if (aligned == 0u) {
+			err = chosen_pad(image, message, len, shape, before, depth,
+			                 &aligned);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+		}
+		if (aligned != 0u) {
+			const uint32_t unit = aligned * 8u;
 			const uint32_t rem  = total % unit;
 
 			wide = rem != 0u ? unit - rem : 0u;

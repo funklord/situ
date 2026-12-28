@@ -10615,6 +10615,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1832 A walker finds an arm in a region, and a fixed variant's size
+
+Status:  settled 2026-12-28
+
+Two answers of the image walkers, both only behind a member the data sizes. An arm
+of a variant inside an `authenticated` region was summed past its own variant and
+the rest of the region (26.1373's sum did not stop at a variant as the struct's own
+does), so a valid message had an arm in all four languages and in neither walker.
+And a variant whose arms are all of one size has that size whatever its
+discriminant says, which is how the generated code places what follows; the walkers
+gave it none where no arm is chosen. Found by putting one variable member into
+ICMP's message, whose arms are all of four bytes. No message of the corpus read
+differently.
+
 ### 26.1831 A tag's extent holds all of a sealed region that holds a struct
 
 Status:  settled 2026-12-28

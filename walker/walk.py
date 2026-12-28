@@ -305,9 +305,17 @@ def _inside(view: View, gate: int, index: int) -> int:
 	total = min(offset_bits(view, gate), room)
 	for before in sorted(held for held, owner in view.image.region_owner.items()
 	                     if owner == gate and held != gate):
-		if before == index:
+		# An arm of a variant in here starts where the variant does, as in
+		# `_summed`: summed past it, every arm behind a member the data
+		# sizes was read from what follows the region (26.1832).
+		if before == index or any(
+				index == chosen
+				for _, chosen, _ in view.image.arms.get(before, (0, ()))[1]):
 			return total
-		pad = view.image.placements[before].pad_to
+		earlier = view.image.placements[before]
+		if earlier.located_code != NONE:
+			continue
+		pad = earlier.pad_to or _chosen_pad(view, before)
 		if pad:
 			unit  = pad * BITS_PER_BYTE
 			total = min(((total + unit - 1) // unit) * unit, room)
@@ -839,7 +847,11 @@ def _variant_bits(view: View, index: int, depth: int = 0) -> int:
 	# message, and saying so is `validate`'s job, not the extent's. C's
 	# generated extent has the same `: 0u`, and refusing here counted zero
 	# dnsname labels where every backend counted one.
-	return 0
+	#
+	# Unless every arm is of one size. That is the variant's whatever it
+	# selects, and every backend places what follows by it (26.1832).
+	placement = view.image.placements[index]
+	return placement.size_bits if placement.fixed else 0
 
 
 def _arm_predates(view: View, chosen: int) -> bool:

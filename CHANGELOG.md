@@ -105,6 +105,9 @@ of every file: regenerate when you take one.
   members where the message decides its place**, which C++, Rust and Python read
   from the wrong byte and C did not compile. `inside()` reads both. (26.1830)
 - C++: a `[since]` member in a sealed region compiles. (26.1831)
+- `situ-walk` and the Python walker find the arm of a variant inside an
+  `authenticated` region behind something variable, and give a variant whose arms
+  are all of one size that size where none is chosen. (26.1832)
 - `at f.a`, of a run `f`, is refused with its reason; it stopped `situc build`.
   (26.1827)
 
