@@ -593,6 +593,10 @@ def _constraints(placement: Placement, env: Env) -> list[str]:
 		facts.append("while-or-end")
 	if placement.repeat_cap is not None:
 		facts.append(f"while-max={placement.repeat_cap}")
+	if placement.remaining_cap is not None and placement.size_max_bits is None:
+		# `names all[remaining] max 3` of elements with no longest form: no
+		# width says there may be three, and every reader counts (26.1824).
+		facts.append(f"max-count={placement.remaining_cap}")
 	# The alignment a pad promises (0043): a peer that pads to a different
 	# multiple disagrees about where the next field starts, so it is contract.
 	if placement.pad_to is not None:
@@ -1403,7 +1407,8 @@ def _without_facts_since(before: str, after: str) -> str:
 	"""`after` less what `before` was written too early to state (26.1810).
 
 	An arm's line said its name and type and now says its width; a marker its
-	bytes; a recursive struct its depth. As for a register, new facts on old
+	bytes; a recursive struct its depth; a run of elements with no longest
+	form how many there may be (26.1824). As for a register, new facts on old
 	lines need no version (0041): a side that states none promised nothing.
 	"""
 	arms  = {line for line in _keyed(before) if " case " in line[1]
@@ -1413,6 +1418,7 @@ def _without_facts_since(before: str, after: str) -> str:
 	         if line.startswith("struct ") and " depth=" not in line}
 	marks = re.search(r"  (?:.* )?little=0x", before) is not None
 	counts = re.search(r"^  .* count=\d", before, re.M) is not None
+	mosts = re.search(r"^  .* max-count=\d", before, re.M) is not None
 	where = re.search(r"^  .* where \w[\w:]*=-?\d", before, re.M) is not None
 	out, struct = [], ""
 	for line in after.splitlines():
@@ -1426,6 +1432,8 @@ def _without_facts_since(before: str, after: str) -> str:
 			line = re.sub(r"  little=0x\S+ big=0x\S+$", "", line)
 		if not counts:
 			line = re.sub(r" count=\d+(?= |$)", "", line).rstrip()
+		if not mosts:
+			line = re.sub(r" max-count=\d+(?= |$)", "", line).rstrip()
 		if not where:
 			line = re.sub(r" where \w[\w:]*=-?\d.*$", "", line)
 		key, colon, said = line.strip().partition(": ")
@@ -2794,7 +2802,7 @@ IRRECONCILABLE = ("must_eq", "since")
 #: Bounds, and which way each one tightens. `min` admits fewer values as it
 #: rises; every other bound here admits fewer as it falls.
 TIGHTENS_UP = ("min",)
-TIGHTENS_DOWN = ("max", "cap", "while-max")
+TIGHTENS_DOWN = ("max", "cap", "while-max", "max-count")
 
 
 def _changed_constraint(where: str, name: str, key: str, was: str,

@@ -158,6 +158,32 @@ def test_a_grammars_pattern_is_compared() -> None:
 	assert found.kind == "backward" and "different words" in found.detail
 
 
+NAMES = """target buffer;
+endian big;
+struct name { u8 text[] until "\\0"; }
+struct r { u8 k; name all[remaining] max 3; }
+struct s { u8 k; variant v switch (k) {
+	case 1: name each[remaining] max 4;
+	default: error;
+} }
+"""
+
+
+@pytest.mark.parametrize("old, new, kind", [
+	("max 3", "max 5", "forward"), ("max 3", "max 2", "backward"),
+	("max 4", "max 5", "forward"), (" max 3", "", "forward"),
+])
+def test_how_many_elements_of_no_longest_form_is_stated(old: str, new: str,
+		kind: str) -> None:
+	"""Every reader counts them (26.1802), and no width says how many
+	(26.1824)."""
+	(found,) = _compared(NAMES, old, new)
+	assert found.kind == kind and "max-count=" in found.detail
+	now = _signature(NAMES)
+	assert wire.compare(now.replace(" max-count=3", "")
+	                    .replace(" max-count=4", ""), now).findings == []
+
+
 @pytest.mark.parametrize("text", [RULES, ARMS, _example("tiff"),
                                   _example("cbor")])
 def test_a_signature_from_before_these_facts_reads_as_unchanged(

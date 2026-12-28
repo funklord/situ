@@ -10615,6 +10615,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1824 The signature says how many elements a run may have
+
+Status:  settled 2026-12-28
+
+`name all[remaining] max 3`, of names that end at a NUL, has no longest form, so
+its line said `0..` whatever the `max`, and moving it was no change to
+`situc wire --check`. Every reader counts the elements since 26.1802, so the line
+says `max-count=3` where the width does not. Where the elements have a longest
+form the width moves with the `max` and says it already. A signature written
+before states none and is told to be written again, as in 26.1810.
+
 ### 26.1823 A walker measures a sealed region to the end of the frame
 
 Status:  settled 2026-12-28

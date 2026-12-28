@@ -64,6 +64,8 @@ of every file: regenerate when you take one.
   A contract written before reads as unchanged; write it again to have these
   checked. An unchanged schema whose variant situ now knows a most for (gzip's
   `header_crc`) is no longer BREAKING. (26.1810)
+- A `max` on a `[remaining]` run of elements with no longest form is on the
+  run's line, `max-count=3`, and `--check` compares it. (26.1824)
 - The size a variant states is held to a length's rules: `v[sum(k)]` of what is
   no run did not compile or stopped `situc`, and a `parameter` it reads has to
   be `[stream]`. (26.1811)
