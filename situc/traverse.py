@@ -7786,14 +7786,15 @@ def not_the_gates_to_read(struct: ResolvedStruct,
 	the message's first byte (26.1830).
 
 	And a text number or a member that ends at a delimiter, which `inside()`
-	reads: a gate read the ASCII of one as a big-endian number (26.1840).
+	reads: a gate read the ASCII of one as a big-endian number (26.1840). Not
+	the region itself, which may end at a delimiter and is the gate.
 	"""
 	return placement.path.startswith(_region_arms(struct)) \
 		or (placement.sealed_by is not None
 		    and (measured_from_a_moving_base(placement)
 		         or (placement.radix is not None
 		             or bool(placement.delimiters))
-		         and not placement.unverified_ok))
+		         and placement.kind != "sealed" and not placement.unverified_ok))
 
 
 def framing_variant(struct: ResolvedStruct,
