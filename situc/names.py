@@ -237,8 +237,12 @@ def guard_divisions(source: str) -> str:
 		return node
 
 	def whole(node: ast.Expr) -> bool:
-		"""Whether this is a bitwise subexpression of reads and constants."""
+		"""Whether this is a bitwise subexpression of reads and constants, or
+		a quotient or remainder of one by a constant (26.1875)."""
 		if isinstance(node, ast.Binary):
+			if node.op in ("/", "%"):
+				return isinstance(node.right, ast.IntLiteral) \
+					and node.right.value > 0 and whole(node.left)
 			return node.op in _BITWISE and whole(node.left) \
 				and whole(node.right)
 		if isinstance(node, ast.Call):
@@ -261,7 +265,7 @@ def guard_divisions(source: str) -> str:
 	# leaf is held to `LEAF_MAX` so that a sum or a product of them cannot
 	# overflow, and a bound past it is past every message -- which is true
 	# of what only grows. A mask, a shift right or an `|` of the held value
-	# is another number: ext4's descriptor size reads bit 7 of
+	# is another number, as a remainder or a quotient is: ext4's descriptor size reads bit 7 of
 	# `feature_incompat`, and at 0x80000000 the held 0x7FFFFFFF has bit 7
 	# set, so C, C++ and Rust measured 64-byte descriptors where Python and
 	# the walker measure 32. Read whole and held once, these cannot pass the
@@ -415,9 +419,13 @@ def _all_bits(text: str) -> str:
 
 
 def _held_whole(text: str, leaf: str, signed: str, whole: str,
-		held: str) -> str:
+		held: str, cast: str = "") -> str:
 	"""`situ_bits`: a bitwise subexpression's unsigned reads whole and the
 	result held as one leaf (26.1652), where its reads were held at all.
+
+	Unsigned throughout, `cast` being what a shift in it was made signed by:
+	a `u64` past 2^63 read signed was below zero, and so was its remainder
+	or its shift right (26.1875).
 
 	As it was where a signed read is among them: its whole value below zero
 	would turn the held result into `LEAF_MAX`, and a negative operand of a
@@ -425,7 +433,7 @@ def _held_whole(text: str, leaf: str, signed: str, whole: str,
 	if leaf not in text or signed in text:
 		return _grouped(text)
 	inner = re.sub(rf"(?<![\w:]){re.escape(leaf)}", whole, text)
-	return held.format(inner)
+	return held.format(inner.replace(cast, whole) if cast else inner)
 
 
 def c_spelling(name: str, args: list[str]) -> str:
@@ -450,7 +458,7 @@ def c_spelling(name: str, args: list[str]) -> str:
 		return f"situ_popcount_i64({_all_bits(args[0])})"
 	if name == "situ_bits":
 		return _held_whole(args[0], "situ_leaf_u64(", "situ_leaf_i64(",
-		                   "(int64_t)(", "situ_leaf_u64((uint64_t)({}))")
+		                   "(uint64_t)(", "situ_leaf_u64({})", "(int64_t)(")
 	left, right = args
 	if name == "align_up":
 		return _rounded(left, right, "1u", "/")
@@ -473,8 +481,10 @@ def cpp_spelling(name: str, args: list[str]) -> str:
 		        f" : static_cast<std::int64_t>({left} << {by}))")
 	if name == "situ_bits":
 		return _held_whole(args[0], "::situ::rt::leaf_u(",
-		                   "::situ::rt::leaf_i(", "static_cast<std::int64_t>(",
-		                   "::situ::rt::leaf_u(static_cast<std::uint64_t>({}))")
+		                   "::situ::rt::leaf_i(",
+		                   "static_cast<std::uint64_t>(",
+		                   "::situ::rt::leaf_u({})",
+		                   "static_cast<std::int64_t>(")
 	return c_spelling(name, args)
 
 
@@ -511,7 +521,7 @@ def rust_spelling(name: str, args: list[str]) -> str:
 		return f"({unwrap_parens(_all_bits(args[0]))}).count_ones() as i64"
 	if name == "situ_bits":
 		return _held_whole(args[0], "situ_rt::leaf_u(", "situ_rt::leaf_i(",
-		                   "situ_rt::bits_u(", "situ_rt::leaf_u(({}) as u64)")
+		                   "(", "situ_rt::leaf_u({})")
 	left, right = args
 	if name == "align_up":
 		return _rounded(left, right, "1", "/")

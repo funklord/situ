@@ -1759,8 +1759,9 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		`OFFSET_IN` and `FIELD_FROM` (26.1393).
 
 		A plain nested struct only: a run, an arm or a located member has no
-		one place to read from, and one handed arguments is measured with
-		them, which a read from outside has none of.
+		one place to read from. One handed arguments is read where it is this
+		struct's own member, whose arguments a walker finds by where it sits
+		(26.1874), and not where a struct between hands them.
 		"""
 		steps: list[tuple[int, int]] = []
 		ahead = 0
@@ -1771,7 +1772,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					or here.array_count is not None or here.sized_by \
 					or here.size_expr is not None or here.repeat_while \
 					or here.delimiters or here.located is not None \
-					or here.arguments or here.since is not None:
+					or (here.arguments and len(parts) > 2) \
+					or here.since is not None:
 				return None
 			if here.offset_bits is None:
 				steps.append((ahead, placement_index[here.path]))

@@ -105,6 +105,14 @@ class TooDeep(Unplaceable):
 	"""
 
 
+class Unhanded(TooDeep):
+	"""...nor is this: the image does not say what a nested struct is handed.
+
+	The packer writes no program for an argument it cannot compile, one read
+	through a struct that takes an argument itself. The four languages read
+	it, so no answer here is a verdict on the bytes (26.1874)."""
+
+
 @dataclass
 class View:
 	"""A struct over a buffer: a base, a limit, and the image behind them."""
@@ -1002,7 +1010,7 @@ def _handed_at(view: View, owner: int, base: int) -> dict[int, int]:
 				and index in image.arguments \
 				and offset_bits(view, index) == base * BITS_PER_BYTE:
 			return child_args(view, index)
-	raise Refused(f"nothing here hands struct {owner} its arguments")
+	raise Unhanded(f"nothing here hands struct {owner} its arguments")
 
 
 def _offset_in(view: View, index: int, base: int) -> int:
@@ -1255,6 +1263,8 @@ def child_args(view: View, index: int) -> dict[int, int]:
 	whose type takes none, which is what a sub-view always had. `remaining`
 	in one is from the member's start, as in its size (26.1770).
 	"""
+	if index in view.image.unhanded:
+		raise Unhanded(f"the image does not say what placement {index} hands")
 	return {parameter: _held(view.image, parameter, _evaluate(
 		view, code, lambda: _remaining_start(view, index)))
 	        for parameter, code in view.image.arguments.get(index, ())}

@@ -105,6 +105,13 @@ of every file: regenerate when you take one.
   language, stored the value over the compressed bytes. (26.1870)
 - C, C++: a run of records that take the rest counts one that a message cuts within its
   fixed bytes, as the others do. (26.1871)
+- A length with `%` or `/` by a constant divides the number whole: from 2^31 C, C++ and
+  Rust divided 2^31 - 1, and so placed what follows a padding wrongly. So does one with
+  `>>` past 2^63, and a table's count from a nested struct in Python. (26.1875)
+- A struct's argument may be read through one that takes an argument, behind a run:
+  the walkers had no answer, or refused a good message. (26.1874)
+- C: a bound over a varint in a struct with a `parameter`, and two structs with a
+  `one.m`, a number in one and a run in the other, did not compile. (26.1873)
 - A struct that is not whole bytes is refused as a member, as it was as a run: C named
   a size that does not exist. Close it with a `reserved`. (26.1867)
 - What follows a run of varints counted by arithmetic, `num a[n & 3]`, was placed as

@@ -10869,6 +10869,53 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1875 A length past 2^31 is divided whole
+
+Status:  settled 2026-12-28
+
+`u8 x[n % 3]` with `n` 0x80000001: C, C++ and Rust held `n` to 2^31 - 1 first
+and gave one byte, Python and the walkers, exact, none. It is 26.1652's fault
+for `%` and `/`, which that entry left out as operations where a whole read
+could overflow. By a positive constant neither can, so both are read whole with
+the bitwise ones and the result held. The usual padding, `(4 - n % 4) % 4`, had
+it for every length past 2^31, and no message holds one, but a member that `n`
+only pads is placed by it.
+
+Two more of the kind, found beside it. What is read whole was cast to signed,
+so a `u64` past 2^63 gave `n >> 62` as a length of `LEAF_MAX`: the arithmetic
+is unsigned now, as every read in it is. And Python did not hold a number read
+in place in a nested struct, alone of its leaves: `count = h.n` was 4278386442
+entries there and 2147483647 in the others.
+
+### 26.1874 An argument is read through a struct that takes one
+
+Status:  settled 2026-12-28
+
+`a(k = n) one; b(k = one.m) two;` behind a run: no image carried `one.m`, as a
+read from outside had no arguments to give `one`. 26.1844 made both walkers
+find them by where the struct sits, so the packer writes the program for a
+member of this struct. Without it the C walker said `cannot-say` and the Python
+walker's listing raised, or its `validate` refused what the four languages
+accept. Where a struct between hands the argument no walker works it out, and
+the Python walker says `cannot-say` there too (`walk.Unhanded`).
+
+### 26.1873 A bound over a varint under an argument passes it once
+
+Status:  settled 2026-12-28
+
+`hex u8 d[2] [max = m]` with `m` a varint, in a struct that takes a parameter:
+the bound's call to `m`'s value was written knowing the parameter, the value's
+own definition was not, and `typed.plumb` gave the parameter to both. C did not
+compile. A call's arguments past those its function had are left as they are.
+
+### 26.1872 A run has no value to read through its struct
+
+Status:  settled 2026-12-28
+
+One struct's `one.m` a number and another's `one.m` a run: C wrote for both the
+reader of a number through its struct, which for the run calls a getter that
+nobody writes, and did not compile.
+
 ### 26.1871 A cut record that takes the rest is a record
 
 Status:  settled 2026-12-28

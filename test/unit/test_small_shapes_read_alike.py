@@ -13,6 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fourway						# noqa: E402
+from situc.codegen.python.emit import generate	# noqa: E402
 from situc.layout import solve				# noqa: E402
 from situc.pack import pack				# noqa: E402
 from situc.parser import parse_text			# noqa: E402
@@ -245,7 +246,48 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" case 1: u32 key; default: none z; } u8 rest[remaining]; }"
 		" struct s { f of[remaining]; } struct t { u8 a; f one; }",
 		"s", "81", ("of count=1", "validate 1")),
+	# C compiled neither of these: a getter of a run's one value, which no
+	# run has (26.1872), and a struct's argument passed twice (26.1873).
+	"two structs of one name, one with a run": (
+		"varint_type num { encoding = leb128; max_bits = 32; }"
+		" struct a { num m; u8 b[m]; } struct s { a one; u8 x[one.m]; }"
+		" struct c { u8 n; u8 m[n]; } struct t { c one; }",
+		"s", "02aabb0506", ("x len=2 first=5", "validate 0")),
+	"a bound by a varint under an argument": (
+		"varint_type num { encoding = leb128; max_bits = 32; }"
+		" struct a { parameter u8 k [stream]; u8 q[k]; num m;"
+		" u8 d [max = m]; u8 z; } struct s { u8 n; a(k = n) one; }",
+		"s", "01aa050407", ("one ok=1 extent=4", "validate 0")),
+	# No image carried `k = one.m` behind a run, and the Python walker's
+	# listing raised (26.1874).
+	"an argument read through a struct with one": (
+		"struct a { parameter u8 k [stream]; u8 m; u8 q[k]; }"
+		" struct b { parameter u8 k [stream]; u8 x[k]; u8 y; }"
+		" struct s { u8 n; u8 o[n]; a(k = n) one; b(k = one.m) two; u8 z; }",
+		"s", "02aabb01ccdd090706", ("two ok=1 extent=2", "z 6", "validate 0")),
+	# Held to 2^31 - 1 before it was divided (26.1875).
+	"a remainder of a number past 2^31": (
+		"struct s { u32 n; u8 x[n % 3]; u8 y; }"
+		" struct t { u32 n; u8 x[n / 0x20000000]; u8 y; }",
+		"s", "800000010102", ("x len=0 first=-1", "y 1", "validate 0")),
+	"a remainder of a number past 2^63": (
+		"struct s { u64 n; u8 x[(8 - n % 8) % 8]; u8 y; }"
+		" struct t { u64 n; u8 x[n >> 62]; u8 y; }"
+		" struct a { u32 q; } struct u { a h; u8 x[h.q & 3]; u8 y; }",
+		"s", "fffffffffffffffb010203040506",
+		("x len=5 first=1", "y 6", "validate 0")),
 }
+
+
+def test_python_holds_a_table_s_count_as_the_others_do() -> None:
+	"""Read in place in a nested struct, it was the one leaf not held to
+	2^31 - 1 (26.1875)."""
+	schema = parse_text(HEAD + "struct a { u32 n; } struct e { u8 q; }"
+	                    " struct s { a h;"
+	                    " indexed(offset_type = u8, count = h.n) { e m[]; } }\n")
+	text = generate(schema, resolve(schema, solve(schema)), "unit").module
+	count = text.split("def m_count")[1].split("return ")[1].split("\n")[0]
+	assert count.startswith("nonneg(leaf(")
 
 
 def _messages(told: str) -> list[bytes]:

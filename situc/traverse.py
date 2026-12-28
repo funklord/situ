@@ -529,6 +529,13 @@ def read_through_its_struct(struct: ResolvedStruct,
 	local = local_name(struct, placement)
 	if "." not in local or "[" in local or is_varint_run(placement):
 		return None
+	# A run is no number, though another struct names a number so: `one.m` of
+	# each struct that has a `one` with an `m` got a reader (26.1872).
+	if placement.varint is None and placement.radix is None \
+			and (placement.array_count is not None or data_sized(placement)
+			     or placement.delimiters
+			     or placement.repeat_while is not None):
+		return None
 	# At a constant offset its bytes are read in place.
 	if placement.varint is None and placement.offset_bits is not None \
 			and not (placement.radix is not None and placement.delimiters):

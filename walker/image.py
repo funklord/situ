@@ -644,6 +644,8 @@ class Image:
 	#: [(the child's parameter placement, the program computing it)],
 	#: the program compiled against the parent.
 	arguments: dict[int, list[tuple[int, int]]] = field(default_factory=dict)
+	#: The members whose struct takes more than the image hands it (26.1874).
+	unhanded: frozenset[int] = frozenset()
 	#: The struct a run of bytes holds (26.898): run placement -> struct.
 	holds: dict[int, int] = field(default_factory=dict)
 	#: A run whose keys ascend (26.985): run placement -> (stride, key
@@ -1185,4 +1187,10 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 		image.struct_names    = names[:split]
 		image.placement_names = names[split:]
 
+	takes = [sum(image.placements[at].parameter for at in image.members(one))
+	         for one in image.structs]
+	image.unhanded = frozenset(
+		at for at, one in enumerate(image.placements)
+		if one.type_struct != NONE
+		and takes[one.type_struct] > len(image.arguments.get(at, ())))
 	return image

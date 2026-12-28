@@ -7760,8 +7760,8 @@ class Emitter:
 				self.resolved.layout.env.byte_enums, placement) or placement
 			assert placement.scalar is not None
 			loaded = f"({self._number(placement, placement.scalar)})"
-			return (loaded if held == "self"
-			        else re.sub(r"\bself\.", f"{held}.", loaded))
+			return leaf(loaded if held == "self"
+			            else re.sub(r"\bself\.", f"{held}.", loaded))
 
 		return expand_calls(
 			_pythonic(over_fields([*by_local, *consts, *(extra or {})],

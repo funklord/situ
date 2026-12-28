@@ -153,8 +153,10 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 				known.setdefault(function.name, function)
 	lacks: dict[str, set[str]] = {name: set() for name in known}
 	#: Within a struct: the file, where the call's parts end, its function,
-	#: its callee and the callee's own arguments where it leaves them out.
-	sites: list[tuple[str, list[int], str, str, set[str]]] = []
+	#: its callee, the callee's own arguments where it leaves them out, and
+	#: what it passes past the parameters: a bound over a varint knew what
+	#: the varint's own definition was about to be given (26.1873).
+	sites: list[tuple[str, list[int], str, str, set[str], set[str]]] = []
 	for one, found in held.items():
 		for function in found:
 			own = argued.get(lead(function.name), {})
@@ -170,12 +172,15 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 						or lead(name) != lead(function.name):
 					continue
 				short = len(ends) == len(callee.params) - len(callee.given)
+				past = {codes[one][start + 1:end].strip() for start, end
+				        in zip(ends[len(callee.params) - 1:],
+				               ends[len(callee.params):])}
 				sites.append((one, ends, function.name, name,
-				              set(callee.given) if short else set()))
+				              set(callee.given) if short else set(), past))
 	again = True
 	while again:
 		again = False
-		for _, _, caller, callee_name, short_of in sites:
+		for _, _, caller, callee_name, short_of, _ in sites:
 			want = (short_of | lacks[callee_name]) \
 				- set(known[caller].given)
 			if not want <= lacks[caller]:
@@ -191,7 +196,7 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 			edits[one].append((function.close, "".join(
 				f", {kind} {name}" for name, kind in own.items()
 				if name in lacks.get(function.name, ()))))
-	for one, ends, _, callee_name, short_of in sites:
+	for one, ends, _, callee_name, short_of, past in sites:
 		own   = argued[lead(callee_name)]
 		plain = -1		# the last part of the call before each argument
 		for param in known[callee_name].params if short_of else ():
@@ -200,7 +205,8 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 			else:
 				plain += 1
 		edits[one].append((ends[-1], "".join(
-			f", {name}" for name in own if name in lacks[callee_name])))
+			f", {name}" for name in own
+			if name in lacks[callee_name] - past)))
 	out = {}
 	for one, text in files.items():
 		# From the end, and what is inserted at one place in its own order.
