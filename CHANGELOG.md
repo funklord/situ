@@ -97,6 +97,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- Rust: a struct of one size a version, with a `parameter`, made code that did not
+  compile. (26.1857)
 - Rust: `<m>_bits(index)` is an element of an enum's run as its number, named or
   not, as `<m>_bits()` is a single member's. (26.1856)
 - A struct with a `[since]` tail that holds another struct with one is as long

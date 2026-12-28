@@ -67,6 +67,13 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { u8 a; i one; u8 z; }"
 		" struct t { e one; i two; u8 z; }",
 		"s", "09017702313207", ("z 7",)),
+	# Rust's `required` made the struct to read its version from without the
+	# argument, and did not compile, in 1.22 too (26.1857).
+	"a version's tail in a struct with a parameter": (
+		"struct i [version = v]"
+		" { u8 v; parameter u8 k [stream]; u16 m; u8 late [since = 2]; }"
+		" struct s { i(k = 3) one; u8 z; }",
+		"s", "0100020700", ("one ok=1 extent=3", "z 7", "validate 0")),
 	# Of a run of an enum or of floats nothing was asked, and of another run
 	# its first value: 65535 is no name of `wide`, which Rust's getter says
 	# `None` of and handed out nowhere (26.1856).

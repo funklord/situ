@@ -10869,6 +10869,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1857 Rust reads a version in a struct with a parameter
+
+Status:  settled 2026-12-28
+
+`struct i [version = v] { u8 v; parameter u8 k [stream]; u16 m; u8 late [since
+= 2]; }` made Rust that does not compile: `required` reads the version through
+a struct over what has arrived, and made it without `arg_k`. The same struct
+with a member of varying size went another way, which hands it. So since 26.766.
+
+Drawn schema 4052 found it.
+
 ### 26.1856 A Rust reader reaches an element no name of its enum says
 
 Status:  settled 2026-12-28

@@ -8738,7 +8738,8 @@ class Emitter:
 			field, base, after = by_version
 			body = [f"\t\tif have < {version_readable_from(field)} {{",
 			        f"\t\t\treturn situ_rt::Framing::Need({base});", "\t\t}",
-			        f"\t\tlet probe = {_pascal(struct.name)} {{ bytes: data }};",
+			        f"\t\tlet probe = {_pascal(struct.name)} {{ bytes: data"
+			        f"{self._argument_fields(struct)} }};",
 			        f"\t\tlet version = probe.{_ident(c_name(field.name))}()"
 			        " as u64;", f"\t\tlet mut at = {base};"]
 			if field.parameter:
