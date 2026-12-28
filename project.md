@@ -10562,6 +10562,14 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1816 A covered write that does not happen marks nothing
+
+Status:  settled 2026-12-28
+
+Rust's setter for a covered member at a constant place, inside an arm the
+message did not choose and past its frame, wrote nothing and marked the tag
+stale. It leaves before both now, as the other three do.
+
 ### 26.1815 What is placed or stepped over, and what is read as a number
 
 Status:  settled 2026-12-28
@@ -10582,13 +10590,16 @@ the walker; what is left of the rest is how a walker's listing says a run whose
 count is cut off (`ok=0` where the generated code has an empty one, the message
 refused by both).
 
-### 26.1814 A rule reads no located member
+### 26.1814 Nothing is read of a located member
 
 Status:  settled 2026-12-28
 
 A `when` was refused where it read *through* a struct placed by `at` and not
 where the member it named was itself placed so: C called a getter that no
-located member has. Both are refused, with the same words.
+located member has. Both are refused, with the same words, and so is one
+reached through an arm or an element. A length, a bound, an offset, an argument,
+a variant's choice and what ends a run were asked it of a struct's own members
+alone; the whole path is followed now, `x.o` of a nested `x` too.
 
 ### 26.1813 A cycle closed by `at` is measured by its own bytes
 

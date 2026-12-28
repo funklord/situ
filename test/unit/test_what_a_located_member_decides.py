@@ -228,3 +228,33 @@ def test_a_cycle_closed_by_at_measures_its_own_bytes(cycle: str,
 	assert len(set(said.values())) == 1, said
 	outer = said["c"].partition("n 1\n")[2]
 	assert "validate 0" in outer, said["c"]
+
+
+def test_a_covered_write_past_the_frame_marks_nothing(tmp_path: Path) -> None:
+	"""Rust said the tag was stale of a write that did not happen (26.1816)."""
+	said = _answers(tmp_path, INET + "struct two { u16 a; }\n"
+	                "struct r { authenticated w { u8 k; checksum u8 c[2] "
+	                "covers(w) is inet [self_as = 0]; variant b switch (k) "
+	                "{ case 1: two x; default: u8 y[remaining]; } } }",
+	                b"\x02\x01\x03")
+	for name, one in said.items():
+		assert "b_x_a <- 52719 dirty=0" in one, (name, one)
+
+
+@pytest.mark.parametrize("reader", [
+	"u8 d[x.id];", "u8 d at x.id;", "u8 d [max = x.id];",
+	"variant v switch (x.id) { case 1: u8 c; default: absent no; }",
+	"takes(n = x.id) s;", "pair l[] while (id == 1) max 3;",
+])
+def test_nor_is_one_read_inside_a_nested_struct(reader: str) -> None:
+	said = _refused("struct pair { u8 a; u8 id at 1; }\n"
+	                "struct takes { parameter u8 n [stream]; u8 b[n]; }\n"
+	                f"struct r {{ u8 k; pair x; {reader} }}")
+	assert "`id` is placed by `at`" in said
+
+
+def test_nor_through_an_arm_by_a_rule() -> None:
+	said = _refused("struct pair { u8 a; u8 id at 1; }\nstruct r { u8 k; "
+	                "variant v switch (k) { case 1: pair x; default: "
+	                "absent no; } }\nwhen r.v.x.id == r.k refuse w \"w\";")
+	assert "`w` reads `r.v.x.id`, and `id` is placed by `at`" in said

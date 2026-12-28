@@ -78,7 +78,7 @@ def _told_the_message(declared: set[str]) -> set[str]:
 	in 1.0 it left every view acquired before it reading bytes that had
 	moved. A setter that moves what follows takes the message to say so
 	(12.3), as a length's always did."""
-	return {one.replace("situ_msg_t*msg,situ_view_t", "situ_view_t")
+	return {re.sub(r"situ_msg_t\*msg,(situ_\w*view_t)", r"\1", one)
 	        .replace("(::situ::rt::message&owner,", "(")
 	        for one in declared
 	        if re.search(r"_set\(situ_msg_t\*msg,| set_\w+\(::situ::rt::message&", one)}

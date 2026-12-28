@@ -72,10 +72,13 @@ of every file: regenerate when you take one.
   (26.1812)
 - A recursion closed by a member placed by `at` compiles. (26.1813)
 - Refused, where the code written did not compile: a `when` reading a member
-  placed by `at` or a whole struct (26.1814); a run of a struct that is not
+  placed by `at` or a whole struct, and any length, bound or choice reading
+  such a member of a nested struct (26.1814); a run of a struct that is not
   whole bytes, and such a struct or a bit field placed by `at`; a varint, a run
   of an enum or a number in digits placed by `at`; `at`, `[min]`, `[max]` or
   `[must_eq]` reading what is not one number. (26.1815)
+- Rust: a covered setter whose member is past the frame no longer marks the tag
+  stale for a write it did not do. (26.1816)
 
 ### The compiler's own tools
 

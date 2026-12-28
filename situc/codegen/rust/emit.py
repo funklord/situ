@@ -1306,6 +1306,14 @@ class Emitter:
 				"\t\t\treturn;",
 				"\t\t}",
 			])
+			# A constant place inside an arm may still be past a frame that
+			# chose a shorter one: nothing was written there, and the tag was
+			# marked stale (26.1816).
+			if at is None and placement.offset_bits is not None:
+				ends = -(-(placement.offset_bits + scalar.bits) // BITS_PER_BYTE)
+				if ends > struct.layout.size_bytes:
+					guard = [f"\t\tif self.bytes.len() < {ends} {{",
+					         "\t\t\treturn;", "\t\t}"]
 			# Why the write belongs on the parent rather than somewhere else,
 			# which is a different answer for the two members that get here.
 			# A nested struct has a type of its own and that type's setter

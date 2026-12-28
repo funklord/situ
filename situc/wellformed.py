@@ -3058,6 +3058,17 @@ def _fixed_ahead(struct: ast.StructDecl, name: str) -> bool:
 
 def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 	field: str, held: ast.When, path: str) -> tuple[ast.StructDecl, str]:
+	"""`_stepped`, whose last step is in the frame too: C called a getter no
+	located member has, also through an arm or an element (26.1814)."""
+	here, last = _stepped(structs, struct, field, held, path)
+	member = _find_member(here, last)
+	if member is not None:
+		_refuse_located_read(held, path, here, last, member)
+	return here, last
+
+
+def _stepped(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
+	field: str, held: ast.When, path: str) -> tuple[ast.StructDecl, str]:
 	"""The struct holding the last step of `field`, and that step (26.915).
 
 	`h.len` reads as it does in a size. Each step before the last has to be
@@ -3201,9 +3212,7 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 			)
 		here = child
 	if last:
-		# The member itself too: C called a getter no located member has
-		# (26.1814).
-		_refuse_located_read(held, path, here, last, member_of(here, last))
+		member_of(here, last)
 	return here, last
 
 
@@ -4793,9 +4802,8 @@ def check_located_names(schema: ast.Schema) -> None:
 
 	for struct in schema.structs():
 		seen: set[str] = set()
-		placed: set[str] = set()
 		for member in _walk_members(struct.members):
-			_check_reads_no_located(member, placed)
+			_check_reads_no_located(member, struct, decls)
 			_check_reads_a_number(member, struct, decls)
 			located = getattr(member, "located", None)
 			if located is not None:
@@ -4803,15 +4811,13 @@ def check_located_names(schema: ast.Schema) -> None:
 				_check_located_run(member, structs, varints, {
 					decl.name for decl in schema.enums()})
 				_check_located_unsealed(member, located, struct, decls)
-				named = getattr(member, "name", None)
-				if named is not None:
-					placed.add(named)
 			named = getattr(member, "name", None)
 			if named is not None:
 				seen.add(named)
 
 
-def _check_reads_no_located(member: ast.Member, placed: set[str]) -> None:
+def _check_reads_no_located(member: ast.Member, struct: ast.StructDecl,
+		decls: Mapping[str, ast.StructDecl]) -> None:
 	"""A length, a rule, an offset or an argument may not read a member
 	placed by `at`.
 
@@ -4823,8 +4829,6 @@ def _check_reads_no_located(member: ast.Member, placed: set[str]) -> None:
 	over a header that did not compile. Found with `when` (26.1041's lens),
 	which crashed outright; no schema in the tree reads one.
 	"""
-	if not placed:
-		return
 	exprs: list[ast.Expr] = []
 	array = getattr(member, "array", None)
 	if array is not None and array.size is not None:
@@ -4846,14 +4850,32 @@ def _check_reads_no_located(member: ast.Member, placed: set[str]) -> None:
 		exprs.append(member.discriminant)
 		if member.size is not None:
 			exprs.append(member.size)
-	for expr in exprs:
+	def elsewhere(here: ast.StructDecl | None, path: str) -> str | None:
+		"""The step of `path` that is placed by `at`, however deep: `x.o` of
+		a nested `x` holding a located `o` built in C alone or not at all."""
+		for step in path.split("."):
+			read = _find_member(here, step.split("[")[0]) \
+				if here is not None else None
+			if getattr(read, "located", None) is not None:
+				return step.split("[")[0]
+			here = (decls.get(read.type_ref.name)
+			        if isinstance(read, ast.Field) else None)
+		return None
+
+	asked = [(struct, expr) for expr in exprs]
+	# What ends a run is read of the element first.
+	repeat = getattr(member, "repeat", None)
+	if repeat is not None and isinstance(member, ast.Field) \
+			and member.type_ref.name in decls:
+		asked.append((decls[member.type_ref.name], repeat.predicate))
+	for owner, expr in asked:
 		for path in paths_in(expr):
-			head = path.split(".")[0].split("[")[0]
-			if head in placed:
+			head = elsewhere(owner, path)
+			if head is not None:
 				raise error(
 					f"`{path}` is read here, and `{head}` is placed by `at`",
 					expr.span,
-					label = f"`{head}` is not in this struct's frame",
+					label = f"`{head}` is not in the frame this is read over",
 					notes = ["a length, a rule, an offset, an argument and "
 					         "a variant's choice are read over the "
 					         "struct's frame, and a located member is "
