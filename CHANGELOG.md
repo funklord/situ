@@ -90,6 +90,9 @@ of every file: regenerate when you take one.
   end of the frame behind something variable, compile. (26.1819, 26.1820)
 - A variant behind something variable whose first arm is a struct placed by
   `at` compiles in C. (26.1825)
+- C: `required` over a variant that chooses by a number in digits called a
+  message whole while a shorter number than its type is wide stood alone:
+  `decimal u32 k[1]`, then an arm. (26.1826)
 
 ### The compiler's own tools
 

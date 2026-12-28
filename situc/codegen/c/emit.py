@@ -8686,7 +8686,10 @@ class Emitter:
 		if held is not None and held.offset_bits is not None \
 				and held.scalar is not None and not held.parameter \
 				and held.offset_bits % BITS_PER_BYTE == 0:
-			reach = (held.offset_bits + held.scalar.bits + BITS_PER_BYTE - 1) \
+			# What it takes of the message, which is no scalar's width where
+			# it is digits: `hex u32 size until "\r\n"` is whole at three
+			# bytes, and asked for four it chose the arm of zero (26.1826).
+			reach = (held.offset_bits + held.size_bits + BITS_PER_BYTE - 1) \
 			        // BITS_PER_BYTE
 			if reach > max(peek_floor(struct), established):
 				disc = f"(have >= {reach}u ? {disc} : 0u)"

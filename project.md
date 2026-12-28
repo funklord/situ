@@ -10615,6 +10615,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1826 A framer reads a number in digits once its digits are there
+
+Status:  settled 2026-12-28
+
+C's `required` reads a discriminant only once it has arrived, and took its scalar's
+width for how far that is. `decimal u32 k[1]` is one byte and was waited for until
+four, reading as zero meanwhile: `variant v switch (k)` was framed by the arm of
+zero, and a message of `5` and one byte of the two its arm needs was called whole.
+The width is what the member takes of the message, as C++ has it.
+
 ### 26.1825 A variant starts where an arm that stands in it does
 
 Status:  settled 2026-12-28
