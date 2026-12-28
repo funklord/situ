@@ -1775,7 +1775,10 @@ def _check_carried(schema: ast.Schema, struct: ast.StructDecl) -> None:
 	carried = [member for member in _walk_members(struct.members)
 	           if isinstance(member, ast.Field)
 	           and _since_of(member) is not None
-	           and not one_scalar(member, enums)]
+	           # One scalar placed elsewhere too: the least size of the struct
+	           # had its width taken off, which nothing had put on (26.1847).
+	           and (member.located is not None
+	                or not one_scalar(member, enums))]
 	if not carried:
 		return
 

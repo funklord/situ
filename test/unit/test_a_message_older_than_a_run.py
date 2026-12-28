@@ -336,6 +336,7 @@ def test_a_message_is_the_plain_struct_of_its_version(
 REFUSED = {
 	"coded c(masking) { u8 a; u8 d[2] [since = 2]; }": "in a region of its own",
 	"u8 d[2] at n [since = 2];":                       "placed by `at`",
+	"u16 d at n [since = 2];":                         "placed by `at`",
 	'u8 d[] skip " " until ";" [since = 2];': "read past what it skips",
 	'u8 d[] until ";" | ":" [since = 2];':
 		"ended by either of several delimiters",

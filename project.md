@@ -10869,6 +10869,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1847 A placed scalar is not kept `[since]` for
+
+Status:  settled 2026-12-28
+
+`struct r [version = v] { u8 v; u8 o; f32 x at o [since = 2]; }` had a least size of -2: the
+width of each versioned member is taken off the struct's, and a member placed by `at` had
+never been put on. C's check passed a message of one byte where three are always there. A
+placed run was refused `[since]` already (26.1792), for a reason that holds for a scalar: it
+takes no bytes where it is declared, so what an older message lacks is the reference. It is
+refused with the same words; no schema here had one.
+
 ### 26.1846 A type may be named as the generated code names something
 
 Status:  settled 2026-12-28
