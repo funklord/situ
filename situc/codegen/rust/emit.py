@@ -9007,9 +9007,9 @@ class Emitter:
 			steps[first:first] = [
 				"",
 				f"\t\t// The members `{struct.name}`'s version adds (19.4).",
-				*([f"\t\tif have < {ends} {{",
+				*([f"\t\tif have < {'at' if ends is None else ends} {{",
 				   "\t\t\treturn situ_rt::Framing::Need(at);",
-				   "\t\t}"] if ends else []),
+				   "\t\t}"] if ends != 0 else []),
 				f"\t\tat = situ_rt::need(at, "
 				f"{self._version_tail(brought, 'probe')});",
 			]
@@ -9713,9 +9713,9 @@ class Emitter:
 		for since, added in steps:
 			carried += added
 			chain = f"if {read} >= {since} {{ {carried} }} else {{ {chain} }}"
-		if field.parameter:
+		# One the data places answers zero where it is not here.
+		if field.parameter or field.offset_bits is None:
 			return chain
-		assert field.offset_bits is not None
 		ends  = (field.offset_bits + field.size_bits) // BITS_PER_BYTE
 		return f"if {holder}.bytes.len() < {ends} {{ 0 }} else {{ {chain} }}"
 

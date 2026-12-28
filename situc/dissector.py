@@ -4948,7 +4948,7 @@ def _version_test(struct: ResolvedStruct, placement: Placement) -> str | None:
 
 	field = next((entry.placement for entry in struct.entries
 	              if entry.placement.name == placement.version_field), None)
-	if field is not None and field.parameter:
+	if field is not None and (field.parameter or field.path in _captured):
 		return f"{_read_version(field)} >= {placement.since}"
 	if field is None or field.offset_bits is None or field.scalar is None:
 		return None
@@ -5813,7 +5813,9 @@ def _capturable(struct: ResolvedStruct,
 	                      for _, source in entry.placement.arguments)])
 	ruled = " ".join(expr_to_source(when.expr)
 	                 for when in _MESSAGES.get(struct.name, []))
-	named = f"{driving} {ruled}"
+	# And the version its later members ask, behind a run (26.1795).
+	asked = " ".join(held.version_field or "" for held in members if held.since)
+	named = f"{driving} {ruled} {asked}"
 	# A signed one only for a rule, which `_over_fields` reads through
 	# `situ_signed`: png's `pcal_body.zero` and `most` follow a name, and
 	# `empty_range` comparing them was a comment. A signed length or
@@ -6985,14 +6987,18 @@ def _extent_steps(resolved: ResolvedSchema,
 	steps: list[str] = []
 	bits  = 0
 	tail  = versioned_tail(resolved.structs, struct)
-	added = _version_term(tail) if tail is not None else None
+	added: str | None = None
 
 	with _capturing():
 		capturable = {held.path
 		              for held in _capturable(struct, own_members(struct))}
 		for placement in own_members(struct):
-			if added is not None and placement.since:
-				continue		# by version, below (26.768)
+			# By version, below (26.768); read by now where it stands behind
+			# a variable member (26.1795).
+			if tail is not None and placement.since:
+				added = _version_term(tail)
+				if added is not None:
+					continue
 			# Placed by `at`, it is elsewhere in the message and adds
 			# nothing (9.8): a chain's `following` was added after `data`,
 			# so its extent ran on through every section after it (26.1617).
@@ -7064,6 +7070,8 @@ def _read_version(field: Placement) -> str | None:
 	"""
 	if field.parameter:
 		return f"{_lua(field.path.rpartition('.')[0])}_arg.{_lua(field.name)}"
+	if field.path in _captured:
+		return _captured[field.path]
 	span = byte_span(field)
 	if span is None or _host_order(field):
 		return None
@@ -7102,7 +7110,8 @@ def _version_held(struct: ResolvedStruct, placement: Placement) -> str | None:
 	field = next((held for held in own_members(struct)
 	              if held.name == placement.version_field), None)
 	read = _read_version(field) if field is not None and placement.since \
-		and (field.parameter or field.offset_bits is not None) else None
+		and (field.parameter or field.offset_bits is not None
+		     or field.path in _captured) else None
 	return None if read is None else f"({read} >= {placement.since})"
 
 

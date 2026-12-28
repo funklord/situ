@@ -1784,7 +1784,7 @@ def _fields_end(struct: ResolvedStruct, source: str,
 	return end
 
 
-def version_readable_from(field: Placement) -> int:
+def version_readable_from(field: Placement) -> int | None:
 	"""Where a `[version]` field's own bytes end (26.950).
 
 	`required` framed a versioned struct behind a guard on every member the
@@ -1793,10 +1793,13 @@ def version_readable_from(field: Placement) -> int:
 	readable once its own bytes are, which is what each backend guards on
 	now; while it is short the answer is still the shared members. A version
 	handed down (26.1793) is no byte of the struct's, and known from the start.
+	None for one the data places: every member before the first versioned one
+	is here by then, and that is the total `required` has (26.1795).
 	"""
 	if field.parameter:
 		return 0
-	assert field.offset_bits is not None
+	if field.offset_bits is None:
+		return None
 	return -(-(field.offset_bits + field.size_bits) // BITS_PER_BYTE)
 
 
@@ -6073,9 +6076,10 @@ def versioned_tail(structs: dict[str, ResolvedStruct],
 	Returned as the version field, the bytes the constant counts for the
 	tail, and one `(since, bytes)` per version that adds members -- the
 	bytes that version and every later one carries on top of the last.
-	Only where the version field is read at a static byte offset and every
-	step ends on a byte; anything else is None, and the caller answers as
-	it did before.
+	Only where the version field is whole bytes and every step ends on one;
+	anything else is None, and the caller answers as it did before. One
+	behind a variable member was such, and `required` and the extent took
+	the newest version's length for every message (26.1795).
 	"""
 	if extent_parts(structs, struct) is None:
 		return None
@@ -6099,8 +6103,7 @@ def versioned_tail(structs: dict[str, ResolvedStruct],
 	              if held.name == versioned[0].version_field
 	              and not held.since and held.scalar is not None), None)
 	if field is None or not field.parameter and (
-			field.offset_bits is None
-			or field.offset_bits % BITS_PER_BYTE
+			(field.offset_bits or 0) % BITS_PER_BYTE
 			or field.size_bits % BITS_PER_BYTE):
 		return None
 	steps = []

@@ -193,6 +193,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- A `[since]` tail whose version stands behind a run is counted as the version
+  says by `required`, by a nested struct's extent and in Wireshark: the newest
+  version's bytes were counted in every message. (26.1795)
 - A run of structs as a variant's arm is framed whole: `required` counted its
   first element only. An arm's `[since]` is asked by `validate`; an enum run,
   packed decimal and `[ascending]` in an arm are checked. (26.1790)

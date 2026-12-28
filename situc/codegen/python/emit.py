@@ -8542,9 +8542,9 @@ class Emitter:
 			steps[first:first] = [
 				"",
 				f"\t\t# The members `{struct.name}`'s version adds (19.4).",
-				*([f"\t\tif have < {ends}:",
+				*([f"\t\tif have < {'at' if ends is None else ends}:",
 				   f'\t\t\traise TruncatedError("{struct.name}: incomplete",'
-				   " at)"] if ends else []),
+				   " at)"] if ends != 0 else []),
 				"\t\tat = min(at + "
 				f"{self._version_tail(brought, 'probe')}, 0xFFFFFFFF)",
 			]
@@ -9173,9 +9173,9 @@ class Emitter:
 		for since, added in steps:
 			carried += added
 			chain = f"({carried} if {read} >= {since} else {chain})"
-		if field.parameter:
+		# One the data places answers zero where it is not here.
+		if field.parameter or field.offset_bits is None:
 			return chain
-		assert field.offset_bits is not None
 		ends  = (field.offset_bits + field.size_bits) // BITS_PER_BYTE
 		return f"(0 if {holder}._len < {ends} else {chain})"
 

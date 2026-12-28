@@ -8567,12 +8567,13 @@ class Emitter:
 			steps[first:first] = [
 				"",
 				f"\t/* The members `{struct.name}`'s version adds (19.4). */",
-				*([f"\tif (have < {ends}u) {{",
+				*([f"\tif (have < {'at' if ends is None else f'{ends}u'}) {{",
 				   "\t\t*need = at;",
 				   "\t\treturn SITU_ERR_TRUNCATED;",
-				   "\t}"] if ends else []),
+				   "\t}"] if ends != 0 else []),
 				*self._version_tail(struct, "at",
-				        self._argument_name(carrier) if carrier.parameter
+				        self._version_of(struct, carrier, "view")
+				        if carrier.parameter or ends is None
 				        else self._load_expression(
 					        carrier.scalar, carrier, "data"), brought=brought),
 			]

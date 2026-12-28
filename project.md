@@ -10442,6 +10442,23 @@ What it took:
 - The arm census moves 181 -> 196 and Rust's subtraction census for TIFF
   1 -> 3, both read: struct arms of no bytes, and guarded located reads.
 
+### 26.1795 A version behind a run is asked where the message puts it
+
+Status:  settled 2026-12-28
+
+`u8 n; u8 k[n]; u8 ver; u8 d [since = 2];` was measured with `d` in it whatever
+`ver` said. `traverse.versioned_tail` answered only for a version at a constant
+offset, and its caller then counted the newest version's bytes: `required` told
+a reader of version 1 to wait for a byte that belongs to the next message, and
+one nested in another struct placed what follows it a byte late. The walkers and
+PicoLisp asked the version, so the readers disagreed.
+
+The tail now names such a field too. No byte count says when it is readable, so
+`required` asks once everything before the first versioned member is here, which
+is the total it has by then. The dissector reads it into a local where it
+stands, as it does a length behind a run. A member no scalar is still refused
+behind such a version (26.1792).
+
 ### 26.1794 A run of records that grew is a break, and the check said not
 
 Status:  settled 2026-12-28

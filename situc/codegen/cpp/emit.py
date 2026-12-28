@@ -4018,10 +4018,10 @@ class Emitter:
 			steps[first:first] = [
 				"",
 				f"\t\t/* The members `{struct.name}`'s version adds (19.4). */",
-				*([f"\t\tif (have < {ends}u) {{",
+				*([f"\t\tif (have < {'at' if ends is None else f'{ends}u'}) {{",
 				   "\t\t\tneed = at;",
 				   "\t\t\treturn ::situ::rt::err::truncated;",
-				   "\t\t}"] if ends else []),
+				   "\t\t}"] if ends != 0 else []),
 				"\t\tat = situ_need_u32(at, "
 				f"{self._version_tail(struct, brought)});",
 			]
