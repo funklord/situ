@@ -19015,7 +19015,7 @@ class Emitter:
 				f"\t\tconst uint32_t count = {count};",
 				"",
 				"\t\tfor (uint32_t i = 0u; i < count; i++) {",
-				f"\t\t\tif ({name}_get(view, i{args}) > 9u) {{",
+				f"\t\t\tif ({name}_get(view{args}, i) > 9u) {{",
 				"\t\t\t\treturn SITU_ERR_CONSTRAINT;",
 				"\t\t\t}",
 				"\t\t}",
@@ -19083,7 +19083,7 @@ class Emitter:
 			read = f"({ctype}){'(int8_t)' if signed else ''}run[i]"
 		else:
 			head = []
-			read = f"{name}_get(view, i{args})"
+			read = f"{name}_get(view{args}, i)"
 		return [
 			f"\t/* {placement.path}: every element is a `{enum.name}`, which",
 			"\t * rejects unknown values (section 8.7, 26.1013). */",

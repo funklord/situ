@@ -10869,6 +10869,22 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1854 C hands an argument in the place the function declares
+
+Status:  settled 2026-12-28
+
+In a struct that takes a `parameter`, C's getter of an element is `(view, arg_k, index)`.
+The check of a run of an `error` enum wider than a byte, that of `bcd1`, and the edit
+layer's copy of any run of values called it `(view, i, arg_k)`. Both are integers, so
+nothing said it: `validate` held element `k` of `i` to the enum and passed a run whose
+others it does not name, and a copy held the wrong values. The enum's check and the copy
+are so in 1.22. A drawn schema found it in a run of digits. The corpus has 4476 calls
+that hand an argument and no such run, so its own test asks every generated call.
+
+A probe that asks the last record of a run the schema counts found a second: Rust's
+`late(1)` sliced past the end of a message whose version brings the run and which ends in
+it, and panicked (never released, 26.1792). It asks the frame as the other three do.
+
 ### 26.1853 A record run a version brings is held to the frame
 
 Status:  settled 2026-12-28

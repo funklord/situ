@@ -457,7 +457,7 @@ def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
 			else:
 				read = (f"({_owned_type(placement)})"
 				        f"{ident(prefix, struct.name, local, 'get')}"
-				        f"(view, i{reach})")
+				        f"(view{reach}, i)")
 			lines += [
 				f"\t\tfor (uint32_t i = 0u; i < {placement.array_count}u; i++) {{",
 				f"\t\t\tout->{field}[i] = {read};",

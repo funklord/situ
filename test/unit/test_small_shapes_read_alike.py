@@ -67,6 +67,14 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { u8 a; i one; u8 z; }"
 		" struct t { e one; i two; u8 z; }",
 		"s", "09017702313207", ("z 7",)),
+	# C's check handed the element and the argument to the getter in each
+	# other's place, and read element `k` of `i` (26.1854).
+	"a run of an enum counted by an argument": (
+		"enum wide : u16 { low = 1, high = 0x0102 }"
+		" struct i { parameter u8 k [stream]; wide w[k]; }"
+		" struct j { parameter u8 k [stream]; bcd1 d[k * 2]; }"
+		" struct s { i(k = 3) one; u8 z; } struct t { j(k = 3) one; u8 z; }",
+		"s", "00010102000907", ("validate 2",)),
 	# C had no `m1_value` where the place is an argument's (26.1852).
 	"a number placed by an argument": (
 		"struct s0 { parameter u8 k [stream]; u8 a; u16 m1 at k [min = 1]; }"

@@ -97,6 +97,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- C: in a struct with a `parameter`, a run of a 16-bit or wider enum was checked
+  at the wrong elements, so `validate` passed values the enum does not name, and
+  the edit layer copied a run's values from the wrong places. (26.1854)
 - C has `<s>_<m>_value` for a number placed `at` an argument, as the others do.
   (26.1852)
 - PicoLisp reads an `opaque` run, what stands behind one, and judges its struct.

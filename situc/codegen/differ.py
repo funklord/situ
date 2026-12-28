@@ -115,7 +115,7 @@ from situc.holders import start_of
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import (
-	a_variant_chosen_inside,
+	a_variant_chosen_inside, carried_arm,
 	bit_addressed_tag, located_value, covered_run, invalidating_members,
 	Member, arm_members, arm_of, classify, containment_order, data_sized,
 	bit_run, has_computable_extent, indexed_elements, not_written_from_here,
@@ -283,6 +283,10 @@ class Probe(Enum):
 	#: in the nested struct's words: whether one can be made there, and how
 	#: many bytes it covers (26.1374).
 	LOCATED_STRUCT = "located_struct"
+	#: `name[i] ok=<0|1>` -- the last record of a run the schema counts,
+	#: which the struct's minimum covers unless a version brings the run
+	#: (26.1853): there Rust sliced past the message.
+	RECORD = "record"
 
 
 #: How many elements of a bit run a driver prints: more than eight, after
@@ -647,6 +651,10 @@ def asks(struct: ResolvedStruct, structs: set[str],
 		# message chose.
 		if placement.kind == "variant":
 			found.extend(_arms(struct, placement, structs_by_name))
+			late = carried_arm(struct, placement)
+			if late is not None and _fixed_records(late, structs_by_name):
+				found.append(Ask(Probe.RECORD, local, late.array_count,
+				                 inner=c_name(late.type_name or "")))
 			continue
 
 		if kind is Member.OPAQUE:
@@ -677,6 +685,9 @@ def asks(struct: ResolvedStruct, structs: set[str],
 				continue
 			found.append(Ask(Probe.SCALAR, local,
 			                 bits=max(8, scalar.bits), signed=scalar.signed))
+		elif _fixed_records(placement, structs_by_name):
+			found.append(Ask(Probe.RECORD, local, placement.array_count,
+			                 inner=c_name(placement.type_name or "")))
 		elif kind is Member.ARRAY and scalar is not None \
 				and placement.array_count is not None:
 			if scalar.bits == BITS_PER_BYTE:
@@ -1169,6 +1180,15 @@ def writes(struct: ResolvedStruct,
 		                              if one in dirty_asked)))
 
 	return found
+
+
+def _fixed_records(placement: Placement,
+		structs: "dict[str, ResolvedStruct]") -> bool:
+	"""Whether this is a run of so many records of one size, each reached by
+	its index."""
+	element = structs.get(placement.type_name or "")
+	return element is not None and element.layout.is_fixed_size \
+		and bool(placement.array_count) and placement.located is None
 
 
 def _pattern(bits: int, signed: bool = False) -> int:
@@ -2323,6 +2343,14 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		        "\t\t\t\t\te == SITU_OK && held.limit > 0u"
 		        " ? (int)situ_base(held)[0] : -1);",
 		        "\t\t\t}"]
+	if ask.probe is Probe.RECORD:
+		last = (ask.count or 1) - 1
+		return ["\t\t\t{",
+		        "\t\t\t\tsitu_view_t sub;",
+		        "",
+		        f'\t\t\t\tprintf("{ask.local}[{last}] ok=%d\\n",'
+		        f" {call.format('at')}(view, {last}u, &sub) == SITU_OK);",
+		        "\t\t\t}"]
 	if ask.probe is Probe.NESTED:
 		return ["\t\t\t{",
 		        "\t\t\t\tsitu_view_t sub;",
@@ -2928,6 +2956,14 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        f" static_cast<{'long long' if ask.signed else 'unsigned long long'}>"
 		        f"(view.{call}(0)));",
 		        "\t\t\t}"]
+	if ask.probe is Probe.RECORD:
+		last = (ask.count or 1) - 1
+		return ["\t\t\t{",
+		        f"\t\t\t\t::situ::{type_word(ask.inner)} held;",
+		        "",
+		        f'\t\t\t\tstd::printf("{ask.local}[{last}] ok=%d\\n",'
+		        f" view.{call}({last}u, held) == ::situ::rt::err::ok);",
+		        "\t\t\t}"]
 	if ask.probe is Probe.NESTED:
 		return ["\t\t\t{",
 		        f"\t\t\t\t::situ::{type_word(ask.inner)} held;",
@@ -3401,6 +3437,10 @@ def _rust_ask(ask: Ask) -> list[str]:
 		        f'\t\t\t\t\tErr(_) => println!("{ask.local}'
 		        '.covered refused"),',
 		        "\t\t\t\t}"]
+	if ask.probe is Probe.RECORD:
+		last = (ask.count or 1) - 1
+		return [f'\t\t\t\tprintln!("{ask.local}[{last}] ok={{}}",'
+		        f" i32::from(view.{call}({last}).is_ok()));"]
 	if ask.probe is Probe.NESTED:
 		# The extent is asked of the sub-view rather than read off it: the
 		# slice behind a generated struct is private, which is the point of
@@ -3799,6 +3839,14 @@ def _python_ask(ask: Ask) -> list[str]:
 		return [f"n = view.{call}_count",
 		        f'print("{ask.local} count=%d [0]=%d"'
 		        f" % (n, 0 if n == 0 else view.{call}(0)))"]
+	if ask.probe is Probe.RECORD:
+		last = (ask.count or 1) - 1
+		return ["try:",
+		        f"\tview.{call}({last})",
+		        "except situ_runtime.SituError:",
+		        f'\tprint("{ask.local}[{last}] ok=0")',
+		        "else:",
+		        f'\tprint("{ask.local}[{last}] ok=1")']
 	if ask.probe is Probe.NESTED:
 		return ["try:",
 		        f"\theld = view.{call}",

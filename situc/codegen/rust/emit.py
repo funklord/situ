@@ -13408,7 +13408,10 @@ class Emitter:
 		# The parent's arguments too, which a fixed array of structs that
 		# take one was built without, so it did not compile (26.968).
 		handed = self._child_args(struct, placement)
-		if placement.offset_bits is not None:
+		# One a version brings is in no minimum: it is asked too (26.1853).
+		if placement.offset_bits is not None \
+				and (traverse.carried_end(placement) or 0) \
+				<= struct.layout.size_bytes:
 			body = [f"\t\t{outer}::new(&self.bytes[{placement.offset_bytes}"
 			        f" + index * {outer}::SIZE..]{handed})"]
 		else:
