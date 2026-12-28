@@ -97,6 +97,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- A struct that is not whole bytes is refused as a member, as it was as a run: C named
+  a size that does not exist. Close it with a `reserved`. (26.1867)
 - What follows a run of varints counted by arithmetic, `num a[n & 3]`, was placed as
   though each varint were one byte. The walkers and the dissector had it right. (26.1866)
 - `[max = head.t]` compared the struct's own `t` where it has one, in every backend, and

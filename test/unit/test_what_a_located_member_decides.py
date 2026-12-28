@@ -148,6 +148,7 @@ def test_a_rule_reads_numbers_of_its_frame() -> None:
 @pytest.mark.parametrize("body, why", [
 	("half list[2];", "cannot be a run"),
 	("half list[remaining];", "cannot be a run"),
+	("half one;", "cannot be a member"),		# 26.1867
 	("half one at 1;", "cannot be placed by `at`"),
 	("u4 one at 1;", "cannot be placed by `at`"),
 ])

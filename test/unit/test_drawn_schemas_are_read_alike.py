@@ -40,6 +40,10 @@ from walker.image import load				# noqa: E402
 
 HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
 
+#: What only a backend knows it has no reader for, and says.
+BUILD_REFUSES = ("compares a 64-bit unsigned value",
+                 "is at an offset the message decides")
+
 #: What the drawn members of newer constructs name.
 KINDS = ("enum kind : u8 { none = 0, one = 1, two = 2, nine = 9 }\n"
          "enum step : i8 { back = -1, stay = 0, on = 1 }\n"
@@ -197,7 +201,8 @@ def _schema(choose: random.Random) -> str:
 				members.append(f"{'u16' if not size else 'u8'} {field}{size}"
 				               f" at {number()}{counted()} [{rule}];")
 			elif kind == 26:
-				run = choose.choice(["", "", "[2]", f"[{number()}]"])
+				run = choose.choice(["", "", "[2]", f"[{number()}]",
+				                     f"[({number()} & 1) + 1]"])
 				members.append(f"uvar {field}{run};")
 				if not run:
 					held.append(field)
@@ -206,6 +211,8 @@ def _schema(choose: random.Random) -> str:
 					f"u8 {field}[{number()} + 1];",
 					f"u8 {field}[align_up({number()}, 4)];",
 					f"u16 {field}[({number()} & 3) * 2];",
+					f"u8 {field}[{number()}] [min = 1];",
+					f"u8 {field} [max = ({number()} & 7) + 2];",
 					"pad_to(4);"]))
 			elif kind == 28:
 				members.append(
@@ -223,7 +230,8 @@ def _schema(choose: random.Random) -> str:
 					f" & 7, more = tag >> 3 }}, tag_identity = kind,"
 					f" value_size = switch (kind) {{ case 1: 1, case 2: more,"
 					f" default: prefixed(u8) }}, );",
-					*([f"indexed(offset_type = u8, count = {number()}) {{"
+					*([f"indexed(offset_type = u8, count = {number()}"
+					   f"{choose.choice(['', ' + 1'])}) {{"
 					   f" {use(choose.choice(names))} {field}[]; }}"]
 					  if names else [])]))
 			elif names:
@@ -290,6 +298,9 @@ def _read_alike(text: str, messages: list[bytes], where: Path) -> int:
 	except (SituError, fourway.BuildFailed) as error:
 		if "every struct this harness could compare" in str(error):
 			pytest.skip("each struct takes an argument")
+		if isinstance(error, SituError) and any(
+				known in str(error) for known in BUILD_REFUSES):
+			pytest.skip("a backend says by name why it does not read this")
 		raise
 	if len(four) < 4:
 		pytest.skip("nothing here to ask")

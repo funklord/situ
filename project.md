@@ -10869,6 +10869,18 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1867 A struct held by another is whole bytes
+
+Status:  settled 2026-12-28
+
+`struct s0 { u4 a; } struct s1 { s0 m; u4 b; }` built in three languages and
+named `SITU_S0_SIZE_FIXED` in C, which is not defined for a struct of half a
+byte; behind a run the offset was missing as well. Such a struct has no
+accessors of its own (it is read through a view, and a view is of bytes), so
+26.1815's refusal of a run of them and of one at an `at` now covers a plain
+member too. Its remedy is the same: a `reserved` of the bits left over. No
+schema here or in the other projects' trees has one. Drawn schema 11023.
+
 ### 26.1866 A run of varints is as long as its bytes say, however it is counted
 
 Status:  settled 2026-12-28

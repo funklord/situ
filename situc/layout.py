@@ -4741,8 +4741,9 @@ class Solver:
 
 		An element is found by a stride in bytes and `at` counts bytes, so
 		neither says which bits. A run of a four-bit struct named a size C
-		does not have, and `u4 x at 1` stopped `situc`. A register's run is
-		of registers, each its own access.
+		does not have, and `u4 x at 1` stopped `situc`. One such struct held
+		by another named that size too, and has no accessors to be read by
+		(26.1867). A register's run is of registers, each its own access.
 		"""
 		if decl.register is not None \
 				or (element.lo % BITS_PER_BYTE == 0
@@ -4753,16 +4754,19 @@ class Solver:
 		          or getattr(member, "until", None) is not None)
 		placed = (getattr(member, "located", None) is not None
 		          or getattr(member, "from_end", None) is not None)
-		if not placed and not (run and scalar is None):
+		if not placed and scalar is not None:
 			return
 		raise error(
 			f"`{member.type_ref.name}` is not a whole number of bytes, so it "
-			+ ("cannot be placed by `at`" if placed else "cannot be a run"),
+			+ ("cannot be placed by `at`" if placed else
+			   "cannot be a run" if run else "cannot be a member"),
 			member.span,
 			label = f"{element.lo} bits",
 			notes = ["`at` counts bytes" if placed
 			         else "each element starts where the one before it ends, "
-			              "and that is found in bytes",
+			              "and that is found in bytes" if run
+			         else "a struct is read through a view of its own, which "
+			              "is of whole bytes",
 			         "close it with a `reserved` of the bits left over"],
 		)
 
