@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import operator
 import re
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from typing import TYPE_CHECKING
 
 from situc import ast, grammar, traverse
@@ -295,6 +295,19 @@ def enum_round_trip_member(resolved: ResolvedSchema,
 		return None
 	return next(((name, value) for index, (name, value) in enumerate(members)
 	             if value != index), members[-1])
+
+
+def uses_local(lines: Iterable[str], name: str) -> bool:
+	"""Whether generated code reads or writes the local `name`.
+
+	As a word, and in code: a search for `pos` found it in the name of
+	`post_offsets`, and in the comment naming it, and C++ and Rust declared
+	a cursor nothing used -- a warning a consumer's `-Werror` stops at
+	(26.1894).
+	"""
+	word = re.compile(rf"(?<![\w.]){re.escape(name)}(?![\w(])")
+	return any(word.search(line) for line in lines
+	           if not re.match(r"\s*(/\*|//|#|\*(\s|/|$))", line))
 
 
 def unfixed_run(resolved: ResolvedSchema, struct: str,

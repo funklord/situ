@@ -32,7 +32,7 @@ from situc import ast, element as elements, exact, interior
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
-	arm_offset, byte_set, measuring, record_open, record_simple,
+	uses_local, arm_offset, byte_set, measuring, record_open, record_simple,
 	arm_label, register_action, reserved_policy as reserved_stated,
 	reserved_want, sized_shown, WALKS_HERE, walks_called, with_walks)
 from situc.codegen.c.names import c_name
@@ -9149,7 +9149,7 @@ class Emitter:
 			# store the other three accept in silence.
 			*([f"\t\tlet {'mut ' if cursor and any(f'{cursor} =' in line for line in steps) else ''}{cursor} = {gaps[0]}usize;"]
 			  if cursor and gaps
-			  and any(cursor in line for line in steps) else []),
+			  and uses_local(steps, cursor) else []),
 			"",
 			# No floor from `SIZE_MIN`: see the C backend's note at the
 			# same site. It is derived from the declared constraints and

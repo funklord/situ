@@ -11299,6 +11299,16 @@ Kaitai fails where situ reads 0. An index into an ancestor's run, 40 of the
 
 A `[secret]` field of an element decides no layout either: 26.1883 asks of it
 by the element's path.
+### 26.1894 A framing cursor is declared where code uses it
+
+Status:  settled 2026-12-30
+
+`required` declares `pos`, where it is in the bytes, if a line it wrote holds the letters. In
+C++ a struct named `post_offsets` or `gpos_bytes` holds them, in the comment above the step,
+so a cursor nothing used was declared and `-Wall -Werror` stopped at it. All four ask
+`uses_local` now, which looks for the word and leaves comments out, as C did for comments
+alone since 26.1074.
+
 ### 26.1893 A vector states the members a later version brought
 
 Status:  settled 2026-12-30

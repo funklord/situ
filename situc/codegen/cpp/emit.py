@@ -35,7 +35,7 @@ from situc import ast, element as elements, exact, interior
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
-	arm_offset, byte_set, measuring, record_open, record_simple,
+	uses_local, arm_offset, byte_set, measuring, record_open, record_simple,
 	arm_label, register_action, reserved_policy as reserved_stated,
 	reserved_want, sized_shown, WALKS_HERE, walks_called, with_walks)
 from situc.codegen.c.names import (
@@ -4054,7 +4054,7 @@ class Emitter:
 			*head,
 			f"\t\tstd::uint32_t at = {constant + sum(floors)}u;",
 			*([f"\t\tstd::uint32_t {cursor} = {gaps[0]}u;"]
-			  if cursor and gaps and any(cursor in line for line in steps)
+			  if cursor and gaps and uses_local(steps, cursor)
 			  else []),
 			"",
 			# No floor from `size_min`: see the C backend's note at the

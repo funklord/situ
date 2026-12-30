@@ -36,7 +36,7 @@ from situc.capability import Axis, Value
 from situc.codegen import arm_offset, byte_set, measuring, record_open, record_simple
 from situc.codegen import WALKS_HERE, walks_called, with_walks
 from situc.codegen import reserved_policy as reserved_stated
-from situc.codegen import reserved_want
+from situc.codegen import reserved_want, uses_local
 from situc.codegen.doc import extractable
 from situc.codegen.c.names import (
 	Entity, check_deferred_collisions,
@@ -8731,8 +8731,7 @@ class Emitter:
 		# (26.1074).
 		code = [line for line in steps
 		        if not re.match(r"\s*(/\*|//|\*(\s|/|$))", line)]
-		uses_cursor = cursor is not None \
-			and any(cursor in line for line in code)
+		uses_cursor = cursor is not None and uses_local(code, cursor)
 		uses_view = any("view" in line for line in code)
 		view_lines = [
 			"\t/* A view over what has arrived, so every length expression"
