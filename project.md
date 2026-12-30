@@ -10889,6 +10889,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1925 PicoLisp takes a counted run of elements of no bytes
+
+Status:  settled 2026-12-31
+
+`value(format = format) values[count]`, each with as many numbers as `format` has bits, is
+`count` elements of nothing where it has none: OpenType's kerning says a second glyph moves
+by nothing that way. `validate` in PicoLisp refused the message and C, C++, Rust and Python
+took it; in 1.22 too. `situ_each` stopped at an element of no bytes, as a walk that ends by
+its bytes must, and this one ends by its count. `situ_upto` never did. An element that would
+begin where the frame has ended is refused still, empty or not, by every reader.
+
 ### 26.1924 An arm's builder takes no name a struct's builder has
 
 Status:  settled 2026-12-30

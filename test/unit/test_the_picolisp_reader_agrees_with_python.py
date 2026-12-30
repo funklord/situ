@@ -655,6 +655,31 @@ def test_a_run_hands_its_elements_their_arguments(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_counted_run_of_nothing_is_whole(tmp_path: Path) -> None:
+	"""An element whose size its argument makes nought: a font's kerning
+	pairs carry as many numbers as their format has bits, and one with no
+	bit was refused where every other reader takes it (26.1925)."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text("""target buffer;
+endian big;
+struct value { parameter u16 format [stream]; i16 words[popcount(format)]; }
+struct each { parameter u16 format [stream];
+	u16 count; value(format = format) values[count]; u8 after; }
+struct last { parameter u16 format [stream];
+	u16 count; value(format = format) values[count]; }
+""", encoding="ascii")
+	_reads_as_python(schema, tmp_path)
+	# And where the frame ends at the run, which every reader refuses.
+	schema.write_text("""target buffer;
+endian big;
+struct rest { u8 all[remaining]; }
+struct two  { rest runs[2]; }
+""", encoding="ascii")
+	(tmp_path / "again").mkdir()
+	_reads_as_python(schema, tmp_path / "again")
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_kind_peeked_behind_whitespace_is_read(tmp_path: Path) -> None:
 	"""A `skip` member was one PicoLisp could not place, so JSON's value
 	and an s-expression, which peek their kind behind whitespace, had no

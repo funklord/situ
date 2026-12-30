@@ -446,15 +446,17 @@ RUNTIME = """\
 					(inc 'O S) ) ) )
 		(list (flip Found) O (not Bad)) ) )
 
-# Whether the frame holds all N, and CHECK each.
+# Whether the frame holds all N, and CHECK each. One of no bytes is the same
+# bytes as every one behind it, so those are not asked again; where the frame
+# has ended it is taken for one cut short, as in the other languages.
 (de {p}_each (Msg O N Size Check)
 	(let (K 0  End (length Msg)  Ok T)
 		(while (and Ok (< K N))
 			(let S (if (num? Size) Size (apply Size (list Msg O)))
-				(if (or (=0 S) (> S (- End O)) (not (apply Check (list Msg O))))
+				(if (or (>= O End) (> S (- End O)) (not (apply Check (list Msg O))))
 					(off Ok)
 					(inc 'O S)
-					(inc 'K) ) ) )
+					(if (=0 S) (setq K N) (inc 'K)) ) ) )
 		Ok ) )
 
 # Whether all N structs from O are whole in the frame and pass CHECK: a
