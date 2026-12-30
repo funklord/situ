@@ -560,8 +560,21 @@ def _member_values(schema: ast.Schema) -> None:
 				return within(value[1], node.base, inside, node)
 		return _rebuilt(node, lambda one: read(one, owner))
 
+	# The structs a value can be reached from: most of a schema is not read.
+	holding = set(named)
+	grown   = True
+	while grown:
+		grown = False
+		for name, held in fields.items():
+			if name not in holding and any(one.type_ref.name in holding
+			                               for one in held.values()):
+				holding.add(name)
+				grown = True
+
 	for at, decl in enumerate(schema.decls):
-		if isinstance(decl, ast.StructDecl):
+		if isinstance(decl, ast.StructDecl) \
+				and any(one.type_ref.name in holding
+				        for one in fields[decl.name].values()):
 			members = read(decl.members, decl.name)
 			if members is not decl.members:
 				schema.decls[at] = replace(
