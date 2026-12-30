@@ -202,6 +202,8 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- What follows a struct that holds itself through a member placed by `at` was read from
+  the wrong byte in C, and did not compile in C++. (26.1890)
 - A struct of no one size placed by `at` where the message ends is BOUNDS, where a
   view of no bytes was handed out; C's getters read past the message there. (26.1868)
 - `[fills_frame]` and `size(s)` work where an arm of `s` is a run of records, which

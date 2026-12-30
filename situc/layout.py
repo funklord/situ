@@ -1452,6 +1452,32 @@ class Solver:
 		finally:
 			self.in_progress.discard(name)
 
+	def _leads_back_by_at(self, member: ast.Field | ast.Reserved,
+			name: str) -> bool:
+		"""Whether `member` is placed by `at` and its struct holds one of
+		those whose layout is in flight.
+
+		A member placed by `at` takes no bytes of its frame, so a cycle
+		through one says nothing of the extents of the structs in it. Laid
+		out from there, the placeholder fell to whichever member met the
+		first struct declared: a struct of four bytes was given no size
+		where it stood, and what followed it was read from its own start
+		(26.1890).
+		"""
+		if getattr(member, "located", None) is None:
+			return False
+		seen: set[str] = set()
+		todo = [name]
+		while todo:
+			here = todo.pop()
+			if here in self.in_progress:
+				return True
+			if here in seen or here not in self.structs:
+				continue
+			seen.add(here)
+			todo += _types_named(self.structs[here].members)
+		return False
+
 	def recursive_placeholder(self, name: str) -> StructLayout:
 		"""What a self-reference is worth while its own layout is in flight.
 
@@ -4579,7 +4605,9 @@ class Solver:
 			return Interval(BITS_PER_BYTE, varint.max_bytes * BITS_PER_BYTE)
 
 		if type_ref.name in self.structs:
-			nested = self.layout_of(type_ref.name)
+			nested = (self.recursive_placeholder(type_ref.name)
+			          if self._leads_back_by_at(member, type_ref.name)
+			          else self.layout_of(type_ref.name))
 			return Interval(nested.size_bits, nested.size_max_bits)
 
 		# An import in the file changes what this error means. `wellformed`
@@ -5554,6 +5582,17 @@ def _member_reads(
 		if name is not None:
 			yield name, frozenset(ast.names_in(member))
 		yield from _member_reads(getattr(member, "members", ()))
+
+
+def _types_named(members: tuple[ast.Member, ...]) -> Iterable[str]:
+	"""Every type a struct's members name, through its arms and blocks."""
+	for member in members:
+		name = getattr(getattr(member, "type_ref", None), "name", None)
+		if name is not None:
+			yield name
+		yield from _types_named(
+			tuple(member.members_of()) if isinstance(member, ast.Variant)
+			else getattr(member, "members", ()))
 
 
 def _all_fields(members: tuple[ast.Member, ...]) -> list[ast.Field]:

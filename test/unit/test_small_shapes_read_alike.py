@@ -470,6 +470,22 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		"struct s { u8 k; u8 n; variant v[n] switch (k) { case 1: u16 one;"
 		" default: opaque; } u8 z; }",
 		"s", "0102" "aabb" "07", ("v_one ok=1 value=43707", "validate 0")),
+	# Whichever stood first was measured with the other's size unknown: C read
+	# `z` at byte 1, and the C++ asked for an extent nobody wrote (26.1890).
+	"a cycle through a placed member, its arm first": (
+		"struct nothing { }"
+		" struct node [depth = 3] { u8 kind; variant body switch (kind) {"
+		" case 1: u8 one; case 7: link more; default: nothing none; } }"
+		" struct link [depth = 3] { u8 place; node table at place; }"
+		" struct wrap { node a; u8 z; }",
+		"wrap", "0701aa55", ("a ok=1 extent=2", "z 170")),
+	"a cycle through a placed member, its place first": (
+		"struct nothing { }"
+		" struct link [depth = 3] { u8 place; node table at place; }"
+		" struct node [depth = 3] { u8 kind; variant body switch (kind) {"
+		" case 1: u8 one; case 7: link more; default: nothing none; } }"
+		" struct wrap { node a; u8 z; }",
+		"wrap", "0701aa55", ("a ok=1 extent=2", "z 170")),
 }
 
 

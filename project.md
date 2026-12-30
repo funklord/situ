@@ -11299,6 +11299,22 @@ Kaitai fails where situ reads 0. An index into an ancestor's run, 40 of the
 
 A `[secret]` field of an element decides no layout either: 26.1883 asks of it
 by the element's path.
+### 26.1890 A cycle through a placed member is measured from either end
+
+Status:  settled 2026-12-30
+
+`struct node [depth = 3] { u8 kind; variant body switch (kind) { case 7: link more; ... } }`
+with `struct link [depth = 3] { u8 place; node table at place; }`, the shape of an OpenType
+extension lookup. `table` adds nothing to `link`, which is one byte whatever stands at
+`place`, but the solver asks an element's size of the element's struct, and met itself
+there. Whichever struct the schema declared first was solved while the other was in flight:
+`link` got no size, `node` a wrong maximum, and what follows a `node` was read at a fixed
+offset. C read `z` from byte 1 and C++ did not compile. 1.22 has it.
+
+A placed member whose struct leads back to one being solved is given the placeholder a
+recursive arm gets, as it takes no part in the size asked for. Two shapes in
+`test_small_shapes_read_alike`, one for each order. No map of the corpus moves.
+
 ### 26.1888 A call's argument may hold a struct in braces
 
 Status:  settled 2026-12-30
@@ -11473,7 +11489,6 @@ What stays declined:
 Held by `test_what_follows_an_arms_run_is_placed.py`, its shapes asked of six
 readers, and by the arms `test_drawn_schemas_are_read_alike.py` now draws. Of
 the corpus only `edges` differs, in its `unwalkable_arm` and `hands_on_arms`.
-
 ### 26.1876 A variant is no struct that holds a late member
 
 Status:  settled 2026-12-30
