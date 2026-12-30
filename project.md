@@ -10875,6 +10875,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1884 The dissector asks the struct's own version
+
+Status:  settled 2026-12-30
+
+`struct s [version = v] { h a; u8 v; u8 late [since = 2]; }` over an `h` with a
+`v` of its own: the dissector took the first member of that name, nested ones
+among them, so whether `late` was shown hung on `a.v`. The languages and both
+walkers read `s.v`. Found by writing five schemas twice, their nested names
+colliding with the outer ones and not, and comparing thirteen outputs of each:
+nothing else differed.
+
 ### 26.1883 A secret decides no layout one struct down
 
 Status:  settled 2026-12-30

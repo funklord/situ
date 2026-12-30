@@ -24,6 +24,8 @@ of every file: regenerate when you take one.
   parameter, a run's `while` or `[version = k]` is refused**, as one named
   directly was: a message's length or the bytes read gave it away. A public
   field with the name of a nested secret one is no longer refused. (26.1883)
+- Wireshark: `[since = N]` asks the struct's own version. Behind a nested
+  struct with a field of that name it read the nested one. (26.1884)
 - `[since = N]` may stand on a run, a struct, a run of structs, a varint and a
   number in text, where it was refused for all but one scalar. An older
   message has no bytes of it and its accessors answer VERSION; what cannot be

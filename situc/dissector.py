@@ -5343,8 +5343,8 @@ def _version_test(struct: ResolvedStruct, placement: Placement) -> str | None:
 	if placement.since is None or placement.version_field is None:
 		return None
 
-	field = next((entry.placement for entry in struct.entries
-	              if entry.placement.name == placement.version_field), None)
+	field = next((held for held in own_members(struct)
+	              if held.name == placement.version_field), None)
 	if field is not None and (field.parameter or field.path in _captured):
 		return f"{_read_version(field)} >= {placement.since}"
 	if field is None or field.offset_bits is None or field.scalar is None:
