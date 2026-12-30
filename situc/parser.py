@@ -363,14 +363,22 @@ def _substitute(node: object, names: dict[str, "ast.Expr"]) -> object:
 	a value is untouched."""
 	if isinstance(node, ast.NameRef):
 		return names.get(node.name, node)
+	return _rebuilt(node, lambda one: _substitute(one, names))
+
+
+def _rebuilt(node: object, change: Callable[[object], object]) -> object:
+	"""`node` with each node directly under it put through `change`, and
+	`node` itself where that changed nothing."""
 	if isinstance(node, tuple):
-		return tuple(_substitute(one, names) for one in node)
+		parts = tuple(change(one) for one in node)
+		same  = all(new is old for new, old in zip(parts, node))
+		return node if same else parts
 	if dataclasses.is_dataclass(node) and not isinstance(node, type):
 		changed = {}
 		for field in dataclasses.fields(node):
 			held = getattr(node, field.name)
 			if isinstance(held, (ast.Node, tuple)):
-				new = _substitute(held, names)
+				new = change(held)
 				if new is not held:
 					changed[field.name] = new
 		return dataclasses.replace(node, **changed) if changed else node
@@ -493,6 +501,71 @@ def _expand_lets(members: tuple["ast.Member", ...],
 	out = _substitute(members, names)
 	assert isinstance(out, tuple)
 	return out
+
+
+def _member_values(schema: ast.Schema) -> None:
+	"""`h.length`, where `length` is a value the struct of `h` names, reads as
+	its definition over `h`'s own fields, as a bare name does (26.1880).
+
+	A struct's own values are gone by the time it is parsed; one behind a
+	member waits for the member's type, which an import may bring."""
+	structs = {decl.name: decl for decl in schema.structs()}
+	named = {decl.name: {let.name: (let, _held(let, let.expr,
+	                                           decl.members[:let.after]))
+	                     for let in decl.lets}
+	         for decl in structs.values() if decl.lets}
+	if not named:
+		return
+	fields = {decl.name: {one.name: one
+	                      for one in wellformed._walk_members(decl.members)
+	                      if isinstance(one, ast.Field)}
+	          for decl in structs.values()}
+
+	def held_by(expr: ast.Expr, owner: str) -> str | None:
+		"""The struct type `expr` names one of, read inside `owner`."""
+		if isinstance(expr, ast.NameRef):
+			member = fields[owner].get(expr.name)
+		elif isinstance(expr, ast.Access):
+			inside = held_by(expr.base, owner)
+			member = None if inside is None else fields[inside].get(expr.name)
+		else:
+			return None
+		if member is None or member.array is not None \
+				or member.repeat is not None \
+				or member.type_ref.name not in structs:
+			return None
+		return member.type_ref.name
+
+	def within(node: object, base: ast.Expr, owner: str,
+			at: ast.Access) -> object:
+		"""`node`, written inside `owner`, as whoever holds `base` reads it."""
+		if isinstance(node, ast.NameRef) and node.name in fields[owner]:
+			if fields[owner][node.name].parameter:
+				raise error(
+					f"`{at.name}` reads `{node.name}`, a parameter of "
+					f"`{owner}`", at.span,
+					label = "a value over a parameter is read inside the "
+					"struct only",
+					notes = ["what the member was handed is known where it is "
+					         "handed: write the arithmetic over that "
+					         "(26.1880)"])
+			return ast.Access(at.span, base, node.name)
+		return _rebuilt(node, lambda one: within(one, base, owner, at))
+
+	def read(node: object, owner: str) -> object:
+		if isinstance(node, ast.Access):
+			inside = held_by(node.base, owner)
+			value = named.get(inside or "", {}).get(node.name)
+			if inside is not None and value is not None:
+				return within(value[1], node.base, inside, node)
+		return _rebuilt(node, lambda one: read(one, owner))
+
+	for at, decl in enumerate(schema.decls):
+		if isinstance(decl, ast.StructDecl):
+			members = read(decl.members, decl.name)
+			if members is not decl.members:
+				schema.decls[at] = replace(
+					decl, members=cast("tuple[ast.Member, ...]", members))
 
 
 def _lower_alignment(member: ast.Member) -> tuple[ast.Member, ...]:
@@ -699,6 +772,7 @@ class Parser:
 		_qualify_own_enum_arms(schema)
 		_type_marker_parameters(schema)
 		_fold_relation_constants(schema)
+		_member_values(schema)
 		# Before the checks, so a start it hands down is held to every rule
 		# a parameter written by hand is (26.1601).
 		from situc import holders

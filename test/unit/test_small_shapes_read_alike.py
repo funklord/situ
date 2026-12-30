@@ -276,6 +276,19 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct a { u32 q; } struct u { a h; u8 x[h.q & 3]; u8 y; }",
 		"s", "fffffffffffffffb010203040506",
 		("x len=5 first=1", "y 6", "validate 0")),
+	# A value of a nested struct was not in scope for a size, and was a
+	# traceback in a placement (26.1880). `w` is 258, held to a byte.
+	"a size by a nested struct's value": (
+		"struct a { u8 k; let u8 m = k & 3; let u8 w = k * 86; }"
+		" struct g { a h; } struct e { u8 q; }"
+		" struct s { g i; u8 x[i.h.m]; u8 y[i.h.w]; u8 z; }"
+		" struct t { a h; e r[h.m]; u8 z; }",
+		"s", "03a1a2a3b1b207",
+		("x len=3 first=161", "y len=2 first=177", "z 7", "validate 0")),
+	"a place by a nested struct's value": (
+		"struct a { u8 k; let u8 m = k & 3; }"
+		" struct s { a h; u8 p[3]; u8 x at h.m; }",
+		"s", "02a1a2a3", ("x_value ok=1 value=162", "validate 0")),
 }
 
 

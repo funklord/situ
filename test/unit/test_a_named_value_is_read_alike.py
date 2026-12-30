@@ -68,6 +68,23 @@ def test_what_a_named_value_may_not_say(bad: str, why: str) -> None:
 		           + bad + " u8 later; }\n", path="s.situ")
 
 
+@pytest.mark.parametrize("rest, why", [
+	("struct s { t hs[] while (m != 0); u8 z; }", "names with `let`"),
+	("struct s { t h; } when s.h.m > 2 refuse big \"big\";",
+	 "names with `let`"),
+	("struct s { t h; } relation r(q: s, p: s) { must p.h.m == q.h.m; }",
+	 "names with `let`"),
+	("struct s { p(n = 3) h; u8 x[h.m]; }", "a parameter of `p`"),
+])
+def test_what_does_not_read_a_member_s_value(rest: str, why: str) -> None:
+	with pytest.raises(SituError) as refused:
+		parse_text("target buffer;\nendian big;\n"
+		           "struct t { u8 k; let u8 m = k & 3; }\n"
+		           "struct p { parameter u8 n; u8 k; let u8 m = k + n; }\n"
+		           + rest + "\n", path="s.situ")
+	assert why in refused.value.diagnostic.render()
+
+
 def test_a_use_before_the_let_is_refused() -> None:
 	with pytest.raises(SituError, match="used before its `let`"):
 		parse_text("target buffer;\nendian big;\nstruct s { u8 a; "

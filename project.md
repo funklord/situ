@@ -10869,6 +10869,22 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1880 A size reads a value its member names
+
+Status:  settled 2026-12-30
+
+`u8 x[h.length]`, where `length` is a `let` of the struct of `h`, said
+that `h.length` is not in scope, and a placement by it raised out of every
+code generator while `pack` wrote an image naming nothing. It reads as the
+definition over the member's own fields now, `(h.ihl * 4)`, held to its width
+as a bare name is, in a size, a count, a placement, an argument and a time's
+scale. A header says how long it is once.
+
+A `when` over a nested value, a run's `while` and a relation still refuse it,
+and say why instead of that there is no such field: they compute in whole
+numbers and a `let` wraps (26.1102). So does a value over a `parameter`, which
+the reader outside was not told.
+
 ### 26.1876 A variant is no struct that holds a late member
 
 Status:  settled 2026-12-30

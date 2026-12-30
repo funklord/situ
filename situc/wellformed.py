@@ -1646,7 +1646,7 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 				f"`{holder.name}` has no field `{field}`",
 				repeat.span,
 				label = "not a field of the element",
-				notes = [
+				notes = _value_note(holder, field) or [
 					f"the condition is evaluated against one `"
 					f"{member.type_ref.name}`, not against `{struct.name}`",
 					"a member of the enclosing struct is either placed after "
@@ -2902,7 +2902,8 @@ def _check_path_members(root: str, rest: str, param: ast.RelationParam,
 				f"`{struct.name}` has no member `{component}`",
 				must.span,
 				label = f"in `{walked}.{component}`",
-				notes = [f"`{param.name}` is a view of `{param.type_name}`"],
+				notes = _value_note(struct, component)
+				or [f"`{param.name}` is a view of `{param.type_name}`"],
 			)
 
 		walked = f"{walked}.{component}"
@@ -3286,8 +3287,9 @@ def _stepped(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 				f"`{struct.name}` has no field `{step}`",
 				held.span,
 				label = "no such field",
-				notes = ["the predicate would read a field that does not "
-				         "exist, so nothing could evaluate it"],
+				notes = _value_note(struct, step)
+				or ["the predicate would read a field that does not "
+				    "exist, so nothing could evaluate it"],
 			)
 		return member
 
@@ -3499,6 +3501,16 @@ def _find_member(struct: ast.StructDecl, name: str) -> ast.Member | None:
 		if getattr(member, "name", None) == name:
 			return member
 	return None
+
+
+def _value_note(struct: ast.StructDecl, name: str) -> list[str]:
+	"""What to say of `name` where it is a value of `struct` rather than a
+	field, at a place that reads fields only (26.1880)."""
+	if name not in {let.name for let in struct.lets}:
+		return []
+	return [f"`{name}` is a value `{struct.name}` names with `let`, wrapped at "
+	        "64 bits where a comparison is not: write its arithmetic over the "
+	        "fields here (26.1880)"]
 
 
 def _walk_members(members: tuple[ast.Member, ...]) -> list[ast.Member]:
