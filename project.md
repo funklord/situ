@@ -10880,6 +10880,27 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1903 import-ksy says padding worked out from the position
+
+Status:  settled 2026-12-31
+
+`size: (- _io.pos) % 4` cut its struct short, and with it device trees, DIME
+messages and Blender's struct table, in the only place Kaitai can write
+padding at all. `pad_to(4)` is the same bytes where the struct starts at a
+multiple of four of its stream, since one counts from the stream and the other
+from the struct (0043). So that is asked first, of every use of the type and by
+induction: a run of records each padded at its end starts each at a multiple
+because the one before it ended at one. Every type is taken as aligned until
+some use contradicts it. Where one may start elsewhere the struct is cut as
+before, and says that. A type holding nothing but padding is written where it
+stands. `[preserve]`, as Kaitai asks nothing of the bytes.
+
+Of 195 specs of Kaitai's library, `dtb` and `dime_message` are whole now. The
+two device trees QEMU ships, read by the imported schema: 138 and 448 nodes,
+each at the offset a reader written by hand finds it. Padding to a computed
+boundary (`page_size - _io.pos`) and a position kept as a number are not
+sayable still.
+
 ### 26.1895 A size and a place read one element of a run
 
 Status:  settled 2026-12-30

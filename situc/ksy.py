@@ -19,6 +19,8 @@ thing -- members in order, each with a width or an extent:
     b1..b64                     uN, bit-packed, padded to the byte the
                                 way Kaitai aligns the next byte member
     size / size-eos             u8 x[size] / u8 x[remaining]
+    size: (- _io.pos) % n       pad_to(n), where the struct starts at a
+                                multiple of n wherever used (26.1903)
     str / strz                  bytes: the encoding is a note, not a
                                 width
     contents                    preamble
@@ -79,6 +81,7 @@ from dataclasses import dataclass, field
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from situc import ksy_padding
 from situc.names import ELEMENT_TOKEN, with_elements
 
 __all__ = ["KsyError", "load_yaml", "translate"]
@@ -1287,6 +1290,8 @@ class _Importer:
 		#: it may be negative.
 		self.computed: dict[bool, str] = {}
 		self.state = _State()
+		#: Which structs start at a multiple of a number, by the number.
+		self.starts: dict[int, ksy_padding.Starts] = {}
 
 	# -- names and scopes ---------------------------------------------------
 
@@ -2020,6 +2025,9 @@ class _Importer:
 	           ) -> tuple[list[str], int]:
 		"""The member's lines, and its width in bits if it is a bit
 		field."""
+		pads = self._pads(attr, scope)
+		if pads is not None:
+			return [f"pad_to({pads}) [preserve];"], 0
 		for key in ("process", "io", "parent"):
 			if key in attr:
 				raise _Loss(f"`{key}: {attr[key]}`")
@@ -2112,6 +2120,34 @@ class _Importer:
 			        f"({self._discriminant(size)}) {{",
 			        f"\tdefault: {used} {name};", "}"], 0
 		return [f"{used} {name}{self._count(attr, scope, target)};"], 0
+
+	def _pads(self, attr: dict[str, Any], scope: _Type) -> int | None:
+		"""What a member pads to, itself or as a type that holds nothing
+		else, where situ counts from the same place (26.1903)."""
+		pads = ksy_padding.padded_to(attr)
+		if pads is None and isinstance(attr.get("type"), str):
+			inner = self._declared(attr["type"], scope)
+			pads  = None if inner is None or inner is self.root \
+				else ksy_padding.only_padding(inner.spec)
+			if pads is not None and {"if", "repeat", "size"} & set(attr):
+				raise _Loss("a type of padding alone, which is written "
+				            "where it stands")
+		if pads is None:
+			return None
+		if pads not in self.starts:
+			self.starts[pads] = ksy_padding.Starts(self.types, self._declared,
+			                                       pads)
+		if scope.key not in self.starts[pads].aligned:
+			raise _Loss(f"pads the stream to a multiple of {pads}, where "
+			            f"`{scope.name}` may start at none and situ counts "
+			            "from there")
+		return pads
+
+	def _declared(self, text: str, scope: _Type) -> _Type | None:
+		try:
+			return self.resolve_type(text, scope)
+		except _Loss:
+			return None
 
 	@staticmethod
 	def _magic(attr: dict[str, Any]) -> str:
@@ -3086,6 +3122,8 @@ class _Importer:
 	def schema(self) -> str:
 		body: list[str] = []
 		for kind in self.types.values():
+			if kind is not self.root and ksy_padding.only_padding(kind.spec):
+				continue		# written where it is used (`_pads`)
 			text = self.struct(kind)
 			if text:
 				body.extend(text + [""])

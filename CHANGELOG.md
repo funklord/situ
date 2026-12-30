@@ -25,6 +25,8 @@ of every file: regenerate when you take one.
 
 ### The compiler's own tools
 
+- `import-ksy` writes `size: (- _io.pos) % 4` as `pad_to(4)` where the struct
+  starts at a multiple of four, instead of cutting it short. (26.1903)
 - Generating Python from a struct of thousands of members, as `verify` does,
   or C from many, takes half the time. (26.1887)
 

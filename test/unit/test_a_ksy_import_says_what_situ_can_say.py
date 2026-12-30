@@ -109,6 +109,26 @@ CASES: list[tuple[str, str, str, tuple[str, ...]]] = [
 	("a string the stream's end cuts", HEAD +
 	 "  - {id: a, type: u1}\n  - {id: s, type: strz, eos-error: false}\n",
 	 "top  cut    01 61 62\n\ts = 6162\ntop  whole  01 61 00\n\ts = 61\n", ()),
+	# -- padding worked out from the stream (26.1903) -----------------------
+	("records each padded at its end", HEAD
+	 + "  - {id: rows, type: row, repeat: expr, repeat-expr: 2}\n"
+	 "  - {id: z, type: u1}\ntypes:\n  row:\n    seq:\n"
+	 "      - {id: n, type: u1}\n      - {id: x, size: n}\n"
+	 "      - {id: gap, size: (- _io.pos) % 4}\n",
+	 "top  one  01 aa ee ee 04 b1 b2 b3 b4 ee ee ee 07\n\tz = 7\n"
+	 "top  exact  03 aa ab ac 03 b1 b2 b3 07\n\tz = 7\n", ()),
+	("a type that is padding alone, behind a head of four", HEAD
+	 + "  - {id: head, contents: [1, 2, 3, 4]}\n  - {id: row, type: row}\n"
+	 "types:\n  gap: {seq: [{id: gap, size: (8 - _io.pos % 4) % 4}]}\n"
+	 "  row:\n    seq:\n      - {id: n, type: u1}\n      - {id: x, size: n}\n"
+	 "      - {id: gap, type: gap}\n      - {id: z, type: u1}\n",
+	 "top  one  01 02 03 04 01 aa ee ee 07\n\trow.z = 7\n", ()),
+	("padding in a stream of its own", HEAD
+	 + "  - {id: k, type: u1}\n  - {id: row, type: row, size: 5}\n"
+	 "types:\n  row:\n    seq:\n      - {id: n, type: u1}\n"
+	 "      - {id: x, size: n}\n      - {id: gap, size: (4 - _io.pos) % 4}\n"
+	 "      - {id: z, type: u1}\n",
+	 "top  one  ff 01 aa ee ee 07\n\trow_frame.row.z = 7\n", ()),
 	# -- one element of a run (26.1895) -------------------------------------
 	("a size that is an element", HEAD + "  - {id: k, type: u1}\n"
 	 "  - {id: lens, type: u2, repeat: expr, repeat-expr: 2}\n"
@@ -201,6 +221,26 @@ def test_a_place_counted_from_an_outer_type_is_said() -> None:
 	assert " here at" not in schema, schema
 	assert any("held.here: `pos` counted from a struct further up" in one
 	           for one in lossy), lossy
+
+
+@pytest.mark.parametrize("use", [
+	"  - {id: k, type: u1}\n  - {id: row, type: row}\n",
+	"  - {id: rows, type: row, repeat: eos}\n",		# the second, by `z`
+	"  - {id: k, type: u2}\n  - {id: ks, type: u1, repeat: expr, "
+	"repeat-expr: k}\n  - {id: row, type: row}\n",
+	"  - {id: k, type: u1}\ninstances: {row: {pos: k, type: row}}\n",
+	"  - {id: k, type: u4, if: 1 == 1}\n  - {id: j, type: u1, if: k == 1}\n"
+	"  - {id: row, type: row}\n",
+])
+def test_padding_counted_from_elsewhere_is_said(use: str) -> None:
+	"""situ pads from the struct's start, so a struct that may start off a
+	multiple is cut at its padding rather than read wrong (26.1903)."""
+	schema, lossy = translate(HEAD + use +
+		"types:\n  row:\n    seq:\n      - {id: n, type: u1}\n"
+		"      - {id: x, size: n}\n      - {id: gap, size: (- _io.pos) % 4}\n"
+		"      - {id: z, type: u1}\n", "one.ksy")
+	assert "pad_to" not in schema
+	assert any("pads the stream to a multiple of 4" in said for said in lossy)
 
 
 def test_a_check_situ_has_no_words_for_is_said() -> None:
