@@ -9,6 +9,7 @@ field of its message (26.1893).
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_every_vector_target_builds_and_runs as suites	# noqa: E402
 
-CC = suites.shutil.which("cc") or suites.shutil.which("gcc")
+CC = shutil.which("cc") or shutil.which("gcc")
 
 SCHEMA = """target buffer;
 endian big;
@@ -101,7 +102,7 @@ def test_a_wrong_value_fails(tmp_path: Path, path: str, value: str) -> None:
 @pytest.mark.parametrize("target", ["python", "cpp", "rust", "picolisp"])
 def test_the_other_suites_run(tmp_path: Path, target: str) -> None:
 	needed = {"cpp": suites.CXX, "rust": suites.RUSTC, "python": sys.executable,
-	          "picolisp": suites.shutil.which("pil")}[target]
+	          "picolisp": shutil.which("pil")}[target]
 	if needed is None:
 		pytest.skip(f"no compiler or interpreter for {target}")
 	run = {"python": suites.test_the_python_vector_suite_runs,

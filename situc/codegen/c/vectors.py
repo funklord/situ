@@ -44,7 +44,8 @@ from situc.codegen.c.names import c_name, ident, macro
 from situc.diagnostics import Source, Span, error
 from situc.traverse import invalidating_members
 from situc.layout import Placement
-from situc.resolve import Resolved, ResolvedSchema, ResolvedStruct
+from situc.propagate import Resolved
+from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import Member, classify, data_sized
 from situc.versions import HELD
 from situc.types import ScalarKind
