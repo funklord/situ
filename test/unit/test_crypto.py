@@ -691,6 +691,65 @@ VARIANT = """struct A { u8 a; }
 	"""
 
 
+#: A secret one struct down, and structs that lay themselves out by what they
+#: are handed (26.1883).
+DEEPER = """
+struct Head { u8 key [secret]; u8 open; let u8 low = key & 3; }
+struct Sized { parameter u8 n [stream]; u8 body[n]; }
+struct Handing { parameter u8 j [stream]; Sized(n = j) held; }
+struct Chosen { parameter u8 n [stream];
+	variant v switch (n) { case 1: u8 q; default: u16 r; } }
+struct Aged [version = n] { parameter u8 n [stream]; u8 a;
+	u8 b [since = 2]; }
+struct Judged { parameter u8 n [stream]; u8 x; let u8 sum = x + n; }
+struct More { u8 more [secret]; Head h; }
+"""
+
+
+@pytest.mark.parametrize("what, members, said", [
+	("a length", "Head h; u8 b[h.key];", "`b` takes its size from the secret field `h.key`"),
+	("arithmetic", "Head h; u8 b[h.key * 2];", "`b` computes its size from"),
+	("a named value", "Head h; u8 b[h.low];", "`b` computes its size from"),
+	("a place", "Head h; u8 b at h.key;", "`b` is placed at an offset from"),
+	("an arm", "Head h; variant v switch (h.key) { case 1: u8 q; default: error; }",
+	 "`v` selects an arm using"),
+	("all of a struct", "Head h [secret]; u8 b[h.open];", "`b` takes its size from"),
+	("a run's end", "More b[] while (more != 0);", "`b` goes on or ends by"),
+	("a run's end, deeper", "More b[] while (h.key != 0);",
+	 "`b` goes on or ends by"),
+	("a parameter", "u8 k [secret]; Sized(n = k) b;",
+	 "`b` is handed, and lays itself out by its `n`"),
+	("a parameter handed on", "u8 k [secret]; Handing(j = k) b;",
+	 "lays itself out by its `j`"),
+	("a parameter's arm", "Head h; Chosen(n = h.key) b;",
+	 "lays itself out by its `n`"),
+	("a parameter's version", "u8 k [secret]; Aged(n = k) b;",
+	 "lays itself out by its `n`"),
+])
+def test_a_secret_one_struct_down_decides_no_layout(what: str, members: str,
+		said: str) -> None:
+	with pytest.raises(SituError) as refused:
+		build(DEEPER + f"struct S {{ {members} }}")
+	assert said in refused.value.diagnostic.render(), what
+
+
+def test_a_secret_version_is_refused() -> None:
+	with pytest.raises(SituError) as refused:
+		build("struct S [version = k] { u8 k [secret]; u8 b [since = 2]; }")
+	assert "is there or not by the secret field `k`" \
+		in refused.value.diagnostic.render()
+
+
+@pytest.mark.parametrize("members", [
+	"Head h; u8 key; u8 b[key];",			# another field of the name
+	"Head h; u8 b[h.open];",
+	"Sized(n = 3) b; u8 n [secret];",		# its own `n` is not this one
+	"u8 k [secret]; Judged(n = k) b;",		# lays nothing out by it
+])
+def test_a_public_field_beside_a_secret_decides_layout(members: str) -> None:
+	build(DEEPER + f"struct S {{ {members} }}")
+
+
 def test_a_secret_may_not_select_an_arm() -> None:
 	"""The discriminant half, which 14.6 has always named.
 

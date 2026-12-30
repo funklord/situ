@@ -1705,8 +1705,9 @@ name or as arithmetic; not an `at` offset; not a discriminant, whatever the
 arms are shaped like, because reading an arm compares it and that is a
 branch on secret material; and not its own extent, so a `[secret]` run
 ending at a delimiter is refused -- its length would be a function of its
-value, readable by anyone counting bytes. Each refusal names the field and
-says which of the two channels it is.
+value, readable by anyone counting bytes. Nor through a nested struct, a
+version, or a parameter handed to a struct that lays itself out by it. Each
+refusal names the field and says which of the two channels it is.
 
 **A codec must earn the right to seal.** It has to declare `authenticated`,
 so `sealed(crc32)` is refused rather than handing out the interior on a flag

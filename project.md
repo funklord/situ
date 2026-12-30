@@ -4641,7 +4641,8 @@ non-security schemas, but `strict` is the default and `lenient` sets
   check enforced one corner of it: a length written as a bare field name.
   An arithmetic length, an `at` offset and the discriminant this bullet
   names by name all walked past (26.315), and so did a secret whose own
-  length is read from its own bytes (26.316)
+  length is read from its own bytes (26.316), and one read through a nested
+  struct, a parameter, a run's `while` or a version (26.1883)
 - generated accessors avoid data-dependent branching and data-dependent
   memory access patterns; where that is not possible for a construct, the
   compiler refuses to generate the accessor and says why
@@ -10874,6 +10875,22 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1883 A secret decides no layout one struct down
+
+Status:  settled 2026-12-30
+
+14.6 forbids a `[secret]` field in any expression that controls layout, and
+the check compared the last names of members. So `u8 body[head.key]` over a
+secret `key` compiled in every language, with an extent that shows it, and so
+did a place and an arm; a public `key` beside `head` was refused in its stead.
+Three sources were not asked at all: what a parameter carries into a struct
+that is sized, placed, chosen or versioned by it, a run's `while`, and
+`[version = k]`. Found by asking what else matched a field by name, as
+the discriminant had (26.1882).
+
+Asked of whole paths now, in the struct that wrote the expression. A parameter
+is followed into the structs it is handed on to, and one that decides no layout
+there may carry a secret as before.
 ### 26.1882 A variant switches on an expression
 
 Status:  settled 2026-12-30

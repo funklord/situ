@@ -16,8 +16,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from situc import ast
-from situc.invariant import negative_value, paths_in
-from situc.names import parsed
+from situc.invariant import negative_value
 from situc.capability import Axis, Value, Vector, meet_all
 from situc.diagnostics import SituError, error
 from situc.layout import (BITS_PER_BYTE, Placement, SchemaLayout,
@@ -128,12 +127,18 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 
 	_check_file_extent(schema, layout, target, append)
 
+	secrets = any(_has_attr(held.attrs, "secret")
+	              for one in layout.structs.values()
+	              for held in one.placements)
+	bearing = _bearing_parameters(layout.structs) if secrets else {}
 	for name, struct_layout in layout.structs.items():
 		decl = structs[name]
 		_check_host_dependence(decl, struct_layout)
 		_check_after_has_a_fixed_struct(decl, struct_layout)
 		_check_required_alignment(decl, struct_layout)
-		_check_secret_is_not_layout_bearing(decl, struct_layout)
+		if secrets:
+			_check_secret_is_not_layout_bearing(decl, struct_layout,
+			                                    layout.structs, bearing)
 		_check_transform_tag_order(decl, struct_layout)
 		_check_bit_coverage_direction(decl, struct_layout, codecs)
 
@@ -706,7 +711,8 @@ def _check_bit_coverage_direction(decl: ast.StructDecl, layout: StructLayout,
 
 
 def _check_secret_is_not_layout_bearing(decl: ast.StructDecl,
-		layout: StructLayout) -> None:
+		layout: StructLayout, layouts: dict[str, StructLayout],
+		bearing: dict[str, set[str]]) -> None:
 	"""A `[secret]` field may not decide where anything is (section 14.6).
 
 	A length, an offset or a discriminant read from secret material leaks it:
@@ -714,12 +720,12 @@ def _check_secret_is_not_layout_bearing(decl: ast.StructDecl,
 	visible without breaking anything, whatever the encryption does. This is a
 	side channel the schema can rule out entirely, so it does.
 
-	The four sources are the four `traverse.invalidating_members` reads, and
-	that is not a coincidence worth leaving implicit: a field a writer can move
-	the layout with is a field an observer can read the layout for. The two
-	rules ask one question from opposite ends, so a fifth source of layout
-	dependence has to arrive in both -- which `test_crypto` asserts by deriving
-	its sweep from that function rather than from a list.
+	The sources are those `traverse.invalidating_members` reads, and that is
+	not a coincidence worth leaving implicit: a field a writer can move the
+	layout with is a field an observer can read the layout for. The two rules
+	ask one question from opposite ends, so another source of layout dependence
+	has to arrive in both -- which `test_crypto` asserts by deriving its sweep
+	from that function rather than from a list.
 
 	The refusal is wider than that set by one case, and deliberately.
 	`invalidating_members` asks what MOVES, so a variant whose arms are all
@@ -728,13 +734,14 @@ def _check_secret_is_not_layout_bearing(decl: ast.StructDecl,
 	thing 14.6 forbids. `[equalize]` evens the extent and leaves the branch,
 	so it is not a remedy for a secret discriminant; nothing is, and the
 	diagnostic says so rather than suggesting it.
-	"""
-	secret = {placement.name for placement in layout.placements
-	          if _has_attr(placement.attrs, "secret")}
-	if not secret:
-		return
 
-	for placement in layout.placements:
+	Asked of whole paths, in the struct that wrote the expression (26.1883):
+	by a member's last name alone, `u8 x[head.key]` passed, a public `key`
+	beside `head` was refused, and what a parameter carried went unseen.
+	"""
+	own    = _own_placements(layout, layouts)
+	secret = _secret_paths(layout)
+	for placement in own:
 		# The secret's OWN extent, before asking what reads it. A delimited
 		# run, a `while` run and a varint each end where their bytes say, so
 		# the length is a function of the value: an observer counting bytes
@@ -757,72 +764,149 @@ def _check_secret_is_not_layout_bearing(decl: ast.StructDecl,
 					"rather than the secret's",
 				],
 			)
+		for name, how, why, remedy in _layout_reads(placement, bearing):
+			if _is_secret(name, secret):
+				_refuse_secret_layout(placement, name, how, why, remedy)
+		# Whether a run goes on is asked of each element, whose field the
+		# condition names.
+		element = layouts.get(placement.type_name or "")
+		if placement.repeat_while is None or element is None:
+			continue
+		within = _secret_paths(element)
+		for name in _paths_written(placement.repeat_while):
+			if _is_secret(name, within):
+				_refuse_secret_layout(
+					placement, name, "goes on or ends by",
+					"how many records there are is visible to anyone counting "
+					"bytes", "end the run by a public field")
 
-		# A NAMED length, which is all this used to look at. `sized_by`
-		# holds a path and holds nothing for `u8 body[n * 2]`, so the
-		# arithmetic form -- the commonest shape there is -- walked past a
-		# check whose whole purpose it was: `size=1..511`, the extent
-		# varying with the secret, and no complaint (26.315).
-		driver = placement.sized_by
-		if driver is not None and driver.partition(".")[0] in secret:
-			_refuse_secret_layout(placement, driver, "takes its size from",
-			                      "the encoded length is visible to anyone "
-			                      "counting bytes, so a secret-dependent "
-			                      "length leaks the secret however strong "
-			                      "the cipher is",
-			                      f"size this member from a public field")
 
-		# The same question where the answer is arithmetic rather than a
-		# name, and where it is an OFFSET rather than a length: `at off`
-		# puts the member wherever a secret says, so which bytes are
-		# touched depends on it -- the data-dependent access pattern 14.6
-		# forbids in the same breath as the length.
-		for source, how, why, remedy in (
-				(placement.size_expr, "computes its size from",
-				 "the encoded length is visible to anyone counting bytes, "
-				 "so a secret-dependent length leaks the secret however "
-				 "strong the cipher is",
-				 "size this member from public fields only"),
-				(placement.located, "is placed at an offset from",
-				 "which bytes an accessor touches is visible to anyone "
-				 "watching memory, so a secret-dependent offset leaks the "
-				 "secret without any length changing",
-				 "place this member at a public offset")):
-			if source is None:
-				continue
-			for name in secret:
-				if _names_a_field(source, name):
-					_refuse_secret_layout(placement, name, how, why, remedy)
+#: A path as an expression writes it. A string's contents are no names.
+_PATHS = re.compile(r'"[^"]*"|\'[^\']*\'|((?<![\w.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)')
 
-		# A DISCRIMINANT, which this function's own docstring has always
-		# named -- "a length or a discriminant read from secret material
-		# leaks it" -- while only the length was checked.
-		#
-		# Unconditionally, and the first version of this was not: it asked
-		# whether the arms differ in width, on the reasoning that
-		# `[equalize]` pads them to one, the extent stops depending on the
-		# choice, and there is nothing left to count. That is true and it
-		# is half the rule. Reading an arm emits
-		#
-		#	if (situ_d_kind_get(view) != 1u) return SITU_ERR_ARM;
-		#
-		# so the accessor BRANCHES on the secret whatever the widths are --
-		# the second thing 14.6 forbids, in the bullet after the one about
-		# layout, and no attribute removes it. `[equalize]` fixes the
-		# extent and cannot fix this.
-		chosen_by = next((one for one in paths_in(parsed(
-			placement.discriminant or "0")) if one in secret), None)
-		if chosen_by is not None:
-			_refuse_secret_layout(
-				placement, chosen_by, "selects an arm using",
-				"reading an arm compares the discriminant, so the accessor "
-				"branches on secret material -- a timing and cache channel "
-				"whatever the arms are shaped like"
-				+ (", and the arms differ in width, so the message's extent "
-				   "says which was chosen as well"
-				   if len(placement.arm_widths) > 1 else ""),
-				"select the arm from a public field; `[equalize]` evens the "
-				"extent but leaves the branch, so it is not the remedy here")
+
+def _paths_written(source: str) -> list[str]:
+	return [name for name in _PATHS.findall(source) if name]
+
+
+def _is_secret(name: str, secret: set[str]) -> bool:
+	"""`name`, or what it is a part of, is marked `[secret]`."""
+	parts = name.split(".")
+	return any(".".join(parts[:count]) in secret
+	           for count in range(1, len(parts) + 1))
+
+
+def _own_placements(layout: StructLayout,
+		layouts: dict[str, StructLayout]) -> list[Placement]:
+	"""The members this struct declares, its regions' and its arms' too, and
+	none a nested struct does: what sizes one of those is written in the
+	nested struct's names, and asked there."""
+	inside = tuple(f"{held.path}{end}" for held in layout.placements
+	               if held.type_name in layouts for end in (".", "["))
+	return [held for held in layout.placements
+	        if not held.path.startswith(inside)]
+
+
+def _secret_paths(layout: StructLayout) -> set[str]:
+	"""What an expression in this struct may call each `[secret]` it reaches,
+	in a nested struct too. A member of a coded region is named without the
+	region from inside it (26.1833), where no other member has that name."""
+	local = {held.path[len(layout.name) + 1:]: held
+	         for held in layout.placements}
+	found = {name for name, held in local.items()
+	         if _has_attr(held.attrs, "secret")}
+	regions = [f"{name}." for name, held in local.items()
+	           if held.kind in ("coded", "sealed", "authenticated")]
+	return found | {name[len(region):] for name in found for region in regions
+	                if name.startswith(region)
+	                and name[len(region):] not in local}
+
+
+def _layout_reads(placement: Placement, bearing: dict[str, set[str]],
+		) -> list[tuple[str, str, str, str]]:
+	"""Each path that decides where `placement` or what follows it is, with
+	how it does, why that is seen, and what to do instead."""
+	counted = ("the encoded length is visible to anyone counting bytes, so a "
+	           "secret-dependent length leaks the secret however strong the "
+	           "cipher is")
+	found: list[tuple[str, str, str, str]] = []
+	driver = placement.sized_by
+	if driver is not None:
+		found.append((driver, "takes its size from", counted,
+		              "size this member from a public field"))
+	# Arithmetic, where `sized_by` holds a path and holds nothing for
+	# `u8 body[n * 2]`: the commonest shape there is walked past a check
+	# whose whole purpose it was (26.315). And an OFFSET: which bytes are
+	# touched depends on it, the access pattern 14.6 forbids in the same
+	# breath as the length.
+	for source, how, why, remedy in (
+			(placement.size_expr, "computes its size from", counted,
+			 "size this member from public fields only"),
+			(placement.located, "is placed at an offset from",
+			 "which bytes an accessor touches is visible to anyone "
+			 "watching memory, so a secret-dependent offset leaks the "
+			 "secret without any length changing",
+			 "place this member at a public offset")):
+		found.extend((name, how, why, remedy)
+		             for name in _paths_written(source or ""))
+	# A DISCRIMINANT, whatever the arms' widths. `[equalize]` pads them to
+	# one, the extent stops depending on the choice, and that is half the
+	# rule. Reading an arm emits
+	#
+	#	if (situ_d_kind_get(view) != 1u) return SITU_ERR_ARM;
+	#
+	# so the accessor BRANCHES on the secret, which no attribute removes.
+	found.extend((
+		name, "selects an arm using",
+		"reading an arm compares the discriminant, so the accessor "
+		"branches on secret material -- a timing and cache channel "
+		"whatever the arms are shaped like"
+		+ (", and the arms differ in width, so the message's extent "
+		   "says which was chosen as well"
+		   if len(placement.arm_widths) > 1 else ""),
+		"select the arm from a public field; `[equalize]` evens the "
+		"extent but leaves the branch, so it is not the remedy here")
+		for name in _paths_written(placement.discriminant or ""))
+	if placement.since is not None and placement.version_field:
+		found.append((
+			placement.version_field, "is there or not by",
+			"a member an older message lacks moves all that follows it, so "
+			"the message's length says which version it is",
+			"keep the version public"))
+	# What a parameter carries, where the struct it is handed to lays itself
+	# out by it, or hands it on to one that does.
+	reads = bearing.get(placement.type_name or "", set())
+	for param, source in placement.arguments:
+		if param in reads:
+			found.extend((
+				name, f"is handed, and lays itself out by its `{param}`,",
+				"what a struct is sized, placed or chosen by is visible in "
+				"the message, whichever name it has there",
+				"hand it a public field")
+				for name in _paths_written(source))
+	return found
+
+
+def _bearing_parameters(layouts: dict[str, StructLayout],
+		) -> dict[str, set[str]]:
+	"""Each struct's parameters that decide a layout, there or in a struct
+	they are handed on to, found by going round until nothing is added."""
+	taken = {name: {held.name for held in layout.placements if held.parameter
+	                and held.path == f"{name}.{held.name}"}
+	         for name, layout in layouts.items()}
+	bearing: dict[str, set[str]] = {name: set() for name in taken}
+	own = {name: _own_placements(layouts[name], layouts)
+	       for name, parameters in taken.items() if parameters}
+	more = True
+	while more:
+		more = False
+		for name, members in own.items():
+			found = {read for held in members
+			         for read, *_ in _layout_reads(held, bearing)
+			         if read in taken[name]}
+			more |= found != bearing[name]
+			bearing[name] = found
+	return bearing
 
 
 def _refuse_secret_layout(placement: Placement, driver: str, how: str,
