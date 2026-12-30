@@ -10875,6 +10875,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1885 PicoLisp: a variant of one width has it for no arm too
+
+Status:  settled 2026-12-30
+
+A variant whose arms are all one width, `default: error`, is that width to the
+compiler, so what follows it is read there whatever the discriminant says.
+PicoLisp, behind a member of varying size, counted nothing where no arm was
+chosen, and read what follows from inside it. `validate` refuses such a
+message in every reader; only a getter asked before it differed. Found by
+giving PicoLisp the variants of 26.1882.
+
 ### 26.1884 The dissector asks the struct's own version
 
 Status:  settled 2026-12-30

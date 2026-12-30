@@ -89,6 +89,14 @@ struct file { u8 n; u8 w[n] [matches = word]; u8 t[remaining] [encoding = ascii]
 when matches(file.t, word) refuse same "s";
 """, ["03 616263 41", "03 616263 6161", "04 612d3132", "03 612d31",
 	      "01 64 00", "01 61 80"]),
+	"one width": ("""struct file {
+	u8 kind;
+	u8 n;
+	u8 d[n];
+	variant v switch (kind) { case 1: u8 t; default: error; }
+	u8 z;
+}
+""", ["02 01 09 05 06", "01 01 09 05 06", "02 01 09 05"]),
 	"left": ("""struct nothing { }
 struct pair { u8 x; u8 y; }
 struct file {

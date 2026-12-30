@@ -2599,7 +2599,10 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 	         if arm.value is not None]
 	texts, sizes, checks = [f"# {variant.path} at {at}: which arm"
 	                        f" `{variant.discriminant}` selects."], [], []
-	last, refused = "0", "NIL"
+	# Arms of one width are that width where none is chosen too: what follows
+	# stands at one place for every reader (26.1885).
+	last, refused = str(variant.size_bits // BITS_PER_BYTE
+	                    if variant.is_fixed_size else 0), "NIL"
 	# A discriminant no `case` names is refused where no arm takes it, a
 	# variant with no `default` as one with `default: error`, as Python's
 	# `validate` refuses it (`unmatched_values_pass`): ICMP's body.
