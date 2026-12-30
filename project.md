@@ -10884,7 +10884,9 @@ vectors are equal, and met axis by axis through `with_value`, which copies the
 vector and compares again. The paths are sorted once now, each kind of vector
 met once, a meet built in one pass and remembered: 8 seconds, and every offset,
 size and vector the same. What is left is spread over the rows of the table
-and the copying of nested members.
+and the copying of nested members. Generating the Python that `verify` runs
+took as long again, half of that compiling a pattern of every name a struct has
+for each expression: the pattern holds the names the expression may hold.
 
 ### 26.1886 C reads no varint for nobody below a placed struct
 

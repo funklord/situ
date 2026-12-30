@@ -10,6 +10,17 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.23
+
+- **A member behind a variant with a run of records in an arm has its
+  accessors**, `u8 tail[m]` behind `case 1: r x[n]`: no language placed one.
+  `validate` took a message whose `tail` runs past its end. (26.1877)
+
+### The compiler's own tools
+
+- Generating from a struct of thousands of members, as `verify` does, takes
+  half the time. (26.1887)
+
 ## Since 1.22
 
 ### The map and the wire signature
@@ -117,9 +128,6 @@ of every file: regenerate when you take one.
 
 ### Reading
 
-- **A member behind a variant with a run of records in an arm has its
-  accessors**, `u8 tail[m]` behind `case 1: r x[n]`: no language placed one.
-  `validate` took a message whose `tail` runs past its end. (26.1877)
 - A struct of no one size placed by `at` where the message ends is BOUNDS, where a
   view of no bytes was handed out; C's getters read past the message there. (26.1868)
 - `[fills_frame]` and `size(s)` work where an arm of `s` is a run of records, which

@@ -53,8 +53,11 @@ def over_fields(names: list[str], source: str,
 	"""
 	source = guard_divisions(source)
 	rewritten = source
-	if names:
-		rewritten = _any_of(tuple(names)).sub(
+	# Only the names it may hold: a pattern of every name a large struct has
+	# took longer to compile than the rest of the function to run.
+	held = tuple(name for name in names if name in source)
+	if held:
+		rewritten = _any_of(held).sub(
 			lambda hit: getter(hit.group(0)), source)
 
 	# And nothing left over. This substitutes what it is given and passed the
@@ -73,8 +76,8 @@ def over_fields(names: list[str], source: str,
 
 @functools.lru_cache(maxsize=256)
 def _any_of(names: tuple[str, ...]) -> re.Pattern[str]:
-	"""The names as whole words, the longest first. Kept, because a struct's
-	names are one list and its expressions are many."""
+	"""The names as whole words, the longest first. Kept, because the same few
+	are asked for by every accessor behind one expression."""
 	pattern = "|".join(re.escape(name)
 	                   for name in sorted(names, key=len, reverse=True))
 	return re.compile(rf"\b(?:{pattern})\b")
