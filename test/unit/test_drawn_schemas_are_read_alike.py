@@ -166,9 +166,12 @@ def _schema(choose: random.Random) -> str:
 				step = choose.choice(
 					["", "", "", " & 3", " >> 1", " % 4", " > 1", " + 1 == 2"])
 				chosen, truth = number() + step, step[-3:] in ("> 1", "= 2")
+				# A run of records in an arm, and what follows it (26.1877).
+				run = choose.choice(["", "", "", "[2]", f"[{number()}]",
+				                     '[] until ";"'])
 				members.append(
 					f"variant {field}{size} switch ({chosen}) {{ case 1: "
-					f"{use(choose.choice(names))} a{field}; case "
+					f"{use(choose.choice(names))} a{field}{run}; case "
 					f"{0 if truth else 2}: "
 					f"{scalar()} b{field}; default: {last}; }}")
 			elif kind == 17:
@@ -238,6 +241,17 @@ def _schema(choose: random.Random) -> str:
 					   f"{choose.choice(['', ' + 1'])}) {{"
 					   f" {use(choose.choice(names))} {field}[]; }}"]
 					  if names else [])]))
+			elif kind in (31, 32) and held and names:
+				# What the message sizes behind a run of records in an arm,
+				# which no backend placed (26.1877).
+				run = choose.choice(["[2]", f"[{number()}]", '[] until ";"',
+				                     f"[({number()} & 1) + 1]"])
+				members.append(
+					f"variant {field} switch ({number()}) {{ case 1: "
+					f"{use(choose.choice(names))} a{field}{run}; "
+					f"default: {choose.choice(['u8', scalar()])} b{field}; }}"
+					f" u8 n{field}; u8 t{field}[n{field}];")
+				held.append(f"n{field}")
 			elif names:
 				struct = choose.choice(names)
 				of     = use(struct)

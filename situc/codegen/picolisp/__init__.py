@@ -2564,9 +2564,9 @@ def _arm_run(prefix: str, struct: ResolvedStruct, member: Placement,
 		every = "'((M O) T)" if check is None else check
 		return (window,
 		        f"({prefix}_upto Msg {start} {many} {size} {every})")
-	# A count of elements that measure themselves places nothing after it
-	# in Python, which reads no member behind such an arm (edges'
-	# `unwalkable_arm`).
+	# A count of elements that measure themselves is a walk, which nothing
+	# here writes for an arm (edges' `unwalkable_arm`): such a variant is
+	# declined, where Python places what follows it (26.1877).
 	if not fixed:
 		return None
 	return (f"(* {size} {many})", None if check is None else

@@ -3265,7 +3265,7 @@ output can be read against this table directly.
 | `unread-bytes` | a member that leaves bytes nothing reads | computed from the construct |
 | `dynamic-predecessor` | a dynamically sized member earlier in the same frame | `offset := Dynamic`, `address := Unstable` |
 | `coded-predecessor` | a coded region earlier in the same frame whose codec has no closed-form expansion | computed from the construct |
-| `unwalked-arm-predecessor` | a variant earlier in the same frame with an arm holding a counted run of variable records | `mutate := Immutable`, `access := Sequential` |
+| `unwalked-arm-predecessor` | a variant earlier in the same frame with an arm holding a run of records nobody can measure | `mutate := Immutable`, `access := Sequential` |
 | `walked-predecessor` | a run earlier in the same frame whose elements say how long they are | `access := Sequential` |
 | `frame-relative` | a member of a frame, addressed from the frame base | `offset := FrameStatic` |
 | `dynamic-element-type` | an array whose element type is variable-sized | `access := Sequential` |
@@ -10709,22 +10709,19 @@ behind a counted one, and stopped `situc build` with an AssertionError where
 the struct stood alone. Kaitai's `efivar_signature_list` is the first.
 
 It is measured. A struct's extent asks its variants with the arm's run walked
-(`_measured_length`), by `<arm>_span_from`, the walk `validate` makes over
-that run, which stops where `validate` refuses. Only the extent asks so. A
-member behind such a variant in its own struct is still placed by nobody, and
-`required` is still not there: giving the arm a length for those too would
-change what is emitted for every schema that has one, and which check refuses.
-Declining it in all four was the other choice, one line in `traverse`; it
-would have taken away what both walkers, PicoLisp and Wireshark read.
+by `<arm>_span_from`, the walk `validate` makes over that run, which stops
+where `validate` refuses. Only the extent asked so at first; a member behind
+such a variant in its own struct is placed by the same walk since 26.1877, and
+`required` is still not there. Declining it in all four was the other choice,
+one line in `traverse`; it would have taken away what both walkers, PicoLisp
+and Wireshark read.
 
 Where that member has no fixed size (`u8 m; u8 y[m];` behind the arm's run),
-no backend can say how long the struct is, and the four decline a run of
-these alike, with the comment they have for it. `validate` then does not hold
-such a run to the frame, and the walkers do: `has_computable_extent` takes
-`walked` for a reader that goes from member to member, which the image and the
-dissector ask with. A second variant behind the run was checked by C through a
-getter and views it had declined to write, with no run of `s` anywhere, so
-that did not compile either; it asks `_offset_blocker` first.
+no backend could say how long the struct is until 26.1877, and the four
+declined a run of these alike; `validate` did not hold such a run to the
+frame, and the walkers did. A second variant behind the run was checked by C
+through a getter and views it had declined to write, with no run of `s`
+anywhere, so that did not compile either; it asks `_offset_blocker` first.
 
 The three that did read it disagreed in three places, found by asking all of
 them of 19 shapes. A nested struct whose arm is a `[remaining]` run was as
@@ -10993,6 +10990,45 @@ A `when` over a nested value, a run's `while` and a relation still refuse it,
 and say why instead of that there is no such field: they compute in whole
 numbers and a `let` wraps (26.1102). So does a value over a `parameter`, which
 the reader outside was not told.
+
+### 26.1877 What follows a run of records in an arm is placed
+
+Status:  settled 2026-12-30
+
+`struct t { u8 v; u8 n; variant b switch (v) { case 1: r x[n]; default: u8 z;
+} u8 m; u8 tail[m]; }`, an `r` saying its own length: `m` and `tail` had no
+accessor in any of the four languages (26.689). A fixed tail was held to the
+frame by the arm's own check, and one the message measures by nothing, so
+`validate` took a `tail` running past the end that both walkers refused.
+
+The variant's length walks the arm's run, by the `<arm>_span_from` that
+26.1788 wrote for the extent, and everything that asks a variant for its
+length has it: offsets, setters, spans a tag covers, the check in one pass.
+`traverse.measures_an_arms_run` says which runs. A sum in progress hands the
+walk where the variant starts; asking again at each would walk everything
+ahead of it once more per variant. The walk is written only where something
+calls it: a corpus schema whose variant comes last gains none, and one that
+only the one-pass check calls is written with that check.
+
+`validate` still asks the arm record by record. The walk stops where a record
+is cut and says how far it got, which is right for a place and would accept
+the cut record as a length. So the refusals keep their order: the arm's frame,
+its elements, then what follows, as the walkers go.
+
+What stays declined:
+
+- `required`. It measures a prefix, and this walk reads each record's length
+  without saying that the prefix is too short to hold it.
+- What follows a variant inside a sealed or coded region, whose plain view
+  may not read the records.
+- What follows records that nobody measures, a codec that states no length
+  in each.
+- A run in an arm whose elements lead back to the struct (26.1326), refused.
+- PicoLisp, whose variant has no such walk.
+
+Held by `test_what_follows_an_arms_run_is_placed.py`, its shapes asked of six
+readers, and by the arms `test_drawn_schemas_are_read_alike.py` now draws. Of
+the corpus only `edges` differs, in its `unwalkable_arm` and `hands_on_arms`.
 
 ### 26.1876 A variant is no struct that holds a late member
 

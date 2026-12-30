@@ -4,7 +4,7 @@
 `struct chunk { u8 n; variant c switch (n) { case 0: absent none;
 default: chunk children[remaining]; } }` -- MagicaVoxel's chunk, its
 children to the chunk's end -- is what the recursion is measured through,
-and no backend walks a run in an arm. The four disagreed over it: C++
+and no backend counts the depth through a run in an arm. The four disagreed over it: C++
 and Rust named `_count` and `extent` functions they never wrote and did
 not compile, Python raised `AttributeError` from `validate`, and C's
 one-pass check crashed `situc build` until 26.1318 made it fall back.

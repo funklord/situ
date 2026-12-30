@@ -505,7 +505,7 @@ struct hands_on size=12..1034 mutate=Shifting address=Unstable repr=ValueConvert
   hands_on.fixed.carried.flag            offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
   hands_on.after                         offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
 
-struct hands_on_arms size=4..2068 access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic
+struct hands_on_arms size=4..2068 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
   hands_on_arms.block                    offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   hands_on_arms.kind                     offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   hands_on_arms.n                        offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
@@ -534,7 +534,7 @@ struct hands_on_arms size=4..2068 access=Sequential mutate=Immutable address=Uns
   hands_on_arms.body.many[].carried.marker.body offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   hands_on_arms.body.many[].carried.flag offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
   hands_on_arms.body.raw                 offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  hands_on_arms.after                    offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Immutable address=Unstable
+  hands_on_arms.after                    offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable
 
 struct hands_on_indexed size=2.. mutate=Shifting address=FrameStable atomic=NonAtomic canonical=NonCanonical
   hands_on_indexed.block                 offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
@@ -1326,7 +1326,7 @@ struct unverified size=19 mutate=Immutable repr=ValueConverted atomic=NonAtomic 
   unverified.body.seq                    offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic stage=TransformTime auth=Covered(mac)
   unverified.mac                         offset=AbsoluteStatic(0x03) size=Fixed(16) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable
 
-struct unwalkable_arm size=4..65284 access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic
+struct unwalkable_arm size=4..65539 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
   unwalkable_arm.kind                    offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   unwalkable_arm.n                       offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   unwalkable_arm.body                    offset=AbsoluteStatic(0x02) size=Bounded(0, 65280) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
@@ -1335,7 +1335,8 @@ struct unwalkable_arm size=4..65284 access=Sequential mutate=Immutable address=U
   unwalkable_arm.body.recs[].len         offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   unwalkable_arm.body.recs[].body        offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
   unwalkable_arm.body.raw                offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
-  unwalkable_arm.after                   offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable
+  unwalkable_arm.after                   offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  unwalkable_arm.tail                    offset=Dynamic size=Bounded(0, 255) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable
 
 struct usb_token size=2 mutate=Immutable repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
   usb_token.body                         offset=AbsoluteStatic(0x00) size=Fixed(11bit) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic auth=Covered(crc)

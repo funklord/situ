@@ -398,9 +398,9 @@ types:
 
 
 def test_a_run_under_a_condition_is_a_struct_in_the_arm(tmp_path: Path) -> None:
-	"""No backend walks a run in an arm, and situ refuses one whose
-	elements recurse (26.1326); in a struct of its own, the count handed
-	in, all four do."""
+	"""No backend gives a run of records in an arm accessors of its own, and
+	situ refuses one whose elements recurse (26.1326); in a struct of its
+	own, the count handed in, all four do."""
 	schema, lossy = translate(GUARDED, "guarded.ksy")
 	assert lossy == [], lossy
 	assert "default: guarded_recs_run(n_items = n) recs;" in schema, schema

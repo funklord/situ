@@ -2154,7 +2154,8 @@ def test_the_decline_note_calls_a_codec_a_codec_and_nothing_else() -> None:
 	assert "codec `v`" not in varint
 	assert "are `aead`'s output" in varint
 
-	variant, _ = emit("""struct elem { u8 n; u8 d[n]; }
+	# Records a codec keeps the length of, so no walk steps over one.
+	variant, _ = emit("""struct elem { u8 n; coded x(c) { u8 d[n]; } }
 	struct S {
 		u8 kind;
 		variant body switch (kind) {
@@ -2163,7 +2164,8 @@ def test_the_decline_note_calls_a_codec_a_codec_and_nothing_else() -> None:
 		}
 		u16 after;
 	}
-	""")
+	""", preamble="codec c { expansion = ratio_bounded(2, 1);"
+	     " seekable = none; }\n")
 
 	assert "No accessor for `after`" in variant
 	assert "codec `variant`" not in variant

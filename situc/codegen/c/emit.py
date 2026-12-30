@@ -34,6 +34,7 @@ from situc import ast, exact, interior
 from situc.kernels import zero_means_none
 from situc.capability import Axis, Value
 from situc.codegen import arm_offset, byte_set, measuring, record_open, record_simple
+from situc.codegen import WALKS_HERE, walks_called, with_walks
 from situc.codegen import reserved_policy as reserved_stated
 from situc.codegen import reserved_want
 from situc.codegen.doc import extractable
@@ -438,6 +439,9 @@ class Emitter:
 		#: Which helpers of each struct have a copy taking the marks, which
 		#: is what an extent measured by cursor calls in their place.
 		self._marked: dict[str, list[str]] = {}
+		#: The walks over an arm's run that nothing in the header calls, by
+		#: name: `source` writes one its one-pass check does (26.1877).
+		self._uncalled: dict[str, list[str]] = {}
 		self._cursors: dict[str, list[CursorStep] | None] = {}
 		self._walks: dict[str, tuple[list[CursorStep],
 		                             list[Placement]] | None] = {}
@@ -525,7 +529,11 @@ class Emitter:
 				# does not offer: the extent, which a unit emits only where
 				# it walks one. Here, under this unit's prefix, reading the
 				# linked unit's member functions.
-				lines.extend(self._struct_extent(self.resolved.structs[name]))
+				linked = self.resolved.structs[name]
+				walks = {held.path: self._arm_spans(linked, held)
+				         for held in own_members(linked)}
+				lines.extend(with_walks(
+					[WALKS_HERE, *self._struct_extent(linked)], walks)[0])
 
 		# Registries last: each reads the structs its cells are (0070).
 		from situc.codegen.c.registry import Registry, policy_macros
@@ -761,8 +769,25 @@ class Emitter:
 		lines.extend(self._walked_prototype(struct))
 
 		ahead = len(lines)
+		# The walk over a run in an arm goes behind its variant's accessors,
+		# where the count it reads is declared and whom it places is not yet.
+		# Written here, so that what is written after knows its copies, and
+		# kept by `with_walks` where something calls it (26.1877).
+		walks: dict[str, list[tuple[str, list[str]]]] = {}
+		held: Placement | None = None
 		for entry in struct.entries:
+			if held is not None \
+					and not entry.placement.path.startswith(held.path + "."):
+				walks[held.path] = self._arm_spans(struct, held)
+				lines.append(WALKS_HERE + held.path)
+				held = None
 			lines.extend(self._explained(struct, entry))
+			if entry.placement.kind == "variant" \
+					and is_own_member(struct, entry.placement):
+				held = entry.placement
+		if held is not None:
+			walks[held.path] = self._arm_spans(struct, held)
+			lines.append(WALKS_HERE + held.path)
 		lines[ahead:ahead] = self._read_ahead(struct, lines[ahead:])
 		lines.extend(self._walked(struct))
 
@@ -770,6 +795,7 @@ class Emitter:
 		# the C preprocessor is not a scope. Emitting it beside the size
 		# constants -- where a reader would look for it -- put every call
 		# ahead of its declaration.
+		lines.append(WALKS_HERE)
 		lines.extend(self._struct_extent(struct))
 		lines.extend(self._nesting_probe(struct))
 		lines.extend(self._required(struct))
@@ -790,8 +816,8 @@ class Emitter:
 		# payload is `length - 8`, so its end is arithmetic on a value and
 		# needs no offset function. TCP's is `remaining`, which does.
 		for entry in struct.entries:
-			held = entry.placement
-			if held.kind not in ("tag", "checksum"):
+			tag = entry.placement
+			if tag.kind not in ("tag", "checksum"):
 				continue
 			# Both guards the tag branch applied before this moved out of it.
 			# A tag whose offset nothing can resolve -- something before it
@@ -800,8 +826,8 @@ class Emitter:
 			# The branch expressed that as an early return, and moving the
 			# call out of a branch is moving it out of the branch's
 			# conditions.
-			if held.offset_bits is None \
-					and self._offset_blocker(struct, held) is not None:
+			if tag.offset_bits is None \
+					and self._offset_blocker(struct, tag) is not None:
 				continue
 			# A tag inside a run's elements (`items[].crc`) is each
 			# element's, and the element struct emits its support over the
@@ -810,7 +836,7 @@ class Emitter:
 			# elements' offsets were unresolved; a `[remaining]` run of
 			# PNG chunks was not, and `png_file` emitted a covered span and
 			# a check for a `chunks_view` nothing defines (26.1124).
-			if "[]" in held.path:
+			if "[]" in tag.path:
 				continue
 			lines.extend(self._tag_support(struct, entry))
 
@@ -820,7 +846,9 @@ class Emitter:
 		lines.extend(self._validate_decl(struct))
 		lines.extend(self._region_checks(struct))
 		lines.extend(self._messages_decl(struct))
-		return lines
+		kept, uncalled = with_walks(lines, walks)
+		self._uncalled.update(uncalled)
+		return kept
 
 	def _read_ahead(self, struct: ResolvedStruct,
 			emitted: list[str]) -> list[str]:
@@ -7668,7 +7696,6 @@ class Emitter:
 
 		name = ident(self.prefix, struct.name, "extent")
 		head = [
-			*self._arm_spans(struct),
 			"",
 			f"/* How many bytes one `{struct.name}` occupies at this view's base.",
 			" *",
@@ -12492,9 +12519,8 @@ class Emitter:
 		# A VARIANT NO ARM CHAIN CAN MEASURE, which reached the codec
 		# sentence with `blocker.type_name` the literal word "variant", so
 		# the note read "codec `variant` has no closed-form expansion".
-		# Fourteen lines of schema reproduce it -- a counted run of
-		# variable-length elements in an arm, which no backend walks -- and
-		# the corpus had no instance until this branch was written (26.689).
+		# A run of records in an arm did it until each was walked (26.1877);
+		# one whose records say no length of their own still does (26.689).
 		if blocker.kind == "variant":
 			return [
 				f"/* No accessor for `{placement.name}`: it starts after the"
@@ -12507,9 +12533,7 @@ class Emitter:
 				" *",
 				" * An arm holding a nested struct is measured by that"
 				" struct's own",
-				" * extent, which every backend reaches -- a run placed"
-				" directly in an",
-				" * arm is the shape none of them walks. */",
+				" * extent, and a run of structs by walking it. */",
 			]
 
 		# A REGION WHOSE CODEC IS CLOSED FORM, blocked by its interior: a
@@ -12648,9 +12672,9 @@ class Emitter:
 		the arm's own accessor refused it and `required` asked for five
 		bytes (26.777).
 
-		Where no single length covers every arm -- an arm holding a counted
-		run of records, which no backend walks for an accessor -- each arm
-		is asked on its own instead (26.689).
+		Where an arm holds a run of records each arm is asked on its own
+		instead (26.689): the walk that measures such a run stops at a record
+		the frame cuts, and so never says that one is.
 		"""
 		# One size at every version it is there is still none in an older
 		# message, so the frame's minimum does not count it (26.1790).
@@ -12661,7 +12685,7 @@ class Emitter:
 		# is asked this question itself (26.889).
 		if arm_alignments(struct, placement) is not None:
 			return []
-		length = self._variant_length(struct, placement)
+		length = self._variant_length(struct, placement, measured=False)
 		base   = self._base_expression(struct, placement)
 		if length is None:
 			return self._arm_caps(struct, placement, base, None) \
@@ -12803,7 +12827,8 @@ class Emitter:
 
 	def _arm_tails(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
-		"""What follows a variant no backend measures, after its elements.
+		"""What follows a variant no backend measures, after its elements:
+		one whose arm is a run of records that say no length (26.1877).
 
 		`_arms_fit`'s second pass. The members after such a variant are
 		placed by nothing, so the arm's check holds them; it did so in the
@@ -13494,7 +13519,8 @@ class Emitter:
 			held: str = "view", depth: str | None = None,
 			running: str | None = None,
 			leaf_bounded: bool = True,
-			measured: bool = False) -> str | None:
+			measured: bool = True,
+			cursor: str | None = None) -> str | None:
 		"""How many bytes the selected arm occupies, as one expression.
 
 		A ternary chain rather than a `switch`, because callers want this
@@ -13508,8 +13534,13 @@ class Emitter:
 		by, so `default: error` arrives as the run stopping rather than as a
 		length nobody can justify.
 
-		`measured` is the struct's own extent asking: an arm that is a run of
-		records is walked for it (`_arm_spans`) and for nobody else.
+		An arm that is a run of records is as long as a walk over it says
+		(`_arm_spans`). `measured` false is `validate` asking of the arms
+		themselves: it holds such a run to the frame record by record, since
+		the walk stops where one is cut and says how far it got (26.1877).
+		`cursor` is where a sum in progress has the variant, which that walk
+		always takes: finding it for itself, each such variant would measure
+		every one ahead of it twice over.
 		"""
 		# `variant body[length]` (26.1040): the variant is as long as it
 		# says, whichever arm is there, and `validate` holds the arm to it.
@@ -13552,8 +13583,10 @@ class Emitter:
 				length = "0u"	# placed from the message, not in the frame
 			elif member.is_fixed_size:
 				length = f"{member.size_bits // BITS_PER_BYTE}u"
-			elif measured and traverse.is_unmeasured_run(self.resolved.structs, member):
-				length = self._arm_span(struct, placement, member)
+			elif measured and traverse.measures_an_arms_run(
+					self.resolved.structs, struct, placement, member):
+				length = self._arm_span(struct, placement, member, held,
+				                        running or cursor)
 			elif not self._has_length(struct, member):
 				return None
 			else:
@@ -13584,24 +13617,31 @@ class Emitter:
 		return chain
 
 	def _arm_span(self, struct: ResolvedStruct, variant: Placement,
-			member: Placement) -> str:
-		"""How far an arm's run of records reaches, for the extent alone."""
-		start = self._base_expression(struct, variant)
+			member: Placement, held: str = "view",
+			running: str | None = None) -> str:
+		"""How far an arm's run of records reaches, from where the variant
+		starts: `running`, where the caller has it."""
+		start = running if running is not None \
+			else self._base_expression(struct, variant)
 		if member.sized_by == "remaining":
-			return f"situ_remaining_u32(view.limit, {start})"
+			return f"situ_remaining_u32({held}.limit, {start})"
 		span = ident(self.prefix, struct.name,
 		             c_name(self._local(struct, member)), "span")
-		return (f"{span}_from(view, {start}"
+		return (f"{span}_from({held}, {start}"
 		        f"{self._reaching_call(struct, member)})")
 
-	def _arm_spans(self, struct: ResolvedStruct) -> list[str]:
-		"""`<arm>_span_from`, for each run of records in an arm (26.1788).
+	def _arm_spans(self, struct: ResolvedStruct,
+			variant: Placement) -> list[tuple[str, list[str]]]:
+		"""`<arm>_span_from`, for each run of records in an arm of `variant`
+		(26.1788), and the copy of each for a caller holding the marks.
 
 		The walk `check` makes over such a run, stopping where that refuses:
 		a span says how far the run reached, and `check` whether it is whole.
 		"""
-		lines: list[str] = []
+		found: list[tuple[str, list[str]]] = []
 		for member in traverse.arm_runs_to_measure(self.resolved.structs, struct):
+			if not member.path.startswith(variant.path + "."):
+				continue
 			walk = (self._arm_run_walk(struct, member, "start")
 			        or self._arm_ended_walk(struct, member, "start", 0,
 			                                spans=True))
@@ -13611,10 +13651,7 @@ class Emitter:
 			taken = self._reaching_tail(struct, member)
 			span  = ident(self.prefix, struct.name,
 			              c_name(self._local(struct, member)), "span")
-			lines.extend([
-				"",
-				f"/* How far `{member.path}` reaches from `start`, for the extent",
-				f" * of the `{struct.name}` it is in. */",
+			lines = self._peek_guarded(struct, [
 				f"static inline uint32_t {span}_from(situ_view_t view,"
 				f" uint32_t start{taken})",
 				"{",
@@ -13623,17 +13660,21 @@ class Emitter:
 				"\treturn at - start;",
 				"}",
 			])
-		return lines
+			found.append((f"{span}_from", [
+				"",
+				f"/* How far `{member.path}` reaches from `start`, its records",
+				" * walked. */",
+				*lines]))
+			copy = self._marked_copy(struct, lines)
+			if copy:
+				found.append((f"{span}_from_marked", copy))
+		return found
 
 	def _measured_length(self, struct: ResolvedStruct, placement: Placement,
 			depth: str | None = None) -> str | None:
 		"""A member's length as its struct's extent sums it, or None."""
-		if self._has_length(struct, placement):
-			return self._length_expression(struct, placement, depth=depth)
-		if placement.kind != "variant":
-			return None
-		return self._variant_length(struct, placement, depth=depth,
-		                            measured=True)
+		return (self._length_expression(struct, placement, depth=depth)
+		        if self._has_length(struct, placement) else None)
 
 	def _length_expression(self, struct: ResolvedStruct, placement: Placement,
 			held: str = "view", running: str | None = None,
@@ -13848,7 +13889,7 @@ class Emitter:
 			chain = self._variant_length(struct, placement, held, depth,
 			                             arm_offset(struct, placement,
 			                                        running, depth),
-			                             leaf_bounded)
+			                             leaf_bounded, cursor=running)
 			assert chain is not None, "callers check _has_length first"
 			return chain
 
@@ -14145,14 +14186,11 @@ class Emitter:
 		if length_is_transform_output(placement):
 			return False
 
-		# A run inside a variant arm has no length here, because the arm
-		# emitter has no walk: the ordinary member path emits `_span`, `_at`
-		# and `_count` for a run, and an arm's parallel family emits none of
-		# them. Answering yes named a span nothing defines, and the header did
-		# not compile -- while the other three declined the member outright.
-		# The gap is real and it is the same one in all four: no backend walks
-		# a run inside an arm. A schema that wants one puts the run in a struct
-		# and the struct in the arm, which every backend does reach.
+		# A run inside a variant arm has no length here, because the arm's
+		# family of accessors has none for it: the ordinary member path emits
+		# `_span`, `_at` and `_count` for a run, and answering yes named a span
+		# nothing defines. Whoever wants to know how long the arm is asks the
+		# variant, which walks it with `_arm_spans` (26.1877).
 		if arm_of(struct, placement) is not None \
 				and (placement.repeat_while is not None
 				     or self._is_record_run(placement)
@@ -16792,6 +16830,9 @@ class Emitter:
 				bodies[struct.name] = self._validate_body(struct)
 		fast = self._one_pass(bodies)
 		below.extend(fast)
+		for name in walks_called(self._uncalled,
+		                         [*below, *self._one_pass_bodies]):
+			lines.extend([*self._uncalled[name][1:], ""])
 		if below:
 			lines.extend([*below, ""])
 
@@ -18332,9 +18373,7 @@ class Emitter:
 
 		# One of them, not a run of them: `_view` is emitted for an arm that
 		# *is* a struct, and this called it for an arm that is a run of one.
-		# `_has_length` says the same thing at the other end -- no backend
-		# walks a run inside an arm -- and a validator naming an accessor
-		# nobody emits is that gap arriving as a compile error.
+		# A run's elements have a walk of their own, `_arm_run_elements`.
 		if not self._is_arm_struct(placement):
 			return []
 

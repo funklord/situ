@@ -392,18 +392,19 @@ def _mark_what_is_ahead(result: ResolvedSchema,
 	order. A codec is the other way a member becomes unplaceable and has its
 	own row already (26.689, 26.779).
 
-	Two answers. Behind an arm holding a run no backend walks, nothing places
-	the member. Behind any other member found by walking, the accessor walks,
-	and the map says so rather than promising arithmetic (26.1746).
+	Two answers. Behind an arm holding a run whose records nobody can measure,
+	nothing places the member. Behind any other member found by walking, a run
+	of records in an arm among them (26.1877), the accessor walks, and the map
+	says so rather than promising arithmetic (26.1746).
 	"""
 	from situc.traverse import (arm_members, found_by_walking,
-	                            is_unmeasured_run, offset_unresolvable,
-	                            own_members)
+	                            is_unmeasured_run, measures_an_arms_run,
+	                            offset_unresolvable, own_members)
 
-	# `is_unmeasured_run`, the question `offset_unresolvable` asks of an
-	# arm: a run of records a condition or a terminator ends is one too,
-	# and asking `is_counted_run` here left the member after such a
-	# variant claiming a setter no backend emits (26.788).
+	# The two questions `offset_unresolvable` asks of an arm: a run of
+	# records a condition or a terminator ends is one too, and asking
+	# `is_counted_run` here left the member after such a variant claiming a
+	# setter no backend emits (26.788).
 	resolved = dict(result.structs)
 	for name, struct in resolved.items():
 		own      = own_members(struct)
@@ -420,9 +421,11 @@ def _mark_what_is_ahead(result: ResolvedSchema,
 			if any(how == "scan" for _path, how in before):
 				scanned.add(held.path)
 		variants = [held for held in own
-		            if held.kind == "variant"
+		            if held.kind == "variant" and held.size_expr is None
 		            and any(member is not None
 		                    and is_unmeasured_run(result.structs, member)
+		                    and not measures_an_arms_run(
+		                        result.structs, struct, held, member)
 		                    for _arm, member in arm_members(struct, held))]
 		if not variants and not walked:
 			continue
@@ -977,9 +980,9 @@ def _refuse_a_run_arm_in_a_cycle(result: ResolvedSchema,
 		structs: dict[str, ast.StructDecl]) -> None:
 	"""A run in an arm whose elements recurse cannot be measured here.
 
-	No backend walks a run in an arm of its own (the C emitter's
-	`_has_length` says so), and a run of a struct outside the cycle is
-	declined in all four alike. One whose elements lead back to the struct
+	A run of a struct outside the cycle is walked for whoever asks how long
+	the arm is (26.1877), by a function that starts the depth over. One whose
+	elements lead back to the struct
 	holding the variant is what the recursion is measured through, and
 	the four disagreed over it: C++ and Rust named `_count` and `extent`
 	functions they never wrote and did not compile, Python raised
@@ -1007,8 +1010,9 @@ def _refuse_a_run_arm_in_a_cycle(result: ResolvedSchema,
 					f"and `{arm.type_name}` holds `{name}` again",
 					structs[name].span,
 					label = "a recursive struct has to be measured",
-					notes = ["no backend walks a run in an arm, and this one "
-					         "is the recursion's own step (26.1326)",
+					notes = ["no backend counts the depth through a run in an "
+					         "arm, and this one is the recursion's own step "
+					         "(26.1326)",
 					         f"put the run in a struct of its own -- `struct "
 					         f"{name}_{run} {{ {arm.type_name} {run}[...]; }}` "
 					         "-- and that struct in the arm, which all four "

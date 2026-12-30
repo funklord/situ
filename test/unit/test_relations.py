@@ -1809,6 +1809,12 @@ def test_a_variant_arm_nothing_walks_gets_no_reader() -> None:
 		assert "arms" not in generated[name], name
 
 
+#: The same over records a codec keeps the length of: nobody steps over one,
+#: so `after` has no place.
+ARM_LUMPS = "codec c { expansion = ratio_bounded(2, 1); seekable = none; }\n" \
+	+ ARM_RUN.replace("u8 body[len];", "coded body(c) { u8 d[len]; }")
+
+
 def test_nothing_probes_a_member_an_arm_run_blocks() -> None:
 	"""`offset_unresolvable`'s variant branch, and the driver that reads it.
 
@@ -1821,12 +1827,18 @@ def test_nothing_probes_a_member_an_arm_run_blocks() -> None:
 	`arms_after_get` and `arms_after_set`, which no backend defines, and
 	four drivers stopped compiling.
 	"""
-	schema, resolved = analysed(ARM_RUN)
+	schema, resolved = analysed(ARM_LUMPS)
 	struct = resolved.structs["arms"]
 	after  = next(entry.placement for entry in struct.entries
 	              if entry.placement.name == "after")
 
 	assert offset_unresolvable(resolved.structs, struct, after)
+
+	# And over records that say their length nothing is blocked (26.1877).
+	_, walked = analysed(ARM_RUN)
+	arms = walked.structs["arms"]
+	assert not [entry.placement.path for entry in arms.entries
+	            if offset_unresolvable(walked.structs, arms, entry.placement)]
 
 	# `kind` sits before the variant, so the probe lists are not empty and
 	# a guard that skipped the struct outright would not pass this.

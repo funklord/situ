@@ -975,26 +975,20 @@ struct S {
 """
 
 
-def test_a_member_after_an_unwalked_arm_has_no_setter_to_claim() -> None:
-	"""No backend walks a run in an arm, so nothing places `after` and none
-	emits a setter for it; the map said `InPlaceFixed` and `Random`, which
-	26.689 named as the gap a later schema would hit (26.779).
+def test_a_member_after_a_walked_arm_says_that_it_is_walked_to() -> None:
+	"""Every backend walks a run in an arm and places `after` (26.1877). The
+	map said nothing did, in the words of a row that is now for records
+	nobody can measure; and before that `Random`, which 26.689 named as the
+	gap a later schema would hit (26.779).
 
 	And only `after`: the variant's own members are where they always were.
 	"""
-	assert axis_of(UNWALKED, "S.after", Axis.MUTATE) == Value("Immutable")
+	assert axis_of(UNWALKED, "S.after", Axis.MUTATE) == Value("InPlaceFixed")
 	assert axis_of(UNWALKED, "S.after", Axis.ACCESS) == Value("Sequential")
-	assert rules_for(UNWALKED, "S.after", Axis.MUTATE) \
-		== ["unwalked-arm-predecessor"]
-	assert "unwalked-arm-predecessor" \
-		not in rules_for(UNWALKED, "S.kind", Axis.MUTATE)
-
-	# The control: the same run in a struct, and the struct in the arm,
-	# which every backend measures. That is the row's own remedy.
-	walked = UNWALKED.replace("case 1:  piece recs[n];", "case 1:  runs  recs;") \
-		.replace("struct S {", "struct runs { u8 n; piece r[n]; }\nstruct S {")
-	assert "unwalked-arm-predecessor" \
-		not in rules_for(walked, "S.after", Axis.MUTATE)
+	assert "walked-predecessor" in rules_for(UNWALKED, "S.after", Axis.ACCESS)
+	assert not rules_for(UNWALKED, "S.after", Axis.MUTATE)
+	assert "walked-predecessor" \
+		not in rules_for(UNWALKED, "S.kind", Axis.ACCESS)
 
 
 @pytest.mark.parametrize("arm", [
@@ -1003,14 +997,25 @@ def test_a_member_after_an_unwalked_arm_has_no_setter_to_claim() -> None:
 	"piece recs[] until \"\\n\";",
 	"pt    recs[] until \"\\n\";",
 ], ids=["while", "while_fixed", "until", "until_fixed"])
-def test_an_arm_run_a_condition_or_terminator_ends_is_unwalked_too(
+def test_an_arm_run_a_condition_or_terminator_ends_is_walked_too(
 		arm: str) -> None:
 	"""The row asked `is_counted_run` while `offset_unresolvable` -- what
 	the backends and the driver ask -- covers these too since 26.785, so the
-	map gave `after` a setter that no backend emits (26.788).
+	map and the accessors disagreed about `after` (26.788).
 	"""
 	body = UNWALKED.replace("case 1:  piece recs[n];", f"case 1:  {arm}") \
 		.replace("struct S {", "struct pt { u8 x; u8 y; }\nstruct S {")
+	assert axis_of(body, "S.after", Axis.MUTATE) == Value("InPlaceFixed")
+	assert axis_of(body, "S.after", Axis.ACCESS) == Value("Sequential")
+
+
+def test_a_member_after_records_nobody_measures_has_no_setter_to_claim(
+		) -> None:
+	"""What is left of the row: a record whose codec states no length says
+	nothing of where the next begins, in an arm as anywhere (26.1382)."""
+	body = "codec c { expansion = ratio_bounded(2, 1); seekable = none; }\n" \
+		+ UNWALKED.replace("struct piece { u8 len; u8 body[len]; }",
+		                   "struct piece { u8 len; coded x(c) { u8 d[len]; } }")
 	assert axis_of(body, "S.after", Axis.MUTATE) == Value("Immutable")
 	assert axis_of(body, "S.after", Axis.ACCESS) == Value("Sequential")
 	assert rules_for(body, "S.after", Axis.MUTATE) \

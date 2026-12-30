@@ -3202,20 +3202,16 @@ def test_a_scalar_arm_past_the_minimum_reports_bounds_through_its_accessor(
 		view(b"\x01\x00\x00\x00\x09", 5).validate()
 
 
-def test_a_counted_run_in_an_arm_is_declined_rather_than_named() -> None:
-	"""The fourth backend of a gap the other three had already closed.
-
-	An arm is emitted by a family of its own, which reaches a scalar, a
+def test_a_counted_run_in_an_arm_is_walked_and_not_opened() -> None:
+	"""An arm is emitted by a family of its own, which reaches a scalar, a
 	byte run, a run of wide values and one fixed-size struct -- never a run
-	of records. C, C++ and Rust decline the member after such a variant and
-	say why; this backend answered, naming `<arm>_span` where the arm
-	family defines `<arm>_extent`. Five references, no definition: a
-	getter, a setter and `required` all raising `AttributeError` on first
-	use, where C would not have compiled (26.689).
+	of records. C, C++ and Rust declined the member after such a variant;
+	this backend answered, naming an `<arm>_span` nobody defined: a getter,
+	a setter and `required` all raising `AttributeError` on first use, where
+	C would not have compiled (26.689).
 
-	Both halves, because the first alone passes for a backend that emits
-	nothing: the span must not be named, and the member must carry the note
-	saying why it is absent.
+	The member is placed since 26.1877, by a walk that is defined; the run
+	itself is still declined.
 	"""
 	module = emit("""struct piece { u8 len; u8 body[len]; }
 	struct arms {
@@ -3228,8 +3224,8 @@ def test_a_counted_run_in_an_arm_is_declined_rather_than_named() -> None:
 	}
 	""")
 
-	assert "body_recs_span" not in module
-	assert "arms.after: its offset cannot be resolved" in module
+	assert "def body_recs_span_from(" in module
+	assert "arms.after: its offset cannot be resolved" not in module
 
 	# And the run itself is declined, as the other three decline it: this
 	# backend took it for ONE `piece` and named an extent for that record

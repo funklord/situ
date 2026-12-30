@@ -60,10 +60,10 @@ struct s {
 }
 """
 
-#: And an arm that is a run of records, which no backend walks: the variant
-#: has no length then, so `crc` after it has no accessor in any of the four,
-#: and the drivers asked for its dirty bit anyway and did not compile
-#: (26.1715).
+#: And an arm that is a run of records, which no backend walked until
+#: 26.1877: the variant had no length then, so `crc` after it had no accessor
+#: in any of the four, and the drivers asked for its dirty bit anyway and did
+#: not compile (26.1715).
 RUN_ARM = SCHEMA.replace("\t\t\tcase 4: u8 fixed[6];\n",
                          "\t\t\tcase 4: u8 fixed[6];\n"
                          "\t\t\tcase 5: inner items[n];\n")

@@ -117,6 +117,9 @@ of every file: regenerate when you take one.
 
 ### Reading
 
+- **A member behind a variant with a run of records in an arm has its
+  accessors**, `u8 tail[m]` behind `case 1: r x[n]`: no language placed one.
+  `validate` took a message whose `tail` runs past its end. (26.1877)
 - A struct of no one size placed by `at` where the message ends is BOUNDS, where a
   view of no bytes was handed out; C's getters read past the message there. (26.1868)
 - `[fills_frame]` and `size(s)` work where an arm of `s` is a run of records, which

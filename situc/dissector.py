@@ -7643,7 +7643,7 @@ _DEPTHS: dict[str, int] = {}
 def _measured_terms(resolved: ResolvedSchema,
 		struct: ResolvedStruct) -> tuple[int, list[str]] | None:
 	"""`_extent_terms`, asked afresh."""
-	parts = extent_parts(resolved.structs, struct, walked=True)
+	parts = extent_parts(resolved.structs, struct)
 	if parts is None:
 		return None
 

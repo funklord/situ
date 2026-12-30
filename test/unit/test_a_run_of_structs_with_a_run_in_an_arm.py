@@ -10,8 +10,8 @@ run a length. C wrote no walk of `run`, and did not build at all where one `s`
 stood alone; C++ and Rust called an `extent` nobody wrote; Python raised
 AttributeError from every accessor of the run and from `validate`.
 
-One with a member of no fixed size behind that arm is measured by none of the
-four, which place no such member: each says so where the run would be read.
+One with a member of no fixed size behind that arm was measured by none of the
+four, which placed no such member; since 26.1877 it is as any other.
 
 Each way an arm's run ends, and each place an `s` may stand, is asked of the
 four, of both walkers and of PicoLisp, over messages drawn from few bytes so
@@ -86,6 +86,22 @@ SHAPES = {
 		"struct r { u8 k; s(m = k) run[2]; u8 e; }\n",
 }
 
+#: What may stand behind that arm, each of a length the bytes say (26.1877).
+BEHIND = {
+	"counted_bytes": "u8 m; u8 y[m];",
+	"counted_kids":  "u8 c; s kids[c];",
+	"a_record":      "jt y;",
+	"a_variant":     "u8 m; variant w switch (m) { case 0: none no;"
+	                 " default: jt y; }",
+	"its_own_value": "variant w switch (n) { case 0: none no;"
+	                 " default: jt y; }",
+}
+SHAPES.update({
+	f"behind_{name}": (ARM % "default: jt x[2];").replace(
+		"struct s", "struct s [depth = 24]" if "kids" in name
+		else "struct s").replace("} }", "} " + behind + " }") + COUNTED
+	for name, behind in BEHIND.items()})
+
 ALPHABET = b"\x00\x00\x01\x01\x02\x02\x03\xff"
 
 
@@ -129,29 +145,19 @@ def test_every_reader_measures_it_alike(name: str, tmp_path: Path) -> None:
 	assert verdicts.get("0", 0) >= 5 and len(verdicts) >= 2, verdicts
 
 
-#: An `s` none of the four can measure: what stands behind the arm's run has a
-#: length only the bytes say, and nobody places it (26.689).
-UNMEASURED = {
-	"counted_bytes": "u8 m; u8 y[m];",
-	"counted_kids":  "u8 c; s kids[c];",
-	"a_record":      "jt y;",
-	"a_variant":     "u8 m; variant w switch (m) { case 0: none no;"
-	                 " default: jt y; }",
-	"its_own_value": "variant w switch (n) { case 0: none no;"
-	                 " default: jt y; }",
-}
+#: A record whose codec says no length, which nobody steps over.
+LUMP = """codec c { expansion = ratio_bounded(2, 1); seekable = none; }
+struct lump { u8 len; coded x(c) { u8 d[len]; } }
+"""
 
 
-@pytest.mark.parametrize("name", UNMEASURED)
-def test_what_none_can_measure_is_declined_by_all(name: str,
-		tmp_path: Path) -> None:
-	depth  = " [depth = 6]" if name == "counted_kids" else ""
+def test_what_none_can_measure_is_declined_by_all(tmp_path: Path) -> None:
+	"""The arm's records say no length, so neither does the variant nor `s`,
+	and `run` steps over none."""
 	schema = tmp_path / "unit.situ"
 	schema.write_text(
-		HEAD + (ARM % "default: jt x[2];").replace(
-			"struct s", f"struct s{depth}").replace(
-			"} }", "} " + UNMEASURED[name] + " }") + COUNTED,
-		encoding="ascii")
+		HEAD + LUMP + (ARM % "default: lump x[2];").replace(
+			"} }", "} u8 m; u8 y[m]; }") + COUNTED, encoding="ascii")
 	# Built: a header calling what it declined to write does not get here.
 	fourway.build(tmp_path, schema)
 	for suffix in ("h", "hpp", "rs", "py"):

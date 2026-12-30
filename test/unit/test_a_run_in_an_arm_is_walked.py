@@ -4,9 +4,9 @@
                   variant body switch (kind) { case 1: piece recs[n];
                                                default: u8 raw; } }
 
-No backend walks a run in an arm for an accessor, so the variant has no
-length any of them can compute and `_variant_length` declined it whole --
-and `check` then said nothing about any arm. A second record declaring a
+No backend walked a run in an arm for an accessor (each does since 26.1877),
+so the variant had no length any of them could compute and `_variant_length`
+declined it whole -- and `check` then said nothing about any arm. A second record declaring a
 byte the message does not hold validated clean in C, C++ and Rust. Python
 and both walkers took `piece recs[n]` for one `piece`, so they checked the
 first record and no other, and agreed with the three -- and C++, Rust and
@@ -65,8 +65,7 @@ CASES = {
 	"0300":           "1",	# ...which is one byte, and none is here
 }
 
-#: And with a member after the variant, which no backend can place and so
-#: nothing else holds to the frame: each arm asks for its own length and
+#: And with a member after the variant: each arm asks for its own length and
 #: the fixed tail behind it (26.779). `edges.situ`'s `unwalkable_arm`.
 TAILED = SCHEMA.replace("\t}\n}\n", "\t}\n\tu16 after;\n}\n")
 
@@ -221,6 +220,8 @@ def _declined_in_all_four(text: str, names: tuple[str, ...]) -> None:
 	}
 	for name, emitted_text in emitted.items():
 		for run in names:
+			# The walk that places what follows the run reads no record out.
+			emitted_text = emitted_text.replace(f"body_{run}_span_from", "")
 			# Accessors by their definitions: `validate`'s own walk names
 			# its locals after the member.
 			for defined in (f"body_{run}(", f"body_{run}_extent",

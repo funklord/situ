@@ -2378,8 +2378,8 @@ class _Importer:
 	def _wrap_run(self, lines: list[str], scope: _Type, name: str
 	              ) -> list[str]:
 		"""A run of structs bound for an arm, in a struct of its own: no
-		backend walks a run in an arm, and situ refuses one whose
-		elements recurse (26.1326) -- in a struct, all four walk it. A
+		backend has an accessor for a run in an arm, and situ refuses one
+		whose elements recurse (26.1326) -- in a struct, all four walk it. A
 		count read here is handed in; a run whose elements take arguments
 		stays as it is, those reading what the wrapper cannot see."""
 		match = re.fullmatch(r"([a-z_][a-z0-9_]*) ([a-z_][a-z0-9_]*)"

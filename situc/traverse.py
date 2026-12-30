@@ -4540,7 +4540,7 @@ def _ends_in_the_frame(structs: dict[str, ResolvedStruct],
 
 def has_computable_extent(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct,
-		seen: frozenset[str] = frozenset(), walked: bool = False) -> bool:
+		seen: frozenset[str] = frozenset()) -> bool:
 	"""Whether one instance of `struct` can be measured from its own bytes.
 
 	A fact about the layout rather than about any target, and both the C
@@ -4573,42 +4573,18 @@ def has_computable_extent(structs: dict[str, ResolvedStruct],
 	which had its own guard and terminated fine. The assumption is the same
 	one `[depth]` licenses: the recursion has to be able to stop in the data,
 	so an element of the cycle measures whatever the cycle measures.
-
-	`walked` asks it for a reader that goes from member to member, as the
-	walkers and the dissector do. The four backends place each member by an
-	accessor of its own, and one of no fixed size behind a run in an arm has
-	none, so they cannot say how long such a struct is (26.1788).
 	"""
 	if structs.get(struct.name) is struct:
 		back = _leading_back(structs, struct.name, seen)
-		return _remembered(structs, "extent", struct.name, walked,
+		return _remembered(structs, "extent", struct.name, False,
 		                   lambda: _has_computable_extent(structs, struct,
-		                                                  back, walked), back)
-	return _has_computable_extent(structs, struct, seen, walked)
-
-
-def _behind_an_arms_run(structs: dict[str, ResolvedStruct],
-		struct: ResolvedStruct) -> bool:
-	"""Whether a member of no fixed size stands behind a run in an arm."""
-	runs = {one.path for one in arm_runs_to_measure(structs, struct)}
-	behind = False
-	for placement in own_members(struct):
-		if behind and placement.located is None \
-				and not placement.is_fixed_size \
-				and placement.sized_by != "remaining":
-			return True
-		behind = behind or placement.kind == "variant" and any(
-			member is not None and member.path in runs
-			for _arm, member in arm_members(struct, placement))
-	return False
+		                                                  back), back)
+	return _has_computable_extent(structs, struct, seen)
 
 
 def _has_computable_extent(structs: dict[str, ResolvedStruct],
-		struct: ResolvedStruct, seen: frozenset[str],
-		walked: bool = False) -> bool:
+		struct: ResolvedStruct, seen: frozenset[str]) -> bool:
 	"""`has_computable_extent`, asked afresh."""
-	if not walked and _behind_an_arms_run(structs, struct):
-		return False
 	for placement in own_members(struct):
 		# One placed by `at` is no part of the sum (26.1592).
 		if placement.is_fixed_size or placement.located is not None:
@@ -4637,8 +4613,7 @@ def _has_computable_extent(structs: dict[str, ResolvedStruct],
 			# follows, in all four backends and `verify` alike (26.1096).
 			if placement.sized_by is not None or placement.size_expr is not None:
 				continue
-			if not _variant_is_measurable(structs, struct, placement, seen,
-			                              walked):
+			if not _variant_is_measurable(structs, struct, placement, seen):
 				return False
 			continue
 
@@ -4649,7 +4624,7 @@ def _has_computable_extent(structs: dict[str, ResolvedStruct],
 		# A run or a nested struct is only as measurable as its element.
 		if not element.layout.is_fixed_size \
 				and not has_computable_extent(structs, element,
-				                          seen | {struct.name}, walked):
+				                          seen | {struct.name}):
 			return False
 	return True
 
@@ -4790,7 +4765,7 @@ def arm_alignments(struct: ResolvedStruct,
 
 def _variant_is_measurable(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct, variant: Placement,
-		seen: frozenset[str] = frozenset(), walked: bool = False) -> bool:
+		seen: frozenset[str] = frozenset()) -> bool:
 	"""Every arm measurable, and none of them unbounded.
 
 	An `opaque` default consumes whatever is left, so a variant carrying one
@@ -4817,7 +4792,7 @@ def _variant_is_measurable(structs: dict[str, ResolvedStruct],
 	# is the answer here until framing carries the cursor in (26.889).
 	if arm_alignments(struct, variant) is not None:
 		return False
-	return _arms_are_measurable(structs, struct, variant, seen, walked)
+	return _arms_are_measurable(structs, struct, variant, seen)
 
 
 def rest_as_a_run(variant: Placement) -> Placement:
@@ -4843,7 +4818,7 @@ def opaque_as_bytes(placement: Placement) -> Placement:
 
 def _arms_are_measurable(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct, variant: Placement,
-		seen: frozenset[str] = frozenset(), walked: bool = False) -> bool:
+		seen: frozenset[str] = frozenset()) -> bool:
 	"""What placing the member behind a variant asks: it knows where the
 	variant starts, so an arm's pad is no obstacle as it is to framing."""
 	for arm, member in arm_members(struct, variant):
@@ -4862,13 +4837,13 @@ def _arms_are_measurable(structs: dict[str, ResolvedStruct],
 				and element is not struct \
 				and not element.layout.is_fixed_size \
 				and not has_computable_extent(structs, element,
-				                          seen | {struct.name}, walked):
+				                          seen | {struct.name}):
 			return False
 	return True
 
 
 def extent_parts(structs: dict[str, ResolvedStruct],
-		struct: ResolvedStruct, walked: bool = False
+		struct: ResolvedStruct
 		) -> tuple[int, list[Placement]] | None:
 	"""What one instance of `struct` measures: constant bytes, plus members.
 
@@ -4885,7 +4860,7 @@ def extent_parts(structs: dict[str, ResolvedStruct],
 	"""
 	if struct.layout.is_fixed_size or not struct.layout.is_byte_sized:
 		return None
-	if not has_computable_extent(structs, struct, walked=walked):
+	if not has_computable_extent(structs, struct):
 		return None
 
 	constant_bits = 0
@@ -6035,27 +6010,51 @@ def is_unmeasured_run(structs: dict[str, ResolvedStruct],
 
 def arm_runs_to_measure(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct) -> list[Placement]:
-	"""The runs in `struct`'s arms its extent has to walk (26.1788).
+	"""The runs in `struct`'s arms that are walked to say how long the arm is
+	(26.1788, 26.1877): for the struct's extent, and for where a member behind
+	the variant starts.
 
-	`is_unmeasured_run` in an arm the variant does not size. Nothing places
-	what stands behind such a variant, but how long the struct is can be
-	said, and a run of these or a member behind one asks exactly that. A
-	`[remaining]` run takes what is left and needs no walk.
+	`is_unmeasured_run` in an arm the variant does not size, of an element
+	that says its own length. A `[remaining]` run takes what is left and needs
+	no walk.
 	"""
 	return [member for variant in own_members(struct)
-	        if variant.kind == "variant" and variant.sized_by is None
-	        and variant.size_expr is None
-	        for _arm, member in arm_members(struct, variant)
+	        if variant.kind == "variant"
+	        for member in _runs_of_an_arm(structs, struct, variant)
+	        if member.sized_by != "remaining"]
+
+
+def _runs_of_an_arm(structs: dict[str, ResolvedStruct],
+		struct: ResolvedStruct, variant: Placement) -> list[Placement]:
+	"""The runs of records in `variant`'s arms whose length can be said."""
+	if variant.sized_by is not None or variant.size_expr is not None:
+		return []
+	return [member for _arm, member in arm_members(struct, variant)
 	        if member is not None and member.located is None
-	        and member.sized_by != "remaining"
-	        and is_unmeasured_run(structs, member)]
+	        and is_unmeasured_run(structs, member)
+	        and (structs[member.type_name].layout.is_fixed_size
+	             or has_computable_extent(structs,
+	                                      structs[member.type_name]))]
+
+
+def measures_an_arms_run(structs: dict[str, ResolvedStruct],
+		struct: ResolvedStruct, variant: Placement, member: Placement) -> bool:
+	"""Whether `member`, a run of records in an arm of `variant`, has a length
+	a backend can write: a walk, or the rest of the frame (26.1877).
+
+	Not one inside a sealed or coded region, whose variant is no member of the
+	struct's own: the walk would read through a view that has no gate.
+	"""
+	return is_own_member(struct, variant) and any(
+		one.path == member.path
+		for one in _runs_of_an_arm(structs, struct, variant))
 
 
 def a_rule_measures_an_arms_run(schema: Schema,
 		structs: dict[str, ResolvedStruct], struct: ResolvedStruct) -> bool:
 	"""Whether a `when` on `struct` asks its `size`, or its variant's, where
-	that walks a run in an arm: the walk is written with the struct's extent,
-	and that only where something else walks to its end (26.1869)."""
+	that walks a run in an arm: the extent is written only where something
+	else walks to the struct's end (26.1869)."""
 	return any(_asks_a_size(when.expr)
 	           for when in messages(schema, struct.name)) \
 		and bool(arm_runs_to_measure(structs, struct))
@@ -6148,11 +6147,10 @@ def offset_unresolvable(structs: dict[str, ResolvedStruct],
 	  `dynamic_cause_codec`. `edges.situ`'s `stuffed_opaque_tail`;
 	- a counted run of variable-length elements, whose reach is the sum of
 	  what a walk stepped over;
-	- a variant with an arm holding such a run, or a run of records that a
-	  condition or a delimiter ends, which no backend walks because an arm
-	  is emitted by a family of its own. `edges.situ`'s
-	  `unwalkable_arm`, back in the corpus since `validate` walks the run
-	  (26.779).
+	- a variant with an arm holding such a run. One whose element can be
+	  measured is walked, wherever the run ends (26.1877), unless the
+	  variant is inside a region: `edges.situ`'s `unwalkable_arm`, which
+	  is called what it was then.
 
 	`test_nothing_claimed_unplaceable_gets_an_accessor` holds this against
 	what the backends actually emit, over every corpus schema: a member this
@@ -6178,21 +6176,22 @@ def offset_unresolvable(structs: dict[str, ResolvedStruct],
 			element = structs.get(other.type_name or "")
 			if element is None or not has_computable_extent(structs, element):
 				return True
-		# In an ARM it blocks whatever the element is, because an arm is
-		# emitted by a family of its own that writes no walk at all -- and
-		# so does a run of records a condition or a delimiter ends, which
-		# asked `is_counted_run` and was missed: the driver called a
-		# setter for the member after such a variant that no backend
-		# emits (26.785).
+		# In an ARM the same, asked of every run of records that is walked,
+		# since one a condition or a delimiter ends was missed here once
+		# (26.785). It blocked whatever the element was until each backend
+		# wrote the walk for whoever asks where the variant ends (26.1877).
 		# ...but not the variant that HOLDS this member. Its arms' walks
 		# decide where the member after the variant sits, not where one
 		# inside an arm does: `hands_on_arms.body.one.trailer` was called
 		# unplaceable because a SIBLING arm is a counted run, while all four
 		# backends place it through `one`'s own view (26.810).
 		if other.kind == "variant" \
+				and other.size_expr is None and other.sized_by is None \
 				and not placement.path.startswith(other.path + ".") \
-				and any(member is not None
+				and any(member is not None and member.located is None
 				        and is_unmeasured_run(structs, member)
+				        and not measures_an_arms_run(structs, struct, other,
+				                                     member)
 				        for _arm, member in arm_members(struct, other)):
 			return True
 		# And one struct, or a variant with an arm, that has no length of its
@@ -6567,12 +6566,12 @@ def _frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 		# its payload at `remaining`, which is the variant's end (26.1040).
 		if placement.kind == "variant" and placement.size_expr is not None:
 			continue
-		# AN ARM HOLDING A COUNTED RUN, which no backend walks: an arm is
-		# emitted by a family of its own -- a scalar, a byte run, a run of
-		# wide values and one fixed-size struct -- and never a run of
-		# records, so the variant has no length any of them can compute.
-		# All four decline the member after such a variant and say so, and
-		# this function did not, so all four `frame.py` layers emitted a
+		# AN ARM HOLDING A COUNTED RUN, which `required` does not walk. The
+		# walk that places what follows such a variant stops where the bytes
+		# do and says how far it got (26.1877), and of a prefix that is no
+		# length: `required` steps over a member's run by each record's own
+		# `required`, and has that for no arm. This function did not say so
+		# once, so all four `frame.py` layers emitted a
 		# Reader calling a `required` the same file declines to define.
 		# C's frame layer is the only one a test compiles and that is how
 		# it was caught -- the same shape as slip's, one blocker over

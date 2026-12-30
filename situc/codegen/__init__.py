@@ -905,6 +905,54 @@ def zero_ends_run(placement: Placement) -> bool:
 		return False
 
 
+#: Stands in a struct's generated lines where the walks over the runs in its
+#: arms may go, with a variant's path behind it where they are that one's.
+WALKS_HERE = "\0"
+
+
+def walks_called(walks: Mapping[str, list[str]], text: list[str]) -> list[str]:
+	"""The names of `walks` that `text` calls, by itself or through another of
+	them, in the order written (26.1877)."""
+	found: set[str] = set()
+	while True:
+		more = {name for name in walks if name not in found
+		        and any(name in line and re.search(rf"\b{name}\(", line)
+		                for line in text)}
+		if not more:
+			return [name for name in walks if name in found]
+		found |= more
+		text = [line for name in more for line in walks[name]]
+
+
+def with_walks(lines: list[str],
+		walks: Mapping[str, list[tuple[str, list[str]]]]) \
+		-> tuple[list[str], dict[str, list[str]]]:
+	"""`lines` with `walks` put in where they are called, and those that
+	nothing calls (26.1877): a check in one pass, derived later, may call one.
+
+	`walks` is each variant's: the name of a function, and its lines. Behind
+	the variant where something before the unnamed marker is placed by one,
+	which only C asks, and at that marker where only what follows it calls:
+	the struct's own extent.
+	"""
+	named = {name: body for held in walks.values() for name, body in held}
+	at    = lines.index(WALKS_HERE)
+	early = walks_called(named, lines[:at]) if any(
+		line.startswith(WALKS_HERE) for line in lines[:at]) else []
+	late  = [name for name in walks_called(named, lines) if name not in early]
+	kept: list[str] = []
+	for line in lines:
+		if line == WALKS_HERE:
+			kept.extend(text for name in late for text in named[name])
+		elif line.startswith(WALKS_HERE):
+			kept.extend(text for name, body in walks[line[len(WALKS_HERE):]]
+			            if name in early for text in body)
+		else:
+			kept.append(line)
+	return kept, {name: body for name, body in named.items()
+	              if name not in early and name not in late}
+
+
 def arm_offset(struct: ResolvedStruct, placement: Placement,
 		running: str | None, depth: str | None) -> str | None:
 	"""The offset a variant's arms are measured from, where one is in hand.

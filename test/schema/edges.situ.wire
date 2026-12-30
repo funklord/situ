@@ -1153,11 +1153,12 @@ struct unverified size=19
   @0x0003   16        u8         mac
   mac covers: body body.seq
 
-struct unwalkable_arm size=4..65284
+struct unwalkable_arm size=4..65539
   @0x0000   1         u8         kind
   @0x0001   1         u8         n
   @0x0002   0..65280  variant    body
   ~         2         u16        after  big
+  ~         0..255    u8         tail  sized-by=n
   body switch: kind
   body case 1: recs piece -  sized-by=n
   body case default: raw u8 1

@@ -112,8 +112,8 @@ class Context:
 	# Where the bytes are worked on, and whether the file may grow (0047).
 	target: ast.TargetKind = ast.TargetKind.BUFFER
 	append: bool = False
-	# The variant before this member whose arm holds a run no backend walks
-	# for an accessor, where that is why nothing can place it (26.779).
+	# The variant before this member whose arm holds a run of records nobody
+	# can measure, where that is why nothing can place it (26.779, 26.1877).
 	# Filled in by `resolve` once every struct is known, because whether an
 	# arm's element can be measured is a fact about another struct.
 	unwalked_arm: str | None = None
@@ -1288,23 +1288,23 @@ TABLE: tuple[Row, ...] = (
 		rule = Rule(
 			name      = "unwalked-arm-predecessor",
 			construct = "a variant earlier in the same frame with an arm "
-			            "holding a counted run of variable records",
+			            "holding a run of records nobody can measure",
 			effects   = (
 				# 26.689 left this row out because the arm's element was
 				# not known when the variant was placed, and said the
 				# setter gate would fail for the first schema with the
-				# shape. `edges.situ`'s `unwalkable_arm` is that schema.
+				# shape. A run of records that say their own length is
+				# walked since 26.1877; these do not.
 				Effect(Axis.MUTATE, Value("Immutable"),
-				       "no backend walks a run in a variant arm, so nothing "
-				       "says where the variant ends and there is nothing for "
-				       "a setter to address"),
+				       "how long one of the records is cannot be read from "
+				       "its own bytes, so nothing says where the variant ends "
+				       "and there is nothing for a setter to address"),
 				Effect(Axis.ACCESS, Value("Sequential"),
-				       "nothing reaches this field by arithmetic: the run in "
-				       "the arm has to be walked record by record first"),
+				       "nothing reaches this field by arithmetic, and nothing "
+				       "can step over the run in the arm to find it"),
 			),
-			remedy    = "put the run in a struct and the struct in the arm, "
-			            "which every backend measures; or make the variant "
-			            "the last member",
+			remedy    = "make the variant the last member, or give it a size "
+			            "of its own, `variant body[len]`",
 		),
 		applies = lambda context: context.unwalked_arm is not None,
 	),

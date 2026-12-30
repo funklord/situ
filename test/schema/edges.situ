@@ -793,13 +793,12 @@ struct externally_stuffed {
 // be decoded before anything after it can be found, and a member nothing
 // can locate is a member nothing can write.
 //
-// A MEMBER AFTER A VARIANT NO ARM CHAIN CAN MEASURE. An arm holding a
-// counted run of variable records is the shape no backend walks for an
-// accessor, so the variant has no length and every backend declines
-// `after` and says why. It was taken out once, because C's `check` then
-// verified only the struct's minimum and called a message whose run
-// overran the frame valid; `validate` now walks the run in all four and
-// in both walkers, and the shape is back (26.689).
+// A MEMBER AFTER A VARIANT WITH A RUN OF RECORDS IN AN ARM. No backend
+// walked such a run to say how long the variant is, so all four declined
+// `after` (26.689), which is what the struct is called after; each walks it
+// now, and `after` is read and written like any member behind a run
+// (26.1877). `tail` has no fixed size, and it was a message whose `tail`
+// runs past its end that `validate` took and the walkers refused.
 struct unwalkable_arm {
 	u8  kind;
 	u8  n;
@@ -808,6 +807,7 @@ struct unwalkable_arm {
 		default: u8    raw;
 	}
 	u16 after;
+	u8  tail[n];
 }
 
 struct stuffed_then_field {
