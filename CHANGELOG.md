@@ -18,8 +18,7 @@ of every file: regenerate when you take one.
   `u8 x[h.length]` over `let u16 length = ihl * 4`. It was refused as not in
   scope, and in a placement a traceback. (26.1880)
 - A variant switches on an expression, `switch (flags & 3)`, on a `let` or on
-  a comparison, where it took a field alone. PicoLisp does not read one yet and
-  says so. (26.1882)
+  a comparison, where it took a field alone. (26.1882)
 - **A `[secret]` field that decides a layout through a nested struct, a
   parameter, a run's `while` or `[version = k]` is refused**, as one named
   directly was: a message's length or the bytes read gave it away. A public

@@ -89,6 +89,19 @@ struct file { u8 n; u8 w[n] [matches = word]; u8 t[remaining] [encoding = ascii]
 when matches(file.t, word) refuse same "s";
 """, ["03 616263 41", "03 616263 6161", "04 612d3132", "03 612d31",
 	      "01 64 00", "01 61 80"]),
+	"switched": ("""struct pair { u8 x; u8 y; }
+struct file {
+	u8 k;
+	u8 j;
+	let u8 low = k & 3;
+	variant v switch ((k >> 2) & 3) { case 1: pair p; case 2: u16 w; default: error; }
+	variant m switch (low) { case 1: u8 a [max = 9]; default: u16 b; }
+	variant c switch (k + 1 > j || j == 9) { case 1: u8 t; default: error; }
+	u8 z;
+}
+""", ["04 01 0102 0304 05 06", "05 05 0102 09 05 06", "05 05 0102 0a 05 06",
+	      "08 09 0102 0304 05 06", "04 08 0102 0304 05 06", "0c 01 0102 0304 05 06",
+	      "04 01 0102 0304 05", "f5 ff 0102 09 05 06", "05", ""]),
 	"one width": ("""struct file {
 	u8 kind;
 	u8 n;

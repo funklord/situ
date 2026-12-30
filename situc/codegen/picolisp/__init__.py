@@ -29,6 +29,7 @@ from dataclasses import dataclass, field, replace
 from situc import ast, chars, grammar, traverse
 from situc.diagnostics import Diagnostic, SituError
 from situc.unparse import expr_to_source
+from situc.names import is_truth, parsed
 from situc.expr import SIGNED_LIMIT, evaluate, let_field_intervals
 from situc.invariant import paths_in
 from situc.layout import BITS_PER_BYTE, Placement
@@ -1984,6 +1985,18 @@ def _taking(block: str, prefix: str, struct: str, taken: list[str]) -> str:
 	              block)
 
 
+def _switched(prefix: str, struct: ResolvedStruct, source: str,
+		read: Mapping[str, str], at: str, constants: dict[str, int],
+		) -> str | None:
+	"""What a variant switches on where it is arithmetic over fields
+	(26.1882), as a number; None where it reads what this does not."""
+	expr = parsed(source)
+	if not is_truth(expr):
+		return _size(prefix, struct, expr, read, at, constants, place=True)
+	held = _truth(expr, read, constants)
+	return None if held is None else f"(if {held} 1 0)"
+
+
 def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 		structs: dict[str, ResolvedStruct],
 		extents: set[str] = frozenset()) -> list[str]:  # type: ignore[assignment]
@@ -1992,7 +2005,19 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 	as the generated Python's arm raises."""
 	by_path = {held.path: held for held in struct.layout.placements}
 	chooser = by_path.get(f"{struct.name}.{variant.discriminant}")
-	if chooser is None or _readable(struct, chooser) is not None:
+	ask: str | None = None
+	if chooser is not None:
+		if _readable(struct, chooser) is None:
+			ask = f"({_member(prefix, struct.name, chooser.name)} Msg At)"
+	elif variant.discriminant and variant.discriminant != "remaining":
+		# Arithmetic over fields, each by its getter (26.1882).
+		ask = _switched(prefix, struct, variant.discriminant, {
+			held.name: f"({_member(prefix, struct.name, held.name)} Msg At)"
+			for held in struct.layout.placements
+			if held.path == f"{struct.name}.{held.name}"
+			and held.scalar is not None and _readable(struct, held) is None},
+			"0", {})
+	if ask is None:
 		return [f"# No arms for {variant.path}: its discriminant is not a"
 		        " member this slice reads."]
 	if variant.sized_by is not None or variant.size_expr is not None \
@@ -2001,9 +2026,8 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 		# it is shorter than the arm's struct; this measures no window.
 		return [f"# No arms for {variant.path}: a sized variant's arm is"
 		        " its window, which this slice does not measure."]
-	ask   = f"({_member(prefix, struct.name, chooser.name)} Msg At)"
 	named = [arm.value for arm in variant.arm_cases if arm.value is not None]
-	lines = [f"# {variant.path}: which arm `{chooser.name}` selects."]
+	lines = [f"# {variant.path}: which arm `{variant.discriminant}` selects."]
 	for arm, member in arm_members(struct, variant):
 		if member is None or member.type_name not in structs:
 			continue
@@ -4513,6 +4537,15 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					and at is not None:
 				read["remaining"] = names.name(
 					"V", f"(max 0 (- (length Msg) At {at}))", "what is left")
+			# By arithmetic over fields it has read (26.1882).
+			elif placement.kind == "variant" and at is not None \
+					and placement.discriminant \
+					and placement.discriminant not in read:
+				picked = _switched(prefix, struct, placement.discriminant,
+				                   read, at, constants)
+				if picked is not None:
+					read[placement.discriminant] = names.name(
+						"V", picked, "what it switches on")
 			chosen = (_variant(prefix, struct, placement, at,
 			                   read[placement.discriminant or ""],
 			                   structs_by_name, extents, validated, enums,

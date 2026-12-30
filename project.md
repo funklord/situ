@@ -10941,8 +10941,7 @@ follows, and so takes the message. C's `required` guarded a named field's
 bytes only. All four ask about each field the expression names.
 
 A case it can never be, `case 7:` of `k & 3`, is refused; gcc refused it in the
-C. PicoLisp writes no arm for such a variant and says that in the output.
-`import-ksy` keeps the struct it makes there: said directly, a spec imported
+C. `import-ksy` keeps the struct it makes there: said directly, a spec imported
 again would name its members otherwise and read nothing more.
 
 ### 26.1881 C asks no region for a number
