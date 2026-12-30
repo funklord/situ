@@ -36,8 +36,7 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            tally)
 from situc.codegen.c.names import c_name
 from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm, is_placed,
-                                     placed_leaf,
-                                     vector_steps)
+                                     placed_leaf, vector_steps, written)
 from situc.codegen.rust.emit import (_ident, _pascal, _pascal_part, clippy_allowed,
                                      schema_module)
 from situc.resolve import ResolvedSchema
@@ -201,7 +200,7 @@ def _enum_typed(resolved: ResolvedSchema, enums: set[str],
 	integer is legal. One shared question, three different vetoes, and this
 	is the only one that is not empty.
 	"""
-	found = resolved.find(f"{case.struct}.{path}")
+	found = written(resolved, f"{case.struct}.{path}")
 	return found is not None and found.placement.type_name in enums
 
 
@@ -247,7 +246,7 @@ def _variant_of(basename: str, resolved: ResolvedSchema,
 	name. Caught by the corpus gate compiling the output, which is the only
 	thing that could have.
 	"""
-	found = resolved.find(f"{case.struct}.{path}")
+	found = written(resolved, f"{case.struct}.{path}")
 	if found is None:
 		return None
 
@@ -308,6 +307,7 @@ def _expectations(basename: str, resolved: ResolvedSchema, enums: set[str],
 			lines.append(
 				f"\t\tassert_eq!({_reach(resolved, path, case)}, "
 				+ (f"Ok(&[{body}][..])" if placed_leaf(resolved, case.struct, path)
+				   or an_arm(resolved, case.struct, path)
 				   else f"&[{body}][..]") + f", \"{path}\");")
 			continue
 
@@ -337,7 +337,7 @@ def _expectations(basename: str, resolved: ResolvedSchema, enums: set[str],
 		# typecheck (26.1181). A text number's is the same `Result`, for
 		# digits that are not digits: cpio's and ustar's 28 were declined
 		# while C, C++ and Python compared them (26.1312).
-		found = resolved.find(f"{case.struct}.{path}")
+		found = written(resolved, f"{case.struct}.{path}")
 		if found is not None and (found.placement.varint is not None
 		                          or found.placement.radix is not None
 		                          or an_arm(resolved, case.struct, path)):
@@ -384,7 +384,7 @@ def _reach(resolved: ResolvedSchema, path: str, case: Case,
 		        else f"{_ident(c_name(step))}()")
 		reached += (f".{call}"
 		            f".expect(\"`{case.struct}.{step}` must be reachable\")")
-		found  = resolved.find(f"{struct}.{step}")
+		found  = written(resolved, f"{struct}.{step}")
 		struct = (found.placement.type_name or "") if found else ""
 	if placed_leaf(resolved, case.struct, path):
 		# Its bytes and its number are handed the message (26.1850).

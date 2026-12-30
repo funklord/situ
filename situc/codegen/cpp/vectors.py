@@ -28,10 +28,9 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters,
                            tally)
 from situc.codegen.c.names import bare_name
-from situc.codegen.cpp.names import class_name
+from situc.codegen.cpp.names import class_name, type_word
 from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm, is_placed,
-                                     placed_leaf,
-                                     vector_steps)
+                                     placed_leaf, vector_steps, written)
 from situc.codegen.cpp.emit import ctype
 from situc.resolve import ResolvedSchema
 
@@ -208,7 +207,7 @@ def _reach(resolved: ResolvedSchema, case: Case,
 	holder = "view"
 	struct = case.struct
 	for depth, step in enumerate(parts[:-1]):
-		found = resolved.find(f"{struct}.{step}")
+		found = written(resolved, f"{struct}.{step}")
 		assert found is not None, f"{struct}.{step}"
 		inner = found.placement.type_name
 		sub   = f"sub{depth}"
@@ -246,6 +245,7 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 	and `-Wsign-compare` has an opinion about the narrow ones meeting a
 	literal.
 	"""
+	enums = resolved.layout.env.enums
 	lines: list[str] = []
 	for path, value in case.expectations:
 		raw = byte_run(resolved, case, path, value, nested=True)
@@ -261,14 +261,17 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 				"\t{",
 				*reach,
 				*(["\t\t::situ::rt::bytes got;",
-				   f"\t\tif ({holder}.{bare_name(leaf)}(msg.raw(), got)"
-				   " != ::situ::rt::err::ok) {",
+				   f"\t\tif ({holder}.{bare_name(leaf)}"
+				   + ("(msg.raw(), got)"
+				      if placed_leaf(resolved, case.struct, path)
+				      else "(got)") + " != ::situ::rt::err::ok) {",
 				   f"\t\t\tstd::printf(\"FAIL {case.struct} {case.name}: {path}"
 				   " is not in the message\\n\");",
 				   "\t\t\tsitu_failures++;",
 				   "\t\t\treturn;",
 				   "\t\t}"]
-				  if placed_leaf(resolved, case.struct, path) else
+				  if placed_leaf(resolved, case.struct, path)
+				  or an_arm(resolved, case.struct, path) else
 				  [f"\t\tconst auto got = {holder}.{bare_name(leaf)}();"]),
 				f"\t\tstatic const std::uint8_t want[] = {{{body}}};",
 				"",
@@ -300,7 +303,7 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 		# hold a padded encoding a `minimal` type refuses. No vector asserted
 		# one until example/websocket's `length`, and the call did not
 		# compile (26.1181).
-		found = resolved.find(f"{case.struct}.{path}")
+		found = written(resolved, f"{case.struct}.{path}")
 		varint = None if found is None else found.placement.varint
 		armed  = (an_arm(resolved, case.struct, path) and found is not None
 		          and found.placement.scalar is not None)
@@ -317,11 +320,13 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 				        else "std::uint64_t")
 			else:
 				assert found.placement.scalar is not None
-				kind = ctype(found.placement.scalar)
+				kind = (f"::situ::{type_word(found.placement.type_name)}"
+				        if found.placement.type_name in enums
+				        else ctype(found.placement.scalar))
 			lines.extend([
 				"\t{",
 				*reach,
-				f"\t\t{kind} got = 0;",
+				f"\t\t{kind} got{{}};",
 				"",
 				f"\t\tif ({holder}.{call}"
 				" != ::situ::rt::err::ok) {",

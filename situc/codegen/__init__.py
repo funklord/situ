@@ -308,7 +308,9 @@ def unfixed_run(resolved: ResolvedSchema, struct: str,
 	memoryview in Python, never equal -- and declined it where it did not
 	(26.1311). One predicate, so the four targets ask the same question.
 	"""
-	found = resolved.find(f"{struct}.{path}")
+	from situc.codegen.c.vectors import written
+
+	found = written(resolved, f"{struct}.{path}")
 	if found is None:
 		return None
 	placement = found.placement
@@ -346,7 +348,7 @@ def comparable(resolved: ResolvedSchema, case: "Case",
 	compares 72 per cent of its input and does not say so reads as coverage
 	of all of it.
 	"""
-	from situc.codegen.c.vectors import _byte_run, _nested_of
+	from situc.codegen.c.vectors import _byte_run, _nested_of, written
 
 	# `nested` is the backend saying it can REACH a nested field, which is
 	# not the same as the field being comparable. Python chains properties
@@ -366,7 +368,7 @@ def comparable(resolved: ResolvedSchema, case: "Case",
 	# can RAISE, which for a golden vector's valid digits is simply the
 	# number. So `text` is a backend saying it can read one, the same shape
 	# as `nested` above.
-	found = resolved.find(f"{case.struct}.{path}")
+	found = written(resolved, f"{case.struct}.{path}")
 	if not text and found is not None and found.placement.radix is not None:
 		return None
 	# One placed by `at` that no backend reads as a number: an enum's, a
@@ -433,7 +435,7 @@ def declined_reason(resolved: ResolvedSchema, case: "Case",
 	reader nothing about what to do and "22 are nested" tells them where the
 	next piece of work is.
 	"""
-	from situc.codegen.c.vectors import _byte_run, _nested_of
+	from situc.codegen.c.vectors import _byte_run, _nested_of, written
 
 	if not nested and _nested_of(resolved, case.struct, path) is not None:
 		return "a field inside a nested struct, read through its own view"
@@ -448,7 +450,7 @@ def declined_reason(resolved: ResolvedSchema, case: "Case",
 	if unfixed_run(resolved, case.struct, path) is not None:
 		return "a run of wider elements whose count the data decides"
 
-	found = resolved.find(f"{case.struct}.{path}")
+	found = written(resolved, f"{case.struct}.{path}")
 	if not text and found is not None and found.placement.radix is not None:
 		return "a text number, whose getter is fallible"
 	if constants is not None:

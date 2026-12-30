@@ -34,7 +34,7 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters,
                            tally)
 from situc.codegen.c.vectors import (Case, _check, _symbol, is_placed,
-                                     vector_steps)
+                                     vector_steps, written)
 from situc.codegen.python.emit import py_name
 from situc.resolve import ResolvedSchema
 
@@ -219,11 +219,11 @@ def _chain(resolved: ResolvedSchema, struct: str, path: str) -> str:
 	steps = vector_steps(resolved, struct, path)
 	for step in steps[:-1]:
 		names.append(reader_of(resolved, struct, step))
-		found = resolved.find(f"{struct}.{step}")
+		found = written(resolved, f"{struct}.{step}")
 		struct = (found.placement.type_name or "") if found else ""
 	last = steps[-1]
 	# The number of a scalar placed by `at`; its name is its bytes (26.959).
-	if (found := resolved.find(f"{struct}.{last}")) is not None \
+	if (found := written(resolved, f"{struct}.{last}")) is not None \
 			and traverse.located_value(found.placement):
 		last += "_value"
 	return ".".join(["view", *names, py_name(last)])

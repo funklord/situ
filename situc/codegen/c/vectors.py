@@ -33,6 +33,7 @@ nested struct's accessors belong to its type (26.35).
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from dataclasses import dataclass, field
 
@@ -43,8 +44,9 @@ from situc.codegen.c.names import c_name, ident, macro
 from situc.diagnostics import Source, Span, error
 from situc.traverse import invalidating_members
 from situc.layout import Placement
-from situc.resolve import ResolvedSchema, ResolvedStruct
+from situc.resolve import Resolved, ResolvedSchema, ResolvedStruct
 from situc.traverse import Member, classify, data_sized
+from situc.versions import HELD
 from situc.types import ScalarKind
 from situc import __version__
 from situc.codegen.c import selfcheck
@@ -235,7 +237,7 @@ def _check(resolved: ResolvedSchema, case: Case) -> None:
 			f"of `{case.struct}`'s minimum of {expected}")
 
 	for path, value in case.expectations:
-		if resolved.find(f"{case.struct}.{path}") is None:
+		if written(resolved, f"{case.struct}.{path}") is None:
 			raise ValueError(
 				f"vector `{case.name}` names unknown field `{case.struct}.{path}`")
 
@@ -319,7 +321,7 @@ def _byte_run(resolved: ResolvedSchema, struct: str, path: str) -> int | None:
 	`None` for anything a getter returns a value for, which is what the
 	scalar form of an expectation is written against.
 	"""
-	found = resolved.find(f"{struct}.{path}")
+	found = written(resolved, f"{struct}.{path}")
 	if found is None:
 		return None
 	placement = found.placement
@@ -327,6 +329,29 @@ def _byte_run(resolved: ResolvedSchema, struct: str, path: str) -> int | None:
 	if scalar is None or scalar.bits != 8 or placement.array_count is None:
 		return None
 	return placement.array_count
+
+
+def written(resolved: ResolvedSchema, path: str) -> Resolved | None:
+	"""What a path in a vector names, as the schema has it.
+
+	A `[since]` run, struct, varint or number in text stands in a variant
+	its author did not write (26.1792), so `one.x` was no field of a message
+	whose `one` a later version brought: it is that arm's, and `one` itself
+	is the member it was written as (26.1893).
+	"""
+	found = resolved.find(path)
+	head, _, rest = path.partition(".")
+	struct = resolved.find_struct(head)
+	if struct is None:
+		return None
+	if found is None:
+		name, _, inner = rest.partition(".")
+		return resolved.find(f"{head}.{name}.{HELD}{name}>.{inner}")
+	if found.placement.kind != "variant":
+		return found
+	carried = resolved.find(f"{path}.{HELD}{rest}>")
+	return found if carried is None else dataclasses.replace(
+		carried, placement=traverse.as_a_member(struct, carried.placement))
 
 
 def _nested_of(resolved: ResolvedSchema, struct: str,
@@ -344,7 +369,7 @@ def _nested_of(resolved: ResolvedSchema, struct: str,
 		return None
 
 	head, rest = path.split(".", 1)
-	found = resolved.find(f"{struct}.{head}")
+	found = written(resolved, f"{struct}.{head}")
 	if found is not None and found.placement.kind == "variant" \
 			and "." in rest:
 		# A variant's arm, `authenticator.sha1.key_id`: the arm is the
@@ -352,7 +377,7 @@ def _nested_of(resolved: ResolvedSchema, struct: str,
 		# and no vector could name a field past a discriminant before.
 		arm, rest = rest.split(".", 1)
 		head = f"{head}.{arm}"
-		found = resolved.find(f"{struct}.{head}")
+		found = written(resolved, f"{struct}.{head}")
 	if found is None or found.placement.scalar is not None:
 		return None
 	inner = found.placement.type_name or ""
@@ -364,17 +389,24 @@ def _nested_of(resolved: ResolvedSchema, struct: str,
 def an_arm(resolved: ResolvedSchema, struct: str, path: str) -> bool:
 	"""Whether a vector path names a variant's arm, whose getter refuses the
 	arm that is not there and so is fallible in C, C++ and Rust: gzip's
-	`header_crc.crc16` was the first vector to name a scalar one (26.1183)."""
+	`header_crc.crc16` was the first vector to name a scalar one (26.1183).
+	A `[since]` member's getter refuses an older message and is the same
+	(26.1893)."""
+	member = resolved.find(f"{struct}.{path}")
+	if member is not None and (
+			member.placement.since is not None
+			or written(resolved, f"{struct}.{path}") is not member):
+		return True
 	if "." not in path:
 		return False
-	parent = resolved.find(f"{struct}.{path.rsplit('.', 1)[0]}")
+	parent = written(resolved, f"{struct}.{path.rsplit('.', 1)[0]}")
 	return parent is not None and parent.placement.kind == "variant"
 
 
 def is_placed(resolved: ResolvedSchema, struct: str, step: str) -> bool:
 	"""Whether a step of a vector path is a struct placed by `at`: read
 	through its `_view`, which is handed the message (26.1789)."""
-	found = resolved.find(f"{struct}.{step}")
+	found = written(resolved, f"{struct}.{step}")
 	return found is not None and found.placement.located is not None
 
 
@@ -382,7 +414,7 @@ def placed_leaf(resolved: ResolvedSchema, struct: str, path: str) -> bool:
 	"""Whether what a vector names is itself placed by `at`: its bytes are
 	handed the message in every language but Python, and its number is
 	`<name>_value` in all of them (26.1850)."""
-	found = resolved.find(f"{struct}.{path}")
+	found = written(resolved, f"{struct}.{path}")
 	return found is not None and found.placement.located is not None
 
 
@@ -397,7 +429,7 @@ def vector_steps(resolved: ResolvedSchema, struct: str,
 	at = 0
 	while at < len(parts):
 		step = parts[at]
-		found = resolved.find(f"{struct}.{step}")
+		found = written(resolved, f"{struct}.{step}")
 		# Whenever an arm follows, the arm's own field included: a SCALAR
 		# arm is the last step, `header_crc.crc16`, and is read through
 		# `header_crc_crc16` as a struct arm is through its view; left out,
@@ -405,7 +437,7 @@ def vector_steps(resolved: ResolvedSchema, struct: str,
 		if (found is not None and found.placement.kind == "variant"
 				and at + 1 < len(parts)):
 			step = f"{step}.{parts[at + 1]}"
-			found = resolved.find(f"{struct}.{step}")
+			found = written(resolved, f"{struct}.{step}")
 			at += 1
 		steps.append(step)
 		inner = found.placement.type_name if found is not None else None
@@ -458,7 +490,7 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 	local = c_name(path)
 	count = _byte_run(resolved, case.struct, path)
 
-	run = resolved.find(f"{case.struct}.{path}")
+	run = written(resolved, f"{case.struct}.{path}")
 	if run is not None and run.placement.located is not None:
 		return _placed_lines(resolved, case, path, value, prefix, held)
 	if count is None and run is not None and run.placement.radix is None \
@@ -471,6 +503,8 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 		data = byte_run(resolved, case, path, value, nested=True)
 		if data is None or not unfixed_byte_run(resolved, case.struct, path):
 			return []
+		if an_arm(resolved, case.struct, path):
+			return _refusable_run(prefix, case, local, held, data)
 		lines = ["\t{",
 		         f"\t\tsitu_check_eq({ident(prefix, case.struct, local, 'len')}"
 		         f"({held}), {len(data)});"]
@@ -490,7 +524,7 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 		# plain getter does not compile. No vector had ever named one: the two
 		# schemas with text numbers, `http` and `smtp`, have no `.vectors`
 		# file, and `example/cpio` is thirteen of them in a row.
-		found = resolved.find(f"{case.struct}.{path}")
+		found = written(resolved, f"{case.struct}.{path}")
 		# A varint's is the same shape: the bytes may end mid-value or hold
 		# a padded encoding a `minimal` type refuses. No vector asserted one
 		# until example/websocket's `length` (26.1181).
@@ -498,10 +532,11 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 		                          or (an_arm(resolved, case.struct, path)
 		                              and found.placement.scalar is not None
 		                              and found.placement.radix is None)):
-			scalar = found.placement.scalar
+			# An enum's is the enum's own type, an arm's and a `[since]`
+			# member's alike (26.1893).
 			kind = (("int64_t" if found.placement.varint_signed
 			         else "uint64_t") if found.placement.varint is not None
-			        else _ctype(scalar))
+			        else _held_type(prefix, found.placement))
 			return [
 				"\t{",
 				f"\t\t{kind} got = 0;",
@@ -527,6 +562,8 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 		        f"({held}), {value});"]
 
 	data = _hex(value)
+	if an_arm(resolved, case.struct, path):
+		return _refusable_run(prefix, case, local, held, data)
 	return [
 		"\t{",
 		f"\t\tstatic const uint8_t want[] = {{"
@@ -536,6 +573,25 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 		f"({held}), want, sizeof(want));",
 		"\t}",
 	]
+
+
+def _refusable_run(prefix: str, case: Case, local: str, held: str,
+		data: bytes) -> list[str]:
+	"""A run of bytes a message may not have: an arm's, or a later version's.
+	Its `_ptr` answers with a code, and the bytes and their count through
+	parameters."""
+	lines = ["\t{",
+	         "\t\tconst uint8_t *got = NULL;",
+	         "\t\tuint32_t       len = 0u;",
+	         "",
+	         f"\t\tsitu_check_eq({ident(prefix, case.struct, local, 'ptr')}"
+	         f"({held}, &got, &len), SITU_OK);",
+	         f"\t\tsitu_check_eq(len, {len(data)}u);"]
+	if data:
+		lines[1:1] = [f"\t\tstatic const uint8_t want[] = {{"
+		              f" {', '.join(f'0x{byte:02X}' for byte in data)} }};"]
+		lines.append("\t\tsitu_check_bytes(got, want, sizeof(want));")
+	return [*lines, "\t}"]
 
 
 def _placed_lines(resolved: ResolvedSchema, case: Case, path: str,
@@ -559,7 +615,7 @@ def _placed_lines(resolved: ResolvedSchema, case: Case, path: str,
 			  if data else []),
 			"\t}",
 		]
-	found = resolved.find(f"{case.struct}.{path}")
+	found = written(resolved, f"{case.struct}.{path}")
 	if found is None or not traverse.located_value(found.placement):
 		return []
 	return [

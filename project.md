@@ -11299,6 +11299,20 @@ Kaitai fails where situ reads 0. An index into an ancestor's run, 40 of the
 
 A `[secret]` field of an element decides no layout either: 26.1883 asks of it
 by the element's path.
+### 26.1893 A vector states the members a later version brought
+
+Status:  settled 2026-12-30
+
+A `[since]` member's getter answers VERSION for an older message, so in C and C++ it writes
+its value through a parameter and in Rust it is a `Result`, and `gen-tests` called it as a
+plain one: no suite compiled that stated one, for a scalar in 1.22 too. It is asked now as an
+arm's is, and a run of bytes likewise, which C had no form for. An enum in an arm had the
+same fault in C and C++, its getter taking the enum's own type and not its width.
+
+And `one.x`, where `one` is a struct with `[since]`, named no field: the member stands in
+the variant 26.1792 puts it in, whose arm the path left out. `written` is what a path in a
+vector means, and every target and `situc verify` ask it.
+
 ### 26.1892 A fuzz harness compares a float and does not convert it
 
 Status:  settled 2026-12-30

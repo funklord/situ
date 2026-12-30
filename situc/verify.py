@@ -74,7 +74,7 @@ from situc.codegen import python as generate_py
 from situc.codegen.c.names import macro
 from situc.codegen.c.vectors import (
 	Case, parse_vectors,
-	_byte_run, _hex, _nested_of,   # noqa: PLC2701 -- see the module docstring
+	_byte_run, _hex, _nested_of, written,   # noqa: PLC2701 -- see the module docstring
 )
 from situc.codegen.python.emit import py_name
 from situc.codegen.python.vectors import reader_of
@@ -733,7 +733,7 @@ def _expectation(resolved: ResolvedSchema, macros: dict[str, int], view: object,
 	struct, reached through its own view; is it a run of bytes, compared as
 	bytes; or is it a value, compared as a number.
 	"""
-	if resolved.find(f"{struct}.{path}") is None:
+	if written(resolved, f"{struct}.{path}") is None:
 		return f"`{label}` is not a field of `{struct}`"
 
 	nested = _nested_of(resolved, struct, path)
@@ -747,7 +747,7 @@ def _expectation(resolved: ResolvedSchema, macros: dict[str, int], view: object,
 	# A scalar placed by `at` is its bytes by its name and its number by
 	# `<name>_value` (26.959). A vector states the number as it does of any
 	# other, and may state the bytes, spaced (26.1850).
-	placed = resolved.find(f"{struct}.{path}")
+	placed = written(resolved, f"{struct}.{path}")
 	if placed is not None and traverse.located_value(placed.placement) \
 			and _number(macros, value) is not None:
 		read = getattr(view, py_name(f"{path}_value"))
