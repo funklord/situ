@@ -19,6 +19,8 @@ thing -- members in order, each with a width or an extent:
     b1..b64                     uN, bit-packed, padded to the byte the
                                 way Kaitai aligns the next byte member
     size / size-eos             u8 x[size] / u8 x[remaining]
+    vlq_base128_be, _le         a `varint_type`, by the shape of the type
+                                (26.1904)
     size: (- _io.pos) % n       pad_to(n), where the struct starts at a
                                 multiple of n wherever used (26.1903)
     str / strz                  bytes: the encoding is a note, not a
@@ -81,7 +83,7 @@ from dataclasses import dataclass, field
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from situc import ksy_padding
+from situc import ksy_padding, ksy_varint
 from situc.names import ELEMENT_TOKEN, with_elements
 
 __all__ = ["KsyError", "load_yaml", "translate"]
@@ -1097,6 +1099,8 @@ class _Scope:
 				or "-situ-outlined" in attr:
 			raise _Loss(f"`{raw}`, which `{kind.name}` does not always "
 			            "read in one place")
+		if ksy_varint.MARK in attr:
+			return None, 0
 		kind_text = attr.get("type")
 		match = _INTEGER.match(str(kind_text))
 		if match:
@@ -1292,6 +1296,8 @@ class _Importer:
 		self.state = _State()
 		#: Which structs start at a multiple of a number, by the number.
 		self.starts: dict[int, ksy_padding.Starts] = {}
+		#: The `varint_type` declared for each encoding met.
+		self.varints: dict[str, str] = {}
 
 	# -- names and scopes ---------------------------------------------------
 
@@ -2028,6 +2034,8 @@ class _Importer:
 		pads = self._pads(attr, scope)
 		if pads is not None:
 			return [f"pad_to({pads}) [preserve];"], 0
+		if ksy_varint.MARK in attr:
+			return [f"{self._varint(attr)} {name};"], 0
 		for key in ("process", "io", "parent"):
 			if key in attr:
 				raise _Loss(f"`{key}: {attr[key]}`")
@@ -2120,6 +2128,19 @@ class _Importer:
 			        f"({self._discriminant(size)}) {{",
 			        f"\tdefault: {used} {name};", "}"], 0
 		return [f"{used} {name}{self._count(attr, scope, target)};"], 0
+
+	def _varint(self, attr: dict[str, Any]) -> str:
+		"""The `varint_type` a number of varying length is of (26.1904)."""
+		encoding = attr[ksy_varint.MARK]
+		if encoding not in self.varints:
+			self.varints[encoding] = self._unique((encoding,))
+		if encoding == "be128":
+			self.state.notes.append("refused past 64 bits, where Kaitai's "
+			                        "value is of the last eight groups")
+		if attr["-situ-left"]:
+			self.state.notes.append("one number, without `"
+			                        + "`, `".join(attr["-situ-left"]) + "`")
+		return self.varints[encoding]
 
 	def _pads(self, attr: dict[str, Any], scope: _Type) -> int | None:
 		"""What a member pads to, itself or as a type that holds nothing
@@ -2409,7 +2430,7 @@ class _Importer:
 	def _fixed_width(attr: dict[str, Any]) -> int | None:
 		"""A member's bytes where they are fixed: a number, a magic, or
 		bytes of a literal size, with no condition or run."""
-		if "if" in attr or "repeat" in attr:
+		if "if" in attr or "repeat" in attr or ksy_varint.MARK in attr:
 			return None
 		if "contents" in attr:
 			contents = attr["contents"]
@@ -3152,6 +3173,9 @@ class _Importer:
 		if self.absent:
 			head += ["// An arm with nothing in it: a member that is not "
 			         "there.", "struct absent { }", ""]
+		for encoding, name in self.varints.items():
+			head += [f"varint_type {name} {{ encoding = {encoding}; "
+			         "max_bits = 64; }", ""]
 		for signed, name in self.computed.items():
 			number = "i64" if signed else "u64"
 			head += ["// A value computed from what its holder reads: no bytes.",
@@ -3482,6 +3506,7 @@ def translate(text: str, source: str, resolve: Resolver | None = None,
 	if isinstance(spec, dict):
 		_imported(spec, resolve, base,
 		          {str((spec.get("meta") or {}).get("id"))})
+		ksy_varint.replace(spec)
 		_group_conditions(spec)
 	incomplete: set[str] = set()
 	placing = _Placing(frozenset(), {})

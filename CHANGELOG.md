@@ -25,6 +25,8 @@ of every file: regenerate when you take one.
 
 ### The compiler's own tools
 
+- `import-ksy` reads `vlq_base128_be` and `vlq_base128_le` as a varint, so what
+  they size is kept: MIDI, protobuf and dex come through whole. (26.1904)
 - `import-ksy` writes `size: (- _io.pos) % 4` as `pad_to(4)` where the struct
   starts at a multiple of four, instead of cutting it short. (26.1903)
 - Generating Python from a struct of thousands of members, as `verify` does,

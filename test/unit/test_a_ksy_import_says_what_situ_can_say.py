@@ -54,6 +54,44 @@ def _holds(spec: str, vectors: str, tmp_path: Path,
 
 HEAD = "meta: {id: top, endian: le, encoding: ASCII}\nseq:\n"
 
+
+def _summed(first: str, asked: str, there: str, terms: int = 8) -> str:
+	"""A `value` as Kaitai's library sums one, over `terms` groups."""
+	return f"(groups[{first}].value" + "".join(
+		f" + ({asked} >= {n if first == 'last' else n + 1} ? "
+		f"(groups[{there.format(n)}].value << {7 * n}) : 0)"
+		for n in range(1, terms)) + ").as<u8>"
+
+
+#: `vlq_base128_be`, `vlq_base128_le` as it was, and as it is since 2024.
+GROUP = "{seq: [{id: has_next, type: b1}, {id: value, type: b7}]"
+RUN = "repeat: until, repeat-until: not _.has_next}]\n"
+HIGH_FIRST = (
+	"  num:\n    seq: [{id: groups, type: group, " + RUN
+	+ "    types: {group: " + GROUP + "}}\n    instances:\n"
+	"      last: {value: groups.size - 1}\n      value:\n"
+	f"        value: '{_summed('last', 'last', 'last - {}')}'\n")
+LOW_FIRST = (
+	"  num:\n    seq: [{id: groups, type: group, " + RUN
+	+ "    types: {group: " + GROUP + "}}\n    instances:\n"
+	"      len: {value: groups.size}\n      value:\n"
+	f"        value: '{_summed('0', 'len', '{}')}'\n")
+HANDED_ON = (
+	"  num:\n    seq:\n      - id: groups\n        type: 'group(_index, "
+	"_index != 0 ? groups[_index - 1].interm_value : 0, _index != 0 ? "
+	"(_index == 9 ? 0x8000_0000_0000_0000 : groups[_index - 1].multiplier"
+	" * 128) : 1)'\n        repeat: until\n"
+	"        repeat-until: not _.has_next\n    types:\n      group:\n"
+	"        params: [{id: idx, type: s4}, {id: prev_interm_value, type: u8},"
+	" {id: multiplier, type: u8}]\n"
+	"        seq: [{id: has_next, type: b1}, {id: value, type: b7}]\n"
+	"        instances: {interm_value: {value: '(prev_interm_value + "
+	"value * multiplier).as<u8>'}}\n"
+	"    instances: {value: {value: groups.last.interm_value}}\n")
+SIZED = "  - {id: n, type: num}\n  - {id: x, size: n.value - 128}\n" \
+	"  - {id: z, type: u1}\ntypes:\n"
+
+
 #: A name, a spec, its vectors, and what its report has to say in order.
 CASES: list[tuple[str, str, str, tuple[str, ...]]] = [
 	# -- where `pos` counts from (26.1781) ----------------------------------
@@ -129,6 +167,24 @@ CASES: list[tuple[str, str, str, tuple[str, ...]]] = [
 	 "      - {id: x, size: n}\n      - {id: gap, size: (4 - _io.pos) % 4}\n"
 	 "      - {id: z, type: u1}\n",
 	 "top  one  ff 01 aa ee ee 07\n\trow_frame.row.z = 7\n", ()),
+	# -- a number of varying length (26.1904) -------------------------------
+	("a size of base-128 groups, high first", HEAD + SIZED + HIGH_FIRST,
+	 "top  one  81 02 aa bb 07\n\tn.value = 130\n\tx = aabb\n\tz = 7\n",
+	 ("may be negative", "past 64 bits")),
+	("a size of base-128 groups, low first", HEAD + SIZED + LOW_FIRST,
+	 "top  one  82 01 aa bb 07\n\tn.value = 130\n\tx = aabb\n\tz = 7\n",
+	 ("may be negative", "one number, without `len`")),
+	("a sum handed from group to group", HEAD + SIZED + HANDED_ON,
+	 "top  one  82 01 aa bb 07\n\tn.value = 130\n\tx = aabb\n\tz = 7\n",
+	 ("may be negative",)),
+	("such a number one struct up, and what is worked out from it", HEAD
+	 + "  - {id: key, type: num}\n  - {id: low, type: low}\n"
+	 "  - {id: y, type: {switch-on: kind, cases: {2: num, 1: u1}}}\n"
+	 "  - {id: z, type: u1}\n"
+	 "instances:\n  kind: {value: key.value & 7}\ntypes:\n"
+	 "  low: {seq: [{id: x, size: _parent.key.value >> 3}]}\n" + LOW_FIRST,
+	 "top  two  12 aa bb 81 01 07\n\tz = 7\n"
+	 "top  one  09 aa 81 07\n\tz = 7\n", ("one number, without",)),
 	# -- one element of a run (26.1895) -------------------------------------
 	("a size that is an element", HEAD + "  - {id: k, type: u1}\n"
 	 "  - {id: lens, type: u2, repeat: expr, repeat-expr: 2}\n"
@@ -241,6 +297,22 @@ def test_padding_counted_from_elsewhere_is_said(use: str) -> None:
 		"      - {id: z, type: u1}\n", "one.ksy")
 	assert "pad_to" not in schema
 	assert any("pads the stream to a multiple of 4" in said for said in lossy)
+
+
+@pytest.mark.parametrize("text", [
+	HIGH_FIRST.replace("last - 1]", "last - 2]"),		# groups swapped
+	HIGH_FIRST.replace("not _.has_next", "_.has_next"),	# the flag reversed
+	HIGH_FIRST.replace("type: b7", "type: b6"),
+	HIGH_FIRST.replace(_summed("last", "last", "last - {}"),
+	                   _summed("last", "last", "last - {}", 4)),
+	HANDED_ON.replace("multiplier * 128", "multiplier * 64"),
+])
+def test_what_only_resembles_a_number_is_no_number(text: str) -> None:
+	"""A run of flagged groups that adds up to something else keeps its
+	groups, and what is sized by it is said (26.1904)."""
+	assert text not in (HIGH_FIRST, HANDED_ON)
+	schema, lossy = translate(HEAD + SIZED + text, "one.ksy")
+	assert "varint_type" not in schema and lossy
 
 
 def test_a_check_situ_has_no_words_for_is_said() -> None:

@@ -13,6 +13,8 @@ import re
 from collections.abc import Callable, Mapping
 from typing import Any, Protocol
 
+from situc import ksy_varint
+
 #: `(4 - _io.pos) % 4`, whose first number may be any multiple of the last,
 #: none among them, and the same with the position reduced beforehand.
 _PADDING = re.compile(
@@ -138,7 +140,7 @@ class Starts:
 			size = str(attr["size"])
 			return int(size) % self._to if size.isdigit() else None
 		kind = attr.get("type")
-		if kind is None or attr.get("size-eos"):
+		if kind is None or attr.get("size-eos") or ksy_varint.MARK in attr:
 			return None
 		if isinstance(kind, dict):
 			sizes = {self._kind(str(one), holder)

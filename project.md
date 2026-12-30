@@ -10880,6 +10880,26 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1904 import-ksy reads Kaitai's variable-length number as one
+
+Status:  settled 2026-12-31
+
+Kaitai has no varint. Its library writes one as a run of groups, a flag and
+seven bits each, with a `value` summed over the run by index, and MIDI,
+SQLite, protobuf and dex import it. situ took the run and has no such sum, so
+nothing sized by one was read. `varint_type` is the number itself: a type of
+exactly that shape -- the run, the flag, the seven bits, and one of the three
+sums the library has had -- is put as one field, `value`, which is all that
+anything else asks of it. What only resembles it keeps its groups.
+
+MIDI, protobuf and dex are whole now, with 4, 4 and 10 structs cut before, and
+SQLite has 2 of 6 left: it hands a struct down and walks two runs side by side.
+Read by the imports and by readers written from the formats' rules: 14 MIDI
+files, their events counted alike; a descriptor set of protoc's, each pair at
+its place; a dex of 32,349 strings and 3,623 classes, every seventh and fifth
+compared. zchunk's number ends at a byte with the flag set, which no
+`varint_type` says.
+
 ### 26.1903 import-ksy says padding worked out from the position
 
 Status:  settled 2026-12-31
