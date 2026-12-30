@@ -390,10 +390,10 @@
 		"rust": 397702
 	},
 	"test/schema/edges.situ": {
-		"c": 15942718,
-		"cpp": 17335764,
-		"python": 18758576,
-		"rust": 14129564
+		"c": 22318630,
+		"cpp": 24299684,
+		"python": 25594426,
+		"rust": 21344270
 	},
 	"test/schema/header.situ": {
 		"c": 138009,
