@@ -10869,6 +10869,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1881 C asks no region for a number
+
+Status:  settled 2026-12-30
+
+`m1.m2` is a size's length inside `a`, and `s` has an `m1` whose `m2` is a
+region: C wrote `s` a reader of that number through a getter no region has,
+and the header did not compile. Which paths an expression names is asked of
+the whole schema, so what is found there is held to being a number.
+Found by drawing schemas (seed 15648).
+
 ### 26.1880 A size reads a value its member names
 
 Status:  settled 2026-12-30

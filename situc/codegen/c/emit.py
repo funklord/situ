@@ -15098,8 +15098,11 @@ class Emitter:
 			if read_through_its_struct(struct, held) is not outer:
 				continue
 			local = local_name(struct, held)
-			if held.varint is None and local not in self._named():
-				continue		# no expression reads it, so nothing does
+			# No expression reads it, or one does by this path in another
+			# struct, where it is a number (26.1881).
+			if held.varint is None and (held.scalar is None
+			                            or local not in self._named()):
+				continue
 			ctype = "int64_t" if _reads_signed(held) else "uint64_t"
 			steps = local.split(".")[1:]
 			which = ("value" if held.varint is not None
