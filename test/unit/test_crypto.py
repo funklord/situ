@@ -293,7 +293,7 @@ def test_two_regions_may_not_share_a_name() -> None:
 		tag u8[16];
 	}
 	""")
-	assert "region `head` is declared more than once" in rendered
+	assert "member `head` is declared more than once" in rendered
 
 
 # -- the auth axis ----------------------------------------------------------

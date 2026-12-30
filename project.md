@@ -10869,6 +10869,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1876 A variant is no struct that holds a late member
+
+Status:  settled 2026-12-30
+
+26.1855 asks whose a `[since]` member is by what holds it, and took a variant for a
+struct. A run a version brings is carried as the arm of one (26.1792), so
+`u8 ver; col d[2] [since = 2]` was measured with `d` in every message, and what follows
+such a struct was read past an older one, in all four languages. Never released. The full
+gate found it, which the drawn schemas, whose own fault 26.1855 mended, had not.
+
+Beside it: the Python walker's listing says whether the last record of a fixed run is
+inside the frame, which only the four drivers said since 26.1853; and the C++ driver, which
+is the body of its fuzz harness too, no longer declares `n` inside an `n`.
+
 ### 26.1875 A length past 2^31 is divided whole
 
 Status:  settled 2026-12-28

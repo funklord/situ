@@ -2162,9 +2162,12 @@ def brought_at_once(struct: "ResolvedStruct",
 
 @once
 def _holders(struct: "ResolvedStruct") -> frozenset[str]:
-	"""The paths of the members, arms and runs that are a struct each."""
+	"""The paths of the members, arms and runs that are a struct each. A
+	variant is none: its arms are this struct's own, and a `[since]` run is
+	carried as the arm of one (26.1876)."""
 	return frozenset(entry.placement.path for entry in struct.entries
-	                 if entry.placement.type_name is not None)
+	                 if entry.placement.type_name is not None
+	                 and entry.placement.kind != "variant")
 
 
 def of_a_struct_inside(struct: "ResolvedStruct", placement: Placement) -> bool:

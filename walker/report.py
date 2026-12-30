@@ -634,6 +634,37 @@ def _sized_runs(image: Image, struct_index: int) -> list[int]:
 	        and index not in image.indexes]
 
 
+def _fixed_records(image: Image, struct_index: int) -> list[int]:
+	"""Runs of so many records of one size, those a version brings included:
+	each asked whether its last record is inside the frame (26.1853)."""
+	held = [index for index in image.members(image.structs[struct_index])
+	        if image.placements[index].kind == FIELD
+	        and not _behind_gate(image, index)]
+	held += [chosen for index in image.members(image.structs[struct_index])
+	         for _case, chosen, _flags in image.arms.get(index, (NONE, ()))[1]
+	         if chosen != NONE and CARRIED.search(image.name_of(chosen))]
+	return [index for index in held
+	        if image.placements[index].type_struct != NONE
+	        and image.placements[index].array_count not in (NONE, 0)
+	        and image.placements[index].located_code == NONE
+	        and image.structs[image.placements[index].type_struct].fixed]
+
+
+def _last_record(view: View, index: int) -> str:
+	"""`[last] ok=`: whether the frame holds the run to its end, and the
+	message is of a version that has it."""
+	placement = view.image.placements[index]
+	width = view.image.structs[placement.type_struct].size_bits // BITS_PER_BYTE
+	last  = placement.array_count - 1
+	try:
+		there = not _arm_predates(view, index) and (
+			view.at + offset_bits(view, index) // BITS_PER_BYTE
+			+ placement.array_count * width <= view.limit)
+	except Refused:
+		there = False
+	return f"[{last}] ok={int(there)}"
+
+
 def _tlv_runs(image: Image, struct_index: int) -> list[int]:
 	"""`tlv` regions whose grammar this image describes (9.5).
 
@@ -3684,6 +3715,12 @@ def _members(image: Image, view: View, struct_index: int,
 		try:
 			lines.append(f"{local} count={sized_run_count(view, index)}")
 		except (Refused, Unplaceable):
+			continue
+
+	for index in _fixed_records(image, struct_index):
+		try:
+			lines.append(_local(image, index) + _last_record(view, index))
+		except Unplaceable:
 			continue
 
 	for index in _tlv_runs(image, struct_index):

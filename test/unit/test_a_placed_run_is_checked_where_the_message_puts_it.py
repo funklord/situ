@@ -228,9 +228,9 @@ def test_one_placed_by_an_argument_is_checked_there(tmp_path: Path) -> None:
 		_same(one, want)
 
 
-def test_a_scalar_placed_by_an_argument_has_no_value_to_ask() -> None:
-	"""C's check called the getter such a scalar does not have."""
+def test_a_scalar_placed_by_an_argument_is_asked_its_value() -> None:
+	"""C's check called a getter such a scalar did not have (26.1852)."""
 	schema = parse_text(HEAD + PLACED_BY % "u16 x at b [max = 700]")
 	made   = generate(schema, resolve(schema, solve(schema)), "unit")
-	assert "&x_bytes, arg_b)" in made.header + made.source
-	assert "situ_i_x_value" not in made.header + made.source
+	assert "situ_i_x_value(const situ_msg_t *msg" in made.header
+	assert "&x_located, arg_b)" in made.header + made.source

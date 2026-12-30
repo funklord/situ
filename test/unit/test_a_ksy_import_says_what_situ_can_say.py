@@ -62,8 +62,8 @@ CASES: list[tuple[str, str, str, tuple[str, ...]]] = [
 	 "types:\n  body:\n    seq: [{id: ofs, type: u1}]\n    instances:\n"
 	 "      near: {pos: ofs, type: u2}\n"
 	 "      there: {io: _root._io, pos: ofs, type: u2}\n",
-	 "top  one  07 03 11 22 33 44\n\tbody_frame.body.near = 3344\n"
-	 "\tbody_frame.body.there = 2233\n", ()),
+	 "top  one  07 03 11 22 33 44\n\tbody_frame.body.near = 0x4433\n"
+	 "\tbody_frame.body.there = 0x3322\n", ()),
 	("a string at a place", HEAD + "  - {id: ofs, type: u1}\n"
 	 "instances:\n  name: {pos: ofs, type: strz}\n",
 	 "top  one  02 ff 61 62 00 63\n\tname = 616200\n", ()),

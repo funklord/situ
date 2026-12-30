@@ -2993,15 +2993,15 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		form, cast = (("%lld", "long long") if ask.signed
 		              else ("%llu", "unsigned long long"))
 		counts = ([] if ask.count is not None else
-		          [f"\t\t\t\tconst std::uint32_t n = view.{call}_count();", ""])
+		          [f"\t\t\t\tconst std::uint32_t many = view.{call}_count();", ""])
 		read = (f"view.{call}("
-		        + (f"{ask.count - 1}u" if ask.count is not None else "n - 1u")
+		        + (f"{ask.count - 1}u" if ask.count is not None else "many - 1u")
 		        + ")")
 		if ask.inner == "float":
 			read = f"situ_f{ask.bits}_to_bits({read})"
 		return ["\t\t\t{", *counts,
 		        f'\t\t\t\tstd::printf("{ask.local}[last] {form}\\n",'
-		        + ("" if ask.count is not None else " n == 0u ? 0 :")
+		        + ("" if ask.count is not None else " many == 0u ? 0 :")
 		        + f" static_cast<{cast}>({read}));",
 		        "\t\t\t}"]
 	if ask.probe is Probe.RECORD:

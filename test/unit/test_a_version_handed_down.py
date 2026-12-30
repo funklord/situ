@@ -104,7 +104,12 @@ def test_a_record_is_the_plain_struct_of_the_version_it_is_handed(
 			for end in ("", "_of"):
 				struct = f"s_{_slug(shape)}{end}"
 				own    = said["python"][struct]
-				plain  = said["python"][f"p{version}_{_slug(shape)}{end}"]
+				plain  = dict(
+					said["python"][f"p{version}_{_slug(shape)}{end}"])
+				if "some[1]" not in own:
+					# Asked of records of one size, which only the plain
+					# struct's are (26.1853).
+					plain.pop("some[1]", None)
 				for name in ("c", "cpp", "rust"):
 					if said[name][struct] != own:
 						wrong.append(f"{struct} {message.hex()} {name}:"

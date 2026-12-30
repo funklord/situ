@@ -267,9 +267,9 @@ def test_a_second_tag_gets_rows_of_its_own() -> None:
 	an array of four. No corpus struct has two tags, so only this asks."""
 	schema = parse_text(
 		"target buffer;\nendian big;\n\nstruct s {\n\tu8 hop;\n"
-		"\tauthenticated first {\n\t\tu8 a;\n\t}\n\ttag u8[2] covers(first);\n"
+		"\tauthenticated first {\n\t\tu8 a;\n\t}\n\ttag u8 one[2] covers(first);\n"
 		"\tauthenticated second {\n\t\tu8 b;\n\t}\n"
-		"\ttag u8[2] covers(second);\n}\n")
+		"\ttag u8 two[2] covers(second);\n}\n")
 	resolved = resolve(schema, solve(schema))
 	text = other.generate_cpp(schema, resolved, "unit",
 	                          generate_cpp(schema, resolved, "unit").header)
