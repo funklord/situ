@@ -99,6 +99,11 @@ of every file: regenerate when you take one.
   that one is as long as its count says. The dissector says so of its order
   too, and of an empty one past the end. (26.1842)
 
+### The compiler's own tools
+
+- Compiling a schema of many structs, or reading it for `verify`, takes from
+  half to a seventh of the time. (26.1887)
+
 ### The dissector
 
 - A `[min]`, `[max]` or `[must_eq]` on a float is checked, wherever it stands.

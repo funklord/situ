@@ -10875,6 +10875,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1887 A struct's vector is met once for each kind of member
+
+Status:  settled 2026-12-30
+
+`situc verify` took 59 seconds of processor time on hull's manifest, and
+every command that reads it nearly as much: 16,000 members, 94 % of the time in
+giving each struct-typed one the meet of what it holds. Each asked every path
+of its struct whether it lies inside, met every member although most of their
+vectors are equal, and met axis by axis through `with_value`, which copies the
+vector and compares again. The paths are sorted once now, each kind of vector
+met once, a meet built in one pass and remembered: 8 seconds, and every offset,
+size and vector the same. What is left is spread over the rows of the table
+and the copying of nested members.
+
 ### 26.1886 C reads no varint for nobody below a placed struct
 
 Status:  settled 2026-12-30

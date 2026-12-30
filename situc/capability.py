@@ -15,6 +15,7 @@ the axis definition is wrong -- stop and ask.
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 from enum import Enum
 
@@ -101,6 +102,11 @@ class Value:
 		return self.render()
 
 
+#: Each axis at its strongest, which is what one absent from a vector is.
+STRONGEST: dict[Axis, Value] = {axis: Value(domain[0])
+                                for axis, domain in DOMAINS.items()}
+
+
 def rank(axis: Axis, value: Value) -> int:
 	"""Position in the weakening order; larger is weaker."""
 	domain = DOMAINS[axis]
@@ -129,6 +135,9 @@ def meet_values(axis: Axis, left: Value, right: Value) -> Value:
 	Meet is the worst case, never the best. Where both sides sit at the same
 	base but carry a strength-bearing parameter, the smaller parameter wins.
 	"""
+	if left == right:
+		return left
+
 	if rank(axis, left) != rank(axis, right):
 		return left if rank(axis, left) > rank(axis, right) else right
 
@@ -152,11 +161,19 @@ class Vector:
 
 	values: tuple[tuple[Axis, Value], ...] = ()
 
+	def __hash__(self) -> int:
+		"""Worked out once: a large schema asks it of each member."""
+		held: int | None = self.__dict__.get("hashed")
+		if held is None:
+			held = hash(self.values)
+			object.__setattr__(self, "hashed", held)
+		return held
+
 	def get(self, axis: Axis) -> Value:
 		for held, value in self.values:
 			if held is axis:
 				return value
-		return Value(DOMAINS[axis][0])
+		return STRONGEST[axis]
 
 	def with_value(self, axis: Axis, value: Value) -> Vector:
 		"""Set an axis, refusing to strengthen it.
@@ -175,13 +192,17 @@ class Vector:
 		             if held is not axis)
 		return Vector(kept + ((axis, value),))
 
+	@functools.lru_cache(maxsize=4096)	# few differ, however many members
 	def meet(self, other: Vector) -> Vector:
 		"""Pointwise worst case. A struct's vector is the meet of its members'."""
-		result = Vector()
-		for axis in Axis:
-			result = result.with_value(
-				axis, meet_values(axis, self.get(axis), other.get(axis)))
-		return result
+		# Built in one go: axis by axis through `with_value`, which copies
+		# the vector and compares again, this was a quarter of a large
+		# schema's compile. A meet cannot strengthen, so nothing is lost.
+		mine, theirs = dict(self.values), dict(other.values)
+		return Vector(tuple(
+			(axis, meet_values(axis, mine.get(axis) or STRONGEST[axis],
+			                   theirs.get(axis) or STRONGEST[axis]))
+			for axis in Axis))
 
 	def is_at_least(self, other: Vector) -> bool:
 		return all(is_at_least(axis, self.get(axis), other.get(axis)) for axis in Axis)

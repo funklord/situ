@@ -219,15 +219,26 @@ def _meet_aggregates(entries: list[Resolved], structs: dict[str, ast.StructDecl]
 	paths, so the members of `Header.flags` are the entries prefixed
 	`Header.flags.`.
 	"""
-	by_path = {entry.placement.path: entry for entry in entries}
+	# Each struct-typed path's members, in their order: asked of every path
+	# for every such field, hull's manifest took a minute (26.1887).
+	within: dict[str, list[Resolved]] = {
+		entry.placement.path: [] for entry in entries
+		if entry.placement.type_name in structs}
+	for path, other in {entry.placement.path: entry
+	                    for entry in entries}.items():
+		at = path.find(".")
+		while at >= 0:
+			if path[:at] in within:
+				within[path[:at]].append(other)
+			at = path.find(".", at + 1)
 
 	for entry in entries:
 		if entry.placement.type_name not in structs:
 			continue
 
-		prefix  = entry.placement.path + "."
-		members = [other.vector for path, other in by_path.items()
-		           if path.startswith(prefix)]
+		# One of each kind: a meet with what it has met changes nothing.
+		members = list(dict.fromkeys(
+			other.vector for other in within[entry.placement.path]))
 		if not members:
 			continue
 
