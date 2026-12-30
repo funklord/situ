@@ -1,3 +1,26 @@
+situ (1.23) unstable; urgency=medium
+
+  * [since = N] stands on a run, a struct, a varint and a number in text;
+    [version = p] names a parameter, so that a record takes the version of
+    the message it is in.
+  * A variant switches on an expression, and a size, a count or a place
+    reads a value that a member's struct names.
+  * A [secret] field that decides a layout through a nested struct, a
+    parameter, a run's while or a version is refused: a length or the
+    bytes read gave it away.
+  * Rust reads a float or a bcd field in an arm by its value; it was read by
+    its bits. A bound on a float compares its value in every language.
+  * Runs of values that are no whole number of bytes, runs placed by at,
+    and what stands behind an escaped or trimmed arm are read from the
+    right bytes and held to their checks.
+  * In C and C++ the setter of a version takes the message where another
+    struct holds the versioned one. The setters of a field inside a coded
+    region are gone: they stored over the compressed bytes.
+  * More that no language compiled is refused, with what to write instead.
+  * situc reads a large schema in up to a seventh of the time.
+
+ -- situ maintainers <noreply@example.invalid>  Wed, 30 Dec 2026 23:02:43 +0100
+
 situ (1.22) unstable; urgency=medium
 
   * A checksum or tag over a region that ends in a fixed field behind a
