@@ -15,8 +15,7 @@
 #include "version_stamp.h"
 #include "window.h"
 
-#include <qtkit/qtkit_list.h>
-#include <qtkit/qtkit_plain.h>
+#include <qtkit/qtkit_start.h>
 #include <qtkit/qtkit_stop_signals.h>
 #include <qtkit/qtkit_theme.h>
 
@@ -188,10 +187,6 @@ int main(int argc, char **argv)
 	}
 #endif
 	QApplication application(argc, argv);
-	// The words of a label or a tooltip as written: the window quotes a
-	// message's own text and a file's name, and Qt read either as markup
-	// where it looked like some -- `<b>` in a value styled its tooltip.
-	qtkit_show_words_as_written(application);
 #ifdef SITU_QTTY
 	// A terminal's habits: Enter on the focused control, Up and Down
 	// between controls, Alt+letter for the menu. The table binds none of
@@ -212,8 +207,11 @@ int main(int argc, char **argv)
 		// where the signal ended the process and the edits with it.
 		qtkit_on_stop_signals();
 	}
-	// Ctrl+C on a field copies its row, not the one cell the caret is in.
-	qtkit_copy_from_lists(application);
+	// What Qt does wrong in every program, put right (qtkit_start.h). Two were
+	// called here by themselves: a message's own text is shown as written,
+	// where `<b>` in a value styled its tooltip, and Ctrl+C on a field copies
+	// its row, not the one cell the caret is in.
+	qtkit_start(application);
 	QApplication::setApplicationName(QStringLiteral("situ-edit-gui"));
 	// The launcher and the running window as one entry: X11 matches
 	// WM_CLASS against the .desktop's StartupWMClass, Wayland this name.

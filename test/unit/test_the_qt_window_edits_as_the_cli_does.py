@@ -27,10 +27,14 @@ from pathlib import Path
 import pytest
 
 from every_schema import ROOT
+
+sys.path.insert(0, str(ROOT / "tool"))
+
+import screenshot					# noqa: E402
 # PNG's chunk as it was before its bodies were typed (26.1468): these tests
 # grow a chunk's text inside windows, and a typed arm is not yet one the
 # window chain resizes (26.1477).
-from test_a_run_grows_inside_a_window import FLAT_PNG
+from test_a_run_grows_inside_a_window import FLAT_PNG	# noqa: E402
 
 SCHEMA = """target buffer;
 endian big;
@@ -652,7 +656,7 @@ def test_the_window_grabs_itself(window_binary: Path, tmp_path: Path) -> None:
 		[str(window_binary), "--grab", str(picture), str(schema),
 		 str(message)],
 		capture_output=True, text=True, timeout=120, cwd=ROOT,
-		env=dict(os.environ, QT_QPA_PLATFORM="offscreen",
+		env=dict(os.environ, QT_QPA_PLATFORM=screenshot.offscreen(tmp_path),
 		         SITU_BIN=str(ROOT / "bin")))
 	assert done.returncode == 0, done.stderr
 	png = picture.read_bytes()

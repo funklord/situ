@@ -18,6 +18,7 @@ two files and a scratch directory it removes.
 
 from __future__ import annotations
 
+import json
 import os
 import struct
 import subprocess
@@ -46,6 +47,16 @@ def syn_header() -> bytes:
 	                   words << 4, 0x02, 64240, 0, 0) + options
 
 
+def offscreen(scratch: Path) -> str:
+	"""The offscreen platform with a screen the window fits: it keeps within
+	its screen, and the platform's own is 800 pixels wide."""
+	screen = scratch / "screen.json"
+	screen.write_text(json.dumps({"screens": [
+		{"name": "wide", "x": 0, "y": 0, "width": 1280, "height": 1024,
+		 "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1}]}))
+	return f"offscreen:configfile={screen}"
+
+
 def grab_window(binary: Path) -> None:
 	with tempfile.TemporaryDirectory() as scratch:
 		message = Path(scratch) / "syn.bin"
@@ -56,7 +67,7 @@ def grab_window(binary: Path) -> None:
 			 "--struct", "tcp_header",
 			 str(ROOT / "example" / "tcp" / "tcp.situ"), str(message)],
 			check=True, timeout=120,
-			env={**os.environ, "QT_QPA_PLATFORM": "offscreen",
+			env={**os.environ, "QT_QPA_PLATFORM": offscreen(Path(scratch)),
 			     # The picture is the default palette's, whatever the
 			     # desktop running this happens to be.
 			     "SITU_THEME": "dark"})
